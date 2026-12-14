@@ -124,6 +124,11 @@ fn certified_empty(got: &Result<Components<f64>, SectionError>) -> bool {
     matches!(got, Ok(Components::Counted(c)) if c.is_empty())
 }
 
+/// Whether a reading escalated: the pose in band of the partner.
+fn escalated(got: &Result<Components<f64>, SectionError>) -> bool {
+    matches!(got, Err(SectionError::Escalated(_)))
+}
+
 /// **An exact sphere patch on its sphere lies on it.** The hull's
 /// ceiling reads the composite `|S|² − r²` within the zero band over
 /// every cell: [`SectionError::CoincidentSurfaces`] (D10), in either
@@ -582,14 +587,12 @@ fn a_wall_leaving_a_large_cylinder_in_the_band_is_held_tangent() {
 /// excluded top would be ringed by cells read regular, which the join
 /// does not walk (SPLICE's
 /// `the-plane-spline-sweep-declines-a-loop-free-dome-beside-a-saddle`), so
-/// the pose would decline either way. Read whole, the section is empty:
-/// the accounting's zero test reads the form over the wall's box met
-/// with its restricted net, which closes on the top fast enough to clear
-/// every cell about it, so the reading answers the certified empty, as
-/// the plane lane answers a wall turning back in band of its plane. Red
+/// the pose would decline either way. The declining floor cell's `φ`
+/// reads in band, and read whole the section lists nothing, so the pose
+/// escalates: an in-band pose never answers the certified empty. Red
 /// against the sweep's exclusion read on the raw form rather than in
 /// metres (the sweep reads the pose apart), and against the whole
-/// reading claiming a component.
+/// reading's empty answered for a top in band.
 #[test]
 fn a_touch_with_a_large_sphere_at_a_side_is_no_exclusion() {
     let (gx, gy) = ([-0.25, 0.25, -0.25], [0.0, 0.0, -1.0]);
@@ -601,12 +604,12 @@ fn a_touch_with_a_large_sphere_at_a_side_is_no_exclusion() {
     let ball = sphere(pt(0.5, 0.0, above), 100.0);
     let swept = super::swept(&half_dome, &ball, band());
     assert!(
-        matches!(swept, super::Sweep::Declined(_)),
-        "the sweep declines at the top in band: {swept:?}"
+        matches!(swept, super::Sweep::Declined(super::Declined::Floor(_, Some(_)))),
+        "the sweep declines at a floor cell in band at the top: {swept:?}"
     );
     let got = read(&half_dome, &ball);
     assert!(
-        certified_empty(&got),
+        escalated(&got),
         "a half dome touching a large sphere within the band reads {got:?}"
     );
 }
@@ -688,11 +691,10 @@ fn a_dome_touching_a_sphere_is_one_touch() {
 /// **A top only in band of a sphere is not decided.** The same dome
 /// under the unit sphere raised half way between the band's zero and its
 /// escalation: the top is a critical point whose value is in band, so it
-/// is no touch, and the sweep declines there. Read whole, the section is
-/// empty, and the accounting's zero test, on the wall's box met with its
-/// restricted net, clears the cells about the top: the certified empty.
-/// Red against the value read past the band's zero rather than decided
-/// zero (the sweep would decide a touch and the section list it).
+/// is no touch, and the sweep declines there, in band: the pose
+/// escalates. Red against the value read past the band's zero rather
+/// than decided zero (the sweep would decide a touch and the section
+/// list it), and against the whole reading's empty answered for it.
 #[test]
 fn a_top_in_band_of_a_sphere_is_not_decided() {
     let b = band();
@@ -700,14 +702,64 @@ fn a_top_in_band_of_a_sphere_is_not_decided() {
     let ball = sphere(pt(0.5, 0.5, 1.0 + lift), 1.0);
     let swept = super::swept(&dome(), &ball, b);
     assert!(
-        matches!(swept, super::Sweep::Declined(_)),
-        "the sweep declines at a top {lift:e} under the sphere: {swept:?}"
+        matches!(swept, super::Sweep::Declined(super::Declined::InBand(..))),
+        "the sweep declines in band at a top {lift:e} under the sphere: {swept:?}"
     );
     let got = read(&dome(), &ball);
     assert!(
-        certified_empty(&got),
+        escalated(&got),
         "a top {lift:e} under the sphere reads {got:?}"
     );
+}
+
+/// **A wall's top across the band of a sphere reads as the plane's
+/// does.** The flat bilinear wall `z = 0`, the dome and the analytic
+/// plane `z = 0`, each under the unit sphere whose lowest point stands
+/// `gap` above `z = 0`. Strictly inside the band, between its zero and
+/// its escalation, all three escalate: the plane at its centre gap
+/// (`ps_center_gap`), the walls at their top, a critical point whose
+/// value reads in band. Past the band all three are apart. Red against
+/// a wall's in-band top answered by the whole reading (the empty, where
+/// the plane escalates), and against a wall's top past the band read as
+/// anything but apart.
+#[test]
+fn a_walls_top_across_the_band_of_a_sphere_reads_as_the_planes() {
+    let b = band();
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(pt(0.5, 0.5, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let level = flat([
+        [pt(0.0, 0.0, 0.0), pt(0.0, 1.0, 0.0)],
+        [pt(1.0, 0.0, 0.0), pt(1.0, 1.0, 0.0)],
+    ]);
+    let between = |f: f64| b.zero() + f * (b.escalate() - b.zero());
+    for (gap, in_band) in [
+        (between(0.05), true),
+        (between(0.5), true),
+        (between(0.95), true),
+        (2.0 * b.escalate(), false),
+        (16.0 * b.escalate(), false),
+    ] {
+        let ball = sphere(pt(0.5, 0.5, 1.0 + gap), 1.0);
+        for (what, surface) in [("plane", &plane), ("flat wall", &level), ("dome", &dome())] {
+            let got = match pair_section(surface, &ball, None, Some(SsiLane::marched()), b) {
+                Ok(SectionRead::Built(s)) => Ok(s.components().clone()),
+                Ok(SectionRead::Elsewhere(route)) => panic!("the value builds the pair: {route:?}"),
+                Err(e) => Err(e),
+            };
+            if in_band {
+                assert!(
+                    escalated(&got),
+                    "the {what} {gap:e} under the sphere reads {got:?}"
+                );
+            } else {
+                assert!(
+                    certified_empty(&got),
+                    "the {what} {gap:e} under the sphere reads {got:?}"
+                );
+            }
+        }
+    }
 }
 
 /// **A saddle at the zero level of a sphere lists its node and arcs.**

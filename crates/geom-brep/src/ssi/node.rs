@@ -16,7 +16,7 @@
 use geom::NurbsSurface;
 use geom_core::interval::certification::Certification;
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
-use geom_core::{Band, Bounds, Interval, Margin, Vec3};
+use geom_core::{Band, Bounds, Indeterminate, Interval, Margin, Vec3};
 
 use super::exhaust::UvRect;
 use super::residual::ImplicitForm;
@@ -250,10 +250,14 @@ pub(crate) enum Isolated {
     /// its box wider than the point's); where it does not, `None`, as its
     /// value and determinant are read over more than the point.
     Unsettled(Option<Decided>),
+    /// The box's one zero of `∇φ`, its value in band but not decided
+    /// zero over the box it contracted to once a round no longer narrows
+    /// it: the band's own escalation, at that box's middle.
+    InBand((f64, f64), Indeterminate),
     /// The box's one zero of `∇φ`, not decided over the box it contracted
-    /// to once a round no longer narrows it: its value in band but not
-    /// decided zero, its determinant straddling zero, or either not
-    /// certified; at that box's middle.
+    /// to once a round no longer narrows it: its determinant straddling
+    /// zero, or its value or determinant not certified; at that box's
+    /// middle.
     Undecided((f64, f64)),
     /// The box's one zero of `∇φ`, decided Zero over the box it
     /// contracted to once a round no longer narrows it.
@@ -316,7 +320,7 @@ fn isolate_split(jets: &Jets, phi: &ImplicitForm, x: UvRect, splits: u32, band: 
     }
     match read_point(jets, phi, b, band) {
         Isolated::Decided(d) if !settled => Isolated::Unsettled(Some(d)),
-        Isolated::Undecided(_) if !settled => Isolated::Unsettled(None),
+        Isolated::Undecided(_) | Isolated::InBand(..) if !settled => Isolated::Unsettled(None),
         read => read,
     }
 }
@@ -325,7 +329,8 @@ fn isolate_split(jets: &Jets, phi: &ImplicitForm, x: UvRect, splits: u32, band: 
 /// ([`isolate`]): past the band, decided Zero as a touch or a node, or
 /// not decided.
 fn read_point(jets: &Jets, phi: &ImplicitForm, b: [Interval; 2], band: Band) -> Isolated {
-    let undecided = Isolated::Undecided((mid(b[0]), mid(b[1])));
+    let at_mid = (mid(b[0]), mid(b[1]));
+    let undecided = Isolated::Undecided(at_mid);
     let at = read(jets, phi, b[0], b[1]);
     if !at.value.is_certified() {
         return undecided;
@@ -334,7 +339,7 @@ fn read_point(jets: &Jets, phi: &ImplicitForm, b: [Interval; 2], band: Band) -> 
         match decide_magnitude_reported("spline_critical_value", Margin::of(at.ceiling), band) {
             Ok((Magnitude::Zero, margin)) => margin,
             Ok((Magnitude::Positive, _)) => return Isolated::Past,
-            Err(_) => return undecided,
+            Err(why) => return Isolated::InBand(at_mid, why),
         };
     let det = at.hessian[0][0] * at.hessian[1][1] - at.hessian[0][1] * at.hessian[1][0];
     let kind = if !det.is_certified() {

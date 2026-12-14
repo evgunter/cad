@@ -184,7 +184,10 @@ pub(super) enum Point {
     /// point and frame are read over the box it settles to, from a
     /// narrower cell), or a node whose frame does not read over that box.
     Open,
-    /// A zero proved alone but not decided, at this chart point.
+    /// A zero proved alone, its value in band but not decided zero, at
+    /// this chart point: the band's escalation.
+    InBand((f64, f64), geom_core::Indeterminate),
+    /// A zero proved alone but not decided otherwise, at this chart point.
     Undecided((f64, f64)),
 }
 
@@ -203,6 +206,7 @@ pub(super) fn decide(
         Isolated::NoZero | Isolated::Unproved | Isolated::Unsettled(_) | Isolated::Past => {
             return Point::Open;
         }
+        Isolated::InBand(at, why) => return Point::InBand(at, why),
         Isolated::Undecided(at) => return Point::Undecided(at),
         Isolated::Decided(d) => d,
     };

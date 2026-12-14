@@ -83,9 +83,11 @@
 //!   further;
 //! - its value decided past the band, it is no section point, and the
 //!   cell is halved on, as where nothing is proved;
-//! - otherwise (its value in band but not decided zero, or its Hessian's
-//!   determinant straddling zero) the sweep declines at
-//!   [`Declined::Floor`], and a plane's pose falls to C3's whole reading.
+//! - its value in band but not decided zero, the sweep declines at
+//!   [`Declined::InBand`], and the pose escalates;
+//! - otherwise (its Hessian's determinant straddling zero) the sweep
+//!   declines at [`Declined::Floor`], and the pose falls to C3's whole
+//!   reading.
 //!
 //! A cell still unread at the floor declines the sweep there too.
 
@@ -136,10 +138,15 @@ pub(super) enum Declined {
     Crease,
     /// A cell neither regular nor excluded at the floor, at its centre; a
     /// critical point proved alone but not decided, at the point: its
-    /// Hessian's determinant straddling zero, or its value in band but
-    /// not decided zero; or a piece of a crease line, or a crossing of
-    /// two, neither regular along the line nor excluded.
-    Floor((f64, f64)),
+    /// Hessian's determinant straddling zero, or its value or determinant
+    /// not certified; or a piece of a crease line, or a crossing of two,
+    /// neither regular along the line nor excluded. With the band's
+    /// escalation where the cell's `φ` in metres reads in band there.
+    Floor((f64, f64), Option<geom_core::Indeterminate>),
+    /// A critical point proved alone, its value in band but not decided
+    /// zero, at the point: the band's escalation, which the pose answers
+    /// (`crates/geom-brep/README.md`, anything in band escalates).
+    InBand((f64, f64), geom_core::Indeterminate),
     /// The shared recursion's cell budget ran out.
     Budget,
     /// A cell that is not regular, excluded on one side, and joined to
@@ -251,6 +258,11 @@ pub(super) fn sweep(
         }
         .filter(|_| cell.window().is_some())
     };
+    // Why a cell's `φ` in metres is neither excluded nor decided Zero:
+    // the band's escalation, where it reads in band.
+    let in_band =
+        |metres: Interval| decide("spline_sweep_excluded", Margin::of(metres), band).err();
+    let cell_in_band = |cell: UvRect| value(cell).ok().and_then(in_band);
     let excluded = RefCell::new(Vec::new());
     // The points decided so far; the wall's jet, read once; why the
     // sweep stopped, once it has.
@@ -278,7 +290,11 @@ pub(super) fn sweep(
         match read {
             Point::Open => false,
             Point::Undecided(at) => {
-                stopped.set(Some(Declined::Floor(at)));
+                stopped.set(Some(Declined::Floor(at, cell_in_band(cell))));
+                false
+            }
+            Point::InBand(at, why) => {
+                stopped.set(Some(Declined::InBand(at, why)));
                 false
             }
             Point::Decided(c) => {
@@ -319,10 +335,13 @@ pub(super) fn sweep(
             &|cell| claimed(cell) || regular(cell) || point(cell, sub),
             &|cell| {
                 if stopped.get().is_none() {
-                    stopped.set(Some(Declined::Floor((
-                        geom::mid_param(cell.u.0, cell.u.1),
-                        geom::mid_param(cell.v.0, cell.v.1),
-                    ))));
+                    stopped.set(Some(Declined::Floor(
+                        (
+                            geom::mid_param(cell.u.0, cell.u.1),
+                            geom::mid_param(cell.v.0, cell.v.1),
+                        ),
+                        cell_in_band(cell),
+                    )));
                 }
             },
         );
@@ -404,10 +423,13 @@ pub(super) fn sweep(
                 }
                 let (a, b) = if along_u { piece.u } else { piece.v };
                 if b - a <= floor.width() {
-                    return Step::Stop(Sweep::Declined(Declined::Floor((
-                        geom::mid_param(piece.u.0, piece.u.1),
-                        geom::mid_param(piece.v.0, piece.v.1),
-                    ))));
+                    return Step::Stop(Sweep::Declined(Declined::Floor(
+                        (
+                            geom::mid_param(piece.u.0, piece.u.1),
+                            geom::mid_param(piece.v.0, piece.v.1),
+                        ),
+                        metres.is_certified().then(|| in_band(metres)).flatten(),
+                    )));
                 }
                 let m = geom::mid_param(a, b);
                 Step::Halve(if along_u {
@@ -432,7 +454,10 @@ pub(super) fn sweep(
             let read =
                 jets.map(|j| critical::along_line(j, phi, (iv(point.u), iv(point.v)), true).0);
             let Some(above) = read.and_then(|m| side(point, m)) else {
-                return Sweep::Declined(Declined::Floor((ku, kv)));
+                return Sweep::Declined(Declined::Floor(
+                    (ku, kv),
+                    read.filter(|m| m.is_certified()).and_then(in_band),
+                ));
             };
             excluded.borrow_mut().push(Excluded {
                 cell: point,

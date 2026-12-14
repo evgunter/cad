@@ -583,7 +583,7 @@ fn a_critical_point_decided_zero_is_a_touch() {
     let shallow = net(&|i, j| g[i] + g[j]);
     let got = swept(&level(0.5 * band().escalate()), &shallow);
     assert!(
-        matches!(got, Sweep::Declined(Declined::Floor(_) | Declined::Budget)),
+        matches!(got, Sweep::Declined(Declined::Floor(..) | Declined::Budget)),
         "above the shallow dome: {got:?}"
     );
 }
@@ -825,7 +825,7 @@ fn a_point_in_band_beside_a_decided_node_declines() {
         ),
     );
     assert!(
-        matches!(got, Sweep::Declined(Declined::Floor((u, v)))
+        matches!(got, Sweep::Declined(Declined::Floor((u, v), _))
             if (u - 0.3).abs() < 1e-3 && (v - 0.5).abs() < 1e-3),
         "the saddle off zero declines: {got:?}"
     );
@@ -967,7 +967,7 @@ fn a_node_within_a_floor_cell_of_a_side_declines() {
         &polynomial(&[(&[-1e-12, 1.0], &[-0.5, 1.0])], 1, 1),
     );
     assert!(
-        matches!(got, Sweep::Declined(Declined::Floor((u, v))) if u < 1e-3 && (v - 0.5).abs() < 1e-3),
+        matches!(got, Sweep::Declined(Declined::Floor((u, v), _)) if u < 1e-3 && (v - 0.5).abs() < 1e-3),
         "{got:?}"
     );
 }
