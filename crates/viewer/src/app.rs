@@ -2792,10 +2792,12 @@ impl ViewerApp {
         // gather" is true until another pair lands.
         //
         // Which faults reach it is `frame::badge_site`'s.
-        if let Some((landed, _)) = self.session.landed_pair()
-            && let Some(badge) = frame::product_badge(self.session.product_fault(), landed)
-        {
-            draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
+        let product_badge = self
+            .session
+            .landed_pair()
+            .and_then(|(landed, _)| frame::product_badge(self.session.product_fault(), landed));
+        if let Some(badge) = &product_badge {
+            draw_badge(ui, &self.theme, badge, self.session.doc(), ops);
             // Its recourse beside it, read off the run only while it
             // is the committed document's. A product that reads
             // nothing yet is no fault and has no badge, so the
@@ -2912,6 +2914,11 @@ impl ViewerApp {
         let checks = frame::checks_badge(self.session.checks(), refused.as_deref());
         if draw_badge(ui, &self.theme, &checks, self.session.doc(), ops).clicked() {
             self.checks_shown = !self.checks_shown;
+        }
+        // The product, standing beside the checks, quiet; the red
+        // badge above stands in its place while the product is broken.
+        if let Some(badge) = frame::product_entry(self.session.doc(), product_badge.is_some()) {
+            draw_badge(ui, &self.theme, &badge, self.session.doc(), ops);
         }
         // The display budget's: shown while the δ on screen is
         // the one the budget CHOSE when the document opened,

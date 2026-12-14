@@ -1422,10 +1422,10 @@ fn the_readme_counts_its_two_populations_correctly() {
         + bare_badge
         + frame.matches("-> Vec<Badge>").count()
         + frame.matches("-> [Badge").count();
-    assert_eq!(badge_doors, 11, "the badge family");
+    assert_eq!(badge_doors, 12, "the badge family");
     assert!(
         readme.contains(
-            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — eleven"
+            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — twelve"
         ),
         "the README states the badge population as a word and it must be the counted one"
     );

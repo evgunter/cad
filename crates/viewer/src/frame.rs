@@ -202,7 +202,8 @@
 //! colour for at four call sites; and one draw at the toolbar consumes
 //! them all. The members are the at-rest check ([`at_rest_badge`]),
 //! the advisory checks ([`checks_badge`]), the δ the display budget
-//! chose ([`delta_badge`]), the product fault ([`product_badge`]), the
+//! chose ([`delta_badge`]), the product fault ([`product_badge`]) and
+//! the standing product it stands in for ([`product_entry`]), the
 //! store that keeps no preferences ([`prefs_badge`]), the profiles
 //! the view draws nothing of ([`profiles_badge`]), the held edges the index cannot
 //! name ([`held_edges_badge`]), and the three display seams that
@@ -2620,6 +2621,62 @@ pub fn checks_badge(report: Option<&ChecksReport>, refused: Option<&str>) -> Bad
         .detailed(detail)
 }
 
+/// **The document's product, as the toolbar always says it** (D10
+/// `[operations]`), beside `checks:`: the node each body the product
+/// reads is made by, each a link to it — `product: Extrude 1` — or
+/// `product: none` and what that means. It is the one place a document
+/// says, before another document adds it, whether it is a part.
+///
+/// [`Tone::Advisory`]: an empty product is no fault, only a fact, and
+/// a fact always on screen never appears suddenly. `None` while the
+/// product is broken: the red badge ([`product_badge`]) stands in its
+/// place and says why, so `broken` is that badge's presence.
+///
+/// A body the product reads is named by the node that made it, not by
+/// the copy that places it in the world: the copy is the product's own
+/// bookkeeping, and the feature is what the author made.
+#[must_use]
+pub fn product_entry(doc: &Doc<ProfileProgram>, broken: bool) -> Option<Badge> {
+    if broken {
+        return None;
+    }
+    let made_by: Vec<RecipeNodeId> = crate::world::product_reads(doc)
+        .into_iter()
+        .filter_map(|var| {
+            let at = doc.operation_of(var)?;
+            Some(match doc.node(at) {
+                Some(pncad::document::Node::Place { source, .. }) => {
+                    doc.operation_of(source.read).unwrap_or(at)
+                }
+                _ => at,
+            })
+        })
+        .collect();
+    let by = Speaker::of(doc);
+    let (said, detail) = if made_by.is_empty() {
+        (
+            sentence!(PRODUCT_NONE),
+            format!("{PRODUCT_MEANS}. It reads none: select a body and press Add to the product"),
+        )
+    } else {
+        let names = made_by.into_iter().map(|node| sentence!(by.node(node)));
+        (
+            sentence!("product: ", Sentence::joined(names, ", ")),
+            PRODUCT_MEANS.to_owned(),
+        )
+    };
+    Some(Badge::read(Subject::Document, said, Tone::Advisory).detailed(detail))
+}
+
+/// What [`product_entry`] says of a document whose product reads
+/// nothing.
+pub const PRODUCT_NONE: &str =
+    "product: none — this document exports nothing and cannot be added as a part";
+
+/// What the product is, as [`product_entry`]'s hover says it.
+const PRODUCT_MEANS: &str = "the product is what this document makes: what Add part… puts into \
+     another document, and what export writes";
+
 /// **The Checks window's line for the checks still running at rest**
 /// ([`ChecksReport::pending`]), `None` when none is.
 pub fn pending_line(report: &ChecksReport) -> Option<String> {
@@ -3105,8 +3162,8 @@ enum BadgeSite {
 /// decide**, and it is not re-derived here:
 /// [`ProductErrorKind::means_no_body`] is that reading's one home, and
 /// the classes it claims reach [`BadgeSite::NotAFault`] through the
-/// call rather than by being named again. The blank viewport is
-/// already the picture of such a document.
+/// call rather than by being named again. Such a document's product is
+/// said by the toolbar's standing entry ([`product_entry`]), quietly.
 ///
 /// They are asked in that order because they are independent, which
 /// is what [`ProductErrorKind::means_no_body`]'s contract says a
@@ -4057,6 +4114,48 @@ mod tests {
         assert!(
             message.text().contains("camera:") && message.text().contains("dolly by a factor"),
             "the refusal names the move that provoked it: {message}"
+        );
+    }
+
+    /// **The toolbar always says the product, quietly, unless it is
+    /// broken**: the nodes that made the bodies it reads, each said as
+    /// the document says it; `product: none` with the act on hover for
+    /// an empty slot; nothing where the red badge stands in its place.
+    #[test]
+    fn the_product_entry_names_what_the_product_reads_or_says_none() {
+        let tol = pncad::geom_core::Tol::witness();
+        // The block's copy is the product; the boss is placed beside it,
+        // outside the product.
+        let (part, block, _) = crate::test_support::boss_on_block("frame-product-entry", tol);
+        let named = product_entry(&part, false).expect("a product is said");
+        let block = sentence!(Speaker::of(&part).node(block)).to_string();
+        assert_eq!(
+            named.label(),
+            format!("product: {block}"),
+            "the feature the product reads, not the copy placing it"
+        );
+        assert_eq!(named.tone(), Tone::Advisory, "a fact, not a fault");
+        assert!(
+            named
+                .detail()
+                .is_some_and(|detail| detail.contains("what Add part… puts into")),
+            "its hover says what the product is: {:?}",
+            named.detail()
+        );
+
+        let none = product_entry(&empty_doc(), false).expect("an empty product is said");
+        assert_eq!(none.label(), PRODUCT_NONE);
+        assert_eq!(none.tone(), Tone::Advisory, "an empty product is no fault");
+        assert!(
+            none.detail()
+                .is_some_and(|detail| detail.contains("select a body and press Add to the product")),
+            "its hover says where the act is: {:?}",
+            none.detail()
+        );
+
+        assert!(
+            product_entry(&part, true).is_none(),
+            "the red badge stands in its place"
         );
     }
 

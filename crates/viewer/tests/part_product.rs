@@ -170,6 +170,40 @@ mod driven {
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
     }
 
+    /// **The part's own toolbar says its product, standing**: `product:
+    /// none` and what it means while the slot is empty, with the act on
+    /// hover, and the feature the product reads once a body is added.
+    #[test]
+    fn the_toolbar_says_the_product_before_another_document_adds_it() {
+        const NONE: &str =
+            "product: none — this document exports nothing and cannot be added as a part";
+        let dir = common::tempdir("part-product-entry");
+        let mut pin = started(&dir, "pin");
+        extruded(&mut pin, "Add circle loop");
+        assert!(pin.shows(NONE), "an empty product is said: {}", pin.dump());
+        pin.hover(NONE, 0).expect("the entry is drawn");
+        assert!(
+            pin.dump()
+                .contains("select a body and press Add to the product"),
+            "its hover says where the act is: {}",
+            pin.dump()
+        );
+
+        click(&mut pin, "Extrude 1", 0);
+        click(&mut pin, "Add to the product", 0);
+        let dump = pin.dump();
+        assert!(!pin.shows(NONE), "{dump}");
+        assert!(
+            pin.screen()
+                .iter()
+                .any(|landed| landed.text.starts_with("product: ")
+                    && landed.text.contains("Extrude 1")
+                    && landed.visible().is_some()),
+            "the product names the feature it reads: {dump}"
+        );
+        std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    }
+
     /// **The no-product row's Open opens that document**, in place of
     /// the one the chooser was drawn over.
     #[test]

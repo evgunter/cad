@@ -1284,7 +1284,7 @@ for a label, `Opens` for a control,
 which the advisory-checks badge is because a tooltip is the wrong home
 for text a reader keeps open while acting on it. There is one member
 per read — the at-rest verdict, the advisory checks, the nodes the
-landed run failed, the product fault, the budget's δ, the store that keeps no preferences, the
+landed run failed, the product fault, the standing product, the budget's δ, the store that keeps no preferences, the
 committed profiles this view cannot draw, the
 held edges the index cannot name, and
 the three display seams that hold a refusal (scene, pick index,
@@ -1296,14 +1296,16 @@ lowest) — `checks: clear`, `checks: 1 warning, 2 notes` — so whether
 any check is flagging anything reads at a glance without reading as a
 failure, which only a node that failed to evaluate does; a registry
 that was run and refused reads `checks: refused`, its own words on
-hover and in the window, never `not run`. The at-rest badge is
+hover and in the window, never `not run`. The standing product
+(`frame::product_entry`) is silent only while the product fault stands
+in its place. The at-rest badge is
 advisory for the same reason, whatever it counts. The profiles and held-edges
 reads are the two members that HOLD nothing: each writer
 re-takes its read every frame and the application zeroes it whether or
 not the viewport drew, so it says what the last frame found. The toolbar draws
 before the panes, so it trails the view it describes by one frame and
 no more — a bounded lag, where a latch with no sweeper is unbounded. **The population is every
-`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — eleven — and that rule
+`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — twelve — and that rule
 ranges over the property rather than over the `_badge` naming
 convention it happens to agree with today; it is complete because
 `Badge`'s fields and its three constructors are private to `frame`, so
