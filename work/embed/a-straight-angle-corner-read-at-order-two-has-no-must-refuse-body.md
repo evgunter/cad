@@ -46,6 +46,19 @@ and some partner face's points lie there.
   pair into a shell that the B-rep gates accept was not reached within
   the fix pass's bound.
 
+## Why a whole body refuses first
+
+Both reviewers of the unit's delta round give this account, argued for a
+vertex of three faces and not proved for four or more:
+- For the dip to cross anything, the partner face across the read edge
+  must carry the read edge's continuation past the vertex: it has a
+  reflex corner at the vertex on its own surface.
+- With three faces at the vertex, the partner's third edge then leaves
+  along the read edge's own ray, or the two side faces are tangent there.
+- Either way a valid body of that shape is refused whole on tier 3's
+  grounds (a tied vertex) before this arm decides anything, so only a
+  face pair asked alone can pin the arm.
+
 ## What would close it
 
 A body whose partner face carries the shared edge's continuation past

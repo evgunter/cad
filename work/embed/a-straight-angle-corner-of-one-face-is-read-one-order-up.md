@@ -66,8 +66,8 @@ vertex is ever signed at first order.
 
 ## Built and measured (2026-12-13, `embed/corner-order-up`)
 
-Stacked on `embed/widths-as-signs` and `embed/order-two-depth`. Gate
-env, `--profile ci`.
+On main (PR 9110, widths-as-signs merged first); `embed/order-two-depth`
+merged for `depth_within`. Gate env, `--profile ci`.
 
 **The enclosure.** `geom_brep::Pcurve::second_rate_box` (`rate.rs`,
 beside `rate_box`): a harmonic image's `−pa·cos t − pb·sin t`, an iso
@@ -90,13 +90,18 @@ reads no depth.
 order does not sign (`leaves_line`, `leaves_curve`), and on the whole
 straight edge in `leaving`. Its rate and bend are the other edge's height
 over the line (`leaves_line`) or over the curve's graph (`OverGraph`, from
-the curve's `Jet` at the vertex, its slope carried to the edge's end by
-the gap term). Read only where the rate at the vertex holds zero, only at
-a straight angle (`straight_angle`: the other edge's advance decided
-`onward`, against the line's own way `line_away` or the curve's column
-advance), and not where the other edge is shared too (`OnShared::Both`).
-Each sign is read at a named site (`…_CORNER_BEND`, `…_CORNER_STRAIGHT`,
-`…_CORNER_DEPARTS`); the depth at `…_CORNER_DEPTH`.
+the curve's `Jet` at the vertex). The graph's slope is carried to the
+other edge's end by the gap term, `g″` times the column gap, read only
+where both points lie in the columns `g″` is enclosed over. Read only
+where the rate at the vertex holds zero, only at a straight angle
+(`straight_angle`: the other edge's advance decided `onward`, against the
+line's own way `line_away` or the curve's column advance, over the piece
+for a curved edge), and not where the other edge is shared too
+(`OnShared::Both`). Each sign is read at a named site
+(`…_CORNER_BEND`, `…_CORNER_STRAIGHT`, `…_CORNER_DEPARTS`); the depth at
+`…_CORNER_DEPTH`. `leaving` reaches a cylinder; `leaves_curve` reaches a
+plane alone (`reading_in`'s lean guard on a periodic chart, `curve_onward`
+on a cylinder's `OnShared::Alone` path).
 
 **The witness**, `2v1 × 12v1` asked alone, both fillet orders: `Embedded`
 in 50 splits, presented by `leaves_line` at `14v1`; rate at the vertex
@@ -104,10 +109,14 @@ in 50 splits, presented by `leaves_line` at `14v1`; rate at the vertex
 refuses at `6v1 × 9v1` on the depth budget
 (`two-faces-sharing-nothing-52-bands-apart-across-a-sliver-arc-are-not-parted-by-the-cell-walk`).
 
-**Reach**, reading on against off on the same head, default ε:
-- topo: 18 walks on 13 rows.
-- sweep's embedding modules: 19,400 walks on 14 rows.
+**Reach**, reading on against off on one head (`db7efda815`, widths and
+main merged), default ε:
+- topo + geom-brep: 48 walks let through on 23 rows, all presentation
+  rows; off, exactly this unit's 16 order-two rows fail.
+- sweep's embedding modules: 19,409 walks on 14 rows (the barrel 8,104);
+  door verdicts identical on and off but the witness row's.
 - No verdict moves on main.
+- The tour at 1e-12, traced: no walk let through.
 
 **Filed.** `an-arc-rims-second-derivative-has-no-reader` (EMBED, P4);
 `a-periodic-charts-g1-corner-of-two-curves-gets-no-reading-before-the-order-two-reading-is-tried`
