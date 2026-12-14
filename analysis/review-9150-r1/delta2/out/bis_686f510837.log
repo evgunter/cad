@@ -1,0 +1,10 @@
+   Compiling geom v0.0.0 (/root/.local/share/cad-work/review-9150-r1/mut/crates/geom)
+   Compiling geom-brep v0.0.0 (/root/.local/share/cad-work/review-9150-r1/mut/crates/geom-brep)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 50.11s
+────────────
+ Nextest run ID 5b49b019-bea7-4ad9-a74c-44de7b63e3f8 with nextest profile: ci
+    Starting 1 test across 2 binaries (3399 tests skipped)
+        PASS [   6.827s] (1/1) geom-brep pcurve_cache::ellipse_lane_rows::an_ellipses_form_stays_within_its_bound_on_every_chart
+────────────
+     Summary [   6.838s] 1 test run: 1 passed, 3399 skipped
+exit 0

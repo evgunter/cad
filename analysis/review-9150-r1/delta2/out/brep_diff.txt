@@ -1,0 +1,363 @@
+== NOISE (head | base)
+   wall rho=1e0 fam=0 | ladder=4.298851504462889e-15 pose=Some(0.21990998924053926) | ladder=3.4122977325025116e-15 pose=Some(0.21990998924054067)
+   sphere rho=1e0 fam=0 | pose=Some(2.0603819058351034e-15) | pose=Some(2.0603819058351034e-15)
+   wall rho=1e0 fam=1 | ladder=4.298851504462889e-15 pose=Some(0.21990998924053926) | ladder=3.4122977325025116e-15 pose=Some(0.21990998924054067)
+   sphere rho=1e0 fam=1 | pose=Some(2.058121501410934e-15) | pose=Some(3.5233200349650273e-15)
+   wall rho=1e0 fam=2 | ladder=3.922607305656453e-15 pose=Some(0.22172640303051913) | ladder=3.4122977325025116e-15 pose=Some(0.22172640303052066)
+   sphere rho=1e0 fam=2 | pose=Some(0.09000000000000168) | pose=Some(0.0900000000000033)
+   wall rho=1e0 fam=3 | ladder=1.1055939037101843e-14 pose=Some(0.2199099892405424) | ladder=3.4122977325025116e-15 pose=Some(0.21990998924054067)
+   sphere rho=1e0 fam=3 | pose=Some(4.314216666168444e-15) | pose=Some(3.5233200349650273e-15)
+   wall rho=1e0 fam=4 | ladder=1.0679694838295407e-14 pose=Some(0.22172640303052227) | ladder=3.4122977325025116e-15 pose=Some(0.22172640303052066)
+   sphere rho=1e0 fam=4 | pose=Some(0.09000000000000406) | pose=Some(0.0900000000000033)
+   wall rho=1e0 fam=5 | ladder=1.1557082034170457e-14 pose=Some(0.22018151098678565) | ladder=4.216452374051322e-15 pose=Some(0.22018151098678454)
+   sphere rho=1e0 fam=5 | pose=Some(0.1406250000000049) | pose=Some(0.14062500000000439)
+   wall rho=1e1 fam=0 | ladder=6.175085849223352e-13 pose=Some(21.99099892405403) | ladder=3.3027374816175523e-13 pose=Some(21.990998924054058)
+   sphere rho=1e1 fam=0 | pose=Some(4.385925192915253e-13) | pose=Some(4.385925192915253e-13)
+   wall rho=1e1 fam=1 | ladder=6.175085849223352e-13 pose=Some(21.99099892405403) | ladder=3.3027374816175523e-13 pose=Some(21.990998924054058)
+   sphere rho=1e1 fam=1 | pose=Some(3.0516852408832086e-13) | pose=Some(3.4093188919815673e-13)
+   wall rho=1e1 fam=2 | ladder=5.798841650416916e-13 pose=Some(22.17264030305202) | ladder=3.3027374816175523e-13 pose=Some(22.17264030305206)
+   sphere rho=1e1 fam=2 | pose=Some(9.000000000000272) | pose=Some(9.000000000000323)
+   wall rho=1e1 fam=3 | ladder=6.947985022425618e-13 pose=Some(21.990998924054168) | ladder=3.3027374816175523e-13 pose=Some(21.990998924054058)
+   sphere rho=1e1 fam=3 | pose=Some(4.057932813700134e-13) | pose=Some(3.4093188919815673e-13)
+   wall rho=1e1 fam=4 | ladder=6.571740823619181e-13 pose=Some(22.17264030305216) | ladder=3.3027374816175523e-13 pose=Some(22.17264030305206)
+   sphere rho=1e1 fam=4 | pose=Some(9.000000000000385) | pose=Some(9.000000000000323)
+   wall rho=1e1 fam=5 | ladder=7.449128019494232e-13 pose=Some(22.01815109867849) | ladder=4.213457897890887e-13 pose=Some(22.01815109867846)
+   sphere rho=1e1 fam=5 | pose=Some(14.062500000000453) | pose=Some(14.062500000000435)
+   wall rho=1e2 fam=0 | ladder=6.545162143329524e-11 pose=Some(2199.0998924054047) | ladder=3.525755832968561e-11 pose=Some(2199.0998924054084)
+   sphere rho=1e2 fam=0 | pose=Some(4.7492706242544614e-11) | pose=Some(4.7492706242544614e-11)
+   wall rho=1e2 fam=1 | ladder=6.545162143329524e-11 pose=Some(2199.0998924054047) | ladder=3.525755832968561e-11 pose=Some(2199.0998924054084)
+   sphere rho=1e2 fam=1 | pose=Some(3.159309244179205e-11) | pose=Some(3.616705303145854e-11)
+   wall rho=1e2 fam=2 | ladder=6.168917944523086e-11 pose=Some(2217.2640303052035) | ladder=3.525755832968561e-11 pose=Some(2217.264030305208)
+   sphere rho=1e2 fam=2 | pose=Some(900.0000000000288) | pose=Some(900.0000000000346)
+   wall rho=1e2 fam=3 | ladder=6.57675807836854e-11 pose=Some(2199.099892405416) | ladder=3.525755832968561e-11 pose=Some(2199.0998924054084)
+   sphere rho=1e2 fam=3 | pose=Some(4.0050684846596365e-11) | pose=Some(3.616705303145854e-11)
+   wall rho=1e2 fam=4 | ladder=6.200513879562103e-11 pose=Some(2217.2640303052153) | ladder=3.525755832968561e-11 pose=Some(2217.264030305208)
+   sphere rho=1e2 fam=4 | pose=Some(900.0000000000385) | pose=Some(900.0000000000346)
+   wall rho=1e2 fam=5 | ladder=7.077901075437154e-11 pose=Some(2201.8151098678486) | ladder=4.4660581117949134e-11 pose=Some(2201.8151098678477)
+   sphere rho=1e2 fam=5 | pose=Some(1406.2500000000457) | pose=Some(1406.2500000000464)
+   wall rho=3e2 fam=0 | ladder=5.915575252068874e-10 pose=Some(19791.89903164865) | ladder=3.1893119822164846e-10 pose=Some(19791.89903164867)
+   sphere rho=3e2 fam=0 | pose=Some(4.2991853157486676e-10) | pose=Some(4.2991853157486676e-10)
+   wall rho=3e2 fam=1 | ladder=5.915575252068874e-10 pose=Some(19791.89903164865) | ladder=3.1893119822164846e-10 pose=Some(19791.89903164867)
+   sphere rho=3e2 fam=1 | pose=Some(2.860251102837338e-10) | pose=Some(3.298451346429236e-10)
+   wall rho=3e2 fam=2 | ladder=5.57695547314308e-10 pose=Some(19955.376272746835) | ladder=3.1893119822164846e-10 pose=Some(19955.376272746875)
+   sphere rho=3e2 fam=2 | pose=Some(8100.00000000026) | pose=Some(8100.000000000312)
+   wall rho=3e2 fam=3 | ladder=5.894591380044583e-10 pose=Some(19791.89903164875) | ladder=3.1893119822164846e-10 pose=Some(19791.89903164867)
+   sphere rho=3e2 fam=3 | pose=Some(3.6107351977578886e-10) | pose=Some(3.298451346429236e-10)
+   wall rho=3e2 fam=4 | ladder=5.55597160111879e-10 pose=Some(19955.37627274694) | ladder=3.1893119822164846e-10 pose=Some(19955.376272746875)
+   sphere rho=3e2 fam=4 | pose=Some(8100.000000000347) | pose=Some(8100.000000000312)
+   wall rho=3e2 fam=5 | ladder=6.345620077406335e-10 pose=Some(19816.335988810635) | ladder=4.037614546459939e-10 pose=Some(19816.33598881063)
+   sphere rho=3e2 fam=5 | pose=Some(12656.250000000407) | pose=Some(12656.250000000418)
+   wall rho=7e2 fam=0 | ladder=3.224583529073552e-9 pose=Some(107755.89472786483) | ladder=1.7389297641697843e-9 pose=Some(107755.89472786499)
+   sphere rho=7e2 fam=0 | pose=Some(2.3445403891098173e-9) | pose=Some(2.3445403891098173e-9)
+   wall rho=7e2 fam=1 | ladder=3.224583529073552e-9 pose=Some(107755.89472786483) | ladder=1.7389297641697843e-9 pose=Some(107755.89472786499)
+   sphere rho=7e2 fam=1 | pose=Some(1.5909779950120132e-9) | pose=Some(1.7971374250832517e-9)
+   wall rho=7e2 fam=2 | ladder=3.0402238716583984e-9 pose=Some(108645.93748495495) | ladder=1.7389297641697843e-9 pose=Some(108645.9374849552)
+   sphere rho=7e2 fam=2 | pose=Some(44100.0000000014) | pose=Some(44100.00000000171)
+   wall rho=7e2 fam=3 | ladder=3.2054713877830603e-9 pose=Some(107755.89472786538) | ladder=1.7389297641697843e-9 pose=Some(107755.89472786499)
+   sphere rho=7e2 fam=3 | pose=Some(1.99791056779802e-9) | pose=Some(1.7971374250832517e-9)
+   wall rho=7e2 fam=4 | ladder=3.0211117303679065e-9 pose=Some(108645.93748495552) | ladder=1.7389297641697843e-9 pose=Some(108645.9374849552)
+   sphere rho=7e2 fam=4 | pose=Some(44100.00000000187) | pose=Some(44100.00000000171)
+   wall rho=7e2 fam=5 | ladder=3.4510314563466813e-9 pose=Some(107888.94038352456) | ladder=2.201099985702848e-9 pose=Some(107888.94038352456)
+   sphere rho=7e2 fam=5 | pose=Some(68906.25000000224) | pose=Some(68906.25000000228)
+   wall rho=1e3 fam=0 | ladder=6.582565453753097e-9 pose=Some(219909.98924054048) | ladder=3.549998561461942e-9 pose=Some(219909.9892405408)
+   sphere rho=1e3 fam=0 | pose=Some(4.786555713503447e-9) | pose=Some(4.786555713503447e-9)
+   wall rho=1e3 fam=1 | ladder=6.582565453753097e-9 pose=Some(219909.98924054048) | ladder=3.549998561461942e-9 pose=Some(219909.9892405408)
+   sphere rho=1e3 fam=1 | pose=Some(3.212558524824147e-9) | pose=Some(3.666413883288877e-9)
+   wall rho=1e3 fam=2 | ladder=6.20632125494666e-9 pose=Some(221726.4030305204) | ladder=3.549998561461942e-9 pose=Some(221726.4030305208)
+   sphere rho=1e3 fam=2 | pose=Some(90000.00000000291) | pose=Some(90000.00000000349)
+   wall rho=1e3 fam=3 | ladder=6.540031068536937e-9 pose=Some(219909.98924054162) | ladder=3.549998561461942e-9 pose=Some(219909.9892405408)
+   sphere rho=1e3 fam=3 | pose=Some(4.042268933060137e-9) | pose=Some(3.666413883288877e-9)
+   wall rho=1e3 fam=4 | ladder=6.1637868697305e-9 pose=Some(221726.40303052156) | ladder=3.549998561461942e-9 pose=Some(221726.4030305208)
+   sphere rho=1e3 fam=4 | pose=Some(90000.00000000387) | pose=Some(90000.00000000349)
+   wall rho=1e3 fam=5 | ladder=7.041174065605551e-9 pose=Some(220181.51098678482) | ladder=4.493348566792873e-9 pose=Some(220181.5109867848)
+   sphere rho=1e3 fam=5 | pose=Some(140625.0000000046) | pose=Some(140625.00000000466)
+   wall rho=1.5e3 fam=0 | ladder=1.4813892322084806e-8 pose=Some(494797.47579121613) | ladder=7.989532028576684e-9 pose=Some(494797.4757912168)
+   sphere rho=1.5e3 fam=0 | pose=Some(1.0772864932755384e-8) | pose=Some(1.0772864932755384e-8)
+   wall rho=1.5e3 fam=1 | ladder=1.4813892322084806e-8 pose=Some(494797.47579121613) | ladder=7.989532028576684e-9 pose=Some(494797.4757912168)
+   sphere rho=1.5e3 fam=1 | pose=Some(7.033206497458951e-9) | pose=Some(8.222362672230553e-9)
+   wall rho=1.5e3 fam=2 | ladder=1.3967342874770323e-8 pose=Some(498884.40681867086) | ladder=7.989532028576684e-9 pose=Some(498884.4068186718)
+   sphere rho=1.5e3 fam=2 | pose=Some(202500.00000000666) | pose=Some(202500.00000000783)
+   wall rho=1.5e3 fam=3 | ladder=1.4712012428688493e-8 pose=Some(494797.4757912187) | ladder=7.989532028576684e-9 pose=Some(494797.4757912168)
+   sphere rho=1.5e3 fam=3 | pose=Some(8.898717513310665e-9) | pose=Some(8.222362672230553e-9)
+   wall rho=1.5e3 fam=4 | ladder=1.3865462981374011e-8 pose=Some(498884.4068186734) | ladder=7.989532028576684e-9 pose=Some(498884.4068186718)
+   sphere rho=1.5e3 fam=4 | pose=Some(202500.00000000885) | pose=Some(202500.00000000783)
+   wall rho=1.5e3 fam=5 | ladder=1.5839584172092876e-8 pose=Some(495408.3997202659) | ladder=1.0112324168636849e-8 pose=Some(495408.3997202659)
+   sphere rho=1.5e3 fam=5 | pose=Some(316406.25000001007) | pose=Some(316406.2500000105)
+   wall rho=2e3 fam=0 | ladder=2.6338582099415434e-8 pose=Some(879639.9569621619) | ladder=1.4205422335138726e-8 pose=Some(879639.9569621632)
+   sphere rho=2e3 fam=0 | pose=Some(1.915452875026007e-8) | pose=Some(1.915452875026007e-8)
+   wall rho=2e3 fam=1 | ladder=2.6338582099415434e-8 pose=Some(879639.9569621619) | ladder=1.4205422335138726e-8 pose=Some(879639.9569621632)
+   sphere rho=2e3 fam=1 | pose=Some(1.2853969336152014e-8) | pose=Some(1.4671083622446465e-8)
+   wall rho=2e3 fam=2 | ladder=2.4833605304189687e-8 pose=Some(886905.6121220816) | ladder=1.4205422335138726e-8 pose=Some(886905.6121220832)
+   sphere rho=2e3 fam=2 | pose=Some(360000.0000000117) | pose=Some(360000.00000001397)
+   wall rho=2e3 fam=3 | ladder=2.615197115412558e-8 pose=Some(879639.9569621665) | ladder=1.4205422335138726e-8 pose=Some(879639.9569621632)
+   sphere rho=2e3 fam=3 | pose=Some(1.6169244561951637e-8) | pose=Some(1.4671083622446465e-8)
+   wall rho=2e3 fam=4 | ladder=2.4646994358899838e-8 pose=Some(886905.6121220862) | ladder=1.4205422335138726e-8 pose=Some(886905.6121220832)
+   sphere rho=2e3 fam=4 | pose=Some(360000.0000000155) | pose=Some(360000.00000001397)
+   wall rho=2e3 fam=5 | ladder=2.8156543142400038e-8 pose=Some(880726.0439471393) | ladder=1.797950139540558e-8 pose=Some(880726.0439471392)
+   sphere rho=2e3 fam=5 | pose=Some(562500.0000000184) | pose=Some(562500.0000000186)
+   wall rho=1e4 fam=0 | ladder=6.586309741605583e-7 pose=Some(21990998.924054056) | ladder=3.5524419739920496e-7 pose=Some(21990998.924054082)
+   sphere rho=1e4 fam=0 | pose=Some(4.790293751932283e-7) | pose=Some(4.790293751932283e-7)
+   wall rho=1e4 fam=1 | ladder=6.586309741605583e-7 pose=Some(21990998.924054056) | ladder=3.5524419739920496e-7 pose=Some(21990998.924054082)
+   sphere rho=1e4 fam=1 | pose=Some(3.2037268368757703e-7) | pose=Some(3.664200682945907e-7)
+   wall rho=1e4 fam=2 | ladder=6.210065542799148e-7 pose=Some(22172640.303052038) | ladder=3.5524419739920496e-7 pose=Some(22172640.30305208)
+   sphere rho=1e4 fam=2 | pose=Some(9000000.00000029) | pose=Some(9000000.000000348)
+   wall rho=1e4 fam=3 | ladder=6.536362324399518e-7 pose=Some(21990998.92405417) | ladder=3.5524419739920496e-7 pose=Some(21990998.924054082)
+   sphere rho=1e4 fam=3 | pose=Some(4.0318323618972085e-7) | pose=Some(3.664200682945907e-7)
+   wall rho=1e4 fam=4 | ladder=6.160118125593081e-7 pose=Some(22172640.303052153) | ladder=3.5524419739920496e-7 pose=Some(22172640.30305208)
+   sphere rho=1e4 fam=4 | pose=Some(9000000.000000387) | pose=Some(9000000.000000348)
+   wall rho=1e4 fam=5 | ladder=7.037505321468132e-7 pose=Some(22018151.098678485) | ladder=4.496097580062728e-7 pose=Some(22018151.098678485)
+   sphere rho=1e4 fam=5 | pose=Some(14062500.000000447) | pose=Some(14062500.000000464)
+   wall rho=1e5 fam=0 | ladder=6.586684209958933e-5 pose=Some(2199099892.405405) | ladder=3.552686506389162e-5 pose=Some(2199099892.4054084)
+   sphere rho=1e5 fam=0 | pose=Some(4.790667651092984e-5) | pose=Some(4.790667651092984e-5)
+   wall rho=1e5 fam=1 | ladder=6.586684209958933e-5 pose=Some(2199099892.405405) | ladder=3.552686506389162e-5 pose=Some(2199099892.4054084)
+   sphere rho=1e5 fam=1 | pose=Some(3.174779853087858e-5) | pose=Some(3.648053938029787e-5)
+   wall rho=1e5 fam=2 | ladder=6.210440011152495e-5 pose=Some(2217264030.3052034) | ladder=3.552686506389162e-5 pose=Some(2217264030.305208)
+   sphere rho=1e5 fam=2 | pose=Some(900000000.0000287) | pose=Some(900000000.0000348)
+   wall rho=1e5 fam=3 | ladder=6.535995489554233e-5 pose=Some(2199099892.405416) | ladder=3.552686506389162e-5 pose=Some(2199099892.4054084)
+   sphere rho=1e5 fam=3 | pose=Some(4.00272488978794e-5) | pose=Some(3.648053938029787e-5)
+   wall rho=1e5 fam=4 | ladder=6.159751290747796e-5 pose=Some(2217264030.305215) | ladder=3.552686506389162e-5 pose=Some(2217264030.305208)
+   sphere rho=1e5 fam=4 | pose=Some(900000000.0000384) | pose=Some(900000000.0000348)
+   wall rho=1e5 fam=5 | ladder=7.037138486622847e-5 pose=Some(2201815109.8678484) | ladder=4.4963726807515305e-5 pose=Some(2201815109.867848)
+   sphere rho=1e5 fam=5 | pose=Some(1406250000.0000453) | pose=Some(1406250000.000047)
+   wall rho=1e6 fam=0 | ladder=6.58672165718995e-3 pose=Some(219909989240.54047) | ladder=3.552710961540063e-3 pose=Some(219909989240.54077)
+   sphere rho=1e6 fam=0 | pose=Some(0.004790705041962255) | pose=Some(0.004790705041962255)
+   wall rho=1e6 fam=1 | ladder=6.58672165718995e-3 pose=Some(219909989240.54047) | ladder=3.552710961540063e-3 pose=Some(219909989240.54077)
+   sphere rho=1e6 fam=1 | pose=Some(0.0031953523294929696) | pose=Some(0.003674781274040063)
+   wall rho=1e6 fam=2 | ladder=6.210477458383514e-3 pose=Some(221726403030.52036) | ladder=3.552710961540063e-3 pose=Some(221726403030.52078)
+   sphere rho=1e6 fam=2 | pose=Some(90000000000.00291) | pose=Some(90000000000.0035)
+   wall rho=1e6 fam=3 | ladder=6.535958806465389e-3 pose=Some(219909989240.5416) | ladder=3.552710961540063e-3 pose=Some(219909989240.54077)
+   sphere rho=1e6 fam=3 | pose=Some(0.004023281317360915) | pose=Some(0.003674781274040063)
+   wall rho=1e6 fam=4 | ladder=6.159714607658953e-3 pose=Some(221726403030.5215) | ladder=3.552710961540063e-3 pose=Some(221726403030.52078)
+   sphere rho=1e6 fam=4 | pose=Some(90000000000.00388) | pose=Some(90000000000.0035)
+   wall rho=1e6 fam=5 | ladder=7.037101803534004e-3 pose=Some(220181510986.78482) | ladder=4.496400192813715e-3 pose=Some(220181510986.78482)
+   sphere rho=1e6 fam=5 | pose=Some(140625000000.00458) | pose=Some(140625000000.00467)
+== DOORS: 28080 calls; identical 27464; same verdict other bits 347; verdict moved 269
+     117  Unsettled:Tangency -> Miss
+      29  Unsettled:Tangency -> Certified2
+      23  Unsettled:Meter -> Miss
+      16  Unsettled:Exhausted -> Unsettled:Meter
+      13  Unsettled:Meter -> Certified2
+      12  Refused:Sphere -> Unsettled:Meter
+      11  Unsettled:Meter -> Refused:Cone
+       9  Unsettled:Exhausted -> Unsettled:Tangency
+       9  Unsettled:Meter -> Refused:Sphere
+       7  Certified2 -> Unsettled:Meter
+       6  Miss -> Unsettled:Meter
+       4  Unsettled:Meter -> Unsettled:Tangency
+       3  Refused:Cylinder -> Certified2
+       2  Unsettled:Exhausted -> Miss
+       1  Refused:Cylinder -> Unsettled:Meter
+       1  Refused:Sphere -> Certified2
+       1  Unsettled:Meter -> Refused:Cylinder
+       1  Certified2 -> Refused:Cylinder
+       1  Refused:Sphere -> Unsettled:Tangency
+       1  Unsettled:Tangency -> Refused:Cone
+       1  Unsettled:Tangency -> Certified1
+       1  Unsettled:Tangency -> Refused:Sphere
+== answered on base, refused on head: 14
+      7 ('sphere', 'arc1.0', 'eps=1e-12')
+      4 ('sphere', 'centre1.0', 'eps=1e-12')
+      2 ('sphere', 'arc1.0', 'eps=1e-9')
+      1 ('wall', 'arc0.8', 'eps=1e-12')
+      (('wall', 'arc0.8', 'eps=1e-12'), '0.91.0.4', (0.034547952534349204, 13.204681849448718, -3.0726176328661363e-10), 3.072617632763269e-10, 'Certified2', 'Refused:Cylinder')
+      (('sphere', 'arc1.0', 'eps=1e-9'), '0.185.1.3', (33.330151408009755, 32.41310455359399, 7.317756494090031e-06), 7.317757294751821e-06, 'Certified2', 'Unsettled:Meter')
+      (('sphere', 'arc1.0', 'eps=1e-12'), '0.195.1.3', (6.425338252863495, 43.96637266486761, 2.946579800119848e-06), 2.946580475344243e-06, 'Miss', 'Unsettled:Meter')
+      (('sphere', 'centre1.0', 'eps=1e-12'), '0.258.1.1', (1.0, 244.70509322101995, -2.7246133559162804e-06), 2.724609644130574e-06, 'Certified2', 'Unsettled:Meter')
+      (('sphere', 'arc1.0', 'eps=1e-12'), '0.258.1.3', (1.0, 244.70509322101995, -2.7246133559162804e-06), 2.7246096441721353e-06, 'Certified2', 'Unsettled:Meter')
+      (('sphere', 'centre1.0', 'eps=1e-12'), '1.17.1.1', (0.29124493963014964, 283.66099629070237, 0.07891801902102075), 0.08961014252040249, 'Miss', 'Unsettled:Meter')
+      (('sphere', 'arc1.0', 'eps=1e-9'), '1.17.1.3', (0.29124493963014964, 283.66099629070237, 0.07891801902102075), 0.08961014252042157, 'Miss', 'Unsettled:Meter')
+      (('sphere', 'arc1.0', 'eps=1e-12'), '1.17.1.3', (0.29124493963014964, 283.66099629070237, 0.07891801902102075), 0.08961014252042157, 'Miss', 'Unsettled:Meter')
+      (('sphere', 'arc1.0', 'eps=1e-12'), '1.36.1.3', (1.0, 1.1101945266216418, -3.392705125923628e-05), 3.392647573686019e-05, 'Certified2', 'Unsettled:Meter')
+      (('sphere', 'centre1.0', 'eps=1e-12'), '1.134.1.1', (1.0, 1548.5794679414091, 0.03909187096315501), 0.0398559581509362, 'Miss', 'Unsettled:Meter')
+      (('sphere', 'arc1.0', 'eps=1e-12'), '1.134.1.3', (1.0, 1548.5794679414091, 0.03909187096315501), 0.039855958150854895, 'Miss', 'Unsettled:Meter')
+      (('sphere', 'arc1.0', 'eps=1e-12'), '1.171.1.3', (0.014046588631123215, 120.09141515952032, -4.738357523109523e-06), 4.737558324363794e-06, 'Certified2', 'Unsettled:Meter')
+      (('sphere', 'centre1.0', 'eps=1e-12'), '1.239.1.1', (0.010450918102740668, 75.38252679692354, -6.9122195383423275e-06), 6.909933667098636e-06, 'Certified2', 'Unsettled:Meter')
+      (('sphere', 'arc1.0', 'eps=1e-12'), '1.239.1.3', (0.010450918102740668, 75.38252679692354, -6.9122195383423275e-06), 6.909933673192239e-06, 'Certified2', 'Unsettled:Meter')
+== refused on base, answered on head: 189
+     32 ('sphere', 'arc1.0', 'eps=1e-12')
+     25 ('sphere', 'arc1.25', 'eps=1e-12')
+     24 ('wall', 'arc1.25', 'eps=1e-12')
+     22 ('wall', 'arc0.8', 'eps=1e-12')
+     21 ('wall', 'arc1.0', 'eps=1e-12')
+     21 ('sphere', 'arc0.8', 'eps=1e-12')
+     12 ('sphere', 'centre1.0', 'eps=1e-12')
+      4 ('sphere', 'centre1.0', 'eps=1e-9')
+      4 ('wall', 'centre0.8', 'eps=1e-12')
+      3 ('cone', 'arc1.25', 'eps=1e-9')
+      3 ('wall', 'circle', 'eps=1e-12')
+      3 ('wall', 'centre1.0', 'eps=1e-12')
+      2 ('cone', 'arc1.25', 'eps=1e-12')
+      2 ('sphere', 'centre0.8', 'eps=1e-12')
+      1 ('wall', 'circle', 'eps=1e-9')
+      1 ('wall', 'centre1.0', 'eps=1e-9')
+      1 ('wall', 'centre0.8', 'eps=1e-9')
+      1 ('wall', 'arc1.0', 'eps=1e-9')
+      1 ('wall', 'arc0.8', 'eps=1e-9')
+      1 ('wall', 'arc1.25', 'eps=1e-9')
+      1 ('sphere', 'arc0.8', 'eps=1e-9')
+      1 ('sphere', 'arc1.25', 'eps=1e-9')
+      1 ('cone', 'centre0.8', 'eps=1e-12')
+      1 ('cone', 'arc0.8', 'eps=1e-12')
+      1 ('sphere', 'arc1.0', 'eps=1e-9')
+== judged wrong on head: 1036 ; on base: 1033
+      (('cone', 'circle', 'eps=1e-12'), '0.12.2.0', (1.0, 6.54160909796251, 1.234892492003726e-09), 1.2348925587530144e-09, 'count 2 vs 1', 'Certified 2 -1.8292492645739256 -0.6195425570376889', '| base:', 'Certified2', 'count 2 vs 1')
+      (('cone', 'centre1.0', 'eps=1e-12'), '0.12.2.1', (1.0, 6.54160909796251, 1.234892492003726e-09), 1.2348925587530144e-09, 'count 2 vs 1', 'Certified 2 -1.8292492645739256 -0.6195425570376886', '| base:', 'Certified2', 'count 2 vs 1')
+      (('cone', 'centre0.8', 'eps=1e-12'), '0.12.2.2', (1.0, 6.54160909796251, 1.234892492003726e-09), 1.2348925587005724e-09, 'count 2 vs 1', 'Certified 2 -1.5724446738417972 -0.5707571052171582', '| base:', 'Certified2', 'count 2 vs 1')
+      (('cone', 'arc1.0', 'eps=1e-12'), '0.12.2.3', (1.0, 6.54160909796251, 1.234892492003726e-09), 1.234892623980231e-09, 'count 2 vs 1', 'Certified 2 -1.8292492645739253 -0.6195425570376882', '| base:', 'Certified2', 'count 2 vs 1')
+      (('cone', 'arc0.8', 'eps=1e-12'), '0.12.2.4', (1.0, 6.54160909796251, 1.234892492003726e-09), 1.234892623927789e-09, 'count 2 vs 1', 'Certified 2 -1.5724446738417972 -0.5707571052171577', '| base:', 'Certified2', 'count 2 vs 1')
+      (('cone', 'arc1.25', 'eps=1e-12'), '0.12.2.5', (1.0, 6.54160909796251, 1.234892492003726e-09), 1.234892624019965e-09, 'count 2 vs 1', 'Certified 2 -2.056131880610571 -0.7008747821114752', '| base:', 'Certified2', 'count 2 vs 1')
+      (('cone', 'circle', 'eps=1e-9'), '0.15.2.0', (0.04314004522273859, 1.2176406647257403, 6.430923621783807e-06), 6.431348960792684e-06, 'count 2 vs 1', 'Certified 2 0.5696827143195422 1.6924071217032086', '| base:', 'Certified2', 'count 2 vs 1')
+      (('cone', 'circle', 'eps=1e-12'), '0.15.2.0', (0.04314004522273859, 1.2176406647257403, 6.430923621783807e-06), 6.431348960792684e-06, 'count 2 vs 1', 'Certified 2 0.5696827143195422 1.6924071217032086', '| base:', 'Certified2', 'count 2 vs 1')
+      (('cone', 'centre1.0', 'eps=1e-9'), '0.15.2.1', (0.04314004522273859, 1.2176406647257403, 6.430923621783807e-06), 6.431348960792684e-06, 'count 2 vs 1', 'Certified 2 0.5696827143195415 1.6924071217032088', '| base:', 'Certified2', 'count 2 vs 1')
+      (('cone', 'centre1.0', 'eps=1e-12'), '0.15.2.1', (0.04314004522273859, 1.2176406647257403, 6.430923621783807e-06), 6.431348960792684e-06, 'count 2 vs 1', 'Certified 2 0.5696827143195415 1.6924071217032088', '| base:', 'Certified2', 'count 2 vs 1')
+      (('cone', 'centre0.8', 'eps=1e-9'), '0.15.2.2', (0.04314004522273859, 1.2176406647257403, 6.430923621783807e-06), 6.431398235613536e-06, 'count 2 vs 1', 'Certified 2 0.40034201442094447 1.5037322588925546', '| base:', 'Certified2', 'count 2 vs 1')
+      (('cone', 'centre0.8', 'eps=1e-12'), '0.15.2.2', (0.04314004522273859, 1.2176406647257403, 6.430923621783807e-06), 6.431398235613536e-06, 'count 2 vs 1', 'Certified 2 0.40034201442094447 1.5037322588925546', '| base:', 'Certified2', 'count 2 vs 1')
+      (('cone', 'arc1.0', 'eps=1e-9'), '0.15.2.3', (0.04314004522273859, 1.2176406647257403, 6.430923621783807e-06), 6.431348960860295e-06, 'count 2 vs 1', 'Certified 2 0.5696827143195415 1.6924071217032088', '| base:', 'Certified2', 'count 2 vs 1')
+      (('cone', 'arc1.0', 'eps=1e-12'), '0.15.2.3', (0.04314004522273859, 1.2176406647257403, 6.430923621783807e-06), 6.431348960860295e-06, 'count 2 vs 1', 'Certified 2 0.5696827143195415 1.6924071217032088', '| base:', 'Certified2', 'count 2 vs 1')
+      (('cone', 'arc0.8', 'eps=1e-9'), '0.15.2.4', (0.04314004522273859, 1.2176406647257403, 6.430923621783807e-06), 6.431398235681148e-06, 'count 2 vs 1', 'Certified 2 0.4003420144209443 1.5037322588925541', '| base:', 'Certified2', 'count 2 vs 1')
+      (('cone', 'arc0.8', 'eps=1e-12'), '0.15.2.4', (0.04314004522273859, 1.2176406647257403, 6.430923621783807e-06), 6.431398235681148e-06, 'count 2 vs 1', 'Certified 2 0.4003420144209443 1.5037322588925541', '| base:', 'Certified2', 'count 2 vs 1')
+      (('cone', 'arc1.25', 'eps=1e-9'), '0.15.2.5', (0.04314004522273859, 1.2176406647257403, 6.430923621783807e-06), 6.431322458533807e-06, 'count 2 vs 1', 'Certified 2 0.7608952143070089 1.8861644754669424', '| base:', 'Certified2', 'count 2 vs 1')
+      (('cone', 'arc1.25', 'eps=1e-12'), '0.15.2.5', (0.04314004522273859, 1.2176406647257403, 6.430923621783807e-06), 6.431322458533807e-06, 'count 2 vs 1', 'Certified 2 0.7608952143070089 1.8861644754669424', '| base:', 'Certified2', 'count 2 vs 1')
+      (('cone', 'arc1.0', 'eps=1e-9'), '0.17.2.3', (0.9712440310415029, 65.2975556134454, 6.377367264513027e-06), 2.2833611075632948e-06, 'count 2 vs 1', 'Certified 2 0.0012974190510836876 1.7799099224908757', '| base:', 'Certified2', 'count 2 vs 1')
+      (('cone', 'arc0.8', 'eps=1e-9'), '0.17.2.4', (0.9712440310415029, 65.2975556134454, 6.377367264513027e-06), 6.37672683917045e-06, 'count 4 vs 3', 'Certified 4 -0.014243732997072758 -0.000796448317328314 0.00', '| base:', 'Certified4', 'count 4 vs 3')
+      (('cone', 'arc1.25', 'eps=1e-9'), '0.17.2.5', (0.9712440310415029, 65.2975556134454, 6.377367264513027e-06), 6.3791379963233665e-06, 'count 2 vs 1', 'Certified 2 0.008242500706364704 1.9880531169017224', '| base:', 'Certified2', 'count 2 vs 1')
+      (('wall', 'circle', 'eps=1e-9'), '0.20.0.0', (1.0, 2.2126442409261955, 1.1074014879786672e-08), 1.1074014877576039e-08, 'count 4 vs 2', 'Certified 4 -1.4744910772196689 -0.0001000540535453652 0.000', '| base:', 'Certified4', 'count 4 vs 2')
+      (('wall', 'centre1.0', 'eps=1e-9'), '0.20.0.1', (1.0, 2.2126442409261955, 1.1074014879786672e-08), 1.1074014877576039e-08, 'count 4 vs 2', 'Certified 4 -1.4744910772196689 -0.0001000540535453652 0.000', '| base:', 'Certified4', 'count 4 vs 2')
+      (('wall', 'centre0.8', 'eps=1e-9'), '0.20.0.2', (1.0, 2.2126442409261955, 1.1074014879786672e-08), 1.1074014877576039e-08, 'count 4 vs 2', 'Certified 4 -1.4745100044737425 -0.0001000521516330625 0.000', '| base:', 'Certified4', 'count 4 vs 2')
+      (('wall', 'arc1.0', 'eps=1e-9'), '0.20.0.3', (1.0, 2.2126442409261955, 1.1074014879786672e-08), 1.1074014877576039e-08, 'count 4 vs 2', 'Certified 4 -1.4744910772196689 -0.00010005405426519148 0.00', '| base:', 'Certified4', 'count 4 vs 2')
+      (('wall', 'arc0.8', 'eps=1e-9'), '0.20.0.4', (1.0, 2.2126442409261955, 1.1074014879786672e-08), 1.1074014877576039e-08, 'count 4 vs 2', 'Certified 4 -1.4745100044737423 -0.00010005215158672304 0.00', '| base:', 'Certified4', 'count 4 vs 2')
+      (('wall', 'arc1.25', 'eps=1e-9'), '0.20.0.5', (1.0, 2.2126442409261955, 1.1074014879786672e-08), 1.1074014877576039e-08, 'count 4 vs 2', 'Certified 4 -1.4744615020133545 -0.00010005702706518068 0.00', '| base:', 'Certified4', 'count 4 vs 2')
+      (('wall', 'circle', 'eps=1e-9'), '0.22.0.0', (1.0, 1.0382422774360047, -1.2460498321373838e-07), 1.2460497546733437e-07, 'count 2 vs 0', 'Certified 2 -2.3265414605630497 2.613347716927668', '| base:', 'Certified2', 'count 2 vs 0')
+      (('wall', 'circle', 'eps=1e-12'), '0.22.0.0', (1.0, 1.0382422774360047, -1.2460498321373838e-07), 1.2460497546733437e-07, 'count 2 vs 0', 'Certified 2 -2.3265414605630497 2.613347716927668', '| base:', 'Certified2', 'count 2 vs 0')
+      (('wall', 'centre1.0', 'eps=1e-9'), '0.22.0.1', (1.0, 1.0382422774360047, -1.2460498321373838e-07), 1.2460497546733437e-07, 'count 2 vs 0', 'Certified 2 -2.3265414605630497 2.613347716927668', '| base:', 'Certified2', 'count 2 vs 0')
+   of head's, also wrong on base: 1033
+   HEAD-ONLY (('wall', 'arc1.25', 'eps=1e-12'), '0.241.0.5', (78.73695902547107, 280.08908951119656, 1.3465017179208806e-11), 1.3471890270012651e-11, 'count 1 vs 0', 'Certified 1 2.027884046469415', '| base:', 'Unsettled:Tangency', None)
+   HEAD-ONLY (('cone', 'centre0.8', 'eps=1e-12'), '1.164.2.2', (1.0, 0.9174908234557612, -1.2099182901377407e-11), 1.2099261962916913e-11, 'count 2 vs 0', 'Certified 2 -2.634738522629031 1.9830253355426055', '| base:', 'Unsettled:Tangency', None)
+   HEAD-ONLY (('cone', 'arc0.8', 'eps=1e-12'), '1.164.2.4', (1.0, 0.9174908234557612, -1.2099182901377407e-11), 1.2099231166225436e-11, 'count 2 vs 0', 'Certified 2 -2.634738522629031 1.9830253355426066', '| base:', 'Unsettled:Tangency', None)
+== ZERO lane (a, held, d, surf, eps): head verdict [max root err m] | base verdict [max root err m]
+  a=1e0 arc eps=1e-6 surf=0: C2[3.8e-16]|C2[2.8e-16] ; C2[2.1e-16]|C2[6.7e-16] ; C2[6.0e-17]|C2[7.7e-16] ; C2[2.4e-16]|C2[4.6e-16] ; Miss[None]|Miss[None]=
+  a=1e0 arc eps=1e-9 surf=0: C2[3.8e-16]|C2[2.8e-16] ; C2[2.1e-16]|C2[6.7e-16] ; C2[6.0e-17]|C2[7.7e-16] ; C2[2.4e-16]|C2[4.6e-16] ; Miss[None]|Miss[None]=
+  a=1e0 arc eps=1e-12 surf=0: C2[3.8e-16]|C2[2.8e-16] ; C2[2.1e-16]|C2[6.7e-16] ; C2[6.0e-17]|C2[7.7e-16] ; C2[2.4e-16]|C2[4.6e-16] ; Miss[None]|Miss[None]=
+  a=1e0 arc eps=1e-6 surf=1: C2[1.9e-16]|C2[2.9e-16] ; C2[1.5e-16]|C2[7.3e-16] ; C2[4.7e-17]|C2[4.5e-16] ; C2[2.5e-16]|C2[6.4e-16] ; Miss[None]|Miss[None]=
+  a=1e0 arc eps=1e-9 surf=1: C2[1.9e-16]|C2[2.9e-16] ; C2[1.5e-16]|C2[7.3e-16] ; C2[4.7e-17]|C2[4.5e-16] ; C2[2.5e-16]|C2[6.4e-16] ; Miss[None]|Miss[None]=
+  a=1e0 arc eps=1e-12 surf=1: C2[1.9e-16]|C2[2.9e-16] ; C2[1.5e-16]|C2[7.3e-16] ; C2[4.7e-17]|C2[4.5e-16] ; C2[2.5e-16]|C2[6.4e-16] ; Miss[None]|Miss[None]=
+  a=1e0 centre eps=1e-6 surf=0: C2[6.0e-17]|C2[2.8e-16] ; C2[6.7e-16]|C2[6.7e-16]= ; C2[7.7e-16]|C2[7.7e-16]= ; C2[4.5e-16]|C2[4.6e-16] ; Miss[None]|Miss[None]=
+  a=1e0 centre eps=1e-9 surf=0: C2[6.0e-17]|C2[2.8e-16] ; C2[6.7e-16]|C2[6.7e-16]= ; C2[7.7e-16]|C2[7.7e-16]= ; C2[4.5e-16]|C2[4.6e-16] ; Miss[None]|Miss[None]=
+  a=1e0 centre eps=1e-12 surf=0: C2[6.0e-17]|C2[2.8e-16] ; C2[6.7e-16]|C2[6.7e-16]= ; C2[7.7e-16]|C2[7.7e-16]= ; C2[4.5e-16]|C2[4.6e-16] ; Miss[None]|Miss[None]=
+  a=1e0 centre eps=1e-6 surf=1: C2[3.7e-16]|C2[2.9e-16] ; C2[7.3e-16]|C2[7.3e-16] ; C2[4.5e-16]|C2[4.5e-16]= ; C2[2.0e-16]|C2[6.4e-16] ; Miss[None]|Miss[None]=
+  a=1e0 centre eps=1e-9 surf=1: C2[3.7e-16]|C2[2.9e-16] ; C2[7.3e-16]|C2[7.3e-16] ; C2[4.5e-16]|C2[4.5e-16]= ; C2[2.0e-16]|C2[6.4e-16] ; Miss[None]|Miss[None]=
+  a=1e0 centre eps=1e-12 surf=1: C2[3.7e-16]|C2[2.9e-16] ; C2[7.3e-16]|C2[7.3e-16] ; C2[4.5e-16]|C2[4.5e-16]= ; C2[2.0e-16]|C2[6.4e-16] ; Miss[None]|Miss[None]=
+  a=1e0 circle eps=1e-6 surf=0: C2[2.8e-16]|C2[2.8e-16]= ; C2[6.7e-16]|C2[6.7e-16]= ; C2[1.2e-16]|C2[1.2e-16]= ; C2[4.6e-16]|C2[4.6e-16]= ; Miss[None]|Miss[None]=
+  a=1e0 circle eps=1e-9 surf=0: C2[2.8e-16]|C2[2.8e-16]= ; C2[6.7e-16]|C2[6.7e-16]= ; C2[1.2e-16]|C2[1.2e-16]= ; C2[4.6e-16]|C2[4.6e-16]= ; Miss[None]|Miss[None]=
+  a=1e0 circle eps=1e-12 surf=0: C2[2.8e-16]|C2[2.8e-16]= ; C2[6.7e-16]|C2[6.7e-16]= ; C2[1.2e-16]|C2[1.2e-16]= ; C2[4.6e-16]|C2[4.6e-16]= ; Miss[None]|Miss[None]=
+  a=1e0 circle eps=1e-6 surf=1: C2[3.7e-16]|C2[2.9e-16] ; C2[7.3e-16]|C2[7.3e-16] ; C2[4.5e-16]|C2[4.5e-16]= ; C2[2.0e-16]|C2[6.4e-16] ; Miss[None]|Miss[None]=
+  a=1e0 circle eps=1e-9 surf=1: C2[3.7e-16]|C2[2.9e-16] ; C2[7.3e-16]|C2[7.3e-16] ; C2[4.5e-16]|C2[4.5e-16]= ; C2[2.0e-16]|C2[6.4e-16] ; Miss[None]|Miss[None]=
+  a=1e0 circle eps=1e-12 surf=1: C2[3.7e-16]|C2[2.9e-16] ; C2[7.3e-16]|C2[7.3e-16] ; C2[4.5e-16]|C2[4.5e-16]= ; C2[2.0e-16]|C2[6.4e-16] ; Miss[None]|Miss[None]=
+  a=3e1 arc eps=1e-6 surf=0: C2[2.5e-17]|C2[9.2e-14] ; Miss[None]|Miss[None]= ; C2[4.0e-17]|C2[6.6e-13] ; Miss[None]|Miss[None]= ; C2[3.6e-16]|C2[6.9e-14]
+  a=3e1 arc eps=1e-9 surf=0: C2[2.5e-17]|C2[9.2e-14] ; Miss[None]|Miss[None]= ; C2[4.0e-17]|C2[6.6e-13] ; Miss[None]|Miss[None]= ; C2[3.6e-16]|C2[6.9e-14]
+  a=3e1 arc eps=1e-12 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=3e1 arc eps=1e-6 surf=1: C2[1.5e-17]|C2[8.0e-14] ; C2[4.7e-16]|C2[1.7e-12] ; C2[1.6e-17]|C2[2.2e-13] ; C2[1.3e-15]|C2[1.8e-12] ; C2[3.1e-16]|C2[5.5e-14]
+  a=3e1 arc eps=1e-9 surf=1: C2[1.5e-17]|C2[8.0e-14] ; C2[4.7e-16]|C2[1.7e-12] ; C2[1.6e-17]|C2[2.2e-13] ; C2[1.3e-15]|C2[1.8e-12] ; C2[3.1e-16]|C2[5.5e-14]
+  a=3e1 arc eps=1e-12 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=3e1 centre eps=1e-6 surf=0: C2[9.2e-14]|C2[9.2e-14]= ; Miss[None]|Miss[None]= ; C2[6.6e-13]|C2[6.6e-13]= ; Miss[None]|Miss[None]= ; C2[5.5e-14]|C2[6.9e-14]
+  a=3e1 centre eps=1e-9 surf=0: C2[9.2e-14]|C2[9.2e-14]= ; Miss[None]|Miss[None]= ; C2[6.6e-13]|C2[6.6e-13]= ; Miss[None]|Miss[None]= ; C2[5.5e-14]|C2[6.9e-14]
+  a=3e1 centre eps=1e-12 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=3e1 centre eps=1e-6 surf=1: C2[8.0e-14]|C2[8.0e-14]= ; C2[1.8e-12]|C2[1.7e-12] ; C2[2.2e-13]|C2[2.2e-13]= ; C2[1.8e-12]|C2[1.8e-12]= ; C2[5.5e-14]|C2[5.5e-14]=
+  a=3e1 centre eps=1e-9 surf=1: C2[8.0e-14]|C2[8.0e-14]= ; C2[1.8e-12]|C2[1.7e-12] ; C2[2.2e-13]|C2[2.2e-13]= ; C2[1.8e-12]|C2[1.8e-12]= ; C2[5.5e-14]|C2[5.5e-14]=
+  a=3e1 centre eps=1e-12 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=3e1 circle eps=1e-6 surf=0: C2[6.9e-15]|C2[6.9e-15]= ; Miss[None]|Miss[None]= ; C2[1.9e-14]|C2[1.9e-14]= ; Miss[None]|Miss[None]= ; C2[1.5e-14]|C2[1.5e-14]=
+  a=3e1 circle eps=1e-9 surf=0: C2[6.9e-15]|C2[6.9e-15]= ; Miss[None]|Miss[None]= ; C2[1.9e-14]|C2[1.9e-14]= ; Miss[None]|Miss[None]= ; C2[1.5e-14]|C2[1.5e-14]=
+  a=3e1 circle eps=1e-12 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=3e1 circle eps=1e-6 surf=1: C2[8.0e-14]|C2[8.0e-14]= ; C2[1.8e-12]|C2[1.7e-12] ; C2[2.2e-13]|C2[2.2e-13]= ; C2[1.8e-12]|C2[1.8e-12]= ; C2[5.5e-14]|C2[5.5e-14]=
+  a=3e1 circle eps=1e-9 surf=1: C2[8.0e-14]|C2[8.0e-14]= ; C2[1.8e-12]|C2[1.7e-12] ; C2[2.2e-13]|C2[2.2e-13]= ; C2[1.8e-12]|C2[1.8e-12]= ; C2[5.5e-14]|C2[5.5e-14]=
+  a=3e1 circle eps=1e-12 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e3 arc eps=1e-6 surf=0: C2[8.2e-17]|C2[9.9e-11] ; Miss[None]|Miss[None]= ; C2[1.7e-17]|C2[3.9e-10] ; Miss[None]|Miss[None]= ; C2[1.1e-16]|C2[3.1e-11]
+  a=1e3 arc eps=1e-9 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e3 arc eps=1e-12 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e3 arc eps=1e-6 surf=1: C2[8.3e-17]|C2[7.2e-11] ; C2[5.3e-16]|C2[1.5e-09] ; C2[4.8e-17]|C2[5.2e-11] ; C2[7.2e-15]|C2[2.3e-08] ; C2[3.3e-16]|C2[1.8e-11]
+  a=1e3 arc eps=1e-9 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e3 arc eps=1e-12 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e3 centre eps=1e-6 surf=0: C2[9.9e-11]|C2[9.9e-11]= ; Miss[None]|Miss[None]= ; C2[3.9e-10]|C2[3.9e-10]= ; Miss[None]|Miss[None]= ; C2[3.1e-11]|C2[3.1e-11]=
+  a=1e3 centre eps=1e-9 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e3 centre eps=1e-12 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e3 centre eps=1e-6 surf=1: C2[7.2e-11]|C2[7.2e-11]= ; C2[1.5e-09]|C2[1.5e-09]= ; C2[5.2e-11]|C2[5.2e-11] ; C2[2.3e-08]|C2[2.3e-08] ; C2[1.8e-11]|C2[1.8e-11]=
+  a=1e3 centre eps=1e-9 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e3 centre eps=1e-12 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e3 circle eps=1e-6 surf=0: C2[3.3e-13]|C2[3.3e-13]= ; Miss[None]|Miss[None]= ; C2[2.4e-13]|C2[2.4e-13]= ; Miss[None]|Miss[None]= ; C2[5.7e-13]|C2[5.7e-13]=
+  a=1e3 circle eps=1e-9 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e3 circle eps=1e-12 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e3 circle eps=1e-6 surf=1: C2[7.2e-11]|C2[7.2e-11]= ; C2[1.5e-09]|C2[1.5e-09]= ; C2[5.2e-11]|C2[5.2e-11] ; C2[2.3e-08]|C2[2.3e-08] ; C2[1.8e-11]|C2[1.8e-11]=
+  a=1e3 circle eps=1e-9 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e3 circle eps=1e-12 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e6 arc eps=1e-6 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e6 arc eps=1e-9 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e6 arc eps=1e-12 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e6 arc eps=1e-6 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e6 arc eps=1e-9 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e6 arc eps=1e-12 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e6 centre eps=1e-6 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e6 centre eps=1e-9 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e6 centre eps=1e-12 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e6 centre eps=1e-6 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e6 centre eps=1e-9 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e6 centre eps=1e-12 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e6 circle eps=1e-6 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e6 circle eps=1e-9 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e6 circle eps=1e-12 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e6 circle eps=1e-6 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e6 circle eps=1e-9 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e6 circle eps=1e-12 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e7 arc eps=1e-6 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e7 arc eps=1e-9 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e7 arc eps=1e-12 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e7 arc eps=1e-6 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e7 arc eps=1e-9 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e7 arc eps=1e-12 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e7 centre eps=1e-6 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e7 centre eps=1e-9 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e7 centre eps=1e-12 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e7 centre eps=1e-6 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e7 centre eps=1e-9 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e7 centre eps=1e-12 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e7 circle eps=1e-6 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e7 circle eps=1e-9 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e7 circle eps=1e-12 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e7 circle eps=1e-6 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e7 circle eps=1e-9 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e7 circle eps=1e-12 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e8 arc eps=1e-6 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e8 arc eps=1e-9 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e8 arc eps=1e-12 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e8 arc eps=1e-6 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e8 arc eps=1e-9 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e8 arc eps=1e-12 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e8 centre eps=1e-6 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e8 centre eps=1e-9 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e8 centre eps=1e-12 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e8 centre eps=1e-6 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e8 centre eps=1e-9 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e8 centre eps=1e-12 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e8 circle eps=1e-6 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e8 circle eps=1e-9 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e8 circle eps=1e-12 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e8 circle eps=1e-6 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e8 circle eps=1e-9 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e8 circle eps=1e-12 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e9 arc eps=1e-6 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e9 arc eps=1e-9 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e9 arc eps=1e-12 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e9 arc eps=1e-6 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e9 arc eps=1e-9 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e9 arc eps=1e-12 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e9 centre eps=1e-6 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e9 centre eps=1e-9 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e9 centre eps=1e-12 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e9 centre eps=1e-6 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e9 centre eps=1e-9 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e9 centre eps=1e-12 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e9 circle eps=1e-6 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e9 circle eps=1e-9 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e9 circle eps=1e-12 surf=0: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e9 circle eps=1e-6 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e9 circle eps=1e-9 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=
+  a=1e9 circle eps=1e-12 surf=1: U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]= ; U:Meter[None]|U:Meter[None]=

@@ -1,0 +1,8 @@
+d1-old-fold KILLED by the_first_degrees_constant_about_an_anchor_is_the_stored_points_own
+split-rest-bounds-dropped KILLED by each_charge_covers_what_its_coefficients_bounds_admit
+turn-sups-one-about-anchor KILLED by each_charge_covers_what_its_coefficients_bounds_admit
+anchor-extremes-coefficient-bounds-dropped KILLED by each_charge_covers_what_its_coefficients_bounds_admit
+anchor-extremes-chain-ops-dropped KILLED by each_charge_covers_what_its_coefficients_bounds_admit
+extent-wide-misjudge-charge-dropped SURVIVED
+extent-wide-all-dropped KILLED by a_heights_extent_holds_its_window_within_its_bound
+done

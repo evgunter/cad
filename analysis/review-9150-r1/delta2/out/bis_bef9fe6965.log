@@ -1,0 +1,66 @@
+   Compiling num-traits v0.2.19
+   Compiling either v1.16.0
+   Compiling getrandom v0.4.3
+   Compiling version_check v0.9.5
+   Compiling rayon v1.12.0
+   Compiling slotmap v1.1.1
+   Compiling tempfile v3.27.0
+   Compiling ppv-lite86 v0.2.21
+   Compiling rusty-fork v0.3.1
+   Compiling rand_chacha v0.9.0
+   Compiling num-integer v0.1.46
+   Compiling rand v0.9.5
+   Compiling num-bigint v0.4.8
+   Compiling proptest v1.11.0
+   Compiling geom-core v0.0.0 (/root/.local/share/cad-work/review-9150-r1/mut/crates/geom-core)
+   Compiling bvh v0.0.0 (/root/.local/share/cad-work/review-9150-r1/mut/crates/bvh)
+   Compiling geom v0.0.0 (/root/.local/share/cad-work/review-9150-r1/mut/crates/geom)
+   Compiling geom-brep v0.0.0 (/root/.local/share/cad-work/review-9150-r1/mut/crates/geom-brep)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 42s
+────────────
+ Nextest run ID 4092f950-dc0d-4f42-8608-a072456b30ad with nextest profile: ci
+    Starting 1 test across 2 binaries (3400 tests skipped)
+        FAIL [   0.063s] (1/1) geom-brep pcurve_cache::ellipse_lane_rows::an_ellipses_form_stays_within_its_bound_on_every_chart
+  stdout ───
+
+    running 1 test
+    [fuzz] pcurve_cache::ellipse_lane_rows::coefficients: seed=0x304a8ddbc0385238 effort=1 — replay with CAD_FUZZ_SEED=0x304a8ddbc0385238
+    test pcurve_cache::ellipse_lane_rows::an_ellipses_form_stays_within_its_bound_on_every_chart ... FAILED
+
+    failures:
+
+    failures:
+        pcurve_cache::ellipse_lane_rows::an_ellipses_form_stays_within_its_bound_on_every_chart
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2130 filtered out; finished in 0.05s
+
+  stderr ───
+
+    thread 'pcurve_cache::ellipse_lane_rows::an_ellipses_form_stays_within_its_bound_on_every_chart' (16234) panicked at crates/geom-brep/src/pcurve_cache/ellipse_lane_rows.rs:493:9:
+    α 1.5706963267948966e0, the section near the parabola: the cone's coefficients' exact excess is over their charge 8.772752039134936e-2 — reproduce with CAD_FUZZ_SEED=0x304a8ddbc0385238 CAD_FUZZ_EFFORT=1
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+────────────
+     Summary [   0.075s] 1 test run: 0 passed, 1 failed, 3400 skipped
+        FAIL [   0.063s] (1/1) geom-brep pcurve_cache::ellipse_lane_rows::an_ellipses_form_stays_within_its_bound_on_every_chart
+  stdout ───
+
+    running 1 test
+    [fuzz] pcurve_cache::ellipse_lane_rows::coefficients: seed=0x304a8ddbc0385238 effort=1 — replay with CAD_FUZZ_SEED=0x304a8ddbc0385238
+    test pcurve_cache::ellipse_lane_rows::an_ellipses_form_stays_within_its_bound_on_every_chart ... FAILED
+
+    failures:
+
+    failures:
+        pcurve_cache::ellipse_lane_rows::an_ellipses_form_stays_within_its_bound_on_every_chart
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2130 filtered out; finished in 0.05s
+
+  stderr ───
+
+    thread 'pcurve_cache::ellipse_lane_rows::an_ellipses_form_stays_within_its_bound_on_every_chart' (16234) panicked at crates/geom-brep/src/pcurve_cache/ellipse_lane_rows.rs:493:9:
+    α 1.5706963267948966e0, the section near the parabola: the cone's coefficients' exact excess is over their charge 8.772752039134936e-2 — reproduce with CAD_FUZZ_SEED=0x304a8ddbc0385238 CAD_FUZZ_EFFORT=1
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+error: test run failed
+exit 100
