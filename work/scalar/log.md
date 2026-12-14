@@ -1299,3 +1299,15 @@ Usage, per `get_session` at each phase's end:
   - Declined: readers deriving on a miss, and completing on every rotation.
 - **The refusal that moves:** a squared line's net row now moves, or refuses `NotFinished` with its lane's refusal, where it refused `Corrupt`. The lane lists `Corrupt`'s matchers.
 - The heading above reads 01:56Z; it was written at 01:55Z.
+
+### 2026-12-14 02:08Z — 9200's second fix pass is in; the same reviewer reads items 2–3; 9147's delta has one report in
+
+- **9200, at head `5a1b0634a22`.**
+  - Ruling (b) is built. The backstop is named as the at-rest gate's check 3 (`PlanarFaceResidual`), pinned by `tier3_tests::offset_plane_at_rest_fails_planar_residuals`.
+  - 9147's F1 head `ad27299cd` is merged in. The door's enclosure took the place of `inside()` in `admit_stored`'s composite arm.
+  - 167 rows pass on the merged tree.
+  - The reviewer `session_013mPGJ3uKq5g5yQrPQfoLuq` reads items 2–3. I added one claim of my own: whether check 3 covers a tangent third face that is **not** a plane, or whether any other check reads a free, footed vertex against it at ε.
+- **9147's delta.**
+  - One report is in: NOT-MERGEABLE (2 MAJOR). The other is pending; adjudication waits for both.
+  - Hosted CI on `ad27299cd` is red in lint and in the slow set; I read that myself.
+  - The lane is fixing those gates locally and holds the push until the pair is in, so the frozen head stays put.
