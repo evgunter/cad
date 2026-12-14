@@ -6927,7 +6927,7 @@ impl Crossing {
 
 /// **Two cells shown to cross** (`[topology.tiers]`): a path in one
 /// face's cell from one side of the other face's carrier to the other,
-/// each side decided past the band, the cell inside its face, and every
+/// each side decided past the band, the path inside its face, and every
 /// point where the path can meet that carrier inside the other face.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Passage {
