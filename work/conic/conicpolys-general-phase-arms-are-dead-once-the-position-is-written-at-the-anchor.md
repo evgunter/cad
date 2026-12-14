@@ -27,3 +27,13 @@ build general-phase polynomials directly.
 Once `conic/polynomial` and `conic/anchor` have both landed, strip the
 general-phase arms to `(1, 0)` (or to the anchor form alone), with the
 rows that build them directly.
+
+**The formation magnitudes have no production reader (2026-12-14, PR 9159
+triage).** `ConicPoly`'s `mag` is read only by `ConicPoly::terms` and by
+`split_second`'s copy of it into `first`. `terms()` has no caller in
+production; its one reader is `curves::conic::phase_rows`. So
+`Turn::magnitudes` is unobservable outside rows: replacing its phase arm
+with `(mx, my)` survives geom's rows and the whole downstream fast set
+(`cargo nextest run --profile ci -p geom-brep -p topo -p sweep`, 11017 of
+11017). Strip `mag` with the arms, or give `terms()` the reader it was
+written for.
