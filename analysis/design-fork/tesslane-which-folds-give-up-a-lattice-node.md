@@ -560,3 +560,25 @@ Full texts: `…-add19-A.md`, `…-add19-B.md` (both 22:29Z).
   re-run; keep the phase arm and count runs whose routes disagree; do
   not compose `repeat_columns` yet, build one cell instead.
 - Copies: `…-add20-A.md`, `…-add20-B.md`, `…-items345-lane.md`.
+
+## Addendum 21 answered; addendum 22 sent (recorded 22:39Z, 2026-12-14)
+
+- **Means paragraph:** both yes with the five words.
+- **Spindle rule (a)–(f):** both yes as written, (c) and (d)'s means
+  clause included.
+- **Origin walk:** both yes, it is the means they wrote; both start it
+  from the run's face of least key; both say a phase of π at even n is
+  not to be relied on (B asks for a control with odd n and a turned
+  chart). The count of runs whose routes disagree is still owed.
+- **`repeat_columns`:** both: the unit's, with a row; no word in the
+  sentence; n not raised. Crossed on the means: A, the face does not
+  lay the one line (only where no rim end or point of that face needs
+  it); B, the face takes a further line treated as a rim's end or a
+  floor's point. Addendum 22 asks which, or that the unit chooses by
+  the constructed cell.
+- **The one `For Ev`:** written by B (copy `…-add21-B.md`, from
+  "## For Ev"), figures left in brackets; shown to A in addendum 22 for
+  yes or fewest words. B's notes for me: "130 cells" may be cited for
+  the count form only; the duplicate position is out of every
+  send-back list (the probe's orphan ids).
+- Addendum 22 on the problem branch @ f8a9cfd84a.
