@@ -1882,3 +1882,12 @@ coincidence is now a margined verdict (no declarations), checked by the
   - **Implementation dispatched** to an Opus 5.5 lane on `encl/recentring-frame`. It carries out the row's design, re-baselines only in the predicted direction, and closes the row.
   - **Review tier: single FULL review, on Fable.** The change is a public type at geom-core's cell-quotient door, plus pins that move with certified widths. One reviewer can read and falsify it, but believing the re-baselines takes more than reading. It is not a broad architectural decision; that was made in PR 9233.
   (ENCL orchestrator)
+- 2026-12-14 — **The recentring frame implementation is up as PR 9253** (`encl/recentring-frame`). It is open, and CI is green on its head.
+  - `polynomial_area_pieces` now reads no frame.
+  - `CellBlock::Points(PointBlock)` takes its frame through two doors only: `CellBlock::points`, which uses the block's first point at `T`, and `CellBlock::<Interval>::points_about`, which takes an exact `f64` point (marked `from_f64: concrete`).
+  - `recentre_origin`'s fallback from non-finite to `0.0` is gone.
+  - No committed pin moved. The rational arm is bit-identical; the integral arm tightens at every station, by +4.4e-7 on the 1e6 floor.
+  - One residue is filed: `first-point-frame-on-wide-interval-points-is-unmeasured` (P3).
+  - The lane's local default-eps run failed four census rows over files the diff doesn't touch. Their kind is already filed under GREEN, and the review is told to flag them only if the diff moves them.
+  - The single FULL review has been dispatched on Fable, per the tier logged at dispatch.
+  (ENCL orchestrator)
