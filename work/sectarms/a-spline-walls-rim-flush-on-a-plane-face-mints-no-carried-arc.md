@@ -2,11 +2,12 @@
 id: a-spline-walls-rim-flush-on-a-plane-face-mints-no-carried-arc
 kind: issue
 title: A spline wall's rim lying in a plane face of the other solid mints no carried arc: the boolean stops at the carry's Unminted(WallRegion)
-status: open
+status: review
 opened: 2026-12-14
 priority: P0
 cost: M
-refs: [the-join-reads-a-spline-implicit-section]
+refs: [the-join-reads-a-spline-implicit-section, a-spline-solid-flush-on-a-plane-face-refuses-at-the-fallbacks-nurbs-re-gate]
+branch: sectarms/flush-rim-carried
 ---
 
 Filed by the `sectarms/join-retire-plane-wall` lane (2026-12-14).
@@ -53,3 +54,16 @@ When this lands it is the first time the plane × spline curved-edge
 route (`germ_branch`, `join.rs`) builds anything: on PR 9283 every input
 that reaches it refuses at `WallRegion`. Its row then holds the flush
 lofted cylinder to its volume in all six operations.
+
+## Carried (`sectarms/flush-rim-carried`)
+
+A `Side` region is read as the branch along the wall's side row
+(`ImplicitSection::side_branch`): the net's row verbatim, its pcurve the
+side's own line, certified on the chart lane, limb 3 holding it by its
+side arm, and carried on its cells as an open branch is. Every run of
+the census that stopped at `Unminted(WallRegion)` now builds at its
+closed form: the lofted cylinder stacked under (both unions), around it
+sharing its bottom or both caps (O∪B, B∩O, B∖O), and the loft prism's
+flush placements. The other runs of the same placements stop before the
+join, at the containment fallback's NURBS re-gate, as they did on main:
+`a-spline-solid-flush-on-a-plane-face-refuses-at-the-fallbacks-nurbs-re-gate`.

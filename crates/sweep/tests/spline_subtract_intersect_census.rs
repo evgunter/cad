@@ -55,7 +55,7 @@ use sweep::test_support::{
 use topo::{AtRestBody, BooleanResult, SolidContainment};
 
 use crate::common::op_census::{
-    RESOLUTION, Run, assert_one_meet, band, kernel_invariant, result_volume_at, six_runs,
+    Run, assert_one_meet, band, kernel_invariant, result_volume, six_runs,
 };
 
 fn tol() -> Tol {
@@ -209,17 +209,6 @@ fn case(
     vb: f64,
     meet: Option<f64>,
 ) -> Vec<String> {
-    case_at(name, (o, vo), (b, vb), meet, RESOLUTION)
-}
-
-/// [`case`] with each result measured at `resolution`.
-fn case_at(
-    name: &str,
-    (o, vo): (&AtRestBody<f64>, f64),
-    (b, vb): (&AtRestBody<f64>, f64),
-    meet: Option<f64>,
-    resolution: f64,
-) -> Vec<String> {
     let (lo, hi) = sample_box([o, b]);
     let pts = samples(lo, hi);
     let mut lines = Vec::new();
@@ -235,7 +224,7 @@ fn case_at(
                 lines.push(format!("{line}refuses {e:?}"));
             }
             Ok(r) => {
-                let (v, pad) = result_volume_at(&format!("{line}the result"), &r, resolution);
+                let (v, pad) = result_volume(&format!("{line}the result"), &r);
                 let m = keep.meet(vo, vb, v);
                 if let Some(want) = meet {
                     topo::test_support::assert_volume_near(
@@ -475,17 +464,15 @@ fn every_op_of_a_spline_operand_refuses_typed_or_builds_right() {
         vc,
         0.0,
     ));
-    // A body flush on the brick has a boundary large against its
-    // volume: measured a quarter of `RESOLUTION` fine, its bracket fits
-    // its band.
     for (pn, pb, vb, meet) in cylinder_placements {
         let pb = finished(&pn, pb, t);
-        lines.extend(case_at(
+        lines.extend(case(
             &format!("lofted cylinder × {pn}"),
-            (&lcyl, vc),
-            (&pb, vb),
+            &lcyl,
+            vc,
+            &pb,
+            vb,
             Some(meet),
-            RESOLUTION / 4.0,
         ));
     }
     let (h, vh) = brick((-4.0, 4.0), (0.0, 4.0), (-4.0, 4.0));
@@ -591,9 +578,7 @@ fn a_cavity_with_its_spline_walls_unreversed_is_refused_at_the_gate() {
 /// `O ∪ B`, `B ∩ O` and `B ∖ O` do; each is held to the closed-form
 /// `V(O ∩ B)`. Every other run stops before the join, at the containment
 /// fallback's re-gate of a NURBS face that may meet the other operand
-/// (`NurbsExtentUnsupported`). Each result's boundary is large against
-/// its volume, so it is measured a quarter of [`RESOLUTION`] fine, its
-/// bracket inside its band.
+/// (`NurbsExtentUnsupported`).
 #[test]
 fn a_lofted_cylinder_flush_on_a_brick_builds_where_it_reaches_the_join() {
     use topo::BooleanError;
@@ -631,8 +616,7 @@ fn a_lofted_cylinder_flush_on_a_brick_builds_where_it_reaches_the_join() {
             );
             match got {
                 Ok(r) if builds.contains(&op) => {
-                    let (v, pad) =
-                        result_volume_at(&format!("{what}: the result"), &r, RESOLUTION / 4.0);
+                    let (v, pad) = result_volume(&format!("{what}: the result"), &r);
                     topo::test_support::assert_volume_near(
                         &format!("{what}: V(O ∩ B) against the closed form"),
                         keep.meet(vc, vb, v),

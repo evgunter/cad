@@ -22,31 +22,31 @@ pub fn band(v: f64) -> f64 {
 }
 
 /// `body`'s volume at [`RESOLUTION`] and its bracket's half-width, which
-/// is asserted to lie within [`band`].
+/// is asserted to lie within [`bracket_band`].
 ///
 /// # Panics
 ///
 /// Where the measure refuses, or its bracket is wider than its band.
 pub fn measure(what: &str, body: &AtRestBody<f64>) -> (f64, f64) {
-    measure_at(what, body, RESOLUTION)
-}
-
-/// [`measure`] at `resolution`, for a body whose boundary is too large
-/// against its volume for [`RESOLUTION`]'s bracket to fit its band.
-///
-/// # Panics
-///
-/// As [`measure`].
-pub fn measure_at(what: &str, body: &AtRestBody<f64>, resolution: f64) -> (f64, f64) {
-    let m = topo::test_support::volume_at(what, body, Tol::witness(), resolution);
+    let m = topo::test_support::volume_at(what, body, Tol::witness(), RESOLUTION);
+    let most = bracket_band(m.volume, m.surface_area);
     assert!(
-        m.volume_pad <= band(m.volume),
-        "{what}: V = {} ± {:e}, a bracket wider than its band {:e}",
+        m.volume_pad <= most,
+        "{what}: V = {} ± {:e}, a bracket wider than its band {most:e}",
         m.volume,
         m.volume_pad,
-        band(m.volume)
     );
     (m.volume, m.volume_pad)
+}
+
+/// **How wide a volume `v` bounded by `area` may bracket**: its
+/// [`band`], or [`RESOLUTION`] over the whole boundary where that is
+/// wider. A measure is defined no finer than the run's ε, and
+/// [`RESOLUTION`] is the coarsest row's, so a body whose boundary is
+/// large against its volume brackets wider than its band there: a slab
+/// a metre deep holds less volume than its boundary's area.
+pub fn bracket_band(v: f64, area: f64) -> f64 {
+    band(v).max(RESOLUTION * area)
 }
 
 /// The refusals that name a broken kernel rather than an input or a
@@ -137,14 +137,9 @@ pub fn six_runs<'a>(o: &'a AtRestBody<f64>, b: &'a AtRestBody<f64>) -> [Run<'a>;
 
 /// A built result's volume and bracket: `0` for an empty result.
 pub fn result_volume(what: &str, r: &BooleanResult<f64>) -> (f64, f64) {
-    result_volume_at(what, r, RESOLUTION)
-}
-
-/// [`result_volume`] at `resolution` ([`measure_at`]).
-pub fn result_volume_at(what: &str, r: &BooleanResult<f64>, resolution: f64) -> (f64, f64) {
     match r {
         BooleanResult::Empty => (0.0, 0.0),
-        BooleanResult::Body(b) => measure_at(what, &b.body, resolution),
+        BooleanResult::Body(b) => measure(what, &b.body),
     }
 }
 

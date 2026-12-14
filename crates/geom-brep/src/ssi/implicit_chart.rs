@@ -447,11 +447,11 @@ impl<'a> ImplicitSection<'a> {
         let at = |(a, b): (f64, f64)| if side.end == ChartEnd::High { b } else { a };
         let control = match side.fixed {
             super::ChartAxis::U => {
-                let u = at(wall.knots_u_f64_interim().domain());
+                let u = at(wall.knot_values_u().domain());
                 vec![geom_core::Point2::new(u, lo), geom_core::Point2::new(u, hi)]
             }
             super::ChartAxis::V => {
-                let v = at(wall.knots_v_f64_interim().domain());
+                let v = at(wall.knot_values_v().domain());
                 vec![geom_core::Point2::new(lo, v), geom_core::Point2::new(hi, v)]
             }
         };
