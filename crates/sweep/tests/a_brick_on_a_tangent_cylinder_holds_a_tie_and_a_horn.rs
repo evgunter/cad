@@ -44,7 +44,8 @@ fn body() -> topo::AtRestBody<f64> {
 
 /// The as-built body's faces and vertex, found by geometry (keys are
 /// stable under the poses' moves): the wall `y = 0` above the floor, the
-/// cylinder, the planes on `z = 0`, and the vertex at the origin.
+/// cylinder's face under the brick on the wall's side (the one holding
+/// the origin and reaching `(1, 1)`), the planes on `z = 0`, and the vertex at the origin.
 struct Named {
     wall: topo::FaceKey,
     cylinder: topo::FaceKey,
@@ -80,6 +81,12 @@ fn named(b: &topo::AtRestBody<f64>) -> Named {
         .iter()
         .copied()
         .filter(|&f| kind(f) == Some(geom::SurfaceKind::Cylinder))
+        .filter(|&f| {
+            corners(f)
+                .iter()
+                .any(|p| near(p.x, 0.0) && near(p.y, 0.0) && near(p.z, 0.0))
+                && corners(f).iter().any(|p| near(p.x, 1.0) && near(p.y, 1.0))
+        })
         .collect();
     let origins: Vec<_> = points
         .iter()
@@ -88,7 +95,12 @@ fn named(b: &topo::AtRestBody<f64>) -> Named {
         .collect();
     let ([wall], [cylinder], [origin]) = (walls.as_slice(), cylinders.as_slice(), origins.as_slice())
     else {
-        panic!("one wall, one cylinder, one origin: {walls:?} {cylinders:?} {origins:?}");
+        let curved: Vec<_> = faces
+            .iter()
+            .filter(|&&f| kind(f) == Some(geom::SurfaceKind::Cylinder))
+            .map(|&f| (f, corners(f)))
+            .collect();
+        panic!("one wall, one cylinder, one origin: {walls:?} {cylinders:?} {origins:?}; {curved:?}");
     };
     Named {
         wall: *wall,

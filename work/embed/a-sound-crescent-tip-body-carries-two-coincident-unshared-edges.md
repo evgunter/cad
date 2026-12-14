@@ -4,7 +4,7 @@ kind: issue
 title: A crescent-tip boolean the finish admits as SOUND carries two distinct edges coincident end to end between shared vertices, and reads Crosses on a records-free re-read
 status: open
 opened: 2026-12-14
-priority: P3
+priority: P0
 cost: M
 ---
 
@@ -70,3 +70,41 @@ the tip; in both the `Built` pins at these rows move. Banded P3 as a
 latent unsoundness (a `SOUND` body whose boundary meets itself off its
 topology); it is P0 if a consumer of the shipped body reads it as
 embedded.
+
+## 2026-12-14: re-measured on contact-depth's fix head, banded P0
+
+Re-measured on `embed/contact-depth` `bc146ba005` (PR 8634's fix pass),
+with a probe applied uncommitted at the top of the rows' own union
+reader, `united_at_the_run`
+(`crates/sweep/tests/a_closed_conic_in_the_partners_face.rs:1611`): each
+union the rows pin `Built` is read by `topo::clearance::embedded` over
+all its faces, at the run's band, budgets `DEFAULT_MAX_CELL_DEPTH` and
+65,536 pairs. Command: `cargo nextest run --profile ci
+--ignore-default-filter -p sweep --test all -E
+'test(=a_closed_conic_in_the_partners_face::short_arcs_at_a_crescents_tip)
+| test(=a_closed_conic_in_the_partners_face::short_arcs_at_a_turned_tip_at_the_finest_band)'`,
+default ε, `f64`; both rows pass.
+
+- **The public op is `topo::union`** (`A ∪ B` and `B ∪ A`, through
+  `every_op_both_orders`). **What the user sees:**
+  `Ok(BooleanResult::Body)`, one shell, the finish's verdict `SOUND`, the
+  closed-form volume within 1e-7 and a mesh `check_mesh` accepts. Nothing
+  says the boundary meets itself.
+- **24 unions read, all 12 faces.** 16 read `Crosses`:
+  - the crescent row's `both` (s = 1e-5 and 1e-6), `no vertex at the
+    tip`, `the boss's spans the tip` and `the hole's spans the tip`, on
+    (3v1, 13v1) for `A ∪ B` and (8v1, 9v3) for `B ∪ A`, as before;
+  - `one side`, on the fold pairs (6v1, 13v1) and (8v1, 13v1);
+  - the turned tip's `φ = 0` with and without the tip vertex.
+- The other 8, the turned tip's `φ = 0.7` and `φ = 2`, with and without
+  the tip vertex, read `Refused(Budget(Pairs))` on (12v1, 13v1) or
+  (9v3, 12v1): undecided, not certified.
+
+**Band: P0.** `work/README.md` reads "a live wrong answer" as P0. A
+normal verb, `topo::union`, returns a body it states `SOUND` whose
+boundary meets itself along the tip's segment through two edges no face
+shares, and every consumer that takes the finish's verdict as the
+body's embedding (the GUI, `step-export`, a further boolean) is handed
+that answer. The geometry is a tangency held to a 1e-5 segment, at the
+scale of the tolerance's own rows, so the class is narrow. The band
+reads what it is, not how often it is reached.
