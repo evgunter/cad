@@ -522,3 +522,41 @@ Full texts: `…-add19-A.md`, `…-add19-B.md` (both 22:29Z).
   means paragraph; the spindle rule fixed before the trace; whether the
   two `For Ev` can go as they stand. Each shown the other's two
   messages whole.
+
+## Addendum 20 answered; addendum 21 sent (recorded 22:37Z, 2026-12-14)
+
+- **Text:** A and B both "yes as written". Means paragraph: B yes as
+  written (caution for the unit: the edge through the end must be an
+  edge of that face); A yes with five words, "(on a rim, in its edge's
+  parameter)".
+- **Spindle face:** the two crossed. B took A's threshold (a rise of 2
+  on a face governs) and scopes spindle sheets out if the rise remains
+  on a real circle with its own count; A took B's bound (0 → 2 is
+  inside it) and scopes out only where the cause is a division line or
+  point near the singular point. Addendum 21 assembles one case list
+  (a–f) for yes or fewest words; I took A's "neighbour's step → one
+  cost line" case and A's means clause over B's re-opening of the
+  sentence, and said so.
+- **For Ev:** both say send ONE, B's as base. A withdraws its own in
+  B's favour, with three edits; B lists its edits, what it carries from
+  A's, and one line of A's it corrects ("where it is needed"). B asked
+  to write the one text; A to answer yes or fewest words. The
+  orchestration model asks for each designer's `For Ev` verbatim; the
+  PR body will carry the one text as both designers' agreed section and
+  say where the two first versions are kept.
+- **Lane, probe 5ed567fc84 (its words, unchecked):** the duplicate
+  position was the probe's own defect (new ids minted at parameters the
+  rim already had; 44 orphan pairs; fixed by reusing ids); origin
+  mismatch is a phase of exactly π on all 104 rims (mirror-nappe cones;
+  a cone beside a cylinder), cured by reading each face's offset from a
+  shared rim and carrying it by a walk (0 mismatches after); the
+  division bypasses `repeat_columns` (#678), which matters on a face
+  with a pole side and a coordinate-line rim; no ci row went red for it.
+- **Addendum 21** (problem branch 6c1a8bacfc): the five words; the one
+  spindle list; the one `For Ev`; the lane's items with two questions
+  (the origin walk's start; the final state for `repeat_columns`).
+- **To the lane:** the count from every side of every rim's edge is
+  next (item 1 of the 22:31Z order); spindle face 4v1 questions for the
+  re-run; keep the phase arm and count runs whose routes disagree; do
+  not compose `repeat_columns` yet, build one cell instead.
+- Copies: `…-add20-A.md`, `…-add20-B.md`, `…-items345-lane.md`.
