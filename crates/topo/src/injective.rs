@@ -1728,10 +1728,11 @@ enum Depth {
 
 /// The most pieces [`contact_depth`] cuts a contact into over one cell
 /// before it leaves the cell to be split. A count of work, not a length:
-/// running out decides nothing but "split", and it decides no verdict
-/// measured. Set to 1, it moves no row of topo's reading modules (both
-/// reviews of PR 8634, and this unit's mutant table), and the end bodies
-/// in every pose read within on at most 512 pieces, about 98 on average.
+/// running out decides nothing but "split", so it can only narrow, never
+/// certify. Set to 1, one row moves, from within to split: the posed
+/// torus's top circle (`a_posed_torus_on_its_top_circle_is_read_along_the_contact`),
+/// whose sine turns along the contact. The end bodies in every pose read
+/// within on at most 512 pieces, about 98 on average.
 /// On a spline chart each piece's jet is read over the piece itself
 /// ([`Presented::jet_on`]), so the halving narrows it and no cell spends
 /// the count on an anchor that does not narrow.
