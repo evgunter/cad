@@ -164,14 +164,55 @@ fn exact_residual_sign(case: &Shallow, t: f64) -> i32 {
     }
 }
 
-/// **The bracket the search shows changes sign exactly**, at `f64`: the
-/// exact residual of the carrier the stored numbers state has opposite
-/// signs at the bracket's two ends (or is zero at one), on every case.
-/// Red under `ONE_FOOT_MUTANT=unposed-sign`, where a shallow foot's
-/// bracket is two adjacent floats whose `f64` signs are a rounded
-/// product's.
+/// How far, in parameter, the exact root of `case` lies outside `(a, b)`:
+/// zero where the exact residual changes sign across it (or is zero at
+/// an end), else the distance from the end whose sign matches the other's
+/// to the first float past it where the exact sign flips.
+fn exact_off(case: &Shallow, (a, b): (f64, f64)) -> f64 {
+    let (sa, sb) = (exact_residual_sign(case, a), exact_residual_sign(case, b));
+    if sa * sb <= 0 {
+        return 0.0;
+    }
+    // The residual falls through a foot: positive before it, so a
+    // positive pair stands before the root and a negative pair after it.
+    let (from, dir) = if sa > 0 { (b, 1.0) } else { (a, -1.0) };
+    let mut step = (1.0 + from.abs()).next_up() - (1.0 + from.abs());
+    let mut x = from;
+    for _ in 0..200 {
+        x = from + dir * step;
+        if exact_residual_sign(case, x) != sa {
+            break;
+        }
+        step *= 2.0;
+    }
+    (x - from).abs()
+}
+
+/// The steep claim's allowance: the pose's rounding lever `L ÷ s` in
+/// units of the admission floor's own chain constant (`SHORT_CHAIN_ULPS`
+/// units of `UNIT_ROUNDOFF`, as `ADMISSION_FLOOR` is built). A test
+/// oracle, not the run's ε (listed in `scripts/gates/bare-rounding-sites.tsv`).
+fn steep_allowance(lever: f64) -> f64 {
+    geom_core::running::SHORT_CHAIN_ULPS * geom_core::running::UNIT_ROUNDOFF * lever
+}
+
+/// **The bracket the search shows holds the exact foot, as its pose
+/// claims**, at `f64` on every case:
+///
+/// - a **shallow** bracket (ends decided past the band) holds an exact
+///   sign change of the residual of the carrier the stored numbers state;
+/// - a **steep** bracket (two adjacent floats, read as real numbers)
+///   claims the root to within the pose's rounding lever `L ÷ s`, which
+///   the band's headroom carries and the reach does not: the exact root
+///   lies within a few units in the last place of the lever of it,
+///   measured along the carrier.
+///
+/// Red under `ONE_FOOT_MUTANT=unposed-sign` (every bracket posed steep:
+/// a shallow foot's adjacent floats miss its root by many levers). Green
+/// under `ONE_FOOT_MUTANT=steep-narrower`, which shows the steep claim is
+/// not exact containment.
 #[test]
-fn the_bracket_shown_changes_sign_exactly_at_f64() {
+fn the_bracket_shown_holds_the_exact_foot_as_its_pose_claims_at_f64() {
     let mut failed = Vec::new();
     let cases = shallow_cases();
     for case in &cases {
@@ -179,22 +220,52 @@ fn the_bracket_shown_changes_sign_exactly_at_f64() {
         let q = Point3::new(case.q[0], case.q[1], 0.0);
         if let FootSearch::Root(found) = searched(&carrier, q, case.seed, Some((0.0, 1.0))) {
             let (a, b) = found.bracket();
-            if exact_residual_sign(case, a) * exact_residual_sign(case, b) > 0 {
-                failed.push(case.name.clone());
+            let off = exact_off(case, (a, b));
+            let metres = off * carrier.speed_hi_between_at((a - off).max(0.0), (b + off).min(1.0));
+            let holds = match found.posed() {
+                geom::one_foot::Posed::Steep => metres <= steep_allowance(found.lever()),
+                geom::one_foot::Posed::Shallow | geom::one_foot::Posed::Proved => off == 0.0,
+            };
+            if !holds {
+                failed.push(format!(
+                    "{}: {:?}, the exact root {metres:e} m outside, lever {:e}",
+                    case.name,
+                    found.posed(),
+                    found.lever()
+                ));
             }
         }
     }
     assert!(
         failed.is_empty(),
-        "{} of {} brackets hold no exact sign change: {failed:#?}",
+        "{} of {} brackets miss the exact foot past their claim: {failed:#?}",
         failed.len(),
         cases.len()
     );
 }
 
+/// The pose's lever `L ÷ s` at a held end `t` ([`geom::one_foot`]'s
+/// `steep`), NaN where its slope rises: what a steep end's claim is read
+/// to within.
+fn held_lever(carrier: &Curve3<f64>, q: Point3<f64>, t: f64) -> f64 {
+    geom::one_foot::with_reads(carrier, |reads| {
+        let (c, d1, d2) = (reads.jet)(t);
+        let gp = d2.dot(q - c) - d1.dot(d1);
+        let s = -gp / d1.dot(d1);
+        if s > 0.0 {
+            (reads.far + (q - c).norm()) / s
+        } else {
+            f64::NAN
+        }
+    })
+}
+
 /// **A held end is the foot only where the exact residual does not
-/// point into the interval**, at `f64`, with the interval's lower end a
-/// little either side of the free foot. Red under
+/// point into the interval, as its pose claims**, at `f64`, with the
+/// interval's lower end a little either side of the free foot: a
+/// shallow end's residual is decided past the band, so the exact one
+/// points out; a steep end is read as a real number, so the exact root
+/// stands inside it by no more than the pose's rounding lever. Red under
 /// `ONE_FOOT_MUTANT=held-end-unproved`.
 #[test]
 fn a_held_end_is_claimed_only_where_the_exact_residual_points_out_at_f64() {
@@ -212,7 +283,18 @@ fn a_held_end_is_claimed_only_where_the_exact_residual_points_out_at_f64() {
             if matches!(held, FootSearch::End(geom::one_foot::HeldEnd::Lo)) {
                 ends += 1;
                 if exact_residual_sign(case, lo) > 0 {
-                    failed.push(format!("{} held from {lo:e}", case.name));
+                    // A steep end is read as a real number: the exact root
+                    // stands inside it by no more than the pose's lever
+                    // allows.
+                    let off = exact_off(case, (lo, lo));
+                    let lever = held_lever(&carrier, q, lo);
+                    let metres = off * carrier.speed_hi_between_at(lo, lo + off);
+                    if !(metres <= steep_allowance(lever)) {
+                        failed.push(format!(
+                            "{} held from {lo:e}: the exact root {metres:e} m inside, lever {lever:e}",
+                            case.name
+                        ));
+                    }
                 }
             }
         }
@@ -228,8 +310,10 @@ fn a_held_end_is_claimed_only_where_the_exact_residual_points_out_at_f64() {
 /// farther than its seed**: on a parabola with the point past its
 /// vertex's centre of curvature, the vertex is a farthest point between
 /// two feet; from seeds about it, the public foot's gap is no greater
-/// than the seed's, and where the search admits a candidate it is no
-/// farthest point (its gap is no greater than at a step either side).
+/// than the seed's by more than the band's zero (within it the two are
+/// one place, and the admitted one is kept), and where the search admits
+/// a candidate it is no farthest point (its gap is no greater than at a
+/// step either side).
 #[test]
 fn a_stalled_search_admits_no_farthest_point() {
     for (delta, seed) in [
@@ -251,7 +335,7 @@ fn a_stalled_search_admits_no_farthest_point() {
         }
         let foot = carrier.foot(q, seed, band9());
         assert!(
-            foot.gap() <= gap(seed),
+            foot.gap() <= gap(seed) + band9().zero(),
             "delta {delta:e}, seed {seed}: the foot's gap {} past its seed's {}",
             foot.gap(),
             gap(seed)

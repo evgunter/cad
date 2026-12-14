@@ -77,14 +77,15 @@ fn name<T>(r: Result<OnCarrier<T>, CarrierRefusal>) -> &'static str {
 
 /// **Every kind reads a point by its distance**: half a zero band off
 /// the carrier is on it, thirty bands off is off it, read at the foot
-/// found from a seed a whole radian away. A thin ellipse (`a/b = 1000`)
-/// is the case the unit-coordinate angle alone gets wrong.
+/// found from a seed a whole radian away. A thin ellipse (`a/b = 999`,
+/// inside the session box) is the case the unit-coordinate angle alone
+/// gets wrong.
 #[test]
 fn a_point_is_on_or_off_every_carrier_by_its_distance() {
     for (c, t) in [
         (circle(), 0.7),
         (ellipse(2.0, 1.0), 0.7),
-        (ellipse(1e3, 1.0), 0.9),
+        (ellipse(999.0, 1.0), 0.9),
         (ellipse(1.0, 1e-2), 2.1),
         (spiric(), 0.8),
         (spline(), 0.3),
@@ -381,6 +382,33 @@ fn a_box_reads_on_from_a_knot_spans_sample() {
     assert!(
         matches!(on, Ok(OnCarrier::On { t, .. }) if (t.lo() - 0.08).abs() < 1e-9),
         "on at the point's own branch: {on:?}"
+    );
+}
+
+/// **A carrier past the session box poses its foot against the box, on
+/// a path that holds only a band**: the thin ellipse of `a = 1000` about
+/// (0.2, −0.1, 0.4) reaches 1000.2 m from the origin, so its hull's
+/// largest coordinate alone passes the box `Curve3::on_carrier` stands in
+/// for the run's rounding reach `R` with, and its foot is posed shallow
+/// (`geom::one_foot`'s `steep`). A shallow bracket's ends are decided past
+/// the band, so its reach is about twice the escalation along the
+/// carrier, and a point half a zero off reads not `On` but the straddle
+/// of its gap and reach against the lower bound. The answer is
+/// conservative, not wrong: posed against the run's `R` (about 5e6 m at
+/// the default ε) the foot is steep and the point is `On`. `R` is owed to
+/// this path (`work/scalar/the-run-s-rounding-reach-reaches-the-band-only-foot-readers.md`).
+#[test]
+fn a_carrier_past_the_box_reads_a_point_on_it_conservatively() {
+    let c = ellipse(1e3, 1.0);
+    let t = 0.9;
+    let q = c.eval(t) + normal(&c, t) * (0.5 * ZERO);
+    let got = c.on_carrier(q, t + 1.0, band());
+    assert!(
+        matches!(
+            got,
+            Err(CarrierRefusal::Escalated(CarrierEscalation::Straddle(_)))
+        ),
+        "past the box, half a zero off: {got:?}"
     );
 }
 

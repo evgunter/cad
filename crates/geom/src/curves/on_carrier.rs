@@ -35,8 +35,9 @@
 //! A closed kind's angle is read relative to the seed's direction, or to
 //! its opposite where the point lies definitely behind it, so an
 //! enclosure of the point's direction never crosses the angle's own cut.
-//! A settled foot whose gap is decided greater than its seed's is not
-//! taken, so the foot's gap is never worse than its seed's. Where the
+//! A settled foot whose gap is decided greater than its seed's by more
+//! than the band's zero is not taken, so the foot's gap is never worse
+//! than its seed's past the zero. Where the
 //! search shows no bracket, or the door refuses its candidate, the foot
 //! is the seed, admitted by nothing ([`Foot::unsettled`] says why).
 //!

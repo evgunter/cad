@@ -51,7 +51,7 @@ const MUTANT: Option<&str> = option_env!("ONE_FOOT_MUTANT");
 /// production site keeps a one-line hook that asks whether its site is
 /// named, and answers nothing unless it is. The rows that each one reds
 /// name it in their docs.
-pub const MUTANT_SITES: [&str; 8] = [
+pub const MUTANT_SITES: [&str; 9] = [
     // `posed` reads every bracket and held end as steep: the bare
     // rounded sign.
     "unposed-sign",
@@ -71,6 +71,10 @@ pub const MUTANT_SITES: [&str; 8] = [
     "within-span-without-along",
     // `replace_face`'s corner within ε read with no reach.
     "gap-along-zero",
+    // A steep bracket one float narrower on one side: the rows hold the
+    // steep claim to the pose's rounding lever, not exact containment, so
+    // they stay green under it.
+    "steep-narrower",
 ];
 
 /// **Whether `site` is the mutant this build names** ([`MUTANT_SITES`]):
@@ -104,6 +108,7 @@ pub struct Enclosed {
     bracket: (f64, f64),
     reach: f64,
     posed: Posed,
+    lever: f64,
 }
 
 impl Enclosed {
@@ -131,6 +136,16 @@ impl Enclosed {
     #[must_use]
     pub const fn posed(&self) -> Posed {
         self.posed
+    }
+
+    /// **The pose's lever `L ÷ s`** at the bracket ([`steep`]), metres,
+    /// where it was posed steep: the root's place is read as a real
+    /// number to within a few units in the last place of it, which the
+    /// band's headroom carries, not the reach. NaN where it was not posed
+    /// steep.
+    #[must_use]
+    pub const fn lever(&self) -> f64 {
+        self.lever
     }
 }
 
@@ -203,8 +218,9 @@ pub struct Reads<'a, V: Real> {
     /// A bound on the carrier's speed over every parameter between two
     /// places, NaN where there is none.
     pub speed_hi: &'a dyn Fn(f64, f64) -> f64,
-    /// The farthest the carrier stands from the world origin, read from
-    /// above: half of the pose's lever ([`steep`]).
+    /// The largest coordinate magnitude of the carrier's hull, read from
+    /// above (its cover's world box): the scale its points' rounding is
+    /// relative to ([`steep`]).
     pub far: f64,
 }
 
@@ -218,10 +234,14 @@ pub fn with_reads<V: Decide<Value = V>, R>(
     let hi_of = |x: V| x.structure_bracket().map_or(f64::NAN, |(_, hi)| hi);
     let speed_hi = |a: f64, b: f64| hi_of(carrier.speed_hi_between_at(a, b));
     let far = carrier.cover().map_or(f64::INFINITY, |c| {
-        hi_of(
-            c.distance_range(&crate::cover::Site::Point(Point3::origin()))
-                .1,
-        )
+        let (lo, hi) = c.box_in(&crate::cover::BoxAxes::World);
+        [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z]
+            .into_iter()
+            .map(|x| {
+                x.structure_bracket()
+                    .map_or(f64::INFINITY, |(l, h)| l.abs().max(h.abs()))
+            })
+            .fold(0.0, f64::max)
     });
     let jet = |s: f64| carrier.jet_at(s);
     f(&Reads {
@@ -245,16 +265,25 @@ fn mid<V: Decide>(x: V) -> f64 {
 
 /// **Whether a foot's residual is posed steep at `f64`** (the geom-core
 /// README's "Float rounding", the re-posing paragraph, PR 6964;
-/// `[simple.conditioned]`): the place of a root is the residual over its
-/// slope, and its lever is `L ÷ s`. `L` is the carrier's farthest from
-/// the origin plus the point's, from above; `s` the least of
-/// `|g′| ÷ |C′|²` at the bracket's two ends, `g′ = C″·(q − C) − |C′|²`.
-/// Steep where `L ÷ s` is within `reach`, the run's rounding reach `R`
+/// `[simple.conditioned]`). The residual is `g(t) = C′(t)·(q − C(t))`,
+/// and the place of its root is `g` over its slope. `q` is an exact
+/// `f64` input, so `g`'s rounding comes from evaluating `C` and `C′`,
+/// relative to the carrier's own coordinates, and from the difference
+/// `q − C` and the product, relative to `|q − C|`: per unit of `|C′|`, a
+/// few units in the last place of `L = ‖hull‖∞ + |q − C|`, the hull's
+/// largest coordinate magnitude (rounding is per coordinate) and a bound
+/// on the gap over the bracket (the larger end gap and the bracket's
+/// length along the carrier). Dividing by the slope per unit speed,
+/// `s = |g′| ÷ |C′|²` (the least at the bracket's two ends,
+/// `g′ = C″·(q − C) − |C′|²`), the root's place moves by a few units in
+/// the last place of `L ÷ s` along the carrier: the lever. Steep where
+/// it is within `reach`, the run's rounding reach `R`
 /// ([`geom_core::Tol::rounding_reach`], read by the caller through that
-/// one door): there `f64` residuals are read as real numbers. A caller
-/// that holds only a band passes the session box
-/// ([`geom_core::tolerance::SESSION_BOX_EXTENT`]), which every admitted
-/// run's `R` reaches. A slope that is not a number, or zero, is shallow.
+/// one door): there the rounding is the band's headroom's, and `f64`
+/// residuals are read as real numbers. A caller that holds only a band
+/// passes the session box ([`geom_core::tolerance::SESSION_BOX_EXTENT`]),
+/// which every admitted run's `R` reaches, until `R` reaches it. A slope
+/// that is not a number, or not negative (a farthest point), is shallow.
 fn steep(lever: f64, slope: f64, reach: f64) -> bool {
     slope > 0.0 && lever <= reach * slope
 }
@@ -382,7 +411,7 @@ fn proved<V: Decide<Value = V>>(
         None => ((a, b), record),
     };
     splice(record);
-    enclosed(reads, refined, (a, b), Posed::Proved)
+    enclosed(reads, refined, (a, b), (Posed::Proved, f64::NAN))
 }
 
 /// A held end at a proving scalar: `t` at the end, and the residual there
@@ -437,13 +466,14 @@ fn enclosed<V: Real>(
     reads: &Reads<'_, V>,
     candidate: f64,
     (a, b): (f64, f64),
-    posed: Posed,
+    (posed, lever): (Posed, f64),
 ) -> FootSearch {
     FootSearch::Root(Enclosed {
         candidate,
         bracket: (a, b),
         reach: ((b - a).next_up() * (reads.speed_hi)(a, b)).next_up(),
         posed,
+        lever,
     })
 }
 
@@ -464,8 +494,13 @@ fn posed<V: Decide<Value = V>>(
 ) -> FootSearch {
     let clamp = |t: f64| hold.map_or(t, |(lo, hi)| t.clamp(lo, hi));
     let g = |x: f64| mid(residual_at(reads, q, x));
-    let qn = mid(q.x).hypot(mid(q.y)).hypot(mid(q.z));
-    let lever = reads.far + qn;
+    // `|C − q|` over a bracket, from above: the larger end gap and the
+    // bracket's length along the carrier.
+    let gap = |x: f64| {
+        let (c, _, _) = (reads.jet)(x);
+        mid((q - c).norm())
+    };
+    let lever = |a: f64, b: f64| reads.far + gap(a).max(gap(b)) + (b - a) * (reads.speed_hi)(a, b);
     // `|g′| ÷ |C′|²` at a place, NaN where the slope rises (a farthest
     // point) or reads no number.
     let slope = |x: f64| {
@@ -474,7 +509,7 @@ fn posed<V: Decide<Value = V>>(
         if gp < 0.0 { -gp / s2 } else { f64::NAN }
     };
     let pose_at = |a: f64, b: f64| {
-        mutant("unposed-sign") || steep(lever, slope(a).min(slope(b)), rounding_reach)
+        mutant("unposed-sign") || steep(lever(a, b), slope(a).min(slope(b)), rounding_reach)
     };
     // A residual in metres decided past the band, under `row`.
     let decided = |x: f64, row| {
@@ -555,7 +590,13 @@ fn posed<V: Decide<Value = V>>(
     // distance), so the two floats' residuals, read as real numbers,
     // fall across them whatever their rounded readings show.
     if pose_at(lo, hi) {
-        return enclosed(reads, candidate, (lo, hi), Posed::Steep);
+        let posed_lever = lever(lo, hi) / slope(lo).min(slope(hi));
+        let (lo, hi, candidate) = if mutant("steep-narrower") {
+            (lo, lo, lo)
+        } else {
+            (lo, hi, candidate)
+        };
+        return enclosed(reads, candidate, (lo, hi), (Posed::Steep, posed_lever));
     }
     // Shallow: each end moves outward until its residual is decided past
     // the band, positive below the root and negative above it.
@@ -588,7 +629,7 @@ fn posed<V: Decide<Value = V>>(
         (Ok((a, ra)), Ok((b, rb))) => {
             splice(ra);
             splice(rb);
-            enclosed(reads, candidate, (a, b), Posed::Shallow)
+            enclosed(reads, candidate, (a, b), (Posed::Shallow, f64::NAN))
         }
         (a, b) => {
             // An end decided on the wrong side: the residual rises

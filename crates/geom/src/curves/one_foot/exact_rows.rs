@@ -60,23 +60,29 @@ where
     })
 }
 
-/// How many bands along the carrier, at `speed`, the exact foot `exact`
-/// stands outside the bracket a search shows; zero where it shows none.
-fn outside(f: FootSearch, exact: f64, speed: f64) -> f64 {
-    match f {
-        FootSearch::Root(e) => {
-            let (lo, hi) = e.bracket();
-            let off = if exact < lo {
-                lo - exact
-            } else if exact > hi {
-                exact - hi
-            } else {
-                0.0
-            };
-            off * speed / ZERO
-        }
-        _ => 0.0,
-    }
+/// Whether the bracket a search shows holds the exact foot `exact` as
+/// its pose claims (`geom/tests/curves/one_foot_exact.rs`'s row says the
+/// claim): exactly where shown shallow or proved, and to within the
+/// pose's rounding lever (in the admission floor's chain constant, a test
+/// oracle) where shown steep, `speed` metres per parameter. A search that
+/// shows no bracket claims nothing.
+fn outside(f: FootSearch, exact: f64, speed: f64) -> Option<f64> {
+    let FootSearch::Root(e) = f else {
+        return None;
+    };
+    let (lo, hi) = e.bracket();
+    let off = if exact < lo {
+        lo - exact
+    } else if exact > hi {
+        exact - hi
+    } else {
+        0.0
+    };
+    let allowed = match e.posed() {
+        super::Posed::Steep => geom_core::SHORT_CHAIN_ULPS * geom_core::UNIT_ROUNDOFF * e.lever(),
+        super::Posed::Shallow | super::Posed::Proved => 0.0,
+    };
+    (off * speed > allowed).then_some(off * speed / ZERO)
 }
 
 /// **The bracket holds the exact shallow foot, at `f64` and at
@@ -85,8 +91,9 @@ fn outside(f: FootSearch, exact: f64, speed: f64) -> f64 {
 /// point a little off a circle's centre (foot 0), and a point a
 /// millimetre off a 400 m circle's centre, each with the carrier about
 /// the origin and moved out to (1000, 1000). Where a bracket is shown,
-/// the exact foot lies in it; a search may show none, and the foot then
-/// is not admitted. Red under `ONE_FOOT_MUTANT=unposed-sign`.
+/// the exact foot lies in it as its pose claims ([`outside`]); a search
+/// may show none, and the foot then is not admitted. Red under
+/// `ONE_FOOT_MUTANT=unposed-sign`; green under `steep-narrower`.
 #[test]
 fn the_bracket_holds_the_exact_shallow_foot() {
     let mut failed = Vec::new();
@@ -95,10 +102,9 @@ fn the_bracket_holds_the_exact_shallow_foot() {
             ("f64", run::<f64>(c, q, seed)),
             ("Interval", run::<Interval>(c, q, seed)),
         ] {
-            let bands = outside(f, 0.0, speed);
-            if bands > 0.0 {
+            if let Some(bands) = outside(f, 0.0, speed) {
                 failed.push(format!(
-                    "{what} at {scalar}: {bands:.1} bands outside ({f:?})"
+                    "{what} at {scalar}: {bands:e} bands outside ({f:?})"
                 ));
             }
         }
