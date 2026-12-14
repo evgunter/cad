@@ -1010,3 +1010,6 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 
 ## 21:30Z
 - Count part 1 in (ev12/lane-count-156-2129Z.md): cut acts on cyl 79/787, cone 40/66, torus 2/127 face meshings; sphere + pole map not reached; closure ≤3 passes; (6) 396 rounding-near pairs with no shared vertex, probe needed two tolerances. Addendum 9 @ 87467f8c4c + ROUND 8 to both designers (identity without tolerance? else tolerance / one division for a coaxial run / no cut; guards; strike). Lane: (2)–(4) next, then a trace of how those rims are chorded (a–d).
+
+## 21:32Z
+- Count part 2 in (ev12/lane-count-234-2131Z.md): ci no outcome worse, no rounds rise, +1.8% triangles other-than-torus, largest face ×2.00 (cylinder); BLIND SPOTS: seam guard kept built columns on 127 torus + 267 sphere meshings; walked faces unlogged; slow set not run. CONTROL REGRESSED: two-rim body r 0.05 c 0.8 refuses under general cut (4 coaxial rims; 8→18, 6→14). Addendum 10 @ e26cf470b9 → both designers (q 6–8 added to round 8). Lane: trace a–d, then the regressed control, then why digest rows pass; then wait for designers' asks.
