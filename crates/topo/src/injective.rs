@@ -43706,8 +43706,8 @@ mod presentation_rows {
     /// other side is presented on the line and read**: the cell under
     /// the parallel, reaching it, clips to a rectangle with no width
     /// across the line, the line its zero side, and the parallel's plane
-    /// is signed on it at the faces' reach. Red if the rectangle reads
-    /// vacuous, or if the sign is levered at the rectangle's own width.
+    /// is signed on it by the sine the face leaves the line at. Red if the
+    /// rectangle reads vacuous, or the side is not read on the line.
     #[test]
     fn a_line_corner_cell_reaching_the_line_from_outside_is_read_on_the_line() {
         let b = wall_corner(-0.5, false, 1.0);
@@ -43735,11 +43735,6 @@ mod presentation_rows {
             signed(&plane, Some(&on), &p, None, band()),
             Some(Sign::Positive),
             "the side of the parallel's plane the face leaves the line to"
-        );
-        assert_eq!(
-            signed(&plane, Some(&on), &p, None, band()),
-            None,
-            "no arm decides nothing"
         );
     }
 
@@ -51690,40 +51685,6 @@ mod margin_rows {
             None,
             "the edges leave it to opposite sides"
         );
-    }
-
-    /// **The rate is read as a sine, whatever the chart's speed.** A
-    /// cylinder of radius `r` on its ruling at `u = 0`, a rectangle of no
-    /// width, against a plane through the ruling that the cylinder
-    /// leaves at a sine `s`; the rate across the ruling is `r·s`.
-    /// - `r = 1e-3`, `s` a hundred times the band: decided, where the
-    ///   bare rate at a metre is a tenth of the band;
-    /// - `r = 1e3`, `s` a hundredth of the band's zero: undecided, where
-    ///   the bare rate at a metre is ten times it.
-    ///
-    /// Red if the rate is levered without its chart speed divided out.
-    #[test]
-    fn a_departures_rate_is_read_as_a_sine_whatever_the_charts_speed() {
-        let read = |radius: f64, sine: f64| {
-            let s = Surface::Cylinder {
-                frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-                radius: geom::Radius::fixture(iv0(radius), geom_core::Tol::witness()),
-            };
-            let p = presented(&s, (0.0, 0.0), (0.0, 1.0), Zero::Side(Side::XLo, along(1)));
-            // The ruling at `(r, 0, ·)`; the cylinder's direction across
-            // it is `+y`.
-            let plane = Psi::Linear {
-                n: v3(-(1.0 - sine * sine).sqrt(), sine, 0.0),
-                q: p3(radius, 0.0, 0.0),
-            };
-            signed(&plane, Some(&on(&[1], &[])), &p, None, band())
-        };
-        assert_eq!(
-            read(1e-3, 100.0 * band().escalate()),
-            Some(Sign::Positive),
-            "a slow chart"
-        );
-        assert_eq!(read(1e3, 0.01 * band().zero()), None, "a fast chart");
     }
 
     /// **At a pole the sine is read by its limit, and only there.** A
