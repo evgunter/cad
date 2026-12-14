@@ -10,8 +10,7 @@
 //!
 //! Mutants (`PCERT_RADIAL_PAIR_MUTANT`): `circle-incidence` reds the
 //! rows standing a measured distance off a cylinder, cone or torus and
-//! the search; `ellipse-term-dropped` (the torus's second harmonic's
-//! `a² − b²` part dropped) reds the coefficient rows and the search.
+//! the search.
 
 use core::f64::consts::{FRAC_PI_2, TAU};
 
@@ -413,7 +412,7 @@ type OtherChartsRow = (String, Curve3<f64>, Point3<f64>, Vec3<f64>, f64, f64);
 /// a cone's exact section near the parabola, each with an ellipse of
 /// ratio `1e-6` stored larger-second), and draws of the circle rows'
 /// search widened to ellipses of ratio down to `1e-6`, stored either
-/// way round. Red under `ellipse-term-dropped`.
+/// way round.
 #[test]
 fn an_ellipses_form_stays_within_its_bound_on_every_chart() {
     let far = 1e5;
@@ -497,10 +496,7 @@ fn an_ellipses_form_stays_within_its_bound_on_every_chart() {
         );
     }
     for (what, carrier, at, axis, r, small) in others {
-        let Some(conic) = carrier.conic() else {
-            unreachable!("an ellipse")
-        };
-        let held = other_charts_within(conic, at, axis, r, small);
+        let held = other_charts_within(&carrier, at, axis, r, small);
         for (chart, within) in ["sphere", "cylinder", "torus"].into_iter().zip(held) {
             assert!(
                 within,
@@ -711,7 +707,7 @@ fn draw(s: &mut fuzz::Rng) -> Draw {
 /// a random arc that may cross the azimuth window's cut or make a whole
 /// turn. Wherever check 4 reads the envelope, its `f64` and `Interval`
 /// envelopes cover the densely sampled residual. Red under
-/// `circle-incidence` and `ellipse-term-dropped`.
+/// `circle-incidence`.
 #[test]
 fn an_ellipses_projected_envelope_covers_its_residual() {
     let mut s = fuzz::start("pcurve_cache::ellipse_lane_rows::search");

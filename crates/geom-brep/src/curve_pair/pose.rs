@@ -2316,8 +2316,6 @@ fn coplanar_ellipses<T: Decide>(
         t0,
         t1,
         speed_hi: ka.speed_hi(),
-        // No harmonics are read.
-        noise: T::zero(),
         // A point's distance from the second is at most `L·|F|`,
         // `L` its larger semi-axis (`pose::window`'s module docs, (ii)),
         // and the bound below it reads no more: the floor `1/L`.

@@ -1015,3 +1015,16 @@
   - 2026-12-14, 08:48Z — (CONIC orchestrator) **Times corrected; 9167 told to merge main, which carries the foot-seed fix.**
     - **Times.** Two entries above give the wrong time. The 08:30Z entry (9222) and the 08:58Z entry (9152) were written ahead of their merges: GitHub's `merged_at` is 08:21:01Z for 9222 and 08:46:47Z for 9152.
     - **9167.** The lane read hosted CI once at 4e64eea8 and pushed 40cc157023 with the PastReach text shortened. It filed a GREEN row for the `on_carrier` foot-seed census, but PR 9222 already re-pinned that on main (4d9ad205643). The lane is told to merge main and delete that row, which never reached main. NOTE-3, Q1 and Q6 are still owed from 07:56Z.
+- 2026-12-14, 09:24Z — (CONIC orchestrator) **poly-torus (PR 9167) merges after its last small pass, on the orchestrator's read.**
+  - **The last pass** (4c529c4f6a):
+    - `PastReach` states its fact once, in topo's at-rest text, and `PAST_REACH_RECOURSE` is now the kernel-limit recourse alone. The concision row is green locally.
+    - `meridian_rows` reads `pose::STORED_FRAME_REACH`.
+    - The net row's 2× allowance gives its reason at the site.
+    - The torus-jets row says that no row pins its 12 lost answers.
+    - The radius-1500 red is GERM's row, so nothing new is filed for it.
+  - **The orchestrator's merge of main** brings in 9222 and 9152, with two conflicts:
+    - `Curve3::clearance`'s `#[expect]`: main moved the circle's read into `circle_clearance`, so the `#[expect]` stays there, with its reason pointing at CONIC's row;
+    - `bare-rounding-sites.tsv`: `circle_lane_rows` takes this PR's count of 3, and `pcurve_cache.rs` test takes main's 9.
+    The `on_carrier` foot-seed GREEN row this PR had filed is deleted: 9222 re-pinned the census on main.
+  - **Checked locally:** clippy `-D warnings` on geom, geom-brep and topo; all gate scripts; and the concision, meridian, net, `on_carrier` rows, `within_band` and pose rows (197 of 197). Hosted CI at 4e64eea8 had one red of its own (the concision row), now fixed; its other reds are main's (the radius-1500 row, the window-oracle pin, and the foot-seed census, fixed on main since).
+  - **State-sync:** the row closes. Notes go on GREEN's log (three main-red filings) and GERM's (the Taylor-terms row). The lane is archived.
