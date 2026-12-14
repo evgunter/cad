@@ -1617,3 +1617,86 @@ fn one_sided_and_inside_spans_finish_at_the_gate() {
         );
     }
 }
+
+/// **A cusp is read only on an edge both faces hold** (`injective::cusp`).
+///
+/// - **A checkerboard across a span**: wedges over 0°–90°, `z ∈ (1/2,
+///   3/2)`, and 180°–270°, `z ∈ (7/10, 13/10)`, joined by a block below,
+///   their vertical edges tied along the shorter one's span. Their faces on
+///   `y = 0` and on `x = 0` are coplanar across the line, with opposed
+///   normals, and leave it on opposite sides: no wedge, and the question
+///   does not refuse them as one (`SecondOrder`). A refusal left there is
+///   the separators' at the span's cuts (`Departure`).
+/// - **A fold across a span**: the unit cube and a part whose face lies on
+///   the cube's face `y = 0` back to back, its edge tied along part of the
+///   cube's edge `y = z = 0`. The two faces lie on each other, a wedge of
+///   0 across the tie, and with no cusp read there the separators still
+///   never read the solid embedded.
+#[test]
+fn a_cusp_is_read_only_on_an_edge_both_faces_hold() {
+    use crate::rest_facts::SpanTie;
+    let a = wedge((0.0, 0.0), (0.0, 90.0), (0.5, 1.5));
+    let b = wedge((0.0, 0.0), (180.0, 270.0), (0.7, 1.3));
+    let block = crate::test_support::prism_z::<f64>(
+        &[(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)],
+        0.5,
+        1.0,
+        tol(),
+    );
+    let block = crate::finish(crate::Built::of(block.body), tol()).expect("the block finishes");
+    let two = united(&a, &b);
+    let second_order = |r: &crate::clearance::EngineRefusal| {
+        matches!(
+            r,
+            crate::clearance::EngineRefusal::Uncertified {
+                arm: crate::clearance::CertificateArm::SecondOrder,
+                ..
+            }
+        )
+    };
+    match crate::union(&two, &block, tol()) {
+        Ok(_) => {}
+        Err(e) => assert!(
+            !format!("{e:?}").contains("SecondOrder"),
+            "the checkerboard is refused as a cusp: {e:?}"
+        ),
+    }
+    // The fold: the part `[3/10, 7/10] × [−3/10, 0] × [0, 3/10]`.
+    let part: Part = (
+        [0.3, 0.0, 0.0],
+        [0.4, 0.0, 0.0],
+        [0.0, -0.3, 0.0],
+        [0.0, 0.0, 0.3],
+    );
+    let (body, corners, cube) = cube_and_parts(&[part]);
+    let c = corners[0];
+    let far = body
+        .vertex_points()
+        .find(|(v, p)| p.equals_exactly(Point3::new(0.7, 0.0, 0.0)) && *v != c)
+        .map(|(v, _)| v)
+        .expect("the part's far end on the cube's edge");
+    let edge = body
+        .edges()
+        .map(|(e, _)| e)
+        .find(|&e| {
+            let (s, t) = crate::query::edge_ends(&body, e);
+            (s, t) == (c, far) || (s, t) == (far, c)
+        })
+        .expect("the part's edge on the cube's");
+    let got = verdict_tied(
+        &body,
+        RecordTies {
+            on_edges: vec![(c, cube), (far, cube)],
+            spans: vec![SpanTie {
+                edges: [cube, edge],
+                ends: [c, far],
+            }],
+            ..RecordTies::default()
+        },
+    );
+    assert!(
+        !matches!(got, Embedding::Embedded)
+            && !matches!(&got, Embedding::Refused(r) if second_order(r)),
+        "the fold reads embedded, or as a cusp: {got:?}"
+    );
+}

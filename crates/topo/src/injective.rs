@@ -18005,12 +18005,11 @@ fn first_order(
         }
     }
     // Where tier 3 read no class, the engine's own reading of opposed
-    // normals is the only one.
+    // normals is the only one, on an edge both faces hold ([`cusp`]).
     if classes.iter().all(|(_, class)| class.is_none())
-        && let Some(shared) = qxs.iter().find_map(|qx| {
-            qys.iter()
-                .find_map(|qy| cusp(x, near, qx, qy, y.boundary.sense, band))
-        })
+        && let Some(shared) = qxs
+            .iter()
+            .find_map(|qx| qys.iter().find_map(|qy| cusp(x, y, near, qx, qy, band)))
     {
         return Outcome::Cusp { shared };
     }
@@ -18301,20 +18300,30 @@ fn extent_of(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> Option<Lever<Interval
 }
 
 /// **`edge`'s class from `x`'s face against `y`'s**: tier 3's class of
-/// the edge the two faces share under that name, as kept on `x`'s face.
-/// Where the name is a tie and the two hold no edge of it in common, no
-/// class is read: the faces are not two sides of one edge's wedge, and a
-/// separator holds them to no turn. `None` there, where tier 3 read
-/// none, or where `x`'s face holds no facts.
+/// the edge the two faces share under that name ([`common_edge`]), as kept
+/// on `x`'s face. Where the name is a tie and the two hold no edge of it
+/// in common, no class is read: the faces are not two sides of one edge's
+/// wedge, and a separator holds them to no turn. `None` there, where tier
+/// 3 read none, or where `x`'s face holds no facts.
 fn class_of(x: &Piece<'_>, y: &Piece<'_>, edge: EdgeKey) -> Option<crate::EdgeClass> {
+    let fx = x.boundary.facts.as_ref()?;
+    fx.classes.get(&common_edge(x, y, edge)?).copied()
+}
+
+/// **The one edge of the body both faces hold under the name `edge`**:
+/// each face's own edges the name stands for (`Facts::owns`; the name
+/// itself where a face's facts list none), and the first the two have in
+/// common. `None` where the name is a tie whose faces own different edges
+/// (a span, a class of edges tied end to end), or where `x`'s face holds
+/// no facts.
+fn common_edge(x: &Piece<'_>, y: &Piece<'_>, edge: EdgeKey) -> Option<EdgeKey> {
     let fx = x.boundary.facts.as_ref()?;
     let owns = |f: Option<&Facts>| -> Vec<EdgeKey> {
         f.and_then(|f| f.owns.get(&edge))
             .map_or_else(|| vec![edge], |o| o.iter().copied().collect())
     };
     let theirs = owns(y.boundary.facts.as_ref());
-    let shared = owns(Some(fx)).into_iter().find(|o| theirs.contains(o))?;
-    fx.classes.get(&shared).copied()
+    owns(Some(fx)).into_iter().find(|o| theirs.contains(o))
 }
 
 /// **The turn a carrier arm's sign reads**: `side` is the side of
@@ -20095,19 +20104,31 @@ fn graph_slope(advance: Interval, rise: Interval) -> Option<Interval> {
 /// classed nothing: the second-order arm reads only an edge tier 3
 /// classed an end ([`second_order_edge`]), so such a pair splits to
 /// `CUSP_DEPTH` and refuses naming it.
+///
+/// **Only on one edge of both faces** ([`common_edge`]). There opposed
+/// normals are a wedge of 0 or 2π: the two faces leave the edge on one
+/// side. Across a tie whose faces own different edges, they may leave
+/// the shared line on opposite sides, coplanar, with opposed normals (two
+/// solids touching corner to corner along it), which is no wedge. Not
+/// reading a cusp there certifies nothing: the pair goes on to the
+/// separators, each of which parts only on strict signs. Two faces of a
+/// tie that leave it on one side with opposed normals lie on each other,
+/// and no separator signs them apart at any depth.
 fn cusp(
     x: &Piece<'_>,
+    y: &Piece<'_>,
     near: &Near,
     px: &Presented<'_>,
     py: &Presented<'_>,
-    y_sense: bool,
     band: Band,
 ) -> Option<SharedCell> {
     let [(i, _)] = near.edges.as_slice() else {
         return None;
     };
+    let edge = x.boundary.edges.get(*i)?.key;
+    common_edge(x, y, edge)?;
     let nx = px.shared_normal(x.boundary.sense)?;
-    let ny = py.shared_normal(y_sense)?;
+    let ny = py.shared_normal(y.boundary.sense)?;
     let gap = lift(nx + ny).norm() * x.ball.reach();
     if !matches!(
         decide(SELF_INTERSECTION_CUSP, Margin::of(gap), band),
@@ -20115,7 +20136,7 @@ fn cusp(
     ) {
         return None;
     }
-    Some(SharedCell::Edge(x.boundary.edges.get(*i)?.key))
+    Some(SharedCell::Edge(edge))
 }
 
 // ----------------------------------------------------- the monotone arm
