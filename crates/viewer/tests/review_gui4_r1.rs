@@ -495,8 +495,10 @@ fn r1_the_memo_bounds_scan_at_resolution_a_changed_store_is_not_re_read() {
     // A store that will not SCAN refuses each resolution it actually
     // reaches, naming the offending file — the posture's real content,
     // at the only place it is observable.
+    // Two heads of one id is such a store; a sibling whose header does
+    // not read is set aside instead, and resolution reads past it.
     std::fs::write(&post_file, saved).expect("the post file restores");
-    std::fs::write(bench.dir.join("r1-junk.pncad"), "not a document").expect("the junk writes");
+    std::fs::copy(&post_file, bench.dir.join("r1-junk.pncad")).expect("the copy writes");
     let broken = asm::open_bench(&bench, tol);
     for row in asm::instance_rows(&broken) {
         match &row.status {

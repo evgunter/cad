@@ -59,9 +59,10 @@ use crate::history::{History, HistoryNotice};
 /// document must not fail because an unrelated sibling file is
 /// corrupt or two junk files collide on an id — a directory is not
 /// required to be a healthy store until something actually resolves
-/// through it. When a resolution IS attempted and the scan refuses
-/// (unreadable header, duplicate id), that refusal arrives typed at
-/// the instantiate node, carrying the store's sentence naming the
+/// through it. A resolution reads past a `.pncad` whose header does not
+/// read ([`DirResolver::listing`]); where the scan refuses the folder
+/// (two heads of one id), that refusal arrives typed at the
+/// instantiate node, carrying the store's sentence naming the
 /// offending files — the status badge GUI-3 built is where it renders.
 #[derive(Debug)]
 pub struct DirResolver {

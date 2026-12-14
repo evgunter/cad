@@ -136,10 +136,12 @@ fn the_directory_rule_a_document_never_resolves_against_another_directory() {
 fn a_directory_that_will_not_scan_refuses_each_resolution_typed() {
     let tol = Tol::witness();
     let bench = asm::bench("corrupt", tol);
-    std::fs::write(bench.dir.join("junk.pncad"), "not a document").expect("the junk file writes");
-    // The OPEN succeeds — a corrupt sibling must not hold an
-    // unrelated document hostage; the store is only required to be
-    // healthy when something resolves through it.
+    // Two heads of one id: a store that will not scan (a sibling whose
+    // header does not read is set aside instead, and resolves past).
+    std::fs::copy(&bench.asm_path, bench.dir.join("junk.pncad")).expect("the copy writes");
+    // The OPEN succeeds — a messy sibling must not hold an unrelated
+    // document hostage; the store is only required to be healthy when
+    // something resolves through it.
     let session = asm::open_bench(&bench, tol);
     // …and every resolution then refuses typed, carrying the store's
     // own refusal about the offending file.
