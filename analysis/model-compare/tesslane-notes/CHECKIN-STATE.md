@@ -1001,3 +1001,9 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - chord-lens-cut lane alive (in a long foreground poll; counter runs: sweep ci set 3,051 tests no firings; mesh slow set 224 firings in two rows, far points; rerunning with a sagitta bound). No push yet; my two "next" messages land when its poll ends.
 - probe branch now 8759ffbd6ac4.
 - Next check-in armed ~21:50Z.
+
+## 21:27Z
+- chord-lens-cut FIRST REPORT (lens/lane-first-report-2125Z.md), head 22197447bf pushed (counter only, WIP hooks). Lane says (unchecked): README's 3-part lens read fires 2,384× in 25 mesh tests; spurious on cyl/cone faces with ellipse/non-conic rims that mesh right (|P−F| 0.42–2.4); proposed (4) |P−F| < chord's sagitta → exactly the genuine set on 30 tests.
+- MY RULING 21:2xZ (priority now): yes, build with (4); principle unchanged, the means re-worded in the unit's PR; measure alongside 3a (which firing tests are in the ci fast set → README measurement sentence false?), 3b (fold read once at the foot's normal, no (4)), 3c (margin ratios). Sagitta by 31 samples errs strict; say so. d9 goldens red = work/chord/main-red-the-plane-chart-frame-moves-three-slow-digest-pins.md (title only read).
+- PR 9312 OPENED (base tesslane/ev-rim-chord-fold), subscribed. Body states what moved since Ev approved PR 8761. TO DO at the end: say the same in PR 8761's rewritten body; log entry records the ruling (a means changed after approval, principle intact; not asked of Ev, told in chat 21:2xZ).
+- Subscribed PRs: 8752, 8761, 9299, 9304, 9308, 9312.
