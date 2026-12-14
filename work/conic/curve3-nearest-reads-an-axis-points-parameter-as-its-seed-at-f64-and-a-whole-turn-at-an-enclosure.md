@@ -2,7 +2,9 @@
 id: curve3-nearest-reads-an-axis-points-parameter-as-its-seed-at-f64-and-a-whole-turn-at-an-enclosure
 kind: issue
 title: Curve3::nearest reads a point on a circle's axis as its seed at f64 and a whole turn at an enclosure, so chart_singularity's in-span reading parts the lanes; the Foot repair applied to it walks every axis point
-status: dispatched
+status: closed
+closed: 2026-12-14
+pr: 9222
 opened: 2026-12-13
 priority: P1
 cost: M
@@ -57,3 +59,17 @@ point on its axis, so a reader asking which edge point is nearest
 scalar, with no parameter and no walk. `Curve3::nearest` then returns
 `None` there, as `Foot::nearest` does, and each reader says what an
 equidistant carrier means to it.
+
+## Closed (2026-12-14, PR 9222)
+
+`Curve3::nearest(q, near) -> Nearest<T>` answers `Every { clearance }` on
+a circle's axis, naming no parameter, at every scalar. `Azimuth::is_undirected`
+(neither component held apart from zero, no square formed) is the one rule
+within `geom`'s `Azimuth`. `chart_singularity`'s in-span reading reads the
+one distance there, and tier 3 reports `Unread::EveryPoint` as
+`Undecided::EveryPoint` rather than exempting it. What remains is filed:
+
+- readers that spell the angle themselves: `a-point-direction-read-about-a-circles-centre-names-an-angle-on-its-axis-at-readers-that-spell-it-themselves` (CONIC, P2);
+- the lanes parting on a tilted frame and at the subnormal floor: OVOID's `a-point-on-a-circles-axis-as-doubles-compute-it-parts-the-lanes-on-a-tilted-frame` (P2);
+- the rest are filed on BAND, EXCH, MSOLVE and SHELL, each P3 and cost E, and each named on that program's log.
+
