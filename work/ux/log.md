@@ -1710,3 +1710,23 @@ scoped to items 1, 2 and 5. The apply-funnel change touches every edit,
 so believing it takes more than reading it. Its tests go to
 `ux/draw-on-datum-reviewer-tests-3`. The rest of the round got the
 orchestrator's read.
+
+## 2026-12-14 — 9151 round 3 back; delta 3 dispatched
+
+PR 9151's round 3 plus its merge of main is at b95bf57720, gate green.
+The round brought:
+- the painted-run check, with `KNOWN_TAG_SITES` empty and two
+  mutations checked;
+- every delta-2 MAJOR-1 site fixed;
+- the open tool in the hold;
+- the range state held;
+- holder-outlives-node: `PlaceDraft::said`, and a delete driven
+  under four holders.
+
+The main merge kept the ratified inspector order on 9033's hold and
+dropped main's "display heading" block, since the fold heads it. Main's
+pattern drive was adapted test-only to the inspector's labels.
+
+**Tier:** delta review 3 on Opus (cloud, session_013mPGJ4u5DRp1yjBM6A4Uyq).
+Its tests go to `ux/inspector-reviewer-tests-4`. This is the class door
+for G4, so it is reviewed, not read.
