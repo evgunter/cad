@@ -931,3 +931,25 @@ the `For Ev`'s first "Measured" bullet; a sentence on small bodies
 under *Finer meshes* and whether +57% on a body is inside the bound;
 "all three shapes" under Confidence. The lane was re-ordered at 23:27Z
 to do the clearance trace and run first.
+
+## Addenda 35 and 36 answered; addendum 37 sent (2026-12-14 23:30Z)
+
+Replies beside this file (`…-add35-A.md`, `…-add35-B.md`,
+`…-add36-A.md`, `…-add36-B.md`).
+
+- Addendum 35: both yes to all four points (the floor clause stays
+  with a constructed row; the "Measured" bullet; the small-bodies
+  sentence, inside the bounds; "all three shapes"). B added a clause
+  on why small bodies grow (the end lines), a pointer that "wider than
+  the need" should not read as excess only on faces that never fold,
+  and a truer Confidence parenthesis (two shapes predicted, the third
+  measured).
+- Addendum 36 (problem branch @ 257e28ffd9) put those three wordings
+  to both. Both yes to the first and third. On the second (my wording
+  of B's pointer) B added "up to"; A corrected it on a fact: the growth
+  figures exist only where main meshes, and the +57% body and the
+  ×1.54 cell mesh on main and without end lines, so "where the rule is
+  needed" was false of them. I checked that against the lane's item 4.
+- Addendum 37 (@ bd2d31f2e3) puts the corrected sentence to both:
+  "The excess is largest on small cut bodies that already mesh today:
+  up to half again on the ones above."
