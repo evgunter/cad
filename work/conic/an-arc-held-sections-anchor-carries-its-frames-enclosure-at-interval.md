@@ -45,3 +45,19 @@ then `6e-7` wide at a tilt of `1e-5` against `2e-9` unheld (r1). The
 enclosures are sound (no midpoint off a surface past its width), and the
 base's far centre was comparably wide (`u·r/c²`, by estimate); it is a
 cost of the `Interval` lane, which the f64 lane does not pay.
+
+## Two verdicts it moves at 1e-12 (2026-12-14, PR 9159 triage)
+
+Two slow rows certify on the PR's base and escalate on its head. Both are
+`sweep::split_section_rings` at ε 1e-12:
+- `a_block_through_a_seam_corners_section_face_beside_its_arc_reads_its_crossing`;
+- `a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose`,
+  at `Interval`.
+
+Each fails at the same place: `Join(Euler(DescriptionUncertified { Minted,
+Escalated { EndpointEnd, sample 8, carrier_endpoint_end } }))`. The minted
+section edge's end-pin distance encloses `[0, 1.1102627e-12]`, which is 11%
+past ε. The read parameter's width (about `4e-13`, above) times the
+section's speed accounts for it. That makes it a loss of the `Interval`
+lane, sound and terminal, where the truth is on the pin. The rows stay red
+until this item narrows the parameter.
