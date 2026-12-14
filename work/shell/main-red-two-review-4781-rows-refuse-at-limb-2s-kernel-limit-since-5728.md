@@ -83,3 +83,8 @@ Un-pinning owes a re-measure: each pin stops its row at main's first stop, so wh
 ## Evidence: the pin's values moved with the far scale (ONEHOME, 2026-11-10)
 
 `onehome/session-box-fixtures` moves `review_4781_touch_pairs_every_op`'s far scale from ×1e3 to each pair's 900 m reach, which is inside the 1 km session box. At ε = 1e-12 the row still stops on limb 2's kernel limit, now on a cylinder of extent 670.82 at bound 1.334e-12 (it was extent 2236.07 at 3.667e-12), and its pin names those values. The subject is unchanged. (ONEHOME session-box-fixtures lane)
+
+- 2026-12-14 (PR 9150, `conic/polynomial`): since the polynomial along a
+  conic charges each conic form's coefficients their own chains, the r1
+  row `review_4781_r1_probes::review_4781_touch_pairs_every_op` answers
+  at ε 1e-12 and its own checks hold; its pin is gone.
