@@ -266,6 +266,7 @@ impl Channel<f64> {
     /// the curve's heights along the world axes (each `c + p·cos θ +
     /// q·sin θ`), the pair whose `(p, q)` are the least degenerate. For
     /// a row that perturbs a cone section's slant.
+    #[allow(clippy::panic, reason = "a test helper refuses a misuse loudly")]
     pub(crate) fn moved_along(&mut self, curve: &Curve3<f64>, (dc, da, db): (f64, f64, f64)) {
         let Channel::Along(f) = *self else {
             panic!("moved_along moves a conic's channel")
