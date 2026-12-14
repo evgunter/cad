@@ -93,7 +93,7 @@ pub(super) fn decided_as<T: Decide>(
 /// its span (a span within the band, or a bound that is poison — which
 /// certification refuses to mint, so the refusal guards a door closed
 /// upstream today); or
-/// whose least speed meters no length over its span (a spline's
+/// whose least speed over its span meters no length there (a spline's
 /// control-net floor can be zero: a single-span rational arc whose
 /// derivative net turns past a right angle has none, so such an edge
 /// refuses here whole).
@@ -113,8 +113,13 @@ fn read<T: Decide>(
         return None;
     };
     let carrier = curve.carrier().clone();
-    let (lo, hi) = geom::carrier_speed::speed_range(&carrier);
     let span = curve.params();
+    let hi = geom::carrier_speed::speed_range(&carrier).1;
+    // The floor over the span itself: a conic's speed about the span,
+    // never below its global floor, so a short arc on a steep ellipse's
+    // flank meters at its own speed and not the minor semi-axis; every
+    // other kind's whole-carrier floor, as `speed_range`'s.
+    let lo = geom::carrier_speed::speed_between(&carrier, span.0, span.1).0;
     let span_reach = Margin::metered_sup((span.1 - span.0).abs(), hi);
     if decided_as("pm_census_curved_speed_hi", span_reach, band, errors)? != Sign::Positive {
         refuse(edge, crate::validate::EdgeTangentUnread::NoReach, errors);
@@ -139,7 +144,12 @@ fn read<T: Decide>(
 /// holds no touch the reading would have found; `true` where it places
 /// `q` on the span or refuses, or for an edge with no certified curve,
 /// leaving the question to the reading.
-pub(super) fn may_rest_on<T: Decide>(body: &Body<T>, e: EdgeKey, q: Point3<T>, band: Band) -> bool {
+pub(super) fn may_rest_on<T: geom::StoresFoot>(
+    body: &Body<T>,
+    e: EdgeKey,
+    q: Point3<T>,
+    band: Band,
+) -> bool {
     let Some(curve) = body.edge(e).and_then(crate::live::EdgeView::certified) else {
         return true;
     };
@@ -152,7 +162,7 @@ pub(super) fn may_rest_on<T: Decide>(body: &Body<T>, e: EdgeKey, q: Point3<T>, b
 
 /// Whether `q` lies on `e`'s interior (module docs). `None` where a
 /// decision escalated or the edge is not read (pushed).
-pub(super) fn on_curved_interior<T: Decide>(
+pub(super) fn on_curved_interior<T: geom::StoresFoot>(
     body: &Body<T>,
     e: EdgeKey,
     q: Point3<T>,
@@ -164,7 +174,7 @@ pub(super) fn on_curved_interior<T: Decide>(
 
 /// [`on_curved_interior`], keeping the reading: `Some(Some(margin))` on
 /// the interior, by the margin its gap decided Zero on; `Some(None)` not.
-pub(super) fn on_curved_interior_reading<T: Decide>(
+pub(super) fn on_curved_interior_reading<T: geom::StoresFoot>(
     body: &Body<T>,
     e: EdgeKey,
     q: Point3<T>,
@@ -181,7 +191,7 @@ pub(super) fn on_curved_interior_reading<T: Decide>(
 /// reading. A refusal is pushed typed: an escalation as itself, a
 /// spline's walk past its budget or a spline with no speed bound as the
 /// edge's.
-fn on_interior_reading<T: Decide>(
+fn on_interior_reading<T: geom::StoresFoot>(
     body: &Body<T>,
     r: &Read<T>,
     q: Point3<T>,
@@ -205,7 +215,7 @@ fn on_interior_reading<T: Decide>(
 /// curved edge's interior; `None` where a decision escalated or the edge
 /// is not read (pushed). Its caller reads a straight edge's departure off
 /// the snapshot's chord first, so a straight edge never reaches it.
-pub(super) fn tangent_on_interior<T: Decide>(
+pub(super) fn tangent_on_interior<T: geom::StoresFoot>(
     body: &Body<T>,
     e: EdgeKey,
     q: Point3<T>,
@@ -271,7 +281,7 @@ impl<T: Real> EdgeTangent<T> {
 /// (`DESIGN.md` `[topology.tiers]`). `Some(None)` where `q`
 /// is not on a curve's interior; `None` where a decision escalated or
 /// the edge is not read (pushed, [`edge_tangent_refusal`]).
-pub(super) fn edge_tangent_at<T: Decide>(
+pub(super) fn edge_tangent_at<T: geom::StoresFoot>(
     body: &Body<T>,
     e: EdgeKey,
     q: Point3<T>,
@@ -317,7 +327,7 @@ pub(super) fn edge_tangent_refusal(refused: &[ValidationError]) -> crate::link::
 }
 
 /// [`on_interior_reading`], keeping the parameter `q`'s foot is at.
-fn on_interior_at<T: Decide>(
+fn on_interior_at<T: geom::StoresFoot>(
     body: &Body<T>,
     r: &Read<T>,
     q: Point3<T>,
@@ -535,7 +545,7 @@ pub(crate) struct Interior<T: Real> {
 /// ([`Span::contact`]), its interior or its own end. An edge that does not
 /// read, or a contact the band leaves undecided, is a side not read there
 /// (`Err`), for the caller's ladder to rank.
-pub(super) fn run_ends<T: Decide>(
+pub(super) fn run_ends<T: geom::StoresFoot>(
     body: &Body<T>,
     a: EdgeKey,
     b: EdgeKey,
@@ -593,7 +603,7 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
 /// of `a`'s and `b`'s interiors** — pass 5′'s reading
 /// (`census::sweep_curved_edge_edge`). `Some(None)` where none is placed;
 /// `None` where a decision escalated or an edge is not read (pushed).
-pub(super) fn interiors_meeting<T: Decide>(
+pub(super) fn interiors_meeting<T: geom::StoresFoot>(
     body: &Body<T>,
     a: EdgeKey,
     b: EdgeKey,
@@ -608,7 +618,7 @@ pub(super) fn interiors_meeting<T: Decide>(
 /// The first meeting [`meet`] places on both
 /// interiors, a decided one standing whatever refusal followed it; a
 /// refusal with none such pushed typed on both edges.
-fn interior_meeting<T: Decide>(
+fn interior_meeting<T: geom::StoresFoot>(
     body: &Body<T>,
     ra: &Read<T>,
     rb: &Read<T>,

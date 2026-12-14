@@ -92,5 +92,10 @@ fn the_corpus_runs_its_pinned_count_of_finishes() {
 /// the quieting rule takes that assertion at every member of the family
 /// it is written over (`checks::at_rest::written_pair`), and reading
 /// each member's pair finishes: 390 -> 398, all in heat_sink (29 -> 37).
+/// Then `path_sweeps` joined the registry with three finishes of its own,
+/// no other document moving: 391 -> 394.
+/// Then a `⊔` whose arrivals all came finished carries their tier 3
+/// (`topo::Assembled::carries_its_arrivals`): 394 -> 372, one finish
+/// fewer in each document whose product's census gathers finished copies.
 #[cfg(debug_assertions)]
-const PINNED: u64 = 391;
+const PINNED: u64 = 372;

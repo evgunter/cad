@@ -2,10 +2,13 @@
 id: blend-size-gate-unmetered-under-epsilon
 kind: issue
 title: blend size gate: a positive size under the band's zero still reaches a false-fact refusal at both doors
-status: open
+status: closed
 opened: 2026-09-04
 priority: P1
-cost: D
+cost: M
+closed: 2026-12-09
+pr: 8815
+branch: verdict/blend-size-gate
 ---
 
 Both blend doors share `request_size`
@@ -109,3 +112,64 @@ band, an escalation before the arms) would answer this row for the
 chamfer, which is why S7 did not build it. The review of PR 8230
 (both reviewers) asked for it as the preferred fix; whichever shape this
 row takes, the chamfer's half is that decision.
+
+## Decided (VERDICT orchestrator, 2026-12-09): meter the size at the door
+
+Still true on main after GERM `[sizes]` S7 (PR 8230): `request_size`
+is `Size::given` and decides nothing on a band, so a size in
+`(0, ε]` — and at `Interval` a straddling setback — reaches the
+battery and reads a false fact. GERM's spec left this row its
+question. No ratified text governs a GIVEN size's band decision
+(`[sizes]` governs the mint; the `BlendError::Size` "not a metered
+predicate, deliberately" sentence is a FILLET-E1 code doc), so this is
+the orchestrator's call, taken on the dominant argument: the blend door
+is the one of three size doors that does not meter. `topo/src/shell.rs`
+mints through `Size::given` and then decides `shell_thickness` on the
+band (`ThicknessRefusal::{Size, Band}`), GERM's Q1 ruled that decision
+"a band question", and `revolve/tube.rs` refuses
+`NonpositiveWall { eps }`. Shape 1 above, on the shell pattern; the
+chamfer straddle is the same decision and is not split out. Shape 2
+(keep `> 0`, narrow the promise) leaves every predicate that quotes the
+size owing its own sub-band analogue, which the S7 reviewers had
+already started asking for.
+
+## Closed
+
+PR 8815 (VERDICT, 2026-12-09) took shape 1 on the shell pattern.
+`request_size` mints through `Size::given`, then decides
+`fillet3_size` (`BlendDecision::Size`) on the run's band. A size the
+band decides zero refuses
+`BlendError::Size { refusal: BlendSizeRefusal::Band(ClassifiedMargin) }`,
+which carries the reading, the band and the predicate. A size in band,
+or at `Interval` one straddling zero, escalates as
+`BlendDecision::Size` over the chain. The chamfer's straddle is
+therefore decided at the door with the fillet's.
+`review_fillet_e1_probes` pins the new refusal at f64 and `Interval`,
+across the five geometries the GERM note listed. The sweep's one
+unmetered hit, the tube door's radii, is evidence on LATHE's
+`a-tube-with-a-negative-major-radius-refuses-as-a-profile-across-its-axis`.
+
+**The trade of deciding at the door.** Requests whose answer never
+read the size's sign read `Size` now. At a straddle or a sub-band
+size, main answered a smooth seam edge with the input returned, and
+one arc of a three-arc rim with `UnbuiltEnd::Seam`, which it also
+refuses at `0.1`, so that answer was true. At a sub-band size it
+answered an empty edge list with the input returned. The door now
+refuses or escalates `Size` in all three. That is the mint's own
+precedent: a zero already refuses before the repeated-edge gate and
+any geometry. `review_fillet_e1_probes::certified::answers_that_never_read_the_sizes_sign_read_size`
+pins the three as rows.
+
+**Fix pass (review of PR 8815).** The pncad-py prose row now iterates
+`BlendDecision::ALL`, so it cannot miss a decision again (it had
+missed `Size`). The straddle row's doc no longer says the seam edge
+and the one arc blamed the geometry; those two moved to the new row
+above. `blend_recourse_followability`'s sub-band row asserts each
+size's own arm (decided zero refuses `BlendSizeRefusal::Band`, in
+band escalates `BlendDecision::Size`). A mutant swapping the two arms
+in `request_size` reds it. The `Band` refusal's text calls the blend
+"the requested radius or setback" rather than "the band's", since
+the same sentence quotes the ambiguity band.
+PR 8814 merged first, so this branch carries what it owed. pncad's
+`tests/all.rs` matches `BlendSizeRefusal::Band`, and `request_size`
+builds its payload through `ClassifiedMargin::of`.

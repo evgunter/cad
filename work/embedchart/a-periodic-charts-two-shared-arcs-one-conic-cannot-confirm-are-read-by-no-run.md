@@ -2,8 +2,7 @@
 id: a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run
 kind: issue
 title: A torus's corner of two shared wall images at a straight angle is read by no run, and no graph separator parts two spiric runs (the fat corner bar); the cylinder's corner is read since periodic-both-shared, the cone's waits on EMBEDCONE
-status: dispatched
-branch: embedchart/periodic-both-shared
+status: open
 opened: 2026-12-03
 priority: P1
 cost: H
@@ -114,3 +113,6 @@ on `work/embedsmooth/log.md`). The cone waits on
 `work/embedcone/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`
 (note there).
 
+## Released (2026-12-08, PR 8747)
+
+The cylinder half landed in PR 8747 (`cylinder_run`, dual review). The torus residue above stays open, and needs a graph separator over two spiric runs (EMBEDSMOOTH's ground).

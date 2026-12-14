@@ -54,7 +54,7 @@ fn census(b: &Body<f64>) -> (usize, usize, usize) {
 /// The volume delta of one carve, tier-3 valid and closed-form, against
 /// the hand oracle: `(measured, census before, census after)`.
 fn carve(name: &str, body: &Body<f64>, rims: &[Vec<EdgeKey>], r: f64) -> (f64, Body<f64>) {
-    let mut arcs = Vec::new();
+    let mut arcs: Vec<EdgeKey> = Vec::new();
     for (i, a) in rims.iter().enumerate() {
         assert_eq!(a.len(), 1, "{name}: rim {i} is one closed edge");
         arcs.extend(a);

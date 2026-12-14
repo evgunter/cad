@@ -312,3 +312,9 @@ migrates as U7,
 
 Every unit is unblocked from the residue. The order stays as filed, and
 doctail's load is still open with Ev.
+
+## `Start` folds into this scheme (Ev, 2026-12-08)
+
+From the conversation on `[ev]` PR 8631: when this scheme is designed, `Start` (the loop's entry point and direction, today the one in-program reference) should become one reference within it, read like any other earlier part, and not stay a separate token beside it. The same goes for `Next`, the ring's reference to the following copy's entry (`[ev]` PR 8561).
+
+A related fact for pinned mechanic 1 ("no later step moves a drawn piece's start"): the seam fillet (`.fillet(r).to(Start)`, after 8631 `fillet(…, Line::along(Start))`) retrims the loop's first piece at the close, so the first piece's start moves after it is drawn. Whether that retrim survives is being put to Ev on 8631; until it is settled, a read of the first piece's start before the close is the case U2's test has to cover.

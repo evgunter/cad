@@ -26,3 +26,12 @@ Close: build one of those witnesses and pin the tag through the front
 door, or show the tag unreachable and retire it (a vocabulary change,
 Ev's).
 - 2026-11-17 — bracket step 3, cut 3 (`band/bracket-end-vocabulary`): the tag is now `UnbuiltEnd::Indeterminate`. A curved open link ending beside an unresolvable edge (the first witness shape named above) now refuses in the open-chain door's own words, `UnsupportedChain` on the link (`admit::open_link`, called from `battery::corner_at`'s neighbour arm), since no reading of that end would build it. The tag's remaining reach is a plane–plane end whose neighbour does not resolve, such as the tangential third edge of a turn.
+
+## From VERDICT (2026-12-09)
+
+`battery.rs::corner_at`'s `Ok(Resolved::Smooth(..)) | Err(_)` arm still
+drops the neighbour's own error (its comment concedes "what is lost is
+the neighbour's own margin"), so `UnbuiltEnd::Indeterminate { vertex }`
+carries no outcome. Carrying one changes the shape of a `Copy + Eq`
+prelude tag, which is worth deciding only once this row finds a body
+that reaches it. (Was item 2 of VERDICT's `blend-payloads-outside-the-margin-family`.)

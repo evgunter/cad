@@ -434,7 +434,7 @@ fn the_strip_mints_an_outward_normal_on_a_concave_edge() {
         D,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
-    .minted(geom_core::Tol::witness());
+    .minted(sweep::blend::BlendKind::Chamfer, geom_core::Tol::witness());
     let Surface::Plane { frame, .. } = strip.surface else {
         panic!("a chamfer strip is a plane");
     };

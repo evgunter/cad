@@ -15,6 +15,7 @@ use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane};
 use sweep::{ExtrudeSide, Extrusion, extrude};
 use topo::AtRestBody;
 
+use crate::common::departure_floor::each_solid_refuses_departure;
 use crate::common::differential::{VOLUME_CLAIM, Verdict, every_op_both_orders, judged};
 
 fn tol() -> Tol {
@@ -216,6 +217,21 @@ fn review_lengths() {
     report(bad, none);
 }
 
+/// One pose of [`review_curved`]: the disc of radius `r` centred at
+/// `(0, c)`, its vertex at the origin, and the boss of long edge `lb`
+/// at `−θ`, each as a slab.
+fn curved_pose(r: f64, c: f64, lb: f64, theta: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
+    let s = 300.0 * tol().eps();
+    let az = if c > 0.0 {
+        -core::f64::consts::FRAC_PI_2
+    } else {
+        core::f64::consts::FRAC_PI_2
+    };
+    let a = prism(vec![circle((0.0, c), r, az)], -0.5, 0.5, None);
+    let b = prism(vec![poly(&boss(s, lb, theta))], -0.3, 0.3, None);
+    (a, b)
+}
+
 /// A curved bound: a disc of radius `r` through the origin, its vertex
 /// there, centred above (`+r`, bending toward the boss) or below
 /// (`−r`, bending away), as a slab beside the boss's slab.
@@ -227,21 +243,7 @@ fn review_curved() {
         for c in [r, -r] {
             for theta in THETAS {
                 let bq = boss(s, lb, theta);
-                let a = prism(
-                    vec![circle(
-                        (0.0, c),
-                        r,
-                        if c > 0.0 {
-                            -core::f64::consts::FRAC_PI_2
-                        } else {
-                            core::f64::consts::FRAC_PI_2
-                        },
-                    )],
-                    -0.5,
-                    0.5,
-                    None,
-                );
-                let b = prism(vec![poly(&bq)], -0.3, 0.3, None);
+                let (a, b) = curved_pose(r, c, lb, theta);
                 let ngon: Vec<_> = (0..20_000)
                     .map(|k| {
                         let t = TAU * f64::from(k) / 20_000.0;
@@ -308,6 +310,36 @@ fn review_curved() {
         );
         main || srec || shared || coarse
     });
+}
+
+/// **The small disc bending away, its unions at `θ = 1e-3`, are refused
+/// at the departure arm at the shared section edge past the depth
+/// floor.** The gate's ask over each solid of A ∪ B and B ∪ A of
+/// [`review_curved`]'s `r = 0.05`, `c = −0.05` pose at `θ = 1e-3`, both
+/// boss lengths: the disc's wall cell and the boss's bottom face's part
+/// beside it, `6.5e-7` apart at the depth floor, part along a direction
+/// `6.4e-3` rad off the wall's normal at the cell's centre, which none of
+/// the five fixed directions is
+/// (`work/embedwalk/the-support-test-reads-five-fixed-directions-and-misses-the-one-that-parts-a-curved-cell-from-its-partner.md`);
+/// the search finds it, and each solid then refuses at the departure arm
+/// ([`each_solid_refuses_departure`]). At 1e-6 the pose is in band and
+/// its unions refuse to build (`LineWedges` `Overlap`), so the row asks
+/// nothing there.
+#[test]
+fn review_curved_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor() {
+    if test_utils::kernel_limit::at_row(tol().eps(), &[1e-6]) {
+        return;
+    }
+    for lb in [0.04, 0.4] {
+        let (a, b) = curved_pose(0.05, -0.05, lb, 1e-3);
+        for (op, x, y) in [("A ∪ B", &a, &b), ("B ∪ A", &b, &a)] {
+            each_solid_refuses_departure(
+                &format!("lb={lb}: {op}"),
+                topo::union(x, y, tol()),
+                tol(),
+            );
+        }
+    }
 }
 
 /// A holed plate with the disc's hole and the boss standing on it.

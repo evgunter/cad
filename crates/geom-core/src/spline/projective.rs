@@ -126,9 +126,9 @@ impl ProjectiveScalar for f64 {}
 impl sealed::Sealed for crate::k_stats::Probe {}
 #[cfg(feature = "probe")]
 impl ProjectiveScalar for crate::k_stats::Probe {}
-impl<T: ProjectiveScalar> sealed::Sealed for crate::dual::Dual<T> {}
-impl<T: ProjectiveScalar> ProjectiveScalar for crate::dual::Dual<T> where
-    crate::dual::Dual<T>: SpanLocate
+impl<T: ProjectiveScalar, D> sealed::Sealed for crate::dual::Dual<T, D> {}
+impl<T: ProjectiveScalar, D> ProjectiveScalar for crate::dual::Dual<T, D> where
+    crate::dual::Dual<T, D>: SpanLocate
 {
 }
 impl<T: ProjectiveScalar> sealed::Sealed for crate::sym::Sym<T> {}
@@ -154,14 +154,15 @@ pub trait ProjectiveSplit<S: SpanLocate> {
     fn enclosure(self) -> Self::Out;
 }
 
-/// `Dual<T>`'s answer is its base's: `arm` runs at `Dual<T>` on the
-/// half `T` takes (a projective `T` makes `Dual<T>` projective).
-pub(crate) struct DualArm<A>(pub(crate) A);
+/// `Dual<T, D>`'s answer is its base's: `arm` runs at `Dual<T, D>` on
+/// the half `T` takes (a projective `T` makes the dual projective).
+pub(crate) struct DualArm<A, D>(pub(crate) A, pub(crate) core::marker::PhantomData<D>);
 
-impl<T, A> ProjectiveSplit<T> for DualArm<A>
+impl<T, D, A> ProjectiveSplit<T> for DualArm<A, D>
 where
     T: SpanLocate + crate::dual::KinkJacobian,
-    A: ProjectiveSplit<crate::dual::Dual<T>>,
+    D: crate::dual::Tangent<T>,
+    A: ProjectiveSplit<crate::dual::Dual<T, D>>,
 {
     type Out = A::Out;
 
@@ -281,6 +282,9 @@ pub(super) fn form_coef<T: Real>(c: Coef, knots: &[T], fresh: &dyn Fn(f64) -> T)
             let (lo, hi) = (*knots.get(lo)?, *knots.get(hi)?);
             Some((u - lo) / (hi - lo))
         }
+        // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a count held as f64:
+        //   form_coef: degree elevation's binomial i/(p + 1), its numerator i and denominator p +
+        //   1, integers of the operation
         Coef::Constant { num, den } => Some(T::from_f64(num) / T::from_f64(den)),
     }
 }

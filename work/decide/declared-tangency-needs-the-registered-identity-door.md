@@ -2,11 +2,12 @@
 id: declared-tangency-needs-the-registered-identity-door
 kind: issue
 title: a constructor-declared tangency (Fillet's carrier_line_circle) is a live consumer for the registered-identity door M10-8 left unbuilt
-status: open
+status: closed
 opened: 2026-09-05
 refs: [1828]
 priority: P1
 cost: H
+closed: 2026-12-10
 ---
 
 **Found by M10-8's R2 review, by execution**, on a document the unit
@@ -111,3 +112,26 @@ node, and the line×line fillet now registers its incoming tangency
 the pad's `carrier_line_circle` decisions now discharge. Still owed on
 this row: the arc-carrier fillets (`crates/profile/src/path/*`) register
 no tangency at all.
+
+## Closed (2026-12-10, DECIDE orchestrator): the premise is measured gone
+
+Measured on hosted probe at main 47fbdfc848 (runs 48494990910 at
+ε = 1e-6, 48494994978 at 1e-12; instrument on the unmerged probe branch
+`decide/declared-tangency-probe`, head 1194289c83):
+
+- The pad's `carrier_line_circle` is 16 symbolic / 16 numeric at the
+  nominal, and every count in the split is identical door open or shut:
+  what discharges, the tier's algebra discharges, and the line×line
+  registration buys nothing here (as `m10_9_pins_interval` pins).
+- The pad's whole-box ceiling (1.1137e3·ε) is bounded by `arc_span`;
+  with it passed (8.33e3·ε), by `within_band_constant` and
+  `collinear_overlap`. No tangency predicate appears at any stage, and
+  the pad has no arc-carrier fillet, so there is nothing to re-cut as
+  this row's pin.
+- Three arc-carrier documents built for the purpose (run 48496631342:
+  quarter, boss, lens) are bounded by `carrier_matches_mapped_source`
+  and `pcurve_envelope`, never by a tangency predicate.
+
+The arc-carrier fillets' unregistered tangency, and the data-flow
+question building it would raise, are
+`arc-carrier-fillets-register-no-tangency` (deferred under E6).

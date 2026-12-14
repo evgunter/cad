@@ -165,7 +165,9 @@ fn the_closed_form_door_answers_the_projected_image() {
 /// `Projected`, certified against the chart alone, the face is
 /// complete, and the tier-3 pass re-certifies it clean. Red if the mint
 /// stops routing the class.
-fn the_mint_derives_and_certifies_a_general_circle_row<T: topo::AtRestPolicy>() {
+fn the_mint_derives_and_certifies_a_general_circle_row<
+    T: topo::AtRestPolicy + geom_core::CertifiedEnclosure,
+>() {
     let (mut body, he_plus, he_minus) = spur_body(&general_circle::<T>(), tilted_plane(), ARC);
     topo::mint_pcurves(&mut body, Tol::witness()).expect("the general circle mints");
     for he in [he_plus, he_minus] {

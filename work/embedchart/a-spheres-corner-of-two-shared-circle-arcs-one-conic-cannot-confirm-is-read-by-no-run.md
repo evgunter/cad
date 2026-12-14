@@ -1,7 +1,7 @@
 ---
 id: a-spheres-corner-of-two-shared-circle-arcs-one-conic-cannot-confirm-is-read-by-no-run
 kind: issue
-title: A sphere's corner of two shared circle arcs at a straight angle that one_conic does not confirm (at Interval, bracketed frames) is read by no run: its chart is periodic and has poles, and cylinder_run does not claim it
+title: A sphere's corner of two shared circle arcs at a straight angle that one_conic does not confirm (at Interval, bracketed frames) is read by no run: its chart is periodic and has poles, and ruled_run does not claim it
 status: open
 opened: 2026-12-08
 priority: P3
@@ -16,7 +16,7 @@ listed this case as unsearched, and review B asked for it to be scheduled.
 
 `reading_in`'s both-shared arm reads two shared conic arcs at a straight
 angle as one run on a chart with no periodic axis, and on a cylinder
-(`cylinder_run`). A sphere's chart has a periodic azimuth and collapses at
+(`ruled_run`, a cylinder's and since PR 8806 a cone's). A sphere's chart has a periodic azimuth and collapses at
 its poles, so it gets neither:
 
 - Two arcs of one circle confirmed one conic are `Reading::Conic`, which is

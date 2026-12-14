@@ -2,10 +2,11 @@
 id: blend-reach-crossing-is-a-sole-bracket-door-missing-from-the-bounds-roster
 kind: issue
 title: blend/reach.rs's crossing is a sole-bracket bound door missing from the bounds roster, so main's bounds census is red
-status: open
+status: closed
 opened: 2026-11-18
 priority: P1
 cost: E
+closed: 2026-12-11
 ---
 
 Found by lane `embed/conic-vertex` (EMBED, 2026-11-18), running
@@ -36,3 +37,7 @@ with `sure_below` (DOCTAIL's
 `main-red-bounds-census-misses-reach-rs-crossing-and-sure-below`, PR
 7114). Reproduce:
 `cargo nextest run -p geom-core --ignore-default-filter -E 'test(every_sole_bracket_bound_door)'`.
+
+## Closed (BAND orchestrator, 2026-12-11)
+
+Already fixed on main: GREEN's PR 8086 (lane `green-p1-batch-a`, logged on BAND's log 2026-12-03) rosters `crates/sweep/src/blend/reach.rs`'s `crossing` as a `Selection` in `crates/geom-core/tests/bounds_census.rs`. There is no work left on this row.

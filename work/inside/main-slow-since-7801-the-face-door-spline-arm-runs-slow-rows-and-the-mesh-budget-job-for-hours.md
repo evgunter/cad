@@ -2,11 +2,14 @@
 id: main-slow-since-7801-the-face-door-spline-arm-runs-slow-rows-and-the-mesh-budget-job-for-hours
 kind: issue
 title: Main slow since PR 7801 (the face door's spline arm): slow-set sweep rows run several times longer and the PR gate's mesh-budget job runs for hours, holding every PR's gate ok
-status: open
+status: closed
 opened: 2026-11-26
 priority: P0
 cost: M
 refs: [7801]
+pr: 8921
+branch: inside/refine-plan-cost
+closed: 2026-12-10
 ---
 
 
@@ -186,3 +189,25 @@ On the dispatched nightly 47580649805 (branch `green/nightly-default-shards` at 
 ## 2026-12-07: the row alone on a hosted runner (TESSLANE, angular-cap lane)
 
 `quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale` run alone through `probe.yml` (`package=mesh slow=true`, default ε): **602.4 s** on `tesslane/ev-angular-cap`, whose `crates/` is main's (run 47786714640), and 705.7 s on `tesslane/angular-cap` (run 47782739859); in the full `mesh` slow-set probe on that branch, 632.7 s (run 47779134523). `.config/nextest.toml`'s timing comment still records 85 s for it. Two attempts to time it on `main` itself were cancelled by other probes on that ref (runs 47782700889, 47786656882).
+
+## 2026-12-10: the "wrong material answer" was the row's (INSIDE, PR 8915)
+
+The 2026-11-27 section's wrong `Out` is not a kernel defect. Both witnesses `(0, ±0.2, 2.5)` lie outside the donut (`(ρ − 2)² + y² = 0.29 > 0.25`). The row's hand-typed table pinned them inside and was never exercised while `point_in_solid` refused `PartialTorusFace` there. PR 8915 derives each witness's membership from the operands' closed forms and checks it against the bare operands in the fast set. This row now holds the cost alone (lane `inside/refine-plan-cost`).
+
+## 2026-12-10: the plans folded into one in-place cut (INSIDE, `inside/refine-plan-cost`)
+
+Measured on one idle 4-core box at the mesh budget job's profile env (opt-level 1, line tables, LTO off), `CARGO_INCREMENTAL=0` on both sides, each witness alone under nextest:
+
+| witness | main `fb1154b5` | this branch | before PR 7801 (cited) |
+|---|---|---|---|
+| `mesh` `quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale` | 537.4 s, RSS 6.4 GB | 19.7 s | 85 s (`.config/nextest.toml`'s old note) |
+| `mesh` `lift_probes::the_spline_section_bodies_read_lifts_that_close` | 25.8 s | 4.4 s | 15.62 s (same) |
+| `sweep` `cylinder_sphere_frame::a_ball_across_a_cylinder_wall_wider_than_the_wall` | 416.7 s | 70.4 s | 114 s on the nightly of 11-26 |
+| `cargo test -p mesh --features budget --test all`, 352 tests | 679.8 s | 257.6 s | 137 s on 11-21, fewer tests |
+
+- **The cause, sampled by gdb on main:** every sample of the `quadric_pair_sections` row was in `algebra::refine_plan`'s plan construction (`insert_once`, `KnotVector::multiplicity_of`, `check_weights`, `from_algebra`'s clamp check), all at `f64`, under `refined` ← `curve_face::composite::walk::pieces`.
+- **The counts** (temporary counters, not committed): every `refined` call on the three witnesses came from `walk::pieces`, and every one was on point knots. Nets of up to 2,463 controls with 2,461 breakpoints, so about 4,900 insertions per refine, each a whole plan. The same net is refined again: 64 refines of 27 distinct nets (`lift_probes`), 256 of 121 (`quadric_pair_sections`), and 256 of 41, one net up to 18 times (`cylinder_sphere_frame`).
+- **The change:** on point knots, the plans' own schedule runs in place: Boehm's single insertion, one copy at a time, ascending, with the same ratio and blend at `T`, on a gap buffer at the run being raised. Each insertion costs `O(p)` rather than a whole vector, and the row is the plans' bit for bit. The applier is `geom_core::spline::plan_inputs::refine_in_place`. Both `spline_incidence::refined` (`geom-brep`) and `topo::spline_trim::refined` use it. The second fed `bezier_cells` (inside `point_in_solid`) and `bezier_pieces` through the same plan chain, plus a per-knot run scan. Rows hold the applier to the plan chain at `f64`, `Interval`, `Dual<f64>` and `Dual<Interval>`, with fresh values and refusals, and hold both consumers to their old spellings. Knots wider than a point still take the plans.
+- **The 2026-12-02 claim was wrong.** That section said that applying the plans as they are made changes the arithmetic. It does not: every control is the same operation on the same operands.
+
+**Closed by PR 8921 (INSIDE orchestrator's ruling):** the refine cost this row was opened for is gone. The mesh budget job is back to 6.5 min. The wrong answer was the test's (PR 8915). What is left of the cost is not the refine, and it is filed as `mesh-tests-all-runs-twice-its-pre-7801-time-and-the-lead-is-ssi`: `tests/all` takes 258 s against 137 s on 11-21. A reviewer's gdb samples on this branch put that time in SSI, not in `refined`.

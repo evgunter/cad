@@ -2,8 +2,10 @@
 id: main-red-the-rim-ball-r-0-1-pin-no-longer-matches-mains-stop
 kind: issue
 title: Main red: cylinder_sphere_frame's ball r 0.1 across the rim no longer matches its pinned stop
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-14
+pr: 8993
 ---
 
 
@@ -32,3 +34,12 @@ Its neighbour in the same run,
 `main-red-a-lofted-cylinder-less-a-ball-on-its-axis-refuses-the-cut-at-a-spline-crossing`
 and `main-red-a-lofted-cylinder-less-a-ball-refuses-its-spline-crossing-on-reach`
 (one of them is a duplicate of the other).
+
+## Closed 2026-12-14 (SECTARMS' PR 8993)
+
+The moved stop was the pad guard: at ε 1e-9, A ∪ B, B ∪ A and A ∖ B
+read pad 8.79e-7 against `guard=Some(4.8e-7)` beside B ∖ A's refusal
+(`work/spiricarm/the-cylinder-sphere-frame-pad-table-drifted-past-its-guard-on-main.md`,
+its 2026-12-01 entry). PR 8993 builds B ∖ A and closes SECTARMS' row,
+and re-pins the r 0.1 row at ε 1e-9 to that pad-guard stop alone, under
+spiricarm's row.
