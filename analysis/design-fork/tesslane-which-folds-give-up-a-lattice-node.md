@@ -376,3 +376,27 @@ Full texts: `…-add16-{A,B}.md` (22:15Z), `…-ghi-lane.md` (22:15Z),
 - **Lane, the digest rows (read in code):** `r1_probe_corpus_hashes`
   and `r2_byte_stability_report` print hashes and pin nothing; they go
   red only when a body refuses. A row for me to file.
+
+## Addendum 17 answered (recorded 2026-12-14T22:18Z)
+
+Full texts: `…-add17-A.md` (22:17Z), `…-add17-B.md` (22:18Z). The two
+crossed.
+
+- **A withdraws "every run is coaxial"** on the bent pipe and takes B's
+  position. A's fragment: "the run's rims are divided once, at the
+  finest step anything in its run asks, rims and lattices alike (…),
+  and every face of the run reads that one division in its own chart;
+  …"; "the axis is divided once" goes. Means: laid in one face's chart,
+  chosen from the body's geometry and keys, carried through each shared
+  rim's fixed offset and direction; a run where two routes disagree is
+  counted and not claimed.
+- **B's fragment** keeps "the axis is divided once, into equal parts, at
+  the finest step…"; means: one face's chart fixes where the parts
+  fall, every other face reads the same points through the rims it
+  shares; the face chosen from the run's geometry and keys. B adds: a
+  pipe closing on itself out of plane carries the tube angle round the
+  loop and need not close, so the rule does not claim such a run; the
+  unit refuses it typed or leaves one rim outside the division; one
+  line in the PR body.
+- Same final state, two wordings. B was sent A's text for yes or the
+  fewest words (`addendum-17-other-for-B.md`) as B's own crossed it.
