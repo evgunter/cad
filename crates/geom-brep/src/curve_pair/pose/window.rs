@@ -678,7 +678,7 @@ mod rows {
     use geom_core::{Band, Point3, Vec3};
 
     use super::{Joint, Read, Window};
-    use crate::half_angle::TrigPoly;
+    use crate::half_angle::fixture::TrigPoly;
 
     fn band() -> Band {
         Band::new(1e-9, 1e-8).unwrap()
