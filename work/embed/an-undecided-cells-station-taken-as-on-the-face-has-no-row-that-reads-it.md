@@ -3,8 +3,11 @@ id: an-undecided-cells-station-taken-as-on-the-face-has-no-row-that-reads-it
 kind: issue
 title: the part reading's cell arm never takes an undecided cell's station as a point of the face, and no row reads it: the mutant survives because placement decides the planar bodies first
 status: open
+priority: P2
 opened: 2026-12-07
 ---
+
+**Re-measured 2026-12-14 on `embed/near-run` after its fix pass** (gate profile, ε 1e-9): the mutant that takes an undecided cell's station in the cell arm as on the face (the station's distance kept toward the high end) still survives the unit's rows and the sweep's crossing rows. Its premise below is corrected: no row reaches the cell arm with such a station because a part is first read past the band from the whole carrier (its floor), and a planar part is then placed (`by_placement` reads planes since the fix pass). The reviewer's variant red on `a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness` took an undecided station as a witness in the wholeness search, which now places each station by the face's point door, so that variant has no site. The row stays open for the cell-arm row it owes.
 
 
 Found by `embed/near-run` (PR 8408), in its mutant run (2026-12-07).

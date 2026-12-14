@@ -3,8 +3,11 @@ id: the-placement-readings-reach-term-has-no-row-that-reads-it
 kind: issue
 title: the part reading's placement takes a quarter of the carrier's reach into L, and no row reads it: the mutant 'reach read as infinite' survives
 status: open
+priority: P3
 opened: 2026-12-07
 ---
+
+**Re-measured 2026-12-14 on `embed/near-run` after its fix pass** (gate profile, ε 1e-9): the mutant that reads the reach as infinite survives every unit row, `each_run_of_a_part_is_placed_on_its_own` included. A reviewer saw it red there at `1c3d2264e3`; since the fix pass that fixture's part is read past the band from the whole carrier before placement runs. The reading below, and the row it owes, stand.
 
 
 Found by `embed/near-run` (PR 8408), in its mutant run (2026-12-07).
