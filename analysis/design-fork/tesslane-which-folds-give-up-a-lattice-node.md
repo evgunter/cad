@@ -316,3 +316,35 @@ Full texts: `…-round14b-A.md` (received 22:01Z), `…-arm-controls-lane.md`
 - Relayed as `addendum-15.md` to both, with A's message shown to B
   (`round14b-other-for-B.md`). Lane asked for a constructed mid-step
   cell, the ends-shared variant and the memo statement.
+
+## Round 14 closed on the end rule; addendum 15 answered; the arm over the ci set (recorded 2026-12-14T22:14Z)
+
+Full texts: `…-round14c-{A,B}.md` (22:08Z), `…-add15-{A,B}.md` (22:10Z),
+`…-arm-ci-lane.md` (22:12Z).
+
+- **End rule: one text, both.** "a division point that the fold read
+  cannot tell from a rim's end is not laid, and the end serves";
+  today's means `cert::rounding_allowance` in space, coarser only if
+  a laid sliver above it refuses. B read `cdt.rs`'s coordinate floor
+  and withdrew its own candidate (it is not a nearness test). No ε.
+- **The count: both, independently, on addendum 15.** The arm's
+  n = max ⌈count·2π/span⌉ is inflated by one-chord short arcs; the
+  means should read "at the finest step anything in its run asks".
+  Both say the two-rim controls' clean result is at a count the rule
+  should not produce, and both keep the prediction for n = 8.
+- **Order if the fold comes back: split, waiting on the run.**
+  A: (a) one division + the signed removal, (c), (b). B: (c), (b), (a),
+  naming a tube-0.02 cell the signed removal would not fire on.
+- **Strike: provisional for both**, on the two-rim cells at the
+  corrected n, the ci set, the pole map and the memo statement.
+- **The lane over the ci set (its figures, unchecked, at the inflated
+  n):** no face changes outcome; 3 moved pins; 1 probe artifact; 1
+  `check_mesh` failure (a bitwise-duplicate position, cause inferred
+  not traced); one correction round rises; 104 rims where two faces
+  read different u at one t (the chart origin is per face);
+  `repeat_columns` not composed; its own TAU·k/n defect fixed.
+- Sent to both as `addendum-16-for-{A,B}.md`: four questions (the
+  run's origin, the duplicate position, `repeat_columns`, exactness at
+  the turn's ends) and each the other's two messages. Lane told: memo
+  statement, the corrected count, the predicted cells with variants (b)
+  and (c), the origin mismatch, a trace of the duplicate, then E-res.
