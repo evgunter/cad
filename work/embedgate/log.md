@@ -218,3 +218,8 @@
   - Ev ruled on the rows that block the gate landing but belong to other programs: leave them with their programs unless this orchestrator holds relevant context or a program has only one or two items.
   - EMBEDWALK has about 40 open rows and EMBED about 40 (5 dispatched), so both stay with their programs. EMBEDCHART's departure rows stay with EMBEDCHART.
   - The landing waits on them, and the plan's "Next" says so.
+- 2026-12-14 (orchestrator): PR 8781 reviewer B: merge, nothing blocking. 19 graft probes, all correct.
+  - MINOR: the "one use" justification is false. The `seam()` and `analytic_seam` reads do take a side from a rim's uses, so two uses are what makes the slit a non-wall, and no pin guards it.
+  - MINOR: three named guards are unpinned: ends held by the face, `class_of` on both sides, and no outer walk on a slit face.
+  - `slit_sides` skips silently when the snapshot's predicates disagree; it should refuse typed.
+  - Awaiting A.
