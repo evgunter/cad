@@ -92,7 +92,7 @@ marches through the node unlisted and refuses `TubeStraddles` (as
 in-band disc reaches about `band/(|H|·extent)`, `7e-7` m here, so it
 holds of the order of `10⁵` floor cells: counting a cluster once does
 not close it while every one of those cells is still visited. The row
-lands with this item.
+lands with `the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc`.
 
 
 Re-banded P2 → P1 (2026-12-04) when that P1 unit was parked on this row:

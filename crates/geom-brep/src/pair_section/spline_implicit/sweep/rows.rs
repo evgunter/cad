@@ -763,7 +763,10 @@ fn a_node_off_the_dyadic_grid_is_decided() {
 /// `c = 1/(q − ½)²`, over `[0, 1] × [0.45, 0.6]`: nodes at `(¼, ½)` and
 /// `(¼, q)` (in the chart, `v = (y − 0.45)/0.15`), a lens-shaped loop
 /// between them. Each is `Enclosing` with both nodes. Red against a
-/// cell claimed by a region it merely meets (`LoopFree`, one node).
+/// pass that lists one node or clears the loop; it is not red against
+/// claiming by a region a cell merely meets (each proved region is small
+/// against the nodes' separation): that mutant is
+/// `a_cell_meeting_a_decided_region_is_not_claimed`'s.
 #[test]
 fn two_close_nodes_with_a_loop_between_are_both_decided() {
     for q in [0.52, 0.56] {
@@ -793,7 +796,10 @@ fn two_close_nodes_with_a_loop_between_are_both_decided() {
 /// `4(x − ¼)²(x − ¾)² − (y − ½)²` against `z = 0`: nodes at `(¼, ½)` and
 /// `(¾, ½)`, joined by two arcs that close a loop. The first node is
 /// decided past the cap and the second at the end of the sweep, with the
-/// first's region already held: `Enclosing`, both nodes.
+/// first's region already held: `Enclosing`, both nodes. It pins the
+/// one fixture whose final pass runs with a point already decided; no
+/// accounting mutant tried turns it red (re-review of PR 8958), so it
+/// guards the verdict, not a mutant.
 #[test]
 fn a_decided_node_beside_a_second_past_the_cap() {
     let x = times(
@@ -863,7 +869,8 @@ fn a_cluster_not_decided_at_a_batch_is_held() {
 /// band of its node than [`super::REGULAR_HELD`], and the clusters held
 /// at that count do not reach the node: the sweep declines `Budget`
 /// rather than walk on. Red against no bound on the cells held (one node,
-/// after eight times the cells).
+/// after eight times the cells). It pins the limit filed as
+/// `a-weak-node-past-the-sweeps-held-cells-declines-by-arrival-order`.
 #[test]
 fn a_weak_node_past_the_cells_held_declines() {
     let got = swept(

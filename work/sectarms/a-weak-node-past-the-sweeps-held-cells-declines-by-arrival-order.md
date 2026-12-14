@@ -59,7 +59,11 @@ before PR 8958.
 
 Decide a weak node whatever order its cells arrive in. Raising
 `REGULAR_HELD` moves the line (the decline costs a walk to that many
-floor cells: 11 to 17 s in debug at 4096, against 1 to 2 s at 256).
+floor cells, against main's decline at 256: measured in debug on a
+loaded box by the PR 8958 re-review, 7 s for weak crosses, 13 to 75 s
+for two-node pairs, 45 to 53 s for a weak lens, 55 to 135 s for a circle
+crossed by two lines with weak nodes; deciding at the last batch took
+72 to 102 s).
 Deciding a point from a cell above the floor, the route
 `the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc` names,
 would close this regime too; whether that reading of C5 is the clause's
