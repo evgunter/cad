@@ -115,11 +115,10 @@ impl ViewerBehavior<'_> {
         if let Some(note) = self.step_note.and_then(|note| note.for_held(edited)) {
             crate::widgets::message_toned(ui, note.to_string(), &theme, frame::Tone::Advisory);
         }
-        // Escape with no field keeping the keyboard puts back what the
-        // draft holds where refused text stood, as a slot row's does.
+        // Escape puts back what the draft holds where refused text
+        // stood, by the slot row's own rule.
         if news.standing.is_some()
-            && ui.input(|input| input.key_pressed(egui::Key::Escape))
-            && ui.memory(|memory| memory.focused().is_none())
+            && crate::widgets::escape::take_for_refused_text(ui.ctx(), news.standing_field)
         {
             news.standing = None;
         }
@@ -195,9 +194,16 @@ enum HeldAct {
     Number(SlotValue),
     /// Text typed into the field.
     Text(String),
-    /// A gesture's press, release or Escape: nothing is opened to land.
+    /// A drag's release: the draft already holds what it left.
     Rest,
+    /// A drag's Escape: the draft gets back what it held at the press.
+    Abandon,
 }
+
+/// What a held field's draft held when its drag was pressed: what
+/// Escape puts back.
+#[derive(Clone, Copy, Debug)]
+struct HeldAtPress(f64);
 
 /// **One argument's field over what the draft holds** — the slot row's
 /// value field ([`ViewerBehavior::slot_value_ui`]: the same widget, the
@@ -225,7 +231,7 @@ fn held_field(
     held: &mut f64,
     refused: Option<&str>,
     notices: &mut Vec<frame::Message>,
-) -> Option<HeldEntry> {
+) -> (Option<HeldEntry>, Option<egui::Id>) {
     // The step's arguments wrap on lines of their own (`step_rows_ui`):
     // a field that has no room left on this one goes to the next,
     // where it has all of it.
@@ -243,9 +249,13 @@ fn held_field(
         row.slot,
         props::rendering_unit(row.dimension, row.unit, notation),
     );
+    let key = crate::widgets::slot_field_key(node, row.slot);
+    // What the draft held when the drag was pressed, until it ends.
+    let pressed_at = key.with("held at press");
     let mut acts = Vec::new();
-    value_field_ops(
+    let drawn = value_field_ops(
         ui,
+        Some(key),
         showing,
         GestureVocabulary::held(
             HeldAct::Begin,
@@ -257,6 +267,7 @@ fn held_field(
                 }
             },
             HeldAct::Rest,
+            HeldAct::Abandon,
         ),
         FieldVocabulary {
             number: HeldAct::Number,
@@ -274,6 +285,17 @@ fn held_field(
                 if let Err(refusal) = crate::session::driven_refusal(node, row, notation) {
                     notices.push(frame::refusal_message_untargeted(&refusal));
                 }
+                ui.ctx()
+                    .data_mut(|data| data.insert_temp(pressed_at, HeldAtPress(*held)));
+            }
+            HeldAct::Abandon => {
+                if let Some(HeldAtPress(value)) = ui.ctx().data_mut(|data| {
+                    let at_press = data.get_temp::<HeldAtPress>(pressed_at);
+                    data.remove::<HeldAtPress>(pressed_at);
+                    at_press
+                }) {
+                    *held = value;
+                }
             }
             HeldAct::Hold(value) => *held = value,
             // A typed lone `0` is written as a literal here, not the
@@ -288,7 +310,7 @@ fn held_field(
             HeldAct::Rest => {}
         }
     }
-    typed
+    (typed, drawn.map(|field| field.id))
 }
 
 /// **The edit door's arguments**, for one held loop. Every argument
@@ -318,6 +340,8 @@ struct HeldArgs<'d, 'o> {
     drawn: Vec<(usize, SlotRow, String)>,
     /// Per field typed into: its row, its argument and the entry.
     typed: Vec<(usize, StepArg, HeldEntry)>,
+    /// The field the refused text stands in, once drawn.
+    standing_field: Option<egui::Id>,
     /// What the fields said.
     notices: Vec<frame::Message>,
 }
@@ -339,15 +363,19 @@ impl ArgDoors for HeldArgs<'_, '_> {
             .as_ref()
             .filter(|(at, each, _, _)| *at == row && *each == arg)
             .map(|(_, _, text, _)| text.as_str());
-        if let Some(entry) = held_field(
+        let (entry, drawn) = held_field(
             ui,
             (self.node, self.notation),
             (&held, name),
             value,
             refused,
             &mut self.notices,
-        ) {
+        );
+        if let Some(entry) = entry {
             self.typed.push((row, arg, entry));
+        }
+        if refused.is_some() {
+            self.standing_field = drawn;
         }
         if let Some(committed) = of(&self.committed) {
             self.drawn.push((row, committed, name.to_owned()));
@@ -465,6 +493,9 @@ pub(crate) struct FieldNews {
     /// draft keeps it as a committed step ([`ProfileEdit::ids`]): the
     /// step whose walls the picture lights.
     pub(crate) edited: Option<StepId>,
+    /// The field the refused text stands in, where it was drawn this
+    /// frame: whose Escape is that text's own.
+    pub(crate) standing_field: Option<egui::Id>,
 }
 
 /// **The edit door's body, over its draft**: one step list
@@ -620,6 +651,7 @@ pub(crate) fn edit_door_ui(
             standing,
             drawn: Vec::new(),
             typed: Vec::new(),
+            standing_field: None,
             notices: Vec::new(),
         };
         // A step with no view at plain numbers is shown as written.
@@ -681,6 +713,9 @@ pub(crate) fn edit_door_ui(
                 .map(|(row, arg, text)| ((index, row), arg, text)),
         );
         news.notices.append(&mut args.notices);
+        if args.standing_field.is_some() {
+            news.standing_field = args.standing_field;
+        }
         let held_steps = shown.iter().zip(&list).filter(|(was, _)| !was.is_blank());
         for (at, (was, now)) in held_steps.enumerate() {
             if let (StepRow::Step(was), StepRow::Step(now)) = (was, now)
