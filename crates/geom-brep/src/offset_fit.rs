@@ -164,16 +164,16 @@
 //! The `τ²/‖E‖` term takes the same floor, or `|d| − dist` when that
 //! is larger — three lower bounds on one norm, whose max is one too.
 //!
-//! **Recentring, and what it did and did not buy.** Every net above
-//! is built against one origin — the base control net's bbox midpoint
-//! ([`recentre_origin`]) — so the composite's intermediates are the
-//! size of the PATCH rather than of its coordinates. The identity is
-//! exact in ℝ (`Ẽ` and `M̃` are both invariant under shifting base and
-//! fit together), so nothing about the claim moves; only the rounding
-//! does. What that bought is translation invariance, which the
-//! residual always had and the bound did not: a micron offset on a
-//! metre patch a kilometre from the origin certified as `inf` and now
-//! certifies at the same `1.5e-5` the patch gives at the origin.
+//! **Recentring, and what it does and does not reach.** Every net
+//! above is built against one origin — the base control net's bbox
+//! midpoint ([`recentre_origin`]) — so the composite's intermediates
+//! are the size of the PATCH rather than of its coordinates. The
+//! identity is exact in ℝ (`Ẽ` and `M̃` are both invariant under
+//! shifting base and fit together), so nothing about the claim moves;
+//! only the rounding does. That makes the bound translation invariant,
+//! as the residual is: a micron offset on a metre patch a kilometre
+//! from the origin certifies at the same bound the patch gives at the
+//! origin, where world coordinates would round it to `inf`.
 //!
 //! What it does not reach is the floor on `‖E‖`: that one is not a
 //! rounding problem at any origin, and it is answered above by the
@@ -2243,8 +2243,11 @@ struct Origin([f64; 3]);
 /// invariant under `P ↦ P − c` applied to base and fit together
 /// (`Ã = A − c·w`, and knot differencing is linear, so
 /// `Ã_u = A_u − c·w_u`). Any exact point near the patch would do as
-/// well; this one is the site's choice. A non-finite midpoint poisons
-/// every net, and the composite refuses.
+/// well; this one is the site's choice. A non-finite coordinate of the
+/// midpoint poisons that coordinate's nets, and what reads them
+/// refuses. Only a direct `Composite::build` caller meets one:
+/// [`fit_offset_at`] and [`certify_offset_at`] run `meter_patch` first,
+/// which refuses such a patch.
 fn recentre_origin(base: &NurbsSurface<f64>) -> Origin {
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];

@@ -1209,9 +1209,8 @@ fn span_window<'k, T: Real, const D: usize>(
 
 /// One span's homogeneous setup, which every rational curve quotient
 /// reads: the weights over their greatest, `A = w·(P − c)` in the frame
-/// of the span's first point at `T` (the frame generic code has: it
-/// lifts no number, and `P₀ − P₀` is an exact zero, so a wide first
-/// point does not enter its own term twice), the pair-form derivative
+/// of the span's first point at `T` ([`from_first`]: the frame generic
+/// code has, lifting no number), the pair-form derivative
 /// windows of `A` and `w` ([`Axis::derive_pairs`]), and the Bernstein
 /// rows of all four.
 struct HomogeneousSpan<T, const D: usize> {
@@ -1228,21 +1227,23 @@ type RowSet<T, const D: usize> = (
     Vec<Vector<T, 1>>,
 );
 
+/// **The first-point frame**: `P − P₀` for every point of `pts`, the
+/// first an exact zero rather than `P₀ − P₀` rounded, so a wide `P₀`
+/// does not enter its own term. Every other difference carries
+/// `P₀`'s width once. `None` on no points.
+fn from_first<T: Real, const D: usize>(pts: &[Vector<T, D>]) -> Option<Vec<Vector<T, D>>> {
+    let (c, rest) = pts.split_first()?;
+    Some(
+        core::iter::once(Vector([T::zero(); D]))
+            .chain(rest.iter().map(|x| *x - *c))
+            .collect(),
+    )
+}
+
 impl<T: Real, const D: usize> HomogeneousSpan<T, D> {
     fn of(axis: &Axis<'_, T>, pts: &[Vector<T, D>], ws: &[T]) -> Option<Self> {
         let w: Vec<Vector<T, 1>> = normalised(ws)?.0.into_iter().map(|w| Vector([w])).collect();
-        let c = *pts.first()?;
-        let rel: Vec<_> = pts
-            .iter()
-            .enumerate()
-            .map(|(k, x)| {
-                if k == 0 {
-                    Vector([T::zero(); D])
-                } else {
-                    *x - c
-                }
-            })
-            .collect();
+        let rel = from_first(pts)?;
         let a = rel
             .iter()
             .zip(&w)
@@ -1417,8 +1418,11 @@ pub enum CellBlock<'a, T> {
 /// frame far from the block rounds at the coordinate's scale rather
 /// than the block's, and an interval frame adds its own width to every
 /// `P − c`. Where near the data it sits is each caller's free choice.
-/// The fields are private, and the two constructors are the two frames
-/// that are exact points.
+/// The fields are private, so a frame enters only through the two
+/// constructors: an exact `f64` point ([`CellBlock::points_about`]), or
+/// the block's own first point at `T` ([`CellBlock::points`]), which
+/// lifts no number and reads `P₀ − P₀` as an exact zero, but whose
+/// width, where `P₀` is wide, still enters every other `P − P₀`.
 #[derive(Clone, Copy, Debug)]
 pub struct PointBlock<'a, T> {
     points: &'a [[T; 3]],
@@ -1438,8 +1442,8 @@ enum Frame<T> {
 impl<'a, T: Real> CellBlock<'a, T> {
     /// `points` and `weights` in the frame of the block's own first
     /// point. The one frame generic code has: it is formed at `T` from
-    /// the data, so it lifts no number, and `P₀ − P₀` reads an exact
-    /// zero, so a wide first point does not enter its own term twice.
+    /// the data, so it lifts no number. `P₀ − P₀` reads an exact zero;
+    /// a wide `P₀` still carries its width into every other `P − P₀`.
     #[must_use]
     pub fn points(points: &'a [[T; 3]], weights: &'a [T]) -> Self {
         Self::Points(PointBlock {
@@ -1452,8 +1456,9 @@ impl<'a, T: Real> CellBlock<'a, T> {
 
 impl<'a> CellBlock<'a, Interval> {
     /// `points` and `weights` in the frame of the exact point `frame`,
-    /// which the caller chooses near the block. A non-finite `frame`
-    /// poisons every coordinate, and the block's readings refuse.
+    /// which the caller chooses near the block. A non-finite coordinate
+    /// of `frame` poisons that coordinate of every `P − c`, and the
+    /// readings that coordinate reaches refuse.
     #[must_use]
     pub fn points_about(
         points: &'a [[Interval; 3]],
@@ -1478,15 +1483,14 @@ impl<T: Real> PointBlock<'_, T> {
         }
     }
 
-    /// `P − c` for every point, the first an exact zero in the
-    /// first-point frame.
+    /// `P − c` for every point ([`from_first`] in the first-point
+    /// frame).
     fn relative(&self) -> Option<Vec<Vector<T, 3>>> {
-        let c = self.origin()?;
-        let mut rel: Vec<_> = self.points.iter().map(|x| Vector(*x) - c).collect();
-        if let (Frame::First, Some(r)) = (self.frame, rel.first_mut()) {
-            *r = Vector([T::zero(); 3]);
+        let pts: Vec<_> = self.points.iter().map(|x| Vector(*x)).collect();
+        match self.frame {
+            Frame::First => from_first(&pts),
+            Frame::At(c) => Some(pts.into_iter().map(|x| x - Vector(c)).collect()),
         }
-        Some(rel)
     }
 }
 
@@ -2127,6 +2131,60 @@ mod tests {
         f64::MAX,
     ];
     const DEGREES: [usize; 5] = [1, 2, 3, 5, 7];
+
+    /// **The first-point frame reads a wide `P₀ − P₀` as an exact zero**,
+    /// on both readers of it: the curve side's `HomogeneousSpan` and a
+    /// [`super::CellBlock::points`] block. The span's first Bernstein
+    /// coefficient of `A = w·(P − P₀)` is `A₀`, and at `P₀ = [0.9, 1.1]³`
+    /// it is exactly zero; rounded as an interval difference it would be
+    /// `w₀·[−0.2, 0.2]` in every coordinate.
+    #[test]
+    fn a_wide_first_point_reads_its_own_term_as_an_exact_zero() {
+        let exact_zero = |x: &super::Vector<Interval, 3>, at: &str| {
+            for (d, c) in x.0.iter().enumerate() {
+                assert!(
+                    c.lo() == 0.0 && c.hi() == 0.0,
+                    "{at}: A₀'s coordinate {d} reads {c:?}, not an exact zero"
+                );
+            }
+        };
+        let wide = Interval::from_bounds(0.9, 1.1);
+        let kv = super::super::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+            .expect("a Bézier vector");
+        let held: Vec<Interval> = kv.knots().iter().map(|&k| Interval::from_f64(k)).collect();
+        let span = || super::CellAxis::Span(kv.span(2).expect("the span"), &held);
+        let row = [
+            [wide; 3],
+            [2.0, 1.5, 0.5].map(Interval::from_f64),
+            [3.0, 1.0, 2.0].map(Interval::from_f64),
+        ];
+        let ws = [1.0, 0.7, 1.0].map(Interval::from_f64);
+
+        let axis = super::Axis::of(span()).expect("the axis");
+        let pts: Vec<_> = row.iter().map(|p| super::Vector(*p)).collect();
+        let h = super::HomogeneousSpan::of(&axis, &pts, &ws).expect("the span's setup");
+        exact_zero(&h.rows.0[0], "the curve side");
+
+        let mut points = Vec::new();
+        let mut weights = Vec::new();
+        for (p, w) in row.iter().zip(&ws) {
+            for shift in [0.0, 0.5, 1.0] {
+                points.push(if points.is_empty() {
+                    *p
+                } else {
+                    p.map(|c| c + Interval::from_f64(shift))
+                });
+                weights.push(*w);
+            }
+        }
+        let whole = super::cell_whole(
+            (span(), span()),
+            super::CellBlock::points(&points, &weights),
+            super::Second::No,
+        )
+        .expect("the block's grids");
+        exact_zero(&whole.a.c[0], "the surface side");
+    }
 
     /// Per-step de Casteljau at ½, each step a sum and a halving: the
     /// reference [`super::Grid::halved`]'s unscaled sums are read against.
