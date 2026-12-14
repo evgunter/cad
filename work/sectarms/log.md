@@ -1286,3 +1286,14 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - the floor row's doc cites the retired cluster design;
   - the census sentence understates.
 - **Stage 2 dispatched** to an Opus lane (`lane-osc2.md`, `sectarms/sweep-hessian-from-nets`): the Hessian from Bernstein nets, plus a translation row.
+
+## 2026-12-14 — Enclosure unit: PR 9281 (site 1) open; review dispatched
+
+- **PR 9281** (`sectarms/enclosure-rect-box`, head `c9bf94d8f5`): `rect_box` is met with the restricted net hull, and a lazy `rect_box_unless` serves the readers that only test for exclusion.
+- **Items closed:** the chart sweep's first-order box, and the NURBS-pair small loop (now about 4.5 s down to r = 1e-3).
+- **The lane's question for Ev, settled by me rather than taken to Ev.** Two curved rows now read the certified empty in the whole reading, where they used to pin a budget refusal.
+  - Grounds: the exclusion is a zero test (`implicit_chart.rs:29-33`), and the plane lane already answers empty in band.
+  - Condition: the public section still declines through the sweep. The lane will cite that path in the body, and the reviewer will verify it.
+- **Overlap with PR 7537:** both change `a_loop_past_the_step_budget`, so whichever lands second resolves (7537's two-way match, 9281's ε).
+- **Fable full review dispatched** (`review-9281.md`); subscribed to the PR.
+- **PR 7537's fix pass** is waiting on its own background runs.
