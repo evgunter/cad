@@ -30,7 +30,7 @@ use geom_core::interval::certification::Certification;
 use geom_core::{Bounds, CertifiedBounds, Interval, Point2};
 
 use super::enclose::{Box3, NurbsBoxes, RectRead, UvWindow, refused_box};
-use super::exhaust::UvRect;
+use super::exhaust::{self, UvRect};
 use super::one_arc::{EXIT_CUT, EXIT_DEPTH, EXIT_PIECES, Shortfall};
 use super::section::sign;
 use crate::krawczyk::{det3, inverse3};
@@ -273,7 +273,7 @@ fn krawczyk<T: CertifiedBounds>(
     free: [usize; 3],
 ) -> Option<Krawczyk> {
     let jac = pair.jacobian(x);
-    if mean_value_excludes(pair, x, free, &jac) {
+    if mean_value_excludes(pair, x, &free, &jac) {
         return Some(Krawczyk::None);
     }
     krawczyk_with(pair, x, free, jac)
@@ -293,23 +293,40 @@ pub(crate) fn slice_root<T: CertifiedBounds>(
     }
 }
 
-/// Whether the mean-value form `F(m) + J(x)·(x − m)` over the face piece
-/// `x` excludes zero along one of five fixed directions: the three
-/// coordinate axes, and each chart's normal at the piece's middle. Along
-/// a chart's normal its own columns of `J` are tangent, so they enter
-/// the form only through their variation over the piece: a side row
-/// passing near the other chart, nearly tangent to it, is cleared at
-/// the size its gap and the charts' curvature set, where separate boxes
-/// of the two charts would need pieces as narrow as the gap.
+/// **Whether `F = S₁ − S₂` has no zero in the box `x`**: a component of
+/// `F` over the walls' boxes excludes zero
+/// ([`PairBoxes::residual_unless`]), or else its mean-value form does
+/// ([`mean_value_excludes`], every coordinate free). The pair lane's
+/// exclusion; `None` where the walls' boxes refuse.
+pub(crate) fn excludes<T: CertifiedBounds>(pair: &PairBoxes<'_, T>, x: Box4) -> Option<bool> {
+    let f = pair.residual_unless(x, |f| f.iter().copied().any(exhaust::excludes_zero));
+    if f.iter().any(|c| !c.is_certified()) {
+        return None;
+    }
+    Some(
+        f.into_iter().any(exhaust::excludes_zero)
+            || mean_value_excludes(pair, x, &[0, 1, 2, 3], &pair.jacobian(x)),
+    )
+}
+
+/// Whether the mean-value form `F(m) + J(x)·(x − m)` over `x`, in its
+/// `free` coordinates, excludes zero along one of five fixed directions:
+/// the three coordinate axes, and each chart's normal at the box's
+/// middle. Along a chart's normal its own columns of `J` are tangent, so
+/// they enter the form only through their variation over the box: a
+/// side row passing near the other chart, nearly tangent to it, is
+/// cleared at the size its gap and the charts' curvature set, where
+/// separate boxes of the two charts would need pieces as narrow as the
+/// gap.
 fn mean_value_excludes<T: CertifiedBounds>(
     pair: &PairBoxes<'_, T>,
     x: Box4,
-    free: [usize; 3],
+    free: &[usize],
     jac: &[[Interval; 4]; 3],
 ) -> bool {
     let mid = |s: (f64, f64)| geom::mid_param(s.0, s.1);
     let mut m = x;
-    for &k in &free {
+    for &k in free {
         m = m.holding(k, mid(x.0[k]));
     }
     let f = pair.residual(m);

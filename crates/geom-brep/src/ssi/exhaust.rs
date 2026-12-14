@@ -1400,24 +1400,18 @@ pub(crate) fn account_pair(
 }
 
 /// The pair lane's exclusion rule, over the one shared [`sweep`]: a cell
-/// is solution-free when a component of `S₁ − S₂`, enclosed by the two
-/// charts' boxes over it ([`PairBoxes::residual_unless`]), excludes
-/// zero.
+/// is solution-free where [`super::four::excludes`] says so.
 fn sweep_pair(
     pair: &PairBoxes<'_, f64>,
     floor: SweepFloor<PairCell>,
     duty: SweepDuty<'_, PairCell>,
 ) -> Result<(SweepTally, Vec<[f64; 4]>), SsiError> {
     sweep(floor, duty, |cell| {
-        let f = pair.residual_unless(cell.b, |f| f.iter().copied().any(excludes_zero));
-        if f.iter().any(|c| !c.is_certified()) {
-            return Err(SsiError::UnsupportedCertificate {
-                what: "the NURBS control-net enclosure refused over a cell — \
-                       a weight so small that the rational's own denominator \
-                       underflows to zero",
-            });
-        }
-        Ok(f.into_iter().any(excludes_zero))
+        super::four::excludes(pair, cell.b).ok_or(SsiError::UnsupportedCertificate {
+            what: "the NURBS control-net enclosure refused over a cell — \
+                   a weight so small that the rational's own denominator \
+                   underflows to zero",
+        })
     })
 }
 
