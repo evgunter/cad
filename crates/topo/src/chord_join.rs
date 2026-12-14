@@ -3573,7 +3573,7 @@ impl<T: Decide> SegmentCurve<T> {
             body.resolve_vertex_point(ends.1, Proven),
         );
         let sines = spec.map_or((T::one(), T::one()), |spec| {
-            let surface = body.face_surface(face).ok();
+            let surface = body.face(face).and_then(|view| view.surface().ok());
             (
                 dihedral_sine(&spec.carrier, surface, at.0),
                 dihedral_sine(&spec.carrier, surface, at.1),
