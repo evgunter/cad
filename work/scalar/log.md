@@ -1709,3 +1709,10 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - **Corrected:** the 13:10Z entry's implementer figure (138,614 output tokens, $17.81) was read while the session was running. Read again with the session idle (13:12Z), the total is 398,193 output tokens and $65.43. The second-reviewer row records both.
 - **Class, logged:** `get_session`'s usage can stand still while a session runs. Read a lane's usage for the record only once its turn has ended (`session_status` IDLE).
+
+## 2026-12-14 13:31Z — 9241 merged
+
+- **9241 merged** at 13:30:07Z (`246d90e52d0`), at its row commit `a9f5e072c08`. CI on the last code head, `e9299fec4d5`, was green in every job, closure included. The lane is archived.
+  - Row: `docs/second-reviewer-log/rows/PR-9241.md`. Arm FF, letter H. Tally +1 R1: the window's section side read at its middle alone, unilateral, MAJOR and demonstrated.
+  - The row's merge time is corrected on this branch: it was drafted before the merge.
+- **The recorded end's lane** (13:08Z) is told to open against `main` and merge it in.
