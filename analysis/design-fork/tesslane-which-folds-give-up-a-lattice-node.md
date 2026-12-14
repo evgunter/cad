@@ -76,3 +76,7 @@ A signs both amendments. **The designers agree after four rounds**: the rim sent
 ### Answers on M-a and M-b (files `…-MaMb-A.md`, `…-MaMb-B.md`, both queued 20:45Z)
 
 Both: **the recommendation stands, the README sentence is unchanged, the stated cause is corrected.** The cause is a lattice node at an azimuth inside a rim chord's span and past that chord's line; a count mismatch is the usual way to get one, and on a thin tube (r 0.02) a window that overhangs the rim's ends by 4° does it with equal counts. Each computed this from the lane's numbers; neither ran anything. B withdraws "where the counts are equal nothing folds at any thickness". Both ask for: the corrected predicate over the 130 cells on main; thinner tubes on main and under the hack. B also asks for an overhang longer than one column step, and the odd cell on the row's own commit. No position moved against the other's.
+
+### M-c and M-d relayed (2026-12-14T20:52Z)
+
+Addendum 4 on `analysis/tesslane/fork12-problem` @ b41e2522ca, sent to A and B in one identical message. As the implementer reports it: the wide spelling and the boundary-corner spelling differ in nothing logged; with the columns hack no face of the ci set, the pole map or the cells needs a removal round to mesh (the hack is torus-only; the map's sphere faces still take removal, 30 meshings, and mesh the same 39 of 48 without it). Asked of each: which branch of the signed strike test this selects; which outstanding measurements block the question to Ev; the final `For Ev`; a `For the orchestrator`.
