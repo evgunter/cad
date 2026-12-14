@@ -55764,6 +55764,81 @@ mod contact_depth_rows {
         let alpha = (1.2 * band().zero()).sqrt().asin();
         assert_eq!(read(1.0, alpha, 1.2, &still), Depth::Split);
     }
+
+    /// REVIEW PROBE (contact-depth review): the rate read along the
+    /// contact (`sine_along` over the whole zero side) against the rate
+    /// read over the side's box, on the tangent cylinder and the torus's
+    /// top circle, as built and turned.
+    #[test]
+    fn review_probe_rate_along_against_box() {
+        for (pose, q) in [("still", &still as &dyn Fn(_) -> _), ("turned", &turned)] {
+            for (r, w) in [(1.0, 0.5), (0.1, 0.5), (10.0, 0.5)] {
+                let (psi, s) = (floor(q), tilted(r, 0.0, q));
+                let p = piece(&s, w);
+                let span = p.span(Side::XLo);
+                let along = sine_along(&psi, &p, Side::XLo, span).unwrap();
+                let (bx, by) = p.side_box(Side::XLo, span);
+                let (fx, _, _) = p.jet_on(bx, by);
+                let fw = fx * at(Side::XLo.into());
+                let boxed = psi.rate(p.image(bx, by), fw) / (psi.gradient_norm() * fw.norm());
+                eprintln!(
+                    "PROBE rate cylinder R={r} {pose}: along width {:e}; side box width {:e}",
+                    along.hi() - along.lo(),
+                    boxed.hi() - boxed.lo()
+                );
+            }
+            let torus = Surface::Torus {
+                frame: geom::Frame::new(
+                    Point3::origin() + q(v3(0.0, 0.0, 0.0)),
+                    q(v3(0.0, 0.0, 1.0)),
+                    q(v3(1.0, 0.0, 0.0)),
+                ),
+                ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), Tol::witness()),
+            };
+            let psi = Psi::Carrier(Implicit::Plane {
+                o: Point3::origin() + q(v3(0.0, 0.0, 0.5)),
+                n: q(v3(0.0, 0.0, 1.0)),
+            });
+            let top = core::f64::consts::FRAC_PI_2;
+            let p = Presented {
+                surface: &torus,
+                map: Map::Chart,
+                x: (0.0, 1.0),
+                y: (top, top + 0.5),
+                zero: Zero::Side(Side::YLo, Along { edges: vec![key(1)], ..Along::default() }),
+                corner: false,
+                cache: Cache::default(),
+            };
+            let span = p.span(Side::YLo);
+            let along = sine_along(&psi, &p, Side::YLo, span).unwrap();
+            let (bx, by) = p.side_box(Side::YLo, span);
+            let (_, fy, _) = p.jet_on(bx, by);
+            let fw = fy * at(Side::YLo.into());
+            let boxed = psi.rate(p.image(bx, by), fw) / (psi.gradient_norm() * fw.norm());
+            eprintln!(
+                "PROBE rate torus top {pose}: along width {:e}; side box width {:e}",
+                along.hi() - along.lo(),
+                boxed.hi() - boxed.lo()
+            );
+        }
+    }
+
+    /// REVIEW PROBE: an end whose cylinder leaves the plane at `-α` (the
+    /// rate against the curvature: it dips under the plane by
+    /// `R·sin²α/(2·cos α)` and crosses back) next to `+α` (rate and
+    /// curvature one way: it never dips under). Both read alike.
+    #[test]
+    fn review_probe_the_depth_is_blind_to_the_rates_sign() {
+        let eps = band().zero();
+        for r in [0.25, 1.0, 4.0] {
+            let a = (2.0 * eps * 2.0 / r).sqrt().asin();
+            eprintln!(
+                "PROBE sign-blind R={r}: +a {:?}  -a {:?}",
+                read(r, a, 0.25, &still),
+                read(r, -a, 0.25, &still)
+            );
+        }
+    }
 }
 
 #[cfg(test)]
@@ -56569,6 +56644,42 @@ mod tied_rows {
         };
         assert_eq!(read(0.0), Depth::Within, "tangent at the corner: parted");
         assert_eq!(read(1e-2), Depth::Split, "leaving at 1e-2: split");
+    }
+
+    /// REVIEW PROBE: the corner row's `β = 10⁻²` read over ever smaller
+    /// cells at the same corner: no cell resolves it, so the question
+    /// walks to its floor.
+    #[test]
+    fn review_probe_a_deep_corner_splits_at_every_cell() {
+        let sphere = Surface::Sphere {
+            frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture(iv0(1.0), Tol::witness()),
+        };
+        let beta = 1e-2_f64;
+        let psi = Psi::Carrier(Implicit::Plane {
+            o: p3(1.0, 0.0, 0.0),
+            n: v3(beta.cos(), beta.sin(), 0.0),
+        });
+        let mut seen = Vec::new();
+        for k in 0..45 {
+            let h = 0.002 / 2f64.powi(k);
+            let pp = Presented {
+                surface: &sphere,
+                map: Map::Affine {
+                    o: [at(0.0), at(0.0)],
+                    a: [at(1.0), at(0.3)],
+                    b: [at(-0.5), at(1.0)],
+                },
+                x: (0.0, h),
+                y: (0.0, h),
+                zero: Zero::Point(Side::XLo, Side::YLo, key(2)),
+                corner: false,
+                cache: Cache::default(),
+            };
+            let other = Presentation::Of(Box::new(pp));
+            seen.push(end_parted(&psi, &other, (key(1), &[key(2)], &[]), band()));
+        }
+        eprintln!("PROBE corner over 45 halvings: {seen:?}");
     }
 
     /// **A corner's vertex is read off the edge's rim** ([`second_order_edge`]):
