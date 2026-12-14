@@ -2,7 +2,8 @@
 id: a-plane-curve-read-past-its-shared-edge-beside-an-unpresented-reflex-corner-cell-is-read-by-no-separator
 kind: issue
 title: At Interval a torus cell beside a reflex corner, its side a rounding off the corner's line, is unpresented, and the plane partner's zero curve runs on past the shared edge, which the torus carrier never reads: the bar's and the notched half donut's ops refuse at every depth
-status: open
+status: dispatched
+branch: embedchart/plane-curve-past-reflex
 opened: 2026-12-14
 priority: P2
 cost: M
