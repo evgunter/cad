@@ -2239,3 +2239,30 @@ session_013mPGJ2EHXxmQKGMdwombQA), as planned. The ring-free rule is a
 monotonicity claim that a hunt must try to break, and the adapted tests
 must keep their teeth. Its tests go to
 `ux/failure-at-site-reviewer-tests-4`.
+
+## 2026-12-14 — 9151 merged
+
+PR 9151 (`ux/inspector`) merged at dcd0506a95. Its review record:
+- a FULL review on Opus;
+- deltas 1–4 on Opus, in the cloud;
+- round 5 given my own read.
+
+Round 5 put in the class's two doors:
+- the painted-run check;
+- `every_sentence_the_viewer_speaks_is_said_by_its_document`, a source
+  census of every no-document speaker in the viewer, admitted per file
+  with a reason.
+
+The id-in-Display sweep removed the id types' Display impls in a
+scratch build and read all 96 compile errors.
+
+It closes three rows:
+- `the-properties-pane-buries-the-selection`
+- `the-properties-pane-offers-what-does-nothing`
+- `node-names-carry-their-digest`
+
+`clicking-a-variable-drops-the-node-being-edited` (P3) is partly done
+and stays open: the inspector names the variable, but the profile
+editor still closes. What is left of the id class is on
+`a-nested-refusal-without-a-sentence-spells-its-ids`. 9155, 9161 and
+9164 stack on this PR and now merge main.

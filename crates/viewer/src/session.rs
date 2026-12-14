@@ -7468,13 +7468,25 @@ pub enum SketchTraceFault {
     Picked(Arc<Refusal>),
 }
 
+impl pncad::document::Say for SketchTraceFault {
+    fn say(
+        &self,
+        out: &mut pncad::document::Sentence,
+        by: pncad::document::Speaker<'_>,
+    ) -> core::fmt::Result {
+        use pncad::document::{Said, say};
+        match self {
+            Self::Unevaluated => say!(out, "the document has not been evaluated yet"),
+            Self::Trace(e) => say!(out, Said(&**e, by)),
+            Self::Picked(refusal) => say!(out, refusal.said(by, None)),
+        }
+    }
+}
+
+/// Its sentence, each node by its tag.
 impl core::fmt::Display for SketchTraceFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Unevaluated => f.write_str("the document has not been evaluated yet"),
-            Self::Trace(e) => write!(f, "{e}"),
-            Self::Picked(refusal) => write!(f, "{refusal}"),
-        }
+        crate::tree::display_said(self, pncad::document::Speaker::TAG, f)
     }
 }
 
@@ -7964,13 +7976,7 @@ mod tests {
             .expect("the op refuses a deleted instance")
             .to_string();
         assert_eq!(said, got);
-        assert_eq!(
-            said,
-            format!(
-                "node {} is not in the document",
-                test_utils::refusal::tag(instance.0.digest())
-            )
-        );
+        assert_eq!(said, "node is not in the document");
     }
 
     /// **No witness is named in a run its pair was not certified for**:

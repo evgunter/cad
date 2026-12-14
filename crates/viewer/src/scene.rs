@@ -314,7 +314,7 @@ impl SceneError {
                 write!(
                     f,
                     "{}",
-                    Said(error.as_ref(), Speaker::held(held)).sentence()
+                    crate::tree::said(&Said(error.as_ref(), Speaker::held(held)).sentence())
                 )
             }
             Self::NotTessellated(error) => {
@@ -901,27 +901,34 @@ pub fn plate_with_hole(tol: Tol) -> Result<(Doc<ProfileProgram>, RecipeNodeId), 
 pub enum SceneDocError {
     /// A literal was not a usable length.
     Dimension(pncad::document::DimensionError),
-    /// An edit was refused.
-    Edit(pncad::document::EditError),
+    /// An edit was refused, and the document it was refused against,
+    /// whose nodes its sentence names.
+    Edit {
+        /// The refusal.
+        error: Box<pncad::document::EditError>,
+        /// The document the edit was applied to.
+        doc: Box<Doc<ProfileProgram>>,
+    },
     /// An insert did not mint a node id — an `apply` postcondition,
     /// carried as a value rather than asserted away.
     NoNodeMinted,
-    /// The plate could not be placed over its geometry.
-    Place(pncad::document::PinRefusal),
 }
 
 impl core::fmt::Display for SceneDocError {
-    /// Each payload arm forwards to the document layer's own `Display`;
+    /// Each payload arm says the document layer's own sentence;
     /// only the postcondition arm is this layer's sentence.
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Dimension(error) => write!(f, "{error}"),
-            Self::Edit(error) => write!(f, "{error}"),
+            // The edit's sentence as the viewer writes it, said by the
+            // document it was refused against: no id (G4).
+            Self::Edit { error, doc } => f.write_str(&crate::tree::said(
+                &pncad::document::Said(&**error, pncad::document::Speaker::of(doc)).sentence(),
+            )),
             Self::NoNodeMinted => f.write_str(
                 "an insert minted no node id, so the authored node cannot be referred \
                  to",
             ),
-            Self::Place(refusal) => write!(f, "{refusal}"),
         }
     }
 }
@@ -1629,7 +1636,10 @@ fn edit(
     // The scene's document has no instance, and its constraints place
     // the plate against the world, which reads no part: the refusing
     // reach is never asked.
-    let applied = apply(&doc, &edit, tol).map_err(SceneDocError::Edit)?;
+    let applied = apply(&doc, &edit, tol).map_err(|error| SceneDocError::Edit {
+        error: Box::new(error),
+        doc: Box::new(doc.clone()),
+    })?;
     Ok((applied.doc, applied.record))
 }
 
