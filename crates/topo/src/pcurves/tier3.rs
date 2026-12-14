@@ -65,7 +65,7 @@ struct ReadLoop {
 /// pass's fitted door ([`fitted_door`]): the joint bound rests on each
 /// row's envelope (check 4), and these rows are fresh derivations in the
 /// CALLER's chart, which no mint certified. A row its derivation already
-/// admitted in that chart ([`ChartImage::Certified`]: an arc rim, a
+/// admitted in that chart ([`geom_brep::ChartImage::Certified`]: an arc rim, a
 /// general image) keeps that certificate; every other goes to the door its
 /// kind names ([`Pcurve::certifying_door`]). Then THE ROOM
 /// FENCE:
