@@ -2503,7 +2503,7 @@ fn dihedral_sine<T: Decide>(
         (Some(k), Some(s)) if !matches!(s, geom::Surface::Plane { .. }) => {
             let g = geom_brep::implicit_gradient(s, p);
             let n = k.axis();
-            (n / n.norm()).cross(g / g.norm()).norm()
+            n.normalize().cross(g.normalize()).norm()
         }
         _ => T::one(),
     }
