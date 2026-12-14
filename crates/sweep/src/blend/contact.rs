@@ -326,14 +326,19 @@ fn facing<T: Decide>(
             contact,
             why: ContactUnbuilt::Ends,
         };
-        let missing = |detail| super::surgery::unresolved(topo::EntityId::Edge(e), detail);
-        let sides = topo::readback::edge_sides(body, e)
-            .map_err(|_| missing("a contact side's seam faces"))?;
+        let sides = topo::readback::edge_sides(body, e).map_err(|_| {
+            super::surgery::unresolved(topo::EntityId::Edge(e), "a contact side's seam faces")
+        })?;
         let (plus, minus) = sides.faces();
         let start = body
             .get_half_edge(sides.plus.half_edge)
             .map(|h| h.start)
-            .ok_or_else(|| missing("a contact side's seam half-edge"))?;
+            .ok_or_else(|| {
+                super::surgery::unresolved(
+                    topo::EntityId::HalfEdge(sides.plus.half_edge),
+                    "a contact side's seam half-edge",
+                )
+            })?;
         let at = |j: usize| ends[j].record.cells().contains(&Cell::Vertex(start));
         let along = match (at(0), at(1)) {
             (true, false) => true,

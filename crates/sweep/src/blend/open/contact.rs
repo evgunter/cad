@@ -210,20 +210,11 @@ pub(in crate::blend) struct ContactCarve {
 type Cut<'c, T> = (&'c BTreeMap<EdgeKey, EdgeKey>, FootOnRim<'c, T>);
 
 /// Every half-edge whose face is `face`: its outer loop's, then each
-/// ring's, in loop order.
+/// ring's, in loop order ([`topo::FaceView::half_edges`]).
 fn half_edges_of<T: Real>(body: &Body<T>, face: FaceKey) -> Result<Vec<HalfEdgeKey>, BlendError> {
-    let unread = || unresolved(EntityId::Face(face), "a face the contact carve walks");
-    let f = body.get_face(face).ok_or_else(unread)?;
-    let mut out = Vec::new();
-    for l in core::iter::once(f.outer).chain(f.rings.iter().copied()) {
-        match body.get_loop(l).ok_or_else(unread)?.boundary {
-            topo::LoopBoundary::Cycle { first } => {
-                out.extend(body.loop_cycle(first).ok_or_else(unread)?);
-            }
-            topo::LoopBoundary::Empty { .. } => {}
-        }
-    }
-    Ok(out)
+    body.face(face)
+        .map(topo::FaceView::half_edges)
+        .ok_or_else(|| unresolved(EntityId::Face(face), "a face the contact carve walks"))
 }
 
 /// The half-edge of `face` that starts at `v`.
@@ -761,10 +752,7 @@ impl ContactCarve {
         let at = Meet::Contact(self.contact).entity();
         let mut annulus = self.annulus.clone();
         // ---- (5) Every edge between two annulus faces dies.
-        loop {
-            let Some(edge) = inner_edge(body, &annulus)? else {
-                break;
-            };
+        while let Some(edge) = inner_edge(body, &annulus)? {
             let (hp, hm) = halves_of(body, edge)
                 .ok_or_else(|| unresolved(EntityId::Edge(edge), "an annulus edge"))?;
             let (v0, v1) = body
