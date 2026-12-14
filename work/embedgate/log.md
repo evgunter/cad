@@ -232,3 +232,9 @@
   - `slit_sides` fails loud;
   - pin or argue the four guards;
   - one home for the rim_edges scan.
+- 2026-12-14 (orchestrator): flush-piece diagnosis done (rows only, PR 9291 merged into `embedgate/gate`). Neither of the row's candidate causes; the cause is a third one, in the departure arm.
+  - `planes_through` builds a zero normal from collinear shared pieces.
+  - `present_plane` splits a straight corner into two pieces.
+  - `cusp()` reads a flat pair across a tie as a wedge 0/2π.
+  - Parts 1 and 2 are routed to EMBEDCHART (its engine). Part 3 is ours, and the lane takes it after the 8781 fix pass.
+  - The 4 EdgeFace Departure-at-vertex refusals are a different class: the presentations fail where a slit ends and the face's rim runs straight through. Filed P1/H as `the-question-refuses-a-pair-at-a-slits-end-where-its-face-rim-runs-straight-through`.
