@@ -30,7 +30,7 @@ committed) passes:
 |---|---|---|---|
 | `node_rows` (20) | all pass | all pass | all pass |
 | `ssi::certify::node_end_rows::a_chain_ends_at_a_node_only_where_its_end_is_at_the_node` | pass | pass | pass |
-| `carry_rows` (6) | all pass | all pass | 5 pass; `a_rim_arc_is_carried_as_its_reading_fitted_it_with_its_pad_in_metres` hit the 900 s timeout |
+| `carry_rows` (6) | all pass | all pass | 5 pass; `a_rim_arc_is_carried_as_its_reading_fitted_it_with_its_pad_in_metres` hit the 900 s timeout, as it does at splits 8 and on main |
 
 `a_node_is_listed_and_carried_to_at_every_scale` took 37 / 25 / 40 s
 at splits 1.
@@ -41,7 +41,7 @@ Either `NODE_BOX_SPLITS`, `hessian_over`'s grid and `krawczyk_split`'s
 `splits` retire (which also removes `hessian_over`'s two unargued
 endpoint reads named in
 `six-endpoint-reads-6897-moved-into-node-and-critical-are-unargued`),
-with the rim-arc row at 1e-12 measured against splits 8 first; or a
+with the rim-arc row at 1e-12 run to its end at both first; or a
 row is found that is red at `NODE_BOX_SPLITS` 1, and
 `a_node_is_listed_and_carried_to_at_every_scale` (or that row) names it
 as its mutant.
