@@ -819,6 +819,39 @@ pub fn written_program(
     written
 }
 
+/// **The edit that declares a cusp at a profile loop's junction**
+/// ([`pncad::document::FailureLever::DeclareCusp`]): the committed
+/// program with `.cusp()` written before step `step` of loop `loop_`,
+/// every other step kept in place. `None` where `profile` is no profile
+/// node, the loop is no chain, or `step` opens no interior junction.
+pub fn declare_cusp(
+    doc: &Doc<ProfileProgram>,
+    profile: RecipeNodeId,
+    loop_: u32,
+    step: usize,
+) -> Option<crate::session::SessionOp> {
+    let Some(Node::Profile(program)) = doc.node(profile) else {
+        return None;
+    };
+    let base = written_program(doc, program);
+    let mut loops = base.loops.clone();
+    let mut ids = base.kept_in_place();
+    let LoopProgram::Chain(steps) = loops.get_mut(loop_ as usize)? else {
+        return None;
+    };
+    if step == 0 || step >= steps.len() {
+        return None;
+    }
+    steps.insert(step, ProgramStep::Cusp);
+    ids.get_mut(loop_ as usize)?.insert(step, None);
+    Some(crate::session::SessionOp::EditProfile {
+        node: profile,
+        base,
+        loops,
+        ids,
+    })
+}
+
 /// **Whether `loops` under `ids` is `base` itself** — every step kept
 /// in place and the program bit-equal to `base`, blind to notation: a
 /// `DocEdit::SetProgram` of them would write nothing. `base` is the

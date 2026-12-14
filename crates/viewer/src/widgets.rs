@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are nineteen — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are twenty-one — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -33,8 +33,11 @@
 //! memory; [`open_door`], which leaves word in it for a door field;
 //! [`doors_context`], which hangs a menu on a field's `Response`;
 //! [`doors_width`], which measures the `…` a row leaves room for;
-//! `doors_hover`, which says what a `…` offers; and [`slot_field_key`],
-//! which names the id a slot's value field is drawn under.
+//! `doors_hover`, which says what a `…` offers; [`hold_working_notation`]
+//! with `working_notation`, which leave the frame's working notation in
+//! the context's memory and read it back where a sentence is drawn; and
+//! [`slot_field_key`], which names the id a slot's value field is drawn
+//! under.
 //! Every read of Escape is [`escape`]'s.
 //!
 //! [`drag_ops`] is the one worth naming — it is the one mapping from a
@@ -284,6 +287,13 @@ pub(crate) fn sentence_drawn(
             Run::Words(words) => {
                 hovers.push(None);
                 (words.clone(), None)
+            }
+            // A surface that chose a notation (a failure's) told the
+            // sentence in it before drawing it; a told run left is said
+            // in the frame's working notation, never in metres by default.
+            Run::Told(told) => {
+                hovers.push(None);
+                (told.in_notation(working_notation(ui)), None)
             }
             // Its own hover, which tells it from another said in the
             // same words (two copies "not in this document").
@@ -2791,6 +2801,8 @@ mod roster_tests {
             "doors_width",
             "doors_hover",
             "open_door",
+            "hold_working_notation",
+            "working_notation",
             "slot_field_key",
         ];
         found.sort_unstable();
@@ -6138,6 +6150,33 @@ pub(crate) fn offer_controls(
         offer_control(ui, offer, theme);
     }
     taken
+}
+
+/// The key the frame's working notation is held under in egui's
+/// memory ([`hold_working_notation`]).
+const WORKING_NOTATION: &str = "the frame's working notation";
+
+/// **Holds the frame's working notation where every drawn sentence reads
+/// it**: a told run that reaches the screen untold is said in it
+/// ([`sentence`]). Set before the frame's panes are drawn.
+pub(crate) fn hold_working_notation(ctx: &egui::Context, notation: crate::props::Notation) {
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new(WORKING_NOTATION), notation));
+}
+
+/// The frame's working notation ([`hold_working_notation`]). A frame
+/// that draws a told run without having held one is a viewer bug, and a
+/// debug assertion (on in every profile) says so; past it the run reads
+/// in metres and radians, the text no reader chose.
+fn working_notation(ui: &egui::Ui) -> crate::props::Notation {
+    let held = ui
+        .ctx()
+        .data(|data| data.get_temp(egui::Id::new(WORKING_NOTATION)));
+    debug_assert!(
+        held.is_some(),
+        "a told run reached the screen in a frame that held no working notation \
+         (`widgets::hold_working_notation`)"
+    );
+    held.unwrap_or(pncad::geom_core::Notation::CANONICAL)
 }
 
 /// **One offer, drawn**: its button where it is an act this viewer

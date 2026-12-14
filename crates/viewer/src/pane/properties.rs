@@ -954,12 +954,14 @@ impl ViewerBehavior<'_> {
         // the same sentence the op would refuse with. Advisory for every
         // fault that reaches here: a body in the world (the document
         // working as written), a picture not known yet (an evaluation
-        // still on its way), a space no drawn body is in, neither of
-        // which asks anything of the reader, or a node the evaluation
-        // refused, whose failure its status at the top of this pane
-        // already says — here it only says why there is no probe.
+        // still on its way), or a space no drawn body is in, none of
+        // which asks anything of the reader. A node with no value has
+        // its failure said at the top of this pane, which is all there
+        // is to say of it: no words of its own are added under it.
         super::hold::block(ui, "probe said", |ui| {
-            if let Some(Err(fault)) = &check {
+            if let Some(Err(fault)) = &check
+                && !matches!(fault, crate::display::AdmissionFault::NoSpace { .. })
+            {
                 crate::widgets::message_toned(ui, fault.to_string(), &self.theme, Tone::Advisory);
             }
         });
@@ -1511,8 +1513,34 @@ impl ViewerBehavior<'_> {
                 );
             }
         });
+        // The bound the node's failure states for this slot, beside the
+        // field its lead opens, in a block of its own: a failure that
+        // lands later moves no row under the pointer.
+        let bound = self.slot_bound(node, row.slot);
+        super::hold::block(ui, ("bound", node, row.slot), |ui| {
+            if let Some(bound) = bound {
+                crate::widgets::message_toned(ui, bound, &self.theme, Tone::Actionable);
+            }
+        });
         self.slot_readings_ui(ui, node, row, RangeShown::OnTheRow);
         self.name_field_ui(ui, node, row.slot);
+    }
+
+    /// **The bound `node`'s failure states for `slot`**, "under 50 mm",
+    /// told in the frame's working notation: read off the lead its
+    /// failed row offers for the slot ([`ViewerBehavior::failed_rows`]).
+    fn slot_bound(&self, node: RecipeNodeId, slot: pncad::document::SlotId) -> Option<String> {
+        self.failed_row(node)?
+            .offers
+            .iter()
+            .find_map(|offer| match offer {
+                crate::recourse::Offer::Lead(crate::recourse::Lead::Slot { slot: at, .. })
+                    if *at == slot =>
+                {
+                    offer.bound(*self.notation)
+                }
+                _ => None,
+            })
     }
 
     /// The notes a slot says under its row ([`slot_notes`]), in a hold
