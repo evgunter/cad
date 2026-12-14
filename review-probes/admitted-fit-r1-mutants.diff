@@ -1,0 +1,109 @@
+diff --git a/crates/geom-brep/src/certify.rs b/crates/geom-brep/src/certify.rs
+index 8c00684d3..467080102 100644
+--- a/crates/geom-brep/src/certify.rs
++++ b/crates/geom-brep/src/certify.rs
+@@ -5332,7 +5332,6 @@ fn canonical_of<T: Decide>(
+                 // object.
+                 // Whether the carrier lies on the chart is read by the
+                 // door that holds this (`StatedChart`).
+-                Some(crate::Pcurve::Fitted(_)) => return Err(CertifyError::FitStated),
+                 Some(p) => p.clone(),
+                 // D4, the minted half: an analytic chart's image is
+                 // derived from the carrier through the one door that
+diff --git a/crates/geom-brep/src/pcurve_cache.rs b/crates/geom-brep/src/pcurve_cache.rs
+index 34ac8717c..19cbf52d6 100644
+--- a/crates/geom-brep/src/pcurve_cache.rs
++++ b/crates/geom-brep/src/pcurve_cache.rs
+@@ -5968,7 +5968,7 @@ impl<T: Decide> RowImage<T> {
+                 band,
+                 fitted,
+             ),
+-            (None, Some(lane)) => lane.general_image(carrier, self.params, surface, band),
++            (None, Some(lane)) => { let _ = lane; Err(PcurveCertifyError::FittedLaneUnsupported { scalar: T::NAME }) }
+             (None, None) => Err(PcurveCertifyError::FittedLaneUnsupported { scalar: T::NAME }),
+         }
+     }
+diff --git a/crates/topo/src/joint.rs b/crates/topo/src/joint.rs
+index ad8e83de2..6c62a5168 100644
+--- a/crates/topo/src/joint.rs
++++ b/crates/topo/src/joint.rs
+@@ -208,10 +208,10 @@ impl Deck {
+             }
+         };
+         let by = geom_core::Vec2::new(along(self.u, periods.u())?, along(self.v, periods.v())?);
+-        Some(LiftedImage::Beside {
+-            stored: image.clone(),
+-            by,
+-        })
++        let net = image.net()?;
++        Some(LiftedImage::Placed(Pcurve::General(std::sync::Arc::new(
++            net.map_points(|p| geom_core::Point2::new(p.x + by.x, p.y + by.y)),
++        ))))
+     }
+ }
+ 
+diff --git a/crates/topo/src/pcurves/decision.rs b/crates/topo/src/pcurves/decision.rs
+index 692acaa3e..90c1d9a51 100644
+--- a/crates/topo/src/pcurves/decision.rs
++++ b/crates/topo/src/pcurves/decision.rs
+@@ -657,7 +657,7 @@ pub(super) fn walk_cycle<T: Decide, I: WalkImage<T>, E>(
+             this.entry,
+             (
+                 arrived.pcurve().eval(prev.exit),
+-                matches!(arrived.pcurve(), Pcurve::Fitted(_)),
++                false,
+             ),
+             this.vertex,
+             periods,
+diff --git a/crates/topo/src/pcurves/mint.rs b/crates/topo/src/pcurves/mint.rs
+index 95ee55b66..60aa5e00e 100644
+--- a/crates/topo/src/pcurves/mint.rs
++++ b/crates/topo/src/pcurves/mint.rs
+@@ -591,7 +591,7 @@ pub(crate) fn seam_face<'s, T: Decide + AtRestPolicy>(
+     Some(SeamSide(geom_brep::SeamFace::Spline {
+         chart,
+         uv: (uv.x, uv.y),
+-        fitted: matches!(image, Pcurve::Fitted(_)),
++        fitted: { let _ = image; false },
+     }))
+ }
+ 
+diff --git a/crates/topo/src/pcurves/tier3.rs b/crates/topo/src/pcurves/tier3.rs
+index afc4eb4b8..cbe0def2d 100644
+--- a/crates/topo/src/pcurves/tier3.rs
++++ b/crates/topo/src/pcurves/tier3.rs
+@@ -489,7 +489,7 @@ pub(crate) fn pcurve_pass<T: AtRestPolicy>(body: &Body<T>, band: Band) -> Pcurve
+                     *entry_t,
+                     (
+                         before.eval(*exit_t),
+-                        matches!(before, geom_brep::Pcurve::Fitted(_)),
++                        false,
+                     ),
+                     entry_vertex(body, he),
+                     periods,
+diff --git a/crates/topo/src/props/quad_lane.rs b/crates/topo/src/props/quad_lane.rs
+index 6e5e76b73..7d559c2b3 100644
+--- a/crates/topo/src/props/quad_lane.rs
++++ b/crates/topo/src/props/quad_lane.rs
+@@ -1930,7 +1930,7 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
+             b,
+             piece,
+             forward: le.forward,
+-            env: ring(cache.certificate().envelope),
++            env: if matches!(cache.pcurve(), Pcurve::Fitted(_)) { ring(T::zero()) } else { ring(cache.certificate().envelope) },
+         });
+     }
+     // **One bracket per shared vertex.** Two consecutive half-edges
+diff --git a/crates/topo/src/spline_trim.rs b/crates/topo/src/spline_trim.rs
+index 54f45f2bf..a2d90d19a 100644
+--- a/crates/topo/src/spline_trim.rs
++++ b/crates/topo/src/spline_trim.rs
+@@ -1015,7 +1015,7 @@ impl Trim {
+         let outer = Self::from_pieces(chains.next()?, sheet.domain, sheet.periods, piece_visits)?;
+         let rings: Vec<Vec<Piece>> = chains.collect();
+         let trim = outer.with_rings(cells, rings, band)?;
+-        Some(Self { fitted, ..trim })
++        let _ = fitted; Some(Self { fitted: false, ..trim })
+     }
+ 
+     /// The trim the chain `pieces` bounds, with no ring.
