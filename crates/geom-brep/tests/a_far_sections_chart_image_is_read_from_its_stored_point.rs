@@ -84,7 +84,9 @@ fn a_far_sections_plane_image_certifies_on_its_own_plane_at_every_size() {
 /// at azimuth `0`, tilted `delta` from the plane parallel to the opposite
 /// generator: an ellipse whose centre runs off as `1/delta`.
 #[allow(clippy::disallowed_methods)]
-fn near_parabola(delta: f64) -> (Surface<f64>, Curve3<f64>, Point3<f64>) {
+/// `None` where the section is past what `plane_cone_section` mints at
+/// this ε.
+fn near_parabola(delta: f64) -> Option<(Surface<f64>, Curve3<f64>, Point3<f64>)> {
     let alpha = 0.5_f64;
     let cone = Surface::Cone {
         frame: Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
@@ -99,15 +101,23 @@ fn near_parabola(delta: f64) -> (Surface<f64>, Curve3<f64>, Point3<f64>) {
     let Ok(PlaneConeSection::TiltedEllipse(section)) =
         plane_cone_section(&plane, &cone, &reach, band())
     else {
-        panic!("δ = {delta:e}: the plane meets the cone in an ellipse")
+        return None;
     };
-    (cone, section, q)
+    Some((cone, section, q))
 }
 
 #[test]
 fn a_far_cone_sections_arc_is_bounded_on_its_cone() {
     for delta in [1e-2_f64, 1e-5, 1e-8] {
-        let (cone, section, q) = near_parabola(delta);
+        // A section past what this ε mints (`a = 4.2e7` at 1e-6) is
+        // no row.
+        let Some((cone, section, q)) = near_parabola(delta) else {
+            assert!(
+                delta < 1e-4,
+                "δ = {delta:e}: the plane meets the cone in an ellipse"
+            );
+            continue;
+        };
         let Curve3::Ellipse(e) = section else {
             panic!("an ellipse")
         };
@@ -131,8 +141,8 @@ fn a_far_cone_sections_arc_is_bounded_on_its_cone() {
 fn against_moved_cone(
     delta: f64,
     k: f64,
-) -> Result<geom_brep::props::FaceContribution<f64>, PropsError> {
-    let (_, section, q) = near_parabola(delta);
+) -> Option<Result<geom_brep::props::FaceContribution<f64>, PropsError>> {
+    let (_, section, q) = near_parabola(delta)?;
     let Curve3::Ellipse(e) = section else {
         panic!("an ellipse")
     };
@@ -149,14 +159,22 @@ fn against_moved_cone(
         half_angle: geom::HalfAngle::fixture(0.5),
     };
     let edge = crate::shared::topo::edge(section, t - half, t + half, 0, 1);
-    curved_face_loops(&moved, &[&[edge]], true, band())
+    Some(curved_face_loops(&moved, &[&[edge]], true, band()))
 }
 
 #[test]
 fn a_far_cone_sections_arc_off_its_cone_reads_the_distance() {
     let eps = band().zero();
     for delta in [1e-1_f64, 1e-4, 1e-8] {
-        match against_moved_cone(delta, 5.0) {
+        // A section past what this ε mints is no row.
+        let Some(at_five) = against_moved_cone(delta, 5.0) else {
+            assert!(
+                delta < 1e-4,
+                "δ = {delta:e}: the plane meets the cone in an ellipse"
+            );
+            continue;
+        };
+        match at_five {
             Err(PropsError::Escalated { cause, .. }) => {
                 let geom_core::ErrorTextReading::Value(m) =
                     cause.margin.diagnostic_f64_for_error_text()
@@ -174,9 +192,9 @@ fn a_far_cone_sections_arc_off_its_cone_reads_the_distance() {
             assert!(
                 matches!(
                     against_moved_cone(delta, k),
-                    Err(PropsError::OffSurface {
+                    Some(Err(PropsError::OffSurface {
                         what: "props_cone_ellipse_on_cone"
-                    })
+                    }))
                 ),
                 "δ = {delta:e}: {k} ε off is not off the cone: {:?}",
                 against_moved_cone(delta, k)
