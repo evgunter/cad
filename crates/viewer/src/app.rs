@@ -17550,6 +17550,91 @@ mod properties_pane_tests {
         );
     }
 
+    /// **delta-5 review (claim 2): each door a row shown as written
+    /// offers opens, as it does on a plain row.** The profile of
+    /// [`a_row_shown_as_written_offers_the_doors_of_its_slot`]: row 2 is
+    /// `line to` the point at x = 10 mm (shown as written), row 3 a
+    /// plain leg. On each, the handle menu's `range…` and `name…` are
+    /// clicked, and what the pane paints afterwards is compared with
+    /// what it painted before: the plain row's door opens something
+    /// (new runs), and so must the written row's. Red where the written
+    /// row's door is offered and clicked yet nothing opens.
+    #[test]
+    fn reviewer5_each_door_of_a_row_shown_as_written_opens_as_a_plain_rows_does() {
+        use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
+        let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
+        let chain = LoopProgram::Chain(vec![
+            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Angle(Formula::literal(0.0, Dimension::Angle).expect("finite")),
+            ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)])),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)])),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ]);
+        let fresh = || {
+            let (mut driven, _) = with_profile_added(vec![
+                SessionOp::DeleteNode { node: placement() },
+                SessionOp::DeleteNode { node: extrude() },
+                SessionOp::DeleteNode {
+                    node: startup_node(0),
+                },
+                SessionOp::AddProfile {
+                    loops: vec![chain.clone()],
+                },
+            ]);
+            driven.quiet();
+            driven
+        };
+        let runs = |painted: Vec<(String, egui::Rect)>| -> Vec<String> {
+            painted.into_iter().map(|(run, _)| run).collect()
+        };
+        // What opening row `nth`'s `door` from its handle menu adds to
+        // the pane: the runs painted after, less those painted before.
+        let opened = |nth: usize, door: &str| -> Vec<String> {
+            let mut driven = fresh();
+            let before = runs(driven.quiet());
+            let painted = driven.quiet();
+            let handle = painted
+                .iter()
+                .filter(|(run, _)| run == crate::app::GLYPH_HANDLE)
+                .nth(nth)
+                .map(|(_, rect)| rect.center())
+                .unwrap_or_else(|| panic!("handle {nth}: {painted:?}"));
+            driven.click_at(handle);
+            driven.quiet();
+            let painted = driven.quiet();
+            let at = painted
+                .iter()
+                .find(|(run, _)| run == door)
+                .map(|(_, rect)| rect.center())
+                .unwrap_or_else(|| panic!("row {nth}'s menu offers {door}: {painted:?}"));
+            driven.click_at(at);
+            driven.quiet();
+            let after = runs(driven.quiet());
+            after
+                .into_iter()
+                .filter(|run| !before.contains(run))
+                .collect()
+        };
+        let mut bad = Vec::new();
+        for door in [crate::widgets::RANGE_DOOR, crate::widgets::NAME_DOOR] {
+            let plain = opened(3, door);
+            let written = opened(2, door);
+            eprintln!("{door}: plain row adds {plain:?}; written row adds {written:?}");
+            assert!(
+                !plain.is_empty(),
+                "control: the plain row's {door} opens something"
+            );
+            if written.is_empty() {
+                bad.push(door);
+            }
+        }
+        assert!(
+            bad.is_empty(),
+            "a row shown as written offers these doors, and clicked they open nothing: {bad:?}"
+        );
+    }
+
     /// The plate fixture with `ops` performed and settled, and the
     /// last node it then holds: the profile the ops added.
     fn with_profile_added(ops: Vec<SessionOp>) -> (Driven, RecipeNodeId) {

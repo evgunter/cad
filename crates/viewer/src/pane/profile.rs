@@ -5600,4 +5600,168 @@ mod tests {
             "the two rows are one step"
         );
     }
+
+    /// The delta-5 review's pool: [`pool`] widened with a leg that runs
+    /// straight on, a tangent arc, a heading by direction, a second
+    /// anchor and a short leg by length, so the zone test meets more
+    /// ways a written row can decide a step before it.
+    fn reviewer5_pool() -> Vec<Option<Step<f64>>> {
+        let p = Point2::new;
+        let mut pool = pool();
+        pool.extend([
+            Some(Step::ContinueTo(Target::Point(p(0.05, 0.0)))),
+            Some(Step::TangentArcTo(Target::Point(p(0.0, 0.03)))),
+            Some(Step::Toward { dx: 0.0, dy: 1.0 }),
+            Some(Step::At(p(0.0, 0.02))),
+            Some(Step::Line(0.002)),
+            Some(Step::Fillet { radius: 0.002 }),
+        ]);
+        pool
+    }
+
+    /// **Every move offered before a row shown as written either keeps
+    /// what the whole list builds, or breaks it in a class the README
+    /// names** — at the written row or past it ("what the move does to
+    /// the written row and the rows after it"), or at a fillet whose
+    /// arrival the rows from the written one on decide. No move that
+    /// keeps the whole list's prefix is greyed. Over the lane's lists
+    /// and 1500 lists drawn from a wider pool, every place a written row
+    /// could stand (its step known here, as an evaluation knows it).
+    #[test]
+    fn reviewer5_every_let_through_before_a_written_row_is_a_disclosed_class() {
+        let tol = Tol::witness();
+        let mut lists = hand_lists();
+        lists.extend(sampled_lists(400, 0x9161_0005));
+        let wide = reviewer5_pool();
+        let mut state = 0x9161_5005_u64;
+        let mut next = move |n: usize| -> usize {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            usize::try_from(state >> 33).expect("fits") % n
+        };
+        for _ in 0..1500 {
+            let len = 4 + next(4);
+            lists.push(
+                (0..len)
+                    .map(|i| {
+                        if i == 0 && next(10) < 7 {
+                            wide[0]
+                        } else {
+                            wide[next(wide.len())]
+                        }
+                    })
+                    .collect(),
+            );
+        }
+        let (mut judged, mut at_or_past, mut fillet_bound_later) = (0, 0, 0);
+        let (mut undisclosed, mut greyed_keeping) = (Vec::new(), Vec::new());
+        for rows in &lists {
+            let whole: Vec<Step<f64>> = rows.iter().flatten().copied().collect();
+            let whole_now = sketch::replayable_prefix(&whole, tol);
+            for written in 1..rows.len() {
+                if rows[written].is_none() {
+                    continue;
+                }
+                let before = &rows[..written];
+                let w = before.iter().flatten().count();
+                let steps: Vec<Step<f64>> = before.iter().flatten().copied().collect();
+                let now = sketch::open_prefix(&steps, tol);
+                for from in (0..written).filter(|&from| rows[from].is_some()) {
+                    for to in (0..written).filter(|&to| to != from) {
+                        judged += 1;
+                        let got = super::move_refused(
+                            before,
+                            (from, to),
+                            (now, sketch::open_prefix),
+                            tol,
+                        );
+                        let moved_whole = moved(rows, (from, to));
+                        let after = sketch::replayable_prefix(&moved_whole, tol);
+                        let say = || {
+                            format!(
+                                "{rows:?}, row {written} written (step {w}), move {from}->{to}: \
+                                 {got:?}; the whole list builds {whole_now} then {after}"
+                            )
+                        };
+                        if got.is_some() && after >= whole_now {
+                            greyed_keeping.push(say());
+                        }
+                        if got.is_none() && after < whole_now {
+                            if after >= w {
+                                at_or_past += 1;
+                            } else if matches!(moved_whole[after], Step::Fillet { .. }) {
+                                fillet_bound_later += 1;
+                            } else {
+                                undisclosed.push(say());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        eprintln!(
+            "{} lists, {judged} moves before a written row; let through: {at_or_past} breaking \
+             at or past the written row, {fillet_bound_later} at a fillet, {} in no disclosed \
+             class; {} greyed that keep the whole list's prefix",
+            lists.len(),
+            undisclosed.len(),
+            greyed_keeping.len()
+        );
+        for line in undisclosed.iter().take(6) {
+            eprintln!("undisclosed: {line}");
+        }
+        for line in &greyed_keeping {
+            eprintln!("greyed, keeping: {line}");
+        }
+        assert!(
+            undisclosed.is_empty() && greyed_keeping.is_empty(),
+            "{} let through in no disclosed class, {} greyed keeping the prefix, of {judged}",
+            undisclosed.len(),
+            greyed_keeping.len()
+        );
+    }
+
+    /// **delta-5 review (claim 1): a move before a row shown as written
+    /// that keeps what the whole path builds is not greyed.** `start at,
+    /// line to (30, 0) mm, fillet 4 mm, anchor side at (30, 10) mm`, then
+    /// `line to (30, 20) mm` shown as written. The whole path is refused
+    /// at the fillet (step 2): its arrival, which the written row ends,
+    /// starts past where the fillet would meet it. Moving the fillet a
+    /// place later leaves the path refused at step 2, building just as
+    /// much (the rule offers it), yet the rows before the written one,
+    /// replayed open, build all four as they stand and the check greys
+    /// the move.
+    #[test]
+    fn reviewer5_a_move_keeping_the_whole_paths_prefix_before_a_written_row_is_offered() {
+        let tol = Tol::witness();
+        let rows: Vec<Option<Step<f64>>> = vec![
+            Some(Step::At(Point2::new(0.0, 0.0))),
+            Some(line_to(0.03, 0.0)),
+            Some(Step::Fillet { radius: 0.004 }),
+            Some(Step::At(Point2::new(0.03, 0.01))),
+            Some(line_to(0.03, 0.02)),
+        ];
+        let whole: Vec<Step<f64>> = rows.iter().flatten().copied().collect();
+        let (now, after) = (
+            sketch::replayable_prefix(&whole, tol),
+            sketch::replayable_prefix(&moved(&rows, (2, 3)), tol),
+        );
+        assert!(
+            after >= now,
+            "premise: the whole path builds {now} then {after}"
+        );
+        let before = &rows[..4];
+        let open: Vec<Step<f64>> = before.iter().flatten().copied().collect();
+        let got = super::move_refused(
+            before,
+            (2, 3),
+            (sketch::open_prefix(&open, tol), sketch::open_prefix),
+            tol,
+        );
+        assert_eq!(
+            got, None,
+            "the whole path builds {now} then {after}, yet the move is greyed"
+        );
+    }
 }
