@@ -1985,3 +1985,53 @@ Class finding: **a test whose inputs underdetermine the answer cannot
 be satisfied by any rule.** When two tests trade reds under every
 candidate rule, check what the check can see before searching for a
 better rule.
+
+## 2026-12-14 — 9164 narrow delta adjudicated; round 3
+
+The narrow delta review of PR 9164 (Opus, cloud) at 861b68a4b5 found
+no MAJOR. Claims 1, 3, 4, 5 and 6 held. Claim 2 held because the
+state is unreachable, though its compare is global. Claim 7 is partly
+broken.
+
+Should-fixes:
+1. `ReadsItsReader`'s `at` is whatever `cycle_over` meets first, so a
+   re-drawn profile is told it "would be placed into the space".
+2. The face decline at the pick re-spells the commit's refusal as
+   `WouldCycle` where the commit says `ReadsItsReader`.
+3. Two docs in the PR contradict each other on whether the graph draws
+   a space read's arrow.
+
+Nits:
+- the before-compare is global and guards a state no public path
+  reaches;
+- the funnel's cycle gate defers to the arms, so the backstop is a
+  comment;
+- `Drafts::survive` checks only that the node is present.
+
+Style notes:
+- the edge set is spelled twice;
+- `latches()` claims to be the one list, and is one of three;
+- `Doc::readers` runs every frame at about 3 ms (debug);
+- `cycle_over` rebuilds its map for every DFS.
+
+The review's tests are on `ux/draw-on-datum-reviewer-tests-3`
+(2de32ab909, two red). Round 3 was sent with every item accepted:
+- `at` is taken from the edit;
+- the pick asks the commit's own classification;
+- the before-compare is deleted;
+- the funnel refuses any cycle;
+- readers are computed once per document revision.
+
+The review also saw two `revalue_corpus` slow-set pins fail at the
+head, unattributed. I probed both on the branch and on main on hosted
+runners: runs 49203632774 and 49203635278.
+
+**Tier next:** my own read. There is no MAJOR, and the two reds plus
+reading settle it. 9164 merges after 9151.
+
+Class findings:
+- **A refusal that names "the one placed" must take it from the edit,
+  not from walk order.** A DFS's first meet is an artefact of id
+  order.
+- **A preview that re-spells a door's refusal drifts from it.** Ask
+  the door's own classification.
