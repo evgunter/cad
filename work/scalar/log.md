@@ -1283,3 +1283,18 @@ Usage, per `get_session` at each phase's end:
     - the rounding is treated as `IsoLine`'s `rate / k` already is.
   - The lane's lean, a knot scale for fits too, is declined.
   - **Tier: SINGLE FULL, Fable 5.2.** A map's contract changes across rows and descriptions, and correctness rests on on-demand derivation.
+
+### 2026-12-14 01:56Z — the stretched line's STOP: a finished move completes the rows its map dropped
+
+- **The lane stopped at the check, as briefed.** `finish::moved_and_asked` completes rows only under `Isometry::Improper`, because the mirror drops rows. Under `Proper`, a dropped row would leave a finished body with a hole, and readers do not tolerate that:
+  - mesh `chords.rs` `Reads::SplineRows` refuses `UnsupportedCurve`;
+  - `sizing.rs` does the same;
+  - clearance about :8144 has an `expect`.
+  
+  The carried verdict (`moved_kept`) does tolerate it.
+- **Ruled A.**
+  - `map_isometry` reports what it dropped.
+  - `moved_and_asked` then runs the reflection path's `complete_in_place` under `Proper` too, only where something was dropped. That is about once per 78 moves on a jogged body.
+  - "Nothing decided" holds inside the map, since the derivation runs at the door.
+  - Declined: readers deriving on a miss, and completing on every rotation.
+- **The refusal that moves:** a squared line's net row now moves, or refuses `NotFinished` with its lane's refusal, where it refused `Corrupt`. The lane lists `Corrupt`'s matchers.
