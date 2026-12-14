@@ -2768,3 +2768,39 @@ Ruled (b):
   header" is filed at P2 on that program's slate, beside the
   `DuplicateId` row, with the note that `Driver::save` swallows the
   refusal in tests.
+
+## 2026-12-14 — 9272 round 2 in; narrow delta on Opus dispatched
+
+Round 2 is at 651627ca21. `gate ok` passed, and the four reviewer rows
+are green.
+- ProductInvalid is said as "the part has no product: in the part, the
+  product does not finish: …". Each `Recourse: X` becomes `Recourse:
+  open the part and X`. That is a string rewrite of the rendered
+  finding, because `ValidationError` keeps no recourse apart from its
+  text, and a row over every `validation_error_samples` shape holds it.
+- The whole-folder read happens only on `SessionOp::ReadFolder`
+  (`parts::Reach`).
+- `Workspace::open_reporting` sets aside a per-file Header or Io error,
+  and the write doors stay strict.
+- Labels come from one `tree::counted_label`.
+- The entry is bounded to 3 names, with ×N for copies through
+  `original_of`.
+- Filed at P2 on versions: `a-save-is-refused-beside-a-file-whose-header-does-not-read`
+  and `a-copied-part-file-takes-add-part-away-with-duplicate-id`.
+
+A narrow delta runs on Opus. 9272 can't merge before 9149, which waits
+on Ev, so the delta costs no latency. Its claims cover:
+- the string rewrite (every finding shape, and the samples' coverage of
+  `ValidationError`);
+- the chooser going stale under `Reach`;
+- resolution next to a set-aside damaged head;
+- `counted_label`;
+- the slow-set entry.
+
+Owed at 9272's state-sync: the toolbar instance goes as evidence onto
+`reflow-in-panes-other-than-properties` (the entry's width changes on
+Ctrl+Z of Add to the product). The file isn't on 9272's base yet.
+
+Friction: 9272's viewer app-feature job ran 13:46–14:05, 19.6 min,
+over the 15-min bar. It is the second instance today, after 9164's
+25 min, and the same job both times.
