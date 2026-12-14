@@ -94,7 +94,7 @@ use geom_core::UnitVec3;
 use std::collections::{BTreeMap, VecDeque};
 
 use geom::cover::{BoxAxes, Cover};
-use geom::{Curve3, Frame, Surface};
+use geom::{Curve3, Frame, Nearest, Surface};
 use geom_core::k_stats::TestSite;
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, RigidMotion, Sign, Size, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, VertexKey};
@@ -921,10 +921,28 @@ fn faces_at<T: Decide>(body: &Body<T>, v: VertexKey) -> Result<Vec<FaceKey>, Ble
         .ok_or_else(|| unwalked(EntityId::Vertex(v), "a chain vertex's face fan"))
 }
 
-/// The point of `curve` nearest `p` ([`Curve3::nearest`]: a band's
-/// trimline or spine); `None` for a carrier with no nearest foot.
-fn foot_on<T: Decide>(curve: &Curve3<T>, p: Point3<T>) -> Option<Point3<T>> {
-    curve.nearest(p, T::zero()).map(|t| curve.eval(t))
+/// **The point of `curve` nearest `p`** ([`Curve3::nearest`]: a band's
+/// trimline or spine), the foot a station's sector is drawn through, or
+/// the station's refusal at `at` where there is none: a circle every
+/// point of which is equally near `p` ([`Nearest::Every`]), where every
+/// point is a foot and no sector through one is the band's; and a
+/// carrier with no closed-form nearest point ([`Nearest::Unread`]).
+fn foot_on<T: Decide>(
+    curve: &Curve3<T>,
+    p: Point3<T>,
+    at: EntityId,
+) -> Result<Point3<T>, BlendError> {
+    match curve.nearest(p, T::zero()) {
+        Nearest::At(t) => Ok(curve.eval(t)),
+        Nearest::Every { .. } => Err(disagrees(
+            at,
+            "a link's edge point lies on its trimline or spine circle's axis, where every point of the circle is its foot",
+        )),
+        Nearest::Unread => Err(disagrees(
+            at,
+            "a link's trimline is neither a line nor a circle",
+        )),
+    }
 }
 
 /// The mean of some points.
@@ -1059,9 +1077,8 @@ fn station<T: Decide, S: LinkSite>(
     p: Point3<T>,
 ) -> Result<Station<T>, BlendError> {
     let at = link.meet().entity();
-    let off_trim = || disagrees(at, "a link's trimline is neither a line nor a circle");
-    let fa = foot_on(&link.blend.trim_a.0, p).ok_or_else(off_trim)?;
-    let fb = foot_on(&link.blend.trim_b.0, p).ok_or_else(off_trim)?;
+    let fa = foot_on(&link.blend.trim_a.0, p, at)?;
+    let fb = foot_on(&link.blend.trim_b.0, p, at)?;
     let c = match link.blend.surface {
         Surface::Cylinder { radius, .. } => link
             .blend
@@ -1069,9 +1086,8 @@ fn station<T: Decide, S: LinkSite>(
             .axis_line()
             .map(|axis| (axis.foot(p), radius.get())),
         Surface::Torus { frame, ring } => {
-            let minor_radius = ring.minor_radius();
-            foot_on(&Curve3::Circle(geom::Circle::new(frame, ring.major())), p)
-                .map(|c| (c, minor_radius))
+            let spine = Curve3::Circle(geom::Circle::new(frame, ring.major()));
+            Some((foot_on(&spine, p, at)?, ring.minor_radius()))
         }
         _ => None,
     };
@@ -3604,6 +3620,97 @@ pub fn band_reach_for_tests<T: geom_brep::ScalarLanes + Bounds>(
     .map_or(Ok(()), |consumed| {
         super::consume::plan(req.body, &consumed).map(|_| ())
     })
+}
+
+#[cfg(test)]
+mod foot_rows {
+    use geom::Curve3;
+    use geom_core::interval::Interval;
+    use geom_core::lift::Embed;
+    use geom_core::{Point3, Real, Size, Vec3};
+    use topo::{EdgeKey, EntityId};
+
+    use super::super::BlendError;
+    use super::foot_on;
+
+    /// The refusal's detail, or `None` where a foot is read.
+    fn refused<T: Real>(r: Result<Point3<T>, BlendError>) -> Option<&'static str> {
+        match r {
+            Ok(_) => None,
+            Err(BlendError::BodyNotIntact { detail, .. }) => Some(detail),
+            Err(other) => Some(Box::leak(format!("{other:?}").into_boxed_str())),
+        }
+    }
+
+    /// **A station point on a trimline circle's axis has every point of
+    /// the circle for its foot, and the station refuses naming that**,
+    /// at `f64` and at `Interval`, with centres out to `1e9`: no sector
+    /// through one foot is the band's. A few ulps of the centre's own
+    /// magnitude beside the axis, the foot is the circle's point at the
+    /// point's angle. A line's foot is its projection, and an ellipse's
+    /// is not read in closed form. Red where the axis point is read at a
+    /// parameter (the seed's point, a foot).
+    #[test]
+    #[allow(clippy::panic)]
+    fn a_station_point_on_a_trimline_circles_axis_is_refused_as_every_points_foot() {
+        let at = EntityId::Edge(EdgeKey::default());
+        let thin = |p: Point3<f64>| {
+            Point3::new(
+                Interval::from_f64(p.x),
+                Interval::from_f64(p.y),
+                Interval::from_f64(p.z),
+            )
+        };
+        for o in [0.0, 1e3, 1e6, 1e9] {
+            let centre = Point3::new(o, -o, o);
+            let c = Curve3::circle(centre, Vec3::unit_z(), Size::fixture(3.0), Vec3::unit_x());
+            let ci: Curve3<Interval> = c.map_scalar(Embed);
+            let p = Point3::new(o, -o, o + 4.0);
+            for detail in [
+                refused(foot_on(&c, p, at)),
+                refused(foot_on(&ci, thin(p), at)),
+            ] {
+                assert!(
+                    detail.is_some_and(|d| d.contains("axis")),
+                    "{o:e}: the refusal names the axis: {detail:?}"
+                );
+            }
+            let ulp = f64::EPSILON * o.abs().max(1.0);
+            let beside = Point3::new(o + 4.0 * ulp, -o, o + 4.0);
+            let Ok(f) = foot_on(&c, beside, at) else {
+                panic!("{o:e}: a foot 4 ulps beside the axis")
+            };
+            assert!(
+                f.equals_exactly(Point3::new(o + 3.0, -o, o)),
+                "{o:e}: the circle's point at angle 0: {f:?}"
+            );
+            assert!(
+                foot_on(&ci, thin(beside), at).is_ok(),
+                "{o:e}: a foot at the box"
+            );
+        }
+        let line = Curve3::Line(geom::Line {
+            origin: Point3::new(0.0, 0.0, 0.0),
+            dir: geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+        });
+        let Ok(f) = foot_on(&line, Point3::new(0.5, 0.0, 4.0), at) else {
+            panic!("a line's foot")
+        };
+        assert!(
+            f.equals_exactly(Point3::new(0.5, 0.0, 0.0)),
+            "a line's projection: {f:?}"
+        );
+        let ellipse = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            Size::fixture(2.0),
+            Size::fixture(1.0),
+        ));
+        let detail = refused(foot_on(&ellipse, Point3::new(0.0, 0.0, 4.0), at));
+        assert!(
+            detail.is_some_and(|d| d.contains("neither a line nor a circle")),
+            "an ellipse's foot is not read in closed form: {detail:?}"
+        );
+    }
 }
 
 #[cfg(test)]

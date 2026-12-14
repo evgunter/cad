@@ -451,8 +451,8 @@ non-touching pair has images at strictly positive distance. (2) is
 the interval distance test. (1) is a local certificate:
 - a strongly monotone projection within one face;
 - departure to opposite sides across a shared edge or vertex;
-- second order where two faces, or a face's two edges, leave a shared
-  edge or vertex along one tangent ray.
+- second order where two cells, faces or edges, leave a shared edge or
+  vertex along a common tangent direction (the body's tangency).
 
 A face on an analytic carrier is injective by its kind; a torus needs
 R > r decided first. A pair that is neither certified nor separated

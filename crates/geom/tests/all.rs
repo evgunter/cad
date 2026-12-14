@@ -132,6 +132,8 @@ mod curves_n1r2_lift_probes_interval;
 mod curves_nurbs_differential;
 #[path = "curves/nurbs_interval.rs"]
 mod curves_nurbs_interval;
+#[path = "curves/one_foot_exact.rs"]
+mod curves_one_foot_exact;
 #[path = "curves/param_near.rs"]
 mod curves_param_near;
 #[path = "curves/param_near_interval.rs"]

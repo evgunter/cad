@@ -1149,20 +1149,22 @@ through the form's divisor, the torus read only as a ring torus
 1×2 reading's `all()` (`ssi::ImplicitSection`) on the same pass, each
 component listed as against a plane, a branch's witness bracketed in the
 wall's chart along `∇φ` until the form's certified sign changes. The sweep decides a cell
-it cannot read at the floor as a critical point: each cluster of such
-cells is isolated as `∇φ`'s one zero by the Krawczyk operator on the
-wall's jet, its Hessian's determinant read for a touch or a node, and
-its value on a ceiling in metres for Zero; a cluster not decided so
-declines the sweep. A section whose decided points are touches alone,
+it reads neither excluded nor regular, at whatever width, as a critical
+point: `∇φ`'s one zero is isolated by the Krawczyk operator on `φ`'s
+Hessian over the cell widened about itself, its Hessian's determinant
+read for a touch or a node, and its value on a ceiling in metres for
+Zero; a point not decided so declines the sweep, as does a cell still
+unread at the floor. A section whose decided points are touches alone,
 and whose pass found no end, is those touches, each a point component
 with its witness and a tangency decided Zero, the reading the guard's
 touch arm takes. A node, or a touch beside components with ends, is
 read whole with the decided points handed in, as a section the sweep
 finds closing about an excluded point is when every critical point is
-decided: each point's Krawczyk box, the widest the operator proves holds
-its one zero of `∇φ`, is a region whose cells the sweep reads as
-accounted by the point and halves no further, seeding skips and
-accounting reads, and a march ends on entering a node's box. The node is listed with its
+decided: each point's Krawczyk box, the widest centred on it, up to a share
+of its piece, that the operator proves holds its one zero of `∇φ`, is a
+region whose cells the sweep reads as accounted by the point and halves
+no further, seeding skips and accounting reads, and a march ends on
+entering a node's box. The node is listed with its
 point (its enclosure within the band, else `spline_node_box`), the
 wall's normal, the two null lines of `φ`'s Hessian carried to the wall's
 tangent plane and the sector side, each read off the Hessian enclosure

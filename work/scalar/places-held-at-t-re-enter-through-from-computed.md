@@ -20,5 +20,6 @@ A place (DL5.2's second row) is handed to the evaluator as an `f64` and never he
 - `geom_brep::pair_section` `witness`: a tube run's window a foot is searched in (2); `polished`'s Newton iterates (2 of its 3 calls; the third, the kept value, is on `stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door`).
 - `geom_brep::curve_pair::polish::pair_held`: a Gauss–Newton iterate re-centred at an enclosure scalar (2). Bounded `Decide`, so a `Dual<Interval>` takes a zero tangent there.
 - `topo::link` `Link::lowest_on` and `Round::lowest_on`: a closed-form root at `T` read down to its point and re-entered (2). Reached by a dual; the comment's envelope argument is what makes a zero tangent right for the least, and the place belongs on the value channel.
+- `geom_brep::edge_nurbs::measured_foot`: a chart foot the plane x NURBS image's normal sine is read at, and its nodes; it stores nothing (2). Moved here from `stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door`, whose design fork sorted it a place. Bounded `Real`.
 
 Cost: M. Each moves to a place-taking evaluator (`geom/src/places.rs`) or reads on the value channel, as `a-place-is-an-f64-argument-answered-on-the-value-channel` did for its sites.
