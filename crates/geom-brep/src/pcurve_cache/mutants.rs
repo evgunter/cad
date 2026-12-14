@@ -24,7 +24,7 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 59] = [
+pub(super) const SITES: [&str; 57] = [
     "class-circle",
     "zero-winding",
     "torus-parallel",
@@ -44,9 +44,7 @@ pub(super) const SITES: [&str; 59] = [
     "radial-fold",
     "segment-form-ends",
     "circle-incidence",
-    "form-uncharged",
     "lane-envelope-bound",
-    "ellipse-term-dropped",
     "ruling-per-parameter",
     "cone-ruling-gate",
     "ruling-unplaced",
@@ -342,13 +340,6 @@ pub(super) fn circle_incidence<T: Real>(surface: &Surface<T>) -> Option<T> {
     (on("circle-incidence") && !matches!(surface, Surface::Sphere { .. })).then(T::zero)
 }
 
-/// A circle's chart form read at its computed harmonics alone, its
-/// coefficients' rounding uncharged: the bound misses a thin torus's
-/// cancellation at `f64` (its rows are `circle_lane_rows`).
-pub(super) fn form_uncharged<T: Real>(harmonics: T) -> Option<T> {
-    on("form-uncharged").then_some(harmonics)
-}
-
 /// The edge certificate's stated chart image metered at its schedule's
 /// samples again rather than bounded over the span through its pcurve
 /// certificate (its rows are `pcurve_cache::stated_image_rows`).
@@ -430,13 +421,6 @@ pub(super) fn closed_sup_half_span() -> bool {
 /// are `circle_lane_rows`).
 pub(crate) fn lane_envelope_bound() -> bool {
     on("lane-envelope-bound")
-}
-
-/// The second harmonic's cosine coefficient read as a circle's, the
-/// ellipse's `(a² − b²)` part dropped: the form's bound misses an
-/// eccentric ellipse's (its rows are `ellipse_lane_rows`).
-pub(crate) fn ellipse_term_dropped() -> bool {
-    on("ellipse-term-dropped")
 }
 
 /// An arc rim's decided weight margins left out of its envelope: the

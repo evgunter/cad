@@ -249,8 +249,12 @@ fn turn_sups<T: Real>(held: Held<T>) -> (T, T) {
     }
 }
 
-/// The truncated product of two jets of order three (Leibniz).
-fn jet_mul<T: Real>(f: [Rounded<T>; 4], g: [Rounded<T>; 4]) -> [Rounded<T>; 4] {
+/// **The truncated product of two jets of order three** (Leibniz):
+/// `[f, f′, f″, f‴]` times `[g, g′, g″, g‴]`, each term carried with its
+/// bound. The one spelling of a jet's product, which
+/// [`ConicPoly::jet_at`] and every reader composing jets at a point read.
+#[must_use]
+pub fn jet_product<T: Real>(f: [Rounded<T>; 4], g: [Rounded<T>; 4]) -> [Rounded<T>; 4] {
     let three = |x: Rounded<T>| x.doubled() + x;
     [
         f[0] * g[0],
@@ -493,12 +497,12 @@ impl<T: Real> ConicPoly<T> {
         let mut kp = [one; MAX_DEGREE + 1];
         let mut sp = [one; MAX_DEGREE + 1];
         for i in 1..=d {
-            kp[i] = jet_mul(kp[i - 1], kj);
-            sp[i] = jet_mul(sp[i - 1], sj);
+            kp[i] = jet_product(kp[i - 1], kj);
+            sp[i] = jet_product(sp[i - 1], sj);
         }
         let mut f = [exact(T::zero()); 4];
         for (i, j) in monomials(self.degree) {
-            let m = jet_mul(kp[i], sp[j]);
+            let m = jet_product(kp[i], sp[j]);
             for (fk, mk) in f.iter_mut().zip(m) {
                 *fk = *fk + self.c[i][j] * mk;
             }
