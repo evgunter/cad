@@ -1832,3 +1832,14 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **Class: a row's "Red if" sentence written from the brief's wording rather than from the mutant table.** Both delta reviewers found two such docs naming reds no built mutant produces (the cap row under `zero`/`abs`, the strip end's straight leg under `zero`); the fix pass checked every "Red if" sentence on the branch against the rows' panics under each mutant and found two more wrong. Any brief that asks a lane for "Red if" docs now asks for them to be read off the mutant run, not written ahead of it.
 - Ruled: `[topology.tiers]` has two kinds of reading, a sign and a distance; a sign of an advance, an eigenvalue or a slope is a sign, and no third kind is coined.
 - `embed/no-run-gate` (PR 8537) restated the twisted-loft row against main's then-red form; with main green again, the lane is to take main's form on its next merge and drop the restatement if main's row is green there.
+
+## 2026-12-14 03:58Z — near-run reviewed; its third distance is a unit of its own (orchestrator)
+
+- PR 8408 (near-run) was reviewed on `1c3d2264e3` by a concurrent pair (letter H, dual, byte 190 → FO). Both reviewers said NOT-MERGEABLE-AS-IS, and neither found a soundness defect. The fix pass is `embed/w3-briefs` `briefs/fix-near-run.md` @ `2ba83b0c89`.
+- **The third distance of `[topology.tiers]` is unbuilt.** That distance is "the rest of an edge that meets what they share … followed … to where it first leaves the band". Both reviewers found it. The brief for near-run named two asks, so the gap is the orchestrator's.
+  - It becomes a new P1 unit, `the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band`, filed by the near-run fix pass. It supersedes the shallow-pinch row, which predates the clause.
+  - **`embed/no-run-gate` (PR 8537) may not merge before that unit lands.** Main's gate is what holds those edges today.
+  - EMBEDCORNER's `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main` (P1) is parked on that unit, no longer on 8408.
+- **Class: a draft PR's `gate ok` is not a pass.** A draft PR's run skips every job, and its `gate ok` reads success. The orchestrator took near-run's frozen head as green on such a run, and the first real run (on readying) was red. A gate is read job by job, from a run in which the jobs ran.
+- **Class: a wholeness search whose order is set by a count decides a verdict through its budget.** Near-run's witness search refused sphere caps 2 to 100 bands deep. The result was not monotone in depth, and it turned on the chart and on the edge sample count. The fix pass takes it.
+- contact-depth's new `Crosses` are distance-0 touches of distinct, coincident, unshared edges between shared vertices, on bodies the finish admits as SOUND. They are not this unit's defect. They are filed as `work/embed/a-sound-crescent-tip-body-carries-two-coincident-unshared-edges.md` (P3).
