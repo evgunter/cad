@@ -169,7 +169,9 @@ pub(crate) fn turn<R: Ring>(l: &Line, a: &Arm, b: &Arm) -> R {
 pub(crate) fn across_dot<R: Ring>(l: &Line, a: &Arm, b: &Arm) -> R {
     let d = line_dir::<R>(l);
     let (u, v) = (arm::<R>(l, a), arm::<R>(l, b));
-    dot(&u, &v).mul(&dot(&d, &d)).sub(&dot(&u, &d).mul(&dot(&v, &d)))
+    dot(&u, &v)
+        .mul(&dot(&d, &d))
+        .sub(&dot(&u, &d).mul(&dot(&v, &d)))
 }
 
 /// `n · (d × u)`: positive where turning counterclockwise across the

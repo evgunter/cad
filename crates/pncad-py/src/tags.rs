@@ -444,6 +444,7 @@ pub fn label_fault_tag(fault: &LabelFault) -> &'static str {
 /// so every word that reaches `StlError.variant` passes through here.
 pub fn stl_refusal_tag(refusal: StlRefusal<'_>) -> &'static str {
     match refusal {
+        StlRefusal::Bounds(err) => boundary_failure_tag(err),
         StlRefusal::Write(err) => stl_error_tag(err),
         StlRefusal::Name(err) => solid_name_error_tag(err),
         StlRefusal::Header(err) => binary_header_error_tag(err),
@@ -2792,9 +2793,22 @@ pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
 pub fn stl_error_tag(err: &StlError) -> &'static str {
     match err {
         StlError::DegenerateTriangle { .. } => "degenerate_triangle",
-        StlError::IndexOutOfRange { .. } => "index_out_of_range",
         StlError::TooManyTriangles { .. } => "too_many_triangles",
         StlError::Io(_) => "io",
+    }
+}
+
+/// The stable tag for a mesh the STL writers' door refuses
+/// (`mesh::read_bounds`): what failed in the first solid that bounds no
+/// region. One namespace with [`stl_error_tag`]'s, on the same class.
+pub fn boundary_failure_tag(err: &pncad::mesh::Unbounded) -> &'static str {
+    use pncad::mesh::BoundaryFailure as F;
+    match err.failure {
+        F::IndexOutOfRange { .. } => "index_out_of_range",
+        F::NotFinite { .. } => "not_finite",
+        F::Edge { .. } => "unbalanced_edge",
+        F::Winding { .. } => "winding",
+        F::Side { .. } => "side",
     }
 }
 

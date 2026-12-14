@@ -84,7 +84,9 @@ fn build(boxes: &[Aabb], mut items: Vec<usize>) -> (Aabb, Node) {
         .unwrap_or(0);
     let centre = |i: usize| boxes[i].lo[axis] + boxes[i].hi[axis];
     let mid = items.len() / 2;
-    items.select_nth_unstable_by(mid, |&a, &b| centre(a).total_cmp(&centre(b)).then(a.cmp(&b)));
+    items.select_nth_unstable_by(mid, |&a, &b| {
+        centre(a).total_cmp(&centre(b)).then(a.cmp(&b))
+    });
     let right = items.split_off(mid);
     let (lb, ln) = build(boxes, items);
     let (rb, rn) = build(boxes, right);

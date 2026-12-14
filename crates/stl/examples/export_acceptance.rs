@@ -47,7 +47,12 @@ fn main() {
         assert!(v > 0.0, "{name}: mesh signed volume must be positive");
         let path = format!("{outdir}/{name}.stl");
         let mut file = std::fs::File::create(&path).expect("create stl file");
-        stl::write_binary(&mesh, &stl::BinaryOptions::default(), &mut file).expect("write stl");
+        stl::write_binary(
+            &mesh::read_bounds(&mesh).expect("the mesh bounds a region"),
+            &stl::BinaryOptions::default(),
+            &mut file,
+        )
+        .expect("write stl");
         println!(
             "exported {path}: {} triangles, V_exact = {:.6}, V_mesh = {v:.6}, A_exact = {:.6}",
             triangle_count(&mesh),

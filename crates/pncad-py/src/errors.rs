@@ -867,6 +867,9 @@ pub enum UnmirroredSelect {
 /// path, and `crate::py` does not.
 #[derive(Debug, Clone, Copy)]
 pub enum StlRefusal<'a> {
+    /// The writers' door: a mesh whose solids do not each bound a
+    /// region (`mesh::read_bounds`).
+    Bounds(&'a pncad::mesh::Unbounded),
     /// The writers' refusal: the mesh and the sink.
     Write(&'a pncad::stl::StlError),
     /// The `solid <name>` name the ASCII writer was handed.

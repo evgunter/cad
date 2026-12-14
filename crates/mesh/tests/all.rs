@@ -54,8 +54,6 @@
 mod common;
 mod euler_cube_support;
 
-#[path = "a_solid_mesh_bounds_a_region.rs"]
-mod a_solid_mesh_bounds_a_region;
 #[path = "a_cut_sphere_wedge_meshes.rs"]
 mod a_cut_sphere_wedge_meshes;
 #[path = "a_fraction_of_a_turn_counts_alike.rs"]
@@ -64,6 +62,8 @@ mod a_fraction_of_a_turn_counts_alike;
 mod a_remnant_keeps_its_seam;
 #[path = "a_ring_outside_its_face_refuses.rs"]
 mod a_ring_outside_its_face_refuses;
+#[path = "a_solid_mesh_bounds_a_region.rs"]
+mod a_solid_mesh_bounds_a_region;
 #[path = "budget_meter.rs"]
 mod budget_meter;
 #[path = "cert10r1_assembly_accounting.rs"]

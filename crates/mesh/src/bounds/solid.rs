@@ -116,10 +116,12 @@ fn balance(tris: &[Tri], coords: &[P]) -> Result<(), Found> {
         return Ok(());
     };
     let tris = (0..tris.len())
-        .filter(|&i| (0..3).any(|e| {
-            let (x, y) = (tris[i].v[e], tris[i].v[(e + 1) % 3]);
-            (x, y) == (a, b) || (x, y) == (b, a)
-        }))
+        .filter(|&i| {
+            (0..3).any(|e| {
+                let (x, y) = (tris[i].v[e], tris[i].v[(e + 1) % 3]);
+                (x, y) == (a, b) || (x, y) == (b, a)
+            })
+        })
         .collect();
     Err(Found::Edge {
         from: coords[a as usize],
@@ -373,10 +375,9 @@ impl Read<'_> {
         let wa = o2(&ta.p[0], &ta.p[1], &ta.p[2]);
         let wb = o2(&tb.p[0], &tb.p[1], &tb.p[2]);
         let separated = |x: &Tri, w: Ordering, y: &Tri| {
-            EDGES.iter().any(|&(i, j)| {
-                y.p.iter()
-                    .all(|r| o2(&x.p[i], &x.p[j], r) != w)
-            })
+            EDGES
+                .iter()
+                .any(|&(i, j)| y.p.iter().all(|r| o2(&x.p[i], &x.p[j], r) != w))
         };
         if !separated(ta, wa, tb) && !separated(tb, wb, ta) {
             return Err(self.overlap(a, b, k));
@@ -395,8 +396,16 @@ impl Read<'_> {
                 } else {
                     (r, s)
                 };
-                let lo = if at(&rs_lo, &p) == Ordering::Greater { rs_lo } else { p };
-                let hi = if at(&rs_hi, &q) == Ordering::Less { rs_hi } else { q };
+                let lo = if at(&rs_lo, &p) == Ordering::Greater {
+                    rs_lo
+                } else {
+                    p
+                };
+                let hi = if at(&rs_hi, &q) == Ordering::Less {
+                    rs_hi
+                } else {
+                    q
+                };
                 if at(&lo, &hi) != Ordering::Less {
                     continue;
                 }
@@ -526,7 +535,9 @@ impl Read<'_> {
                 let c = &contacts[ci];
                 match c.half {
                     Half::Across { plane, .. } => {
-                        arms.extend([false, true].map(|flip| (Half::Across { plane, flip }, c.other)));
+                        arms.extend(
+                            [false, true].map(|flip| (Half::Across { plane, flip }, c.other)),
+                        );
                     }
                     h @ Half::Edge { .. } => arms.push((h, c.other)),
                 }
@@ -564,21 +575,22 @@ impl Read<'_> {
             }
         };
         let order = |x: &Arm, y: &Arm| -> Ordering {
-            class(x).cmp(&class(y)).then_with(|| {
-                match sign!(turn(line, x, y)) {
+            class(x)
+                .cmp(&class(y))
+                .then_with(|| match sign!(turn(line, x, y)) {
                     Ordering::Greater => Ordering::Less,
                     Ordering::Less => Ordering::Greater,
                     Ordering::Equal => Ordering::Equal,
-                }
-            })
+                })
         };
         arms[1..].sort_by(|x, y| order(&Arm::Half(x.0), &Arm::Half(y.0)));
         if arms[1..]
             .iter()
             .any(|x| order(&Arm::Half(x.0), &reference) == Ordering::Equal)
-            || arms.windows(2).skip(1).any(|w| {
-                order(&Arm::Half(w[0].0), &Arm::Half(w[1].0)) == Ordering::Equal
-            })
+            || arms
+                .windows(2)
+                .skip(1)
+                .any(|w| order(&Arm::Half(w[0].0), &Arm::Half(w[1].0)) == Ordering::Equal)
         {
             unreachable!(
                 "two half-planes at a stretch of line coincide only where two triangles \
@@ -654,12 +666,11 @@ impl Read<'_> {
         for (k, (h, u)) in about.arms.iter().enumerate() {
             let here = about.before[k];
             let next = about.before.get(k + 1).copied().unwrap_or(0);
-            let (behind, front) =
-                if sign!(jump(line, h, &self.tris[*u].p)) == Ordering::Greater {
-                    (here, next)
-                } else {
-                    (next, here)
-                };
+            let (behind, front) = if sign!(jump(line, h, &self.tris[*u].p)) == Ordering::Greater {
+                (here, next)
+            } else {
+                (next, here)
+            };
             if (all(behind), all(front)) != (1, 0) {
                 return Found::Side {
                     at,
@@ -755,9 +766,16 @@ impl Read<'_> {
             let corners = p.map(|c| corner(&c));
             let o = (0_i64..)
                 .take(2 * self.live.len() + 1)
-                .map(|j| weighted(&[&corners[0], &corners[1], &corners[2]], &[1 + j * j, 1 + j, 1]))
+                .map(|j| {
+                    weighted(
+                        &[&corners[0], &corners[1], &corners[2]],
+                        &[1 + j * j, 1 + j, 1],
+                    )
+                })
                 .find(|o| self.held_by(o) == [t])
-                .unwrap_or_else(|| unreachable!("finitely many points of a triangle are on others"));
+                .unwrap_or_else(|| {
+                    unreachable!("finitely many points of a triangle are on others")
+                });
             let front = rays()
                 .take(self.ray_bound(0))
                 .find_map(|r| {
@@ -767,7 +785,11 @@ impl Read<'_> {
                         return None;
                     }
                     let count = self.count(&o, &dir, &[t])?;
-                    Some(if side == Ordering::Greater { count } else { count - 1 })
+                    Some(if side == Ordering::Greater {
+                        count
+                    } else {
+                        count - 1
+                    })
                 })
                 .unwrap_or_else(|| unreachable!("finitely many rays from a point are degenerate"));
             if front != 0 {
@@ -798,7 +820,9 @@ impl Read<'_> {
         for (i, j) in EDGES {
             for (m, n) in EDGES {
                 let (p, q, r, s) = (ta.p[i], ta.p[j], tb.p[m], tb.p[n]);
-                if opposite(o2(&r, &s, &p), o2(&r, &s, &q)) && opposite(o2(&p, &q, &r), o2(&p, &q, &s)) {
+                if opposite(o2(&r, &s, &p), o2(&r, &s, &q))
+                    && opposite(o2(&p, &q, &r), o2(&p, &q, &s))
+                {
                     candidates.push(crossing2(k, &p, &q, &r, &s));
                 }
             }

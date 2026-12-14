@@ -369,7 +369,11 @@ mod tests {
             a.mul(&b).sub(&R::coord(1.0))
         }
         assert_eq!(f::<Iv>().sign(), None, "the enclosure holds zero");
-        assert_eq!(f::<Dy>().sign(), Ordering::Less, "the exact value is −2⁻¹⁰⁶");
+        assert_eq!(
+            f::<Dy>().sign(),
+            Ordering::Less,
+            "the exact value is −2⁻¹⁰⁶"
+        );
         assert_eq!(sign!(f()), Ordering::Less);
     }
 
@@ -388,7 +392,10 @@ mod tests {
                 e,
             };
             let iv = Iv::enclosing(&v);
-            assert!(iv.lo <= at && at <= iv.hi || at.is_infinite() && iv.hi.is_infinite(), "{m}·2^{e}: {iv:?}");
+            assert!(
+                iv.lo <= at && at <= iv.hi || at.is_infinite() && iv.hi.is_infinite(),
+                "{m}·2^{e}: {iv:?}"
+            );
             assert_eq!(iv.sign().unwrap_or(v.sign()), v.sign(), "{m}·2^{e}");
         }
     }

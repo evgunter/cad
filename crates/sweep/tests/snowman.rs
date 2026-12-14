@@ -1417,8 +1417,8 @@ fn a_cut_ends_at_the_nearest_of_several_boundary_hits() {
         // where both faces lay nothing but the circle's points, every
         // side inside those triangles is split at the foot on each face's
         // own surface (`mesh::join`): the cap meshes manifold at every δ
-        // the review swept, and encloses its volume to the margin
-        // [`a_cap_thinner_than_delta_encloses_its_volume`] holds.
+        // the review swept, and bounds a region as
+        // [`a_cap_thinner_than_delta_encloses_its_volume`] reads it.
         let cap = run(
             BooleanOp::Intersect,
             &carve,
@@ -1442,15 +1442,17 @@ fn a_cut_ends_at_the_nearest_of_several_boundary_hits() {
     }
 }
 
-/// **A cap thinner than δ encloses its volume** (`mesh::join`). A cap of
+/// **A cap thinner than δ bounds a region** (`mesh::join`). A cap of
 /// the ball less the box `x ≥ 0.5` (the row above's carve) is one sphere
 /// face and one plane face on one circle, and where δ passes its height
 /// both faces lay nothing but the circle's points: without the join's
-/// pair trigger the two patches cover the disc with the same points, and
-/// the cap toward latitude −60° meshed flat (signed volume `−7·10⁻²⁰`) at
-/// every δ from 4e-2 to 4e-3 and at the viewer's scale probe, δ 10⁹. Each
-/// cell here reads the mesh's signed volume against the body's own:
-/// within it, and above half of it.
+/// pair trigger the two patches cover the disc with the same points, one
+/// sheet counted twice, and the cap toward latitude −60° meshed flat
+/// (signed volume `−7·10⁻²⁰`) at every δ from 4e-2 to 4e-3 and at the
+/// viewer's scale probe, δ 10⁹. Each cell here reads that the mesh
+/// bounds a region (`mesh::read_bounds`, so the cap can be written to a
+/// file), and, the cap being convex and its chords inside it, that it
+/// encloses no more than the body.
 ///
 /// - The snowman's cap, height 0.001, toward latitude ±60°, azimuth 30°,
 ///   at δ 10⁹, 1, 4e-2 … 4e-3.
@@ -1460,9 +1462,12 @@ fn a_cut_ends_at_the_nearest_of_several_boundary_hits() {
 ///   split at the foot and on the pair trigger, these refused
 ///   `FoldedTriangle` where main meshed them.
 ///
-/// **The margin is a half**: each of these 30 cells encloses at least
-/// half the body's volume, which the row asserts. They are read at the
-/// default ε only.
+/// **That is what these cells measure, not what `tessellate` promises**:
+/// it owes distance and a closed mesh, and a mesh within δ of a body
+/// thinner than δ may bound no region (`crates/mesh/README.md`
+/// `[mesh.boundary]`). The row holds the join to keeping these caps
+/// open. How much of the volume each keeps is not read: δ bounds distance
+/// and not volume. They are read at the default ε only.
 ///
 /// **Three-face caps**, which also meet the box's face.
 ///
@@ -1470,7 +1475,7 @@ fn a_cut_ends_at_the_nearest_of_several_boundary_hits() {
 ///   0°, height 0.03) at δ 0.05, and toward 70° (azimuth 20°, height
 ///   0.05) at δ 1 and 0.3. Split at the sphere's chart midpoint a piece
 ///   folds and the face refuses `FoldedTriangle`; at the foot each
-///   meshes, a closed manifold within the row's band.
+///   meshes, and bounds a region.
 /// - *Held to a closed manifold of positive volume, and no more*, two
 ///   cells: toward latitude 45°, azimuth 300°, height 0.03, δ 0.3, and
 ///   toward latitude 68°, azimuth 0°, height 0.03, δ 0.1. On each the
@@ -1478,10 +1483,9 @@ fn a_cut_ends_at_the_nearest_of_several_boundary_hits() {
 ///   trigger nor the foot acts and the cap is what the two lanes lay: on
 ///   the first the sphere's triangles take a point of the box's arc; the
 ///   second is a cap thinner than δ whose rim holds too few chord points
-///   at δ. Each encloses under half the body's volume, which is not
-///   pinned: δ bounds distance and not volume. The second witnesses
-///   nothing of the foot: the chart-midpoint split meshes it too, the
-///   same mesh.
+///   at δ. Each encloses under half the body's volume. The second
+///   witnesses nothing of the foot: the chart-midpoint split meshes it
+///   too, the same mesh.
 ///
 /// **These two are cells of a family, not exceptions.** A chart-lane
 /// face sized at δ holds about half the triangles it held at δ/2, and a
@@ -1513,7 +1517,11 @@ fn a_cap_thinner_than_delta_encloses_its_volume() {
             Ok(()),
             "{what}, δ {delta}: a closed manifold"
         );
-        mesh::validate::signed_volume(&m) / crate::common::differential::body_volume(body)
+        let read = mesh::read_bounds(&m).map(|_| ()).map_err(|e| e.to_string());
+        (
+            mesh::validate::signed_volume(&m) / crate::common::differential::body_volume(body),
+            read,
+        )
     };
     let mut cells = 0usize;
     for (h, lats, azs, deltas) in [
@@ -1535,9 +1543,10 @@ fn a_cap_thinner_than_delta_encloses_its_volume() {
                 let body = cap(lat, az, h);
                 for &delta in deltas {
                     let what = format!("the cap of height {h} toward latitude {lat}, azimuth {az}");
-                    let ratio = enclosed(&what, &body, delta);
+                    let (ratio, read) = enclosed(&what, &body, delta);
+                    assert_eq!(read, Ok(()), "{what}, δ {delta}: bounds a region");
                     assert!(
-                        (0.5..=1.0 + 1e-9).contains(&ratio),
+                        ratio <= 1.0 + 1e-9,
                         "{what}, δ {delta}: encloses {ratio} of the body's volume"
                     );
                     cells += 1;
@@ -1548,17 +1557,18 @@ fn a_cap_thinner_than_delta_encloses_its_volume() {
     assert_eq!(cells, 30, "the cells this row reads");
     // THE FOOT'S WITNESSES: caps reaching toward the pole that also meet
     // the box's face. Split at the sphere's chart midpoint, a piece folds
-    // and the face refuses `FoldedTriangle`; at the foot it meshes, a
-    // closed manifold, within the row's band.
+    // and the face refuses `FoldedTriangle`; at the foot it meshes, and
+    // bounds a region.
     for (lat, az, h, delta) in [
         (68.0, 0.0, 3e-2, 0.05),
         (70.0, 20.0, 5e-2, 1.0),
         (70.0, 20.0, 5e-2, 0.3),
     ] {
         let what = format!("the three-face cap of height {h} toward latitude {lat}, azimuth {az}");
-        let ratio = enclosed(&what, &cap(lat, az, h), delta);
+        let (ratio, read) = enclosed(&what, &cap(lat, az, h), delta);
+        assert_eq!(read, Ok(()), "{what}, δ {delta}: bounds a region");
         assert!(
-            (0.5..=1.0 + 1e-9).contains(&ratio),
+            ratio <= 1.0 + 1e-9,
             "{what}, δ {delta}: encloses {ratio} of the body's volume"
         );
     }
@@ -1566,7 +1576,7 @@ fn a_cap_thinner_than_delta_encloses_its_volume() {
     // (read by `enclosed`) of positive volume.
     for (lat, az, delta) in [(45.0, 300.0, 0.3), (68.0, 0.0, 0.1)] {
         let what = format!("the three-face cap toward latitude {lat}, azimuth {az}");
-        let ratio = enclosed(&what, &cap(lat, az, 3e-2), delta);
+        let (ratio, _) = enclosed(&what, &cap(lat, az, 3e-2), delta);
         assert!(
             ratio > 0.0,
             "{what}, δ {delta}: encloses a positive volume, got {ratio} of the body's"

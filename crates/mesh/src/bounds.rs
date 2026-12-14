@@ -112,7 +112,10 @@ impl core::fmt::Display for Unbounded {
         let (solid, delta) = (self.solid, self.chordal);
         match &self.failure {
             BoundaryFailure::IndexOutOfRange { index } => {
-                return write!(f, "mesh of solid {solid:?}: position index {index} out of range");
+                return write!(
+                    f,
+                    "mesh of solid {solid:?}: position index {index} out of range"
+                );
             }
             BoundaryFailure::NotFinite { index } => {
                 return write!(
@@ -184,7 +187,10 @@ pub fn read_bounds(mesh: &Mesh) -> Result<Bounds<'_>, Unbounded> {
     for patch in &mesh.patches {
         for &i in patch.triangles.iter().flatten() {
             let Some(p) = narrowed.get(i as usize) else {
-                return Err(refuse(patch.solid, BoundaryFailure::IndexOutOfRange { index: i }));
+                return Err(refuse(
+                    patch.solid,
+                    BoundaryFailure::IndexOutOfRange { index: i },
+                ));
             };
             if !p.iter().all(|c| c.is_finite()) {
                 return Err(refuse(patch.solid, BoundaryFailure::NotFinite { index: i }));

@@ -178,9 +178,13 @@ pub(super) fn got_enclosing(body: &Body<f64>, solid: &Body<f64>, delta: f64) -> 
 ///   point) reds here; a thin triangle does not;
 /// - it encloses the body's own volume to within its chordal deficit,
 ///   `δ` times the body's area, both read off the B-rep
-///   (`validate::check_volume`). The volume is not read on a body with a
-///   spline face: its mass properties cost seconds a δ there, and the
-///   rows meshing such bodies here are about their creases;
+///   (`validate::check_volume`). Where that deficit reaches the body's
+///   volume (a body thinner than δ) the bound admits any mesh, so it is
+///   not read and the row says so: `tessellate` owes distance and a
+///   closed mesh there, not a region (`[mesh.boundary]`). The volume is
+///   not read on a body with a spline face either: its mass properties
+///   cost seconds a δ there, and the rows meshing such bodies here are
+///   about their creases;
 /// - on every analytic curved face, each triangle:
 ///   - **winds outward**: its normal, as the mesh winds it, has a
 ///     positive dot with the face's outward normal at each of its corners
@@ -243,8 +247,16 @@ fn geometry_reading(
     {
         let at_rest = sweep::test_support::at_rest(solid, tol());
         let props = topo::test_support::pinned_volume("the meshed body", &at_rest, tol());
-        mesh::validate::check_volume(mesh, props.volume, props.surface_area, delta)
-            .map_err(|e| format!("its volume misses the body's: {e:?}"))?;
+        if delta * props.surface_area < props.volume {
+            mesh::validate::check_volume(mesh, props.volume, props.surface_area, delta)
+                .map_err(|e| format!("its volume misses the body's: {e:?}"))?;
+        } else {
+            test_utils::vacuity::stood_down(
+                "reach_probes::geometry",
+                "the mesh's volume: δ times the body's area reaches its volume, where \
+                 check_volume admits any mesh",
+            );
+        }
     }
     for patch in &mesh.patches {
         let surface = body.face_surface(patch.face).expect("a live face");

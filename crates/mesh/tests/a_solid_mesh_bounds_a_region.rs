@@ -32,7 +32,9 @@ impl Soup {
     fn convex(&mut self, s: SolidKey, corners: &[[f64; 3]], tris: &[[usize; 3]]) {
         #[allow(clippy::cast_precision_loss)]
         let n = corners.len() as f64;
-        let c = (0..3).map(|i| corners.iter().map(|p| p[i]).sum::<f64>() / n).collect::<Vec<_>>();
+        let c = (0..3)
+            .map(|i| corners.iter().map(|p| p[i]).sum::<f64>() / n)
+            .collect::<Vec<_>>();
         let ids: Vec<u32> = corners.iter().map(|&p| self.at(p)).collect();
         let tris = tris
             .iter()
@@ -79,7 +81,11 @@ impl Soup {
 
     fn mesh(&self) -> Mesh {
         Mesh {
-            positions: self.positions.iter().map(|p| Point3::new(p[0], p[1], p[2])).collect(),
+            positions: self
+                .positions
+                .iter()
+                .map(|p| Point3::new(p[0], p[1], p[2]))
+                .collect(),
             patches: self
                 .parts
                 .iter()
@@ -172,7 +178,11 @@ fn an_edge_used_more_often_one_way_fails_alone() {
             ..
         } => {
             for end in [from, to] {
-                assert_eq!((end[1], end[2]), (0.0, 1.0), "on the front's top edge: {end:?}");
+                assert_eq!(
+                    (end[1], end[2]),
+                    (0.0, 1.0),
+                    "on the front's top edge: {end:?}"
+                );
             }
             assert_eq!(forward + backward, 1, "used once");
         }
@@ -198,7 +208,12 @@ fn a_point_winding_two_fails() {
 #[test]
 fn a_sheet_counted_twice_each_way_fails_alone() {
     let mut s = Soup::default();
-    let sq = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]];
+    let sq = [
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [1.0, 1.0, 0.0],
+    ];
     let ids: Vec<u32> = sq.iter().map(|&p| s.at(p)).collect();
     s.parts.push((
         solid(1),
@@ -242,7 +257,10 @@ fn a_crossing_with_positive_volumes_fails() {
     unit(&mut s);
     s.cube(solid(1), [0.5, 0.25, 0.25], [1.5, 0.75, 1.25]);
     let m = s.mesh();
-    assert!(mesh::validate::signed_volume(&m) > 1.2, "positive, and more than either box");
+    assert!(
+        mesh::validate::signed_volume(&m) > 1.2,
+        "positive, and more than either box"
+    );
     assert_eq!(winding(&m), 2);
 }
 
@@ -273,13 +291,28 @@ fn touches_along_a_line_or_at_a_point_pass() {
 
     let mut s = Soup::default();
     unit(&mut s);
-    wedge(&mut s, solid(1), [[0.3, 1.0], [0.5, 1.5], [0.1, 1.5]], 0.2, 0.8);
-    assert!(read_bounds(&s.mesh()).is_ok(), "a wedge on its edge across the top");
+    wedge(
+        &mut s,
+        solid(1),
+        [[0.3, 1.0], [0.5, 1.5], [0.1, 1.5]],
+        0.2,
+        0.8,
+    );
+    assert!(
+        read_bounds(&s.mesh()).is_ok(),
+        "a wedge on its edge across the top"
+    );
 
     // The same wedge sunk into the top by a little crosses it.
     let mut s = Soup::default();
     unit(&mut s);
-    wedge(&mut s, solid(1), [[0.3, 0.99], [0.5, 1.5], [0.1, 1.5]], 0.2, 0.8);
+    wedge(
+        &mut s,
+        solid(1),
+        [[0.3, 0.99], [0.5, 1.5], [0.1, 1.5]],
+        0.2,
+        0.8,
+    );
     assert_eq!(winding(&s.mesh()), 2, "sunk, it crosses the top");
 }
 
@@ -292,7 +325,16 @@ fn wedge(s: &mut Soup, k: SolidKey, xz: [[f64; 2]; 3], y0: f64, y1: f64) {
     s.convex(
         k,
         &corners,
-        &[[0, 1, 2], [3, 4, 5], [0, 1, 4], [0, 4, 3], [1, 2, 5], [1, 5, 4], [2, 0, 3], [2, 3, 5]],
+        &[
+            [0, 1, 2],
+            [3, 4, 5],
+            [0, 1, 4],
+            [0, 4, 3],
+            [1, 2, 5],
+            [1, 5, 4],
+            [2, 0, 3],
+            [2, 3, 5],
+        ],
     );
 }
 
@@ -302,17 +344,48 @@ fn wedge(s: &mut Soup, k: SolidKey, xz: [[f64; 2]; 3], y0: f64, y1: f64) {
 fn a_cusp_along_an_edge_passes() {
     let mut s = Soup::default();
     let a = 1e-3;
-    wedge(&mut s, solid(1), [[0.0, 0.0], [1.0, 0.0], [1.0, a]], 0.0, 1.0);
-    wedge(&mut s, solid(1), [[0.0, 0.0], [1.0, 2.0 * a], [1.0, 3.0 * a]], 0.0, 1.0);
-    assert!(read_bounds(&s.mesh()).is_ok(), "two wedges a hair apart at an edge");
+    wedge(
+        &mut s,
+        solid(1),
+        [[0.0, 0.0], [1.0, 0.0], [1.0, a]],
+        0.0,
+        1.0,
+    );
+    wedge(
+        &mut s,
+        solid(1),
+        [[0.0, 0.0], [1.0, 2.0 * a], [1.0, 3.0 * a]],
+        0.0,
+        1.0,
+    );
+    assert!(
+        read_bounds(&s.mesh()).is_ok(),
+        "two wedges a hair apart at an edge"
+    );
     // Closer than f32 tells apart, the two inner faces are one sheet
     // counted twice.
     let mut s = Soup::default();
-    wedge(&mut s, solid(1), [[0.0, 0.0], [1.0, 0.0], [1.0, a]], 0.0, 1.0);
-    wedge(&mut s, solid(1), [[0.0, 0.0], [1.0, a + 1e-12], [1.0, 3.0 * a]], 0.0, 1.0);
+    wedge(
+        &mut s,
+        solid(1),
+        [[0.0, 0.0], [1.0, 0.0], [1.0, a]],
+        0.0,
+        1.0,
+    );
+    wedge(
+        &mut s,
+        solid(1),
+        [[0.0, 0.0], [1.0, a + 1e-12], [1.0, 3.0 * a]],
+        0.0,
+        1.0,
+    );
     match failure(&s.mesh()) {
         BoundaryFailure::Side { behind, front, .. } => {
-            assert_eq!((behind, front), (1, 1), "material on both sides of the shared face");
+            assert_eq!(
+                (behind, front),
+                (1, 1),
+                "material on both sides of the shared face"
+            );
         }
         other => panic!("not a side: {other:?}"),
     }
@@ -334,7 +407,13 @@ fn triangles_narrowed_onto_a_line_or_a_point_pass() {
     ] {
         let mut s = Soup::default();
         let ids: Vec<u32> = (0..8)
-            .map(|i| s.at([f64::from(i & 1), f64::from((i >> 1) & 1), f64::from((i >> 2) & 1)]))
+            .map(|i| {
+                s.at([
+                    f64::from(i & 1),
+                    f64::from((i >> 1) & 1),
+                    f64::from((i >> 2) & 1),
+                ])
+            })
             .collect();
         let m = s.at(q);
         let mut tris: Vec<[u32; 3]> = BOX
@@ -342,10 +421,18 @@ fn triangles_narrowed_onto_a_line_or_a_point_pass() {
             .filter(|t| **t != [4, 5, 6])
             .map(|t| t.map(|v| ids[v]))
             .collect();
-        tris.extend([[ids[4], m, ids[6]], [m, ids[5], ids[6]], [ids[4], ids[5], m]]);
+        tris.extend([
+            [ids[4], m, ids[6]],
+            [m, ids[5], ids[6]],
+            [ids[4], ids[5], m],
+        ]);
         s.parts.push((solid(1), tris));
         let mesh = s.mesh();
-        assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()), "{what}: closed by ids");
+        assert_eq!(
+            mesh::validate::check_mesh(&mesh),
+            Ok(()),
+            "{what}: closed by ids"
+        );
         assert!(read_bounds(&mesh).is_ok(), "{what}");
     }
 }
@@ -365,7 +452,9 @@ fn solids_that_overlap_are_read_apart() {
     assert_eq!(refusal.solid, solid(1));
     assert_eq!(refusal.chordal, 0.25, "it names δ");
     assert!(
-        refusal.to_string().ends_with("a finer δ may separate the faces"),
+        refusal
+            .to_string()
+            .ends_with("a finer δ may separate the faces"),
         "{refusal}"
     );
 }

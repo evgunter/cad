@@ -52,6 +52,7 @@
 
 use std::sync::Arc;
 
+use pyo3::IntoPyObjectExt;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyString};
 
@@ -186,7 +187,10 @@ fn tessellate_err(py: Python<'_>, err: &mesh::TessellateError) -> PyErr {
 ///
 /// `detail` is one concept under two spellings — the underlying
 /// reporter's own words, whether that reporter is the output sink or
-/// the UTF-8 decoder — and crosses on one name.
+/// the UTF-8 decoder — and crosses on one name. A mesh that bounds no
+/// region (`mesh::read_bounds`, the writers' door) carries δ and what
+/// failed; its faces cross as the indices of their patches in `mesh`,
+/// the keys being arena keys a caller does not hold.
 ///
 /// The `variant` is [`crate::tags::stl_refusal_tag`] over the whole
 /// refusal, read once above the match: this door's arms decide the
@@ -195,115 +199,158 @@ fn tessellate_err(py: Python<'_>, err: &mesh::TessellateError) -> PyErr {
 /// inventory reads it. It pins those words; it does not stop a raise
 /// site elsewhere spelling one, and what makes this the only site is
 /// that nothing else raises `ErrorClass::StlExport`.
-fn stl_err(py: Python<'_>, refusal: StlRefusal<'_>) -> PyErr {
+fn stl_err(py: Python<'_>, mesh: &mesh::Mesh, refusal: StlRefusal<'_>) -> PyErr {
     use StlRefusal as R;
+    use mesh::BoundaryFailure as F;
     use stl::{BinaryHeaderError as H, SolidNameError as N, StlError as W};
 
     let variant = crate::tags::stl_refusal_tag(refusal);
 
-    let none = || py.None();
     // A field whose own construction failed degrades to `None` rather
     // than replacing the export's refusal with a boundary one.
-    let obj = |v: PyResult<Py<PyAny>>| v.unwrap_or_else(|_| py.None());
-    let text = |s: &str| PyString::new(py, s).unbind().into_any();
-    // `u64`'s conversion is INFALLIBLE (its error type is
-    // `Infallible`), so this one degrades nowhere: the match is total.
-    let int = |n: u64| -> Py<PyAny> {
-        match n.into_pyobject(py) {
-            Ok(value) => value.into_any().unbind(),
-        }
+    let obj = |v: PyResult<Py<PyAny>>| v.ok();
+    let any = |v: Bound<'_, PyAny>| Some(v.unbind());
+    let text = |s: &str| any(PyString::new(py, s).into_any());
+    // `u64`'s and `i64`'s conversions are INFALLIBLE (their error type is
+    // `Infallible`), so these degrade nowhere: the matches are total.
+    let int = |n: u64| match n.into_pyobject(py) {
+        Ok(value) => any(value.into_any()),
+    };
+    let signed = |n: i64| match n.into_pyobject(py) {
+        Ok(value) => any(value.into_any()),
+    };
+    let length = |x: f64| obj(Length(pncad::quantity::Length::from_meters(x)).into_py_any(py));
+    let point = |p: [f64; 3]| {
+        let [x, y, z] = p.map(length);
+        obj((x, y, z).into_py_any(py))
+    };
+    let patches = |faces: &[pncad::topo::FaceKey]| {
+        let indices: Vec<usize> = faces
+            .iter()
+            .filter_map(|f| mesh.patches.iter().position(|p| p.face == *f))
+            .collect();
+        obj(indices.into_py_any(py))
     };
 
-    let (message, triangle, index, count, character, len, detail) = match refusal {
-        R::Write(err @ W::DegenerateTriangle { triangle: t }) => (
-            err.to_string(),
-            obj((t[0], t[1], t[2])
-                .into_pyobject(py)
-                .map(|v| v.into_any().unbind())),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-        ),
-        R::Write(err @ W::IndexOutOfRange { index: i }) => (
-            err.to_string(),
-            none(),
-            int(u64::from(*i)),
-            none(),
-            none(),
-            none(),
-            none(),
-        ),
-        R::Write(err @ W::TooManyTriangles { count: c }) => (
-            err.to_string(),
-            none(),
-            none(),
-            int(*c as u64),
-            none(),
-            none(),
-            none(),
-        ),
-        R::Write(err @ W::Io(source)) => (
-            err.to_string(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            text(&source.to_string()),
-        ),
-        R::Name(err @ N::Unrepresentable { character: c }) => (
-            err.to_string(),
-            none(),
-            none(),
-            none(),
-            text(&c.to_string()),
-            none(),
-            none(),
-        ),
-        R::Header(err @ H::TooLong { len: bytes }) => (
-            err.to_string(),
-            none(),
-            none(),
-            none(),
-            none(),
-            int(*bytes as u64),
-            none(),
-        ),
-        R::Header(err @ H::SniffsAscii) => (
-            err.to_string(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-        ),
-        R::NotUtf8(source) => (
-            format!("stl export: the ASCII writer emitted non-UTF-8 bytes: {source}"),
-            none(),
-            none(),
-            none(),
-            none(),
-            none(),
-            text(&source.to_string()),
-        ),
+    let mut f = StlFields::default();
+    let message = match refusal {
+        R::Write(err @ W::DegenerateTriangle { triangle: t }) => {
+            f.triangle = obj((t[0], t[1], t[2]).into_py_any(py));
+            err.to_string()
+        }
+        R::Write(err @ W::TooManyTriangles { count: c }) => {
+            f.count = int(*c as u64);
+            err.to_string()
+        }
+        R::Write(err @ W::Io(source)) => {
+            f.detail = text(&source.to_string());
+            err.to_string()
+        }
+        R::Name(err @ N::Unrepresentable { character: c }) => {
+            f.character = text(&c.to_string());
+            err.to_string()
+        }
+        R::Header(err @ H::TooLong { len: bytes }) => {
+            f.len = int(*bytes as u64);
+            err.to_string()
+        }
+        R::Header(err @ H::SniffsAscii) => err.to_string(),
+        R::NotUtf8(source) => {
+            f.detail = text(&source.to_string());
+            format!("stl export: the ASCII writer emitted non-UTF-8 bytes: {source}")
+        }
+        R::Bounds(err) => {
+            f.chordal = length(err.chordal);
+            match &err.failure {
+                F::IndexOutOfRange { index: i } | F::NotFinite { index: i } => {
+                    f.index = int(u64::from(*i));
+                }
+                F::Edge {
+                    from,
+                    to,
+                    forward,
+                    backward,
+                    faces,
+                } => {
+                    let (a, b) = (point(from.map(f64::from)), point(to.map(f64::from)));
+                    f.edge = obj((a, b).into_py_any(py));
+                    f.forward = int(u64::from(*forward));
+                    f.backward = int(u64::from(*backward));
+                    f.patches = patches(faces);
+                }
+                F::Winding { at, winding, faces } => {
+                    f.at = point(*at);
+                    f.winding = signed(*winding);
+                    f.patches = patches(faces);
+                }
+                F::Side {
+                    at,
+                    face,
+                    behind,
+                    front,
+                    faces,
+                } => {
+                    f.at = point(*at);
+                    f.patch = mesh
+                        .patches
+                        .iter()
+                        .position(|p| p.face == *face)
+                        .and_then(|i| int(i as u64));
+                    f.behind = signed(*behind);
+                    f.front = signed(*front);
+                    f.patches = patches(faces);
+                }
+            }
+            err.to_string()
+        }
     };
+    let field = |v: Option<Py<PyAny>>| v.unwrap_or_else(|| py.None());
     typed_err(
         py,
         ErrorClass::StlExport,
         message,
         &[
-            ("variant", text(variant)),
-            ("triangle", triangle),
-            ("index", index),
-            ("count", count),
-            ("character", character),
-            ("len", len),
-            ("detail", detail),
+            ("variant", field(text(variant))),
+            ("triangle", field(f.triangle)),
+            ("index", field(f.index)),
+            ("count", field(f.count)),
+            ("character", field(f.character)),
+            ("len", field(f.len)),
+            ("detail", field(f.detail)),
+            ("chordal", field(f.chordal)),
+            ("edge", field(f.edge)),
+            ("forward", field(f.forward)),
+            ("backward", field(f.backward)),
+            ("at", field(f.at)),
+            ("winding", field(f.winding)),
+            ("patch", field(f.patch)),
+            ("behind", field(f.behind)),
+            ("front", field(f.front)),
+            ("patches", field(f.patches)),
         ],
     )
+}
+
+/// `StlError`'s payload, each field `None` on an arm that does not
+/// carry it.
+#[derive(Default)]
+struct StlFields {
+    triangle: Option<Py<PyAny>>,
+    index: Option<Py<PyAny>>,
+    count: Option<Py<PyAny>>,
+    character: Option<Py<PyAny>>,
+    len: Option<Py<PyAny>>,
+    detail: Option<Py<PyAny>>,
+    chordal: Option<Py<PyAny>>,
+    edge: Option<Py<PyAny>>,
+    forward: Option<Py<PyAny>>,
+    backward: Option<Py<PyAny>>,
+    at: Option<Py<PyAny>>,
+    winding: Option<Py<PyAny>>,
+    patch: Option<Py<PyAny>>,
+    behind: Option<Py<PyAny>>,
+    front: Option<Py<PyAny>>,
+    patches: Option<Py<PyAny>>,
 }
 
 /// A tessellated body: one shared position buffer and one triangle
@@ -405,7 +452,9 @@ impl Mesh {
         Ok(patch.triangles.iter().map(|t| (t[0], t[1], t[2])).collect())
     }
 
-    /// Write ASCII STL and answer the text.
+    /// Write ASCII STL and answer the text, where each solid's mesh
+    /// bounds a region (`mesh::read_bounds`); otherwise `StlError`,
+    /// naming δ and what failed.
     ///
     /// `solid_name` is the `solid <name>` name, and it is validated:
     /// a character outside the printable ASCII the single-line grammar
@@ -424,20 +473,24 @@ impl Mesh {
             solid_name: solid_name
                 .map(stl::SolidName::new)
                 .transpose()
-                .map_err(|err| stl_err(py, StlRefusal::Name(&err)))?
+                .map_err(|err| stl_err(py, &self.inner, StlRefusal::Name(&err)))?
                 .unwrap_or(defaults.solid_name),
         };
+        let bounds = mesh::read_bounds(&self.inner)
+            .map_err(|err| stl_err(py, &self.inner, StlRefusal::Bounds(&err)))?;
         let mut out = Vec::new();
-        stl::write_ascii(&self.inner, &options, &mut out)
-            .map_err(|err| stl_err(py, StlRefusal::Write(&err)))?;
+        stl::write_ascii(&bounds, &options, &mut out)
+            .map_err(|err| stl_err(py, &self.inner, StlRefusal::Write(&err)))?;
         // The writer emits ASCII by construction (the name is
         // validated printable-ASCII and the numbers are formatted), so
         // a decode failure here would be a kernel defect, surfaced
         // rather than lossily replaced.
-        String::from_utf8(out).map_err(|err| stl_err(py, StlRefusal::NotUtf8(&err)))
+        String::from_utf8(out).map_err(|err| stl_err(py, &self.inner, StlRefusal::NotUtf8(&err)))
     }
 
-    /// Write binary STL and answer the bytes.
+    /// Write binary STL and answer the bytes, where each solid's mesh
+    /// bounds a region (`mesh::read_bounds`); otherwise `StlError`,
+    /// naming δ and what failed.
     ///
     /// `header` is the 80-byte header field's free text —
     /// conventionally the producer. It is validated: a header that
@@ -458,12 +511,14 @@ impl Mesh {
             header: header
                 .map(stl::BinaryHeader::new)
                 .transpose()
-                .map_err(|err| stl_err(py, StlRefusal::Header(&err)))?
+                .map_err(|err| stl_err(py, &self.inner, StlRefusal::Header(&err)))?
                 .unwrap_or(defaults.header),
         };
+        let bounds = mesh::read_bounds(&self.inner)
+            .map_err(|err| stl_err(py, &self.inner, StlRefusal::Bounds(&err)))?;
         let mut out = Vec::new();
-        stl::write_binary(&self.inner, &options, &mut out)
-            .map_err(|err| stl_err(py, StlRefusal::Write(&err)))?;
+        stl::write_binary(&bounds, &options, &mut out)
+            .map_err(|err| stl_err(py, &self.inner, StlRefusal::Write(&err)))?;
         Ok(PyBytes::new(py, &out))
     }
 

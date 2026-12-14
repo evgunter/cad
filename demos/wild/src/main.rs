@@ -257,8 +257,10 @@ fn run_cell(cell: &Cell, outdir: &str, tol: Tol) -> String {
         header: pncad::stl::BinaryHeader::new(name)
             .unwrap_or_else(|e| panic!("{name}: STL header refused: {e}")),
     };
+    let bounds = pncad::mesh::read_bounds(&mesh)
+        .unwrap_or_else(|e| panic!("{name}: the mesh is not written: {e}"));
     let mut stl_buf = Vec::new();
-    pncad::stl::write_binary(&mesh, &stl_options, &mut stl_buf)
+    pncad::stl::write_binary(&bounds, &stl_options, &mut stl_buf)
         .unwrap_or_else(|e| panic!("{name}: STL write failed: {e:?}"));
     std::fs::write(format!("{outdir}/{name}.stl"), &stl_buf).expect("write stl");
     println!("   [{name}] exported {name}.stl");
