@@ -4,7 +4,7 @@ kind: issue
 title: A rigid motion that stretches a line's parameter refuses the line's general-lane image on a spline wall as Corrupt
 status: open
 opened: 2026-12-14
-priority: P1
+priority: P0
 cost: M
 refs: [an-admitted-fit-is-a-pcurve-arm-of-its-own, the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t]
 ---
@@ -22,3 +22,9 @@ Found by both designers of the admitted-fit map fork (2026-12-14, `analysis/desi
 - A stated net can be reparametrised exactly: scale the knots by `k`.
 - An admitted fit is a proposal. The admitted-fit map fork leans toward one of two answers for it: the row is dropped and derived again, or the fit is fitted again on the moved carrier. It should not be mapped.
 - Measure first, then fix at the layer the fork rules.
+
+**Re-banded P0 (2026-12-14).** Measured on `scalar/a-stretched-line-keeps-its-general-image` @ `50113f732`:
+- A single rotation never squares a line direction: 0 of 7,754,400.
+- A chain of one rotation does: 3,190 of 3,456 chains, the first at step 12 and the median at step 78.
+
+Jogging or animating a body is an ordinary verb. The fix is dispatched on that branch. The red rows are an imported off-iso diagonal jogged 7° (step 26) and a stated `Chart(General)` lamina (step 21).
