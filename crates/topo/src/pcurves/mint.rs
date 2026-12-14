@@ -181,7 +181,7 @@ pub enum PcurveMintError {
     },
     /// The run's linear band could not be built.
     Band(BandError),
-    /// The face is pending ([`crate::SurfaceSlot::Pending`]): it has no
+    /// The face is pending ([`crate::SurfaceSlot::pending`]): it has no
     /// surface yet, so a row on it has no chart to be derived or carried
     /// on. Never produced at rest: the minting pass and the validator
     /// skip a pending face.

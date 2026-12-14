@@ -8834,7 +8834,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             )?,
             cut.radius,
         ));
-        let plane = body.add_surface(geom::Surface::Plane {
+        let plane = body.add_plane(geom::Surface::Plane {
             frame: meridian_plane(cut.center, k_dir, h),
         });
         let created = body.mef(

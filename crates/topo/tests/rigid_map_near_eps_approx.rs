@@ -84,7 +84,7 @@ fn bowed(s: f64) -> NurbsSurface<f64> {
 /// The certified `Approx` face of the scaled patch's offset at `d`,
 /// minted by the production door at the run's ε on round [`ROUND`],
 /// [`MARGIN`] under ε.
-fn near_eps_face(d: f64) -> geom::ApproxSurface<f64> {
+fn near_eps_face(d: f64) -> geom_brep::CertifiedOffset {
     let tol = Tol::witness();
     let eps = tol.eps();
     // The unscaled patch's round-`ROUND` bound, through the
@@ -113,12 +113,12 @@ fn near_eps_face(d: f64) -> geom::ApproxSurface<f64> {
     // bound sits just under ε. A scaled fit that stopped elsewhere makes
     // every row below vacuous.
     assert!(
-        c.rounds == ROUND && c.hull_sup >= eps * (1.0 - 4.0 * MARGIN) && c.hull_sup <= eps,
+        face.rounds() == ROUND && c.hull_sup >= eps * (1.0 - 4.0 * MARGIN) && c.hull_sup <= eps,
         "d = {d}: the minted face is round {ROUND}, just under ε: rounds {}, hull_sup/ε {}",
-        c.rounds,
+        face.rounds(),
         c.hull_sup / eps
     );
-    Arc::unwrap_or_clone(face)
+    face
 }
 
 /// Rigid maps about four axes at eight angles each — the oblique ones
@@ -158,18 +158,12 @@ fn image(
     )
 }
 
-/// The seed body with `face` on its one face.
-fn body_with(face: geom::ApproxSurface<f64>) -> (Body<f64>, FaceKey) {
+/// The seed body with `slot` on its one face.
+fn body_with(slot: topo::SurfaceSlot<f64>) -> (Body<f64>, FaceKey) {
     let mut body = Body::<f64>::new();
     let created = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
-    body.set_face_surface(
-        created.face,
-        FaceSurface::New {
-            surface: Surface::Approx(Arc::new(face)),
-            sense: true,
-        },
-    )
-    .unwrap();
+    body.set_face_surface(created.face, FaceSurface::Slot { slot, sense: true })
+        .unwrap();
     (body, created.face)
 }
 
@@ -281,7 +275,10 @@ fn a_rigid_map_moves_a_face_minted_near_eps() {
     let lane = OffsetFitLane::fit();
     for d in [0.05_f64, -0.05] {
         let face = near_eps_face(d);
-        let (body, key) = body_with(face.clone());
+        let (body, key) = body_with(topo::test_support::stale_approx_slot(
+            &face,
+            geom_core::Tol::witness(),
+        ));
         for (name, map) in rotations() {
             let moved = topo::transform_rigid(&body, &geom_core::test_support::rigid(&map, tol))
                 .unwrap_or_else(|e| {
@@ -308,9 +305,10 @@ fn a_rigid_map_moves_a_face_minted_near_eps() {
                 same_net(after.fit(), &fit),
                 "d = {d}, {name}: the fit is the image, not a re-fit"
             );
+            let record = moved.get_face(key).unwrap().surface;
             assert_eq!(
-                format!("{:?}", after.certificate()),
-                format!("{:?}", face.certificate()),
+                format!("{:?}", moved.surface_slot(record).unwrap().certificate()),
+                format!("{:?}", Some(face.certificate())),
                 "d = {d}, {name}: the certificate is carried"
             );
             lane.recertify(&after, tol).unwrap_or_else(|e| {
@@ -350,12 +348,16 @@ fn a_planted_face_is_moved_and_refused_by_the_finishs_door() {
         fit: nudged,
         window: face.window(),
     };
-    let planted = geom::ApproxSurface::certify(spec, |_, _, _| {
-        Ok::<_, std::convert::Infallible>(*face.certificate())
-    })
-    .unwrap();
+    let stale = *face.certificate();
+    let planted = topo::SurfaceSlot::stale_for_tests(
+        spec.clone(),
+        stale,
+        geom_brep::run_classification(tol).unwrap(),
+    );
     assert!(
-        OffsetFitLane::fit().recertify(&planted, tol).is_err(),
+        OffsetFitLane::fit()
+            .recertify(&geom::ApproxSurface::new(spec), tol)
+            .is_err(),
         "the planted fit must fail where it stands, or this row tests nothing"
     );
     let (body, key) = body_with(planted);
