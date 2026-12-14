@@ -2060,3 +2060,26 @@ again. Its price is one more disclosed let-through class in (b): 2 of
 the reviewer's 55,309 moves, both a `line to` doubling back as the
 last row before the written row. The reviewer's classifier gains
 exactly that class, with a static witness pinned for it.
+
+## 2026-12-14 — 9151 round 4 green; narrow delta 4 dispatched
+
+PR 9151's round 4 is at d1b7b7ae65, with the gate green. What the
+round did:
+- **A:** a nested refusal composes through `Said`, and every fault is
+  spoken by its document. Nine kernel and viewer types were converted.
+  Nine id-carrying Display types are left, filed as
+  `a-nested-refusal-without-a-sentence-spells-its-ids`.
+- **B:** every changing line in the tool forms is a hold block.
+- **C:** the painted-run check reads every laid-out run, excludes
+  hovers by tooltip layer, runs in headless pane frames and matches
+  whole and Debug ids. It caught real tags in the held profile step
+  line and in status fixtures.
+- **D:** exact known sites, and the list is empty.
+- The merge of main brought in 9146.
+
+**Tier:** a narrow delta 4 on Opus (cloud,
+session_013mPGJ2xCw8pHqFo9uFfy4e), on A, B, C and the merge only. A
+reaches kernel error types and C is the class door, so believing them
+takes more than reading. Every review of 9151 so far found a MAJOR.
+The delta costs little latency: 9161 and 9164 are mid-round anyway,
+and only 9155 waits. Its tests go to `ux/inspector-reviewer-tests-5`.
