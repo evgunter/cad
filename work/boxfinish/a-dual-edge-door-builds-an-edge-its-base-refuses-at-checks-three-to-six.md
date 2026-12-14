@@ -2,12 +2,12 @@
 id: a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six
 kind: issue
 title: A dual's edge door runs the mint's checks alone, so it builds an edge its base refuses at checks 3 to 6, and no finish repeats them
-status: open
+status: parked
 opened: 2026-12-13
 priority: P1
 cost: M
-design: true
 refs: [a-chart-rows-certificate-and-an-edges-locus-are-held-bare-at-a-dual, a-sensitivity-request-is-one-gated-build-and-the-record-goes]
+blocked_on: [a-replay-finish-admits-a-body-the-builds-own-finish-refuses]
 ---
 
 
@@ -24,3 +24,21 @@ Found by the second pass of PR 9108's sweep, which was shaped at the gap of its 
 ## Asks
 
 Either the dual's edge door runs checks 3 to 6 on its value channel and drops the certificate (the row doors' mechanism), or a finish repeats them at the base. The edge door's split as a bound was ratified (PR 5689, "the edge door split as a BOUND"), so the choice is a design question.
+
+## Ruling (2026-12-13, orchestrator): DL3 decides it; parked on the switch
+
+Not a design question after all. DL3 says it in words: "An edge that
+fails certification is refused at its node's finish, where a
+base-scalar build refuses it at the door that attached it." The chart
+rows needed their door to check at a dual because no finish repeats
+those checks. An edge's certification is earned at the base by the
+copy-out, which runs `run_checks` 3 to 6. What is missing is the
+finish that copies out, and that is the switch
+(`a-replay-finish-admits-a-body-the-builds-own-finish-refuses`, item 5
+of its cut). Meanwhile a dual build is bound to the base build's record
+(`dual-doors-only-through-the-record.sh`), which refused the edge there.
+
+So this row waits on the switch. Its review is asked to falsify that a
+document whose base refuses an edge at checks 3 to 6 refuses at the
+dual's finish (a note is on the switch's row). If the switch lands and
+that holds, this row closes with it.
