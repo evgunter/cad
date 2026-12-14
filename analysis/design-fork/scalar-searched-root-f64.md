@@ -114,3 +114,4 @@
   - All three put the same single question to Ev: does a stored `f64` root still claim to stand within the band's spare room of the stored model's own root, as DL5.2 has said since 8145? B and C say yes; A says no.
   - All three keep 9147's built guard as the interim.
   - B and C swapped on past-R handling (refuse or stretch). Both call it reversible and confined to the rare rows. The orchestrator's sequencing call: the stretch, which is built, stays; refuse-or-keep is settled when R is threaded, with numbers, as a current means. Ev is not asked.
+- **To Ev, 06:03Z.** 9181's body was rewritten around the one question ("yes", from two designers, is the diff), the two sentences restated as principles, the fork-log row's reconciliation and question cells updated (`fd226fd3e83`), and Ev answered on the PR (comment 7689308309). The PR is retitled.
