@@ -21,8 +21,9 @@ Every `ci.yml` push run on main that finished on 2026-12-14 failed in one job, `
 | 49257022134 | `60b1bd35595` | (not read) | 09:42 to 10:08 | (not read) |
 | 49277363670 | `d13b87ef182` | 151611076318 | 11:37 to 12:00 | `Compiling pncad-py` at 11:49 |
 | 49287718494 | `f4d321bcea4` | 151646884606 | 12:36 to 13:01 | `Compiling pncad-py` at 12:49 |
+| 49297823502 | `15301738f4d` | 151682005942 | 13:31 to 13:47 | before `pncad-py`: the kill came 16 minutes in |
 
-In each run the kill lands about ten minutes after `Compiling pncad-py`, 23 to 25 minutes into the job. That is the shape of the closed nightly row (`the-nightlys-shared-build-job-dies-to-a-runner-shutdown-most-nights`), whose measurement found two or three 5 to 6 GB rustc processes overlapping on a 16 GB runner.
+In the first three runs the kill lands about ten minutes after `Compiling pncad-py`, 23 to 25 minutes into the job. The fourth (added 14:06Z) died earlier, 16 minutes in, with the same error. That is the shape of the closed nightly row (`the-nightlys-shared-build-job-dies-to-a-runner-shutdown-most-nights`), whose measurement found two or three 5 to 6 GB rustc processes overlapping on a 16 GB runner.
 
 ## Why it matters
 
