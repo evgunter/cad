@@ -74,6 +74,15 @@ pub mod edge_nurbs;
 pub mod edge_wedge;
 pub mod enters;
 #[cfg(test)]
+mod exact_dyadic;
+#[cfg(any(test, feature = "test-support"))]
+#[cfg_attr(
+    not(test),
+    allow(
+        dead_code,
+        reason = "`test-support` reads the oracle's residual sign alone"
+    )
+)]
 mod exact_q;
 pub mod extent;
 pub mod fitted_lane;
@@ -162,8 +171,8 @@ pub use carrier_pose::{
 pub use certify::{
     CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection, EdgeCurve,
     EdgeCurveSpec, ForwardReading, IntersectionDraft, NurbsLane, NurbsLaneOf, RowRefusal, SpanTurn,
-    SplineFoot, SplineFootOf, StatedImage, StatedSpan, WindingReading, certify_side_row,
-    folded_parallelism, is_side_row, sample_param, schedule_param,
+    SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan, WindingReading,
+    certify_side_row, folded_parallelism, is_side_row, sample_param, schedule_param,
 };
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
 pub use curvature_arm::{
@@ -221,11 +230,11 @@ pub use extent::{
 };
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
 pub use implicit::{
-    CircleSphereHarmonic, ConicHarmonics, ConicTorusHarmonics, SurfaceSide, circle_sphere_harmonic,
-    cone_elevation, conic_cone_harmonics, conic_cone_residual, conic_cylinder_harmonics,
-    conic_quadric_residual, conic_sphere_harmonics, conic_torus_harmonics, conic_torus_implicit,
-    conic_torus_jet, conic_torus_residual, graph_acceleration, implicit_gradient,
-    implicit_graph_acceleration, implicit_hessian, implicit_hessian_form,
+    CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, TorusDegreeTwo,
+    circle_sphere_harmonic, cone_elevation, conic_cone_form, conic_cone_residual,
+    conic_cylinder_form, conic_quadric_residual, conic_sphere_form, conic_torus_form,
+    conic_torus_implicit, conic_torus_jet, conic_torus_residual, graph_acceleration,
+    implicit_gradient, implicit_graph_acceleration, implicit_hessian, implicit_hessian_form,
     implicit_max_normal_curvature, implicit_outward_normal, implicit_residual,
     implicit_section_acceleration, min_radius_of_curvature, min_radius_of_curvature_toward,
     one_sheet_radius, ring_floor,
@@ -298,15 +307,15 @@ pub use pcurve_cache::{
     ANGLE_WINDOW_START, AxisMap, Azimuth, BranchMiss, CertifyingDoor, Channel, ChartImage,
     ChartLine, ChartMap, ChartMapRefusal, ChartStretchInf, ChartWindow, EnvelopeStatement,
     EnvelopeTerm, FocalImage, FramedCarrier, HeldLine, ISO_FAMILY_CLAUSE, IncidenceRead,
-    IncidenceRefusal, IsoFamily, IsoFamilyRefusal, IsoReading, LaneGap, NoChartSup, NoSpeedBound,
-    OffMargin, Pcurve, PcurveCache, PcurveCertificate, PcurveCertifyError, PcurveCheck, PcurveKind,
-    Period, PoleEnd, ProjectedChart, ProjectedImage, RowAtRest, RowCertificate, RowImage, Ruling,
-    SectorChannel, SingularEnds, SpeedReader, SpiricImage, WalkStop, WallTorus, angle_rate,
-    azimuth_lever_inf, chart_iso_family, chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends,
-    chart_stretch_inf, chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, harmonic_form_of,
-    harmonic_range, incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal,
-    read_edge_incidence, read_incidence, read_point_incidence, reads_singular_ends, ruling_miss,
-    spline_net_closes,
+    IncidenceRefusal, IsoFamily, IsoFamilyRefusal, IsoReading, LaneGap, NoChartSup, NoSecondRate,
+    NoSpeedBound, OffMargin, Pcurve, PcurveCache, PcurveCertificate, PcurveCertifyError,
+    PcurveCheck, PcurveKind, Period, PoleEnd, ProjectedChart, ProjectedImage, RowAtRest,
+    RowCertificate, RowImage, RowStretch, Ruling, SectorChannel, SingularEnds, SpeedReader,
+    SpiricImage, Unstretched, WalkStop, WallTorus, angle_rate, azimuth_lever_inf, chart_iso_family,
+    chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_inf, chart_stretch_sup,
+    chart_stretch_sup_v, chart_sup_arms_at, check_channels, harmonic_form_of, harmonic_range,
+    incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal, read_edge_incidence,
+    read_incidence, read_point_incidence, reads_singular_ends, ruling_miss, spline_net_closes,
 };
 pub use plane_eq::{PlaneDesc, PlaneRung, oriented_plane_eq};
 pub use polygon_orientation::PolygonOrientation;

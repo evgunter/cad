@@ -58,6 +58,7 @@ pub mod conic;
 pub mod fit;
 pub mod nurbs;
 mod on_carrier;
+pub mod one_foot;
 pub mod periodic_nurbs;
 pub mod projection;
 pub mod second_derivative;
@@ -66,7 +67,10 @@ use crate::rows::{SpiricReader, SpiricRegimeSites};
 use std::sync::Arc;
 
 pub use compose::{ComposeError, SeamSide, compose_chain};
-pub use conic::{Centre, Circle, Conic, Ellipse, Height, MajorFrame, arc_past, crest_roots};
+pub use conic::{
+    Centre, Circle, Conic, ConicPoly, Ellipse, MajorFrame, Position, arc_past, crest_roots,
+    jet_product, transcendental,
+};
 pub use fit::{Collocation, FIT_REMOVAL_BUDGET, FitError, FitOutcome, RefitSkip};
 use geom_core::period::Period;
 use geom_core::spline::SpanLocate;
@@ -79,7 +83,7 @@ use crate::azimuth::{self, Azimuth};
 use crate::frame::Frame;
 pub use nurbs::{CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3};
 pub use on_carrier::{
-    CarrierEscalation, CarrierRefusal, Clearance, Foot, OnCarrier, PieceRead, PieceStep,
+    CarrierEscalation, CarrierRefusal, Clearance, Foot, Nearest, OnCarrier, PieceRead, PieceStep,
     PieceWalkRefusal, ellipse_level_clearance, held_in, level_clearance,
 };
 pub use periodic_nurbs::{
@@ -1447,6 +1451,30 @@ impl<T: Decide> Curve3<T> {
             Self::conic_frame(anchor, axis, toward)?,
             semi_u,
             semi_v,
+        )))
+    }
+
+    /// **[`Curve3::ellipse_anchored`] at a general point of the arc**
+    /// ([`Ellipse::anchored_at`]): `anchor` a point of the ellipse,
+    /// `principal` a principal direction with `semi_u` along it, and
+    /// `phase` the `(cos θ₀, sin θ₀)` of the anchor's eccentric anomaly
+    /// from it, a unit pair. The parameter is zero at the anchor. The same
+    /// refusal under the same row.
+    ///
+    /// # Errors
+    ///
+    /// As [`Curve3::ellipse`].
+    pub fn ellipse_anchored_at(
+        anchor: Point3<T>,
+        axis: Vec3<T>,
+        principal: Vec3<T>,
+        semi: (Size<T>, Size<T>),
+        phase: (T, T),
+    ) -> Result<Self, EllipseInvalid> {
+        Ok(Curve3::Ellipse(Ellipse::anchored_at(
+            Self::conic_frame(anchor, axis, principal)?,
+            semi,
+            phase,
         )))
     }
 
@@ -2998,7 +3026,11 @@ mod tests {
         ) else {
             panic!("a reference 1e-6 off the normal mints")
         };
-        assert!((e.u_ref() - off).norm() < 1e-9, "{:?}", e.u_ref());
+        assert!(
+            (e.plane_basis().0 - off).norm() < 1e-9,
+            "{:?}",
+            e.plane_basis().0
+        );
     }
 
     /// **The conic doors decide their frames dimensionless**

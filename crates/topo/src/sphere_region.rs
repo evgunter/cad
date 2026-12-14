@@ -355,7 +355,10 @@ impl<T: Decide> SphereFaceRegion<T> {
     /// hull of both steps. A face narrower than the rounding there steps
     /// nowhere and aims at `m`; the aim only steers either way. `None`
     /// for a face with no boundary arc, which offers no aim.
-    pub(crate) fn aim(&self) -> Option<Point3<T>> {
+    pub(crate) fn aim(&self) -> Option<Point3<T>>
+    where
+        T: geom::StoresFoot,
+    {
         let half = T::from_f64(0.5);
         let k = self.edges.iter().position(|e| !e.slit).unwrap_or(0);
         let arc = self.edges.get(k)?;
@@ -438,7 +441,7 @@ enum Probe<T: geom_core::Real> {
 /// axis through `p` itself: its "meridians" are the great circles through
 /// `p`, and its "parallels" the circles about that axis, which cross
 /// every great circle through `p` at a right angle.
-impl<T: Decide> Paths<T> for SphereFaceRegion<T> {
+impl<T: geom::StoresFoot> Paths<T> for SphereFaceRegion<T> {
     /// The door's single legs are its rays ([`SphereFaceRegion::contains`]),
     /// read there; none is read here.
     fn single(
@@ -519,7 +522,7 @@ impl<T: Decide> Paths<T> for SphereFaceRegion<T> {
     }
 }
 
-impl<T: Decide> Region<T> for SphereFaceRegion<T> {
+impl<T: geom::StoresFoot> Region<T> for SphereFaceRegion<T> {
     fn edges(&self) -> &[Arc<T>] {
         &self.edges
     }
@@ -541,7 +544,7 @@ impl<T: Decide> Region<T> for SphereFaceRegion<T> {
     }
 }
 
-impl<T: Decide> Legs<T> for SphereFaceRegion<T> {
+impl<T: geom::StoresFoot> Legs<T> for SphereFaceRegion<T> {
     type Course = Round<T>;
 
     const AT: &'static str = "bool_sphere_region_at";
@@ -1763,7 +1766,7 @@ mod tests {
                 let (y, _, sideless) = landings[0];
                 let want = Point3::new(rim * az.cos(), rim * az.sin(), 1f64.cos());
                 let want = Point3::new(lift(want.x), lift(want.y), lift(want.z));
-                let miss = (y - want.map(T::without_tangent)).norm();
+                let miss = (y.into_parts().0 - want.map(T::without_tangent)).norm();
                 assert!(
                     hi(miss) < 1e-12 && sideless == end,
                     "azimuth {az} at {scalar}: {y:?} sideless {sideless}"
@@ -2182,7 +2185,7 @@ mod tests {
                 if let Ok(got) = region::landings(&region, &arc, &leg, b)
                     && !got
                         .iter()
-                        .any(|l| (l.0 - at(polar, az)).norm() <= b.escalate())
+                        .any(|l| (l.0.into_parts().0 - at(polar, az)).norm() <= b.escalate())
                 {
                     lost.push(format!("{d:e} from the {end}: landings {got:?}"));
                 }

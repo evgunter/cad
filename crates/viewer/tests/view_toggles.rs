@@ -180,7 +180,7 @@ fn corner_under(view: &DisplayView, drawing: &viewer::sketch::CommittedProfile) 
         hidden_spaces: Default::default(),
         ..view.clone()
     };
-    if drawing.datum {
+    if matches!(drawing.kind, viewer::sketch::OutlineDrawing::Datum) {
         let shown = viewer::sketch::shown_datum(drawing, &unhidden).expect("nothing hides it");
         let p = shown.sized(view.screen)[0][0];
         return [p.x, p.y, p.z];
@@ -1023,9 +1023,9 @@ fn two_copies_into_two_spaces_draw_an_outline_in_each() {
     );
     let said = refused.refusal.as_ref().expect("refused").to_string();
     for space in &in_spaces.spaces {
-        let name = pncad::document::Said(space, pncad::document::Speaker::TAG)
-            .sentence()
-            .to_string();
+        let name = viewer::tree::said(
+            &pncad::document::Said(space, pncad::document::Speaker::TAG).sentence(),
+        );
         assert!(said.contains(&name), "{said:?} names {name:?}");
     }
 }

@@ -62,13 +62,8 @@ fn residual_root(net: &NurbsCurve3<f64>, surface: &Surface<f64>) -> f64 {
 /// What the arm's walk proposed on `[0, stop]` of `net`, and where the
 /// table puts it.
 struct Read {
-    /// The proposal, where the walk found one crossing.
-    root: Option<f64>,
     /// Its reach, in metres along the carrier.
     reach: f64,
-    /// Where the placement puts the proposal read for itself, as a closed
-    /// form is: the reading before the reach was carried.
-    alone: Option<&'static str>,
     /// Where it puts it for every candidate within the reach: `Err` the
     /// refusal's why.
     every: Result<&'static str, String>,
@@ -91,7 +86,6 @@ fn read<T: crate::ScalarLanes + crate::curve_face::StoresCrossing>(
     let walked = super::method(&span, surface, band());
     let reaches = walked.reaches();
     let on = |_| false;
-    let alone = place(&span, &walked.roots, &[], &on, band());
     let every = place(&span, &walked.roots, &reaches, &on, band());
     let at = |placed: &crate::curve_face::cross::Placed<T>| {
         placed.meetings.first().map(|m| match m.1 {
@@ -104,6 +98,8 @@ fn read<T: crate::ScalarLanes + crate::curve_face::StoresCrossing>(
         (Some(at), None) => Ok(at),
         (None, Some((_, PlaceWhy::Reach))) => Err("reach".to_owned()),
         (None, Some((_, PlaceWhy::End(diag)))) => Err(format!("{:?}", diag.predicate)),
+        // The walk proposed nothing: its window is the refusal.
+        (None, None) if walked.roots.is_empty() => Err(format!("{:?}", walked.windows)),
         (at, refused) => panic!("one root, placed or refused: {at:?} {refused:?}"),
     };
     let stored = match cross(&span, surface, band()) {
@@ -134,9 +130,7 @@ fn read<T: crate::ScalarLanes + crate::curve_face::StoresCrossing>(
         }
     };
     Read {
-        root: walked.roots.first().map(|&t| lo(t)),
         reach: reaches.first().map_or(0.0, |&r| metres(r)),
-        alone: at(&alone),
         every,
         stored,
     }
@@ -144,22 +138,20 @@ fn read<T: crate::ScalarLanes + crate::curve_face::StoresCrossing>(
 
 /// **A leaf and its witness place a crossing alike, or refuse.** The cubic
 /// unit segment crosses the plane at a sine of `10⁻³`, at `t = 0.3`. Its
-/// witness (the `f64` net) halves to the crossing. The leaf is the same
-/// net with every control height widened by `±0.4` of the zero band: its
-/// form proves no sign within `0.4·zero / sin` of the crossing, and the
-/// storing door admits that bracket's middle. The two stored values both
-/// read ON and lie more than a hundred zero bands apart along the edge.
+/// witness (the `f64` net) closes on the crossing to adjacent scalars,
+/// and its reach is that float step. The leaf is the same net with every
+/// control height widened by `±0.4` of the zero band, so its members'
+/// roots spread `0.4·zero / sin` either side of the crossing: the
+/// residual's sign is proved nowhere on that stretch, and the leaf's
+/// bracket, and its reach, hold all of it, at least eight hundred zero
+/// bands. Both store the crossing within a hair of `t = 0.3`, and each
+/// stored value lies within the leaf's reach.
 ///
-/// Each lies within the other's reach: the witness's is `zero / sin`, a
-/// thousand zero bands, and the leaf's is that and its bracket's length.
-/// So where the span ends thirty thousand zero bands past the crossing,
-/// both are inside it; and where it ends 1,005 past, just off the plane
-/// (so no run on the plane joins the crossing to it), where each read
-/// for itself is inside (at two places, more than a hundred zero bands
-/// apart), both refuse: the end is within the reach of each, or within
-/// the band of it. An end five thousand zero bands on, which was refused
-/// while the reach was decided `K` times further out than stated, is
-/// clear of the witness's reach and reads inside.
+/// Where the span ends thirty thousand, or 1,005, zero bands past the
+/// crossing (the second just off the plane, so no run on the plane joins
+/// the crossing to it), both are inside: every member's root stands past
+/// the end's escalation. (Read with the band over the sine as its reach,
+/// the witness's crossing refused at 1,005.)
 #[test]
 fn a_leaf_and_its_witness_place_a_crossing_alike_or_refuse() {
     let (sin, t_star, h) = (1e-3, 0.3, 0.4 * ZERO);
@@ -179,8 +171,8 @@ fn a_leaf_and_its_witness_place_a_crossing_alike_or_refuse() {
     let fat_ground = ground.map_scalar(geom_core::lift::Stated(&point));
     let both = |stop: f64| {
         (
-            read(&net, &ground, stop, (|t| t, |r| r.metres(ZERO))),
-            read(&fat, &fat_ground, stop, (Bounds::lo, |r| r.metres(ZERO))),
+            read(&net, &ground, stop, (|t| t, |r| r.metres())),
+            read(&fat, &fat_ground, stop, (Bounds::lo, |r| r.metres())),
         )
     };
 
@@ -189,73 +181,26 @@ fn a_leaf_and_its_witness_place_a_crossing_alike_or_refuse() {
         panic!("both are stored on the whole span");
     };
     assert!(
-        (w - t_star).abs() < 1e-12,
-        "the witness halves to the crossing: {w}"
+        (w - t_star).abs() < 1e-12 && (l - t_star).abs() < 1e-12,
+        "both close on the crossing: {w}, {l}"
     );
-    // The span is a unit long, so a parameter difference is metres along it.
-    let along = (l - w).abs();
+    let spread = 2.0 * 0.4 * ZERO / sin;
     assert!(
-        along * sin + h <= ZERO,
-        "the leaf's crossing reads ON at every member: {along} along"
-    );
-    assert!(
-        along > 100.0 * ZERO,
-        "the crossings lie {} zero bands apart along the edge",
-        along / ZERO
-    );
-    assert!(
-        along <= witness.reach && along <= leaf.reach,
-        "each lies within the other's reach: {along} against {} and {}",
-        witness.reach,
-        leaf.reach
-    );
-    assert!(
-        witness.reach >= ZERO / sin && witness.reach < 1.01 * ZERO / sin,
-        "the witness reaches the band over the sine: {} zero bands",
-        witness.reach / ZERO
-    );
-    assert!(
-        leaf.reach > witness.reach + along,
-        "the leaf reaches its bracket's length more: {} zero bands",
+        witness.reach < 1e-6 * ZERO && (spread..2.0 * spread).contains(&leaf.reach),
+        "the witness reaches a float step, the leaf its members' spread: {} and {} zero bands",
+        witness.reach / ZERO,
         leaf.reach / ZERO
     );
 
-    let (witness, leaf) = both(t_star + 3e4 * ZERO);
-    assert!(
-        witness.every == Ok("inside") && leaf.every == Ok("inside"),
-        "an end thirty thousand zero bands on: {:?} {:?}",
-        witness.every,
-        leaf.every
-    );
-
-    let (witness, _) = both(t_star + 5e3 * ZERO);
-    assert!(
-        witness.every == Ok("inside"),
-        "an end five thousand zero bands on is four reaches clear: {:?}",
-        witness.every
-    );
-
-    let (witness, leaf) = both(t_star + 1005.0 * ZERO);
-    let (Some(w), Some(l)) = (witness.root, leaf.root) else {
-        panic!("both walks propose the crossing");
-    };
-    assert!(
-        witness.alone == Some("inside")
-            && leaf.alone == Some("inside")
-            && (l - w).abs() > 100.0 * ZERO,
-        "read for themselves, both are inside at two places: {:?} at {w}, {:?} at {l}",
-        witness.alone,
-        leaf.alone
-    );
-    assert!(
-        witness.every.is_err()
-            && leaf.every.is_err()
-            && witness.stored.is_none()
-            && leaf.stored.is_none(),
-        "an end 1,005 zero bands on refuses both: {:?} {:?}",
-        witness.every,
-        leaf.every
-    );
+    for past in [3e4, 1005.0] {
+        let (witness, leaf) = both(t_star + past * ZERO);
+        assert!(
+            witness.every == Ok("inside") && leaf.every == Ok("inside"),
+            "an end {past} zero bands on: {:?} {:?}",
+            witness.every,
+            leaf.every
+        );
+    }
 }
 
 /// A torus of `major` by `minor` radii and a cubic segment that leaves
@@ -279,21 +224,22 @@ fn leaving_the_equator(major: f64, minor: f64, sin: f64) -> (Surface<f64>, Nurbs
 }
 
 /// **On a ring, thin or not, the crossing is the residual's and its
-/// reach is the band over the sine.** A cubic segment leaves a torus's
-/// outer equator at a sine of `10⁻³` or `10⁻²`, on tori of 100 m by
-/// 0.1 m, 100 m by 1 cm and 10 m by 1 m. The composite is posed about the
-/// tube's core, so at `f64` its sign change stands within a twentieth of
-/// a zero band of the metred residual's own, found here to adjacent
-/// scalars (about the torus's centre it stood a dozen bands off on the
-/// first). The walk meters the distance through the divisor over the
-/// part of the piece within the band, of the tube's scale there, so the
-/// reach is the band over the sine to a tenth (through the hull's
-/// divisor it was `R / r` times that). An end cut a hundred thousand
-/// zero bands past the crossing is outside the reach, and the crossing
-/// is placed inside; an end half the reach past it reads ON itself, and
-/// the crossing is joined to it.
+/// reach is its bracket.** A cubic segment leaves a torus's outer equator
+/// at a sine of `10⁻³` or `10⁻²`, on tori of 100 m by 0.1 m, 100 m by
+/// 1 cm and 10 m by 1 m. The walk closes on the metred residual's sign
+/// change. Posed steep, at `f64` its crossing stands within a twentieth
+/// of a zero band of the residual's own root, found here to adjacent
+/// scalars, and its reach is that bracket's length, a float step. Posed
+/// shallow (the 100 m by 0.1 m ring at `10⁻³`), its bracket is the
+/// residual's signs decided past the band, and holds the model's root
+/// and the stored crossing, checked exactly. An end cut a hundred
+/// thousand zero bands past the crossing, or twice the bracket's reach
+/// (twice the band over the sine when steep), leaves the crossing
+/// inside; an end half the band over the sine past it reads ON itself,
+/// and the end rule's run joins the crossing to it (shallow, by a
+/// bracket that keeps the end).
 #[test]
-fn on_a_ring_the_crossing_is_the_residuals_and_its_reach_the_band_over_the_sine() {
+fn on_a_ring_the_crossing_is_the_residuals_and_its_reach_its_bracket() {
     for (major, minor, sin) in [
         (100.0, 0.1, 1e-3),
         (100.0, 0.1, 1e-2),
@@ -309,7 +255,7 @@ fn on_a_ring_the_crossing_is_the_residuals_and_its_reach_the_band_over_the_sine(
             "{tag}: the residual's root: {}",
             off(root)
         );
-        let at_f64: At<f64> = (|t| t, |r| r.metres(ZERO));
+        let at_f64: At<f64> = (|t| t, |r| r.metres());
         let whole = read(&net, &ring, 1.0, at_f64);
         let Some(found) = whole.stored else {
             panic!(
@@ -322,32 +268,56 @@ fn on_a_ring_the_crossing_is_the_residuals_and_its_reach_the_band_over_the_sine(
             "{tag}: the crossing reads ON: {}",
             off(found)
         );
-        let along = (found - root).abs() * len;
-        assert!(
-            along <= 0.05 * ZERO,
-            "{tag}: the crossing lies {} zero bands along the edge from the residual's root",
-            along / ZERO
-        );
         let over_sine = ZERO / sin;
-        assert!(
-            (over_sine..=1.1 * over_sine).contains(&whole.reach),
-            "{tag}: the reach is {} zero bands, the band over the sine {}",
-            whole.reach / ZERO,
-            over_sine / ZERO
-        );
-        let far = read(&net, &ring, found + 1e5 * ZERO / len, at_f64);
-        assert!(
-            far.every == Ok("inside") && far.stored.is_some(),
-            "{tag}: an end past the reach: for every candidate {:?}, stored {:?}",
-            far.every,
-            far.stored
-        );
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
-        let span = Span::new(&carrier, (0.0, found + 0.5 * whole.reach / len));
+        let walked = super::method(&Span::new(&carrier, (0.0, 1.0)), &ring, band());
+        let shallow = match &walked.held[..] {
+            [crate::curve_face::Held::Composite(super::Bracket::Crossing(bisected, closing))] => {
+                (*closing == super::Closing::Band).then(|| bisected.ends())
+            }
+            other => panic!("{tag}: one crossing: {other:?}"),
+        };
+        let past_ends = if let Some((lo, hi)) = shallow {
+            // Posed shallow, the crossing's place is the band's: the
+            // bracket holds the model's root and the stored crossing.
+            let side = |t: f64| super::enclosure_rows::exact_side(&net, &ring, t);
+            assert!(
+                side(lo) * side(hi) <= 0 && lo <= found && found <= hi,
+                "{tag}: the band bracket ({lo:e}, {hi:e}) holds the exact root and the \
+                 stored crossing {found:e}"
+            );
+            [1e5 * ZERO, 2.0 * (hi - lo) * len]
+        } else {
+            let along = (found - root).abs() * len;
+            assert!(
+                along <= 0.05 * ZERO,
+                "{tag}: the crossing lies {} zero bands along the edge from the residual's root",
+                along / ZERO
+            );
+            assert!(
+                whole.reach < 1e-6 * ZERO,
+                "{tag}: the reach is the bracket's, {} zero bands",
+                whole.reach / ZERO
+            );
+            [1e5 * ZERO, 2.0 * over_sine]
+        };
+        for past in past_ends {
+            let far = read(&net, &ring, found + past / len, at_f64);
+            assert!(
+                far.every == Ok("inside") && far.stored.is_some(),
+                "{tag}: an end {} zero bands on: for every candidate {:?}, stored {:?}",
+                past / ZERO,
+                far.every,
+                far.stored
+            );
+        }
+        let span = Span::new(&carrier, (0.0, found + 0.5 * over_sine / len));
         let near = cross(&span, &ring, band()).map(|f| f.meetings);
+        // The end rule's run joins the crossing to the end: steep, by its
+        // own place; shallow, by a bracket that keeps the end.
         assert!(
             matches!(near.as_deref(), Ok([m]) if matches!(m.on_span, OnSpan::Joined { .. })),
-            "{tag}: an end within the reach reads ON, and the crossing is its: {near:?}"
+            "{tag}: an end that reads ON, and the crossing is its by the run: {near:?}"
         );
     }
 }
@@ -356,18 +326,19 @@ fn on_a_ring_the_crossing_is_the_residuals_and_its_reach_the_band_over_the_sine(
 /// fixtures of the `f64` rows beside this one, every datum a point.
 ///
 /// - Two candidates five escalations apart on a unit-speed carrier, each
-///   with the reach of a crossing at a sine of `10⁻³`: neither is found, a
-///   window over both. At `0.3` and `0.7`: two meetings inside.
+///   with a reach of a thousand zero bands: neither is found, a window
+///   over both. At `0.3` and `0.7`: two meetings inside.
 /// - A polyline that rises at 30° through the plane `1.1` escalations
-///   from its crease, its reach a fifth of one: no meeting is found, and
-///   a window refuses by the crease's reading or by the reach.
+///   from its crease: its bracket clears the crease, and the crossing is
+///   read inside at both scalars.
 /// - A shallow line whose zero stands `10⁻¹³` inside the span's end: the
 ///   end's meeting or a window, never a crossing placed inside.
 /// - The thin torus of
-///   [`on_a_ring_the_crossing_is_the_residuals_and_its_reach_the_band_over_the_sine`]
-///   (100 m by 0.1 m, sine `10⁻³`), its span cut half the `f64` reach past
-///   the `f64` crossing: no crossing is placed inside, and a window
-///   refuses.
+///   [`on_a_ring_the_crossing_is_the_residuals_and_its_reach_its_bracket`]
+///   (100 m by 0.1 m, sine `10⁻³`), its span cut half the band over the
+///   sine past the `f64` crossing, where its end reads ON: no crossing is
+///   placed inside, and a window refuses (at `f64` the crossing is the
+///   end's, by the end rule's run).
 #[test]
 fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
     let point = |x: f64| Interval::from_bounds(x, x);
@@ -383,13 +354,7 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
     // Roots apart.
     let carrier = lifted(&segment(3, Point3::origin(), Point3::new(1.0, 0.0, 0.0)));
     let span = Span::new(&carrier, unit_span);
-    let along = |t: f64| {
-        Along::stated(
-            point(0.0),
-            Some(point(1e3)),
-            (point(t - 1e-6), point(t + 1e-6)),
-        )
-    };
+    let along = |t: f64| Along::stated(point(1e-6), (point(t - 1e-6), point(t + 1e-6)));
     let (a, b) = (0.4, 0.4 + 5.0 * 10.0 * ZERO);
     let near = place(
         &span,
@@ -415,7 +380,8 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
         "two crossings far past their reaches are two meetings"
     );
 
-    // A crease the reach does not clear.
+    // A crossing 1.1 escalations from a crease: apart from it at every
+    // candidate of the bracket, as at `f64`.
     let (dip, rise) = (
         -1.1 * 10.0 * ZERO * core::f64::consts::FRAC_PI_6.sin(),
         core::f64::consts::FRAC_PI_6.tan(),
@@ -426,23 +392,22 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
         Point3::new(0.5, 0.0, dip),
         Point3::new(1.0, 0.0, dip + 0.5 * rise),
     ];
-    let carrier = lifted(&NurbsCurve3::new(kv, control, vec![1.0; 3]).unwrap());
+    let creased = NurbsCurve3::new(kv, control, vec![1.0; 3]).unwrap();
+    let plain = geom::Curve3::Nurbs(std::sync::Arc::new(creased.clone()));
+    let flat = cross(
+        &Span::new(&plain, (0.0, 1.0)),
+        &Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        },
+        band(),
+    );
+    let carrier = lifted(&creased);
     let span = Span::new(&carrier, unit_span);
-    let creased = cross(&span, &ground, band());
+    let fat = cross(&span, &ground, band());
     assert!(
-        matches!(
-            &creased,
-            Err(refused) if refused.found.is_empty()
-                && !refused.windows.is_empty()
-                && refused.windows.iter().all(|w| matches!(
-                    w.why,
-                    CrossWhy::Method {
-                        fault: MeetFault::Touch(_) | MeetFault::Unsettled(Unsettled::Reach),
-                        ..
-                    }
-                ))
-        ),
-        "a crossing whose reach does not clear a crease refuses by it: {creased:?}"
+        matches!(&flat, Ok(found) if matches!(found.meetings[..], [m] if matches!(m.on_span, OnSpan::Inside)))
+            && matches!(&fat, Ok(found) if matches!(found.meetings[..], [m] if matches!(m.on_span, OnSpan::Inside))),
+        "a crossing clear of a crease by its bracket is read at both: {flat:?} {fat:?}"
     );
 
     // A crossing bracketed within the zero of an end that reads ON.
@@ -466,9 +431,10 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
     };
     assert!(!inside, "the end's meeting or a window, never one inside");
 
-    // The thin torus, its span cut within the reach.
+    // The thin torus, its span cut where its end reads ON, half the band
+    // over the sine past the crossing: joined to the end at `f64`.
     let (ring, net, len) = leaving_the_equator(100.0, 0.1, 1e-3);
-    let at_f64: At<f64> = (|t| t, |r| r.metres(ZERO));
+    let at_f64: At<f64> = (|t| t, |r| r.metres());
     let whole = read(&net, &ring, 1.0, at_f64);
     let Some(found) = whole.stored else {
         panic!("the f64 crossing is stored on the whole span");
@@ -477,7 +443,7 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
     let fat_ring = ring.map_scalar(geom_core::lift::Stated(&point));
     let span = Span::new(
         &carrier,
-        (point(0.0), point(found + 0.5 * whole.reach / len)),
+        (point(0.0), point(found + 0.5 * ZERO / 1e-3 / len)),
     );
     let walked = super::method(&span, &fat_ring, band());
     let placed = place(&span, &walked.roots, &walked.reaches(), &on, band());
@@ -503,22 +469,65 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
     );
 }
 
-/// **A crossing's reach holds every point that reads ON, at `f64` and
-/// at `Interval`**: on rings thin and fat, a cubic leaving the outer
-/// equator at sines from `10⁻³` to `1` is walked at each scalar (at
-/// `Interval` every datum a point), and the stored crossing's reach in
-/// metres is no shorter than the farthest point along the edge from it
-/// whose `f64` residual reads ON, found by a scan of twenty thousand
-/// steps over three times the band over the sine about it. At `f64` the
-/// reach on the thin rings exceeds that stretch by a part in two
-/// thousand or less, with nothing padded (DESIGN `[simple.conditioned]`);
-/// on the fat rings at a sine of one by about `r²/2R²`. Red under a
-/// reach shorter than the stretch it bounds, which the band-over-the-sine
-/// window of
-/// [`on_a_ring_the_crossing_is_the_residuals_and_its_reach_the_band_over_the_sine`]
-/// cannot see.
+/// **A point that reads ON is inside a shallow crossing's bracket, and
+/// outside a steep one's no candidate, at `f64` and at `Interval`**: on
+/// rings thin and fat, a cubic leaving the outer equator at sines from
+/// `10⁻³` to `1` is walked at each scalar (at `Interval` every datum a
+/// point). Take the farthest point along the edge from the stored
+/// crossing whose `f64` residual reads ON (by a scan of twenty thousand
+/// steps over three times the band over the sine about it). Where the
+/// walk posed the crossing shallow, its bracket is the residual's signs
+/// decided past the band, so it holds every point that reads ON, and the
+/// door stores that point. Where it posed it steep, the bracket is the
+/// residual's proved sign change, and the door refuses the point outside
+/// it while it stores the walk's own candidate: the bracket is what the
+/// search proved, and only it is stored (`geom-core` README, DL5.2).
 #[test]
-fn a_crossings_reach_holds_every_point_that_reads_on() {
+fn a_point_that_reads_on_is_inside_a_shallow_bracket_or_no_candidate() {
+    use crate::curve_face::{Place, StoreRefusal, StoresCrossing};
+    fn refused_far<T: crate::ScalarLanes + StoresCrossing>(
+        tag: &str,
+        net: &NurbsCurve3<T>,
+        ring: &Surface<T>,
+        farthest: impl Fn(f64) -> f64,
+        (lift, lo): (impl Fn(f64) -> T, impl Fn(T::Value) -> f64),
+    ) {
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
+        let span = Span::new(&carrier, (T::zero(), T::one()));
+        let found = cross(&span, ring, band()).unwrap();
+        let [meeting] = &found.meetings[..] else {
+            panic!("{tag}: one meeting");
+        };
+        let Place::Proposed(proposal) = meeting.place else {
+            panic!("{tag}: a proposal");
+        };
+        assert!(
+            meeting.place.stored(&span, ring, band()).is_ok(),
+            "{tag}: the walk's own candidate is stored"
+        );
+        let far = farthest(lo(proposal.candidate()));
+        let moved = Place::Proposed(proposal.moved_to(&carrier, lift(far)));
+        let shallow = matches!(
+            proposal.held(),
+            crate::curve_face::Held::Composite(super::Bracket::Crossing(_, super::Closing::Band))
+        );
+        if shallow {
+            assert!(
+                moved.stored(&span, ring, band()).is_ok(),
+                "{tag}: the farthest point that reads ON, {far}, is inside the band bracket"
+            );
+        } else {
+            assert!(
+                matches!(
+                    moved.stored(&span, ring, band()),
+                    Err(StoreRefusal::Unadmitted(
+                        geom_core::solved::Unadmitted::Outside { .. }
+                    ))
+                ),
+                "{tag}: the farthest point that reads ON, {far}, is refused outside the bracket"
+            );
+        }
+    }
     let point = |x: f64| Interval::from_bounds(x, x);
     for (major, minor, sin) in [
         (100.0, 0.1, 1e-3),
@@ -529,18 +538,6 @@ fn a_crossings_reach_holds_every_point_that_reads_on() {
     ] {
         let tag = format!("R {major}, r {minor}, sine {sin}");
         let (ring, net, len) = leaving_the_equator(major, minor, sin);
-        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.map_scalar(point)));
-        let fat_ring = ring.map_scalar(geom_core::lift::Stated(&point));
-        let span = Span::new(&carrier, (point(0.0), point(1.0)));
-        let walked = super::method(&span, &fat_ring, band());
-        let reaches = walked.reaches();
-        let (&[root], &[reach]) = (&walked.roots[..], &reaches[..]) else {
-            panic!(
-                "{tag}: one crossing at Interval: {:?}, windows {:?}",
-                walked.roots, walked.windows
-            );
-        };
-        let (found, reach) = (root.lo(), reach.metres(ZERO));
         // The farthest point along the edge from `found` whose `f64`
         // residual reads ON, by a scan.
         let farthest = |found: f64| {
@@ -554,19 +551,27 @@ fn a_crossings_reach_holds_every_point_that_reads_on() {
                 })
                 .filter(|&t| (0.0..=1.0).contains(&t))
                 .filter(|&t| crate::implicit_residual(&ring, net.eval(t)).abs() <= ZERO)
-                .map(|t| (t - found).abs() * len)
-                .fold(0.0, f64::max)
+                .fold(found, |far, t| {
+                    if (t - found).abs() > (far - found).abs() {
+                        t
+                    } else {
+                        far
+                    }
+                })
         };
-        let flat = read(&net, &ring, 1.0, (|t| t, |r| r.metres(ZERO)));
-        let flat_found = flat
-            .stored
-            .unwrap_or_else(|| panic!("{tag}: stored at f64"));
-        for (at, reach, found) in [("Interval", reach, found), ("f64", flat.reach, flat_found)] {
-            let farthest = farthest(found);
-            assert!(
-                farthest > 0.0 && reach >= farthest,
-                "{tag}, {at}: the reach {reach:e} m against the farthest point that reads ON, {farthest:e} m"
-            );
-        }
+        refused_far(
+            &format!("{tag}, f64"),
+            &net,
+            &ring,
+            farthest,
+            (|t| t, |t| t),
+        );
+        refused_far(
+            &format!("{tag}, Interval"),
+            &net.map_scalar(point),
+            &ring.map_scalar(geom_core::lift::Stated(&point)),
+            farthest,
+            (point, Bounds::lo),
+        );
     }
 }

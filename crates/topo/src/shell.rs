@@ -5213,10 +5213,6 @@ impl<T: Decide> MovedWall<T> {
 
     /// [`Self::cut`] with a point on `L` (a Zero side) counted with the
     /// positive side when `zero_up`, else with the negative one.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
     fn cut_counting(
         &self,
         line: geom::Line<T>,
@@ -5265,18 +5261,26 @@ impl<T: Decide> MovedWall<T> {
                 let Some(conic) = carrier.conic() else {
                     unreachable!("a conic edge's carrier is a circle or an ellipse")
                 };
-                // The side of `L` along the conic is the sinusoid
-                // `sc + A·cos θ + B·sin θ`, monotone between its extremes
-                // at `φ` and `φ + π`: split there, and each piece crosses
-                // once exactly when its two ends' sides differ, at the
-                // root of its own half-turn.
-                let (a, b) = conic.along(m);
-                let sc = (conic.frame().origin() - line.origin).dot(m);
-                let phi = b.atan2(a);
-                let root = (-sc / (a.powi(2) + b.powi(2)).sqrt())
-                    .max(-T::one())
-                    .min(T::one())
-                    .acos();
+                // The side of `L` along the conic is its height along
+                // `m`, a first harmonic monotone between its extremes at
+                // its crest `φ` and `φ + π`: split there, and each piece
+                // crosses once exactly when its two ends' sides differ, at
+                // the root of its own half-turn.
+                let height = conic.height_along(line.origin, m);
+                let phi = height.crest();
+                // The extreme nearer `L` read through the belly, to its
+                // own digits, so a crossing near it keeps its half-chord's.
+                let (lo, hi) = height.extremes();
+                let crest_nearer = hi.abs() - lo.abs();
+                let reach =
+                    T::meet_readings(conic.belly_along(line.origin, m), || hi.min(T::zero() - lo));
+                let [falling, rising] = height.roots_from(
+                    T::zero(),
+                    (
+                        crest_nearer.select_le_zero(lo, T::zero() - reach),
+                        crest_nearer.select_le_zero(reach, hi),
+                    ),
+                );
                 let at = |theta: T| conic.point_at(theta);
                 let mut ends: Vec<(T, bool)> = vec![(from.0, side_of((Some(from.1), at(from.0)))?)];
                 // Parameters are compared as arc lengths on the larger
@@ -5308,11 +5312,11 @@ impl<T: Decide> MovedWall<T> {
                     if s_lo == s_hi {
                         continue;
                     }
-                    // A piece in the half-turn after `φ` holds `φ + root`,
-                    // one in the half-turn before it `φ − root`.
+                    // A piece in the half-turn after `φ` holds the falling
+                    // root, one in the half-turn before it the rising one.
                     let half =
                         geom_core::period::Period::angle().run_from(phi, geom::mid_param(lo, hi));
-                    let theta = (half - T::pi()).select_le_zero(phi + root, phi - root);
+                    let theta = (half - T::pi()).select_le_zero(falling, rising);
                     crossings.push(line.height(at(theta)));
                 }
                 continue;
@@ -5808,6 +5812,81 @@ mod tests {
                  0.001 m (margin -0.0001 m), so its offset folds over itself. {ending}"
             )
         );
+    }
+
+    /// **A cut just inside a disc's crest keeps its half-chord's digits**
+    /// ([`MovedWall::cut`]'s conic arm): a whole circle of radius `r` about
+    /// a centre off the origin, its seam stored along `(0.6, 0.8, 0)`, cut
+    /// by the line `δ` inside its crest, `δ` a power of two so the line's
+    /// offset is exact. The oracle is the stored circle's half-chord: its
+    /// radius is `r·|u|`, so half² is `r²·(|u|² − 1) + δ·(2r − δ)`, the
+    /// first term read exactly ([`Expansion::dot`](geom_core::exact::Expansion::dot)).
+    /// The ends stand within the evaluator's own rounding, `1e-15·(r + 10)`.
+    /// Red where the roots are read from the extremes as `c₀ ± A`
+    /// (`ConicPoly::roots`), which reads the frame as square and the crest
+    /// `r·(|u| − 1)` low: its half-chord misses by `5e-13` m at `r = 100`,
+    /// `δ = 2⁻¹⁰`, and by `2e-9` m at `r = 1000`, `δ = 2⁻²⁴`.
+    #[test]
+    fn a_cut_beside_a_discs_crest_keeps_its_half_chord() {
+        use geom_core::{Point3, Vec3};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let key = |n: u64| -> VertexKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        for r in [1e2, 1e3] {
+            let c = Point3::new(-3.25, 7.5 - r, 0.0);
+            let frame = geom::Frame::new(c, z, Vec3::new(0.6, 0.8, 0.0));
+            let carrier =
+                geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(r)));
+            let east = (key(1), carrier.eval(0.0));
+            let u = carrier.conic().expect("a circle").plane_basis().0;
+            let disc = MovedWall {
+                face: FaceKey::default(),
+                solid: SolidKey::default(),
+                origin: c,
+                normal: z,
+                edges: vec![BoundaryEdge {
+                    edge: EdgeKey::default(),
+                    start: east,
+                    end: east,
+                    curve: EdgeArc::Conic {
+                        carrier,
+                        from: (0.0, east.0),
+                        to: (core::f64::consts::TAU, east.0),
+                    },
+                }],
+                vertices: Vec::new(),
+                lo: c,
+                hi: c,
+            };
+            for k in [10, 16, 20, 24] {
+                let delta = (-f64::from(k)).exp2();
+                // The stored circle's radius is `r·|u|`: half² is
+                // `r²·(|u|² − 1) + δ·(2r − δ)`, the first term exact.
+                let unit_less_one = {
+                    let mut e = geom_core::exact::Expansion::dot([u.x, u.y, u.z], [u.x, u.y, u.z]);
+                    e.add(-1.0);
+                    e.estimate()
+                };
+                let half = (r * r * unit_less_one + delta * (2.0 * r - delta)).sqrt();
+                let got = disc
+                    .cut(
+                        geom::Line {
+                            origin: Point3::new(c.x, 7.5 - delta, 0.0),
+                            dir: geom::stated_direction(x),
+                        },
+                        band,
+                    )
+                    .unwrap();
+                let off = got
+                    .iter()
+                    .map(|&(lo, hi)| (lo + half).abs().max((hi - half).abs()))
+                    .fold(0.0_f64, f64::max);
+                assert!(
+                    off <= 1e-15 * (r + 10.0),
+                    "r {r:e}, δ {delta:e}: the cut's ends stand {off:e} off ±{half:e}"
+                );
+            }
+        }
     }
 
     /// **The tilted read cuts a conic at its roots.** A face's cut of a
@@ -6903,5 +6982,50 @@ mod gate_reads_carried_records {
             ),
             other => panic!("the shell's carry refuses: {:?}", other.map(|_| ())),
         }
+    }
+}
+
+/// **A corner whose root reads in the band keeps naming its face**: the
+/// replace-face door refuses such a non-derived corner as a corner
+/// section with the reading (`CornerVerdict::Undecided`), so the shell's
+/// door names the vertex's face as the one that failed, where a bare
+/// escalation names none.
+///
+/// Mutant: the band reading refused as a bare escalation (the face is
+/// lost).
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod a_band_corner_names_its_face {
+    use super::offending_face;
+    use crate::replace_face::ReplaceFaceError;
+
+    #[test]
+    fn a_corner_read_in_the_band_names_the_vertexs_face() {
+        let prism = crate::test_support::prism::<f64>(
+            &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+            1.0,
+            geom_core::Tol::witness(),
+        );
+        let (body, vertex) = (prism.body, prism.top[0]);
+        let (edge, _) = body.edges().next().unwrap();
+        let source = geom_core::k_stats::decide(
+            "shell_band_corner_row",
+            geom_core::Margin::of(0.5e-9),
+            geom_core::Band::new(1e-10, 1e-9).unwrap(),
+        )
+        .unwrap_err();
+        let corner = ReplaceFaceError::CornerSection {
+            vertex,
+            edge,
+            verdict: crate::offset_derive::CornerVerdict::Undecided { source },
+        };
+        assert!(
+            offending_face(&body, &corner).is_some(),
+            "the band-read corner names the vertex's face"
+        );
+        assert!(
+            offending_face(&body, &ReplaceFaceError::Escalated { source }).is_none(),
+            "a bare escalation names none"
+        );
     }
 }

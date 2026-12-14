@@ -174,6 +174,12 @@ macro_rules! curve_places {
             pub fn deriv_at(&self, t: f64) -> $Vector<T> {
                 self.deriv(at_place(t))
             }
+
+            /// The point and the first derivative at the place `t`.
+            #[must_use]
+            pub fn ders1_at(&self, t: f64) -> ($Point<T>, $Vector<T>) {
+                self.ders1(at_place(t))
+            }
         }
 
         impl<T: Real<Value = T>> $Window<'_, T> {
@@ -194,6 +200,39 @@ impl<T: SpanLocate<Value = T>> Curve3<T> {
     #[must_use]
     pub fn eval_at(&self, t: f64) -> Point3<T> {
         self.eval(at_place(t))
+    }
+
+    /// The point and the first derivative at the place `t`.
+    #[must_use]
+    pub fn ders1_at(&self, t: f64) -> (Point3<T>, Vec3<T>) {
+        self.ders1(at_place(t))
+    }
+
+    /// The point and the first and second derivative at the place `t`.
+    #[must_use]
+    pub fn jet_at(&self, t: f64) -> (Point3<T>, Vec3<T>, Vec3<T>) {
+        let at = at_place(t);
+        let (c, d1) = self.ders1(at);
+        (c, d1, self.deriv2(at))
+    }
+
+    /// **The region the carrier occupies between the places `a` and `b`**
+    /// ([`Curve3::cover_over`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Curve3::cover_over`]'s.
+    pub fn cover_over_at(&self, a: f64, b: f64) -> crate::cover::Covered<T> {
+        self.cover_over(crate::cover::ParamWindow::new(at_place(a), at_place(b)))
+    }
+
+    /// The sup of the speed over every parameter between the places `a`
+    /// and `b` ([`crate::carrier_speed::speed_between`]).
+    #[must_use]
+    pub fn speed_hi_between_at(&self, a: f64, b: f64) -> T {
+        crate::carrier_speed::speed_between(self, at_place(a), at_place(b))
+            .1
+            .get()
     }
 }
 

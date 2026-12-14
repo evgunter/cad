@@ -403,6 +403,7 @@ mod family;
 mod onto;
 mod open;
 pub mod order;
+pub mod prefix;
 pub mod program;
 pub mod schedule;
 pub mod shape;
@@ -2316,6 +2317,59 @@ pub(crate) fn authored_angle<T: Real>(x: T) -> Told {
 /// back.
 pub(crate) fn authored_ratio<T: Real>(x: T) -> Told {
     Told::given(&x, Dimension::Dimensionless)
+}
+
+/// **What a person changes to answer a path refusal**: the closed set
+/// of a path decision's levers ([`geom_core::Story`]), as data each door
+/// spells in its own words (the Python door's `.cusp()`, the viewer's
+/// declared cusp).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PathLever {
+    /// A cusp declared at the junction: the reversal, written as meant.
+    DeclareCusp,
+    /// The geometry at the junction, moved.
+    Geometry,
+}
+
+/// The junction cusp's account ([`PathError::story`]).
+#[derive(Debug)]
+struct CuspAccount {
+    margin: Told,
+    arm: Told,
+}
+
+impl Tell for CuspAccount {
+    fn tell(&self, notation: Notation, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "the junction's turn reverses at any precision you could care about (turn margin \
+             {} on a {} arm), and a reversal is a cusp only where one is declared",
+            self.margin.told_in(notation),
+            self.arm.told_in(notation)
+        )
+    }
+}
+
+impl<T: Real> PathError<T> {
+    /// **The decision's story** ([`geom_core::Story`]): its headline, its
+    /// mechanism, and its levers. `None` for a decision whose story is
+    /// not yet written apart from its sentence.
+    #[must_use]
+    pub fn story(&self) -> Option<geom_core::Story<PathLever>> {
+        match self {
+            Self::JunctionCusp { margin, arm } => Some(geom_core::Story {
+                headline: geom_core::Sentence::from(
+                    "the path turns straight back on itself here, a cusp nobody declared",
+                ),
+                account: geom_core::Sentence::new(CuspAccount {
+                    margin: margin.clone(),
+                    arm: arm.clone(),
+                }),
+                levers: vec![PathLever::DeclareCusp, PathLever::Geometry],
+            }),
+            _ => None,
+        }
+    }
 }
 
 impl<T: Real> core::fmt::Display for PathError<T> {

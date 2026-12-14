@@ -611,6 +611,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::ProfileProgramRefused { .. } => "profile_program_refused",
         EditError::UnresolvedInput { .. } => "unresolved_input",
         EditError::WouldCycle { .. } => "would_cycle",
+        EditError::ReadsItsReader { .. } => "reads_its_reader",
         EditError::SelectionShape { .. } => "selection_shape",
         EditError::SelectionNameKind { .. } => "selection_name_kind",
         EditError::PoseShape { .. } => "pose_shape",
@@ -620,6 +621,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::LoftShape { .. } => "loft_shape",
         EditError::LoftSectionsSpelled { .. } => "loft_sections_spelled",
         EditError::SetProgramOnNonProfile { .. } => "set_program_on_non_profile",
+        EditError::SetDrawnOnNonProfile { .. } => "set_drawn_on_non_profile",
         EditError::LoftSectionCount { .. } => "loft_section_count",
         EditError::StepIdsRefused { .. } => "step_ids_refused",
         EditError::SectionIdsRefused { .. } => "section_ids_refused",
@@ -1265,6 +1267,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::UnknownNode { .. } => None,
         EditError::UnresolvedInput { .. } => None,
         EditError::WouldCycle { .. } => None,
+        EditError::ReadsItsReader { .. } => None,
         EditError::SelectionShape { fault, .. } => Some(selection_fault_tag(fault)),
         EditError::SelectionNameKind { .. } => None,
         EditError::PoseShape { fault, .. } => Some(pose_fault_tag(fault)),
@@ -1275,6 +1278,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::LoftShape { fault, .. } => Some(loft_fault_tag(fault)),
         EditError::LoftSectionsSpelled { .. } => None,
         EditError::SetProgramOnNonProfile { .. } => None,
+        EditError::SetDrawnOnNonProfile { .. } => None,
         EditError::LoftSectionCount { .. } => None,
         // What is wrong with the ids is the arm.
         EditError::StepIdsRefused { fault, .. } => Some(step_id_fault_tag(fault)),
@@ -1605,7 +1609,9 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::ChamferArmUnsupported { .. } => "chamfer_arm_unsupported",
         BlendError::WedgeUnsettled { .. } => "wedge_unsettled",
         BlendError::Escalated { .. } => "escalated",
-        BlendError::RepeatedEdge { .. } => "repeated_edge",
+        // The tag Python already reads; a contact named twice raises it too.
+        BlendError::Repeated { .. } => "repeated_edge",
+        BlendError::ContactUnbuilt { .. } => "contact_unbuilt",
         BlendError::Size { .. } => "size",
         BlendError::ComputedSize { .. } => "computed_size",
         BlendError::UnsupportedChain { .. } => "unsupported_chain",
@@ -1750,6 +1756,7 @@ pub fn transform_error_tag(err: &TransformError) -> &'static str {
     match err {
         TransformError::NullScaffold { .. } => "null_scaffold",
         TransformError::Corrupt { .. } => "corrupt",
+        TransformError::Unrestated { .. } => "unrestated",
     }
 }
 

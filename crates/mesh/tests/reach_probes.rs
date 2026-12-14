@@ -1531,12 +1531,17 @@ fn a_needle_funnel_cut_at_its_apex_meshes_at_every_delta() {
 /// each half meshes to the triangle count its ungraded lattice gives:
 /// 554 triangles above, the lattice's 544 and 10 more from the fold
 /// rebuild of its triangles beside the apex that face away from the cone
-/// at a corner, and 358 below. The half below is the cone within
+/// at a corner, and 362 below. The half below is the cone within
 /// `h = 10⁻³` of the apex, whose radius is far inside δ, so its azimuth
 /// step is vacuous: it is counted at the angular cap, two columns over
 /// its quarter turn however that window was read (here 1.3e-14 long),
 /// which `repeat_columns` lifts to three, and its rows are laid at
-/// `ρ_max` times the cap. The half above has a finite step under the
+/// `ρ_max` times the cap. `ρ_max` is the cut section's slant box's
+/// largest, times `sin α`: the image's slant is the section's height
+/// held as the section is, whose box over the edge reads the rim's own
+/// slant, `1.0002e-3` (`h/cos α`), where the slant restated as a free
+/// harmonic read `1.0021e-3`; a radius a fifth of a percent smaller
+/// lays four more triangles (358 on the free slant). The half above has a finite step under the
 /// cap, and the cap moves neither. What the row is for is that the grading
 /// leaves a quarter-turn face alone: with the quarter-turn exemption taken
 /// out of `reach_graded` the half above holds 578. The count is held at
@@ -1585,7 +1590,7 @@ fn a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice() {
     if tol().eps() == geom_core::tolerance::DEFAULT_EPS {
         assert_eq!(
             counts,
-            vec![554, 358],
+            vec![554, 362],
             "the halves' triangles, above and below"
         );
     }
