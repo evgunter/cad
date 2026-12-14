@@ -2913,9 +2913,13 @@ fn judge_near_parabola(
 }
 
 /// The `f64` envelope's own rounding, in `u` of the arc's scale, that a
-/// row forgives it under a truth floor: [`SHORT_CHAIN_ULPS`] for each of
-/// the three jet orders, read through a window factor of at most `4`.
-const ROUNDING_ULPS: f64 = SHORT_CHAIN_ULPS * 3.0 * 4.0;
+/// row forgives it under a truth floor: the admission rule's short chain
+/// ([`SHORT_CHAIN_ULPS`]), the one statement about rounding (geom-core's
+/// README, "Float rounding"). The lemma is computed as if exact, and the
+/// draws read it `0 u` under the floor, so this guards a regression of
+/// the cancelling kind (that form reads about `1,100 u` under) and
+/// forgives no more than the run's admission already does.
+const ROUNDING_ULPS: f64 = SHORT_CHAIN_ULPS;
 
 /// A near-parabolic case's stored doubles, as bits, for a named row.
 fn case_bits(
@@ -3011,7 +3015,7 @@ fn review_section(
 /// Each judged by [`cone_truth_floor`](super::test_support_focal_oracle::cone_truth_floor) (`Interval` on the stored
 /// doubles, so its doubles are read exactly; [`judge_near_parabola`]):
 /// the envelope at or above it less [`ROUNDING_ULPS`] of the arc's
-/// scale, which the cancelling form passes, and no certificate past
+/// scale, which the cancelling form fails, and no certificate past
 /// `Kε`. A true miss between ε and `Kε` is inside the run's admission
 /// headroom (geom-core's README, "Float rounding"), not a wrong
 /// certificate; the row prints the worst it certifies.
