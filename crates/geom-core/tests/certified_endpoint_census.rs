@@ -414,16 +414,19 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/pair_section/spline_implicit/sweep/critical.rs",
-        11,
+        15,
         2,
         "the 2 that ask are `node_frame`'s width, read only where all three of `S(b)`'s \
          coordinates certify and NaN otherwise, which the listing refuses (`NODE_BOX`). Of the \
-         other 9, `grown`'s 4 are its doubling's seed half-widths, every box it keeps proved \
-         again by `krawczyk`; and `along_line`'s 1, its norm, is minted a fresh point, but the \
-         slope's numerator carries the gradient's and the direction's decoration, which its \
-         caller asks (`slope.is_certified()`). UNARGUED: `decide`'s 4, the box's spans handed \
-         on as `u` and `v`, in a fn that stopped asking when PR 6897 moved the asking reads to \
-         `ssi/node.rs` (pinned, below)",
+         other 13, `decide`'s 4 and `region`'s 8 read the ends of `last`, the box \
+         `ssi::node::isolate` contracted to, and of the squares `region` tries: `last` is \
+         `range` of the ends of the box read (two `f64` pairs) met with a Krawczyk image that \
+         `krawczyk_split` asks `is_certified()` before it meets them, so its ends are a \
+         certified bracket's; a square is `range` of two `f64` ends, its half-width only \
+         bounded below by `last`'s, and each square kept is proved again by `krawczyk`. \
+         `along_line`'s 1, its norm, is minted a fresh point, but the slope's numerator \
+         carries the gradient's and the direction's decoration, which its caller asks \
+         (`slope.is_certified()`)",
     ),
     ("crates/geom-brep/src/pair_section/winds.rs", 12, 12, ""),
     (
@@ -641,17 +644,20 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          sections whose keys are equal",
     ),
     // pinned red: work/sectarms/six-endpoint-reads-6897-moved-into-node-and-critical-are-unargued.md
-    // (six reads here and in `sweep/critical.rs` stand at main's counts
-    // without an argument).
+    // (`hessian_over`'s two reads here stand without an argument).
     (
         "crates/geom-brep/src/ssi/node.rs",
-        28,
-        22,
-        "the 22 that ask are `krawczyk_split`'s 12 and `decide_split`'s 10, the node's Krawczyk \
+        24,
+        10,
+        "the 10 that ask are `krawczyk_split`'s 8 and `read_point`'s 2, the node's Krawczyk \
          test and its critical-value door, moved here from `sweep/critical.rs` by PR 6897. Of \
-         the other 6, `read`'s 2 are the value's ceiling in metres, which that door decides only \
-         after it asks `at.value.is_certified()`; `mid`'s 2 are the Krawczyk box's centre, a \
-         seed. UNARGUED: `hessian_over`'s 2, the ends of `x`'s parts its grid reads",
+         the other 14, `isolate_split`'s 8 compare the widths of a box and the next one \
+         `krawczyk_split` returns, which only choose whether to read again: each is `range` of \
+         two `f64` ends or the meet of a box with an image `krawczyk_split` asks \
+         `is_certified()` before it meets them; `read`'s 2 are the value's ceiling in metres, \
+         which that door decides only after it asks `at.value.is_certified()`; `mid`'s 2 are \
+         the Krawczyk box's centre, a seed. UNARGUED: `hessian_over`'s 2, the ends of `x`'s \
+         parts its grid reads",
     ),
     (
         "crates/geom-brep/src/ssi/one_arc.rs",

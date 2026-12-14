@@ -2955,6 +2955,14 @@ NOT_BOUND = {
     # the same reason, and its fault.
     "resolve_written_loops": INTERIOR,
     "WrittenLoopFault": INTERIOR,
+    # What a failed profile wrote, kept beside its refusal
+    # (`Evaluation::written`): the loops the viewer draws in the
+    # failed profile's place, and the places on them its refusal
+    # names. A drawing's input; Python reads the refusal itself
+    # (`NodeError`), whose words name the same places.
+    "WrittenLoop": INTERIOR,
+    "WrittenLoops": INTERIOR,
+    "WrittenPlace": INTERIOR,
     # What `resolve_loops` answers: the kernel's loops beside the map
     # from each kernel loop and step to the written one. The map is also
     # what the step-edges door reads its records through, so it, its

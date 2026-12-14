@@ -38,7 +38,7 @@ fn anchored(a: f64, b: f64) -> Ellipse<f64> {
 
 fn plane_of(e: &Ellipse<f64>) -> Surface<f64> {
     Surface::Plane {
-        frame: Frame::new(Point3::new(1.3, -0.7, 0.4), e.axis(), e.u_ref()),
+        frame: Frame::new(Point3::new(1.3, -0.7, 0.4), e.axis(), e.plane_basis().0),
     }
 }
 

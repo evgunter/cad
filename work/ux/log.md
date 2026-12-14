@@ -2644,3 +2644,108 @@ Class finding (adjudicated in round 3, recorded here for the class):
 read off a model ("falls as the size grows, by construction") was false
 on the first body that met a far vertex only at mid sizes. A door that
 tells a person a number tells one it tried.
+
+## 2026-12-14 — 9272 opened; FULL review on Opus dispatched
+
+The part-product lane opened PR 9272 (head a2cbb55e9f, based on 9149's
+branch) with its gate green.
+- Decision 2 was built as written, in its own commit (b6648b6927),
+  since Ev had not replied.
+- Decision 1 needed no code: the lane swept every product writer.
+- One departure: `ProductInvalid` is not wrapped in "open the part",
+  because each gate finding already ends in its own recourse and a
+  second one breaks `every_node_refusal_renders_within_the_budget`.
+- Filed: `work/doctail/a-part-product-read-refusal-carries-the-parts-recourse-unframed.md`.
+
+The FULL review runs on Opus, as the dispatch entry gave. Its claims
+cover:
+- the sweep's blind spots;
+- the chooser over a folder with corrupt, broken-product and same-id
+  files;
+- label collisions;
+- the ProductInvalid departure;
+- the toolbar entry's width moving things under a resting pointer;
+- whether the rows can go red.
+
+## 2026-12-14 — 9272 review adjudicated → round 2
+
+The FULL review ran on Opus at a2cbb55e9f. It found no MAJOR. Its tests
+are on `ux/part-product-reviewer-tests` at eeb64ad677, and four are red
+at head. Claims 1, 3 (counting) and 5 held. Claims 4 (the ProductInvalid
+departure) and 7 (the carried-fault sweep) broke.
+
+Rulings:
+- **should-fix, ProductInvalid.** The departure's premise, "every gate
+  finding ends in its own recourse", is false. SESSION_BOX tells the
+  host's author to move geometry they cannot move. Every host failure
+  from a part's product places the fix in the part. The doctail row is
+  rewritten without the premise.
+- **should-fix, the folder read on every save.** The unreferenced
+  documents' heads are read only when the chooser opens and on Rescan.
+  Failing that, the cost is measured and filed at P2.
+- **should-fix, one unreadable header refuses the whole folder.** This
+  predates the PR, and the PR makes it bite. A file that does not load
+  gets one treatment: its own greyed row. `DuplicateId` refusing the
+  list is filed at P2 on its owner's slate.
+- **nit and style, labels.** Labels step past every label in the
+  document, from one count-and-step home.
+- **should-fix, test gap.** An app-level row covers "the entry is absent
+  while the red badge stands".
+- **nit.** The entry decides "none" by the chooser's predicate, an empty
+  slot.
+- **nit.** The entry's width is bounded. The toolbar's reflow goes as
+  evidence onto `reflow-in-panes-other-than-properties`.
+- **Style.** Bodies are named through `world::original_of`, and the PR
+  body's sweep account is corrected.
+- **Accepted as is:** the three per-window spellings of the act, and the
+  Unread row's Advisory tone.
+
+Class findings:
+- **A departure justified by a universal claim over a set must be
+  checked member by member.** "Every gate finding ends in its own
+  recourse" was believed from the findings the lane looked at.
+  SESSION_BOX was the member it didn't look at. The same premise had
+  already been copied into the filed doctail row, so a false premise
+  propagates into the record that schedules it.
+- **One defect, two treatments, split by where the failure happens.**
+  A `.pncad` that fails in its header refuses the whole folder, while
+  one that fails in its body is its own row. A person cannot see where
+  a file failed. Any "file that does not load" path should be judged by
+  what the person sees, not by which parser stage refused.
+
+## 2026-12-14 — 9163 merged main after 9168; state-sync; merged
+
+After 9168 landed, 9163's lane merged main (ae60b95838). It fixed its
+own reds, and hosted CI on 4c7bf36c8d is fully green, kernel included.
+- **The lane's own reds:** python's binding census missed the
+  `WrittenLoop*` names; pncad's export census missed `ErrorPlaces`;
+  and after the merge, `failure_site::driven_a_selected_failed_profile_shows_its_site_beside_the_pick`
+  clicked another profile's painting, since main now spells every
+  profile's node "Profile". The row now clicks its own row's place
+  among the rows spelled alike.
+- **Inherited:** a doc link on main, and the three sweep 1e-12 rows. Both
+  are gone or green on this run.
+
+The merge's substance: main's `ux/` PRs had grown a viewer-side copy of
+the prefix code in `sketch.rs` (`replay_provisionally_closed`,
+`Closed`, `Prefix`, `loop_start`, `prefix_loop`, `closed_on_start`,
+`drew_only_its_leg`). The lane kept the one home in
+`profile::path::prefix`:
+- `Prefix` gains `structure`;
+- `replay_provisionally_closed_by` takes the replay it runs through, so
+  the viewer's counting wrapper still feeds `PREFIX_REPLAYS`;
+- the viewer copies are deleted.
+
+I read the combined diff, and approve on my read: it is a dedupe within
+our own track, and main's own tests of the copies pass against the
+shared home.
+
+The lane's two local reds are main's, not artefacts: they are on the
+nightly's 1e-12 list
+(`raw_door_census::no_production_source_writes_a_vertex_table`,
+`fix_loop_polygon_expr::the_polygon_close_is_written_once_in_shipped_src`).
+
+State-sync:
+- `a-profile-edit-that-fails-lands-anyway` (P1) is closed with PR 9163.
+- `a-profile-failure-cites-no-site` (P2) is narrowed to the site entry
+  and its where-line, and cites 9163 for the callout half.
