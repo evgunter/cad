@@ -1369,6 +1369,9 @@ fn stated_with_bounds(held: Held<f64>, terms: &[((usize, usize), f64, f64)]) -> 
 /// - about that anchor, the first degree `p = 1 ± 10⁻³`: the trough
 ///   `−2p` reaches `−2.002` (red where the extremes drop the pair's
 ///   bound);
+/// - about a centre, `p = 1 ± 10⁻³`, a window holding the crest: the
+///   window's crest reaches `1.001` (red where the crest inside a window
+///   drops the coefficients' bounds);
 /// - about each phase, exact coefficients and a generic pair: the
 ///   extremes' own chain is all their bound, and it holds the exact
 ///   extremes (red where the chain's operations go uncharged).
@@ -1400,6 +1403,13 @@ fn each_charge_covers_what_its_coefficients_bounds_admit() {
     assert!(
         q(lo.value).sub(&q(lo.error)).cmp_f64(-2.002).is_le(),
         "the trough −2p reaches −2.002 under p's bound: {lo:?}"
+    );
+
+    let p = stated_with_bounds(Held::Centre, &[((1, 0), 1.0, 1e-3)]);
+    let (_, hi) = p.extent_rounded(&crate::curves::boxes::ArcWindow::new(-0.5, 0.5));
+    assert!(
+        q(hi.value).add(&q(hi.error)).cmp_f64(1.001).is_ge(),
+        "a crest inside the window reaches 1.001 under p's bound: {hi:?}"
     );
 
     let mut moved = false;
