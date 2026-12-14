@@ -926,10 +926,15 @@ tiers".
      component per shell.
   3. **Tier 3, geometric:** tier 2, with every derived cache within ε
      of its description ([tolerance.residuals]); the **material wedge**
-     at every edge in (0, 2π), its ends (a cusp, a knife slit) legal
-     only where the tangency is jet-determinate, and so is a **tied
-     vertex**, where two faces' corners leave it along one ray or one
-     face's two edges do, each kept as a fact of its edge or vertex;
+     at every edge in (0, 2π); and tier 3 settles, once for every
+     reader, the side on which the faces and edges meeting at an edge
+     or vertex lie of one another. First order settles it wherever
+     they leave along different directions. Where two leave along a
+     common tangent direction (the body's tangency, below), tier 3
+     reads the side one order down: the body is legal there only where
+     that reading decides it (the tangency is jet-determinate), and the
+     side is kept as a fact of the edge (an **end**: a cusp or a knife
+     slit) or of the vertex (a **tied vertex**);
      two edges leaving a vertex along one carrier (one line, or arcs
      of one curve) are not a tie but a **coincidence**: tier 3 finds
      it and keeps no fact of it, and the at-rest gate reads its two
@@ -1115,13 +1120,23 @@ tiers".
   A tangency is the body's or the proof's. That decides what a failure
   means.
 
-  **The body's tangency.** Two cells leave what they share along one
-  tangent ray. Every separator between them is then tangent to that
-  ray, so order two cannot be avoided along it. The two leave along
-  one ray in these places:
-  - an edge's end, a cusp or a knife slit;
-  - at a vertex, two faces' corners sharing a ray;
-  - at a vertex, one face's two edges leaving it along one ray.
+  **The body's tangency.** Two cells leave what they share along a
+  common tangent direction. Every separator between them is then
+  tangent there, so order two cannot be avoided. Each cell leaves a
+  point along its tangent directions: an edge along one ray, a face
+  along its corner, a sector of its tangent plane. Two cells' directions
+  meet past what they share only in these places, taken by the kinds
+  of the two cells (anywhere else they part, or cross, at first order):
+  - **two faces at their edge:** their half-planes coincide only where
+    the wedge closes, at the edge's end (a cusp or a knife slit);
+  - **two edges at a vertex:** they leave along one ray, whatever faces
+    they bound (one face's corner closed to a horn, or two faces'
+    corners sharing a ray);
+  - **an edge and a face at a vertex:** the edge leaves along a ray in
+    the face's tangent plane, inside its corner (on the corner's rim
+    the ray is one of the face's edges, the case above);
+  - **two faces at a vertex:** their corners overlap in one tangent
+    plane, so they are tangent along a whole sector of directions.
 
   There the second derivative is the two cells' relative curvature
   across the contact, and the depth is how deep they could cross
