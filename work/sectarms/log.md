@@ -1116,3 +1116,18 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - MAJOR: the batch at the 257th floor cell decides only if the first 257 cells' box (depth-first order) holds the zero, so unit-coefficient crosses off the dyadic corners still decline `Budget`. Safe (a decline, and main declines them all) but the item is closed claiming more.
 - MINOR: four unsound mutants survive the rows; the de-dup branch has no row; the closed item contradicts itself on the osculating measurement.
 - Ruling: a bounded attempt to make the decision independent of arrival order, deciding from floor cells only. Deciding above the floor is the open C5 question and stays out of scope. If the attempt fails, reopen or file the regime with its grid rows, pin two at `Budget`, and state the limit. Opus fix pass dispatched with brief `fix-8958.md`.
+
+## 2026-12-14 03:15Z — safety check; osculating-node fork dispatched; PR 7537 re-review back
+
+- Safety check at 03:12Z: the 8993 and 8958 reviews are back and their fix passes are running; the 7537 re-review handed back during the check.
+- **Rim-ball fork:** not dispatched. Ruled moot; PR 8993 closes the item.
+- **Osculating-node fork** (`the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc`, the C5 reading):
+  - draws 155 (two designers) and 64 (even, so Opus is A); blinding pushed to `analysis/design-fork/osculating-node` (protocol 01b2fbcb3f);
+  - designers A and B dispatched concurrently with brief `fork-osculating.md` (problem only, read at PR 8958's commit `54c1d61f53`).
+- **PR 7537 re-review 3** (Fable, head `a7a84fc69b`): NOT-MERGEABLE-AS-IS on one blocker.
+  - M-cost: the 1e-12 subtract census takes 4808 s alone, against the nightly's 30-minute cap.
+  - The time goes to refining a face whose area enclosure is NaN from round 0 while its flux converges.
+  - A cheap early stop exists: refuse at the reading.
+  - Also: the pins discard the volume and its oracle check; nine pins are avoidable at a finer resolution; the ball's 1e-12 stop is unpinned; three moved pins go unstated in the body; the README contradicts itself on the cap (with `TRIM_IMAGE_SPANS` to add to the scalar item); `OffWall` is now read where a stretch is unsettled; a Hermite doc is wrong.
+  - M-built's fix holds; the bodies are right against closed forms.
+  - Fourth Opus fix pass dispatched with brief `fix-7537-r4.md`.
