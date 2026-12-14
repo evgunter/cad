@@ -2383,6 +2383,13 @@ fn section_end_reading<T: Real>(curve: &SectionCurve<T>) -> Option<SectionEndRea
 ///   `ρ`, reads Zero is the carrier's rounding: a kernel limitation
 ///   too. Any other definite miss keeps the gate's refusal.
 ///
+/// An end pin reads `ρ` across the dihedral between the section plane
+/// and the divided face at that end, `ρ / sin δ` (`sines`, start and
+/// end; [`dihedral_sine`]): the carrier is minted off each surface by its
+/// rounding, so it lies that over `sin δ` from their intersection, and at
+/// a plane grazing the face the miss a vertex reads is that lever, not
+/// the input's.
+///
 /// Every other check, a carrier with no bound, and an escalation that is
 /// no statement about the input keep the gate's refusal: a margin nobody
 /// could read, or an enclosure that straddles a boundary, which
@@ -2390,7 +2397,7 @@ fn section_end_reading<T: Real>(curve: &SectionCurve<T>) -> Option<SectionEndRea
 fn section_pin_refusal<T: Decide>(
     reading: SectionEndReading,
     face: FaceKey,
-    (spec, at): (&EdgeCurveSpec<T>, (Point3<T>, Point3<T>)),
+    (spec, at, sines): (&EdgeCurveSpec<T>, (Point3<T>, Point3<T>), (T, T)),
     refusal: EulerOpError,
     band: Band,
 ) -> JoinError {
@@ -2402,6 +2409,12 @@ fn section_pin_refusal<T: Decide>(
         geom_brep::carrier_resolution::resolution(&spec.carrier, spec.param_start, spec.param_end)
     else {
         return refusal.into();
+    };
+    let tiny = T::from_f64(f64::MIN_POSITIVE);
+    let read_at = |check: C| match check {
+        C::EndpointStart => rho / sines.0.max(tiny),
+        C::EndpointEnd => rho / sines.1.max(tiny),
+        _ => rho,
     };
     match *error {
         geom_brep::CertifyError::Escalated { check, cause, .. }
@@ -2416,7 +2429,7 @@ fn section_pin_refusal<T: Decide>(
                 _ => return refusal.into(),
             };
             match (
-                crate::validate::resolved_as(SECTION_PIN_RESOLUTION, rho, band),
+                crate::validate::resolved_as(SECTION_PIN_RESOLUTION, read_at(check), band),
                 typed,
             ) {
                 (Err(resolution), _) => JoinError::SectionUnresolved {
@@ -2445,7 +2458,7 @@ fn section_pin_refusal<T: Decide>(
             } else {
                 (spec.param_end, at.1)
             };
-            let inward = (spec.carrier.eval(t).distance(vertex) - rho).max(T::zero());
+            let inward = (spec.carrier.eval(t).distance(vertex) - read_at(check)).max(T::zero());
             match decide(SECTION_PIN_WITHIN, Margin::of(inward), band) {
                 Ok(Sign::Zero) => JoinError::SectionUnresolved {
                     face,
@@ -2459,6 +2472,26 @@ fn section_pin_refusal<T: Decide>(
             }
         }
         _ => refusal.into(),
+    }
+}
+
+/// **The sine of the dihedral between a section conic's plane and the
+/// divided face's surface at `p`**, `|n̂ × ĝ|` with `n̂` the carrier's axis
+/// and `ĝ` the surface's unit gradient there: `1` where the face is a
+/// plane or the carrier no conic, whose section the face does not
+/// condition.
+fn dihedral_sine<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    surface: Option<&geom::Surface<T>>,
+    p: Point3<T>,
+) -> T {
+    match (carrier.conic(), surface) {
+        (Some(k), Some(s)) if !matches!(s, geom::Surface::Plane { .. }) => {
+            let g = geom_brep::implicit_gradient(s, p);
+            let n = k.axis();
+            (n / n.norm()).cross(g / g.norm()).norm()
+        }
+        _ => T::one(),
     }
 }
 
@@ -3524,6 +3557,13 @@ impl<T: Decide> SegmentCurve<T> {
             body.resolve_vertex_point(ends.0, Proven),
             body.resolve_vertex_point(ends.1, Proven),
         );
+        let sines = spec.map_or((T::one(), T::one()), |spec| {
+            let surface = body.face_surface(face).ok();
+            (
+                dihedral_sine(&spec.carrier, surface, at.0),
+                dihedral_sine(&spec.carrier, surface, at.1),
+            )
+        });
         move |refusal| match (&refusal, read) {
             (EulerOpError::DescriptionUncertified { error, .. }, _)
                 if carried && reads_tangent(error) =>
@@ -3533,7 +3573,7 @@ impl<T: Decide> SegmentCurve<T> {
                 }
             }
             (_, Some((reading, spec))) => {
-                section_pin_refusal(reading, face, (&spec, at), refusal, band)
+                section_pin_refusal(reading, face, (&spec, at, sines), refusal, band)
             }
             (_, None) => refusal.into(),
         }

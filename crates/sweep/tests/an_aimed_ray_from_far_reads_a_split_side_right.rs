@@ -372,3 +372,48 @@ fn a_far_rays_wall_crossings_hold_their_true_roots() {
     }
     assert!(off_any, "the roots read from 10⁶ m are off the true ones");
 }
+
+/// **A seam split at a grazing tilt refuses its vertex as the kernel's
+/// limit, not the input's miss.** At the census's 8th and 15th azimuths,
+/// `10⁻⁷` off tangency, through the seam vertex, the stored vertex is the
+/// stored plane's origin to the bit. It lies `6.4576e-18` inside the
+/// stored wall, so the stored plane and wall cross its ruling `6.4576e-11`
+/// from it, inside the zero band. The minted section carrier is off each
+/// surface by its rounding, which across the `10⁻⁷` dihedral reads
+/// `2.2204e-9` at the vertex. That is the kernel's lever
+/// (`chord_join::section_pin_refusal` reads `ρ / sin δ`), so the split
+/// refuses `SectionUnresolved`, never `OnPlane`. At `0.5` rad off
+/// tangency the lever is the carrier's own rounding, and the same seam
+/// builds both sides.
+#[test]
+fn a_seam_split_at_a_grazing_tilt_refuses_its_vertex_as_the_kernels_limit() {
+    use topo::JoinError;
+    let tol = Tol::witness();
+    if tol.eps() != 1e-9 {
+        test_utils::vacuity::stood_down(
+            &format!("at ε {:e}", tol.eps()),
+            "the grazing poses' lever sits past ε/K at 1e-9 alone",
+        );
+        return;
+    }
+    for i in [8, 15] {
+        let phi = azimuth(i);
+        let (c, s) = (phi.cos(), phi.sin());
+        let cyl = cylinder(phi, tol);
+        let at = |psi: f64| {
+            let n = Vec3::new(c * psi.cos(), s * psi.cos(), psi.sin());
+            split(
+                &cyl,
+                &topo::test_support::split_plane(Point3::new(c, s, 0.0), n, tol),
+                tol,
+            )
+        };
+        let got = at(1e-7);
+        assert!(
+            matches!(got, Err(SplitError::Join(JoinError::SectionUnresolved { .. }))),
+            "φ {phi} ψ 1e-7: the kernel's limit, not the input's: {:?}",
+            got.err()
+        );
+        assert_eq!(read(phi, 0.5, 0.0, 1.0, tol), Read::Built, "φ {phi} ψ 0.5");
+    }
+}

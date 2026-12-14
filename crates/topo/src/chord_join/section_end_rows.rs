@@ -123,7 +123,13 @@ fn read(
     at: (Point3<f64>, Point3<f64>),
     refusal: EulerOpError,
 ) -> JoinError {
-    section_pin_refusal(reading, FaceKey::default(), (spec, at), refusal, band())
+    section_pin_refusal(
+        reading,
+        FaceKey::default(),
+        (spec, at, (1.0, 1.0)),
+        refusal,
+        band(),
+    )
 }
 
 /// On a carrier that resolves the edge, an escalated end pin is the
