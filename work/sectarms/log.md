@@ -1319,3 +1319,19 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - filed `a-conic-edge-inside-a-spline-face-takes-the-edge-plane-lane…` (P2).
 - **Fable full review dispatched** (`review-9283.md`); subscribed to the PR.
 - **PR 7537:** its fix-pass lane went idle at 14:26 with hosted CI red (gate, kernel, app, slow set), so I prodded it at 15:20.
+
+## 2026-12-14 — PR 9281 reviewed: APPROVE-WITH-FIXES; my certified-empty ruling reversed
+
+- **Review:** the meet is sound, fuzzed over 600 nets × 14 windows × 3 seeds. No MAJOR.
+- **Ruling reversed.** The reviewer's finding 1 showed that `crates/geom-brep/README.md` ~981-983 says NURBS × implicit "anything in band, escalates". That text is ratified: PR 6121, fork row 225, commit `1791c98b39`. The analytic plane × sphere pair escalates in band, so the NURBS walls' in-band empty contradicts ratified text.
+  - On main the flat wall already reads empty there. The PR extends that to curved walls.
+- **Fix pass sent:**
+  - `curved.rs::section` returns `Escalated` on an in-band decline;
+  - a gap-ladder row (NURBS flat, NURBS dome and the analytic plane against the sphere);
+  - a small-loop guard row;
+  - the reader list and the lazy form;
+  - the duplication collapses Ev asked for (`image`/`enclosed`, `residual_unless`, `net_hull` vs `rect_enclosure`, three meets);
+  - the stale sentences and the cost range;
+  - a fuzz row and unit rows.
+- **Incident:** the 9281 reviewer deleted the shared top-level `scratchpad/target` while the 9283 reviewer was compiling in it. I told the 9283 reviewer to restart inside `rev9283/`.
+- **Lesson for future briefs:** say "your scratch dir is X; never write at the scratchpad top level".
