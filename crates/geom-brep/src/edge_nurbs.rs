@@ -3414,7 +3414,13 @@ impl crate::carrier_image::ImageLane for PlaneNurbsRefusal {
 /// chart row or column) and are only missing its position, so each foot
 /// is a candidate they offer to the iso certification.
 ///
-/// Certifies nothing by itself, exactly as [`chart_image`] does not.
+/// Certifies nothing by itself, exactly as [`chart_image`] does not,
+/// so it reads the wall's and the point's `f64` middles: the feet are
+/// `f64` evidence whatever `T` is, and the candidates they place are
+/// judged at `T` by the caller's own check. Read at `T` itself, each of
+/// the inversion's Newton runs is certification arithmetic, which at a
+/// symbolic scalar mints a node per operation for the session (a boxed
+/// loft spent its evaluation and gigabytes here).
 ///
 /// # Errors
 ///
@@ -3432,6 +3438,11 @@ where
         sample: 0,
         last_distance: f64::NAN,
     };
+    let mid = |x: T| geom::mid_param(x.lo(), x.hi());
+    let (wall, point) = (
+        wall.map_scalar(mid),
+        Point3::new(mid(point.x), mid(point.y), mid(point.z)),
+    );
     let Ok(found) = wall.invert_within(point, band.escalate()) else {
         return Err(unsettled);
     };
