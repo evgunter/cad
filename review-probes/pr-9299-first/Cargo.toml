@@ -1,0 +1,17 @@
+[package]
+name = "fuzz"
+version = "0.0.0"
+edition = "2024"
+[dependencies]
+mesh = { path = "../../crates/mesh" }
+topo = { path = "../../crates/topo" }
+geom-core = { path = "../../crates/geom-core" }
+slotmap = "1"
+[profile.release]
+debug-assertions = true
+overflow-checks = true
+[workspace]
+
+[[bin]]
+name = "fuzz"
+path = "src/main.rs"
