@@ -82,15 +82,9 @@ fn semi_axes_exact(a: Vec3<f64>, b: Vec3<f64>) -> (f64, f64) {
         if x == 0.0 {
             return (0, i32::MAX);
         }
-        let bits = x.abs().to_bits();
-        let exp = ((bits >> 52) & 0x7ff) as i32;
-        let frac = (bits & ((1u64 << 52) - 1)) as i64;
-        let (m, e) = if exp == 0 {
-            (frac, -1074)
-        } else {
-            (frac | (1 << 52), exp - 1075)
-        };
-        (if x < 0.0 { -m } else { m }, e)
+        let (negative, m, e) = geom_core::exact::decompose(x).expect("a finite axis");
+        let m = i64::try_from(m).expect("53 bits");
+        (if negative { -m } else { m }, e)
     };
     let least = xs.iter().map(|&x| decode(x).1).min().expect("six");
     let big: Vec<BigInt> = xs

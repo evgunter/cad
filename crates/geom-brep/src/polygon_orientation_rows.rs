@@ -17,15 +17,9 @@ const TWO_UP: f64 = ONE_UP.next_up();
 
 /// `x` as `m·2^e` with `m` an integer (zero for zero).
 fn parts(x: f64) -> (i64, i32) {
-    let bits = x.to_bits();
-    let biased = i32::try_from((bits >> 52) & 0x7ff).unwrap();
-    let fraction = i64::try_from(bits & ((1 << 52) - 1)).unwrap();
-    let (m, e) = if biased == 0 {
-        (fraction, -1074)
-    } else {
-        (fraction | (1 << 52), biased - 1075)
-    };
-    (if x < 0.0 { -m } else { m }, e)
+    let (negative, m, e) = geom_core::exact::decompose(x).unwrap();
+    let m = i64::try_from(m).unwrap();
+    (if negative { -m } else { m }, e)
 }
 
 /// Twice the polygon's exact area, times `2^(−2·base)`, and `base`.

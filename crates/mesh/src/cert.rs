@@ -1294,15 +1294,9 @@ mod tests {
     /// oracle's own reading of an azimuth difference.
     fn exact_difference(a: f64, b: f64) -> (f64, f64) {
         let parts = |x: f64| -> (i128, i32) {
-            let bits = x.to_bits();
-            let exponent = ((bits >> 52) & 0x7ff) as i32;
-            let fraction = (bits & ((1u64 << 52) - 1)) as i128;
-            let (mantissa, e) = if exponent == 0 {
-                (fraction, -1074)
-            } else {
-                (fraction | (1i128 << 52), exponent - 1075)
-            };
-            (if x < 0.0 { -mantissa } else { mantissa }, e)
+            let (negative, mantissa, e) = geom_core::exact::decompose(x).expect("a finite azimuth");
+            let mantissa = i128::from(mantissa);
+            (if negative { -mantissa } else { mantissa }, e)
         };
         let ((ma, ea), (mb, eb)) = (parts(a), parts(b));
         let e = ea.min(eb);

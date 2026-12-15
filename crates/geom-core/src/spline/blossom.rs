@@ -944,20 +944,8 @@ mod tests {
         struct Q(BigInt, BigInt);
         impl Q {
             fn of(x: f64) -> Self {
-                let bits = x.to_bits();
-                let exp = ((bits >> 52) & 0x7ff) as i32;
-                let frac = BigInt::from(bits & ((1 << 52) - 1));
-                let (m, e) = if exp == 0 {
-                    (frac, -1074)
-                } else {
-                    (frac + (BigInt::from(1) << 52), exp - 1075)
-                };
-                let m = if x < 0.0 { -m } else { m };
-                if e >= 0 {
-                    Q(m << e as usize, BigInt::from(1))
-                } else {
-                    Q(m, BigInt::from(1) << (-e) as usize)
-                }
+                let (n, d) = crate::exact::Dyadic::of(x).expect("finite").to_ratio();
+                Q(n, d)
             }
             fn add(&self, o: &Q) -> Q {
                 Q(&self.0 * &o.1 + &o.0 * &self.1, &self.1 * &o.1)

@@ -121,31 +121,10 @@ impl Q {
 
     /// The exact value of a finite `f64`.
     fn of(x: f64) -> Self {
-        assert!(x.is_finite(), "the fuzz draws finite numbers");
-        if x == 0.0 {
-            return Self::int(0);
-        }
-        let bits = x.to_bits();
-        let sign = if bits >> 63 == 1 { -1 } else { 1 };
-        let exp = ((bits >> 52) & 0x7ff) as i64;
-        let frac = bits & ((1u64 << 52) - 1);
-        let (mant, e) = if exp == 0 {
-            (frac, -1074)
-        } else {
-            (frac | (1u64 << 52), exp - 1075)
-        };
-        let m = BigInt::from(mant) * sign;
-        if e >= 0 {
-            Self {
-                n: m << (e as usize),
-                d: BigInt::from(1),
-            }
-        } else {
-            Self {
-                n: m,
-                d: BigInt::from(1) << ((-e) as usize),
-            }
-        }
+        let (n, d) = geom_core::exact::Dyadic::of(x)
+            .expect("the fuzz draws finite numbers")
+            .to_ratio();
+        Self { n, d }
     }
 
     fn add(&self, o: &Self) -> Self {

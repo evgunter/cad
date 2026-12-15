@@ -16,27 +16,8 @@ pub(crate) struct Q {
 impl Q {
     /// The exact value of a finite `f64` (`m · 2^e`).
     pub(crate) fn of(x: f64) -> Self {
-        let bits = x.to_bits();
-        let sign: i64 = if bits >> 63 == 1 { -1 } else { 1 };
-        let exp = i32::try_from((bits >> 52) & 0x7ff).unwrap();
-        let frac = i64::try_from(bits & ((1 << 52) - 1)).unwrap();
-        let (m, e) = if exp == 0 {
-            (frac, -1074)
-        } else {
-            (frac | (1 << 52), exp - 1075)
-        };
-        let m = BigInt::from(sign * m);
-        if e >= 0 {
-            Self {
-                n: m << usize::try_from(e).unwrap(),
-                d: BigInt::from(1),
-            }
-        } else {
-            Self {
-                n: m,
-                d: BigInt::from(1) << usize::try_from(-e).unwrap(),
-            }
-        }
+        let (n, d) = geom_core::exact::Dyadic::of(x).unwrap().to_ratio();
+        Self { n, d }
     }
 
     pub(crate) fn add(&self, o: &Self) -> Self {

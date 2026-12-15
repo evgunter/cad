@@ -138,6 +138,29 @@ impl Dyadic {
         }
     }
 
+    /// The value as a fraction `n / d` with `d` a positive power of two.
+    #[must_use]
+    pub fn to_ratio(&self) -> (BigInt, BigInt) {
+        match u64::try_from(self.e) {
+            Ok(up) => (&self.m << up, BigInt::from(1)),
+            Err(_) => (self.m.clone(), BigInt::from(1) << self.e.unsigned_abs()),
+        }
+    }
+
+    /// The value in units of `2^unit`, where it is a whole number of
+    /// them: `None` where it is not.
+    #[must_use]
+    pub fn units(&self, unit: i64) -> Option<BigInt> {
+        match u64::try_from(self.e - unit) {
+            Ok(up) => Some(&self.m << up),
+            Err(_) => {
+                let down = (unit - self.e).unsigned_abs();
+                let q = &self.m >> down;
+                ((&q << down) == self.m).then_some(q)
+            }
+        }
+    }
+
     /// `self + o`, exactly.
     #[must_use]
     pub fn plus(&self, o: &Self) -> Self {
@@ -587,5 +610,21 @@ mod tests {
         for x in [0.0, -0.0, f64::NAN, f64::INFINITY] {
             assert_eq!(exponent(x), None, "{x}");
         }
+    }
+
+    /// **A value reads as a fraction and in units**: `−5·2⁻³` is
+    /// `−5/8` and 5 of `2⁻³`, `3·2²` is `12/1` and 48 of `2⁻²`, and
+    /// `2⁻³` is no whole number of `2⁻²`. Red with `units` shifting the
+    /// wrong way.
+    #[test]
+    fn a_value_reads_as_a_fraction_and_in_units() {
+        let d = |m: i64, e: i64| Dyadic::from_parts(BigInt::from(m), e);
+        assert_eq!(d(-5, -3).to_ratio(), (BigInt::from(-5), BigInt::from(8)));
+        assert_eq!(d(3, 2).to_ratio(), (BigInt::from(12), BigInt::from(1)));
+        assert_eq!(d(-5, -3).units(-3), Some(BigInt::from(-5)));
+        assert_eq!(d(3, 2).units(-2), Some(BigInt::from(48)));
+        assert_eq!(d(4, -3).units(-1), Some(BigInt::from(1)));
+        assert_eq!(d(1, -3).units(-2), None);
+        assert_eq!(of(f64::from_bits(1)).units(-1074), Some(BigInt::from(1)));
     }
 }

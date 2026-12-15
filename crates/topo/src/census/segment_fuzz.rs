@@ -95,16 +95,9 @@ struct Exact {
 
 /// The exact value of a finite `f64`, in counts of `2⁻¹⁰⁷⁴`.
 pub(super) fn big(x: f64) -> BigInt {
-    let bits = x.to_bits();
-    let exp = ((bits >> 52) & 0x7ff) as usize;
-    let frac = bits & ((1u64 << 52) - 1);
-    let (mant, shift) = if exp == 0 {
-        (frac, 0)
-    } else {
-        (frac | (1u64 << 52), exp - 1)
-    };
-    let m = BigInt::from(mant) << shift;
-    if bits >> 63 == 1 { -m } else { m }
+    geom_core::exact::Dyadic::of(x)
+        .and_then(|v| v.units(-1074))
+        .expect("the fuzz draws finite numbers")
 }
 
 fn big_sub(a: V, b: V) -> [BigInt; 3] {
