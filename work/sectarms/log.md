@@ -1546,3 +1546,9 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   The spiric cause is confirmed (852 of 867 s is 9 new builds); (b) is filed as P2. Teapot wall 3 now builds at 1e-12 and its pin was retired (`5f8070b833`); I asked for the new body's validation and volume, and why it builds now. Head is f9a1430602 (main merged).
 
 - 2026-12-15 — **9354 merged** (`55e76b2b34`): the closure build runs at two jobs when topo is in scope. Lint and closure were green; the kernel red was the main-red thin-lemon 1e-12 row only, noted on the PR. 9313's new head (771263e3b4) is green; awaiting the osc3 hand-back.
+
+- 2026-12-15 — **9313 merged** (`d0fff1f663`). **The 9242 design is fully built** (stages 9266, 9282, 9313).
+  - Final fix pass: `ClosedWindow`; no second order for a zero-width window on a crease (P2 item filed in `work/ssiarith`); the shared `Certification::meet_sound`, with pairs met directly so that a disjoint pair asserts.
+  - On current main, cells equal main's on all 193 touched rows except the nearly-osculating row: 44 cells against main's Budget at 100k. Main's own first-order reading has meanwhile tightened, likely 9325/9281. Time +2%.
+  
+  The osc3 lane is closed. **9303**: slow set red only on the square-wall fuzz row (5th seed `0x5b399a4c672c6527`); merge on kernel green. Record seeds 4 and 5 on the item.
