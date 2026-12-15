@@ -1254,11 +1254,20 @@ failure-output = "immediate-final"
 # Two thin bodies meshed and read at a fine δ (this box, dev, alone):
 #    0.33 s  stl::all a_mesh_that_bounds_no_region_is_not_written::a_rod_in_a_cavity_is_written_only_at_a_delta_that_parts_its_faces
 #    0.57 s  stl::all a_mesh_that_bounds_no_region_is_not_written::a_thin_ring_is_written_only_at_a_delta_that_parts_its_faces
+# The chord lens's plates of 24 and 40 square holes, whose profile takes
+# most of the time to validate and extrude (local debug, alone):
+#    1.26 s  mesh lens::tests::forty_holes_in_one_lens_clear_in_four_rounds
+#    0.92 s  mesh lens::tests::the_lens_budget_refuses_typed_when_it_is_spent
+# and the rounded puck less a pocket by its torus-bordered rim, meshed at
+# five δ (local debug, in the file's parallel pass):
+#    0.38 s  mesh::all a_ring_outside_its_face_refuses::a_pocket_in_a_caps_rim_chords_lens_beside_a_torus_meshes
 default-filter = """
 not (
   (binary_id(sweep::all) & test(=snowman::a_cap_thinner_than_delta_bounds_a_region)) |
   (binary_id(stl::all) & (test(=a_mesh_that_bounds_no_region_is_not_written::a_rod_in_a_cavity_is_written_only_at_a_delta_that_parts_its_faces) | test(=a_mesh_that_bounds_no_region_is_not_written::a_thin_ring_is_written_only_at_a_delta_that_parts_its_faces))) |
   (binary_id(geom-brep) & test(=polygon_orientation::rows::a_loop_wound_round_many_times_reads_its_sign)) |
+  (binary_id(mesh::all) & test(=a_ring_outside_its_face_refuses::a_pocket_in_a_caps_rim_chords_lens_beside_a_torus_meshes)) |
+  (binary_id(mesh) & (test(=lens::tests::forty_holes_in_one_lens_clear_in_four_rounds) | test(=lens::tests::the_lens_budget_refuses_typed_when_it_is_spent))) |
   (binary_id(topo::all) & test(=census_words::every_census_name_spelled_has_words)) |
   (binary_id(sweep::all) & test(=a_moved_cap_beside_a_tapered_wall_is_the_walls_iso::a_moved_cap_beside_a_tapered_wall_is_the_walls_iso)) |
   (binary_id(mesh::all) & (test(=patch_memo::the_memo_answers_the_plain_doors_mesh_on_a_miss_and_on_a_hit) | test(=probe_review::z5_positions_hash_stamp) | test(=lift_probes::the_spiric_bounded_torus_walls_outer_loop_is_a_simple_polygon) | test(=m7_nurbs_trimmed::nurbs_tessellation_is_deterministic) | test(=m7_nurbs_trimmed::swept_elbow_tessellates_watertight_and_volume_sane))) |
