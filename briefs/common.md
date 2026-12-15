@@ -5,7 +5,7 @@
 - One `CARGO_TARGET_DIR` of your own, outside the checkout (e.g. `/home/user/<lane>-target`).
 - Commit and push after every coherent step (merge-only: no rebase, no squash, no force-push; bring main in by `git merge origin/main`).
 - Account identifiers stay off GitHub: no email address or personal identifier in commits, PRs or files, except `evgunter` / `evgunter@gmail.com`. No model names in commits, PR text or code.
-- Fable is unavailable this sitting (2026-12-06): you are on Opus. No experiment row is recorded for this sitting's work: write nothing in `docs/SECOND-REVIEWER-LOG.md`, `docs/second-reviewer-log/` or `docs/DESIGN-FORK-LOG.md`.
+- Write nothing in `docs/SECOND-REVIEWER-LOG.md`, `docs/second-reviewer-log/` or `docs/DESIGN-FORK-LOG.md`; the orchestrator records those.
 - Do not edit `work/heldrecords/log.md` or the row's status header; the orchestrator writes state-sync. You MAY add a dated `## <date> — <what>` section to the row(s) you work, and you MUST file findings outside your fence as rows (`python3 scripts/work.py new ...`, discipline §6); `python3 scripts/work.py lint` must pass.
 - Before opening the PR: `git fetch origin && git merge origin/main`, and run `python3 scripts/work.py territory --base origin/main`; name coupled seams in the PR body.
 - Open the PR non-draft against the base named above, body per the discipline (what, why, sweep hit-list with dispositions and blind spot, pins, what moved). Wait for `gate ok` (poll in the foreground), fix reds.
