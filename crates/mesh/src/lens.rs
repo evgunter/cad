@@ -25,12 +25,12 @@
 //! `P` is any boundary point of `f` that is not the chord's own end by
 //! identity (a topology vertex, or one chord point of one edge); a point
 //! of another edge at the same position is read. The identity is read
-//! rather than left to (2) because a vertex is within ε of its carrier,
-//! not within rounding, so its foot on its own chord can fall a hair
-//! inside the arc; no body read places a vertex so, and no row reaches
-//! it. (2) is strict for the same reason in the other direction: a point
-//! whose foot is an end bitwise is that end's, and (1) reads it unfolded
-//! wherever a body places one.
+//! rather than left to (2): a chord's own end, its foot read back through
+//! the carrier's parameter, can land a rounding inside the arc, where (1)
+//! reads its degenerate triangle as a tie; every row that meshes a cut
+//! body goes wrong without it. (2) is strict: a foot at an end bitwise is
+//! that end's; no body read places another point's foot there, so no row
+//! holds the strictness.
 //!
 //! A round reads every face against the same chords and applies its cuts
 //! together, so no order of faces or edges is read: a chord a round finds
