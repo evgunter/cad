@@ -18353,6 +18353,62 @@ fn first_order(
             corner: corner(&qxs) || corner(&qys),
         };
     }
+    // PROBE S3: a piece whose zero is a shared vertex `v` alone, parted
+    // from the partner re-presented against `{v}` by a plane through `v`;
+    // every other piece against the partner's own presentation.
+    if std::env::var("TMP_S3").is_ok() && !near.edges.is_empty() {
+        let unposed = FacePoses::default();
+        let nposes = Poses::none(&unposed);
+        let at_v = |q: &Presented<'_>| match q.zero {
+            Zero::Point(_, _, v) if near.vertices.contains(&v) => Some(v),
+            _ => None,
+        };
+        let mixed = |mine: &[&Presented<'_>],
+                     theirs: &[&Presented<'_>],
+                     other: &Piece<'_>,
+                     first: bool|
+         -> bool {
+            mine.iter().all(|q| match at_v(q) {
+                Some(v) => {
+                    let alone = Near {
+                        edges: Vec::new(),
+                        vertices: vec![v],
+                    };
+                    let Ok(r) = present(other, &[], &alone.vertices, band, &nposes) else {
+                        return false;
+                    };
+                    let rs = r.pieces();
+                    let ok = !rs.is_empty()
+                        && rs.iter().all(|r| {
+                            let (a, b) = if first { (*q, *r) } else { (*r, *q) };
+                            planes_through(x, y, &alone, a, b)
+                                .into_iter()
+                                .any(|sep| read_apart(a, b, sep, extent, band))
+                        });
+                    if std::env::var("TMP_S3_LOG").is_ok() {
+                        eprintln!("S3 vertex piece {:?}/{:?} at {v:?}: {ok}", x.face, y.face);
+                    }
+                    ok
+                }
+                None => theirs.iter().all(|r| {
+                    if first {
+                        parted(q, r)
+                    } else {
+                        parted(r, q)
+                    }
+                }),
+            })
+        };
+        let any_vertex = qxs.iter().chain(qys.iter()).any(|q| at_v(q).is_some());
+        if any_vertex && (mixed(&qxs, &qys, y, true) || mixed(&qys, &qxs, x, false)) {
+            if std::env::var("TMP_S3_LOG").is_ok() {
+                eprintln!("S3 certified {:?}/{:?}", x.face, y.face);
+            }
+            return Outcome::Certified {
+                corner: corner(&qxs) || corner(&qys),
+            };
+        }
+    }
     // The pair's one shared vertex `v`, with shared edges near: the plane
     // through `v` alone, each face presented against `v` alone. Its own
     // path, not one more separator of the list above: those are read on
@@ -25552,6 +25608,25 @@ mod presentation_rows {
                     && (y.1 - 0.125).abs() < 1e-12,
                 "a piece's rectangle: {x:?} × {y:?}"
             );
+        }
+    }
+
+    /// PROBE S3.
+    #[test]
+    fn probe_s3_a_corner_a_rounding_past_straight() {
+        for delta in [0.0, 1e-7, 1e-13, -1e-13, -1e-7] {
+            let f = straight_at_vertex_1(PZ, PX, heading(180.0 + delta), (1, 2), PY);
+            // Partners sharing f's +x rim (key 1): rim index 0 of each is +x.
+            let quadrant = straight_at_vertex_1(PZ, MY, PX, (3, 1), MY);
+            let wall = straight_at_vertex_1(MY, PX, PZ, (1, 3), PZ);
+            let mut wall = wall;
+            let _ = &mut wall;
+            // Overlap: a coplanar partner from the sliver round to +x.
+            let inside = straight_at_vertex_1(PZ, heading(180.0 + delta.abs() / 2.0), PX, (3, 1), MY);
+            let q = parted_at_vertex_1(&f, &quadrant, &[(1, 0)]);
+            let w = parted_at_vertex_1(&f, &wall, &[(1, 1)]);
+            let o = parted_at_vertex_1(&f, &inside, &[(1, 0)]);
+            eprintln!("PROBE delta {delta}: quadrant {q}, wall {w}, overlap {o}");
         }
     }
 
