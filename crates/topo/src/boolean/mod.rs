@@ -162,6 +162,8 @@ mod section_table;
 #[cfg(test)]
 mod section_unbuilt_rows;
 mod spline_known;
+#[cfg(test)]
+pub(crate) use ops::gate_guarded_bare;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use ops::{ChartCache, section_report};
 pub(crate) use ops::{boundary_edges, describe_edges};

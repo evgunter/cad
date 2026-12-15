@@ -726,3 +726,63 @@ fn the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses() 
         "{what} crosses at P against stepR: {findings:?}"
     );
 }
+
+/// **A limit the op decided before its surgery stands ahead of the
+/// finish**: the notch 0.03 bands over its plate, as built, is a body
+/// the at-rest gate refuses `BoundaryMeetsItself`
+/// ([`a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose`]).
+/// Handed to the Boolean's result gate with an interior-loop guard's
+/// refusal standing (`boolean::ops::gate_guarded`), the gate answers
+/// with that refusal, `CurvedPairUnsupported` at the guard's site, and
+/// not with the finish's finding; handed with none, with the finish's.
+/// Red if the guard is raised after the finish again, which tells the
+/// caller their boundary meets itself where the fault is the kernel's
+/// limit.
+#[test]
+fn a_surgery_the_interior_loop_guard_refuses_is_refused_as_that_limit_not_as_a_crossing() {
+    let what = format!("the notch 0.03 bands over P, as built, at {SCALAR}");
+    let (_, body, faces) = every_pose_unfinished(0.03)
+        .into_iter()
+        .next()
+        .expect("the as-built pose");
+    let guard = crate::BooleanError::CurvedPairUnsupported {
+        op: Some(crate::BooleanOp::Subtract),
+        site: crate::PairRefusalSite::InteriorLoopGuard,
+        operand: crate::Operand::A,
+        face: faces["S"],
+        kind: geom::SurfaceKind::Cone,
+        other_face: faces["P"],
+        other_kind: geom::SurfaceKind::Plane,
+    };
+    let (s, p) = (faces["S"], faces["P"]);
+    let linear = Band::linear(tol()).unwrap();
+    match crate::boolean::gate_guarded_bare(body.clone(), Err(guard), linear, tol()) {
+        Err(crate::BooleanError::CurvedPairUnsupported {
+            site: crate::PairRefusalSite::InteriorLoopGuard,
+            face,
+            other_face,
+            ..
+        }) => assert_eq!(
+            (face, other_face),
+            (s, p),
+            "{what}: the guard's refusal, verbatim"
+        ),
+        other => panic!(
+            "{what}: the guard's refusal stands: {:?}",
+            other.map(|_| ())
+        ),
+    }
+    match crate::boolean::gate_guarded_bare(body, Ok(()), linear, tol()) {
+        Err(crate::BooleanError::ResultInvalid { findings }) => assert!(
+            findings
+                .as_slice()
+                .iter()
+                .any(|f| matches!(f, crate::ValidationError::BoundaryMeetsItself { .. })),
+            "{what}: unguarded, the finish refuses BoundaryMeetsItself: {findings:?}"
+        ),
+        other => panic!(
+            "{what}: unguarded, the finish refuses BoundaryMeetsItself: {:?}",
+            other.map(|_| ())
+        ),
+    }
+}

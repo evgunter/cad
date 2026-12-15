@@ -1424,14 +1424,17 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         &read_back,
     )?;
     body.sweep_and_close();
-    let body = gate(
+    // The interior-loop guard is raised inside the gate, ahead of the
+    // finish (`gate_guarded`): a surgery it refuses reaches the caller
+    // as that limit, not as a finding the finish reads on its body.
+    let body = gate_guarded(
         finished,
         &Held::of((&contacts, &coincidences), decls),
         &decls.operands,
+        interior_loops,
         band,
         tol,
     )?;
-    interior_loops?;
     let (graft_vertices, graft_edges, graft_dead_edges, mut graft_faces) = graft_rows(&fin.graft);
     // The naming's face divisions: the cut-ins', then the join's.
     let [mut face_fragments_a, face_fragments_b] =
@@ -2042,8 +2045,14 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
 ///
 /// Decided on the unmutated reduction and raised on the built body,
 /// so every refusal the join and the build meet first stands verbatim.
-/// It is raised after `gate`, whose tiers hold for a correct surgery
-/// whatever the classification.
+/// It is raised inside the result gate ([`gate_guarded`]): after the
+/// gate's reads of the body's pieces, its held-apart records and its
+/// coincident lines' overlap, and before the finish. The finish's tiers
+/// and its embedding question hold only for a correct surgery, and the
+/// guard's refusal says this surgery is one the kernel cannot vouch
+/// for: a finding the finish read on its body would tell the caller
+/// their geometry is at fault (the boundary meeting itself, say) where
+/// the fault is the kernel's limit.
 fn guard_refusal(op: BooleanOp, p: &PairVerdict) -> BooleanError {
     let (operand, face, kind, other_face, other_kind) = p.named();
     BooleanError::CurvedPairUnsupported {
@@ -7277,6 +7286,28 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<T::Finished, BooleanError> {
+    gate_guarded(body, held, operands, Ok(()), band, tol)
+}
+
+/// **[`gate`], with a limit the op decided before its surgery raised
+/// ahead of the finish**: `guard` is the interior-loop guard's answer
+/// ([`guard_refusal`]). Its refusal stands after the gate's reads of the
+/// body (its pieces, the held-apart records, the coincident lines'
+/// overlap) and before [`AtRestPolicy::finish`], whose tiers and
+/// embedding question read a body only a correct surgery built.
+///
+/// # Errors
+///
+/// As [`gate`]; and `guard`'s refusal, where the gate's reads ahead of
+/// the finish pass.
+pub(super) fn gate_guarded<T: Decide + Bounds + AtRestPolicy>(
+    body: Body<T>,
+    held: &Held<'_>,
+    operands: &[crate::FinishedOperand<T>],
+    guard: Result<(), BooleanError>,
+    band: Band,
+    tol: Tol,
+) -> Result<T::Finished, BooleanError> {
     // A record cites a row the op hands back beside the body, which the
     // carry renumbered it onto.
     if held.contacts.cites_past(held.rows).is_some() {
@@ -7314,6 +7345,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     {
         return Err(overlap);
     }
+    guard?;
     #[cfg(feature = "door-tier3-meter")]
     let from = std::time::Instant::now();
     #[cfg(any(test, feature = "test-support"))]
@@ -7339,6 +7371,18 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     let finished = finished.map_err(BooleanError::result_refused)?;
     line?;
     Ok(finished)
+}
+
+/// [`gate_guarded`] over a body built by hand, holding no record and
+/// no operand: a row reads which refusal the gate raises first.
+#[cfg(test)]
+pub(crate) fn gate_guarded_bare<T: Decide + Bounds + AtRestPolicy>(
+    body: Body<T>,
+    guard: Result<(), BooleanError>,
+    band: Band,
+    tol: Tol,
+) -> Result<T::Finished, BooleanError> {
+    gate_guarded(body, &Held::nothing(), &[], guard, band, tol)
 }
 
 /// **The face the result gate last refused a volume on, and its surface
