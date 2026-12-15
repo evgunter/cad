@@ -278,3 +278,76 @@ fn two_faces_that_share_nothing_and_touch_are_found_crossing() {
     stacked_at!(f64, "f64");
     stacked_at!(geom_core::interval::Interval, "Interval");
 }
+
+macro_rules! pierced_at {
+    ($t:ty, $name:literal) => {{
+        for pose in Pose::ALL {
+            let s = 1e6 * band().escalate();
+            let mut body = crate::Body::<$t>::new();
+            let at = |dz: f64| {
+                move |x: f64, y: f64, z: f64| {
+                    let [px, py, pz] = pose.place([x, y, z + dz]);
+                    Point3::new(<$t>::from_f64(px), <$t>::from_f64(py), <$t>::from_f64(pz))
+                }
+            };
+            let below = prism_ops(
+                &mut body,
+                &rect(),
+                (0.0, s),
+                at(0.0),
+                FaceGeometry::Certified,
+                tol(),
+            );
+            let square = [
+                (0.25 * s, 0.25 * s),
+                (0.75 * s, 0.25 * s),
+                (0.75 * s, 0.75 * s),
+                (0.25 * s, 0.75 * s),
+            ];
+            let post = prism_ops(
+                &mut body,
+                &square,
+                (0.0, s),
+                at(0.6 * s),
+                FaceGeometry::Certified,
+                tol(),
+            );
+            describe_as_intersections(&mut body, tol());
+            let g = crate::geometric(&body, tol())
+                .unwrap_or_else(|e| panic!("{}, {pose:?}: the boxes are geometric: {e:?}", $name));
+            let report = embedded(
+                &g,
+                vec![below.seed.face, post.sides[0].face],
+                band(),
+                Budgets {
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: PAIRS,
+                },
+            );
+            eprintln!(
+                "PIERCED {} {pose:?}: {:?} {:?}",
+                $name, report.verdict, report.receipt
+            );
+            assert!(
+                matches!(report.verdict, Embedding::Crosses(_)),
+                "{}, {pose:?}: a post's side pierces the box's top: {:?}",
+                $name,
+                report.verdict
+            );
+        }
+    }};
+}
+
+/// **Two faces that share nothing and cross are never parted.** A post
+/// `s` square in section, standing from `0.6·s` to `1.6·s` over the
+/// middle of the box under [`rect`], `s` tall, in one body: the post's
+/// first side pierces the box's top along a segment, and the two share
+/// nothing. Their centre stations stand `0.4·s` and more apart, so the
+/// bracket straddles every band. The question finds them crossing. Red
+/// where a bracket that does not conclude parts the pair or leaves it
+/// undivided.
+#[test]
+fn two_faces_that_share_nothing_and_cross_are_found_crossing() {
+    pierced_at!(f64, "f64");
+    pierced_at!(geom_core::interval::Interval, "Interval");
+}
