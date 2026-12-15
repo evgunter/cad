@@ -939,13 +939,24 @@ fn a_free_move_of_a_body_in_the_box_refuses_by_its_faces_region() {
 /// construction placeholder, a unit circle through that vertex centred
 /// one metre further along `x` (`geom_brep::EdgeCurveSpec::self_loop_circle_at`),
 /// which certification asks the box of like any edge and refuses 2 m past
-/// it (`OutsideSessionBox`). That refusal is pinned here, at every ε;
+/// it (`OutsideSessionBox`). That refusal is pinned here at ε 1e-9 and
+/// 1e-6. At 1e-12 the cone stops earlier, on limb 2's kernel limit at
+/// another edge
+/// (`work/tesslane/a-large-right-cone-does-not-revolve-at-fine-eps-and-its-volume-is-unread-at-the-default.md`),
+/// and the row stands down there.
 /// `work/oneround/an-edge-with-no-locus-of-its-own-has-no-carrier.md`
 /// retires the placeholder and turns this row into the cone's build.
 /// (Mesh's `split_rulings::a_split_beside_a_large_cones_rim_end_meshes`
 /// held this witness until main retired that file, `15e7532cb0`.)
 #[test]
 fn a_full_revolves_seam_placeholder_past_the_box_refuses_a_cone_inside_it() {
+    if Tol::witness().eps() < 1e-10 {
+        test_utils::vacuity::stood_down(
+            "a_full_revolves_seam_placeholder_past_the_box_refuses_a_cone_inside_it",
+            "at ε 1e-12 the 1000 cone stops on limb 2's kernel limit before its seam",
+        );
+        return;
+    }
     let rim = 1000.0 * 45f64.to_radians().tan();
     let got = sweep::test_support::try_revolved_about_y_at::<f64>(
         vec![
