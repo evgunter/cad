@@ -3142,8 +3142,9 @@ fn net_fidelity<T: Real>(net: &NurbsCurve3<T>, twin_net: &NurbsCurve3<T>) -> T {
 /// of a carrier's distance from a surface.
 #[derive(Debug)]
 pub(crate) enum Offset<T> {
-    /// A certified upper bound on it over the edge's interval.
-    Bound(T),
+    /// A certified upper bound on it over the edge's interval, and the
+    /// stop that ended limb 2's rounds there.
+    Bound(T, crate::HullStop),
     /// A certified lower bound on it at a break of the composite inside
     /// the edge's interval, past the band's zero, and the upper bound
     /// over the interval read on the same parts.
@@ -3160,7 +3161,7 @@ impl<T: geom_core::CertifiedEnclosure> Offset<T> {
     /// stalls the limb rather than passing on its ordinary ends.
     pub(crate) fn upper(&self) -> f64 {
         match self {
-            Self::Bound(b) | Self::Miss { bound: Ok(b), .. } => {
+            Self::Bound(b, _) | Self::Miss { bound: Ok(b), .. } => {
                 b.certified_bracket().map_or(f64::NAN, |(_, hi)| hi)
             }
             Self::Miss { bound: Err(_), .. } => f64::NAN,
@@ -3185,9 +3186,6 @@ pub(crate) struct OffsetRead<T> {
     pub(crate) offset: Offset<T>,
     /// The net it was read on.
     pub(crate) size: NetSize,
-    /// What ended the rounds ([`crate::HullStop`]): `Cleared` where a
-    /// round's bound cleared the band, the first reading's included.
-    pub(crate) stop: crate::HullStop,
     /// The upper bound's upper end in metres, for the refusal's payload
     /// and story (`limb2_offset_sup` fills it at a bracket scalar); NaN
     /// where none was read.
@@ -3211,7 +3209,7 @@ pub(crate) struct OffsetRead<T> {
 /// [`crate::pcurve_cache::limb2_offset_sup`]'s docs say, until the
 /// bound clears, a break's value lies past the band, or the crate's
 /// stop rule ends them ([`crate::ssi::certify::subdivide`]); the read
-/// says which ([`OffsetRead::stop`]). The bound is decided on
+/// says which ([`Offset::Bound`]). The bound is decided on
 /// [`net_incidence`] over the parts the rounds stopped on.
 pub(crate) fn offset_rounds<T: Decide>(
     hull: impl Fn(&[f64]) -> Result<(ProjectedHull, NetSize), PcurveCertifyError>,
@@ -3236,9 +3234,8 @@ pub(crate) fn offset_rounds<T: Decide>(
             let mut uncleared = Vec::new();
             hull.uncleared(band, &mut uncleared);
             OffsetRead {
-                offset: Offset::Bound(bound(&hull.data.0)?),
+                offset: Offset::Bound(bound(&hull.data.0)?, stop),
                 size: hull.data.1,
-                stop,
                 upper: f64::NAN,
                 floor: 0.0,
                 uncleared,
@@ -3255,7 +3252,6 @@ pub(crate) fn offset_rounds<T: Decide>(
                     bound: bound(&hull.data.0),
                 },
                 size: hull.data.1,
-                stop: crate::HullStop::Value,
                 upper: f64::NAN,
                 floor,
                 uncleared,
@@ -3288,9 +3284,8 @@ pub(crate) fn offset_cleared<T: Decide>(
     let (hull, size) = round.data;
     let (incidence, _) = net_incidence(&hull, window, locus, twin, T::zero(), band, true)?;
     Ok(Some(OffsetRead {
-        offset: Offset::Bound(incidence),
+        offset: Offset::Bound(incidence, crate::HullStop::Cleared),
         size,
-        stop: crate::HullStop::Cleared,
         upper: f64::NAN,
         floor: 0.0,
         uncleared: Vec::new(),

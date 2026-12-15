@@ -533,10 +533,10 @@ impl CarrierNet {
     }
 
     /// **The net's own enclosure width**, in metres: the widest of its
-    /// controls' enclosures over every channel. What the composite read
-    /// of the carrier cannot be sharper than, whatever it is composed
-    /// with: the carrier's own rounding in the frame it is written in.
-    /// NaN where a control does not certify.
+    /// controls' enclosures over every channel, a closed form's Taylor
+    /// remainder included. What the composite read of the carrier cannot
+    /// be sharper than, whatever it is composed with. NaN where a control
+    /// does not certify.
     pub(crate) fn width(&self) -> f64 {
         widest_control(&self.coords)
     }

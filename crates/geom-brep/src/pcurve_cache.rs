@@ -4904,9 +4904,8 @@ mod limb2_quick {
 
     /// The deepest level a span is halved to. [`dyadic`]'s step is
     /// `τ/2ᵈ` with `2ᵈ` a `u32`, so a level-30 span's halves are still
-    /// representable; a span of `τ/2³⁰ ≈ 5.9e-9` rad that has not
-    /// cleared is at its net's rounding, not its remainder, and a span
-    /// at this level that does not clear ends the reading.
+    /// representable, and a span at this level (`τ/2³⁰ ≈ 5.9e-9` rad)
+    /// that does not clear ends the reading.
     pub(super) const DEPTH: u32 = 30;
 
     /// One span's reading: its part, and its net's widths and box.
@@ -18115,9 +18114,8 @@ mod limb2_quick_rows {
     ) -> String {
         match read {
             Ok(r) => format!(
-                "{:?} {:?} {:x} {:x} {:x}",
+                "{:?} {:x} {:x} {:x}",
                 r.offset,
-                r.stop,
                 r.upper.to_bits(),
                 r.size.width.to_bits(),
                 r.size.extent.to_bits()
@@ -18309,7 +18307,7 @@ mod limb2_quick_rows {
             )
             .unwrap();
             assert!(
-                matches!(read.offset, projected::Offset::Bound(_)) && read.upper <= band.zero(),
+                matches!(read.offset, projected::Offset::Bound(..)) && read.upper <= band.zero(),
                 "{:?}: the spiric clears: {:?}",
                 operand.kind(),
                 read.offset
@@ -18433,7 +18431,7 @@ mod limb2_quick_rows {
                     band,
                 )
                 .unwrap();
-                if let projected::Offset::Bound(b) = read.offset {
+                if let projected::Offset::Bound(b, _) = read.offset {
                     passes += 1;
                     if limb2_memo::counts().1 == misses {
                         first += 1;
@@ -18446,7 +18444,7 @@ mod limb2_quick_rows {
                 }
                 if lo == hi && truth < 0.5e-9 {
                     assert!(
-                        matches!(read.offset, projected::Offset::Bound(_)),
+                        matches!(read.offset, projected::Offset::Bound(..)),
                         "[π/2 ± {lo}]: under the band, a pass"
                     );
                 }

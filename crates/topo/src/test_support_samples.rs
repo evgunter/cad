@@ -801,14 +801,6 @@ fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
             extent: 2.0,
         },
         A::KernelLimit {
-            operand: geom::SurfaceKind::Cylinder,
-            bound: 1e-13,
-            margin: MarginDiag::value(1e-13),
-            stop: geom_brep::HullStop::Value,
-            width: 1e-14,
-            extent: 2.0,
-        },
-        A::KernelLimit {
             operand: geom::SurfaceKind::Sphere,
             bound: 1e-6,
             margin: MarginDiag::value(1e-6),
@@ -3195,11 +3187,7 @@ mod tests {
                                 }
                                 geom_brep::HullStop::Work => {
                                     "The rounds that halve the curve's spans ran out of work \
-                                     while the bound was still falling."
-                                }
-                                geom_brep::HullStop::Value => {
-                                    "The rounds stopped at a point of the curve whose certified \
-                                     distance lies past the tolerance."
+                                     before they stalled."
                                 }
                                 geom_brep::HullStop::Cleared => {
                                     "The bound cleared on the curve's spans but not as read \

@@ -612,7 +612,7 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     let read = read.unwrap_or_else(reader).map_err(offset_refusal)?;
     let arm = &ANALYTIC_HULL;
     let sup = match read.offset {
-        Offset::Bound(sup) => sup,
+        Offset::Bound(sup, _) => sup,
         Offset::Miss { bound, .. } => {
             let floor = read.floor;
             let decided = decide_reported(arm.value, Margin::<T>::bound(floor), band);
@@ -6107,7 +6107,7 @@ mod tests {
             };
             read_any += 1;
             match read.offset {
-                Offset::Bound(bound) => {
+                Offset::Bound(bound, _) => {
                     for k in 0..=128 {
                         let t = f64::from(k) / 128.0;
                         let (d, scale) = distance(t);
@@ -6358,7 +6358,7 @@ mod one_reader_rows {
         let ruling = segment(on(-1.0), on(1.0));
         let carrier =
             limb2_offset_sup(&ruling, (0.0, 1.0), &cone, Limb2Locus::Carrier, band).unwrap();
-        let Offset::Bound(bound) = carrier.offset else {
+        let Offset::Bound(bound, _) = carrier.offset else {
             panic!("the double cone holds the ruling: {carrier:?}");
         };
         assert!(bound <= band.zero(), "the ruling's bound {bound:e} clears");
@@ -6389,7 +6389,7 @@ mod one_reader_rows {
         let segment = segment(off(-1.5), off(-0.5));
         let read =
             limb2_offset_sup(&segment, (0.0, 1.0), &cone, Limb2Locus::Carrier, band).unwrap();
-        let Offset::Bound(bound) = read.offset else {
+        let Offset::Bound(bound, _) = read.offset else {
             panic!("the double cone bounds the segment: {read:?}");
         };
         let distance = delta * half_angle.cos();

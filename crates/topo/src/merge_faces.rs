@@ -758,14 +758,13 @@ pub(crate) fn edge_on_plane_refusal(diag: &Indeterminate) -> String {
 /// line carrier. A line is the chord between those vertices, so its miss
 /// is their offset plus a few ulp of coordinates, within the share of
 /// the band K's headroom presumes (`crate::validate::resolved`'s
-/// premise). Limb 2's bound of a line against a plane is that residual
-/// over the whole span where it lies far above the net's own rounding:
-/// the composite is linear, so the bound is attained at an end, and limb
-/// 2 decides it as a measured value
+/// premise). Limb 2 reads a line against a plane at the line's two ends,
+/// since its distance is affine along it: an end whose enclosure
+/// excludes zero is a measured value
 /// (`geom_brep::AnalyticRung3Refusal::Escalated` on its `HullValue`
-/// limb), which reads as the input's like the sampled one. Within the
-/// rounding it stays the kernel's limit
-/// (`geom_brep::AnalyticRung3Refusal::KernelLimit`), a kilometre chord's.
+/// limb), which reads as the input's like the sampled one; an end whose
+/// enclosure reaches zero is only an upper bound, and the refusal stays
+/// the kernel's limit (`geom_brep::AnalyticRung3Refusal::KernelLimit`).
 pub(crate) fn edge_on_faces_reading(
     carrier: geom::CurveKind,
     refusal: &EulerOpError,

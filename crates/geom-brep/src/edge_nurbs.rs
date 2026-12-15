@@ -2344,20 +2344,23 @@ pub(crate) fn limb2<T: Decide>(
     let OffsetRead {
         offset,
         size,
-        stop,
         upper,
         floor,
         ..
     } = read.map_err(refused)?;
     let decided = match (T::WITNESS, offset) {
-        (geom_core::Witness::Exact, Offset::Bound(_) | Offset::Miss { bound: Ok(_), .. }) => {
+        (geom_core::Witness::Exact, Offset::Bound(..) | Offset::Miss { bound: Ok(_), .. }) => {
             limb2_enclosure_as(kind, floor, upper, band, |free| {
                 free_residual(carrier, params, operand, free)
             })
         }
-        (_, Offset::Bound(bound)) => upper_bound(kind, bound, upper, (size, stop), band),
-        (_, Offset::Miss { floor, bound }) => measured_miss(kind, floor, band)
-            .and_then(|()| upper_bound(kind, bound.map_err(refused)?, upper, (size, stop), band)),
+        (_, Offset::Bound(bound, stop)) => upper_bound(kind, bound, upper, size, stop, band),
+        // The rounds stopped on a break whose floor lies past the band's
+        // zero (`Hull::past`), so the measured miss never decides Zero
+        // and the upper bound is never reached.
+        (_, Offset::Miss { floor, .. }) => measured_miss(kind, floor, band).and_then(|()| {
+            unreachable!("a break's floor past the band's zero is never decided Zero")
+        }),
     };
     match (decided, ends) {
         (Err(AnalyticRung3Refusal::Limb { .. }), _) | (_, None) | (Ok(_), _) => decided,
@@ -2624,7 +2627,8 @@ fn upper_bound<T: Decide>(
     operand: geom::SurfaceKind,
     bound: T,
     upper: f64,
-    (size, stop): (crate::pcurve_cache::projected::NetSize, HullStop),
+    size: crate::pcurve_cache::projected::NetSize,
+    stop: HullStop,
     band: Band,
 ) -> Result<MarginDiag, AnalyticRung3Refusal> {
     let limit = |margin| AnalyticRung3Refusal::KernelLimit {
@@ -3951,7 +3955,7 @@ mod tests {
         use geom_core::Interval;
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
         let decide = |b: Interval| {
-            let upper = Offset::Bound(b).upper();
+            let upper = Offset::Bound(b, crate::HullStop::Stall).upper();
             limb2_enclosure_as::<Interval>(geom::SurfaceKind::Plane, 0.0, upper, band, |_| b)
         };
         assert!(

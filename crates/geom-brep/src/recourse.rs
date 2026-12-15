@@ -1167,9 +1167,6 @@ pub const CARRIER_DOMAIN_RECOURSE: &str = "Recourse: give the curve a parameter 
 pub enum HullStop {
     /// A round's bound cleared the band's zero.
     Cleared,
-    /// A break's certified value lay past the band's zero, so no bound
-    /// over a span holding it can clear.
-    Value,
     /// The rounds stopped lowering the bound: two rounds in a row left
     /// the lowest bound where it was, no span was left to halve, or a
     /// round's bound was refused.
@@ -1191,13 +1188,7 @@ pub(crate) fn kernel_limit_end(stop: HullStop) -> End<'static> {
             geom_core::kernel_limit_recourse!()
         ),
         HullStop::Work => concat!(
-            "The rounds that halve the curve's spans ran out of work while the bound was \
-             still falling. ",
-            geom_core::kernel_limit_recourse!()
-        ),
-        HullStop::Value => concat!(
-            "The rounds stopped at a point of the curve whose certified distance lies past \
-             the tolerance. ",
+            "The rounds that halve the curve's spans ran out of work before they stalled. ",
             geom_core::kernel_limit_recourse!()
         ),
         HullStop::Cleared => concat!(

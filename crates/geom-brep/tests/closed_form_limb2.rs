@@ -507,13 +507,47 @@ fn an_edge_across_the_box_refuses_as_the_kernel_limit_on_the_stall() {
     );
 }
 
+/// **A Villarceau arc the rounds cannot finish stops on the work, and its
+/// story says so**: `R = 500`, `r = 0.05`, over `(0.25, 1.75)` at the
+/// least admitted ε. The work budget (`SSI_HULL_WORK`) ends the rounds
+/// before they stall, and the kernel limit carries that stop to its
+/// story. Red if the payload drops the stop the rounds returned.
+#[test]
+fn a_thin_torus_villarceau_arc_refuses_as_the_kernel_limit_on_the_work() {
+    let (big, small) = (500.0_f64, 0.05_f64);
+    let torus = Surface::Torus {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
+    };
+    let tilt = (small / big).asin();
+    let (m, u) = (
+        Vec3::new(-tilt.sin(), 0.0, tilt.cos()),
+        Vec3::new(tilt.cos(), 0.0, tilt.sin()),
+    );
+    let bitangent = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), m, u),
+    };
+    let outer = Curve3::circle(
+        Point3::new(0.0, small, 0.0),
+        m,
+        geom_core::Size::fixture(big),
+        u,
+    );
+    let got = certify(&torus, &bitangent, &outer, (0.25, 1.75), least_band());
+    let stop = kernel_limit(&got).map(|(_, _, stop, _)| stop);
+    assert_eq!(stop, Some(geom_brep::HullStop::Work), "{got:?}");
+    let ending = got
+        .unwrap_err()
+        .ending(geom_brep::recourse::Reading::Build)
+        .unwrap_or_default();
+    assert!(ending.contains("ran out of work"), "{ending}");
+}
+
 /// **A thin torus's circles certify through its composite**: on a torus
 /// with `R/r = 50`, at the gate's finest band, a Villarceau arc, which no
 /// closed form of the within-band reader reads, certifies through limb
-/// 2's composite, posed about the tube's core (about the torus's centre
-/// it bounded the arc far above the net's own rounding and refused at
-/// the kernel's limit). So does the circle where a level plane cuts the
-/// same torus, coaxial with it.
+/// 2's composite, posed about the tube's core. So does the circle where
+/// a level plane cuts the same torus, coaxial with it.
 #[test]
 fn a_thin_torus_circle_certifies_through_its_composite() {
     let (big, small) = (10.0_f64, 0.2_f64);
