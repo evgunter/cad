@@ -2,10 +2,11 @@
 id: the-endpoint-census-reads-seven-undispositioned-reads-in-germs-files
 kind: issue
 title: The certified-endpoint census reads seven new undispositioned endpoint reads in GERM's files (pcurve_cache.rs +2, ssi/certify.rs +4, topo props.rs +1)
-status: open
+status: closed
 opened: 2026-12-03
 priority: P1
 cost: E
+closed: 2026-12-15
 ---
 
 Filed by GREEN (lane `green-p1-batch-a`, PR 8086) from
@@ -33,3 +34,14 @@ this row. The census goes red again on the next move in either direction.
 ## Done when
 
 Each read is dispositioned and the line's note says how, without the pin.
+
+## Closed
+
+2026-12-15, by PICKUP (PR body). The seven reads are found with the census's own walk, each read named with its enclosing `fn`, and each is argued in its file's roster note. The "pinned red" prefixes are gone.
+- **`pcurve_cache.rs` (9, 2):** `limb2_twin`'s 2, the midpoints of the squared axis's components, which only pick the reference basis (a NaN picks `z`). The note's `limb2_offset_sup` reads now live in `Limb2Net::of`, and the note says so.
+- **`ssi/certify.rs` (30, 4):**
+  - `hull_limb`'s 1: the upper end of `sup + reach` over exact points, an upper bound decided at the band.
+  - `chart_domain_limb`'s 3: the `stretch_sup` arms' upper ends, and the metered escape's upper end, the reach decided at the band and added to the hull bound.
+  
+  The asking function is now `span_hulls`, and the note's "other 19" is corrected to 26: 18 `T: Bounds` reads and 8 argued.
+- **`topo/props.rs` (12, 3):** `whole_width_len`'s 1, the upper end of `3·volume_pad` over exact points, the half-width of a flux bracket `mean_boundary_displacement` refuses unless finite. "The other 8" is now 9.

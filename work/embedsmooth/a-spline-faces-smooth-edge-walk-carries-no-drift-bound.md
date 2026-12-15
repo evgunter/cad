@@ -2,12 +2,13 @@
 id: a-spline-faces-smooth-edge-walk-carries-no-drift-bound
 kind: issue
 title: Beside a spline face, check 4 reads its edge's wedge at the stations alone, so it certifies no class, sign or bend over the spans between them
-status: review
+status: closed
 opened: 2026-12-14
 priority: P1
 cost: M
 pr: 9344
 branch: embedsmooth/drift-bound
+closed: 2026-12-15
 ---
 
 

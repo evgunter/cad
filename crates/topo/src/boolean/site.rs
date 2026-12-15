@@ -114,7 +114,6 @@ macro_rules! each_cited {
             | BooleanError::NormalAtSplineCrease { operand, face, .. }
             | BooleanError::PierceLeverUnread { operand, face, .. }
             | BooleanError::PointInFaceRefused { operand, face, .. }
-            | BooleanError::NurbsExtentUnsupported { operand, face }
             | BooleanError::FallbackExtentUnsupported { operand, face, .. }
             | BooleanError::SpheresMeet { operand, face, .. }
             | BooleanError::SlitFaceGlued { operand, face, .. }

@@ -2,10 +2,11 @@
 id: a-tangency-beside-a-spline-face-is-not-carried-across-its-spans
 kind: issue
 title: Beside a spline face a seam or a wedge end the stations agree on is never carried across its spans, so it earns no class and no Tangent mark
-status: open
+status: parked
 opened: 2026-12-15
 priority: P1
 cost: M
+blocked_on: [9374]
 ---
 
 

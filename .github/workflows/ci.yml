@@ -452,6 +452,8 @@ jobs:
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
             echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+            # Opt-0 frames need a larger test thread stack (the wrapper says why).
+            echo "RUST_MIN_STACK=8388608"
           } >> "$GITHUB_ENV"
           touch "$RUNNER_TEMP/opt0-marker"
       - name: install cargo-nextest (pinned, official prebuilt)
@@ -613,6 +615,8 @@ jobs:
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
             echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+            # Opt-0 frames need a larger test thread stack (the wrapper says why).
+            echo "RUST_MIN_STACK=8388608"
           } >> "$GITHUB_ENV"
           touch "$RUNNER_TEMP/opt0-marker"
       - name: install cargo-nextest (pinned, official prebuilt)
@@ -913,9 +917,14 @@ jobs:
         uses: ./.github/actions/install-nextest
         with:
           version: ${{ env.NEXTEST_VERSION }}
+      # The `budget` arm compiles only the tour's `tess-budget` mode, which
+      # the nightly's `release-budget` row runs; checking it here costs a
+      # re-check of `mesh` and what depends on it, and keeps that mode from
+      # going uncompiled until the night after a tour change.
       - name: fmt + clippy
         run: |
           (cd demos/tour && cargo fmt --check && cargo clippy --all-targets -- -D warnings)
+          (cd demos/tour && cargo clippy --all-targets --features budget -- -D warnings)
           (cd demos/wild && cargo fmt --check && cargo clippy --all-targets -- -D warnings)
       # The `ci` profile (demos/tour/.config/nextest.toml) leaves out the
       # tour rows that run only nightly. The `ci-tour` cargo profile is
@@ -1092,6 +1101,7 @@ jobs:
               CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=false cargo test --release -p topo --lib --no-run ;;
             demos)
               for d in demos/tour demos/wild; do (cd "$d" && cargo clippy --all-targets); done
+              (cd demos/tour && cargo clippy --all-targets --features budget)
               (cd demos/tour && cargo test --no-run --profile ci-tour) ;;
             tools)
               for t in k-lint tess-lint tess-meter; do
