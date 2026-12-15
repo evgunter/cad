@@ -270,3 +270,7 @@
   - The pins and both mutants hold.
   - The pre-merge census is identical in reds; 10 tests moved SecondOrder→Departure, the keel fate-corner among them, and none moved from built to refused.
   The PR opens once the census against b62503288c, with union_flush added, is in.
+- 2026-12-15 (orchestrator): PR 9341, cusp across a tie, is open into the gate (head 8ea9f752e8, on b62503288c).
+  - Census: ci 18 and named 48 red on both sides, identical. None moves from built to refused. 13 move SecondOrder→Departure, all 4 targets among them; none builds until EMBEDCHART's separators land.
+  - Dual Opus review: A session_01BJC3B4C8KoNM8pqTes8AZC, B session_01BJC3B3q3ZW9AQqyoUF321J (brief: soundness of the fall-through across each tie kind, common_edge, None callers, census spot-check, own mutants).
+  - EMBEDCHART is told.
