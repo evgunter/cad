@@ -1,0 +1,198 @@
+# Signatures that take the run's tolerance (57 production)
+
+Before at 871cde5af, after at the threading head.
+
+- `arc_to`, `crates/editor-core/src/trace.rs:696` → `:703`
+  - before: `fn arc_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>( face: &TracedFace<T>, pen: Point2<T>, centre: Point2<T>, winding: ArcSweep, crossing: TraceCrossing, band: Band, ) -> Result<(Point2<T>, Vec3<T>), TraceStepFault>`
+  - after: `fn arc_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>( face: &TracedFace<T>, pen: Point2<T>, centre: Point2<T>, winding: ArcSweep, crossing: TraceCrossing, band: Band, tol: geom_core::Tol, ) -> Result<(Point2<T>, Vec3<T>), TraceStepFault>`
+- **PUBLIC** `cross`, `crates/geom-brep/src/curve_face.rs:749` → `:749`
+  - before: `pub fn cross<T: crate::ScalarLanes>( span: &Span<'_, T>, surface: &geom::Surface<T>, band: Band, ) -> Result<Crossings<T>, CrossRefusal<T>>`
+  - after: `pub fn cross<T: crate::ScalarLanes>( span: &Span<'_, T>, surface: &geom::Surface<T>, band: Band, tol: geom_core::Tol, ) -> Result<Crossings<T>, CrossRefusal<T>>`
+- **PUBLIC** `departure_from_curve`, `crates/geom-brep/src/curve_face/carrier_distance.rs:308` → `:308`
+  - before: `pub fn departure_from_curve<T: crate::ScalarLanes>( span: &crate::curve_pair::Span<'_, T>, from: crate::curve_pair::SpanEnd, bound: &geom::Curve3<T>, n: Vec3<T>, band: Band, ) -> Result<Leaves, DepartureRefusal>`
+  - after: `pub fn departure_from_curve<T: crate::ScalarLanes>( span: &crate::curve_pair::Span<'_, T>, from: crate::curve_pair::SpanEnd, bound: &geom::Curve3<T>, n: Vec3<T>, band: Band, tol: geom_core::Tol, ) -> Result<Leaves, DepartureRefusal>`
+- **PUBLIC** `departure`, `crates/geom-brep/src/curve_face/carrier_distance.rs:495` → `:496`
+  - before: `pub fn departure<T: crate::ScalarLanes>( span: &crate::curve_pair::Span<'_, T>, from: crate::curve_pair::SpanEnd, surface: &geom::Surface<T>, band: Band, ) -> Result<Leaves, DepartureRefusal>`
+  - after: `pub fn departure<T: crate::ScalarLanes>( span: &crate::curve_pair::Span<'_, T>, from: crate::curve_pair::SpanEnd, surface: &geom::Surface<T>, band: Band, tol: geom_core::Tol, ) -> Result<Leaves, DepartureRefusal>`
+- `torus_method`, `crates/geom-brep/src/curve_face/circle_torus.rs:182` → `:184`
+  - before: `pub(super) fn torus_method<T: crate::ScalarLanes>( span: &crate::curve_pair::Span<'_, T>, torus: &geom::Surface<T>, form: super::pose::Formed<T>, band: Band, ) -> Result<super::cross::Walked<T>, &'static str>`
+  - after: `pub(super) fn torus_method<T: crate::ScalarLanes>( span: &crate::curve_pair::Span<'_, T>, torus: &geom::Surface<T>, form: super::pose::Formed<T>, band: Band, tol: Option<geom_core::Tol>, ) -> Result<super::cross::Walked<T>, &'static str>`
+- **PUBLIC** `cross_reading`, `crates/geom-brep/src/curve_face/conic_oracle.rs:332` → `:332`
+  - before: `pub fn cross_reading( carrier: &geom::Curve3<f64>, span: (f64, f64), surface: &geom::Surface<f64>, band: geom_core::Band, ) -> CrossReading`
+  - after: `pub fn cross_reading( carrier: &geom::Curve3<f64>, span: (f64, f64), surface: &geom::Surface<f64>, band: geom_core::Band, tol: geom_core::Tol, ) -> CrossReading`
+- `conic_quadric_method`, `crates/geom-brep/src/curve_face/conic_quadric.rs:349` → `:355`
+  - before: `pub(super) fn conic_quadric_method<T: crate::ScalarLanes>( span: &crate::curve_pair::Span<'_, T>, surface: &geom::Surface<T>, form: super::pose::Formed<T>, band: Band, ) -> Result<Walked<T>, &'static str>`
+  - after: `pub(super) fn conic_quadric_method<T: crate::ScalarLanes>( span: &crate::curve_pair::Span<'_, T>, surface: &geom::Surface<T>, form: super::pose::Formed<T>, band: Band, tol: Option<geom_core::Tol>, ) -> Result<Walked<T>, &'static str>`
+- **PUBLIC** `cross`, `crates/geom-brep/src/curve_face/cross.rs:1160` → `:1166`
+  - before: `pub fn cross<T: crate::ScalarLanes>( span: &Span<'_, T>, surface: &geom::Surface<T>, band: Band, ) -> Result<Crossings<T>, CrossRefusal<T>>`
+  - after: `pub fn cross<T: crate::ScalarLanes>( span: &Span<'_, T>, surface: &geom::Surface<T>, band: Band, tol: geom_core::Tol, ) -> Result<Crossings<T>, CrossRefusal<T>>`
+- `distance_walk`, `crates/geom-brep/src/curve_face/ellipse_torus.rs:75` → `:75`
+  - before: `pub(super) fn distance_walk<T: crate::ScalarLanes>( carrier: &geom::Curve3<T>, torus: &geom::Surface<T>, (t0, t1): (T, T), (degree, rows): (u8, &SubdivisionRows), posed: bool, band: Band, ) -> Result<super::cross::Walked<T>, &'static str>`
+  - after: `pub(super) fn distance_walk<T: crate::ScalarLanes>( carrier: &geom::Curve3<T>, torus: &geom::Surface<T>, (t0, t1): (T, T), (degree, rows): (u8, &SubdivisionRows), posed: Option<geom_core::Tol>, band: Band, ) -> Result<super::cross::Walked<T>, &'static str>`
+- `carry_contacts`, `crates/sweep/src/blend/naming.rs:435` → `:435`
+  - before: `pub(super) fn carry_contacts<T: topo::AtRestPolicy>( &self, records: &topo::ContactRecords, body: &topo::Body<T>, band: geom_core::Band, region: Option<T::RegionLane>, ) -> Result<topo::ContactRecords, topo::CarryRefusal>`
+  - after: `pub(super) fn carry_contacts<T: topo::AtRestPolicy>( &self, records: &topo::ContactRecords, body: &topo::Body<T>, band: geom_core::Band, region: Option<T::RegionLane>, tol: geom_core::Tol, ) -> Result<topo::ContactRecords, topo::CarryRefusal>`
+- `insert_null_pairs`, `crates/topo/src/boolean/insert.rs:125` → `:125`
+  - before: `fn insert_null_pairs<T: crate::props::AtRestPolicy>( a_body: &mut Body<T>, b_body: &mut Body<T>, contact: VvContact, a_sectors: &[BoolSector<T>], b_sectors: &[BoolSector<T>], records: &[PairRecord], raw: &[PairRecord], declared: &super::GluedPairs<T>, contacts: &super::ReductionContacts, op: BooleanOp, band: Band, ) -> Result<InsertOut<T>, BooleanError>`
+  - after: `fn insert_null_pairs<T: crate::props::AtRestPolicy>( a_body: &mut Body<T>, b_body: &mut Body<T>, contact: VvContact, a_sectors: &[BoolSector<T>], b_sectors: &[BoolSector<T>], records: &[PairRecord], raw: &[PairRecord], declared: &super::GluedPairs<T>, contacts: &super::ReductionContacts, op: BooleanOp, band: Band, tol: geom_core::Tol, ) -> Result<InsertOut<T>, BooleanError>`
+- `across_tangent`, `crates/topo/src/boolean/insert.rs:414` → `:416`
+  - before: `fn across_tangent<T: geom_brep::ScalarLanes>( r: PairRecord, raw: &PairRecord, loci: (super::Locus, super::Locus), (a, b): (&[BoolSector<T>], &[BoolSector<T>]), band: Band, ) -> Result<PairRecord, BooleanError>`
+  - after: `fn across_tangent<T: geom_brep::ScalarLanes>( r: PairRecord, raw: &PairRecord, loci: (super::Locus, super::Locus), (a, b): (&[BoolSector<T>], &[BoolSector<T>]), band: Band, tol: geom_core::Tol, ) -> Result<PairRecord, BooleanError>`
+- `plan_null_pairs`, `crates/topo/src/boolean/insert.rs:481` → `:484`
+  - before: `pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>( a_body: &Body<T>, b_body: &Body<T>, contact: VvContact, a_sectors: &[BoolSector<T>], b_sectors: &[BoolSector<T>], records: &[PairRecord], raw: &[PairRecord], declared: &super::GluedPairs<T>, contacts: &super::ReductionContacts, op: BooleanOp, lead: Operand, band: Band, ) -> Result<NullPlan<T>, BooleanError>`
+  - after: `pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>( a_body: &Body<T>, b_body: &Body<T>, contact: VvContact, a_sectors: &[BoolSector<T>], b_sectors: &[BoolSector<T>], records: &[PairRecord], raw: &[PairRecord], declared: &super::GluedPairs<T>, contacts: &super::ReductionContacts, op: BooleanOp, lead: Operand, band: Band, tol: geom_core::Tol, ) -> Result<NullPlan<T>, BooleanError>`
+- `carry`, `crates/topo/src/boolean/ops.rs:5036` → `:5038`
+  - before: `pub(super) fn carry<T: Decide + AtRestPolicy>( body: &Body<T>, ledger: &Ledger, views: [&KeyView<'_>; 2], desc: &Descendants, discarded: [&BTreeSet<FaceKey>; 2], clones: [&Body<T>; 2], band: Band, ) -> Result<Carried, BooleanError>`
+  - after: `pub(super) fn carry<T: Decide + AtRestPolicy>( body: &Body<T>, ledger: &Ledger, views: [&KeyView<'_>; 2], desc: &Descendants, discarded: [&BTreeSet<FaceKey>; 2], clones: [&Body<T>; 2], band: Band, tol: geom_core::Tol, ) -> Result<Carried, BooleanError>`
+- `carried`, `crates/topo/src/boolean/ops.rs:5096` → `:5101`
+  - before: `fn carried<T: Decide + AtRestPolicy>( body: &Body<T>, ledger: &Ledger, views: [&KeyView<'_>; 2], desc: &Descendants, (discarded, clones): ([&BTreeSet<FaceKey>; 2], [&Body<T>; 2]), pending: &mut Vec<PendingRow>, band: Band, ) -> Result<[Rows; 2], BooleanError>`
+  - after: `fn carried<T: Decide + AtRestPolicy>( body: &Body<T>, ledger: &Ledger, views: [&KeyView<'_>; 2], desc: &Descendants, (discarded, clones): ([&BTreeSet<FaceKey>; 2], [&Body<T>; 2]), pending: &mut Vec<PendingRow>, band: Band, tol: geom_core::Tol, ) -> Result<[Rows; 2], BooleanError>`
+- `carry_in_place`, `crates/topo/src/boolean/ops.rs:6158` → `:6165`
+  - before: `pub(super) fn carry_in_place<T: Decide + AtRestPolicy>( body: &Body<T>, records: &ContactRecords, desc: &Descendants, band: Band, ) -> Result<ContactRecords, BooleanError>`
+  - after: `pub(super) fn carry_in_place<T: Decide + AtRestPolicy>( body: &Body<T>, records: &ContactRecords, desc: &Descendants, band: Band, tol: geom_core::Tol, ) -> Result<ContactRecords, BooleanError>`
+- `carry_rows`, `crates/topo/src/boolean/ops.rs:6334` → `:6343`
+  - before: `fn carry_rows<'b, T: Decide + AtRestPolicy>( body: &'b Body<T>, discovered: &[Tagged<'_>], carried: [&Rows; 2], views: [&KeyView<'_>; 2], (desc, incidence, discarded): (&Descendants, &[Incidence; 2], [&BTreeSet<FaceKey>; 2]), clones: Option<Clones<'b, T>>, one_arena: bool, band: Band, ) -> Result<ContactRecords, BooleanError>`
+  - after: `fn carry_rows<'b, T: Decide + AtRestPolicy>( body: &'b Body<T>, discovered: &[Tagged<'_>], carried: [&Rows; 2], views: [&KeyView<'_>; 2], (desc, incidence, discarded): (&Descendants, &[Incidence; 2], [&BTreeSet<FaceKey>; 2]), clones: Option<Clones<'b, T>>, one_arena: bool, band: Band, tol: geom_core::Tol, ) -> Result<ContactRecords, BooleanError>`
+- `place_found`, `crates/topo/src/boolean/ops.rs:6537` → `:6549`
+  - before: `fn place_found<'b, T: Decide + AtRestPolicy>( body: &'b Body<T>, (desc, incidence, discarded): (&Descendants, &[Incidence; 2], [&BTreeSet<FaceKey>; 2]), views: [&KeyView<'_>; 2], ends: [End; 2], (found, clones): (Option<usize>, Option<Clones<'b, T>>), confirms: &mut super::records::Confirms<'b, T>, band: Band, ) -> Result<Vec<(Cell, Cell)>, BooleanError>`
+  - after: `fn place_found<'b, T: Decide + AtRestPolicy>( body: &'b Body<T>, (desc, incidence, discarded): (&Descendants, &[Incidence; 2], [&BTreeSet<FaceKey>; 2]), views: [&KeyView<'_>; 2], ends: [End; 2], (found, clones): (Option<usize>, Option<Clones<'b, T>>), confirms: &mut super::records::Confirms<'b, T>, band: Band, tol: geom_core::Tol, ) -> Result<Vec<(Cell, Cell)>, BooleanError>`
+- `recl_sectors`, `crates/topo/src/boolean/recl.rs:145` → `:145`
+  - before: `pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>( records: &mut [PairRecord], first_read: &mut [PairRecord], a_sectors: &[BoolSector<T>], b_sectors: &[BoolSector<T>], a_body: &Body<T>, b_body: &Body<T>, op: BooleanOp, declared: &super::GluedPairs<T>, band: Band, covered: &mut Vec<(crate::entity::FaceKey, crate::entity::FaceKey)>, fates: &mut super::fate::Fates<T>, ) -> Result<(), BooleanError>`
+  - after: `pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>( records: &mut [PairRecord], first_read: &mut [PairRecord], a_sectors: &[BoolSector<T>], b_sectors: &[BoolSector<T>], a_body: &Body<T>, b_body: &Body<T>, op: BooleanOp, declared: &super::GluedPairs<T>, band: Band, covered: &mut Vec<(crate::entity::FaceKey, crate::entity::FaceKey)>, fates: &mut super::fate::Fates<T>, tol: geom_core::Tol, ) -> Result<(), BooleanError>`
+- `flank_read`, `crates/topo/src/boolean/recl.rs:501` → `:502`
+  - before: `fn flank_read<T: geom_brep::ScalarLanes>( own: &[BoolSector<T>], idx: usize, key_from_start: bool, // true: the noncoplanar bound is the START reference: &BoolSector<T>, band: Band, ) -> Result<super::sectors::BoundRead, BooleanError>`
+  - after: `fn flank_read<T: geom_brep::ScalarLanes>( own: &[BoolSector<T>], idx: usize, key_from_start: bool, // true: the noncoplanar bound is the START reference: &BoolSector<T>, band: Band, tol: geom_core::Tol, ) -> Result<super::sectors::BoundRead, BooleanError>`
+- `flank_keys`, `crates/topo/src/boolean/recl.rs:575` → `:577`
+  - before: `fn flank_keys<T: geom_brep::ScalarLanes>( own: &[BoolSector<T>], (f_s, f_e): (usize, usize), reference: &BoolSector<T>, band: Band, ) -> Result<[FlankKey; 2], BooleanError>`
+  - after: `fn flank_keys<T: geom_brep::ScalarLanes>( own: &[BoolSector<T>], (f_s, f_e): (usize, usize), reference: &BoolSector<T>, band: Band, tol: geom_core::Tol, ) -> Result<[FlankKey; 2], BooleanError>`
+- `recl_edges`, `crates/topo/src/boolean/recl.rs:676` → `:679`
+  - before: `pub(super) fn recl_edges<T: crate::props::AtRestPolicy>( records: &mut Vec<PairRecord>, first_read: &mut Vec<PairRecord>, a_sectors: &[BoolSector<T>], b_sectors: &[BoolSector<T>], a_body: &Body<T>, b_body: &Body<T>, op: BooleanOp, declared: &super::GluedPairs<T>, band: Band, reversed: &Reversed, held: [Option<HeldFace<T>>; 2], touches: &mut Vec<[crate::entity::HalfEdgeKey; 2]>, tips: &[crate::sector_shape::SlitTips; 2], ) -> Result<(), BooleanError>`
+  - after: `pub(super) fn recl_edges<T: crate::props::AtRestPolicy>( records: &mut Vec<PairRecord>, first_read: &mut Vec<PairRecord>, a_sectors: &[BoolSector<T>], b_sectors: &[BoolSector<T>], a_body: &Body<T>, b_body: &Body<T>, op: BooleanOp, declared: &super::GluedPairs<T>, band: Band, reversed: &Reversed, held: [Option<HeldFace<T>>; 2], touches: &mut Vec<[crate::entity::HalfEdgeKey; 2]>, tips: &[crate::sector_shape::SlitTips; 2], tol: geom_core::Tol, ) -> Result<(), BooleanError>`
+- `resolve_edge_edge`, `crates/topo/src/boolean/recl.rs:1574` → `:1581`
+  - before: `pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>( a_sectors: &[BoolSector<T>], b_sectors: &[BoolSector<T>], a_body: &Body<T>, b_body: &Body<T>, op: BooleanOp, declared: &super::GluedPairs<T>, band: Band, held: [Option<HeldFace<T>>; 2], faces: [&[Folded<T>]; 2], aw: Wedge, bw: Wedge, fallback: Option<Rep<T>>, ) -> Result<(EdgeEdge, FlankRead), BooleanError>`
+  - after: `pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>( a_sectors: &[BoolSector<T>], b_sectors: &[BoolSector<T>], a_body: &Body<T>, b_body: &Body<T>, op: BooleanOp, declared: &super::GluedPairs<T>, band: Band, held: [Option<HeldFace<T>>; 2], faces: [&[Folded<T>]; 2], aw: Wedge, bw: Wedge, fallback: Option<Rep<T>>, tol: geom_core::Tol, ) -> Result<(EdgeEdge, FlankRead), BooleanError>`
+- `resolve_edge_sector`, `crates/topo/src/boolean/recl.rs:2031` → `:2039`
+  - before: `fn resolve_edge_sector<T: crate::props::AtRestPolicy>( records: &[PairRecord], first_read: &[PairRecord], a_sectors: &[BoolSector<T>], b_sectors: &[BoolSector<T>], a_body: &Body<T>, b_body: &Body<T>, op: BooleanOp, declared: &super::GluedPairs<T>, band: Band, a_side: bool, f_s: usize, other_holder: Option<usize>, ) -> Result<Option<EdgeGerm>, BooleanError>`
+  - after: `fn resolve_edge_sector<T: crate::props::AtRestPolicy>( records: &[PairRecord], first_read: &[PairRecord], a_sectors: &[BoolSector<T>], b_sectors: &[BoolSector<T>], a_body: &Body<T>, b_body: &Body<T>, op: BooleanOp, declared: &super::GluedPairs<T>, band: Band, a_side: bool, f_s: usize, other_holder: Option<usize>, tol: geom_core::Tol, ) -> Result<Option<EdgeGerm>, BooleanError>`
+- `resolve_bisector_graze`, `crates/topo/src/boolean/recl.rs:2203` → `:2212`
+  - before: `fn resolve_bisector_graze<T: geom_brep::ScalarLanes>( records: &[PairRecord], a_sectors: &[BoolSector<T>], b_sectors: &[BoolSector<T>], band: Band, a_holder: Option<usize>, b_holder: Option<usize>, ) -> Result<Option<usize>, BooleanError>`
+  - after: `fn resolve_bisector_graze<T: geom_brep::ScalarLanes>( records: &[PairRecord], a_sectors: &[BoolSector<T>], b_sectors: &[BoolSector<T>], band: Band, a_holder: Option<usize>, b_holder: Option<usize>, tol: geom_core::Tol, ) -> Result<Option<usize>, BooleanError>`
+- **PUBLIC** `carried_through`, `crates/topo/src/boolean/records.rs:645` → `:645`
+  - before: `pub fn carried_through<T: crate::props::AtRestPolicy>( &self, input: u32, lineage: &crate::Lineage, result: &Body<T>, band: geom_core::Band, region: Option<T::RegionLane>, ) -> Result<Self, CarryRefusal>`
+  - after: `pub fn carried_through<T: crate::props::AtRestPolicy>( &self, input: u32, lineage: &crate::Lineage, result: &Body<T>, band: geom_core::Band, region: Option<T::RegionLane>, tol: geom_core::Tol, ) -> Result<Self, CarryRefusal>`
+- **PUBLIC** `carried_through_removing`, `crates/topo/src/boolean/records.rs:667` → `:674`
+  - before: `pub fn carried_through_removing<T: crate::props::AtRestPolicy>( &self, input: u32, lineage: &crate::Lineage, result: &Body<T>, removed: &Body<T>, band: geom_core::Band, region: Option<T::RegionLane>, ) -> Result<Self, CarryRefusal>`
+  - after: `pub fn carried_through_removing<T: crate::props::AtRestPolicy>( &self, input: u32, lineage: &crate::Lineage, result: &Body<T>, removed: &Body<T>, band: geom_core::Band, region: Option<T::RegionLane>, tol: geom_core::Tol, ) -> Result<Self, CarryRefusal>`
+- `carried_onto`, `crates/topo/src/boolean/records.rs:698` → `:707`
+  - before: `pub(crate) fn carried_onto<T: crate::props::AtRestPolicy>( &self, input: u32, lineage: &crate::Lineage, sides: &[&Body<T>], band: geom_core::Band, region: Option<T::RegionLane>, ) -> Result<Vec<Self>, CarryRefusal>`
+  - after: `pub(crate) fn carried_onto<T: crate::props::AtRestPolicy>( &self, input: u32, lineage: &crate::Lineage, sides: &[&Body<T>], band: geom_core::Band, region: Option<T::RegionLane>, tol: geom_core::Tol, ) -> Result<Vec<Self>, CarryRefusal>`
+- `placed`, `crates/topo/src/boolean/records.rs:710` → `:720`
+  - before: `fn placed<T: crate::props::AtRestPolicy>( &self, input: u32, lineage: &crate::Lineage, (sides, removed): (&[&Body<T>], Option<&RemovedIn<'_, T>>), (band, region): (geom_core::Band, Option<T::RegionLane>), ) -> Result<Vec<Self>, CarryRefusal>`
+  - after: `fn placed<T: crate::props::AtRestPolicy>( &self, input: u32, lineage: &crate::Lineage, (sides, removed): (&[&Body<T>], Option<&RemovedIn<'_, T>>), (band, region): (geom_core::Band, Option<T::RegionLane>), tol: geom_core::Tol, ) -> Result<Vec<Self>, CarryRefusal>`
+- `landings`, `crates/topo/src/boolean/records.rs:949` → `:961`
+  - before: `pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>( rows: &[[Cell; 2]], lineage: &crate::Lineage, (sides, removed): (&[&'b Body<T>], Option<&RemovedIn<'b, T>>), confirms: &mut Confirms<'b, T>, band: geom_core::Band, region: Option<T::RegionLane>, ) -> Result<Vec<Landing>, CarryRefusal>`
+  - after: `pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>( rows: &[[Cell; 2]], lineage: &crate::Lineage, (sides, removed): (&[&'b Body<T>], Option<&RemovedIn<'b, T>>), confirms: &mut Confirms<'b, T>, band: geom_core::Band, region: Option<T::RegionLane>, tol: geom_core::Tol, ) -> Result<Vec<Landing>, CarryRefusal>`
+- `wall_crossing`, `crates/topo/src/boolean/reduce.rs:6044` → `:6051`
+  - before: `fn wall_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing + Bounds>( y: &Body<T>, face: FaceKey, operand: Operand, surface: &geom::Surface<T>, carrier: &geom::Curve3<T>, t0: T, t1: T, band: Band, escalate: &impl Fn( BooleanDecision, geom_core::Indeterminate, ) -> Result<SpanVerdict<T>, BooleanError>, ) -> Result<SpanVerdict<T>, BooleanError>`
+  - after: `fn wall_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing + Bounds>( y: &Body<T>, face: FaceKey, operand: Operand, surface: &geom::Surface<T>, carrier: &geom::Curve3<T>, t0: T, t1: T, band: Band, escalate: &impl Fn( BooleanDecision, geom_core::Indeterminate, ) -> Result<SpanVerdict<T>, BooleanError>, tol: geom_core::Tol, ) -> Result<SpanVerdict<T>, BooleanError>`
+- `within_curve`, `crates/topo/src/boolean/sectors.rs:1534` → `:1534`
+  - before: `pub(super) fn within_curve<T: geom_brep::ScalarLanes>( s: &BoolSector<T>, bound: (Vec3<T>, BoundSupport<T>, Option<&BoundCurve<T>>), band: Band, ) -> Result<bool, BooleanError>`
+  - after: `pub(super) fn within_curve<T: geom_brep::ScalarLanes>( s: &BoolSector<T>, bound: (Vec3<T>, BoundSupport<T>, Option<&BoundCurve<T>>), band: Band, tol: geom_core::Tol, ) -> Result<bool, BooleanError>`
+- `within_curve_signs`, `crates/topo/src/boolean/sectors.rs:1557` → `:1558`
+  - before: `fn within_curve_signs<T: geom_brep::ScalarLanes>( s: &BoolSector<T>, (dir, reach, curve): (Vec3<T>, BoundSupport<T>, Option<&BoundCurve<T>>), band: Band, ) -> Result<[(Sign, ReadBy); 2], BooleanError>`
+  - after: `fn within_curve_signs<T: geom_brep::ScalarLanes>( s: &BoolSector<T>, (dir, reach, curve): (Vec3<T>, BoundSupport<T>, Option<&BoundCurve<T>>), band: Band, tol: geom_core::Tol, ) -> Result<[(Sign, ReadBy); 2], BooleanError>`
+- `curve_side`, `crates/topo/src/boolean/sectors.rs:1596` → `:1614`
+  - before: `fn curve_side<T: geom_brep::ScalarLanes>( curve: &BoundCurve<T>, (dir, reach): (Vec3<T>, BoundSupport<T>), bound: &BoundCurve<T>, along: BoundSupport<T>, n: Vec3<T>, at: Point3<T>, band: Band, ) -> Result<Option<(Sign, ReadBy)>, BooleanError>`
+  - after: `fn curve_side<T: geom_brep::ScalarLanes>( curve: &BoundCurve<T>, (dir, reach): (Vec3<T>, BoundSupport<T>), bound: &BoundCurve<T>, along: BoundSupport<T>, n: Vec3<T>, at: Point3<T>, band: Band, tol: geom_core::Tol, ) -> Result<Option<(Sign, ReadBy)>, BooleanError>`
+- `wall_side`, `crates/topo/src/boolean/sectors.rs:1634` → `:1653`
+  - before: `fn wall_side<T: geom_brep::ScalarLanes>( curve: &BoundCurve<T>, bound: &BoundCurve<T>, n: Vec3<T>, at: Point3<T>, arm: Lever<T>, band: Band, ) -> Result<Option<Sign>, BooleanError>`
+  - after: `fn wall_side<T: geom_brep::ScalarLanes>( curve: &BoundCurve<T>, bound: &BoundCurve<T>, n: Vec3<T>, at: Point3<T>, arm: Lever<T>, band: Band, tol: geom_core::Tol, ) -> Result<Option<Sign>, BooleanError>`
+- `runs_into`, `crates/topo/src/boolean/sectors.rs:2516` → `:2536`
+  - before: `pub(super) fn runs_into<T: geom_brep::ScalarLanes>( s: &BoolSector<T>, (dir, reach, curve): (Vec3<T>, BoundSupport<T>, Option<&BoundCurve<T>>), band: Band, ) -> Result<bool, BooleanError>`
+  - after: `pub(super) fn runs_into<T: geom_brep::ScalarLanes>( s: &BoolSector<T>, (dir, reach, curve): (Vec3<T>, BoundSupport<T>, Option<&BoundCurve<T>>), band: Band, tol: geom_core::Tol, ) -> Result<bool, BooleanError>`
+- `sector_overlap`, `crates/topo/src/boolean/sectors.rs:2606` → `:2627`
+  - before: `fn sector_overlap<T: geom_brep::ScalarLanes>( a: Corner<'_, T>, b: Corner<'_, T>, contacts: &super::ReductionContacts, band: Band, ) -> Result<bool, BooleanError>`
+  - after: `fn sector_overlap<T: geom_brep::ScalarLanes>( a: Corner<'_, T>, b: Corner<'_, T>, contacts: &super::ReductionContacts, band: Band, tol: geom_core::Tol, ) -> Result<bool, BooleanError>`
+- `bounds_overlap`, `crates/topo/src/boolean/sectors.rs:2647` → `:2669`
+  - before: `fn bounds_overlap<T: geom_brep::ScalarLanes>( a: &BoolSector<T>, b: &BoolSector<T>, band: Band, ) -> Result<BoundsOverlap, BooleanError>`
+  - after: `fn bounds_overlap<T: geom_brep::ScalarLanes>( a: &BoolSector<T>, b: &BoolSector<T>, band: Band, tol: geom_core::Tol, ) -> Result<BoundsOverlap, BooleanError>`
+- `bound_code`, `crates/topo/src/boolean/sectors.rs:3198` → `:3221`
+  - before: `pub(super) fn bound_code<T: geom_brep::ScalarLanes>( s: &BoolSector<T>, which: Which, other: &BoolSector<T>, band: Band, ) -> Result<SideCode, BooleanError>`
+  - after: `pub(super) fn bound_code<T: geom_brep::ScalarLanes>( s: &BoolSector<T>, which: Which, other: &BoolSector<T>, band: Band, tol: geom_core::Tol, ) -> Result<SideCode, BooleanError>`
+- `side_read`, `crates/topo/src/boolean/sectors.rs:3216` → `:3240`
+  - before: `pub(super) fn side_read<T: geom_brep::ScalarLanes>( s: &BoolSector<T>, which: Which, other: &BoolSector<T>, band: Band, ) -> Result<BoundRead, BooleanError>`
+  - after: `pub(super) fn side_read<T: geom_brep::ScalarLanes>( s: &BoolSector<T>, which: Which, other: &BoolSector<T>, band: Band, tol: geom_core::Tol, ) -> Result<BoundRead, BooleanError>`
+- `departure_side`, `crates/topo/src/boolean/sectors.rs:3339` → `:3364`
+  - before: `pub(super) fn departure_side<T: geom_brep::ScalarLanes>( s: &BoolSector<T>, which: Which, other: &BoolSector<T>, band: Band, ) -> Result<Option<SideCode>, BooleanError>`
+  - after: `pub(super) fn departure_side<T: geom_brep::ScalarLanes>( s: &BoolSector<T>, which: Which, other: &BoolSector<T>, band: Band, tol: geom_core::Tol, ) -> Result<Option<SideCode>, BooleanError>`
+- `departure_code`, `crates/topo/src/boolean/sectors.rs:3363` → `:3389`
+  - before: `pub(super) fn departure_code<T: geom_brep::ScalarLanes>( edge: &BoundCurve<T>, surface: &geom::Surface<T>, normal: OutwardNormal<T>, band: Band, ) -> Result<Option<SideCode>, BooleanError>`
+  - after: `pub(super) fn departure_code<T: geom_brep::ScalarLanes>( edge: &BoundCurve<T>, surface: &geom::Surface<T>, normal: OutwardNormal<T>, band: Band, tol: geom_core::Tol, ) -> Result<Option<SideCode>, BooleanError>`
+- `pair_codes`, `crates/topo/src/boolean/sectors.rs:3413` → `:3440`
+  - before: `pub(super) fn pair_codes<T: geom_brep::ScalarLanes>( sa: &BoolSector<T>, sb: &BoolSector<T>, band: Band, ) -> Result<(SidePair, SidePair), BooleanError>`
+  - after: `pub(super) fn pair_codes<T: geom_brep::ScalarLanes>( sa: &BoolSector<T>, sb: &BoolSector<T>, band: Band, tol: geom_core::Tol, ) -> Result<(SidePair, SidePair), BooleanError>`
+- `pair_search`, `crates/topo/src/boolean/sectors.rs:3445` → `:3473`
+  - before: `pub(super) fn pair_search<T: geom_brep::ScalarLanes>( (bodies, vertices): PairSites<'_, T>, sectors: [&[BoolSector<T>]; 2], contacts: &super::ReductionContacts, glued: impl Fn(FaceKey, FaceKey) -> Option<super::CarrierUse>, band: Band, ) -> Result<Vec<PairRecord>, BooleanError>`
+  - after: `pub(super) fn pair_search<T: geom_brep::ScalarLanes>( (bodies, vertices): PairSites<'_, T>, sectors: [&[BoolSector<T>]; 2], contacts: &super::ReductionContacts, glued: impl Fn(FaceKey, FaceKey) -> Option<super::CarrierUse>, band: Band, tol: geom_core::Tol, ) -> Result<Vec<PairRecord>, BooleanError>`
+- `reread_on_parted`, `crates/topo/src/boolean/slit.rs:991` → `:991`
+  - before: `fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>( body: &Body<T>, parted: &[Parted], rows: &[(Contact, usize)], band: Band, ) -> Result<Vec<(Contact, usize)>, BooleanError>`
+  - after: `fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>( body: &Body<T>, parted: &[Parted], rows: &[(Contact, usize)], band: Band, tol: geom_core::Tol, ) -> Result<Vec<(Contact, usize)>, BooleanError>`
+- **PUBLIC** `circle_crossings_to`, `crates/topo/src/boolean/trace.rs:504` → `:509`
+  - before: `pub fn circle_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>( surface: &Surface<T>, sense: bool, (center, axis, radial): (Point3<T>, Vec3<T>, Vec3<T>), band: Band, taken: impl Fn(&[Crossing<T>]) -> Option<usize>, ) -> Result<Vec<Crossing<T>>, TraceFault>`
+  - after: `pub fn circle_crossings_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>( surface: &Surface<T>, sense: bool, (center, axis, radial): (Point3<T>, Vec3<T>, Vec3<T>), band: Band, taken: impl Fn(&[Crossing<T>]) -> Option<usize>, tol: geom_core::Tol, ) -> Result<Vec<Crossing<T>>, TraceFault>`
+- `read_vertex_on_face`, `crates/topo/src/boolean/vtxfac.rs:751` → `:751`
+  - before: `pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>( piercing_body: &Body<T>, pierced_body: &Body<T>, piercing: Operand, contact: VfContact, op: BooleanOp, declared: &super::GluedPairs<T>, contacts: &super::ReductionContacts, reread: Option<SectorRead>, bisector_plane: Option<usize>, chart: Option<(f64, f64)>, tips: &crate::sector_shape::SlitTips, band: Band, wall: Option<WallRead<'_>>, ) -> Result<PierceRead<T>, BooleanError>`
+  - after: `pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>( piercing_body: &Body<T>, pierced_body: &Body<T>, piercing: Operand, contact: VfContact, op: BooleanOp, declared: &super::GluedPairs<T>, contacts: &super::ReductionContacts, reread: Option<SectorRead>, bisector_plane: Option<usize>, chart: Option<(f64, f64)>, tips: &crate::sector_shape::SlitTips, band: Band, wall: Option<WallRead<'_>>, tol: geom_core::Tol, ) -> Result<PierceRead<T>, BooleanError>`
+- `confirm_records`, `crates/topo/src/census.rs:11637` → `:11638`
+  - before: `fn confirm_records<T: crate::props::AtRestPolicy>( body: &Body<T>, geo: &Geo<T>, contacts: &ContactRecords, band: Band, (region, reading): (Option<T::RegionLane>, Reading), errors: &mut Vec<ValidationError>, )`
+  - after: `fn confirm_records<T: crate::props::AtRestPolicy>( body: &Body<T>, geo: &Geo<T>, contacts: &ContactRecords, band: Band, (region, reading): (Option<T::RegionLane>, Reading), errors: &mut Vec<ValidationError>, tol: geom_core::Tol, )`
+- `confirm_edge_face`, `crates/topo/src/census.rs:11707` → `:11709`
+  - before: `fn confirm_edge_face<T: geom_brep::ScalarLanes>( body: &Body<T>, geo: &Geo<T>, edge: EdgeKey, face: FaceKey, band: Band, errors: &mut Vec<ValidationError>, )`
+  - after: `fn confirm_edge_face<T: geom_brep::ScalarLanes>( body: &Body<T>, geo: &Geo<T>, edge: EdgeKey, face: FaceKey, band: Band, errors: &mut Vec<ValidationError>, tol: geom_core::Tol, )`
+- `of`, `crates/topo/src/census.rs:12299` → `:12303`
+  - before: `pub(crate) fn of(body: &'b Body<T>, band: Band, region: Option<T::RegionLane>) -> Self`
+  - after: `pub(crate) fn of( body: &'b Body<T>, band: Band, region: Option<T::RegionLane>, tol: Tol, ) -> Self`
+- `confirm_only`, `crates/topo/src/census/confirm_only.rs:47` → `:47`
+  - before: `pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>( body: &Body<T>, contacts: &ContactRecords, band: Band, region: Option<T::RegionLane>, ) -> Confirmation`
+  - after: `pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>( body: &Body<T>, contacts: &ContactRecords, band: Band, region: Option<T::RegionLane>, tol: geom_core::Tol, ) -> Confirmation`
+- `edge_face`, `crates/topo/src/census/point.rs:407` → `:407`
+  - before: `pub(super) fn edge_face<T: geom_brep::ScalarLanes>( body: &Body<T>, edge: EdgeKey, face: FaceKey, band: Band, errors: &mut Vec<ValidationError>, ) -> Read`
+  - after: `pub(super) fn edge_face<T: geom_brep::ScalarLanes>( body: &Body<T>, edge: EdgeKey, face: FaceKey, band: Band, errors: &mut Vec<ValidationError>, tol: geom_core::Tol, ) -> Read`
+- `edge_face_reads_stale`, `crates/topo/src/census/point.rs:570` → `:571`
+  - before: `pub(crate) fn edge_face_reads_stale<T: geom_brep::ScalarLanes>( body: &Body<T>, edge: EdgeKey, face: FaceKey, band: Band, ) -> (bool, Vec<ValidationError>)`
+  - after: `pub(crate) fn edge_face_reads_stale<T: geom_brep::ScalarLanes>( body: &Body<T>, edge: EdgeKey, face: FaceKey, band: Band, tol: geom_core::Tol, ) -> (bool, Vec<ValidationError>)`
+- **PUBLIC** `carry_contacts`, `crates/topo/src/merge_faces.rs:202` → `:202`
+  - before: `pub fn carry_contacts<T: crate::props::AtRestPolicy>( &self, records: &crate::boolean::ContactRecords, result: &Body<T>, band: geom_core::Band, region: Option<T::RegionLane>, ) -> Result<crate::boolean::ContactRecords, crate::boolean::CarryRefusal>`
+  - after: `pub fn carry_contacts<T: crate::props::AtRestPolicy>( &self, records: &crate::boolean::ContactRecords, result: &Body<T>, band: geom_core::Band, region: Option<T::RegionLane>, tol: geom_core::Tol, ) -> Result<crate::boolean::ContactRecords, crate::boolean::CarryRefusal>`
+- **PUBLIC** `carry_contacts`, `crates/topo/src/replace_face.rs:2094` → `:2094`
+  - before: `pub fn carry_contacts<T: crate::props::AtRestPolicy>( &self, records: &crate::boolean::ContactRecords, result: &Body<T>, band: Band, region: Option<T::RegionLane>, ) -> Result<crate::boolean::ContactRecords, crate::boolean::CarryRefusal>`
+  - after: `pub fn carry_contacts<T: crate::props::AtRestPolicy>( &self, records: &crate::boolean::ContactRecords, result: &Body<T>, band: Band, region: Option<T::RegionLane>, tol: geom_core::Tol, ) -> Result<crate::boolean::ContactRecords, crate::boolean::CarryRefusal>`
+- `edge_roots`, `crates/topo/src/splitting/classify.rs:599` → `:599`
+  - before: `fn edge_roots<T: geom_brep::ScalarLanes>( carrier: &geom::Curve3<T>, params: (T, T), surface: &geom::Surface<T>, ends_recorded: (bool, bool), band: Band, ) -> Result<Result<EdgeRoots<T>, geom_core::MarginDiag>, CrossWhy>`
+  - after: `fn edge_roots<T: geom_brep::ScalarLanes>( carrier: &geom::Curve3<T>, params: (T, T), surface: &geom::Surface<T>, ends_recorded: (bool, bool), band: Band, tol: geom_core::Tol, ) -> Result<Result<EdgeRoots<T>, geom_core::MarginDiag>, CrossWhy>`
+- `carried_across`, `crates/topo/src/splitting/finish.rs:290` → `:290`
+  - before: `pub(in crate::splitting) fn carried_across( &self, records: &crate::boolean::ContactRecords, band: geom_core::Band, region: Option<T::RegionLane>, ) -> Result<SplitContacts, CarryRefusal>`
+  - after: `pub(in crate::splitting) fn carried_across( &self, records: &crate::boolean::ContactRecords, band: geom_core::Band, region: Option<T::RegionLane>, tol: geom_core::Tol, ) -> Result<SplitContacts, CarryRefusal>`
+
+## Public API changes (topo)
+
+- `ContactRecords::carried_through` (`crates/topo/src/boolean/records.rs`): `tol: Tol` beside `band`.
+- `ContactRecords::carried_through_removing` (same file): `tol: Tol` beside `band`.
+- `MergeFaces::carry_contacts` (`crates/topo/src/merge_faces.rs`): `tol: Tol` beside `band`.
+- `ReplaceFace::carry_contacts` (`crates/topo/src/replace_face.rs`): `tol: Tol` beside `band`.
+- `boolean::trace::circle_crossings_to` (`crates/topo/src/boolean/trace.rs`): `tol: Tol` last. Callers: editor-core `trace::arc_to` (from `Traces::tol`) and topo's integration test.
+
+## Public API changes (geom-brep, geom-core)
+
+- `curve_face::cross`: `tol: Tol` last (the general entry); new typed arms `cross_plane(span, Frame)`, `cross_line(Line, params, surface)`, `cross_spline(SplineSpan, surface)` and `SplineSpan::of`.
+- `curve_face::carrier_distance::departure` and `departure_from_curve`: `tol: Tol` last.
+- `ScalarLanes::enclosed_distance_sign` (new sealed-trait method) and `EnclosedSign`.
+- `geom_core::Tol::rounding_reach_width() -> BandWidth` (new).
+
+## Tolerances the integration tests take
+
+- topo tests (`surgery_carries_records.rs`, `vertex_on_edge_records.rs`, `review_4730_divided_carry_probes.rs`, `a_trace_reads_a_piece_against_its_carrier.rs` and others): `Tol::witness()` / their own `tol()` helper, which is `Tol::witness()`.
+- sweep tests (`blend_carries_records.rs`, `review_4996_blend_cap.rs`: their `tol()` helper, `Tol::witness()`; `a_sheath_grafted_on_its_blade.rs`: its `tol`, `Tol::witness()`).
+- every geom-brep row: `geom_core::Tol::witness()`.
+
+No caller holds two different tolerances.
