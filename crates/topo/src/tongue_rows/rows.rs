@@ -151,7 +151,8 @@ fn shared_edge(built: &Built, a: &str, b: &str) -> EdgeKey {
 /// runs within the band of `G`'s edge `Tb–Ga` for 1.7 cm, and a station
 /// pair there is about `1e-15` apart. Between faces that share an edge
 /// distance only clears, so that pair is the angle reading's, which
-/// refuses it at the edge they share (at the pair budget at ε 1e-6); the
+/// refuses it at the edge they share, or at the pair budget (ε 1e-6, and
+/// 1e-12 at `Interval`); the
 /// body is refused, and never
 /// told `Crosses`. Red if distance reads that pair again: the verifier
 /// then names a station `8.9e-10` off `G`'s trim as a crossing of a valid
@@ -187,10 +188,9 @@ fn the_control_tongue_is_never_told_it_crosses() {
     let at = shared_edge(&built, "B", "G");
     let verdict = ask(vec![fb, fg]);
     let on_b_g = |x, y| (x, y) == (fb, fg) || (x, y) == (fg, fb);
-    // At ε 1e-6 the pair walks to the pair budget before the departure
-    // arm refuses it at the edge (measured; the same on the head before
-    // main's merge at 20c227cfeb).
-    let coarse = tol().eps() >= 1e-7;
+    // The pair walks to the pair budget before the departure arm refuses
+    // it at the edge at ε 1e-6 (both scalars) and 1e-12 (at `Interval`),
+    // measured, the same before main's merge at 20c227cfeb.
     assert!(
         match verdict {
             Embedding::Refused(EngineRefusal::Uncertified {
@@ -199,11 +199,11 @@ fn the_control_tongue_is_never_told_it_crosses() {
                 shared: SharedCell::Edge(e),
                 arm: CertificateArm::Departure,
             }) => on_b_g(x, y) && e == at,
-            Embedding::Refused(EngineRefusal::Budget { a: x, b: y, .. }) => coarse && on_b_g(x, y),
+            Embedding::Refused(EngineRefusal::Budget { a: x, b: y, .. }) => on_b_g(x, y),
             _ => false,
         },
-        "B, G at {SCALAR}: refused at Departure at their edge {at:?}, or at the pair budget \
-         at a coarse ε: {verdict:?}"
+        "B, G at {SCALAR}: refused at Departure at their edge {at:?}, or at the pair budget: \
+         {verdict:?}"
     );
 }
 
