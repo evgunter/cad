@@ -2,7 +2,7 @@
 id: cleavetail
 kind: program
 title: CLEAVETAIL — CLEAVE's remainder: where solids meet along a line (line wedges, fate cuts, slits and rings), and the refusal stories, guards, latent soundness and hygiene behind it
-status: active
+status: ready
 opened: 2026-10-26
 group: kernel/boolean/split
 prefix: cleavetail/
