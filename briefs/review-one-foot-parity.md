@@ -1,4 +1,4 @@
-# Review: PR <N> (`heldrecords/one-foot-parity`), frozen head `<HEAD>`, base `main` — single FULL review
+# Review: PR 9322 (`heldrecords/one-foot-parity`), frozen head `e16b34dcb5`, base `main` — single FULL review
 
 Read first:
 - `CLAUDE.md`
@@ -8,7 +8,7 @@ Read first:
 - the precedent ledger rows F48 and F54 in `docs/predicate-dimension-audit.md`, and F54's review history: PR 8751's MAJOR-1 was a dropped escalation the subdivision driver needed
 - `crates/geom/src/curves/one_foot.rs` whole. It is SCALAR's file; read #9203's diff, `scalar/one-foot-on-a-carrier`, to see what it introduced
 
-Review `git diff origin/main...<HEAD>`.
+Review `git diff origin/main...e16b34dcb5`.
 
 **What it claims:**
 - **Cause.** Since #9203, `one_foot::search` proves its bracket only at a scalar whose comparisons are proofs (`proved`), so the Interval replay logs `curve_foot_bracket` and `curve_foot_held_end` rows the f64 witness cannot have. The vectors on `cut_cylinder` part.
