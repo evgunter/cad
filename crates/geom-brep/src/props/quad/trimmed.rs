@@ -997,6 +997,10 @@ impl Quotient {
         let a = PatchGrid::base(&net.homogeneous());
         let w = PatchGrid::base(&net.weight_net());
         let (du, dv) = (net.knots_u().domain(), net.knots_v().domain());
+        // The trim box's ends only choose where the blocks lie: each
+        // block is read over its own cell, and a region the blocks do not
+        // cover reads refused (`QuotientBlocks::area_over`), so a refused
+        // box moves coverage, never what a block encloses.
         let rect = PatchRect::new((
             tb_u.lo().max(du.0),
             tb_u.hi().min(du.1),

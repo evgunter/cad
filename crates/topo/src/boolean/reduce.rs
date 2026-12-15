@@ -803,7 +803,14 @@ fn vertex_refusal(
     let coincidence = |which: Coincide, diag| BooleanError::coincidence(which, read(which), diag);
     match refusal {
         VertexRefusal::Offset(diag) => coincidence(Coincide::VertexOnFace, diag),
-        VertexRefusal::Section(diag) => coincidence(Coincide::VertexOnSection, diag),
+        VertexRefusal::Section(diag) | VertexRefusal::TangencyUndecided(diag) => {
+            coincidence(Coincide::VertexOnSection, diag)
+        }
+        VertexRefusal::Tangent { face, kind } => BooleanError::CurvedBooleanUnsupported {
+            operand: x_is,
+            face,
+            kind,
+        },
         VertexRefusal::Star(fault) => super::sectors::star_fault(fault, x_is, vertex, band),
         VertexRefusal::Side { diag, .. } => {
             BooleanError::coincidence(Coincide::SectorSide, DeclarationRead::Moot, diag)
@@ -813,6 +820,9 @@ fn vertex_refusal(
                    the Boolean's reading does not keep",
         },
         VertexRefusal::Plane(what) => BooleanError::ClassificationInvariant { what },
+        VertexRefusal::Reach { .. } => BooleanError::ClassificationInvariant {
+            what: "a face of a finished operand has no cover to read its reach off",
+        },
     }
 }
 

@@ -2,10 +2,11 @@
 id: main-red-the-tess-budget-sweep-does-not-compile-since-the-tour-meshes-its-finished-body
 kind: issue
 title: Since 71c34e6a4c the tess-budget sweep does not compile: tessbudget.rs passes sb.body where tessellate takes an at-rest body
-status: open
+status: closed
 opened: 2026-12-15
 priority: P1
 cost: E
+closed: 2026-12-15
 ---
 
 

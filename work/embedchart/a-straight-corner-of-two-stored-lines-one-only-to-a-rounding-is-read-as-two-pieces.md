@@ -2,10 +2,11 @@
 id: a-straight-corner-of-two-stored-lines-one-only-to-a-rounding-is-read-as-two-pieces
 kind: issue
 title: A straight corner whose two line edges are one line only to a rounding (a turned pose) is read as a corner's two pieces, and a flush pair across it refuses Departure
-status: open
+status: dispatched
 opened: 2026-12-14
 priority: P1
 cost: M
+branch: embedchart/straight-rounding
 ---
 
 ## Finding

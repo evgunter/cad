@@ -2,7 +2,7 @@
 id: the-mesh-certificate-reads-about-the-triangles-corner-and-charges-nothing
 kind: unit
 title: The mesh certificate and validate's normals read about the triangle's own corner and charge no rounding
-status: dispatched
+status: review
 opened: 2026-12-11
 priority: P1
 cost: M
