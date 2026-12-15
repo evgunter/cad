@@ -78,13 +78,102 @@ impl Unmeasured {
     ///
     /// Where a pin at this row named no result the census read.
     pub fn all_read(&self) {
+        self.all_read_of(&Rows::All);
+    }
+
+    /// [`Self::all_read`] over the pins a census row runs ([`Rows`]): a
+    /// row that runs part of a census answers for the pins of that part.
+    ///
+    /// # Panics
+    ///
+    /// Where a pin of `rows` at this row named no result the census read.
+    pub fn all_read_of(&self, rows: &Rows) {
         let eps = Tol::witness().eps();
         let read = self.read.borrow();
-        for (&(cell, rows, _), &was) in self.cells.iter().zip(read.iter()) {
+        for (&(cell, at, _), &was) in self.cells.iter().zip(read.iter()) {
+            let (case, op) = cell.rsplit_once(" / ").unwrap_or((cell, ""));
+            if !rows.runs(case, op) {
+                continue;
+            }
             assert!(
-                was || !test_utils::kernel_limit::at_row(eps, rows),
+                was || !test_utils::kernel_limit::at_row(eps, at),
                 "{cell}: pinned at ε = {eps:e}, and no result of this row carries the name"
             );
+        }
+    }
+}
+
+/// The six ops' names, in [`six_runs`]' order.
+pub const SIX: [&str; 6] = ["O∪B", "B∪O", "O∩B", "B∩O", "O∖B", "B∖O"];
+
+/// **A case's six ops in the four parts a split census row runs**, each
+/// led by `O∩B`. [`assert_one_meet`] holds every op's implied `V(O ∩ B)`
+/// to the first one's, so a part led by `O∩B` holds its ops to the same
+/// reading every other part does.
+pub const PARTS: [&[&str]; 4] = [
+    &["O∩B", "O∪B"],
+    &["O∩B", "B∪O"],
+    &["O∩B", "O∖B"],
+    &["O∩B", "B∩O", "B∖O"],
+];
+
+/// **Which part of a census a test row runs.** A census too long for one
+/// test (the nightly stops a test at 30 minutes) runs as several rows,
+/// each its own `#[test]`: whole cases by name, and the dearest cases a
+/// part of their ops at a time ([`PARTS`]). What each case and op is held
+/// to does not change.
+pub enum Rows {
+    /// Every case, every op.
+    All,
+    /// Every op of each case `whole` names, and of a case `except` does
+    /// not name if `whole` is empty.
+    Cases {
+        /// The cases run whole (all, where empty).
+        whole: &'static [&'static str],
+        /// Cases left to other rows.
+        except: &'static [&'static str],
+    },
+    /// The ops `ops` (in this order) of the one case `case`.
+    Part {
+        /// The case.
+        case: &'static str,
+        /// Its ops, the first one leading [`assert_one_meet`].
+        ops: &'static [&'static str],
+    },
+}
+
+impl Rows {
+    /// The ops this row runs of the case `case`, in order: none where the
+    /// case is another row's.
+    pub fn ops_of(&self, case: &str) -> &'static [&'static str] {
+        match self {
+            Rows::All => &SIX,
+            Rows::Cases { whole, except } => {
+                let named = if whole.is_empty() {
+                    !except.contains(&case)
+                } else {
+                    whole.contains(&case)
+                };
+                if named { &SIX } else { &[] }
+            }
+            Rows::Part { case: c, ops } => {
+                if *c == case {
+                    ops
+                } else {
+                    &[]
+                }
+            }
+        }
+    }
+
+    /// Whether this row runs the op `op` of `case` (any op, where `op` is
+    /// empty).
+    pub fn runs(&self, case: &str, op: &str) -> bool {
+        let ops = self.ops_of(case);
+        if op.is_empty() {
+            !ops.is_empty()
+        } else {
+            ops.contains(&op)
         }
     }
 }
@@ -180,22 +269,37 @@ pub struct Run<'a> {
 }
 
 /// The six ops of `o` and `b`: ∪, ∩ and ∖, each in both operand orders.
-pub fn six_runs<'a>(o: &'a AtRestBody<f64>, b: &'a AtRestBody<f64>) -> [Run<'a>; 6] {
+pub fn six_runs<'a>(o: &'a AtRestBody<f64>, b: &'a AtRestBody<f64>) -> Vec<Run<'a>> {
+    runs(o, b, &SIX)
+}
+
+/// The ops of `o` and `b` that `ops` names ([`SIX`]' names), in its
+/// order.
+///
+/// # Panics
+///
+/// At a name that is none of the six.
+pub fn runs<'a>(o: &'a AtRestBody<f64>, b: &'a AtRestBody<f64>, ops: &[&str]) -> Vec<Run<'a>> {
     let t = Tol::witness();
-    let run = |op, pair: [&'a AtRestBody<f64>; 2], keep, got| Run {
-        op,
-        pair,
-        keep,
-        got,
-    };
-    [
-        run("O∪B", [o, b], Keep::Union, topo::union(o, b, t)),
-        run("B∪O", [b, o], Keep::Union, topo::union(b, o, t)),
-        run("O∩B", [o, b], Keep::Meet, topo::intersect(o, b, t)),
-        run("B∩O", [b, o], Keep::Meet, topo::intersect(b, o, t)),
-        run("O∖B", [o, b], Keep::OLessB, topo::subtract(o, b, t)),
-        run("B∖O", [b, o], Keep::BLessO, topo::subtract(b, o, t)),
-    ]
+    ops.iter()
+        .map(|&name| {
+            let (op, pair, keep, got) = match name {
+                "O∪B" => ("O∪B", [o, b], Keep::Union, topo::union(o, b, t)),
+                "B∪O" => ("B∪O", [b, o], Keep::Union, topo::union(b, o, t)),
+                "O∩B" => ("O∩B", [o, b], Keep::Meet, topo::intersect(o, b, t)),
+                "B∩O" => ("B∩O", [b, o], Keep::Meet, topo::intersect(b, o, t)),
+                "O∖B" => ("O∖B", [o, b], Keep::OLessB, topo::subtract(o, b, t)),
+                "B∖O" => ("B∖O", [b, o], Keep::BLessO, topo::subtract(b, o, t)),
+                other => panic!("no op is named {other}"),
+            };
+            Run {
+                op,
+                pair,
+                keep,
+                got,
+            }
+        })
+        .collect()
 }
 
 /// A built result's volume and bracket: `0` for an empty result, and

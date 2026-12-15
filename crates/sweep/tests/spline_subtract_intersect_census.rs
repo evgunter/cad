@@ -55,8 +55,8 @@ use sweep::test_support::{
 use topo::{AtRestBody, BooleanResult, SolidContainment};
 
 use crate::common::op_census::{
-    COARSE, Run, Stops, Unmeasured, assert_one_meet, band, kernel_invariant, result_volume,
-    six_runs,
+    COARSE, PARTS, Rows, Run, Stops, Unmeasured, assert_one_meet, band, kernel_invariant,
+    result_volume, runs, six_runs,
 };
 
 fn tol() -> Tol {
@@ -200,10 +200,13 @@ fn sample_box(bodies: [&topo::Body<f64>; 2]) -> (Point3<f64>, Point3<f64>) {
 }
 
 /// One case: spline operand `o` of closed-form volume `vo`, partner `b`
-/// of `vb`, `meet` the closed-form `V(O ∩ B)` where there is one.
-/// Returns the census lines.
+/// of `vb`, `meet` the closed-form `V(O ∩ B)` where there is one, run
+/// through the ops `rows` runs of it ([`Rows::ops_of`]; none, where the
+/// case is another row's). Returns the census lines.
+#[allow(clippy::too_many_arguments)]
 fn case(
     pins: &Unmeasured,
+    rows: &Rows,
     name: &str,
     o: &AtRestBody<f64>,
     vo: f64,
@@ -211,11 +214,15 @@ fn case(
     vb: f64,
     meet: Option<f64>,
 ) -> Vec<String> {
+    let ops = rows.ops_of(name);
+    if ops.is_empty() {
+        return Vec::new();
+    }
     let (lo, hi) = sample_box([o, b]);
     let pts = samples(lo, hi);
     let mut lines = Vec::new();
     let mut implied: Vec<(&str, f64, f64)> = Vec::new();
-    for Run { op, keep, got, .. } in six_runs(o, b) {
+    for Run { op, keep, got, .. } in runs(o, b, ops) {
         let line = format!("{name} / {op}: ");
         match got {
             Err(e) => {
@@ -362,8 +369,60 @@ const UNMEASURED: &[(&str, &[f64], Stops)] = &[
 /// at its floor short of the resolution.
 const AT_ITS_FLOOR: &str = "the measurement did not meet its resolution: it stopped at `floor`";
 
+/// The census's three dearest cases, each run as [`PARTS`] in rows of
+/// their own: the lofted cylinder's results that keep its trimmed spline
+/// wall, measured to the resolution, cost minutes each.
+const DEAREST: [&str; 3] = [
+    "lofted cylinder × a brick across the wall",
+    "lofted cylinder × a cylinder rod across the wall",
+    "lofted cylinder × a slab through every wall",
+];
+
+/// Every op of every case of the loft prism, the wavy loft and the
+/// saddle, and of the lofted cylinder's cases but [`DEAREST`].
 #[test]
 fn every_op_of_a_spline_operand_refuses_typed_or_builds_right() {
+    census(&Rows::Cases {
+        whole: &[],
+        except: &DEAREST,
+    });
+}
+
+/// One row per part ([`PARTS`]) of each of [`DEAREST`].
+macro_rules! dearest_rows {
+    ($($module:ident => $case:expr;)*) => {$(
+        mod $module {
+            use super::{PARTS, Rows, census};
+            #[test]
+            fn o_union_b() {
+                census(&Rows::Part { case: $case, ops: PARTS[0] });
+            }
+            #[test]
+            fn b_union_o() {
+                census(&Rows::Part { case: $case, ops: PARTS[1] });
+            }
+            #[test]
+            fn o_less_b() {
+                census(&Rows::Part { case: $case, ops: PARTS[2] });
+            }
+            #[test]
+            fn b_meet_o_and_b_less_o() {
+                census(&Rows::Part { case: $case, ops: PARTS[3] });
+            }
+        }
+    )*};
+}
+
+dearest_rows! {
+    a_brick_across_the_lofted_cylinders_wall => super::DEAREST[0];
+    a_rod_across_the_lofted_cylinders_wall => super::DEAREST[1];
+    a_slab_through_the_lofted_cylinders_wall => super::DEAREST[2];
+}
+
+/// The census's cases and ops that `rows` runs ([`Rows`]): each op of
+/// each case refuses typed or builds a body that holds its oracle, and
+/// the pins of those cases are all read.
+fn census(rows: &Rows) {
     let pins = &Unmeasured::new(UNMEASURED);
     let t = tol();
     let prism = finished("the loft prism", loft_prism(t), t);
@@ -419,7 +478,16 @@ fn every_op_of_a_spline_operand_refuses_typed_or_builds_right() {
         partners.push(("a slab through every wall".into(), slab, vs, None));
         for (pn, pb, vb, meet) in partners {
             let pb = finished(&pn, pb, t);
-            lines.extend(case(pins, &format!("{on} × {pn}"), o, vo, &pb, vb, meet));
+            lines.extend(case(
+                pins,
+                rows,
+                &format!("{on} × {pn}"),
+                o,
+                vo,
+                &pb,
+                vb,
+                meet,
+            ));
         }
     }
     // The reviewers' placements (PR 6476): the prism's box is
@@ -507,6 +575,7 @@ fn every_op_of_a_spline_operand_refuses_typed_or_builds_right() {
         let bk = finished(pn, bk, t);
         lines.extend(case(
             pins,
+            rows,
             &format!("loft prism × {pn}"),
             &prism,
             9.0,
@@ -558,6 +627,7 @@ fn every_op_of_a_spline_operand_refuses_typed_or_builds_right() {
         let pb = finished(&pn, pb, t);
         lines.extend(case(
             pins,
+            rows,
             &format!("lofted cylinder × {pn}"),
             &lcyl,
             vc,
@@ -570,6 +640,7 @@ fn every_op_of_a_spline_operand_refuses_typed_or_builds_right() {
     let h = finished("the half-space", h, t);
     lines.extend(case(
         pins,
+        rows,
         "saddle × its tangent half-space",
         &saddle,
         8.0,
@@ -577,7 +648,7 @@ fn every_op_of_a_spline_operand_refuses_typed_or_builds_right() {
         vh,
         Some(0.5),
     ));
-    pins.all_read();
+    pins.all_read_of(rows);
     for line in &lines {
         println!("{line}");
     }
