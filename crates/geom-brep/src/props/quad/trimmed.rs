@@ -173,11 +173,25 @@ const fn w_trimmed_rational(p_u: usize, p_v: usize) -> usize {
 }
 
 /// Weight of one cell of the trimmed lane's area pass
-/// ([`chord_polygon_area`]): one hull read over the cell and one point
-/// read of `g` at its middle. PLACEHOLDER, measured below.
-const fn w_trimmed_area(rational: bool, p_u: usize, p_v: usize) -> usize {
-    let _ = (p_u, p_v);
-    if rational { 10 } else { 10 }
+/// ([`chord_polygon_area`]), by the chart's bidegree: one hull read of
+/// `g` and its slopes over the cell and one point read of `g` at its
+/// middle. Measured in release on this box (a timing probe, reverted, at
+/// load 5 to 6), the pass under a 64-chord arc on the curved chart of
+/// each bidegree (one interior knot each way), polynomial and with
+/// weights varying along `u`, at the rational table's 1 000 weight a
+/// millisecond; the lofted cylinder's rational wall in the sweep census
+/// read 15.5–17 µs a cell. The weight is `2·(p_u + 1)·(p_v + 1)²`, above
+/// every reading at its own bidegree.
+///
+/// | `(p_u, p_v)` | µs / cell, polynomial | rational | weight |
+/// |---|---|---|---|
+/// | (1, 1) | 7.5 | 7.7 | 16 |
+/// | (2, 2) | 30.7 | 23.1 | 54 |
+/// | (3, 3) | 66.3 | 35.8 | 128 |
+/// | (4, 4) | 122.9 | 76.7 | 250 |
+/// | (2, 5) | 117.2 | 115.4 | 216 |
+const fn w_trimmed_area(p_u: usize, p_v: usize) -> usize {
+    2 * (p_u + 1) * (p_v + 1) * (p_v + 1)
 }
 
 /// Weight of one cell of the rational arm's composite INNER rule, by the
@@ -1258,12 +1272,6 @@ fn span_reads<'a>(breaks: &[f64], c: Collapse<'a>) -> Vec<SpanRead<'a>> {
 }
 
 impl Chart {
-    /// Weight of one cell of the area pass ([`chord_polygon_area`]) on
-    /// this chart, in [`KERNEL_QUESTION_WORK`](super::run::KERNEL_QUESTION_WORK)'s unit.
-    const fn area_cell_weight(&self, p_u: usize, p_v: usize) -> usize {
-        w_trimmed_area(matches!(self, Self::Rational(_)), p_u, p_v)
-    }
-
     fn of(net: &PatchNet<'_>, tb_u: Interval, tb_v: Interval) -> Result<Self, PropsError> {
         if net.is_rational() {
             Ok(Self::Rational(Box::new(Quotient::of(net, tb_u, tb_v)?)))
@@ -2453,7 +2461,8 @@ fn chord_u_pieces(width: f64, reach: f64) -> usize {
 /// ([`chord_u_pieces`]), so the pass reads about
 /// `CHORD_AREA_CELLS·(CHORD_AREA_CELLS·k + n)` cells for a boundary of
 /// `n` chords that crosses the reach `k` times, where a count per
-/// chord read `CHORD_AREA_CELLS²·n`.
+/// chord read `CHORD_AREA_CELLS²·n`. It answers the cells it read, which
+/// the lane charges to the face's entry at [`w_trimmed_area`] each.
 #[allow(clippy::too_many_arguments)]
 fn chord_polygon_area<'g>(
     cell_reading: &dyn Fn(ParamRange, ParamRange) -> (Interval, f64, f64),
@@ -2786,7 +2795,9 @@ fn trimmed_rounds<T: Decide>(
     // spans, whichever is more (`OuterRule::round_cost_of`), before a
     // monotone bisection adds any. `cost` does not count the pieces an
     // iso chord's knot and crossing cuts add, in either rule (the exact
-    // rule's cells have always been counted so).
+    // rule's cells have always been counted so). The area pass, taken
+    // once per call, is charged to the call's entry by the cells it read
+    // ([`Run::charge_entry`]).
     if chords.iter().filter_map(|c| c.piece.as_ref()).any(too_fine) {
         return Err(PropsError::QuadratureUnsupported {
             what: TRIM_IMAGE_TOO_FINE,
@@ -2945,7 +2956,7 @@ fn trimmed_rounds<T: Decide>(
                         &cells,
                     ),
                 };
-                run.charge_entry(read.saturating_mul(chart.area_cell_weight(p_u, p_v)));
+                run.charge_entry(read.saturating_mul(w_trimmed_area(p_u, p_v)));
                 let signed = if winding < 0.0 { -raw } else { raw };
                 let area = widen(
                     signed,
@@ -3176,44 +3187,6 @@ mod tests {
             }
         }
         (ku, kvv, control, vec![1.0; nu * nv])
-    }
-
-    #[test]
-    #[ignore]
-    fn zzprobe_area_cell_cost() { // ZZTEMP
-        for rational in [false, true] {
-        for (pu, pv) in [(1usize, 1usize), (2, 2), (3, 3), (4, 4), (2, 5)] {
-            let (ku, kvv, control, mut w) = curved_chart(pu, pv);
-            let nv = kvv.control_count();
-            if rational { for (k, x) in w.iter_mut().enumerate() { *x = 1.0 + 0.3 * ((k / nv) % 2) as f64; } }
-            let net = patch(&ku, &kvv, &control, &w);
-            let chart = Chart::of(&net, Interval::from_bounds(0.0, 1.0), Interval::from_bounds(0.0, 1.0)).unwrap();
-            let cell = |a, b| TrimCell { edge: 0, a, b, hull: None, lune_area: 0.0, var: (0.0, 0.0), slack: 0.0 };
-            let n = 64u32;
-            let mut cells = vec![cell((0.0, 0.0), (1.0, 0.0)), cell((1.0, 0.0), (1.0, 0.9))];
-            cells.extend((0..n).map(|i| { let (a, b) = (f64::from(n - i) / f64::from(n), f64::from(n - i - 1) / f64::from(n)); cell((a, 0.9 - 0.3 * a * a), (b, 0.9 - 0.3 * b * b)) }));
-            cells.push(cell((0.0, 0.9), (0.0, 0.0)));
-            let t = std::time::Instant::now();
-            let mut read = 0;
-            for _ in 0..5 {
-                read += match &chart {
-                    Chart::Polynomial(c) => {
-                        let (su, sv) = (c.su.as_ref(), c.sv.as_ref());
-                        let (suu, suv, svv) = (c.suu.as_ref(), c.suv.as_ref(), c.svv.as_ref());
-                        chord_polygon_area(
-                            &|u, v| area_cell(su, sv, suu, suv, svv, Collapse::Over(u), Collapse::Over(v)),
-                            &|u| Box::new(move |v| area_at(su, sv, Collapse::At(u), Collapse::At(v))),
-                            &ku, &kvv, &cells).1
-                    }
-                    Chart::Rational(q) => chord_polygon_area(
-                        &|u, v| q.blocks.area_over(u, v),
-                        &|u| Box::new(q.area_column(u)),
-                        &ku, &kvv, &cells).1,
-                };
-            }
-            eprintln!("ZZP rational={rational} ({pu},{pv}) cells={read} us/cell={:.2}", t.elapsed().as_secs_f64() * 1e6 / read as f64);
-        }
-        }
     }
 
     /// The rectangle certificate on the same chart — the independent
