@@ -1,7 +1,7 @@
 ---
 id: main-red-the-dual-interval-corpus-row-overflows-the-stack-again
 kind: issue
-title: Main red (slow set): editor-core's Dual<Interval> corpus row overflows the test thread's stack again
+title: Main red (slow set): editor-core's dual-scalar rows overflow the test thread's stack (the Dual<Interval> corpus row again, and three dual-slot rows)
 status: open
 opened: 2026-12-15
 priority: P2
@@ -41,3 +41,14 @@ The same symptom was closed on 2026-11-10 by PR 6785
 (`work/onecopy/main-red-two-dual-interval-corpus-rows-overflow-the-stack.md`),
 so this is a regression of that fix or a deeper path since it.
 Not yet measured: which commit brought it back, and which frame grew.
+
+**Three more rows, same symptom** (2026-12-15, the claim-types lane, from
+PR 9004's hosted run 49476449457, whose slow set ran 1,591 rows because
+its base lags main): `editor-core` `dual_slots_counts::{five_parameters_refuse_at_four_slots_and_bind_at_eight,
+slot_i_of_an_eight_slot_build_is_its_one_slot_build_past_the_fourth_slot,
+a_prior_under_another_seeding_order_or_length_serves_only_like_slots}`
+each abort with a stack overflow (SIGABRT). On main `e31ee4e30`, in a
+fresh worktree, the same three overflow identically (0.81 s, 8.39 s,
+22.7 s), and the suite's other three rows pass. The suite came with the
+dual-slots work of 2026-12-13 (`ef3ee0b5c`). Whether these share a cause
+with the corpus row is unmeasured.
