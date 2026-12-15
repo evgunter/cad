@@ -538,3 +538,11 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-15 18:15Z (orchestrator): merged PR 9405 (the cusp across a tie, with the fix pass) into embedgate/gate. Kernel shows the same 43 sweep reds as 9394's run, and closure the same 12 base reds. Lint and the slow set are green; mesh is red, as on the base. P2 row closed. wedge_end_doors refuses SecondOrder at once again.
 - 2026-12-15 18:25Z (orchestrator): PR 9426 (G, torus ring-half) is open, head 9f054f630c, base d927946e3e. The frame_radius and chart_point hits go 21→0 each. bool3 is 15/15; topo shows the 13 known reds; the sweep torus family has nothing moved. I accepted the pin's subset relaxation. Review tier: one Opus reviewer, since it skips a guard. The lane merges the gate 9cc11090d2 in.
 - 2026-12-15 18:32Z (orchestrator): PR 9426 merged the gate's 9cc11090d2 in cleanly; head a803f874ef. CI is running, and the review continues on 9f054f630c.
+- 2026-12-15 18:35Z (orchestrator): the gate lane's spec for the cylinder widening (the-question-cuts-no-circle-rim-on-a-curved-face-at-a-tied-point), read at edge-point-ties a628ec3cfe. Accepted, with two conditions.
+  - The question: a circle-rim cut lifts each piece from the row restricted to it (iso, curve, image), and a cut on the seam reads in the row's own lift.
+  - A ruling slit is a u-iso line at u₀ inside the face's extent.
+  - A meeting's parameter becomes the carrier parameter tier 3′ reads, and the slit's confirm uses point::lies_in_face's Lies lane.
+  - Kinds: EdgePoint/EdgeFaceOffPlanes become OffCylinders, plus a new SlitOnSeam (a kernel limit). Cone, sphere, torus and spline stay refused.
+  - Condition 1: the meeting's point and parameters must come from the one shared reader (edges_meet_at_a_point, widened through HELDRECORDS 9386). The census's curved lane can feed that reader, but there must be no second meeting reader beside it.
+  - Condition 2: the two unverified items (the presentation of an iso use on a sub-span piece, and lies_in_face giving one overlap) are the build's first checks.
+  - The build starts after the crossing unit lands; the spec goes onto the row then.
