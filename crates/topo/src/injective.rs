@@ -330,6 +330,12 @@ pub(crate) const SELF_INTERSECTION_PENCIL: &str = "self_intersection_pencil";
 /// the two faces' unit outward normals at the shared side's middle,
 /// times the ball's reach, metres. `Zero` is opposed normals.
 pub(crate) const SELF_INTERSECTION_CUSP: &str = "self_intersection_cusp";
+/// The funnel site of two faces across a tie leaving its line
+/// ([`leave_alike`]): the dot product of each face's chart leaving its
+/// side on the line, less its component along the side, read for its
+/// sign alone. `Positive` is one side, the cusp's premise across a tie
+/// ([`one_side_across_a_tie`]); anything else reads no cusp.
+pub(crate) const SELF_INTERSECTION_CUSP_SIDE: &str = "self_intersection_cusp_side";
 /// The funnel site of the second-order arm: a relative curvature's
 /// sagitta at tier 3's run, `κ_rel·run²/2`, metres; only a definite
 /// `Positive` certifies ([`curves_off`]).
@@ -3331,6 +3337,16 @@ impl<'a> Presented<'a> {
             Axis::V => fy,
         };
         f * at(s.into())
+    }
+
+    /// The chart's velocity along the side `s` over the rectangle: the
+    /// derivative along the other axis, the direction the side runs.
+    fn side_velocity(&self, s: Side) -> Vec3<Interval> {
+        let (fx, fy, _) = self.jet();
+        match s.axis() {
+            Axis::U => fy,
+            Axis::V => fx,
+        }
     }
 
     /// **The chart's first and second derivatives along `axis` over the
@@ -18331,7 +18347,35 @@ fn class_of(x: &Piece<'_>, y: &Piece<'_>, edge: EdgeKey) -> Option<crate::EdgeCl
 /// edges tied end to end), where it is a slit on either face, or where
 /// `x`'s face holds no facts.
 fn common_edge(x: &Piece<'_>, y: &Piece<'_>, edge: EdgeKey) -> Option<EdgeKey> {
-    let fx = x.boundary.facts.as_ref()?;
+    match named(x, y, edge) {
+        Named::Common(e) => Some(e),
+        Named::Tie | Named::Slit | Named::NoFacts => None,
+    }
+}
+
+/// **What the name `edge` is to the two faces**: one edge of the body
+/// both hold ([`common_edge`]), a tie whose two faces own different
+/// edges of it, a slit on either face, or unread for want of facts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Named {
+    /// The first edge both faces own under the name.
+    Common(EdgeKey),
+    /// A tie (a span, a class of edges tied end to end) whose two faces
+    /// own different edges of it, each face holding facts.
+    Tie,
+    /// A slit on either face.
+    Slit,
+    /// `x`'s face holds no facts, or `y`'s holds none and the name is not
+    /// `x`'s own edge.
+    NoFacts,
+}
+
+/// [`Named`]'s one reading: [`common_edge`]'s and
+/// [`one_side_across_a_tie`]'s.
+fn named(x: &Piece<'_>, y: &Piece<'_>, edge: EdgeKey) -> Named {
+    let Some(fx) = x.boundary.facts.as_ref() else {
+        return Named::NoFacts;
+    };
     // A slit on either face: the pair is the slit's face and a face of the
     // slit's edge, and the edge's class is the turn of its own wedge, which
     // the slit's face is no side of. Asked with the slit's face second
@@ -18345,14 +18389,18 @@ fn common_edge(x: &Piece<'_>, y: &Piece<'_>, edge: EdgeKey) -> Option<EdgeKey> {
     // ([`cusp`]).
     let slit = |f: Option<&Facts>| f.is_some_and(|f| f.slits.contains(&edge));
     if slit(Some(fx)) || slit(y.boundary.facts.as_ref()) {
-        return None;
+        return Named::Slit;
     }
     let owned = |f: Option<&Facts>| match f {
         Some(f) => own_edges(&f.owns, edge),
         None => vec![edge],
     };
     let theirs = owned(y.boundary.facts.as_ref());
-    owned(Some(fx)).into_iter().find(|o| theirs.contains(o))
+    match owned(Some(fx)).into_iter().find(|o| theirs.contains(o)) {
+        Some(e) => Named::Common(e),
+        None if y.boundary.facts.is_some() => Named::Tie,
+        None => Named::NoFacts,
+    }
 }
 
 /// **The turn a carrier arm's sign reads**: `side` is the side of
@@ -20134,17 +20182,26 @@ fn graph_slope(advance: Interval, rise: Interval) -> Option<Interval> {
 /// classed an end ([`second_order_edge`]), so such a pair splits to
 /// `CUSP_DEPTH` and refuses naming it.
 ///
-/// **Only on one edge of both faces** ([`common_edge`]). There opposed
-/// normals are a wedge of 0 or 2π: the two faces leave the edge on one
-/// side. Across a tie whose faces own different edges, or a slit, they
-/// may leave the shared line on opposite sides, coplanar, with opposed
-/// normals (two solids touching corner to corner along it), which is no
-/// wedge. Not reading a cusp there certifies nothing: the pair goes on to
-/// the separators, each of which parts only on strict signs. Two plane
-/// faces of a tie that leave it on one side with opposed normals lie on
-/// each other, and no separator signs them apart at any depth; two curved
-/// faces that do so, tangent from one side, may only kiss along the line,
-/// and are parted or refused by the separators as any other pair is.
+/// **Only on one edge of both faces** ([`common_edge`]), **or across a
+/// tie where the two leave its line on one side**
+/// ([`one_side_across_a_tie`]). On one edge, opposed normals are a wedge
+/// of 0 or 2π: the two faces leave the edge on one side. Across a tie
+/// whose faces own different edges, or a slit, they may leave the shared
+/// line on opposite sides, coplanar, with opposed normals (two solids
+/// touching corner to corner along it), which is no wedge. So across a
+/// tie the cusp is read only where each face's own chart, off its side
+/// on the line, decides the two leave it the same way; elsewhere it is
+/// not read. Not reading a cusp certifies nothing: the pair goes on to
+/// the separators, each of which parts only on strict signs.
+///
+/// Two faces of a tie that leave it on one side with opposed normals are
+/// read as a cusp, and refused naming the second-order arm, as on a
+/// common edge. Only the second-order arm parts a tangent kiss, and it
+/// reads nothing across a tie: [`class_of`] reads no class there, so no
+/// edge is an end ([`second_order_edge`]), and `tied_apart` reads only
+/// at a vertex the pair shares alone. Going on to the separators, such a
+/// pair splits to the pair budget and refuses on it, the same verdict at
+/// a far greater price.
 fn cusp(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -20157,7 +20214,9 @@ fn cusp(
         return None;
     };
     let edge = x.boundary.edges.get(*i)?.key;
-    common_edge(x, y, edge)?;
+    if common_edge(x, y, edge).is_none() && !one_side_across_a_tie(x, y, edge, px, py) {
+        return None;
+    }
     let nx = px.shared_normal(x.boundary.sense)?;
     let ny = py.shared_normal(y.boundary.sense)?;
     let gap = lift(nx + ny).norm() * x.ball.reach();
@@ -20168,6 +20227,155 @@ fn cusp(
         return None;
     }
     Some(SharedCell::Edge(edge))
+}
+
+/// **Two faces across a tie that leave its line on one side**: `edge`
+/// names a tie whose two faces own different edges of it ([`Named::Tie`]:
+/// the class tier 3′ read off the op's record, [`crate::census::self_ties`]),
+/// each face presented by a side on the name ([`Zero::Side`]), and the
+/// two leave the tied line the same way ([`leave_alike`]). The side is
+/// read off the record's tie and each face's lift alone, never off a
+/// sampled position. Leaving it the opposite way is the corner-to-corner
+/// case, coplanar faces on opposite sides of the line, and is no wedge;
+/// an undecided reading reads nothing.
+fn one_side_across_a_tie(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    edge: EdgeKey,
+    px: &Presented<'_>,
+    py: &Presented<'_>,
+) -> bool {
+    if named(x, y, edge) != Named::Tie {
+        return false;
+    }
+    let on = |p: &Presented<'_>| match &p.zero {
+        Zero::Side(side, along) if along.vertex.is_none() && along.edges.contains(&edge) => {
+            Some(*side)
+        }
+        _ => None,
+    };
+    let (Some(sx), Some(sy)) = (on(px), on(py)) else {
+        return false;
+    };
+    reads_one_side(leave_alike((px, sx), (py, sy)))
+}
+
+/// [`leave_alike`]'s reading the cusp takes across a tie: a definite
+/// `Positive` alone. A `Negative` (opposite sides) and an undecided
+/// reading both read no cusp.
+fn reads_one_side(read: Option<Sign>) -> bool {
+    read == Some(Sign::Positive)
+}
+
+/// **Whether two faces leave one line the same way, each off its side on
+/// it**: each face's chart leaving its side into the face
+/// ([`Presented::leaving`]), less its component along the side
+/// ([`Presented::side_velocity`]), and the sign of the two remainders' dot
+/// product, enclosed ([`SELF_INTERSECTION_CUSP_SIDE`]). The component
+/// along the line is taken out because a chart's leaving vector is
+/// square to its side only on an orthogonal chart: a plane's two-line
+/// corner leaves along its other edge (a strip end) or its bisector (a
+/// sector), so two acute corners on opposite sides of one line would
+/// read alike by their along-line parts alone. `Positive` is one side,
+/// `Negative` opposite sides, `None` undecided.
+fn leave_alike((px, sx): (&Presented<'_>, Side), (py, sy): (&Presented<'_>, Side)) -> Option<Sign> {
+    let across = |p: &Presented<'_>, s: Side| {
+        let (d, t) = (p.leaving(s), p.side_velocity(s));
+        d - t * (d.dot(t) / t.dot(t))
+    };
+    enclosure_sign_as(
+        across(px, sx).dot(across(py, sy)),
+        SELF_INTERSECTION_CUSP_SIDE,
+    )
+}
+
+#[cfg(test)]
+mod cusp_side_rows {
+    use super::*;
+
+    fn iv(x: f64) -> Interval {
+        Interval::from_bounds(x, x)
+    }
+
+    /// The plane `z = 0`, charted `(u, v) = (x, y)`.
+    fn floor() -> Surface<Interval> {
+        Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(iv(0.0), iv(0.0), iv(0.0)),
+                Vec3::new(iv(0.0), iv(0.0), iv(1.0)),
+                Vec3::new(iv(1.0), iv(0.0), iv(0.0)),
+            ),
+        }
+    }
+
+    /// A face of the floor on the `x` axis, presented in a frame whose
+    /// first axis runs along the axis and whose second leans `(c, s)`: its
+    /// side `YLo` on the line, as a plane's two-line corner presents a
+    /// strip end or a sector (an oblique frame).
+    fn leaning(surface: &Surface<Interval>, c: f64, s: f64) -> Presented<'_> {
+        Presented {
+            surface,
+            map: Map::Affine {
+                o: [iv(0.0), iv(0.0)],
+                a: [iv(1.0), iv(0.0)],
+                b: [iv(c), iv(s)],
+            },
+            x: (0.0, 1.0),
+            y: (0.0, 0.1),
+            zero: Zero::Side(Side::YLo, margin_rows::along(1)),
+            corner: true,
+            cache: Cache::default(),
+        }
+    }
+
+    /// **Two acute corners on opposite sides of one line read as opposite
+    /// sides.** Each leans 30° off the line along `+x`, one to `+y` and
+    /// one to `−y`: the corner-to-corner case. Their leaving vectors' dot
+    /// is `cos 60° > 0`, so read whole they would read alike; less their
+    /// components along the line they read `Negative`. Two leaning to the
+    /// same side read `Positive`. Red if the component along the line is
+    /// not taken out.
+    #[test]
+    fn two_acute_corners_on_opposite_sides_read_apart_and_on_one_side_alike() {
+        let s = floor();
+        let (c, n) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
+        let up = leaning(&s, c, n);
+        let down = leaning(&s, c, -n);
+        let up_too = leaning(&s, c, n);
+        assert!(
+            up.leaving(Side::YLo).dot(down.leaving(Side::YLo)).lo() > 0.0,
+            "the whole leaving vectors read alike: the fixture is acute"
+        );
+        assert_eq!(
+            leave_alike((&up, Side::YLo), (&down, Side::YLo)),
+            Some(Sign::Negative),
+            "opposite sides"
+        );
+        assert_eq!(
+            leave_alike((&up, Side::YLo), (&up_too, Side::YLo)),
+            Some(Sign::Positive),
+            "one side"
+        );
+    }
+
+    /// **An undecided reading reads no cusp.** A frame whose second axis
+    /// runs along the line leaves it nowhere: the product is zero, no
+    /// definite sign, and the cusp across a tie is not read. Red where an
+    /// undecided reading is taken for one side (`!= Some(Negative)`).
+    #[test]
+    fn an_undecided_reading_reads_no_cusp() {
+        let s = floor();
+        let up = leaning(&s, 30f64.to_radians().cos(), 30f64.to_radians().sin());
+        let along = leaning(&s, 1.0, 0.0);
+        let read = leave_alike((&up, Side::YLo), (&along, Side::YLo));
+        assert_eq!(read, None, "no definite sign");
+        assert!(!reads_one_side(read), "an undecided reading is no cusp");
+        assert!(
+            !reads_one_side(Some(Sign::Negative)),
+            "opposite sides are no cusp"
+        );
+        assert!(reads_one_side(Some(Sign::Positive)), "one side is");
+    }
 }
 
 // ----------------------------------------------------- the monotone arm
