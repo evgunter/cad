@@ -370,3 +370,10 @@
   - The meeting point is therefore named by the record plus the door's cited decision, not by a position the gate reads.
   - Unit: retargeted at `the-gate-has-no-tie-reading-for-two-edges-crossing-inside-a-solid`, widened to tangent meetings and lines/circles. A record without a cited decision refuses typed. The census may only check the decision, never supply it.
   - HELDRECORDS' carry fix (Landing::minted citing the door's meeting decision) is the supply side.
+- 2026-12-15 (orchestrator): the gate lane has two pieces in.
+  - E2 guard order (embedgate/interior-loops-before-the-ask, 11d4e4e3e4): the guard is raised before T::finish, so every finish tier, the embedding ask included, sits behind it. I accepted this. The 5 tests pass as written, and a pin shows the order. A census probe is running; a built→refused move is impossible by construction.
+  - D traced: all four are CellBudget::Depth on a Departure split at a vertex the two faces share alone.
+    - (1) curved_notch_pinch and (2) m5_pr12 f4 → EMBED `a-partner-zero-no-carrier-signs-beside-a-stuck-part-is-not-typed-stuck`.
+    - (3) join_pierce outer lane → EMBEDCORNER `a-plane-face-whose-every-vertex-lies-in-one-cell-is-read-by-no-presentation` (closest, unconfirmed).
+    - (4) rest_nested_strut → no row; it gets a new EMBEDCORNER row.
+    These go to main as a rows-only PR (embedgate/closure-d-rows), so their owners read them.
