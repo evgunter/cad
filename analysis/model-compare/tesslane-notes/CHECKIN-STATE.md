@@ -1652,3 +1652,11 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - No [ev] PR of mine is open now.
 - N unit (P2, M): NOT dispatched; waits on both cures. At hand-back it is the successor's unless both cures land while this sitting is still running.
 - Worktree wt-pieces-decided (branch tesslane/pieces-a-turn-decided, merged; cannot delete the remote ref — list at hand-back).
+
+## 2026-12-15 05:37Z PR 9312 frozen at 24f45829cb
+- Implementer report saved lens/impl-fixpass2-0536Z.md (on tesslane/review-brief-lens briefs/PR-9312-fix-pass-2-report.md @ 8de1f109e2). F1–F4 commit is 2d4d7a7cb6 (report's "17ad…" is wrong). It says: mesh ci 462/462, slow 568/568, d9 pair green after main's re-pin; sweep not re-run at this head; mutations at pre-merge commit.
+- Reviewer session_01BJC3B4pZKxfjHweoQDEDET asked for the short delta read (5 claims: F1 certified foot, F3 allowance + enumeration row, F2 row, F4 call-graph claim, the merge).
+- Hosted run on 24f45829cb: change filter/merge ref/closure green, gate jobs QUEUED since ~05:11Z (runner queue).
+- Implementer reminded: tip-on-chord10 re-run; file the 28 release sweep reds (tracker-only commit OK during the read).
+- One-division implementer told chord-lens-cut moved.
+- PR 9329: head 12afa43384 (run on 053ba15ac6 cancelled by the push); not frozen.
