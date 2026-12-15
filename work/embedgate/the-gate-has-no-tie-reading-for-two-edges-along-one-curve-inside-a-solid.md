@@ -68,7 +68,7 @@ On `embedgate/edge-curve-ties`; PR into `embedgate/gate`.
 
 - **`end_to_end` reads how a curved pair meets** before it refuses (`census/ties.rs`). It uses the census's own curved reading, `curved::interiors_meeting`, the one the confirm reads:
   - an overlap along one carrier refuses `EdgeCurve`, as now;
-  - a meeting at a point inside both edges refuses `EdgeCrossing`. Its doc and message now say "meeting at a point, crossing or touching, with no recorded meeting decision the gate reads yet", which fits two lines crossing and a line tangent to an arc alike, so no new kind is needed;
+  - a meeting at a point inside both edges refuses `EdgeCrossing`. Its doc and message now say "a point meeting of two edge interiors whose record cites no meeting decision the gate reads", which fits two lines crossing and a line tangent to an arc alike, so no new kind is needed;
   - no meeting, or one not decided, refuses `EdgeMeetingUnread`.
 - **Nothing more is read, and nothing new passes.** Every case still refuses typed. Only the kind changes.
 - **Pin:** `face_face_touch::a_bridges_floor_pinched_at_the_rods_touch_refuses_as_an_unnamed_point_meeting` (sweep). It is the bridged rod on the plate, holding its face–face record, and it refuses `SelfContactUnread { kind: EdgeCrossing }` alone. The mutant that keeps the old `EdgeCurve` turns it red. The two tests this row measured stay as they are: they hold valid bodies, red until the carry cites its meeting decision and the gate reads it (the crossing row).
