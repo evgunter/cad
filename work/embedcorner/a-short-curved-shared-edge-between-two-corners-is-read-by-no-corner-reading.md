@@ -2,11 +2,14 @@
 id: a-short-curved-shared-edge-between-two-corners-is-read-by-no-corner-reading
 kind: issue
 title: A cell holding both ends of a short curved shared edge, a corner at each, is read by no presentation: the cylinder side is Structural at its two-curve corner and the walk splits to the depth floor
-status: open
+status: closed
 opened: 2026-12-14
 priority: P1
 cost: M
 refs: [a-short-shared-edge-between-two-corners-is-read-by-no-corner-reading, budget-refusals-on-valid-bodies-at-the-merged-gate]
+closed: 2026-12-15
+pr: 9420
+branch: embedcorner/curved-far-corner
 ---
 
 
@@ -97,3 +100,51 @@ refuse it.
 `sweep` `band_turn_overrun_fillet::the_needle_builds_then_refuses_at_the_turn_as_it_flattens`
 (slow set). The refusing body is the 1° needle's fillet. Its asks are the
 25th and 27th of the test's 51.
+
+## Resolution (2026-12-15)
+
+`embedcorner/curved-far-corner` (PR 9420) takes the first fix above, on
+both faces.
+
+**What the trace showed** (hosted `probe.yml` run 49587762799, the
+umbrella's instrumented tree with the corner readings traced at the floor
+pair):
+- On both faces, the curve reading through either corner refuses at
+  `monotone_run`: the far end is in the columns, and the curve stops there.
+- On the cylinder, the corner at `5v3` has no reading. `3v3` and `28v3`
+  lean by no decided amount (`corner_lean` is `Undecided`), and a
+  periodic chart reads no run. So `unread_corners` types the cell
+  `Structural` before `beside_wall` is asked.
+
+**The reading** (`injective.rs`):
+- `far_through` covers a corner whose shared curve `E` is read alone, not
+  as a conic, a run or a notch. Where the reading from that corner alone
+  is `Local`, `present_curved` asks it again with `E` continued past both
+  ends, by a quarter of what a turn leaves.
+- `graph_read` then does three things:
+  - widens the cell to hold the far end `V′`;
+  - admits the one other edge `O′` at `V′`, and its far end where `O′` is
+    straight;
+  - reads `O′` leaving `V′` onto `E`'s face side, as `O` leaves `V`:
+    `leaving` for a straight edge, `leaves_curve` for a curved one.
+
+  Nothing else changes. The walls beside are still `graph_beside`'s, and
+  other runs are still `apart`'s.
+- `far_read` keeps `unread_corners` from typing `Structural` a corner
+  that `far_through` may read from the other end of a shared curve ending
+  there. A cell holding the cylinder's three walls now reaches
+  `beside_wall`.
+
+**The witness certifies.**
+`sweep` `band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds`
+(new, slow set) asks the needle's fillet whole, at 10°, 3° and 1°, at
+the gate's budgets. It is `Embedded` at all three. With `far_through`
+off, or with `far_read` off, it is red at 1°.
+
+The unit rows are on a plane, in
+`a_planes_short_arc_between_two_corners_is_read_from_both_ends`.
+
+Residue: the same shape, read through a torus wall image or as one run,
+is filed as
+`a-short-curved-edge-read-as-a-wall-image-or-a-run-is-read-from-one-end-only`
+(P3, no witness).
