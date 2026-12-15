@@ -388,3 +388,9 @@
   - MINOR 3 and 4: the pin covers only gate_guarded's inner order, and the pre-finish reads' order ahead of the guard is unpinned.
   - NOTE: the E1 re-pin is weaker than the test it replaced.
   The fix pass went to the gate lane: a row or small fix for MINOR 1, docs for 2–4, the E1 helper strengthened. The reviewer session is archived.
+- 2026-12-15 (orchestrator): the 18 late-alphabet sweep closure reds all pass on main and fail on the gate (CI closure config).
+  - 11 are owned by other programs: EMBEDWALK slab-caps 1, two-lunes 2, grazing 2; EMBED horns-cusp 5; TANG nested kiss 1, whose body may be invalid.
+  - 2 are ours: sf2b and shell7 on the cavity row, now refusing on the pair budget.
+  - 5 have no owner: seam_siblings ×3, the bore-rim split, the verbs_germarms bar.
+  Plan: the gate lane does the 9376 fix pass first, then updates the cavity row, traces the 5, and opens a rows-only PR into main (`embedgate/closure-late-rows`) with sections on the owners' rows plus new rows for the unowned.
+  Landing-census total so far: 51 gate-only sweep reds (33 + 18).
