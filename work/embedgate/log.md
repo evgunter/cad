@@ -415,3 +415,4 @@
   - Style: 'yet' in the message text; a third spelling of the fixture.
   - NOTE: a_coaxial_kiss notch-above-ball is red at head; it may be a census miss.
   I sent a fix pass and archived the reviewer.
+- 2026-12-15 (orchestrator): EMBEDCHART traced the concave-crease witnesses to EMBEDCORNER. W1, the bore-rim split: the gate's point-key naming makes the lens's two copies one vertex, so no corner reading reads four wall-ends at one vertex. W2, the bar: a genuine horn at 14v1 drives cells to the depth floor. The row moves to work/embedcorner/, with W1 as a new P0. I told EMBEDCHART our position on W1's fork: the naming is ratified (PR 8574, shared point keys are ties), so the fix is reading a lens closed at one named vertex, and leaving copies unnamed would be an Ev revision. No EMBEDCORNER orchestrator is running; EMBEDCHART will ask the user.
