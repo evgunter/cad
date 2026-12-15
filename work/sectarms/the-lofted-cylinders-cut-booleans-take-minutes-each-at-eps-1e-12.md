@@ -46,8 +46,8 @@ resolution). "Refused" means the op refuses typed, as its pin says.
 - **lofted cylinder × a cylinder rod across the wall**: the four-part
   rows each passed 2400 s; O∩B on its own is past 12 min and still
   running at filing
-- **lofted cylinder × a slab through every wall**: O∩B on its own passed
-  38 min and was still running at filing
+- **lofted cylinder × a slab through every wall**: O∩B's build alone
+  took 2621 s; its check was still running when the process was stopped
 - **loft prism × a slab through every wall** (subtract census), builds
   only; each check takes seconds:
   - O∪B: 400 s, refused
@@ -67,8 +67,14 @@ resolution). "Refused" means the op refuses typed, as its pin says.
   census): all six refuse, but only after 601, 944, 1812, 368, 239 and
   138 s (O∪B, B∪O, O∩B, B∩O, O∖B, B∖O)
 
-Every other case of both censuses takes seconds per op at 1e-12, so it
-stays in the per-PR rows.
+- **wavy loft × a brick across the wall** (subtract census): O∪B
+  refuses after 1010 s. This case is not yet in `DEAR_AT_1E_12`. The
+  1e-12 walk of the subtract light row was stopped here, so the cases
+  after it (the rest of the wavy loft's and the saddle's) are not
+  measured at 1e-12.
+
+Every other case measured takes seconds per op at 1e-12, so it stays
+in the light rows.
 
 ## Where the time goes
 
