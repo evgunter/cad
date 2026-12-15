@@ -34,3 +34,34 @@ reflex-corner cell of
 so where the cell is presented, and whether the carrier arm
 (`creased`) offers a sign on its corner piece, is the first thing to
 read. These are gate-only refusals: the tests pass on main.
+
+## Measured on the gate's landing census (2026-12-15)
+
+The EMBEDGATE landing census of the at-rest gate covered the `sweep::all`
+tests that PR 9341's closure run (run 49464544852) never reached. Each
+test below is green on main `adb627477f` and red on `embedgate/gate`
+`9c2e89f274`, run in CI's closure config (`--profile ci`, opt-level 1).
+So each one is a **gate-landing blocker**. The pair was read off the
+refusal. Kinds and edges come from a probe that was measurement only,
+at the gate's refusal, on the first refusing body. This row's priority
+is left as it is.
+
+- `split_across_a_revolve_seam::a_plane_touching_a_bore_rim_at_its_seam_splits_alike_under_either_normal`
+  (`crates/sweep/tests/common/bores.rs:108`, tilt 0.2, azimuth 0, s = 1)
+  is refused `Uncertified { 1v9, 2v5, Edge(6v1), Departure }` at the
+  split's finish (`ResultNotAtRest`). That is Cylinder `1v9` against
+  Plane `2v5` across the bore's rim circle `6v1`, where the splitting
+  plane touches the rim at its seam. EMBEDCORNER's closed
+  `a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner`
+  and `a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth`
+  name this test. Placed here by shape: a cylinder against a plane,
+  across a circle, beside a seam. Whether the rim is read as a concave
+  crease was not traced.
+- **The closest owner, unconfirmed:**
+  `verbs_germarms::a_bar_tangent_to_the_wall_answers_at_its_closed_forms`
+  (`crates/sweep/tests/verbs_germarms.rs:622`, pipe ∪ bar). It is
+  refused `Uncertified { 4v1, 10v3, Edge(13v3), Departure }`, Cylinder
+  `4v1` against Plane `10v3` across circle `13v3`, and on a second body
+  `Uncertified { 1v1, 10v7, Edge(32v1), Departure }`, Plane against
+  Cylinder across circle `32v1`. Whether a seam's vertex is beside these
+  edges was not read.

@@ -136,13 +136,22 @@
 //! the first-order wedge are one reading at a station whichever kinds
 //! meet.
 //!
-//! What the stations read is not yet what an analytic pair's walk
-//! certifies. No drift bound covers a walk beside a spline face, so its
-//! second-order walk never reads `Determinate`: a seam or an end beside
-//! one carries `Bend::UnderDetermined` and is never marked tangent, and a
-//! crease is read at the stations alone, with nothing bounding the
-//! dihedral's sign between them (tier 3 then certifies no class for it;
-//! `work/embedsmooth/a-spline-faces-smooth-edge-walk-carries-no-drift-bound.md`).
+//! What the stations read stands for the spans between them beside a
+//! spline face only under a bound on how far the faces' normals turn
+//! across each span: a spline chart's over its image's boxes of the span,
+//! off its cells ([`crate::NurbsLane::window_normal_turn`]), an analytic
+//! face's along the carrier by its least principal radius. The sine of a
+//! crease the stations agree on keeps its sign across a span the faces'
+//! turns and the carrier's own do not exhaust, decided at the stations'
+//! arm (`"wedge_chart_span"`, `crate::WedgeWalk`'s `covers`); where some
+//! span is not carried the fold escalates at [`WedgeRung::Span`]. A
+//! tangency is not carried: a seam or an end beside a spline face
+//! escalates at [`WedgeRung::Span`] whatever the bound, since a bound on
+//! how far the normals turn from a station read smooth does not hold the
+//! dihedral within the band between stations
+//! (`work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`).
+//! No drift bound covers a walk beside a spline face either, so its
+//! second-order walk never reads `Determinate`.
 //!
 //! The chart's normal is read only where the chart has one. A station
 //! escalates at [`WedgeRung::Normal`] where its chart point is within the
@@ -833,11 +842,14 @@ pub enum WedgeRung {
     /// its normal at, which no band decides.
     Image,
     /// What a spline face's stations agree on, carried across the spans
-    /// between them (`"wedge_chart_span"`): a crease's class and sign, or
-    /// a smooth join, read at every station beside a spline face, which
-    /// no drift bound yet carries from one station to the next
-    /// (`work/embedsmooth/a-spline-faces-smooth-edge-walk-carries-no-drift-bound.md`).
-    /// The kernel certifies no class there; no band decides it.
+    /// between them (`"wedge_chart_span"`): a crease's class and sign,
+    /// read at every station beside a spline face, where the faces'
+    /// normal bound does not carry it over some span (`crate::WedgeWalk`'s
+    /// `covers`), with its margin, or unread where a face has no bound
+    /// there; and a seam or a wedge end there, unread, which no span
+    /// carries
+    /// (`work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`).
+    /// The kernel certifies no class there.
     Span,
     /// The folded lever arm the wedge is metered over
     /// ([`DIHEDRAL_ARM`], `"dihedral_arm"`).

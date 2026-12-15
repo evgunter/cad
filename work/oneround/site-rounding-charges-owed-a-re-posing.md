@@ -118,6 +118,12 @@ re-posing that empties a file lowers or drops its row in the same change.
 - `geom_brep::props::curved::require_turn_read`: a sign of an exact norm
   of two cancelling tangents, which a charge holds off zero; owed a
   decision at the band, levered.
+- `mesh::sizing::sphere_face_widest_cos`: the widest latitude's cosine
+  read as `√(1 − s²)` from its sine `s`, which cancels at a cap near a
+  pole (`s → 1`). It charges nothing and is a sizing first guess (the
+  certificate decides, and the correction refines), so no verdict
+  rests on it; owed the cosine read from the latitude itself, or
+  `√((1 − s)(1 + s))`. Found by PR 9026's review (its NOTE 9).
 
 ## The gate's other production rows (each a charge or a pose read at rounding)
 
@@ -399,7 +405,10 @@ answered and their last caller is re-posed.
 are in `curve_face::line_quadric`; `profile::seg::resolution_headroom`
 does not wait on the far-centre row (closed by PR 7203; `Arc2` is a 2D
 form of its own, U10); `pair_section::gap`'s list also holds
-`turning`'s `toward_zero`.
+`turning`'s `toward_zero`; `geom::plane_offset_rounded` (the plain
+`(q − origin)·n` with a first-order bound on its rounding, U5) has a
+third reader the census does not list, `topo::splitting::classify`
+(beside `vertex_section`'s two), found by `oneround/apex-gap`'s review.
 
 **Rows on other slates that ask for a charge**, each re-framed by the
 unit named and edited by it: `charttail`'s
@@ -471,6 +480,7 @@ with `noise` (`work/germ/conic-doors-walk-their-taylor-terms-through-the-harmoni
 - `Rounded::abs` keeps a production caller (`implicit::conic_cone_residual`, read by `curve_face::conic_quadric`); `running::euclidean` keeps `Tracked::net_drift` until the spline-drift unit retires it; `Tracked::rounding` has no reader and goes with that unit.
 - `Rounded::{quotient, select_le_zero, divisor}`, `direction_rounding` and `validate::resolved_as` keep callers (the sine-pose lane's finding); `fan::conditioned` had a second caller in `join.rs`.
 - `running::distance_toward_zero` is read by `topo::cover::holds_points`; the census's U8 ends that caller.
+- U1 (pads, PR 9010): ten of the census's `d` sites are not pads. Each chain starts from a world-coordinate difference, then projects it and takes a norm (9 to 13 roundings at that difference's scale), against about 4.6 the admission floor covers at the box diagonal: `pair_section::torus::{sphere_gap, SphereTorusPose::decide}`'s coaxial tube, `ruling::RuledCylinders::{discriminant, discriminant_slope}`, `cones::against_sphere`, `cone_torus::apex_on_torus`, `curve_face::circle_torus::meridian`, `profile::seg::segment_clear_of_circle`, and `solid_contain`'s torus root slack and `reach_margin`'s incidence. They keep main's charge and are `world-difference-chains-exceed-the-admission-floor-at-the-diagonal` (`sphere_gap` reads the wrong side at the least ε without it). Three more are not pads either: `implicit::circle_sphere_harmonic`'s `lo`/`hi` chain (its bound is divided by the roots' vanishing slope `√(−lo·hi)` in `harmonic_roots_as`), `window::Window::along_b`'s `2ε·|m|` and skew terms (a conic parameter far from zero; the velocities' rounding at the semi-axes' scale), and `geom::carrier_speed`'s `DEFECT_ROUNDING` (a parameter unbounded by the box, read against a steep slope beside a near-pinch). The census's `b` sites `pair_section::farthest`, `pcurve_cache::patch::Patch::over`, `spline_implicit::bracket`'s `next_up` and `cells::Cells::near` are hand-written outward rounding of an `Interval` lane's bound, owed the computation at `Interval`. `pair_section::gap`'s far-centre group goes with U6, whose branches share its `Rounded`. `cones::against_sphere`'s swing is read across four rows, not two.
 
 **Q1 answered: a plane's stand-off from a point is its one posed reading.** Two designers agreed on their first reports. The census read the needle cone's apex gap as well conditioned over an ill conditioned sine; it is the reverse. `(apex − q)·n` with `q` far along the plane cancels terms the size of `|apex − q|`, so it loses digits exactly where the gap is decided, and its re-posing is already on main: `geom::plane_offset` on `Real::difference_dot` (PR 7411), which `intersect.rs` was never swept onto. Unit: `a-planes-stand-off-from-a-point-is-its-one-posed-reading-in-every-section-arm` (`oneround/apex-gap`, dispatched). **The class**, for every unit after it: a far-stated datum's offset spelled by hand, over a definite but small sine, is not a site with no re-posing; the offset is read through the door. Two other sites of the shape were found this week (a vertex on a grazing section plane; `torus_arms::{square_pose, square_folds}`'s fold drift) and the sine-pose lane is asked which reading each takes.
 
@@ -483,3 +493,30 @@ with `noise` (`work/germ/conic-doors-walk-their-taylor-terms-through-the-harmoni
 **A question the census did not ask** (a designer's finding on Q7): `UnitVec3::measured` and its doors (`kept_or_squared`, `checked`, `held`, `stated`, `through_isometry`, `half_turned`) make the keep / square / poison decision on `rounding_charge` and `SQUARING_REACH` for one direction, at dozens of sites; and `topo::transform::map_carrier_stretched` reads the length `through_isometry` divided by, to rescale a line's parameter, span, chart image and pcurve rows. It is Q7's shape one dimension down and takes Q7's answer once that is settled, as a unit of its own.
 
 **What a gate cannot see** (a designer's finding on Q9): a count of float spacings (`n · finest_at(x).width()`) is not an `EPSILON` multiple or a `running` door, so the bare-rounding gate has no row for `ssi/march.rs`. The unit that removes the counts says whether a pattern for the shape is worth a gate row.
+
+## A thin wall's normal, read far along its axis (2026-12-11, `oneround/sine-pose`)
+
+`geom_brep::implicit_gradient` reads a cylinder's normal at `p` as the
+rejection of `p − o` from the axis, `o` the frame's stored origin. The
+difference `p − o` rounds at `u·|p − o|`, and only its part square to
+the axis, of length `r`, survives. So the normal's direction is known
+only to about `u·|p − o|/r`, and `vertex_section`'s `sin ψ` (the cross of
+the plane's normal with it) inherits that error over the sine.
+
+Measured through the kernel (`implicit_gradient` and the cross norm, 20
+points round the wall, each compared with an exact decimal evaluation
+of the same `f64` inputs). Axis `(1, 2, 3)/√14`, origin
+`(12.3, −45.6, 7.89)`, the vertex `L` along the axis from the origin,
+the plane turned `ψ` along the ruling:
+
+| `r` | `L` | `ψ` | worst relative error of `sin ψ` |
+|---|---|---|---|
+| 1 | 1 | 1e-7 | 3.0e-9 |
+| 1e-2 | 500 | 5e-11 | 0.18 |
+| 1e-3 | 500 | 5e-10 | 0.17 |
+| 1e-3 | 100 | 3e-10 | 0.086 |
+
+Owed: the normal read about the foot of `p` on the axis, with `p − o`
+taken so its part along the axis does not round the rest. It is shared
+by every reader of `implicit_gradient`, so the re-posing is not the
+vertex section's alone.

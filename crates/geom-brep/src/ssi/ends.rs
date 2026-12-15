@@ -41,7 +41,7 @@ use geom_core::linalg::svd::Svd;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Margin, Point2, Point3};
 
-use super::boundary::Crossing;
+use super::boundary::{Crossing, KnownRow};
 use super::exhaust::UvRect;
 use super::march::{
     BranchEnd, BranchTip, MarchContext, RectEnd, RectExit, StepperMode, decide_transversality,
@@ -924,6 +924,30 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             &mut certify::Refused::default(),
         )?;
         Ok(self.branch(carrier, pa, pb, cert, end, march_tol))
+    }
+
+    /// **The certificate on a row known in advance**, and the branch:
+    /// the row's pcurve on the wall is its side's own line
+    /// ([`KnownRow`]), which nothing images.
+    pub(crate) fn certified_row(
+        &self,
+        known: KnownRow,
+        end: BranchEnd,
+        march_tol: f64,
+    ) -> Result<SsiBranch, SsiError> {
+        let (carrier, line) = known.into_parts();
+        let pb = Some(line);
+        let lane = self.operands.lane(None, pb.as_ref())?;
+        let cert = certify::certify_branch(
+            &Curve3::Nurbs(std::sync::Arc::new(carrier.clone())),
+            carrier.knot_values().domain(),
+            lane,
+            self.ctx.extent,
+            self.band,
+            certify::Limbs::All,
+            &mut certify::Refused::default(),
+        )?;
+        Ok(self.branch(carrier, None, pb, cert, end, march_tol))
     }
 
     /// The branch a certified triple is.

@@ -178,25 +178,43 @@ impl Rows {
     }
 }
 
+/// Whether this run is the ε 1e-12 row. There a census's dearest cases
+/// run one op per row, because one op of theirs alone takes tens of
+/// minutes
+/// (`work/sectarms/the-lofted-cylinders-cut-booleans-take-minutes-each-at-eps-1e-12.md`).
+pub fn at_1e_12() -> bool {
+    test_utils::kernel_limit::at_row(Tol::witness().eps(), &[1e-12])
+}
+
+/// Each op alone, as one-op parts ([`Rows::Part`]): [`SIX`]' names in
+/// the order of the rows that run them at ε 1e-12.
+pub const ONE_OP: [&[&str]; 6] = [&["O∩B"], &["B∩O"], &["O∪B"], &["B∪O"], &["O∖B"], &["B∖O"]];
+
 /// How far a volume `v` may read from its oracle beyond the brackets.
 pub fn band(v: f64) -> f64 {
     1e-6 * v.abs().max(1.0)
 }
 
-/// `body`'s volume and its bracket's half-width, which is asserted to
-/// lie within [`band`].
+/// `body`'s volume at [`resolution`] and its bracket's half-width, the
+/// bracket asserted to lie within [`band`] wherever the run's ε lets a
+/// measure reach it. A met measure brackets within its resolution over
+/// the boundary already, so the assertion reads `ε` over the boundary
+/// as its floor, which only binds at the 1e-6 row, where nothing finer
+/// than ε is defined: there it holds by the measure being met, and at
+/// the finer rows a bracket past [`band`] is red.
 ///
 /// # Panics
 ///
 /// Where the measure refuses or its bracket is wider than its band.
 pub fn measure(what: &str, body: &AtRestBody<f64>) -> (f64, f64) {
-    let m = topo::test_support::volume_at(what, body, Tol::witness(), resolution());
+    let tol = Tol::witness();
+    let m = topo::test_support::volume_at(what, body, tol, resolution());
+    let most = band(m.volume).max(tol.eps() * m.surface_area);
     assert!(
-        m.volume_pad <= band(m.volume),
-        "{what}: V = {} ± {:e}, {WIDER_THAN_ITS_BAND} {:e}",
+        m.volume_pad <= most,
+        "{what}: V = {} ± {:e}, {WIDER_THAN_ITS_BAND} {most:e}",
         m.volume,
         m.volume_pad,
-        band(m.volume)
     );
     (m.volume, m.volume_pad)
 }

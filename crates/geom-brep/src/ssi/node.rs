@@ -7,6 +7,9 @@
 //! in `X`, and where `K` lies strictly inside `X` it holds one: the
 //! zero exists, and every matrix in `∇²φ(X)` is invertible, so it is the
 //! only one.
+//! `m`, `∇φ(m)`, `∇²φ(X)` and `X − m` are one centred form
+//! ([`AboutMiddle`]), which a chart's slope over a window is also read
+//! through at second order ([`super::enclose::ChartPhi::partial`]).
 //!
 //! The regularity sweep decides its critical points by it
 //! (`pair_section::spline_implicit::sweep::critical`), and limb 3 reads a
@@ -179,6 +182,59 @@ fn hessian_over(jets: &Jets<'_>, phi: &ImplicitForm, x: [Interval; 2], splits: u
     }
 }
 
+/// **`φ`'s gradient over a box `X` read about its middle `m`**: `∇φ(m)`
+/// at the point, `φ` over `X` with its Hessian ([`hessian_over`]), and
+/// `X − m`. The Krawczyk operator and a chart's second-order slope
+/// ([`super::enclose::ChartPhi::partial`]) read this one centred form.
+pub(crate) struct AboutMiddle {
+    /// The middle.
+    pub(crate) m: [f64; 2],
+    /// `∇φ(m)`.
+    pub(crate) at: [Interval; 2],
+    /// `φ`, `∇φ` and `∇²φ` over `X`.
+    pub(crate) over: Read,
+    /// `X − m`.
+    pub(crate) d: [Interval; 2],
+}
+
+impl AboutMiddle {
+    /// The form over `x`, its Hessian the hull over a `splits × splits`
+    /// grid of `x`'s parts.
+    pub(crate) fn of(jets: &Jets<'_>, phi: &ImplicitForm, x: [Interval; 2], splits: u32) -> Self {
+        #[cfg(test)]
+        ABOUT_MIDDLE_READS.with(|c| c.set(c.get() + 1));
+        let m = [mid(x[0]), mid(x[1])];
+        let point = m.map(Interval::point);
+        Self {
+            m,
+            at: read(jets, phi, (point[0], point[1]), JetOrder::First).gradient,
+            over: hessian_over(jets, phi, x, splits),
+            d: [x[0] - point[0], x[1] - point[1]],
+        }
+    }
+
+    /// `∇φ`'s partial along the `k`th axis over `X` by the mean-value
+    /// form, `∂_kφ(m) + ∇²φ(X)_k·(X − m)`. Sound where `∇φ` is continuous
+    /// over `X`: where a knot inside `X` breaks the second derivatives,
+    /// the Hessian hulls each span's.
+    pub(crate) fn mean_value(&self, k: usize) -> Interval {
+        let h = self.over.hessian[k];
+        self.at[k] + h[0] * self.d[0] + h[1] * self.d[1]
+    }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static ABOUT_MIDDLE_READS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+/// Test-only: how many [`AboutMiddle`] forms this thread has read, a
+/// reading's cost counted where timing alone would carry it.
+#[cfg(test)]
+pub(crate) fn about_middle_reads() -> usize {
+    ABOUT_MIDDLE_READS.with(core::cell::Cell::get)
+}
+
 /// **What the Krawczyk operator reads over a box `x`** (module docs).
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Krawczyk {
@@ -204,16 +260,9 @@ fn krawczyk_split(
     x: [Interval; 2],
     splits: u32,
 ) -> Option<Krawczyk> {
-    let m = [mid(x[0]), mid(x[1])];
-    let at = read(
-        jets,
-        phi,
-        (Interval::point(m[0]), Interval::point(m[1])),
-        JetOrder::First,
-    );
-    let over = hessian_over(jets, phi, x, splits);
+    let AboutMiddle { m, at, over, d } = AboutMiddle::of(jets, phi, x, splits);
     let certified = |i: &Interval| i.is_certified();
-    if !(at.gradient.iter().all(certified) && over.hessian.iter().flatten().all(certified)) {
+    if !(at.iter().all(certified) && over.hessian.iter().flatten().all(certified)) {
         return None;
     }
     let y = inverse2(over.hessian.map(|row| row.map(mid)))?;
@@ -221,12 +270,12 @@ fn krawczyk_split(
     for i in 0..2 {
         let mut acc = Interval::point(m[i]);
         for j in 0..2 {
-            acc = acc - Interval::point(y[i][j]) * at.gradient[j];
+            acc = acc - Interval::point(y[i][j]) * at[j];
             let mut c = Interval::point(if i == j { 1.0 } else { 0.0 });
             for (l, row) in over.hessian.iter().enumerate() {
                 c = c - Interval::point(y[i][l]) * row[j];
             }
-            acc = acc + c * (x[j] - Interval::point(m[j]));
+            acc = acc + c * d[j];
         }
         k[i] = acc;
     }
