@@ -171,10 +171,11 @@ fn a_range_holds_the_window() {
         let fourth = f.fourth_over(span);
         let e = QPoly::values_of(&f);
         for t in samples(span) {
-            let ex = e.jet(t)[4].to_f64_report().abs();
+            let ex = e.jet(t)[4].abs();
             assert!(
-                ex <= fourth,
-                "{carrier:?} θ {t:e}: |F⁗| {ex:e} past the window's {fourth:e}"
+                ex <= q(fourth),
+                "{carrier:?} θ {t:e}: |F⁗| ≤ {:e} past the window's {fourth:e}",
+                ex.magnitude_above()
             );
         }
     }
@@ -279,9 +280,9 @@ fn the_whole_turn_range_charges_its_rounding_once() {
             for t in turn(32) {
                 let at = exact.jet(t).swap_remove(0);
                 assert!(
-                    q(lo).sub(&at).cmp_f64(0.0).is_le() && q(hi).sub(&at).cmp_f64(0.0).is_ge(),
+                    q(lo) <= at && at <= q(hi),
                     "{carrier:?} θ {t}: the exact {:e} outside [{lo:e}, {hi:e}]",
-                    at.to_f64_report()
+                    at.bounds().1
                 );
             }
         }
@@ -332,85 +333,16 @@ fn a_heights_extent_holds_its_window_within_its_bound() {
 // measures a reading's distance from the exact polynomial at the exact
 // angle, the evaluation's sines and cosines included.
 
-use num_bigint::{BigInt, Sign as BigSign};
-use num_traits::ToPrimitive;
+use geom_core::exact::{Dyadic, dot, scale};
+use num_bigint::BigInt;
 
 use super::super::Held;
 use super::{MAX_DEGREE, Position, monomials};
 
-/// `m·2ᵉ`, exactly.
-#[derive(Clone, Debug)]
-struct Q {
-    m: BigInt,
-    e: i64,
-}
+/// An exact dyadic.
+type Q = Dyadic;
 
-impl Q {
-    fn add(&self, o: &Self) -> Self {
-        let e = self.e.min(o.e);
-        let shift = |x: &Self| &x.m << usize::try_from(x.e - e).unwrap();
-        Self {
-            m: shift(self) + shift(o),
-            e,
-        }
-    }
-
-    fn sub(&self, o: &Self) -> Self {
-        self.add(&Self {
-            m: -o.m.clone(),
-            e: o.e,
-        })
-    }
-
-    fn mul(&self, o: &Self) -> Self {
-        Self {
-            m: &self.m * &o.m,
-            e: self.e + o.e,
-        }
-    }
-
-    /// The sign of `self − x`.
-    fn cmp_f64(&self, x: f64) -> core::cmp::Ordering {
-        match self.sub(&q(x)).m.sign() {
-            BigSign::Minus => core::cmp::Ordering::Less,
-            BigSign::NoSign => core::cmp::Ordering::Equal,
-            BigSign::Plus => core::cmp::Ordering::Greater,
-        }
-    }
-
-    /// The nearest `f64`, near enough for a measured margin.
-    fn to_f64_report(&self) -> f64 {
-        let drop = self.m.bits().saturating_sub(62);
-        let top = (&self.m >> usize::try_from(drop).unwrap())
-            .to_f64()
-            .unwrap();
-        top * 2.0_f64.powi(i32::try_from(self.e + i64::try_from(drop).unwrap()).unwrap())
-    }
-}
-
-/// An `f64`, exactly.
-fn q(x: f64) -> Q {
-    assert!(x.is_finite(), "an exact {x}");
-    if x == 0.0 {
-        return Q {
-            m: BigInt::from(0),
-            e: 0,
-        };
-    }
-    let bits = x.to_bits();
-    let raw = i64::try_from((bits >> 52) & 0x7ff).unwrap();
-    let frac = bits & ((1_u64 << 52) - 1);
-    let (mant, e) = if raw == 0 {
-        (frac, -1074)
-    } else {
-        (frac | (1_u64 << 52), raw - 1075)
-    };
-    let m = BigInt::from(mant);
-    Q {
-        m: if bits >> 63 == 1 { -m } else { m },
-        e,
-    }
-}
+use geom_core::test_support::exact as q;
 
 fn q0() -> Q {
     q(0.0)
@@ -422,10 +354,11 @@ const FIX: i64 = 160;
 /// `(sin θ, cos θ)` of the `f64` `theta` itself, within `2⁻¹⁵⁰`.
 fn sin_cos_q(theta: f64) -> (Q, Q) {
     let t = q(theta);
-    let x = if t.e + FIX >= 0 {
-        &t.m << usize::try_from(t.e + FIX).unwrap()
+    let (tm, te) = t.parts();
+    let x = if te + FIX >= 0 {
+        tm << usize::try_from(te + FIX).unwrap()
     } else {
-        &t.m >> usize::try_from(-(t.e + FIX)).unwrap()
+        tm >> usize::try_from(-(te + FIX)).unwrap()
     };
     let (mut sin, mut cos) = (BigInt::from(0), BigInt::from(0));
     let mut term = BigInt::from(1) << usize::try_from(FIX).unwrap();
@@ -440,7 +373,7 @@ fn sin_cos_q(theta: f64) -> (Q, Q) {
         k += 1;
         term = ((term * &x) >> usize::try_from(FIX).unwrap()) / BigInt::from(k);
     }
-    (Q { m: sin, e: -FIX }, Q { m: cos, e: -FIX })
+    (Q::from_parts(sin, -FIX), Q::from_parts(cos, -FIX))
 }
 
 /// A polynomial along a conic in exact dyadics: coefficients `[i][j]`
@@ -481,7 +414,7 @@ impl QPoly {
         let mut out = self.clone();
         out.degree = self.degree.max(o.degree);
         for (i, j) in monomials(out.degree) {
-            out.c[i][j] = self.c[i][j].sub(&o.c[i][j]);
+            out.c[i][j] = self.c[i][j].minus(&o.c[i][j]);
         }
         out
     }
@@ -492,7 +425,7 @@ impl QPoly {
         out.c = vec![vec![q0(); MAX_DEGREE + 1]; MAX_DEGREE + 1];
         for (i, j) in monomials(self.degree) {
             for (k, l) in monomials(self.degree) {
-                out.c[i + k][j + l] = out.c[i + k][j + l].add(&self.c[i][j].mul(&self.c[k][l]));
+                out.c[i + k][j + l] = out.c[i + k][j + l].plus(&self.c[i][j].times(&self.c[k][l]));
             }
         }
         out
@@ -501,16 +434,28 @@ impl QPoly {
     /// `[F, F′, F″, F‴, F⁗]` at the exact `theta`.
     fn jet(&self, theta: f64) -> Vec<Q> {
         let (s, c) = sin_cos_q(theta);
-        let neg = |x: &Q| q0().sub(x);
-        let kj = vec![c.sub(&self.phase.0), neg(&s), neg(&c), s.clone(), c.clone()];
-        let sj = vec![s.sub(&self.phase.1), c.clone(), neg(&s), neg(&c), s.clone()];
+        let neg = |x: &Q| q0().minus(x);
+        let kj = vec![
+            c.minus(&self.phase.0),
+            neg(&s),
+            neg(&c),
+            s.clone(),
+            c.clone(),
+        ];
+        let sj = vec![
+            s.minus(&self.phase.1),
+            c.clone(),
+            neg(&s),
+            neg(&c),
+            s.clone(),
+        ];
         let binom =
             |n: usize, k: usize| (0..k).fold(1.0, |acc, m| acc * (n - m) as f64 / (m + 1) as f64);
         let mul = |f: &[Q], g: &[Q]| -> Vec<Q> {
             (0..5)
                 .map(|n| {
                     (0..=n).fold(q0(), |acc, k| {
-                        acc.add(&q(binom(n, k)).mul(&f[k]).mul(&g[n - k]))
+                        acc.plus(&q(binom(n, k)).times(&f[k]).times(&g[n - k]))
                     })
                 })
                 .collect()
@@ -526,7 +471,7 @@ impl QPoly {
         for (i, j) in monomials(self.degree) {
             let m = mul(&kp[i], &sp[j]);
             for (fk, mk) in f.iter_mut().zip(&m) {
-                *fk = fk.add(&self.c[i][j].mul(mk));
+                *fk = fk.plus(&self.c[i][j].times(mk));
             }
         }
         f
@@ -537,30 +482,22 @@ fn qv(v: Vec3<f64>) -> [Q; 3] {
     [q(v.x), q(v.y), q(v.z)]
 }
 
-fn qdot(a: &[Q; 3], b: &[Q; 3]) -> Q {
-    a[0].mul(&b[0]).add(&a[1].mul(&b[1])).add(&a[2].mul(&b[2]))
-}
-
-fn qscale(a: &[Q; 3], k: &Q) -> [Q; 3] {
-    [a[0].mul(k), a[1].mul(k), a[2].mul(k)]
-}
-
 /// The exact height polynomial of the curve a position's stored numbers
 /// state.
 fn stated_height(p: &Position<f64>, o: Point3<f64>, n: Vec3<f64>) -> QPoly {
     let n = qv(n);
     let d = [
-        q(p.at.x).sub(&q(o.x)),
-        q(p.at.y).sub(&q(o.y)),
-        q(p.at.z).sub(&q(o.z)),
+        q(p.at.x).minus(&q(o.x)),
+        q(p.at.y).minus(&q(o.y)),
+        q(p.at.z).minus(&q(o.z)),
     ];
     let mut out = QPoly::zero(p.form(), 1);
-    out.c[0][0] = qdot(&d, &n);
+    out.c[0][0] = dot(&d, &n);
     let (pu, pv) = stated_turn(
         p,
         (
-            q(p.semi.0).mul(&qdot(&qv(p.u), &n)),
-            q(p.semi.1).mul(&qdot(&qv(p.v), &n)),
+            q(p.semi.0).times(&dot(&qv(p.u), &n)),
+            q(p.semi.1).times(&dot(&qv(p.v), &n)),
         ),
     );
     out.c[1][0] = pu;
@@ -576,7 +513,10 @@ fn stated_turn(p: &Position<f64>, (x, y): (Q, Q)) -> (Q, Q) {
         Held::Centre => (x, y),
         Held::Arc { phase: (c0, s0) } => {
             let (c0, s0) = (q(c0), q(s0));
-            (x.mul(&c0).add(&y.mul(&s0)), y.mul(&c0).sub(&x.mul(&s0)))
+            (
+                x.times(&c0).plus(&y.times(&s0)),
+                y.times(&c0).minus(&x.times(&s0)),
+            )
         }
     }
 }
@@ -588,21 +528,21 @@ fn stated_squared_distance(p: &Position<f64>, o: Point3<f64>, w: Option<UnitVec3
         match w {
             Some(w) => {
                 let w = qv(w.get());
-                let along = qdot(&w, &x);
-                [0, 1, 2].map(|i| x[i].sub(&w[i].mul(&along)))
+                let along = dot(&w, &x);
+                [0, 1, 2].map(|i| x[i].minus(&w[i].times(&along)))
             }
             None => x,
         }
     };
     let e = perp([
-        q(p.at.x).sub(&q(o.x)),
-        q(p.at.y).sub(&q(o.y)),
-        q(p.at.z).sub(&q(o.z)),
+        q(p.at.x).minus(&q(o.x)),
+        q(p.at.y).minus(&q(o.y)),
+        q(p.at.z).minus(&q(o.z)),
     ]);
     let (up, vp) = {
         let (up, vp) = (
-            qscale(&perp(qv(p.u)), &q(p.semi.0)),
-            qscale(&perp(qv(p.v)), &q(p.semi.1)),
+            scale(&perp(qv(p.u)), &q(p.semi.0)),
+            scale(&perp(qv(p.v)), &q(p.semi.1)),
         );
         let turned: [(Q, Q); 3] =
             core::array::from_fn(|i| stated_turn(p, (up[i].clone(), vp[i].clone())));
@@ -613,25 +553,24 @@ fn stated_squared_distance(p: &Position<f64>, o: Point3<f64>, w: Option<UnitVec3
     };
     let two = q(2.0);
     let mut out = QPoly::zero(p.form(), 2);
-    out.c[0][0] = qdot(&e, &e);
-    out.c[1][0] = two.mul(&qdot(&e, &up));
-    out.c[0][1] = two.mul(&qdot(&e, &vp));
-    out.c[2][0] = qdot(&up, &up);
-    out.c[1][1] = two.mul(&qdot(&up, &vp));
-    out.c[0][2] = qdot(&vp, &vp);
+    out.c[0][0] = dot(&e, &e);
+    out.c[1][0] = two.times(&dot(&e, &up));
+    out.c[0][1] = two.times(&dot(&e, &vp));
+    out.c[2][0] = dot(&up, &up);
+    out.c[1][1] = two.times(&dot(&up, &vp));
+    out.c[0][2] = dot(&vp, &vp);
     out
 }
 
 /// `|x − exact| ≤ bound`, decided exactly.
 fn within(x: f64, exact: &Q, bound: f64) -> bool {
-    let d = q(x).sub(exact);
-    d.cmp_f64(bound) != core::cmp::Ordering::Greater
-        && d.cmp_f64(-bound) != core::cmp::Ordering::Less
+    let d = q(x).minus(exact);
+    d <= q(bound) && q(-bound) <= d
 }
 
 /// `|x − exact|`, read back to `f64` for a measured margin.
 fn distance(x: f64, exact: &Q) -> f64 {
-    q(x).sub(exact).to_f64_report().abs()
+    q(x).minus(exact).magnitude_above()
 }
 
 fn turn(n: u32) -> impl Iterator<Item = f64> {
@@ -724,15 +663,16 @@ fn readings_hold_the_exact_polynomial_where_formation_dominates() {
                 "{what} θ {t}: the value stands {:e} from the exact, past the noise {noise:e}",
                 distance(jet[0].value, &ex[0])
             );
-            let at = ex[0].to_f64_report();
             assert!(
-                lo <= at && at <= hi,
-                "{what} θ {t}: the exact {at} outside [{lo}, {hi}]"
+                q(lo) <= ex[0] && ex[0] <= q(hi),
+                "{what} θ {t}: the exact {:?} outside [{lo}, {hi}]",
+                ex[0].bounds()
             );
-            outside |= at < c0 - swing || at > c0 + swing;
+            outside |= ex[0] < q(c0 - swing) || ex[0] > q(c0 + swing);
             let (wlo, whi) = p.range_over((t, t));
             assert!(
-                q(wlo).sub(&ex[0]).cmp_f64(0.0).is_le() && q(whi).sub(&ex[0]).cmp_f64(0.0).is_ge(),
+                q(wlo).minus(&ex[0]).cmp(&q(0.0)).is_le()
+                    && q(whi).minus(&ex[0]).cmp(&q(0.0)).is_ge(),
                 "{what} θ {t}: the exact value outside the window's [{wlo}, {whi}]"
             );
         }
@@ -847,8 +787,8 @@ fn short_seam() -> (ConicPoly<f64>, QPoly) {
     let seams = (0..64).map(|k| Vec3::new(1.0, 0.1 * f64::from(k), -0.3));
     for seam in seams {
         let (h, e, _) = along_its_axis(seam);
-        let gap = e.c[0][1].to_f64_report().abs() - h.c[1][0].value.hypot(h.c[0][1].value);
-        if gap > 4.0 * f64::EPSILON * 2e5 * 1e-3 && e.c[1][0].to_f64_report().abs() < 1e-9 {
+        let gap = e.c[0][1].magnitude_above() - h.c[1][0].value.hypot(h.c[0][1].value);
+        if gap > 4.0 * f64::EPSILON * 2e5 * 1e-3 && e.c[1][0].magnitude_above() < 1e-9 {
             return (h, e);
         }
     }
@@ -874,8 +814,8 @@ fn a_heights_pair_bounds_hold_where_its_dots_cancel() {
         distance(jet[0].value, &ex[0]),
         jet[0].error
     );
-    let slope = e.jet(0.0)[1].to_f64_report().abs();
-    let past = |x: f64| q(x).sub(&q(slope)).cmp_f64(0.0).is_ge();
+    let slope = e.jet(0.0)[1].magnitude_above();
+    let past = |x: f64| q(x).minus(&q(slope)).cmp(&q(0.0)).is_ge();
     let tiny = 1e-30;
     assert!(
         slope > h.c[1][0].value.hypot(h.c[0][1].value),
@@ -887,32 +827,34 @@ fn a_heights_pair_bounds_hold_where_its_dots_cancel() {
     );
     assert!(past(h.derivative_bound(1)), "F′ over the turn");
     let (lo, hi) = h.extremes_rounded();
-    let p = e.c[1][0].mul(&e.c[1][0]).add(&e.c[0][1].mul(&e.c[0][1]));
+    let p = e.c[1][0]
+        .times(&e.c[1][0])
+        .plus(&e.c[0][1].times(&e.c[0][1]));
     let c0 = &e.c[0][0];
     // About a centre the extremes are `c₀ ∓ √P`, so each end's bracket,
     // less or from `c₀`, brackets `√P`.
     let ends = [
         (
             hi,
-            q(hi.value).sub(&q(hi.error)).sub(c0),
-            q(hi.value).add(&q(hi.error)).sub(c0),
-            q(hi.value).sub(c0),
+            q(hi.value).minus(&q(hi.error)).minus(c0),
+            q(hi.value).plus(&q(hi.error)).minus(c0),
+            q(hi.value).minus(c0),
         ),
         (
             lo,
-            c0.sub(&q(lo.value).add(&q(lo.error))),
-            c0.sub(&q(lo.value).sub(&q(lo.error))),
-            c0.sub(&q(lo.value)),
+            c0.minus(&q(lo.value).plus(&q(lo.error))),
+            c0.minus(&q(lo.value).minus(&q(lo.error))),
+            c0.minus(&q(lo.value)),
         ),
     ];
     for (end, below, above, at) in ends {
         assert!(
             brackets_root(&below, &above, &p),
             "an extreme {end:?} misses the exact √P = {:e}",
-            p.to_f64_report().sqrt()
+            p.magnitude_above().sqrt()
         );
         assert!(
-            at.mul(&at).sub(&p).cmp_f64(0.0).is_ne(),
+            at.times(&at).minus(&p).cmp(&q(0.0)).is_ne(),
             "the extreme {end:?} is off the exact one"
         );
     }
@@ -920,9 +862,9 @@ fn a_heights_pair_bounds_hold_where_its_dots_cancel() {
 
 /// `a ≤ √p ≤ b`, decided exactly.
 fn brackets_root(a: &Q, b: &Q, p: &Q) -> bool {
-    (a.cmp_f64(0.0).is_le() || a.mul(a).sub(p).cmp_f64(0.0).is_le())
-        && b.cmp_f64(0.0).is_ge()
-        && b.mul(b).sub(p).cmp_f64(0.0).is_ge()
+    (a.cmp(&q(0.0)).is_le() || a.times(a).minus(p).cmp(&q(0.0)).is_le())
+        && b.cmp(&q(0.0)).is_ge()
+        && b.times(b).minus(p).cmp(&q(0.0)).is_ge()
 }
 
 /// The four exact unit phases an anchor is held at.
@@ -1007,19 +949,21 @@ fn derivative_bounds_hold_the_exact_derivatives() {
                 f.degree
             );
             for t in samples(window) {
-                let ex = e.jet(t)[n].to_f64_report().abs();
+                let ex = e.jet(t)[n].abs();
                 assert!(
-                    ex <= over,
-                    "degree {}, θ {t}: |F{n}| {ex:e} past the window's {over:e}",
-                    f.degree
+                    ex <= q(over),
+                    "degree {}, θ {t}: |F{n}| ≤ {:e} past the window's {over:e}",
+                    f.degree,
+                    ex.magnitude_above()
                 );
             }
             for t in turn(24) {
-                let ex = e.jet(t)[n].to_f64_report().abs();
+                let ex = e.jet(t)[n].abs();
                 assert!(
-                    ex <= whole,
-                    "degree {}, θ {t}: |F{n}| {ex:e} past the turn's {whole:e}",
-                    f.degree
+                    ex <= q(whole),
+                    "degree {}, θ {t}: |F{n}| ≤ {:e} past the turn's {whole:e}",
+                    f.degree,
+                    ex.magnitude_above()
                 );
             }
         }
@@ -1070,13 +1014,13 @@ fn a_second_harmonics_remainder_stays_within_its_bound() {
         let carried = first.c[0][0].error + first.c[1][0].error * ks + first.c[0][1].error * ss;
         let mut worst = 0.0_f64;
         for t in turn(32) {
-            let gap = exact.jet(t)[0].sub(&e1.jet(t)[0]);
+            let gap = exact.jet(t)[0].minus(&e1.jet(t)[0]);
             assert!(
-                gap.cmp_f64(rest + carried).is_le() && gap.cmp_f64(-(rest + carried)).is_ge(),
+                gap.cmp(&q(rest + carried)).is_le() && gap.cmp(&q(-(rest + carried))).is_ge(),
                 "{what} θ {t}: the remainder {:e} past {rest:e} + {carried:e}",
-                gap.to_f64_report()
+                gap.bounds().1
             );
-            worst = worst.max(gap.to_f64_report().abs());
+            worst = worst.max(gap.magnitude_above());
         }
         if reaches {
             assert!(
@@ -1098,15 +1042,19 @@ fn half_angle_q(p: &QPoly, anchor: f64) -> Vec<Q> {
     };
     let mul = |f: &[Q], g: &[Q]| -> Vec<Q> {
         (0..9)
-            .map(|n| (0..=n).fold(q0(), |acc, k| acc.add(&f[k].mul(&g[n - k]))))
+            .map(|n| (0..=n).fold(q0(), |acc, k| acc.plus(&f[k].times(&g[n - k]))))
             .collect()
     };
     let kt = poly([
-        c.sub(&p.phase.0),
-        q0().sub(&two.mul(&s)),
-        q0().sub(&c.add(&p.phase.0)),
+        c.minus(&p.phase.0),
+        q0().minus(&two.times(&s)),
+        q0().minus(&c.plus(&p.phase.0)),
     ]);
-    let st = poly([s.sub(&p.phase.1), two.mul(&c), q0().sub(&s.add(&p.phase.1))]);
+    let st = poly([
+        s.minus(&p.phase.1),
+        two.times(&c),
+        q0().minus(&s.plus(&p.phase.1)),
+    ]);
     let lift = poly([q(1.0), q0(), q(1.0)]);
     let pow = |b: &[Q], e: usize| (0..e).fold(poly([q(1.0), q0(), q0()]), |acc, _| mul(&acc, b));
     let d = usize::from(p.degree);
@@ -1114,7 +1062,7 @@ fn half_angle_q(p: &QPoly, anchor: f64) -> Vec<Q> {
     for (i, j) in monomials(p.degree) {
         let term = mul(&mul(&pow(&kt, i), &pow(&st, j)), &pow(&lift, d - i - j));
         for n in 0..9 {
-            out[n] = out[n].add(&p.c[i][j].mul(&term[n]));
+            out[n] = out[n].plus(&p.c[i][j].times(&term[n]));
         }
     }
     out
@@ -1182,24 +1130,26 @@ fn the_extremes_about_an_anchor_hold_the_exact_ones() {
             );
             let (h, e) = (pos.height(o, n), stated_height(&pos, o, n));
             let (lo, hi) = h.extremes_rounded();
-            let p = e.c[1][0].mul(&e.c[1][0]).add(&e.c[0][1].mul(&e.c[0][1]));
+            let p = e.c[1][0]
+                .times(&e.c[1][0])
+                .plus(&e.c[0][1].times(&e.c[0][1]));
             // The polynomial's own form's phase: `(1, 0)` about any anchor
             // a position states.
             let base = e.c[0][0]
-                .sub(&e.c[1][0].mul(&e.phase.0))
-                .sub(&e.c[0][1].mul(&e.phase.1));
+                .minus(&e.c[1][0].times(&e.phase.0))
+                .minus(&e.c[0][1].times(&e.phase.1));
             let ends = [
                 (
                     hi,
-                    q(hi.value).sub(&q(hi.error)).sub(&base),
-                    q(hi.value).add(&q(hi.error)).sub(&base),
-                    q(hi.value).sub(&base),
+                    q(hi.value).minus(&q(hi.error)).minus(&base),
+                    q(hi.value).plus(&q(hi.error)).minus(&base),
+                    q(hi.value).minus(&base),
                 ),
                 (
                     lo,
-                    base.sub(&q(lo.value).add(&q(lo.error))),
-                    base.sub(&q(lo.value).sub(&q(lo.error))),
-                    base.sub(&q(lo.value)),
+                    base.minus(&q(lo.value).plus(&q(lo.error))),
+                    base.minus(&q(lo.value).minus(&q(lo.error))),
+                    base.minus(&q(lo.value)),
                 ),
             ];
             for (end, below, above, at) in ends {
@@ -1207,7 +1157,7 @@ fn the_extremes_about_an_anchor_hold_the_exact_ones() {
                     brackets_root(&below, &above, &p),
                     "a {a:e}, phase {phase:?}: an extreme {end:?} misses the exact"
                 );
-                moved |= at.mul(&at).sub(&p).cmp_f64(0.0).is_ne();
+                moved |= at.times(&at).minus(&p).cmp(&q(0.0)).is_ne();
             }
         }
     }
@@ -1309,10 +1259,18 @@ fn a_heights_extent_carries_its_windows_bound_and_holds_the_exact_height() {
             for t in samples((w0, w1)) {
                 let ex = e.jet(t).swap_remove(0);
                 assert!(
-                    q(lo.value).sub(&q(lo.error)).sub(&ex).cmp_f64(0.0).is_le()
-                        && q(hi.value).add(&q(hi.error)).sub(&ex).cmp_f64(0.0).is_ge(),
+                    q(lo.value)
+                        .minus(&q(lo.error))
+                        .minus(&ex)
+                        .cmp(&q(0.0))
+                        .is_le()
+                        && q(hi.value)
+                            .plus(&q(hi.error))
+                            .minus(&ex)
+                            .cmp(&q(0.0))
+                            .is_ge(),
                     "{anchor:?} ({w0}, {w1}) θ {t}: the exact {:e} outside [{lo:?}, {hi:?}]",
-                    ex.to_f64_report()
+                    ex.bounds().1
                 );
             }
             for (end, t) in [(lo, w0), (lo, w1), (hi, w0), (hi, w1)] {
@@ -1374,7 +1332,7 @@ fn a_round_axis_aligned_conics_first_degree_constant_is_the_stored_points_own() 
         assert!(
             within(got.value, &exact.c[0][0], got.error),
             "a {a:e}: {got:?} misses the exact {:e}",
-            exact.c[0][0].to_f64_report()
+            exact.c[0][0].bounds().1
         );
     }
 }
@@ -1422,9 +1380,13 @@ fn each_charge_covers_what_its_coefficients_bounds_admit() {
     let e = 1e-6;
     let p = stated_with_bounds(anchor, &[((2, 0), 1.0, e)]);
     let pi = core::f64::consts::PI;
-    let exact = QPoly::values_of(&p).jet(pi)[2].to_f64_report().abs();
+    let exact = QPoly::values_of(&p).jet(pi)[2].abs();
     let over = p.derivative_over(2, (pi - 0.01, pi + 0.01));
-    assert!(over >= exact, "|F″(π)| {exact} past the window's {over}");
+    assert!(
+        q(over) >= exact,
+        "|F″(π)| ≤ {:e} past the window's {over}",
+        exact.magnitude_above()
+    );
     assert!(
         p.noise() >= 4.0 * e,
         "F(π) moves by 4e under c₂₀'s bound: noise {:e}",
@@ -1434,14 +1396,14 @@ fn each_charge_covers_what_its_coefficients_bounds_admit() {
     let p = stated_with_bounds(anchor, &[((1, 0), 1.0, 1e-3)]);
     let (lo, _) = p.extremes_rounded();
     assert!(
-        q(lo.value).sub(&q(lo.error)).cmp_f64(-2.002).is_le(),
+        q(lo.value).minus(&q(lo.error)).cmp(&q(-2.002)).is_le(),
         "the trough −2p reaches −2.002 under p's bound: {lo:?}"
     );
 
     let p = stated_with_bounds(Held::Centre, &[((1, 0), 1.0, 1e-3)]);
     let (_, hi) = p.extent_rounded(&crate::curves::boxes::ArcWindow::new(-0.5, 0.5));
     assert!(
-        q(hi.value).add(&q(hi.error)).cmp_f64(1.001).is_ge(),
+        q(hi.value).plus(&q(hi.error)).cmp(&q(1.001)).is_ge(),
         "a crest inside the window reaches 1.001 under p's bound: {hi:?}"
     );
 
@@ -1461,22 +1423,24 @@ fn each_charge_covers_what_its_coefficients_bounds_admit() {
             let f = stated_exactly(Held::Arc { phase }, &[((1, 0), pv), ((0, 1), qv)]);
             let e = QPoly::values_of(&f);
             let (lo, hi) = f.extremes_rounded();
-            let p2 = e.c[1][0].mul(&e.c[1][0]).add(&e.c[0][1].mul(&e.c[0][1]));
+            let p2 = e.c[1][0]
+                .times(&e.c[1][0])
+                .plus(&e.c[0][1].times(&e.c[0][1]));
             let base = q0()
-                .sub(&e.c[1][0].mul(&q(phase.0)))
-                .sub(&e.c[0][1].mul(&q(phase.1)));
+                .minus(&e.c[1][0].times(&q(phase.0)))
+                .minus(&e.c[0][1].times(&q(phase.1)));
             let ends = [
                 (
                     hi,
-                    q(hi.value).sub(&q(hi.error)).sub(&base),
-                    q(hi.value).add(&q(hi.error)).sub(&base),
-                    q(hi.value).sub(&base),
+                    q(hi.value).minus(&q(hi.error)).minus(&base),
+                    q(hi.value).plus(&q(hi.error)).minus(&base),
+                    q(hi.value).minus(&base),
                 ),
                 (
                     lo,
-                    base.sub(&q(lo.value).add(&q(lo.error))),
-                    base.sub(&q(lo.value).sub(&q(lo.error))),
-                    base.sub(&q(lo.value)),
+                    base.minus(&q(lo.value).plus(&q(lo.error))),
+                    base.minus(&q(lo.value).minus(&q(lo.error))),
+                    base.minus(&q(lo.value)),
                 ),
             ];
             for (end, below, above, at) in ends {
@@ -1484,7 +1448,7 @@ fn each_charge_covers_what_its_coefficients_bounds_admit() {
                     brackets_root(&below, &above, &p2),
                     "{phase:?} ({pv}, {qv}): {end:?} misses the exact"
                 );
-                moved |= at.mul(&at).sub(&p2).cmp_f64(0.0).is_ne();
+                moved |= at.times(&at).minus(&p2).cmp(&q(0.0)).is_ne();
             }
         }
     }

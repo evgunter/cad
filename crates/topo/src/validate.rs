@@ -11,7 +11,8 @@
 //! and returns the [`crate::SignCertificate`] check 7 decided on instead
 //! of dropping it; a `_structural` form holds no quadrature lane, and its
 //! check 7 is the closed form's. Every tier-3 door makes check 7 the same way
-//! (`plus_v_by_sign`, through the lane it holds): one walk per SOLID, check
+//! (`plus_v_by_sign`, measured through the lane it holds and certified
+//! through the scalar's own): one walk per SOLID, check
 //! 7's subject, each stopped at the round where that solid's sign is
 //! certain, assembled into one body certificate over the face arena —
 //! one read of each face, whatever the solid count. A caller that wants
@@ -188,18 +189,19 @@
 //! carrying the union of their bounds — a scalar without certification rights cannot
 //! write the composed call at all.
 //!
-//! **Its `_structural` twin holds no certified lane, and still makes
+//! **Its `_structural` twin holds no quadrature lane, and still makes
 //! check 7.** [`validate_geometric_structural`] runs the whole battery at
 //! every scalar with a bracket and makes check 7 where every door makes
-//! it (`plus_v_by_sign`), with no lane — the closed form, which computes
-//! a signed volume at any scalar with a zero pad and refuses typed
-//! ([`ValidationError::VolumeUncomputable`]) on a face that needed the
-//! quadrature. So an inverted planar body is refused `NegativeVolume` by
+//! it (`plus_v_by_sign`), measured with no lane — the closed form, which
+//! computes a signed volume at any scalar with a zero pad and refuses
+//! typed ([`ValidationError::VolumeUncomputable`]) on a face that needed
+//! the quadrature — and its sign certified through the scalar's own
+//! interval re-derivation, as at every door. So an inverted planar body is refused `NegativeVolume` by
 //! both doors, at `f64` and at a dual alike; what the twin gives up is
 //! the quadrature's REACH, never the verdict on a body the closed form
 //! computes. That is what `_structural` means at every door that carries
-//! it — the door holding no certified lane, check 7 made through the
-//! closed form — and the roster below is where the doors are counted.
+//! it — the door holding no quadrature lane, check 7 measured through
+//! the closed form — and the roster below is where the doors are counted.
 //!
 //! # The door roster
 //!
@@ -209,8 +211,8 @@
 //!
 //! - **`_certificate`** returns the [`crate::SignCertificate`] check 7
 //!   decided on instead of `()`.
-//! - **`_structural`** holds no certified lane (H5 ruling 3): check 7
-//!   through the closed form, and at tier 3′ no chart-region door in the
+//! - **`_structural`** holds no quadrature lane (H5 ruling 3): check 7
+//!   measured through the closed form, and at tier 3′ no chart-region door in the
 //!   census. Check 2 is the scalar's at every door: each edge certified
 //!   again through [`geom_brep::EdgeCurve::reattach`], every check at
 //!   a certifying scalar (its locus read by its support) and nothing at
@@ -488,8 +490,8 @@ pub(crate) fn decide_positive<T: Decide, A: geom_core::MarginTerms>(
 /// share of the band. This is an amplification
 /// share, kept until `work/oneround/site-rounding-charges-owed-a-re-posing.md`
 /// re-poses the readings that need it: a reading whose chain amplifies
-/// its rounding past the run's admission rule — a quotient by a small
-/// sine, a section carrier stored far from its arc — is typed as the
+/// its rounding past the run's admission rule (a section carrier stored
+/// far from its arc) is typed as the
 /// input's, with its lever, only where this admits it; past it, no lever
 /// is offered. A reading whose rounding is a short chain on in-box
 /// coordinates (a line chord's residual,
@@ -1376,8 +1378,9 @@ pub enum ValidationError {
     /// pass classified **every** interior sample definitely Transverse:
     /// definitely-smooth edges, a seam between two faces of one surface
     /// among them, keep their conventional descriptions (the D2
-    /// conventional split). A wrap edge (one surface), a NURBS- or
-    /// `Approx`-adjacent edge and an escalated dihedral (which reports
+    /// conventional split). A wrap edge (one surface), an edge beside a
+    /// `Nurbs` or `Approx` face (its wedge read, no selector demanded)
+    /// and an escalated dihedral (which reports
     /// [`ValidationError::SliverDihedral`]) fall outside the rule. A
     /// sample set that is neither is [`ValidationError::MixedDihedral`].
     TransverseNotIntrinsic {
@@ -1475,8 +1478,9 @@ pub enum ValidationError {
     /// conventional join's second-order margin is zero-side (the
     /// surfaces under-determine the locus — κ_rel exactly zero, e.g.
     /// any same-surface or same-value smooth split), so it never
-    /// classifies jet-determinate; a wrap edge (one surface) and a
-    /// NURBS- or `Approx`-adjacent edge fall outside the rule; in-band
+    /// classifies jet-determinate; a wrap edge (one surface) and an edge
+    /// beside a `Nurbs` or `Approx` face (its wedge read, no selector
+    /// demanded) fall outside the rule; in-band
     /// second order escalates as
     /// [`ValidationError::SliverDihedral`] with the
     /// `tangent_second_order` cause (F6 — an osculating pair is a
@@ -1851,8 +1855,8 @@ pub enum ValidationError {
     /// Tier 3, check 7 — **the sign is unresolved** by a limit of how the
     /// volume was measured, not by the body ([`crate::props::SignLimit`]):
     /// a face kept its world-origin width, a curved face's quadrature ran
-    /// out still open, or a scalar with no interval lane read its sums
-    /// within their rounding. A capability limit. Escalated rather than
+    /// out still open, or a dual, whose lane holds no values, read its
+    /// sums within their stated rounding. A capability limit. Escalated rather than
     /// exempted: exempting it would pass an inside-out body whose
     /// enclosure is merely wide (escalate-never-guess, D4 paragraph 3).
     VolumeSignUnresolved {
@@ -3054,6 +3058,22 @@ pub enum WedgeCheck {
     /// the edge is [`geom_brep::DIHEDRAL_ARM_CLAUSE`]
     /// ([`geom_brep::DIHEDRAL_ARM`]).
     Arm,
+    /// A spline face's normal at a station of the edge: defined and
+    /// continuous there, read off the face's chart
+    /// ([`geom_brep::WedgeRung::Normal`]).
+    Normal,
+    /// A spline face with no image of the edge on its chart, where the
+    /// kernel holds no chart point to read its normal at
+    /// ([`geom_brep::WedgeRung::Image`]): a kernel gap, not a defect.
+    Image,
+    /// What every station beside a spline face agrees on, carried across
+    /// the spans between them, where the faces' normal bound does not
+    /// carry a crease over some span, or a tangency, which no span carries
+    /// ([`geom_brep::WedgeRung::Span`]): a kernel gap, the bound's slack or
+    /// a turn between stations. Check 4 reads it
+    /// as no class and no finding (the edge stays unmarked); a door that
+    /// needs the class refuses with it.
+    Span,
     /// The first-order wedge between the faces' tangent planes, metered
     /// at a definitely positive arm: a crease or a smooth join.
     Dihedral,
@@ -3098,6 +3118,9 @@ impl WedgeCheck {
     /// escalated.
     const fn of_rung(rung: geom_brep::WedgeRung) -> Self {
         match rung {
+            geom_brep::WedgeRung::Normal => Self::Normal,
+            geom_brep::WedgeRung::Image => Self::Image,
+            geom_brep::WedgeRung::Span => Self::Span,
             geom_brep::WedgeRung::Arm => Self::Arm,
             geom_brep::WedgeRung::Wedge => Self::Dihedral,
             geom_brep::WedgeRung::Sign => Self::Sign,
@@ -3114,6 +3137,19 @@ impl WedgeCheck {
                 "whether an edge is ",
                 geom_brep::dihedral_arm_clause!()
             )),
+            Self::Normal => geom_core::undecided!(
+                "whether a spline face at an edge has one normal there, off its chart's \
+                 creases and irregular points"
+            ),
+            Self::Image => {
+                "where an edge lies on a spline face's chart could not be read: the kernel \
+                 holds no image of the edge there"
+            }
+            Self::Span => {
+                "whether a spline face meets its neighbour the same way along an edge between \
+                 the points it is read at could not be read: the kernel holds no bound across \
+                 those spans"
+            }
             Self::Dihedral => {
                 concat!(
                     geom_core::undecided!("the angle between two faces at an edge"),
@@ -3148,6 +3184,15 @@ impl WedgeCheck {
         let arm = RefusedArm::Undecided(cause);
         match self {
             Self::Arm => End::Sized(geom_brep::DIHEDRAL_ARM, arm),
+            // The kernel's reading of the chart at the station: a point
+            // near an irregular one by a one-point estimate, two lines
+            // near it, a closure or another sheet in band. None proves
+            // the body bad, and no size of the wedge moves it.
+            Self::Normal => End::NotYet(arm),
+            // No image to read: a limit of the kernel, which no size moves.
+            Self::Image => End::NotYet(arm),
+            // No bound across the spans yet: a limit of the kernel.
+            Self::Span => End::NotYet(arm),
             Self::Dihedral => End::Sized(WEDGE, arm),
             // A corner's class decided, its sign did not: the signed
             // wedge has the class's magnitude wherever the walk runs along
@@ -3275,9 +3320,9 @@ pub(crate) const TOLERANCE: &str = geom_brep::recourse::BAND_TOLERANCE_RECOURSE;
 /// The recourse of the session box's refusals where the body or its
 /// cover reaches past the box ([`ValidationError::OutsideSessionBox`],
 /// [`ValidationError::SessionBoxUnshown`]): the box bounds the model,
-/// not the tolerance, so the geometry moves.
-pub(crate) const SESSION_BOX: &str =
-    "Recourse: place the geometry nearer the origin, or model it at a smaller size";
+/// not the tolerance, so the geometry moves. The one recourse is
+/// geom-brep's, which certification's box refusals end in too.
+pub(crate) const SESSION_BOX: &str = geom_brep::session_box::SESSION_BOX_RECOURSE;
 
 /// **Why a face has no cover, read off the body**
 /// ([`ValidationError::SessionBoxUncovered`]): the cover's own refusal
@@ -3703,6 +3748,13 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Stand
             }))
             .0
         }
+        CertifyError::OutsideSessionBox { .. } => "it reaches past the session box",
+        CertifyError::SessionBoxUnshown { .. } => {
+            "the kernel cannot bound it inside the session box"
+        }
+        CertifyError::SessionBoxUncovered { .. } => {
+            "it has no cover, so the kernel cannot show it inside the session box"
+        }
         CertifyError::StatedImageMissed { .. } => {
             "the chart image it states does not follow its carrier"
         }
@@ -3916,7 +3968,10 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Stand
             | CertifyError::TangentDriftUnargued { .. } => (NOT_YET_ENDING.into(), Ok(Refusal::Limit)),
             // A band the run's tolerance cannot form: invalid input, row 1(a).
             CertifyError::Band(_) => (TOLERANCE.into(), Err(Aborts)),
-            CertifyError::ChartImageUnavailable { .. }
+            CertifyError::OutsideSessionBox { .. }
+            | CertifyError::SessionBoxUnshown { .. }
+            | CertifyError::SessionBoxUncovered { .. }
+            | CertifyError::ChartImageUnavailable { .. }
             | CertifyError::StatedImageMissed { .. }
             | CertifyError::StatedImageUnsettled
             | CertifyError::NoGeneralLane { .. }
@@ -6921,11 +6976,6 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   the at-rest gate (`DESIGN.md` `[topology.tiers]`), not to this
 ///   pass, and is not built yet:
 ///   `work/embed/the-at-rest-gate-certifies-embedding.md`.
-/// - **The wedge on a NURBS- or `Approx`-adjacent edge**: check 4 and
-///   its material arm are both exempt by kind there (implicit-form
-///   gradients are poison on a spline chart), so such an edge carries
-///   no wedge verdict at all — `Unmarked`, the escalation posture,
-///   never a blessing.
 /// - **The doubled cusp** (two material wedges on one tangent line —
 ///   the kissing union, a slit interior to material) is not one
 ///   4-face edge but F2's coincident-distinct-edges class: each edge
@@ -7072,7 +7122,7 @@ pub(crate) fn closed_by_tier<T: Real>(
 /// the point rather than a side effect: it is not refused here, there
 /// is no arm and no diagnostic. What such a scalar takes instead is
 /// [`validate_geometric_structural`], the same battery holding no
-/// certified lane: its check 7 is made through the closed form, so a
+/// quadrature lane: its check 7 is measured through the closed form, so a
 /// dual asking it about a planar body gets a real orientation sign,
 /// and a face that needed the quadrature is refused typed rather than
 /// passed. It is also where every certificate a dual build compares
@@ -7370,22 +7420,20 @@ construction_facts!(
 /// evaluation refuses, this door therefore answers `Err` at the base
 /// and may answer `Ok` at a dual: a dual holds no certificate, and the
 /// finding is the base evaluation's, DL5.3.) **Check 7 runs through the closed
-/// form alone** (`plus_v_by_sign` with no lane, the one place every
-/// door makes it), and **decides on the walk's own sums**: certifying a
-/// sign needs the interval re-derivation, which a lane carries and a
-/// dual cannot, so this door reads the sums at every scalar alike. It
-/// therefore diverges from [`validate_geometric`], which reads the
-/// re-derivation: on a body whose volume is below its sums' rounding
-/// (a thin body far from the world origin), the two can give opposite
-/// verdicts (`work/tally/lane-free-volume-sign-reads-decide-on-a-rounded-sum`).
-/// A face that needed the quadrature is refused typed
+/// form alone** (`plus_v_by_sign` measuring with no lane, the one place
+/// every door makes it), and **certifies its sign as every door does**:
+/// through the scalar's own interval re-derivation
+/// ([`crate::props::Round::certify`]), so on a body the closed form
+/// computes it reads [`validate_geometric`]'s verdict; at a dual, whose
+/// lane holds no values, the walk's sums against their stated rounding
+/// bound. A face that needed the quadrature is refused typed
 /// ([`ValidationError::VolumeUncomputable`]) rather than passed
 /// unbounded. **Check 2 is the scalar's**, as at every door: each edge
 /// certified again through [`geom_brep::EdgeCurve::reattach`], every
 /// check at a certifying scalar (its locus read by its support) and
 /// nothing at a dual.
-/// Check 10 (shell winding) reads each shell's role off the same sums,
-/// and refuses a several-shell solid one of whose shells needed the
+/// Check 10 (shell winding) reads each shell's role through the same
+/// reader, and refuses a several-shell solid one of whose shells needed the
 /// quadrature or reads no role ([`ValidationError::ShellRoleUndecided`]).
 ///
 /// Its check 7 is gated the way the one-call battery gates it — on
@@ -7432,8 +7480,8 @@ pub fn validate_geometric_certificate_structural<
 /// decides whether the battery makes check 7.
 #[derive(Clone, Copy)]
 enum StructuralPhase {
-    /// The `_structural` doors: no quadrature lane — check 7 MADE
-    /// through the closed form.
+    /// The `_structural` doors: no quadrature lane — check 7 MADE,
+    /// measured through the closed form.
     NoLane,
     /// The composed [`validate_geometric`]'s first phase: check 7 NOT
     /// made, because the composed door makes it next through the
@@ -7607,7 +7655,7 @@ fn plus_v_by_sign<'b, T: crate::props::AtRestPolicy>(
     let roles = {
         let mut members: Vec<&mut crate::props::SignCertificate<'b, T>> =
             parts.iter_mut().collect();
-        crate::props::role_walk_set(&mut members, quad, PLUS_V_SIGN)
+        crate::props::role_walk_set(&mut members, PLUS_V_SIGN)
     };
     // Each solid's bracket where its walk stopped, read outward where the
     // door reads a bracket end: an unresolved sign carries it. Read only
@@ -8081,7 +8129,12 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
 /// stations, not certified along the edge
 /// (`work/select/a-wedge-end-is-legal-by-its-stations-not-certified-along-the-edge.md`). A mixed edge refuses rather than falls
 /// silent: silence would validate a wedge end on an edge whose own
-/// stations disagreed.
+/// stations disagreed. A reading every station beside a spline face
+/// agrees on, a crease the faces' normal bound does not carry across
+/// some span between them or a tangency, which no span carries
+/// ([`geom_brep::WedgeRung::Span`]), is unmarked
+/// and raises nothing: the stations prove no defect, and the edge earns
+/// no class.
 pub(crate) fn wedge_reading(
     verdict: geom_brep::WedgeVerdict,
     edge: EdgeKey,
@@ -8089,6 +8142,11 @@ pub(crate) fn wedge_reading(
     conventional: bool,
 ) -> (ContactMark, Option<ValidationError>) {
     use geom_brep::{Bend, WedgeVerdict as V};
+    if let V::InBand(escalation) = verdict
+        && escalation.rung() == geom_brep::WedgeRung::Span
+    {
+        return (ContactMark::Unmarked, None);
+    }
     let mark = match verdict {
         V::InBand(_) | V::Mixed(_) => ContactMark::Unmarked,
         _ if wrap => ContactMark::Seam,
@@ -8214,10 +8272,10 @@ fn contact_marks_via<T: geom_core::Decide + geom_core::Bounds + crate::props::At
 /// structural phase, and is not a refusal — that phase runs the battery
 /// without check 7 because the composed door makes it next, through the
 /// certified quadrature, and it returns no certificate. Every public
-/// door's battery makes check 7 through [`plus_v_by_sign`] with the
-/// lane it holds, so the battery and [`validate_geometric`] decide the
-/// same question the same way and differ only in which lane they could
-/// name.
+/// door's battery makes check 7 through [`plus_v_by_sign`], measured
+/// with the lane it holds and certified through the scalar's own, so the
+/// battery and [`validate_geometric`] decide the same question the same
+/// way and differ only in which faces they can measure.
 #[derive(Clone, Copy)]
 pub(crate) enum PlusVCheck<T: crate::props::AtRestPolicy> {
     /// Check 7 is not made.
@@ -8751,12 +8809,11 @@ pub(crate) fn tier3_local_checks_marked<
     //
     // 4. The edge's wedge at interior samples (edge-arena order; the
     //    first escalating sample, one error per edge), levered at the
-    //    faces' extent (`crate::wedge_reach`). Exempt BY KIND:
-    //    Nurbs-ADJACENT edges
-    //    (M6-3 flip B — see the in-loop note: implicit-form gradients
-    //    are poison on NURBS, and the wall junction's contact class is
-    //    fixed by the profile's corner structure, Q8/C11). A wrap edge
-    //    falls outside the must-carry rule (one surface).
+    //    faces' extent (`crate::wedge_reach`). Beside a spline face the
+    //    wedge is read off the chart's jet at the edge's image: what the
+    //    stations prove is found, what they only agree on keeps no class
+    //    (see the in-loop note). A wrap edge and an edge beside a spline
+    //    face fall outside the must-carry rule.
     // 5. Planar-boundary containment (M2 PR 3 fix pass, S3): the same
     //    interior carrier samples are checked against each ADJACENT
     //    face's surface when that surface is a plane — the
@@ -8817,44 +8874,39 @@ pub(crate) fn tier3_local_checks_marked<
         // among them, keeps its conventional one (the D2 conventional
         // split).
         //
-        // **Nurbs-adjacent edges are exempt BY KIND** (M6-3 flip B):
-        // implicit-form gradients are poison on a NURBS surface, so the
-        // dihedral cannot be read there, and no derived contact class
-        // exists to enforce. A definitional wall junction's contact class
-        // is fixed by the profile's corner structure (Q8/C11), carried by
-        // the conventional `Chart` descriptions the loft/sweep builder
-        // mints; the mark stays `Unmarked` (unjudged, exactly the
-        // escalation posture — never a blessing). An `Approx` face is
-        // exempt on the same terms: its geometry is a spline fit. O5
-        // records the inheritance explicitly — narrowing it (deriving a
-        // dihedral class from the DESCRIPTION rather than the fit) is its
-        // own conversation.
+        // A spline face (`Nurbs`, or `Approx` through its fit) is read
+        // off its chart's jet at the edge's image on it (C7): what its
+        // stations prove, a sign or class that changes between them, a
+        // lamina, an escalation, is found as an analytic face's is. A
+        // crease they agree on is a class of the edge where the faces'
+        // normal bound carries its sign across every span between them,
+        // and is marked as an analytic face's is; a tangency they agree
+        // on (a seam or a wedge end) is never carried across the spans.
+        // Where nothing is carried (`geom_brep::WedgeRung::Span`) the edge
+        // stays `Unmarked` with no class kept. The prefer-intrinsic demand stays off
+        // them: their wall junctions keep the conventional descriptions
+        // their loft and sweep builders mint (the README's
+        // prefer-intrinsic paragraph).
         //
         // S10 CATEGORY A: the fold reads both faces' `Face::sense` bits,
         // and must — a crease's sign and a tangency's material side ARE
         // the face orientation. Its class reads neither, and is
         // revert-invariant; reverting a body maps `Cusp` ↔ `Slit` and
         // convex ↔ concave, the ruling's own symmetry.
-        let nurbs_adjacent = s_plus.spline_chart().is_some() || s_minus.spline_chart().is_some();
+        let spline_beside = s_plus.spline_chart().is_some() || s_minus.spline_chart().is_some();
         // The must-carry rule's demand keys on the description's FORM:
         // a conventional form claims the pair under-determines the
         // locus, which the rule decides whoever stated it.
-        let conventional = curve.description().is_conventional();
-        let mark = if nurbs_adjacent {
-            ContactMark::Unmarked
-        } else {
-            let Some(verdict) = crate::edge_wedge::edge_wedge_at(body, edge_key, reach, band)
-            else {
-                continue; // unreachable on tier-1 input
-            };
-            let wrap = curve.description().is_wrap();
-            if let Some(class) = crate::EdgeClass::of(verdict) {
-                facts.keep_class(edge_key, class);
-            }
-            let (mark, finding) = wedge_reading(verdict, edge_key, wrap, conventional);
-            errors.extend(finding);
-            mark
+        let conventional = curve.description().is_conventional() && !spline_beside;
+        let Some(verdict) = crate::edge_wedge::edge_wedge_at(body, edge_key, reach, band) else {
+            continue; // unreachable on tier-1 input
         };
+        let wrap = curve.description().is_wrap();
+        if let Some(class) = crate::EdgeClass::of(verdict) {
+            facts.keep_class(edge_key, class);
+        }
+        let (mark, finding) = wedge_reading(verdict, edge_key, wrap, conventional);
+        errors.extend(finding);
         if mark == ContactMark::Tangent
             && conventional
             && geom_brep::tangent_certificate_lane(curve.carrier(), s_plus, s_minus)
@@ -11688,11 +11740,9 @@ pub fn validate_pseudomanifold<T: geom_core::CertifiedBounds + crate::props::Cer
 /// this door gets exactly what the dual caller gets. **Check 7 runs
 /// through the closed form alone**: a face that needs the certified
 /// quadrature refuses typed ([`ValidationError::VolumeUncomputable`])
-/// rather than passing unbounded, and the sign is decided on the walk's
-/// own sums, where the certified door reads their interval
-/// re-derivation — so the two can disagree on a body whose volume is
-/// below its sums' rounding ([`validate_geometric_structural`] says
-/// more). **The census examines no
+/// rather than passing unbounded, and the sign is certified through the
+/// scalar's own interval re-derivation as at the certified door
+/// ([`validate_geometric_structural`] says more). **The census examines no
 /// chart-region candidate and backs no crossing by a declared pair**:
 /// the pass hands the census no region door, so its two chart-region
 /// arms refuse rather than examine — the conformal face-pair arm on
@@ -13466,7 +13516,7 @@ mod tests {
     /// schedule runs out**: a sign undecided about the body itself keeps
     /// its escalation for check 7's refusal, and one left unresolved by a
     /// limit of the measurement — a face's world-origin width, a
-    /// quadrature still open at its last round, a lane-free scalar's
+    /// quadrature still open at its last round, a dual's stated
     /// rounding — is [`ValidationError::VolumeSignUnresolved`] with that
     /// limit, ending as a capability limit and never as a defect. Pinned
     /// here because no shipped surface kind reaches the world-origin arm
@@ -21008,13 +21058,14 @@ mod certify_escalation_rows {
                         operand: geom::SurfaceKind::Torus,
                         bound: 2.0e-8,
                         margin: geom_core::MarginDiag::value(2.0e-8),
+                        stop: geom_brep::HullStop::Stall,
                         width: 2.0e-15,
                         extent: 3.0,
                     },
                 )),
                 "the check's certified bound on how far it strays from its faces does not clear \
-                 the tolerance, the kernel's approximation limit. The bound lies far above the \
-                 curve's own enclosure width. Recourse: loosen the tolerance, as a last resort; \
+                 the tolerance, the kernel's approximation limit. Halving the curve's spans \
+                 stopped lowering the bound. Recourse: loosen the tolerance, as a last resort; \
                  this refusal may indicate a kernel bug worth reporting",
             ),
             // A span shorter than the tolerance is a length a user may

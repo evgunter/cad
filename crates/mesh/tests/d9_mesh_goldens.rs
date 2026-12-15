@@ -365,15 +365,15 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
     ("washer", [0x4c2c_5629_bad0_2b45, 0x2965_b1fc_027c_1db5]),
     (
         "tilted_above",
-        [0xe75f_4c20_8757_5320, 0x7287_50f8_fda6_89b9],
+        [0x469c_91a0_1a6f_ea5a, 0xf2d1_75e8_d465_9804],
     ),
     (
         "tilted_below",
-        [0x9f02_f8b1_d709_be52, 0x066c_5095_98ac_554d],
+        [0x8c4a_b323_baac_74d0, 0xd921_23bc_ff4d_c0f7],
     ),
     (
         "wide_tilted_above",
-        [0x4604_4f30_b307_1cc2, 0x2bd3_f22e_0067_3ba6],
+        [0x28f3_1f7e_6232_c645, 0x2bd3_f22e_0067_3ba6],
     ),
     (
         "notched_wall",
@@ -385,14 +385,16 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
         [0xc0b6_44b2_9ebf_9abc, 0x3b23_e132_16db_071e],
     ),
     ("loft_prism", [0xd3ce_dece_149d_e356, 0x6d45_152a_ef26_f951]),
+    // δ 0.01 re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
     (
         "pinned_wedge",
-        [0x6698_efdf_f7af_cdc0, 0x8c4e_63f5_1bb8_b49a],
+        [0xfba5_609f_dc2b_9c4a, 0x8c4e_63f5_1bb8_b49a],
     ),
-    // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
+    // δ 0.01 re-taken after PR 9073 decided the planar chart frame, δ 0.03 after PR 9006's
+    // cross form: positions identical, triangles re-chosen or re-ordered.
     (
         "corner_pinned_through_three",
-        [0xaaf6_85ab_7476_fc55, 0xa859_2956_cecb_63f5],
+        [0xaaf6_85ab_7476_fc55, 0xac62_5795_58e1_3fb5],
     ),
     (
         "swept_elbow",
