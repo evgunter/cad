@@ -1696,3 +1696,5 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Subscribed PRs now: 8752, 8761, 9329, 9335, 9351.
 - Implementer told: merge ev-one-division 671e5490d2; explain the golden/memo moves and the apex read (stop if a README sentence should name it); batch pushes; don't park on hosted.
 - When frozen: read docs/SECOND-REVIEWER-PROTOCOL.md, dispatch the dual review.
+- 06:11Z: tip-on-chord10 SETTLED (lens/impl-tip10-release-0610Z.md): implementer misread its BASE column; at 24f45829cb debug 24/24 and release 12/12 mesh. No determinism question. Local commit 2d3f27a324 on ev-rim-chord-fold (wt-ev-rim-chord-fold) removes the "disagreement" section from the unexercised issue and adds a correction log line — NOT PUSHED: push only after 8761's hosted run on 94872fec08 completes (a push would cancel/requeue it), then merge 8761 without a fresh run (tracker-only on top). PR 9312's body patched. 8761's gate jobs all still queued at 06:10Z (queued since ~06:00Z).
+- Lens implementer is done (session_01BJC3B58fVaSgjzUZ14pg3a): archive after 8761 lands clean.
