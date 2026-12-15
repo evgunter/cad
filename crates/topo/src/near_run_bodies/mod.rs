@@ -33,30 +33,17 @@ mod cap_rows {
         })
     }
 
-    /// The cap's two charts: about `+z` from `+x`, its pole the chart's
-    /// pole; and about `+y` from `−z`, its middle on the chart's seam at
-    /// the equator, so the window runs the whole turn of longitude while
-    /// the cap spans a few thousandths of it.
-    fn charts() -> [(&'static str, Frame<f64>); 2] {
-        [
-            (
-                "at the pole",
-                Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            ),
-            (
-                "across the seam",
-                Frame::new(Point3::origin(), Vec3::unit_y(), -Vec3::unit_z()),
-            ),
-        ]
-    }
-
     /// The band the asks read at, the cap's depth unit.
     fn band() -> f64 {
         Band::linear(Tol::witness()).unwrap().escalate()
     }
 
-    /// The charts the cap scan reads: the two above, R1's seven and ten
-    /// tilted frames from a fixed seed.
+    /// **The charts the cap scan reads**, for a cap `h` deep (one chart is
+    /// posed by the cap's rim): R1's seven (about `+z`, `−z`, across the
+    /// seam, about `(1, 2, 3)` and `(0.3, −1, 0.2)`, a microradian off the
+    /// pole, and about the rim's own point), among them R2's two pinned
+    /// ones (the pole and the seam), and R2's ten tilted frames from a
+    /// fixed seed: seventeen charts.
     fn scan_charts(h: f64) -> Vec<(String, Frame<f64>)> {
         let z = h - 1.0;
         let r = (1.0 - z * z).sqrt();
@@ -126,41 +113,147 @@ mod cap_rows {
         }
     }
 
-    /// **A cap with a point past the band from its disc is found clear,
-    /// at every depth and in either chart**: its boundary, the rim, lies
-    /// on the disc, so the witness is a station of the cap away from it,
-    /// near its pole. From 1.2 bands deep to a thousand, at the chart's
-    /// pole and across its seam.
+    /// A refusal the shallow caps give: the wholeness search spent its
+    /// budget with cells still live (the rim's cells, whose feet on the
+    /// disc straddle its trim, are bounded only by their width).
+    fn spent(r: &Option<EngineRefusal>) -> bool {
+        matches!(
+            r,
+            Some(EngineRefusal::Budget {
+                stop: CellBudget::WitnessCells { .. },
+                ..
+            })
+        )
+    }
+
+    /// **A cap past the band clears and one within it refuses, on three
+    /// charts** (the fast form of the cap scan): at the sphere's chart
+    /// pole, about `(1, 2, 3)` from `(3, 0, −1)`, and the tilted frame
+    /// `tilted1` that refused deepest before the search was ordered by its
+    /// floor, at 0.5 to a thousand bands, disc first and cap first. Every
+    /// cap 1.1 bands deep or more clears; at 0.9 or less each order
+    /// refuses as the search's budget spent with cells live
+    /// ([`CellBudget::WitnessCells`]). Red where a count, or a chart,
+    /// decides a cap with a point past the band.
     #[test]
-    fn a_cap_with_a_point_past_the_band_is_found_clear_at_every_depth_and_chart() {
-        for (chart, frame) in charts() {
-            for k in [1.2, 2.0, 3.0, 5.0, 10.0, 30.0, 100.0, 1000.0] {
+    fn a_cap_past_the_band_clears_and_one_within_it_refuses_on_three_charts() {
+        for (chart, frame) in scan_charts(band())
+            .into_iter()
+            .filter(|(n, _)| ["pole", "tilt", "tilted1"].contains(&n.as_str()))
+        {
+            for k in [0.5, 0.9, 1.1, 1.5, 2.0, 3.0, 1e3] {
                 let read = asks_in(k * band(), frame);
-                assert!(
-                    read.iter().all(Option::is_none),
-                    "the cap {k} bands deep {chart}, disc first and cap first: {read:?}"
-                );
+                if k >= 1.1 {
+                    assert!(
+                        read.iter().all(Option::is_none),
+                        "the cap {k} bands deep, chart {chart}: {read:?}"
+                    );
+                } else {
+                    assert!(
+                        read.iter().all(spent),
+                        "the cap {k} bands deep, chart {chart}: {read:?}"
+                    );
+                }
             }
         }
     }
 
-    /// **A cap within the band of its disc has no point to find and
-    /// refuses**: half a band deep, at the chart's pole and across its
-    /// seam.
+    /// **The cap scan** (its slow form): every chart [`scan_charts`]
+    /// gives (R2's twelve, R1's seven, seventeen in all), at 0.5 to 3000
+    /// bands, disc first and cap first, at the run's ε. On each chart:
+    /// no cap clears below one that refuses; every cap 1.1 bands deep or
+    /// more clears, and every cap at 0.9 or less refuses as the budget
+    /// spent ([`CellBudget::WitnessCells`]); and the verdicts are the
+    /// same at a quarter of the search's budget. It prints the most cells
+    /// any clearing cap read before its witness, and the 1.02 and 1.05
+    /// bands' table (not asserted).
     #[test]
-    fn a_cap_within_the_band_of_its_disc_refuses() {
-        for (chart, frame) in charts() {
-            let read = asks_in(0.5 * band(), frame);
-            assert!(
-                read.iter().all(|r| matches!(
-                    r,
-                    Some(EngineRefusal::Budget {
-                        stop: CellBudget::WitnessCells { .. },
-                        ..
-                    })
-                )),
-                "the cap half a band deep {chart}, disc first and cap first: {read:?}"
-            );
+    fn the_cap_scan_clears_past_the_band_on_every_chart_free_of_the_count() {
+        use crate::clearance::witness_stats;
+        let depths = [
+            0.5, 0.9, 1.1, 1.15, 1.2, 1.3, 1.5, 1.7, 2.0, 2.5, 3.0, 4.0, 7.0, 13.0, 30.0, 70.0,
+            300.0, 1000.0, 3000.0,
+        ];
+        let quarter = witness_stats::budget() / 4;
+        let mut most = (0, String::new());
+        for (ci, (chart, _)) in scan_charts(band()).into_iter().enumerate() {
+            let mut refused_deeper_than_cleared = None;
+            for &k in &depths {
+                let frame = scan_charts(k * band())[ci].1;
+                witness_stats::take();
+                let read = asks_in(k * band(), frame);
+                for s in witness_stats::take().iter().filter(|s| s.stop == "found") {
+                    if s.read > most.0 {
+                        most = (s.read, format!("{chart} at {k} bands"));
+                    }
+                }
+                let at_quarter = witness_stats::with_budget(quarter, || asks_in(k * band(), frame));
+                let clear = read.iter().all(Option::is_none);
+                assert_eq!(
+                    clear,
+                    at_quarter.iter().all(Option::is_none),
+                    "{chart} at {k} bands: at the budget {read:?}, at a quarter {at_quarter:?}"
+                );
+                if k >= 1.1 {
+                    assert!(clear, "{chart} at {k} bands: {read:?}");
+                } else {
+                    assert!(read.iter().all(spent), "{chart} at {k} bands: {read:?}");
+                }
+                if clear {
+                    refused_deeper_than_cleared.get_or_insert(k);
+                } else {
+                    assert!(
+                        refused_deeper_than_cleared.is_none(),
+                        "{chart}: clear at {refused_deeper_than_cleared:?} bands and refused at {k}"
+                    );
+                }
+            }
+            let shallow: Vec<String> = [1.02, 1.05]
+                .iter()
+                .map(|&k| {
+                    let frame = scan_charts(k * band())[ci].1;
+                    witness_stats::take();
+                    let read = asks_in(k * band(), frame);
+                    let live: Vec<usize> = witness_stats::take()
+                        .iter()
+                        .filter(|s| s.stop == "budget")
+                        .map(|s| s.live_at_stop)
+                        .collect();
+                    let mark = if read.iter().all(Option::is_none) { "C" } else { "R" };
+                    format!("{k}:{mark}{live:?}")
+                })
+                .collect();
+            println!("cap scan {chart}: {}", shallow.join(" "));
         }
+        println!("most cells read before a witness: {} ({})", most.0, most.1);
+    }
+
+    /// **A point off the cap is no witness for it**: the cap half a band
+    /// deep, its sphere charted about `(1, 2, 3)` from `(3, 0, −1)`, so
+    /// that its window is the whole sphere's chart and holds points of
+    /// the sphere past the band from the disc outside the cap (the
+    /// search reads them: its counts show stations off the cap read
+    /// clear). The cap refuses, disc first and cap first. Red if a
+    /// station is taken as a witness without the face's point door
+    /// placing it on the cap: one such station clears the cap.
+    #[test]
+    fn a_point_off_the_cap_is_no_witness_for_it() {
+        use crate::clearance::witness_stats;
+        let frame = Frame::new(
+            Point3::origin(),
+            Vec3::new(1.0, 2.0, 3.0),
+            Vec3::new(3.0, 0.0, -1.0),
+        );
+        witness_stats::take();
+        let read = asks_in(0.5 * band(), frame);
+        let searches = witness_stats::take();
+        assert!(
+            searches.iter().any(|s| s.clear_off > 0),
+            "the window reaches points off the cap past the band: {searches:?}"
+        );
+        assert!(
+            read.iter().all(Option::is_some),
+            "the cap half a band deep, charted about (1, 2, 3): {read:?}"
+        );
     }
 }
