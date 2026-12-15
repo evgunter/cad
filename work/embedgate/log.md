@@ -274,3 +274,4 @@
   - Census: ci 18 and named 48 red on both sides, identical. None moves from built to refused. 13 move SecondOrder→Departure, all 4 targets among them; none builds until EMBEDCHART's separators land.
   - Dual Opus review: A session_01BJC3B4C8KoNM8pqTes8AZC, B session_01BJC3B3q3ZW9AQqyoUF321J (brief: soundness of the fall-through across each tie kind, common_edge, None callers, census spot-check, own mutants).
   - EMBEDCHART is told.
+- 2026-12-15 (orchestrator): EMBEDCHART reports on its collinear-chain lane, PR 9317. Both reviews approve with fixes, and the fixes are in progress. With the gate merged and cusp on it already takes topo 4→2 and union_pinch 7→1; with no cusp, 1 and 0. Next it measures our 13 on 9341's head 8ea9f752e8 merged with its branch.
