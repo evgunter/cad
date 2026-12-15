@@ -325,12 +325,12 @@ of them is a defect.
 | Topology construction | the Euler operators | [topology.operators] |
 | A vertex's neighbourhood cut by a surface: its sector walk, the cuts and their germs, the germs' order, the null-edge plan and the mint at a vertex | `topo::star`; a verb supplies its sides and which circle carries its chords | [one-way] |
 | A cavity's birth | `topo::insert_void` | [topology.conventions] |
-| A body's at-rest validity | one gate, for native and imported bodies alike: the scalar's `finish`, the one place a body's verdict is derived; a certificate is a fact about its support and is read wherever that support is bit-identical and derived wherever it is not, so a finish carries the embedding fact of each face pair it finds unchanged in a finished operand, and asks the rest, and an edge's or pcurve row's certificate is carried by every door that keeps its support; a finished body moved by an isometry stays finished and asks only the session box again; the finish also completes a body's pcurve rows before its verdict, and the same completion runs early where a reader inside the pipeline needs the rows: it drops rows on dead half-edges, keeps every stored row and derives each missing one, so no producer mints to close and a stale row is refused rather than replaced; in construction state a door keeps a stored row current or drops it; a move carries the rows under a motion and re-derives them under a reflection;  doors take and return finished bodies, and none re-gates. One exception, Ev on PR 6371: at the box scalars (`Interval`, `Sym`) the doors that end in the scalar's leaf (`AtRestPolicy::leaf`) return tier 2 alone, and the consumer that takes a finished body finishes it (`topo::take`), until `work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`. Those doors are the sweep doors (extrude, revolve, loft, sweep, the tube) and the `⊔` graft | [topology.tiers], [import] |
+| A body's at-rest validity | one gate, for native and imported bodies alike: the scalar's `finish`, the one place a body's verdict is derived; a certificate is a fact about its support and is read wherever that support is bit-identical and derived wherever it is not, so a finish carries the embedding fact of each face pair it finds unchanged in a finished operand, and asks the rest, and an edge's, a pcurve row's or an approximating face's certificate is carried by every door that keeps its support; a finished body moved by an isometry stays finished and asks only the session box again; the finish also completes a body's pcurve rows before its verdict, and the same completion runs early where a reader inside the pipeline needs the rows: it drops rows on dead half-edges, keeps every stored row and derives each missing one, so no producer mints to close and a stale row is refused rather than replaced; in construction state a door keeps a stored row current or drops it; a move carries the rows under a motion, but for a stretched line's net rows, and re-derives at its door the rows it does not carry: those, and every row under a reflection;  doors take and return finished bodies, and none re-gates. One exception, Ev on PR 6371: at the box scalars (`Interval`, `Sym`) the doors that end in the scalar's leaf (`AtRestPolicy::leaf`) return tier 2 alone, and the consumer that takes a finished body finishes it (`topo::take`), until `work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`. Those doors are the sweep doors (extrude, revolve, loft, sweep, the tube) and the `⊔` graft | [topology.tiers], [import] |
 | Contact records across an op | one lineage, one carry | [topology.records] |
 | Which description a glued pair keeps | decided once, at the glue | [coincidence.booleans] |
 | An edge's geometry | one intensional description; every representation a certified cache | [edges] |
 | A locus one chart defines | `Chart`, one (surface, `Pcurve`) form | [edges] |
-| A loop's position in its face's chart | its lift (`topo::pcurves::Lift`): one joint decision (`decide_joint`), read from the stored rows or decided at a band, as the caller names; every window, hull and winding a method on it, and every joint's chart point: where a row meets a column, the meet of the two lines they hold fixed, and elsewhere the image's value there. An image stores the line it holds and its map along it, never its ends | [edges] |
+| A loop's position in its face's chart | its lift (`topo::pcurves::Lift`), on one joint decision (`decide_joint`); every window, hull, winding and joint's chart point is a method on it (`crates/topo/README.md`, "Where in the code") | [edges] |
 | Re-describing an existing edge after a door changes its faces, span or surfaces | one door: the form read off its sides by key, the old description's data carried to the new span, the selector certified at the one write gate; no door states a description for an existing edge, only a mint does | [edges] |
 | Dependency | reading a variable | [operations] |
 | Location | a placement | [placement] |
@@ -507,6 +507,15 @@ curve pairs.
 
 *From:* [intrinsic], [loud-failure], [one-way].
 
+- **The band** keeps numerical particulars (how arithmetic rounded,
+  the frame a value was computed in) from making a topological
+  difference. A length up to ε reads as zero, one between
+  ε and K·ε is indeterminate, and one above K·ε is definite. That
+  forbids deciding a sign inside the band. It does not forbid asking
+  which part of the band a length lies in: that a length is not past
+  K·ε is itself decided wherever it holds, at whatever scalar it is
+  read, and is undecided only where the reading cannot place it on one
+  side of K·ε.
 - Every topology-determining branch goes through a *named predicate
   function* returning a trilean sign plus margin, generic over `T`. No
   raw `<` on control-flow paths. Nor does an instrument represent a
@@ -920,10 +929,15 @@ tiers".
      component per shell.
   3. **Tier 3, geometric:** tier 2, with every derived cache within ε
      of its description ([tolerance.residuals]); the **material wedge**
-     at every edge in (0, 2π), its ends (a cusp, a knife slit) legal
-     only where the tangency is jet-determinate, and so is a **tied
-     vertex**, where two faces' corners leave it along one ray or one
-     face's two edges do, each kept as a fact of its edge or vertex;
+     at every edge in (0, 2π); and tier 3 settles, once for every
+     reader, the side on which the faces and edges meeting at an edge
+     or vertex lie of one another. First order settles it wherever
+     they leave along different directions. Where two leave along a
+     common tangent direction (the body's tangency, below), tier 3
+     reads the side one order down: the body is legal there only where
+     that reading decides it (the tangency is jet-determinate), and the
+     side is kept as a fact of the edge (an **end**: a cusp or a knife
+     slit) or of the vertex (a **tied vertex**);
      two edges leaving a vertex along one carrier (one line, or arcs
      of one curve) are not a tie but a **coincidence**: tier 3 finds
      it and keeps no fact of it, and the at-rest gate reads its two
@@ -1058,6 +1072,20 @@ tiers".
     beside what the cells share, and past the band where it stands a
     piece clear of a separator.
 
+  **A pair of cells shown to cross.** The proof can also show that two
+  cells cross. One cell holds two points decided more than the band
+  from the other face's surface, on opposite sides of it, joined by a
+  path in the cell that is decided inside its own face; and every
+  point where that path can meet that surface is decided inside the
+  other face's trim, off what the two cells share. The two sides are
+  distances decided past the band, with their signs, and the rest are
+  placements in the faces; nothing inside the band is read, and no
+  length or count decides it. The body is told that it crosses, and
+  where. A pair neither certified nor shown to cross is split. Where
+  neither resolves, the walk's budgets refuse it: between faces that
+  meet, a touch from one side away from both faces' boundaries never
+  resolves, and nor does a crossing no deeper than the band.
+
   **A side, and the order it is read at.** Where that proof parts two
   pieces, it shows a *side*. A piece of a face or of an edge touches a
   *separator* only on what is shared. Elsewhere it lies strictly to
@@ -1095,13 +1123,23 @@ tiers".
   A tangency is the body's or the proof's. That decides what a failure
   means.
 
-  **The body's tangency.** Two cells leave what they share along one
-  tangent ray. Every separator between them is then tangent to that
-  ray, so order two cannot be avoided along it. The two leave along
-  one ray in these places:
-  - an edge's end, a cusp or a knife slit;
-  - at a vertex, two faces' corners sharing a ray;
-  - at a vertex, one face's two edges leaving it along one ray.
+  **The body's tangency.** Two cells leave what they share along a
+  common tangent direction. Every separator between them is then
+  tangent there, so order two cannot be avoided. Each cell leaves a
+  point along its tangent directions: an edge along one ray, a face
+  along its corner, a sector of its tangent plane. Two cells' directions
+  meet past what they share only in these places, taken by the kinds
+  of the two cells (anywhere else they part, or cross, at first order):
+  - **two faces at their edge:** their half-planes coincide only where
+    the wedge closes, at the edge's end (a cusp or a knife slit);
+  - **two edges at a vertex:** they leave along one ray, whatever faces
+    they bound (one face's corner closed to a horn, or two faces'
+    corners sharing a ray);
+  - **an edge and a face at a vertex:** the edge leaves along a ray in
+    the face's tangent plane, inside its corner (on the corner's rim
+    the ray is one of the face's edges, the case above);
+  - **two faces at a vertex:** their corners overlap in one tangent
+    plane, so they are tangent along a whole sector of directions.
 
   There the second derivative is the two cells' relative curvature
   across the contact, and the depth is how deep they could cross
@@ -1210,8 +1248,8 @@ tiers".
   carried, it stays the `⊔`'s finding, and made by material the op
   added, it is a new finding at that op ([operations.operators]). Every op, the boolean
   and every surgery verb alike, carries records through one lineage
-  stating what it made of each cell (kept, substituted by a cell
-  holding its interior, divided, or removed), and records are written
+  stating what it made of each cell (held whole by the cells it names,
+  divided, or removed), and records are written
   by the op that changes their cells, never re-derived at the gate.
 
 **Structural conventions.** `[topology.conventions]`
@@ -1393,10 +1431,14 @@ revolve mints from an ellipse arc centred on its axis with a principal
 direction along it, and a sphere stays its own kind. Most
 mechanical geometry is analytic; analytic×analytic intersections have
 closed forms, while NURBS×NURBS is a numerical marching problem. A
-further variant, `Approx`, is the certified approximating class
+further variant, `Approx`, is the approximating class
 (OFFSET-DESIGN O2): a fitted NURBS carrying the intensional description
-of what it approximates plus a certificate bounding the distance,
-re-derived per face and never trusted from storage.
+of what it approximates. It is geometry, as every other variant is. The
+certificate bounding the distance between the fit and the description
+is a fact a body holds about a face. It sits on that face's surface
+slot, as an edge's certificate sits on its edge record; only a door
+that certifies or carries one can put an approximating surface on a
+slot; and it is read by its support (O5).
 
 **Extensibility:** surface kinds form a *closed enum*, not open trait
 objects. Intersection requires pairwise dispatch, and a closed enum
@@ -1572,16 +1614,21 @@ suits the slot.
   ([placement.values]).
 - *Poses:* `Point`, `Direction`, `Axis`, `Plane`, `Pivot`, `Flag`, `Frame`
   ([variables.poses]).
-- *2-D poses:* `Point2`, `Direction2`, in one profile's coordinates
-  ([variables.poses]).
+- *2-D poses:* `Point2`, `Direction2`, `Axis2`, in one profile's
+  coordinates ([variables.poses]). An `Axis2` is a line of the
+  profile: a directed line in its plane, the same line wherever along
+  it its point sits. Every profile has two, its x and y axes; a
+  straight piece gives the line along it; any other is one of the two
+  axes moved (PATHS-DESIGN §1b).
 - *Shapes:* `Body`; `Bodies`, an ordered list of bodies whose length
   is a `Count`; `Profile`; and `Path`. An operation defines a shape; a
   **source** or a pick reads one ([placement.placement]). A
   `Profile` is 2-D shape whose numbers are read only against each
   other; a sweep reads a profile and, at most, a heading and a tilt in
   the profile's own axes (an extrude's signed depth, above or below the
-  profile's plane, and its slant) or a point and a heading (a revolve's axis line),
-  or a path and a heading (a path sweep). A `Path` is a planar open
+  profile's plane, and its slant) or a line in the profile's plane (a
+  revolve's axis, one `Axis2`; the sign of its angle is the way it
+  turns), or a path and a heading (a path sweep). A `Path` is a planar open
   chain of line and arc legs whose numbers are read only against each
   other, written in the PATHS steps with no closing step. A path sweep
   places the path's own start frame on the profile: its start at the
@@ -1667,7 +1714,7 @@ no ray form yet: it is read off a role or spun from one, so every
 number a 3-D pose, a construction's axis or a placement holds today is
 a `Length` along one freedom or an `Angle` about one. A face reads as a plane and a vertex as a point; no reader
 takes a carrier's reference direction. A 2-D value (a profile's step,
-a revolve's axis line) is a `Point2` or `Direction2` in the
+a revolve's axis) is a `Point2`, `Direction2` or `Axis2` in the
 coordinates of one profile, scoped to it as a selection is to its body:
 it is read only by that profile's later steps, by a node that reads
 that profile, or by a profile drawn on the same frame. Its plane is
@@ -2812,7 +2859,8 @@ these. All are shipped in `editor-core` except where noted:
   nothing resolves a label). A node is spoken as its label and tag,
   `"base plate" (3fa9c1d2a0b1)`, or as its kind and tag when it has no
   label, `Extrude 3fa9c1d2a0b1`: the label and the tag already say
-  which node, so the kind is not repeated. A sentence carries each node
+  which node, so the kind is not repeated. How the viewer draws a
+  node is GUI-DESIGN G4's. A sentence carries each node
   it names as a mention (its id, kind and label, and the document its
   id is spelled in) rather than as text, so the viewer draws it as a
   link to the node when the document on screen is the mention's. A

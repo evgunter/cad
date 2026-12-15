@@ -59,6 +59,9 @@ use crate::validate::decide;
 ///
 /// No dual meets the bound, and neither does a `Sym` over one.
 fn at_place<V: Real<Value = V>>(x: f64) -> V {
+    // from_computed: place-step — spline_wall::at_place: a foot's parameter or a span end between
+    //   two feet, stepped inside the wall's own readings, which exist only at a scalar with no
+    //   tangent (V: Real<Value = V>)
     V::from_computed(x)
 }
 
@@ -257,7 +260,10 @@ impl<V: Decide<Value = V>> WallPath<V> {
         arcs: &[SplineArc<V>],
         arrives_on: Option<usize>,
         band: Band,
-    ) -> Result<Option<bool>, PathRefusal> {
+    ) -> Result<Option<bool>, PathRefusal>
+    where
+        V: geom::StoresFoot,
+    {
         let ends = self.pieces.iter().flat_map(|piece| {
             let (start, stop) = piece.ends();
             [start, stop]

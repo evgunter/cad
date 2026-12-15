@@ -2,12 +2,14 @@
 id: one-record-per-set-of-faces-is-built
 kind: unit
 title: One record per set of faces is built: the kept record is the first in written order that every moving face reads Zero against (PR 7926's rule)
-status: dispatched
+status: closed
 opened: 2026-12-04
 priority: P1
 cost: H
 refs: [8220, 8330, 8544, the-one-record-rule-leaves-its-mechanics-at-seven-sites-unsaid]
 branch: oneround/one-record-rows-on-main
+closed: 2026-12-11
+pr: 8986
 ---
 
 
@@ -76,3 +78,18 @@ read over both whole tori, the revolve's untyped refusals, the door's
 box-overlap pairs, and one design row for what Ev approved on PR 8220
 and main does not do (a Boolean that glues before it computes). This
 row closes when that PR lands.
+
+## Closed (2026-12-11): retired unbuilt; main holds the rule, and this unit's bodies are pinned on main
+
+The TOPO program built the rule on main during the usage outage as `crates/topo/README.md`'s `[topo.one-record]` (Ev's answer on PR 8544, 2026-12-10): the glue door proposes and the output merge acts on the class reading, where this unit acted at the Boolean's door. Its stage 1 (PR 8330, reviewed and through its fix pass) is not merged and is closed.
+
+What this unit leaves on main is PR 8986 (`oneround/one-record-rows-on-main`, merged `76b90ae216`; tier: the orchestrator's read, since it changes no kernel code and its hosted gate and closure were green): the unit's bodies as rows asserting main's answers (two long tops beside a wall, coaxial cylinders end to end off axis, a run of three walls, a face carried along), two pins of answers that are wrong today, and one test-support door (`topo::test_support::class_reading`).
+
+What main does not hold is filed where it lands:
+
+- `work/topo/an-edge-between-near-parallel-records-stores-the-intersection-of-a-pair-whose-line-runs-elsewhere.md` (P1; pinned by a row that names it).
+- `work/honeone/two-readings-of-one-carrier-stand-side-by-side-at-the-glue-and-the-class.md` and `work/honeone/a-torus-class-is-bounded-over-both-whole-tori-not-the-moving-faces-region.md` (P2; the second pinned).
+- `work/lathe/a-revolves-class-no-record-holds-refuses-untyped.md` (P3), `work/partframes/the-glue-doors-pairs-come-from-box-overlap-with-no-touch-test.md` (P3).
+- `work/onedoor/a-boolean-that-glues-before-it-computes.md` (P2, a design row stated as a problem).
+
+Its dependent rows: `a-given-one-carrier-verdict-is-used-over-faces-it-was-not-read-over` and `defects-found-weighing-what-a-fold-may-carry` moved to ONEDOOR, open; `a-uses-mint-and-a-folds-given-decisions-take-the-shape-of-where-the-act-runs` moved to ONEDOOR as an issue (what PR 8242's review found still stands on main); `the-one-record-rule-leaves-its-mechanics-at-seven-sites-unsaid` stays here, parked on PR 8221's one open case.

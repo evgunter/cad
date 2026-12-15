@@ -40,6 +40,12 @@ crates/geom-brep/src/ssi/march.rs 1
 crates/geom-brep/src/ssi/refine.rs 1
 # attach: unvouched reads every edge: NOT A SEARCH.
 crates/topo/src/attach.rs 1
+# clearance embedded's verifier (1): the station pairs are read in
+# order of their separation's upper end, and the strict site answers
+# only an upper end within the band's zero, so a pair it does not
+# answer is followed by none it answers; the `?` returns the closest
+# unjoined pair's reading, the verifier's answer: NOT A SEARCH.
+crates/topo/src/clearance.rs 1
 # interior_cuts: cut_ins' cut_in over every refusing pair, each pair's
 # sphere faces all cut or none: NOT A SEARCH.
 crates/topo/src/boolean/ops/interior_cuts.rs 1

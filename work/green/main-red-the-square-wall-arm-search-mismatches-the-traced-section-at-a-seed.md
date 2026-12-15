@@ -41,8 +41,31 @@ Another seed red on main (2026-12-06, HELDRECORDS PR 8490's slow-set probe): `CA
 
 And `CAD_FUZZ_SEED=0x088376cc453692c7` (2026-12-06, PR 8490's second slow-set probe): two mismatches, replayed red on main `4840536970`.
 
+And `CAD_FUZZ_SEED=0x3706f97ca86e0629` at ε 1e-12 (2026-12-08, HELDRECORDS PR 8724's probe, run 47958497622): one mismatch, a strip crossing at a tube circle's top (R 13.90, r 1.50, tilt 0), `Tangent("section_torus_square_wall_fold_half")` at `top` 1.41e-12; replayed red on the merge base `68635fc5a` and on the PR's head alike.
+
+And `CAD_FUZZ_SEED=0x8fa59832a8dc709e` at ε 1e-12 (2026-12-08, the same PR's third probe, run 47981918879): one mismatch, a strip crossing at a tube circle's top (R 2.09, r 1.42, tilt 0); replayed red on the merge base `68635fc5a` and on the PR's head alike.
+
 Two more seeds red on main `9007f10902` (2026-12-10, EMBEDCONE PR 8930's off-ε probes, hosted `probe.yml` on main's tree), each "a strip crossing at a tube circle's top":
 - `CAD_FUZZ_SEED=0xaa756c8b4e20b212` at the default ε, one mismatch (run 48719476136);
 - `CAD_FUZZ_SEED=0xb9a4b26bb70552d4` at ε 1e-6, two mismatches (run 48719327298).
 
 The row also failed on 4 of 6 hosted probes of PR 8930's head and its mutants, each with a different seed. None of them touch `section_cert`.
+
+## Another seed (2026-12-10, EMBEDCORNER `embedcorner/coincident-tie-to-gate`)
+
+`CAD_FUZZ_SEED=0x3ad1cfa02915fbcd CAD_FUZZ_EFFORT=1` reports one
+mismatch. It was drawn by a hosted probe of the branch, and it replays
+red at the default ε on the branch and on its merge base, main
+`8782f8fe8f`, alike. The branch does not touch the section certificate.
+
+## 2026-12-08 — another seed (`heldrecords/census-log`, PR 8751's gate)
+
+On this PR's gate (the PR edits `crates/topo/src/boolean/mod.rs`;
+nothing in `section_cert`), at `CAD_FUZZ_EFFORT=1`: seeds
+`0xd941cd11ef9eae20` (one mismatch), `0xc4952a5d04486d58`,
+`0x44c53677ecc6ce62`, `0x62e1f6aa9ba5c8de`, `0xcdb1c05b14d42ffc` and `0x8a3d5dfe0ac0bee1`. Red as well on that
+PR's merge base `68635fc5a` in a hosted `probe.yml` run (topo, default
+ε, slow set on), and the review replayed `0xd941cd11ef9eae20` red on
+that base.
+
+And `CAD_FUZZ_SEED=0x4941bd15b5bb3ba2` (2026-12-14, `heldrecords/one-foot-parity`'s hosted probe of topo at 1e-12, slow set on), red at the head only. The branch does not touch `section_cert`.

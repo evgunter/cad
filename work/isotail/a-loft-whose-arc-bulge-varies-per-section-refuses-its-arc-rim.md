@@ -99,5 +99,5 @@ refined at end weights that are not one value, which the arc rim's image
 states (`ends`). At v-degree 2 with bulges `tan(π/8)`, `tan 50°` and
 `tan 30°` at z = `[0, 1, 2]`, it builds, is at rest, and meshes to its
 integrated volume (2.1e-5 relative at δ 2e-3). Pinned by
-`sweep::all degree1_loft_slabs::an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two`.
+`sweep::all degree1_loft_slabs::an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams`.
 Every case this row names now builds.

@@ -1,4 +1,4 @@
-use super::derive_general_image;
+use super::admit_general_image;
 use geom::{NurbsCurve3, NurbsSurface};
 use geom_brep::PcurveCertifyError;
 use geom_core::spline::KnotVector;
@@ -30,10 +30,10 @@ fn a_dual_general_image_refuses_before_any_check_and_says_only_that() {
     .map_scalar(lift);
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(carrier));
     let params = (Dual64::from_f64(0.0), Dual64::from_f64(1.0));
-    let err = derive_general_image(
+    let err = admit_general_image(
         &carrier,
         params,
-        &chart,
+        &geom::Surface::Nurbs(std::sync::Arc::new(chart)),
         geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
     )
     .unwrap_err();
