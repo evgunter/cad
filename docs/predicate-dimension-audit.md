@@ -540,6 +540,7 @@ which is what actually moves the number.
 | ssi/section.rs (`decide_crossing`) | ssi_boundary_crossing | `|dφ/ds|` at a root (a sine: metres of plane distance per metre along the curve) × arm | m | OK |
 | ssi/boundary.rs (`Pass::run`) | ssi_boundary_corner | `|n·(P_corner − p₀)|`, the corner control point's plane distance; on a curved partner a floor in metres on its distance, `|f|` over the form's divisor's upper bound there | m | OK |
 | ssi/boundary.rs (`side_region`) | ssi_boundary_strip | inf of the wall's slope across a side (metres per chart unit) over the sup chart speed (a sine) × arm; on a curved partner the slope `∇f·S⊥` over the sup speed times `sup‖∇f‖` | m | OK |
+| ssi/boundary.rs (`side_region`) | ssi_boundary_side_coincidence | the strip's cover distance beside a side decided Zero, `sup·s⊥/inf|φ⊥|` read piecewise (`side_cover`), a zero set's distance from the side | m | OK |
 | ssi/refine.rs (`halve`) | ssi_refine_halving | half a sample gap's chord, the step a halving would leave; where it falls in the band before a polyline has the fit's samples (`fit_minimum`), the sized `ShortBranchUncertified` | m | OK |
 | ssi/ends.rs (`neither`) | ssi_short_branch | the distance between a branch's known ends over `SHORT_BRANCH_STEPS`, the step it would be marched at, where the march refused for want of step | m | OK |
 | ssi/march.rs (`march`; `SlabExit`, the ℝ³ lane, for the open end) | ssi_step_progress / branch_open_end / closure_return | state × (m/state); scaled domain margins | m | OK |
