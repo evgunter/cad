@@ -55,7 +55,7 @@ use super::{
     separation,
 };
 use crate::cell_region::centre;
-use crate::injective::near_run::{Keyed, PartAt, RUN_CUTS};
+use crate::injective::near_run::{nr_flag, nr_mut, nr_trace, Keyed, PartAt, RUN_CUTS};
 
 /// **The carrier's signed distances at `p`, with their gradients**: the
 /// one a plane, a sphere, a cylinder or a ring torus has in closed form
@@ -236,7 +236,8 @@ fn hi(x: Interval) -> f64 {
 /// unbounded `d` (a plane's reach, a bound not yet read) is past it,
 /// which the site's bracket of an infinite end does not decide.
 fn past_the_band(d: f64, band: Band) -> bool {
-    d == f64::INFINITY
+    let d = if nr_mut("m9") { 0.5 * d } else if nr_mut("m10") { 2.0 * d } else { d };
+    (d == f64::INFINITY && !nr_mut("inf_not_past"))
         || matches!(
             crate::validate::decide(
                 SELF_INTERSECTION_GAP,
@@ -365,10 +366,10 @@ fn by_placement(
         return None;
     }
     let surface = w.surface;
-    let reach = carrier_reach(surface)?;
+    let reach = if nr_mut("m4") { carrier_reach(surface).map(|_| f64::INFINITY)? } else { carrier_reach(surface)? };
     // The caller asks only where `trim_low` is past the band
     // ([`distance_to_face`]); what is left to check is the reach's share.
-    if !past_the_band(0.25 * reach, band) {
+    if !nr_mut("m5") && !past_the_band(0.25 * reach, band) {
         return None;
     }
     // Every ball the argument below cuts the carrier with has radius `l`,
@@ -383,10 +384,12 @@ fn by_placement(
     // The run the last piece read belongs to: its end parameter and
     // where its station was placed.
     let mut run: Option<(Option<f64>, FaceContainment)> = None;
+    let mut first_placed: Option<FaceContainment> = None;
     let mut read = 0u32;
     while let Some(t) = pieces.pop() {
         read += 1;
         if read > PLACEMENT_PIECES {
+            nr_trace(|| "stop placement_pieces".into());
             return None;
         }
         let (enc, mid) = match (at, t) {
@@ -436,7 +439,8 @@ fn by_placement(
             continue;
         }
         let placed = match run {
-            Some((_, placed)) if adjacent => placed,
+            Some((_, placed)) if adjacent || nr_mut("m6") => placed,
+            _ if nr_mut("m6b") && first_placed.is_some() => first_placed.unwrap_or(FaceContainment::Out),
             _ => {
                 let foot = surface.chart_point(mid, band).ok()?;
                 if foot.singular {
@@ -449,11 +453,13 @@ fn by_placement(
                     return None;
                 }
                 match region.station(w, uv)? {
+                    FaceContainment::In | FaceContainment::Out if nr_mut("m1") => FaceContainment::Out,
                     p @ (FaceContainment::In | FaceContainment::Out) => p,
                     _ => return None,
                 }
             }
         };
+        first_placed.get_or_insert(placed);
         run = Some((t.map(|(_, t1)| t1), placed));
         if placed == FaceContainment::In {
             // The face near the piece is the carrier near it: a foot of
@@ -510,8 +516,9 @@ fn off_carrier_along(
     let least = at_mid
         .iter()
         .zip(&over_box)
-        .map(|((g, _), (_, grad))| {
-            let range = *g + grad.dot(d1) * step;
+        .map(|((g, gm), (_, gb))| {
+            let grad = if nr_mut("m18") { gm } else { gb };
+            let range = if nr_mut("m17") { *g } else { *g + grad.dot(d1) * step };
             if !(range.is_certified() && lo_signed(range).is_finite() && hi(range).is_finite()) {
                 0.0
             } else if lo_signed(range) > 0.0 {
@@ -627,7 +634,8 @@ pub(super) fn distance_to_face(
     // The whole part past the band from the face's whole carrier (its
     // floor, a distance from below to every point of the carrier) is
     // past it from the face, before the boundary is read.
-    if past_the_band(first.floor, band) {
+    if !nr_mut("m14") && past_the_band(if nr_mut("floor2x") { 2.0 * first.floor } else { first.floor }, band) {
+        nr_trace(|| "part clear floor".into());
         return Read::Clear;
     }
     let targets: Vec<RunPart<'_, Interval>> = boundary.all_parts();
@@ -644,7 +652,13 @@ pub(super) fn distance_to_face(
                 break;
             }
         }
+        if run.cuts() >= RUN_CUTS / 4 {
+            nr_trace(|| "stop boundary_quarter".into());
+        }
         high = run.high().map(|(h, _)| h);
+        if nr_mut("m2") {
+            high = None;
+        }
         if let Some(h) = high
             && !past_the_band(hi(h), band)
         {
@@ -669,6 +683,7 @@ pub(super) fn distance_to_face(
             && past_the_band(trim_low, band)
             && let Some(read) = by_placement(at, w, trim_low, region, band)
         {
+            nr_trace(|| format!("part {} placement", match read { Read::Clear => "clear", Read::InBand(_) => "inband", Read::Undecided => "undecided" }));
             return read;
         }
     }
@@ -681,8 +696,8 @@ pub(super) fn distance_to_face(
                  high: &mut Option<Interval>,
                  live: &mut Vec<Pair>| {
         let undecided = match region.ask(w, cell) {
-            CellRegion::Outside => return,
-            CellRegion::Inside => {
+            CellRegion::Outside if !nr_mut("m8") => return,
+            CellRegion::Outside | CellRegion::Inside => {
                 let (cu, cv) = centre(cell.u, cell.v);
                 let toward = w.surface.point_jet(cu, cv).point;
                 let on = point_on(at, piece, &toward);
@@ -690,6 +705,14 @@ pub(super) fn distance_to_face(
                 let station = w.surface.point_jet(u, v).point;
                 keep_least(separation(&on, &station), high);
                 false
+            }
+            CellRegion::Undecided if nr_mut("m3") => {
+                let (cu, cv) = centre(cell.u, cell.v);
+                let toward = w.surface.point_jet(cu, cv).point;
+                let on = point_on(at, piece, &toward);
+                let (u, v) = nearest_in(w.surface, cell, &on);
+                keep_least(separation(&on, &w.surface.point_jet(u, v).point), high);
+                true
             }
             CellRegion::Undecided => true,
         };
@@ -702,7 +725,7 @@ pub(super) fn distance_to_face(
         // gap to it is a distance to the face's points in the cell from
         // below, and a part with no piece holds none of them.
         if undecided && !past_the_band(low, band) {
-            match region.part(w, cell, piece.enc, band) {
+            match if nr_mut("m7") { PartGap::Unread } else { region.part(w, cell, piece.enc, band) } {
                 PartGap::Vacant => return,
                 PartGap::Low(gap) => low = low.max(gap),
                 PartGap::Unread => {}
@@ -733,12 +756,15 @@ pub(super) fn distance_to_face(
             });
         let low = least.map_or(high_at, |(_, l)| l.min(high_at));
         if past_the_band(low, band) {
+            nr_trace(|| format!("part clear cells cuts={cuts} live={} high={}", live.len(), high.is_some()));
             return Read::Clear;
         }
         let Some((k, _)) = least else {
+            nr_trace(|| "part undecided nothing-live".into());
             return Read::Undecided;
         };
         if cuts >= RUN_CUTS {
+            nr_trace(|| "stop cells_runcuts".into());
             return Read::Undecided;
         }
         let pair = live.remove(k);
@@ -850,6 +876,7 @@ fn a_point_clear_of(
         .into_iter()
         .any(|p| matches!(clears(p, region), Read::Clear))
     {
+        nr_trace(|| "whole found boundary".into());
         return true;
     }
     // Then stations away from the boundary, which a face whose boundary
@@ -862,10 +889,11 @@ fn a_point_clear_of(
     while let Some(k) = live
         .iter()
         .enumerate()
-        .max_by(|(_, a), (_, b)| a.0.total_cmp(&b.0).then(a.2.total_cmp(&b.2)))
+        .max_by(|(_, a), (_, b)| if nr_mut("order_rev") { b.0.total_cmp(&a.0).then(a.2.total_cmp(&b.2)) } else { a.0.total_cmp(&b.0).then(a.2.total_cmp(&b.2)) })
         .map(|(k, _)| k)
     {
         if read >= WITNESS_CELLS {
+            nr_trace(|| format!("whole refused budget live={}", live.len()));
             return false;
         }
         read += 1;
@@ -876,14 +904,27 @@ fn a_point_clear_of(
         }
         let uv = centre(cell.u, cell.v);
         let station = mine_w.surface.point_jet(uv.0, uv.1).point;
-        let on = placed == CellRegion::Inside
+        let on = nr_mut("witness_any")
+            || placed == CellRegion::Inside
             || matches!(region.station(mine_w, uv), Some(FaceContainment::In));
         let (far, bound) = match clears(station, region) {
-            Read::Clear if on => return true,
+            Read::Clear if on => {
+                nr_trace(|| format!("whole found cell read={read}"));
+                return true;
+            }
             Read::InBand(length) => (if on { hi(length) } else { far }, bound.min(hi(length) + w)),
             Read::Clear | Read::Undecided => (far, bound),
         };
-        if !past_the_band(bound, band) || !past_the_band(w, band) {
+        let stop = if nr_mut("m13") {
+            !past_the_band(bound, band)
+                || !((cell.u.1 - cell.u.0) > (mine_w.root.u.1 - mine_w.root.u.0) / 128.0
+                    || (cell.v.1 - cell.v.0) > (mine_w.root.v.1 - mine_w.root.v.0) / 128.0)
+        } else if nr_mut("noprune") {
+            !past_the_band(w, band)
+        } else {
+            !past_the_band(bound, band) || !past_the_band(w, band)
+        };
+        if stop {
             continue;
         }
         for (u, v) in across_its_longer_side(mine_w.surface, cell.u, cell.v)
@@ -894,6 +935,7 @@ fn a_point_clear_of(
             live.push((far, bound, width(&cell.enc), cell));
         }
     }
+    nr_trace(|| format!("whole refused exhausted read={read}"));
     false
 }
 
@@ -917,6 +959,8 @@ fn across_its_longer_side(
     let mid = at(um, vm);
     let across_u = chord(at(u.0, vm), mid) + chord(mid, at(u.1, vm));
     let across_v = chord(at(um, v.0), mid) + chord(mid, at(um, v.1));
+    let across_u = if nr_mut("halve_param") { u.1 - u.0 } else { across_u };
+    let across_v = if nr_mut("halve_param") { v.1 - v.0 } else { across_v };
     if across_u >= across_v {
         (um > u.0 && um < u.1).then_some([((u.0, um), v), ((um, u.1), v)])
     } else {
@@ -942,6 +986,9 @@ pub(super) fn ask(
     // A shared cell no rule names (an edge index that does not resolve)
     // is named by the face, as the walk names it; the asks are asked all
     // the same.
+    if nr_mut("noasks") {
+        return None;
+    }
     let shared = sh.cell(x.boundary).unwrap_or(SharedCell::Face(x.face));
     let (kx, ky) = (Keyed::of(x.boundary), Keyed::of(y.boundary));
     let budget = EngineRefusal::Budget {
@@ -973,7 +1020,7 @@ pub(super) fn ask(
                 .filter(|(v, _)| theirs.vertices.contains_key(v))
                 .map(|(_, &p)| p)
                 .collect();
-            if !a_point_clear_of(own, &at, face, theirs, region, band) {
+            if !nr_mut("m11") && (a_point_clear_of(own, &at, face, theirs, region, band) == nr_mut("m12")) {
                 return Some(EngineRefusal::Budget {
                     stop: CellBudget::WitnessCells {
                         max_witness_cells: WITNESS_CELLS,
@@ -987,6 +1034,9 @@ pub(super) fn ask(
         for (stranger, at) in parts {
             match distance_to_face(&at, face, theirs, region, band) {
                 Read::Clear => {}
+                Read::InBand(_) if nr_flag("NR_FORCE_BUDGET") => {
+                    return Some(budget);
+                }
                 Read::InBand(length) => {
                     return Some(EngineRefusal::Sliver {
                         predicate: SELF_INTERSECTION_GAP,
@@ -1288,5 +1338,94 @@ mod rows {
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// REVIEW PROBE (delta claims 2, 4).
+    #[test]
+    fn review_probe_delta_fixtures() {
+        use super::super::{CellRegion, FaceRead, RegionAnswer, RegionAsk, Regions};
+        use super::{a_point_clear_of, distance_to_face, past_the_band};
+        use crate::injective::near_run::{Keyed, PartAt};
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let b = band.escalate();
+        let plane_at = |z: f64| {
+            Surface::Plane {
+                frame: geom::Frame::new(Point3::new(0.0, 0.0, z), Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0)),
+            }
+            .map_scalar(geom_core::lift::Certified)
+        };
+        let boundary = crate::injective::Boundary::default();
+        let keyed = Keyed::of(&boundary);
+        let lower = plane_at(0.0);
+        fn face<'a>(s: &'a Surface<Interval>, b: &'a crate::injective::Boundary, side_b: bool) -> super::super::FaceRead<'a> {
+            super::super::FaceRead {
+                face: crate::FaceKey::default(),
+                surface: s,
+                boundary: b,
+                root: super::super::Cell { u: (0.0, 1.0), v: (0.0, 1.0), enc: super::super::enclosure(s, (0.0, 1.0), (0.0, 1.0)), capped: false },
+                posed: false,
+                side_b,
+                cell_on: Box::new(move |u, v| super::super::Cell { u, v, enc: super::super::enclosure(s, u, v), capped: false }),
+            }
+        }
+        // 1. A face with nothing kept and no boundary.
+        for (name, answer) in [("outside", CellRegion::Outside), ("inside", CellRegion::Inside)] {
+            let mut read = |_: &FaceRead<'_>, ask: RegionAsk| match ask {
+                RegionAsk::Station(_) => RegionAnswer::Station(None),
+                RegionAsk::Cell(_) => RegionAnswer::Cell(answer),
+                RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
+            };
+            let half = Interval::from_bounds(0.5, 0.5);
+            let h = Interval::from_bounds(1e-12, 1e-12);
+            let got = distance_to_face(&PartAt::Point(Point3::new(half, half, h)), &face(&lower, &boundary, true), &keyed, &mut Regions { read: &mut read }, band);
+            eprintln!("[probe] a point 1e-12 over a face all {name}, empty boundary: {got:?}");
+        }
+        eprintln!("[probe] past_the_band(inf) = {}", past_the_band(f64::INFINITY, band));
+        // 2. Floors of unbounded boxes.
+        let whole = Interval::from_bounds(f64::NEG_INFINITY, f64::INFINITY);
+        let halfline = Interval::from_bounds(1.0, f64::INFINITY);
+        let top = Interval::from_bounds(f64::MAX, f64::INFINITY);
+        for (name, surface) in carriers() {
+            let lifted = surface.map_scalar(geom_core::lift::Certified);
+            for (what, bx) in [("whole", Point3::new(whole, whole, whole)), ("half", Point3::new(halfline, halfline, halfline)), ("top", Point3::new(top, top, top))] {
+                let f = carrier_floor(&lifted, &bx);
+                eprintln!("[probe] floor of the {what} box off a {name}: {f:e}{}", if f == f64::INFINITY { "  <-- INFINITE" } else { "" });
+            }
+        }
+        // 3. The witness search on a plateau 0.9 bands over a face with a hole.
+        let upper = plane_at(0.9 * b);
+        for (name, (cx, cy, hw)) in [("hole on a dyadic centre", (0.75, 0.25, 0.01)), ("hole between stations", (0.7131, 0.2987, 0.001)), ("hole between stations, wide", (0.7131, 0.2987, 0.004))] {
+            let hole = move |u: f64, v: f64| (u - cx).abs() < hw && (v - cy).abs() < hw;
+            let mut asks = (0u32, 0u32);
+            let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
+                if !of.side_b {
+                    return match ask {
+                        RegionAsk::Cell(_) => RegionAnswer::Cell(CellRegion::Inside),
+                        RegionAsk::Station(_) => RegionAnswer::Station(Some(crate::FaceContainment::In)),
+                        RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
+                    };
+                }
+                match ask {
+                    RegionAsk::Cell(c) => {
+                        asks.0 += 1;
+                        let inside_hole = c.u.0 > cx - hw && c.u.1 < cx + hw && c.v.0 > cy - hw && c.v.1 < cy + hw;
+                        let apart = c.u.1 < cx - hw || c.u.0 > cx + hw || c.v.1 < cy - hw || c.v.0 > cy + hw;
+                        RegionAnswer::Cell(if inside_hole { CellRegion::Outside } else if apart { CellRegion::Inside } else { CellRegion::Undecided })
+                    }
+                    RegionAsk::Station((u, v)) => {
+                        asks.1 += 1;
+                        RegionAnswer::Station(Some(if hole(u, v) { crate::FaceContainment::Out } else { crate::FaceContainment::In }))
+                    }
+                    RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
+                }
+            };
+            // Is the point over the hole's middle clear, read alone?
+            let over = Point3::new(Interval::from_bounds(cx, cx), Interval::from_bounds(cy, cy), Interval::from_bounds(0.9 * b, 0.9 * b));
+            let alone = distance_to_face(&PartAt::Point(over), &face(&lower, &boundary, true), &keyed, &mut Regions { read: &mut read }, band);
+            let t = std::time::Instant::now();
+            let found = a_point_clear_of((&keyed, &face(&upper, &boundary, false)), &[], &face(&lower, &boundary, true), &keyed, &mut Regions { read: &mut read }, band);
+            eprintln!("[probe] plateau, {name} (half-width {hw}): the point over the hole alone reads {alone:?}; the witness search finds a clear point: {found} ({:.1?}, {} cell asks)", t.elapsed(), asks.0);
+        }
     }
 }

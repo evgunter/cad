@@ -66,6 +66,14 @@ pub fn cone_lines(
     let rho = across.norm();
     let out = across * (Interval::from_f64(1.0) / rho);
     let (sin, cos) = half_angle.sin_cos();
+    let m = std::env::var("NR_MUT").ok();
+    let (sin, cos) = if m.as_deref() == Some("m16") { (cos, sin) } else { (sin, cos) };
+    if m.as_deref() == Some("m15") {
+        return Some([
+            (rho * cos - h * sin, out * cos - a * sin),
+            (rho * cos - h * sin, out * cos - a * sin),
+        ]);
+    }
     Some([
         (rho * cos - h * sin, out * cos - a * sin),
         (rho * cos + h * sin, out * cos + a * sin),

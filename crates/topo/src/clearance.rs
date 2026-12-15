@@ -2368,7 +2368,20 @@ impl Sweep {
                     // the walk's crossing where it proves one, else the held
                     // refusal, which no certification of the walk's lifts.
                     if let Some(r) = asked {
-                        held.get_or_insert(r);
+                        use crate::injective::near_run::nr_mut;
+                        if nr_mut("m19") {
+                        } else if nr_mut("m20")
+                            || (nr_mut("m21") && matches!(r, EngineRefusal::Budget { .. }))
+                        {
+                            receipt.refused += 1;
+                            if q.refuse_below(r).is_break() {
+                                ended_at = Some(k);
+                                break;
+                            }
+                            continue;
+                        } else {
+                            held.get_or_insert(r);
+                        }
                     }
                 }
                 if injective && x.face == y.face && !matches!(x.surface, Surface::Nurbs(_)) {

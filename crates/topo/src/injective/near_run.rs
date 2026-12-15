@@ -30,6 +30,23 @@ use crate::entity::{EdgeKey, VertexKey};
 /// `WITNESS_CELLS × (1.5 · RUN_CUTS + PLACEMENT_PIECES)`.
 pub(crate) const RUN_CUTS: u32 = 4096;
 
+/// REVIEW PROBE: an env-switched mutant.
+pub(crate) fn nr_mut(name: &str) -> bool {
+    static M: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("NR_MUT").ok()).as_deref() == Some(name)
+}
+/// REVIEW PROBE: an env flag.
+pub(crate) fn nr_flag(name: &'static str) -> bool {
+    std::env::var(name).is_ok()
+}
+/// REVIEW PROBE: a trace line where NR_TRACE is set.
+pub(crate) fn nr_trace(line: impl FnOnce() -> String) {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *T.get_or_init(|| std::env::var("NR_TRACE").is_ok()) {
+        eprintln!("[nr] {}", line());
+    }
+}
+
 /// One edge of a face's boundary, by key: its end vertices and its
 /// geometry (`None` for an edge with none: null scaffolding, whose locus
 /// is its vertex).

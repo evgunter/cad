@@ -92,4 +92,52 @@ mod cap_rows {
             );
         }
     }
+
+    /// REVIEW PROBE (delta claim 2): the cap table over more charts and depths.
+    #[test]
+    fn review_probe_cap_table() {
+        let tol = Tol::witness();
+        let band = band();
+        let depths = [0.5, 0.9, 1.02, 1.05, 1.1, 1.2, 1.5, 2.0, 3.0, 5.0, 10.0, 30.0, 100.0, 1000.0, 1e5];
+        let only: Option<String> = std::env::var("NR_CHART").ok();
+        for chart in ["pole", "antipole", "seam", "tilt", "nearpole", "rimpole", "tilt2"] {
+            if only.as_deref().is_some_and(|o| o != chart) {
+                continue;
+            }
+            let mut line = String::new();
+            let t = std::time::Instant::now();
+            for k in depths {
+                let h = k * band;
+                let z = h - 1.0;
+                let r = (1.0 - z * z).sqrt();
+                let frame = match chart {
+                    "pole" => Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                    "antipole" => Frame::new(Point3::origin(), -Vec3::unit_z(), Vec3::unit_x()),
+                    "seam" => Frame::new(Point3::origin(), Vec3::unit_y(), -Vec3::unit_z()),
+                    "tilt" => Frame::new(Point3::origin(), Vec3::new(1.0, 2.0, 3.0), Vec3::new(3.0, 0.0, -1.0)),
+                    "tilt2" => Frame::new(Point3::origin(), Vec3::new(0.3, -1.0, 0.2), Vec3::new(1.0, 0.3, 0.0)),
+                    "nearpole" => Frame::new(Point3::origin(), Vec3::new(1e-6, 0.0, 1.0), Vec3::new(0.0, 1.0, 0.0)),
+                    _ => Frame::new(Point3::origin(), Vec3::new(r, 0.0, z), Vec3::new(0.0, 1.0, 0.0)),
+                };
+                let got = std::panic::catch_unwind(|| {
+                    let (body, cap) = crate::test_support_fixtures::sphere_cap_framed(z, frame, tol);
+                    let disc = body.faces().map(|(f, _)| f).find(|&f| f != cap).unwrap();
+                    [[disc, cap], [cap, disc]].map(|faces| match body.asks_of(faces, Band::linear(tol).unwrap()) {
+                        Ok(None) => 'C',
+                        Ok(Some(EngineRefusal::Budget { stop: CellBudget::WitnessCells { .. }, .. })) => 'W',
+                        Ok(Some(EngineRefusal::Budget { stop: CellBudget::RunCuts { .. }, .. })) => 'R',
+                        Ok(Some(EngineRefusal::Sliver { .. })) => 'S',
+                        Ok(Some(_)) => '?',
+                        Err(_) => 'n',
+                    })
+                });
+                let cell = match got {
+                    Ok([a, b]) => format!("{a}{b}"),
+                    Err(_) => "PP".to_string(),
+                };
+                line.push_str(&format!(" {k}:{cell}"));
+            }
+            eprintln!("[probe] cap {chart}:{line} ({:.1?})", t.elapsed());
+        }
+    }
 }
