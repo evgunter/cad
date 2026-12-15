@@ -19,7 +19,7 @@ Not reproduced by the filing lane. Wanted:
 
 ## Closed
 
-**A deep but finite walk, and not deep at all: large frames.** Reproduced on main `b8f8d2f9` in a debug build, where it overflows after 2.3 s. It passes with `RUST_MIN_STACK` at 4, 8, 16, 32 and 64 MiB and at 1 GiB, in 9.4 s each. A hosted probe (`probe.yml`, opt 1, no opt-0 wrapper) passes it on the default 2 MiB. Under gdb the overflowing stack is 78 frames with no recursion, 2.09 MB in all. Three opt-0 frames carry most of it:
+**A deep but finite walk, and not deep at all: large frames.** Reproduced on main `26bc7ffb03` in a debug build, where it overflows after 2.3 s. It passes with `RUST_MIN_STACK` at 4, 8, 16, 32 and 64 MiB and at 1 GiB, in 9.4 s each. A hosted probe (`probe.yml`, opt 1, no opt-0 wrapper) passes it on the default 2 MiB. Under gdb the overflowing stack is 78 frames with no recursion, 2.09 MB in all. Three opt-0 frames carry most of it:
 - `topo`'s `Body::split_edge_landing` at `Sym<Interval>`: 538 KB
 - `topo::pcurves::split_cache`: 354 KB
 - `geom_brep::pcurve_cache::derive_class_zero`: 291 KB
