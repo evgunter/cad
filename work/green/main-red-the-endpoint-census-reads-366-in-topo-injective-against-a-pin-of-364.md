@@ -9,3 +9,11 @@ cost: E
 ---
 
 Measured on main `41f63f7723` by BOXFINISH's slots lane (PR 8532's review fixes), 2026-12-12, CI's default eps: `geom-core` `certified_endpoint_census::every_production_endpoint_read_is_counted_and_dispositioned` (`crates/geom-core/tests/certified_endpoint_census.rs:1262`) reads `("crates/topo/src/injective.rs", 366, 141)` where the pin holds `364`; every other file matches. Two endpoint reads were added to `injective.rs` without the census's disposition (the row's message: a new read asks `is_certified()` by name or is argued safe at the site, with its file's remainder note extended). The last commits to the file on main are the embedsmooth/iso-mint merge and PR 8898's review fixes (`274c0dbd923`); which of them added the two is not bisected. A slow-set row: see `work/ciw/census-source-reading-tests-leave-the-slow-set.md`.
+
+## 2026-12-15 — the premise moved (PICKUP)
+
+PICKUP re-read the census on main 5e22e8186. **injective.rs now matches** its pin (366, 142), so the red this row names is fixed elsewhere. The census is still red on one other file: `crates/geom-brep/src/curve_face/spline_face.rs` reads (42, 41) against the pin (36, 35). It moved with PR 9288 (`sectarms/enclosure-leftovers`: `16c6131e3`, `eae0f61e3`, `ebdacbe67`), whose slow set did not draw the census.
+- The six new reads are in `window_harmonics` (`spline_face.rs:297`). Four read the window `t` itself (`t.lo() < t.hi()`, and its ends into `ArcWindow`), and two rebuild the read from `lo.lo()` and `hi.hi()` behind `lo.is_certified() && hi.is_certified()`. The census counts all six as asking, because the body asks by name, but nothing there asks `t.is_certified()`. `Path::at` and `Path::tangent` (conic arm) hand `t` in unasked. The spline arm goes through `certified_window`, which does ask.
+- The roster note's remainder, "`settle`'s 1", now lives in `MeetingBox::length` (`spline_face.rs:1193`).
+
+The repair is the roster row: the counts, `window_harmonics` added to the functions that refuse by name, and the remainder's new home. It also needs a site argument for the unasked `t` reads: why an uncertified `t`'s ordinary endpoints cannot take a certifying branch there, given that the result is met with `c.point_at(t)`, which reads `t` whole. That argument is SECTARMS' (or CONIC's) to make. PICKUP did not take it.

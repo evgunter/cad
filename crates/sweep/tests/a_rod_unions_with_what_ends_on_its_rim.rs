@@ -95,3 +95,63 @@ fn a_rod_unions_with_a_frustum_on_its_cap() {
     let frustum_volume = PI / 3.0 * (1.0 + 0.8 + 0.64);
     unions_at("frustum", &rod(), &frustum(), 2.0 * PI + frustum_volume);
 }
+
+/// **A fold step handed a rim junction records its row**: the rod, the
+/// half ball on its cap and a block far from both. The judgement glues
+/// the rod and the ball as a junction on the cap's rim and records its
+/// row; the step joining the ball is handed that junction and records the
+/// row deciding it records, restating the judgement's. Red where a handed
+/// junction records no row.
+#[test]
+fn a_fold_step_handed_a_rim_junction_records_its_row() {
+    let far = finished(
+        "the far block",
+        topo::test_support::brick::<f64>((10.0, 11.0), (0.0, 1.0), (0.0, 1.0), Tol::witness()),
+        Tol::witness(),
+    );
+    let (rod, ball) = (rod(), half_ball());
+    let members: Vec<topo::NaryMember<'_, f64>> = [&rod, &ball, &far]
+        .into_iter()
+        .zip(0..)
+        .map(|(body, rank)| topo::NaryMember { body, rank })
+        .collect();
+    let run = topo::nary_boolean(
+        topo::NaryOp::Union,
+        &members,
+        topo::SweepStrategy::Realized,
+        Tol::witness(),
+    );
+    assert!(
+        matches!(run.end, topo::NaryEnd::Built),
+        "the three build: {:?}",
+        run.end
+    );
+    let [judged] = &run.judgements[..] else {
+        panic!("one judgement, the rod and the ball");
+    };
+    let junction = judged
+        .body
+        .coincidences
+        .iter()
+        .position(|c| c.relation == topo::Relation::RimJunction)
+        .expect("the judgement records the junction's row");
+    let step = &run.steps[0];
+    let restating: Vec<topo::Relation> = step
+        .restated
+        .iter()
+        .filter(|(_, rows)| {
+            rows.contains(&topo::JudgedRow {
+                judgement: 0,
+                row: junction,
+            })
+        })
+        .map(|&(k, _)| step.body.coincidences[k].relation)
+        .collect();
+    assert_eq!(
+        restating,
+        [topo::Relation::RimJunction],
+        "the step joining the ball records the handed junction's row once, restating the \
+         judgement's: {:?}",
+        step.body.coincidences
+    );
+}

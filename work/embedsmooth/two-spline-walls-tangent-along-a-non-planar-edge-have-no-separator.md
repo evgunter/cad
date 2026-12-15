@@ -30,7 +30,8 @@ shared spline edge are read by these separators:
   nothing there.
 - No carrier arm. A spline face has no `implicit_of`.
 - No second-order arm. Tier 3 classes no edge beside a spline face
-  (`EdgeClass`: check 4 exempts it by kind), so `seam_parted` and the
+  (`EdgeClass`: check 4 keeps no class from agreeing stations beside a
+  spline face, `a-spline-faces-smooth-edge-walk-carries-no-drift-bound`), so `seam_parted` and the
   `End` arm never see such an edge.
 
 **Where the dome stopped.** Measured on the dome before the plane
@@ -72,10 +73,10 @@ measured. Until one exists, which reading it needs is not known.
 These are not this row's case: their seams are straight, so they lie in
 a plane. They are a witness for option 2's half, though.
 
-- `a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged_by_kind`
+- `a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged`
   is a spline–spline wedge-0 at a straight seam. At the census door it
   refuses `Uncertified { Edge(9v1), SecondOrder }`.
-- `…::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged_by_kind`
+- `…::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged`
   refuses `Edge(6v1)`, a wedge-0 at one end.
 
 The plane through the seam exists, but no first-order separator parts a

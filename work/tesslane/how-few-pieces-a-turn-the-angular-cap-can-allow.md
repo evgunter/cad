@@ -359,3 +359,5 @@ The hypothesis tested, from the orchestrator: the N = 5 torus refusal is not a w
 ## The cure of the rim-chord fold is weighed (2026-12-08): `[ev]` PR 8761
 
 The two fold defects this row waits on (`a-shallow-frustum-walks-into-a-fold`, `a-thin-torus-less-a-box-folds-past-its-rim-chord`) were weighed as design fork 11 and are before Ev as PR 8761; the answer is in those rows. It leaves the clause on PR 8752 as it is: the walked cylinder's quarter turn still binds. On the N = 5 torus face two nodes stand past a chord (trace 7b), and whether the face meshes with them taken out is being measured; "5 is expected" waits on that.
+
+- 2026-12-15 — (TESSLANE orchestrator) PR 9299 renamed `snowman::a_cap_thinner_than_delta_encloses_its_volume`, cited above, to `snowman::a_cap_thinner_than_delta_bounds_a_region`. It now asserts `mesh::read_bounds`' verdict on each cell and no share of the body's volume, so the 0.5 bound in the table is gone and the "two volume rows assert what is promised" item above is done for this row.
