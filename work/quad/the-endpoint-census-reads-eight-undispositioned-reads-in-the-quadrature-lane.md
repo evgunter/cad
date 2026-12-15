@@ -6,6 +6,7 @@ status: closed
 opened: 2026-12-03
 closed: 2026-12-15
 branch: quad/endpoint-census
+pr: 9364
 priority: P1
 cost: E
 ---
