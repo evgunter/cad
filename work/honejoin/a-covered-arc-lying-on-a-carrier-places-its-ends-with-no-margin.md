@@ -66,6 +66,13 @@ That one is closed by citing the spline placement's in-trim foot
 (`spline_region::Foot`). The foot does not reach the two lanes here,
 because their faces are analytic or planar.
 
+One lane does hold the foot and drops it: the lying-arc lane's call to
+`vertex_on_curved_face_at` with `on_carrier: None`
+(`crates/topo/src/boolean/reduce.rs:7186-7190`) receives `Some(foot)`
+on a spline face and still pushes `None`. Whether `lying_on` can reach
+a spline face is not established. If it can, cite `foot.margin` there
+too, the way `reduce.rs:4472` does (PR 9416 review, 2026-12-15).
+
 ## The fix
 
 Carry the `OnSurface` decision's margin out of the circle root doors
