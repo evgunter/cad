@@ -4671,7 +4671,10 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
 /// **One row a fold step returned**, until the records are recited.
 enum FoldRow {
     /// It restates given pairs' decisions: the judged rows of their
-    /// verdicts, by place ([`topo::NaryStep::restates`]).
+    /// verdicts, by place ([`topo::NaryStep::restates`]), each about
+    /// the members' faces as they stand. A subtract's step reads a
+    /// tool's face turned, so its one-carrier row states the turned
+    /// relation of the judged row it restates.
     Restates(Vec<usize>),
     /// The step decided it, in member space ([`in_member_space`]).
     Decided(crate::coincide::NamedCoincidence),
@@ -5319,17 +5322,15 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             .judged(j.a, j.b, &j.body.naming, &j.body.body)
             .map_err(NodeErrorKind::Naming)?;
     }
-    // One row per statement: two pairs that state one thing (a member
-    // read twice, beside a third) publish it once. `published[j][r]` is
-    // where judgement `j`'s row `r` is published, once it is: a
-    // subtract's two tools are judged for their verdicts alone (as a
-    // union, `topo::NaryOp::Subtract`), so their rows are about no cut,
-    // and one is published only where a fold step restates it, as the
-    // chain of pair cuts decides it ([`publishes_judged`]).
+    // Every judged pair's rows are the node's own (DM4), a subtract's
+    // two tools' included: they are judged in the union's sense
+    // (`topo::NaryOp::Subtract`), and their contact is published whole
+    // whichever tool is cut first, so the rows are order-free in the
+    // tools. One row per statement: two pairs that state one thing (a
+    // member read twice, beside a third) publish it once.
+    // `published[j][r]` is where judgement `j`'s row `r` is published.
     let mut coincidences = Vec::new();
-    let mut published: Vec<Vec<Option<usize>>> = Vec::with_capacity(judged.len());
-    let mut held_back: Vec<Vec<crate::coincide::NamedCoincidence>> =
-        Vec::with_capacity(judged.len());
+    let mut published: Vec<Vec<usize>> = Vec::with_capacity(judged.len());
     for (j, rows) in judgements.iter().zip(&judged) {
         let pair = [members[j.a.min(j.b)].place, members[j.a.max(j.b)].place];
         let rows: Vec<crate::coincide::NamedCoincidence> = rows
@@ -5339,17 +5340,11 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 ..row.clone()
             })
             .collect();
-        if publishes_judged(op, j.a, j.b) {
-            published.push(
-                rows.into_iter()
-                    .map(|row| Some(judged_at(&mut coincidences, row)))
-                    .collect(),
-            );
-            held_back.push(Vec::new());
-        } else {
-            published.push(vec![None; rows.len()]);
-            held_back.push(rows);
-        }
+        published.push(
+            rows.into_iter()
+                .map(|row| judged_at(&mut coincidences, row))
+                .collect(),
+        );
     }
     let mut last: Option<(topo::BooleanResultKind, Arc<topo::ContactRecords>)> = None;
     // What the end pass reads of every step: each step's discards, and
@@ -5423,9 +5418,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 if let Some(restated) = stepped.restates(k) {
                     let mut at = Vec::new();
                     for r in restated {
-                        let i = *published[r.judgement][r.row].get_or_insert_with(|| {
-                            judged_at(&mut coincidences, held_back[r.judgement][r.row].clone())
-                        });
+                        let i = published[r.judgement][r.row];
                         if !at.contains(&i) {
                             at.push(i);
                         }
@@ -5700,18 +5693,6 @@ fn member_ranks(reads: &[crate::VarId]) -> Result<Vec<u32>, NodeErrorKind> {
             names::narrow(at, names::Numbered::InputPosition).map_err(NodeErrorKind::Naming)
         })
         .collect()
-}
-
-/// **Whether a judged pair's rows are the node's own** (DM4): a union's
-/// and an intersect's every pair, and a subtract's pairs of its kept
-/// body (member 0) and a tool. A subtract's two tools are judged only
-/// for their verdicts, in the union's sense, which says nothing about
-/// the cut: such a row is published only where a fold step restates it.
-fn publishes_judged(op: BooleanOp, a: usize, b: usize) -> bool {
-    match op {
-        BooleanOp::Union | BooleanOp::Intersect => true,
-        BooleanOp::Subtract => a == 0 || b == 0,
-    }
 }
 
 /// **An n-ary refusal, in the node's terms**: the pair boolean's or the
