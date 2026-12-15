@@ -18579,41 +18579,25 @@ fn notch_apart(
     let Some(v) = one_shared_vertex(&near.vertices).filter(|_| near.edges.len() == 1) else {
         return false;
     };
-    let (theirs_x, theirs_y) = (
-        px.as_ref().map(|p| p.pieces()).unwrap_or_default(),
-        py.as_ref().map(|p| p.pieces()).unwrap_or_default(),
-    );
-    if let Some((p1, p2)) = present_notch(x, ex, &near.vertices, band)
-        && parted_at_its_vertex(
-            x,
-            y,
-            near,
-            &[(&p1, None), (&p2, Some(v))],
-            &theirs_y,
-            Which::First,
-            extent,
-            band,
-        )
-        .is_some()
-    {
-        return true;
-    }
-    if let Some((p1, p2)) = present_notch(y, ey, &near.vertices, band)
-        && parted_at_its_vertex(
-            x,
-            y,
-            near,
-            &[(&p1, None), (&p2, Some(v))],
-            &theirs_x,
-            Which::Second,
-            extent,
-            band,
-        )
-        .is_some()
-    {
-        return true;
-    }
-    false
+    [(x, ex, Which::First, py), (y, ey, Which::Second, px)]
+        .into_iter()
+        .any(|(face, e, which, theirs)| {
+            present_notch(face, e, &near.vertices, band).is_some_and(|(p1, p2)| {
+                theirs.as_ref().is_ok_and(|t| {
+                    parted_at_its_vertex(
+                        x,
+                        y,
+                        near,
+                        &[(&p1, None), (&p2, Some(v))],
+                        &t.pieces(),
+                        which,
+                        extent,
+                        band,
+                    )
+                    .is_some()
+                })
+            })
+        })
 }
 
 /// **One face's pieces parted from its partner, each at what its zero
@@ -18715,17 +18699,24 @@ fn parted_at_its_vertex(
 
 /// **Whether a shared vertex is decided on both faces' carriers**: each
 /// carrier's implicit ([`implicit_of`]) at `v`'s stored point does not
-/// exclude zero. A vertex a tolerance off a carrier reads a value of one
-/// sign there, and is not decided on it; a face with no implicit decides
-/// nothing.
+/// exclude zero, and its enclosure there is no wider than [`few_ulps`]
+/// of the point's scale. A vertex a tolerance off a carrier reads a value
+/// of one sign there, and is not decided on it. The width bound keeps
+/// "does not exclude zero" a rounding's claim: a family body whose
+/// vertex or carrier is enclosed wider could hold `v` that far off the
+/// carrier and still not exclude zero, so it decides nothing. A face
+/// with no implicit decides nothing either.
 fn on_both_carriers(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, band: Band) -> bool {
     [x, y].into_iter().all(|f| {
         let (Some(p), Some(imp)) = (f.boundary.vertices.get(&v), implicit_of(f, band)) else {
             return false;
         };
+        let scale = [p.x, p.y, p.z]
+            .iter()
+            .fold(0.0_f64, |m, c| m.max(c.lo().abs()).max(c.hi().abs()));
         Psi::Carrier(imp)
             .value(*p)
-            .is_some_and(|w| w.lo() <= 0.0 && 0.0 <= w.hi())
+            .is_some_and(|w| w.lo() <= 0.0 && 0.0 <= w.hi() && w.hi() - w.lo() <= few_ulps(scale))
     })
 }
 
@@ -27182,6 +27173,33 @@ mod presentation_rows {
             parted_at_vertex_1(&parallel, &quadrant, &[(1, 0)]),
             "two rims parallel a millimetre apart: the quadrant"
         );
+        // A generic turn, 37° about `z`, at the origin and at a non-dyadic
+        // offset: each rim's direction is its own heading, so the two
+        // are opposed only to a rounding, as a turned body's are.
+        for at in [[0.0; 3], [0.1, 0.3, -0.7]] {
+            let pose = StraightPose {
+                what: "37° about z",
+                turn: pose_as_built,
+                at,
+                reversed: false,
+            };
+            let f = straight_posed(
+                PZ,
+                heading(37.0),
+                heading(217.0),
+                (1, 2),
+                heading(127.0),
+                pose,
+            );
+            let quadrant = sector_posed(PZ, heading(-53.0), heading(37.0), (3, 1), pose);
+            let wall = sector_posed(heading(-53.0), heading(37.0), PZ, (1, 3), pose);
+            for (what, g, edges) in [("quadrant", quadrant, (1, 0)), ("wall", wall, (1, 1))] {
+                assert!(
+                    parted_either_way_at(&f, &g, &[edges], at),
+                    "37° about z at {at:?}: the {what} on the shared rim"
+                );
+            }
+        }
         // A turn's rounding against an exact direction, along `z`.
         let f = straight_at_vertex_1(PY, PZ, [-3.06e-17, 0.0, -1.0], (1, 2), PX);
         let quadrant = sector_at_vertex_1(PY, MX, PZ, (3, 1));
@@ -27194,6 +27212,37 @@ mod presentation_rows {
             parted_at_vertex_1(&f, &wall, &[(1, 1)]),
             "a turn's rounding: the wall"
         );
+    }
+
+    /// **A shared vertex is decided on a carrier only as a rounding**
+    /// ([`on_both_carriers`]): the face `y ≥ 0` of `z = 0` and its
+    /// quadrant partner, both through vertex 1. With the vertex stored on
+    /// the plane it is decided. Stored `1e-9` off the plane it is not. Stored
+    /// as an enclosure `1e-9` wide that holds the plane, it is not either:
+    /// "does not exclude zero" is a rounding's claim only. Red if the width
+    /// bound is dropped (the wide enclosure is admitted) or the sign test is
+    /// (the vertex off the plane is).
+    #[test]
+    fn a_shared_vertex_is_decided_on_a_carrier_only_as_a_rounding() {
+        let f = straight_at_vertex_1(PZ, PX, heading(180.0 + 1e-7), (1, 2), PY);
+        let g = straight_at_vertex_1(PZ, MY, PX, (3, 1), MY);
+        let local = both_rims_and_vertex_1();
+        let about = (-0.5, 0.5);
+        let decided = |at: Point3<Interval>| {
+            let (mut f, mut g) = (f.clone(), g.clone());
+            f.1.vertices.insert(vertex(1), at);
+            g.1.vertices.insert(vertex(1), at);
+            let (x, y) = (
+                cell_keyed(1, &f, &local, about, about),
+                cell_keyed(2, &g, &local, about, about),
+            );
+            on_both_carriers(&x, &y, vertex(1), band())
+        };
+        assert!(decided(origin()), "the vertex on the plane");
+        let off = Point3::new(iv0(0.0), iv0(0.0), iv0(1e-9));
+        assert!(!decided(off), "the vertex 1e-9 off the plane");
+        let wide = Point3::new(iv0(0.0), iv0(0.0), Interval::from_bounds(-0.5e-9, 0.5e-9));
+        assert!(!decided(wide), "an enclosure 1e-9 wide holding the plane");
     }
 
     /// **A corner past straight is never parted from a coplanar partner
@@ -27230,12 +27279,24 @@ mod presentation_rows {
         }
         for pose in straight_poses() {
             let (w, p, rev) = (pose.what, pose.at, pose.reversed);
-            let f = straight_posed(PZ, PX, heading(180.0 + 1e-7), (1, 2), PY, pose);
-            let g = sector_posed(PZ, heading(180.0 + 0.5e-7), PX, (3, 1), pose);
-            assert!(
-                !parted_either_way_at(&f, &g, &[(1, 0)], p),
-                "{w} {p:?} rev {rev}: a partner in the sliver parted"
-            );
+            for (what, end, inside) in [
+                (1e-7, 180.0 + 1e-7, 180.0 + 0.5e-7),
+                (1e-3, 180.0 + 1e-3, 180.0 + 0.5e-3),
+            ]
+            .map(|(d, e, i)| (d, heading(e), heading(i)))
+            {
+                let f = straight_posed(PZ, PX, end, (1, 2), PY, pose);
+                let g = sector_posed(PZ, inside, PX, (3, 1), pose);
+                assert!(
+                    !parted_either_way_at(&f, &g, &[(1, 0)], p),
+                    "{w} {p:?} rev {rev}, {what}°: a partner in the sliver parted"
+                );
+                let clear = sector_posed(PZ, heading(190.0), PX, (3, 1), pose);
+                assert!(
+                    parted_either_way_at(&f, &clear, &[(1, 0)], p),
+                    "{w} {p:?} rev {rev}, {what}°: the control, clear of the sliver"
+                );
+            }
         }
     }
 
