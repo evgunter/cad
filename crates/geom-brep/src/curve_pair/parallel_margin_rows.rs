@@ -196,9 +196,7 @@ fn square_edges_meeting_at_a_point_route_alike_with_nothing_escalated() {
 /// **A line leaving a circle's rim square to its plane reads its
 /// parallel margin alike at every scalar**: Negative, never in band. The
 /// polish that places the meeting logs escalations of its own
-/// (`curve_carrier_piece_clear_by` at every lane, and
-/// `curve_pair_pose_clear` at the box lanes), which this row does not
-/// read. Red where the window has no pad, and where the pad is `e` with
+/// (`curve_carrier_piece_clear_by`), which this row does not read. Red where the window has no pad, and where the pad is `e` with
 /// no rounding charge (the margin, `−|d̂·n̂|·e` with the dot at `1 ± ulp`,
 /// straddles the escalation edge at the box scalars).
 #[test]
@@ -214,6 +212,55 @@ fn a_line_square_to_a_conics_plane_reads_its_parallel_margin_alike() {
             "at {lane}: {:?}",
             read.escalated
         );
+    }
+}
+
+const CLEAR: &str = "curve_pair_pose_clear";
+
+/// The clear screen's verdicts on the pair at `T`, and how many of its
+/// readings escalated.
+fn clear_at<T: geom::StoresFoot>((a, sa): &Side, (b, sb): &Side) -> (Vec<Sign>, usize) {
+    let i = T::from_f64;
+    let (ca, cb) = (a.at::<T>(), b.at::<T>());
+    let bracket = Bracket::open();
+    let _ = pose(
+        &Span::new(&ca, (i(sa.0), i(sa.1))),
+        &Span::new(&cb, (i(sb.0), i(sb.1))),
+        band(),
+    );
+    let log = bracket.finish();
+    let verdicts = log.verdicts.iter().filter(|v| v.predicate == CLEAR);
+    let escalated = log.escalations.iter().filter(|e| e.predicate() == CLEAR);
+    (verdicts.map(|v| v.sign).collect(), escalated.count())
+}
+
+/// **The clear screen reads a zero gap alike at every scalar**: a line
+/// leaving a circle's rim square to its plane, whose reach `ℓ` is the
+/// escalation `e` itself and whose clearance is zero. The window's
+/// distance from the second carrier is bounded below by nothing, so the
+/// screen reads Zero at `f64`, `Interval` and `Sym<Interval>`, and
+/// escalates at none. Red where the margin is `clear − ℓ` unclamped: it
+/// is `−e`, on the band's edge, Negative at `f64` and in band at the box
+/// scalars.
+#[test]
+fn the_clear_screen_reads_a_zero_gap_alike_at_every_scalar() {
+    let (a, b) = square_to_a_plane();
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    let (sym, _) = with_session(budget, || clear_at::<Sym<Interval>>(&a, &b));
+    let lanes = [
+        ("f64", clear_at::<f64>(&a, &b)),
+        ("Interval", clear_at::<Interval>(&a, &b)),
+        ("Sym<Interval>", sym),
+    ];
+    for (lane, (signs, escalated)) in lanes {
+        assert!(
+            !signs.is_empty() && signs.iter().all(|s| *s == Sign::Zero),
+            "at {lane}: the clear screen's verdicts {signs:?}"
+        );
+        assert_eq!(escalated, 0, "at {lane}: the clear screen escalated");
     }
 }
 
