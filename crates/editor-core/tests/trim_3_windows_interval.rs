@@ -801,6 +801,11 @@ fn a_quarter_ball_beside_its_missing_quarters_holds_against_a_dense_distance() {
 /// has no material. The cut body's nearest material is the cut's own
 /// floor at `x = 0.8`, 0.1 off; at `c = 0.05` the query holds only if
 /// the lateral face's cells in the hole drop.
+///
+/// Built as the PR test job builds it (kernel generics at opt 0), the
+/// row's stack reaches 2.09 MB through the subtract's edge split, past
+/// a test thread's default 2 MiB; that job's test threads get 8 MiB
+/// (`scripts/rustc-test-crates-opt0.sh`, THE STACK).
 #[test]
 fn a_holed_cylinder_wall_drops_the_cells_in_its_hole() {
     let mut r = Recorder::new();
