@@ -570,3 +570,4 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - 2 of the 3 rounding-corner tests build: union_flush pinch_line and every_tied_strut.
   - The keel fate corner turned about z still refuses (Departure). Admitting it would need a few-ulps concession, which is Ev's call: EMBEDCHART owns it, and it goes into the landing [ev] mapping.
   - join_pierce outer lane and rest_nested_strut are untouched by the rule, so they stay EMBEDCORNER's.
+- 2026-12-15 22:11Z (orchestrator): HELDRECORDS NOTE-8: confirmed at-rest records can read NotOne through edges_meet (two_tubes_in_the_zero_band, 6 times). Ruling: between two solids nothing changes (confirm only, met). Inside one solid it refuses a new typed kernel limit, EdgeMeetingNotOne, distinct from Unread and Undecided, since the gate never infers a point. The crossing census counts it and checks two_tubes; it stops if a valid body moves.
