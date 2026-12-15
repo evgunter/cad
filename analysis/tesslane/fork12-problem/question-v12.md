@@ -38,7 +38,7 @@ Said plainly: this part is decided by reading a first attempt and its folds, so 
 - *Keep or widen the removal.* Measured as signed and widened to every lattice node of a fold: it cures none of the three (the third has no lattice node to take out).
 - *Divide the rims together, without making a rim's end a column.* 65 of the 100 control runs mesh. With the ends as columns all 100 do.
 - *In place of the sentence on the clearance, leave out any division point within a set fraction of a step of a rim's end.* Measured at a sixteenth of a step: the refusals move to a band just past the sixteenth and stay.
-- *Leave out the division point wherever the clearance has left a node out on its line, without reading for a fold.* Built and measured: it cures the same cells, but it also fires on 13 of the 100 control runs where nothing folded, and leaves a rim piece of 1.39 steps there, past what the sizing allows.
+- *Leave out the division point wherever the clearance has left a node out on its line, without reading for a fold.* Built and measured: it cures the same cells, but it also fires on 13 of the 100 control runs where nothing folded, and on one of them leaves a rim piece past the sizing's angular cap (1.18 steps where 1.125 is allowed).
 - *Apply it only to thin faces.* The fold needs a thin face with the normal leaning along the axis, but deciding that per face is more code than one division, and `[mesh.sizing]` already allows refining "slightly past" a bound.
 
 **What it costs.**
@@ -51,7 +51,7 @@ Said plainly: this part is decided by reading a first attempt and its folds, so 
 
 **What it does not claim.**
 - A thin torus tube cut on a slant, so that the cut edge crosses the division's lines, refuses on all three cells measured today and on two of them under the division. It has its own tracker row.
-- The means on the clearance acts only where the rim's end can serve. Three cases keep their line, and a fold there would be corrected or refused as any other: an edge that crosses the division line (28 records on the controls), an edge that meets no rim carrying the point (10), and a rim piece that would pass the sizing's bound (none). None of them folded on anything measured; all are on thick tubes, and a tracker row holds each with its count.
+- The means on the clearance acts only where the rim's end can serve. Three cases keep their line, and a fold there would be corrected or refused as any other: an edge that crosses the division line (28 records on the controls), an edge that meets no rim carrying the point (10), and a rim piece that would pass the sizing's bound (none). None of them folded on anything measured, and the bound has never yet had to forbid. All the records are on thick tubes: the thin body that would test the first two is one the boolean refuses to build. A tracker row holds each with its count.
 - Only the turn about the axis is divided together. Along the chart's other axis nothing changes; whether a fold of this kind exists there (the end of a pipe elbow near its axis) was not measured, and is a tracker row. 9 sphere cells near a pole refuse today and still do: their fold is against a chord of a curve that holds neither coordinate fixed, which this sentence does not reach. They already have a tracker row of their own and a test that pins them.
 
 ### Decision 2: strike the removal
