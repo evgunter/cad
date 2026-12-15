@@ -289,3 +289,8 @@
   - f64 passed in 4 h 51 m. Interval was not run.
   - The lane corrected its own times: all of them were dev profile at opt-level 0, while CI is opt-1 on hosted runners, so the main-vs-gate comparison I asked for was not run at a comparable level. Hosted CI is the measure: the next lane PR into the gate (9341, once it merges 868d4e7b56) runs the slow set. If the row is far over its 414 s pin there and main's nightly isn't, it gets an EMBEDGATE price row.
   - Also in this push: engine-leaves was red on b62503288c (8781 added 19 sites with no marker). They are now marked with onecopy's row.
+- 2026-12-15 (orchestrator): PR 9341 CI on 8ea9f752e8 adds no red.
+  - kernel 14: all of them are within 8781's 16 gate-head reds, and the notch re-pins are green;
+  - mesh 3, as known;
+  - the slow set is green, though the every_pose rewrite (868d4e7b56) is not in it yet.
+  Waiting on reviewer A.
