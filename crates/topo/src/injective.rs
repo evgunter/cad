@@ -21550,11 +21550,7 @@ mod presentation_rows {
     /// and `u = π` (the band before it) and its floor `v = 0.41` (the band
     /// below it). `edges[4]` is the floor.
     fn notched_band() -> Boundary {
-        let (q, pi, floor) = (
-            core::f64::consts::FRAC_PI_2,
-            core::f64::consts::PI,
-            0.41,
-        );
+        let (q, pi, floor) = (core::f64::consts::FRAC_PI_2, core::f64::consts::PI, 0.41);
         let far = pi + 0.3;
         closed_torus_face(
             vec![
@@ -21645,10 +21641,7 @@ mod presentation_rows {
         let q = core::f64::consts::FRAC_PI_2;
         let b = seamed_band((-q, q), (q, 3.0 * q));
         assert!(
-            matches!(
-                face_extent(&s, &b, band()),
-                Err(Unpresented::Structural(_))
-            ),
+            matches!(face_extent(&s, &b, band()), Err(Unpresented::Structural(_))),
             "the complement's hull under the band's rims"
         );
         assert_eq!(sheet_of(&s, &b, ((0.5, 1.0), (2.0, 3.0))), Err(()));
