@@ -4327,7 +4327,11 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     let Ok(stored) = f.surface() else {
         return unsupported("the pending face");
     };
+    if std::env::var("CC_TRACE").is_ok_and(|t| format!("{face:?}") == format!("FaceKey({t})")) {
+        if let Some((_, _, n)) = boundary_of(body, face, ties) { eprintln!("CCT named {face:?} vertices={:?} edges={:?}", n.vertices, n.edges); }
+    }
     let Some((cover, boundary, named)) = boundary_of(body, face, ties) else {
+        if std::env::var("CC_TRACE").is_ok() { eprintln!("CCT unnamed {face:?}"); }
         return unsupported(if ties.cuts_face(body, face) {
             "a face whose rim a tie cuts where the cut does not read"
         } else if ties.punctures.contains_key(&face) {
