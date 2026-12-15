@@ -1749,3 +1749,12 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Post-compaction re-read of the orchestrator's reading list: TO DO before the next dispatch or adjudication.
 - 09:48Z: post-compaction re-read done from origin/main 165d9faf6a (orchestration-model, implementer-discipline, reviewer-style-lane, designer, REVIEW-STYLE-DISPATCH, work/README, agent-lane-operations, experiments, SECOND-REVIEWER-PROTOCOL, DUAL-REVIEW-PROTOCOL). Next check-in armed for 10:19Z (trig_01MroKVR6A9NGSRxjw2P9BGV).
 - 09:49Z: drafted PR 9329's state-sync log entry at twohomes/statesync-log-draft.md (rulings A-E, behaviour changes, class findings; FILL marks for fix pass, delta read, CI, costs).
+- 09:57Z: PR 9351 head 28a0138d10: mesh budget meter RED, same row as aa40d559c5 (the_eps_inventory_is_pinned: division/tests.rs 3 [0,0] on the left; 482/483). Already covered by PR comment 7727636670; told the implementer (priority next) to run the row locally before its next push. No second PR comment.
+- 10:06Z: PR 9351 head 28a0138d10: test (app) RED at all three eps on the same one row (the_eps_inventory_is_pinned); 594/595, 474/475, 474/475 otherwise. Closure tests green, merge ref green. Lint and slow set in progress. Nothing new in kind; implementer already told at 09:57Z.
+- 10:15Z: PR 9351 head 28a0138d10 run COMPLETE: lint GREEN (three gates fixed), slow set GREEN, closure green; red = the_eps_inventory_is_pinned only (app x3 eps + mesh budget), gate ok red as their sum. One row from green.
+
+## 2026-12-15 10:19Z check-in
+- No comment from Ev since 09:45Z on 8752/9329/9335/9351. main c2eeeca939: no rule drift vs acf0db7e0a, no incoming on work/tesslane since 312d3c0e3b.
+- PR 9329: head still 9490e5fa58; lane status "14,807/14,807 tests pass; waiting on ε rows and demos" (fix pass near its push).
+- PR 9351: head still 28a0138d10 (run complete: only the_eps_inventory row red). Lane status "re-baselining quadric_pair_sections tables; collecting counts" -> AT REPORT: ask what moved in quadric_pair_sections and why a mesh division unit moves it (surprising; verify before it enters a brief or PR body).
+- PR 9335 head 1d201285f5 unchanged.
