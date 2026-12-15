@@ -263,7 +263,7 @@ pub enum ClearanceOutcome {
     Violated(PairOfPoints),
     /// Violated: the body crosses itself, a face passing through another
     /// from one side of it to the other ([`SideChange`]).
-    Crosses(SideChange),
+    Crosses(Box<SideChange>),
     /// Violated: every pair is certified clear of the upper bound.
     Exceeded,
     /// The third state: the engine's typed refusal, in words with its
@@ -313,7 +313,7 @@ impl ClearanceOutcome {
             ClearanceVerdict::Holds => Self::Holds,
             ClearanceVerdict::Within(w) => Self::Within(PairOfPoints::of(w)),
             ClearanceVerdict::Violated(w) => Self::Violated(PairOfPoints::of(w)),
-            ClearanceVerdict::Crosses(w) => Self::Crosses(SideChange::of(w)),
+            ClearanceVerdict::Crosses(w) => Self::Crosses(Box::new(SideChange::of(w))),
             ClearanceVerdict::Exceeded => Self::Exceeded,
             ClearanceVerdict::Refused(r) => Self::Refused {
                 name: r.name(),
@@ -432,7 +432,7 @@ mod side_change_rows {
     #[test]
     fn a_crossing_reads_back_its_faces_path_and_where() {
         let w = witness();
-        let got = ClearanceOutcome::Crosses(SideChange::of(&w));
+        let got = ClearanceOutcome::Crosses(Box::new(SideChange::of(&w)));
         let ClearanceOutcome::Crosses(c) = got else {
             unreachable!()
         };
