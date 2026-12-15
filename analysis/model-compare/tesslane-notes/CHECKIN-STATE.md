@@ -1631,3 +1631,7 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Sent the assembled bullet text to both designers for yes/fewest words + asked whether 6e-9 (computed from 2.5) changes. New implementer told to merge ev-one-division @ 97f50cca8b.
 - PENDING: designers' yes; Ev's possible follow-up ("say if you want the lemma proved before the division lands"); first report from session_01BJC3B3XBn8SkFcHMfPMQJb -> open the unit's PR, close PR 9308 with a comment.
 - 05:05Z both designers YES on the constants bullet (ev12/B-constants-yes-0504Z.md no words; ev12/A-constants-yes-0505Z.md three words: "clears a small multiple of the allowance"). Applied: ev-one-division @ e3e0ce6c91; row says about 5e-9 (4.7e-9 at 2 allowances); my comment to Ev 7724178609 edited once with a visible note. B told (object only); implementer told to merge e3e0ce6c91.
+
+## 2026-12-15 05:14Z — Ev on PR 8761 (7724375747, 05:13:59Z): "is anything more needed from me? if not, can you remove the [ev] marker?"
+- Done: [ev] off 8761's title (retitled without the struck removal); body has a Decided header (old body saved ev12/pr/8761-body-before-0514Z.md); replied. Told Ev PR 8752 is the one other [ev] of mine: its only open point is whether Ev wants a per-lane N weighed; if not, settled with one N and marker comes off.
+- LESSON: when Ev has answered and nothing more is needed, take [ev] off at once (Ev had to ask).
