@@ -195,20 +195,26 @@ pub fn band(v: f64) -> f64 {
     1e-6 * v.abs().max(1.0)
 }
 
-/// `body`'s volume and its bracket's half-width, which is asserted to
-/// lie within [`band`].
+/// `body`'s volume at [`resolution`] and its bracket's half-width, the
+/// bracket asserted to lie within [`band`] wherever the run's ε lets a
+/// measure reach it. A met measure brackets within its resolution over
+/// the boundary already, so the assertion reads `ε` over the boundary
+/// as its floor, which only binds at the 1e-6 row, where nothing finer
+/// than ε is defined: there it holds by the measure being met, and at
+/// the finer rows a bracket past [`band`] is red.
 ///
 /// # Panics
 ///
 /// Where the measure refuses or its bracket is wider than its band.
 pub fn measure(what: &str, body: &AtRestBody<f64>) -> (f64, f64) {
-    let m = topo::test_support::volume_at(what, body, Tol::witness(), resolution());
+    let tol = Tol::witness();
+    let m = topo::test_support::volume_at(what, body, tol, resolution());
+    let most = band(m.volume).max(tol.eps() * m.surface_area);
     assert!(
-        m.volume_pad <= band(m.volume),
-        "{what}: V = {} ± {:e}, {WIDER_THAN_ITS_BAND} {:e}",
+        m.volume_pad <= most,
+        "{what}: V = {} ± {:e}, {WIDER_THAN_ITS_BAND} {most:e}",
         m.volume,
         m.volume_pad,
-        band(m.volume)
     );
     (m.volume, m.volume_pad)
 }

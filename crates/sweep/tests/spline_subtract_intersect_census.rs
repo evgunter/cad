@@ -814,56 +814,71 @@ fn a_cavity_with_its_spline_walls_unreversed_is_refused_at_the_gate() {
     );
 }
 
-/// **A lofted cylinder flush on a brick's face reads its round rim on
-/// the pair's carried section**, as the loft prism's straight rims are
-/// read: the rim, an edge of the spline wall lying in the brick's plane,
-/// rides the plane × spline section's component at its foot, and the
-/// run stops where that section mints no carrier along the side of the
-/// wall's rectangle (`Unminted(WallRegion)`), never at a refusal of a
-/// plane lane the spline wall has none of (`CurvedBooleanUnsupported`).
-/// The runs that do not reach the join refuse at the extent gate.
+/// **A lofted cylinder flush on a brick's face builds every op that
+/// reaches the join, held to its volume**: each spline wall's round rim
+/// lies in the brick's plane, and the germ along it rides the plane ×
+/// spline section's component at its foot, the section's `Side` region
+/// carried as the branch along the wall's side row. Stacked under it,
+/// the two unions build; around it, sharing its bottom or both caps,
+/// `O ∪ B`, `B ∩ O` and `B ∖ O` do; each is held to the closed-form
+/// `V(O ∩ B)`. Every other run stops before the join, at the containment
+/// fallback's re-gate of a NURBS face that may meet the other operand
+/// (`NurbsExtentUnsupported`).
 #[test]
-fn a_lofted_cylinder_flush_on_a_brick_reads_its_rim_on_the_carried_section() {
-    use geom_brep::{CarryRefusal, NoCarrier};
-    use topo::{BooleanError, SectionUnbuilt};
+fn a_lofted_cylinder_flush_on_a_brick_builds_where_it_reaches_the_join() {
+    use topo::BooleanError;
     let t = tol();
     let lcyl = finished("the lofted cylinder", lofted_cylinder(2.0, t), t);
-    for (pn, (x, y, z)) in [
-        ("stacked under", ((-2.0, 2.0), (-2.0, 2.0), (-1.0, 0.0))),
+    let vc = 2.0 * PI;
+    let around = ["O∪B", "B∩O", "B∖O"];
+    for (pn, (x, y, z), meet, builds) in [
+        (
+            "stacked under",
+            ((-2.0, 2.0), (-2.0, 2.0), (-1.0, 0.0)),
+            0.0,
+            &["O∪B", "B∪O"][..],
+        ),
         (
             "around, sharing the bottom",
             ((-2.0, 2.0), (-2.0, 2.0), (0.0, 3.0)),
+            vc,
+            &around[..],
+        ),
+        (
+            "around, sharing both caps",
+            ((-2.0, 2.0), (-2.0, 2.0), (0.0, 2.0)),
+            vc,
+            &around[..],
         ),
     ] {
-        let (bk, _) = brick(x, y, z);
+        let (bk, vb) = brick(x, y, z);
         let bk = finished(pn, bk, t);
-        let mut at_the_rim = 0;
-        for Run { op, got, .. } in six_runs(&lcyl, &bk) {
+        for Run { op, keep, got, .. } in six_runs(&lcyl, &bk) {
+            let what = format!("{pn} / {op}");
+            println!(
+                "{what}: {:?}",
+                got.as_ref().map(|_| ()).map_err(BooleanError::kind)
+            );
             match got {
-                Err(BooleanError::GermSectionUnbuilt {
-                    a_kind,
-                    b_kind,
-                    why: SectionUnbuilt::Carry(CarryRefusal::Unminted(NoCarrier::WallRegion)),
-                    ..
-                }) => {
-                    assert!(
-                        matches!(
-                            (a_kind, b_kind),
-                            (geom::SurfaceKind::Nurbs, geom::SurfaceKind::Plane)
-                                | (geom::SurfaceKind::Plane, geom::SurfaceKind::Nurbs)
-                        ),
-                        "{pn} / {op}: the rim's section is the wall's against the brick's \
-                         plane, read {a_kind:?} × {b_kind:?}"
+                Ok(r) if builds.contains(&op) => {
+                    let (v, pad) =
+                        result_volume(&format!("{what}: the result"), &r, &Unmeasured::new(&[]))
+                            .expect("a result no pin names is measured");
+                    topo::test_support::assert_volume_near(
+                        &format!("{what}: V(O ∩ B) against the closed form"),
+                        keep.meet(vc, vb, v),
+                        pad,
+                        meet,
+                        band(meet),
                     );
-                    at_the_rim += 1;
                 }
-                Err(BooleanError::NurbsExtentUnsupported { .. }) => {}
+                Err(BooleanError::NurbsExtentUnsupported { .. }) if !builds.contains(&op) => {}
                 other => panic!(
-                    "{pn} / {op}: stops at the rim's carry or the extent gate, read {:?}",
+                    "{what}: builds where it reaches the join, else stops at the NURBS \
+                     re-gate, read {:?}",
                     other.map(|_| ())
                 ),
             }
         }
-        assert!(at_the_rim > 0, "{pn}: some run reaches the rim's carry");
     }
 }
