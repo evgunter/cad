@@ -89,7 +89,7 @@
 //!
 //! A cell still unread at the floor declines the sweep there too.
 
-use std::cell::{Cell, OnceCell, RefCell};
+use std::cell::{Cell, RefCell};
 
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::k_stats::decide;
@@ -102,8 +102,8 @@ use crate::ssi::residual::ImplicitForm;
 
 mod critical;
 
+use critical::Point;
 pub(in crate::pair_section) use critical::{Critical, Kind, NODE_BOX, NodeFrame};
-use critical::{Jets, Point};
 
 /// **The partner the sweep reads `φ` of**: its form, a plane's read at
 /// its pivot.
@@ -252,10 +252,8 @@ pub(super) fn sweep(
         .filter(|_| cell.window().is_some())
     };
     let excluded = RefCell::new(Vec::new());
-    // The points decided so far; the wall's jet, read once; why the
-    // sweep stopped, once it has.
+    // The points decided so far; why the sweep stopped, once it has.
     let decided: RefCell<Vec<Critical>> = RefCell::new(Vec::new());
-    let jets: OnceCell<Option<Jets>> = OnceCell::new();
     let stopped: Cell<Option<Declined>> = Cell::new(None);
     let claimed = |cell: UvRect| decided.borrow().iter().any(|d| cell.contained_in(d.region));
     // A cell neither excluded nor regular, read for a critical point
@@ -265,16 +263,12 @@ pub(super) fn sweep(
         if stopped.get().is_some() {
             return false;
         }
-        let Some(jets) = jets.get_or_init(|| Jets::of(net)) else {
-            stopped.set(Some(Declined::Unread));
-            return false;
-        };
         let (hu, hv) = (WIDEN * (cell.u.1 - cell.u.0), WIDEN * (cell.v.1 - cell.v.0));
         let x = UvRect {
             u: ((cell.u.0 - hu).max(sub.u.0), (cell.u.1 + hu).min(sub.u.1)),
             v: ((cell.v.0 - hv).max(sub.v.0), (cell.v.1 + hv).min(sub.v.1)),
         };
-        let read = critical::decide(jets, phi, (x, sub), band, &decided.borrow());
+        let read = critical::decide(boxes, phi, (x, sub), band, &decided.borrow());
         match read {
             Point::Open => false,
             Point::Undecided(at) => {
@@ -338,9 +332,6 @@ pub(super) fn sweep(
     let decided = decided.into_inner();
     // The crease pass: each crease line read along itself, and each
     // crossing of two read as a point.
-    let jets = (!cu.is_empty() || !cv.is_empty())
-        .then(|| jets.get_or_init(|| Jets::of(net)).as_ref())
-        .flatten();
     let iv = |r: (f64, f64)| Interval::from_bounds(r.0, r.1);
     let lines = cu
         .iter()
@@ -373,9 +364,6 @@ pub(super) fn sweep(
             roots,
             &mut Budget::new(crate::ssi::exhaust::SSI_MAX_CELLS),
             |piece| {
-                let Some(jets) = jets else {
-                    return Step::Stop(Sweep::Declined(Declined::Unread));
-                };
                 let open = |(a, b): (f64, f64)| {
                     let a = if cuts.contains(&a) { a.next_up() } else { a };
                     let b = if cuts.contains(&b) { b.next_down() } else { b };
@@ -386,7 +374,7 @@ pub(super) fn sweep(
                 } else {
                     (iv(piece.u), open(piece.v))
                 };
-                let (metres, slope) = critical::along_line(jets, phi, at, along_u);
+                let (metres, slope) = critical::along_line(boxes, phi, at, along_u);
                 // A reading that does not certify is halved as an undecided
                 // one is, down to the floor.
                 let read = metres.is_certified() && slope.is_certified();
@@ -429,9 +417,8 @@ pub(super) fn sweep(
                 u: (ku, ku),
                 v: (kv, kv),
             };
-            let read =
-                jets.map(|j| critical::along_line(j, phi, (iv(point.u), iv(point.v)), true).0);
-            let Some(above) = read.and_then(|m| side(point, m)) else {
+            let read = critical::at_crossing(boxes, phi, (ku, kv));
+            let Some(above) = side(point, read) else {
                 return Sweep::Declined(Declined::Floor((ku, kv)));
             };
             excluded.borrow_mut().push(Excluded {
