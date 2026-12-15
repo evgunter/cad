@@ -333,7 +333,14 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
         rows: &mut Vec<crate::Coincidence>,
         band: geom_core::Band,
     ) -> Result<SplitContacts, SplitFinishError> {
-        let mut out = self.edge_pairs(copied, rows)?;
+        let mut out = match self.edge_pairs(copied, rows) {
+            Ok(out) => out,
+            Err(e) => {
+                crate::review_probe::log("pairs-err", &format!("{e:?}"));
+                return Err(e);
+            }
+        };
+        crate::review_probe::log("pairs", &format!("{out:?} ROWS {rows:?}"));
         self.one_run_vertices(one_run, rows, band, &mut out)?;
         Ok(out)
     }
@@ -612,7 +619,9 @@ impl<'a, T: Real> Sides<'a, T> {
             _ => false,
         };
         lineage = copied(lineage, cells(self.naming.vertex_copies.rows()), &|_| false);
-        lineage = copied(lineage, edge_rows.clone(), &pieced);
+        if std::env::var("REVIEW_NO_EDGE_LINEAGE").is_err() {
+            lineage = copied(lineage, edge_rows.clone(), &pieced);
+        }
         for root in roots(self.naming.edge_pieces.rows()) {
             // Each piece and the copies the cut made of it.
             let pieces: Vec<EdgeKey> = Descent::of(root, self.naming.edge_pieces.rows())

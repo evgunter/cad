@@ -131,6 +131,7 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<(Vec<CompletedSection>, JoinRows), JoinError> {
+    crate::review_probe::log("split-begin", "");
     let exact = order::exact_band().map_err(JoinError::Band)?;
 
     // The null edges' above ends (role resolution is key membership).
@@ -267,6 +268,7 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
         fragments: st.joiner.take_fragments(),
         copies: st.joiner.take_copies(),
     };
+    crate::review_probe::log("split-copies", &format!("{}", rows.copies.rows().len()));
     Ok((st.completed, rows))
 }
 

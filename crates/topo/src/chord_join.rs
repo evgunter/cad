@@ -5769,10 +5769,26 @@ impl ChordJoiner {
             self.place_strut(body, oldf, lone, kept, tol)?;
             return Ok(minted);
         }
+        crate::review_probe::log(
+            "join",
+            &format!(
+                "first={} second={} strut={} stands_in={:?} minted={}",
+                plan.first.is_some(),
+                plan.second.is_some(),
+                plan.strut.is_some(),
+                plan.stands_in,
+                minted.len()
+            ),
+        );
         if let (Some(edge), &[copy]) = (plan.stands_in, &minted[..]) {
-            self.copies
-                .push((copy, edge))
-                .map_err(JoinError::LineageRow)?;
+            if crate::review_probe::drop_copy() {
+                crate::review_probe::log("copy-dropped", &format!("{copy:?} of {edge:?}"));
+            } else {
+                crate::review_probe::log("copy", &format!("{copy:?} of {edge:?}"));
+                self.copies
+                    .push((copy, edge))
+                    .map_err(JoinError::LineageRow)?;
+            }
         }
         // Ring re-homing (`laringmv`, the lkemr/ring-placement mirror
         // site): whenever the FIRST mef divided a face that still owns

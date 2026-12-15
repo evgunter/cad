@@ -504,6 +504,8 @@ mod holes_meeting_at_a_vertex;
 mod offer_keys_read_a_results_findings;
 #[path = "pierce_strut_at_a_pinch.rs"]
 mod pierce_strut_at_a_pinch;
+#[path = "review_edge_copies_probe.rs"]
+mod review_edge_copies_probe;
 #[path = "review_4694_carry_probes.rs"]
 mod review_4694_carry_probes;
 #[path = "review_4730_divided_carry_probes.rs"]
