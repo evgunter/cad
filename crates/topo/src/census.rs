@@ -23398,6 +23398,38 @@ mod same_solid_tangent_lines {
         }
     }
 
+    /// REVIEW PROBE P2: two sheets of one solid meeting only on the ruling,
+    /// read at rest under the contact claim.
+    #[test]
+    fn review_probe_p2_sheets_meeting_only_on_the_ruling_at_rest() {
+        let escalate = Band::linear(Tol::witness()).unwrap().escalate();
+        for (what, d) in [("d 100 bands", 100.0 * escalate), ("d 0.5", 0.5)] {
+            for one_solid in [true, false] {
+                for (wa, wb) in [((-0.5, 0.0), (0.0, 0.3)), ((0.0, 0.5), (-0.3, 0.0))] {
+                    let got = std::panic::catch_unwind(|| {
+                        walls_over(
+                            (frame(0.0, 1.0, 1.0), true, wa),
+                            ((frame(d, 1.0 - d, 1.0), false, wb), (0.2, 0.8)),
+                            one_solid,
+                        )
+                    });
+                    match got {
+                        Ok((errors, said)) => eprintln!(
+                            "P2 {what} one_solid {one_solid} {wa:?} {wb:?}: said {said:?} errors {}",
+                            errors.len()
+                        ),
+                        Err(p) => eprintln!(
+                            "P2 {what} one_solid {one_solid} {wa:?} {wb:?}: PANIC {:?}",
+                            p.downcast_ref::<String>()
+                                .map(String::as_str)
+                                .or(p.downcast_ref::<&str>().copied())
+                        ),
+                    }
+                }
+            }
+        }
+    }
+
     /// A unit cylinder holding a bore of radius 1 − δ tangent to it from
     /// inside, in one solid with no record: each a sheet over a window of
     /// angles, the bore over heights `zb`. Where both sheets are, they part

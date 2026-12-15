@@ -10861,6 +10861,136 @@ mod tests {
         );
     }
 
+    /// REVIEW PROBE P1: a wall wrapping more than half a turn the other
+    /// way round. Its support along +t is the far side of the cylinder,
+    /// not its run beside the ruling.
+    #[test]
+    fn review_probe_p1_a_wall_wrapping_past_half_a_turn() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        eprintln!("P1 band zero {} escalate {}", band.zero(), band.escalate());
+        for bands in [100.0, 1e4] {
+            let d = bands * band.escalate();
+            for wall in [(-0.5, 1e-3), (-3.0, 1e-3), (-4.0, 1e-3), (-5.0, 1e-3)] {
+                let windows = (wall, (-1e-3, 0.3));
+                let ((a, fa), (b, fb)) = near_equal_bore(d, windows, 0.0);
+                let faces = faces_meet((&a, fa), (&b, fb), band).unwrap();
+                let line = geom::Curve3::Line(geom::Line {
+                    origin: Point3::new(1.0, 0.0, 0.0),
+                    dir: geom_core::UnitVec3::exact_z(),
+                });
+                let reach = touch_reach_of(&faces, &line, band).unwrap();
+                let read = bore_door(d, windows, 0.0);
+                eprintln!(
+                    "P1 bands {bands} wall {wall:?}: across {:?}; door: {}",
+                    reach.across,
+                    door_said(&read)
+                );
+            }
+        }
+    }
+
+    /// REVIEW PROBE P4: the public contact door on two sheets that meet
+    /// only on the ruling (legal input: any face pair and its line).
+    #[test]
+    fn review_probe_p4_the_contact_door_on_sheets_meeting_only_on_the_ruling() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        for (what, d) in [("d 100 bands", 100.0 * band.escalate()), ("d 0.5", 0.5)] {
+            let ((a, fa), (b, fb)) = near_equal_bore(d, ((-0.5, 0.0), (0.0, 0.3)), 0.0);
+            let line = geom::Curve3::Line(geom::Line {
+                origin: Point3::new(1.0, 0.0, 0.0),
+                dir: geom_core::UnitVec3::exact_z(),
+            });
+            let faces = faces_meet((&a, fa), (&b, fb), band).unwrap();
+            eprintln!(
+                "P4 {what}: across {:?}",
+                touch_reach_of(&faces, &line, band).unwrap().across
+            );
+            let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                contact_verify::tangent_pair_relation(&a, fa, &b, fb, &line, 0.2, 0.8, band)
+            }));
+            match got {
+                Ok(v) => eprintln!("P4 {what}: verdict {v:?}"),
+                Err(p) => eprintln!(
+                    "P4 {what}: PANIC {:?}",
+                    p.downcast_ref::<String>()
+                        .map(String::as_str)
+                        .or(p.downcast_ref::<&str>().copied())
+                ),
+            }
+            eprintln!(
+                "P4 {what}: glue door: {}",
+                door_said(&verify_distinct(&a, fa, &b, fb, DeclarationRead::Moot, band))
+            );
+        }
+    }
+
+    /// REVIEW PROBE P3: a sphere cap whose own frame is not the circle's
+    /// axis, in a coaxial cylinder wall of one radius.
+    #[test]
+    fn review_probe_p3_a_sphere_whose_frame_is_off_the_circles_axis() {
+        use crate::test_support_fixtures::{CylFrame, CylKey, cyl_wall_sheet_keyed, sphere_cap};
+        use geom_core::Vec3;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let wall = |zs: (f64, f64)| {
+            let mut body = Body::<f64>::new();
+            let frame = CylFrame {
+                origin: Point3::origin(),
+                axis: Vec3::unit_z(),
+                radius: 1.0,
+                u_ref: Vec3::unit_x(),
+            };
+            let (face, _) =
+                cyl_wall_sheet_keyed(&mut body, frame, CylKey::Bare, (-0.5, 0.5), zs, tol);
+            crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+            crate::test_support_fixtures::set_sheet_sense(&mut body, face, false, tol);
+            (body, face)
+        };
+        let circle = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        // The cap below z = 0.5 of the unit sphere, frame axis +z; turned
+        // about y by `turn`, so its frame axis leaves the circle's.
+        for (what, turn) in [
+            ("aligned", 0.0),
+            ("pole at the circle's point", core::f64::consts::FRAC_PI_2),
+            ("pole at the circle's point, other way", -core::f64::consts::FRAC_PI_2),
+            ("tilted 45", core::f64::consts::FRAC_PI_4),
+        ] {
+            let (cap, fcap) = sphere_cap(0.5, tol);
+            let map = geom_core::Affine3::rotation_about_axis(
+                Point3::origin(),
+                Vec3::unit_y(),
+                turn,
+            );
+            let cap = crate::transform_rigid(&cap, &geom_core::test_support::rigid(&map, tol))
+                .unwrap();
+            for h in [1e-5, 1e-2] {
+                for zs in [(0.0, h), (-h, 0.0), (-h, h)] {
+                    let (w, fw) = wall(zs);
+                    let faces = match faces_meet((&cap, fcap), (&w, fw), band) {
+                        Ok(f) => f,
+                        Err(e) => {
+                            eprintln!("P3 {what} zs {zs:?}: faces_meet {e:?}");
+                            continue;
+                        }
+                    };
+                    let reach = touch_reach_of(&faces, &circle, band);
+                    let window = meridian_window((&cap, fcap), Point3::new(1.0, 0.0, 0.0), band);
+                    let door = verify_distinct(&cap, fcap, &w, fw, DeclarationRead::Moot, band);
+                    eprintln!(
+                        "P3 {what} zs {zs:?}: window {window:?}; across {:?}; door: {}",
+                        reach.map(|r| r.across),
+                        door_said(&door)
+                    );
+                }
+            }
+        }
+    }
+
     /// **The interiors read places the line on each face whatever its
     /// carrier** ([`locus_through_both_faces`]): two cylinder sheets
     /// tangent from outside along the ruling `x = 1, y = 0`. Where both
