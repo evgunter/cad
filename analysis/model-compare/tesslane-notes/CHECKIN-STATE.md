@@ -1706,3 +1706,4 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - PR 9351: head b24998c6a9 (06:14Z, rows through tessellate); base 671e5490d2 not merged yet → merge ref red, no hosted CI; lane has the message.
 - PR 8752's checks on 86dd03409c completed (docs).
 - Next check-in armed (30 min).
+- 06:41Z: PR 8761 run on 94872fec08: test (kernel) RED = only the inherited football row at 1e-12 (14,978/14,979; other two eps 14,979/14,979; panic read: Euler op refused, limb 2); annotated in comment 7726197025. slow set GREEN, demos (tour+wild), viewer, step, interval green. Still running/queued: python, test (app), demos 1e-12, mesh budget, lint, tools, sym, corrupt input. Land when those finish clean.
