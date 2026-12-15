@@ -529,6 +529,67 @@ fn the_model_reads_the_box_corner_by_hand_and_every_witness() {
     }
 }
 
+/// **The box corner leaning square reads its straight-angle corner at
+/// order two**, in both fillet orders. On the fillet's cylinder `12v1` the
+/// circle `20v1` runs into the ellipse `8v3` at `14v1` along one tangent,
+/// the ellipse bending onto the face's side: the line reading presents the
+/// corner, and the plane `2v1` against `12v1`, asked alone, is embedded.
+/// The whole body still refuses, on the depth budget between `6v1` and
+/// `9v1`, which share nothing and stand 52 bands apart across a sliver arc
+/// (`work/embed/two-faces-sharing-nothing-52-bands-apart-across-a-sliver-arc-are-not-parted-by-the-cell-walk.md`).
+/// Red if the corner at `14v1` is read at first order alone (the pair
+/// then refuses across `20v1`).
+#[test]
+fn the_box_corner_leaning_square_reads_its_straight_angle_corner_at_order_two() {
+    let z = geom_core::Band::linear(tol())
+        .expect("the run's band")
+        .zero()
+        / 1e-9;
+    let (body, edges) = leaning_turn(-(3e-5 * z).to_radians().tan());
+    let band = geom_core::Band::linear(tol()).expect("the run's band");
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    for order in [[0, 1], [1, 0]] {
+        let ord = [edges[order[0]], edges[order[1]]];
+        let out = build(&body, &ord, D, "the box corner leaning square").unwrap_or_else(|e| {
+            panic!(
+                "{order:?}: {}",
+                e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
+        let g = out.body.geometric();
+        let named = |names: &[&str]| -> Vec<topo::FaceKey> {
+            g.body()
+                .faces()
+                .map(|(k, _)| k)
+                .filter(|k| names.iter().any(|n| format!("{k:?}").contains(n)))
+                .collect()
+        };
+        let pair = named(&["(2v1)", "(12v1)"]);
+        assert_eq!(
+            pair.len(),
+            2,
+            "{order:?}: the plane and the cylinder: {pair:?}"
+        );
+        let verdict = topo::clearance::embedded(&g, pair, band, budgets).verdict;
+        assert!(
+            matches!(verdict, topo::clearance::Embedding::Embedded),
+            "{order:?}: 2v1 against 12v1 alone: {verdict:?}"
+        );
+        let all: Vec<_> = g.body().faces().map(|(k, _)| k).collect();
+        let verdict = topo::clearance::embedded(&g, all, band, budgets).verdict;
+        let (six, nine) = (named(&["(6v1)"]), named(&["(9v1)"]));
+        assert!(
+            matches!(&verdict, topo::clearance::Embedding::Refused(
+                topo::clearance::EngineRefusal::Budget { a, b, .. })
+                if [*a, *b] == [six[0], nine[0]] || [*a, *b] == [nine[0], six[0]]),
+            "{order:?}: the body refuses at 6v1 against 9v1: {verdict:?}"
+        );
+    }
+}
+
 /// **The built body is the model, point by point**: over every fillet
 /// witness, the built body's membership on a grid about the turn agrees
 /// with `B ∖ (W₁ ∪ W₂)` wherever the model's deciding constraints stand

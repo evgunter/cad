@@ -771,7 +771,7 @@ fn node_chord(
     let (u1, u2) = (vertex_at(&body, from), vertex_at(&body, to));
     let mut ctx = CarriedCtx {
         component,
-        partner,
+        partner: crate::SurfaceSlot::plain(partner).unwrap(),
         partner_key: None,
         // The unit wall's radius, the scale its sections turn on.
         lever: geom_core::Lever::curvature_radius(1.0),

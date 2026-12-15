@@ -74,6 +74,15 @@ pub mod edge_nurbs;
 pub mod edge_wedge;
 pub mod enters;
 #[cfg(test)]
+mod exact_dyadic;
+#[cfg(any(test, feature = "test-support"))]
+#[cfg_attr(
+    not(test),
+    allow(
+        dead_code,
+        reason = "`test-support` reads the oracle's residual sign alone"
+    )
+)]
 mod exact_q;
 pub mod extent;
 pub mod fitted_lane;
@@ -92,7 +101,7 @@ mod lane_seal {
     #[cfg(feature = "probe")]
     impl Sealed for geom_core::Probe {}
     impl<T: geom_core::Real> Sealed for geom_core::Sym<T> {}
-    impl<T> Sealed for geom_core::Dual<T> {}
+    impl<T, D> Sealed for geom_core::Dual<T, D> {}
     impl<T: geom_core::Certifies> Sealed for crate::NurbsLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::SplineFoot<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::FittedLane<T> {}
@@ -160,10 +169,10 @@ pub use carrier_pose::{
     PlaneRound, Posed, RoundPair, carrier_pose, directions_parallel,
 };
 pub use certify::{
-    CERT_SAMPLES, CertCheck, Certificate, CertifiedTurn, CertifyError, DraftedIntersection,
-    EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, MintedEdge, NurbsLane,
-    NurbsLaneOf, RowRefusal, SplineFoot, SplineFootOf, StatedImage, StatedSpan, WindingReading,
-    folded_parallelism, sample_param, schedule_param, side_row_certifies,
+    CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection, EdgeCurve,
+    EdgeCurveSpec, ForwardReading, IntersectionDraft, NurbsLane, NurbsLaneOf, RowRefusal, SpanTurn,
+    SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan, WindingReading,
+    certify_side_row, folded_parallelism, is_side_row, sample_param, schedule_param,
 };
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
 pub use curvature_arm::{
@@ -201,8 +210,8 @@ pub use edge_nurbs::{
     sub_arc_joint_part, sub_arc_tan_quarter,
 };
 pub use edge_wedge::{
-    Bend, WedgeClass, WedgeRefusal, WedgeVerdict, WedgeWalk, edge_wedge_over, edge_wedge_over_as,
-    rim_routing_wedge,
+    Bend, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict, WedgeWalk, edge_wedge_over,
+    edge_wedge_over_as, rim_routing_wedge,
 };
 pub use enters::{
     ENTERS_MATERIAL_ROWS, EntersMaterial, LeverEscalation, LeverRung, NormalAlignment,
@@ -212,20 +221,20 @@ pub use enters::{
     parting, parting_arm, parting_side, rise, tied_germ_turn,
 };
 pub use extent::{
-    BoundaryStations, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds, PlacedReach, Reach,
-    SideLength, SpanGap, SpanPiece, anchored_at, centre_line, cover_diameter, decide_at_lever,
-    decide_at_lever_off, decide_at_levers, edge_coordinate_along_below, edge_extent_inf,
-    edge_extent_sup, edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter,
-    points_lever_from, span_gap_from_below, span_pieced, span_pieces, span_reach_bounds,
-    surface_anchored_at,
+    AnchorPlace, BoundaryStations, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds,
+    PlacedReach, Reach, SideLength, SpanGap, SpanPiece, anchored_at, centre_line, cover_diameter,
+    decide_at_lever, decide_at_lever_off, decide_at_levers, edge_coordinate_along_below,
+    edge_extent_inf, edge_extent_sup, edge_reach_bounds, edges_extent_inf, oval_clearance,
+    points_diameter, points_lever_from, span_gap_from_below, span_pieced, span_pieces,
+    span_reach_bounds, surface_anchored_at,
 };
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
 pub use implicit::{
-    CircleSphereHarmonic, ConicHarmonics, ConicTorusHarmonics, SurfaceSide, circle_sphere_harmonic,
-    cone_elevation, conic_cone_harmonics, conic_cone_residual, conic_cylinder_harmonics,
-    conic_quadric_residual, conic_sphere_harmonics, conic_torus_harmonics, conic_torus_implicit,
-    conic_torus_jet, conic_torus_residual, graph_acceleration, implicit_gradient,
-    implicit_graph_acceleration, implicit_hessian, implicit_hessian_form,
+    CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, TorusDegreeTwo,
+    circle_sphere_harmonic, cone_elevation, conic_cone_form, conic_cone_residual,
+    conic_cylinder_form, conic_quadric_residual, conic_sphere_form, conic_torus_form,
+    conic_torus_implicit, conic_torus_jet, conic_torus_residual, graph_acceleration,
+    implicit_gradient, implicit_graph_acceleration, implicit_hessian, implicit_hessian_form,
     implicit_max_normal_curvature, implicit_outward_normal, implicit_residual,
     implicit_section_acceleration, min_radius_of_curvature, min_radius_of_curvature_toward,
     one_sheet_radius, ring_floor,
@@ -258,11 +267,16 @@ pub use offset::{
     ConeOffset, Nappe, OffsetDistanceError, OffsetError, offset_distance, offset_surface,
 };
 pub use offset_fit::{
-    BestBound, OffsetCertificate, OffsetFitError, OffsetFitWall, OffsetLimb, approx_offset_surface,
-    approx_offset_surface_at, certify_offset, certify_offset_at, certify_offset_over,
-    certify_offset_over_at, fit_offset, fit_offset_at, recertify_approx, recertify_approx_at,
+    BestBound, FitRecord, OffsetCertificate, OffsetFitError, OffsetFitWall, OffsetLimb,
+    certify_minted, certify_offset, certify_offset_at, certify_offset_over, certify_offset_over_at,
+    classified_at_run, fit_offset, fit_offset_at, fit_offset_spec, recertify_approx,
+    recertify_approx_at, run_classification,
 };
-pub use offset_fit_lane::{OFFSET_FIT_DOOR_HOLDERS, OffsetFitLane, OffsetFitLaneOf, ScalarList};
+#[cfg(any(test, feature = "test-support"))]
+pub use offset_fit::{CertifiedOffset, approx_offset_surface, approx_offset_surface_at};
+pub use offset_fit_lane::{
+    HeldOffsetCertificate, OFFSET_FIT_DOOR_HOLDERS, OffsetFitLane, OffsetFitLaneOf, ScalarList,
+};
 pub use offset_meters::ChartArmRefusal;
 pub use pair_section::{
     ApexContact, ArcPlace, AxisPose, CarriedComponent, CarriedSection, CarryError, CarryRefusal,
@@ -293,12 +307,13 @@ pub use pcurve_cache::{
     ANGLE_WINDOW_START, AxisMap, Azimuth, BranchMiss, CertifyingDoor, Channel, ChartImage,
     ChartLine, ChartMap, ChartMapRefusal, ChartStretchInf, ChartWindow, EnvelopeStatement,
     EnvelopeTerm, FocalImage, FramedCarrier, HeldLine, ISO_FAMILY_CLAUSE, IncidenceRead,
-    IncidenceRefusal, IsoFamily, IsoFamilyRefusal, IsoReading, LaneGap, NoChartSup, NoSpeedBound,
-    OffMargin, Pcurve, PcurveCache, PcurveCertificate, PcurveCertifyError, PcurveCheck, PcurveKind,
-    Period, PoleEnd, ProjectedChart, ProjectedImage, RowAtRest, Ruling, SectorChannel,
-    SingularEnds, SpeedReader, SpiricImage, WalkStop, WallTorus, angle_rate, azimuth_lever_inf,
-    chart_iso_family, chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_inf,
-    chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, harmonic_form_of, harmonic_range,
+    IncidenceRefusal, IsoFamily, IsoFamilyRefusal, IsoReading, LaneGap, NoChartSup, NoSecondRate,
+    NoSpeedBound, OffMargin, Pcurve, PcurveCache, PcurveCertificate, PcurveCertifyError,
+    PcurveCheck, PcurveKind, Period, PoleEnd, ProjectedChart, ProjectedImage, RowAtRest,
+    RowCertificate, RowImage, RowStretch, Ruling, SectorChannel, SingularEnds, SpeedReader,
+    SpiricImage, Unstretched, WalkStop, WallTorus, angle_rate, azimuth_lever_inf, chart_iso_family,
+    chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_inf, chart_stretch_sup,
+    chart_stretch_sup_v, chart_sup_arms_at, check_channels, harmonic_form_of, harmonic_range,
     incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal, read_edge_incidence,
     read_incidence, read_point_incidence, reads_singular_ends, ruling_miss, spline_net_closes,
 };

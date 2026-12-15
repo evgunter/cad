@@ -1344,7 +1344,7 @@ mod small_arc_fuzz {
                     geom_brep::chart_singularity::SideUnread::Straddle => t.straddle += 1,
                     _ => t.banded += 1,
                 },
-                Err(Unread::Carrier { .. }) => t.carrier += 1,
+                Err(Unread::Carrier { .. } | Unread::EveryPoint { .. }) => t.carrier += 1,
                 Err(Unread::Loop { .. }) => t.lp += 1,
                 Err(Unread::SplineSide) => unreachable!("a sphere sweep reads no spline side"),
             }
@@ -1494,7 +1494,7 @@ mod small_arc_fuzz {
                     .norm()
                     .min((e.carrier.eval(e.t1) - x).norm());
                 match geom_brep::chart_singularity::foot(&e.carrier, x, e.t0) {
-                    Some(t) if t <= e.t1 => ends.min((e.carrier.eval(t) - x).norm()),
+                    geom::Nearest::At(t) if t <= e.t1 => ends.min((e.carrier.eval(t) - x).norm()),
                     _ => ends,
                 }
             })

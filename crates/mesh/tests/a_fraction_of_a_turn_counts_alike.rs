@@ -18,14 +18,13 @@ use profile::ProfileLoop;
 use profile::RawLoop as _;
 use profile::test_support::bulge_loop;
 use sweep::{Revolution, revolve};
-use topo::Body;
 
 use crate::common::{axis_y, validated};
 
 /// A profile loop, built afresh for each revolve.
 type Profile = fn() -> ProfileLoop<f64>;
 
-fn turned(lp: ProfileLoop<f64>, angle: f64) -> Body<f64> {
+fn turned(lp: ProfileLoop<f64>, angle: f64) -> topo::AtRestBody<f64> {
     revolve(
         &validated(vec![lp]),
         axis_y(),
@@ -34,7 +33,6 @@ fn turned(lp: ProfileLoop<f64>, angle: f64) -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 /// The angle read three ulps and `10⁻¹³` either side of `exact`.

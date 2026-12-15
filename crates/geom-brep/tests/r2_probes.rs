@@ -125,7 +125,7 @@ fn seam_delta(
         geom_brep::NurbsLane::certified(),
     )
     .expect("this seam class certified on main and must still certify");
-    let cert = *certified.certificate();
+    let cert = certified.certificate().clone();
     let legacy = legacy_seam_max(&spec, &surface, anchor, axis, u_ref, p0, p1);
     (ulps(cert.max_residual, legacy), legacy, cert.max_residual)
 }

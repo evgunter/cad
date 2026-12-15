@@ -1,0 +1,20 @@
+---
+id: three-readers-hold-three-rules-for-a-window-at-an-end
+kind: issue
+title: window_at_an_end, region::landings and carrier_distance::departure each hold their own rule for a window at an end
+status: open
+opened: 2026-12-14
+priority: P2
+cost: M
+refs: [a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run, 9249, 9241]
+---
+
+Found by the review of PR 9249 (MINOR 3 and a style finding, `likely`). Three readers each decide, by their own rule, whether a refused window is an end's meeting:
+- `topo` `splitting::classify::window_at_an_end`: the window's far end must be decided outside the span. Its composite arm is deleted by PR 9249, since no walk-made window reaches it.
+- `topo` `region::landings`: a gate PR 9249 adds for legs past a spline arc's vertex inside the gap.
+- `geom-brep` `carrier_distance::departure` (called from `topo` `boolean/sectors.rs`): a tangency or touch window whose near end is in band of the span's end is the end's meeting. Its stretch starts past the window's far end.
+
+Since PR 9249 the windows are runs, and the same run reads as the end's to `departure` and not to `window_at_an_end`. Over 579 refused starts no verdict moved, so no wrong answer is known. The rule still has three homes, and their premises diverged in one PR.
+
+**Done when** one function answers "is this window the end's, and with what allowance". It reads the end's meeting as PR 9241's end carries it (the run and the arc), and the three readers call it or say at the site why their question differs. The class to sweep is any reader that compares a window's extent with an end's band.
+

@@ -54,6 +54,12 @@ mod shared;
 
 #[path = "a_blend_section_is_a_shared_row_of_its_bands.rs"]
 mod a_blend_section_is_a_shared_row_of_its_bands;
+#[path = "a_conic_images_channels_are_checked_before_they_are_read.rs"]
+mod a_conic_images_channels_are_checked_before_they_are_read;
+#[path = "a_duals_edge_door_reads_no_stated_image.rs"]
+mod a_duals_edge_door_reads_no_stated_image;
+#[path = "a_far_sections_chart_image_is_read_from_its_stored_point.rs"]
+mod a_far_sections_chart_image_is_read_from_its_stored_point;
 #[path = "a_plane_against_a_torus_routes_as_its_pose_reads.rs"]
 mod a_plane_against_a_torus_routes_as_its_pose_reads;
 #[path = "a_plane_torus_closed_form_serves_its_circles_within_the_band_at_any_lever.rs"]
@@ -173,6 +179,8 @@ mod offb_r1_probes;
 mod onb_wall_frame_interval;
 #[path = "onpair_plane_nurbs.rs"]
 mod onpair_plane_nurbs;
+#[path = "pads_at_the_least_eps.rs"]
+mod pads_at_the_least_eps;
 #[path = "pair_section.rs"]
 mod pair_section;
 #[path = "patch_distance_sup_fuzz.rs"]
