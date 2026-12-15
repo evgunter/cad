@@ -22,8 +22,10 @@
 //!   one sign, or the pose refuses, naming the side.
 //! - **The pass and the sweep**: the wall's boundary pass against the
 //!   form ([`ImplicitSection::pass`]) and the regularity sweep
-//!   ([`super::sweep`]), as on the plane. Where the sweep declines, the
-//!   pose is read whole on the same pass, as a plane's is: C3's 1×2
+//!   ([`super::sweep`]), as on the plane. A critical point whose value
+//!   reads in band, not decided zero, escalates
+//!   ([`SectionError::Escalated`]); where the sweep declines otherwise,
+//!   the pose is read whole on the same pass, as a plane's is: C3's 1×2
 //!   reading over the wall's rectangle ([`ImplicitSection::all`]), every
 //!   component listed (`super::listed`), its witness bracketed against
 //!   the form.
@@ -36,7 +38,7 @@ use geom_core::spline::compose::patch::PatchSpans;
 use geom_core::{Band, Bounds, Interval, Margin, Vec3};
 
 use super::super::{ChartReach, Components, PairSection};
-use super::sweep::{self, Sweep};
+use super::sweep::{self, Declined, Sweep};
 use super::{Bracketed, Hull, SplineImplicitPose, contact_reach, door_on, hull_verdict, listed};
 use crate::intersect::SectionError;
 use crate::ssi::ImplicitSection;
@@ -80,8 +82,9 @@ pub(super) fn whole(
 /// hull's [`SectionError::CoincidentSurfaces`] and
 /// [`SectionError::Escalated`]; the door's
 /// [`SectionError::Unaccounted`]; the pass's refusals, mapped
-/// ([`super::super::whole_reading_refused`]); and, where the sweep
-/// declines, the whole reading's ([`whole`]).
+/// ([`super::super::whole_reading_refused`]); the sweep's
+/// [`SectionError::Escalated`] at a critical point in band; and, where
+/// the sweep declines otherwise, the whole reading's ([`whole`]).
 pub(super) fn section(
     pose: SplineImplicitPose<f64>,
     band: Band,
@@ -113,9 +116,10 @@ pub(super) fn section(
         band,
         pose.ball().certified_diameter(),
     ) {
-        Sweep::Declined(_) => {
+        Sweep::Declined(Declined::InBand(_, why)) => Err(SectionError::Escalated(why)),
+        Sweep::Declined(declined) => {
             let out = reading.all().map_err(super::super::whole_reading_refused)?;
-            listed(
+            let section = listed(
                 pose,
                 Bracketed {
                     surface: &partner,
@@ -124,7 +128,8 @@ pub(super) fn section(
                 out,
                 None,
                 band,
-            )
+            )?;
+            super::never_empty_in_band(section, declined)
         }
         Sweep::Enclosing { decided } => {
             let (out, listing) = super::read_listing(reading, &decided)?;
@@ -297,6 +302,25 @@ pub(super) fn door(
         )
         .ok()
     })
+}
+
+/// The regularity sweep of the pair `a`, `b` at `band`, read as
+/// [`section`] reads it.
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+fn swept(a: &geom::Surface<f64>, b: &geom::Surface<f64>, band: Band) -> Sweep {
+    let pose = SplineImplicitPose::of(a, b).expect("a curved partner and a spline");
+    let form = ImplicitForm::of(pose.partner()).expect("the partner's form");
+    let partner = pose.partner().clone();
+    let reading =
+        ImplicitSection::of(&partner, pose.net(), pose.domain(), band).expect("the pair is read");
+    sweep::sweep(
+        reading.boxes(),
+        &form,
+        reading.account_floor(),
+        band,
+        pose.ball().certified_diameter(),
+    )
 }
 
 #[cfg(test)]
