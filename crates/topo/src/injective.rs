@@ -7933,7 +7933,10 @@ fn present_plane<'a>(
             // one ray (a spike, read as a corner's pieces, which refuse
             // it): their far ends' vectors' dot product, `∓|e1|·|e2|`.
             let dot = to1[0] * a[0] + to1[1] * a[1];
-            if enclosure_sign_as(-dot, SELF_INTERSECTION_CORNER) != Some(Sign::Positive) {
+            // PROBE (review B): the slit/straight tell dropped. Measured: the
+            // body rows every_door_s_slit_reads_crossing_its_floor and
+            // asymmetric_keels_subtract_as_a_valid_slit stay green under it.
+            if false && enclosure_sign_as(-dot, SELF_INTERSECTION_CORNER) != Some(Sign::Positive) {
                 return pieces(e1, e2, vtx);
             }
             let len2 = a[0].powi(2) + a[1].powi(2);
