@@ -1598,3 +1598,24 @@ Both answers crossed addendum 51 (sent before it reached them).
   slanted cells; the three-way count (ci set, controls, pole map);
   case 2 built and run on the cell, both sweeps, the slanted cells,
   the controls, the ci set and the pole map.
+
+## A fold the signed rule does not reach; addendum 59 (2026-12-15 01:16Z)
+
+- A on 58 (01:15Z, `…-add58-A.md`): nothing changes.
+- Lane 01:15Z (`…-tube001-fold-lane.md`): the tube-0.01 fold at
+  0.076 of a step is not case 2: the node beside the rim on the
+  division point's line is laid; the middle row's node on that line
+  is dropped for the section edge's point; the fold is that point and
+  two lattice nodes, no rim point. One round, 144 triangles against
+  main's 108.
+- Lane 01:15Z (`…-main-fold-band-lane.md`): the band above a
+  sixteenth at tube 0.001 is 0.0627 to 0.0633 refusing, 0.0636
+  rounds, clean at 0.0624 and 0.064 (B's prediction: about 0.0624 to
+  0.0633); main's own refusal on that body is a column 0.099° inside
+  a rim chord's span (the fork's first fault).
+- The designers' "a node unlaid in a deeper row is the clearance's
+  ordinary work, the same on main" does not hold on this body: main
+  lays no column there. Addendum 59 (problem branch @ 4b6059de32)
+  asks both whether this is inside what the fork owes, whether the
+  agreed sentence reaches it with its two limiting phrases removed,
+  and what to count. Next addendum = 60.
