@@ -1758,3 +1758,8 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - PR 9329: head still 9490e5fa58; lane status "14,807/14,807 tests pass; waiting on ε rows and demos" (fix pass near its push).
 - PR 9351: head still 28a0138d10 (run complete: only the_eps_inventory row red). Lane status "re-baselining quadric_pair_sections tables; collecting counts" -> AT REPORT: ask what moved in quadric_pair_sections and why a mesh division unit moves it (surprising; verify before it enters a brief or PR body).
 - PR 9335 head 1d201285f5 unchanged.
+
+## 2026-12-15 10:50Z check-in
+- No comment from Ev since 10:19Z. main 6c34ee4217: no rule drift vs acf0db7e0a, no incoming on work/tesslane since 312d3c0e3b.
+- PR 9351: NEW head 2926fe5ae2 (one commit over 28a0138d10: division/tests.rs +5-4, tests/rowless_cylinders.rs +35-30, tests/the_one_slit_band.rs +34-4, tests/winding_rows.rs +4-4; subject "the slow set's pins re-taken under the division ..."). HOSTED: gate ok GREEN (lint, app, mesh budget, slow set, merge ref green); closure tests still running. First green gate of this unit. No frozen report yet; lane status "mesh suite re-running; ε-inventory red fixed on latest head". AT REPORT: how the inventory row went green (cut vs list), what moved in quadric_pair_sections, the re-taken pins.
+- PR 9329: head still 9490e5fa58; lane status "restoring instrumented files, then 3 release timing rounds".
