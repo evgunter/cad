@@ -959,7 +959,7 @@ impl<T: Decide + Bounds> CapSliver<T> {
                          the other",
                     )
                 };
-                let (ta, tb) = arc_window(arc, foot_a, foot_b).ok_or_else(backward)?;
+                let (ta, tb) = arc_window(arc, foot_a, None, foot_b).ok_or_else(backward)?;
                 if (tb - ta).lo() <= 0.0 {
                     return Err(backward());
                 }
