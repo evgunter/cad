@@ -1644,3 +1644,11 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - One-division implementer running; branch tesslane/one-division exists at 22ad073675; no report yet.
 - 8761: [ev] off (05:14Z). 8752 the one [ev] left.
 - 05:21Z: next check-in armed trig_01Aw2mXs44xsb8Nu8iXrt2vk (05:51Z). Drafted PR 9329's review brief: twohomes/review-brief-draft.md (fill HEAD_SHA and KNOWN_CI at freeze). Asked the lens implementer to file or attach its 28 release-profile sweep reds under work/green before freezing (its report said FILED: nothing; discipline §6). Strike of the removal paragraph on ev-rim-chord-fold waits for 9312 to merge in (README lines "A lattice node that a triangle wound against its face joins…" and "(the tables are in PR 8761's body)").
+
+## 2026-12-15 05:24Z Ev decided PR 8752
+- Ev 05:20:57Z (comment 7724516155): "ok cool, 5 works; 8 or whatever is also fine if there's a specific reason it needs to be increased". Taken: Q2 as recommended, one N, no per-lane N.
+- PR 9345 (tracker state: row Decided section, design flag off, parked on the two fold cures; log entry with the sequencing call) MERGED to main as 659e1a5898.
+- PR 8752: [ev] off, retitled, body headed "Decided"; branch tesslane/ev-pieces-a-turn merged main and carries fork-log second half (86dd03409c; bytes 220, 59; A = Fable 5.2, B = Opus 5.5). Reply comment 7724587822. Stays OPEN as the README clause's carrier until the N unit.
+- No [ev] PR of mine is open now.
+- N unit (P2, M): NOT dispatched; waits on both cures. At hand-back it is the successor's unless both cures land while this sitting is still running.
+- Worktree wt-pieces-decided (branch tesslane/pieces-a-turn-decided, merged; cannot delete the remote ref — list at hand-back).
