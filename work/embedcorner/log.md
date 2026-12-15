@@ -2432,3 +2432,8 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 
 - EMBEDCORNER has no orchestrator running. Ev agreed in chat (2026-12-15) that EMBEDWALK's orchestrator may take this row. EMBEDWALK's umbrella trace filed it, in PR 9353.
 - `curved-far-corner` dispatched: an Opus 5.5 implementer on branch `embedcorner/curved-far-corner`. **Letter H, tier DUAL.** Like PR 8126's `far_corner`, it admits corners into reach on a certifying reading, here for a curved read edge, so one admitted wrongly would certify a crossing. If the problem is a design fork, the lane stops and reports. Reviews and the merge are run by EMBEDWALK's orchestrator, under `analysis/second-reviewer/embedcorner-curved-far-corner`.
+- 2026-12-15 (EMBEDWALK's orchestrator) — PR 9420 (`curved-far-corner`) is up at `a3a3ae1a9b`. Draw byte 49 → FF (2026-12-15T21:00Z). R1 and R2 are both APPROVE-WITH-FIXES with 0 MAJOR. Blind byte 104, so A = R1. The coding is 20/9/7, tally 0/0, on `analysis/second-reviewer/embedcorner-curved-far-corner`. The fix pass went back to the implementer, covering:
+  - `apart` is load-bearing on the far reading (R2's `S_ret60`);
+  - the far end's `leaves_curve` check is pinned only by the slow fuzzer;
+  - the rows' "Red if" lines, and "both faces" (the cylinder alone carries the needle);
+  - the needle's stand-down.
