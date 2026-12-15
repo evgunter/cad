@@ -562,3 +562,18 @@ through `pinned_volume`. Accepted the lane's out-of-brief `pinned_red` on
 the grazing boolean row: it is GREEN's open three-sweep item 1, which no
 pin held. New P3 filed on the cut-cylinder pad converging an order slower
 than its error; the pad-ceiling hit list went to the fixed-window P3.
+
+## 2026-12-15 — P0 PR 9339 reviewed
+
+The FULL Fable review of PR 9339 (head 3d4d670ea3) came back
+MERGEABLE-WITH-NITS. It checked every remainder and normal formula by
+hand, probed 30 charts both ways, and found no soundness defect.
+Planted mutations showed the rows cannot tell an enclosed `f_uu`/`f_vv`
+from a sampled one, and the reference's error estimate never
+subdivides v. Both guard the certificate, so I sent them back to the
+implementer as a fix pass, together with the tautological chord
+transposition row, the stale mod.rs doc, the tracker wording and the
+pricing-row update. I filed the style items as P3
+`the-trimmed-lanes-inner-rule-carries-its-mode-in-an-empty-slice`. The
+fix adds tests only, so I'll re-read it myself rather than send it back
+to the reviewer.
