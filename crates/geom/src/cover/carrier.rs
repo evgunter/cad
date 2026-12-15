@@ -19,10 +19,21 @@ use crate::Surface;
 
 /// **The low end of `x`, where its enclosure certifies**
 /// ([`CertifiedEnclosure::certified_bracket`]): `−∞` where it does not, a
-/// low end that decides nothing. A clamped (`Trv`) enclosure brackets a
-/// different expression from the one asked, so its ends are no reading
-/// of it; a bracket of a place (a parameter, a point to read at), where
-/// any point serves, is read off `structure_bracket` instead.
+/// low end that decides nothing.
+///
+/// **When a clamped enclosure's ends are a reading.** A clamped (`Trv`)
+/// enclosure brackets only the values its computation defined. Of an
+/// expression whose true value may lie outside an operation's domain,
+/// that is a different expression from the one asked, and its ends are
+/// no reading of it: these helpers read none. Of an expression whose
+/// true value lies in the domain of every operation that computes it (a
+/// distance: a norm, a square root of a sum of squares, an affine form
+/// of a point), the clamp says only that the enclosure's overestimate
+/// crossed a domain's edge, and the defined values still bracket the
+/// true one: a reader of such a value may read the clamped bracket's
+/// ends (`structure_bracket`), saying so where it does. A bracket of a
+/// place (a parameter, a point to read at), where any point serves, is
+/// read off `structure_bracket` too.
 pub fn low_end<T: CertifiedEnclosure>(x: T) -> f64 {
     x.certified_bracket().map_or(f64::NEG_INFINITY, |(l, _)| l)
 }

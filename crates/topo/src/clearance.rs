@@ -201,6 +201,50 @@ use lift::{Lift, certified_lift};
 pub const CLEARANCE_MARGIN: &str = "clearance_margin";
 
 mod part_distance;
+
+/// **A stand-in for the asks that refuses** (test support): while a row
+/// runs under [`ask_stand_in::refusing`], every pair of faces that meet
+/// reads its asks as spent at their budget, whatever they found, so a
+/// row can read what the walk does with a held refusal on a body no
+/// natural fixture refuses so.
+#[cfg(test)]
+pub(crate) mod ask_stand_in {
+    use std::cell::Cell;
+
+    use super::{CellBudget, EngineRefusal, FaceKey};
+
+    thread_local! {
+        static ON: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// Runs `f` with every ask refusing as spent.
+    pub(crate) fn refusing<R>(f: impl FnOnce() -> R) -> R {
+        let was = ON.with(|on| on.replace(true));
+        let out = f();
+        ON.with(|on| on.set(was));
+        out
+    }
+
+    /// The asks' answer for the pair `a`, `b`: `asked`, or the stand-in's
+    /// refusal while one runs.
+    pub(super) fn read(
+        asked: Option<EngineRefusal>,
+        a: FaceKey,
+        b: FaceKey,
+    ) -> Option<EngineRefusal> {
+        if ON.with(Cell::get) {
+            Some(EngineRefusal::Budget {
+                stop: CellBudget::RunCuts {
+                    max_run_cuts: crate::injective::near_run::RUN_CUTS,
+                },
+                a,
+                b,
+            })
+        } else {
+            asked
+        }
+    }
+}
 #[cfg(test)]
 pub(crate) use part_distance::witness_stats;
 
@@ -1127,16 +1171,29 @@ impl EngineRefusal {
                 first(f)?;
                 write!(f, " and face {b:?} of ")?;
                 second(f)?;
-                write!(
-                    f,
-                    ", a point of the part {:?} of the {} face was found {:e} to {:e} from a \
-                     point of the other face, a distance {predicate} does not decide past \
-                     its band",
-                    n.stranger,
-                    n.of.name(),
-                    n.length.0,
-                    n.length.1
-                )
+                if let StrangerPart::Face(face) = n.stranger {
+                    write!(
+                        f,
+                        ", the {} face {face:?}, with no part off the shared cell, was decided \
+                         within the band of the other face at every point of it, its farthest \
+                         point standing {:e} to {:e} from it, which {predicate} does not decide \
+                         past its band",
+                        n.of.name(),
+                        n.length.0,
+                        n.length.1
+                    )
+                } else {
+                    write!(
+                        f,
+                        ", a point of the part {:?} of the {} face was found {:e} to {:e} from \
+                         a point of the other face, a distance {predicate} does not decide past \
+                         its band",
+                        n.stranger,
+                        n.of.name(),
+                        n.length.0,
+                        n.length.1
+                    )
+                }
             }
             Self::Budget { stop, a, b } => {
                 let pair = |f: &mut W| -> core::fmt::Result {
@@ -1181,6 +1238,16 @@ impl EngineRefusal {
                              budget, and is still neither past the band nor within it"
                         )
                     }
+                    CellBudget::RunFloor => {
+                        f.write_str("beside a cell shared by ")?;
+                        pair(f)?;
+                        f.write_str(
+                            ", the distance from a part of one face's boundary that does not \
+                             meet it to the other face reached a piece and a cell neither of \
+                             which halves, so the f64 grid itself is the bound, and is still \
+                             neither past the band nor within it",
+                        )
+                    }
                     CellBudget::WitnessCells { max_witness_cells } => {
                         f.write_str("beside a cell shared by ")?;
                         pair(f)?;
@@ -1188,8 +1255,18 @@ impl EngineRefusal {
                             f,
                             ", a face with no part off the shared cell was searched for a \
                              point more than the band from the other face over \
-                             {max_witness_cells} of its cells, its budget, and none was \
-                             decided so"
+                             {max_witness_cells} of its cells, its budget, with cells still \
+                             live that may hold one"
+                        )
+                    }
+                    CellBudget::WitnessFloor => {
+                        f.write_str("beside a cell shared by ")?;
+                        pair(f)?;
+                        f.write_str(
+                            ", a face with no part off the shared cell was searched for a \
+                             point more than the band from the other face, and reached a cell \
+                             that may hold one and does not halve, so the f64 grid itself is \
+                             the bound",
                         )
                     }
                 }
@@ -1432,7 +1509,10 @@ pub struct NearPart {
     pub stranger: StrangerPart,
     /// The distance between the two points found, one on the stranger
     /// and one on the other face, `(lo, hi)`: a distance from above of
-    /// the stranger's least, not the least itself.
+    /// the stranger's least, not the least itself. For a
+    /// [`StrangerPart::Face`], how far that face's farthest point stands
+    /// from the other face: from below, a station on it; from above, the
+    /// greatest bound a cell of it was decided within.
     pub length: (f64, f64),
 }
 
@@ -1443,6 +1523,13 @@ pub enum StrangerPart {
     Edge(EdgeKey),
     /// A vertex.
     Vertex(VertexKey),
+    /// A whole face with no part off what it shares with the other,
+    /// every point of it decided within the band of the other face
+    /// (DESIGN `[topology.tiers]`: "a face refuses as within the band
+    /// only where every point of it is decided so"). Its
+    /// [`NearPart::length`] brackets how far the face's farthest point
+    /// stands from the other face.
+    Face(FaceKey),
 }
 
 /// Which bound stopped the subdivision.
@@ -1474,14 +1561,24 @@ pub enum CellBudget {
         /// The bound.
         max_run_cuts: u32,
     },
+    /// The same part reading stopped at the cutter's floor, before its
+    /// budget: neither the piece of the part nor the cell of the face it
+    /// was read against halves (its midpoint lands on an end), so the
+    /// `f64` grid itself is the bound, and the bracket is still neither
+    /// past the band nor within it.
+    RunFloor,
     /// The injectivity question's wholeness search, for a face with no
     /// part off what it shares with the other, read this many of its
-    /// cells, its budget, and decided no point of the face more than the
-    /// band from the other face.
+    /// cells, its budget, with cells still live that may hold a point of
+    /// the face more than the band from the other face.
     WitnessCells {
         /// The bound.
         max_witness_cells: u32,
     },
+    /// The same search met a cell that may hold such a point and does
+    /// not halve (its midpoint lands on an end), before its budget: the
+    /// `f64` grid itself is the bound.
+    WitnessFloor,
 }
 
 /// The predicate name of an escalation whose enclosure sits WHOLLY
@@ -2364,6 +2461,8 @@ impl Sweep {
                         &mut Regions { read: &mut read },
                         self.band,
                     );
+                    #[cfg(test)]
+                    let asked = ask_stand_in::read(asked, x.face, y.face);
                     // **A proved crossing outranks what an ask refuses**: a
                     // part named in the band, or a reading spent at its
                     // budget, is held and the pair is walked; the verdict is

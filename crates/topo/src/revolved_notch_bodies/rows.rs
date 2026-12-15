@@ -672,3 +672,30 @@ fn the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses() 
     let crosses = Reads::Crosses(["P", "stepR"]);
     assert!(crosses.holds(&verdict, &built.faces), "{what}: {verdict:?}");
 }
+
+/// **A proved crossing outranks a refusal the asks hold**: the turned
+/// notch 0.03 bands over its plate, read whole with every ask refusing
+/// as spent at its budget (a stand-in, `crate::clearance::ask_stand_in`,
+/// since no natural fixture's asks spend), still crosses at `P` against
+/// `stepR`, as without the stand-in. The asks' refusal is held while
+/// the pair is walked, and the walk's crossing is the verdict. Red if a
+/// budget refusal is refused at once instead of held (`budget_not_held`):
+/// the body then reads that refusal. At an ε from `1e-10` up, as
+/// [`the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses`].
+#[test]
+fn a_proved_crossing_outranks_a_refusal_the_asks_hold() {
+    let eps = tol().eps();
+    if eps < 1e-10 {
+        println!("SKIPPED at ε {eps:e}: this row reads ε from 1e-10 up, as the turned notch's own");
+        return;
+    }
+    let built = the_revolved_notch(0.03 * band() / sine(), POSES[1]);
+    let what = format!("the notch 0.03 bands over P, turned, at {SCALAR}");
+    let body = crate::test_support::finished(&what, built.body, tol());
+    let verdict = crate::clearance::ask_stand_in::refusing(|| ask(&body, &built.faces, &[]));
+    let crosses = Reads::Crosses(["P", "stepR"]);
+    assert!(
+        crosses.holds(&verdict, &built.faces),
+        "{what}, every ask refusing: {verdict:?}"
+    );
+}

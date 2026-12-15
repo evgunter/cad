@@ -326,7 +326,9 @@ pub(super) fn held_span<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T)) ->
     (T::from_f64(a - shift), T::from_f64(b - shift))
 }
 
-/// The low end of `x`'s bracket, for ordering; poison reads lowest.
+/// The low end of `x`'s bracket, for ordering; poison reads lowest. A
+/// clamped bracket's end is read: every value read so is a distance
+/// (`geom::cover::low_end` says when that is a reading).
 pub(super) fn key_lo<T: SpanLocate>(x: T) -> f64 {
     x.structure_bracket()
         .map_or(f64::NEG_INFINITY, |(lo, _)| lo)
@@ -705,10 +707,14 @@ impl<T: SpanLocate> NearRun<T> {
     ) -> RunPair<T> {
         // A reading that is no enclosure (poison, or empty) bounds nothing
         // from below, and the pair reads no distance: it under-reads, it
-        // is never skipped. A clamped (`Trv`) one is kept: each reading is
-        // a distance whose true value lies in its operations' domains, so
-        // its bracket of the defined values holds the true one, and the
-        // prune and the least read its ends as readings.
+        // is never skipped. A clamped (`Trv`) one is kept, and its ends
+        // are read ([`key_lo`], [`key_hi`]), not only a certified one's:
+        // each reading here is a distance (a norm of a difference of
+        // points, or a bound of one from below), whose true value lies in
+        // the domain of every operation that computes it, so the bracket
+        // of the defined values holds the true one. That is the exception
+        // `geom::cover::low_end` states, and the reason; that no clamp
+        // hiding a value under ε has been built is not.
         let low = self.read(&from, of, &to, floor);
         let low = if low.structure_bracket().is_some() {
             low

@@ -319,32 +319,55 @@ fn slope(a_width: f64) -> (f64, f64, f64) {
 /// the `x` axis, `a` across for `x` in `[0, 1]` and out to `y = 1` for
 /// `x` in `[1, 2]`; `T` rises from `S`'s narrow far edge at 45° to the
 /// back wall.
-fn the_l(a_width: f64, pose: Pose) -> Built {
+const L_CORNERS: fn(f64) -> [(&'static str, P); 10] = |a_width| {
     let (t, a, h) = slope(a_width);
-    polyhedron(
-        &[
-            ("P0", [0.0, 0.0, 0.0]),
-            ("P1", [2.0, 0.0, 0.0]),
-            ("P2", [2.0, 1.0, 0.0]),
-            ("P3", [0.0, 1.0, 0.0]),
-            ("S2", [2.0, 1.0, t]),
-            ("S3", [1.0, 1.0, t]),
-            ("S4", [1.0, a, a * t]),
-            ("S5", [0.0, a, a * t]),
-            ("T0", [0.0, 1.0, h]),
-            ("T1", [1.0, 1.0, h]),
-        ],
-        &[
-            ("S", &["P0", "P1", "S2", "S3", "S4", "S5"]),
-            ("P", &["P0", "P3", "P2", "P1"]),
-            ("T", &["S5", "S4", "T1", "T0"]),
-            ("step", &["S4", "S3", "T1"]),
-            ("end0", &["P0", "S5", "T0", "P3"]),
-            ("end2", &["P1", "P2", "S2"]),
-            ("back", &["P3", "T0", "T1", "S3", "S2", "P2"]),
-        ],
-        pose,
-    )
+    [
+        ("P0", [0.0, 0.0, 0.0]),
+        ("P1", [2.0, 0.0, 0.0]),
+        ("P2", [2.0, 1.0, 0.0]),
+        ("P3", [0.0, 1.0, 0.0]),
+        ("S2", [2.0, 1.0, t]),
+        ("S3", [1.0, 1.0, t]),
+        ("S4", [1.0, a, a * t]),
+        ("S5", [0.0, a, a * t]),
+        ("T0", [0.0, 1.0, h]),
+        ("T1", [1.0, 1.0, h]),
+    ]
+};
+
+const L_FACES: &Faces = &[
+    ("S", &["P0", "P1", "S2", "S3", "S4", "S5"]),
+    ("P", &["P0", "P3", "P2", "P1"]),
+    ("T", &["S5", "S4", "T1", "T0"]),
+    ("step", &["S4", "S3", "T1"]),
+    ("end0", &["P0", "S5", "T0", "P3"]),
+    ("end2", &["P1", "P2", "S2"]),
+    ("back", &["P3", "T0", "T1", "S3", "S2", "P2"]),
+];
+
+fn the_l(a_width: f64, pose: Pose) -> Built {
+    polyhedron(&L_CORNERS(a_width), L_FACES, pose)
+}
+
+/// **The first face of a plane-faced body in `pose` whose Newell plane
+/// refuses**, in face order, with the refusal: the plane [`polyhedron`]
+/// puts on that face, read without building the body. `None` where
+/// every face's plane is built.
+fn plane_refusal(
+    corners: &[(&'static str, P)],
+    faces: &Faces,
+    pose: Pose,
+) -> Option<(&'static str, geom_brep::NewellError)> {
+    let pos: BTreeMap<&str, P> = corners.iter().map(|&(n, p)| (n, (pose.map)(p))).collect();
+    faces.iter().find_map(|&(name, cycle)| {
+        let mut cycle: Vec<Point3<T>> = cycle.iter().map(|c| pt(pos[c])).collect();
+        if pose.mirrored {
+            cycle.reverse();
+        }
+        geom_brep::newell_plane(&cycle, cycle[1] - cycle[0], Band::linear(tol()).unwrap())
+            .err()
+            .map(|e| (name, e))
+    })
 }
 
 const NOTCH_CORNERS: fn(f64) -> [(&'static str, P); 12] = |a_width| {
@@ -951,6 +974,7 @@ fn names_a_part_in_band(verdict: &Embedding, least: f64, body: &Body<T>) -> bool
     let stranger: Vec<VertexKey> = match part.stranger {
         StrangerPart::Edge(e) => ends(e).map_or_else(Vec::new, Vec::from),
         StrangerPart::Vertex(v) => vec![v],
+        StrangerPart::Face(_) => return false,
     };
     let face = if part.of == Which::First { *a } else { *b };
     !shared.is_empty()

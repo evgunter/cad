@@ -8,8 +8,9 @@ priority: P1
 ---
 
 
-`docs/DESIGN.md` `[topology.tiers]` (the bullet near line 1017, under
-"Faces that meet, and a face read against itself") asks three distances
+`docs/DESIGN.md` `[topology.tiers]` (its bullet "The rest of an edge
+that meets what they share", under "Faces that meet, and a face read
+against itself") asks three distances
 beside what two faces share. `embed/near-run` (PR 8408) builds the first
 and the third (`topo::clearance::part_distance::ask`: a part off what
 they share, and neither face wholly inside the other's band). The second

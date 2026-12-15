@@ -37,6 +37,4 @@ asks its distance. `[topology.tiers]` asks nothing of it either.
 **Unmeasured: no one has built one.** It needs a finished body (a
 curved neighbouring edge, an arc or a spline, since a straight one
 never turns back) before a reading is chosen: a measure that reads a
-D-shaped face at its bulge and a dip at its dip. Both designers rejected
-"an edge that left it and has turned back" as a clause, for want of
-that measure.
+D-shaped face at its bulge and a dip at its dip.
