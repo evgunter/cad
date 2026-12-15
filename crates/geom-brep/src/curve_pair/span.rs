@@ -417,7 +417,7 @@ pub enum RootPlace {
 
 /// PROBE: variant B of the antipode fork.
 fn probe_gap_both() -> bool {
-    std::env::var_os("MC_GAP_BOTH").is_some()
+    std::env::var_os("MC_GAP_BOTH").is_none()
 }
 
 /// A reader's certificate of the end rule's run ([`Span::place_root`]):
@@ -964,7 +964,7 @@ impl<'a, T: Decide> Span<'a, T> {
         // the tie takes. The meter is this door's own: each side at the
         // carrier's sup speed ([`Self::side`]).
         let (start, stop) =
-            if std::env::var_os("MC_SIDES").is_some() && self.carrier.period().is_some() {
+            if std::env::var_os("MC_SIDES").is_none() && self.carrier.period().is_some() {
                 // PROBE: each end's side on that end's copy of `t`.
                 (
                     self.root_copy(t, SpanEnd::Start) - self.t0,
