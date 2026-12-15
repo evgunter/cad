@@ -2488,8 +2488,8 @@ mod tests {
     #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     mod polygon_tests {
         use geom_brep::props::quad::RoundWindow;
+        use geom_core::exact::Dyadic;
         use geom_core::{Band, Bounds, Interval, Point3, Real, Tol};
-        use num_bigint::BigInt;
 
         use crate::body::Body;
         use crate::entity::{FaceKey, LoopBoundary};
@@ -2498,70 +2498,27 @@ mod tests {
             flat_loops, rederive, round_hook, shell_polygons, vertex_rings,
         };
 
-        /// `m · 2^e`, exactly.
-        #[derive(Clone, Debug)]
-        struct Dyadic {
-            m: BigInt,
-            e: i64,
-        }
-
-        impl Dyadic {
-            fn of(x: f64) -> Self {
-                assert!(x.is_finite(), "a finite coordinate");
-                let bits = x.to_bits();
-                let sign = if bits >> 63 == 1 { -1 } else { 1 };
-                let exp = ((bits >> 52) & 0x7ff) as i64;
-                let frac = bits & ((1 << 52) - 1);
-                let (mant, e) = if exp == 0 {
-                    (frac, -1074)
-                } else {
-                    (frac | (1 << 52), exp - 1075)
-                };
-                Self {
-                    m: BigInt::from(mant) * sign,
-                    e,
-                }
-            }
-            fn add(&self, o: &Self) -> Self {
-                let e = self.e.min(o.e);
-                let shift = |d: &Self| d.m.clone() << (d.e - e) as usize;
-                Self {
-                    m: shift(self) + shift(o),
-                    e,
-                }
-            }
-            fn neg(&self) -> Self {
-                Self {
-                    m: -self.m.clone(),
-                    e: self.e,
-                }
-            }
-            fn mul(&self, o: &Self) -> Self {
-                Self {
-                    m: &self.m * &o.m,
-                    e: self.e + o.e,
-                }
-            }
-            /// `self ≤ o`.
-            fn le(&self, o: &Self) -> bool {
-                o.add(&self.neg()).m >= BigInt::from(0)
-            }
+        /// The exact value of a row's finite `x`.
+        fn d(x: f64) -> Dyadic {
+            Dyadic::of(x).unwrap()
         }
 
         type D3 = [Dyadic; 3];
 
         fn d3(p: Point3<f64>) -> D3 {
-            [Dyadic::of(p.x), Dyadic::of(p.y), Dyadic::of(p.z)]
+            [d(p.x), d(p.y), d(p.z)]
         }
         fn sub(a: &D3, b: &D3) -> D3 {
-            [0, 1, 2].map(|i| a[i].add(&b[i].neg()))
+            [0, 1, 2].map(|i| a[i].plus(&b[i].negated()))
         }
         fn cross(a: &D3, b: &D3) -> D3 {
-            let c = |i: usize, j: usize| a[i].mul(&b[j]).add(&a[j].mul(&b[i]).neg());
+            let c = |i: usize, j: usize| a[i].times(&b[j]).plus(&a[j].times(&b[i]).negated());
             [c(1, 2), c(2, 0), c(0, 1)]
         }
         fn dot(a: &D3, b: &D3) -> Dyadic {
-            a[0].mul(&b[0]).add(&a[1].mul(&b[1])).add(&a[2].mul(&b[2]))
+            a[0].times(&b[0])
+                .plus(&a[1].times(&b[1]))
+                .plus(&a[2].times(&b[2]))
         }
 
         /// An exact fraction of two dyadics, its denominator positive.
@@ -2572,19 +2529,19 @@ mod tests {
         }
 
         impl Frac {
-            fn add(&self, o: &Self) -> Self {
+            fn plus(&self, o: &Self) -> Self {
                 Self {
-                    num: self.num.mul(&o.den).add(&o.num.mul(&self.den)),
-                    den: self.den.mul(&o.den),
+                    num: self.num.times(&o.den).plus(&o.num.times(&self.den)),
+                    den: self.den.times(&o.den),
                 }
             }
             /// `a ≤ self`.
             fn above(&self, a: &Dyadic) -> bool {
-                a.mul(&self.den).le(&self.num)
+                a.times(&self.den).le(&self.num)
             }
             /// `self ≤ a`.
             fn below(&self, a: &Dyadic) -> bool {
-                self.num.le(&a.mul(&self.den))
+                self.num.le(&a.times(&self.den))
             }
         }
 
@@ -2594,16 +2551,16 @@ mod tests {
         /// point, `((a − c)·n)(2A⃗·n)/(n·n)`.
         fn exact_flux2(rings: &[Vec<Point3<f64>>], n: &D3, c: &D3) -> Frac {
             let a = d3(rings[0][0]);
-            let mut va = [0.0, 0.0, 0.0].map(Dyadic::of);
+            let mut va = [0.0, 0.0, 0.0].map(d);
             for ring in rings {
                 for (i, &p) in ring.iter().enumerate() {
                     let q = ring[(i + 1) % ring.len()];
                     let k = cross(&sub(&d3(p), &a), &sub(&d3(q), &a));
-                    va = [0, 1, 2].map(|j| va[j].add(&k[j]));
+                    va = [0, 1, 2].map(|j| va[j].plus(&k[j]));
                 }
             }
             Frac {
-                num: dot(&sub(&a, c), n).mul(&dot(&va, n)),
+                num: dot(&sub(&a, c), n).times(&dot(&va, n)),
                 den: dot(n, n),
             }
         }
@@ -2624,8 +2581,8 @@ mod tests {
             );
             let mut flux = Interval::zero();
             let mut exact = Frac {
-                num: Dyadic::of(0.0),
-                den: Dyadic::of(1.0),
+                num: d(0.0),
+                den: d(1.0),
             };
             for (key, _) in body.faces() {
                 let face = body.proven_face(key);
@@ -2653,8 +2610,8 @@ mod tests {
                             .collect()
                     })
                     .collect();
-                let n = [normal.x, normal.y, normal.z].map(Dyadic::of);
-                exact = exact.add(&exact_flux2(&rings, &n, &d3(corner)));
+                let n = [normal.x, normal.y, normal.z].map(d);
+                exact = exact.plus(&exact_flux2(&rings, &n, &d3(corner)));
             }
             (flux, exact)
         }
@@ -2688,22 +2645,22 @@ mod tests {
                 (
                     "a unit brick 5 km out",
                     crate::test_support::brick((5e3, 5e3 + 1.0), (0.0, 1.0), (0.0, 1.0), tol),
-                    Some(Dyadic::of(1.0)),
+                    Some(d(1.0)),
                 ),
                 (
                     "a brick from −2⁻⁶⁰, whose differences round",
                     crate::test_support::brick((-tiny, 1.0), (0.0, 1.0), (0.0, 1.0), tol),
-                    Some(Dyadic::of(1.0).add(&Dyadic::of(tiny))),
+                    Some(d(1.0).plus(&d(tiny))),
                 ),
                 (
                     "the notch307 prism",
                     crate::test_support::prism::<f64>(&notch, 1.0, tol).body,
-                    Some(Dyadic::of(6.0)),
+                    Some(d(6.0)),
                 ),
                 (
                     "a 3 × 2 × 2 block with a unit square hole",
                     crate::test_support::holed_block::<f64>(3.0, &[1.5], tol),
-                    Some(Dyadic::of(10.0)),
+                    Some(d(10.0)),
                 ),
                 ("a 2 m sliver box 1e-4 wide", sliver_box(1e-4, tol), None),
                 (
@@ -2717,15 +2674,15 @@ mod tests {
             for (name, body, volume) in &shells {
                 let (flux, exact) = sums(body);
                 if let Some(volume) = volume {
-                    let six = volume.mul(&Dyadic::of(6.0));
+                    let six = volume.times(&d(6.0));
                     assert!(
                         exact.above(&six) && exact.below(&six),
                         "{name}: the planes' doubled flux {exact:?} is six times the volume"
                     );
                 }
-                let two = Dyadic::of(2.0);
-                let lo = Dyadic::of(flux.lo()).mul(&two);
-                let hi = Dyadic::of(flux.hi()).mul(&two);
+                let two = d(2.0);
+                let lo = d(flux.lo()).times(&two);
+                let hi = d(flux.hi()).times(&two);
                 assert!(
                     flux.is_certified() && exact.above(&lo) && exact.below(&hi),
                     "{name}: the enclosure [{:e}, {:e}] holds the exact flux {exact:?}",

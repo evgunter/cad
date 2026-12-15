@@ -10544,67 +10544,27 @@ mod exact_enclosure_rows {
     //! compared with the interval's ends exactly.
 
     use super::*;
+    use geom_core::exact::Dyadic;
     use geom_core::{Bounds, Tol};
-    use num_bigint::BigInt;
 
-    /// `x` as `(m, e)` with `x = m·2ᵉ` exactly.
-    fn split(x: f64) -> (BigInt, i32) {
-        if x == 0.0 {
-            return (BigInt::from(0), 0);
-        }
-        let bits = x.to_bits();
-        let sign = if bits >> 63 == 1 { -1i64 } else { 1 };
-        let exp = ((bits >> 52) & 0x7ff) as i32;
-        let frac = bits & ((1u64 << 52) - 1);
-        let (m, e) = if exp == 0 {
-            (frac, -1074)
-        } else {
-            (frac | (1u64 << 52), exp - 1075)
-        };
-        (BigInt::from(sign) * BigInt::from(m), e)
-    }
-
-    /// An exact dyadic rational `m·2ᵉ`.
-    #[derive(Clone, Debug)]
-    struct Dyadic(BigInt, i32);
-
-    impl Dyadic {
-        fn of(x: f64) -> Self {
-            let (m, e) = split(x);
-            Self(m, e)
-        }
-        fn mul(&self, o: &Self) -> Self {
-            Self(&self.0 * &o.0, self.1 + o.1)
-        }
-        fn add(&self, o: &Self) -> Self {
-            let e = self.1.min(o.1);
-            let a = &self.0 << (self.1 - e) as usize;
-            let b = &o.0 << (o.1 - e) as usize;
-            Self(a + b, e)
-        }
-        fn neg(&self) -> Self {
-            Self(-&self.0, self.1)
-        }
-        /// `self ≤ o`, exactly.
-        fn le(&self, o: &Self) -> bool {
-            let d = o.add(&self.neg());
-            d.0 >= BigInt::from(0)
-        }
+    /// The exact value of a row's finite `x`.
+    fn d(x: f64) -> Dyadic {
+        Dyadic::of(x).unwrap()
     }
 
     /// Six times the exact volume of the polyhedron the rings span.
     fn six_volume(polygons: &[Vec<Vec<[f64; 3]>>]) -> Dyadic {
-        let mut sum = Dyadic::of(0.0);
+        let mut sum = d(0.0);
         for rings in polygons {
             for ring in rings {
                 let r0 = ring[0];
                 for pair in ring[1..].windows(2) {
                     let (q, r) = (pair[0], pair[1]);
                     for (i, j, k) in [(0, 1, 2), (1, 2, 0), (2, 0, 1)] {
-                        let p = Dyadic::of(r0[i]);
-                        let plus = Dyadic::of(q[j]).mul(&Dyadic::of(r[k])).mul(&p);
-                        let minus = Dyadic::of(q[k]).mul(&Dyadic::of(r[j])).mul(&p);
-                        sum = sum.add(&plus).add(&minus.neg());
+                        let p = d(r0[i]);
+                        let plus = d(q[j]).times(&d(r[k])).times(&p);
+                        let minus = d(q[k]).times(&d(r[j])).times(&p);
+                        sum = sum.plus(&plus).plus(&minus.negated());
                     }
                 }
             }
@@ -10722,10 +10682,9 @@ mod exact_enclosure_rows {
                         let what =
                             format!("needle {m}ε, axis {axis:?}, at {c:?}, inverted {inverted}");
                         let (lo, hi) = (got.volume.lo(), got.volume.hi());
-                        let six = Dyadic::of(6.0);
+                        let six = d(6.0);
                         assert!(
-                            Dyadic::of(lo).mul(&six).le(&exact)
-                                && exact.le(&Dyadic::of(hi).mul(&six)),
+                            d(lo).times(&six).le(&exact) && exact.le(&d(hi).times(&six)),
                             "{what}: [{lo:e}, {hi:e}] holds the exact volume"
                         );
                         assert!(
