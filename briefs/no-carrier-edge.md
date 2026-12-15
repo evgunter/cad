@@ -30,7 +30,7 @@ WHAT YOU BUILD (the row's "recommended final state" and "What the unit converts"
 - The chord sugar at a one-vertex site (`topo/src/euler.rs`'s `NewCurve::spec`, `topo/src/splitting/reassembly.rs`), and `step-import`'s self-loops through it, are carrier-less until described.
 - The sentences "bitwise coincident … never zips approximately" in `zip.rs`, `fuse.rs` and `certify.rs` are replaced with what the code now does, not made true.
 - Name the entry (it covers a self-loop whose final curve has positive length: "no carrier", not "zero length"). If the name binds other programs' public surface, send me the choice before the push.
-- `sweep`'s `session_box_reach::a_full_revolves_seam_placeholder_past_the_box_refuses_a_cone_inside_it` becomes the cone's build: the cone revolved whole, 2 m past nothing, builds.
+- `sweep`'s `session_box_reach::a_full_revolves_seam_placeholder_past_the_box_refuses_a_cone_inside_it` becomes the cone's build: with no placeholder circle there is nothing past the box, so that cone, wholly inside the box, builds.
 
 STILL OWED BY THE ROW, shown in the PR:
 - A blend's real trim circle minted at the session box's face, inside a real blend.
