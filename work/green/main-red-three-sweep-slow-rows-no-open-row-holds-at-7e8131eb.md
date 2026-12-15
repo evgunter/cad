@@ -73,7 +73,7 @@ now stops first, at the default ε and at 1e-6, on this item's ψ 3° straddle
 trees refuse there alike, the base of that PR included, and the row pins
 that stop.
 
-**2026-12-15 (`quad/pad-ceilings`).** With the split's pad ceiling
+**2026-12-15 (PR 9333).** With the split's pad ceiling
 gone, `the_split_reads_a_grazing_vertex_against_its_section` stops at
 1e-12 too on this item's ψ 3° `+0.900ε` straddle, with the same text.
 The row's pin now holds it at 1e-12, 1e-9 and 1e-6.

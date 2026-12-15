@@ -53,7 +53,7 @@ The cause is not bisected. Filed on QUAD, with the grazing-plane split's
 pad, as
 `work/quad/two-volume-pads-pass-their-ceilings-at-the-default-eps` (P1).
 
-## Resolved (2026-12-15, `quad/pad-ceilings`)
+## Resolved (2026-12-15, PR 9333)
 
 Bisected to PR 7884 (`93f574113e`), which reads the resolution over
 the whole surface: its first parent passes with a pad of 1.107e-6, and

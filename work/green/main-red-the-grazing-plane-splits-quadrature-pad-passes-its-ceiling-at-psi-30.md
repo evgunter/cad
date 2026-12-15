@@ -61,7 +61,7 @@ ends found no partner`. That is the straddle GREEN's
 `main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb` names for
 the boolean, and it is not held here.
 
-## Resolved (2026-12-15, `quad/pad-ceilings`)
+## Resolved (2026-12-15, PR 9333)
 
 Bisected to PR 7884 (`93f574113e`): its first parent passes, and 7884
 reads the pads above to the last digit. Each half's pad is honest
