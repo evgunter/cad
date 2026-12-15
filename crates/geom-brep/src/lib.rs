@@ -152,6 +152,7 @@ pub mod row_contact;
 pub mod rows;
 pub mod sector_shape;
 pub(crate) mod shape_operator;
+pub mod shared_run;
 pub mod span_height;
 pub mod ssi;
 pub mod tangent;
@@ -222,10 +223,10 @@ pub use enters::{
 pub use extent::{
     AnchorPlace, BoundaryStations, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds,
     PlacedReach, Reach, SideLength, SpanPiece, anchored_at, centre_line, cover_diameter,
-    cover_reach_about, decide_at_lever, decide_at_lever_off, decide_at_levers,
-    edge_coordinate_along_below, edge_extent_inf, edge_extent_sup, edge_reach_bounds,
-    edges_extent_inf, oval_clearance, points_diameter, points_lever_from, span_pieced, span_pieces,
-    span_reach_bounds, surface_anchored_at,
+    decide_at_lever, decide_at_lever_off, decide_at_levers, edge_coordinate_along_below,
+    edge_extent_inf, edge_extent_sup, edge_reach_bounds, edges_extent_inf, oval_clearance,
+    points_diameter, points_lever_from, span_pieced, span_pieces, span_reach_bounds,
+    surface_anchored_at,
 };
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
 pub use implicit::{
@@ -329,6 +330,7 @@ pub use reach::{
     TangentFree, ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
 };
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
+pub use shared_run::{MeridianWindow, RunLocus, SagittaArm, SharedRun, shared_run};
 pub use ssi::{
     BandVerdict, BoundaryChart, BoundaryPoint, BoundarySection, ChartAxis, ChartCorner, ChartEnd,
     ChartSide, ChartSpeedRefusal, ChartedNurbs, DomainField, ExhaustLane, Exhaustiveness,

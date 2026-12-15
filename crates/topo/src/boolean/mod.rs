@@ -9083,8 +9083,8 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
     // (`[topology.tiers]`, tier 3′'s consumed extent): a face whose cover
     // does not read leaves no meet, and the pair is unread.
     let unmet = |_| MEET_UNREAD;
-    let meet = faces_meet((body, fa), (body, fb), band).map_err(unmet)?;
-    let reach = meet_ball(&meet).map_err(unmet)?;
+    let faces = faces_meet((body, fa), (body, fb), band).map_err(unmet)?;
+    let reach = meet_ball(&faces.meet).map_err(unmet)?;
     // A face the line's reading could not read: a reading that failed,
     // not a pair outside every lane.
     let line = tangent_line((body, fa, sa), (body, fb, sb), reach, band).map_err(|e| {
@@ -9104,7 +9104,7 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
             ));
         }
         Err(geom_brep::TangentLocusError::Unsupported { .. }) => {
-            return match coaxial_pair_at_rest((sa, sb), &meet, reach, band)? {
+            return match coaxial_pair_at_rest((sa, sb), &faces, reach, band)? {
                 RestTangent::NoLocus { skew: false } => Ok(crossed_at_rest((sa, sb), reach, band)),
                 read => Ok(read),
             };
@@ -9117,7 +9117,7 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
         Err(diag) => return Err(ContactRefusal::Escalated { diag }),
     }
     Ok(RestTangent::Locus {
-        reach: touch_reach_of(&meet, &line.carrier).map_err(unmet)?,
+        reach: touch_reach_of(&faces, &line.carrier, band).map_err(unmet)?,
         carrier: line.carrier,
         overlap: line.overlap,
     })
@@ -9143,7 +9143,7 @@ pub(in crate::boolean) fn common_reach<T: geom_brep::ScalarLanes>(
     (b, fb): (&Body<T>, FaceKey),
     band: Band,
 ) -> Result<geom_brep::ExtentBall<T>, geom_brep::PairSide> {
-    meet_ball(&faces_meet((a, fa), (b, fb), band)?)
+    meet_ball(&faces_meet((a, fa), (b, fb), band)?.meet)
 }
 
 /// The refusal of a face pair whose two faces' meet does not read: a
@@ -9154,19 +9154,34 @@ pub(in crate::boolean) const MEET_UNREAD: crate::contact::ContactRefusal =
         reach: crate::contact::ContactReach::Unread,
     };
 
-/// What both faces' covers share ([`geom::cover::Cover::meet`]).
+/// **Two faces' covers and what they share** ([`faces_meet`]).
+pub(in crate::boolean) struct FacesMeet<'b, T: geom_core::Real> {
+    /// The two faces, in the pair's order.
+    faces: [(&'b Body<T>, FaceKey); 2],
+    /// Each face's cover, in the pair's order.
+    covers: [geom::cover::Cover<T>; 2],
+    /// What both covers share ([`geom::cover::Cover::meet`]).
+    meet: geom::cover::Cover<T>,
+}
+
+/// Two faces' covers and their meet ([`FacesMeet`]).
 ///
 /// # Errors
 ///
 /// The side whose face has no cover.
-pub(in crate::boolean) fn faces_meet<T: geom_brep::ScalarLanes>(
-    (a, fa): (&Body<T>, FaceKey),
-    (b, fb): (&Body<T>, FaceKey),
+pub(in crate::boolean) fn faces_meet<'b, T: geom_brep::ScalarLanes>(
+    (a, fa): (&'b Body<T>, FaceKey),
+    (b, fb): (&'b Body<T>, FaceKey),
     band: Band,
-) -> Result<geom::cover::Cover<T>, geom_brep::PairSide> {
-    let a = crate::cover::face_cover(a, fa, band).map_err(|_| geom_brep::PairSide::First)?;
-    let b = crate::cover::face_cover(b, fb, band).map_err(|_| geom_brep::PairSide::Second)?;
-    Ok(a.meet(b))
+) -> Result<FacesMeet<'b, T>, geom_brep::PairSide> {
+    let ca = crate::cover::face_cover(a, fa, band).map_err(|_| geom_brep::PairSide::First)?;
+    let cb = crate::cover::face_cover(b, fb, band).map_err(|_| geom_brep::PairSide::Second)?;
+    let meet = ca.clone().meet(cb.clone());
+    Ok(FacesMeet {
+        faces: [(a, fa), (b, fb)],
+        covers: [ca, cb],
+        meet,
+    })
 }
 
 /// [`common_reach`]'s ball of a meet: about its box centre, so a scalar
@@ -9183,29 +9198,105 @@ fn meet_ball<T: geom_brep::ScalarLanes>(
 
 /// **The extent a face pair's touch along `locus` is read over**
 /// ([`contact_verify::TouchReach`], tier 3′): the two faces' meet's
-/// diameter, and how far the region both faces occupy stands from the
-/// locus, a line or a coaxial circle ([`geom_brep::cover_reach_about`],
-/// capped by the meet's box). The one spelling of the rule, at the glue door, at
-/// rest and at [`contact_verify::tangent_pair_relation`], each over a meet
-/// it has read ([`faces_meet`]).
+/// diameter, and how far both faces run off the locus, a line or a
+/// coaxial circle ([`geom_brep::shared_run`]), with `surface`, either
+/// face's, giving the common normal there. The one spelling of the rule,
+/// at the glue door, at rest and at
+/// [`contact_verify::tangent_pair_relation`], each over the faces' covers
+/// it has read ([`faces_meet`]). The run is decided Zero about the
+/// covers' stated allowance, the band's zero width
+/// ([`crate::cover::face_cover`]).
 ///
 /// # Errors
 ///
 /// [`geom_brep::PairSide::Second`] where the meet's ball does not read.
 pub(in crate::boolean) fn touch_reach_of<T: geom_brep::ScalarLanes>(
-    meet: &geom::cover::Cover<T>,
+    faces: &FacesMeet<'_, T>,
     locus: &geom::Curve3<T>,
+    band: Band,
 ) -> Result<contact_verify::TouchReach<T>, geom_brep::PairSide> {
-    let whole = meet_ball(meet)?.diameter();
-    // A line is its own site, a coaxial circle its core; with no site to
-    // measure from, the second order is levered as every other reading is.
-    let around = locus.as_line().map(geom::cover::Around::Line).or_else(|| {
-        locus
-            .as_circle()
-            .map(|circle| crate::rim_wedge::Rim::of_circle(circle).around())
-    });
-    let across = around.map_or(whole, |around| geom_brep::cover_reach_about(meet, &around));
+    let whole = meet_ball(&faces.meet)?.diameter();
+    let [(a, fa), (b, fb)] = faces.faces;
+    let surface = a.face_surface(fa).map_err(|_| geom_brep::PairSide::First)?;
+    let at = locus.ders1(T::zero()).0;
+    let normal = geom_brep::implicit_gradient(surface, at);
+    let run_locus = locus
+        .as_line()
+        .map(|line| geom_brep::RunLocus::Line { line, normal })
+        .or_else(|| {
+            locus.as_circle().and_then(|circle| {
+                match crate::rim_wedge::Rim::of_circle(circle).around() {
+                    geom::cover::Around::Circle(core) => Some(geom_brep::RunLocus::Circle {
+                        core,
+                        at,
+                        normal,
+                        meridians: [
+                            meridian_window((a, fa), at, band),
+                            meridian_window((b, fb), at, band),
+                        ],
+                    }),
+                    _ => None,
+                }
+            })
+        });
+    let [ca, cb] = &faces.covers;
+    let across = run_locus.map_or(
+        geom_brep::SharedRun::Unread("the locus is neither a line nor a coaxial circle"),
+        |run_locus| geom_brep::shared_run((ca, cb), &run_locus, whole, band.zero(), band),
+    );
     Ok(contact_verify::TouchReach { whole, across })
+}
+
+/// **How far a torus or sphere face runs along its meridian from a
+/// coaxial circle through `at`** ([`geom_brep::MeridianWindow`]): its
+/// chart's `v` window, widened by its cover's stated allowance (the
+/// band's zero width, [`crate::cover::bounded_chart_window`]), from the
+/// circle's `v`, times the meridian's radius, with the chart's `∂/∂v`
+/// there. `None` for a face on any other carrier, and for one whose
+/// window does not read.
+fn meridian_window<T: geom_brep::ScalarLanes>(
+    (body, face): (&Body<T>, FaceKey),
+    at: Point3<T>,
+    band: Band,
+) -> Option<geom_brep::MeridianWindow<T>> {
+    let surface = body.face_surface(face).ok()?;
+    // The tube's centre circle's radius, measured from the axis: a
+    // sphere's meridian is about its centre.
+    let (major, periodic) = match surface.kind() {
+        geom::SurfaceKind::Torus => (surface.revolved_radii().0, true),
+        geom::SurfaceKind::Sphere => (T::zero(), false),
+        _ => return None,
+    };
+    let frame = surface.frame()?;
+    let meridian_radius = crate::cover::ChartChannels::of(surface)?.v?;
+    let window = crate::cover::bounded_chart_window(
+        body,
+        face,
+        crate::cover::RowAllowance::decided_within(band.zero_width()),
+    )?
+    .v?;
+    let (k, x) = (frame.axis_unit().get(), frame.u_ref());
+    let d = at - frame.origin();
+    let (px, py) = (d.dot(x), d.dot(k.cross(x)));
+    let rho = (px.powi(2) + py.powi(2)).sqrt();
+    let (u, v) = (py.atan2(px), d.dot(k).atan2(rho - major));
+    let span = window.hi - window.lo;
+    // The circle's `v` from the window's low end, on the branch nearer
+    // the window.
+    let from_lo = if periodic {
+        let turned = (v - window.lo).reduce_periodic(T::tau());
+        let past = (turned - span) - (T::tau() - turned);
+        past.select_le_zero(turned, turned - T::tau())
+    } else {
+        v - window.lo
+    };
+    Some(geom_brep::MeridianWindow {
+        toward: surface.deriv_v(u, v),
+        runs: (
+            meridian_radius * (span - from_lo),
+            meridian_radius * from_lo,
+        ),
+    })
 }
 
 /// [`tangent_pair_at_rest`] of a pair outside both the line and the
@@ -9231,7 +9322,7 @@ fn crossed_at_rest<T: geom_brep::ScalarLanes>(
 /// ([`coaxial_circle`]), over its whole turn, or no locus.
 fn coaxial_pair_at_rest<T: geom_brep::ScalarLanes>(
     (sa, sb): (&geom::Surface<T>, &geom::Surface<T>),
-    meet: &geom::cover::Cover<T>,
+    faces: &FacesMeet<'_, T>,
     reach: geom_brep::ExtentBall<T>,
     band: Band,
 ) -> Result<RestTangent<T>, crate::contact::ContactRefusal> {
@@ -9245,7 +9336,7 @@ fn coaxial_pair_at_rest<T: geom_brep::ScalarLanes>(
         Ok(Some((circle, ..))) => {
             let carrier = geom::Curve3::Circle(circle);
             Ok(RestTangent::Locus {
-                reach: touch_reach_of(meet, &carrier).map_err(|_| MEET_UNREAD)?,
+                reach: touch_reach_of(faces, &carrier, band).map_err(|_| MEET_UNREAD)?,
                 carrier,
                 overlap: crate::rim_wedge::Locus::<T>::period(),
             })
@@ -9438,7 +9529,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     // cover itself the table's arms ([`touch_reach_of`]).
     let refused = |side| Refused(unreadable_extent(side));
     let shared = faces_meet((a, fa), (b, fb), band).map_err(refused)?;
-    let meet = meet_ball(&shared).map_err(refused)?;
+    let meet = meet_ball(&shared.meet).map_err(refused)?;
     let (carrier, t0, t1, rimmed, located, overlap) = match tangent_line(
         (a, fa, &sa),
         (b, fb, &sb),
@@ -9461,7 +9552,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
             // readers of each face's own reach from where they meet, so
             // the table reads across both faces' reach.
             let (t0, t1) = if matches!(tangent_extents_meet(line.overlap, band), Ok(true)) {
-                table_reach = Some(touch_reach_of(&shared, &line.carrier).map_err(refused)?);
+                table_reach = Some(touch_reach_of(&shared, &line.carrier, band).map_err(refused)?);
                 line.overlap
             } else {
                 line.span
@@ -9494,7 +9585,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                     let (t0, t1) = crate::rim_wedge::Locus::<T>::period();
                     parting = tangent.2;
                     let circle = geom::Curve3::Circle(tangent.0);
-                    table_reach = Some(touch_reach_of(&shared, &circle).map_err(refused)?);
+                    table_reach = Some(touch_reach_of(&shared, &circle, band).map_err(refused)?);
                     (circle, t0, t1, None, tangent.1, Some((t0, t1)))
                 }
                 Some((rim, identity)) => {
@@ -9579,15 +9670,17 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
         }
         // A pair in the lane whose bound between samples does not reach
         // the band (the witness's limb 2, the touch, the drift on the
-        // finest schedule), whose drift has no argument, or whose scalar
-        // has no lane to read the witness through, is the lane's to
+        // finest schedule), whose drift has no argument, whose faces' run
+        // off the locus does not read, or whose scalar has no lane to read
+        // the witness through, is the lane's to
         // refuse, typed, rather than no tangency: it never meets a later
         // stage unglued (C8).
         TangentVerdict::NotCertifiable(
             Uncertified::SagUnreached
             | Uncertified::WitnessUnbounded
             | Uncertified::DriftUnargued(_)
-            | Uncertified::NoLane,
+            | Uncertified::NoLane
+            | Uncertified::RunUnread,
         ) => {
             return Err(Refused(BooleanError::TangencyUnsupported));
         }
@@ -10600,67 +10693,162 @@ mod tests {
     use super::*;
     use geom_core::COINCIDENCE_RECOURSE;
 
-    /// **The glue door reads a tangency's second order across the
-    /// region both faces occupy** (`crates/topo/README.md`, tier 3′): a
-    /// unit cylinder-wall sheet and a sheet of radius 1 − δ, δ a hundred
-    /// escalation bands, tangent inside it along the ruling at `x = 1`,
-    /// each on its own operand, the wall over angles (−0.5, `shared`) and
-    /// the bore's over (−`shared`, 0.3). Where both sheets are they part
-    /// by under a band, so the door's table reads the second order in band
-    /// and refuses the pair rather than glue it: red where the sagitta is
-    /// levered at the meet's diameter, or at either sheet's own reach from
-    /// the ruling. Nested, the bore over ±0.3 inside the wall over ±0.5,
-    /// the sheets part by four bands and the door glues the tangency.
-    #[test]
-    fn the_glue_door_reads_a_near_equal_bores_second_order_where_both_sheets_are() {
+    /// Two cylinder-wall sheets on two bodies: a unit wall about the
+    /// origin over angles `wall`, z in [0, 1], and a bore of radius 1 − `d`
+    /// about (`d`, 0, 0) over `bore`, z in [0.2, 0.8], tangent inside it
+    /// along the ruling at x = 1, both turned `turn` about z.
+    fn near_equal_bore(
+        d: f64,
+        (wall, bore): ((f64, f64), (f64, f64)),
+        turn: f64,
+    ) -> ((Body<f64>, FaceKey), (Body<f64>, FaceKey)) {
         use crate::test_support_fixtures::{CylFrame, CylKey, cyl_wall_sheet_keyed};
         use geom_core::Vec3;
         let tol = Tol::witness();
-        let band = Band::linear(tol).unwrap();
-        let d = 100.0 * band.escalate();
+        let (c, s) = (turn.cos(), turn.sin());
         let sheet = |x: f64, radius: f64, us: (f64, f64), zs: (f64, f64), sense: bool| {
             let mut body = Body::<f64>::new();
             let frame = CylFrame {
-                origin: Point3::new(x, 0.0, 0.0),
+                origin: Point3::new(x * c, x * s, 0.0),
                 axis: Vec3::unit_z(),
                 radius,
-                u_ref: Vec3::unit_x(),
+                u_ref: Vec3::new(c, s, 0.0),
             };
             let (face, _) = cyl_wall_sheet_keyed(&mut body, frame, CylKey::Bare, us, zs, tol);
             crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
             crate::test_support_fixtures::set_sheet_sense(&mut body, face, sense, tol);
             (body, face)
         };
-        let door = |wall: (f64, f64), bore: (f64, f64)| {
-            let (a, fa) = sheet(0.0, 1.0, wall, (0.0, 1.0), true);
-            let (b, fb) = sheet(d, 1.0 - d, bore, (0.2, 0.8), false);
-            verify_distinct(&a, fa, &b, fb, DeclarationRead::Moot, band)
-        };
-        let said = |read: &Result<DistinctGlue<f64>, TangencyFailure>| match read {
+        (
+            sheet(0.0, 1.0, wall, (0.0, 1.0), true),
+            sheet(d, 1.0 - d, bore, (0.2, 0.8), false),
+        )
+    }
+
+    /// What the glue door said of a pair, for a failing assertion.
+    fn door_said(read: &Result<DistinctGlue<f64>, TangencyFailure>) -> String {
+        match read {
             Ok(DistinctGlue::Tangent(_)) => "glued a tangency".to_owned(),
             Ok(DistinctGlue::Junction(_)) => "glued a junction".to_owned(),
             Err(TangencyFailure::Refused(e)) => format!("refused {e:?}"),
             Err(_) => "no tangency".to_owned(),
-        };
-        for shared in [1e-3, 1e-2, 0.1] {
-            let read = door((-0.5, shared), (-shared, 0.3));
+        }
+    }
+
+    /// The glue door on [`near_equal_bore`].
+    fn bore_door(
+        d: f64,
+        windows: ((f64, f64), (f64, f64)),
+        turn: f64,
+    ) -> Result<DistinctGlue<f64>, TangencyFailure> {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let ((a, fa), (b, fb)) = near_equal_bore(d, windows, turn);
+        verify_distinct(&a, fa, &b, fb, DeclarationRead::Moot, band)
+    }
+
+    /// Whether the door refused the touch in band at the predicate
+    /// `predicate`, or at any where `None`.
+    fn refused_in_band(
+        read: &Result<DistinctGlue<f64>, TangencyFailure>,
+        predicate: Option<&str>,
+    ) -> bool {
+        matches!(
+            read,
+            Err(TangencyFailure::Refused(BooleanError::Escalated {
+                decision: BooleanDecision::Coincidence(Coincide::Contact, _),
+                diag,
+            })) if predicate.is_none_or(|p| diag.predicate == Some(p))
+        )
+    }
+
+    /// **The glue door levers a tangency's second order at how far both
+    /// faces run off the locus** (`crates/topo/README.md`, tier 3′): a
+    /// unit wall and a bore of radius 1 − δ tangent inside it along a
+    /// ruling ([`near_equal_bore`]), the wall over angles (−0.5, `shared`)
+    /// and the bore over (−`shared`, 0.3), so on each side of the ruling
+    /// they run beside each other `shared` radians. At δ a hundred bands,
+    /// and at δ ten thousand bands sharing ±1e-3, the sheets part by under
+    /// a band over that run, so the door's table reads the second order in
+    /// band and refuses the pair rather than glue it. Red where the
+    /// sagitta is levered at the meet's diameter, at its box, or at either
+    /// sheet's own reach from the ruling. Nested, the bore over ±0.3
+    /// inside the wall over ±0.5, the sheets part by four bands and the
+    /// door glues the tangency.
+    #[test]
+    fn the_glue_door_reads_a_near_equal_bores_second_order_where_both_sheets_are() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (bands_100, bands_1e4) = (100.0 * band.escalate(), 1e4 * band.escalate());
+        for (d, shared) in [
+            (bands_100, 1e-3),
+            (bands_100, 1e-2),
+            (bands_100, 0.1),
+            (bands_1e4, 1e-3),
+        ] {
+            let read = bore_door(d, ((-0.5, shared), (-shared, 0.3)), 0.0);
             assert!(
-                matches!(
-                    read,
-                    Err(TangencyFailure::Refused(BooleanError::Escalated {
-                        decision: BooleanDecision::Coincidence(Coincide::Contact, _),
-                        ..
-                    }))
-                ),
-                "sharing ±{shared} rad: the second order is in band: {}",
-                said(&read)
+                refused_in_band(&read, None),
+                "δ {d}, sharing ±{shared} rad: the second order is in band: {}",
+                door_said(&read)
             );
         }
-        let read = door((-0.5, 0.5), (-0.3, 0.3));
+        let read = bore_door(bands_100, ((-0.5, 0.5), (-0.3, 0.3)), 0.0);
         assert!(
             matches!(read, Ok(DistinctGlue::Tangent(_))),
             "nested: the sheets part by four bands and the door glues: {}",
-            said(&read)
+            door_said(&read)
+        );
+    }
+
+    /// **The shared run reads the same arm however the pose is turned**
+    /// ([`touch_reach_of`]): the near-equal bore at δ ten thousand bands,
+    /// the sheets sharing ±1e-3 rad off the ruling, read upright and turned
+    /// 45° about z. Each reads the run the sheets share, 1e-3 to within its
+    /// covers. A box in aimed axes reads 0.045 upright and another arm
+    /// turned.
+    #[test]
+    fn the_shared_run_reads_the_same_arm_however_the_bore_is_turned() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let d = 1e4 * band.escalate();
+        let arm = |turn: f64| {
+            let ((a, fa), (b, fb)) = near_equal_bore(d, ((-0.5, 1e-3), (-1e-3, 0.3)), turn);
+            let faces = faces_meet((&a, fa), (&b, fb), band).unwrap();
+            let line = geom::Curve3::Line(geom::Line {
+                origin: Point3::new(turn.cos(), turn.sin(), 0.0),
+                dir: geom_core::UnitVec3::exact_z(),
+            });
+            let reach = touch_reach_of(&faces, &line, band).unwrap();
+            match reach.across {
+                geom_brep::SharedRun::Arm(arm) => arm.beside().expect("a definite run").length(),
+                other => panic!("turned {turn}: the run did not read: {other:?}"),
+            }
+        };
+        let (upright, turned) = (arm(0.0), arm(core::f64::consts::FRAC_PI_4));
+        assert!(
+            (upright - 1e-3).abs() < 1e-6,
+            "upright: the run is the ±1e-3 the sheets share, read {upright}"
+        );
+        assert!(
+            (upright - turned).abs() < 1e-12,
+            "the same arm turned: {upright} upright, {turned} turned"
+        );
+    }
+
+    /// **The pose Ev's answer on the sliver run decides** (`[ev]` PR 9384,
+    /// three-arm): the near-equal bore at δ a hundred bands, each sheet
+    /// ending 0.6·Kε past the ruling on the side the other runs on, so the
+    /// two run beside each other 0.6·Kε each way: a run in the sliver band.
+    /// Under the three-arm form it is a margin like any other and refuses
+    /// in band at the run's own predicate; under the two-arm form it would
+    /// read as meeting only on the locus and build.
+    #[test]
+    fn a_sliver_run_refuses_in_band_the_pose_evs_three_arm_answer_decides() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let s = 0.6 * band.escalate();
+        let read = bore_door(100.0 * band.escalate(), ((-0.5, s), (-s, 0.3)), 0.0);
+        assert!(
+            refused_in_band(&read, Some(geom_brep::shared_run::SHARED_RUN)),
+            "a run of 0.6·Kε refuses in band at the shared run: {}",
+            door_said(&read)
         );
     }
 

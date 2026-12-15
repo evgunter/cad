@@ -387,6 +387,11 @@ pub enum Uncertified {
     /// relative curvature's drift bound has no soundness argument
     /// (`work/tang/the-off-coaxial-torus-and-cone-drift-bound-has-no-soundness-argument.md`).
     DriftUnargued(geom::SurfaceKind),
+    /// How far the two faces both run off the locus cannot be read across
+    /// it (`geom_brep::shared_run`: an oblique meridian, or a locus that is
+    /// neither a line nor a coaxial circle), and no wider extent stands in
+    /// for it (`crates/topo/README.md`, tier 3′).
+    RunUnread,
 }
 
 impl Uncertified {
@@ -405,9 +410,10 @@ impl Uncertified {
     pub const fn reach(self) -> ContactReach {
         match self {
             Self::OutsideLane | Self::NoSpanBounds | Self::NoLane => ContactReach::NoLane,
-            Self::SagUnreached | Self::WitnessUnbounded | Self::DriftUnargued(_) => {
-                ContactReach::Unread
-            }
+            Self::SagUnreached
+            | Self::WitnessUnbounded
+            | Self::DriftUnargued(_)
+            | Self::RunUnread => ContactReach::Unread,
         }
     }
 
@@ -438,6 +444,10 @@ impl Uncertified {
             Self::DriftUnargued(_) => {
                 "the locus is a circle off the axis of a torus or cone, where the relative \
                  curvature's drift bound has no soundness argument"
+            }
+            Self::RunUnread => {
+                "how far the two faces both run off the locus cannot be read across it, and no \
+                 wider extent stands in for it"
             }
         }
     }

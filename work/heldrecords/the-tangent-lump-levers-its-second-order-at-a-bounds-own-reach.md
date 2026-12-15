@@ -36,3 +36,12 @@ face and reads a definite side the shared region holds in band. A first
 step is to build one: a sector pair whose bound is far longer than the
 other face's extent across it, at a relative curvature whose sagitta at
 the shared reach is inside the band. Then pin which way it reads.
+
+## NOTE (PR 9314, 2026-12-15)
+
+PR 9314 builds the reading this row's fix should lever at:
+`geom_brep::shared_run`, how far two faces both run off a shared locus,
+decided as a margin (`crates/topo/README.md`, tier 3′, as `[ev]` PR 9384
+states it). The injective second-order arm (`injective::extent_of`) moves
+to the same reading on its own row, if one is filed. Neither moves in
+PR 9314.

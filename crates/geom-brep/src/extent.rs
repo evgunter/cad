@@ -609,68 +609,11 @@ impl ExtentBall<f64> {
     }
 }
 
-/// **The farthest a region stands from `around`**, as a lever from
-/// above: the lesser of `cover`'s far range about it
-/// ([`Cover::range_about`]) and its box's, read in axes aimed along the
-/// line or the circle's axis ([`BoxAxes::aimed`]). A meet's range folds
-/// to the lesser of its parts' ranges, each a whole part's reach, not the
-/// reach of what the parts share; the box, whose supports are the least of
-/// the parts' along each axis, bounds the shared region across the site.
-/// From above is the permissive side for a second order levered at it: a
-/// longer arm reads a sagitta definite sooner, so the cap must be the
-/// shared region's own.
-#[must_use]
-pub fn cover_reach_about<T: Real>(cover: &Cover<T>, around: &Around<T>) -> Lever<T> {
-    let range = cover.range_about(around).1;
-    Lever::of_consumed_extent(range.min(box_reach_about(cover, around)))
-}
-
-/// [`cover_reach_about`]'s box reading: the farthest a point of `cover`'s
-/// box in axes aimed at `around` stands from it, from above. A point's
-/// site is read in the world's axes.
-fn box_reach_about<T: Real>(cover: &Cover<T>, around: &Around<T>) -> T {
-    // How far an interval's points stand from zero, at most and at least.
-    let far = |lo: T, hi: T| lo.abs().max(hi.abs());
-    let near = |lo: T, hi: T| lo.max(T::zero() - hi).max(T::zero());
-    let framed = |aim: UnitVec3<T>, at: Point3<T>| {
-        let axes = BoxAxes::aimed(aim);
-        let (lo, hi) = cover.box_in(&axes);
-        let [r0, r1, r2] = axes.rows();
-        let o = at - Point3::origin();
-        let (o0, o1, o2) = (r0.dot(o), r1.dot(o), r2.dot(o));
-        (
-            (lo.x - o0, hi.x - o0),
-            (lo.y - o1, hi.y - o1),
-            (lo.z - o2, hi.z - o2),
-        )
-    };
-    match around {
-        Around::Line(line) => {
-            let (_, (l1, h1), (l2, h2)) = framed(line.dir, line.origin);
-            let (a, b) = (far(l1, h1), far(l2, h2));
-            (a.powi(2) + b.powi(2)).sqrt()
-        }
-        Around::Circle(core) => {
-            let ((l0, h0), (l1, h1), (l2, h2)) = framed(core.axis.dir, core.axis.origin);
-            let radius = core.radius.abs();
-            let (a, b) = (far(l1, h1), far(l2, h2));
-            let r_far = (a.powi(2) + b.powi(2)).sqrt();
-            let (n1, n2) = (near(l1, h1), near(l2, h2));
-            let r_near = (n1.powi(2) + n2.powi(2)).sqrt();
-            let radial = (r_far - radius).max(radius - r_near);
-            let axial = far(l0, h0);
-            (radial.powi(2) + axial.powi(2)).sqrt()
-        }
-        Around::Point(p) => {
-            let (lo, hi) = cover.box_in(&BoxAxes::World);
-            let (dx, dy, dz) = (
-                far(lo.x - p.x, hi.x - p.x),
-                far(lo.y - p.y, hi.y - p.y),
-                far(lo.z - p.z, hi.z - p.z),
-            );
-            (dx.powi(2) + dy.powi(2) + dz.powi(2)).sqrt()
-        }
-    }
+/// **How far two faces both run off a shared locus, as a lever**
+/// ([`crate::shared_run`]): the run read from above off the faces' covers
+/// or meridian windows, a consumed extent of the pair.
+pub(crate) fn shared_run_lever<T: Real>(run: T) -> Lever<T> {
+    Lever::of_consumed_extent(run)
 }
 
 /// **The farthest an arc of `carrier` over `[t0, t1]` stands from

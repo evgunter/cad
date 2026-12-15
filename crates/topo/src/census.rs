@@ -23339,10 +23339,10 @@ mod same_solid_tangent_lines {
     /// angles, the bore over heights `zb`. Where both sheets are, they part
     /// by at most δ(1 − cos u) at the angle u farthest from the ruling.
     /// Along the ruling the two walls do not part, so the second order,
-    /// κ_rel = δ / (1 − δ), is a sagitta levered at how far the region
-    /// both sheets occupy stands from the ruling, not at its length along
-    /// it nor at either sheet's own reach (`crates/topo/README.md`, tier
-    /// 3′). Each pose below parts by under a band where both sheets are:
+    /// κ_rel = δ / (1 − δ), is a sagitta levered at how far both sheets
+    /// run off the ruling (`geom_brep::shared_run`), not at its length
+    /// along it nor at either sheet's own reach (`crates/topo/README.md`,
+    /// tier 3′). Each pose below parts by under a band where both sheets are:
     /// the pass escalates (on the second order, or nearer the band on the
     /// locus's own reading first), never reading the residue into a touch,
     /// whatever the bore's height. Red where the arm is the meet's diameter
