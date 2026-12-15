@@ -518,10 +518,12 @@ impl<T: Decide> SideImage<T> {
     }
 
     /// **The image's boxes of `span` on the chart**
-    /// ([`crate::Pcurve::chart_box`]), a chain each meeting the next, so a
-    /// path between any two of the image's points over the span runs
-    /// through them in turn. On the walk's own carrier, one box over the
-    /// parameters between the span's ends.
+    /// ([`crate::Pcurve::chart_box`]), a tree of boxes: each wrapped
+    /// piece meets the box over the inner arc through the joining box at
+    /// its end, so a path between any two of the image's points over the
+    /// span runs through the boxes on the tree's path between them. On
+    /// the walk's own carrier, one box over the parameters between the
+    /// span's ends.
     ///
     /// On a face's own closed edge the span is the shorter arc between
     /// its ends' parameters, the second read within half a turn of the
@@ -891,7 +893,10 @@ fn kept_across<T: Real>(x: T, off: T, theta: T) -> T {
 /// radius `ρ` ([`crate::implicit::min_radius_of_curvature`]) and a point
 /// within `δ` of the face. An edge's carrier lies within the run's ε of
 /// each face (C2's limb 2), the zero of the linear band the fold is read
-/// at, which `δ` is. `None` for a cone, whose curvature has no bound near
+/// at, which `δ` is. That is checked where the carrier is certified
+/// (limb 2's reader, `crate::carrier_net`, or a structural row's
+/// chart-image certificate), not again here or at rest: check 5
+/// (`topo::validate`) tests a carrier against a planar face alone. `None` for a cone, whose curvature has no bound near
 /// its apex, a spindle, and a face with no implicit form
 /// (`work/embedsmooth/a-cone-or-spindle-beside-a-spline-face-earns-no-span-bound.md`).
 fn implicit_turn<T: Decide>(

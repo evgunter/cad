@@ -8867,12 +8867,13 @@ pub(crate) fn tier3_local_checks_marked<
         // A spline face (`Nurbs`, or `Approx` through its fit) is read
         // off its chart's jet at the edge's image on it (C7): what its
         // stations prove, a sign or class that changes between them, a
-        // lamina, an escalation, is found as an analytic face's is. What
-        // they agree on is a class of the edge where the faces' curvature
-        // bound carries it across every span between them, and is marked
-        // as an analytic face's is; where it does not
-        // (`geom_brep::WedgeRung::Span`) the edge stays `Unmarked` with no
-        // class kept. The prefer-intrinsic demand stays off
+        // lamina, an escalation, is found as an analytic face's is. A
+        // crease they agree on is a class of the edge where the faces'
+        // normal bound carries its sign across every span between them,
+        // and is marked as an analytic face's is; a tangency they agree
+        // on (a seam or a wedge end) is never carried across the spans.
+        // Where nothing is carried (`geom_brep::WedgeRung::Span`) the edge
+        // stays `Unmarked` with no class kept. The prefer-intrinsic demand stays off
         // them: their wall junctions keep the conventional descriptions
         // their loft and sweep builders mint (the README's
         // prefer-intrinsic paragraph).

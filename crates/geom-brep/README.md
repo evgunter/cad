@@ -1871,10 +1871,12 @@ it. Each face's unit normal and its normal curvature along the edge
 are read from the face's parametric jet at the edge's pcurve point
 (`S_u × S_v` normalised, and `II(d̂,d̂)/I(d̂,d̂)`), whatever the
 surface's kind: an edge beside a `Nurbs` or `Approx` face is classed
-and marked as one beside an analytic face is, so D1's jet-determinate
-test is applied there, and an in-band κ_rel, a lamina or a mixed edge
-beside a spline face refuses at rest as it does beside an analytic
-one. The shared-rim routing reads a spline face the same way. What
+and marked as one beside an analytic face is. Today that holds for
+what its stations prove, so a lamina or a mixed edge beside a spline
+face refuses at rest as it does beside an analytic one, and for a
+crease, whose sign the bound below carries across the spans; it does
+not yet hold for a tangency (below). The shared-rim routing reads a
+spline face the same way. What
 lets a spline face's stations stand for the spans between them is a
 certified bound on how far the faces' normals can turn across each
 span. Today's means carries a crease's sign: each face's unit normal

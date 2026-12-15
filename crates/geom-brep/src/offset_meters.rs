@@ -1548,6 +1548,75 @@ mod tests {
         );
     }
 
+    /// **A window's normal turn holds the normal's turn along both chart
+    /// directions, at either curvature's sign** ([`window_normal_turn`]).
+    /// The chart `z = a(u − ½)² + b(v − ½)²` over the unit square, with
+    /// `x = u` and `y = v`, bends at `2a` along `u` and `2b` along `v`:
+    /// saddles with `|a|, |b|` of `1` and `¼` (or `¼` and `1`) and
+    /// opposite signs, and troughs with one of them zero, each either way
+    /// up. A box long in `u` and one long in `v`, each with both widths
+    /// nonzero, each read a turn that holds the angle between the normals
+    /// at the box's long ends. Red under a path that drops either
+    /// direction's term, and, on a trough bent downward (whose greater
+    /// principal curvature is enclosed at zero, as the saddle's is not
+    /// tightly enough), under a bend that keeps only the greater
+    /// curvature and not the lesser's magnitude.
+    #[test]
+    fn a_windows_normal_turn_holds_the_saddles_turn_both_ways() {
+        let kv = || {
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap()
+        };
+        // `(u − ½)²`'s quadratic Bernstein coefficients.
+        let c = [0.25, -0.25, 0.25];
+        for (a, b) in [
+            (-1.0, 0.25),
+            (1.0, -0.25),
+            (0.25, -1.0),
+            (-0.25, 1.0),
+            (-1.0, 0.0),
+            (1.0, 0.0),
+            (0.0, -1.0),
+            (0.0, 1.0),
+        ] {
+            let control = (0..3)
+                .flat_map(|i| {
+                    (0..3).map(move |j| {
+                        let (u, v) = (f64::from(i) / 2.0, f64::from(j) / 2.0);
+                        geom_core::Point3::new(u, v, a * c[i as usize] + b * c[j as usize])
+                    })
+                })
+                .collect();
+            let net = geom::surfaces::NurbsSurface::new(kv(), kv(), control, vec![1.0; 9]).unwrap();
+            let normal = |u: f64, v: f64| {
+                let n = geom_core::Vec3::new(-2.0 * a * (u - 0.5), -2.0 * b * (v - 0.5), 1.0);
+                n / n.norm()
+            };
+            for [u_lo, u_hi, v_lo, v_hi] in [[0.1, 0.9, 0.45, 0.55], [0.45, 0.55, 0.1, 0.9]] {
+                let (u_m, v_m) = ((u_lo + u_hi) / 2.0, (v_lo + v_hi) / 2.0);
+                let read = if u_hi - u_lo > v_hi - v_lo {
+                    normal(u_lo, v_m)
+                        .dot(normal(u_hi, v_m))
+                        .clamp(-1.0, 1.0)
+                        .acos()
+                } else {
+                    normal(u_m, v_lo)
+                        .dot(normal(u_m, v_hi))
+                        .clamp(-1.0, 1.0)
+                        .acos()
+                };
+                for resolution in CellResolution::LADDER {
+                    let turn = window_normal_turn(&net, &[[u_lo, u_hi, v_lo, v_hi]], resolution)
+                        .expect("a regular saddle's window is read");
+                    assert!(
+                        read <= turn,
+                        "a {a}, b {b}, box {:?} at {resolution:?}: the normals turn {read} past {turn}",
+                        [u_lo, u_hi, v_lo, v_hi]
+                    );
+                }
+            }
+        }
+    }
+
     /// **A cell whose partial does not certify counts as touching the
     /// point.** The unit square in `z = 0`, read from `(0.5, 0.5, 10)`:
     /// at `10` with certified partials, and at `0` once `S_u`'s `z`
