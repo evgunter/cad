@@ -2,10 +2,12 @@
 id: a-unions-fold-re-runs-the-pair-booleans-its-contact-judgement-already-ran
 kind: issue
 title: A union's fold re-runs every pair boolean its contact judgement already ran, so the joined teapot costs twice its joins
-status: dispatched
+status: closed
+closed: 2026-12-15
 opened: 2026-12-06
 priority: P1
 cost: M
+pr: 9310
 ---
 
 Filed by the SPLICE unit that ships the joined teapot (branch
@@ -114,3 +116,17 @@ twice; the next cost lever is the per-step gate
 (`a-unions-fold-gates-the-whole-accumulation-at-every-step`). This row now
 holds only decision 2, which SPLICE lane H is building on
 `splice/handed-verdict-one-form`; it closes with that PR.
+
+## Closed (2026-12-15)
+
+Decision 2 landed in PR 9310: a handed verdict builds the body and rows that
+deciding builds, as far as DM4's "A decision has one form" states today.
+The gaps that remain are filed: `a-handed-fold-step-records-no-section-rows`,
+`a-handed-junction-carries-no-rim-so-its-ends-are-not-settled`,
+`a-margin-bearing-handed-decision-has-a-row-by-convention`, and ONEDOOR's
+`a-given-one-carrier-verdict-is-used-over-faces-it-was-not-read-over`.
+
+The cost this row was filed for stands. Ev dropped the reuse (PR 9292), so
+the teapot union still pays its first pair twice, and render.yml's
+`scene-inputs` timeout stays as it is. The next lever on that cost is
+`a-unions-fold-gates-the-whole-accumulation-at-every-step`.

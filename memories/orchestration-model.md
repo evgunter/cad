@@ -125,11 +125,14 @@ Ev's standing instructions for implementation work:
   arguments are still live, often that the question beneath them
   has not been asked yet. Reconciliation ends with an agreed
   recommendation or a split stated so Ev can rule on it. Only then
-  open the `[ev]` PR:
-  its body carries each designer's `For Ev` section verbatim, labelled
-  A, B (and C), **never saying which model wrote which** (Ev, 2026-09-25:
-  so Ev's judgement is not biased). Act on the `For the orchestrator`
-  sections yourself. Every such fork is a row in the design-fork
+  open the `[ev]` PR. Its body is one decision document that you
+  write from the reconciled recommendation
+  (`docs/prompts/ev-pr.md`). A split is stated by label, A,
+  B (and C), with each side's argument, **never saying which model
+  wrote which** (Ev, 2026-09-25: so Ev's judgement is not biased).
+  The reports stay with the fork's record on its analysis branch.
+  Act yourself on what a report says apart from the design (missing
+  context, errors in the brief, defects off the question). Every such fork is a row in the design-fork
   experiment ([[experiments]]), recorded per
   `docs/DESIGN-FORK-PROTOCOL.md`.
 - **Keep an orchestrator log of decisions made unilaterally** and keep
