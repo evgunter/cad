@@ -91,8 +91,11 @@ macro_rules! asked {
 }
 
 /// A rectangle `2 × 1` cm.
+/// A rectangle `2·s × s`, `s` a million band widths (`1` cm at the
+/// default band): the slab's caps and struts round alike at every band.
 fn rect() -> Vec<(f64, f64)> {
-    vec![(0.0, 0.0), (2e-2, 0.0), (2e-2, 1e-2), (0.0, 1e-2)]
+    let s = 1e6 * band().escalate();
+    vec![(0.0, 0.0), (2.0 * s, 0.0), (2.0 * s, s), (0.0, s)]
 }
 
 /// A square ring 1 cm across, its wall 2 mm thick, cut through at one
@@ -127,7 +130,7 @@ fn caps_at_band(got: &Embedding, caps: [FaceKey; 2], holds: impl Fn((f64, f64)) 
 
 /// **A turned slab whose caps share nothing and stand a hair over the
 /// band's width apart refuses at its caps by one bracket across the
-/// band's edge.** `2 × 1` cm, `K·ε·(1 + 10⁻⁹)` thick, turned `0.7` rad:
+/// band's edge.** `2 × 1` cm at the default band ([`rect`]), `K·ε·(1 + 10⁻⁹)` thick, turned `0.7` rad:
 /// the turn rounds the caps' gap to either side of `K·ε`, so no
 /// enclosure of it parts them, and the bracket holds the edge and stops
 /// narrowing. The question refuses [`EngineRefusal::BandGap`] naming the
