@@ -1698,3 +1698,11 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - When frozen: read docs/SECOND-REVIEWER-PROTOCOL.md, dispatch the dual review.
 - 06:11Z: tip-on-chord10 SETTLED (lens/impl-tip10-release-0610Z.md): implementer misread its BASE column; at 24f45829cb debug 24/24 and release 12/12 mesh. No determinism question. Local commit 2d3f27a324 on ev-rim-chord-fold (wt-ev-rim-chord-fold) removes the "disagreement" section from the unexercised issue and adds a correction log line — NOT PUSHED: push only after 8761's hosted run on 94872fec08 completes (a push would cancel/requeue it), then merge 8761 without a fresh run (tracker-only on top). PR 9312's body patched. 8761's gate jobs all still queued at 06:10Z (queued since ~06:00Z).
 - Lens implementer is done (session_01BJC3B58fVaSgjzUZ14pg3a): archive after 8761 lands clean.
+
+## 2026-12-15 06:25Z check-in
+- No comment from Ev since 05:52Z. Main 5d8624ddfa; no rule drift; no incoming on work/tesslane.
+- PR 8761 (94872fec08): hosted run IN PROGRESS (4 jobs running, 8 queued; step fixtures green) — queued ~06:00Z, first gate jobs began before 06:24Z. Waiting. Local unpushed 2d3f27a324.
+- PR 9329: head 9490e5fa58, run queued (two earlier runs cancelled by the lane's pushes); not frozen.
+- PR 9351: head b24998c6a9 (06:14Z, rows through tessellate); base 671e5490d2 not merged yet → merge ref red, no hosted CI; lane has the message.
+- PR 8752's checks on 86dd03409c completed (docs).
+- Next check-in armed (30 min).
