@@ -184,7 +184,7 @@ use crate::cell_region::{
     Ball, BoundaryStop, CellRegion, cell_region_lifted, centre, lift_boundary, station_region,
 };
 use crate::census::depth_gap;
-use crate::entity::{EdgeKey, EntityId, Face, FaceKey, HalfEdgeKey, VertexKey};
+use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::injective::{
     self, Axis, Boundary, Iso, Local, Near, Outcome, Piece, Refine, Rim, Shared, Use, full_turn,
 };
@@ -4104,8 +4104,8 @@ fn lifted_ends<T: CertifiedBounds>((lo, hi): (T, T)) -> Option<(f64, f64)> {
 /// where that is less than a turn; the turn from its low end where it
 /// reaches one; the canonical turn where an end does not certify. Every
 /// whole-turn chart window comes here, as the turn from the widest gap
-/// ([`crate::cover::PeriodicChartWindow`], "a whole turn"), a turn and
-/// an ulp wide: this keeps its start, where the canonical turn would
+/// ([`crate::cover::PeriodicChartWindow`], "a whole turn"), a turn's
+/// enclosure wide: this keeps its start, where the canonical turn would
 /// move it back onto a line at `0`. A sphere's whole turn is the one
 /// exception: [`window_of`] puts it on the canonical turn, the grid
 /// every whole-sphere face is split on.
@@ -4360,7 +4360,11 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
         }
         Surface::Nurbs(net) => match knot_domain(net) {
             Err(carrier) => return unsupported(carrier),
-            Ok(domain) if iso_bounded_domain(body, f.record(), domain) => {
+            Ok(domain)
+                if f.record().rings.is_empty()
+                    && crate::pcurves::Lift::read(body, f.record().outer)
+                        .is_ok_and(|rows| iso_bounded_domain(&rows, domain)) =>
+            {
                 (domain.0, domain.1, Region::Whole)
             }
             Ok(domain) => superset(domain.0, domain.1),
@@ -4541,31 +4545,29 @@ fn knot_domain(net: &NurbsSurface<Interval>) -> Result<ParamRect, &'static str> 
 /// face's window is [`Region::Whole`]; any other face on the chart is a
 /// region of the domain, read as [`Region::Trimmed`].
 ///
-/// The test reads the face's one loop through its lift
-/// ([`crate::pcurves::Lift::read`]): each half-edge's stored chart image,
-/// moved by the joint elements summed along the loop, so the two halves
-/// of a seam sit on the two columns they bound. It holds when
+/// The test reads the face's outer loop through its lift
+/// ([`crate::pcurves::Lift::read`], by the caller, which asks too that the
+/// face has no ring): each half-edge's stored chart image, moved by the
+/// joint elements summed along the loop, so the two halves of a seam sit
+/// on the two columns they bound. It holds when
 ///
-/// - the face has no ring, and every image is an iso by VARIANT
+/// - every image is an iso by VARIANT
 ///   ([`Pcurve::IsoLine`], [`Pcurve::IsoArc`]): a straight segment of
 ///   the chart, a shape no scalar test has to decide;
 /// - each image holds one chart coordinate at a bound of the domain at
 ///   both of its ends, so the whole segment lies on that side. The held
 ///   coordinate is exact structure by the variant (its velocity is an
-///   exact zero); the moving one is the lift's joint there, read as a
-///   point ([`crate::pcurves::Lift::joint_point`],
-///   [`crate::pcurves::Lift::exit_point`]): the meet, the neighbouring
-///   line's held value, at a corner, and the interval the image
-///   evaluates to at a cut, since an edge's parameter span need not be
-///   a point;
-/// - each image's end meets the next one's start, as intervals within
-///   a few ulps of their magnitude, so the images chain into one closed
-///   curve on the domain's boundary. At a corner the two read one meet,
-///   so this compares at cuts alone: that an image's own end reaches its
-///   corner is not read here, and a row whose map stops short of its
-///   column still reads as the whole patch. That rests on the joint
-///   concession (`injective`'s module docs): the body's certificates
-///   bind the image's end and the vertex within `4ε`;
+///   exact zero); the moving one is the lift's joint there
+///   ([`crate::pcurves::Lift::joint_point`]): the meet, the neighbouring
+///   line's held value, at a corner, and the leaving image's entry at a
+///   cut;
+/// - the loop closes in the chart, and each image runs from its joint to
+///   the next one's, every joint read once, so the images chain into one
+///   closed curve on the domain's boundary. That an image's own end
+///   reaches its joint is not read here, and a row whose map stops short
+///   of its column still reads as the whole patch. That rests on the
+///   joint concession (`injective`'s module docs): the body's
+///   certificates bind the image's end and the vertex within `4ε`;
 /// - that curve winds once. Its shoelace is the winding times the
 ///   domain's area, so the interval quotient of the two encloses an
 ///   integer, and it holds only where that enclosure isolates `±1`. The
@@ -4576,16 +4578,13 @@ fn knot_domain(net: &NurbsSurface<Interval>) -> Result<ParamRect, &'static str> 
 /// every point of that boundary, so the loop is the whole boundary and
 /// the face is the whole patch.
 fn iso_bounded_domain<T: Decide + CertifiedBounds>(
-    body: &Body<T>,
-    f: &Face,
+    rows: &crate::pcurves::Lift<T>,
     (u, v): ParamRect,
 ) -> bool {
-    if !f.rings.is_empty() {
+    if !rows.closes_in_chart() {
         return false;
     }
-    let Ok(rows) = crate::pcurves::Lift::read(body, f.outer) else {
-        return false;
-    };
+    let n = rows.rows().len();
     let on_side = |(x, y): (Interval, Interval)| {
         let (x, y) = (exact(x), exact(y));
         [
@@ -4601,32 +4600,22 @@ fn iso_bounded_domain<T: Decide + CertifiedBounds>(
         if !matches!(&row.pcurve, Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. }) {
             return false;
         }
-        // The lift's joints, in chain order: a row/column corner is the
-        // meet of the two held values, which are the domain's bounds
-        // exactly where the face is the whole patch.
-        let (a, b) = (point(rows.joint_point(i)), point(rows.exit_point(i)));
+        // The lift's joints, in chain order, each read once: a row/column
+        // corner is the meet of the two held values, which are the
+        // domain's bounds exactly where the face is the whole patch, and a
+        // cut between two images on one line is the leaving image's
+        // entry. A row runs from its joint to the next row's.
+        let (a, b) = (
+            point(rows.joint_point(i)),
+            point(rows.joint_point((i + 1) % n)),
+        );
         let (sa, sb) = (on_side(a), on_side(b));
         if !(0..4).any(|side| sa[side] && sb[side]) {
             return false;
         }
         path.push([a, b]);
     }
-    // Two ends meet where their enclosures overlap within a few ulps: at
-    // a cut between two images on one line each end is its image's chart
-    // point at a parameter (`p0 + pl·t`), whose rounding can leave the
-    // joint an ulp apart.
-    let meet = |p: Interval, q: Interval| {
-        let slack = |x: Interval| injective::few_ulps(x.lo().abs().max(x.hi().abs()));
-        p.is_certified()
-            && q.is_certified()
-            && p.lo() - slack(p) <= q.hi()
-            && q.lo() - slack(q) <= p.hi()
-    };
-    let closes = path
-        .iter()
-        .zip(path.iter().cycle().skip(1))
-        .all(|(this, next)| meet(this[1].0, next[0].0) && meet(this[1].1, next[0].1));
-    if path.is_empty() || !closes {
+    if path.is_empty() {
         return false;
     }
     let at = |x: f64| Interval::from_bounds(x, x);
@@ -8201,6 +8190,55 @@ mod extent_rows {
             ..Deck::IDENTITY
         };
         assert!(lo(turn) < 0.0, "winding: the entry keeps its own end");
+    }
+}
+
+#[cfg(test)]
+mod patch_bound_rows {
+    use crate::joint::{Deck, Winding};
+    use crate::pcurves::{Lift as Chain, LiftedRow};
+    use geom_brep::Pcurve;
+
+    /// **A loop that winds a period bounds no whole patch**
+    /// ([`super::iso_bounded_domain`]): the unit square's chain of iso rows,
+    /// each joint the meet of its two held values, bounds `[0, 1]²` when
+    /// the lift closes in the chart, and not when it is stated winding a
+    /// turn of `u`, though its rows and joints are the same. Red if the
+    /// winding is not asked: the polygon through the joints is then the
+    /// square either way.
+    #[test]
+    fn a_loop_that_winds_a_period_bounds_no_whole_patch() {
+        let span = (0.0, 1.0);
+        let row = |v: f64, u: (f64, f64)| {
+            LiftedRow::stated_for_tests(Pcurve::iso_row(v, u, span), span, true)
+        };
+        let column = |u: f64, v: (f64, f64)| {
+            LiftedRow::stated_for_tests(Pcurve::iso_column(u, v, span), span, true)
+        };
+        let square = |deck: Deck| {
+            Chain::stated_for_tests(
+                vec![
+                    row(0.0, (0.0, 1.0)),
+                    column(1.0, (0.0, 1.0)),
+                    row(1.0, (1.0, 0.0)),
+                    column(0.0, (1.0, 0.0)),
+                ],
+                Some(Winding { deck }),
+            )
+        };
+        let patch = ((0.0, 1.0), (0.0, 1.0));
+        assert!(
+            super::iso_bounded_domain(&square(Deck::IDENTITY), patch),
+            "closed: the whole patch"
+        );
+        let turn = Deck {
+            u: 1,
+            ..Deck::IDENTITY
+        };
+        assert!(
+            !super::iso_bounded_domain(&square(turn), patch),
+            "winding a turn: no whole patch"
+        );
     }
 }
 

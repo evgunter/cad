@@ -385,14 +385,16 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
         [0xc0b6_44b2_9ebf_9abc, 0x3b23_e132_16db_071e],
     ),
     ("loft_prism", [0xd3ce_dece_149d_e356, 0x6d45_152a_ef26_f951]),
+    // δ 0.01 re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
     (
         "pinned_wedge",
-        [0x6698_efdf_f7af_cdc0, 0x8c4e_63f5_1bb8_b49a],
+        [0xfba5_609f_dc2b_9c4a, 0x8c4e_63f5_1bb8_b49a],
     ),
-    // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
+    // δ 0.01 re-taken after PR 9073 decided the planar chart frame, δ 0.03 after PR 9006's
+    // cross form: positions identical, triangles re-chosen or re-ordered.
     (
         "corner_pinned_through_three",
-        [0xaaf6_85ab_7476_fc55, 0xa859_2956_cecb_63f5],
+        [0xaaf6_85ab_7476_fc55, 0xac62_5795_58e1_3fb5],
     ),
     (
         "swept_elbow",
