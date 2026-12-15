@@ -2947,7 +2947,7 @@ fn spline_floor<T: Decide>(
         return Ok(None);
     }
     let uv = match crate::spline_region::spline_face_placement(body, f, p, band) {
-        Ok((_, Some(uv))) => uv,
+        Ok((_, Some(foot))) => foot.uv,
         Ok((_, None)) => return Ok(None),
         Err(ContainError::Escalated {
             decision,

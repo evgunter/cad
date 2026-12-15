@@ -2,10 +2,11 @@
 id: a-pyramid-apex-touching-a-spline-wall-unions-to-a-contact-record-citing-no-decision
 kind: issue
 title: A pyramid apex touching a spline wall, and nothing else meeting, unions to ClassificationInvariant: its contact record cites no decision
-status: open
+status: review
 opened: 2026-12-15
 priority: P1
 cost: M
+branch: sectarms/apex-contact-cites
 ---
 
 

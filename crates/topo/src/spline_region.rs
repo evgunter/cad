@@ -24,7 +24,8 @@
 //! face's trim, and the reading is:
 //!
 //! - **In** where some foot decided within the band lies in the trim: the
-//!   point is within the band of a point of the face;
+//!   point is within the band of a point of the face, and the foot's
+//!   margin is the decision that put it there;
 //! - **Out** where some foot decided within the band exists and every
 //!   kept cell lies wholly outside the trim: no point of the face is
 //!   within the band, and the point is on the carrier;
@@ -42,7 +43,7 @@
 use std::collections::VecDeque;
 
 use geom::NurbsSurface;
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign};
+use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
 
 use crate::body::Body;
 use crate::contain::{ContainDecision, ContainError, CurvedPlacement, FaceContainment};
@@ -51,7 +52,7 @@ use crate::pcurves::PIECE_VISITS;
 use crate::pcurves::Side;
 use crate::spline_trim::{Patch, Rect, Trim, bezier_cells};
 use crate::splitting::Escalation;
-use crate::validate::decide;
+use crate::validate::decide_reported;
 // What this arm's rows read of the trim beside what the arm itself does.
 #[cfg(test)]
 use crate::spline_trim::{Piece, SPLINE_TRIM_CLEAR, bezier_pieces, image_pieces};
@@ -95,14 +96,13 @@ impl Caps {
 /// decision; an unsettled reading with no such decision is
 /// `Trim(None)`, the curved door's remainder.
 ///
-/// An `In` placement comes with the chart point of the in-trim foot it
-/// was decided at.
+/// An `In` placement comes with the in-trim foot it was decided at.
 pub(super) fn spline_face_placement<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
     band: Band,
-) -> Result<(CurvedPlacement, Option<(f64, f64)>), ContainError> {
+) -> Result<(CurvedPlacement, Option<Foot>), ContainError> {
     // Reached on a face the caller read as a spline chart (the curved
     // door) or a finished body's (the boolean's slit).
     let linked = body.proven_face(face).expect_described();
@@ -111,7 +111,7 @@ pub(super) fn spline_face_placement<T: Decide>(
     };
     Ok(match read(body, face, chart, q, band) {
         Reading::OffCarrier => (CurvedPlacement::OffCarrier, None),
-        Reading::In(uv) => (CurvedPlacement::Trim(Some(FaceContainment::In)), Some(uv)),
+        Reading::In(foot) => (CurvedPlacement::Trim(Some(FaceContainment::In)), Some(foot)),
         Reading::Out => (CurvedPlacement::Trim(Some(FaceContainment::Out)), None),
         Reading::Unsettled(None) => (CurvedPlacement::Trim(None), None),
         Reading::Unsettled(Some(diag)) => {
@@ -171,13 +171,24 @@ pub(super) fn spline_chart_placement<T: Decide>(
     }
 }
 
+/// **A foot in a spline face's trim**: its chart point, and the margin
+/// its distance from the query was decided within the band at, the
+/// decision that puts the query on the face.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Foot {
+    /// The foot's chart point.
+    pub(crate) uv: (f64, f64),
+    /// The query's distance from the foot, decided Zero.
+    pub(crate) margin: MarginDiag,
+}
+
 /// What [`read`] found (module docs).
 #[derive(Clone, Debug)]
 pub(crate) enum Reading {
     /// No point of the carrier is within the band of the point.
     OffCarrier,
-    /// A foot within the band lies in the trim: its chart point.
-    In((f64, f64)),
+    /// A foot within the band lies in the trim.
+    In(Foot),
     /// A foot lies within the band, and every point of the carrier near
     /// the point lies outside the trim.
     Out,
@@ -283,8 +294,11 @@ fn carrier_walk<T: Decide<Value = T>>(
         }
         let (cu, cv) = cell.rect.centre();
         let at = chart.eval_at(cu, cv);
-        match decide(SPLINE_REGION_CARRIER, Margin::of((at - q).norm()), band) {
-            Ok(Sign::Zero) => {
+        match decide_reported(SPLINE_REGION_CARRIER, Margin::of((at - q).norm()), band) {
+            Ok(geom_core::Decided {
+                sign: Sign::Zero,
+                margin,
+            }) => {
                 foot = true;
                 let placed = inside.or_else(|| match place(Rect::point(cu, cv)) {
                     Side::In => Some(true),
@@ -295,7 +309,10 @@ fn carrier_walk<T: Decide<Value = T>>(
                     }
                 });
                 if placed == Some(true) {
-                    return Reading::In((cu, cv));
+                    return Reading::In(Foot {
+                        uv: (cu, cv),
+                        margin,
+                    });
                 }
                 if inside == Some(false) {
                     leaf = true;
