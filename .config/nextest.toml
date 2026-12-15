@@ -1253,8 +1253,18 @@ failure-output = "immediate-final"
 # and the rounded puck less a pocket by its torus-bordered rim, meshed at
 # five δ (local debug, in the file's parallel pass):
 #    0.38 s  mesh::all a_ring_outside_its_face_refuses::a_pocket_in_a_caps_rim_chords_lens_beside_a_torus_meshes
+# The one division's thin-torus cells, each a boolean of a thin torus and
+# a box meshed and read (local debug, alone):
+#    2.30 s  mesh::all one_division::the_cells_that_fold_under_the_division_alone_mesh_at_mains_count
+#    0.99 s  mesh::all one_division::a_rims_end_an_ulp_from_a_division_point_is_one_line_with_it
+#    0.80 s  mesh::all one_division::a_rims_end_inside_another_rims_chord_span_takes_a_chord_point_there
+#    0.43 s  mesh::all one_division::a_lattice_line_inside_a_rim_chords_span_is_one_of_the_rims_lines
+#    0.27 s  mesh::all one_division::a_rims_end_between_two_lattice_lines_is_a_line_of_its_run
+#    0.26 s  mesh::all one_division::the_worked_case_declines_the_point_beside_its_rims_end_and_meshes
+#    0.25 s  mesh::all one_division::the_worked_case_half_a_step_from_a_division_point_meshes
 default-filter = """
 not (
+  (binary_id(mesh::all) & (test(=one_division::the_cells_that_fold_under_the_division_alone_mesh_at_mains_count) | test(=one_division::a_rims_end_an_ulp_from_a_division_point_is_one_line_with_it) | test(=one_division::a_rims_end_inside_another_rims_chord_span_takes_a_chord_point_there) | test(=one_division::a_lattice_line_inside_a_rim_chords_span_is_one_of_the_rims_lines) | test(=one_division::a_rims_end_between_two_lattice_lines_is_a_line_of_its_run) | test(=one_division::the_worked_case_declines_the_point_beside_its_rims_end_and_meshes) | test(=one_division::the_worked_case_half_a_step_from_a_division_point_meshes))) |
   (binary_id(mesh::all) & test(=a_ring_outside_its_face_refuses::a_pocket_in_a_caps_rim_chords_lens_beside_a_torus_meshes)) |
   (binary_id(mesh) & (test(=lens::tests::forty_holes_in_one_lens_clear_in_four_rounds) | test(=lens::tests::the_lens_budget_refuses_typed_when_it_is_spent))) |
   (binary_id(topo::all) & test(=census_words::every_census_name_spelled_has_words)) |
