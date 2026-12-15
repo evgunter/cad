@@ -44,8 +44,9 @@ configuration:
 
 On main the body is one solid. It holds the landed plate/rod-wall record,
 its volume matches the closed form to 1e-9, and tier 3′ passes with the
-record (`face_face_touch.rs:259-272`). So a valid body is refused here,
-and the row is now P1. The two edges' carriers were not read by kind.
+record (`face_face_touch.rs:259-272`). So a valid body is refused here.
+The two edges' carriers were not read by kind when this was measured; read below, they are no
+pair along one curve, which is why the row is P3.
 
 ## What the two landing-census bodies hold (2026-12-15)
 

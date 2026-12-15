@@ -626,7 +626,8 @@ mod kind_rows {
     /// naming their kind; on a drum, a vertex on its other rim, a
     /// circle, refuses `VertexEdgeOffPlanes`; two lines bounding a
     /// cylinder sheet refuse `EdgeSpanOffPlanes`, and a line on it as a
-    /// slit `EdgeFaceOffPlanes`; an edge on a face with no end named
+    /// slit `EdgeFaceOffPlanes`; two arcs of one circle overlapping
+    /// along it refuse `EdgeCurve`; an edge on a face with no end named
     /// refuses `EdgeFaceEndUnrecorded`, one crossing its rim
     /// `EdgeFaceAcrossRim`, and one with three ends named `EdgeFace`; and
     /// where the
@@ -766,6 +767,40 @@ mod kind_rows {
             super::slit_ends(&sheet, (r0, wall), &[], &[], &[], &[]),
             Err(UnreadTie::EdgeFaceOffPlanes),
             "a line on a curved face"
+        );
+        // Two arcs along one circle: two sheets of one cylinder whose
+        // azimuth ranges overlap, their bottom rims overlapping over
+        // `[0.8, 1.4]`.
+        let mut arcs = Body::<f64>::new();
+        for u in [(0.2, 1.4), (0.8, 2.0)] {
+            crate::test_support_fixtures::cyl_wall_sheet(
+                &mut arcs,
+                crate::test_support_fixtures::CylFrame::canonical(1.0),
+                u,
+                (0.0, 1.0),
+                Tol::witness(),
+            );
+        }
+        let low: Vec<_> = arcs
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                !super::edge_is_line(&arcs, e)
+                    && <[_; 2]>::from(crate::query::edge_ends(&arcs, e))
+                        .iter()
+                        .all(|&v| {
+                            arcs.vertex_points()
+                                .any(|(w, p)| w == v && p.z.abs() < 1e-12)
+                        })
+            })
+            .collect();
+        let [a0, a1] = low[..] else {
+            panic!("each sheet has one bottom arc: {low:?}");
+        };
+        assert_eq!(
+            super::end_to_end(&arcs, (a0, a1), &[], band),
+            Err(UnreadTie::EdgeCurve),
+            "two arcs along one circle"
         );
         // The cube's edge `ox` against the face `far` off `o`: its end `x`
         // is a corner of `far` or not, so one end is named at most; a
