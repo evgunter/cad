@@ -12700,6 +12700,7 @@ mod one_chart_rows {
 
     use super::pole_part_rows::{lune, lune_tilted, off, south_end, task, walk_one};
     use super::{Cell, CellReceipt, LocalMemo, Side, Which, Window, Windows, one_sphere, window_of};
+    use crate::injective::{Axis, Iso};
 
     /// Whether [`one_sphere`] reads the pair `(a of x, b of y)` as
     /// meeting only on what the faces share, the stations placed by
@@ -12983,10 +12984,12 @@ mod one_chart_rows {
     ///   use's coordinate line dropped): the meridian pair is read.
     /// - The lune charted `0.3` off its own axis, its rows no coordinate
     ///   lines: the faces' cells over every `u` at `v ∈ [−0.3, 0.3]`
-    ///   hold the rows' boxes, and are not read.
+    ///   hold the rows, and are not read.
     /// - A zone between the latitudes `±0.5236` beside the rest of its
-    ///   sphere: the cells `[1.0, 1.1] × [0.45, 0.6]` hold the rim's
-    ///   latitude line, and are not read.
+    ///   sphere: the cells `[1.0, 1.1] × [0.45, 0.6]` hold the rim, read
+    ///   by its closed form as piece boxes, and are not read; nor are
+    ///   they with the rim read as its latitude line alone (each rim
+    ///   use's closed form dropped).
     ///
     /// *Breaks if* a closed-form meridian is not read as one, or a row
     /// box or a latitude line is dropped from the frontier.
@@ -13035,13 +13038,26 @@ mod one_chart_rows {
                 && !off(&body, rest, (1.05, 0.55)),
             "the zone holds the equator at u = 1.05, the rest above its rim"
         );
-        let x = window_of(&body, zone, Which::First, None).unwrap();
-        let y = window_of(&body, rest, Which::Second, None).unwrap();
+        let mut x = window_of(&body, zone, Which::First, None).unwrap();
+        let mut y = window_of(&body, rest, Which::Second, None).unwrap();
         let mut place = |b: bool, p| off(&body, if b { rest } else { zone }, p);
         let rim = (
             Cell::on(&x, (1.0, 1.1), (0.45, 0.6)),
             Cell::on(&y, (1.0, 1.1), (0.45, 0.6)),
         );
+        assert!(!read(&x, &y, rim, &mut place), "the rim's piece boxes");
+        let mut lines = 0;
+        for w in [&mut x, &mut y] {
+            for e in &mut w.boundary.edges {
+                for us in &mut e.uses {
+                    if matches!(us.iso, Some(Iso { held: Axis::V, .. })) {
+                        us.curve = None;
+                        lines += 1;
+                    }
+                }
+            }
+        }
+        assert!(lines >= 4, "both rims, a use in each face: {lines}");
         assert!(!read(&x, &y, rim, &mut place), "the rim's latitude line");
     }
 }
