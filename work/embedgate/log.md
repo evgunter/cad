@@ -401,3 +401,4 @@
   - Our cavity row (gate 02521bcdfc): sf2b and shell7 now refuse Budget(Pairs) at the cavity finish.
   Landing tally: 51 sweep reds, 50 of them valid bodies. Gate-owned, unfixed: the crossing reading (2), G torus ring (1), cavity (2). The rest sit with EMBED, EMBEDWALK, EMBEDCHART, EMBEDCORNER and HELDRECORDS.
 - 2026-12-15 (orchestrator): EMBEDCHART dispatched lane embedchart/concave-crease on its P0 row, covering both of our late witnesses (bore-rim split, verbs_germarms bar). It measures on main merged with the gate and will send witness results to me.
+- 2026-12-15 (orchestrator): PR 9376's CI on c8b6fa0b67 is red, so the merge is held. Lint fails bounds-allowlist, cover-kind-match and engine-leaves. The slow set fails offer_rows every_withdrawn_tolerance (reported red on main too). The gate lane is checking which are 9376's own and fixing those.
