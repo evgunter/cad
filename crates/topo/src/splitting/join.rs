@@ -286,7 +286,7 @@ pub(in crate::splitting) struct JoinRows {
     pub(in crate::splitting) copies: crate::lineage::EdgeCopies,
     /// `(section chord, face it divided)` for every other chord, in mint
     /// order.
-    pub(in crate::splitting) chords: Vec<(EdgeKey, FaceKey)>,
+    pub(in crate::splitting) chords: crate::lineage::SectionChords,
 }
 
 /// The edge of a half-edge.
@@ -1368,7 +1368,7 @@ impl Tree {
     ///
     /// Corruption on a torn loop; [`JoinError::SectionInvariant`] where
     /// the copy rows state other than two distinct copies of a tree edge
-    /// on `l`: the two coincident loops of one polygon trace one tree, the
+    /// on `l` (fewer, more, or two halves on one edge): the two coincident loops of one polygon trace one tree, the
     /// side holding it in its edges and the other in its slit, each slit
     /// edge a chord whose segment the tree edge already lay on, so a
     /// shortfall is a copy the join minted and did not state.

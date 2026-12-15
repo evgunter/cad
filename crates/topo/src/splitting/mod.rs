@@ -1618,10 +1618,6 @@ mod every_cell_accounted {
             Sides::of(Some(&above), Some(&below), naming).accounted(&cube)
         };
         assert_eq!(check(&naming), Ok(()), "every cell is accounted for");
-        let all = core::mem::replace(
-            &mut naming.edge_copies,
-            crate::lineage::EdgeCopies::new(crate::lineage::LineageRows::EdgeCopies),
-        );
         for (k, &(copy, _)) in rows.iter().enumerate() {
             let mut kept = crate::lineage::EdgeCopies::new(crate::lineage::LineageRows::EdgeCopies);
             for (i, &row) in rows.iter().enumerate() {
@@ -1641,7 +1637,6 @@ mod every_cell_accounted {
                 other => panic!("row {k} dropped: a copy no row states: {other:?}"),
             }
         }
-        naming.edge_copies = all;
     }
 }
 

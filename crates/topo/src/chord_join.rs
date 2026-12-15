@@ -1313,7 +1313,7 @@ pub(crate) struct ChordJoiner {
     /// Every other chord the join minted, with the face it divided, in
     /// mint order, at call-time keys: a chord is a copy or a section
     /// chord, never both ([`Self::log_mints`]).
-    chords: Vec<(EdgeKey, FaceKey)>,
+    chords: crate::lineage::SectionChords,
     /// The run band (ring re-homing containment).
     band: Band,
     /// Pierce rings a division left unplaced: every vertex on the run,
@@ -1336,7 +1336,7 @@ impl ChordJoiner {
                 crate::lineage::LineageRows::Substitutions,
             ),
             copies: crate::lineage::EdgeCopies::new(crate::lineage::LineageRows::EdgeCopies),
-            chords: Vec::new(),
+            chords: crate::lineage::SectionChords::new(),
             band,
             pending: SecondaryMap::new(),
             completed: SecondaryMap::new(),
@@ -1421,7 +1421,7 @@ impl ChordJoiner {
 
     /// Consumes the recorded `(section chord, face it divided)` rows (see
     /// the field docs).
-    pub(crate) fn take_chords(&mut self) -> Vec<(EdgeKey, FaceKey)> {
+    pub(crate) fn take_chords(&mut self) -> crate::lineage::SectionChords {
         core::mem::take(&mut self.chords)
     }
 
@@ -5684,9 +5684,8 @@ impl ChordJoiner {
             return self.join_lone_ring(body, plan, ring, curve, tol);
         }
         let (h2, oldf) = (plan.halves.1, plan.face);
-        let mut minted = Vec::new();
-        // The face each chord divided, beside it.
-        let mut divided: Vec<FaceKey> = Vec::new();
+        // Each chord minted, with the face it divided.
+        let mut made: Vec<(EdgeKey, FaceKey)> = Vec::new();
         let mut newf = None;
         let mut second = None;
         if let Some(chord) = &plan.first {
@@ -5724,19 +5723,17 @@ impl ChordJoiner {
                     self.fragments
                         .push((created.face, oldf))
                         .map_err(JoinError::LineageRow)?;
-                    minted.push(created.edge);
-                    divided.push(oldf);
+                    made.push((created.edge, oldf));
                     newf = Some((created.face, outside));
                 }
                 ChordSite::Mekr(site) => {
-                    let made = match spec {
+                    let ring = match spec {
                         None => body.mekr_chord(site, tol)?,
                         Some(spec) => body
                             .mekr(site, NewCurve::keeping(spec, curve.kept.clone()), tol)
                             .map_err(refused)?,
                     };
-                    minted.push(made.edge);
-                    divided.push(oldf);
+                    made.push((ring.edge, oldf));
                 }
             }
         }
@@ -5769,10 +5766,10 @@ impl ChordJoiner {
             self.fragments
                 .push((created.face, owner))
                 .map_err(JoinError::LineageRow)?;
-            minted.push(created.edge);
-            divided.push(owner);
+            made.push((created.edge, owner));
             second = Some(created.face);
         }
+        let minted: Vec<EdgeKey> = made.iter().map(|&(e, _)| e).collect();
         // A placeholder's strut (no curve) keeps the re-homing below.
         if let Some(lone) = plan.strut
             && curve.spec.is_some()
@@ -5782,11 +5779,11 @@ impl ChordJoiner {
                 Lone::First => (first, e2),
                 Lone::Second => (second, e1),
             };
-            self.log_mints(plan, &minted, &divided)?;
+            self.log_mints(plan, &made)?;
             self.place_strut(body, oldf, lone, kept, tol)?;
             return Ok(minted);
         }
-        self.log_mints(plan, &minted, &divided)?;
+        self.log_mints(plan, &made)?;
         // Ring re-homing (`laringmv`, the lkemr/ring-placement mirror
         // site): whenever the FIRST mef divided a face that still owns
         // rings. PR 3 shipped this call *inside* the second-chord
@@ -5809,25 +5806,34 @@ impl ChordJoiner {
         Ok(minted)
     }
 
-    /// **What a join minted, each stated once**: the one chord minted
-    /// where the plan's `stands_in` edge stood in for the other is a copy
-    /// of that edge ([`Self::copies`]); every other chord is a section
-    /// chord, with the face it divided ([`Self::chords`]).
-    fn log_mints(
-        &mut self,
-        plan: &JoinPlan,
-        minted: &[EdgeKey],
-        divided: &[FaceKey],
-    ) -> Result<(), JoinError> {
-        if let (Some(edge), &[copy]) = (plan.stands_in, minted) {
-            return self
+    /// **What a join minted, each stated once**: `made`, each chord with
+    /// the face it divided. Where the plan's `stands_in` edge stood in for
+    /// one chord, the one chord minted is a copy of that edge
+    /// ([`Self::copies`]); otherwise every chord is a section chord
+    /// ([`Self::chords`]).
+    ///
+    /// # Errors
+    ///
+    /// [`JoinError::LineageRow`] where a list refuses its row, and
+    /// [`JoinError::SectionInvariant`] where the plan dropped a chord for
+    /// an edge standing in and the join minted other than the one chord
+    /// left.
+    fn log_mints(&mut self, plan: &JoinPlan, made: &[(EdgeKey, FaceKey)]) -> Result<(), JoinError> {
+        match (plan.stands_in, made) {
+            (Some(edge), &[(copy, _)]) => self
                 .copies
                 .push((copy, edge))
-                .map_err(JoinError::LineageRow);
+                .map_err(JoinError::LineageRow),
+            (Some(_), _) => Err(JoinError::SectionInvariant {
+                face: plan.face,
+                what: "a join whose plan let an edge stand in for one chord minted other than \
+                       the one chord left",
+            }),
+            (None, _) => made
+                .iter()
+                .try_for_each(|&row| self.chords.push(row))
+                .map_err(JoinError::LineageRow),
         }
-        self.chords
-            .extend(minted.iter().copied().zip(divided.iter().copied()));
-        Ok(())
     }
 
     /// **Where a null strut's lone face goes** ([`Self::join`]): `lone`

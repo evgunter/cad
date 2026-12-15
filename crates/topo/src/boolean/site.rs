@@ -365,6 +365,7 @@ macro_rules! each_cited {
                 LineageRows::EdgeDivisions(None)
                 | LineageRows::VertexCopies
                 | LineageRows::EdgeCopies
+                | LineageRows::SectionChords
                 | LineageRows::Fusions
                 | LineageRows::Substitutions
                 | LineageRows::FaceDivisions

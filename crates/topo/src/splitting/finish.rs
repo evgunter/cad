@@ -282,7 +282,7 @@ pub(in crate::splitting) struct Sides<'a, T: Real> {
     below: Option<&'a Body<T>>,
     naming: &'a SplitNaming,
     /// What the split made of each operand cell, stated once
-    /// ([`Self::state`]).
+    /// (`Self::state`).
     lineage: crate::Lineage,
 }
 
@@ -594,14 +594,12 @@ impl<'a, T: Real> Sides<'a, T> {
         below: Option<&'a Body<T>>,
         naming: &'a SplitNaming,
     ) -> Self {
-        let mut sides = Self {
+        Self {
             above,
             below,
             naming,
-            lineage: crate::Lineage::new(),
-        };
-        sides.lineage = sides.state();
-        sides
+            lineage: Self::state(above, below, naming),
+        }
     }
 
     /// What the split made of each operand cell
@@ -610,12 +608,16 @@ impl<'a, T: Real> Sides<'a, T> {
         &self.lineage
     }
 
-    fn state(&self) -> crate::Lineage {
+    fn state(
+        above: Option<&Body<T>>,
+        below: Option<&Body<T>>,
+        naming: &SplitNaming,
+    ) -> crate::Lineage {
         use crate::lineage::{Descent, Division, Fate, roots};
-        let bodies: Vec<&Body<T>> = [self.above, self.below].into_iter().flatten().collect();
-        let section = |f: FaceKey| self.naming.holds_section(f);
+        let bodies: Vec<&Body<T>> = [above, below].into_iter().flatten().collect();
+        let section = |f: FaceKey| naming.holds_section(f);
         let joins: Vec<crate::boolean::EdgeJoin> =
-            self.naming.edge_joins.iter().map(|&(_, j)| j).collect();
+            naming.edge_joins.iter().map(|&(_, j)| j).collect();
         // Each copied vertex, and each root of the edge and face rows, is
         // stated once.
         let stated = |lineage: crate::Lineage, cell: Cell, fate: Fate| {
@@ -623,16 +625,15 @@ impl<'a, T: Real> Sides<'a, T> {
                 .with(cell, fate)
                 .unwrap_or_else(|e| unreachable!("the split states each cell once: {e:?}"))
         };
-        let merged = self
-            .naming
+        let merged = naming
             .merge_groups
             .iter()
             .flat_map(|(_, g)| g.substitutions());
         let mut lineage = crate::Lineage::new()
-            .through_fusions(&self.naming.vertex_fusions)
+            .through_fusions(&naming.vertex_fusions)
             .through_merges(merged)
             .through_joins(&joins)
-            .one_cut(self.naming.on_the_cut());
+            .one_cut(naming.on_the_cut());
         // A cell's copies, itself among them, each held by a side as the
         // side's fusions, merges and joins leave it.
         let held = |lineage: &crate::Lineage, cells: Vec<Cell>| -> Vec<Cell> {
@@ -664,30 +665,28 @@ impl<'a, T: Real> Sides<'a, T> {
                 .map(|&(c, o)| (Cell::Vertex(c), Cell::Vertex(o)))
                 .collect()
         };
-        let edge_rows: Vec<(Cell, Cell)> = self
-            .naming
+        let edge_rows: Vec<(Cell, Cell)> = naming
             .edge_copies
             .rows()
             .iter()
             .map(|&(c, o)| (Cell::Edge(c), Cell::Edge(o)))
             .collect();
         let pieced = |c: Cell| match c {
-            Cell::Edge(e) => self
-                .naming
+            Cell::Edge(e) => naming
                 .edge_pieces
                 .rows()
                 .iter()
                 .any(|&(n, f)| n == e || f == e),
             _ => false,
         };
-        lineage = copied(lineage, cells(self.naming.vertex_copies.rows()), &|_| false);
+        lineage = copied(lineage, cells(naming.vertex_copies.rows()), &|_| false);
         lineage = copied(lineage, edge_rows.clone(), &pieced);
-        for root in roots(self.naming.edge_pieces.rows()) {
+        for root in roots(naming.edge_pieces.rows()) {
             // Each piece and the copies the cut made of it.
-            let pieces: Vec<EdgeKey> = Descent::of(root, self.naming.edge_pieces.rows())
+            let pieces: Vec<EdgeKey> = Descent::of(root, naming.edge_pieces.rows())
                 .cells()
                 .flat_map(|p| {
-                    Descent::of(p, self.naming.edge_copies.rows())
+                    Descent::of(p, naming.edge_copies.rows())
                         .cells()
                         .collect::<Vec<_>>()
                 })
@@ -702,19 +701,22 @@ impl<'a, T: Real> Sides<'a, T> {
                     let Some(ends) = body.edge_vertices(e).map(<[_; 2]>::from) else {
                         continue;
                     };
-                    for v in ends.into_iter().filter(|&v| on_section(v)) {
+                    for v in ends
+                        .into_iter()
+                        .filter(|&v| on_section(v) || naming.on_vertices.contains(&v))
+                    {
                         if !minted.contains(&Cell::Vertex(v)) {
                             minted.push(Cell::Vertex(v));
                         }
                     }
                 }
             }
-            // A vertex the cut decided on its plane between two pieces
-            // that a side's join made one edge again (a graze's tangency).
-            for (_, j) in &self.naming.edge_joins {
+            // And each vertex the cut decided on its plane between two
+            // pieces that a side's join made one edge again.
+            for (_, j) in &naming.edge_joins {
                 let between = pieces.contains(&j.gone) || pieces.contains(&j.kept);
                 if between
-                    && self.naming.on_vertices.contains(&j.vertex)
+                    && naming.on_vertices.contains(&j.vertex)
                     && !minted.contains(&Cell::Vertex(j.vertex))
                 {
                     minted.push(Cell::Vertex(j.vertex));
@@ -730,8 +732,7 @@ impl<'a, T: Real> Sides<'a, T> {
                 }),
             );
         }
-        let fragments: Vec<(FaceKey, FaceKey)> = self
-            .naming
+        let fragments: Vec<(FaceKey, FaceKey)> = naming
             .face_fragments
             .rows()
             .iter()
@@ -740,19 +741,19 @@ impl<'a, T: Real> Sides<'a, T> {
             // A fragment the join killed again is no piece: what it held
             // is its holder's, and a row dividing a face off it divides
             // it off that holder.
-            .filter(|&(new, _)| self.naming.face_absorbed.get(new).is_none())
-            .map(|(new, from)| (new, self.naming.face_absorbed.survivor(from)))
+            .filter(|&(new, _)| naming.face_absorbed.get(new).is_none())
+            .map(|(new, from)| (new, naming.face_absorbed.survivor(from)))
             .filter(|&(new, from)| new != from)
             .collect();
         for root in roots(&fragments) {
             let pieces: Vec<FaceKey> = Descent::of(root, &fragments).cells().collect();
             // The section chords the join minted dividing the face or one
             // of its fragments, each a side holds as its joins leave it.
-            let minted: Vec<Cell> = self
-                .naming
+            let minted: Vec<Cell> = naming
                 .section_chords
+                .rows()
                 .iter()
-                .filter(|&&(_, face)| self.naming.face_fragments.root(face) == root)
+                .filter(|&&(_, face)| naming.face_fragments.root(face) == root)
                 .map(|&(chord, _)| Cell::Edge(chord))
                 .filter(|&c| {
                     let at = lineage.joined(c);
@@ -783,9 +784,16 @@ impl<T: crate::props::AtRestPolicy> SplitResult<T> {
     /// (`SplitNaming::edge_pieces`) or a face it divided
     /// (`SplitNaming::face_fragments`, the section faces excluded) is
     /// divided, exhaustively, into its pieces and the cells the cut
-    /// minted between them, which are the cells of its pieces on a
-    /// section face. One plane made every cell the cut minted, so two
-    /// it minted on a record's two cells meet where the record puts them.
+    /// minted between them. A face's minted cells are the section chords
+    /// the join logged dividing it (`SplitNaming::section_chords`); a copy
+    /// is stated by its copy row alone, never as a division's mint, and a
+    /// fragment the join killed again (`SplitNaming::face_absorbed`) is no
+    /// piece. An edge's minted cells are its pieces' vertices on a section
+    /// face, and each vertex the cut decided on its plane between two
+    /// pieces that a side's join made one edge again, a graze's tangency,
+    /// which lies on no section face. One plane made every cell the cut
+    /// minted, so two it minted on a record's two cells meet where the
+    /// record puts them.
     #[must_use]
     pub fn lineage(&self) -> crate::Lineage {
         Sides::of(
@@ -828,7 +836,7 @@ pub struct SplitNaming {
     /// in mint order, call-time keys: each chord other than a copy of an
     /// edge lying in the plane ([`Self::edge_copies`]). A chord is one or
     /// the other where it is minted, never both.
-    pub section_chords: Vec<(EdgeKey, FaceKey)>,
+    pub section_chords: crate::lineage::SectionChords,
     /// Crossing-split piece rows: `(new edge, divided-from edge)` in
     /// mint order, call-time keys ([`crate::Body::split_edge`](crate::construction::Construct::split_edge) keeps the
     /// divided edge's key on the piece from its start), each checked as
@@ -1133,7 +1141,7 @@ impl Default for SplitNaming {
             face_absorbed: crate::lineage::Substitutions::new(
                 crate::lineage::LineageRows::Substitutions,
             ),
-            section_chords: Default::default(),
+            section_chords: crate::lineage::SectionChords::new(),
             edge_pieces: crate::lineage::SplitEdgeDivisions::new(
                 crate::lineage::LineageRows::EdgeDivisions(None),
             ),
@@ -1210,12 +1218,14 @@ pub enum FinishDesync {
         /// The two edges, in the side's keys.
         edges: [EdgeKey; 2],
     },
-    /// A side holds a cell the split's lineage does not account for: no
-    /// operand cell's fate names it (held, a copy, a piece, or a cell the
-    /// cut minted in a division), read through the side's fusions,
-    /// merges and joins, and it is no section face.
+    /// A side holds, or held before its fusions, merges and joins, a cell
+    /// the split's lineage does not account for: no operand cell's fate
+    /// names it (held, a copy, a piece, or a cell the cut minted in a
+    /// division), read through those fusions, merges and joins, and it is
+    /// no section face.
     CellUnstated {
-        /// The side holding it.
+        /// The side holding it; for a cell a side's fusion, merge or join
+        /// killed, the side holding what that cell became.
         side: PlaneSide,
         /// The cell, in the side's keys.
         cell: Cell,

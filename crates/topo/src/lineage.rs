@@ -588,6 +588,9 @@ pub enum LineageRows {
     /// A cut's edge copy list ([`EdgeCopies`]): one row per chord a join
     /// minted along an edge lying on its section segment.
     EdgeCopies,
+    /// A cut's section chord list ([`SectionChords`]): one row per other
+    /// chord a join minted, with the face it divided.
+    SectionChords,
 }
 
 impl LineageRows {
@@ -607,6 +610,7 @@ impl LineageRows {
             Self::ConeCopies => "cone copy",
             Self::VertexCopies => "vertex copy",
             Self::EdgeCopies => "edge copy",
+            Self::SectionChords => "section chord",
         }
     }
 }
@@ -933,6 +937,67 @@ pub type VertexCopies = Minted<crate::entity::VertexKey>;
 /// ([`crate::chord_join::JoinPlan`]). A join mints its copy (`mef`), so
 /// each row is `(copy, edge it copies)`.
 pub type EdgeCopies = Minted<crate::entity::EdgeKey>;
+
+/// **A cut's section chord list**: rows `(chord, face it divided)`, one
+/// per chord a join minted other than a copy ([`EdgeCopies`]), in mint
+/// order. [`Self::push`] refuses a chord an earlier row names
+/// ([`RowDefect::NotFresh`]): a mint hands out a fresh key, so a chord is
+/// one row, and the list is left as it was.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SectionChords {
+    rows: Vec<(crate::entity::EdgeKey, FaceKey)>,
+    named: BTreeSet<crate::entity::EdgeKey>,
+}
+
+impl Default for SectionChords {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SectionChords {
+    /// An empty list.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            rows: Vec::new(),
+            named: BTreeSet::new(),
+        }
+    }
+
+    /// The list a refusal names this one as.
+    #[must_use]
+    pub fn tag(&self) -> LineageRows {
+        LineageRows::SectionChords
+    }
+
+    /// The rows, in the order they were added.
+    #[must_use]
+    pub fn rows(&self) -> &[(crate::entity::EdgeKey, FaceKey)] {
+        &self.rows
+    }
+
+    /// Appends `(chord, face)`.
+    ///
+    /// # Errors
+    ///
+    /// [`RowDefect::NotFresh`] where an earlier row names `chord`; the
+    /// list is left as it was.
+    pub(crate) fn push(
+        &mut self,
+        (chord, face): (crate::entity::EdgeKey, FaceKey),
+    ) -> Result<(), RowRefusal> {
+        if !self.named.insert(chord) {
+            return Err(RowRefusal::of(
+                LineageRows::SectionChords,
+                RowDefect::NotFresh,
+                chord,
+            ));
+        }
+        self.rows.push((chord, face));
+        Ok(())
+    }
+}
 
 /// **One operand's edge division list in a Boolean**: one row per edge
 /// its reduction split (`Body::split_edge`), `(new edge, divided-from
@@ -1302,6 +1367,7 @@ mod tests {
         assert_eq!(split.edge_pieces.tag(), LineageRows::EdgeDivisions(None));
         assert_eq!(split.vertex_copies.tag(), LineageRows::VertexCopies);
         assert_eq!(split.edge_copies.tag(), LineageRows::EdgeCopies);
+        assert_eq!(split.section_chords.tag(), LineageRows::SectionChords);
         let mut vertices: SlotMap<crate::entity::VertexKey, ()> = SlotMap::with_key();
         let v = vertices.insert(());
         assert_eq!(
