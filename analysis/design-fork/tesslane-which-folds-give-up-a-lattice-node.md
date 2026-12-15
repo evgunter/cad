@@ -1619,3 +1619,24 @@ Both answers crossed addendum 51 (sent before it reached them).
   asks both whether this is inside what the fork owes, whether the
   agreed sentence reaches it with its two limiting phrases removed,
   and what to count. Next addendum = 60.
+
+## Addendum 59 answered: inside the fork; addendum 60, one sentence (2026-12-15 01:19Z)
+
+- A (01:17Z, `…-add59-A.md`): inside the fork; the same mechanism one
+  row in; its "interior rows are the clearance's ordinary business"
+  was wrong for a line the division lays. The sentence reaches it
+  with "the one beside a rim" removed.
+- B (01:18Z, `…-add59-B.md`): inside; computes the fold condition
+  (the row chord's sag at the line against k·r) and a window that
+  fits the tube-0.001 refusals at both edges (0.0044 to 0.0638 of a
+  step), so those refusals are likely this shape and the rule as
+  first signed (the row beside a rim) would cure little. Moves the
+  sentence's limit from the row to the edge ("and the point belongs
+  to an edge that meets that rim"), so a hole deep in a face does not
+  unlay a line across the run. Cannot place the 4 rounds on tube 0.01
+  at 1/32 and 0.04. Asks the corners at tube 0.001, 0.03 of a step.
+- Addendum 60 (problem branch @ 0850c7ad70) puts B's sentence and
+  means clause to A for a yes. Lane told the new trigger (a node in
+  any row; an edge that meets that rim without crossing), the corners
+  ahead of the build, and B's additions to the count. Next addendum =
+  61.
