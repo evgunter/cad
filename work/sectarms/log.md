@@ -1573,3 +1573,4 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - The round-0 budget pre-check becomes an item if teapot 1e-12 is bounded after the fix.
 
 - 9319 kernel red at `d5cd1183e2` is the fast-set cost gate, not a verdict: `sweep::all m5_s11_concave_sense::a_curved_path_swept_body_faces_out_along_the_whole_turn` costs 0.274 s against the 0.25 s bar for rows the diff edits. Relayed to the regate lane: make it cheaper, or slow-set it with a reason; the fix goes in the current fix pass.
+- 9319 at `c0c92188be`: the slow-set job's two reds are known main-red rows (`offer_rows::every_withdrawn_tolerance_stays_withdrawn`, `square_search::the_square_wall_arm_agrees_with_the_traced_section`); not this PR's, do not block. Waiting on the lane's hand-back with the rest of CI.
