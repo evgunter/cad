@@ -178,7 +178,17 @@ pub fn tessellate(body: &AtRestBody<f64>, chordal: f64, tol: Tol) -> Result<Mesh
         crate::lane_div2::start_recording();
         let _ = tessellate_impl(body, chordal, tol, None);
         crate::lane_div2::finish_recording();
+        crate::lane_div2::set_pass(2);
+        let check = std::env::var_os("LANE_C2_CHECK").is_some();
+        if check { crate::lane_div2::start_recording_keep(); }
         let out = tessellate_impl(body, chordal, tol, None).map(|(mesh, _)| mesh);
+        if check {
+            // Pass 3 only classifies pass 2's unlaid nodes (its mesh is discarded).
+            crate::lane_div2::finish_recording();
+            crate::lane_div2::set_pass(3);
+            let _ = tessellate_impl(body, chordal, tol, None);
+        }
+        crate::lane_div2::set_pass(1);
         crate::lane_div2::clear_decline();
         return out;
     }

@@ -44,6 +44,10 @@ pub(crate) fn recording() -> bool { RECORD.with(|r| r.borrow().is_some()) }
 pub(crate) fn record(u: Unlaid) { RECORD.with(|r| if let Some(v) = r.borrow_mut().as_mut() { v.push(u); }); }
 pub(crate) fn start_recording() { RECORD.with(|r| *r.borrow_mut() = Some(Vec::new())); }
 pub(crate) fn finish_recording() { let v = RECORD.with(|r| r.borrow_mut().take()); DECLINE_FROM.with(|d| *d.borrow_mut() = v); }
+thread_local! { static PASS: std::cell::Cell<u8> = const { std::cell::Cell::new(1) }; }
+pub(crate) fn set_pass(p: u8) { PASS.with(|c| c.set(p)); }
+/// Record during a pass that still declines from the previous record.
+pub(crate) fn start_recording_keep() { RECORD.with(|r| *r.borrow_mut() = Some(Vec::new())); }
 pub(crate) fn clear_decline() { DECLINE_FROM.with(|d| *d.borrow_mut() = None); }
 
 pub(crate) static FACE_STEP: Mutex<Option<HashMap<FaceKey, f64>>> = Mutex::new(None);
@@ -332,14 +336,14 @@ pub(crate) fn divide(
                 (rec.u - a).abs().min((rec.u - b).abs()) / step
             }).fold(f64::INFINITY, f64::min);
             let minor = match body.face_surface(rec.fk) { Ok(Surface::Torus { ring, .. }) => ring.minor_radius(), _ => f64::NAN };
-            log(&format!("DIV2C2\tcase={case}\t{:?}\tline_deg={:.4}\tv_deg={:.3}\trow_from_rim={row_idx}\trow_gap_deg={:.3}\tedge={:?}\toffset_deg={:.4}\toffset_over_minor={:.4e}\tend_dist_steps={end_d:.4}\tminor={minor:e}",
-                rec.fk, rec.u.to_degrees(), rec.v.to_degrees(), gap.to_degrees(), rec.edge, rec.du.to_degrees(), rec.du.abs() / minor));
+            log(&format!("DIV2C2\tpass={}\tcase={case}\t{:?}\tline_deg={:.4}\tv_deg={:.3}\trow_from_rim={row_idx}\trow_gap_deg={:.3}\tedge={:?}\toffset_deg={:.4}\toffset_over_minor={:.4e}\tend_dist_steps={end_d:.4}\tminor={minor:e}",
+                PASS.with(std::cell::Cell::get), rec.fk, rec.u.to_degrees(), rec.v.to_degrees(), gap.to_degrees(), rec.edge, rec.du.to_degrees(), rec.du.abs() / minor));
             if case == 2 {
                 let th = (rec.u - o).rem_euclid(TAU);
                 if !declined.iter().any(|&(r, t)| r == root && ((t - th).abs() < 1e-12 || ((t - th).abs() - TAU).abs() < 1e-12)) { declined.push((root, th)); }
             }
         }
-        log(&format!("DIV2C2BODY\tdeclined={}", declined.len()));
+        log(&format!("DIV2C2BODY\tpass={}\tdeclined={}\tthetas={:?}", PASS.with(std::cell::Cell::get), declined.len(), declined.iter().map(|d| format!("{:.6}", d.1.to_degrees())).collect::<Vec<_>>()));
     }
     // Each face's columns: the division and its extras, laid once.
     let mut cols: HashMap<FaceKey, Vec<f64>> = HashMap::new();
