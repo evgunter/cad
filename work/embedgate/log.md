@@ -524,3 +524,4 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - Closure: the same 12 base reds as 9376.
   - Lint and the slow set are green; mesh is red, as on the base.
 - Also merged rows-only PR 9411 into main: the coaxial-kiss section on EMBEDCHART's spiric-exit row. EMBEDCHART raises the row to P0 and has a lane on it (embedchart/spiric-exit).
+- 2026-12-15 16:12Z (orchestrator): PR 9405 fix pass at fe8372a9a8. Every item is done: the line component is projected out with an acute-corner pin and mutant, the doc rewritten, its own sign row, the nested pin back in the slow set, one named() helper, and the undecided branch pinned. The bore-rims red is the base's. The lane also fixed the base recourse_roster red from its rename of every_pose. It merges after CI.
