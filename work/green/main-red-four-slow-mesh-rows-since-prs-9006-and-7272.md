@@ -86,3 +86,16 @@ Merging), so both halves are ONEROUND's, and a note is on its log.
   row was not named there.
 
 PR 9351 leaves all four rows as they are.
+
+## The digest rows: re-pinned
+
+Re-pinned in the PR `mesh: re-pin the slow digests PR 9006's cross form
+moved (main red)`. Each moved mesh was checked against the mesh at
+`70373b0766` (the merge before PR 9006), with both built in one
+container under the slow job's settings. Seven body/δ meshes moved. In
+every one of them the positions are bit-identical, the vertex and
+triangle counts are the same, and `check_mesh` passes. Only the
+triangles differ: 14 to 28 are re-chosen at cocircular ties, and in
+`corner_pinned_through_three` at δ 0.03 none are, only their order. The
+three rows pass at the default ε, 1e-6 and 1e-12. The reach probe,
+PR 7272's, is not touched there.
