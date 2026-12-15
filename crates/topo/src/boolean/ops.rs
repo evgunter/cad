@@ -7308,6 +7308,7 @@ pub(super) fn gate_guarded<T: Decide + Bounds + AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<T::Finished, BooleanError> {
+    guard?;
     // A record cites a row the op hands back beside the body, which the
     // carry renumbered it onto.
     if held.contacts.cites_past(held.rows).is_some() {
@@ -7345,7 +7346,6 @@ pub(super) fn gate_guarded<T: Decide + Bounds + AtRestPolicy>(
     {
         return Err(overlap);
     }
-    guard?;
     #[cfg(feature = "door-tier3-meter")]
     let from = std::time::Instant::now();
     #[cfg(any(test, feature = "test-support"))]
