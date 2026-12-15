@@ -12195,9 +12195,12 @@ fn confirm_edge_edge<T: geom::StoresFoot>(
                 let [x, y] = read.edges;
                 match run {
                     Run::Lines(span) => {
-                        if let (Some(ex), Some(ey)) = (geo.line_edge(x), geo.line_edge(y)) {
-                            errors.extend(ee_overlap_sides(body, (ex, ey), span, band));
-                        }
+                        // `edges_meet` reads a run of two lines only where
+                        // this same `geo` holds both as line edges.
+                        let (Some(ex), Some(ey)) = (geo.line_edge(x), geo.line_edge(y)) else {
+                            unreachable!("a run of two lines is read on two line edges of `geo`")
+                        };
+                        errors.extend(ee_overlap_sides(body, (ex, ey), span, band));
                     }
                     Run::Curved(met) => {
                         errors.extend(curved_overlap_sides(body, (x, y), &met, band));
@@ -12427,8 +12430,10 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
 
 /// **The one reading of how two edges' interiors meet** (D1's
 /// edge–edge record): a record's confirm ([`confirm_edge_edge`]) and the
-/// carry ([`RecordConfirm::edges_meet`], the boolean's placement and its
-/// door) read a pair through it, and nothing else reads one. Two lines meet by the
+/// carry ([`RecordConfirm::edges_meet`], the boolean's placement, whose
+/// door takes the margin it read) read a recorded or minted pair through
+/// it. The census's own sweeps over pairs no record names (pass 5 and
+/// 5′) read the lanes for discovery, not through it. Two lines meet by the
 /// edge–edge lanes' own decisions ([`ee_meeting`]), and any pair holding
 /// a curve by the curved lane's ([`curved::interior_meetings`]). The
 /// pair is read in canonical key order whatever order it is asked in, so
@@ -12438,8 +12443,7 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
 /// # Errors
 ///
 /// [`EdgesUnread::Finding`] for a decision that escalated or an edge the
-/// lanes do not read (and a line edge with no stored line);
-/// [`EdgesUnread::NotOne`] where the interiors meet at more than one
+/// lanes do not read; [`EdgesUnread::NotOne`] where the interiors meet at more than one
 /// point, or at points the reading did not settle are all of them.
 fn edges_meet<T: geom::StoresFoot>(
     body: &Body<T>,
@@ -12447,7 +12451,7 @@ fn edges_meet<T: geom::StoresFoot>(
     (a, b): (EdgeKey, EdgeKey),
     band: Band,
 ) -> Result<EdgePairReading<T>, EdgesUnread> {
-    let (x, y) = if b < a { (b, a) } else { (a, b) };
+    let [x, y] = ordered(a, b);
     let read = |meeting| {
         Ok(EdgePairReading {
             edges: [x, y],
@@ -12468,24 +12472,13 @@ fn edges_meet<T: geom::StoresFoot>(
     };
     if let (Some(ex), Some(ey)) = (geo.line_edge(x), geo.line_edge(y)) {
         return match ee_meeting(ex, ey, band, &mut errors) {
-            Some(Some(Meeting::Cross(margin))) => {
-                let point = ee_cross_point(ex, ey);
-                let param = |e: EdgeKey| {
-                    edge_line_span(body, e)
-                        .map(|(line, _)| line.param(point))
-                        .ok_or(EdgesUnread::Finding(ValidationError::CensusUnsupported {
-                            subject: CensusSubject::Entity(EntityId::Edge(e)),
-                            cause: CensusUnsupportedCause::CurvedEdge(
-                                crate::validate::EdgeTangentUnread::NoCurve,
-                            ),
-                        }))
-                };
-                read(EdgesMeeting::Point(PointMeeting {
-                    point,
-                    params: [param(x)?, param(y)?],
-                    margin,
-                }))
-            }
+            Some(Some(Meeting::Cross(margin))) => read(EdgesMeeting::Point(PointMeeting {
+                margin,
+                #[cfg(any(test, feature = "test-support"))]
+                point: ee_cross_point(ex, ey),
+                #[cfg(not(any(test, feature = "test-support")))]
+                scalar: core::marker::PhantomData,
+            })),
             Some(Some(Meeting::Overlap(span, _))) => read(EdgesMeeting::Along(Run::Lines(span))),
             Some(None) => read(EdgesMeeting::Nowhere),
             None => Err(finding(errors)),
@@ -12499,9 +12492,11 @@ fn edges_meet<T: geom::StoresFoot>(
             Some(_) if settled && all.len() == 1 => {
                 let m = all.swap_remove(0);
                 read(EdgesMeeting::Point(PointMeeting {
-                    point: m.point,
-                    params: [m.params.0, m.params.1],
                     margin: m.margin,
+                    #[cfg(any(test, feature = "test-support"))]
+                    point: m.point,
+                    #[cfg(not(any(test, feature = "test-support")))]
+                    scalar: core::marker::PhantomData,
                 }))
             }
             Some(_) => Err(EdgesUnread::NotOne),
@@ -12513,7 +12508,7 @@ fn edges_meet<T: geom::StoresFoot>(
 /// canonical key order.
 pub(crate) struct EdgePairReading<T: Real> {
     /// The two edges, the lesser key first: the order every reading of
-    /// the pair takes, and the order of [`PointMeeting::params`].
+    /// the pair takes.
     pub(crate) edges: [EdgeKey; 2],
     /// How they meet.
     pub(crate) meeting: EdgesMeeting<T>,
@@ -12541,17 +12536,17 @@ pub(crate) enum Run<T: Real> {
 /// ([`EdgesMeeting::Point`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PointMeeting<T: Real> {
-    /// Where they meet: for two lines, the first's point nearest the
-    /// second's line.
-    #[cfg_attr(not(any(test, feature = "test-support")), expect(dead_code))]
-    pub(crate) point: Point3<T>,
-    /// The meeting's parameter on each edge's carrier, in
-    /// [`EdgePairReading::edges`]' order: a line's the point's
-    /// projection onto its stored line, a curve's where the carriers'
-    /// meeting put it.
-    pub(crate) params: [T; 2],
-    /// The margin the meeting was decided by.
+    /// The margin the meeting was decided by: all a reader of the
+    /// meeting takes (the boolean's door, which cites it).
     pub(crate) margin: MarginDiag,
+    /// Where they meet, for a test's reading of the pair alone
+    /// ([`crate::test_support::edges_meet_at_a_point`]): for two lines,
+    /// the first's point nearest the second's line.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) point: Point3<T>,
+    #[cfg(not(any(test, feature = "test-support")))]
+    #[doc(hidden)]
+    pub(crate) scalar: core::marker::PhantomData<T>,
 }
 
 /// Why [`edges_meet`] gave no reading.
@@ -24962,15 +24957,8 @@ mod edges_meet_rows {
                 EdgesMeeting::Nowhere => "nowhere".into(),
                 EdgesMeeting::Along(_) => "along".into(),
                 EdgesMeeting::Point(met) => {
-                    let mut on: Vec<(&str, String)> = read
-                        .edges
-                        .iter()
-                        .zip(met.params)
-                        .map(|(&e, t)| (names(e), format!("{t:?}")))
-                        .collect();
-                    on.sort_by(|x, y| x.0.cmp(y.0));
-                    let p = met.point;
-                    format!("point at {p:?} {on:?}")
+                    let [x, y] = read.edges.map(&names);
+                    format!("point at {:?} of {x} and {y}", met.point)
                 }
             },
             Err(EdgesUnread::NotOne) => "not one".into(),
@@ -24978,17 +24966,17 @@ mod edges_meet_rows {
         }
     }
 
-    /// **A pair is read in key order, whichever order it is asked in.**
+    /// **A pair is named in key order, whichever order it is asked in.**
     /// The edge–edge lane reads two segments differently in the two
     /// orders at the band's edge (a unit segment crossed at right angles
-    /// by one `3ε` long), which is why [`edges_meet`] takes the pair in
-    /// key order. A body holds no edge that short (its span is in band at
-    /// its birth), so the reading is pinned on a unit edge crossed by one
-    /// `30ε` long: asked either way, at `f64` and at `Interval`, it names
-    /// the pair lesser key first and answers alike. Red where the reading
-    /// takes the pair in the order it is asked.
+    /// by one `3ε` long, asserted here on the segments), which is why
+    /// [`edges_meet`] takes the pair in key order. No body holds an edge
+    /// that short (its span is in band at its birth), so this is a naming
+    /// pin: a unit edge crossed by one `30ε` long, asked either way at
+    /// `f64` and at `Interval`, is named lesser key first and read alike.
+    /// Red where the reading names the pair in the order it is asked.
     #[test]
-    fn a_pair_is_read_in_key_order_whichever_order_it_is_asked_in() {
+    fn a_pair_is_named_in_key_order_whichever_order_it_is_asked_in() {
         fn rows<T: Decide + crate::props::AtRestPolicy>() -> [String; 2] {
             let mut body = Body::<T>::new();
             let long = lone(
@@ -25071,7 +25059,7 @@ mod edges_meet_rows {
             (body, arc, chord, read)
         };
         // From (0, 0.5) straight up, out past the arc at (0, 1).
-        let (body, arc, chord, read) = meet([0.0, 0.5, 0.0], [0.0, 1.0, 0.0], 1.0);
+        let (_, arc, chord, read) = meet([0.0, 0.5, 0.0], [0.0, 1.0, 0.0], 1.0);
         let read = read.unwrap();
         let EdgesMeeting::Point(met) = read.meeting else {
             panic!("a chord crossing the arc once reads a point");
@@ -25081,22 +25069,45 @@ mod edges_meet_rows {
             "the point is where the chord leaves the circle: {:?}",
             met.point
         );
-        for (e, t) in read.edges.into_iter().zip(met.params) {
-            assert!(
-                e == arc || e == chord,
-                "the reading names the pair's two edges"
-            );
-            let on = body.stored_curve(e).unwrap().carrier().eval(t);
-            assert!(
-                (on - met.point).norm() < 1e-12,
-                "each parameter is on its own edge's carrier: {on:?}"
-            );
-        }
+        assert!(
+            read.edges.contains(&arc) && read.edges.contains(&chord),
+            "the reading names the pair's two edges"
+        );
         // Along y = 0.5, across both of the arc's sides.
         let (.., read) = meet([-1.5, 0.5, 0.0], [1.0, 0.0, 0.0], 3.0);
         assert!(
             matches!(read, Err(EdgesUnread::NotOne)),
             "a secant meets the arc twice: not one point"
+        );
+    }
+
+    /// **A meeting the walk did not settle is not the one point.** A unit
+    /// arc over `(0, π − asin ½ + 3ε)` against the line `y = ½`: the
+    /// first crossing is well inside the arc, and the second is `3ε` from
+    /// its end, where the walk does not settle. One meeting is found and
+    /// the reading did not settle that it is all of them, so it names no
+    /// point. Red where an unsettled single meeting reads `Point`.
+    #[test]
+    fn an_unsettled_single_meeting_names_no_point() {
+        let circle = geom::Curve3::<f64>::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let end = core::f64::consts::PI - 0.5f64.asin() + 3.0 * eps();
+        let mut body = Body::<f64>::new();
+        let arc = lone(&mut body, &circle, (0.0, end));
+        let chord = lone(
+            &mut body,
+            &line::<f64>([-1.5, 0.5, 0.0], [1.0, 0.0, 0.0]),
+            (0.0, 3.0),
+        );
+        let read = edges_meet(&body, &snapshot(&body), (arc, chord), band());
+        assert!(
+            !matches!(&read, Ok(r) if matches!(r.meeting, EdgesMeeting::Point(_))),
+            "an unsettled meeting names no point: {}",
+            said(read, |e| if e == arc { "arc" } else { "line" })
         );
     }
 

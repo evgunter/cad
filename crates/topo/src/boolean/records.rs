@@ -76,7 +76,10 @@ pub enum CarryRefusal {
     },
     /// Whether input record `record`'s touch is on `cells`, a pair
     /// drawn from a divided cell's images, could not be read: the
-    /// census's confirm pass escalated, or has no lane for the pair.
+    /// census's confirm pass escalated, or has no lane for the pair; or,
+    /// for two minted edges, the one reading of the pair names no one
+    /// point where they meet (they meet at two or more, or the reading
+    /// did not settle that its one meeting is all of them).
     Unread {
         /// The record's index in the input's list.
         record: u32,
@@ -838,9 +841,10 @@ pub(crate) struct Landing<T: Real> {
     /// record's cells, meeting at a point (D1): only a cut that made
     /// both, or an op that decides the meeting at its door, backs one.
     pub(crate) minted: bool,
-    /// Where two minted edges of a minted meeting meet, as the one
-    /// reading of the pair put it ([`crate::census::RecordConfirm::edges_meet`]), its
-    /// parameters in `at`'s order; `None` for every other landing.
+    /// For two minted edges of a minted meeting, the meeting as the one
+    /// reading of the pair decided it
+    /// ([`crate::census::RecordConfirm::edges_meet`]), its margin the one
+    /// the boolean's door cites; `None` for every other landing.
     pub(in crate::boolean) meeting: Option<crate::census::PointMeeting<T>>,
 }
 
@@ -919,8 +923,12 @@ pub(in crate::boolean) fn minted_read(
 /// its cell's carrier and holds its old interior, and the record was
 /// read where it was minted. Otherwise the pairs are the ones whose
 /// interiors meet, read by the census's own record confirm at `band`
-/// through `region`. The sides hold disjoint keys. A conventional
-/// vertex reads as its closed edge.
+/// through `region`: two minted edges by its one reading of the pair
+/// ([`crate::census::RecordConfirm::edges_meet`]), which says whether
+/// they meet nowhere, along a run, or at one point, the last a minted
+/// meeting ([`Landing::minted`]); every other pair by its confirm of a
+/// record of it. The sides hold disjoint keys. A conventional vertex
+/// reads as its closed edge.
 ///
 /// A row that lands nowhere, every pair read definitely, is **consumed**
 /// where:
@@ -952,7 +960,8 @@ pub(in crate::boolean) fn minted_read(
 ///
 /// # Errors
 ///
-/// [`CarryRefusal::Unread`] for a pair the confirm cannot read, and for
+/// [`CarryRefusal::Unread`] for a pair the confirm cannot read, two
+/// minted edges whose meeting names no one point among them, and for
 /// a removed member with no `removed` body to read it in; for a
 /// row that lands nowhere and is not consumed, [`CarryRefusal::Stale`]
 /// where some pair was read, [`CarryRefusal::Pair`] where every pair is
@@ -1096,12 +1105,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                                 match read.meeting {
                                     EdgesMeeting::Nowhere => continue,
                                     EdgesMeeting::Along(_) => {}
-                                    EdgesMeeting::Point(mut met) => {
-                                        if read.edges[0] != x {
-                                            met.params.swap(0, 1);
-                                        }
-                                        meeting = Some(met);
-                                    }
+                                    EdgesMeeting::Point(met) => meeting = Some(met),
                                 }
                             }
                             _ => {

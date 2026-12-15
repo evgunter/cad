@@ -283,19 +283,29 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
             // point through, puts the touch line's end strictly inside
             // each edge.
             let (e1, e2) = r.contacts().edge_edge().next().unwrap();
-            let (at, params) = topo::test_support::edges_meet_at_a_point(&r.body, e1, e2, tol())
+            let at = topo::test_support::edges_meet_at_a_point(&r.body, e1, e2, tol())
                 .expect("∪ bridge: the two edges meet at one point");
             assert!(
                 (at - geom_core::Point3::new(0.0, 2.0, 0.6)).norm() < 1e-9,
                 "∪ bridge: they meet at the touch line's end: {at:?}"
             );
-            for (e, t) in [(e1, params[0]), (e2, params[1])] {
+            // Strictly inside each: its nearest sample of the edge's own
+            // span lies on the point, away from both of the span's ends.
+            for e in [e1, e2] {
                 let c = r.body.stored_curve(e).unwrap();
                 let (t0, t1) = c.params();
+                let (k, gap) = (0..=1024)
+                    .map(|i| {
+                        (
+                            i,
+                            (c.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 1024.0) - at).norm(),
+                        )
+                    })
+                    .min_by(|x, y| x.1.total_cmp(&y.1))
+                    .unwrap();
                 assert!(
-                    t0.min(t1) < t && t < t0.max(t1) && (c.carrier().eval(t) - at).norm() < 1e-9,
-                    "∪ bridge: the point is inside edge {e:?} at {t}, its span {:?}",
-                    (t0, t1)
+                    gap < 1e-2 && (8..=1016).contains(&k),
+                    "∪ bridge: the point is inside edge {e:?}: nearest sample {k} of 1024, {gap}"
                 );
             }
             // The door's decision is the meeting of the record's own two

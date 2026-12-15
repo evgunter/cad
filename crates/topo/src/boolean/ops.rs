@@ -6323,6 +6323,36 @@ impl Chains {
 }
 
 #[cfg(test)]
+mod met_at_the_door_rows {
+    use super::{Cell, Operand, PendingRow, met_at_the_door};
+    use crate::DecisionSite;
+    use geom_core::MarginDiag;
+
+    /// **The door folds a meeting into a row only within one site.** The
+    /// same two cells met twice at one site are one row, whichever order
+    /// they come in; met at another site they are a row of their own.
+    /// Red where a minted edges' meeting folds into a vertex fusion of
+    /// the same cells, which would cite it under the wrong site.
+    #[test]
+    fn a_meeting_folds_into_a_row_only_at_its_own_site() {
+        let mut keys = slotmap::SlotMap::<crate::FaceKey, ()>::with_key();
+        let (f, g) = (keys.insert(()), keys.insert(()));
+        let cells = [(Operand::A, Cell::Face(f)), (Operand::A, Cell::Face(g))];
+        let swapped = [cells[1], cells[0]];
+        let margin = MarginDiag::value(0.0);
+        let mut pending: Vec<PendingRow> = Vec::new();
+        let a = met_at_the_door(&mut pending, cells, margin, DecisionSite::MintedEdgesMeet);
+        let b = met_at_the_door(&mut pending, swapped, margin, DecisionSite::MintedEdgesMeet);
+        let c = met_at_the_door(&mut pending, cells, margin, DecisionSite::VertexFusion);
+        assert_eq!(a, b, "one site, either order: one row");
+        assert_ne!(a, c, "another site: a row of its own");
+        assert_eq!(pending.len(), 2, "two rows: {pending:?}");
+        assert_eq!(pending[a as usize].site, DecisionSite::MintedEdgesMeet);
+        assert_eq!(pending[c as usize].site, DecisionSite::VertexFusion);
+    }
+}
+
+#[cfg(test)]
 #[allow(clippy::expect_used)]
 mod chain_rows {
     use super::{Chains, Node};
@@ -6881,9 +6911,13 @@ fn met_at_the_door(
 /// cells meet by**, decided at the carry's door: two vertices by their
 /// gap ([`vertices_meet`]), a vertex inside an edge by the census's own
 /// reading of a vertex on an edge's interior
-/// ([`crate::census::on_edge_interior_margin`]). Two minted edges take
-/// the margin the carry's one reading of them decided
-/// ([`super::records::Landing::meeting`]), and reach here never.
+/// ([`crate::census::on_edge_interior_margin`]). Two minted edges the
+/// carry read meeting at one point take the margin that reading decided
+/// ([`super::records::Landing::meeting`]) and do not come here. Two that
+/// reach here are a conventional vertex read as its closed edge beside
+/// an edge the reading put along it, a minted meeting by the vertex
+/// alone with no point the reading names: no arm reads them, and they
+/// refuse `JoinDesync` (`work/heldrecords/a-conventional-vertex-read-along-a-minted-edge-refuses-as-a-kernel-defect.md`).
 ///
 /// # Errors
 ///

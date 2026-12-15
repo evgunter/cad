@@ -380,7 +380,6 @@ pub mod test_support {
 
     /// **Where two edges' interiors meet at one point, by the census's one
     /// reading of the pair** ([`crate::census::RecordConfirm::edges_meet`]):
-    /// the point and each edge's parameter on its carrier, `a`'s first;
     /// `None` where they meet nowhere, along a run, at more than one
     /// point, or the reading does not settle.
     #[cfg(any(test, feature = "test-support"))]
@@ -389,17 +388,15 @@ pub mod test_support {
         a: crate::EdgeKey,
         b: crate::EdgeKey,
         tol: geom_core::Tol,
-    ) -> Option<(geom_core::Point3<f64>, [f64; 2])> {
+    ) -> Option<geom_core::Point3<f64>> {
         use crate::props::AtRestPolicy;
         let band = geom_core::Band::linear(tol).ok()?;
         let confirm =
             crate::census::RecordConfirm::of(body, band, <f64 as AtRestPolicy>::region_lane());
-        let read = confirm.edges_meet(a, b).ok()?;
-        let crate::census::EdgesMeeting::Point(met) = read.meeting else {
-            return None;
-        };
-        let [x, y] = met.params;
-        Some((met.point, if read.edges[0] == a { [x, y] } else { [y, x] }))
+        match confirm.edges_meet(a, b).ok()?.meeting {
+            crate::census::EdgesMeeting::Point(met) => Some(met.point),
+            crate::census::EdgesMeeting::Nowhere | crate::census::EdgesMeeting::Along(_) => None,
+        }
     }
 
     /// **How many approximating slots' certificates the finish read, and
