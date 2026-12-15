@@ -828,6 +828,8 @@ fn candidate<X>(items: &[X], i: usize) -> &X {
 impl Candidates {
     /// `plant` names a face whose box is the empty box instead of its
     /// own (the planted degradation; `None` in production).
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the census's BVH pre-filter,
+    // spatial-index driver code over the C10 tree
     fn build<T: geom_brep::ScalarLanes + Bounds>(
         body: &Body<T>,
         geo: &Geo<T>,
@@ -841,6 +843,7 @@ impl Candidates {
             .iter()
             .map(|&(_, p)| Aabb::from_points([p]).map_or_else(Aabb::poison, |b| b.padded(pad)))
             .collect();
+        // cover-reader: prunes — the pre-filter's face and edge boxes and pass two's curved-edge boxes feed the census trees: a loose box only admits more pairs to the exact sweeps
         let edge_boxes: Vec<Aabb> = geo
             .edges
             .iter()
@@ -850,6 +853,7 @@ impl Candidates {
             if plant == Some(k) {
                 empty_box()
             } else {
+                // cover-reader: prunes — the pre-filter's face and edge boxes and pass two's curved-edge boxes feed the census trees: a loose box only admits more pairs to the exact sweeps
                 face_box(body, k, pad, band)
             }
         };
@@ -877,6 +881,7 @@ impl Candidates {
             .keys()
             .filter(|&k| !edge_is_line(body, k))
             .collect();
+        // cover-reader: prunes — the pre-filter's face and edge boxes and pass two's curved-edge boxes feed the census trees: a loose box only admits more pairs to the exact sweeps
         let curved_box = |k: EdgeKey| edge_box(body, k, pad);
         let curved_boxes = curved.iter().map(|&k| curved_box(k)).collect();
         Self {
@@ -904,6 +909,8 @@ impl Candidates {
 /// docs); returns every failure in deterministic sweep order. Assumes
 /// tiers 1–3-local already passed (the caller gates). Production
 /// entry: the realized strategy, no trace.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the census's BVH pre-filter,
+// spatial-index driver code over the C10 tree
 pub(crate) fn census_and_certify<T: Decide + crate::props::AtRestPolicy + Bounds>(
     body: &Body<T>,
     contacts: &ContactRecords,
@@ -935,6 +942,8 @@ pub(crate) fn census_and_certify<T: Decide + crate::props::AtRestPolicy + Bounds
 /// The census reads an edge through [`crate::Body::edge`], so a stale
 /// edge stays its own miss; the curve past a resolved edge is a link
 /// ([`crate::live::EdgeView::curve`]), and a dangling one panics.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the census's BVH pre-filter,
+// spatial-index driver code over the C10 tree
 #[cfg(feature = "sweep-testing")]
 pub fn census_traces<T: Decide + crate::props::AtRestPolicy + Bounds>(
     body: &Body<T>,
@@ -962,6 +971,8 @@ pub fn census_traces<T: Decide + crate::props::AtRestPolicy + Bounds>(
 /// examined against nothing: the degradation the differential suites'
 /// superset comparator must catch (`boolean::reduce`'s pin (iii)).
 /// Runs without the tier-1 gate, as [`census_traces`] does.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the census's BVH pre-filter,
+// spatial-index driver code over the C10 tree
 #[cfg(feature = "sweep-testing")]
 pub fn census_traces_planted<T: Decide + crate::props::AtRestPolicy + Bounds>(
     body: &Body<T>,
@@ -989,6 +1000,8 @@ pub fn census_traces_planted<T: Decide + crate::props::AtRestPolicy + Bounds>(
 /// `tol` rides beside `band` for one consumer: the instance-containment
 /// arm's material test, whose at-infinity fold reads the sign of a
 /// volume through the props lane (`Tol` is never witnessed here).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the census's BVH pre-filter,
+// spatial-index driver code over the C10 tree
 #[allow(clippy::too_many_arguments)] // the census's whole state: the doors' four, the region door, and the trace's three
 fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
     body: &Body<T>,
@@ -1963,6 +1976,7 @@ fn edge_halves<T: Decide>(
             .copied()
     };
     let foot = curve.carrier().eval(t);
+    // cover-reader: refuses — an edge's two halves at a contact point, each half's reach read from the point's foot on the edge and placed at the point with the gap carried: the wedge decides at both bounds and acts only where they agree, so a bigger cover only turns agreement into a straddle, which leaves the pair unread
     let (to_t1, to_t0) = crate::cover::halves_reach(
         curve.carrier(),
         (t, curve.params()),
@@ -2624,12 +2638,15 @@ pub(crate) struct CollinearOverlap<T: Real> {
 ///
 /// The first pair, in sweep order, a decision could not read, with the
 /// escalation.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the census's BVH pre-filter,
+// spatial-index driver code over the C10 tree
 pub(crate) fn collinear_overlaps<T: Decide + Bounds>(
     body: &Body<T>,
     band: Band,
 ) -> Result<Vec<CollinearOverlap<T>>, ([EdgeKey; 2], Indeterminate)> {
     let edges = line_edges(body);
     let pad = sweep_pad(band);
+    // cover-reader: prunes — line edges' boxes give the coincident-edge pass its candidates: a loose box hands the parallel screen more pairs, which it parts
     let class = Class::build(
         CensusStrategy::Realized,
         edges.iter().map(|e| edge_box(body, e.key, pad)).collect(),
@@ -3029,6 +3046,7 @@ fn wedge<T: Decide>(
     // The wedge is levered at the edge's reach from its start
     // (`work/oneround/a-turns-lever-is-read-from-below-for-every-caller.md`): both its
     // sheets run the edge's whole length.
+    // cover-reader: two-sided — a line edge's reach from its end is the arm of its material wedge's sheets, read once, exact on a line: a looser cover lengthens the arm and reads a wedge's side definite sooner
     let length = body
         .edge(e.key)
         .and_then(|edge| crate::cover::departure_reach(body, edge, e.from))
@@ -4369,6 +4387,7 @@ fn pierce_span<T: Decide>(
     }
     let t = r0 / lever;
     let moved = (c0 * r1.abs() + c1 * r0.abs()) / (size * (size - slack));
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let reach = moved + geom_core::rounding_charge(t.abs());
     Some(PierceSpan {
         t: [t - reach, t + reach],
@@ -4390,6 +4409,7 @@ struct PierceSpan<T> {
 /// each coordinate `u`-relative and the dot against the unit normal
 /// adds a few `u` of `|p − o|` more, four times under the charge.
 fn residual_charge<T: Real>(f: &FaceGeo<T>, p: Point3<T>) -> T {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     geom_core::rounding_charge((p - f.origin).norm())
 }
 
@@ -4707,11 +4727,13 @@ fn reported_rung<A>(report: Vec<ValidationError>) -> Rung<A, Vec<ValidationError
 /// `e.p0 + dir·(t·len)` over `[lo, hi]`, a few `u` of the point's
 /// coordinates and of `t·len`.
 fn span_reach<T: Real>(e: &EdgeGeo<T>, [lo, hi]: [T; 2], lever: T, band: Band) -> T {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let c = geom_core::rounding_charge(
         (e.p0 - Point3::origin()).norm() + e.len * lo.abs().max(hi.abs()),
     );
     let height = lever * (hi - lo) + c * T::from_f64(2.0);
     let reach = (height + band.zero_width().at::<T>()) * (T::one() + lever / e.len);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     reach + geom_core::rounding_charge(reach)
 }
 
@@ -6142,6 +6164,7 @@ impl<T: Real> Closest<T> for Stretch<'_, T> {
         let mut closest = ee_lines_closest(self.edge, other);
         let [from, _] = closest.reach[0];
         let less = |[lo, hi]: [T; 2], by: T| {
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             let charge = geom_core::rounding_charge(by.abs() + lo.abs().max(hi.abs()));
             [lo - by - charge, hi - by + charge]
         };
@@ -6162,6 +6185,7 @@ fn lines_frame<T: Real>(ea: &EdgeGeo<T>, eb: &EdgeGeo<T>) -> (Vec3<T>, T, T) {
 /// rounding charge ([`ee_lines_closest`]).
 fn gap_from_ends<T: Real>(e: Vec3<T>, n: Vec3<T>, s: T) -> [T; 2] {
     let g = e.dot(n).abs() / s;
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let charge = geom_core::rounding_charge(e.norm() * (T::one() + s)) / s;
     [g - charge, g + charge]
 }
@@ -6177,6 +6201,7 @@ fn reach_axis<T: Real>(x: &EdgeGeo<T>, y: &EdgeGeo<T>, nn: T) -> Vec3<T> {
 /// rounding charge, `gap_hi` the gap's upper bound ([`ee_lines_closest`]).
 fn reach_from_end<T: Real>(e: Vec3<T>, w: Vec3<T>, flip: bool, gap_hi: T, s: T) -> [T; 2] {
     let r = if flip { -e.dot(w) } else { e.dot(w) };
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let charge = geom_core::rounding_charge(e.norm() + r.abs() + gap_hi / s) / s;
     [r - charge, r + charge]
 }
@@ -6436,6 +6461,7 @@ fn span_charge<T: Decide>(noise: T, band: Band) -> Option<T> {
     // The charge and the room it leaves, read back in metres of summed
     // span length through the charge's own rate: a margin the band can
     // read, since the room itself, `(K − 1)·ε`, never passes `Kε`.
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let per_metre = geom_core::rounding_charge(T::one());
     let room = ((band.escalate_width() - band.zero_width()).at::<T>() - noise) / per_metre;
     match geom_core::k_stats::check_unlogged("pm_census_span_precision", room, band, "F25") {
@@ -6527,6 +6553,7 @@ fn span_cmp<T: Decide>(
     if one_point(x, y, band, errors)? {
         return Some(core::cmp::Ordering::Equal);
     }
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     Some(
         match charged_cmp(
             SPAN_ORDER_CHARGED,
@@ -6661,6 +6688,7 @@ fn projected_overlap<T: Decide>(
             if one_point(lo, hi, band, errors)? {
                 Sign::Zero
             } else {
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 charged_cmp(
                     EE_OVERLAP_CHARGED,
                     geom_core::Rounded {
@@ -7205,6 +7233,7 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
     // first face's axis; a second face on another axis is a pair Door 1
     // does not read as one carrier, so dropping it loses nothing.
     let axial = |f, origin: Point3<T>, axis: Vec3<T>| {
+        // cover-reader: refuses — each cylinder face's cover's range along the first's axis is its axial span: a looser span overlaps where the faces are apart and sends the pair to Door 1
         let (lo, hi) = crate::cover::face_cover(body, f, band)
             .ok()?
             .range_along(axis);
@@ -7975,6 +8004,7 @@ pub(crate) fn face_reach_in<T: geom_brep::ScalarLanes>(
     band: Band,
     frame: &geom::cover::BoxAxes<T>,
 ) -> Option<(Point3<T>, Point3<T>)> {
+    // cover-reader: refuses — the face's cover's box at the census scalar clears instance pairs only on a definitely negative margin: over-width costs probes, never a wrong clear
     crate::cover::face_cover(body, f, band)
         .ok()
         .map(|cover| cover.box_in(frame))
@@ -7994,6 +8024,7 @@ pub(crate) fn face_reach_toward<T: geom_brep::ScalarLanes>(
     band: Band,
     aim: geom_core::UnitVec3<T>,
 ) -> Option<(T, T)> {
+    // cover-reader: refuses — the face's aimed cover's range along its aim, which the split gate reads against its plane: a looser range reaches the plane and refuses the cut by kind, never a wrong clear
     crate::cover::face_cover_toward(body, f, band, aim)
         .ok()
         .map(|cover| cover.range_along(aim.get()))
@@ -10161,6 +10192,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
         }
     }
     let reach = || {
+        // cover-reader: two-sided — a face's ball about the touch point sizes the tangent fan's rim, whose wedges the sector comparisons read on either sign: a bigger cover carries the rim farther, past more of the face, a smaller one stops it short of the face
         crate::cover::face_ball_about(body, f, p, band)
             .map(geom_brep::ExtentBall::radius)
             .map_err(|_| TouchUnread::Curved(CurvedUnread::Unreadable))
@@ -10773,6 +10805,8 @@ pub(crate) fn answered_in_band(
 /// record admits an interference: between two copies at rest the
 /// assembly layer reports it as a finding (ASSEMBLY A5
 /// *Interference.*).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the census's BVH pre-filter,
+// spatial-index driver code over the C10 tree
 #[allow(clippy::too_many_arguments)] // the census's fixed sweep signature plus `tol` for one consumer
 fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
     body: &Body<T>,
@@ -12744,6 +12778,8 @@ const FLUSH_UNREAD: &str = "they lie on one surface facing the same way with the
 /// `group` partitions the solids as [`record_at_rest`]'s does; a pair
 /// inside one group, or with a solid in none, is not read. `region` is
 /// the scalar's region doors ([`crate::AtRestPolicy::flush_at_rest`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the census's BVH pre-filter,
+// spatial-index driver code over the C10 tree
 pub(crate) fn flush_at_rest<T: crate::props::AtRestPolicy + Bounds>(
     body: &Body<T>,
     group: &dyn Fn(crate::SolidKey) -> Option<u32>,
@@ -12763,6 +12799,7 @@ pub(crate) fn flush_at_rest<T: crate::props::AtRestPolicy + Bounds>(
                 .filter(|&f| exact_curved_face(body, f)),
         )
         .collect();
+    // cover-reader: prunes — a tree over planar, cylinder and sphere face boxes whose overlaps are flush candidates: a loose box only adds candidates, each read exactly
     let boxes = Class::build(
         CensusStrategy::Realized,
         faces

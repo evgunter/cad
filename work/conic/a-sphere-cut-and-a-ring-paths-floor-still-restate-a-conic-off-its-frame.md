@@ -42,7 +42,7 @@ reading:
   point, but spelled in the arm it raises `scripts/gates/cover-kind-match.sh`'s
   count for the file (6 → 7): the counter does not see today's
   multi-line arm, which reads the same region. Moved, it goes through
-  a cover read or a registered reader, as that gate's rule says; the
+  a cover read or a marked reader, as that gate's rule says; the
   circle arm's `arc_along` is a hand-argued interval selection (DL5)
   that `extent_along` does not restate.
 - **`rim_trim_circles`** (`crates/sweep/src/blend/junction.rs`)

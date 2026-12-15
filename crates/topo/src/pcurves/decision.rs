@@ -371,6 +371,7 @@ pub(super) fn edge_reach<T: Decide>(
     let points: Vec<_> = points.into_iter().collect();
     let below = crate::wedge_reach::reach_over(carrier, (t0, t1), points.iter().copied());
     let at = carrier.mid_point(t0, t1);
+    // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
     let above = crate::cover::minted_face_cover(face.0, face.1, &points, band)
         .map(|cover| geom_brep::ExtentBall::of_cover_from(Some(&cover), at).lever());
     TurnReach { below, above }

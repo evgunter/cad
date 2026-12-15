@@ -85,6 +85,8 @@ pub enum BandRefusal {
 /// [`BandRefusal::Gap`]: the enclosure's measured distance in the
 /// band's gap. [`BandRefusal::Limit`]: anything else no stage decides,
 /// a spline operand included.
+// bounds: within-band — PR 7898 (2026-11-30), the within-band reader at limb 2's bound, bounded on
+// certifying scalars with both bracket doors; necessity in geom-core real.rs
 pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -122,6 +124,8 @@ pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
 
 /// The reader's stages in order ([`read`]), each answering only the
 /// side it proves.
+// bounds: within-band — PR 7898 (2026-11-30), the within-band reader: read's body run detached so
+// only its answer is logged; read's own bound split off it
 fn stages<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -299,6 +303,8 @@ pub(crate) struct MissMeter<T> {
     scalar: core::marker::PhantomData<fn(T)>,
 }
 
+// bounds: within-band — PR 7898 (2026-11-30), the within-band reader at limb 2's bound, bounded on
+// certifying scalars with both bracket doors; necessity in geom-core real.rs
 impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
     /// The meter of `surface`, or `None` where it has no composite chart
     /// (a spline operand, a spindle sheet) or its frame does not read.
@@ -459,6 +465,9 @@ pub enum Reader {
 /// # Errors
 ///
 /// [`BandRefusal`].
+// bounds: within-band — PR 8924 (2026-12-11), under PR 7898 (2026-11-30), the within-band reader:
+// the edge certificate's entry to the same reader at the face locus, whose two bounds are the
+// reader's own
 pub fn edge_operand<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -516,6 +525,8 @@ the_reader!(geom_core::Probe, true =>
     //   the arm, an f64 bound, entered as the scalar the sector charges compute in
     <geom_core::Probe as Real>::from_computed);
 
+// bounds: within-band — PR 7898 (2026-11-30), the within-band reader at limb 2's bound, bounded on
+// certifying scalars with both bracket doors; necessity in geom-core real.rs
 impl<T: ScalarLanes> ScalarLanes for geom_core::Sym<T>
 where
     geom_core::Sym<T>:

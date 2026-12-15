@@ -3842,6 +3842,8 @@ impl<T: Real> PcurveCertificate<T> {
 /// operand, which is the edge certificate's and not the row's. The image
 /// is `edge_nurbs::general_chart_image`'s: the degree-1 image the edge
 /// certificate reads, climbed where its measured miss asks.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: a body of the fitted door, reached only through
+// FittedLane::certified
 pub(crate) fn general_image_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -3915,6 +3917,8 @@ pub(crate) fn general_image_lane<T: Decide + geom_core::Bounds + geom_core::Cert
 
 /// The foot producer's body, shared by every certifying scalar
 /// ([`crate::FittedLane::chart_foot`]).
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: a body of the fitted door, reached only through
+// FittedLane::certified
 pub(crate) fn chart_foot_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
     point: Point3<T>,
     wall: &NurbsSurface<T>,
@@ -3949,6 +3953,8 @@ pub(crate) fn chart_foot_lane<T: Decide + geom_core::Bounds + geom_core::Certifi
 ///
 /// [`PcurveCertifyError::ImageMismatch`] for a circle's or a line's image
 /// (it takes no door) or a net the composite refuses.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: a body of the fitted door, reached only through
+// FittedLane::certified
 pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
     image: &ProjectedImage<T>,
     twin_net: &NurbsCurve3<T>,
@@ -4537,6 +4543,8 @@ struct Limb2Net<'c, T: Real> {
     per_span: Parts,
 }
 
+// bounds: limbs — 2026-11-29 under the C2 precedent (C7: the tangent witness reads limb 2),
+// retroactive Ev review: the limb 2 per-operand net, at limb 2's bound
 impl<'c, T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure> Limb2Net<'c, T> {
     /// The net of `carrier` over `window` against `surface`'s `locus`.
     ///
@@ -4672,6 +4680,9 @@ const TOUCH_ROUNDS: u32 = 12;
 /// [`PcurveCertifyError::ImageMismatch`] for a spline carrier, parts the
 /// two nets do not share, or a part whose signed reading does not
 /// certify (its divisor not positive, its composite refused).
+// bounds: limbs — 2026-11-29 under the C2 precedent (C7: the tangent witness reads limb 2),
+// retroactive Ev review: the tangent touch read on the two operands' shared partition, at limb 2's
+// bound
 pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     window: (T, T),
@@ -4810,6 +4821,8 @@ pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::Certifi
 /// [`PcurveCertifyError::CarrierEnclosure`] for a span the carrier has
 /// no certified net over; [`PcurveCertifyError::UnsupportedChart`] off
 /// an analytic chart; as [`projected::offset_rounds`] otherwise.
+// bounds: limbs — C2 2026-10-24 (PR 5652), limb 2 for every carrier kind: limb 2's one reader for
+// every carrier
 pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     window: (T, T),
@@ -5442,6 +5455,8 @@ pub(crate) enum FittedChart<'a, T: Real> {
 /// the image stops short of the edge;
 /// [`PcurveCertifyError::CarrierEnclosure`] when the carrier has no
 /// certified net over a span of the image's domain.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: a body of the fitted door, reached only through
+// FittedLane::certified
 pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     image: &NurbsCurve2<T>,
@@ -5644,6 +5659,7 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         | E::TraceUnresolved { .. }
         | E::BoundaryGraze { .. }
         | E::BoundaryTangent { .. }
+        | E::SideCoincidence { .. }
         | E::SideSignBudget { .. }
         | E::EndNotOnLocus { .. }
         | E::CrossingUnmatched { .. }
@@ -7190,6 +7206,8 @@ impl<T: Real, L: crate::FittedLaneOf<T>> geom_core::CertifyHalf<T> for RowAtRest
     type Record = RowCertificate<T>;
     type Finding = PcurveCertifyError;
 
+    // bounds: certify-half — 2026-12-03 (PR 8100), the certify half: RowAtRest's run restates the
+    // clause CertifyHalf declares and reads no bracket; it dispatches on the row door
     fn run(self) -> Result<RowCertificate<T>, PcurveCertifyError>
     where
         T: geom_core::Certifies + geom_core::CertifiedBounds,
@@ -8887,6 +8905,7 @@ fn incidence<T: Decide>(
                     let (rho, rho_sq) = polar_read_radius(radius.get(), h);
                     terms.add(Centre, w_r.norm());
                     class_circle(terms, beta, (rho, rho_sq), (a, b), axis, true, None);
+                    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                     terms.add(Radius, geom_core::rounding_charge(radius.get() + h.abs()));
                 }
                 Derivation::SphereMeridian { pole, sigma, far } => {
@@ -15190,6 +15209,7 @@ fn incidence_at<T: Decide>(
         geom_core::Witness::Exact => farthest,
         geom_core::Witness::Inexact if farthest.is_poison() => farthest,
         geom_core::Witness::Inexact => {
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             let c = slack + rounding_charge(T::from_f64(2.0) * reach);
             let zero = band.zero_width().at::<T>();
             (farthest * (T::one() - T::from_f64(2.0) * c / (farthest + zero))).max(T::zero())
@@ -15274,12 +15294,16 @@ mod incidence {
         };
         let k = match *carrier {
             Curve3::Line(geom::Line { origin, dir }) => {
+                // bare-rounding: re-pose — a door read in a computation owed a re-posing.
                 let [ox, oy, oz] = exact_vec(origin - geom_core::Point3::origin());
+                // bare-rounding: re-pose — a door read in a computation owed a re-posing.
                 let [dx, dy, dz] = exact_vec(dir.get());
+                // bare-rounding: re-pose — a door read in a computation owed a re-posing.
                 let m = Rounded::exact(mid);
                 [ox + dx * m, oy + dy * m, oz + dz * m]
             }
             Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 exact_vec(stored_point(carrier)? - geom_core::Point3::origin())
             }
             _ => return None,
@@ -15287,6 +15311,7 @@ mod incidence {
         let mut moved = surface.clone();
         let anchor = moved.frame().map(|f| f.origin())?;
         // The anchor's offset from the carrier's, with its rounding.
+        // bare-rounding: re-pose — a door read in a computation owed a re-posing.
         let [ax, ay, az] = exact_vec(anchor - geom_core::Point3::origin());
         let [kx, ky, kz] = k;
         let mut off = [ax - kx, ay - ky, az - kz];
@@ -15310,21 +15335,26 @@ mod incidence {
             Surface::Plane { frame, .. } if T::WITNESS == geom_core::Witness::Exact => {
                 let normal = frame.axis();
                 let foot = normal * (plain(off).dot(normal) / normal.dot(normal));
+                // bare-rounding: re-pose — a door read in a computation owed a re-posing.
                 off = exact_vec(foot);
             }
             Surface::Plane { frame, .. } => {
                 let normal = frame.axis();
                 let q = normal.cross(plain(off)) / normal.dot(normal);
+                // bare-rounding: re-pose — a door read in a computation owed a re-posing.
                 off = by(off, cross(exact_vec(normal), exact_vec(q)));
             }
             Surface::Cylinder { frame, .. } => {
                 let axis = frame.axis();
+                // bare-rounding: re-pose — a door read in a computation owed a re-posing.
                 let lambda = Rounded::exact(T::zero() - plain(off).dot(axis) / axis.dot(axis));
+                // bare-rounding: re-pose — a door read in a computation owed a re-posing.
                 let [x, y, z] = exact_vec(axis);
                 off = by(off, [x * lambda, y * lambda, z * lambda]);
             }
             _ => {}
         }
+        // bare-rounding: re-pose — a door read in a computation owed a re-posing.
         let error = geom_core::running::summed_bound(off);
         let anchor = geom_core::Point3::new(off[0].value, off[1].value, off[2].value);
         if let Some(frame) = moved.frame_mut() {
