@@ -44,6 +44,7 @@
 //! on a cap or a wall, touching a wall along a ruling.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use core::cell::LazyCell;
 use core::f64::consts::PI;
 use geom_core::{Band, Point2, Point3, RigidMotion, Tol, Vec3};
 use profile::test_support::bulge_loop;
@@ -290,7 +291,34 @@ type Box3 = ((f64, f64), (f64, f64), (f64, f64));
 
 /// A spline operand: its name, the body, its volume, a point inside it
 /// and a point on its wall.
-type Operand<'a> = (&'a str, &'a AtRestBody<f64>, f64, [f64; 3], [f64; 3]);
+type Operand<'a, 'b> = (
+    &'a str,
+    &'a Lazy<'b, AtRestBody<f64>>,
+    f64,
+    [f64; 3],
+    [f64; 3],
+);
+
+/// A body built the first time a case this row runs reads it, so a row
+/// of one case builds and checks that case's bodies alone.
+type Lazy<'a, B> = LazyCell<B, Box<dyn FnOnce() -> B + 'a>>;
+
+/// [`Lazy`] of `make`.
+fn lazy<'a, B>(make: impl FnOnce() -> B + 'a) -> Lazy<'a, B> {
+    LazyCell::new(Box::new(make))
+}
+
+/// A partner's body, built only for a case this row runs.
+type Later<'a, B> = Box<dyn FnOnce() -> B + 'a>;
+
+/// A partner: its name, its body, its volume, and `V(O ∩ B)` where it
+/// lies inside the operand.
+type Partner<'a> = (String, Later<'a, topo::Body<f64>>, f64, Option<f64>);
+
+/// [`Later`] of `make`.
+fn later<'a, B>(make: impl FnOnce() -> B + 'a) -> Later<'a, B> {
+    Box::new(make)
+}
 
 /// **The results this census builds and cannot measure to its band**
 /// ([`Unmeasured`]). At the 1e-6 row ε is the finest resolution the row
@@ -425,13 +453,14 @@ dearest_rows! {
 fn census(rows: &Rows) {
     let pins = &Unmeasured::new(UNMEASURED);
     let t = tol();
-    let prism = finished("the loft prism", loft_prism(t), t);
-    let lcyl = finished("the lofted cylinder", lofted_cylinder(2.0, t), t);
-    let wavy = finished("the wavy loft", wavy(), t);
-    let saddle = finished("the saddle block", saddle(), t);
+    // Built on first read ([`Lazy`]): a row runs some of the cases.
+    let prism = lazy(|| finished("the loft prism", loft_prism(t), t));
+    let lcyl = lazy(|| finished("the lofted cylinder", lofted_cylinder(2.0, t), t));
+    let wavy = lazy(|| finished("the wavy loft", wavy(), t));
+    let saddle = lazy(|| finished("the saddle block", saddle(), t));
     let mut lines = Vec::new();
     // Each operand, its volume, a point inside it and a point on its wall.
-    let operands: [Operand<'_>; 3] = [
+    let operands: [Operand<'_, '_>; 3] = [
         ("loft prism", &prism, 9.0, [0.0, 0.0, 1.0], [0.0, 1.0, 1.0]),
         (
             "lofted cylinder",
@@ -445,7 +474,7 @@ fn census(rows: &Rows) {
     for (on, o, vo, c, w) in operands {
         let top = 2.0 * c[2];
         // Each partner, its volume, and `V(O ∩ B)` where it lies inside.
-        let mut partners: Vec<(String, topo::Body<f64>, f64, Option<f64>)> = Vec::new();
+        let mut partners: Vec<Partner<'_>> = Vec::new();
         for (at, p, contained) in [("inside", c, true), ("across the wall", w, false)] {
             let within = |v: f64| contained.then_some(v);
             let (bk, vb) = brick(
@@ -453,19 +482,23 @@ fn census(rows: &Rows) {
                 (p[1] - 0.25, p[1] + 0.25),
                 (p[2] - 0.25, p[2] + 0.25),
             );
-            partners.push((format!("a brick {at}"), bk, vb, within(vb)));
-            let rod = cylinder_of_arcs_at(4, 0.2, Point2::new(p[0], p[1]), p[2] - 0.3, 0.6, t);
+            partners.push((format!("a brick {at}"), later(|| bk), vb, within(vb)));
+            let rod = later(move || {
+                cylinder_of_arcs_at(4, 0.2, Point2::new(p[0], p[1]), p[2] - 0.3, 0.6, t)
+            });
             let vr = PI * 0.04 * 0.6;
             partners.push((format!("a cylinder rod {at}"), rod, vr, within(vr)));
-            let ball = ball_poled_z(0.25, Vec3::new(p[0], p[1], p[2]), t);
+            let ball = later(move || ball_poled_z(0.25, Vec3::new(p[0], p[1], p[2]), t));
             let vball = 4.0 / 3.0 * PI * 0.25_f64.powi(3);
             partners.push((format!("a ball {at}"), ball, vball, within(vball)));
             let (fr, vf) = frustum(0.2, 0.1, -0.25, 0.25);
-            partners.push((format!("a cone frustum {at}"), moved(fr, p), vf, within(vf)));
+            let fr = later(move || moved(fr, p));
+            partners.push((format!("a cone frustum {at}"), fr, vf, within(vf)));
             let (to, vt) = torus(0.15, 0.06);
-            partners.push((format!("a torus {at}"), moved(to, p), vt, within(vt)));
+            let to = later(move || moved(to, p));
+            partners.push((format!("a torus {at}"), to, vt, within(vt)));
         }
-        let lc = moved(lofted_cylinder(0.5, t), [w[0], w[1], w[2] - 0.25]);
+        let lc = later(move || moved(lofted_cylinder(0.5, t), [w[0], w[1], w[2] - 0.25]));
         partners.push((
             "a lofted cylinder across the wall".into(),
             lc,
@@ -473,21 +506,21 @@ fn census(rows: &Rows) {
             None,
         ));
         let (peg, vpeg) = brick((-0.25, 0.25), (-0.25, 0.25), (top - 0.25, top + 0.5));
-        partners.push(("a peg through the top cap".into(), peg, vpeg, None));
+        partners.push((
+            "a peg through the top cap".into(),
+            later(|| peg),
+            vpeg,
+            None,
+        ));
         let (slab, vs) = brick((-3.0, 3.0), (-0.25, 0.25), (c[2] - 0.25, c[2] + 0.25));
-        partners.push(("a slab through every wall".into(), slab, vs, None));
+        partners.push(("a slab through every wall".into(), later(|| slab), vs, None));
         for (pn, pb, vb, meet) in partners {
-            let pb = finished(&pn, pb, t);
-            lines.extend(case(
-                pins,
-                rows,
-                &format!("{on} × {pn}"),
-                o,
-                vo,
-                &pb,
-                vb,
-                meet,
-            ));
+            let name = format!("{on} × {pn}");
+            if rows.ops_of(&name).is_empty() {
+                continue;
+            }
+            let pb = finished(&pn, pb(), t);
+            lines.extend(case(pins, rows, &name, o, vo, &pb, vb, meet));
         }
     }
     // The reviewers' placements (PR 6476): the prism's box is
@@ -571,21 +604,16 @@ fn census(rows: &Rows) {
         ),
     ];
     for (pn, (x, y, z), meet) in prism_placements {
+        let name = format!("loft prism × {pn}");
+        if rows.ops_of(&name).is_empty() {
+            continue;
+        }
         let (bk, vb) = brick(x, y, z);
         let bk = finished(pn, bk, t);
-        lines.extend(case(
-            pins,
-            rows,
-            &format!("loft prism × {pn}"),
-            &prism,
-            9.0,
-            &bk,
-            vb,
-            Some(meet),
-        ));
+        lines.extend(case(pins, rows, &name, &prism, 9.0, &bk, vb, Some(meet)));
     }
     let vc = 2.0 * PI;
-    let mut cylinder_placements: Vec<(String, topo::Body<f64>, f64, f64)> = Vec::new();
+    let mut cylinder_placements: Vec<(String, Later<'_, topo::Body<f64>>, f64, f64)> = Vec::new();
     for (pn, (x, y, z), meet) in [
         (
             "stacked under, wide",
@@ -609,45 +637,34 @@ fn census(rows: &Rows) {
         ),
     ] {
         let (bk, vb) = brick(x, y, z);
-        cylinder_placements.push((pn.to_string(), bk, vb, meet));
+        cylinder_placements.push((pn.to_string(), later(|| bk), vb, meet));
     }
     cylinder_placements.push((
         "a lofted cylinder stacked on its cap".into(),
-        moved(lofted_cylinder(1.0, t), [0.0, 0.0, 2.0]),
+        later(move || moved(lofted_cylinder(1.0, t), [0.0, 0.0, 2.0])),
         PI,
         0.0,
     ));
     cylinder_placements.push((
         "a lofted cylinder beside it, boxes overlapping".into(),
-        moved(lofted_cylinder(2.0, t), [1.5, 1.5, 0.0]),
+        later(move || moved(lofted_cylinder(2.0, t), [1.5, 1.5, 0.0])),
         vc,
         0.0,
     ));
     for (pn, pb, vb, meet) in cylinder_placements {
-        let pb = finished(&pn, pb, t);
-        lines.extend(case(
-            pins,
-            rows,
-            &format!("lofted cylinder × {pn}"),
-            &lcyl,
-            vc,
-            &pb,
-            vb,
-            Some(meet),
-        ));
+        let name = format!("lofted cylinder × {pn}");
+        if rows.ops_of(&name).is_empty() {
+            continue;
+        }
+        let pb = finished(&pn, pb(), t);
+        lines.extend(case(pins, rows, &name, &lcyl, vc, &pb, vb, Some(meet)));
     }
-    let (h, vh) = brick((-4.0, 4.0), (0.0, 4.0), (-4.0, 4.0));
-    let h = finished("the half-space", h, t);
-    lines.extend(case(
-        pins,
-        rows,
-        "saddle × its tangent half-space",
-        &saddle,
-        8.0,
-        &h,
-        vh,
-        Some(0.5),
-    ));
+    let tangent = "saddle × its tangent half-space";
+    if !rows.ops_of(tangent).is_empty() {
+        let (h, vh) = brick((-4.0, 4.0), (0.0, 4.0), (-4.0, 4.0));
+        let h = finished("the half-space", h, t);
+        lines.extend(case(pins, rows, tangent, &saddle, 8.0, &h, vh, Some(0.5)));
+    }
     pins.all_read_of(rows);
     for line in &lines {
         println!("{line}");

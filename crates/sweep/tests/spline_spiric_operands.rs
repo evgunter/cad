@@ -132,10 +132,11 @@ fn cut(name: &'static str, brick: Box3, builds: bool) -> Placement {
 /// ([`Rows::ops_of`] of `"{name} / {placement}"`) and holds each outcome
 /// to its oracle; returns the census lines. `V(O)` is the operand's
 /// closed form where it has one, which its measure holds, and otherwise
-/// its measure.
+/// its measure. `operand` builds the operand, and runs only where the
+/// row runs a placement.
 fn census(
     name: &str,
-    operand: &AtRestBody<f64>,
+    operand: impl FnOnce() -> AtRestBody<f64>,
     closed_form: Option<f64>,
     placements: &[Placement],
     (pins, rows): (&Unmeasured, &Rows),
@@ -144,6 +145,8 @@ fn census(
     if placements.iter().all(|p| rows.ops_of(&case(p)).is_empty()) {
         return Vec::new();
     }
+    // Built here, after the row is known to run one of its placements.
+    let operand = &operand();
     let tol = Tol::witness();
     let (measured, measured_pad) = measure(&format!("{name}: the operand"), operand);
     // `V(O)` and its bracket's half-width.
@@ -230,10 +233,9 @@ fn loft_prism_census(pins: (&Unmeasured, &Rows)) -> Vec<String> {
     // The prism's box is `[−1.375, 1.375] × [−1, 1] × [0, 2]`; its
     // section at `z ∈ [0.5, 1.5]` holds `[−1, 1]²`.
     let tol = Tol::witness();
-    let prism = finished("the loft prism", loft_prism(tol), tol);
     census(
         "loft prism",
-        &prism,
+        || finished("the loft prism", loft_prism(tol), tol),
         Some(9.0),
         &[
             far(((5.0, 6.0), (5.0, 6.0), (5.0, 6.0)), true),
@@ -258,10 +260,9 @@ fn lofted_cylinder_census(pins: (&Unmeasured, &Rows)) -> Vec<String> {
     // The unit-radius lofted cylinder, `z ∈ [0, 2]`.
     let tol = Tol::witness();
     let v = core::f64::consts::PI * 2.0;
-    let cylinder = finished("the lofted cylinder", lofted_cylinder(2.0, tol), tol);
     census(
         "lofted cylinder",
-        &cylinder,
+        || finished("the lofted cylinder", lofted_cylinder(2.0, tol), tol),
         Some(v),
         &[
             far(((5.0, 6.0), (5.0, 6.0), (5.0, 6.0)), true),
@@ -291,10 +292,9 @@ fn cavity() -> AtRestBody<f64> {
 /// and 0.0703) over `y ∈ [0.0703, 0.1797]`, whose rims on the cut planes
 /// are the two spirics. Every cut stands clear of the band.
 fn cavity_census(pins: (&Unmeasured, &Rows)) -> Vec<String> {
-    let cavity = cavity();
     census(
         "vessel cavity",
-        &cavity,
+        cavity,
         None,
         &[
             far(((5.0, 6.0), (5.0, 6.0), (5.0, 6.0)), true),
