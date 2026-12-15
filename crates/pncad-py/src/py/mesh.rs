@@ -152,6 +152,7 @@ fn tessellate_err(py: Python<'_>, err: &mesh::TessellateError) -> PyErr {
         | T::ChordedLoopsDoNotBoundFace { .. }
         | T::TrimLoopOrientation { .. }
         | T::FoldedTriangle { .. }
+        | T::ChordLensUncut { .. }
         | T::TieChainsApart { .. } => Ok(()),
     };
     if let Err(failed) = projected {

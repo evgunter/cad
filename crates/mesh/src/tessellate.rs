@@ -315,6 +315,9 @@ pub(crate) struct FaceRoute {
 /// it again from the surface ([`Routes::lane`]).
 pub(crate) struct Routes {
     lanes: HashMap<FaceKey, Option<Lane>>,
+    /// The band every face was routed at, which the passes after the
+    /// routing decide at too.
+    band: Band,
 }
 
 impl Routes {
@@ -339,7 +342,12 @@ impl Routes {
             .iter()
             .map(|r| (r.face, r.route.as_ref().ok().map(Route::lane)))
             .collect();
-        (Self { lanes }, routed)
+        (Self { lanes, band }, routed)
+    }
+
+    /// The band the faces were routed at.
+    pub(crate) fn band(&self) -> Band {
+        self.band
     }
 
     /// Face `fk`'s lane this run: `Some` where its route chose one, so

@@ -28,8 +28,12 @@ deciding that pose rewrite `crates/mesh/README.md` `[mesh.winding]`.
   where it lies within `rounding_allowance(coordinate_scale(..))` of it
   (the stray-vertex test), and an apex where the winding read cannot
   wind a half the split makes.
+- `mesh::lens` (`rounding`, and the lens region's `rounding_allowance(1.0)`
+  read at its points' coordinate scale): the chord lens, landed on main
+  after this row was opened, reads the same charge to hold a point within
+  a chord's sagitta "plus rounding".
 - `ROUNDING_ULPS`, `rounding_allowance` and `coordinate_scale` live in
-  `mesh::validate` for these alone; `validate.rs` is the gate's
+  `mesh::validate` for these; `validate.rs` is the gate's
   `prod 1 re-pose` row for them. `TessellateError::UnresolvedWinding`'s
   message prints `ROUNDING_ULPS`.
 

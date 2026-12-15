@@ -710,7 +710,7 @@ failure-output = "immediate-final"
 #   0.32 / 0.26 s  editor-core::all fix_pattern_mate_crossing::a_top_seated_on_a_family_member_is_proven_by_its_mate
 #   0.26 / 0.35 s  sweep::all a_vertex_on_a_grazing_plane::the_boolean_reads_a_grazing_vertex_against_its_section
 #   0.26 / 0.35 s  sweep::all n3r1_prune::n3r1_prune_corpus_examines_154_pairs_and_loses_no_accepted_one
-#   0.26 / 0.35 s  topo::all a_bending_carrier_on_a_spline_wall_takes_the_general_lane::a_stated_wrong_general_row_keeps_its_term_at_f64
+#   0.60 / 0.42 s  topo::all a_bending_carrier_on_a_spline_wall_takes_the_general_lane::a_stated_wrong_general_row_keeps_its_term_at_f64
 #   0.32 / 0.26 s  editor-core::all p2_split::a_kept_placement_of_a_piece_of_a_cut_copy_splits
 #   0.26 / 0.46 s  sweep::all germ_cone_apex_closure::the_merged_full_cone_agrees_with_the_closed_form
 #   0.26 / 0.32 s  sweep::all split_through_a_ruling::a_tube_split_through_its_seam_ruling_answers
@@ -1254,11 +1254,20 @@ failure-output = "immediate-final"
 # Two thin bodies meshed and read at a fine δ (this box, dev, alone):
 #    0.33 s  stl::all a_mesh_that_bounds_no_region_is_not_written::a_rod_in_a_cavity_is_written_only_at_a_delta_that_parts_its_faces
 #    0.57 s  stl::all a_mesh_that_bounds_no_region_is_not_written::a_thin_ring_is_written_only_at_a_delta_that_parts_its_faces
+# The chord lens's plates of 24 and 40 square holes, whose profile takes
+# most of the time to validate and extrude (local debug, alone):
+#    1.26 s  mesh lens::tests::forty_holes_in_one_lens_clear_in_four_rounds
+#    0.92 s  mesh lens::tests::the_lens_budget_refuses_typed_when_it_is_spent
+# and the rounded puck less a pocket by its torus-bordered rim, meshed at
+# five δ (local debug, in the file's parallel pass):
+#    0.38 s  mesh::all a_ring_outside_its_face_refuses::a_pocket_in_a_caps_rim_chords_lens_beside_a_torus_meshes
 default-filter = """
 not (
   (binary_id(sweep::all) & test(=snowman::a_cap_thinner_than_delta_bounds_a_region)) |
   (binary_id(stl::all) & (test(=a_mesh_that_bounds_no_region_is_not_written::a_rod_in_a_cavity_is_written_only_at_a_delta_that_parts_its_faces) | test(=a_mesh_that_bounds_no_region_is_not_written::a_thin_ring_is_written_only_at_a_delta_that_parts_its_faces))) |
   (binary_id(geom-brep) & test(=polygon_orientation::rows::a_loop_wound_round_many_times_reads_its_sign)) |
+  (binary_id(mesh::all) & test(=a_ring_outside_its_face_refuses::a_pocket_in_a_caps_rim_chords_lens_beside_a_torus_meshes)) |
+  (binary_id(mesh) & (test(=lens::tests::forty_holes_in_one_lens_clear_in_four_rounds) | test(=lens::tests::the_lens_budget_refuses_typed_when_it_is_spent))) |
   (binary_id(topo::all) & test(=census_words::every_census_name_spelled_has_words)) |
   (binary_id(sweep::all) & test(=a_moved_cap_beside_a_tapered_wall_is_the_walls_iso::a_moved_cap_beside_a_tapered_wall_is_the_walls_iso)) |
   (binary_id(mesh::all) & (test(=patch_memo::the_memo_answers_the_plain_doors_mesh_on_a_miss_and_on_a_hit) | test(=probe_review::z5_positions_hash_stamp) | test(=lift_probes::the_spiric_bounded_torus_walls_outer_loop_is_a_simple_polygon) | test(=m7_nurbs_trimmed::nurbs_tessellation_is_deterministic) | test(=m7_nurbs_trimmed::swept_elbow_tessellates_watertight_and_volume_sane))) |
