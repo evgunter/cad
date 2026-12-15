@@ -1862,7 +1862,10 @@ mod tests {
     fn a_window_past_its_halvings_is_not_read_clear() {
         let r = rect((0.0, 0.2), (0.0, 1.0));
         let side = super::SIDES[0];
-        for (k, rows) in [(10.0, [(64, true), (63, false)]), (-10.0, [(64, false), (0, false)])] {
+        for (k, rows) in [
+            (10.0, [(64, true), (63, false)]),
+            (-10.0, [(64, false), (0, false)]),
+        ] {
             let wall = loose_wall(k, 64, (0.6e-9, 0.2e-9));
             let boxes = NurbsBoxes::new(&wall);
             let readers = super::side_readers(&boxes, &ground());

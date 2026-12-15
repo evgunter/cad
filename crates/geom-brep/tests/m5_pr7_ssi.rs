@@ -3378,6 +3378,21 @@ fn wall_box(w: f64, extent: f64) -> SsiDomain {
     }
 }
 
+/// The one region an outcome reports and no branch, for a plane within
+/// ε of a corner or side but off the wall: the region's reach is at
+/// most `2ε`. The receipt excludes every cell, since no point of the
+/// wall meets the plane exactly; the region is the boundary pass's.
+fn one_region_off_the_wall(what: &str, r: Result<geom_brep::SsiOutcome, SsiError>) -> f64 {
+    let out = r.unwrap_or_else(|e| panic!("{what}: expected a region, got {e}"));
+    assert!(out.branches.is_empty(), "{what}: no branch: {out:?}");
+    let [region] = out.boundary.as_slice() else {
+        panic!("{what}: expected one region, got {:?}", out.boundary);
+    };
+    let reach = region_reach(*region);
+    assert!(reach <= 2.0 * band().zero(), "{what}: reach {reach:e}");
+    reach
+}
+
 /// The one region an outcome reports and no branch, with its rendered
 /// text checked to say "region".
 fn one_region(what: &str, r: Result<geom_brep::SsiOutcome, SsiError>) -> SsiBoundaryContact {
@@ -3528,8 +3543,7 @@ fn an_offset_inside_the_band_answers_by_its_distance_never_by_its_sign() {
             let what = format!("{what} outside");
             let out = ssi::plane_nurbs_ssi(&plane, &wall, wall_box(1.0, 1.0), band());
             if d <= eps {
-                let reach = region_reach(one_region(&what, out));
-                assert!(reach <= 2.0 * eps, "{what}: reach {reach:e}");
+                one_region_off_the_wall(&what, out);
             } else {
                 let out = out.unwrap_or_else(|e| panic!("{what}: {e}"));
                 assert!(
@@ -3593,7 +3607,8 @@ fn one_branch(
 /// corner. Within ε of the corner or side the answer is its region,
 /// with a reach that holds those crossings; past ε the clip is the
 /// branch `d·√2` long, and on a uniform net the edge plane is the
-/// branch a metre long; outside the wall, nothing. Every ε.
+/// branch a metre long; outside the wall, the region within ε and
+/// nothing past it. Every ε.
 ///
 /// A mixed net's edge plane past `0.3ε` is left out: its side's
 /// certified distance reads loose with those weights, so it traces the
@@ -3649,8 +3664,12 @@ fn a_walls_weights_move_no_answer() {
                     corner_clip(-d),
                 ),
             ] {
-                let out = ssi::plane_nurbs_ssi(&plane, &wall, wall_box(1.0, 1.0), band())
-                    .unwrap_or_else(|e| panic!("{what}: {e}"));
+                let r = ssi::plane_nurbs_ssi(&plane, &wall, wall_box(1.0, 1.0), band());
+                if d <= eps {
+                    one_region_off_the_wall(&what, r);
+                    continue;
+                }
+                let out = r.unwrap_or_else(|e| panic!("{what}: {e}"));
                 assert!(
                     out.branches.is_empty() && out.boundary.is_empty(),
                     "{what}: the empty answer, got {out:?}"
@@ -3823,7 +3842,8 @@ fn rational_walls() -> [(&'static str, NurbsSurface<f64>); 3] {
 /// the corner or side or `0.3ε` from it is coincident, and the answer
 /// is its region, whose reach holds the offset; the corner plane from
 /// `0.9ε` is not, and the answer is the short branch between the
-/// corner's crossings. Out of the wall, nothing, from zero to `0.8Kε`.
+/// corner's crossings. Out of the wall, within ε the region too
+/// (no answer within ε forks on its sign), and past it nothing, to `0.8Kε`.
 /// Every ε. The side plane past `0.3ε` in is
 /// `a_rational_walls_plane_three_eps_off_its_edge_meets_the_certificate_limit`'s.
 #[test]
@@ -3844,6 +3864,10 @@ fn a_rational_walls_corner_and_side_in_band_answer_a_region_only_where_coinciden
                         edge_plane(-off),
                     ),
                 ] {
+                    if off <= eps {
+                        one_region_off_the_wall(&what, run(&plane));
+                        continue;
+                    }
                     let out = run(&plane).unwrap_or_else(|e| panic!("{what}: {e}"));
                     assert!(
                         out.branches.is_empty() && out.boundary.is_empty(),

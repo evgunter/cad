@@ -564,31 +564,35 @@ fn side_without_arc() -> Vec<(&'static str, NurbsSurface<f64>, (f64, f64))> {
     ]
 }
 
-/// **At rest, a carrier along a side within ε of the plane certifies as
-/// the side, as the search answers that wall** (C2's side arm, D4: within
-/// ε the side's distance is zero, whatever its sign). Each wall lies
-/// within ε of the plane along the side `x = 0`, and the carrier runs
-/// along it:
+/// **At rest, a carrier along a side within ε of the plane certifies**
+/// (C2's side arm, D4: within ε the side's distance is zero, whatever
+/// its sign). Each wall lies within ε of the plane along the carrier's
+/// stretch of the side `x = 0`, and the carrier runs along it:
 /// - **the phantom** `z = x + ½ε` meets the plane nowhere: its strip is
 ///   clear, so no zero beside the side reads apart from it;
-/// - **the side fold** `z = x + 4β·y(L − y)/L²`, β = ½ε, meets it on two
-///   arcs within ε of the side, one at each end of the carrier, the
-///   strip clear between them;
+/// - **the side fold** `z = x + 4β·y(L − y)/L²`, β = ½ε, stands above
+///   the plane between the carrier's ends, the strip clear there, and
+///   meets it on two arcs past them;
 /// - **the linear overrun** `z = 10x + h(y)`, `h` from −½ε to 0.6ε,
 ///   meets it on one arc within ε of the side, leaving it near
 ///   `y = 0.45` of the carrier's 1, the strip clear past it.
 ///
-/// Each is one coincidence with the side under D4: the carrier certifies
-/// at rest, and the search answers the side as a region, with no branch.
-/// Red under the side arm or the pass reading a side within ε by its
-/// sign.
+/// The search reads the side whole: on the phantom and the overrun it
+/// is decided Zero and answered as a region, with no branch; on the
+/// fold its certified distance over the whole side, overhangs and all,
+/// is in band, not Zero, so the search answers the fold's two exact
+/// arcs. Red under the side arm or the pass reading a side within ε by
+/// its sign.
 #[test]
-fn a_carrier_along_a_side_within_eps_certifies_as_the_search_answers() {
+fn a_carrier_along_a_side_within_eps_certifies_at_rest() {
     let (plane, _) = ground();
     for (name, wall, ends) in side_without_arc() {
         let at = format!("{name}, ε {:e}", eps());
         let got = declared(&wall, ends);
-        assert!(got.is_ok(), "{at}: the carrier along the side certifies: {got:?}");
+        assert!(
+            got.is_ok(),
+            "{at}: the carrier along the side certifies: {got:?}"
+        );
         let domain = SsiDomain {
             center: Point3::new(0.0, 0.5 * (ends.0 + ends.1), 0.0),
             half_extent: 1.0,
@@ -607,9 +611,13 @@ fn a_carrier_along_a_side_within_eps_certifies_as_the_search_answers() {
                 .iter()
                 .any(|c| matches!(c, ssi::SsiBoundaryContact::Side { side, .. } if *side == low_u)),
         );
+        let expected = match name {
+            "the side fold" => (2, false),
+            _ => (0, true),
+        };
         assert_eq!(
             (branches, region),
-            (0, true),
+            expected,
             "{at}: the search's answer (branches, a region along the side)"
         );
     }

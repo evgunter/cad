@@ -940,7 +940,10 @@ mod tests {
             panic!("the far side: one region, the bottom row: {rows:?}");
         };
         let SsiBoundaryContact::Side { side, .. } = row.region else {
-            panic!("the far side: the bottom row is a side region: {:?}", row.region);
+            panic!(
+                "the far side: the bottom row is a side region: {:?}",
+                row.region
+            );
         };
         assert_eq!((side.fixed, side.end), (ChartAxis::V, ChartEnd::Low));
         let got = row.row.clone().expect("a side region has a row");
