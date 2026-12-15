@@ -1729,10 +1729,14 @@ enum Depth {
 /// The most pieces [`contact_depth`] cuts a contact into over one cell
 /// before it leaves the cell to be split. A count of work, not a length:
 /// running out decides nothing but "split", so it can only narrow, never
-/// certify. Set to 1, one row moves, from within to split: the posed
-/// torus's top circle (`a_posed_torus_on_its_top_circle_is_read_along_the_contact`),
-/// whose sine turns along the contact. The end bodies in every pose read
-/// within on at most 512 pieces, about 98 on average.
+/// certify. Set to 1, three rows move, each a within control turned
+/// split: the posed torus's top circle
+/// (`a_posed_torus_on_its_top_circle_is_read_along_the_contact`), whose
+/// sine turns along the contact, and two seam rulings
+/// (`tied_rows::a_plane_leaving_a_seam_ruling_is_parted_by_the_cylinders_carrier`,
+/// `tied_rows::a_side_along_a_seam_and_a_crease_is_not_read_at_second_order`).
+/// The end bodies in every pose read within on at most 512 pieces, about
+/// 98 on average.
 /// On a spline chart each piece's jet is read over the piece itself
 /// ([`Presented::jet_on`]), so the halving narrows it and no cell spends
 /// the count on an anchor that does not narrow.
@@ -1760,8 +1764,9 @@ const CONTACT_PIECES: usize = 4096;
 ///
 /// **The rate is enclosed along the contact**, never over the cell's
 /// box: on each piece of the zero side a mean-value form anchored at
-/// its middle point, `g(t_m) + g′(T)·[−w/2, w/2]` with `g = ∇ψ·Φ_w`
-/// read at the point and its slope along the side,
+/// its middle point `t_m`, `g(t_m) + g′(T)·(t − t_m)` with
+/// `g = ∇ψ·Φ_w` read at the point, the offset `t − t_m` enclosed over
+/// the piece as `[t₀, t₁] − [t_m, t_m]`, outward, and its slope along the side,
 /// `Hψ[Φ_t, Φ_w] + ∇ψ·Φ_wt`, enclosed over the piece (the Hessian's
 /// mixed term by polarising [`Psi::second`]). On a tangent contact `g`
 /// is zero along the whole side, so the form's width shrinks as the
@@ -1916,12 +1921,15 @@ fn corner_depth(
     let (xs, ys) = Side::by_axis(s, t);
     let (x, y) = (p.bound(xs), p.bound(ys));
     let rate = corner_rate(psi, p, (x, y));
-    // The contact's point: both readings there.
+    // The contact's point: both readings there, over the point's box
+    // widened into this cell ([`hair`] against the cell's own ranges), so
+    // on a spline chart a corner on the knot domain's edge reads inside
+    // it, and the box's corner on `(s, t)` is the contact's own.
     let point = Presented {
         surface: p.surface,
         map: p.map,
-        x: (x, x),
-        y: (y, y),
+        x: hair((x, x), p.x),
+        y: hair((y, y), p.y),
         zero: p.zero.clone(),
         corner: p.corner,
         cache: Cache::default(),
@@ -17465,7 +17473,7 @@ fn first_order(
     let notched = || notch_apart(x, y, near, (&ex, &ey), (&px, &py), band);
     let seamed = || seam_parted(x, y, (&px, &py), &classes, band);
     let (Ok(px), Ok(py)) = (&px, &py) else {
-        if notched() == Depth::Within {
+        if notched() {
             return Outcome::Certified { corner: true };
         }
         if let Some(corner) = seamed() {
@@ -17484,18 +17492,32 @@ fn first_order(
     // edge lists the edge's ends, so it holds the corner of a piece off
     // that edge.
     let (qxs, qys) = (px.pieces(), py.pieces());
-    // A tie read failing at its vertex fails on every cell holding it, but
-    // says nothing of the cell's other arms: it is held, and refused only
-    // where none of them parts the pair (below).
-    let mut held = match pairs_read(&qxs, &qys, |qx, qy| pieces_parted(x, y, near, qx, qy, band)) {
+    // A tie read failing at its vertex fails on every cell holding it,
+    // and is refused at once. **No later arm could part the pair**: a tie
+    // is read only where the pair shares one vertex and no edge near
+    // ([`tied_apart`], [`vertex_alone`]), and every arm below needs a
+    // shared edge near (the one-shared-vertex planes, the cusp, the notch
+    // and the seam), so none of them runs on this cell.
+    match pairs_read(&qxs, &qys, |qx, qy| pieces_parted(x, y, near, qx, qy, band)) {
         Depth::Within => {
             return Outcome::Certified {
                 corner: corner(&qxs) || corner(&qys),
             };
         }
-        Depth::Refuse(radius) => Some(radius),
-        Depth::Split => None,
-    };
+        Depth::Refuse(radius) => {
+            let v = vertex_alone(&near.edges, &near.vertices);
+            debug_assert!(v.is_some(), "a tie is read only at a vertex alone");
+            if let Some(v) = v {
+                return Outcome::Refuse(EngineRefusal::TangentContact {
+                    a: x.face,
+                    b: y.face,
+                    shared: SharedCell::Vertex(v),
+                    radius,
+                });
+            }
+        }
+        Depth::Split => {}
+    }
     // The pair's one shared vertex `v`, with shared edges near: the plane
     // through `v` alone, each face presented against `v` alone. Its own
     // path, not one more separator of the list above: those are read on
@@ -17591,24 +17613,11 @@ fn first_order(
     {
         return Outcome::Cusp { shared };
     }
-    match notched() {
-        Depth::Within => return Outcome::Certified { corner: true },
-        Depth::Refuse(radius) => held = held.or(Some(radius)),
-        Depth::Split => {}
+    if notched() {
+        return Outcome::Certified { corner: true };
     }
     if let Some(corner) = seamed() {
         return Outcome::Certified { corner };
-    }
-    // No arm parted the pair: the held tie refusal, if one was read.
-    if let Some(radius) = held
-        && let Some(v) = vertex_alone(&near.edges, &near.vertices)
-    {
-        return Outcome::Refuse(EngineRefusal::TangentContact {
-            a: x.face,
-            b: y.face,
-            shared: SharedCell::Vertex(v),
-            radius,
-        });
     }
     Outcome::Split {
         arm: CertificateArm::Departure,
@@ -17723,9 +17732,9 @@ fn pairs_read(
 /// that case sound; no cell measured reaches it
 /// (`work/embedchart/a-notchs-second-piece-check-has-no-crossing-witness.md`).
 ///
-/// `Within` where a notch parts the pair; a tie's `Refuse` where one
-/// failed at its vertex on the notch's path and no notch parted, held by
-/// [`first_order`] as its own pieces' are; `Split` otherwise.
+/// Whether a notch parts the pair. A notch shares one edge near, so no
+/// tie is read on its path ([`tied_apart`] reads one at a vertex alone)
+/// and its pieces are parted or not, never refused.
 fn notch_apart(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -17736,9 +17745,9 @@ fn notch_apart(
         &Result<Presentation<'_>, Unpresented>,
     ),
     band: Band,
-) -> Depth {
+) -> bool {
     let Some(v) = one_shared_vertex(&near.vertices).filter(|_| near.edges.len() == 1) else {
-        return Depth::Split;
+        return false;
     };
     let alone = Near {
         edges: Vec::new(),
@@ -17757,46 +17766,32 @@ fn notch_apart(
             !ps.is_empty() && ps.iter().all(|q| f(q))
         })
     };
-    // The first piece against every piece of the partner: a tie failing
-    // at its vertex there is held, as [`first_order`] holds it.
-    let mut held = Depth::Split;
-    if let Some((p1, p2)) = present_notch(x, ex, &near.vertices, band) {
-        let first = py.as_ref().map_or(Depth::Split, |p| {
+    // The first piece against every piece of the partner.
+    if let Some((p1, p2)) = present_notch(x, ex, &near.vertices, band)
+        && py.as_ref().is_ok_and(|p| {
             pairs_read(&[&p1], &p.pieces(), |a, b| {
                 pieces_parted(x, y, near, a, b, band)
-            })
-        });
-        match first {
-            Depth::Within
-                if every(&present(y, &[], &alone.vertices, band, &unposed), &|r| {
-                    wedge(&p2, r)
-                }) =>
-            {
-                return Depth::Within;
-            }
-            Depth::Refuse(radius) => held = Depth::Refuse(radius),
-            _ => {}
-        }
+            }) == Depth::Within
+        })
+        && every(&present(y, &[], &alone.vertices, band, &unposed), &|r| {
+            wedge(&p2, r)
+        })
+    {
+        return true;
     }
-    if let Some((p1, p2)) = present_notch(y, ey, &near.vertices, band) {
-        let first = px.as_ref().map_or(Depth::Split, |p| {
+    if let Some((p1, p2)) = present_notch(y, ey, &near.vertices, band)
+        && px.as_ref().is_ok_and(|p| {
             pairs_read(&p.pieces(), &[&p1], |a, b| {
                 pieces_parted(x, y, near, a, b, band)
-            })
-        });
-        match first {
-            Depth::Within
-                if every(&present(x, &[], &alone.vertices, band, &unposed), &|r| {
-                    wedge(r, &p2)
-                }) =>
-            {
-                return Depth::Within;
-            }
-            Depth::Refuse(radius) if held == Depth::Split => held = Depth::Refuse(radius),
-            _ => {}
-        }
+            }) == Depth::Within
+        })
+        && every(&present(x, &[], &alone.vertices, band, &unposed), &|r| {
+            wedge(r, &p2)
+        })
+    {
+        return true;
     }
-    held
+    false
 }
 
 /// **Two pieces read apart under one separator** ([`first_order`]):
@@ -54928,6 +54923,90 @@ mod contact_depth_rows {
                 enc.hi() - enc.lo() <= 2.0 * w * w + 1e-15,
                 "w = {w}: {enc:?}"
             );
+        }
+    }
+
+    /// The bowl `(u, v) ↦ (u, v, A(u) + A(v))` on `[0, 1]²`, `A` the
+    /// quadratic whose Bernstein coefficients are `a`.
+    fn bowl(a: [f64; 3]) -> Surface<Interval> {
+        use geom_core::spline::{KnotVector, Knots};
+        let knots = || {
+            Knots::from(KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap())
+                .lift(Interval::from_f64)
+        };
+        let xs = [0.0, 0.5, 1.0];
+        let mut points = Vec::new();
+        for i in 0..3 {
+            for j in 0..3 {
+                points.push(p3(xs[i], xs[j], a[i] + a[j]));
+            }
+        }
+        Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(knots(), knots(), points, vec![iv0(1.0); 9]).unwrap(),
+        ))
+    }
+
+    /// **A spline corner on its chart's own corner is read inside the
+    /// chart**: a bowl `z = (Δu² + Δv²)/2` exactly tangent to `z = 0` at a
+    /// corner of its cell, a valid contact of zero rate and curvature 1,
+    /// with the contact at the chart's corners `(0, 0)` and `(1, 1)` and,
+    /// as the control, at `(½, ½)` inside it. At every cell size the end
+    /// never refuses, and at the smallest it reads within. Red if the
+    /// corner's point is read over a box widened both ways (`hair` against
+    /// the point's own range): at the chart's corner that box leaves the
+    /// knot domain, the jet reads the whole space and the point refuses.
+    #[test]
+    fn a_spline_corner_on_its_charts_own_corner_is_read_inside_the_chart() {
+        let cases: [(&str, [f64; 3], f64, (Side, Side)); 3] = [
+            (
+                "inside, (½, ½)",
+                [0.125, -0.125, 0.125],
+                0.5,
+                (Side::XLo, Side::YLo),
+            ),
+            (
+                "the chart's corner (0, 0)",
+                [0.0, 0.0, 0.5],
+                0.0,
+                (Side::XLo, Side::YLo),
+            ),
+            (
+                "the chart's corner (1, 1)",
+                [0.5, 0.0, 0.0],
+                1.0,
+                (Side::XHi, Side::YHi),
+            ),
+        ];
+        for (what, a, c, (sx, sy)) in cases {
+            let s = bowl(a);
+            for h in [0.2, 2e-2, 2e-3, 2e-4] {
+                let range = if sx == Side::XLo {
+                    (c, c + h)
+                } else {
+                    (c - h, c)
+                };
+                let got = end_parted(
+                    &ground(),
+                    &Presentation::Of(Box::new(Presented {
+                        surface: &s,
+                        map: Map::Chart,
+                        x: range,
+                        y: range,
+                        zero: Zero::Point(sx, sy, key(2)),
+                        corner: false,
+                        cache: Cache::default(),
+                    })),
+                    (key(1), &[key(2)], &[]),
+                    band(),
+                );
+                assert!(
+                    !matches!(got, Depth::Refuse(_)),
+                    "{what}, h = {h:e}: {got:?}"
+                );
+                if h == 2e-4 {
+                    assert_eq!(got, Depth::Within, "{what}, h = {h:e}");
+                }
+            }
         }
     }
 }
