@@ -8,12 +8,13 @@ use profile::RawLoop as _;
 /// Whether the run's ε is too coarse for the boolean to cut a torus whose
 /// tube is a thousandth of its ring (it refuses the cut, a ring's homing
 /// undecided at ε 1e-6): the rows on those bodies stand down there.
-fn thin_tubes_unbuilt(what: &str) -> bool {
-    let eps = Tol::witness().eps();
-    let unbuilt = eps >= 1e-6;
+pub(crate) fn thin_tubes_unbuilt(what: &str) -> bool {
+    // The run's ε, read as its band's zero.
+    let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
+    let unbuilt = zero >= 1e-6;
     if unbuilt {
         test_utils::vacuity::stood_down(
-            &format!("ε = {eps}"),
+            &format!("ε = {zero}"),
             &format!("the boolean does not cut a torus of tube 0.001 at this ε, so {what}"),
         );
     }
