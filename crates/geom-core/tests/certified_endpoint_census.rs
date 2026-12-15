@@ -904,19 +904,22 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          exact-zero step (`stays_behind`) and the corner stop's readings of the other edges \
          (`PastVertex::off_strip`), a spline side's point read as one real only where each \
          coordinate certifies and its ends are one value (`spline_ends`), and an edge end's \
-         reach of a collapsed side's line (`ends_on_collapse`, both asked), and a sphere \
-         cell's pole slivers (`sphere_pole_slivers` and `pole_boxes`: the turn copies, the \
-         twin latitudes, and the boundary's joints, piece boxes and latitude lines, each \
-         behind its own ask; the gate's four pole-latitude reads are a cost-only selection, \
-         whose refusal reads the cell whole, and the pieces' two ends are parameter reads, \
-         as in (2)), and a spline edge's chosen plane (`spline_plane`'s normal norm, its \
-         low end read behind its own ask, so a normal whose enclosure may hold zero is \
-         no plane), a strip's rectangle (`strip_rect`, an edge end's place in the chart, no \
-         rectangle where it does not certify), and the change of side's readings (`passes`' \
-         stations and `where_it_meets`' pieces, a value that does not certify read as no \
-         side and no meeting, and `chart_placement`'s place in the other chart, none where \
-         it does not certify, and the box in space it places, read only where its three \
-         coordinates certify). The others are \
+         reach of a collapsed side's line (`ends_on_collapse`, both asked), a sphere \
+         cell's pole slivers and two faces of one sphere read as one chart \
+         (`sphere_pole_slivers`, `pole_boxes`, `sphere_frontier` and \
+         `one_sphere_meets_on_shared`, through their shared `pole_band`, `turned_by` and \
+         `chart_range`: the pole latitudes' `s.hi()` and `n.lo()`, the twin latitudes, the \
+         turn copies, and the boundary's joints, meridian lines, piece boxes and latitude \
+         lines, each behind its own ask; the slivers' gate's four pole-latitude reads are a \
+         cost-only selection, whose refusal reads the cell whole, and the pieces' two ends \
+         are parameter reads, as in (2)), and a spline edge's chosen plane \
+         (`spline_plane`'s normal norm, its low end read behind its own ask, so a normal \
+         whose enclosure may hold zero is no plane), a strip's rectangle (`strip_rect`, an \
+         edge end's place in the chart, no rectangle where it does not certify), and the \
+         change of side's readings (`passes`' stations and `where_it_meets`' pieces, a value \
+         that does not certify read as no side and no meeting, and `chart_placement`'s place \
+         in the other chart, none where it does not certify, and the box in space it places, \
+         read only where its three coordinates certify). The others are \
          safe at their sites by four classes. \
          (1) BEHIND AN ASK WHERE THE VALUE WAS MADE: `present_chart_in` reads only lines \
          `placed_line` admits (`Unplaced::Uncertified` refuses the cell), and a singular \

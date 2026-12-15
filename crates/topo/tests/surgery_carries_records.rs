@@ -543,7 +543,7 @@ fn a_record_whose_cells_map_to_one_cell_is_consumed() {
         .carried_through(
             0,
             &topo::Lineage::new()
-                .with(b, topo::Fate::Substituted(a))
+                .with(b, topo::Fate::Held(topo::Holders::one(a)))
                 .unwrap(),
             &base.body,
             band(),
@@ -559,7 +559,10 @@ fn a_record_whose_cells_map_to_one_cell_is_consumed() {
         faces.carried_through(
             0,
             &topo::Lineage::new()
-                .with(Cell::Face(fb), topo::Fate::Substituted(Cell::Face(fa)))
+                .with(
+                    Cell::Face(fb),
+                    topo::Fate::Held(topo::Holders::one(Cell::Face(fa)))
+                )
                 .unwrap(),
             &base.body,
             band(),

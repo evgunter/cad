@@ -32,3 +32,7 @@ the touch is read off the pivot: Touch { name: "ct_critical_gap", at: Point3 { x
 The touch is read 9.5e-11 off the pivot's plane. Read whether the row's
 comparison is exact where the reading is the band's, at a band four
 orders wider than that offset.
+
+## Re-read on main (PICKUP, 2026-12-15)
+
+Still red at ε 1e-6 on main `8b86c811aa` (hosted probe 49638762305), the same message. Not taken: the touch reads at `x = 2.5` (the torus's outer equator), `8e-8` from the pivot's reading against the row's `1e-9`, and `1.1e-7` from the origin's; a bound at the band's width could not tell the pivot from the origin, so which point a touch inside the band reports is the row's question, not a re-pin.

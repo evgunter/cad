@@ -1128,25 +1128,7 @@ pub(crate) fn split_pieces(
     (keys, minted)
 }
 
-/// One cell of a body: what a contact record names, two at a time
-/// ([`Contact`]).
-///
-/// The order is vertex < edge < face, then key: a record's canonical
-/// order, so its kind reads off its two cells' dimensions
-/// ([`ContactKind`]).
-///
-/// It is also the live cell a point lies inside: where a Boolean's
-/// result settles a vertex a later stage deleted without moving its
-/// point ([`crate::boolean::Settler::settle`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Cell {
-    /// A vertex.
-    Vertex(VertexKey),
-    /// An edge.
-    Edge(crate::entity::EdgeKey),
-    /// A face.
-    Face(FaceKey),
-}
+pub use crate::cell::Cell;
 
 /// **The boolean reduction's working contact set** (Mäntylä's ON-sets
 /// `sonvv`, `sonva`, `sonvb`; the touches along a line the
@@ -10347,7 +10329,7 @@ pub(in crate::boolean) fn validate_carried<T: Real>(
     for carried in c.rows() {
         let cells = carried.contact.cells();
         for cell in cells {
-            if !records::holds(body, cell) {
+            if !cell.held_by(body) {
                 return Err(bad(match cell {
                     Cell::Vertex(_) => "a carried record's vertex key does not resolve",
                     Cell::Edge(_) => "a carried record's edge key does not resolve",
