@@ -36,3 +36,5 @@ Both merged between `745c581352` and `0f3e8f91ec`, along with ten merges that do
 ## What it asks
 
 The lane whose change moved the lantern re-baselines the two pins with the reason, as the comments above them do, or fixes the meshing if the new count is a regression. PR 9335 changes how a face's rims and lattice divide the turn about its axis, and the lantern's walls are turned, so it is the first suspect. Until then, every PR that runs the tour job reads this red, and it does not block their merge (an inherited red).
+
+**Who owes it.** The rule is that the lane that caused a main red owes its fix. TESSLANE's sitting ended at `3bb4a9d8fe` with every lane session archived (`work/tesslane/log.md`, 2026-12-15), and PR 9335's session no longer resolves, so there is no lane to summon. The debt stands here for TESSLANE's next sitting, or for GREEN to route.
