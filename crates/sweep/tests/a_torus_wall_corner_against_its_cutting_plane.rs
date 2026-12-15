@@ -182,19 +182,22 @@ fn verdict<T: Scalar + Real + geom_core::Certifies>(what: &str, body: &Body<T>) 
     .verdict
 }
 
-/// **`body` refuses the door on a pair holding a plane face**, which a
-/// spiric bounds, `Departure`: never embedded, never read to cross.
+/// **`body` refuses the door on a plane face against the torus**, across
+/// the spiric they share, `Departure`: never embedded, never read to
+/// cross.
 fn waits_on_the_plane<T: Scalar + Real + geom_core::Certifies>(what: &str, body: &Body<T>) {
     let verdict = verdict(what, body);
     let Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) = verdict else {
         panic!("{what}: refuses uncertified: {verdict:?}")
     };
     assert_eq!(arm, CertificateArm::Departure, "{what}");
-    let kinds = [kind(body, a), kind(body, b)];
+    let mut kinds = [kind(body, a), kind(body, b)];
     println!("[torus-wall-corner] {what}: refuses {kinds:?}");
-    assert!(
-        kinds.contains(&"plane"),
-        "{what}: the refused pair holds a plane face: {kinds:?}"
+    kinds.sort_unstable();
+    assert_eq!(
+        kinds,
+        ["plane", "torus"],
+        "{what}: the refused pair is a cap's plane against the torus"
     );
 }
 

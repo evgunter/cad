@@ -62,6 +62,7 @@ in about 200 s, against 15 s for the earlier refusal.
   sheet. With the partner presented, nothing types the pair stuck, so it
   splits until the query's budget runs out rather than refusing at once.
 
-**Reproducer.** Merge `origin/embedgate/gate` and `embedchart/spiric-exit`
-into main, then run
+**Reproducer.** Main `c220d095d1` merged with `embedgate/gate`
+`0d02075ee8` and `embedchart/spiric-exit` `fe55bce926` (whose
+`Form::Cap` code is PR 9422's as merged), then run
 `cargo nextest run -p sweep --test all -E 'test(a_notch_above_the_ball_on_a_torus_answers_typed_or_at_its_closed_form)'`.

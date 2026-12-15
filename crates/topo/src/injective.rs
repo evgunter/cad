@@ -8483,7 +8483,9 @@ enum Form {
         image: Box<WallImage>,
     },
     /// A spiric's image on its cutting plane, and its image in space
-    /// ([`CapImage`]).
+    /// ([`CapImage`]), whose `ψ` is read against any torus carrier (its
+    /// centre, axis and radii) from the cap's own radii and stand-off,
+    /// and against a linear separator.
     Cap {
         chart: ChartCurve,
         image: Box<CapImage>,
@@ -8491,7 +8493,10 @@ enum Form {
     /// A chart curve read by its enclosures alone: no separator's value
     /// is read along it ([`Curved::psi`] is `None`), so the carrier arm
     /// never signs a side it bounds, and a plane or the graph signs it by
-    /// membership. Which rows these are is [`ChartCurve::enclosed_on`]'s.
+    /// membership. Which rows these are is [`ChartCurve::enclosed_on`]'s,
+    /// less those [`Form::of`] reads first: a spiric's cap on its plane
+    /// is a [`Form::Cap`], and a `Row` only where [`CapImage::of`]
+    /// refuses it (read in a frame, or on a horn or spindle carrier).
     Row(ChartCurve),
 }
 
@@ -9811,15 +9816,21 @@ impl ChartCurve {
     }
 
     /// **Whether the row is read by its enclosures alone on `surface`**
-    /// ([`Form::Row`]): one [`Self::is_enclosed_only`] names, on any
-    /// chart, or a section ellipse's focal image on its cone.
+    /// ([`Form::Row`]) where no closed form reads it first: one
+    /// [`Self::is_enclosed_only`] names, on any chart, or a section
+    /// ellipse's focal image on its cone. A spiric's cap is one, read as a
+    /// [`Form::Cap`] wherever [`CapImage::of`] reads it ([`Form::of`]
+    /// asks that first); this answers for the caps it refuses.
     fn enclosed_on(&self, surface: &Surface<Interval>) -> bool {
         self.is_enclosed_only() || (self.is_focal() && matches!(surface, Surface::Cone { .. }))
     }
 
     /// Whether the row is a projected image, a spline image (general or
-    /// fitted), or a spiric's image on its cutting plane: the rows read by
-    /// their enclosures alone on any chart ([`Self::enclosed_on`]).
+    /// fitted), or a spiric's image on its cutting plane: the rows whose
+    /// chart path is read by its enclosures on any chart, which the
+    /// corner readings admit ([`beside_a_line`], [`vertex_corner`]) and
+    /// [`Self::enclosed_on`] reads as a [`Form::Row`] where no closed
+    /// form reads it first.
     fn is_enclosed_only(&self) -> bool {
         matches!(
             *self.row,
@@ -11640,8 +11651,8 @@ enum Reading {
     /// other edge a circle off it, its projected image; or, on any of
     /// the four, the shared edge a coordinate line and the other edge
     /// another; or, on a spline chart, the shared edge a coordinate line
-    /// and the other edge another or a curve read by its enclosures
-    /// ([`Form::Row`]). The other edge's chart path over its parameters
+    /// and the other edge another or a curve whose chart path is read by
+    /// its enclosures ([`ChartCurve::is_enclosed_only`]). The other edge's chart path over its parameters
     /// ([`wall_paths`]). Where the curve is not decided onto the line's
     /// face side, the two are read as one run by the curve
     /// ([`run_from_line`]) where the [`Reflex`] says so.
@@ -11853,7 +11864,8 @@ fn line_edge(r: &Rim) -> bool {
 }
 
 /// **Whether a curve beside a straight edge is one a line corner reads**:
-/// its chart curve harmonic, or read by its enclosures ([`Form::Row`]).
+/// its chart curve harmonic, or its chart path read by its enclosures
+/// ([`ChartCurve::is_enclosed_only`], a spiric's cap among them).
 /// The one admission of both a plane's line reading ([`plane_line`]) and
 /// the quadrant at a vertex alone ([`vertex_corner_in`]): [`after_quadrant`]
 /// asks the quadrant first and the line after, which rests on the two
@@ -13519,8 +13531,9 @@ fn quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
 /// the curved one, and the curved one's chart curve. Read on a plane (a
 /// line edge) and on a cylinder (a coordinate line), the charts that are
 /// regular everywhere, the curve a harmonic chart curve or one read by
-/// its enclosures ([`Form::Row`]: a projected, general or fitted row, or
-/// a spiric's image on its cutting plane); a half-disc's corner too
+/// its enclosures ([`ChartCurve::is_enclosed_only`]: a projected,
+/// general or fitted row, or a spiric's image on its cutting plane); a
+/// half-disc's corner too
 /// ([`alone_pair`]). `None` for any other corner:
 /// the vertex not shared alone, a wall on the shared cell, or edges or a
 /// surface of other kinds. Shared alone here is one shared vertex and
@@ -16239,9 +16252,9 @@ fn monotone_run(
     // R + r cos t`. Past both column ends at its ends, such a curve
     // crosses each end's level, and every level between, once: twice
     // more would be three crossings of one level of `cos` within a turn,
-    // so this check is not load-bearing for it. On a curve read by its
-    // enclosures alone ([`Form::Row`], [`ChartCurve::enclosed_on`]) it
-    // is:
+    // so this check is not load-bearing for it. On a curve whose chart
+    // path is read by its enclosures ([`ChartCurve::is_enclosed_only`],
+    // a spiric's cap included: its `f` is not harmonic) it is:
     // nothing else keeps the run from turning back inside the columns. It
     // also changes verdicts: a run that turns past the exit end, as an
     // open arc may, refuses here, conservatively.
