@@ -93,10 +93,10 @@ fn a_vertex_an_offset_moves_and_joins_away_does_not_land_unread() {
     let out = topo::replace_face_offset(&mut moved, x1, -0.1, tol()).expect("the offset builds");
     assert_eq!(out.joins.len(), 1, "the door joins the split vertex away");
     assert_eq!(out.joins[0].vertex, v);
-    // The vertex reads kept, its image the edge the join made.
+    // The vertex reads held, its image the edge the join made.
     assert!(matches!(
         out.lineage().fate(Cell::Vertex(v)),
-        topo::Fate::Kept { .. }
+        topo::Fate::Held(_)
     ));
     assert_eq!(
         out.lineage().images(Cell::Vertex(v)),

@@ -182,36 +182,17 @@ fn a_figure_eight_hole_cut_through_its_pinch_keeps_each_lobe_on_its_side() {
 /// lineage: the side `x + y ≤ 0`, which keeps the plate's two pinch
 /// vertices at each end and its two edges along the line, holds all three
 /// records and passes. The side `x + y ≥ 0` holds the split's copies of
-/// those cells; the vertex copies take their records, and the edge copies
-/// do not: the split's lineage states no fate for an edge in the plane it
-/// copies onto the other side, so the plate's edge–edge record has no
-/// image there, and the census refuses the pair
-/// (`work/cleavetail/the-split-keeps-an-in-plane-edge-it-doubles-at-a-dead-key.md`,
-/// `design: true`). Pinned red at every ε on that refusal. With the plate
-/// finished bare the below side's census refuses first, its pinch
-/// unrecorded, which is not the pinned stop.
+/// those cells, each pinch edge held by itself and by the chord the join
+/// minted along it (`SplitNaming::edge_copies`), so the plate's
+/// edge–edge record lands on the two copies there beside its two vertex
+/// records. Red where the lineage names no edge copy: the census refuses
+/// the copies' unrecorded overlap at `(0, 0, 0.5)`.
 #[test]
 fn the_census_passes_on_each_split_sides_records() {
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
-        "the figure-eight plate split through its pinch",
-        &[
-            "split above: the census passes on the side's records",
-            "UnrecordedContact { contact: EdgeEdgeOverlap",
-            "witness: \"(0.0, 0.0, 0.5)\"",
-        ],
-        the_census_passes_on_each_split_sides_records_row,
-    );
-}
-
-/// The row [`the_census_passes_on_each_split_sides_records`] runs, under
-/// its pin: the below side first, so the pin holds it passing.
-fn the_census_passes_on_each_split_sides_records_row() {
     let tol = Tol::witness();
     let plane = split_plane(Point3::new(0.0, 0.0, 0.5), Vec3::new(1.0, 1.0, 0.0), tol);
     let r = split(&figure_eight_plate(tol), &plane, tol).unwrap();
-    for (what, side, records) in [("below", r.below, 3), ("above", r.above, 2)] {
+    for (what, side, records) in [("below", r.below, 3), ("above", r.above, 3)] {
         let SplitPart::Body(body) = side else {
             panic!("split {what}: a side is empty");
         };

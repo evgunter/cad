@@ -399,11 +399,9 @@ pub struct SplitReduction<T: Real> {
 /// record moves out of its reduction once, by value.
 ///
 /// Beside the rows it holds the decisions an operand edge ON the plane is
-/// read by ([`Self::edge_on`]): the margin each ON vertex was decided on,
+/// read by ([`Self::edge_margin`]): the margin each ON vertex was decided on,
 /// and the margin of each curved edge the crossing reading found lying in
-/// the plane (`Pose::Lies`); and the operand's line edges lying in the
-/// plane, read before the null edges re-hang them on copies
-/// ([`on_lines`]); and each operand vertex decided ON at a margin
+/// the plane (`Pose::Lies`); and each operand vertex decided ON at a margin
 /// whose neighbourhood leaves fewer than two runs on a side, with that
 /// margin, which a side holding it inside one of its section faces
 /// records a touch of ([`finish::Sides::minted_contacts`]).
@@ -412,34 +410,21 @@ pub struct ReducedRows {
     rows: Vec<crate::Coincidence>,
     on_margins: SecondaryMap<VertexKey, MarginDiag>,
     lies: std::collections::BTreeMap<EdgeKey, MarginDiag>,
-    on_lines: Vec<OnLine>,
     one_run: Vec<(VertexKey, MarginDiag)>,
 }
 
 impl ReducedRows {
-    /// **The row of operand edge `edge` ON the plane**, its ends `ends`,
-    /// a line where `line`, which a slit over it cites
-    /// ([`join::CoincidentPair`]), at the margin of the decision that put
-    /// the edge in the plane ([`edge_in_plane`]). Its index, the edge's
-    /// row once however many slits cite it.
-    ///
-    /// # Errors
-    ///
-    /// [`finish::SplitFinishError::ArcNotReadInPlane`] for a curved edge
-    /// the crossing reading did not read lying in the plane.
-    pub(in crate::splitting) fn edge_on(
-        &mut self,
+    /// **The margin of the decision that put operand edge `edge` in the
+    /// plane**, its ends `ends`, a line where `line` ([`edge_in_plane`]),
+    /// which the `SplitOn` row two of its copies on one side cite is
+    /// decided at ([`finish::Sides::minted_contacts`]).
+    pub(in crate::splitting) fn edge_margin(
+        &self,
         edge: EdgeKey,
         ends: [VertexKey; 2],
         line: bool,
-    ) -> Result<u32, finish::SplitFinishError> {
-        let margin = edge_in_plane(edge, ends, line, &self.on_margins, &self.lies)
-            .ok_or(finish::SplitFinishError::ArcNotReadInPlane { edge })?;
-        Ok(split_on_row(
-            &mut self.rows,
-            crate::Cell::Edge(edge),
-            margin,
-        ))
+    ) -> Option<MarginDiag> {
+        edge_in_plane(edge, ends, line, &self.on_margins, &self.lies)
     }
 }
 
@@ -466,37 +451,6 @@ fn edge_in_plane(
     }
     let [a, b] = ends.map(|v| margins.get(v).copied());
     Some(a?.worst(b?))
-}
-
-/// **Each operand line edge lying in the plane** of `body`, the reduced
-/// clone before null-edge insertion: a line between two operand vertices
-/// the vertex sweep decided ON (`margins`), its segment key, and the
-/// margin of its row ([`edge_in_plane`], with the crossing reading's
-/// `lies`), for a pinch whose two copies run along it.
-fn on_lines<T: Real>(
-    body: &Body<T>,
-    margins: &SecondaryMap<VertexKey, MarginDiag>,
-    lies: &std::collections::BTreeMap<EdgeKey, MarginDiag>,
-) -> Vec<OnLine> {
-    body.edges()
-        .filter(|&(e, _)| crate::census::edge_is_line(body, e))
-        .filter_map(|(e, _)| {
-            let (a, b) = crate::query::edge_ends(body, e);
-            Some(OnLine {
-                edge: e,
-                segment: crate::census::edge_segment_key(body, e),
-                margin: edge_in_plane(e, [a, b], true, margins, lies)?,
-            })
-        })
-        .collect()
-}
-
-/// **An operand line edge lying in the plane** ([`on_lines`]).
-#[derive(Clone, Copy, Debug)]
-pub(in crate::splitting) struct OnLine {
-    pub(in crate::splitting) edge: EdgeKey,
-    pub(in crate::splitting) segment: [crate::PointKey; 2],
-    pub(in crate::splitting) margin: MarginDiag,
 }
 
 /// **The split's `SplitOn` row of operand cell `key` ON the plane**
@@ -1240,7 +1194,6 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
         (&mut sides, &mut on_vertices, &on_plane),
         tol,
     )?;
-    let lines = on_lines(&body, &on_margins, &lies);
 
     let mut null_edges = Vec::new();
     let mut apex_germs = SecondaryMap::new();
@@ -1292,7 +1245,6 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
             rows: coincidences,
             on_margins,
             lies,
-            on_lines: lines,
             one_run,
         },
         edge_pieces,
@@ -1385,7 +1337,7 @@ pub(crate) fn split_scratch<T: geom_core::Decide + crate::props::AtRestPolicy>(
     (
         SplitReduction<T>,
         Vec<join::CompletedSection>,
-        crate::chord_join::FragmentRows,
+        join::JoinRows,
     ),
     SplitError,
 > {
@@ -1402,9 +1354,9 @@ pub(crate) fn split_scratch<T: geom_core::Decide + crate::props::AtRestPolicy>(
     // `red` is a local of this function and the failure path drops it,
     // which is what makes an early `?` between the two lines harmless.
     red.body.enter_surgery();
-    let (completed, fragments) = join::split_connect(&mut red, band, tol)?;
+    let (completed, rows) = join::split_connect(&mut red, band, tol)?;
     red.body.leave_surgery_and_sweep();
-    Ok((red, completed, fragments))
+    Ok((red, completed, rows))
 }
 
 /// **The direct split run through its join**: the scratch body as the
@@ -1482,12 +1434,11 @@ pub(crate) fn through_the_join<T: geom_core::Decide + crate::props::AtRestPolicy
 /// pinched them is in [`SplitResult::coincidences`]. An operand vertex
 /// decided ON with one run on its side, which that side's section face
 /// runs on round (a pit's apex), is recorded on it, a vertex–face record
-/// citing its ON row. Two coincident
-/// edges the split mints over an operand edge lying in the plane, a
-/// slit's (straight or curved), a straight pinch's or a curved keel's
-/// two pieces' (`finish::keel_pairs`), are recorded on
-/// their side, an edge–edge record citing that edge's ON row there
-/// ([`crate::DecisionSite::SplitOn`]). Where the cut
+/// citing its ON row. Two copies the
+/// cut makes of one operand edge lying in the plane on one side (a
+/// slit's or a ring's two edges, straight or curved, or two pieces'
+/// along it) are recorded on that side, an edge–edge record citing that
+/// edge's ON row there ([`crate::DecisionSite::SplitOn`]). Where the cut
 /// crosses two line edges that are one segment (their ends on one pair
 /// of point keys), its two crossings share one point key too.
 pub fn split<F: crate::FinishedBody>(
@@ -1547,6 +1498,14 @@ where
         sorted(PlaneSide::Above, above)?,
         sorted(PlaneSide::Below, below)?,
     );
+    // Every cell each side holds is one the split's lineage states.
+    finish::Sides {
+        above: above.as_ref(),
+        below: below.as_ref(),
+        naming: &naming,
+    }
+    .accounted(operand)
+    .map_err(|desync| SplitError::from(SplitFinishError::Desync(desync)))?;
     // The operand's records ride each side through the split's lineage,
     // a record the cut parts across the cut retired, and each side's gate
     // confirms what landed on it.
@@ -1592,8 +1551,8 @@ fn split_direct<T: geom_core::Decide + crate::props::AtRestPolicy>(
     plane: &SplitPlane<T>,
     tol: Tol,
 ) -> Result<finish::RawSplit<T>, SplitError> {
-    let (red, completed, fragments) = split_scratch(operand, plane, tol)?;
-    let mut result = finish::split_finish(red, &completed, fragments, tol)?;
+    let (red, completed, rows) = split_scratch(operand, plane, tol)?;
+    let mut result = finish::split_finish(red, &completed, rows, tol)?;
     for (side, part) in [
         (PlaneSide::Above, &mut result.above),
         (PlaneSide::Below, &mut result.below),
@@ -1610,6 +1569,97 @@ fn split_direct<T: geom_core::Decide + crate::props::AtRestPolicy>(
         }
     }
     Ok(result)
+}
+
+/// **The split accounts for every cell its sides hold.**
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod every_cell_accounted {
+    use super::finish::{FinishDesync, Sides};
+    use super::split_direct;
+    use crate::boolean::Cell;
+    use crate::test_support_fixtures::{
+        FaceGeometry, describe_as_intersections, prism_ops, split_plane,
+    };
+    use geom_core::{Point3, Tol, Vec3};
+
+    /// The unit cube cut along the diagonal plane `x = y`, through its
+    /// two vertical edges there: each edge's two faces leave to opposite
+    /// sides, so one side keeps it and the join mints a copy of it on the
+    /// other, bounding a face the cut does not divide. Every cell either
+    /// side holds is accounted for; with one copy row dropped, that copy
+    /// is no cell the lineage names, and the check refuses it. Red where
+    /// the check passes a side whatever its lineage says.
+    #[test]
+    fn a_side_holding_a_copy_no_row_states_refuses() {
+        let tol = Tol::witness();
+        let mut cube = crate::Body::<f64>::new();
+        prism_ops(
+            &mut cube,
+            &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+            (0.0, 1.0),
+            Point3::new,
+            FaceGeometry::Certified,
+            tol,
+        );
+        describe_as_intersections(&mut cube, tol);
+        let plane = split_plane(Point3::new(0.0, 0.0, 0.0), Vec3::new(1.0, -1.0, 0.0), tol);
+        let (above, below, mut naming, _, _) =
+            split_direct(&cube, &plane, tol).unwrap().into_parts();
+        let body = |part| match part {
+            super::finish::RawPart::Body(b) => b,
+            super::finish::RawPart::Empty => panic!("a side is empty"),
+        };
+        let (above, below) = (body(above), body(below));
+        let rows = naming.edge_copies.rows().to_vec();
+        assert_eq!(
+            rows.len(),
+            2,
+            "one copy of each vertical edge in the plane: {rows:?}"
+        );
+        let check = |naming: &super::SplitNaming| {
+            Sides {
+                above: Some(&above),
+                below: Some(&below),
+                naming,
+            }
+            .accounted(&cube)
+        };
+        assert_eq!(check(&naming), Ok(()), "every cell is accounted for");
+        // The copy that bounds a face the cut does not divide: no
+        // division names it.
+        let lineage = Sides {
+            above: Some(&above),
+            below: Some(&below),
+            naming: &naming,
+        }
+        .lineage();
+        let chord = |e| {
+            lineage.stated().any(|c| {
+                lineage
+                    .fate(c)
+                    .division()
+                    .is_some_and(|d| d.minted.contains(&Cell::Edge(e)))
+            })
+        };
+        let lone: Vec<usize> = (0..rows.len()).filter(|&i| !chord(rows[i].0)).collect();
+        let [k] = lone[..] else {
+            panic!("one copy bounds an undivided face: {rows:?}, {lineage:?}");
+        };
+        let mut dropped = crate::lineage::EdgeCopies::new(crate::lineage::LineageRows::EdgeCopies);
+        dropped.push(rows[1 - k]).unwrap();
+        naming.edge_copies = dropped;
+        match check(&naming) {
+            Err(FinishDesync::CellUnstated { cell, .. }) => {
+                assert_eq!(
+                    cell,
+                    Cell::Edge(rows[k].0),
+                    "the copy whose row was dropped"
+                );
+            }
+            other => panic!("a copy no row states: {other:?}"),
+        }
+    }
 }
 
 /// **The split's gate reads the records its carry lands.**

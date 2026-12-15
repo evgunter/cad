@@ -5323,8 +5323,8 @@ fn operand_fate<T: Real>(
 }
 
 /// A cell's fate from its live pieces and minted cells and the clone
-/// cells it lost: removed where none is left, kept where it is neither
-/// divided nor lost any part, and otherwise divided, the lost cells its
+/// cells it lost: removed where none is left, held by its pieces where it
+/// is neither divided nor lost any part, and otherwise divided, the lost cells its
 /// removed members. Minted cells are read as a division's are
 /// ([`super::records::minted_read`]): one whose live image is one of the
 /// pieces is that piece. A face reaches `minted` only that way, where
@@ -5358,12 +5358,12 @@ fn fate_of(
         minted,
         removed: gone,
     } = division;
-    Ok(match pieces.split_first() {
-        None if minted.is_empty() => crate::Fate::Removed,
-        Some((&at, copies)) if !divided && gone.is_empty() => crate::Fate::Kept {
-            at,
-            copies: copies.to_vec(),
-        },
+    Ok(match (pieces.is_empty(), !divided && gone.is_empty()) {
+        (true, _) if minted.is_empty() => crate::Fate::Removed,
+        (false, true) => crate::Fate::Held(
+            crate::Holders::of(pieces)
+                .unwrap_or_else(|| unreachable!("a cell with a piece is held by one")),
+        ),
         _ => crate::Fate::Divided(Division {
             pieces,
             minted,
@@ -6675,15 +6675,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
             let lineage = crate::Lineage::new()
                 .glued()
                 .with(cells[i], fate)
-                .and_then(|l| {
-                    l.with(
-                        cells[1 - i],
-                        crate::Fate::Kept {
-                            at: other,
-                            copies: Vec::new(),
-                        },
-                    )
-                })
+                .and_then(|l| l.with(cells[1 - i], crate::Fate::Held(crate::Holders::one(other))))
                 .map_err(|_| BooleanError::JoinDesync {
                     what: "a row the reduction found names one cell twice",
                 })?;

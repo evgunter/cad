@@ -1304,6 +1304,12 @@ pub(crate) struct ChordJoiner {
     /// op lost. Checked where each row is added: the killed face dies
     /// with its row and its holder is live, so the list runs one way.
     absorbed: crate::lineage::Substitutions<FaceKey>,
+    /// Every chord the join minted along a section segment an edge
+    /// already lies on, where the adjacency skip let that edge stand in
+    /// for the segment's other chord ([`JoinPlan`]), paired with that
+    /// edge: `(copy, edge it copies)`, in mint order, at call-time keys.
+    /// A slit's or a ring's two edges over an edge are both copies of it.
+    copies: crate::lineage::EdgeCopies,
     /// The run band (ring re-homing containment).
     band: Band,
     /// Pierce rings a division left unplaced: every vertex on the run,
@@ -1325,6 +1331,7 @@ impl ChordJoiner {
             absorbed: crate::lineage::Substitutions::new(
                 crate::lineage::LineageRows::Substitutions,
             ),
+            copies: crate::lineage::EdgeCopies::new(crate::lineage::LineageRows::EdgeCopies),
             band,
             pending: SecondaryMap::new(),
             completed: SecondaryMap::new(),
@@ -1398,6 +1405,21 @@ impl ChordJoiner {
         core::mem::replace(
             &mut self.fragments,
             FragmentRows::new(crate::lineage::LineageRows::FaceDivisions),
+        )
+    }
+
+    /// The `(copy, edge it copies)` rows logged so far (see the field
+    /// docs).
+    pub(crate) fn copies(&self) -> &crate::lineage::EdgeCopies {
+        &self.copies
+    }
+
+    /// Consumes the recorded `(copy, edge it copies)` rows (see the
+    /// field docs).
+    pub(crate) fn take_copies(&mut self) -> crate::lineage::EdgeCopies {
+        core::mem::replace(
+            &mut self.copies,
+            crate::lineage::EdgeCopies::new(crate::lineage::LineageRows::EdgeCopies),
         )
     }
 
@@ -5076,8 +5098,8 @@ fn closed_chord_runs_forward<T: Decide>(
 /// so the site is one point held by several vertices.
 ///
 /// The split states the same relation a second way once its null edges
-/// are gone: each copy's null-pair row names the vertex it was minted
-/// at, and [`crate::splitting::SplitNaming::original_of`] chases a copy
+/// are gone: each copy's row names the vertex it was minted at, and
+/// [`crate::Minted::root`] over [`crate::splitting::SplitNaming::vertex_copies`] chases a copy
 /// to the operand vertex. Two vertices one site ties here are two that
 /// read back to one original there.
 ///
@@ -5318,6 +5340,10 @@ pub(crate) struct JoinPlan {
     /// Where the halves are a null strut's, the chord that walls off a
     /// face alone ([`Lone`]).
     strut: Option<Lone>,
+    /// The edge the skip let stand in for a chord it dropped, where it
+    /// dropped one and the edge is not null scaffolding: the chord the
+    /// join mints in its place is a copy of it.
+    stands_in: Option<EdgeKey>,
 }
 
 impl JoinPlan {
@@ -5364,6 +5390,20 @@ impl JoinPlan {
             },
             None => (None, plan(None)?),
         };
+        let (h1, _) = halves;
+        let half = |he: HalfEdgeKey| body.get_half_edge(he).ok_or_else(|| corrupt_he(he));
+        let skipped = match (&first, &second) {
+            (None, Some(_)) => Some(half(half(h1)?.prev)?.edge),
+            (Some(_), None) => Some(half(half(h1)?.next)?.edge),
+            _ => None,
+        };
+        let stands_in = match skipped {
+            Some(edge) => {
+                let data = body.edge(edge).ok_or_else(|| corrupt_edge(edge))?;
+                matches!(data.curve(), CurveGeom::Certified(_)).then_some(edge)
+            }
+            None => None,
+        };
         Ok(Self {
             halves,
             face,
@@ -5372,6 +5412,7 @@ impl JoinPlan {
             locus,
             closed,
             strut,
+            stands_in,
         })
     }
 
@@ -5733,6 +5774,11 @@ impl ChordJoiner {
             };
             self.place_strut(body, oldf, lone, kept, tol)?;
             return Ok(minted);
+        }
+        if let (Some(edge), &[copy]) = (plan.stands_in, &minted[..]) {
+            self.copies
+                .push((copy, edge))
+                .map_err(JoinError::LineageRow)?;
         }
         // Ring re-homing (`laringmv`, the lkemr/ring-placement mirror
         // site): whenever the FIRST mef divided a face that still owns

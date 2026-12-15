@@ -605,8 +605,8 @@ impl ContactRecords {
     /// `result` from its input `input`, through `lineage`, what the op
     /// made of each input cell. Each record citing this list's record
     /// ([`Backing::Carried`]) lands as [`landings`] places it: on its
-    /// cells' images by lineage, unread, where the op kept or
-    /// substituted both cells, and otherwise on every pair drawn from
+    /// cells' images by lineage, unread, where the op held both cells
+    /// whole, and otherwise on every pair drawn from
     /// its two cells' images whose interiors meet, read by the census's
     /// own record confirm at `band` through `region` (the chart-region
     /// door the census's doors take, [`crate::RegionLane`]; without it a
@@ -898,8 +898,8 @@ pub(in crate::boolean) fn minted_read(
 
 /// **The one carry's placement** (D1): each of `rows`, a record's two
 /// input cells, put on the pairs drawn from its cells' images under
-/// `lineage` that a side holds. Where the lineage kept or substituted
-/// both cells, and every image holds its cell's geometry where the op
+/// `lineage` that a side holds. Where the lineage held both cells
+/// whole, and every image holds its cell's geometry where the op
 /// handed its input's over ([`crate::Lineage::from_source`]), every such
 /// pair that is not structure is a landing, unread: each image is on
 /// its cell's carrier and holds its old interior, and the record was
@@ -918,7 +918,7 @@ pub(in crate::boolean) fn minted_read(
 ///   ([`crate::census::RecordConfirm::faces_touch`]): a reading that rules
 ///   the touch out before reading where it is refuses `Unread`;
 /// - the lineage removed one of its cells whole;
-/// - a cell kept or substituted whole has an image that does not hold
+/// - a cell held whole has an image that does not hold
 ///   its geometry (the touch went with what the op moved; a moved piece
 ///   of a division consumes nothing);
 /// - its two vertices became one vertex (D1's strict record-drop rule);
@@ -980,21 +980,11 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
             })
         });
         let moved = moved_cell.contains(&true);
-        // A cell kept or substituted whole that moved took the touch
-        // with it; a moved piece of a division is only read.
-        let moved_whole = (0..2).any(|i| {
-            moved_cell[i]
-                && matches!(
-                    fates[i],
-                    crate::Fate::Kept { .. } | crate::Fate::Substituted(_)
-                )
-        });
-        // Cells the op kept or substituted, unmoved, hold the touch, and
+        // A cell held whole that moved took the touch with it; a moved piece of a division is only read.
+        let moved_whole = (0..2).any(|i| moved_cell[i] && fates[i].holds_whole());
+        // Cells the op held whole, unmoved, hold the touch, and
         // the record was read where it was minted: it lands by lineage.
-        let unread = !moved
-            && fates
-                .iter()
-                .all(|f| matches!(f, crate::Fate::Kept { .. } | crate::Fate::Substituted(_)));
+        let unread = !moved && fates.iter().all(crate::Fate::holds_whole);
         let mut landed = false;
         let mut read = false;
         let mut structure: Option<ContactPairError> = None;

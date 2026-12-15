@@ -340,6 +340,117 @@ fn a_keel_wrapped_at_both_ends_splits_with_its_keel_a_ring() {
     }
 }
 
+/// **A record citing the keel carries onto both of its copies.** The
+/// keel, closed at both ends (the ring) or open at one (the slit), is
+/// held by the two edges the walls' side carries over it, each a copy
+/// the join minted with the keel standing in for its segment's other
+/// chord (`SplitNaming::edge_copies`); the floor side, solid under it,
+/// holds none. A record citing the keel and the box's top face lands,
+/// unread, on each copy and the top face on the walls' side. Red where
+/// the lineage states no edge copy: the keel reads held by itself, which
+/// neither side holds, and the carry refuses it `Unmapped`.
+#[test]
+fn a_record_citing_the_keel_carries_onto_both_its_copies() {
+    let tol = t();
+    let pose = &poses()[0];
+    for row in ROWS
+        .iter()
+        .filter(|r| r.what == "closed at both ends" || r.what == "open at one end")
+    {
+        let body = keeled(pose, row.trenches);
+        let b = &body;
+        let near = |p: [f64; 3]| {
+            let p = pose.at(p);
+            move |v: topo::VertexKey| {
+                b.get_point(b.get_vertex(v).unwrap().point)
+                    .unwrap()
+                    .distance(p)
+                    < 1e-9
+            }
+        };
+        let (from, to) = (near([1.5, 2.0, 0.0]), near([2.5, 2.0, 0.0]));
+        let keel = body.edges().map(|(e, _)| e).find(|&e| {
+            let (a, b) = body.edge_vertices(e).unwrap();
+            (from(a) && to(b)) || (from(b) && to(a))
+        });
+        let keel = match (row.what, keel) {
+            ("closed at both ends", Some(k)) => k,
+            // Open at one end, the keel runs to the box's wall at x = 4.
+            (_, _) => {
+                let to = near([4.0, 2.0, 0.0]);
+                body.edges()
+                    .map(|(e, _)| e)
+                    .find(|&e| {
+                        let (a, b) = body.edge_vertices(e).unwrap();
+                        (from(a) && to(b)) || (from(b) && to(a))
+                    })
+                    .unwrap_or_else(|| panic!("{}: the keel", row.what))
+            }
+        };
+        // The box's top face, the one face holding two opposite corners.
+        let corner = |p: [f64; 3]| {
+            let at = near(p);
+            let v = body.vertices().map(|(v, _)| v).find(|&v| at(v)).unwrap();
+            body.faces_of_vertex(v).unwrap()
+        };
+        let (c0, c1) = (corner([0.0, 0.0, 1.0]), corner([4.0, 4.0, 1.0]));
+        let top = *c0
+            .iter()
+            .find(|f| c1.contains(f))
+            .unwrap_or_else(|| panic!("{}: the top face", row.what));
+        let record: topo::ContactRecords = [topo::Cited::new(
+            topo::Contact::new(&body, topo::Cell::Edge(keel), topo::Cell::Face(top)).unwrap(),
+            topo::Cites::decided(0),
+        )]
+        .into_iter()
+        .collect();
+        let r = split(&body, &plane_at(pose, true), tol)
+            .unwrap_or_else(|e| panic!("{}: {e:?}", row.what));
+        let (SplitPart::Body(walls), SplitPart::Body(floor)) = (&r.above, &r.below) else {
+            panic!("{}: a side is empty", row.what);
+        };
+        let lineage = r.lineage();
+        let images = lineage.images(topo::Cell::Edge(keel));
+        assert_eq!(
+            images.len(),
+            2,
+            "{}: the keel's images {images:?}",
+            row.what
+        );
+        for (what, side) in [("walls", walls), ("floor", floor)] {
+            let n = images
+                .iter()
+                .filter(|&&c| matches!(c, topo::Cell::Edge(e) if side.get_edge(e).is_some()))
+                .count();
+            let want = if what == "walls" { 2 } else { 0 };
+            assert_eq!(
+                n, want,
+                "{}: the keel's images on the {what} side",
+                row.what
+            );
+        }
+        let band = geom_core::Band::linear(tol).unwrap();
+        let carried = record
+            .carried_through(
+                0,
+                &lineage,
+                walls,
+                band,
+                Some(topo::RegionLane::certified()),
+            )
+            .unwrap_or_else(|e| panic!("{}: the carry refuses {e:?}", row.what));
+        assert_eq!(carried.len(), 2, "{}: the record's landings", row.what);
+        for (a, b) in carried.cell_pairs() {
+            assert!(
+                (images.contains(&a) && b == topo::Cell::Face(top))
+                    || (images.contains(&b) && a == topo::Cell::Face(top)),
+                "{}: a landing {a:?}, {b:?} off the keel's copies and the top",
+                row.what
+            );
+        }
+    }
+}
+
 /// **A later cut across the ring builds, and so does one through its
 /// tip.** The side round the keel, split again: by `x = 2`, across the
 /// ring's two edges, into halves of `15.7 / 2` whose copies of the

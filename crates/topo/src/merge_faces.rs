@@ -210,15 +210,15 @@ impl MergeCoplanarOutcome {
     }
 
     /// **What the merge made of each cell** (D1): each cell a group
-    /// killed is substituted by the face it kept
+    /// killed is held by the face it kept
     /// ([`MergedGroup::substitutions`]), every image read through the
-    /// joins; every other cell is kept.
+    /// joins; every other cell is held by itself.
     #[must_use]
     pub fn lineage(&self) -> crate::Lineage {
         let mut lineage = crate::Lineage::new().through_joins(&self.joins);
         for (dead, by) in self.groups.iter().flat_map(MergedGroup::substitutions) {
             lineage = lineage
-                .with(dead, crate::Fate::Substituted(by))
+                .with(dead, crate::Fate::Held(crate::Holders::one(by)))
                 .unwrap_or_else(|e| unreachable!("a cell dies in one group: {e:?}"));
         }
         lineage
