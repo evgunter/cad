@@ -267,12 +267,11 @@ macro_rules! stacked_at {
 /// **Two faces that share nothing and touch are never parted.** A box
 /// `s` tall over [`rect`] and a cube of side `s` stood on its top over
 /// half of it, in one body: the lower box's top and the cube's bottom
-/// share nothing and meet over the cube's whole bottom. Their centre
-/// stations stand `s/2` apart; halved once, the top's half under the
-/// cube has its centre on the cube's bottom's, so the bracket reads
-/// within ε of zero there, which is the walk's to witness. The question
-/// finds them crossing. Red where a bracket within ε of zero, or one
-/// that does not conclude, parts the pair or leaves it undivided.
+/// share nothing and meet over the cube's whole bottom. The root's
+/// verifier witnesses the coincidence before any bracket is read, so the
+/// bracket is never asked of a pair within ε of touching that the
+/// verifier finds. As built and turned, at both scalars. Red where the
+/// pair is parted, or refused, rather than found crossing.
 #[test]
 fn two_faces_that_share_nothing_and_touch_are_found_crossing() {
     stacked_at!(f64, "f64");
@@ -339,13 +338,12 @@ macro_rules! pierced_at {
 }
 
 /// **Two faces that share nothing and cross are never parted.** A post
-/// `s` square in section, standing from `0.6·s` to `1.6·s` over the
-/// middle of the box under [`rect`], `s` tall, in one body: the post's
-/// first side pierces the box's top along a segment, and the two share
-/// nothing. Their centre stations stand `0.4·s` and more apart, so the
-/// bracket straddles every band. The question finds them crossing. Red
-/// where a bracket that does not conclude parts the pair or leaves it
-/// undivided.
+/// `s/2` square in section, standing from `0.6·s` to `1.6·s` over the
+/// box under [`rect`], `s` tall, in one body: the post's first side
+/// pierces the box's top along a segment, and the two share nothing.
+/// The root's verifier witnesses the crossing before any bracket is
+/// read. As built and turned, at both scalars. Red where the pair is
+/// parted, or refused, rather than found crossing.
 #[test]
 fn two_faces_that_share_nothing_and_cross_are_found_crossing() {
     pierced_at!(f64, "f64");
