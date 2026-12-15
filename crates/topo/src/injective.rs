@@ -18563,8 +18563,9 @@ fn notch_apart(
 /// **The rule is general.** [`first_order`] tags any piece whose zero is
 /// a shared vertex alone ([`Zero::Point`]) beside a shared edge: a
 /// two-line corner's piece off the shared edge, at any angle the
-/// presentation reads as two pieces (straight, straight to a rounding,
-/// reflex, or obtuse), and a chart's corner of two clips. No angle is
+/// presentation reads as two pieces (obtuse, reflex, or straight only to
+/// a rounding; a straight corner of one stored line is one side,
+/// [`present_plane`]), and a chart's corner of two clips. No angle is
 /// read.
 ///
 /// **Why it is sound.** The face's part of the cell is in the union of
@@ -26952,7 +26953,7 @@ mod presentation_rows {
     #[test]
     fn a_partner_overlapping_a_straight_face_across_one_rim_is_never_parted() {
         for pose in straight_poses() {
-            let (w, r, p, rev) = (pose.what, pose.turn, pose.at, pose.reversed);
+            let (w, p, rev) = (pose.what, pose.at, pose.reversed);
             let f = straight_posed(PZ, PX, MX, (1, 2), PY, pose);
             assert_eq!(
                 reads_one_side(&f, &[1]),
