@@ -434,6 +434,40 @@ fn a_face_read_past_delta_in_the_last_bit_takes_one_chord_more() {
     );
 }
 
+/// **Every tied face is raised, not only the first**: a shaft of four
+/// unit-radius bands at δ = 1 − cos(π/11) meshes, every triangle within
+/// δ. Breaks if the re-read raises one face per body.
+#[test]
+fn a_body_with_several_tied_faces_raises_each() {
+    let d = 1.0 - (PI / 11.0).cos();
+    let mut pts = vec![Point2::new(0.0, 0.0)];
+    let mut y = 0.0;
+    for i in 0..4 {
+        pts.push(Point2::new(1.0, y));
+        pts.push(Point2::new(1.0, y + 1.0));
+        y += 1.0;
+        if i < 3 {
+            pts.push(Point2::new(1.5, y));
+            pts.push(Point2::new(1.5, y + 1.0));
+            y += 1.0;
+        }
+    }
+    pts.push(Point2::new(0.0, y));
+    let body = revolve(ProfileLoop::polygon(pts), Revolution::Full).unwrap();
+    let mesh = mesh::tessellate(&body, d, Tol::witness()).expect("four tied bands mesh");
+    for patch in &mesh.patches {
+        let surface = body.face_surface(patch.face).unwrap();
+        for t in &patch.triangles {
+            let tri = t.map(|i| mesh.positions[i as usize]);
+            let worst = sampled_deviation(surface, tri, 6);
+            assert!(
+                worst <= d + Tol::witness().eps(),
+                "a point {worst:e} from its face, δ {d:e}"
+            );
+        }
+    }
+}
+
 /// **The n-gon 900 m from the origin meshes, certified**: the cylinder
 /// at δ = 1 − cos(π/n), its worst triangle on δ to the last bit, takes
 /// `n` chords on its rims or, where the certificate reads that triangle

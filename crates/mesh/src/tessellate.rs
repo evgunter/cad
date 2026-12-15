@@ -1596,3 +1596,82 @@ mod patch_tests {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod reread_tests {
+    use super::READINGS;
+    use core::f64::consts::PI;
+    use geom_core::{Point2, Tol};
+    use profile::RawLoop as _;
+
+    /// A shaft of `bands` unit-radius bands, each a unit high, between
+    /// bands of radius 1.5, revolved about `y`.
+    fn grooved(bands: usize) -> topo::AtRestBody<f64> {
+        let mut pts = vec![Point2::new(0.0, 0.0)];
+        let mut y = 0.0;
+        for i in 0..bands {
+            pts.push(Point2::new(1.0, y));
+            pts.push(Point2::new(1.0, y + 1.0));
+            y += 1.0;
+            if i + 1 < bands {
+                pts.push(Point2::new(1.5, y));
+                pts.push(Point2::new(1.5, y + 1.0));
+                y += 1.0;
+            }
+        }
+        pts.push(Point2::new(0.0, y));
+        let tol = Tol::witness();
+        let profile = profile::Profile::new(
+            profile::SketchPlane::xy(),
+            vec![profile::ProfileLoop::polygon(pts)],
+        )
+        .validate(tol)
+        .unwrap();
+        let axis = sweep::RevolveAxis {
+            origin: Point2::new(0.0, 0.0),
+            dir: geom_core::Vec2::new(0.0, 1.0),
+        };
+        sweep::revolve(&profile, axis, sweep::Revolution::Full, tol)
+            .unwrap()
+            .body
+    }
+
+    /// **Every face the certificate reads over δ is raised in one second
+    /// reading**: a shaft of four unit-radius bands at δ = 1 − cos(π/11),
+    /// each band's eleven-chord rims landing its worst triangle on δ in
+    /// the last bit, is read twice, and each band is walked on twelve
+    /// chords (two triangles each); at δ = 1 − cos(π/31), whose rims the
+    /// certificate reads within δ, once. Nothing is timed: the readings
+    /// are counted.
+    ///
+    /// *Breaks if* a reading raises one face, not every face over δ
+    /// (the bands then take a reading each), or if the re-read goes (the
+    /// shaft refuses).
+    #[test]
+    fn a_body_with_several_tied_faces_is_read_twice() {
+        let read = |n: f64| {
+            let d = 1.0 - (PI / n).cos();
+            let body = grooved(4);
+            READINGS.with(|r| r.set(0));
+            let mesh = crate::tessellate(&body, d, Tol::witness())
+                .unwrap_or_else(|e| panic!("n {n}: four bands mesh: {e:?}"));
+            let walls: Vec<usize> = mesh
+                .patches
+                .iter()
+                .filter(|p| {
+                    matches!(body.face_surface(p.face),
+                        Ok(geom::Surface::Cylinder { radius, .. }) if radius.get() == 1.0)
+                })
+                .map(|p| p.triangles.len())
+                .collect();
+            (READINGS.with(core::cell::Cell::get), walls)
+        };
+        assert_eq!(
+            read(11.0),
+            (2, vec![24; 4]),
+            "tied: two readings, twelve chords a band"
+        );
+        assert_eq!(read(31.0).0, 1, "untied: one reading");
+    }
+}

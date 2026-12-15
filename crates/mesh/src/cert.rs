@@ -50,118 +50,6 @@
 
 use geom_core::{Point3, Vec3};
 
-/// **The distance from `p` to the triangle `abc`**, the same to the bit
-/// in every order of the corners (they are put in one order first).
-///
-/// What it answers, with `s` the distance to the nearest side and `ρ`
-/// the inradius (the nearest point of a triangle is the foot of `p` on
-/// its plane where that lies inside, and on a side otherwise, and no
-/// point of a triangle is further than `ρ` from its sides, so the
-/// distance is in `[s − ρ, s]` either way):
-///
-/// - **`s`, to its own rounding,** where the foot is outside, and for a
-///   triangle of no area (three corners in line, or two at one point),
-///   which has no inside;
-/// - **the foot's distance, to its own rounding,** where the foot is
-///   inside a triangle whose two shorter sides are not near parallel, a
-///   needle included: the normal is the cross product of two sides, each
-///   a difference of stored corners, and the corners' one order is what
-///   keeps a needle's digits in it (where it is computed). Corners on a
-///   sphere about `p`, and the
-///   shadow of corners on a cylinder about its axis
-///   ([`dist_line_triangle`]), are always this case or the one above:
-///   the foot is then the circumcentre, inside only a triangle with no
-///   angle past a right one, whose two shorter sides meet at sixty
-///   degrees or more;
-/// - **a value within `ρ` of the distance, in `[s − ρ, s]`,** where the
-///   foot is inside a sliver, one corner close to the opposite side. The
-///   sides are then all near parallel, any two's cross product has lost
-///   the plane's tilt to rounding (by the rounding of the product over
-///   the sine of their angle, times the triangle's length), and the
-///   foot's distance is read inside the bracket and no further.
-///
-/// The corners are read at the scale of the furthest one from `p`, a
-/// power of two, so no size of triangle overflows or underflows on the
-/// way; a feature smaller than `10⁻⁷⁷` of that scale can underflow, and
-/// is within the bracket by its own size. A coordinate that is not
-/// finite, or two of the four points whose difference is not, answers
-/// NaN.
-pub fn dist_point_triangle(p: Point3<f64>, a: Point3<f64>, b: Point3<f64>, c: Point3<f64>) -> f64 {
-    let mut corners = [a, b, c];
-    corners.sort_by(|s, t| {
-        s.x.total_cmp(&t.x)
-            .then(s.y.total_cmp(&t.y))
-            .then(s.z.total_cmp(&t.z))
-    });
-    let [a, b, c] = corners;
-    let from_p = [a - p, b - p, c - p];
-    let sides = [b - a, c - b, a - c];
-    let coordinates = || from_p.iter().chain(&sides).flat_map(|v| [v.x, v.y, v.z]);
-    if !all_finite(coordinates()) {
-        return f64::NAN;
-    }
-    // A power of two so that the scaling itself rounds nothing; any scale
-    // within a small factor of the furthest coordinate keeps the products
-    // in range, and differs from this one by rounding only.
-    let unit = binade(
-        from_p
-            .iter()
-            .flat_map(|v| [v.x, v.y, v.z])
-            .fold(0.0, |m: f64, x| m.max(x.abs())),
-    );
-    let [u, v, w] = from_p.map(|x| x * (1.0 / unit));
-    let [ab, bc, ca] = sides.map(|x| x * (1.0 / unit));
-    unit * dist_origin_triangle([u, v, w], [ab, bc, ca])
-}
-
-/// [`dist_point_triangle`] from the origin, at unit scale: corners `u, v,
-/// w` with the furthest coordinate in `[1, 2)` (or all zero), and the
-/// sides `v − u`, `w − v`, `u − w`.
-fn dist_origin_triangle([u, v, w]: [Vec3<f64>; 3], [ab, bc, ca]: [Vec3<f64>; 3]) -> f64 {
-    let nearest_side = dist_origin_segment(u, v, ab)
-        .min(dist_origin_segment(v, w, bc))
-        .min(dist_origin_segment(w, u, ca));
-    // Where these two are the long sides of a needle, the corners' one
-    // order has put the far corner between the close two along `x`, so
-    // the needle lies across `x` to within its own width. The one
-    // component of the product that cancels is then `x`'s, and its
-    // rounding tilts the plane about the needle's own length, which the
-    // foot is within a width of.
-    let n = ab.cross(bc);
-    // The foot's barycentric weights, each times `|n|²`.
-    let inside = n.dot(v.cross(bc)) > 0.0 && n.dot(w.cross(ca)) > 0.0 && n.dot(u.cross(ab)) > 0.0;
-    let area2 = n.norm();
-    // A normal whose length underflowed is a triangle of no width. (Its
-    // weights are each at most `|n|²` and underflow with it, so only their
-    // rounding can read such a foot as inside.)
-    if !inside || area2 == 0.0 {
-        return nearest_side;
-    }
-    let floor = nearest_side - area2 / (ab.norm() + bc.norm() + ca.norm());
-    let foot = u.dot(n).abs() / area2;
-    if foot < floor {
-        floor
-    } else if foot > nearest_side {
-        nearest_side
-    } else {
-        foot
-    }
-}
-
-/// The distance from the origin to the segment from `u` to `v`, with
-/// `e = v − u`; an endpoint where the origin's foot on the line is past
-/// it, and where the segment has no length.
-fn dist_origin_segment(u: Vec3<f64>, v: Vec3<f64>, e: Vec3<f64>) -> f64 {
-    let (along, length2) = (-u.dot(e), e.dot(e));
-    if along <= 0.0 {
-        u.norm()
-    } else if along >= length2 {
-        v.norm()
-    } else {
-        (u + e * (along / length2)).norm()
-    }
-}
-
 /// The largest power of two not above `|x|`, for a finite `x`; the
 /// smallest normal number for zero and below it. Dividing by it is exact
 /// while the quotient is a normal number, and rounds to the nearest
@@ -181,35 +69,6 @@ fn binade(x: f64) -> f64 {
 /// apexes.)
 fn all_finite(values: impl IntoIterator<Item = f64>) -> bool {
     values.into_iter().all(f64::is_finite)
-}
-
-/// The distance from the line through `o` along `d` to the triangle
-/// `abc`: the triangle's shadow on the plane across the line is a
-/// triangle, or a segment where a side is along `d` or the triangle is
-/// seen edge-on, and the line is one point of that plane, so it is a
-/// point–triangle distance ([`dist_point_triangle`], which takes a
-/// shadow of no area). `d` is any nonzero direction of any finite
-/// length: it is read at its own scale. NaN for a zero `d`, a coordinate
-/// that is not finite, and a corner whose offset from `o` is not finite
-/// or is within a small factor of `f64`'s largest number, where its
-/// product with the direction overflows: a refusal, never a wrong
-/// number.
-pub fn dist_line_triangle(
-    o: Point3<f64>,
-    d: Vec3<f64>,
-    a: Point3<f64>,
-    b: Point3<f64>,
-    c: Point3<f64>,
-) -> f64 {
-    let unit = binade(d.x.abs().max(d.y.abs()).max(d.z.abs()));
-    // `d` rescaled to its binade, not to unit: `Line::offset`'s
-    // `w − e·(w·e / |e|²)`, spelled out on the rescaled direction.
-    let e = d * (1.0 / unit);
-    let shadow = |p: Point3<f64>| {
-        let w = p - o;
-        Point3::origin() + (w - e * (w.dot(e) / e.norm_squared()))
-    };
-    dist_point_triangle(Point3::origin(), shadow(a), shadow(b), shadow(c))
 }
 
 /// **Cylinder certificate: the deviation of a flat triangle with its
@@ -1666,84 +1525,6 @@ mod tests {
         }
     }
 
-    /// **A needle's plane keeps its digits in every corner order.** A
-    /// needle `10⁻⁸` as wide as it is long, at no special pose, and a
-    /// point half a length off a point inside it: the answer is that half
-    /// to the oracle's rounding, whichever order the corners come in.
-    /// The cross product of its two long sides cancels to the needle's
-    /// width, and read in the order the corners came in (close, far,
-    /// close) it is `8·10⁻¹⁰` off here: putting the corners in one order
-    /// first is what [`dist_origin_triangle`]'s normal stands on.
-    #[test]
-    fn a_needles_plane_keeps_its_digits_in_every_corner_order() {
-        let along = Vec3::new(0.48, 0.6, 0.64);
-        let across = Vec3::new(0.8, 0.0, -0.6);
-        let normal = Vec3::new(0.36, -0.8, 0.48);
-        let width = 1e-8;
-        let a = Point3::new(0.3, -0.2, 0.7);
-        let c = a + across * width;
-        let b = a + along + across * (0.5 * width);
-        let inside = a + (b - a) * 0.5 + (c - a) * 0.25;
-        let p = inside + normal * 0.5;
-        let allowance = oracle_rounding(position_scale(p, [a, b, c]));
-        for [a, b, c] in orders([a, b, c]) {
-            let got = dist_point_triangle(p, a, b, c);
-            assert!(
-                (got - 0.5).abs() <= allowance,
-                "{got:e} is {:e} off, past {allowance:e}",
-                got - 0.5
-            );
-        }
-    }
-
-    /// **Corners far apart in size are read at the largest coordinate of
-    /// all three.** Each fixture in every corner order, to one allowance:
-    ///
-    /// - a triangle about the origin's foot with one coordinate `10⁻²⁰⁰`
-    ///   beside unit-sized ones, and its mirror, one unit-sized coordinate
-    ///   beside `10²⁰⁰` ones: its plane's distance. Read at the smallest
-    ///   coordinate's scale the first overflows; read as stored the second
-    ///   does;
-    /// - a triangle `10⁻¹⁷⁰` wide, a feature far under what the scale's
-    ///   products hold: the nearest side's distance;
-    /// - four points at one place: 0, which the scale's floor at the
-    ///   smallest normal number keeps from `0/0`.
-    #[test]
-    fn corners_far_apart_in_size_are_read_at_the_largest() {
-        let o = Point3::new(0.0, 0.0, 0.0);
-        let p = Point3::new;
-        let mut rows = Vec::new();
-        for (small, big) in [(1e-200, 1.0), (1.0, 1e200)] {
-            rows.push((
-                o,
-                [
-                    p(small, -big, 0.5 * big),
-                    p(big, big, 0.5 * big),
-                    p(-big, big, 0.5 * big),
-                ],
-                0.5 * big,
-                big,
-            ));
-        }
-        rows.push((
-            p(0.0, 5e-171, 0.5),
-            [p(-1.0, 0.0, 0.0), p(1.0, 0.0, 0.0), p(0.0, 1e-170, 0.0)],
-            0.5,
-            1.0,
-        ));
-        let here = p(0.3, -0.2, 0.7);
-        rows.push((here, [here; 3], 0.0, 1.0));
-        for (from, tri, expected, scale) in rows {
-            for [a, b, c] in orders(tri) {
-                let got = dist_point_triangle(from, a, b, c);
-                assert!(
-                    (got - expected).abs() <= oracle_rounding(scale),
-                    "{tri:?} from {from:?}: {got:e}, not {expected:e}"
-                );
-            }
-        }
-    }
-
     /// A point and three orthonormal directions.
     struct Frame {
         o: Point3<f64>,
@@ -1791,265 +1572,6 @@ mod tests {
         fn at(&self, x: f64, y: f64, z: f64) -> Point3<f64> {
             self.o + self.e[0] * x + self.e[1] * y + self.e[2] * z
         }
-    }
-
-    /// **[`dist_point_triangle`] and [`dist_line_triangle`] answer the
-    /// distance, on triangles built to be degenerate** (a seeded fuzz).
-    /// The nearest point is built first, so the distance is known: a
-    /// point of the triangle (inside it, on a side, at a corner), and the
-    /// point or line placed off it along a direction no corner lies
-    /// ahead of, which makes that point the nearest. The triangles, a
-    /// sixth of the draws each: any three points; a needle, two corners
-    /// `10⁻¹⁷` to `10⁻⁵` of its length apart; three corners exactly in
-    /// line; a sliver, one corner that close to the opposite side; two
-    /// corners at one point; three at one point. Half the draws are then
-    /// moved to any pose up to `10⁴` lengths from the origin, where the
-    /// corners round. For the line the triangle is the shadow, its
-    /// corners at any heights, and the direction is not unit.
-    ///
-    /// What it pins, with the oracle's rounding ([`oracle_rounding`]) at
-    /// the pose's largest coordinate as the unit:
-    ///
-    /// - **eight allowances** (which cover the pose's own rounding) where
-    ///   the nearest point is on a side or at a corner, on every shape,
-    ///   and where it is inside a triangle that is not thin;
-    /// - **the inradius** where it is inside a sliver or a needle thinner
-    ///   than its own plane's rounding: there the tolerance is the
-    ///   distance's own stated width, so the row pins that the answer
-    ///   stays in the bracket and nothing tighter;
-    /// - between the two, a term for the plane's tilt: eight allowances of
-    ///   the longest side over the sine of the angle between the two
-    ///   shorter ones;
-    /// - **the six corner orders to the bit**, on every draw;
-    /// - **the size**: the same triangle `2⁴⁰⁰` and `2⁹⁰⁰` times larger and
-    ///   smaller answers the same to the bit, scaled, and the line's
-    ///   direction `2⁻⁹⁰⁰` to `2⁹⁰⁰` times as long changes nothing.
-    ///
-    /// Reading the foot's distance outside the bracket reds this row on
-    /// the slivers; a fixed side for a triangle of no area reds it on the
-    /// corners in line; corners not put in one order, and corners or a
-    /// direction not read at their own scale, red it on any shape.
-    #[test]
-    fn the_two_distances_are_the_distance_on_triangles_built_to_be_degenerate() {
-        let mut rng = test_utils::fuzz::start("dist_triangle_degenerate");
-        let draws = test_utils::fuzz::scaled(20_000);
-        let mut kept = [0usize; 3];
-        for k in 0..draws {
-            let l = rng.log_uniform(1e-3, 1e3);
-            let thin = l * rng.log_uniform(1e-17, 1e-5);
-            let a = [rng.range(-l, l), rng.range(-l, l)];
-            let turn = rng.range(0.0, TAU);
-            let (dx, dy) = (turn.cos(), turn.sin());
-            let b = [a[0] + l * dx, a[1] + l * dy];
-            let t = rng.unit();
-            let mut tri: [[f64; 2]; 3] = match k % 6 {
-                0 => [
-                    a,
-                    [rng.range(-l, l), rng.range(-l, l)],
-                    [rng.range(-l, l), rng.range(-l, l)],
-                ],
-                1 => [a, [a[0] - thin * dy, a[1] + thin * dx], b],
-                2 => [[a[0], 0.0], [a[0] + l * t, 0.0], [a[0] + l, 0.0]],
-                3 => [
-                    a,
-                    b,
-                    [a[0] + t * l * dx - thin * dy, a[1] + t * l * dy + thin * dx],
-                ],
-                4 => [a, a, b],
-                _ => [a, a, a],
-            };
-            tri.rotate_left(rng.below(3));
-            if rng.unit() < 0.5 {
-                tri.swap(0, 1);
-            }
-            let sub = |p: [f64; 2], q: [f64; 2]| [p[0] - q[0], p[1] - q[1]];
-            let dot = |p: [f64; 2], q: [f64; 2]| p[0] * q[0] + p[1] * q[1];
-            let len = |p: [f64; 2]| dot(p, p).sqrt();
-            let edges = [
-                sub(tri[1], tri[0]),
-                sub(tri[2], tri[1]),
-                sub(tri[0], tri[2]),
-            ];
-            let area2 = (edges[0][0] * edges[1][1] - edges[0][1] * edges[1][0]).abs();
-            // The nearest point `q`, and the unit direction `out` in the
-            // triangle's plane the point is moved off it along.
-            let mut feature = rng.below(3);
-            if feature == 0 && area2 == 0.0 {
-                feature = 1;
-            }
-            let side = rng.below(3);
-            if feature == 1 && len(edges[side]) == 0.0 {
-                feature = 2;
-            }
-            let ahead = |q: [f64; 2], out: [f64; 2]| {
-                tri.iter().fold(0.0_f64, |m, &x| m.max(dot(out, sub(x, q))))
-            };
-            let unit = |p: [f64; 2]| {
-                let n = len(p);
-                if n > 0.0 {
-                    [p[0] / n, p[1] / n]
-                } else {
-                    [0.0, 0.0]
-                }
-            };
-            let (q, out) = match feature {
-                0 => {
-                    let w = [0; 3].map(|_| rng.unit() + 0.05);
-                    let sum = w[0] + w[1] + w[2];
-                    let q = [0, 1]
-                        .map(|i| (w[0] * tri[0][i] + w[1] * tri[1][i] + w[2] * tri[2][i]) / sum);
-                    (q, [0.0, 0.0])
-                }
-                1 => {
-                    let (e, s) = (edges[side], rng.unit());
-                    let q = [tri[side][0] + s * e[0], tri[side][1] + s * e[1]];
-                    let out = unit([e[1], -e[0]]);
-                    let back = [-out[0], -out[1]];
-                    if ahead(q, out) <= ahead(q, back) {
-                        (q, out)
-                    } else {
-                        (q, back)
-                    }
-                }
-                _ => {
-                    let q = tri[side];
-                    let mut tries: Vec<[f64; 2]> = (0..6)
-                        .map(|_| {
-                            let t = rng.range(0.0, TAU);
-                            [t.cos(), t.sin()]
-                        })
-                        .collect();
-                    for e in [edges[side], edges[(side + 2) % 3]] {
-                        let n = unit([e[1], -e[0]]);
-                        tries.extend([n, [-n[0], -n[1]]]);
-                    }
-                    let best = tries
-                        .into_iter()
-                        .filter(|&d| len(d) > 0.0)
-                        .min_by(|&x, &y| ahead(q, x).total_cmp(&ahead(q, y)))
-                        .unwrap();
-                    (q, best)
-                }
-            };
-            // What a corner lies ahead of `q` by, which moves the distance
-            // by at most twice that: rounding where `q` is the nearest
-            // point, and a draw whose corner had no direction free is
-            // dropped.
-            let slack = ahead(q, out);
-            if slack > oracle_rounding(l) {
-                continue;
-            }
-            kept[feature] += 1;
-            let longest = edges.iter().fold(0.0_f64, |m, &e| m.max(len(e)));
-            let mut by_length = edges;
-            by_length.sort_by(|&x, &y| len(x).total_cmp(&len(y)));
-            let shorter = len(by_length[0]) * len(by_length[1]);
-            let inradius = if area2 > 0.0 {
-                area2 / (len(edges[0]) + len(edges[1]) + len(edges[2]))
-            } else {
-                0.0
-            };
-            let plane = if area2 > 0.0 {
-                inradius.min(8.0 * oracle_rounding(longest) * shorter / area2)
-            } else {
-                0.0
-            };
-            let off = if feature == 0 {
-                0.0
-            } else {
-                l * rng.log_uniform(1e-6, 1e2)
-            };
-            let up = if k % 4 == 0 {
-                0.0
-            } else {
-                l * rng.log_uniform(1e-6, 1e2) * if rng.unit() < 0.5 { -1.0 } else { 1.0 }
-            };
-            let reach = l * rng.log_uniform(1e-3, 1e4);
-            let frame = if rng.unit() < 0.5 {
-                Frame::identity()
-            } else {
-                Frame::random(&mut rng, reach)
-            };
-            let from = [q[0] + off * out[0], q[1] + off * out[1]];
-            let norm = |p: Point3<f64>| (p - Point3::new(0.0, 0.0, 0.0)).norm();
-
-            let flat = tri.map(|x| frame.at(x[0], x[1], 0.0));
-            let p = frame.at(from[0], from[1], up);
-            let scale = flat.iter().fold(norm(p), |m, &x| m.max(norm(x)));
-            let tol = 8.0 * oracle_rounding(scale) + 2.0 * slack + plane;
-            let expected = off.hypot(up);
-            let got = dist_point_triangle(p, flat[0], flat[1], flat[2]);
-            assert!(
-                (got - expected).abs() <= tol,
-                "point: shape {} feature {feature}, {flat:?} from {p:?}: {got:e}, not \
-                 {expected:e} within {tol:e} ({})",
-                k % 6,
-                test_utils::fuzz::replay()
-            );
-
-            for [a, b, c] in orders(flat) {
-                assert_eq!(
-                    dist_point_triangle(p, a, b, c).to_bits(),
-                    got.to_bits(),
-                    "point: {flat:?} from {p:?} answers by its corners' order ({})",
-                    test_utils::fuzz::replay()
-                );
-            }
-
-            // At another size the answer is the same, scaled, to the bit.
-            let size = 2f64.powi([-900, -400, 400, 900][rng.below(4)]);
-            let sized = |x: Point3<f64>| Point3::origin() + (x - Point3::origin()) * size;
-            let at_size =
-                dist_point_triangle(sized(p), sized(flat[0]), sized(flat[1]), sized(flat[2]));
-            assert_eq!(
-                at_size.to_bits(),
-                (got * size).to_bits(),
-                "point: {flat:?} from {p:?} answers {got:e}, and {at_size:e} at {size:e} times \
-                 the size ({})",
-                test_utils::fuzz::replay()
-            );
-
-            let lifted = tri.map(|x| frame.at(x[0], x[1], l * rng.range(-10.0, 10.0)));
-            let o = frame.at(from[0], from[1], l * rng.range(-10.0, 10.0));
-            let d = frame.e[2] * rng.log_uniform(0.1, 10.0);
-            let scale = lifted.iter().fold(norm(o), |m, &x| m.max(norm(x)));
-            let tol = 8.0 * oracle_rounding(scale) + 2.0 * slack + plane;
-            let got = dist_line_triangle(o, d, lifted[0], lifted[1], lifted[2]);
-            assert!(
-                (got - off).abs() <= tol,
-                "line: shape {} feature {feature}, {lifted:?} from {o:?} along {d:?}: {got:e}, \
-                 not {off:e} within {tol:e} ({})",
-                k % 6,
-                test_utils::fuzz::replay()
-            );
-            for [a, b, c] in orders(lifted) {
-                assert_eq!(
-                    dist_line_triangle(o, d, a, b, c).to_bits(),
-                    got.to_bits(),
-                    "line: {lifted:?} from {o:?} along {d:?} answers by its corners' order ({})",
-                    test_utils::fuzz::replay()
-                );
-            }
-            let long = 2f64.powi([-900, -531, 515, 900][rng.below(4)]);
-            let at_size = dist_line_triangle(
-                sized(o),
-                d * long,
-                sized(lifted[0]),
-                sized(lifted[1]),
-                sized(lifted[2]),
-            );
-            assert_eq!(
-                at_size.to_bits(),
-                (got * size).to_bits(),
-                "line: {lifted:?} from {o:?} along {d:?} answers {got:e}, and {at_size:e} at \
-                 {size:e} times the size along {long:e} times the direction ({})",
-                test_utils::fuzz::replay()
-            );
-        }
-        assert!(
-            kept.iter().all(|&n| n > draws / 12),
-            "draws kept inside, on a side and at a corner: {kept:?} of {draws}"
-        );
     }
 
     /// The largest `depth` over a flat triangle: a 325-point grid, then a
@@ -2383,5 +1905,34 @@ mod tests {
             }
         }
         println!("[fuzz] {certified} triangles certified and sampled");
+    }
+
+    /// **A sphere's certificate keeps its digits far from the origin**: a
+    /// triangle about 1.6 m wide on a sphere of radius 1 000 005 / 1024 m
+    /// (about 977 m) about the origin, its corners lattice points of the
+    /// sphere scaled by a power of two, so they lie on it exactly. Its
+    /// deviation, read exactly (sixty digits) offline, is
+    /// `0.36476961213760189886 / 1024` m. The certificate is held to its
+    /// own rounding, sixteen units of it. Reading the deviation as the
+    /// radius less the plane's distance cancels two lengths near the
+    /// radius and misses by about `10⁻¹³`, a relative `10⁻¹⁰`, and reds
+    /// here.
+    #[test]
+    fn a_spheres_certificate_keeps_its_digits_far_from_the_origin() {
+        let s = 1.0 / 1024.0;
+        let p = |x: f64, y: f64, z: f64| Point3::new(x * s, y * s, z * s);
+        let tri = [
+            p(220.0, 1397.0, 1_000_004.0),
+            p(1397.0, 220.0, 1_000_004.0),
+            p(880.0, 1796.0, 1_000_003.0),
+        ];
+        let deviation = 0.364_769_612_137_601_898_86 * s;
+        for order in orders(tri) {
+            let got = cert_sphere(Point3::origin(), 1_000_005.0 * s, order);
+            assert!(
+                (got - deviation).abs() <= 16.0 * f64::EPSILON * deviation,
+                "{order:?}: {got:e}, not {deviation:e}"
+            );
+        }
     }
 }
