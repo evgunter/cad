@@ -17,3 +17,15 @@ PICKUP re-read the census on main 5e22e8186. **injective.rs now matches** its pi
 - The roster note's remainder, "`settle`'s 1", now lives in `MeetingBox::length` (`spline_face.rs:1193`).
 
 The repair is the roster row: the counts, `window_harmonics` added to the functions that refuse by name, and the remainder's new home. It also needs a site argument for the unasked `t` reads: why an uncertified `t`'s ordinary endpoints cannot take a certifying branch there, given that the result is met with `c.point_at(t)`, which reads `t` whole. That argument is SECTARMS' (or CONIC's) to make. PICKUP did not take it.
+
+## 2026-12-15 — injective.rs moved again (QUAD)
+
+QUAD's census lane (PR 9364) found that hosted CI on its merge ref reads
+`crates/topo/src/injective.rs` at (382, 152) against main's pin of
+(372, 142). That is ten new reads, all counted as asking. The last
+change to the file on main is PR 9317 (`embedchart/collinear-chain`,
+merged at 75cd9f889d), which landed after the lane's base and after the
+merge that set the pin (d9484560ad). The reads are not bisected or
+dispositioned. `spline_face.rs` (42, 41 against 36, 35) is still red as
+the note above says. QUAD's three `props/quad` lines are now
+dispositioned (PR 9364), so these two are the census's only red lines.

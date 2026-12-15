@@ -202,12 +202,11 @@ pub use dihedral_side::{
 };
 pub use edge_nurbs::{
     AnalyticRung3Refusal, ArcRimRefusal, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
-    CarrierDomainRefusal, KERNEL_LIMIT_EXTENT_FACTOR, KERNEL_LIMIT_ROUNDING_FACTOR,
-    PlaneNurbsIncidence, PlaneNurbsLimbs, PlaneNurbsRefusal, Rung3Limb, analytic_edge_limbs,
-    analytic_rung3, arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs, first_within,
-    is_analytic, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs,
-    probe_pick, sub_arc_angle_at_fraction, sub_arc_at, sub_arc_fraction_at_angle, sub_arc_joint,
-    sub_arc_joint_part, sub_arc_tan_quarter,
+    CarrierDomainRefusal, HullStop, PlaneNurbsIncidence, PlaneNurbsLimbs, PlaneNurbsRefusal,
+    Rung3Limb, analytic_edge_limbs, analytic_rung3, arc_rim_candidates, arc_rim_measured,
+    curved_nurbs_limbs, first_within, is_analytic, nurbs_pair_limbs, pick_arc_rim,
+    plane_nurbs_incidence, plane_nurbs_limbs, probe_pick, sub_arc_angle_at_fraction, sub_arc_at,
+    sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter,
 };
 pub use edge_wedge::{
     Bend, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict, WedgeWalk, edge_wedge_over,
@@ -239,11 +238,13 @@ pub use implicit::{
     implicit_section_acceleration, min_radius_of_curvature, min_radius_of_curvature_toward,
     one_sheet_radius, ring_floor,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use intersect::apex_ruling_miss;
 pub use intersect::{
-    ApexFansMeeting, ConeCylinderSection, ConeSphereSection, ConeTorusSection, ConicArcError,
-    ConicBranch, EqualCylinderSection, OpenConic, OpenConicSection, PairRoute, ParallelAxes,
-    PlaneConeSection, PlaneCylinderSection, PlanePlaneSection, PlaneSite, PlaneSphereSection,
-    PlaneTorusSection, Rung, SectionError, SectionPlane, SphereSphereSection,
+    ApartAxes, ApexFansMeeting, AxesPose, ConeCylinderSection, ConeSphereSection, ConeTorusSection,
+    ConicArcError, ConicBranch, EqualCylinderSection, OpenConic, OpenConicSection, PairRoute,
+    ParallelAxes, PlaneConeSection, PlaneCylinderSection, PlanePlaneSection, PlaneSite,
+    PlaneSphereSection, PlaneTorusSection, Rung, SectionError, SectionPlane, SphereSphereSection,
     cone_cone_apex_meeting, cone_cylinder_section, cone_plane_apex_extrema, cone_sphere_section,
     cone_torus_section, cylinder_axes_coplanar, cylinder_axes_parallel, cylinder_cylinder_section,
     parallel_axes_at, plane_cone_apex_extrema, plane_cone_section, plane_cylinder_section,

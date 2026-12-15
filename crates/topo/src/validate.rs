@@ -490,8 +490,8 @@ pub(crate) fn decide_positive<T: Decide, A: geom_core::MarginTerms>(
 /// share of the band. This is an amplification
 /// share, kept until `work/oneround/site-rounding-charges-owed-a-re-posing.md`
 /// re-poses the readings that need it: a reading whose chain amplifies
-/// its rounding past the run's admission rule — a quotient by a small
-/// sine, a section carrier stored far from its arc — is typed as the
+/// its rounding past the run's admission rule (a section carrier stored
+/// far from its arc) is typed as the
 /// input's, with its lever, only where this admits it; past it, no lever
 /// is offered. A reading whose rounding is a short chain on in-box
 /// coordinates (a line chord's residual,
@@ -21042,13 +21042,14 @@ mod certify_escalation_rows {
                         operand: geom::SurfaceKind::Torus,
                         bound: 2.0e-8,
                         margin: geom_core::MarginDiag::value(2.0e-8),
+                        stop: geom_brep::HullStop::Stall,
                         width: 2.0e-15,
                         extent: 3.0,
                     },
                 )),
                 "the check's certified bound on how far it strays from its faces does not clear \
-                 the tolerance, the kernel's approximation limit. The bound lies far above the \
-                 curve's own enclosure width. Recourse: loosen the tolerance, as a last resort; \
+                 the tolerance, the kernel's approximation limit. Halving the curve's spans \
+                 stopped lowering the bound. Recourse: loosen the tolerance, as a last resort; \
                  this refusal may indicate a kernel bug worth reporting",
             ),
             // A span shorter than the tolerance is a length a user may
