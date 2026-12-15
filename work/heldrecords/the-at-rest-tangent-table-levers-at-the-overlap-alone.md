@@ -109,3 +109,8 @@ refused; the box cap's reds are gone. The only difference is a base-only
 One refusal moved, refused → refused: the r2 4781 row at 1e-12 (slow, so
 measured locally) now stops at the pierce on the same edge. Its pin and
 SHELL's row say so.
+
+After the measurement, main was merged, and the meridian window reads the
+circle's chart point through `geom::Azimuth::near`, as the atan2-sites
+gate requires. The PR's pins, the coaxial kisses and
+`torus_touch_off_faces` pass on the final head.
