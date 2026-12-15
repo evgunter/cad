@@ -48,3 +48,58 @@ Triage the hits. For each row whose window is under
 to what the resolution promises. A shared Contains door in
 `topo::test_support` would serve the converted rows; the slab rows'
 file-local `volume_holds` is the shape.
+
+## The pad-ceiling shape (2026-12-15, `quad/pad-ceilings`)
+
+This is the same contract question asked of the pad rather than the
+midpoint. A row reads a volume at `pinned_resolution` and holds its
+`volume_pad` under a ceiling that is fixed or scaled by ε but not by
+area, while a met reading promises only `len·A/2`.
+
+Two such rows went red at PR 7884 and were rewritten in
+`two-volume-pads-pass-their-ceilings-at-the-default-eps`:
+`cert5_offgrid_knot_rational`'s `row` and
+`a_vertex_on_a_grazing_plane`'s split.
+
+**Hit list** (origin/main `78dbf2472c`). Searched with
+`rg 'volume_pad\s*(<|<=)|pad_ceiling|PAD CEILING'` over
+`crates/*/tests` and `demos`, then with a second pass for `pad < <literal>`
+and enclosure widths `hi − lo` compared against a ceiling.
+
+- **Scaled by area, in contract:**
+  - `m8_3_rational_volume`'s PAD CEILING (`resolution_pad`);
+  - `cylinder_sphere_frame::pad_ceiling(area)` and its users:
+    `verbs_cylsph_opening`, `a_ringed_wall_divided_by_a_carried_chord`,
+    and `a_closed_conic_in_the_partners_face`'s frame row;
+  - `step-import`'s `nurbs_import` (`512·ε·A`).
+- **One reading's pad against another's, in contract:**
+  - `sign_walk_plus_v`;
+  - `a_continuation_spends_its_budget_past_the_gates_rounds`;
+  - `a_lofted_lens_blade_certifies_its_sign`;
+  - `demos/tour/src/teapot.rs`'s spout gate.
+- **Fixed or ε-scaled, not triaged** (out of contract only where the
+  ceiling is under `len·A/2` and the pad comes from quadrature):
+  - `band_planar_cut_off::pad_ceiling` and its users:
+    `band_one_cycle_members`, `band_planar_mitre`,
+    `band_planar_consume`, `band_planar_cut_off_interval`,
+    `band_concave_bar`, `band_turn_overrun_fillet` and
+    `blend_recourse_followability`;
+  - the `pad_ceiling` helpers in `a_cone_with_a_ball_or_a_cone_in_every_order`
+    and `band_apart_partners_on_a_steep_ellipse`;
+  - `a_closed_conic_in_the_partners_face::ellipse_pad_ceiling`;
+  - `continuation_pose::PAD_CEILING`;
+  - the guards in `a_partner_across_a_lofted_wall_is_joined_on_its_section_value`
+    and `topo`'s `a_seamless_pipe_cut_by_an_oblique_plane_measures`;
+  - literal ceilings in `encl_curved_loft_shell`, `m8_14_long_turn_sweep`,
+    `m7_skin_integral`, `m6_loft_body`, `verbs_tubewall_r1_probes`,
+    `germ_sphere_no_crossings`, `m5_s13_pips`, `band_mixed_vertex`,
+    `band_mixed_corner`, `band_mixed_corner_odd_plus_one` and
+    `a_ball_resting_at_a_point_builds_its_closed_forms`;
+  - `editor-core`'s `coincidence_door`, `m5_pr11_corpus_curved` and
+    `m10_9_r2_probes_interval::r2_evidence_pad_ceiling_with_the_tangency_passed`;
+  - `demos/tour`'s `projectbox` and `skinned` (`PRISM_PAD_MAX`).
+
+**Blind spot:** a ceiling reached through a helper whose name and body
+spell none of `pad`, `ceiling` or `volume_pad`, such as a bracket
+returned by a test-local reader and compared under another name. These
+patterns cannot see it.

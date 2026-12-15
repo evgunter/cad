@@ -16,8 +16,5 @@ invariants; vague hand-waves get caught. They favor functional style,
 structural enforcement of invariants over runtime discipline, and "define
 what something is" framing. See [[cad-working-style]].
 
-**An `[ev]` PR is a decision document.** Lead with the decisions, each
-with only the context needed to make it and the alternative you
-rejected. Evidence, corrected numbers, filed defects and tracker state
-go in the program's `log.md` behind one pointer — in the PR body they
-bury the question.
+How anything written for Ev reads, an `[ev]` PR above all:
+`docs/prompts/ev-pr.md`.
