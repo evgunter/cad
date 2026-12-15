@@ -1512,3 +1512,10 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - 2026-12-15 — **9281 nits in** (3f6723ce3c): the P1 item is widened and renamed (`a-walls-side-or-corner-approach-in-band-...`); Q7 re-argued; one `Box3::is_certified`; a ridge/apex crease row added, red without the Zero arm. topo 5179/5179 at that head; enclose rows pass at all three ε, except the known main-red limb_2 row at 1e-6. Merge waits on hosted test (kernel), still queued. The enc lane has started 9325's fixes meanwhile. **9313**: new head bab1d0af90 green; awaiting the osc3 hand-back.
 
 - 2026-12-15 — **9313 fix pass in** (bab1d0af90, CI green). It conforms to 9242 part 2: one home in `ChartPhi::partial` (plus `partial_closed` for the closed box, a declared deviation), `slope_off` deleted, the plane skip, a shared `AboutMiddle`, and its own `meet_sound` copy. The jet gradient is met in, and `two_arcs` goes 729 → 135 cells. No verdict moved on 384 rows at the default ε or on 183 rows at 1e-6/1e-12; sweep cells drop 9301 → 7649. Delta re-review dispatched (Fable, `rerev9313/`). The enc lane is told to leave one meet on `Certification`, converting 9313's copy too if it merges first.
+
+- 2026-12-15 — **9281 merged** (`66774d5dbb`) on kernel green; the enc lane is merging main into 9325. **9303 delta re-review: MERGE-WITH-NITS** (Fable, `rerev9303/`); every mutant goes red under its row. I merged main into 9303 myself (`cb784519a3`):
+  - resolved the square-wall item conflict and added the third seed (F4);
+  - dropped the README sentence refusing a far-side row, superseded by 9337 (F2 goes with it);
+  - filed F1 as P3 `the-op-census-bracket-check-is-vacuous-at-the-1e-6-row`.
+  
+  F5/F6 noted. 9303 merges on CI green; then 9319 re-merges.
