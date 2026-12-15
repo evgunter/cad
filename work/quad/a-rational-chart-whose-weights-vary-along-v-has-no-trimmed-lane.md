@@ -7,7 +7,7 @@ opened: 2026-11-29
 priority: P0
 cost: M
 closed: 2026-12-15
-pr: PRNUM
+pr: 9339
 branch: quad/rational-along-v
 ---
 
@@ -61,7 +61,7 @@ leaf's lofted blade wall or the stem's tube as the result carries it.
 The first step of this row is to read that face's chart, and why its
 weights vary along `v`.
 
-## Closed (2026-12-15, PR PRNUM)
+## Closed (2026-12-15, PR 9339)
 
 **The face.** The refusing face is either of the long leaf's two lofted
 blade walls (`leaf_a`'s ridge and keel walls as the union carries them),
