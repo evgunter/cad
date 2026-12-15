@@ -4,7 +4,7 @@ kind: issue
 title: A straight corner whose two line edges are one line only to a rounding (a turned pose) is read as a corner's two pieces, and a flush pair across it refuses Departure
 status: open
 opened: 2026-12-14
-priority: P2
+priority: P1
 cost: M
 ---
 
