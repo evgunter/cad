@@ -1640,3 +1640,31 @@ Both answers crossed addendum 51 (sent before it reached them).
   any row; an edge that meets that rim without crossing), the corners
   ahead of the build, and B's additions to the count. Next addendum =
   61.
+
+## Agreed again; the slanted cut; addendum 61 (2026-12-15 01:20Z)
+
+- A on 60 (01:19Z, `…-add60-A.md`): yes to B's sentence; the edge
+  limit is right because the line can go only where the rim has an
+  end to serve. A tracker row beside case 3 for a hole's point
+  displacing a division line's node, the line kept.
+- **Agreed text for the page:** addendum 57's items 1, 4, 5; item 2:
+  "Where the node stands on a line that a rim's chord point also
+  stands on, and the point belongs to an edge that meets that rim,
+  the point that serves stands on that line too; a line for which
+  none does is not laid."; item 3: "a division point whose line has a
+  node the boundary clearance leaves unlaid for a point of an edge
+  that meets that rim without crossing the line is not laid either,
+  the end serving".
+- Lane 01:19Z (`…-slanted-lane.md`): the slanted cut. Tube 0.001 not
+  built (the boolean refuses, typed). Tube 0.01: main refuses at
+  0.3°, 1° and 2°; the division meshes 0.3° and refuses 1° and 2°,
+  the two thresholds identical. No cell meshes on main and refuses
+  under the division.
+- Addendum 61 (problem branch @ f9a4a812eb): the agreement and the
+  slanted cut; asks both whether this closes the branch "the rule
+  must cover ends" and what the question to Ev says of it. Next
+  addendum = 62.
+- To file with the question's PR: a tracker row for the slanted
+  section on a thin tube refusing on main (the corners in the lane's
+  report), cross-referenced with the pole-map row; a row for case 3
+  and the hole's point.
