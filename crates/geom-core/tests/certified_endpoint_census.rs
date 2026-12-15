@@ -857,8 +857,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        368,
-        143,
+        370,
+        145,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
          (`present_plane`, `lines_within`, `along`, `forward`; a strip middle's cap height \
@@ -877,7 +877,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          (`PastVertex::off_strip`), a spline side's point read as one real only where each \
          coordinate certifies and its ends are one value (`spline_ends`), and an edge end's \
          reach of a collapsed side's line (`ends_on_collapse`, both asked), a contact's \
-         depth (`least_curvature`'s curvature, `sine_along`'s and `corner_within`'s \
+         depth (`least_curvature`'s and `beside`'s curvature, `sine_along`'s and `corner_within`'s \
          speeds, `tied_parted`'s and `lens_bends`'s bends, and a presented face's normal \
          in `shared_normal`, the speeds and the norm asked once in `positive`, each splitting \
          or reading nothing where it does not certify), \
