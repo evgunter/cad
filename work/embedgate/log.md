@@ -381,3 +381,4 @@
   - Workspace census: 20,426 tests, none moving from built to refused. 9 guard refusals move BoundaryMeetsItself→guard, and 7 tests turn green: the 5 E2 tests, the die slab and one face_face_touch.
   - Of 86 reds after, all were already red on the gate. 18 of them are late-alphabet sweep tests the closure run never reached; they're new landing-census input, and the gate lane is checking them on main.
   - A single Opus review is dispatched: it's a refusal-order change only, with no Ok path added.
+- 2026-12-15 (orchestrator): merged PR 9377 into main (rows only). It adds a new EMBEDCORNER P1 row for the strut, and dated landing-census sections on EMBED's partner-zero row (curved_notch, f4) and EMBEDCORNER's plane-face row (join_pierce, unconfirmed). The gate-landing blockers now sit on their owners' rows on main.
