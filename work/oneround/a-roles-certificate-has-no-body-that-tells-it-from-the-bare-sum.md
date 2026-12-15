@@ -1,7 +1,7 @@
 ---
 id: a-roles-certificate-has-no-body-that-tells-it-from-the-bare-sum
 kind: issue
-title: Which reader is right where a well conditioned sum decides a role and its interval re-derivation does not
+title: Which reader gives a role where the walk's f64 sum decides it and its interval re-derivation does not
 status: open
 opened: 2026-12-11
 priority: P3
@@ -46,23 +46,26 @@ reads 1.094e-16 for a true 1.1025e-16. Three further shapes are ones
 
 ## The body that tells them apart, the other way round
 
-Found by PR 9016's review, pinned by
-`role_battery_tests::the_certificate_is_open_where_the_sum_decides`:
-at ε 1e-12, a needle cylinder `seamless_drum(r, 1)` with r = 10.5ε (and
-30ε), turned about (1, 2, 3) by 0.9 rad. Its `f64` closed-form sum is
-π r² h to 12 digits (to the last digit, by the review's reading). Its
-interval re-derivation holds zero (±2.6e-18 by the review's reading),
-so the certificate refuses a valid body the sum decides. It does so
-at the certified door on base too: the certified door did not change.
+Found by PR 9016's review. `role_battery_tests::the_certificate_is_open_where_the_sum_decides`
+pins it at ε 1e-12: a needle cylinder `seamless_drum(r, 1)`, r = 10.5ε,
+turned about (1, 2, 3) by 0.9 rad (`transform_rigid`). The row asserts
+two things:
+- the walk's own `f64` closed-form volume lies within a relative 1e-12
+  of π r² h;
+- `shell_volume_role` refuses the shell's role.
 
-So the question this row holds is no longer whether a body pins the
-certificate against the bare sum. It is which reader is right on a body
-where a well conditioned sum (`[simple.conditioned]`: exact at `f64`,
-nothing charged) decides and its interval re-derivation does not:
-- the certificate, which D10 names ("certified by its enclosure
-  alone"), and which refuses here;
-- or the sum, which this pose reads exactly, and which no reader can
-  tell is exact without a certificate.
+So the walk's sum decides the sign and the interval re-derivation does
+not. The review also reports figures the row does not pin:
+- the re-derivation's enclosure is about ±2.6e-18;
+- r = 30ε reads alike;
+- the certified door refused the same body on base.
+
+The question: on a body where the walk's `f64` sum decides a role and
+its interval re-derivation does not, which reader gives the role?
+- The certificate: D10 reads a role off "the certified sign of its
+  volume", "certified by its enclosure alone". Here it refuses.
+- The sum: `[simple.conditioned]` holds a well conditioned computation
+  exact at `f64`. Here it reads the sign that π r² h has.
 
 It is not answered here.
 

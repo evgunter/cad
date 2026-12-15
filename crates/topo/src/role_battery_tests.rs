@@ -324,8 +324,8 @@ fn the_structural_and_certified_role_reads_agree_on_the_battery() {
 /// interval re-derivation**: each body the structural door validates
 /// hands back its certificate, and `AtMost`, `AtLeast` and `Contains`
 /// asked of it against bounds about the body's volume settle to what the
-/// volume says, or stop unsettled. Every line is printed before the
-/// verdicts are compared.
+/// volume says, or stop unsettled, and none refuses. Every line is
+/// printed before the verdicts are compared.
 #[test]
 fn predicates_on_a_structural_certificate_settle_to_the_volume() {
     use crate::props::{SettleVerdict, Stop};
@@ -398,6 +398,11 @@ fn predicates_on_a_structural_certificate_settle_to_the_volume() {
                 }
             };
             println!("pred\t{}\t{what}\t{said}", case.name);
+            // A body the structural door validated answers every predicate:
+            // it settles or stops, and never refuses.
+            if answer.is_err() {
+                wrong.push(format!("{} {what}: refuses, {said}", case.name));
+            }
             if let Ok(Stop::Settled(SettleVerdict::Holds(h))) = answer {
                 settled += 1;
                 if Some(h) != truth {

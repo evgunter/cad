@@ -2,11 +2,10 @@
 id: a-duals-role-is-its-bases-read-and-the-stated-rounding-bound-goes
 kind: issue
 title: A dual's shell role is its base's read on the value channel, and the stated rounding bound goes with the lane-free arm
-status: parked
+status: open
 opened: 2026-12-11
 priority: P1
 cost: M
-blocked_on: [a-bodys-stored-numbers-map-to-the-base-scalar-by-one-total-map]
 ---
 
 
@@ -22,16 +21,17 @@ lane-free arm is reachable there and only there. It reads the walk's
 sums as `[V − b, V + b]`, `b` from `rounding_bound`, and refuses
 `SignLimit::Scalar` where that holds zero.
 
-## Why it is parked
+## What it waited on
 
 A dual's role is a selection, owed its base's read on the value channel
 (geom-core README DL5.3, DUAL-DESIGN DL3). `rederive` takes the body and
 the walk's runs at the lane's scalar (`&Body<T>`, `&[FaceRun<T>]`).
 Today only `Surface` and `Curve3` map to the base (`map_scalar`,
 `value_view`). `Body`, `CurveGeom`, `SurfaceSlot`, `EdgeCurve` and the
-vertex records have no map on main. The map is the blocker's
-(`copy_out::copied_out` on `boxfinish/body-scalar-map`), and
-`boxfinish/piece-sort`'s `AtRestPolicy::shell_roles_at_base` already
+vertex records have no map on main. The map was BOXFINISH's
+`a-bodys-stored-numbers-map-to-the-base-scalar-by-one-total-map`, closed
+2026-12-13: `copy_out::copied_out` is on main, and
+`boxfinish/piece-sort`'s `AtRestPolicy::shell_roles_at_base`, on its branch,
 reads one caller's undecided shells through it.
 
 ## What is built once the map lands
