@@ -293,13 +293,16 @@ fn exact(x: f64) -> Interval {
 /// the high end's ceiling. The point and the tangent along an axis are
 /// each such a harmonic, which an evaluation at the interval `t` reads as
 /// two independent enclosures of `cos θ` and `sin θ`. Refused (meeting
-/// nothing) on a point window.
+/// nothing) on a point window, and where `t` does not certify: the
+/// window is built from `t`'s ends as exact points, which would carry no
+/// refusal of `t`'s.
 fn window_harmonics(
     c: &dyn Conic<Interval>,
     t: Interval,
     read: impl Fn(&ConicPoly<Interval>, &ArcWindow<Interval>) -> (Interval, Interval),
 ) -> [Interval; 3] {
-    let Some(window) = (t.lo() < t.hi()).then(|| ArcWindow::new(exact(t.lo()), exact(t.hi())))
+    let Some(window) =
+        (t.is_certified() && t.lo() < t.hi()).then(|| ArcWindow::new(exact(t.lo()), exact(t.hi())))
     else {
         return poison();
     };

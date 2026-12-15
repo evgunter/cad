@@ -2,10 +2,12 @@
 id: the-certified-endpoint-census-is-red-on-main-at-spline-face-after-pr-9281
 kind: issue
 title: The certified-endpoint census is red on main: spline_face.rs reads 42/41 against its pinned 36/35 since PR 9281
-status: open
+status: closed
 opened: 2026-12-15
 priority: P0
 cost: E
+closed: 2026-12-15
+pr: 9403
 ---
 
 
@@ -24,3 +26,13 @@ Filed by EMBEDWALK's orchestrator on 2026-12-15 (no SECTARMS orchestrator was ru
 - PR 9027's slow-set job, run 49479700065: 19 run, 1 failed, this test only. PR 9027 merged over it as main's red.
 
 **Fix.** Read the six new sites. Each must ask `is_certified()` by name, or be argued safe at its site. Then re-pin the row to 42/41 and extend its note. Do not just change the number: the census's own message forbids it.
+
+## Closed
+
+The six new reads are all in `window_harmonics` (`spline_face.rs`):
+- **Two were guarded.** `lo.lo()` and `hi.hi()` rebuild each axis's harmonic behind `lo.is_certified() && hi.is_certified()`.
+- **Four read the window `t` without asking it.** `t.lo() < t.hi()`, and `t`'s ends as exact points into the `ArcWindow`. Exact points carry no refusal of `t`'s. The callers (`Path::at`, `Path::tangent`) meet the read with `c.point_at(t)` or `c.derivative_at(t)` through `krawczyk::meet3`. That consults a coordinate of the read only where the direct evaluation certifies, and decorated arithmetic carries `t`'s refusal into it. So the result was safe, by that argument alone.
+
+**Now the site asks by name.** `window_harmonics` refuses (`poison()`) where `t` does not certify, so `meet3` keeps the direct evaluation. That is what it already kept, so no bits move. The roster row is re-pinned to (42, 41). Its note now names `window_harmonics` (6) among the functions that refuse by name, and moves the remainder to its new home, `MeetingBox::length`. That read is still exact points off a certified isolation, handed to `decide_admit`, which refuses a length that is not finite.
+
+The census is still red on main, on three topo files moved after this row was filed (`injective.rs`, `clearance.rs`, `separation.rs`). They are noted on GREEN's open `main-red-the-endpoint-census-reads-366-in-topo-injective-against-a-pin-of-364`.

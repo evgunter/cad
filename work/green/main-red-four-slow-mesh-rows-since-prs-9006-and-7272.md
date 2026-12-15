@@ -2,7 +2,8 @@
 id: main-red-four-slow-mesh-rows-since-prs-9006-and-7272
 kind: issue
 title: main red: four slow mesh rows since PRs 9006 and 7272 (three digest pins, one reach probe)
-status: open
+status: closed
+closed: 2026-12-15
 opened: 2026-12-15
 priority: P1
 cost: M
@@ -86,3 +87,43 @@ Merging), so both halves are ONEROUND's, and a note is on its log.
   row was not named there.
 
 PR 9351 leaves all four rows as they are.
+
+## The digest rows: re-pinned
+
+Re-pinned in the PR `mesh: re-pin the slow digests PR 9006's cross form
+moved (main red)`. Each moved mesh was checked against the mesh at
+`70373b0766` (the merge before PR 9006), with both built in one
+container under the slow job's settings. Seven body/δ meshes moved. In
+every one of them the positions are bit-identical, the vertex and
+triangle counts are the same, and `check_mesh` passes. Only the
+triangles differ: 14 to 28 are re-chosen at cocircular ties, and in
+`corner_pinned_through_three` at δ 0.03 none are, only their order. The
+three rows pass at the default ε, 1e-6 and 1e-12. The reach probe,
+PR 7272's, is not touched there.
+
+## The reach probe: pinned
+
+**The reach probe, handled (ONEROUND, `oneround/funnel-box-probe`,
+2026-12-15).** Measured at the slow job's settings: only "the funnel
+×1e3" refuses, at its revolve, `DescriptionUncertified { edge: Minted,
+error: OutsideSessionBox { margin: −2.0 } }`. The funnel lies inside the
+box (its rim, radius 1000 m, has its vertex at `(1000, 1000, 0)`, zero
+margin); the edge past it is the full revolve's seam placeholder
+(`EdgeCurveSpec::self_loop_circle_at`, a unit circle centred 1 m past the
+vertex, reaching `x = 1002`), the scaffold finding Ev ruled on for PR
+7272. The case is pinned at that refusal at the default ε, its mesh there
+lost, under `work/oneround/an-edge-with-no-locus-of-its-own-has-no-carrier.md`,
+which turns it back to building. The three digest rows are the PR 9006
+lane's.
+At ε 1e-12 the same row stops earlier, on "the funnel ×3e2": its split
+refuses at limb 2's kernel limit on the cone (`AnalyticRung3(KernelLimit {
+operand: Cone, stop: Stall, extent: 469.2 })`). That case lies 300 m
+inside the box and the refusal is limb 2's at the split, not the box's;
+the same on main before PR 7272 (`7a2c72627b`) and on main `932c2ce50a`,
+and the row does not admit it (it admits the kernel limit at the revolve
+only): filed apart,
+`work/green/main-red-the-funnel-x300-split-refuses-at-limb-2s-kernel-limit-at-1e-12.md`.
+
+## Closed
+
+The three digest rows by PR 9404, the reach probe by PR 9407.

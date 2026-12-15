@@ -446,13 +446,6 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
-            "NurbsExtentUnsupported",
-            BooleanError::NurbsExtentUnsupported {
-                operand: Operand::B,
-                face,
-            },
-        ),
-        (
             "FallbackExtentUnsupported",
             BooleanError::FallbackExtentUnsupported {
                 operand: Operand::A,
