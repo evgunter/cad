@@ -54,27 +54,54 @@ editor-core.
 ## 2026-12-15 — built (PR 9314, `heldrecords/at-rest-table-reach`)
 
 The census reads a face pair's tangency at rest with its lever arms over
-the two faces' meet, as the glue door does, and through the review's
-MAJOR-1 the C4 table's second order is levered across the locus, not
-along it, at the door and at rest alike. Along a line, and round a
-coaxial circle, the two carriers do not part, so the sagitta's arm is
-the meet's farthest distance from the locus
-(`contact_verify::TouchReach`, built once by `boolean::touch_reach`);
-every other arm keeps the meet's diameter. `tangent_pair_at_rest` reads
-the meet once and carries the reach on `RestTangent::Locus`, so the
-table at rest has no recompute and no fallback; the public
-`tangent_pair_relation` refuses where a face has no cover.
+the two faces' meet, as the glue door does. The C4 table's
+orientation and first-order arms keep the meet's diameter. Its
+second-order arms (so, the deferred reading, the crescent and the bend)
+are levered at the reach, from the locus, of the region both faces
+occupy, at the door and at rest alike
+(`contact_verify::TouchReach::across`, built once by
+`boolean::touch_reach_of`). Along a line, and round a coaxial circle,
+the carriers do not part, so the meet's length along the locus is no arm.
 
-The two-rod strip was traced first: it is the glue door's table, the
-pair meeting only along a seam, and main refused it before PR 8724 too.
-With the transverse lever the door's table passes it, and the refusal
-moves to the sector side reading at the seam phases (0, 0) and (0, π/2),
-filed P1 as `two-rods-touching-along-a-short-strip-refuse-or-build-by-their-seam-phase`.
+The first pass of this PR levered `across` at the meet's far range from
+the locus. The delta review (MAJOR-1) found that loose: `Cover::meet`
+folds `range_about` to the lesser of the two whole parts' ranges, not the
+reach of what they share. So a bore whose two sheets overlap in a narrow
+offset window read the second order over the wider sheet and decided a
+cusp. `geom_brep::cover_reach_about` now caps that range by the meet's
+box in axes aimed along the locus. Pins:
 
-Pins: a disc 3e-5 thick on the plate confirmed at rest, joined directly
-and through a fold step's given verdict (red with the reach removed),
-and the same-solid near-equal bore re-derived: a bore parting by under a
-band escalates whatever its height or span (red with the second order
-levered at the meet's diameter), and one parting by four bands reads
-the defect. Measured over topo, editor-core and sweep at the default ε
-and 1e-12 (slow set): no verdict moved on the suite.
+- topo census
+  `a_near_equal_bore_in_one_solid_reads_its_second_order_across_the_ruling`,
+  offset-window cases, escalate at 1e-3, 1e-2 and 0.1 shared; red with no
+  box cap.
+- topo `the_glue_door_reads_a_near_equal_bores_second_order_where_both_sheets_are`,
+  the same at the door; red under `across = whole` and with no box cap.
+
+`tangent_pair_at_rest` reads the meet once and carries the reach on
+`RestTangent::Locus`, and the door carries its meet once too. The public
+`tangent_pair_relation` refuses where a face has no cover. The callers
+with no reach (the surface-level door, degenerate overlaps, and the rim
+arm's `bend_changes_sign`) lever at the overlap's own extent, as
+`contact_verify::table_extent` lists.
+
+The two-rod strip was traced first: the glue door's table refuses it.
+At seam phase (0, 0) the faces meet only on the ruling, and the door
+refuses it in band at every height. At (0, π/2) the sector side reading
+refuses. Both are on the P1 row
+`two-rods-touching-along-a-short-strip-refuse-or-build-by-their-seam-phase`.
+
+Other pins: a disc 3e-5 thick on the plate, confirmed at rest, joined
+directly and through a fold step's given verdict (red with the reach
+removed). The same-solid near-equal bore: a bore parting by under a band
+escalates whatever its height or span (red with the second order
+levered at the meet's diameter), and one parting by four bands reads the
+defect.
+
+Measured on the box-capped head (`e5b6f95928`, probe against merge base
+`6c34ee4217`): kissing cylinders whose seams lie on the touching ruling
+refuse at the door with margin 0, because the half-wall pair that meets
+only on the ruling has no arm across it. Sweep reds at the default ε for
+`a_*` went 17 → 33; at 1e-12, `[h-q]` went 6 → 9 and `[r-z]` went 1 → 9. This
+is a design fork (each face's own reach against the meet's), reported to
+the orchestrator. The PR does not land as it stands.
