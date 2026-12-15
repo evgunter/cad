@@ -1312,7 +1312,20 @@ pub(crate) fn chart_domain_limb<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
     at: &mut Refused,
 ) -> Result<f64, SsiError> {
-    let ((over_u, over_v), escaped) = image_escape(image, span, knots_u.domain(), knots_v.domain())
+    let at_up = |x: f64| Interval::from_bounds(x, x);
+    // The chart's sup arms, read once and only where the image escapes.
+    let arms = core::cell::OnceCell::new();
+    let metered = |(over_u, over_v): (f64, f64)| {
+        let &(arm_u, arm_v) = arms.get_or_init(|| {
+            let (arm_u, arm_v) = chart.stretch_sup();
+            (arm_u.get().hi(), arm_v.get().hi())
+        });
+        (at_up(arm_u) * at_up(over_u) + at_up(arm_v) * at_up(over_v)).hi()
+    };
+    let ((over_u, over_v), escaped) =
+        image_escape(image, span, knots_u.domain(), knots_v.domain(), |past| {
+            clears(metered(past), band)
+        })
         .ok_or(SsiError::UnsupportedCertificate {
             what: "the image's coordinates have no certified enclosure over the edge's \
                    interval, so nothing holds it to its chart's knot rectangle",
@@ -1337,10 +1350,7 @@ pub(crate) fn chart_domain_limb<T: Decide + Bounds + CertifiedEnclosure>(
     if over_u == 0.0 && over_v == 0.0 {
         return Ok(0.0);
     }
-    let at_up = |x: f64| Interval::from_bounds(x, x);
-    let (arm_u, arm_v) = chart.stretch_sup();
-    let reach =
-        (at_up(arm_u.get().hi()) * at_up(over_u) + at_up(arm_v.get().hi()) * at_up(over_v)).hi();
+    let reach = metered((over_u, over_v));
     let decided = decide_reported("ssi_chart_domain", Margin::<T>::bound(reach), band);
     if locatable(&decided) {
         let held = |past: f64, over: f64| past > 0.0 && over > 0.0;
@@ -1378,6 +1388,16 @@ struct Escaped {
 /// a piece cut in half while it leaves the rectangle, for
 /// [`ESCAPE_ROUNDS`] rounds. The control hull alone over-states an
 /// escape by the curve's sag, which halving shrinks quadratically.
+/// The rounds also locate a true escape, so a refusal is placed on the
+/// pieces over it. A piece whose escape `clears` (metered, within the
+/// band's zero) is cut again only while its last halving shrank it
+/// below its parent's escape, as [`subdivide`] halves no span that
+/// clears: an image that runs along the rectangle's edge leaves it in
+/// every enclosure by no more than the composite's outward rounding,
+/// which halving does not shrink, and cutting every such piece every
+/// round multiplied the pieces by `2^ESCAPE_ROUNDS` for a bound no
+/// lower. A piece that escapes where its parent did not is not cut
+/// either.
 /// Beside the bounds, the last round's pieces that leave it. `None`
 /// where an enclosure refuses.
 fn image_escape(
@@ -1385,6 +1405,7 @@ fn image_escape(
     (lo, hi): (f64, f64),
     u: (f64, f64),
     v: (f64, f64),
+    clears: impl Fn((f64, f64)) -> bool,
 ) -> Option<((f64, f64), Vec<Escaped>)> {
     let at = |x: f64| Interval::from_bounds(x, x);
     let past = |(d0, d1): (f64, f64), x: Interval| {
@@ -1394,7 +1415,8 @@ fn image_escape(
     };
     let mut cuts = vec![lo, hi];
     let mut over = (0.0_f64, 0.0_f64);
-    let mut escaped = Vec::new();
+    let mut escaped: Vec<Escaped> = Vec::new();
+    let mut parents: Vec<Escaped> = Vec::new();
     for round in 0..=ESCAPE_ROUNDS {
         let data = CurveCertData::new(knots, weights, coords)
             .ok()?
@@ -1402,6 +1424,7 @@ fn image_escape(
         let (breaks, us) = data.coordinate_spans(0);
         let (_, vs) = data.coordinate_spans(1);
         over = (0.0, 0.0);
+        core::mem::swap(&mut parents, &mut escaped);
         escaped.clear();
         for ((ends, eu), ev) in breaks.windows(2).zip(&us).zip(&vs) {
             let (a, b) = (ends[0], ends[1]);
@@ -1427,7 +1450,32 @@ fn image_escape(
         if escaped.is_empty() || round == ESCAPE_ROUNDS {
             break;
         }
-        cuts.extend(escaped.iter().map(|e| geom_core::bracket_mid((e.lo, e.hi))));
+        // A piece that clears is cut again only while it shrank. A round's pieces
+        // each lie inside one of the last round's, and
+        // both lists run in parameter order: the parent is the last of
+        // the previous round's escaped pieces starting at or before it.
+        let shrank = |e: &Escaped| {
+            if round == 0 || !clears(e.past) {
+                return true;
+            }
+            let at = parents.partition_point(|p| p.lo <= e.lo);
+            let parent = at
+                .checked_sub(1)
+                .map(|i| &parents[i])
+                .filter(|p| e.hi <= p.hi)
+                .map_or(0.0, |p| p.past.0.max(p.past.1));
+            e.past.0.max(e.past.1) < parent
+        };
+        let before = cuts.len();
+        cuts.extend(
+            escaped
+                .iter()
+                .filter(|e| shrank(e))
+                .map(|e| geom_core::bracket_mid((e.lo, e.hi))),
+        );
+        if cuts.len() == before {
+            break;
+        }
     }
     Some((over, escaped))
 }
@@ -6112,6 +6160,80 @@ mod tests {
             2 * read_any >= cases,
             "only {read_any} of {cases} draws read: {replay}"
         );
+    }
+
+    /// The band the escape rows meter against.
+    #[allow(clippy::expect_used)]
+    fn band() -> geom_core::Band {
+        geom_core::Band::new(1e-10, 1e-8).expect("a band")
+    }
+
+    /// A Bézier image over `[0, 1]`, unit weights: `u` and `v` its two
+    /// channels' control enclosures.
+    #[allow(clippy::expect_used)]
+    fn bezier_image(
+        u: &[geom_core::Interval],
+        v: &[geom_core::Interval],
+    ) -> (
+        geom_core::spline::KnotVector,
+        Vec<f64>,
+        Vec<Vec<geom_core::Interval>>,
+    ) {
+        let degree = u.len() - 1;
+        let knots = [vec![0.0; degree + 1], vec![1.0; degree + 1]].concat();
+        let kv = geom_core::spline::KnotVector::clamped(knots, degree).expect("valid knots");
+        (kv, vec![1.0; u.len()], vec![u.to_vec(), v.to_vec()])
+    }
+
+    /// An image along the rectangle's bottom edge whose every enclosure
+    /// leaves it by a rounding: halving shrinks no such escape, so the
+    /// piece is cut once and no more, where every round's halving of
+    /// every piece made `2^ESCAPE_ROUNDS` of them for the same bound.
+    /// The escape is still reported.
+    #[allow(clippy::expect_used)]
+    #[test]
+    fn an_image_on_the_rectangles_edge_is_not_halved_past_a_round_that_shrank_nothing() {
+        let x = |a: f64, b: f64| geom_core::Interval::from_bounds(a, b);
+        let edge = x(-1e-16, 1e-16);
+        let (kv, w, coords) = bezier_image(&[x(0.1, 0.1), x(0.9, 0.9)], &[edge, edge]);
+        let ((over_u, over_v), escaped) = super::image_escape(
+            (&kv, &w, &coords),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            |(pu, pv)| super::clears(pu + pv, band()),
+        )
+        .expect("the image's enclosures certify");
+        assert_eq!(over_u, 0.0);
+        assert!(
+            over_v >= 1e-16,
+            "the rounding's escape is reported: {over_v}"
+        );
+        assert!(
+            escaped.len() <= 2,
+            "a piece whose halving shrank nothing is cut no more: {} pieces",
+            escaped.len()
+        );
+    }
+
+    /// The sag the halving is for: a parabola inside the rectangle whose
+    /// control hull leaves it by 0.005 is cut until no piece leaves.
+    #[allow(clippy::expect_used)]
+    #[test]
+    fn a_sag_that_halving_shrinks_is_cut_until_no_piece_escapes() {
+        let x = |a: f64| geom_core::Interval::from_bounds(a, a);
+        let (kv, w, coords) =
+            bezier_image(&[x(0.1), x(0.5), x(0.9)], &[x(0.01), x(-0.005), x(0.01)]);
+        let (over, escaped) = super::image_escape(
+            (&kv, &w, &coords),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            |(pu, pv)| super::clears(pu + pv, band()),
+        )
+        .expect("the image's enclosures certify");
+        assert_eq!(over, (0.0, 0.0), "the parabola's least height is 0.0025");
+        assert!(escaped.is_empty());
     }
 }
 
