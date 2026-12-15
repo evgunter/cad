@@ -1393,3 +1393,8 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 
 ## 2026-12-15 00:42Z
 - Fork 12: AGREED again (addendum 48: A yes to 1-3; B nothing to add + wrap reading). Page text and unit-docs rule recorded on the fork record. README draft updated (ev12/README-draft-v10.diff; 7 lines over 74 to rewrap before commit). Lane told the cluster rule 00:42Z (now). [ev] PR waits on: forced cell under the corrected clause, the 4 cluster rows, controls re-run, regression cell + sweep, tangent cell, notched pipe, ci set, pole map. v9 draft: update the two-constants bullet wording ("within ... of one of them") and add the regression RESULT when in.
+
+## 2026-12-15 00:48Z
+- PR 9299 DELTA REVIEW IN 00:47Z (boundary/delta-review-0047Z.md): APPROVE-WITH-FIXES, NO MAJOR. 96,000 soups old vs new head: pass/fail identical; bounds_of/ratio_bounds HELD by inspection; bvh selection HELD. MINOR: ordinary meshes ~1.5x slower, unstated. Not found: 3 of the late additions (non-finite sentence, faces doc/item, NotFinite wording). NOTES: reports' winding depends on the ray (9+1 of 96k differ, both true); ray_bound comment; u32 next computed per corner; pow2/scaled dup -> two-homes item.
+- ADJUDICATED (unblinded) and SENT to implementer 00:48Z (priority now): all six taken as one more commit (text + one code line). On its push: merge origin/main if needed, state-sync LAST (row + log + items), body, merge on my read (two inherited reds).
+- Delta read for the row: reviewer = the second reviewer (same arm), asked ~00:27Z, reported 00:47Z (~20 min); executed fuzz on both heads with per-soup dumps, 42 hand cases, exact rational winding on one, timing probes; read arith.rs whole. Token figures: read session totals at archive.
