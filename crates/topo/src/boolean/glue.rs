@@ -634,6 +634,7 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
         site,
         margin,
         discharge: crate::Discharge::of(margin),
+        at: None,
     };
     // The operation's region (C5): where the two operands' covers meet,
     // each the hull of its faces' covers, within the band's sweep

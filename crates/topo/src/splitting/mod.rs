@@ -528,6 +528,7 @@ pub(in crate::splitting) fn split_on_row<K: crate::lineage::LineageKey>(
         site: crate::DecisionSite::SplitOn,
         margin,
         discharge: crate::Discharge::of(margin),
+        at: None,
     });
     at(rows.len() - 1)
 }

@@ -8779,6 +8779,7 @@ fn tangent_row(fa: FaceKey, fb: FaceKey, margin: MarginDiag) -> crate::Coinciden
         site: crate::DecisionSite::TangentWitness,
         margin,
         discharge: crate::Discharge::of(margin),
+        at: None,
     }
 }
 
@@ -8796,6 +8797,7 @@ fn junction_row(fa: FaceKey, fb: FaceKey, margin: MarginDiag) -> crate::Coincide
         site: crate::DecisionSite::RimJunction,
         margin,
         discharge: crate::Discharge::of(margin),
+        at: None,
     }
 }
 
@@ -8820,6 +8822,7 @@ fn one_carrier_row<T: Decide>(
         site: decided_site(a, fa, b, fb),
         margin,
         discharge: crate::Discharge::of(margin),
+        at: None,
     }
 }
 

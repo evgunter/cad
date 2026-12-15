@@ -5043,7 +5043,7 @@ fn tagged(d: &ReductionContacts) -> Vec<Tagged<'_>> {
 /// hold its interior ([`Descendants::live`]);
 /// [`BooleanError::ClassificationInvariant`] on a surviving record no
 /// decision backs.
-pub(super) fn carry<T: Decide + AtRestPolicy>(
+pub(super) fn carry<T: Decide + AtRestPolicy + Bounds>(
     body: &Body<T>,
     ledger: &Ledger,
     views: [&KeyView<'_>; 2],
@@ -5103,7 +5103,7 @@ pub(super) fn carry<T: Decide + AtRestPolicy>(
 /// row stating its removal, or a minted meeting this door has no
 /// decision for; [`BooleanError::Escalated`] (`VertexOnVertex`) where a
 /// minted meeting of two vertices is in band.
-fn carried<T: Decide + AtRestPolicy>(
+fn carried<T: Decide + AtRestPolicy + Bounds>(
     body: &Body<T>,
     ledger: &Ledger,
     views: [&KeyView<'_>; 2],
@@ -5191,9 +5191,19 @@ fn carried<T: Decide + AtRestPolicy>(
                     Some(Already::Structure) => {}
                     Some(Already::Decided(k)) => cites = cites.union(&Cites::decided(k)),
                     None => {
-                        let margin = minted_meeting(body, l.at, band)?;
-                        let k =
-                            met_at_the_door(pending, [(side, cells[0]), (side, cells[1])], margin);
+                        let (margin, at) = match l.on_edges {
+                            Some(met) => (
+                                met.margin,
+                                Some(met.params.map(|t| [Bounds::lo(t), Bounds::hi(t)])),
+                            ),
+                            None => (minted_meeting(body, l.at, band)?, None),
+                        };
+                        let k = met_at_the_door(
+                            pending,
+                            [(side, cells[0]), (side, cells[1])],
+                            margin,
+                            at,
+                        );
                         cites = cites.union(&Cites::decided(k));
                     }
                 }
@@ -5765,6 +5775,10 @@ fn cite_rows(
             at.push(c);
             continue;
         }
+        let meet = row
+            .at
+            .map(|params| meet_at(row.cells, params, cells, &ledger.mints))
+            .transpose()?;
         at.push(super::reduce::index(coincidences.len()));
         coincidences.push(crate::Coincidence {
             cells,
@@ -5773,6 +5787,7 @@ fn cite_rows(
             site: crate::DecisionSite::VertexFusion,
             margin,
             discharge: crate::Discharge::of(margin),
+            at: meet,
         });
     }
     let records = records
@@ -5781,6 +5796,38 @@ fn cite_rows(
             what: "a contact record surviving into the result cites no decision",
         })?;
     Ok((records, coincidences))
+}
+
+/// **A minted meeting's parameters in its row's order**
+/// ([`crate::MeetAt`]): `params`, one per cell of `cells` as the carry
+/// decided it, put in the order of `row`, the row's two cells as
+/// [`spell`] made them.
+///
+/// # Errors
+///
+/// [`BooleanError::JoinDesync`] where a row cell is not one of the
+/// cells read: a meeting of two minted edges names no other cell.
+fn meet_at(
+    cells: [End; 2],
+    params: [[f64; 2]; 2],
+    row: [crate::RowCell; 2],
+    mints: &super::Mints,
+) -> Result<crate::MeetAt, BooleanError> {
+    let read = cells.map(|end| {
+        let ((input, cell), _) = input_read(end, mints);
+        crate::RowCell::Input { input, cell }
+    });
+    let of = |c: crate::RowCell| {
+        read.iter()
+            .position(|&r| r == c)
+            .map(|i| params[i])
+            .ok_or(BooleanError::JoinDesync {
+                what: "a meeting of two minted edges names a cell neither was minted on",
+            })
+    };
+    Ok(crate::MeetAt {
+        params: [of(row[0])?, of(row[1])?],
+    })
 }
 
 /// **The rows of the class Zeros the joins acted on**
@@ -5814,6 +5861,7 @@ fn join_rows<F: Fn(Cell) -> Result<End, Unspelled>>(
                 site: crate::DecisionSite::CarrierJoin,
                 margin: z.margin,
                 discharge: crate::Discharge::of(z.margin),
+                at: None,
             })
         })
         .collect()
@@ -6796,9 +6844,12 @@ fn met_at_the_door(
     pending: &mut Vec<PendingRow>,
     cells: [End; 2],
     margin: geom_core::MarginDiag,
+    at: Option<[[f64; 2]; 2]>,
 ) -> u32 {
     let same = |p: &PendingRow| {
-        p.relation == crate::Relation::Meet && (p.cells == cells || p.cells == [cells[1], cells[0]])
+        p.relation == crate::Relation::Meet
+            && (p.cells == cells && p.at == at
+                || p.cells == [cells[1], cells[0]] && p.at == at.map(|[x, y]| [y, x]))
     };
     let k = match pending.iter().position(same) {
         Some(k) => {
@@ -6811,6 +6862,7 @@ fn met_at_the_door(
                 cells,
                 relation: crate::Relation::Meet,
                 margin: Some(margin),
+                at,
             });
             pending.len() - 1
         }
@@ -6822,8 +6874,9 @@ fn met_at_the_door(
 /// cells meet by**, decided at the carry's door: two vertices by their
 /// gap ([`vertices_meet`]), a vertex inside an edge by the census's own
 /// reading of a vertex on an edge's interior
-/// ([`crate::census::on_edge_interior_margin`]), two edges by its reading
-/// of them meeting at a point ([`crate::census::edges_meet_at_a_point`]).
+/// ([`crate::census::on_edge_interior_margin`]). Two minted edges meeting
+/// at a point take the margin the carry's own reading of them decided
+/// ([`super::records::Landing::on_edges`]).
 ///
 /// # Errors
 ///
@@ -6868,22 +6921,9 @@ fn minted_meeting<T: geom::StoresFoot>(
                 )),
             }
         }
-        [Cell::Edge(a), Cell::Edge(b)] => {
-            match crate::census::edges_meet_at_a_point(body, (a, b), band) {
-                Ok(Some(margin)) => Ok(margin),
-                Ok(None) => Err(desync(
-                    "the census confirms two minted edges meeting at a point that the door \
-                     reads apart or along one carrier",
-                )),
-                Err(_) => Err(desync(
-                    "the census confirms two minted edges meeting at a point that the door \
-                     does not read",
-                )),
-            }
-        }
         _ => Err(desync(
             "two cells the boolean minted on a carried record meet at a point that is \
-             neither two vertices, a vertex inside an edge, nor two edges",
+             neither two vertices, a vertex inside an edge, nor two edges the carry read",
         )),
     }
 }

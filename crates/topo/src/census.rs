@@ -12376,61 +12376,70 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
         read_of(errors)
     }
 
-    /// Whether edges `a` and `b`, whose interiors the confirm reads as
-    /// meeting, meet at a point: the margin the meeting was decided by
-    /// where they cross or touch there, `None` where they run along one
-    /// line or one curve, as [`confirm_edge_edge`] reads the pair.
+    /// How edges `a` and `b`, whose interiors the confirm reads as
+    /// meeting, meet at a point ([`EdgesMeet`]), as [`confirm_edge_edge`]
+    /// reads the pair: `None` where they run along one line or one curve.
     ///
     /// # Errors
     ///
-    /// As [`Self::meets`].
+    /// As [`Self::meets`]; a line edge with no stored line is
+    /// [`ValidationError::CensusUnsupported`], its curve unread.
     pub(crate) fn edges_meet_at_a_point(
         &self,
         a: EdgeKey,
         b: EdgeKey,
-    ) -> Result<Option<MarginDiag>, ValidationError> {
-        edge_point_meeting(self.body, &self.geo, (a, b), self.band)
+    ) -> Result<Option<EdgesMeet<T>>, ValidationError> {
+        let mut errors = Vec::new();
+        let met = match (self.geo.line_edge(a), self.geo.line_edge(b)) {
+            (Some(ea), Some(eb)) => match ee_meeting(ea, eb, self.band, &mut errors) {
+                Some(Some(Meeting::Cross(margin))) => {
+                    let at = ee_cross_point(ea, eb);
+                    let param = |e: EdgeKey| {
+                        edge_line_span(self.body, e)
+                            .map(|(line, _)| line.param(at))
+                            .ok_or(ValidationError::CensusUnsupported {
+                                subject: CensusSubject::Entity(EntityId::Edge(e)),
+                                cause: CensusUnsupportedCause::CurvedEdge(
+                                    crate::validate::EdgeTangentUnread::NoCurve,
+                                ),
+                            })
+                    };
+                    return Ok(Some(EdgesMeet {
+                        margin,
+                        params: [param(a)?, param(b)?],
+                    }));
+                }
+                Some(Some(Meeting::Overlap(..)) | None) => Some(None),
+                None => None,
+            },
+            _ => curved::interiors_meeting(self.body, a, b, self.band, &mut errors).map(|m| {
+                m.and_then(|m| {
+                    (!m.overlap).then_some(EdgesMeet {
+                        margin: m.margin,
+                        params: [m.params.0, m.params.1],
+                    })
+                })
+            }),
+        };
+        met.ok_or_else(|| {
+            errors
+                .into_iter()
+                .next()
+                .unwrap_or_else(|| unreachable!("an escalated meeting pushes its finding"))
+        })
     }
 }
 
-/// [`RecordConfirm::edges_meet_at_a_point`], `body` read once for the
-/// one pair.
-///
-/// # Errors
-///
-/// As [`RecordConfirm::meets`].
-pub(crate) fn edges_meet_at_a_point<T: geom::StoresFoot>(
-    body: &Body<T>,
-    (a, b): (EdgeKey, EdgeKey),
-    band: Band,
-) -> Result<Option<MarginDiag>, ValidationError> {
-    edge_point_meeting(body, &snapshot(body), (a, b), band)
-}
-
-/// How two edges' interiors meet, read as [`confirm_edge_edge`] reads
-/// them: `Some(margin)` at a point, `None` along a run or apart.
-fn edge_point_meeting<T: geom::StoresFoot>(
-    body: &Body<T>,
-    geo: &Geo<T>,
-    (a, b): (EdgeKey, EdgeKey),
-    band: Band,
-) -> Result<Option<MarginDiag>, ValidationError> {
-    let mut errors = Vec::new();
-    let met = match (geo.line_edge(a), geo.line_edge(b)) {
-        (Some(ea), Some(eb)) => ee_meeting(ea, eb, band, &mut errors).map(|m| match m {
-            Some(Meeting::Cross(margin)) => Some(margin),
-            Some(Meeting::Overlap(..)) | None => None,
-        }),
-        _ => curved::interiors_meeting(body, a, b, band, &mut errors)
-            .map(|m| m.and_then(|m| (!m.overlap).then_some(m.margin))),
-    };
-    match met {
-        Some(met) => Ok(met),
-        None => Err(errors
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| unreachable!("an escalated meeting pushes its finding"))),
-    }
+/// **Two edges' interiors meeting at a point**, as the census reads the
+/// pair ([`RecordConfirm::edges_meet_at_a_point`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct EdgesMeet<T> {
+    /// The margin the meeting was decided by.
+    pub(crate) margin: MarginDiag,
+    /// The meeting's parameter on each edge's carrier, in the pair's
+    /// order: a line's the cross point's projection onto its stored
+    /// line, a curve's where the carriers' meeting put it.
+    pub(crate) params: [T; 2],
 }
 
 /// A reading's findings as its answer: `Ok(false)` where they are all
@@ -13728,6 +13737,7 @@ pub fn census_contact_row(finding: &ValidationError) -> Option<crate::OwnRow> {
         site: crate::DecisionSite::CensusAtRest,
         margin: *margin,
         discharge: crate::Discharge::of(*margin),
+        at: None,
     })
 }
 

@@ -304,6 +304,22 @@ pub struct Coincidence<C = RowCell> {
     pub margin: MarginDiag,
     /// How that margin's Zero was discharged.
     pub discharge: Discharge,
+    /// Where a [`Relation::Meet`] of two edge interiors lies, for a
+    /// meeting the boolean's carry decided between two edges it minted,
+    /// one on each of `cells` ([`MeetAt`]); `None` on every other row.
+    pub at: Option<MeetAt>,
+}
+
+/// **Where a meeting of two minted edges' interiors lies on each**: for
+/// each of its row's `cells`, the meeting's parameter on the carrier of
+/// the edge minted on that cell, in `cells`' order. A parameter is
+/// stated as the enclosure `[lo, hi]` its scalar carries
+/// ([`geom_core::Bounds`]), one value at `f64`, so both lanes state it
+/// alike.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MeetAt {
+    /// Each parameter's enclosure, `cells[i]`'s edge's at `i`.
+    pub params: [[f64; 2]; 2],
 }
 
 /// **A row a body or a construction decides about its own cells**,
@@ -329,6 +345,7 @@ impl OwnRow {
             site,
             margin,
             discharge: Discharge::of(margin),
+            at: None,
         }
     }
 }
