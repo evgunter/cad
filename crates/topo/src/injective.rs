@@ -19144,17 +19144,24 @@ fn parted_at_its_vertex(
 
 /// **Whether a shared vertex is decided on both faces' carriers**: each
 /// carrier's implicit ([`implicit_of`]) at `v`'s stored point does not
-/// exclude zero. A vertex a tolerance off a carrier reads a value of one
-/// sign there, and is not decided on it; a face with no implicit decides
-/// nothing.
+/// exclude zero, and its enclosure there is no wider than [`few_ulps`]
+/// of the point's scale. A vertex a tolerance off a carrier reads a value
+/// of one sign there, and is not decided on it. The width bound keeps
+/// "does not exclude zero" a rounding's claim: a family body whose
+/// vertex or carrier is enclosed wider could hold `v` that far off the
+/// carrier and still not exclude zero, so it decides nothing. A face
+/// with no implicit decides nothing either.
 fn on_both_carriers(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, band: Band) -> bool {
     [x, y].into_iter().all(|f| {
         let (Some(p), Some(imp)) = (f.boundary.vertices.get(&v), implicit_of(f, band)) else {
             return false;
         };
+        let scale = [p.x, p.y, p.z]
+            .iter()
+            .fold(0.0_f64, |m, c| m.max(c.lo().abs()).max(c.hi().abs()));
         Psi::Carrier(imp)
             .value(*p)
-            .is_some_and(|w| w.lo() <= 0.0 && 0.0 <= w.hi())
+            .is_some_and(|w| w.lo() <= 0.0 && 0.0 <= w.hi() && w.hi() - w.lo() <= few_ulps(scale))
     })
 }
 
