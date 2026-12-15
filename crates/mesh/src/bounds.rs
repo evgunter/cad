@@ -73,9 +73,10 @@ pub enum BoundaryFailure {
         index: u32,
     },
     /// A position some triangle names has a coordinate that is not finite
-    /// once narrowed to `f32`, a finite `f64` beyond `f32`'s range
-    /// included, so no file, which holds `f32`, can hold it. A position
-    /// no triangle names is not read, and reaches no file.
+    /// once narrowed to `f32`: a NaN or an infinity, or a finite `f64`
+    /// beyond `f32`'s range. What a file of `f32` coordinates would hold
+    /// for it is then not a point. A position no triangle names is
+    /// ignored, and reaches no file.
     NotFinite {
         /// The position's index.
         index: u32,
@@ -188,15 +189,18 @@ impl std::error::Error for Unbounded {}
 ///
 /// [`Unbounded`]. First, over every patch in order before any solid is
 /// read, the first triangle corner naming a position the mesh does not
-/// hold, or a position whose `f32` narrowing is not finite (a position
-/// no triangle names is not read). Then the solids, in the
-/// order their first patches come, each refused at its first failure: of
-/// its unbalanced edges, the one whose two corner ids (numbered in
-/// triangle order) are least; else two triangles overlapping in a plane,
-/// the first pair in triangle order; else the first stretch of line, in
-/// triangle order, whose windings fail; else the first class whose
-/// winding in front is not 0. So the failure named follows the triangles'
-/// order, and the verdict does not.
+/// hold, or a position whose `f32` narrowing is not finite. The read is
+/// of the triangles: a position no triangle names is ignored, finite or
+/// not. Then the solids, in the order their first patches come, each
+/// refused at its first failure: of its unbalanced edges, the one whose
+/// two corner ids (numbered in triangle order) are least; else two
+/// triangles overlapping in a plane, the first pair in triangle order;
+/// else the first stretch of line, in triangle order, whose windings
+/// fail; else the first class whose winding in front is not 0. So the
+/// failure named follows the triangles' order, and the verdict does not.
+/// At an overlap the winding named is the one on the side the first
+/// usable ray leaves by: both sides' are true, and which is named follows
+/// the order the rays are tried in, the axes first.
 pub fn read_bounds(mesh: &Mesh) -> Result<Bounds<'_>, Unbounded> {
     let refuse = |solid, failure| Unbounded {
         chordal: mesh.chordal,
@@ -242,9 +246,10 @@ pub fn read_bounds(mesh: &Mesh) -> Result<Bounds<'_>, Unbounded> {
                 for k in 0..3 {
                     // `+ 0.0` matches −0 with 0, as a reader of the file does.
                     let c = narrowed[tri[k] as usize].map(|x| x + 0.0);
-                    let next = u32::try_from(coords.len())
-                        .unwrap_or_else(|_| unreachable!("no more coordinates than u32 positions"));
                     v[k] = *ids.entry(c.map(f32::to_bits)).or_insert_with(|| {
+                        let next = u32::try_from(coords.len()).unwrap_or_else(|_| {
+                            unreachable!("no more coordinates than u32 positions")
+                        });
                         coords.push(c.map(f64::from));
                         next
                     });

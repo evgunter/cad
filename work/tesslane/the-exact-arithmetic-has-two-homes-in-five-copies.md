@@ -17,6 +17,7 @@ Found by both reviews of PR 9299 (style lanes), and weighed on its fix pass. `py
 
 - **The exact dyadic.** `geom-brep/src/exact_dyadic.rs` (test-only, `pub(crate)`; near line for line the same type and decode), `geom-core/src/test_support.rs` (~486), `topo/src/props.rs` (~10551, ~10569), `topo/src/props/quad_lane.rs` (~2503), and the private f64→BigInt decoder at `geom-brep/src/ssi/compensated.rs` (~314). Mesh's is the first that ships.
 - **Exact orientation.** `mesh::bounds::pred::orient` and `line_side` beside `geom_core::exact::triple_product` and `geom_core::exact::line_side` (the same determinant, filtered by Shewchuk's static bound and decided by `Expansion`).
+- **Exact scaling by powers of two.** `mesh::bounds::arith`'s `pow2` and `scaled` (an exact `x · 2^n`, rounded outward only where the result is subnormal and inexact) sit beside `geom_core::pow2` (`geom-core/src/real.rs` ~1352), the `exponent` (through `libm::frexp`) and `geom_core::pow2` scaling `geom-brep/src/polygon_orientation.rs` (~103, ~197) brought in with `of_polygon`, and `quantity/src/exact.rs`'s `ldexp` (~649).
 - **The interval filter.** Since the fix pass the read's filter is `interval_transcendentals::DInterval` (the arithmetic under `geom_core::Interval`), so that one is now shared.
 
 ## Why each existing home could not serve the read as it stands

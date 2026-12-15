@@ -36,7 +36,11 @@
 //! holds a contact with every other, and reads the line's stretches
 //! against all of them, so memory grows with that square too. Elsewhere
 //! the pairs are about linear in the triangles, and each class's ray is
-//! a box query. `work/tesslane/the-boundary-read-is-quadratic-in-the-triangles-through-one-point-or-line.md`
+//! a box query: an ordinary closed mesh reads at 11–13 µs a triangle in
+//! a release build, about 1.7 times the read's cost before its filter
+//! became `interval_transcendentals::DInterval`, and a book of 4,000
+//! wedges on one edge still fails to allocate under a 14 GB cap.
+//! `work/tesslane/the-boundary-read-is-quadratic-in-the-triangles-through-one-point-or-line.md`
 //! has the measurements.
 
 use core::cmp::Ordering;
@@ -726,11 +730,16 @@ impl Read<'_> {
         unreachable!("a stretch whose fronts differ has a wedge or a side the clause refuses")
     }
 
-    /// How many of [`rays`] can be degenerate from one point: a
-    /// triangle's plane and the three planes through the point and its
-    /// edges hold two of the parabola's each, so do the facing triangle's
-    /// plane and each of `arms` half-planes' planes, the two axes before
-    /// it may be degenerate too, and one more is a ray that passes.
+    /// How many of [`rays`] to try from one point so that one passes. A
+    /// plane through the origin holds at most two of the parabola's
+    /// directions. A live triangle stops a ray by holding it (its plane's
+    /// directions) or by meeting it at an edge (the plane through the
+    /// point and that edge): four planes, eight rays, the triangle the
+    /// read stands on among them. Each of `arms` half-planes' planes holds
+    /// two more, and the three axes tried before the parabola may all be
+    /// degenerate. That is at most `8 · live + 2 · arms + 3` degenerate
+    /// rays, so `8 · live + 2 · arms + 4` suffice; the bound allows one
+    /// more.
     fn ray_bound(&self, arms: usize) -> usize {
         8 * self.live.len() + 2 * arms + 5
     }
