@@ -7996,6 +7996,9 @@ fn present_plane<'a>(
     // shared cell ([`past_read`]).
     let straight = |e1: usize, e2: usize, vtx: VertexKey| {
         let (r1, r2) = (b.edges.get(e1)?, b.edges.get(e2)?);
+        if std::env::var_os("TMP_NOSTRAIGHT").is_some() {
+            return None;
+        }
         if !one_stored_line(r1, r2) {
             return None;
         }
@@ -18312,7 +18315,7 @@ fn first_order(
     }
     // A piece whose zero is a shared vertex alone, beside a shared edge:
     // parted at that vertex, every other piece as above.
-    if !near.edges.is_empty() {
+    if !near.edges.is_empty() && std::env::var_os("TMP_NOS3").is_none() {
         let at_vertex = |q: &Presented<'_>| match q.zero {
             Zero::Point(_, _, v) if near.vertices.contains(&v) => Some(v),
             _ => None,
@@ -18322,6 +18325,9 @@ fn first_order(
         if parted_at_its_vertex(x, y, near, (&qxs, &tx), &qys, Which::First, extent, band)
             || parted_at_its_vertex(x, y, near, (&qys, &ty), &qxs, Which::Second, extent, band)
         {
+            if std::env::var_os("TMP_S3_LOG").is_some() {
+                eprintln!("TMPS3 certified {:?}/{:?}", x.face, y.face);
+            }
             return Outcome::Certified {
                 corner: corner(&qxs) || corner(&qys),
             };
