@@ -844,24 +844,6 @@ pub(crate) fn tessellate_trimmed(
                 }
             }
             Ok(Next::Accept(patch)) => {
-                // A first attempt with no fold declines nothing; a test
-                // build reads it all the same, for the rows that count
-                // each way a line stands (`kept`).
-                #[cfg(test)]
-                if attempt == 0
-                    && let Some((d, Means::Read)) = division
-                {
-                    declines(&DeclineRead {
-                        body,
-                        fk,
-                        division: d,
-                        window: (u0, u1),
-                        polygon: &polygon,
-                        lattice: &lattice,
-                        met: &met,
-                        folded: &measure.folded,
-                    })?;
-                }
                 outcome = Some(Ok(Laid::Patch(patch)));
                 break;
             }
@@ -2098,8 +2080,6 @@ fn declines(r: &DeclineRead<'_>) -> Result<Vec<crate::division::DivisionPoint>, 
             continue;
         }
         let verdict = verdict(r, i, edge, column.u, &carriers, line.declinable)?;
-        #[cfg(test)]
-        crate::division::tests::note(verdict);
         if verdict == Verdict::Declines && !out.contains(&point) {
             out.push(point);
         }
@@ -6844,6 +6824,177 @@ pub(super) mod tests {
         .into_iter()
         .map(|(fk, answer)| (fk, answer.map(|triangles| triangles.len())))
         .collect()
+    }
+
+    /// **Each way the clearance's means keeps a line, read on `verdict`
+    /// alone** (`crates/mesh/README.md` `[mesh.sizing]`, the clearance
+    /// bullet). On the one-rim cell's division and edges, a side of a
+    /// hand-laid polygon against a line at `u = 1`, a rim of the face
+    /// carrying it: a side whose edge runs across the line keeps it
+    /// (`Crosses`); a side whose edge meets no carrier keeps it
+    /// (`MeetsNoCarrier`); a side beside the line whose edge meets the
+    /// carrier keeps it with no fold of its point and the line (`NoFold`);
+    /// with that fold the point is declined where the run can do without
+    /// it (`Declines`) and kept where the bound forbids (`BoundForbids`).
+    ///
+    /// *Breaks if* any one of the four conditions is dropped from the
+    /// verdict.
+    #[test]
+    fn the_means_keeps_a_line_in_each_way_it_names() {
+        use super::{Corner, DeclineRead, TrimPolygon, Verdict, verdict};
+        use crate::tessellate::PatchVertex;
+        use std::collections::HashMap;
+        let body = crate::division::tests::torus_less(0.1, 0.85, -2.0);
+        let routes = crate::tessellate::Routes::witness(&body);
+        let mut positions = Vec::new();
+        let mut vids = HashMap::new();
+        for (vk, p) in body.vertex_points() {
+            #[allow(clippy::cast_possible_truncation)]
+            vids.insert(vk, positions.len() as u32);
+            positions.push(p);
+        }
+        let mut bounds = crate::nurbs_cert::FaceBounds::new();
+        let (_, division) = crate::chords::tests::witness_chords(
+            &body,
+            1e9,
+            &routes,
+            &vids,
+            &mut positions,
+            &mut bounds,
+        )
+        .unwrap();
+        let (fk, d) = body
+            .faces()
+            .find_map(|(fk, _)| division.face(fk).map(|d| (fk, d)))
+            .expect("a face of a run");
+        let rim = *d.carried.keys().next().expect("a rim of the face");
+        let (r0, r1) = crate::chords::edge_ends(&body, rim).unwrap();
+        let touches = |e: topo::EdgeKey| {
+            let (a, b) = crate::chords::edge_ends(&body, e).unwrap();
+            [a, b].iter().any(|v| *v == r0 || *v == r1)
+        };
+        let meeting = body
+            .edges()
+            .map(|(e, _)| e)
+            .find(|&e| e != rim && touches(e))
+            .expect("an edge meeting the rim");
+        let apart = body
+            .edges()
+            .map(|(e, _)| e)
+            .find(|&e| e != rim && !touches(e))
+            .expect("an edge meeting no end of the rim");
+        let u = 1.0;
+        let read = |edge: topo::EdgeKey, span: (f64, f64), fold: bool, declinable: bool| {
+            let polygon = TrimPolygon {
+                points: vec![(span.0, 0.0, 100), (span.1, 0.0, 101)],
+                edges: vec![edge, edge],
+                ends: vec![2],
+            };
+            let corner = |id: u32, uv: [f64; 2]| Corner {
+                id: PatchVertex::Shared(id),
+                uv,
+            };
+            let folded = if fold {
+                vec![[
+                    corner(100, [span.0, 0.0]),
+                    corner(7, [u, 0.3]),
+                    corner(8, [u + 0.2, 0.1]),
+                ]]
+            } else {
+                Vec::new()
+            };
+            verdict(
+                &DeclineRead {
+                    body: &body,
+                    fk,
+                    division: d,
+                    window: (0.0, 2.0),
+                    polygon: &polygon,
+                    lattice: &[],
+                    met: &[],
+                    folded: &folded,
+                },
+                0,
+                edge,
+                u,
+                &[rim],
+                declinable,
+            )
+            .unwrap()
+        };
+        let beside = (u + 0.5, u + 0.7);
+        assert_eq!(
+            read(meeting, (u - 0.5, u + 0.5), true, true),
+            Verdict::Crosses
+        );
+        assert_eq!(read(apart, beside, true, true), Verdict::MeetsNoCarrier);
+        assert_eq!(read(meeting, beside, false, true), Verdict::NoFold);
+        assert_eq!(read(meeting, beside, true, true), Verdict::Declines);
+        assert_eq!(read(meeting, beside, true, false), Verdict::BoundForbids);
+    }
+
+    /// **What the lane answers on each face of a run, on its first
+    /// meshing** (`Means::Read`, every division point laid): the division
+    /// points it declines, none where it places a patch, or its refusal.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn first_answers(
+        body: &topo::Body<f64>,
+        delta: f64,
+    ) -> Vec<(
+        FaceKey,
+        Result<Vec<crate::division::DivisionPoint>, TessellateError>,
+    )> {
+        use std::collections::HashMap;
+        let witness = geom_core::Tol::witness();
+        let routes = crate::tessellate::Routes::witness(body);
+        let mut positions = Vec::new();
+        let mut vids = HashMap::new();
+        for (vk, p) in body.vertex_points() {
+            #[allow(clippy::cast_possible_truncation)]
+            vids.insert(vk, positions.len() as u32);
+            positions.push(p);
+        }
+        let mut bounds = crate::nurbs_cert::FaceBounds::new();
+        let (chords, division): (ChordPass, _) = crate::chords::tests::witness_chords(
+            body,
+            delta,
+            &routes,
+            &vids,
+            &mut positions,
+            &mut bounds,
+        )
+        .unwrap();
+        let tol = crate::sizing::SizingTols {
+            delta,
+            eps: crate::sizing::Eps::at(witness),
+            band: geom_core::Band::linear(witness).unwrap(),
+        };
+        body.faces()
+            .filter_map(|(fk, _)| {
+                let d = division.face(fk)?;
+                let surface = body.face_surface(fk).unwrap();
+                let lift = super::face_domain(body, fk, tol.band).unwrap();
+                let answer = super::tessellate_trimmed(
+                    body,
+                    fk,
+                    surface,
+                    &chords,
+                    &positions,
+                    &tol,
+                    &bounds,
+                    &lift,
+                    super::BOUNDARY_CLEARANCE,
+                    Some((d, super::Means::Read)),
+                );
+                Some((
+                    fk,
+                    answer.map(|laid| match laid {
+                        super::Laid::Declines(points) => points,
+                        super::Laid::Patch(_) => Vec::new(),
+                    }),
+                ))
+            })
+            .collect()
     }
 
     /// [`lane_answers`] on the faces `routes` hands the lane, each answer

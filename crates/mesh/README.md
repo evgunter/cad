@@ -242,7 +242,9 @@ more than the work of running it.
   that division point is not laid; elsewhere the line stands, and a
   fold there is corrected or refused as any other. Where a division
   point is not laid, the reach there is the piece left, which the same
-  condition holds within the sizing's bound.
+  condition holds within the sizing's bound. Today's means for a run
+  that holds a face read again over δ (the re-read above): that bound
+  is the rim's own count of pieces a turn, one chord finer.
 
 ## Where a body touches itself
 

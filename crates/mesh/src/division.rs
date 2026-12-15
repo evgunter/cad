@@ -1085,20 +1085,6 @@ pub(crate) mod tests {
         unbuilt
     }
 
-    /// The clearance's means' verdicts (`trimmed::Verdict`) counted over a
-    /// test process, for the row that counts each kind.
-    static KEPT: [std::sync::atomic::AtomicUsize; 5] =
-        [const { std::sync::atomic::AtomicUsize::new(0) }; 5];
-
-    pub(crate) fn note(v: crate::trimmed::Verdict) {
-        KEPT[v as usize].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    }
-
-    /// The counts so far, by `trimmed::Verdict` in its order, and zeroed.
-    fn take_kept() -> [usize; 5] {
-        core::array::from_fn(|k| KEPT[k].swap(0, std::sync::atomic::Ordering::Relaxed))
-    }
-
     /// The torus of ring 1 and tube `r` about `y` (its two halves meeting on
     /// the circles `y = ±r`, the rims), less the box `x ∈ (c, 2)`,
     /// `y ∈ (ylo, 2)`, `z ∈ (−2, 2)`.
@@ -2036,66 +2022,66 @@ pub(crate) mod tests {
         crate::tessellate(&body, 1e9, tol).unwrap();
     }
 
-    /// **Each way the clearance's means keeps a line, counted** (the
-    /// `trimmed::Verdict` of every node it left out on a division point's
-    /// line, against each edge whose side met the node's box, read on each
-    /// first attempt). Over the fork's control runs (one-rim, two-rim and
-    /// quarter-tube cells, each at δ 1e9, 1, 0.3, 0.2 and 0.1), but the three
-    /// whose booleans take seconds (tube 0.1 at 0.95, the quarter-tube cells
-    /// of tube 0.05 at 0.9062 and 0.9238, which read two no-fold records
-    /// between them and nothing else): an edge crossing the line 28 times, an
-    /// edge meeting no rim that carries it 10, no fold of the side's point
-    /// and the line 38, the bound forbidding never, and no decline. On the five cells that
-    /// fold under the division alone each declines its two points, and keeps
-    /// no line by a crossing, a missed rim or the bound (the other half's
-    /// records there hold no fold).
+    /// **The clearance's means declines a division point only where a
+    /// first attempt folds beside a rim's end**, read from what the lane
+    /// answers on each face of a run on its first meshing
+    /// (`trimmed::tests::first_answers`). Over the fork's control runs
+    /// (one-rim, two-rim and quarter-tube cells, each at δ 1e9, 1, 0.3, 0.2
+    /// and 0.1), but the three whose booleans take seconds (tube 0.1 at
+    /// 0.95, the quarter-tube cells of tube 0.05 at 0.9062 and 0.9238):
+    /// every face places a patch and declines nothing. On the five cells
+    /// that fold under the division alone, the run's faces decline two
+    /// points between them, and the body meshes.
+    ///
+    /// *Breaks if* the means declines a point on a face whose first
+    /// attempt holds no fold beside it (a control declines), or if it
+    /// declines none where the first attempt folds (a cell's faces answer
+    /// with no point).
     #[test]
-    fn the_means_keeps_its_line_in_each_way_it_names_and_counts_them() {
+    fn the_means_declines_only_where_a_first_attempt_folds_beside_a_rims_end() {
         use std::f64::consts::FRAC_PI_4;
         if thin_tubes_unbuilt(
-            "nor some of the controls, and this row asserts NOTHING about the counts here",
+            "nor some of the controls, and this row asserts NOTHING about the means here",
         ) {
             return;
         }
-        let controls: Vec<(bool, f64, f64, f64, usize)> = vec![
-            (false, 0.1, 0.54, -2.0, 0),
-            (false, 0.1, 0.55, -2.0, 0),
-            (false, 0.1, 0.56, -2.0, 0),
-            (false, 0.1, 0.58, -2.0, 0),
-            (false, 0.1, 0.8, -2.0, 0),
-            (false, 0.1, 0.85, -2.0, 0),
-            (false, 0.05, 0.58, -2.0, 0),
-            (false, 0.05, 0.85, -2.0, 0),
-            (false, 0.02, 0.95, -2.0, 0),
-            (false, 0.1, 0.8, 0.0, 1),
-            (false, 0.1, 0.85, 0.0, 1),
-            (false, 0.05, 0.8, 0.0, 1),
-            (false, 0.05, 0.85, 0.0, 1),
-            (true, 0.05, 0.8798, 0.015, 2),
-            (true, 0.02, 0.9238, 0.006, 2),
-            (true, 0.02, 0.8798, 0.006, 2),
-            (true, 0.02, 0.9062, 0.006, 2),
+        let controls: Vec<(bool, f64, f64, f64)> = vec![
+            (false, 0.1, 0.54, -2.0),
+            (false, 0.1, 0.55, -2.0),
+            (false, 0.1, 0.56, -2.0),
+            (false, 0.1, 0.58, -2.0),
+            (false, 0.1, 0.8, -2.0),
+            (false, 0.1, 0.85, -2.0),
+            (false, 0.05, 0.58, -2.0),
+            (false, 0.05, 0.85, -2.0),
+            (false, 0.02, 0.95, -2.0),
+            (false, 0.1, 0.8, 0.0),
+            (false, 0.1, 0.85, 0.0),
+            (false, 0.05, 0.8, 0.0),
+            (false, 0.05, 0.85, 0.0),
+            (true, 0.05, 0.8798, 0.015),
+            (true, 0.02, 0.9238, 0.006),
+            (true, 0.02, 0.8798, 0.006),
+            (true, 0.02, 0.9062, 0.006),
         ];
-        let mut by_group = [[0usize; 5]; 3];
-        let _ = take_kept();
-        for (quarters, r, c, ylo, group) in controls {
+        for (quarters, r, c, ylo) in controls {
             let body = if quarters {
                 quarter_torus_less(r, c, ylo)
             } else {
                 torus_less(r, c, ylo)
             };
             for delta in [1e9, 1.0, 0.3, 0.2, 0.1] {
-                crate::tessellate(&body, delta, Tol::witness())
-                    .unwrap_or_else(|e| panic!("r {r} c {c} δ {delta}: {e:?}"));
-            }
-            for (k, n) in take_kept().into_iter().enumerate() {
-                by_group[group][k] += n;
+                for (fk, answer) in crate::trimmed::tests::first_answers(&body, delta) {
+                    match answer {
+                        Ok(points) => assert!(
+                            points.is_empty(),
+                            "r {r} c {c} δ {delta}: {fk:?} declines {points:?}"
+                        ),
+                        Err(e) => panic!("r {r} c {c} δ {delta}: {fk:?} refuses {e:?}"),
+                    }
+                }
             }
         }
-        // [crosses, meets no carrier, no fold, the bound forbids, declines]
-        assert_eq!(by_group[0], [10, 0, 26, 0, 0], "the one-rim cells");
-        assert_eq!(by_group[1], [18, 8, 10, 0, 0], "the two-rim cells");
-        assert_eq!(by_group[2], [0, 2, 2, 0, 0], "the quarter-tube cells");
         for (r, frac) in [
             (0.001, 0.0127),
             (0.001, 0.03),
@@ -2104,17 +2090,18 @@ pub(crate) mod tests {
             (0.01, 0.076),
         ] {
             let body = torus_less(r, (FRAC_PI_4 - frac * FRAC_PI_4).cos(), -2.0);
-            crate::tessellate(&body, 1e9, Tol::witness()).unwrap();
-            let counts = take_kept();
+            let mut declined = std::collections::BTreeSet::new();
+            for (_, answer) in crate::trimmed::tests::first_answers(&body, 1e9) {
+                if let Ok(points) = answer {
+                    declined.extend(points);
+                }
+            }
             assert_eq!(
-                [counts[0], counts[1], counts[3]],
-                [0, 0, 0],
-                "tube {r}, {frac} of a step: no line kept by a crossing, a missed rim or the bound: {counts:?}"
+                declined.len(),
+                2,
+                "tube {r}, {frac} of a step: its two points declined: {declined:?}"
             );
-            assert!(
-                counts[4] >= 2,
-                "tube {r}, {frac} of a step: its two points declined: {counts:?}"
-            );
+            crate::tessellate(&body, 1e9, Tol::witness()).unwrap();
         }
     }
 
@@ -2299,6 +2286,53 @@ pub(crate) mod tests {
         };
         assert!(at_45(0.0127), "1.0127 steps left: within the cap");
         assert!(!at_45(0.2), "1.2 steps left: past it");
+    }
+
+    /// **In a raised run a division point is declinable only within one
+    /// chord finer than the rim's own bound** (`crates/mesh/README.md`
+    /// `[mesh.sizing]`, the clearance clause). The torus of tube 0.1 less
+    /// the box from `x = cos 75°`, at δ 1e9, a face of its run raised: the
+    /// run is divided nine a turn, and each rim's arc runs from its end at
+    /// 75° past the point at 80°. Declining that point would leave a piece
+    /// of 45° (from the end to the point at 120°): past the raised bound
+    /// 2π/9 = 40°, inside the unraised one, the angular cap 9/8 of 45°.
+    /// Unraised, the same body's points are declinable where the piece left
+    /// is within the cap (the row above).
+    ///
+    /// *Breaks if* a raised run declines against the unraised bound.
+    #[test]
+    fn a_raised_run_declines_a_point_only_within_one_chord_finer_than_the_bound() {
+        use std::f64::consts::{FRAC_PI_4, TAU};
+        let end = 75f64.to_radians();
+        let body = torus_less(0.1, end.cos(), -2.0);
+        let (_, plain) = laid_raised(&body, 1e9, &HashSet::new());
+        let f = *plain.faces.keys().min().unwrap();
+        let (_, raised) = laid_raised(&body, 1e9, &HashSet::from([f]));
+        let d = &raised.faces[&f];
+        assert_eq!(d.step, TAU / 9.0, "nine a turn");
+        let (cap, left) = (9.0 / 8.0 * FRAC_PI_4, 120f64.to_radians() - end);
+        assert!(
+            left > d.step && left < cap,
+            "the piece left lies between the bounds"
+        );
+        let near: Vec<&super::Line> = d
+            .lines
+            .iter()
+            .filter(|l| {
+                l.point.is_some()
+                    && [80f64, 280.0]
+                        .iter()
+                        .any(|a| super::round_turn(l.theta, a.to_radians()) < 1e-9)
+            })
+            .collect();
+        assert_eq!(near.len(), 2, "the points at 80° and 280° are laid");
+        for l in near {
+            assert!(
+                !l.declinable,
+                "a piece of {left} left is past the raised bound {}",
+                d.step
+            );
+        }
     }
 
     /// **A vertex met at two `u` with one line between them raises the run's
