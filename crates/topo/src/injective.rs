@@ -18184,10 +18184,12 @@ fn first_order(
     // A piece whose zero is a shared vertex alone, beside a shared edge,
     // the vertex decided on both faces' carriers: parted at that vertex,
     // every other piece as above.
-    if !near.edges.is_empty() {
+    if !near.edges.is_empty() && std::env::var_os("TMP_NOS3").is_none() {
         let at_vertex = |q: &Presented<'_>| match q.zero {
             Zero::Point(_, _, v)
-                if near.vertices.contains(&v) && on_both_carriers(x, y, v, band) =>
+                if near.vertices.contains(&v)
+                    && (std::env::var_os("TMP_NOGUARD").is_some()
+                        || on_both_carriers(x, y, v, band)) =>
             {
                 Some(v)
             }
@@ -18198,6 +18200,9 @@ fn first_order(
         if parted_at_its_vertex(x, y, near, &tx, &qys, Which::First, extent, band).is_some()
             || parted_at_its_vertex(x, y, near, &ty, &qxs, Which::Second, extent, band).is_some()
         {
+            if std::env::var_os("TMP_S3_LOG").is_some() {
+                eprintln!("TMPS3 certified {:?}/{:?}", x.face, y.face);
+            }
             return Outcome::Certified {
                 corner: corner(&qxs) || corner(&qys),
             };
