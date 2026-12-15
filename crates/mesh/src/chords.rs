@@ -198,6 +198,9 @@ fn vertex_id(
         .ok_or(TessellateError::MissingEntity { what })
 }
 
+/// Every edge's chain (`crate::lens::Chain`), by key.
+pub(crate) type Chains<'a> = HashMap<EdgeKey, crate::lens::Chain<'a>>;
+
 /// **Every edge's chain before the division and the lens are read**
 /// (`crate::lens::Chain`): its schedule ([`tighten`]) raised by the
 /// short-loop and the coincident-end floors, its ends the topology
@@ -210,13 +213,7 @@ pub(crate) fn chains<'a>(
     vids: &HashMap<topo::VertexKey, u32>,
     positions: &[geom_core::Point3<f64>],
     bounds: &mut FaceBounds,
-) -> Result<
-    (
-        HashMap<EdgeKey, crate::lens::Chain<'a>>,
-        HashMap<EdgeKey, usize>,
-    ),
-    TessellateError,
-> {
+) -> Result<(Chains<'a>, HashMap<EdgeKey, usize>), TessellateError> {
     // Each face's lattice, read once for the whole pass.
     let mut lattices = HashMap::new();
     let mut counts: HashMap<EdgeKey, usize> = HashMap::new();

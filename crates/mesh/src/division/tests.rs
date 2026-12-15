@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Tol};
+use profile::RawLoop as _;
 
 /// The torus of ring 1 and tube `r` about `y` (its two halves meeting on
 /// the circles `y = ±r`, the rims), less the box `x ∈ (c, 2)`,
@@ -22,6 +23,36 @@ pub(crate) fn torus_less(r: f64, c: f64, ylo: f64) -> topo::AtRestBody<f64> {
     );
     let out = topo::boolean::subtract(&torus, &x, tol).unwrap();
     out.body().expect("a body is left").body.clone()
+}
+
+/// The torus of tube `r` made of four quarter-tubes (meeting on its rims
+/// `y = ±r` and on its equators), less the box `x ∈ (c, 2)`,
+/// `y ∈ (ylo, 2)`, `z ∈ (−2, 2)`.
+pub(crate) fn quarter_torus_less(r: f64, c: f64, ylo: f64) -> topo::AtRestBody<f64> {
+    let tol = Tol::witness();
+    let b4 = std::f64::consts::FRAC_PI_8.tan();
+    let torus = sweep::test_support::revolved_about_y(
+        vec![
+            (Point2::new(1.0, -r), b4),
+            (Point2::new(1.0 - r, 0.0), b4),
+            (Point2::new(1.0, r), b4),
+            (Point2::new(1.0 + r, 0.0), b4),
+        ],
+        sweep::Revolution::Full,
+        tol,
+    );
+    let torus = sweep::test_support::finished("the torus", torus, tol);
+    let x = sweep::test_support::finished(
+        "the box",
+        sweep::test_support::brick::<f64>((c, 2.0), (ylo, 2.0), (-2.0, 2.0), tol),
+        tol,
+    );
+    topo::boolean::subtract(&torus, &x, tol)
+        .unwrap()
+        .body()
+        .expect("a body")
+        .body
+        .clone()
 }
 
 /// What a mesh says of itself in one line.
@@ -246,7 +277,7 @@ fn the_lines_read_no_order_of_their_points() {
         2.0,
         step,
         6.0,
-        6.2830,
+        6.2,
     ]
     .iter()
     .enumerate()
@@ -703,4 +734,295 @@ fn a_face_is_in_a_run_where_its_lane_lays_a_lattice() {
     assert_eq!(kinds(&ball_less_above(0.3)), [("sphere", true)]);
     let torus = torus_less(0.1, 0.85, -2.0);
     assert!(kinds(&torus).iter().all(|&(k, lays)| k == "torus" && lays));
+}
+
+/// `body` less the cube of side 0.004 centred at `c`.
+fn pocketed(body: &topo::AtRestBody<f64>, c: geom_core::Point3<f64>) -> topo::AtRestBody<f64> {
+    let tol = Tol::witness();
+    let h = 0.002;
+    let x = sweep::test_support::finished(
+        "the pocket",
+        sweep::test_support::brick::<f64>(
+            (c.x - h, c.x + h),
+            (c.y - h, c.y + h),
+            (c.z - h, c.z + h),
+            tol,
+        ),
+        tol,
+    );
+    topo::boolean_op_with(
+        topo::BooleanOp::Subtract,
+        body,
+        &x,
+        topo::SweepStrategy::Realized,
+        tol,
+    )
+    .unwrap_or_else(|e| panic!("the pocket at {c:?} subtracts: {e:?}"))
+    .body()
+    .expect("a body")
+    .body
+    .clone()
+}
+
+/// The middle of the first chord, at δ 1e9, of `body`'s rim on the circle
+/// of radius `rho` about `y` at height `y`, and that circle's point
+/// beyond it.
+fn first_chord(
+    body: &topo::AtRestBody<f64>,
+    y: f64,
+    rho: f64,
+) -> (geom_core::Point3<f64>, geom_core::Point3<f64>) {
+    let mesh = crate::tessellate(body, 1e9, Tol::witness()).unwrap();
+    let rim: Vec<geom_core::Point3<f64>> = mesh
+        .boundaries
+        .iter()
+        .map(|b| {
+            b.points
+                .iter()
+                .map(|&i| mesh.positions[i as usize])
+                .collect::<Vec<_>>()
+        })
+        .find(|pts| {
+            pts.len() > 2
+                && pts
+                    .iter()
+                    .all(|p| (p.y - y).abs() < 1e-9 && (p.x.hypot(p.z) - rho).abs() < 1e-6)
+        })
+        .expect("the rim's polyline");
+    let m = rim[0] + (rim[1] - rim[0]) * 0.5;
+    let out = geom_core::Vec3::new(m.x, 0.0, m.z);
+    (
+        m,
+        geom_core::Point3::new(0.0, y, 0.0) + out * (rho / out.norm()),
+    )
+}
+
+/// The lines of a run's face that its rim `edge` owns past its ends:
+/// the points the lens cut added to it.
+fn cut_lines(d: &super::FaceDivision, edge: topo::EdgeKey, ends: &[f64]) -> Vec<usize> {
+    (0..d.lines.len())
+        .filter(|&l| {
+            let line = &d.lines[l];
+            line.point.is_none()
+                && line.owners == [edge]
+                && ends
+                    .iter()
+                    .all(|&e| super::round_turn(line.theta, e) > d.merge)
+        })
+        .collect()
+}
+
+/// **A point the lens cut adds to a rim is a line, as the rim's ends
+/// are**, on two bodies. The cone of base 0.5 and height 1.5 about `y`,
+/// less a pocket 0.005 up the slant from the middle of its rim's first
+/// chord: the pocket stands in that chord's lens, the cut adds the
+/// rim a point at its foot, and that point is a line of the cone face's
+/// run, a column of its lattice. The puck rounded by a quarter-torus, less
+/// a pocket in the lens of its top cap's rim chord beside the torus: the
+/// point the cut adds to that rim is a line of the torus face's run, and
+/// its other rim, which the cut does not touch, takes a chord point
+/// there. Both mesh closed.
+#[test]
+fn a_point_the_lens_cut_adds_to_a_rim_is_a_line_of_its_run() {
+    let tol = Tol::witness();
+    let turned = |pts: Vec<(f64, f64, f64)>| {
+        sweep::test_support::finished(
+            "the turned body",
+            sweep::test_support::revolved_about_y(
+                pts.into_iter()
+                    .map(|(x, y, b)| (Point2::new(x, y), b))
+                    .collect(),
+                sweep::Revolution::Full,
+                tol,
+            ),
+            tol,
+        )
+    };
+    // The cone, about an axis oblique to the pocket's faces so that they
+    // cut it in ellipses.
+    let k = 1.0 / 3f64.sqrt();
+    let axis = geom_core::Vec3::new(k, k, k);
+    let across = geom_core::Vec3::new(
+        std::f64::consts::FRAC_1_SQRT_2,
+        -std::f64::consts::FRAC_1_SQRT_2,
+        0.0,
+    );
+    let frame =
+        geom_core::RigidMotion::squared(geom_core::Point3::origin(), across.cross(axis), across);
+    let lp = profile::ProfileLoop::polygon(
+        [(0.0, 0.0), (0.5, 0.0), (0.0, 1.5)].map(|(x, y)| Point2::new(x, y)),
+    );
+    let vp = profile::Profile::new(profile::SketchPlane::from_frame(frame), vec![lp])
+        .validate(tol)
+        .unwrap();
+    let about = sweep::RevolveAxis {
+        origin: Point2::new(0.0, 0.0),
+        dir: geom_core::Vec2::new(0.0, 1.0),
+    };
+    let cone = sweep::revolve(&vp, about, sweep::Revolution::Full, tol)
+        .unwrap()
+        .body;
+    let cone = sweep::test_support::finished("the cone", cone, tol);
+    let mesh = crate::tessellate(&cone, 1e9, tol).unwrap();
+    let height = |p: geom_core::Point3<f64>| (p - geom_core::Point3::origin()).dot(axis);
+    let rim: Vec<geom_core::Point3<f64>> = mesh
+        .boundaries
+        .iter()
+        .map(|b| {
+            b.points
+                .iter()
+                .map(|&i| mesh.positions[i as usize])
+                .collect::<Vec<_>>()
+        })
+        .find(|pts| pts.len() > 2 && pts.iter().all(|p| height(*p).abs() < 1e-9))
+        .expect("the cone's rim");
+    let m = rim[0] + (rim[1] - rim[0]) * 0.5;
+    let out = m - (geom_core::Point3::origin() + axis * height(m));
+    let on_rim = geom_core::Point3::origin() + axis * height(m) + out * (0.5 / out.norm());
+    let apex = geom_core::Point3::origin() + axis * 1.5;
+    let slant = (0.5f64 * 0.5 + 1.5 * 1.5).sqrt();
+    let body = pocketed(&cone, on_rim + (apex - on_rim) * (0.005 / slant));
+    let (_, division) = laid(&body, 1e9);
+    let (fk, d) = body
+        .faces()
+        .find_map(|(fk, _)| division.face(fk).map(|d| (fk, d)))
+        .expect("the pocketed cone face lays a lattice");
+    let (&rim, _) = d.carried.iter().next().expect("its rim");
+    // Its rim is a full circle, its one vertex at the run's first line.
+    let cut = cut_lines(d, rim, &[d.lines[0].theta]);
+    assert!(
+        !cut.is_empty(),
+        "the cut added the rim a point, a line of the run"
+    );
+    let columns = d.columns((-10.0, 10.0), fk);
+    for &l in &cut {
+        assert!(
+            columns.iter().any(|c| c.line == l),
+            "a column of the cone's lattice"
+        );
+    }
+    crate::tessellate(&body, 1e9, tol).unwrap();
+    // The puck.
+    let round = std::f64::consts::FRAC_PI_8.tan();
+    let puck = turned(vec![
+        (0.0, 0.0, 0.0),
+        (0.9, 0.0, round),
+        (1.0, 0.1, 0.0),
+        (1.0, 0.3, round),
+        (0.9, 0.4, 0.0),
+        (0.0, 0.4, 0.0),
+    ]);
+    let (m, on_rim) = first_chord(&puck, 0.4, 0.9);
+    let body = pocketed(&puck, m + (on_rim - m) * 0.3);
+    let (ts, division) = laid(&body, 1e9);
+    let top = body
+        .faces()
+        .filter_map(|(fk, _)| division.face(fk))
+        .find(|d| d.carried.len() == 2)
+        .expect("the top torus face, with its two rims");
+    let height = |edge: topo::EdgeKey| {
+        crate::boundary::edge_curve(&body, edge)
+            .unwrap()
+            .carrier()
+            .eval(ts[&edge][0])
+            .y
+    };
+    let cap_rim = *top
+        .carried
+        .keys()
+        .find(|&&e| (height(e) - 0.4).abs() < 1e-9)
+        .unwrap();
+    let (_, carried) = top.carried.iter().find(|(e, _)| **e != cap_rim).unwrap();
+    // The rims' ends: each a full circle, its one vertex where the profile
+    // turned from, both at the run's first line.
+    let ends = [top.lines[0].theta];
+    let cut = cut_lines(top, cap_rim, &ends);
+    assert!(
+        !cut.is_empty(),
+        "the cut added the cap's rim a point, a line of the run"
+    );
+    for l in &cut {
+        assert!(
+            carried.contains(l),
+            "the torus face's other rim takes a chord point there"
+        );
+    }
+    crate::tessellate(&body, 1e9, tol).unwrap();
+}
+
+/// **Each way the clearance's means keeps a line, counted** (the
+/// `trimmed::Verdict` of every node it left out on a division point's
+/// line, against each edge whose side met the node's box, read on each
+/// first attempt). Over the fork's control runs (one-rim, two-rim and
+/// quarter-tube cells, each at δ 1e9, 1, 0.3, 0.2 and 0.1), but the three
+/// whose booleans take seconds (tube 0.1 at 0.95, the quarter-tube cells
+/// of tube 0.05 at 0.9062 and 0.9238, which read two no-fold records
+/// between them and nothing else): an edge crossing the line 28 times, an
+/// edge meeting no rim that carries it 10, no fold of the side's point
+/// and the line 38, the bound forbidding never, and no decline. On the five cells that
+/// fold under the division alone each declines its two points, and keeps
+/// no line by a crossing, a missed rim or the bound (the other half's
+/// records there hold no fold).
+#[test]
+fn the_means_keeps_its_line_in_each_way_it_names_and_counts_them() {
+    use std::f64::consts::FRAC_PI_4;
+    let controls: Vec<(bool, f64, f64, f64, usize)> = vec![
+        (false, 0.1, 0.54, -2.0, 0),
+        (false, 0.1, 0.55, -2.0, 0),
+        (false, 0.1, 0.56, -2.0, 0),
+        (false, 0.1, 0.58, -2.0, 0),
+        (false, 0.1, 0.8, -2.0, 0),
+        (false, 0.1, 0.85, -2.0, 0),
+        (false, 0.05, 0.58, -2.0, 0),
+        (false, 0.05, 0.85, -2.0, 0),
+        (false, 0.02, 0.95, -2.0, 0),
+        (false, 0.1, 0.8, 0.0, 1),
+        (false, 0.1, 0.85, 0.0, 1),
+        (false, 0.05, 0.8, 0.0, 1),
+        (false, 0.05, 0.85, 0.0, 1),
+        (true, 0.05, 0.8798, 0.015, 2),
+        (true, 0.02, 0.9238, 0.006, 2),
+        (true, 0.02, 0.8798, 0.006, 2),
+        (true, 0.02, 0.9062, 0.006, 2),
+    ];
+    let mut by_group = [[0usize; 5]; 3];
+    let _ = crate::trimmed::kept::take();
+    for (quarters, r, c, ylo, group) in controls {
+        let body = if quarters {
+            quarter_torus_less(r, c, ylo)
+        } else {
+            torus_less(r, c, ylo)
+        };
+        for delta in [1e9, 1.0, 0.3, 0.2, 0.1] {
+            crate::tessellate(&body, delta, Tol::witness())
+                .unwrap_or_else(|e| panic!("r {r} c {c} δ {delta}: {e:?}"));
+        }
+        for (k, n) in crate::trimmed::kept::take().into_iter().enumerate() {
+            by_group[group][k] += n;
+        }
+    }
+    // [crosses, meets no carrier, no fold, the bound forbids, declines]
+    assert_eq!(by_group[0], [10, 0, 26, 0, 0], "the one-rim cells");
+    assert_eq!(by_group[1], [18, 8, 10, 0, 0], "the two-rim cells");
+    assert_eq!(by_group[2], [0, 2, 2, 0, 0], "the quarter-tube cells");
+    for (r, frac) in [
+        (0.001, 0.0127),
+        (0.001, 0.03),
+        (0.001, 0.063),
+        (0.01, 0.04),
+        (0.01, 0.076),
+    ] {
+        let body = torus_less(r, (FRAC_PI_4 - frac * FRAC_PI_4).cos(), -2.0);
+        crate::tessellate(&body, 1e9, Tol::witness()).unwrap();
+        let counts = crate::trimmed::kept::take();
+        assert_eq!(
+            [counts[0], counts[1], counts[3]],
+            [0, 0, 0],
+            "tube {r}, {frac} of a step: no line kept by a crossing, a missed rim or the bound: {counts:?}"
+        );
+        assert!(
+            counts[4] >= 2,
+            "tube {r}, {frac} of a step: its two points declined: {counts:?}"
+        );
+    }
 }

@@ -1262,8 +1262,17 @@ failure-output = "immediate-final"
 #    0.27 s  mesh::all one_division::a_rims_end_between_two_lattice_lines_is_a_line_of_its_run
 #    0.26 s  mesh::all one_division::the_worked_case_declines_the_point_beside_its_rims_end_and_meshes
 #    0.25 s  mesh::all one_division::the_worked_case_half_a_step_from_a_division_point_meshes
+# and the division's own rows on those bodies (local debug, alone):
+#    6.83 s  mesh division::tests::the_means_keeps_its_line_in_each_way_it_names_and_counts_them
+#    0.70 s  mesh division::tests::the_division_reads_no_order
+#    0.62 s  mesh division::tests::a_point_the_lens_cut_adds_to_a_rim_is_a_line_of_its_run
+#    0.59 s  mesh trimmed::tests::a_run_faces_clearance_box_reads_the_divisions_step
+#    0.28 s  mesh division::tests::a_run_is_read_from_its_least_face_and_a_second_route_must_agree
+#    0.27 s  mesh division::tests::a_rim_a_floor_holds_past_the_division_keeps_its_points_as_lines
+#    0.26 s  mesh division::tests::a_face_is_in_a_run_where_its_lane_lays_a_lattice
 default-filter = """
 not (
+  (binary_id(mesh) & (test(=division::tests::the_means_keeps_its_line_in_each_way_it_names_and_counts_them) | test(=division::tests::the_division_reads_no_order) | test(=division::tests::a_point_the_lens_cut_adds_to_a_rim_is_a_line_of_its_run) | test(=trimmed::tests::a_run_faces_clearance_box_reads_the_divisions_step) | test(=division::tests::a_run_is_read_from_its_least_face_and_a_second_route_must_agree) | test(=division::tests::a_rim_a_floor_holds_past_the_division_keeps_its_points_as_lines) | test(=division::tests::a_face_is_in_a_run_where_its_lane_lays_a_lattice))) |
   (binary_id(mesh::all) & (test(=one_division::the_cells_that_fold_under_the_division_alone_mesh_at_mains_count) | test(=one_division::a_rims_end_an_ulp_from_a_division_point_is_one_line_with_it) | test(=one_division::a_rims_end_inside_another_rims_chord_span_takes_a_chord_point_there) | test(=one_division::a_lattice_line_inside_a_rim_chords_span_is_one_of_the_rims_lines) | test(=one_division::a_rims_end_between_two_lattice_lines_is_a_line_of_its_run) | test(=one_division::the_worked_case_declines_the_point_beside_its_rims_end_and_meshes) | test(=one_division::the_worked_case_half_a_step_from_a_division_point_meshes))) |
   (binary_id(mesh::all) & test(=a_ring_outside_its_face_refuses::a_pocket_in_a_caps_rim_chords_lens_beside_a_torus_meshes)) |
   (binary_id(mesh) & (test(=lens::tests::forty_holes_in_one_lens_clear_in_four_rounds) | test(=lens::tests::the_lens_budget_refuses_typed_when_it_is_spent))) |

@@ -1505,6 +1505,76 @@ mod tests {
         }
     }
 
+    /// **The key holds the face's reading of its run's division, each
+    /// field of it** (`crate::division`): the columns the chart lane lays
+    /// and the clearance's means read it, and a neighbour's rim moves it
+    /// without moving any chord of this face. Each field changed singly,
+    /// a line a neighbour's rim brings among them, moves the key; the face
+    /// in no run keys apart from each.
+    #[test]
+    fn the_key_holds_each_field_of_the_faces_division() {
+        let line = |theta: f64, here: Option<f64>, point: bool| crate::division::LineInputs {
+            theta,
+            here,
+            point,
+            declinable: point,
+        };
+        let divided = DivisionInputs {
+            means: true,
+            step: std::f64::consts::FRAC_PI_4,
+            merge: 7.5e-7,
+            map: (1.0, 0.25),
+            lines: vec![
+                line(0.0, None, true),
+                line(0.4, Some(0.65), false),
+                line(0.785, None, true),
+            ],
+            carried: vec![vec![0, 2], vec![]],
+        };
+        let mut base = sample(Lane::Trimmed);
+        base.division = Some(divided.clone());
+        let key = base.key();
+        let mut none = sample(Lane::Trimmed);
+        none.division = None;
+        let mut keys = vec![("no run", none.key())];
+        type Change<'a> = Box<dyn Fn(&mut DivisionInputs) + 'a>;
+        let mutations: Vec<(&str, Change<'_>)> = vec![
+            ("the means", Box::new(|d| d.means = false)),
+            ("the step", Box::new(|d| d.step *= 0.5)),
+            ("the merge", Box::new(|d| d.merge *= 2.0)),
+            ("the map's sign", Box::new(|d| d.map.0 = -1.0)),
+            ("the map's offset", Box::new(|d| d.map.1 += 1e-12)),
+            (
+                "a neighbour rim's end",
+                Box::new(|d| d.lines[1].theta += 1e-12),
+            ),
+            ("a line read here", Box::new(|d| d.lines[1].here = None)),
+            ("a line's kind", Box::new(|d| d.lines[1].point = true)),
+            (
+                "a point's decline",
+                Box::new(|d| d.lines[0].declinable = false),
+            ),
+            (
+                "a line more",
+                Box::new(|d| d.lines.push(line(1.5, None, true))),
+            ),
+            (
+                "a rim's lines",
+                Box::new(|d| d.carried[0].pop().map(|_| ()).unwrap_or(())),
+            ),
+        ];
+        for (what, change) in &mutations {
+            let mut moved = sample(Lane::Trimmed);
+            let mut d = divided.clone();
+            change(&mut d);
+            moved.division = Some(d);
+            keys.push((what, moved.key()));
+        }
+        for (what, k) in &keys {
+            assert_ne!(*k, key, "{what} moves the key");
+        }
+    }
+
     /// **Every carrier kind writes its own tag byte.** Two kinds sharing
     /// a tag would let a spiric-bounded face and a spline-bounded one
     /// of the same field bytes fold to one key; the tag is the first
