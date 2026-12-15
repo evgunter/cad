@@ -306,7 +306,7 @@ mod tests {
 
     /// The exact value of a row's finite `x`.
     fn dy(x: f64) -> Dyadic {
-        Dyadic::of(x).unwrap()
+        Dyadic::of(x).expect("a row's value is finite")
     }
 
     /// `Σ terms`, exactly.
