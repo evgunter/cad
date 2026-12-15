@@ -5343,8 +5343,9 @@ fn a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold() {
 /// the flap crosses the cap along a segment `0.01` long from `V`, and
 /// the crossing is found only at the vertex. The flap shares `V` alone with the
 /// cap, which is read there as the ellipse through `V` with the lines
-/// beside it. Red if the cap is certified at its pinched vertex against
-/// a face that passes through it there.
+/// beside it. `Violated` at both scalars, the crossing found beside `V`.
+/// Red if the cap is certified at its pinched vertex against a face that
+/// passes through it there, or if the crossing is not found.
 #[test]
 fn a_flap_through_a_pinched_cap_at_its_vertex_never_holds() {
     fn flapped<T: Scalar>() -> (Body<T>, FaceKey, FaceKey) {
@@ -5449,7 +5450,7 @@ fn a_flap_through_a_pinched_cap_at_its_vertex_never_holds() {
             report.verdict, report.receipt
         );
         assert!(
-            !matches!(report.verdict, BoundVerdict::Holds),
+            matches!(report.verdict, BoundVerdict::Violated(_)),
             "{scalar}: the flap passes through the cap: {:?} {:?}",
             report.verdict,
             report.receipt
