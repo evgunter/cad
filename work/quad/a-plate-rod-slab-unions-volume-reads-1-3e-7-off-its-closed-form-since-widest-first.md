@@ -2,10 +2,13 @@
 id: a-plate-rod-slab-unions-volume-reads-1-3e-7-off-its-closed-form-since-widest-first
 kind: issue
 title: A plate-rod-slab union's measured volume reads 1.32e-7 off its closed form since PR 7884 (widest first), 7.5e-9 before; one fold order only
-status: open
+status: closed
 opened: 2026-12-02
+closed: 2026-12-14
 priority: P1
 cost: M
+refs: [the-one-cell-lanes-spend-by-how-their-surface-is-cut]
+branch: quad/slab-volume
 ---
 
 
@@ -83,3 +86,59 @@ Find which of PR 7884's changes (one budget per question, widest first
 across knot-span cells) spends too little on this body's curved faces
 in the "plate, rod, slab" order, bring its volume back within 1e-7 of
 17.319065545842, and remove the two pins.
+
+## Closed
+
+A test out of contract, not a kernel defect. The certificate is
+honest, and the kernel answers what the rows asked.
+
+**What the rows asked.** They read the volume at
+`pinned_resolution` (1.024e-6 m of mean boundary displacement over
+the whole surface, `[tolerance.measure]`) and compared the midpoint
+with a 1e-7 window. That resolution promises a volume bracket of
+about `res · A / 3`, roughly 1.8e-5 over this body's ~52 m², so the
+window asked about 180 times what the question bought. Before
+PR 7884 every face met the resolution on its own, and the curved
+wall was refined past it; the 7.5e-9 was that surplus, not a promise.
+
+**Measured** on origin/main a41ea9fd6c, the first row's slab, the
+default ε, `pinned_resolution` within `KERNEL_QUESTION_WORK`:
+
+| order | volume | off the closed form | volume_pad | stop |
+|---|---|---|---|---|
+| plate, rod, slab | 17.319065418384486 | -1.27e-7 | 8.16e-6 | Met |
+| rod, slab, plate | 17.319065538625665 | -7.2e-9 | 1.01e-6 | Met |
+| slab, rod, plate | 17.319065538625665 | -7.2e-9 | 1.01e-6 | Met |
+
+The pad holds the miss 64 times over. The whole-surface width is
+`3 · 8.16e-6 / 52 ≈ 4.7e-7 ≤ 1.024e-6`, so the stop is Met at round
+0 in every order and the walk refines nothing.
+
+**Which face, and why one order.** The only quadrature faces are the
+rod wall's two pieces (area 1.306 and a 0.0173 sliver). In the
+"plate, rod, slab" order the large piece is bounded by 6 edges and
+the sliver by 2; in the other orders by 7 and 3. Round 0 lays a fixed
+number of pieces per trim edge, so the large piece reads 288 work
+units at round 0 instead of 336, with a flux pad of 2.39e-5 instead
+of 2.97e-6, eight times wider. That is
+`the-one-cell-lanes-spend-by-how-their-surface-is-cut`, whose row
+now carries this case.
+
+**The closed form is right.** Asked finer, "plate, rod, slab" reads
+-6.1e-9 off it at a resolution of 1e-7 (pad 1.16e-6), and every order
+reads the same value, -3.8e-10 off it, at 1e-8 (pad 1.45e-7).
+
+**The filed number drifted.** The pins matched "17.3190654136" (the
+nightly on df8b29aa passed both); on a41ea9fd6c the order reads
+17.3190654184, 4.7e-9 higher, so the first row's pin no longer
+matched its stop.
+
+**The fix.** `[tolerance.measure]` says a consumer that compares the
+result passes that comparison as its predicate. Both rows now ask
+`Settle::Contains` of the closed form, within `2·K·ε` of boundary
+displacement over the body's area (the nearest claim the funnel
+decides, as `sweep`'s `curved_trims_build_at_their_volumes` asks it),
+and assert that it settles true in every fold order. The pins are
+unwrapped. A ±1e-7 claim is inside the band at ε = 1e-9
+(`1e-7 / 52 ≈ 1.9e-9 m` against `K·ε = 1e-8 m`), so no budget
+settles it.
