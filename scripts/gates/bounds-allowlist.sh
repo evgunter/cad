@@ -856,8 +856,12 @@ BOUNDS_ALLOWLIST=(
   # candidate's already-crossed carriers, and its table helper
   # (`the_verdict_door_on_a_cube`), as the wiring helper is. Neither
   # reads a bracket of `T`: the same plumbing at the same door.
+  # 18 -> 19 (EMBEDGATE carry): `embedded_asking`, the verdict door asking
+  # a named set of its face pairs, which `embedded` now is over every
+  # pair: one door in two items, the same bound, asking the same
+  # `Side::windows` and `Sweep::run`; no new bracket read.
   'crates/topo/src/cell_region.rs 4 M5 PR 11, the certified-quadrature plumbing'
-  'crates/topo/src/clearance.rs 18 M5 PR 11, the certified-quadrature plumbing'
+  'crates/topo/src/clearance.rs 19 M5 PR 11, the certified-quadrature plumbing'
   # M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery.
   # 15 -> 17: `chain_turns` is predicate 4's loop moved out of
   # `run_battery_for` whole (its junction-end pick the one bracket read,
@@ -1225,7 +1229,7 @@ BOUNDS_ALLOWLIST=(
   # is why the census took the C10 tree as its pre-filter — the driver
   # amendment's seam, argued in the ledger under 2026-07-29 beside
   # `separation`.
-  'crates/topo/src/validate.rs 23 2026-09-02, the certified at-rest validator; the three census doors and ring_pairs under 2026-07-29 (M5 PR 8), the driver amendment; geometric, the structural door (validate_geometric_structural, same bound, same battery) handing back the per-entity facts it decided, 2026-11-23 (PR 6893: a caller holding an unfinished body runs the local battery to get the value)'
+  'crates/topo/src/validate.rs 24 2026-09-02, the certified at-rest validator; the three census doors and ring_pairs under 2026-07-29 (M5 PR 8), the driver amendment; geometric, the structural door (validate_geometric_structural, same bound, same battery) handing back the per-entity facts it decided, 2026-11-23 (PR 6893: a caller holding an unfinished body runs the local battery to get the value); the at-rest gate per-solid embedding ask, solid_embedding_finding, the same validator, asked last (Ev, PR 6301: the gate asks the certificate at every scalar with certification rights; its one bracket read, blocking_width, names which width blocked a refusal and decides no verdict)'
   # The census's BVH pre-filter: `Trees::build`, `Candidates::build`,
   # the three census entries above them (`census_and_certify`,
   # `census_traces`, `census_with`) and the backstop's own tree over its
