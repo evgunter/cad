@@ -732,7 +732,49 @@ impl core::fmt::Display for FootUnsettled {
                 "the only root about t = {} is a farthest point of the carrier",
                 geom_core::Readable(*last)
             ),
-            Self::Refused(why) => write!(f, "the foot's candidate was not admitted: {why:?}"),
+            Self::Refused(why) => write!(f, "the foot's candidate was not admitted: {why}"),
+        }
+    }
+}
+
+impl core::fmt::Display for FootRefusal {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        use geom_core::Readable;
+        match self {
+            Self::Unadmitted(Unadmitted::Outside {
+                row,
+                candidate,
+                over: (lo, hi),
+            }) => write!(
+                f,
+                "{row}: the candidate t = {} lies outside its enclosure [{}, {}]",
+                Readable(*candidate),
+                Readable(*lo),
+                Readable(*hi)
+            ),
+            Self::Unadmitted(Unadmitted::Off { row, candidate }) => write!(
+                f,
+                "{row}: the residual at t = {} reads off the band",
+                Readable(*candidate)
+            ),
+            Self::Unadmitted(Unadmitted::Undecided(why)) => {
+                write!(f, "the residual is undecided at this tolerance: {why}")
+            }
+            Self::Unadmitted(Unadmitted::Unbounded { row, candidate }) => write!(
+                f,
+                "{row}: the enclosure about t = {} bounds nothing",
+                Readable(*candidate)
+            ),
+            Self::FlatSlope(None) => {
+                write!(
+                    f,
+                    "the residual's slope at the foot is zero: its tangent has no bound"
+                )
+            }
+            Self::FlatSlope(Some(why)) => write!(
+                f,
+                "the residual's slope at the foot straddles zero: its tangent has no bound: {why}"
+            ),
         }
     }
 }
