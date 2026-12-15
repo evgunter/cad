@@ -421,8 +421,10 @@ pub(crate) fn implicit_sign_enclosure<T: CertifiedBounds>(
 /// the true width is zero, which, divided by `2r` for a thin cylinder,
 /// makes the enclosure so wide it can never exclude anything, and the
 /// exhaustiveness subdivision then refines the entire slab to the
-/// floor. Forming `w` first keeps the cancellation inside one
-/// expression, and for an axis-aligned surface it is exact.
+/// floor. Forming `w` first keeps that cancellation out of `|w|²`.
+/// Each component of `w` still subtracts two terms that share `q`, so it
+/// reads wider than its range: along an axis-aligned surface's axis it
+/// reads twice the box's width where the true range is zero.
 fn axial_split(q: &[Interval; 3], a: &[Interval; 3]) -> (Interval, [Interval; 3]) {
     let h = dot(q, a);
     (h, [q[0] - a[0] * h, q[1] - a[1] * h, q[2] - a[2] * h])
@@ -438,14 +440,21 @@ trait MeanValue {
 /// `f(b)` by the mean-value form about `b`'s centre, met with the
 /// direct form: `f(c) + ∇f(b)·(b − c)`, with `over` the form over `b`
 /// and `at` the form over the centre's point box. Sound where `f` is
-/// C¹ over `b`, which each form's own refusals secure; where one of the
-/// two refuses, the other stands alone ([`meet_sound`]).
+/// C¹ over `b`, which each form's own refusals secure: a form's gradient
+/// refuses wherever its residual does, so the mean-value form never
+/// stands alone where the direct form refused for want of C¹. Where one
+/// of the two refuses, the other stands alone
+/// ([`Certification::meet_sound`]).
 fn mean_value_met<F: MeanValue>(b: Box3, over: &F, at: impl FnOnce(Box3) -> Option<F>) -> Interval {
+    debug_assert!(
+        over.residual().is_certified() || !over.gradient().iter().all(|g| g.is_certified()),
+        "a form's gradient certifies over {b:?} where its residual refuses"
+    );
     let about = Centred::of(b);
     let mean = at(about.mid).map_or_else(Interval::refused, |centre| {
         centre.residual() + dot(&over.gradient(), &about.d)
     });
-    meet_sound(over.residual(), mean)
+    Certification::meet_sound(over.residual(), mean)
 }
 
 /// The cylinder's form `(|w|² − r²)/2r` over a box, `w = q − â(q·â)` the
@@ -473,7 +482,8 @@ impl Radial {
 
 impl MeanValue for Radial {
     fn residual(&self) -> Interval {
-        (norm_sq(&self.w) - self.r.sqr()) / (Interval::point(2.0) * self.r)
+        let two = Interval::point(2.0);
+        (norm_sq(&self.w) - self.r.sqr()) / (two * self.r)
     }
 
     fn gradient(&self) -> [Interval; 3] {
@@ -521,7 +531,7 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
             Hessian::scaled(radius.get()).apply(&subp(b, frame.origin()))
         }
         Surface::Cylinder { frame, radius, .. } => {
-            Hessian::axial(frame.axis(), radius.get()).apply(&subp(b, frame.origin()))
+            Radial::over(b, frame.origin(), frame.axis(), radius.get()).gradient()
         }
         Surface::Torus { frame, ring, .. } => {
             let major_radius = ring.major_radius();
@@ -2246,17 +2256,6 @@ fn translate(
     Some((c, h))
 }
 
-/// Two enclosures of one value met where both are certified, and the
-/// certified one where only one is: each sound reading bounds the value
-/// alone.
-fn meet_sound(a: Interval, b: Interval) -> Interval {
-    match (a.is_certified(), b.is_certified()) {
-        (true, true) => a.meet(b),
-        (false, true) => b,
-        _ => a,
-    }
-}
-
 /// The box every reading over a window that names no region answers.
 pub(crate) fn refused_box() -> Box3 {
     Box3 {
@@ -3497,6 +3496,29 @@ pub(super) mod tests {
         }
         let ratio = (read.hi() - read.lo()) / (hi - lo);
         assert!(ratio <= 1.1, "the form reads {ratio}× its sampled range");
+    }
+
+    /// **A box with an unbounded side keeps the direct form.** The unit
+    /// cylinder about the `z` axis over `[0.5, ∞) × [0, 1] × [0, 1]`: the
+    /// box has no finite centre, so the mean-value form refuses, and the
+    /// direct form `[−0.375, ∞]` stands alone. Red against the two met
+    /// with a meet that refuses on either side refusing.
+    #[test]
+    fn a_cylinders_form_over_an_unbounded_box_keeps_the_direct_form() {
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let b = Box3 {
+            x: Interval::from_bounds(0.5, f64::INFINITY),
+            y: Interval::from_bounds(0.0, 1.0),
+            z: Interval::from_bounds(0.0, 1.0),
+        };
+        let read = implicit_enclosure(&cylinder, b);
+        assert!(
+            read.is_certified() && read.lo() <= -0.375 && read.hi() == f64::INFINITY,
+            "the cylinder over an unbounded box reads {read:?}"
+        );
     }
 
     /// **The derivative box over a window is never wider than the whole
