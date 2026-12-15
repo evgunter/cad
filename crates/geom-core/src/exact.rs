@@ -13,6 +13,10 @@
 //! instead, in six correctly-rounded operations and without any wider
 //! arithmetic type.
 
+mod dyadic;
+
+pub use dyadic::{Dyadic, decompose};
+
 /// Knuth's 2Sum: the exact sum of two `f64`s as the unevaluated pair
 /// `(s, e)` with `s = fl(a + b)` and `s + e = a + b` **in ℝ**.
 ///
