@@ -277,3 +277,16 @@ evidence. (EMBEDCONE orchestrator)
 
   Fix pass out. `umbrella3-trace` dispatched, a trace only, on the umbrella's last three tests: do their faces touch, and by which arm do they refuse.
 - 2026-12-12 — `lune-meridian` dispatched (implementer) on the lunes row's arm (2): two faces of one sphere across a shared meridian have no separator. The row suggests reading them through the chart's injectivity, as a face against itself. **Letter H, tier DUAL**: a new certifying reading for a cross-face pair on one carrier. If it turns out to be a design fork, the lane stops and reports.
+- 2026-12-14 — Session auth outage: all three lanes stalled and were resumed.
+- 2026-12-14 — PR 9027 fix pass pushed at `d9484560ad` (main merged; census 372/142). Every review item was taken:
+  - the bore window just over one band is now P2 `a-bore-under-one-and-a-tenth-bands-spends-the-pair-budget`, pinned at 1.04 bands;
+  - the funnel stand-down is narrowed to `SliverVertex` at 1e-6;
+  - the upper turn bound is dropped, with the 5/6 bound documented;
+  - the docs are fixed and `split_axis` now reads through `turn_along`.
+
+  Slow sets on `97b04ea3f2` match main's failures. Waiting on CI for the final merge head.
+- 2026-12-14 — **PR 9353 merged** (`umbrella3-trace`, measurement only; orchestrator's read, tracker-only). None of the three pairs touch:
+  - the fillet and the snowman now pass on main;
+  - the 1° needle now refuses `Departure` at a 6.09e-6 curved crease `3v3`, with a corner at each end.
+
+  The needle's fix is EMBEDCORNER's: new P1 `a-short-curved-shared-edge-between-two-corners-is-read-by-no-corner-reading`, which extends 8126's `far_corner` to a curved edge. I closed the umbrella row on the PR (`closed: 2026-12-14`).
