@@ -100,6 +100,7 @@ pub(crate) fn faces_apart<T: geom_brep::ScalarLanes>(
     dirs.extend(proposed.iter().copied());
     let planar = |body: &Body<T>, f| kind(body, f) == Some(geom::SurfaceKind::Plane);
     apart_by(xi, yi, &dirs, pad, band, &|body, f, aim| {
+        // cover-reader: refuses — the one face-pair reading (the census backstop, the separation doors, the boolean's pair doors) reads each face's aimed cover along the pair's directions: a looser cover closes a gap that parts the pair, so it refuses a grant, never a wrong clear
         crate::cover::face_cover_toward(body, f, band, aim).ok()
     }) || reads
         .as_ref()

@@ -672,6 +672,7 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
         let mut edges = BTreeMap::new();
         let mut spans = BTreeMap::new();
         for (&k, fs) in &flush.inc.edge_faces {
+            // cover-reader: namesake — the token is Flush::edge_cover, the flush record's own method over its incidence table, which reads no cover of topo's: a namesake, so no direction applies
             let cover = flush.edge_cover(k, fs)?;
             if !cover.within.is_empty() {
                 edges.insert(k, cover.within.into_iter().collect());

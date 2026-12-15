@@ -7169,6 +7169,8 @@ pub(crate) fn closed_by_tier<T: Real>(
 /// overlapping, touching, apart, turned), and not when it passes there
 /// or only records a fact, which every carrying gate would skip unseen
 /// (`work/embedgate/tier-3s-locality-the-carried-gate-rests-on-is-held-by-prose-and-a-row-that-sees-only-a-refusing-cross-solid-check.md`).
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
+// or a pass those doors share
 pub fn validate_geometric<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     body: &Body<T>,
     tol: Tol,
@@ -7237,6 +7239,8 @@ pub fn validate_geometric<T: crate::props::CertifiedPolicy + geom_core::Certifie
 /// # Errors
 ///
 /// As [`validate_geometric`].
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
+// or a pass those doors share
 pub fn validate_geometric_certificate<
     T: geom_core::CertifiedBounds + crate::props::CertifiedPolicy,
 >(
@@ -7314,6 +7318,8 @@ fn kept_via<C, T: geom_core::Real>(
 ///
 /// The battery's findings, as [`validate_geometric_structural`] reports
 /// them less check 7's.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: geometric, handing back the
+// per-entity facts it decided (PR 6893, 2026-11-23)
 pub fn geometric<T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy>(
     body: &Body<T>,
     tol: Tol,
@@ -7444,6 +7450,8 @@ construction_facts!(
 ///
 /// As [`validate_geometric`], plus the closed form's typed refusal at
 /// check 7.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: the structural door, same bound,
+// same battery (PR 6893, 2026-11-23)
 pub fn validate_geometric_structural<
     T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy,
 >(
@@ -7464,6 +7472,8 @@ pub fn validate_geometric_structural<
 /// # Errors
 ///
 /// As [`validate_geometric_structural`].
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
+// or a pass those doors share
 pub fn validate_geometric_certificate_structural<
     T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy,
 >(
@@ -7507,6 +7517,8 @@ type Structural<'b, T> = (
     crate::rest_facts::Coincidences,
 );
 
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
+// or a pass those doors share
 fn structural_via<'b, T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy>(
     body: &'b Body<T>,
     tol: Tol,
@@ -7564,6 +7576,8 @@ macro_rules! outward_volume {
 /// blessed by a volume claim while its geometry went unchecked. The
 /// composed entry is the only way in, and its `?` is what puts the two
 /// in the right order.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
+// or a pass those doors share
 fn validate_geometric_certified<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     body: &Body<T>,
     tol: Tol,
@@ -7919,6 +7933,8 @@ fn shell_winding_errors<T: Decide + crate::props::AtRestPolicy>(
 /// [`crate::AtRestPolicy`] scalar, a dual included, with the certified
 /// door and its `_structural` twin differing in exactly the lane they
 /// hand in.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
+// or a pass those doors share
 pub(crate) fn tier3_local_checks<
     'b,
     T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy,
@@ -8206,6 +8222,8 @@ pub(crate) fn wedge_reading(
 ///
 /// The tier-1/2 report, else the tier-3 battery's vector — the same
 /// [`ValidationError`]s in the same documented order.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
+// or a pass those doors share
 pub fn contact_marks<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     body: &Body<T>,
     tol: Tol,
@@ -8222,6 +8240,8 @@ pub fn contact_marks<T: crate::props::CertifiedPolicy + geom_core::CertifiedBoun
 /// # Errors
 ///
 /// As [`contact_marks`], plus the closed form's typed refusal.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
+// or a pass those doors share
 pub fn contact_marks_structural<
     T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy,
 >(
@@ -8233,6 +8253,8 @@ pub fn contact_marks_structural<
 
 /// The marks pass with its quadrature lane as an argument — the shared
 /// body of the certified door and its `_structural` twin.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
+// or a pass those doors share
 fn contact_marks_via<T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy>(
     body: &Body<T>,
     tol: Tol,
@@ -8541,6 +8563,8 @@ fn flatten_area<T: Decide>(body: &Body<T>, face: FaceKey) -> Result<FlatLoops<T>
         .collect()
 }
 
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
+// or a pass those doors share
 pub(crate) fn tier3_local_checks_marked<
     'b,
     T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy,
@@ -9944,6 +9968,8 @@ const RING_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite:
 /// definite no. The census's filter prunes on the same terms
 /// (`census.rs`'s `Trees`). A poison box clears nothing, and an empty
 /// ring, which meets nothing, is in no pair.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: check 9's broad phase over a face's
+// rings (argued beside topo::census in geom-core real.rs)
 fn ring_pairs<T: Decide + geom_core::Bounds>(
     body: &Body<T>,
     rings: &[LoopKey],
@@ -9958,6 +9984,7 @@ fn ring_pairs<T: Decide + geom_core::Bounds>(
         .enumerate()
         .filter_map(|(i, &ring)| {
             let cycle = loop_cycle_of(body, ring)?;
+            // cover-reader: prunes — two rings of one face whose hulled edge boxes clear are never handed to the contact arms: a bigger box costs a pair the exact arms
             let ring_box = cycle
                 .iter()
                 .filter_map(|&he| body.half_edges.get(he))
@@ -11719,6 +11746,8 @@ fn vertex_point<T: Real>(body: &Body<T>, vertex: VertexKey) -> Option<geom_core:
 /// neither of the two lanes this door holds (the quadrature lane and the
 /// chart-region door), and is the door a
 /// [`Dual`](geom_core::Dual) body goes through the tier-3′ pass by.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
+// or a pass those doors share
 pub fn validate_pseudomanifold<T: geom_core::CertifiedBounds + crate::props::CertifiedPolicy>(
     body: &Body<T>,
     contacts: &crate::boolean::ContactRecords,
@@ -11763,6 +11792,8 @@ pub fn validate_pseudomanifold<T: geom_core::CertifiedBounds + crate::props::Cer
 /// `CensusLaneUnsupported` on every conformal candidate and every
 /// Door-1-verified patch record, and an `UnrecordedContact` on every
 /// meeting a confirmed pair would have answered for.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
+// or a pass those doors share
 pub fn validate_pseudomanifold_structural<
     T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy,
 >(
@@ -11798,6 +11829,8 @@ pub fn validate_pseudomanifold_structural<
 /// # Errors
 ///
 /// As [`validate_pseudomanifold`].
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
+// or a pass those doors share
 pub fn validate_pseudomanifold_certificate<
     'b,
     T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
@@ -11829,6 +11862,8 @@ pub fn validate_pseudomanifold_certificate<
 /// # Errors
 ///
 /// As [`validate_pseudomanifold_structural`].
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
+// or a pass those doors share
 pub fn validate_pseudomanifold_certificate_structural<
     'b,
     T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy,
@@ -11993,6 +12028,8 @@ pub struct AtRestBody<T: crate::props::AtRestPolicy> {
     held: Option<std::sync::Arc<geom_core::k_stats::Recorded>>,
 }
 
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's roster,
+// or a pass those doors share
 impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::CertifiedBounds>
     AtRestBody<T>
 {
@@ -12393,6 +12430,8 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     /// # Errors
     ///
     /// As [`validate_pseudomanifold`].
+    // bounds: at-rest — 2026-09-02, the certified at-rest validator: a door of the module doc's
+    // roster, or a pass those doors share
     pub fn validate_pseudomanifold(
         &self,
         contacts: &crate::boolean::ContactRecords,
@@ -12501,6 +12540,8 @@ impl<T: crate::props::AtRestPolicy> core::ops::Deref for AtRestBody<T> {
 /// ([`ValidationError::CensusLaneUnsupported`]) and a `false` at the
 /// crossing rung's backing consult — the `_structural` twin's path,
 /// and a [`Dual`](geom_core::Dual)'s only one.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: a tier-3' pass reaching
+// census::census_and_certify under 2026-07-29 (M5 PR 8), the driver amendment
 fn pseudomanifold_certificate_via<
     'b,
     T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy,
@@ -12532,6 +12573,8 @@ fn pseudomanifold_certificate_via<
 /// tail of both tier-3′ paths: [`pseudomanifold_certificate_via`] after
 /// its own battery, and [`AtRestBody::validate_pseudomanifold`] over a
 /// kept verdict.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: the census tail both tier-3' paths
+// end in, reaching census::census_and_certify under 2026-07-29 (M5 PR 8), the driver amendment
 fn census_verdict<T: geom_core::Decide + crate::props::AtRestPolicy + geom_core::Bounds>(
     body: &Body<T>,
     contacts: &crate::boolean::ContactRecords,
@@ -12564,6 +12607,8 @@ struct CertifiedLanes<T: geom_core::Certifies> {
     region: crate::chart_region::RegionLane<T>,
 }
 
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: CertifiedLanes::held, the one
+// spelling of the certified lanes the doors hold
 impl<T: geom_core::Certifies + geom_core::CertifiedBounds> CertifiedLanes<T> {
     fn held() -> Self
     where
@@ -20490,6 +20535,8 @@ mod offset_fit_door_rows {
 
     /// The battery over the one-`Approx`-face seed body, with whatever
     /// door the caller names.
+    // bounds: at-rest — 2026-09-02, the certified at-rest validator: a test helper at its door's
+    // bound
     fn check1<T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy>(
         door: Option<impl geom_brep::OffsetFitLaneOf<T>>,
     ) -> (Vec<ValidationError>, FaceKey) {

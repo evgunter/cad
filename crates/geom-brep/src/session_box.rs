@@ -354,6 +354,7 @@ pub fn edge_in_box<T: Decide>(
     ends: (Point3<T>, Point3<T>),
     band: Band,
 ) -> Result<(), BoxRefusal<EdgeUncovered>> {
+    // cover-reader: refuses — the edge's own cover, the session box's outside read at its certification: a looser one refuses as a limit (SessionBoxUnshown) an edge that lies in the box, never as past it, since past the box is read off points on the edge (edge_points_reach)
     let cover = edge_cover(carrier, span, ends);
     region_in_box(
         cover.as_ref().map(cover_reach).map_err(Clone::clone),
