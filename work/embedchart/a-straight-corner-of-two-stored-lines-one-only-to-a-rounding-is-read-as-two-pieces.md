@@ -8,6 +8,7 @@ priority: P1
 cost: M
 branch: embedchart/straight-rounding
 closed: 2026-12-15
+pr: 9408
 ---
 
 ## Finding
