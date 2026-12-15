@@ -1247,3 +1247,17 @@ designer the questions the other's state raises.
 - Lane re-pointed at 00:41Z (priority now): build the corrected
   clause; forced cell again; say how the probe forms clusters today;
   try a physical body; then the controls and the long sets again.
+
+## Addendum 47 answered: both yes to the clause; cluster rule nearly the same; addendum 48 sent (2026-12-15 00:41Z)
+
+- A (00:40Z, `tesslane-which-folds-give-up-a-lattice-node-add47-A.md`) and B (00:40Z, `tesslane-which-folds-give-up-a-lattice-node-add47-B.md`): yes
+  to the clause. Both anchor a cluster at its least line, no chaining.
+- Differences: the start of the scan on a whole turn (A: the run's
+  origin, its cluster up to two thresholds wide; B: just after the
+  widest gap); B alone: a division point within the threshold of any
+  member of a cluster is not laid; where the text goes (A: the unit's
+  docs; B: the unit's docs and a few words in the page's sentence).
+- Addendum 48 (problem branch @ ddc571ae4a) sets the three side by
+  side, says the orchestrator would take B's on each and why
+  (intrinsic to the lines; closes the short piece; the page must not
+  say what the code does not do), and asks A for a yes. Sent 00:41Z.
