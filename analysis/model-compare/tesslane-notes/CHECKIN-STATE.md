@@ -1850,3 +1850,8 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - NEXT: confirm both last_served_model once running; save each report verbatim (ev12/div-R1-*.md, div-R2-*.md); adjudicate the union (unblinded, say so); fix pass to implementer; blind coding (byte, A.md/B.md, blind coder subagent); state-sync + row docs/second-reviewer-log/rows/PR-9351.md LAST; merge 9351 into ev-one-division; PR 9335 to main; hand back.
 - Implementer cost to read after its turn ends (56.64 USD / 420,748 out was mid-turn at 12:42Z).
 - 13:59Z both reviewer sessions connected (pending first turn); last_served_model NOT yet confirmed -> confirm at the 14:02Z check-in. Implementer told to hold (my message carried a typed '14:00Z' stamp at 13:59Z: stamp from date -u only).
+
+## 2026-12-15 14:03Z check-in
+- No comment from Ev since 13:22Z on 8752/9335/9351. main a240093559: no rule drift vs acf0db7e0a, no incoming on work/tesslane since 40746b2856.
+- Both reviewers RUNNING; last_served_model CONFIRMED: R1 claude-fable-5-2, R2 claude-opus-5-5. PR 9351 head e59df31466 (frozen), PR 9335 c717fb3e60.
+- Next check-in armed (+45 min).
