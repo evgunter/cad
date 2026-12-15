@@ -2242,11 +2242,7 @@ mod conic_tests {
     ) -> [crate::exact_dyadic::Dy; 2] {
         use crate::exact_dyadic::{Dy, of, sin_cos};
         let d3 = |v: Vec3<f64>| [of(v.x), of(v.y), of(v.z)];
-        let dot = |x: &[Dy; 3], y: &[Dy; 3]| {
-            x[0].times(&y[0])
-                .plus(&x[1].times(&y[1]))
-                .plus(&x[2].times(&y[2]))
-        };
+        use geom_core::exact::dot;
         let (a, b) = conic.semi_axes();
         let frame = conic.frame();
         let (u, v) = (d3(frame.u_ref() * 1.0), d3(frame.v_ref() * 1.0));
@@ -2281,8 +2277,7 @@ mod conic_tests {
 
     /// `|x − y|` of two exact dyadics, as an `f64` rounded up.
     fn gap(x: &crate::exact_dyadic::Dy, y: &crate::exact_dyadic::Dy) -> f64 {
-        let (lo, hi) = x.minus(y).bounds();
-        lo.abs().max(hi.abs())
+        x.minus(y).magnitude_above()
     }
 
     /// **The gap is an upper bound at every magnitude**: on subnormal

@@ -24,7 +24,7 @@ mod dyadic;
 mod ring;
 
 pub use dyadic::{Dyadic, decompose, exponent};
-pub use ring::{ExactRing, cross, decide, det3, dot, enclosed_sign, enclosure, sub};
+pub use ring::{ExactRing, cross, decide, det3, dot, enclosed_sign, enclosure, negv, scale, sub};
 
 /// Knuth's 2Sum: the exact sum of two `f64`s as the unevaluated pair
 /// `(s, e)` with `s = fl(a + b)` and `s + e = a + b` **in ℝ**.
@@ -584,10 +584,11 @@ pub fn triple_product(p: [f64; 3], q: [f64; 3], r: [f64; 3]) -> Expansion {
 /// product under `2^−1004` (a difference is zero or at least `2^−352`).
 /// Its bound can itself be subnormal, where the permanent is under
 /// `2^−969`, and then rounds down by up to `2^−18` of itself. That is
-/// still sound: every term of so small a permanent has a factor under
-/// `2^−334`, and a difference of two coordinates that small is exact
-/// (they are within a factor of two or one is zero), so the real error
-/// is at most `6u` of the permanent against a bound of `7u`. Past that
+/// still sound: every term of so small a permanent has a difference
+/// under `2^−334` as a factor. Its two coordinates are each zero or at
+/// least `2^−300`, so they are within a factor of two of each other or
+/// one is zero, and either way the difference is exact. The real error
+/// is then at most `6u` of the permanent against a bound of `7u`. Past that
 /// range the sign is the exact dyadic value's ([`det3`] at [`Dyadic`]).
 ///
 /// Swapping `p` and `q` negates the value exactly, so the answer is

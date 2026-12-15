@@ -491,22 +491,15 @@ pub fn exact(x: f64) -> crate::exact::Dyadic {
 /// `(t + |D|)² < A² + B²`.
 pub mod stored_belly {
     use crate::StoredHarmonic;
-    use crate::exact::Dyadic;
+    use crate::exact::{Dyadic, cross, dot};
 
     use super::exact as of;
-
-    fn dot(p: &[Dyadic; 3], q: &[Dyadic; 3]) -> Dyadic {
-        p[0].times(&q[0])
-            .plus(&p[1].times(&q[1]))
-            .plus(&p[2].times(&q[2]))
-    }
 
     /// `(A, B, D)`, exactly.
     fn terms(curve: StoredHarmonic<f64>, o: [f64; 3], n: [f64; 3]) -> [Dyadic; 3] {
         let v3 = |p: [f64; 3]| p.map(of);
         let (x, w, u, o, n) = (v3(curve.at), v3(curve.axis), v3(curve.u_ref), v3(o), v3(n));
-        let cross = |i: usize, j: usize| w[i].times(&u[j]).plus(&w[j].times(&u[i]).negated());
-        let v = [cross(1, 2), cross(2, 0), cross(0, 1)];
+        let v = cross(&w, &u);
         let big_a = of(curve.semi.0).times(&dot(&u, &n));
         let big_b = of(curve.semi.1).times(&dot(&v, &n));
         let offset = [0, 1, 2].map(|i| x[i].plus(&o[i].negated()));

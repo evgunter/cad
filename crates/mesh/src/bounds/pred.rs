@@ -2,9 +2,9 @@
 //! generic over [`Ring`] so `sign!` decides it exactly, and the exact
 //! constructions of the few points the read builds.
 
-use geom_core::exact::{cross, det3, dot, sub};
+use geom_core::exact::{cross, det3, dot, negv, scale, sub};
 
-use super::arith::{Dy, Held, Ring, V, ints, negv, pt, ratio_bounds, scale};
+use super::arith::{Dy, Held, Ring, V, ints, pt, ratio_bounds};
 
 /// A corner, as the file holds it (an `f32` widened exactly).
 pub(crate) type P = [f64; 3];

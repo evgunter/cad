@@ -83,11 +83,3 @@ pub(crate) fn pt<R: Ring>(p: &[f64; 3]) -> V<R> {
 pub(crate) fn ints<R: Ring>(v: &[i64; 3]) -> V<R> {
     [R::int(v[0]), R::int(v[1]), R::int(v[2])]
 }
-
-pub(crate) fn scale<R: Ring>(a: &V<R>, s: &R) -> V<R> {
-    [a[0].times(s), a[1].times(s), a[2].times(s)]
-}
-
-pub(crate) fn negv<R: Ring>(a: &V<R>) -> V<R> {
-    [a[0].negated(), a[1].negated(), a[2].negated()]
-}

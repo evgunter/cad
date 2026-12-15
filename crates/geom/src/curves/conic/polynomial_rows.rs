@@ -175,7 +175,7 @@ fn a_range_holds_the_window() {
             assert!(
                 ex <= q(fourth),
                 "{carrier:?} θ {t:e}: |F⁗| ≤ {:e} past the window's {fourth:e}",
-                mag(&ex)
+                ex.magnitude_above()
             );
         }
     }
@@ -333,7 +333,7 @@ fn a_heights_extent_holds_its_window_within_its_bound() {
 // measures a reading's distance from the exact polynomial at the exact
 // angle, the evaluation's sines and cosines included.
 
-use geom_core::exact::{Dyadic, dot};
+use geom_core::exact::{Dyadic, dot, scale};
 use num_bigint::BigInt;
 
 use super::super::Held;
@@ -341,13 +341,6 @@ use super::{MAX_DEGREE, Position, monomials};
 
 /// An exact dyadic.
 type Q = Dyadic;
-
-/// An upper bound on `|x|`, read off its enclosure: a measured margin's
-/// reading of an exact value.
-fn mag(x: &Q) -> f64 {
-    let (lo, hi) = x.bounds();
-    lo.abs().max(hi.abs())
-}
 
 use geom_core::test_support::exact as q;
 
@@ -489,10 +482,6 @@ fn qv(v: Vec3<f64>) -> [Q; 3] {
     [q(v.x), q(v.y), q(v.z)]
 }
 
-fn qscale(a: &[Q; 3], k: &Q) -> [Q; 3] {
-    [a[0].times(k), a[1].times(k), a[2].times(k)]
-}
-
 /// The exact height polynomial of the curve a position's stored numbers
 /// state.
 fn stated_height(p: &Position<f64>, o: Point3<f64>, n: Vec3<f64>) -> QPoly {
@@ -552,8 +541,8 @@ fn stated_squared_distance(p: &Position<f64>, o: Point3<f64>, w: Option<UnitVec3
     ]);
     let (up, vp) = {
         let (up, vp) = (
-            qscale(&perp(qv(p.u)), &q(p.semi.0)),
-            qscale(&perp(qv(p.v)), &q(p.semi.1)),
+            scale(&perp(qv(p.u)), &q(p.semi.0)),
+            scale(&perp(qv(p.v)), &q(p.semi.1)),
         );
         let turned: [(Q, Q); 3] =
             core::array::from_fn(|i| stated_turn(p, (up[i].clone(), vp[i].clone())));
@@ -581,7 +570,7 @@ fn within(x: f64, exact: &Q, bound: f64) -> bool {
 
 /// `|x − exact|`, read back to `f64` for a measured margin.
 fn distance(x: f64, exact: &Q) -> f64 {
-    mag(&q(x).minus(exact))
+    q(x).minus(exact).magnitude_above()
 }
 
 fn turn(n: u32) -> impl Iterator<Item = f64> {
@@ -798,8 +787,8 @@ fn short_seam() -> (ConicPoly<f64>, QPoly) {
     let seams = (0..64).map(|k| Vec3::new(1.0, 0.1 * f64::from(k), -0.3));
     for seam in seams {
         let (h, e, _) = along_its_axis(seam);
-        let gap = mag(&e.c[0][1]) - h.c[1][0].value.hypot(h.c[0][1].value);
-        if gap > 4.0 * f64::EPSILON * 2e5 * 1e-3 && mag(&e.c[1][0]) < 1e-9 {
+        let gap = e.c[0][1].magnitude_above() - h.c[1][0].value.hypot(h.c[0][1].value);
+        if gap > 4.0 * f64::EPSILON * 2e5 * 1e-3 && e.c[1][0].magnitude_above() < 1e-9 {
             return (h, e);
         }
     }
@@ -825,7 +814,7 @@ fn a_heights_pair_bounds_hold_where_its_dots_cancel() {
         distance(jet[0].value, &ex[0]),
         jet[0].error
     );
-    let slope = mag(&e.jet(0.0)[1]);
+    let slope = e.jet(0.0)[1].magnitude_above();
     let past = |x: f64| q(x).minus(&q(slope)).cmp(&q(0.0)).is_ge();
     let tiny = 1e-30;
     assert!(
@@ -862,7 +851,7 @@ fn a_heights_pair_bounds_hold_where_its_dots_cancel() {
         assert!(
             brackets_root(&below, &above, &p),
             "an extreme {end:?} misses the exact √P = {:e}",
-            mag(&p).sqrt()
+            p.magnitude_above().sqrt()
         );
         assert!(
             at.times(&at).minus(&p).cmp(&q(0.0)).is_ne(),
@@ -965,7 +954,7 @@ fn derivative_bounds_hold_the_exact_derivatives() {
                     ex <= q(over),
                     "degree {}, θ {t}: |F{n}| ≤ {:e} past the window's {over:e}",
                     f.degree,
-                    mag(&ex)
+                    ex.magnitude_above()
                 );
             }
             for t in turn(24) {
@@ -974,7 +963,7 @@ fn derivative_bounds_hold_the_exact_derivatives() {
                     ex <= q(whole),
                     "degree {}, θ {t}: |F{n}| ≤ {:e} past the turn's {whole:e}",
                     f.degree,
-                    mag(&ex)
+                    ex.magnitude_above()
                 );
             }
         }
@@ -1031,7 +1020,7 @@ fn a_second_harmonics_remainder_stays_within_its_bound() {
                 "{what} θ {t}: the remainder {:e} past {rest:e} + {carried:e}",
                 gap.bounds().1
             );
-            worst = worst.max(mag(&gap));
+            worst = worst.max(gap.magnitude_above());
         }
         if reaches {
             assert!(
@@ -1396,7 +1385,7 @@ fn each_charge_covers_what_its_coefficients_bounds_admit() {
     assert!(
         q(over) >= exact,
         "|F″(π)| ≤ {:e} past the window's {over}",
-        mag(&exact)
+        exact.magnitude_above()
     );
     assert!(
         p.noise() >= 4.0 * e,

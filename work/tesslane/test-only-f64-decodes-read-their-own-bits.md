@@ -1,7 +1,7 @@
 ---
 id: test-only-f64-decodes-read-their-own-bits
 kind: issue
-title: Fourteen test-only f64 decodes and rational decodes read an f64's bits themselves: each an independent oracle that stays, or a helper copy that could read geom_core::exact::decompose
+title: Fifteen test-only f64 decodes and rational decodes read an f64's bits themselves: each an independent oracle that stays, or a helper copy that could read geom_core::exact::decompose
 status: open
 opened: 2026-12-15
 priority: P3
@@ -27,6 +27,7 @@ An oracle that shares the decode with the code it checks is no longer independen
 - `geom-brep/src/polygon_orientation_rows.rs` `parts`: independent oracle of the code under test. It stays. `polygon_orientation` reads `geom_core::exact::exponent`, which is built on `decompose`, so this oracle must not read that decode too.
 - `geom-core/tests/interval_exact_fuzz.rs` `decomp`: independent oracle, reproduced from a review harness, of geom-core's own exact arithmetic. It stays.
 - `geom-core/tests/review_m5_pr2_scratch.rs` `split`, and `review_m5_pr2_scratch_hull.rs` `cmp_bound_vs_ratio`: independent oracles, from a review harness, of geom-core's own arithmetic. They stay.
+- `mesh/src/cert.rs` tests `binade_is_the_largest_power_of_two_not_above`: its oracle masks the exponent field off the bits, the read `binade` itself no longer makes. It is an independent oracle of the code under test, and it stays.
 - `interval-transcendentals/tests/review_fuzz_exact.rs` `decomp`: stays. That crate is a separate root below geom-core and cannot read it.
 
 ## What closing it takes

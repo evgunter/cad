@@ -208,6 +208,14 @@ impl Dyadic {
         signed(sign, magnitude_bounds(&a, false, self.e))
     }
 
+    /// **An `f64` at or above `|self|`**: the larger magnitude of
+    /// [`Self::bounds`]' ends, as tight as they are.
+    #[must_use]
+    pub fn magnitude_above(&self) -> f64 {
+        let (lo, hi) = self.bounds();
+        lo.abs().max(hi.abs())
+    }
+
     /// **`f64` bounds on `num / den`** at every magnitude: the integer
     /// quotient carried to at least 64 bits, its remainder making it
     /// inexact; `None` where `den` is not positive.

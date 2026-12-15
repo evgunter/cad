@@ -44,6 +44,18 @@ pub fn sub<R: ExactRing>(a: &[R; 3], b: &[R; 3]) -> [R; 3] {
     [a[0].minus(&b[0]), a[1].minus(&b[1]), a[2].minus(&b[2])]
 }
 
+/// `a · s`, component by component.
+#[must_use]
+pub fn scale<R: ExactRing>(a: &[R; 3], s: &R) -> [R; 3] {
+    [a[0].times(s), a[1].times(s), a[2].times(s)]
+}
+
+/// `−a`, component by component.
+#[must_use]
+pub fn negv<R: ExactRing>(a: &[R; 3]) -> [R; 3] {
+    [a[0].negated(), a[1].negated(), a[2].negated()]
+}
+
 /// `a · b`, summed in component order.
 #[must_use]
 pub fn dot<R: ExactRing>(a: &[R; 3], b: &[R; 3]) -> R {
