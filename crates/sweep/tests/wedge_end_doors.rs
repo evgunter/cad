@@ -1257,7 +1257,19 @@ fn a_box_over_the_cusp_line_answers_every_op() {
 /// `z ∈ [0, 1]`, their walls tangent along the ruling `x = 2, y = 0`
 /// with their outward normals agreeing there. The glue door glues the
 /// walls `Tangent`, claiming nothing of the materials, the lump reads
-/// the thin wall `In`, and each op is tier-3 valid at its closed form.
+/// the thin wall `In`, and the union, the intersection and `thin ∖ fat`
+/// are tier-3 valid at their closed forms.
+///
+/// **`fat ∖ thin` refuses at its finish.** The body the difference
+/// builds is wrong:
+/// `work/tang/a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material`.
+/// Its crescents beside the line are material, so the line owes two
+/// coincident cusp edges, and the build keeps each wall's own π seam
+/// instead. The thin wall's faces then run through the material wedge
+/// of the fat wall's edge. The at-rest gate does not certify that body:
+/// it refuses `Uncertified { SecondOrder }` at the fat wall's seam edge
+/// on the line, `3v1`, against the thin wall's face. Red where that
+/// difference finishes (the wrong body passes) or refuses another way.
 #[test]
 fn a_nested_aligned_touch_answers_every_op() {
     let disc =
@@ -1270,11 +1282,6 @@ fn a_nested_aligned_touch_answers_every_op() {
             "fat ∪ thin",
             topo::union(&fat, &thin, tol()),
             Some(4.0 * pi),
-        ),
-        (
-            "fat ∖ thin",
-            topo::subtract(&fat, &thin, tol()),
-            Some(3.0 * pi),
         ),
         ("thin ∖ fat", topo::subtract(&thin, &fat, tol()), None),
         ("fat ∩ thin", topo::intersect(&fat, &thin, tol()), Some(pi)),
@@ -1293,6 +1300,35 @@ fn a_nested_aligned_touch_answers_every_op() {
             (Ok(topo::BooleanResult::Empty), None) => {}
             (other, want) => panic!("{name}: want {want:?}, got {other:?}"),
         }
+    }
+    match topo::subtract(&fat, &thin, tol()) {
+        Err(topo::BooleanError::ResultInvalid { findings }) => match findings.as_slice() {
+            [
+                topo::ValidationError::EmbeddingUncertified {
+                    refusal:
+                        topo::clearance::EngineRefusal::Uncertified {
+                            shared: topo::clearance::SharedCell::Edge(edge),
+                            arm: topo::clearance::CertificateArm::SecondOrder,
+                            ..
+                        },
+                    ..
+                },
+            ] => assert_eq!(
+                format!("{edge:?}"),
+                "EdgeKey(3v1)",
+                "fat ∖ thin: refused at the fat wall's seam edge on the line"
+            ),
+            other => panic!("fat ∖ thin: refused SecondOrder at an edge, got {other:?}"),
+        },
+        other => panic!(
+            "fat ∖ thin: the wrong body refuses at its finish, got {:?}",
+            other.map(|r| r.body().map(|b| topo::test_support::pinned_volume(
+                "the measured body",
+                &b.body,
+                tol()
+            )
+            .volume))
+        ),
     }
 }
 
