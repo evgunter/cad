@@ -2,11 +2,12 @@
 id: two-arcs-of-one-ellipse-stated-a-quarter-turn-apart-are-not-one-conic
 kind: issue
 title: one_stated_conic reads two arcs of one section ellipse as two conics where they are stated a half turn apart (every plane cap a cone's split mints, since the anchored ellipse) or a quarter turn apart with the semi-axes exchanged, so the cap refuses at its two-arc corner and no cut cone is embedded
-status: open
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: E
 branch: embed/conic-symmetry
+closed: 2026-12-15
 ---
 
 

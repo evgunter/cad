@@ -4,7 +4,7 @@ kind: issue
 title: The mirror of a split cone escalates its pcurve envelope at ε = 1e-12 at Interval: an enclosure of 1.08e-12 against a band of 1e-12, on a cone cut through its wall alone
 status: open
 opened: 2026-11-23
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -66,3 +66,5 @@ the day before did not red either row, so the cause merged in
 `4de806883a`. Every other leg of the cap cut and of the cap cut toward a
 ruling builds at 1e-12 and reads `Embedded` (23 of 24), and all 24 do at
 the default ε and at 1e-6.
+
+Re-banded P2 → P1 (EMBEDCONE orchestrator, 2026-12-15): the escalation reds two nightly rows at 1e-12 on main, unpinned, and nothing else holds them.
