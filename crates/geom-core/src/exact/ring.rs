@@ -57,6 +57,7 @@ pub fn det3<R: ExactRing>(a: &[R; 3], b: &[R; 3], c: &[R; 3]) -> R {
 /// The sign an enclosure decides: `None` where it holds zero and is not
 /// the point zero, or is no interval (an overflow's NaI).
 #[must_use]
+#[inline]
 pub fn enclosed_sign(iv: &DInterval) -> Option<Ordering> {
     let (lo, hi) = (iv.lo(), iv.hi());
     if lo > 0.0 {
@@ -72,12 +73,14 @@ pub fn enclosed_sign(iv: &DInterval) -> Option<Ordering> {
 
 /// **The sign of a predicate**: its enclosure's where that decides, its
 /// exact value's otherwise.
+#[inline]
 pub fn decide(enclosure: &DInterval, exact: impl FnOnce() -> Dyadic) -> Ordering {
     enclosed_sign(enclosure).unwrap_or_else(|| exact().sign())
 }
 
 /// An enclosure of an exact value ([`Dyadic::bounds`]).
 #[must_use]
+#[inline]
 pub fn enclosure(v: &Dyadic) -> DInterval {
     let (lo, hi) = v.bounds();
     DInterval::from_bounds(lo, hi)
@@ -112,11 +115,13 @@ impl ExactRing for Dyadic {
 impl ExactRing for DInterval {
     /// A point; a non-finite `v` is no interval (NaI), which decides
     /// nothing.
+    #[inline]
     fn coord(v: f64) -> Self {
         Self::point(v)
     }
 
     /// A point where `v` is a double, otherwise its two neighbours.
+    #[inline]
     fn int(v: i64) -> Self {
         if v.unsigned_abs() <= 1 << 53 {
             #[allow(clippy::cast_precision_loss)]
@@ -126,18 +131,22 @@ impl ExactRing for DInterval {
         }
     }
 
+    #[inline]
     fn plus(&self, o: &Self) -> Self {
         *self + *o
     }
 
+    #[inline]
     fn minus(&self, o: &Self) -> Self {
         *self - *o
     }
 
+    #[inline]
     fn times(&self, o: &Self) -> Self {
         *self * *o
     }
 
+    #[inline]
     fn negated(&self) -> Self {
         -*self
     }
