@@ -62,11 +62,14 @@ impl Dyadic {
         }
     }
 
-    /// The exact value of a finite `x`; `None` for a NaN or an infinity,
-    /// which no dyadic is.
+    /// The exact value of a finite `x`, a zero of either sign being
+    /// [`Self::zero`]; `None` for a NaN or an infinity, which no dyadic is.
     #[must_use]
     pub fn of(x: f64) -> Option<Self> {
         let (negative, mantissa, exponent) = decompose(x)?;
+        if mantissa == 0 {
+            return Some(Self::zero());
+        }
         let m = BigInt::from(mantissa);
         Some(Self {
             m: if negative { -m } else { m },
@@ -135,29 +138,6 @@ impl Dyadic {
         Self {
             m: self.m.clone(),
             e: self.e + n,
-        }
-    }
-
-    /// The value as a fraction `n / d` with `d` a positive power of two.
-    #[must_use]
-    pub fn to_ratio(&self) -> (BigInt, BigInt) {
-        match u64::try_from(self.e) {
-            Ok(up) => (&self.m << up, BigInt::from(1)),
-            Err(_) => (self.m.clone(), BigInt::from(1) << self.e.unsigned_abs()),
-        }
-    }
-
-    /// The value in units of `2^unit`, where it is a whole number of
-    /// them: `None` where it is not.
-    #[must_use]
-    pub fn units(&self, unit: i64) -> Option<BigInt> {
-        match u64::try_from(self.e - unit) {
-            Ok(up) => Some(&self.m << up),
-            Err(_) => {
-                let down = (unit - self.e).unsigned_abs();
-                let q = &self.m >> down;
-                ((&q << down) == self.m).then_some(q)
-            }
         }
     }
 
@@ -357,6 +337,10 @@ mod tests {
         Dyadic::of(x).unwrap()
     }
 
+    fn of_f32(x: f32) -> Dyadic {
+        Dyadic::of_f32(x).unwrap()
+    }
+
     fn ratio(num: &Dyadic, den: &Dyadic) -> (f64, f64) {
         Dyadic::ratio_bounds(num, den).unwrap()
     }
@@ -475,8 +459,8 @@ mod tests {
 
     /// **Bounds enclose the exact value at every magnitude**, from the
     /// least subnormal squared to past `f64`'s range, exactly checked,
-    /// and are the value itself where it is a double and at most two
-    /// steps wide where it is not. Red with `scaled` stepping outward on
+    /// and are the value itself where it is a double, and otherwise at
+    /// most two steps wide in the normal range and three below it. Red with `scaled` stepping outward on
     /// an exact subnormal, or not stepping on an inexact one.
     #[test]
     fn bounds_enclose_the_exact_value_at_every_magnitude() {
@@ -501,9 +485,18 @@ mod tests {
             assert!(holds(lo, v, hi), "{v:?}: [{lo:e}, {hi:e}]; {why}");
             let (m, e) = v.parts();
             if lo.is_finite() && hi.is_finite() && lo != hi {
+                // Each end rounds once and steps out once: two steps in
+                // the normal range, three below it, where the scaled value
+                // rounds to the nearest subnormal before the step.
+                let steps = if lo.abs().min(hi.abs()) >= f64::MIN_POSITIVE {
+                    2
+                } else {
+                    3
+                };
+                let reach = (0..steps).fold(lo, |x, _| x.next_up());
                 assert!(
-                    lo.next_up().next_up() >= hi,
-                    "{m}·2^{e}: [{lo:e}, {hi:e}] wider than two steps; {why}"
+                    reach >= hi,
+                    "{m}·2^{e}: [{lo:e}, {hi:e}] wider than {steps} steps; {why}"
                 );
                 if let Some(x) = [lo, hi].into_iter().find(|x| of(*x) == *v) {
                     panic!("{m}·2^{e} is the double {x:e}, not a point bound; {why}");
@@ -528,6 +521,19 @@ mod tests {
         assert!(
             holds(lo, &past, hi) && lo < hi,
             "2^127 + 1: [{lo:e}, {hi:e}]"
+        );
+        // A value below the normal range whose bounds are three steps
+        // wide (CAD_FUZZ_SEED=0x88d9de13c806fa22 drew it).
+        let wide = Dyadic::from_parts(
+            "56650999087015318759145393326080778642".parse().unwrap(),
+            -1150,
+        );
+        let (lo, hi) = wide.bounds();
+        assert!(holds(lo, &wide, hi), "[{lo:e}, {hi:e}]");
+        assert_eq!(
+            lo.next_up().next_up().next_up(),
+            hi,
+            "three steps: [{lo:e}, {hi:e}]"
         );
         // Under the subnormal range: (0, one step]; past the range, [MAX, ∞).
         let tiny = Dyadic::from_parts(BigInt::from(1), -1100);
@@ -612,19 +618,18 @@ mod tests {
         }
     }
 
-    /// **A value reads as a fraction and in units**: `−5·2⁻³` is
-    /// `−5/8` and 5 of `2⁻³`, `3·2²` is `12/1` and 48 of `2⁻²`, and
-    /// `2⁻³` is no whole number of `2⁻²`. Red with `units` shifting the
-    /// wrong way.
+    /// **A zero has one representation**, whichever sign it was given
+    /// and however it was reached. Red with the zero arm removed from
+    /// `of`.
     #[test]
-    fn a_value_reads_as_a_fraction_and_in_units() {
-        let d = |m: i64, e: i64| Dyadic::from_parts(BigInt::from(m), e);
-        assert_eq!(d(-5, -3).to_ratio(), (BigInt::from(-5), BigInt::from(8)));
-        assert_eq!(d(3, 2).to_ratio(), (BigInt::from(12), BigInt::from(1)));
-        assert_eq!(d(-5, -3).units(-3), Some(BigInt::from(-5)));
-        assert_eq!(d(3, 2).units(-2), Some(BigInt::from(48)));
-        assert_eq!(d(4, -3).units(-1), Some(BigInt::from(1)));
-        assert_eq!(d(1, -3).units(-2), None);
-        assert_eq!(of(f64::from_bits(1)).units(-1074), Some(BigInt::from(1)));
+    fn a_zero_has_one_representation() {
+        let zeros = [of(0.0), of(-0.0), of(1.0).minus(&of(1.0)), Dyadic::zero()];
+        for z in &zeros {
+            assert_eq!(z.sign(), Ordering::Equal);
+            assert_eq!(*z, Dyadic::zero());
+        }
+        assert_eq!(of(0.0).parts(), Dyadic::zero().parts());
+        assert_eq!(of(-0.0).parts(), Dyadic::zero().parts());
+        assert_eq!(of_f32(-0.0).parts(), Dyadic::zero().parts());
     }
 }

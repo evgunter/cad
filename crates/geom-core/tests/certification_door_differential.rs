@@ -398,10 +398,20 @@ fn contains_is_its_reference_over_every_operand_and_probe() {
 
 /// `x` exactly, in units of the least subnormal `2^-1074`.
 fn exact(x: f64) -> BigInt {
-    assert!(x.is_finite(), "an exact value of {x}");
-    geom_core::exact::Dyadic::of(x)
-        .and_then(|v| v.units(-1074))
-        .unwrap_or_else(|| unreachable!("a finite f64 is whole in 2^-1074"))
+    let bits = x.to_bits();
+    let field = (bits >> 52) & 0x7ff;
+    let frac = bits & ((1 << 52) - 1);
+    let units = if field == 0 {
+        BigUint::from(frac)
+    } else {
+        BigUint::from(frac | (1 << 52)) << (field - 1)
+    };
+    let sign = if x.is_sign_negative() {
+        Sign::Minus
+    } else {
+        Sign::Plus
+    };
+    BigInt::from_biguint(sign, units)
 }
 
 /// The low 64 bits of `x`, for a value its caller knows fits in them.

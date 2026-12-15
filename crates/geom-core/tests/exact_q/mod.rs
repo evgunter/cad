@@ -53,10 +53,29 @@ impl Q {
     /// Exact: an `f64` IS a dyadic rational, so this loses nothing.
     pub(crate) fn from_f64(x: f64) -> Self {
         assert!(x.is_finite(), "exact rational from {x}");
-        let (n, d) = geom_core::exact::Dyadic::of(x)
-            .unwrap_or_else(|| unreachable!("a finite f64 is a dyadic"))
-            .to_ratio();
-        Self::new(n, d)
+        if x == 0.0 {
+            return Self {
+                num: BigInt::from(0),
+                den: BigInt::from(1),
+            };
+        }
+        let bits = x.to_bits();
+        let sign = if bits >> 63 == 1 { -1i32 } else { 1 };
+        let raw_exp = ((bits >> 52) & 0x7ff) as i32;
+        let frac = bits & ((1u64 << 52) - 1);
+        // Subnormals carry no implicit leading bit and sit one
+        // exponent up; the fixture families below reach them.
+        let (mant, exp) = if raw_exp == 0 {
+            (frac, -1074i32)
+        } else {
+            (frac | (1u64 << 52), raw_exp - 1075)
+        };
+        let m = BigInt::from(mant) * BigInt::from(sign);
+        if exp >= 0 {
+            Self::new(m << (exp as usize), BigInt::from(1))
+        } else {
+            Self::new(m, BigInt::from(1) << ((-exp) as usize))
+        }
     }
 
     pub(crate) fn add(&self, o: &Self) -> Self {

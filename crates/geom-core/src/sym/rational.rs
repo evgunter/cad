@@ -770,6 +770,8 @@ mod tests {
         }
         assert!(Rat::of_f64(f64::NAN).is_none());
         assert!(Rat::of_f64(f64::INFINITY).is_none());
+        assert!(Rat::of_f64(f64::NEG_INFINITY).is_none());
+        assert!(Rat::of_f64(-0.0).expect("a zero").is_zero(), "−0 is zero");
     }
 
     /// **One value, one representation, one digest** — the canonical

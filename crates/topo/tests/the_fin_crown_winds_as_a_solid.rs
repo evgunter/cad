@@ -202,9 +202,19 @@ fn every_union_of_the_fin_crown_with_its_probes_winds_as_a_solid() {
 /// is one. (`boolean::sectors::cone_fuzz`'s `Rat::of` does the same, but
 /// it is crate-private test code, out of this suite's reach.)
 fn exact(x: f64) -> BigInt {
-    geom_core::exact::Dyadic::of(x)
-        .and_then(|v| v.units(-1100))
-        .unwrap()
+    if x == 0.0 {
+        return BigInt::from(0);
+    }
+    let bits = x.to_bits();
+    let exp = ((bits >> 52) & 0x7ff) as i64;
+    let frac = bits & ((1 << 52) - 1);
+    let (m, e) = if exp == 0 {
+        (frac, -1074)
+    } else {
+        (frac | (1 << 52), exp - 1075)
+    };
+    let v = BigInt::from(m) << usize::try_from(e + 1100).unwrap();
+    if x < 0.0 { -v } else { v }
 }
 
 type X = [BigInt; 3];

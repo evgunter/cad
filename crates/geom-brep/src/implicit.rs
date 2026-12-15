@@ -2322,6 +2322,24 @@ mod conic_tests {
         lo.abs().max(hi.abs())
     }
 
+    /// **The gap is an upper bound at every magnitude**: on subnormal
+    /// differences it is the difference itself, where reading the top
+    /// bits with the exponent held at `−1070` makes `3·2⁻¹⁰⁷⁴` sixteen
+    /// times larger, and past a double it is the next one up.
+    #[test]
+    fn the_gap_is_an_upper_bound_at_every_magnitude() {
+        use crate::exact_dyadic::{Dy, of};
+        let tiny = f64::from_bits(3);
+        assert_eq!(gap(&of(tiny), &Dy::zero()), tiny, "a subnormal gap");
+        assert_eq!(gap(&Dy::zero(), &of(-tiny)), tiny, "its mirror");
+        let third = of(1.0).minus(&of(2f64.powi(-60)));
+        let got = gap(&third, &Dy::zero());
+        assert!(
+            of(got) >= third && got == 1.0,
+            "1 − 2⁻⁶⁰ reads up to 1: {got:e}"
+        );
+    }
+
     /// **The torus's degree-two part holds `F` within its rest, and the
     /// bounds read off it hold too**, on ellipses whose `S` has a second
     /// harmonic (so the rest is no rounding): at 64 parameters, centre-

@@ -622,6 +622,28 @@ pub fn line_side(
 mod tests {
     use super::{Expansion, two_sum};
 
+    /// **The lowest set bit**: of a normal, a subnormal and the largest
+    /// value, and none for a zero of either sign, a NaN or an infinity.
+    /// Red with a subnormal read as normal.
+    #[test]
+    fn the_lowest_set_bit_is_read_at_every_class() {
+        for (x, want) in [
+            (1.0, Some(0)),
+            (0.75, Some(-2)),
+            (-6.0, Some(1)),
+            (f64::from_bits(1), Some(-1074)),
+            (f64::from_bits(6), Some(-1073)),
+            (f64::MAX, Some(971)),
+            (0.0, None),
+            (-0.0, None),
+            (f64::NAN, None),
+            (f64::INFINITY, None),
+            (f64::NEG_INFINITY, None),
+        ] {
+            assert_eq!(super::low_bit(x), want, "{x:e}");
+        }
+    }
+
     /// **Compressing keeps the value exactly** ([`Expansion::compressed`]):
     /// over sums of products spanning many binades and cancelling, the
     /// compressed expansion less the original is exactly zero, it has no
