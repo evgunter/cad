@@ -2,7 +2,7 @@
 id: the-exact-arithmetic-has-two-homes-in-five-copies
 kind: issue
 title: Exact dyadic arithmetic and exact orientation each have several homes: mesh's boundary read ships the first BigInt dyadic, beside four test-only ones and geom-core's Expansion predicates
-status: open
+status: dispatched
 opened: 2026-12-14
 priority: P1
 cost: M
