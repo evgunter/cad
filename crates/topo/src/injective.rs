@@ -8094,7 +8094,15 @@ fn present_plane<'a>(
             near_edges.contains(&e1),
             near_edges.contains(&e2),
         ) {
-            (Some(vtx), _, _) => straight(e1, e2, vtx).unwrap_or_else(|| pieces(e1, e2, vtx)),
+            (Some(vtx), _, _) => match straight(e1, e2, vtx) {
+                Some(r) => {
+                    if std::env::var_os("TMP_S3_LOG").is_some() {
+                        eprintln!("TMPSTRAIGHT face={:?}", piece.face);
+                    }
+                    r
+                }
+                None => pieces(e1, e2, vtx),
+            },
             (None, true, true) => Err(Unpresented::Local(None)),
             (None, false, true) => along(e2, Some(e1)),
             (None, _, false) => along(e1, Some(e2)),
