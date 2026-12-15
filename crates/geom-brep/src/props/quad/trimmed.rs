@@ -172,6 +172,28 @@ const fn w_trimmed_rational(p_u: usize, p_v: usize) -> usize {
     }
 }
 
+/// Weight of one cell of the trimmed lane's area pass
+/// ([`chord_polygon_area`]), by the chart's bidegree: one hull read of
+/// `g` and its slopes over the cell and one point read of `g` at its
+/// middle. Measured in release on this box (a timing probe, reverted, at
+/// load 5 to 6), the pass under a 64-chord arc on the curved chart of
+/// each bidegree (one interior knot each way), polynomial and with
+/// weights varying along `u`, at the rational table's 1 000 weight a
+/// millisecond; the lofted cylinder's rational wall in the sweep census
+/// read 15.5–17 µs a cell. The weight is `2·(p_u + 1)·(p_v + 1)²`, above
+/// every reading at its own bidegree.
+///
+/// | `(p_u, p_v)` | µs / cell, polynomial | rational | weight |
+/// |---|---|---|---|
+/// | (1, 1) | 7.5 | 7.7 | 16 |
+/// | (2, 2) | 30.7 | 23.1 | 54 |
+/// | (3, 3) | 66.3 | 35.8 | 128 |
+/// | (4, 4) | 122.9 | 76.7 | 250 |
+/// | (2, 5) | 117.2 | 115.4 | 216 |
+const fn w_trimmed_area(p_u: usize, p_v: usize) -> usize {
+    2 * (p_u + 1) * (p_v + 1) * (p_v + 1)
+}
+
 /// Weight of one cell of the rational arm's composite INNER rule, by the
 /// chart's bidegree: `f` at the cell's midpoint and `f_vv` and `f_uu`
 /// over it ([`column_midpoint`], [`column_mean`]), each a quotient read
@@ -249,8 +271,11 @@ const INNER_INIT_PIECES: usize = 2;
 /// chord anywhere becomes one within a few levels; a cusp or a fold
 /// never does, and refusing is the honest answer for it.
 const MONOTONE_BISECTIONS: usize = 4;
-/// Cells per axis of the trimmed lane's AREA rule under ONE chord: its
-/// `u` span, and its column in `v` ([`chord_area_cuts`]).
+/// Cells per axis of the trimmed lane's AREA rule: across the trim
+/// region's `u` reach, and up each column in `v` ([`chord_area_cuts`]).
+/// A chord takes the share of the `u` cells its own `u` width is of the
+/// reach, and at least one, so no cell is wider in `u` than a 64th of
+/// the reach, however the boundary is cut into chords.
 ///
 /// The rule under each chord is the rectangle lane's own cell rule
 /// ([`chord_polygon_area`]), so its pad is `½h_u·sup|∂_u g| +
@@ -2363,28 +2388,42 @@ fn composite_piece(
 }
 
 /// **The cut list under one chord** in one direction: the range's ends,
-/// the chart's knots inside it, and the range's own
-/// [`CHORD_AREA_CELLS`]-piece grid, a grid point within
-/// [`algebra::grid_clearance`] of a knot dropped. Uniform over the
-/// RANGE, not per knot span: a chord's column runs from the chart's
-/// lowest `v` and may cross every span beneath it, and a per-span count
-/// there would multiply the pass by the spans crossed
+/// the chart's knots inside it, and the range's own `pieces`-piece
+/// grid, a grid point within [`algebra::grid_clearance`] of a knot
+/// dropped. Uniform over the RANGE, not per knot span: a chord's column
+/// runs from the chart's lowest `v` and may cross every span beneath
+/// it, and a per-span count there would multiply the pass by the spans
+/// crossed
 /// (`work/quad/the-trimmed-lanes-chord-area-is-laid-per-range-not-per-span.md`).
-fn chord_area_cuts(lo: f64, hi: f64, knots: &[f64]) -> Vec<f64> {
+fn chord_area_cuts(lo: f64, hi: f64, knots: &[f64], pieces: usize) -> Vec<f64> {
     let mut cuts = vec![lo, hi];
     cuts.extend(knots_inside(knots, lo, hi));
     cuts.sort_by(f64::total_cmp);
     cuts.dedup();
     let mandatory = cuts.clone();
-    cuts.extend(algebra::range_grid_points(
-        lo,
-        hi,
-        CHORD_AREA_CELLS,
-        &mandatory,
-    ));
+    cuts.extend(algebra::range_grid_points(lo, hi, pieces, &mandatory));
     cuts.sort_by(f64::total_cmp);
     cuts.dedup();
     cuts
+}
+
+/// The `u` cells a chord `width` wide takes of [`CHORD_AREA_CELLS`]
+/// across a trim region `reach` wide: its share, rounded up, and at
+/// least one. A reach that is not a positive number gives every chord
+/// the whole count.
+fn chord_u_pieces(width: f64, reach: f64) -> usize {
+    if reach.partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater)
+        || width.partial_cmp(&reach) != Some(core::cmp::Ordering::Less)
+    {
+        return CHORD_AREA_CELLS;
+    }
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )]
+    let share = (CHORD_AREA_CELLS as f64 * width / reach).ceil() as usize;
+    share.clamp(1, CHORD_AREA_CELLS)
 }
 
 /// **The chord polygon's area**, the same Green decomposition with
@@ -2418,11 +2457,14 @@ fn chord_area_cuts(lo: f64, hi: f64, knots: &[f64]) -> Vec<f64> {
 ///
 /// First order and fixed resolution, exactly as the rectangle's area
 /// is: the area is a DENOMINATOR (the convergence meter's lever) and a
-/// GAUGE (the extent gate), never the meter itself. **Its width is
-/// first order in the CHORD COUNT, not in the lune pad** — measured:
-/// on a fixture with no lune at all (a degree-1 image, where every
-/// block is its own chord) the area width halves per round, which is
-/// the per-chord cell rule's own `O(h)`.
+/// GAUGE (the extent gate), never the meter itself. The resolution is
+/// the REGION's, not the chords': a chord's `u` cells are its share of
+/// [`CHORD_AREA_CELLS`] across the polygon's `u` reach
+/// ([`chord_u_pieces`]), so the pass reads about
+/// `CHORD_AREA_CELLS·(CHORD_AREA_CELLS·k + n)` cells for a boundary of
+/// `n` chords that crosses the reach `k` times, where a count per
+/// chord read `CHORD_AREA_CELLS²·n`. It answers the cells it read, which
+/// the lane charges to the face's entry at [`w_trimmed_area`] each.
 #[allow(clippy::too_many_arguments)]
 fn chord_polygon_area<'g>(
     cell_reading: &dyn Fn(ParamRange, ParamRange) -> (Interval, f64, f64),
@@ -2430,11 +2472,18 @@ fn chord_polygon_area<'g>(
     kv_u: &KnotVector,
     kv_v: &KnotVector,
     cells: &[TrimCell],
-) -> Interval {
+) -> (Interval, usize) {
     let ku: Vec<f64> = kv_u.breakpoints().collect();
     let kvb: Vec<f64> = kv_v.breakpoints().collect();
     let v0 = kvb[0];
+    let (lo_u, hi_u) = cells
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), c| {
+            (lo.min(c.a.0).min(c.b.0), hi.max(c.a.0).max(c.b.0))
+        });
+    let reach_u = hi_u - lo_u;
     let mut total = Interval::zero();
+    let mut read = 0usize;
     for c in cells {
         let ((ua, va), (ub, vb)) = (c.a, c.b);
         if ua == ub {
@@ -2443,10 +2492,10 @@ fn chord_polygon_area<'g>(
         // `spanning`, not `min`/`max`: those drop a NaN end and would
         // mint the chord's window from the other end alone.
         let Some(span_u) = ParamRange::spanning(ua, ub) else {
-            return Interval::refused();
+            return (Interval::refused(), read);
         };
         let Some(rise) = ParamRange::spanning(va, vb) else {
-            return Interval::refused();
+            return (Interval::refused(), read);
         };
         let slope = (vb - va) / (ub - ua);
         // `ℓ` is affine, so over a cut inside the chord's own `u` range it
@@ -2457,19 +2506,20 @@ fn chord_polygon_area<'g>(
         // there refuses.
         let ell = |u: f64| (va + (u - ua) * slope).clamp(rise.start(), rise.end());
         let mut chord = Interval::zero();
-        for w in chord_area_cuts(span_u.start(), span_u.end(), &ku).windows(2) {
+        let pieces_u = chord_u_pieces(span_u.end() - span_u.start(), reach_u);
+        for w in chord_area_cuts(span_u.start(), span_u.end(), &ku, pieces_u).windows(2) {
             let (p, q) = (w[0], w[1]);
             // Adjacent cuts of a sorted list are ordered; a pair that is
             // not (an infinite end cuts to NaN) names no region, and the
             // area refuses.
             let Some(sub) = ParamRange::new(p, q) else {
-                return Interval::refused();
+                return (Interval::refused(), read);
             };
             let hu = q - p;
             let um = geom::mid_param(p, q);
             let top = ell(um);
             let Some(column) = ParamRange::spanning(v0, top) else {
-                return Interval::refused();
+                return (Interval::refused(), read);
             };
             // The COLUMN under this sub-chord's midpoint, cell by cell
             // — and each cell's pad is the rectangle lane's own,
@@ -2480,13 +2530,16 @@ fn chord_polygon_area<'g>(
             // and the cell rule pads that rectangle directly.
             let g_at = g_column(um);
             let mut col = Interval::zero();
-            for wc in chord_area_cuts(column.start(), column.end(), &kvb).windows(2) {
+            for wc in
+                chord_area_cuts(column.start(), column.end(), &kvb, CHORD_AREA_CELLS).windows(2)
+            {
                 let (c0, c1) = (wc[0], wc[1]);
                 let Some(cell_v) = ParamRange::new(c0, c1) else {
-                    return Interval::refused();
+                    return (Interval::refused(), read);
                 };
                 let hv = c1 - c0;
                 let vm = geom::mid_param(c0, c1);
+                read += 1;
                 let (cell_g, cell_gu, cell_gv) = cell_reading(sub, cell_v);
                 let mean = widen(g_at(vm), 0.5 * hu * cell_gu + 0.5 * hv * cell_gv)
                     .clamped_to(lo_or_refuse(cell_g), certified_hi(cell_g));
@@ -2503,15 +2556,16 @@ fn chord_polygon_area<'g>(
             // the constant term of `g` integrating to zero against
             // `∫(u − u_m) du`.
             let Some(band) = ParamRange::spanning(ell(p), ell(q)) else {
-                return Interval::refused();
+                return (Interval::refused(), read);
             };
             let (band_g, _, _) = cell_reading(sub, band);
+            read += 1;
             let mismatch = 0.125 * slope.abs() * hu.powi(2) * band_g.width();
             chord = chord + widen((pt(q) - pt(p)) * col, mismatch);
         }
         total = total + if ub > ua { chord } else { -chord };
     }
-    -total
+    (-total, read)
 }
 
 /// The chart box every global hull below is taken over: the hull of
@@ -2745,7 +2799,9 @@ fn trimmed_rounds<T: Decide>(
     // spans, whichever is more (`OuterRule::round_cost_of`), before a
     // monotone bisection adds any. `cost` does not count the pieces an
     // iso chord's knot and crossing cuts add, in either rule (the exact
-    // rule's cells have always been counted so).
+    // rule's cells have always been counted so). The area pass, taken
+    // once per call, is charged to the call's entry by the cells it read
+    // ([`Run::charge_entry`]).
     if chords.iter().filter_map(|c| c.piece.as_ref()).any(too_fine) {
         return Err(PropsError::QuadratureUnsupported {
             what: TRIM_IMAGE_TOO_FINE,
@@ -2761,17 +2817,11 @@ fn trimmed_rounds<T: Decide>(
     let mut run = Run::enter(window, &cost);
     let mut round = run.first();
     let mut pieces = IMAGE_INIT_PIECES << round;
-    // **The AREA is taken once, at the ENTERING round's chords, and
-    // that is a cost decision rather than a fact about the width.**
-    // Measured: its width is first order in the CHORD COUNT — on a
-    // fixture with no lune at all it halves per round — so a later
-    // round's area IS tighter, and what a caller gets back is round
-    // `window.first`'s whatever round the flux converges at. Per-cell
-    // hulls ([`area_cell`]) moved the constant, not the order. Why it
-    // is not re-taken at the converging round: the rule is a nested
-    // 16×16 pass PER CHORD and the chord count doubles every round, so
-    // "one more call" at the last round is two orders of magnitude of
-    // work, not one call's worth.
+    // **The AREA is taken once, at the ENTERING round's chords.** Its
+    // rule's resolution is the trim region's, not the chords'
+    // ([`chord_polygon_area`]), so a later round reads it on about the
+    // same cells; what a caller gets back is round `window.first`'s
+    // whatever round the flux converges at.
     let mut area_at_first: Option<Interval> = None;
     loop {
         let cells = trim_cells::<T>(chords, pieces, &chart, band)?;
@@ -2885,38 +2935,54 @@ fn trimmed_rounds<T: Decide>(
             + gap_u * col_f * v_reach
             + boundary_defect * p_bound;
         let flux = widen(flux_raw, pad_f);
-        let area = *area_at_first.get_or_insert_with(|| {
-            let raw = match &chart {
-                Chart::Polynomial(c) => {
-                    let (su, sv) = (c.su.as_ref(), c.sv.as_ref());
-                    let (suu, suv, svv) = (c.suu.as_ref(), c.suv.as_ref(), c.svv.as_ref());
-                    chord_polygon_area(
-                        &|u, v| {
-                            area_cell(su, sv, suu, suv, svv, Collapse::Over(u), Collapse::Over(v))
-                        },
-                        &|u| Box::new(move |v| area_at(su, sv, Collapse::At(u), Collapse::At(v))),
+        let area = match area_at_first {
+            Some(area) => area,
+            None => {
+                let (raw, read) = match &chart {
+                    Chart::Polynomial(c) => {
+                        let (su, sv) = (c.su.as_ref(), c.sv.as_ref());
+                        let (suu, suv, svv) = (c.suu.as_ref(), c.suv.as_ref(), c.svv.as_ref());
+                        chord_polygon_area(
+                            &|u, v| {
+                                area_cell(
+                                    su,
+                                    sv,
+                                    suu,
+                                    suv,
+                                    svv,
+                                    Collapse::Over(u),
+                                    Collapse::Over(v),
+                                )
+                            },
+                            &|u| {
+                                Box::new(move |v| area_at(su, sv, Collapse::At(u), Collapse::At(v)))
+                            },
+                            kv_u,
+                            kv_v,
+                            &cells,
+                        )
+                    }
+                    Chart::Rational(q) => chord_polygon_area(
+                        &|u, v| q.blocks.area_over(u, v),
+                        &|u| Box::new(q.area_column(u)),
                         kv_u,
                         kv_v,
                         &cells,
-                    )
-                }
-                Chart::Rational(q) => chord_polygon_area(
-                    &|u, v| q.blocks.area_over(u, v),
-                    &|u| Box::new(q.area_column(u)),
-                    kv_u,
-                    kv_v,
-                    &cells,
-                ),
-            };
-            let signed = if winding < 0.0 { -raw } else { raw };
-            widen(
-                signed,
-                lune_g
-                    + (vertex_pad + sliver) * sup_g.mag()
-                    + gap_u * col_g * v_reach
-                    + boundary_defect,
-            )
-        });
+                    ),
+                };
+                run.charge_entry(read.saturating_mul(w_trimmed_area(p_u, p_v)));
+                let signed = if winding < 0.0 { -raw } else { raw };
+                let area = widen(
+                    signed,
+                    lune_g
+                        + (vertex_pad + sliver) * sup_g.mag()
+                        + gap_u * col_g * v_reach
+                        + boundary_defect,
+                );
+                area_at_first = Some(area);
+                area
+            }
+        };
         let bounds = FaceCutBounds { flux, area };
         // The lunes, widening the flux both ways, and the composite
         // arm's remainders are the part of its width a later round
@@ -2987,11 +3053,60 @@ mod tests {
             cell((0.0, 0.0), (1.0, 0.0)),
             cell((1.0, 0.0), top),
         ];
-        let area = chord_polygon_area(&cell_reading, &g_at, &kv, &kv, &cells);
+        let (area, _) = chord_polygon_area(&cell_reading, &g_at, &kv, &kv, &cells);
         let area = if area.hi() < 0.0 { -area } else { area };
         assert!(
             area.is_certified() && area.lo() <= 0.175 + 1e-12 && area.hi() >= 0.175 - 1e-12,
             "the triangle's area: {area:?}"
+        );
+    }
+
+    /// **The area pass reads the region's cells, not each chord's.** The
+    /// unit square under `g ≡ 1`, its top walked as 256 chords and its
+    /// bottom as one: each top chord takes one of the 64 `u` cells its
+    /// width is a share of, so the pass reads its 64-cell column once
+    /// per top chord and the bottom's 64 cells, about `65·(64 + 256)`
+    /// cells where 64 per chord read `65·64·256`, and the area is the
+    /// square's.
+    ///
+    /// Red against laying [`CHORD_AREA_CELLS`] under every chord.
+    #[test]
+    fn the_area_pass_reads_the_regions_cells_not_each_chords() {
+        let n = 256u32;
+        let cell_reading =
+            |_: ParamRange, _: ParamRange| (Interval::from_bounds(1.0, 1.0), 0.0, 0.0);
+        let g_at = |_: f64| -> Box<dyn Fn(f64) -> Interval> {
+            Box::new(|_: f64| Interval::from_bounds(1.0, 1.0))
+        };
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let cell = |a, b| TrimCell {
+            edge: 0,
+            a,
+            b,
+            hull: None,
+            lune_area: 0.0,
+            var: (0.0, 0.0),
+            slack: 0.0,
+        };
+        let mut cells = vec![cell((0.0, 0.0), (1.0, 0.0)), cell((1.0, 0.0), (1.0, 1.0))];
+        cells.extend((0..n).map(|i| {
+            let (a, b) = (
+                f64::from(n - i) / f64::from(n),
+                f64::from(n - i - 1) / f64::from(n),
+            );
+            cell((a, 1.0), (b, 1.0))
+        }));
+        cells.push(cell((0.0, 1.0), (0.0, 0.0)));
+        let (area, read) = chord_polygon_area(&cell_reading, &g_at, &kv, &kv, &cells);
+        let area = if area.hi() < 0.0 { -area } else { area };
+        assert!(
+            area.is_certified() && area.lo() <= 1.0 + 1e-12 && area.hi() >= 1.0 - 1e-12,
+            "the square's area: {area:?}"
+        );
+        let n = n as usize;
+        assert!(
+            read <= (CHORD_AREA_CELLS + 1) * (2 * CHORD_AREA_CELLS + n),
+            "the pass read {read} cells for {n} top chords"
         );
     }
 
