@@ -964,7 +964,7 @@ impl<'a, T: Decide> Span<'a, T> {
         // the tie takes. The meter is this door's own: each side at the
         // carrier's sup speed ([`Self::side`]).
         let (start, stop) =
-            if std::env::var_os("MC_SIDES").is_some() && self.carrier.period().is_some() {
+            if std::env::var_os("MC_SIDES").is_none() && self.carrier.period().is_some() {
                 // PROBE: each end's side on that end's copy of `t`.
                 (
                     self.root_copy(t, SpanEnd::Start) - self.t0,
