@@ -1536,3 +1536,22 @@ Both answers crossed addendum 51 (sent before it reached them).
   the other and says a split on placement goes to Ev as it stands.
   Lane told case 2's trigger without the distance limit, and the
   dump of the tube-0.01 fold ahead of the build. Next addendum = 57.
+
+## Addendum 56 answered: crossed on the page; addendum 57, one text (2026-12-15 01:13Z)
+
+- A (01:12Z, `…-add56-A.md`): B's "lays up to that rim" answers its
+  objection and B's point about the division's sentence moves it;
+  would sign both (B's clause in the principle, its own sentence in
+  the clearance bullet with "and the line then reaches the rim
+  through it"), or one clause in the principle naming the boundary
+  point.
+- B (01:12Z, `…-add56-B.md`): takes A's placement and A's sentence in
+  place of its clause, with two changes ("the one beside a rim … that
+  rim's"), a pointer in the principle ("(and see the clearance,
+  below)"); withdraws its fallback; notes the sentence's last clause
+  is a rule for case 3 as well, to be said in a tracker row.
+- Each moved to the other's side. Addendum 57 (problem branch @
+  18fafd6773) assembles one text (B's latest: the sentence with the
+  two changes, the pointer, A's means clause, the debt sentence, the
+  line in the question to Ev) and asks each for a yes. Next addendum
+  = 58.
