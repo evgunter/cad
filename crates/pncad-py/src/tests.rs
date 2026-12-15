@@ -4795,7 +4795,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "non_maximal_faces",
             "normal_at_cone_apex",
             "normal_at_spline_crease",
-            "nurbs_extent_unsupported",
             "one_record_uncertified",
             "pairing_mismatch",
             "partner_along_face",

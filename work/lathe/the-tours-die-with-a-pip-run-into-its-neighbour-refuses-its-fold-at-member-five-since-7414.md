@@ -5,7 +5,7 @@ title: Since PR 7414 the tour's die with a pip moved to 0.58 refuses its union's
 status: open
 opened: 2026-12-03
 priority: P1
-cost: E
+cost: M
 ---
 
 Moved here from GREEN's main-red row
@@ -40,3 +40,13 @@ that refusal.
 Make the fold place the loop on the one-band wall (the slit-and-close
 path the test's header describes), or show the refusal is right and
 re-state the row. Then lift the pin.
+
+## Diagnosed (2026-12-15): waits on ORBIT
+
+The refusal is a gap, and its cause is in topo's cut-in, ORBIT's
+ground: the one-band pip ball's cut-in mef leaves an existing hole ring
+on the wrong lune, and a later re-homing cannot place it. Filed as
+`a-sphere-cut-ins-meridian-mef-leaves-the-faces-rings-in-the-old-lune`
+(ORBIT, P1, design). A pose-specific re-homing prototype turns this row
+green at the default ε. This row lifts its pin when that lands. Re-priced
+E → M (the fix is a design fork in another program).

@@ -323,12 +323,14 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/curve_face/spline_face.rs",
-        36,
-        35,
-        "35 sit in a function that refuses by name: `certified_window`, the NURBS \
+        42,
+        41,
+        "41 sit in a function that refuses by name: `certified_window`, the NURBS \
          carrier's window over a parameter enclosure, the sector reading (`sector`, 19), the cut \
-         and speed bounds (`cuts`, `speeds`), the Krawczyk step (`krawczyk_with`) and `isolate`. \
-         The remainder is `settle`'s 1: the upper end of a meeting's box along the carrier \
+         and speed bounds (`cuts`, `speeds`), the Krawczyk step (`krawczyk_with`), `isolate`, \
+         and `window_harmonics` (6): a conic's window over `t`, built only where `t` certifies, \
+         and each axis's harmonic rebuilt from two ends that each certify. The remainder is \
+         `MeetingBox::length`'s 1: the upper end of a meeting's box along the carrier \
          (`speed · width`, exact points off a certified isolation), handed to `decide_admit` as \
          the check's reach; it branches on nothing, and the door refuses a reach that is not \
          finite (`Unadmitted::Unbounded`)",
@@ -447,18 +449,22 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
         "crates/geom-brep/src/pcurve_cache.rs",
         9,
         2,
-        "Pinned red at main's count since GERM's sizes merges (PRs 8014, 8015, 8043): 2 new reads are not yet dispositioned (`work/germ/the-endpoint-census-reads-seven-undispositioned-reads-in-germs-files`). \
-         `certified_lower`/`certified_upper`'s 2 read only after asking by name. The remainder is \
-         5 schedule reads. `Parts::of`'s 3 are `ByTurn`'s count of a span's parts: its controls' \
+        "`certified_lower`/`certified_upper`'s 2 read only after asking by name. The remainder is \
+         5 schedule reads and 2 basis selections. `Parts::of`'s 3 are `ByTurn`'s count of a span's parts: its controls' \
          extent from their brackets' ends and their least axis distance's `lo`, compared to cut \
          the span finer. A refused bracket only moves the count (a NaN compares false and cuts \
          finer, up to the most), and each part's hull bounds `|f|` at any count through the \
-         asking reads. `limb2_offset_sup`'s 2 are its spindle `mid`: the squared distance of a window end from \
+         asking reads. `Limb2Net::of`'s 2 are its spindle `mid`: the squared distance of a window end from \
          the axis, read at its bracket midpoint only to choose whether that end's grid is graded \
          toward the apex (`apex_grading`). The grid is only breaks of the carrier's enclosing net, \
          which encloses over any breaks, and every span hull of it reads its ends through the \
          two asking reads above; so a refused bracket moves where the net is cut, never what a \
-         span certifies, and a NaN reading compares false and grades nothing",
+         span certifies, and a NaN reading compares false and grades nothing. `limb2_twin`'s 2 \
+         are the midpoint of each component of the squared axis, read only to pick the \
+         coordinate axis least along it as the reference (a selection of a basis, no \
+         decision): the reference's part square to the axis is formed in the scalar and the \
+         frame squared about it there, so the reading picks which basis, never what the frame \
+         holds; a NaN reading compares false and picks `z`",
     ),
     (
         "crates/geom-brep/src/pcurve_cache/patch.rs",
@@ -586,10 +592,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
         "crates/geom-brep/src/ssi/certify.rs",
         30,
         4,
-        "Pinned red at main's count since GERM's sizes merges (PRs 7998, 8014, 8015): 4 new reads are not yet dispositioned (`work/germ/the-endpoint-census-reads-seven-undispositioned-reads-in-germs-files`). \
-         the 4 that ask are the chart tube's span-hull window (`chart_tube_windows` refuses \
+        "The 4 that ask are the chart tube's span-hull window (`span_hulls` refuses \
          either window hull by name before padding it — a refused hull is NaI, and its NaN ends \
-         name no window). The other 19 are `T: Bounds` reads on the evaluation scalar and not \
+         name no window). Of the other 26, 18 are `T: Bounds` reads on the evaluation scalar and not \
          certification endpoints at all — blind spot 1: `nurbs_limbs`' 5 are its projection \
          seeds, limb 1's at each sample and the image-miss tell's at a refusing break, a \
          parameter the foot search starts from (structure; the carried distance stays honest \
@@ -604,7 +609,16 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          built: `tube_margin` refuses an uncertified one by name, `Clearance::least` folds two \
          into the ordered pair of their ends, `chart_transverse_margin` divides one by a \
          denominator whose lower bound it proved positive (or widens it to an end at `±∞`, a \
-         valid half-unbounded or entire bracket), and the chain's seed is `[f64::MAX, +∞]`",
+         valid half-unbounded or entire bracket), and the chain's seed is `[f64::MAX, +∞]`. \
+         `hull_limb`'s 1 is the upper end of the hull's sup plus the knot-rectangle reach, two \
+         exact points summed and rounded outward: an upper bound on the limb, decided at the \
+         band, where a NaN reads `Indeterminate`. `chart_domain_limb`'s 3 meter an image's \
+         escape past its chart's rectangle: the upper ends of the chart's `stretch_sup` arms \
+         (certified upper bounds at `Interval`, poison where the statement refuses), and the \
+         upper end of their sum of products with the escape, exact points rounded outward, an \
+         upper bound on how far the extension's point lies from the chart's. That bound is the \
+         reach decided at the band and added to the hull bound; a refused arm makes it NaN, \
+         which `clears` does not clear and the band reads `Indeterminate`",
     ),
     (
         "crates/geom-brep/src/ssi/enclose.rs",
@@ -958,9 +972,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
         "crates/topo/src/props.rs",
         12,
         3,
-        "Pinned red at main's count since PR 8019 or 8015 (GERM): 1 new read is not yet dispositioned (`work/germ/the-endpoint-census-reads-seven-undispositioned-reads-in-germs-files`). \
-         the 3 that ask are `deciding_walk`'s confirmation reads, which refine on a re-derivation \
-         that does not certify. The other 8: `far_from`'s 2 read the distances that decide \
+        "The 3 that ask are `deciding_walk`'s confirmation reads, which refine on a re-derivation \
+         that does not certify. The other 9: `far_from`'s 2 read the distances that decide \
          whether a region is carried, a choice of reference point, and the carry it selects is \
          refused by name in `carry_of` unless it certifies; `SignCertificate::interval_volume`'s \
          2, its ends, are a refusal's payload (`outward_volume`, the bracket `Undecided` \
@@ -970,7 +983,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          `ClosedFormRead` reports. That function is test vocabulary, built only under `test` or \
          `test-support`, and its rows compare the two readings bit for bit or match the \
          refusal `lifted_closed_form` returns: no branch is taken on an end, so a pair that \
-         does not certify is reported as an enclosure and certifies nothing",
+         does not certify is reported as an enclosure and certifies nothing. \
+         `whole_width_len`'s 1 is the upper end of three times the summed volume pad, two exact \
+         points rounded outward: an upper bound, the half-width of the symmetric flux bracket \
+         `mean_boundary_displacement` meters, which refuses a width that is not finite, so a \
+         NaN pad is refused and a wider bound only meters the surface coarser",
     ),
     ("crates/topo/src/props/quad_lane.rs", 27, 27, ""),
     ("crates/topo/src/test_support_fixtures.rs", 2, 2, ""),
