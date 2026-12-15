@@ -1560,3 +1560,9 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - PR 9329 head 4a9dc2562d: NO CI run — merge ref failed, branch conflicts with main. Implementer told to merge main and report conflicts + the dyadic bounds row answer.
 - PR 9312 head dc7151ffdb: hosted run in progress; fix pass not yet reported frozen.
 - Background agent done: ev12/pr/reconciliation-30-70.md and log-bullets-30-70.md both written (bullets optional; log entry already on PR 9335).
+
+## 2026-12-15 03:18Z — PR 9304 MERGED
+- Ev's fifth comment (id 7722112873, 03:17:15Z): two cuts, then "you can merge after those edits". Cuts in b6d6cc2623; merged as acf0db7e0a (docs-only commit on a green head, no fresh run waited for). Title lost [ev]; body rewritten as record (ev12/pr/9304-body-merged.md).
+- NEW RULE BASELINE for drift checks: acf0db7e0a (main now carries ev-pr.md, the rewritten designer.md §5, orchestration-model's fork paragraph, DESIGN-FORK-PROTOCOL rules 2 and 8).
+- Branch tesslane/ev-diagram-guidance is merged; cannot delete from here — on the hand-back list.
+- PR 9312 slow set on dc7151ffdb: only the inherited prose_census row (already annotated).
