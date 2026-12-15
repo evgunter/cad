@@ -824,7 +824,7 @@ impl ContactRecords {
 /// **One record's landing** ([`landings`]): the pair of its two cells'
 /// images on side `side` whose interiors meet.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Landing<T> {
+pub(crate) struct Landing {
     /// The record's index among the rows carried.
     pub(crate) row: usize,
     /// The side it landed on.
@@ -838,10 +838,6 @@ pub(crate) struct Landing<T> {
     /// record's cells, meeting at a point (D1): only a cut that made
     /// both, or an op that decides the meeting at its door, backs one.
     pub(crate) minted: bool,
-    /// Where two minted edges of a minted meeting meet, as the census
-    /// read the pair, its parameters in `at`'s order; `None` for every
-    /// other landing.
-    pub(in crate::boolean) on_edges: Option<crate::census::EdgesMeet<T>>,
 }
 
 /// Each side's census confirm, and the removed members' body's, each
@@ -957,7 +953,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
     confirms: &mut Confirms<'b, T>,
     band: geom_core::Band,
     region: Option<T::RegionLane>,
-) -> Result<Vec<Landing<T>>, CarryRefusal> {
+) -> Result<Vec<Landing>, CarryRefusal> {
     let mut out = Vec::new();
     for (k, &cells) in rows.iter().enumerate() {
         let record = super::reduce::index(k);
@@ -1057,7 +1053,6 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                     // carrier: the census's reading of the pair says
                     // which.
                     let mut at_a_point = a_point || b_point;
-                    let mut on_edges = None;
                     if !unread {
                         read = true;
                         let confirm = confirm.get_or_insert_with(|| {
@@ -1069,10 +1064,10 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                         if let (Cell::Edge(x), Cell::Edge(y), false, true, true) =
                             (a, b, at_a_point, a_minted, b_minted)
                         {
-                            on_edges = confirm
+                            at_a_point = confirm
                                 .edges_meet_at_a_point(x, y)
-                                .map_err(|_| unread_pair())?;
-                            at_a_point = on_edges.is_some();
+                                .map_err(|_| unread_pair())?
+                                .is_some();
                         }
                     }
                     landed = true;
@@ -1082,7 +1077,6 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                         at: [a, b],
                         pair,
                         minted: at_a_point && a_minted && b_minted,
-                        on_edges,
                     });
                 }
             }

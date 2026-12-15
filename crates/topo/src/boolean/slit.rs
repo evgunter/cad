@@ -3104,7 +3104,6 @@ fn edge_on_face(
         },
         margin: lies,
         discharge: crate::Discharge::of(lies),
-        at: None,
     });
     super::reduce::index(rows.len() - 1)
 }

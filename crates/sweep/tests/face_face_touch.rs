@@ -286,67 +286,6 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
                 "∪ bridge: the minted edges' meeting cites the carried record and the door's \
                  decision: {ee:?}"
             );
-            // The decision states where the meeting lies on each edge: for
-            // the plate's face and the rod's wall, the parameter on the
-            // carrier of the edge minted on it, which puts the touch line's
-            // end, (0, 2, 0.6), inside that edge and not the other.
-            let (e1, e2) = r.contacts().edge_edge().next().unwrap();
-            let row = ee[0]
-                .iter()
-                .find_map(|c| match c {
-                    topo::Backing::Decided(k) => r.coincidences.get(usize::try_from(*k).unwrap()),
-                    topo::Backing::Carried { .. } => None,
-                })
-                .unwrap();
-            let at = row
-                .at
-                .unwrap_or_else(|| panic!("∪ bridge: the meeting states where it lies: {row:?}"));
-            let holds = |e: topo::EdgeKey, t: f64| {
-                let c = r.body.stored_curve(e).unwrap();
-                let (t0, t1) = c.params();
-                let p = c.carrier().eval(t);
-                t0.min(t1) < t
-                    && t < t0.max(t1)
-                    && (p - geom_core::Point3::new(0.0, 2.0, 0.6)).norm() < 1e-9
-            };
-            let kinds: Vec<SurfaceKind> = row
-                .cells
-                .iter()
-                .map(|cell| match cell {
-                    topo::RowCell::Input {
-                        cell: topo::Cell::Face(f),
-                        ..
-                    } => u.body.face_surface(*f).unwrap().kind(),
-                    other => panic!("∪ bridge: the meeting names a face: {other:?}"),
-                })
-                .collect();
-            let line = |e: topo::EdgeKey| {
-                r.body
-                    .stored_curve(e)
-                    .unwrap()
-                    .carrier()
-                    .as_line()
-                    .is_some()
-            };
-            let edges: Vec<Vec<topo::EdgeKey>> = at
-                .params
-                .iter()
-                .map(|&[lo, hi]| {
-                    assert_eq!(lo, hi, "∪ bridge: an f64 parameter is one value");
-                    [e1, e2].into_iter().filter(|&e| holds(e, lo)).collect()
-                })
-                .collect();
-            assert!(
-                kinds.contains(&SurfaceKind::Plane)
-                    && kinds.contains(&SurfaceKind::Cylinder)
-                    && matches!(&edges[..], [x, y] if x.len() == 1 && y.len() == 1 && x != y)
-                    && kinds
-                        .iter()
-                        .zip(&edges)
-                        .all(|(&kind, on)| line(on[0]) == (kind == SurfaceKind::Plane)),
-                "∪ bridge: each parameter puts the meeting inside the edge minted on its face: \
-                 {kinds:?} {edges:?} {at:?}"
-            );
             assert_eq!(
                 topo::validate_pseudomanifold(&r.body, r.contacts(), tol()),
                 Ok(()),

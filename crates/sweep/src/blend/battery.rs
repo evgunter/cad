@@ -1472,7 +1472,6 @@ fn row(
         site,
         margin,
         discharge: topo::Discharge::of(margin),
-        at: None,
     }
 }
 

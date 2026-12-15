@@ -242,10 +242,6 @@ pub(crate) struct PendingRow {
     /// on the other cell (a transverse pierce strictly inside a face),
     /// which backs no touch.
     pub(crate) margin: Option<MarginDiag>,
-    /// For a meeting of two minted edges, the meeting's parameter on the
-    /// carrier of the edge minted on each of `cells`, as its enclosure
-    /// ([`crate::MeetAt`]); `None` on every other row.
-    pub(in crate::boolean) at: Option<[[f64; 2]; 2]>,
 }
 
 impl PendingRow {
@@ -259,7 +255,6 @@ impl PendingRow {
             cells: [first, second],
             relation: crate::Relation::OnCarrier,
             margin,
-            at: None,
         }
     }
 
@@ -273,7 +268,6 @@ impl PendingRow {
             ],
             relation: crate::Relation::SurfaceTangent,
             margin: Some(margin),
-            at: None,
         }
     }
 }
