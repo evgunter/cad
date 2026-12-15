@@ -1884,3 +1884,27 @@ still calls the bar less the ring untraced — the carrier moves it.
   The row closes as not a defect in contact-depth's last pass, and its two sweep rows go to EMBEDGATE as witnesses for the gate's embedding question.
   - **A class:** a records-free re-read is no oracle for a body with contact records. A finding built on one has to trace the records before it bands itself.
 - **near-run (PR 8408)** merged main at `6a9e37c9b1`. Its hosted slow-set job died 4 of 4 times on a runner shutdown while compiling `gate-features-app`. Its diff selects editor-core, geom, geom-brep and pncad on top of topo and sweep. wedge-clears' smaller selection finished in 9 min the same day. This is the known class on CI's slate (`work/ciw/main-push-ci-dies-priming-the-build-cache-on-every-run-today`), now reached by a PR's slow-set job. The lane runs the slow-set selection locally on its frozen head and lists it in the body, by the standing rule.
+
+## 2026-12-15 07:23Z — wedge-clears' last pass in, contact-depth done, a mutant table that lied (orchestrator)
+
+- **wedge-clears (PR 8359): the second delta round is adjudicated and fix pass 3 is in.**
+  - The second report arrived at 00:01Z, APPROVE-WITH-FIXES with no MAJOR. Its findings are mostly bilateral with the first report's:
+    - mutant b ("one side only past the band") is red on no row;
+    - one sentence was false;
+    - the carriers left to the budget were understated;
+    - mutant c's argument was wrong;
+    - the change of side had two nouns.
+  - No tally candidate.
+  - Fix pass 3 (`briefs/fix-wedge-clears-3.md` @ `6a01455a13`) took everything, at head `28db26bcaf`:
+    - one noun, "side change";
+    - the witness carried through pncad and pncad-py;
+    - the plane-or-cylinder test read before any side;
+    - the reliance on `Region::Whole` asserted;
+    - the sentences and the mutant table corrected;
+    - main merged twice, with no verdict or census moved.
+  - Letter B was timeboxed: no row could be found red under b, so the gap is filed P2 (`the-band-on-the-sides-of-a-change-of-side-is-unguarded`). The hosted run on `28db26bcaf` is green on every job, the slow set included. I read the delta myself; there is no further review round.
+  - The unit's last commit (`87bf863360`) carries the second-reviewer row and closes the P0 `main-convicts-a-flat-cone-on-its-base-of-crossing-where-its-faces-part-within-the-band`. The flat cone is refused at the pair budget on the merged head and never reads `Crosses`; the turned cone stays open on its own row.
+  - A main red the lane met and did not cause is filed on GREEN: `main-red-a-flap-through-a-pinched-cap-fails-its-fixtures-plane-at-1e-12`.
+- **A class: a review's mutant table claimed a row red under a mutant where it was not** (wedge-clears, mutant b). The table was carried from an earlier definition of the mutant rather than re-run on the final code. A mutant table in a report or a PR body is re-run on the head it describes, or it says which head it was run on.
+- **contact-depth (PR 8634): the last pass is done, frozen at `1b22872a13`.** I read its delta: D1 is fixed at its cause, and `hair` takes its both-ways branch only for a sub-ulp cell. The hosted gate is red only on reds inherited from near-run; the slow set is green. One deviation, which the brief allowed: letter G's tie-bound body was never attempted, and the lane filed it with the candidate. The second-reviewer row is drafted on `analysis/second-reviewer/embed-contact-depth` and rides last on the unit's branch once its base (PR 8537) can merge. The lane holds; no-run-gate follows the third-distance unit.
+- **near-run (PR 8408)** is finishing its freeze: 12 reds of 9,138 at ε 1e-12 and 4 new sweep reds, each being compared against main before it is called a regression.
