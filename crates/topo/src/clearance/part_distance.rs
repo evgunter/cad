@@ -698,7 +698,23 @@ pub(super) fn distance_to_face(
                 keep_least(separation(&on, &station), high);
                 false
             }
-            CellRegion::Undecided => true,
+            CellRegion::Undecided => {
+                // A cell the region does not decide (one across the
+                // trim, or capped at a chart's pole) still has points of
+                // the face: its station near the piece, where the face's
+                // point door places it on the face, is one, and its
+                // distance bounds the reading from above as an inside
+                // cell's does.
+                let (cu, cv) = centre(cell.u, cell.v);
+                let toward = w.surface.point_jet(cu, cv).point;
+                let on = point_on(at, piece, &toward);
+                let (u, v) = nearest_in(w.surface, cell, &on);
+                if region.station(w, (u, v)) == Some(FaceContainment::In) {
+                    let station = w.surface.point_jet(u, v).point;
+                    keep_least(separation(&on, &station), high);
+                }
+                true
+            }
         };
         let mut low = lo(separation(&piece.enc, &cell.enc))
             .max(piece.floor)
