@@ -1251,16 +1251,6 @@ failure-output = "immediate-final"
 #    0.26 s  sweep::all self_intersection_proves_injectivity::a_mirrored_turned_flush_union_holds
 #    0.26 s  sweep::all self_intersection_proves_injectivity::a_flush_union_a_hundred_units_out_holds
 #    0.26 s  topo injective::presentation_rows::a_presented_end_holds_the_faces_part_at_random
-# An old row past the 0.25 s bar on the hosted gate of PR 8359 after its
-# merge of main c2eeeca939 (Intel runner at 0.930x the median; 0.322 s
-# alone, 0.346 s scaled). It ran 0.144 s alone on the AMD runner that
-# gated 87bf863360 (0.850x). Its walk is one candidate pair read Violated
-# with no split on 87bf863360, on main and on the merged head. On this box
-# (gate profile, alone) it reads 0.175, 0.164 and 0.162 s on those three.
-# Its walk being one pair, the cost is building the slabs (not split
-# out). That runner read sweep's construction rows two to three times
-# slower where its median row is 1.2 times slower:
-#    0.35 s  sweep::all self_intersection_proves_injectivity::a_gap_over_a_metre_is_read_in_metres
 # A loft's cap moved, a rim split and the body finished (this box, dev, alone):
 #    0.5 s  sweep::all a_moved_cap_beside_a_tapered_wall_is_the_walls_iso::a_moved_cap_beside_a_tapered_wall_is_the_walls_iso
 # The gather-records review rows (one door's census asked in both
@@ -1363,7 +1353,6 @@ not (
   (binary_id(sweep) & test(=swept::tests::the_carriers_span_meets_the_pushforwards_at_a_parameter_bulge_of_either_sign)) |
   (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::a_thin_slab_is_embedded_across_its_ends_in_every_pose) | test(=self_intersection_proves_injectivity::a_needle_is_embedded_along_its_sides_in_every_pose) | test(=self_intersection_proves_injectivity::a_mirrored_turned_flush_union_holds) | test(=self_intersection_proves_injectivity::a_flush_union_a_hundred_units_out_holds))) |
   (binary_id(topo) & test(=injective::presentation_rows::a_presented_end_holds_the_faces_part_at_random)) |
-  (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_gap_over_a_metre_is_read_in_metres)) |
   (binary_id(sweep::all) & (test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola) | test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola) | test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_pair_budget_by_an_outer_plane_and_the_cavitys_cone))) |
   (binary_id(sweep::all) & (test(=a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_f64) | test(=a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_interval))) |
   (binary_id(geom-brep) & test(=curve_face::ellipse_torus::torus_rows::a_large_ellipse_beside_its_stored_point_is_answered_truly)) |
