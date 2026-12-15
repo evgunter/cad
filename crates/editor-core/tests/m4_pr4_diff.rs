@@ -221,7 +221,7 @@ fn an_nary_union_whose_hull_test_pairs_other_members_names_no_flip() {
     };
     let (h1, h2) = (hull_only(v1), hull_only(v2));
     let turn = |m1: &[geom_core::k_stats::Mark], m2: &[geom_core::k_stats::Mark]| {
-        editor_core::resolve::first_turn(
+        editor_core::resolve::compare(
             editor_core::resolve::Path {
                 verdicts: &v1.verdicts,
                 marks: m1,
@@ -231,6 +231,7 @@ fn an_nary_union_whose_hull_test_pairs_other_members_names_no_flip() {
                 marks: m2,
             },
         )
+        .branch
     };
     assert_eq!(
         turn(&v1.marks, &v2.marks).mark().map(|(site, _)| site.name),

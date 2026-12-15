@@ -338,6 +338,11 @@ fn point_in_solid_errors() -> Vec<crate::solid_contain::PointInSolidError> {
             face,
             cause: uncrossable(),
         },
+        S::SplineCrossingUnread {
+            face,
+            r#loop: Default::default(),
+            edge: Default::default(),
+        },
         S::WallOutlineUnsupported { face },
         S::RootCountDisagrees {
             face,
@@ -809,6 +814,10 @@ fn certify_errors() -> Vec<CertifyError> {
 fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
     use geom_brep::AnalyticRung3Refusal as A;
     vec![
+        A::PastReach {
+            operand: geom::SurfaceKind::Cylinder,
+            reach: 1e3,
+        },
         A::KernelLimit {
             operand: geom::SurfaceKind::Plane,
             bound: 7.5e-5,
@@ -1905,6 +1914,9 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             s.push((format!("{arm}{m}"), e));
         }
         for check in [
+            WedgeCheck::Normal,
+            WedgeCheck::Image,
+            WedgeCheck::Span,
             WedgeCheck::Arm,
             WedgeCheck::Dihedral,
             WedgeCheck::Sign,
@@ -3245,6 +3257,7 @@ mod tests {
                     },
                     // Capability gaps with no other door's twin (D3).
                     AK::NoOffsetBound | AK::NoTubeEnclosure => not_yet(definite, at),
+                    AK::PastReach => geom_brep::recourse::PAST_REACH_RECOURSE.to_owned(),
                 }
             };
             let nested = CertifyError::AnalyticRung3(refusal);

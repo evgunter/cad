@@ -585,7 +585,8 @@ pub(crate) fn in_session_box_at<T: geom_brep::ScalarLanes>(
         return Ok(());
     }
     let image = crate::transform::map_isometry(body, &crate::Isometry::Proper(*motion))
-        .map_err(crate::MoveError::Map)?;
+        .map_err(crate::MoveError::Map)?
+        .body;
     past_its_carriers(&image, reads.points, band)
         .map_err(|findings| crate::MoveError::NotFinished(crate::NotFinished::new(findings)))
 }
@@ -944,8 +945,9 @@ mod tests {
             ),
         ];
         for (body, motion) in &cases {
-            let image =
-                crate::transform::map_isometry(body, &crate::Isometry::Proper(*motion)).unwrap();
+            let image = crate::transform::map_isometry(body, &crate::Isometry::Proper(*motion))
+                .unwrap()
+                .body;
             let (placed, imaged) = (
                 reads_at(body, motion).unwrap(),
                 unmoved_reads(&image, edge_cover_where),
@@ -965,6 +967,7 @@ mod tests {
             body_reach(
                 &crate::transform::map_isometry(&cases[2].0, &crate::Isometry::Proper(home))
                     .unwrap()
+                    .body
             ) < 10.0,
             "the far brick moved home reaches a few metres"
         );
@@ -1050,7 +1053,7 @@ mod tests {
             let edge = host.edges().map(|(e, _)| e).next().unwrap();
             let key = host.get_edge(edge).unwrap().curve;
             *host.curves.get_mut(key).unwrap() = crate::null::CurveGeom::Certified(curve.clone());
-            let moved = crate::transform::map_isometry(&host, &iso).unwrap();
+            let moved = crate::transform::map_isometry(&host, &iso).unwrap().body;
             let Some(crate::null::CurveGeom::Certified(image)) = moved.curves.get(key) else {
                 panic!("span {k}: the image holds the edge's curve");
             };
@@ -1132,8 +1135,9 @@ mod tests {
         for dz in [-1000.2, -1000.4] {
             let at =
                 geom_core::RigidMotion::translation(geom_core::Vec3::new(0.0, 0.0, dz)).unwrap();
-            let image =
-                crate::transform::map_isometry(&unit, &crate::Isometry::Proper(at)).unwrap();
+            let image = crate::transform::map_isometry(&unit, &crate::Isometry::Proper(at))
+                .unwrap()
+                .body;
             assert_eq!(
                 in_session_box(&image, band),
                 Ok(()),
@@ -1165,7 +1169,9 @@ mod tests {
         for (dz, past) in [(-1000.5, Some(0.5)), (-1001.0, Some(1.0)), (-999.5, None)] {
             let at =
                 geom_core::RigidMotion::translation(geom_core::Vec3::new(0.0, 0.0, dz)).unwrap();
-            let image = crate::transform::map_isometry(&cap, &crate::Isometry::Proper(at)).unwrap();
+            let image = crate::transform::map_isometry(&cap, &crate::Isometry::Proper(at))
+                .unwrap()
+                .body;
             let gate = in_session_box(&image, band);
             let door = in_session_box_at(&cap, &at, band).err().map(|e| match e {
                 crate::MoveError::NotFinished(found) => found.into_findings(),
@@ -1235,7 +1241,7 @@ mod tests {
             let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
             let face = body.faces().next().unwrap().0;
             let key = body.get_face(face).unwrap().surface;
-            *body.surfaces.get_mut(key).unwrap() = surface.into();
+            *body.surfaces.get_mut(key).unwrap() = crate::SurfaceSlot::plain(surface).unwrap();
             body
         };
         let net = crate::test_support_fixtures::declined_cube::<f64>(tol).body;

@@ -180,7 +180,8 @@ fn the_raw_battery_refuses_a_null_strut_as_scaffolding_with_the_doors_advice() {
         for kind in [BlendKind::Fillet, BlendKind::Chamfer] {
             let req = BlendRequest {
                 body: &body,
-                edges: request.clone(),
+                records: &topo::ContactRecords::default(),
+                meets: sweep::blend::Meet::edges(request.clone()),
                 size: geom_core::Size::fixture(0.2),
             };
             let Err(e) = run_battery_for(&req, band, kind) else {

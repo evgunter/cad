@@ -1,16 +1,16 @@
-//! **A critical point of `φ` decided** (C5): the cells the regularity
-//! sweep cannot read at the floor, clustered, each cluster isolated as
-//! one zero of `∇φ` by the Krawczyk operator and decided by its Hessian
-//! and its value.
+//! **A critical point of `φ` decided** (C5): a box about a cell the
+//! regularity sweep reads neither excluded nor regular, its zero of `∇φ`
+//! isolated by the Krawczyk operator and decided by its Hessian and its
+//! value.
 //!
 //! On a box `X` of the wall's chart, `∇φ = (∇f(S)·S_u, ∇f(S)·S_v)` and
 //! its Jacobian, `φ`'s Hessian
 //! `φ_ab = S_aᵀ ∇²f S_b + ∇f·S_ab`, are enclosed through the wall's jet
-//! over `X` in interval arithmetic ([`geom::NurbsSurface::ders`] at the
-//! box's parameters) and the partner's form, its gradient and its
-//! Hessian over the box of `S(X)` (a plane's `∇f` is its unit normal and
-//! its `∇²f` zero). With `m` the box's middle and `Y` the inverse of the
-//! Hessian's midpoint,
+//! over `X` (`crate::ssi::node::jet`: each span cell's Bernstein nets cut
+//! to `X`, each read as its coefficients' hull) and the partner's form, its
+//! gradient and its Hessian over the box of `S(X)` (a plane's `∇f` is
+//! its unit normal and its `∇²f` zero). With `m` the box's middle and `Y`
+//! the inverse of the Hessian's midpoint,
 //! `K = m − Y·∇φ(m) + (I − Y·∇²φ(X))·(X − m)` holds every zero of `∇φ` in
 //! `X`, and where `K` lies strictly inside `X` it holds one: **existence**
 //! is what containment proves, and with it every matrix in `∇²φ(X)` is
@@ -25,25 +25,30 @@
 //!
 //! - **its value**, `φ` over the final box in metres, read on a ceiling
 //!   against the band (`spline_critical_value`): decided zero, the point
-//!   is a tangency decided Zero; in band or past it, the cluster is not
-//!   decided here and the sweep declines;
+//!   is a tangency decided Zero; past the band, it is no section point
+//!   and the sweep reads on; in band, it is not decided and the sweep
+//!   declines;
 //! - **its Hessian's determinant** over the final box: positive, a definite
 //!   Hessian, a **touch**; negative, an indefinite one, a **node**, the
 //!   arcs of the section crossing there; straddling zero, the sweep
 //!   declines.
 //!
+//! An empty `K ∩ X` proves `∇φ` has no zero in `X`, but not that the
+//! cell's slope is read off the band, so the sweep reads such a box as it
+//! reads one where nothing is proved: it halves the cell on.
+//!
 //! A box over a knot reads the jets of every span it touches, hulled, so
-//! a cluster at a knot reads a hull the Krawczyk test may not fit, and
-//! is then not decided. The caller declines a decided point whose final
-//! box is not strictly inside its piece of the rectangle.
+//! a box at a knot reads a hull the Krawczyk test may not fit, and its
+//! cell is halved on.
 
 use geom_core::interval::certification::Certification;
 use geom_core::{Band, Bounds, Interval, MarginDiag, Vec3};
 
 use super::Phi;
+use crate::ssi::enclose::{JetOrder, NurbsBoxes, UvWindow};
 use crate::ssi::exhaust::UvRect;
-pub(super) use crate::ssi::node::Jets;
-use crate::ssi::node::{krawczyk, mid, range};
+use crate::ssi::node::Jets;
+use crate::ssi::node::{Isolated, Krawczyk, krawczyk, mid, range};
 use crate::ssi::section::sign;
 
 pub(in crate::pair_section) use crate::ssi::node::Kind;
@@ -57,10 +62,11 @@ pub(in crate::pair_section) struct Critical {
     pub at: (f64, f64),
     /// The box in which `∇φ` has this one zero.
     pub cell: UvRect,
-    /// The first box the Krawczyk operator proved holds this one zero of
-    /// `∇φ` (`K` strictly inside it), the widest such: the region the
-    /// point claims, which seeding skips and accounting reads, and, at a
-    /// node, the box a march ends on entering (C5's node end).
+    /// The widest box centred on the point, up to a share of its piece,
+    /// the Krawczyk operator proves holds this one zero of `∇φ`
+    /// ([`region`]): the region the point claims, which seeding skips and
+    /// accounting reads, and, at a node, the box a march ends on entering
+    /// (C5's node end).
     pub region: UvRect,
     /// A touch or a node.
     pub kind: Kind,
@@ -144,12 +150,12 @@ pub(in crate::pair_section) const NODE_BOX: &str = "spline_node_box";
 /// at the stretch, so the derivative is the line's own and not the
 /// cell's beside it.
 pub(super) fn along_line(
-    jets: &Jets,
+    jets: &Jets<'_>,
     phi: Phi<'_>,
     (u, v): (Interval, Interval),
     along_u: bool,
 ) -> (Interval, Interval) {
-    let jet = jets.net.ders(u, v);
+    let jet = crate::ssi::node::jet(jets, u, v, JetOrder::First);
     let p = Vec3::new(jet.point.x, jet.point.y, jet.point.z);
     let d = if along_u { jet.du } else { jet.dv };
     let q = phi.framed(crate::ssi::enclose::Box3 {
@@ -168,97 +174,145 @@ pub(super) fn along_line(
     (metres, super::sine(g, norm(g), d, norm(d)))
 }
 
-/// **The cluster in `x` decided** (module docs): the critical point it
-/// holds decided Zero, or `None` where it is not decided here. `x` lies
-/// inside one piece of the rectangle between its creases, over which
-/// `∇φ` is continuous.
+/// **`φ` at a crossing of two crease lines**, the point `(u, v)`: in
+/// metres, a floor on its distance, signed, as [`along_line`] reads it,
+/// off the wall's point alone.
+pub(super) fn at_crossing(
+    boxes: &NurbsBoxes<'_, f64>,
+    phi: Phi<'_>,
+    (u, v): (f64, f64),
+) -> Interval {
+    let r = Interval::refused();
+    let p = UvWindow::new(u, u, v, v)
+        .and_then(|w| boxes.point_over(w))
+        .unwrap_or_else(|| geom_core::Point3::new(r, r, r));
+    let q = phi.framed(crate::ssi::enclose::Box3 {
+        x: p.x,
+        y: p.y,
+        z: p.z,
+    });
+    phi.floor_metres(phi.value(q), q)
+}
+
+/// **What the sweep reads of a cell's critical point** ([`decide`]).
+#[derive(Clone, Debug)]
+pub(super) enum Point {
+    /// A critical point decided Zero, not yet in the sweep's list.
+    Decided(Box<Critical>),
+    /// Nothing decided here: no zero proved alone in the box, a zero
+    /// decided past the band, one a region already listed holds, one
+    /// whose box was still narrowing at the operator's last round (its
+    /// point and frame are read over the box it settles to, from a
+    /// narrower cell), or a node whose frame does not read over that box.
+    Open,
+    /// A zero proved alone but not decided, at this chart point.
+    Undecided((f64, f64)),
+}
+
+/// **The critical point in `x` read** (module docs): `x` lies inside
+/// `piece`, one piece of the rectangle between its creases, over which
+/// `∇φ` is continuous; `known` are the points decided so far, a zero one
+/// of whose regions holds already listed.
 pub(super) fn decide(
-    jets: &Jets,
+    jets: &Jets<'_>,
     phi: Phi<'_>,
     (x, piece): (UvRect, UvRect),
     band: Band,
-) -> Option<Critical> {
-    let d = crate::ssi::node::decide(jets, phi, x, band)?;
+    known: &[Critical],
+) -> Point {
+    let d = match crate::ssi::node::isolate(jets, phi, x, band) {
+        Isolated::NoZero | Isolated::Unproved | Isolated::Unsettled(_) | Isolated::Past => {
+            return Point::Open;
+        }
+        Isolated::Undecided(at) => return Point::Undecided(at),
+        Isolated::Decided(d) => d,
+    };
     let b = d.last;
     let rect = |b: [Interval; 2]| UvRect {
         u: (b[0].lo(), b[0].hi()),
         v: (b[1].lo(), b[1].hi()),
     };
+    let at = (mid(b[0]), mid(b[1]));
+    if known.iter().any(|k| rect(b).contained_in(k.region)) {
+        return Point::Open;
+    }
     let node = match d.kind {
         Kind::Touch => None,
-        Kind::Node => Some(node_frame(jets, phi, b, d.hessian)?),
+        Kind::Node => match node_frame(jets, phi, b, d.hessian) {
+            Some(frame) => Some(frame),
+            None => return Point::Open,
+        },
     };
-    Some(Critical {
-        at: (mid(b[0]), mid(b[1])),
+    Point::Decided(Box::new(Critical {
+        at,
         cell: rect(b),
-        region: rect(grown(jets, phi, d.first, piece)),
+        region: rect(region(jets, phi, at, b, piece)),
         kind: d.kind,
         margin: d.margin,
         node,
-    })
+    }))
 }
 
-/// The most times a proved box is doubled about its middle (D9, a fixed
-/// rule): enough to carry a box a few ulps of a unit chart wide (the
-/// first box `K` proves at ε 1e-12 is about 1e-12 wide) to the cap, so
-/// the box a march enters is the cap's at every ε, not one that narrows
-/// with it.
-const GROW_ROUNDS: u32 = 64;
+/// The most times the region's half-width is halved from its cap (D9, a
+/// fixed rule): enough to carry it from the cap to a box a few ulps of a
+/// unit chart wide, the width a point is contracted to at ε 1e-12.
+const REGION_ROUNDS: u32 = 64;
 
-/// The widest a proved box's half-width grows, as a fraction of its
-/// piece's narrower side (so the box is at most a sixteenth of it wide),
-/// so the boxes of two points in one piece stay apart unless the points
-/// are that close, where the sweep declines ([`super::Declined::Overlap`]).
-const GROW_SHARE: f64 = 1.0 / 32.0;
+/// The widest a region's half-width is, as a fraction of its piece's
+/// narrower side (so a region is at most a sixteenth of it wide), so the
+/// regions of two points in one piece stay apart unless the points are
+/// that close, where the sweep declines ([`super::Declined::Overlap`]).
+const REGION_SHARE: f64 = 1.0 / 32.0;
 
-/// **The widest box about `b` the Krawczyk operator proves holds one
-/// zero of `∇φ`** (`K` strictly inside it): `b` doubled about its middle
-/// while the doubled box lies strictly inside `piece`, its half-width no
-/// more than [`GROW_SHARE`] of the piece's narrower side, and is proved. A march from the arcs
-/// ends on entering it, so it is grown past where the arcs' slopes read
-/// in the band; every box it passes through is proved, so the zero it
-/// holds is still the only one.
-fn grown(jets: &Jets, phi: Phi<'_>, b: [Interval; 2], piece: UvRect) -> [Interval; 2] {
-    let m = [mid(b[0]), mid(b[1])];
-    let cap = GROW_SHARE * (piece.u.1 - piece.u.0).min(piece.v.1 - piece.v.0);
-    // `b`'s ends only seed the doubling: every box kept is proved again by
-    // `krawczyk`, which asks `is_certified()`, so a refused `b` moves
-    // where the doubling starts, never what a kept box claims.
-    let mut half = [0.5 * (b[0].hi() - b[0].lo()), 0.5 * (b[1].hi() - b[1].lo())];
-    let mut best = b;
-    for _ in 0..GROW_ROUNDS {
-        half = half.map(|h| 2.0 * h);
-        if half.iter().any(|&h| h > cap) {
+/// **A point's region** (C5): the widest square of the chart centred on
+/// `at`, its half-width [`REGION_SHARE`] of `piece`'s narrower side
+/// halved until it lies strictly inside `piece` and the Krawczyk operator
+/// proves it holds one zero of `∇φ` (`K` strictly inside it), which is
+/// then the point, since the square holds `last`. A function of the point and its piece alone, not of
+/// the box that found it. Where no square down to `last`'s width is
+/// proved, `last`, the box the point was contracted to, which holds it
+/// and no other zero.
+fn region(
+    jets: &Jets<'_>,
+    phi: Phi<'_>,
+    at: (f64, f64),
+    last: [Interval; 2],
+    piece: UvRect,
+) -> [Interval; 2] {
+    let narrowest = 0.5 * (last[0].hi() - last[0].lo()).max(last[1].hi() - last[1].lo());
+    let mut half = REGION_SHARE * (piece.u.1 - piece.u.0).min(piece.v.1 - piece.v.0);
+    for _ in 0..REGION_ROUNDS {
+        if half < narrowest {
             break;
         }
-        let (u, v) = (
-            (m[0] - half[0], m[0] + half[0]),
-            (m[1] - half[1], m[1] + half[1]),
-        );
-        if !(u.0 > piece.u.0 && u.1 < piece.u.1 && v.0 > piece.v.0 && v.1 < piece.v.1) {
-            break;
+        let (u, v) = ((at.0 - half, at.0 + half), (at.1 - half, at.1 + half));
+        let holds = |s: Interval, l: Interval| s.lo() <= l.lo() && l.hi() <= s.hi();
+        if u.0 > piece.u.0
+            && u.1 < piece.u.1
+            && v.0 > piece.v.0
+            && v.1 < piece.v.1
+            && let (Some(bu), Some(bv)) = (range(u), range(v))
+            && holds(bu, last[0])
+            && holds(bv, last[1])
+            && matches!(krawczyk(jets, phi, [bu, bv]), Some(Krawczyk::Meet(_, true)))
+        {
+            return [bu, bv];
         }
-        let (Some(bu), Some(bv)) = (range(u), range(v)) else {
-            break;
-        };
-        match krawczyk(jets, phi, [bu, bv]) {
-            Some((_, true)) => best = [bu, bv],
-            _ => break,
-        }
+        half *= 0.5;
     }
-    best
+    last
 }
 
 /// **A node's frame** ([`NodeFrame`]) over the final box `b`, from the
 /// Hessian enclosure `h` that decided it; `None` where any sign it reads
 /// straddles zero.
 fn node_frame(
-    jets: &Jets,
+    jets: &Jets<'_>,
     phi: Phi<'_>,
     b: [Interval; 2],
     h: [[Interval; 2]; 2],
 ) -> Option<NodeFrame> {
-    let jet = jets.net.ders(b[0], b[1]);
+    let jet = crate::ssi::node::jet(jets, b[0], b[1], JetOrder::First);
     let (su, sv) = (jet.du, jet.dv);
     let n = su.cross(sv);
     let (a, hh, c) = (h[0][0], h[0][1], h[1][1]);

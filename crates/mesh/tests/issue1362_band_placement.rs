@@ -34,7 +34,7 @@ use sweep::{Revolution, RevolveAxis, revolve};
 /// a full turn, so BOTH faces are rimless pole-to-pole bands and both
 /// take their columns from the loop's lift. Built through the
 /// public doors only; a typed refusal is returned, never unwrapped.
-fn placed_ball(r: f64, d: f64) -> Result<topo::Body<f64>, String> {
+fn placed_ball(r: f64, d: f64) -> Result<topo::AtRestBody<f64>, String> {
     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(Point3::new(d, d, d)));
     let lp = bulge_loop(vec![
         (Point2::new(0.0, -r), 1.0),
@@ -52,7 +52,7 @@ fn placed_ball(r: f64, d: f64) -> Result<topo::Body<f64>, String> {
         Revolution::Full,
         Tol::witness(),
     )
-    .map(|x| x.body.into_body())
+    .map(|x| x.body)
     .map_err(|e| format!("revolve: {e:?}"))
 }
 

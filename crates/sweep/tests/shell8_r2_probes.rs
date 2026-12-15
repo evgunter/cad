@@ -509,7 +509,12 @@ fn wall(body: &Body<f64>, solid: SolidKey, axis: Vec3<f64>, value: f64) -> FaceK
 }
 
 fn tess(label: &str, body: &Body<f64>) {
-    let m = mesh::tessellate(body, 1e-3, tol()).expect("tessellates");
+    let m = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        1e-3,
+        tol(),
+    )
+    .expect("tessellates");
     let tris: usize = m.patches.iter().map(|p| p.triangles.len()).sum();
     println!(
         "[r2] e2e {label}: tessellated positions={} patches={} triangles={tris}",

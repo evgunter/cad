@@ -94,7 +94,12 @@ fn az_counter() -> Body<f64> {
 
 #[test]
 fn survives_az_intersect_exports_watertight_stl() {
-    let mesh = tessellate(&az_counter(), 1e-2, Tol::witness()).expect("tessellate A×Z");
+    let mesh = tessellate(
+        &topo::test_support::finished("the body", az_counter(), geom_core::Tol::witness()),
+        1e-2,
+        Tol::witness(),
+    )
+    .expect("tessellate A×Z");
     assert_eq!(
         check_mesh(&mesh),
         Ok(()),
@@ -105,7 +110,12 @@ fn survives_az_intersect_exports_watertight_stl() {
     assert!(facets > 0, "empty mesh");
 
     let mut ascii = Vec::new();
-    stl::write_ascii(&mesh, &stl::AsciiOptions::default(), &mut ascii).expect("ascii STL");
+    stl::write_ascii(
+        &mesh::read_bounds(&mesh).expect("the mesh bounds a region"),
+        &stl::AsciiOptions::default(),
+        &mut ascii,
+    )
+    .expect("ascii STL");
     let text = String::from_utf8(ascii).expect("ascii STL is UTF-8");
     assert_eq!(
         text.matches("facet normal").count(),
@@ -114,7 +124,12 @@ fn survives_az_intersect_exports_watertight_stl() {
     );
 
     let mut bin = Vec::new();
-    stl::write_binary(&mesh, &stl::BinaryOptions::default(), &mut bin).expect("binary STL");
+    stl::write_binary(
+        &mesh::read_bounds(&mesh).expect("the mesh bounds a region"),
+        &stl::BinaryOptions::default(),
+        &mut bin,
+    )
+    .expect("binary STL");
     assert_eq!(bin.len(), 84 + 50 * facets, "binary STL length");
     let declared = u32::from_le_bytes([bin[80], bin[81], bin[82], bin[83]]);
     assert_eq!(declared as usize, facets, "binary header facet count");

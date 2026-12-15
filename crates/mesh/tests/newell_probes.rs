@@ -16,7 +16,6 @@ use profile::{Profile, ProfileLoop, SketchPlane, ValidatedProfile};
 use sweep::ExtrudeSide;
 use sweep::test_support::{corners, prism, prism_on, sketch_from_axes};
 use sweep::{Extrusion, extrude};
-use topo::Body;
 
 fn lp(poly: &[(f64, f64)]) -> ProfileLoop<f64> {
     ProfileLoop::polygon(
@@ -52,7 +51,11 @@ fn dump(m: &mesh::Mesh) -> String {
 
 /// Tessellate-or-typed: the only two acceptable outcomes. Returns the
 /// mesh when it tessellates so callers can pile on oracles.
-fn tessellate_or_typed(body: &Body<f64>, delta: f64, label: &str) -> Option<mesh::Mesh> {
+fn tessellate_or_typed(
+    body: &topo::AtRestBody<f64>,
+    delta: f64,
+    label: &str,
+) -> Option<mesh::Mesh> {
     match tessellate(body, delta, Tol::witness()) {
         Ok(m) => {
             assert_eq!(check_mesh(&m), Ok(()), "{label}: mesh not watertight");
@@ -82,7 +85,12 @@ fn probe_a_anchor_antipodal_to_far() {
         })
         .collect();
     let body = prism(corners(&poly), 1.0, Tol::witness());
-    let m = tessellate_or_typed(&body, 1e-2, "antipodal").expect("must tessellate");
+    let m = tessellate_or_typed(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        1e-2,
+        "antipodal",
+    )
+    .expect("must tessellate");
     // Area of the regular 17-gon: n/2 sin(2pi/n); volume = area * 1.
     #[allow(clippy::cast_precision_loss)]
     let area = n as f64 / 2.0 * (2.0 * std::f64::consts::PI / n as f64).sin();
@@ -108,8 +116,18 @@ fn probe_b_far_tie_determinism() {
     ];
     for (label, poly) in [("tie", &tie[..]), ("nudged", &nudged[..])] {
         let body = prism(corners(poly), 1.0, Tol::witness());
-        let m1 = tessellate_or_typed(&body, 1e-2, label).expect("must tessellate");
-        let m2 = tessellate(&body, 1e-2, Tol::witness()).unwrap();
+        let m1 = tessellate_or_typed(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            1e-2,
+            label,
+        )
+        .expect("must tessellate");
+        let m2 = tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            1e-2,
+            Tol::witness(),
+        )
+        .unwrap();
         assert_eq!(dump(&m1), dump(&m2), "{label}: rebuild not byte-identical");
         assert!((signed_volume(&m1) - 4.0).abs() < 1e-6, "{label}");
     }
@@ -218,7 +236,11 @@ fn probe_e_noise_scale_sweep() {
         let poly = [(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)];
         let body = prism_on(plane, corners(&poly), 1.0, Tol::witness());
         let label = format!("noise-1e{exp}");
-        if let Some(m) = tessellate_or_typed(&body, 1e-2, &label) {
+        if let Some(m) = tessellate_or_typed(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            1e-2,
+            &label,
+        ) {
             let v = signed_volume(&m);
             assert!((v - 2.0).abs() < 1e-9, "{label}: volume {v}");
         }
@@ -255,8 +277,16 @@ fn position_noise_subfloor_class_is_closed() {
     // always cleared the floor: one contract across both now.
     for exp in [-15i32, -20, -30, -45, -60] {
         let label = format!("noise-1e{exp}");
-        let m = tessellate(&body_at(10.0f64.powi(exp)), 1e-2, Tol::witness())
-            .unwrap_or_else(|e| panic!("{label}: closed class refused {e:?}"));
+        let m = tessellate(
+            &topo::test_support::finished(
+                "the body",
+                body_at(10.0f64.powi(exp)),
+                geom_core::Tol::witness(),
+            ),
+            1e-2,
+            Tol::witness(),
+        )
+        .unwrap_or_else(|e| panic!("{label}: closed class refused {e:?}"));
         assert_eq!(check_mesh(&m), Ok(()), "{label}: not watertight");
         assert!(triangle_count(&m) > 0, "{label}: empty mesh");
         let v = signed_volume(&m);
@@ -290,7 +320,11 @@ fn probe_e2_collinear_midpoint_on_diagonal() {
         ];
         let body = prism_on(plane, corners(&poly), 1.0, Tol::witness());
         let label = format!("collinear-1e{exp}");
-        if let Some(m) = tessellate_or_typed(&body, 1e-2, &label) {
+        if let Some(m) = tessellate_or_typed(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            1e-2,
+            &label,
+        ) {
             // Area: shoelace of the hexagon = 1.5.
             let v = signed_volume(&m);
             assert!((v - 1.5).abs() < 1e-9, "{label}: volume {v}");

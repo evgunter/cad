@@ -48,10 +48,12 @@ fn hand_mesh(positions: Vec<Point3<f64>>, triangles: Vec<[u32; 3]>) -> Mesh {
     Mesh {
         positions,
         patches: vec![FacePatch {
+            solid: Default::default(),
             face: fk,
             triangles,
         }],
         boundaries: Vec::new(),
+        chordal: 1.0,
     }
 }
 
@@ -90,7 +92,11 @@ fn r1_dyadic_box_hides_defect() {
     let poly = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
     let mesh_at = |plane| {
         let m = tessellate(
-            &prism_on(plane, corners(&poly), 1.0, Tol::witness()),
+            &topo::test_support::finished(
+                "the body",
+                prism_on(plane, corners(&poly), 1.0, Tol::witness()),
+                geom_core::Tol::witness(),
+            ),
             1e-2,
             Tol::witness(),
         )

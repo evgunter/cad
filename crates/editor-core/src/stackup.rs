@@ -6,7 +6,7 @@
 //!
 //! - [`sensitivities`] — the n-pass forward driver: one `Dual64`
 //!   evaluation per continuous document parameter with that parameter
-//!   seeded ([`crate::eval::EvalOptions::seed`]), ∂m/∂pᵢ read off the
+//!   seeded ([`crate::eval::EvalOptions::seeding`]), ∂m/∂pᵢ read off the
 //!   measure payload's PUBLIC tangent field — never off `Bounds` (E9).
 //! - [`stackup()`] — the E5 typed report over a driven box:
 //!   `worst_case` gates, everything else is advisory and forfeits
@@ -493,7 +493,7 @@ impl crate::Say for DivergedAt {
     fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::Replayed(node) => say!(f, by.mention(node)),
-            Self::Recorded(id) => write!(f, "the drive record's node {id}"),
+            Self::Recorded(id) => say!(f, "the drive record's ", by.node(*id)),
         }
     }
 }
@@ -724,7 +724,7 @@ fn driver(
             pin,
         );
         let outcome = record
-            .read(doc, &pass, value, &chamber)
+            .read(doc, &pass, value, *name, &chamber)
             .map_err(|e| match e {
                 Unread::Binding(v) => SensitivityRefusal::Binding(v),
                 Unread::Drift(Drift { pass, base }) => SensitivityRefusal::MeasuredValueDrift {
@@ -778,7 +778,10 @@ fn pass_opts(
     stop: &crate::Stop,
 ) -> EvalOptions {
     stop.options(EvalOptions {
-        seed,
+        seeding: seed.map_or_else(
+            crate::analysis::Seeding::default,
+            crate::analysis::Seeding::one,
+        ),
         resolver: resolver.cloned(),
         ..EvalOptions::default()
     })
@@ -1020,7 +1023,8 @@ impl Record {
 
     /// **The report's reading of one pass** (E9 lives here): bound to
     /// the build of record by identity, its measured value compared
-    /// with the record's, then the tangent off the value's public field.
+    /// with the record's, then the tangent the pass's seeding carries
+    /// `param` in.
     /// A non-finite tangent under a finite value is the forfeiture
     /// state, NEVER a refusal; a measured value with no value in the
     /// pass is the entry's own refusal, unliftable when the lift
@@ -1034,6 +1038,7 @@ impl Record {
         doc: &Doc<ProfileProgram>,
         pass: &Evaluation<Dual64>,
         value: VarId,
+        param: VarId,
         chamber: &Chamber,
     ) -> Result<SensitivityOutcome, Unread> {
         BuildIdentity::of(pass)
@@ -1053,7 +1058,12 @@ impl Record {
                 }));
             }
         }
-        let tangent = measured.deriv;
+        // A pass that does not carry `param` was seeded otherwise than
+        // the request: built over other options than its entry's.
+        let tangent = pass
+            .seeding()
+            .tangent(&measured, param)
+            .map_err(|_| Unread::Binding(BindingViolation::Options))?;
         Ok(if tangent.is_finite() {
             SensitivityOutcome::Derivative {
                 value: tangent,
@@ -1140,14 +1150,13 @@ fn bind_verdict(
         return Ok(Chamber::LocalOnly);
     };
     // At the tier the drive ran (`ParamBoxVerdict::symbolic`): a leaf
-    // certified with the symbolic tier on can carry a node a
-    // numeric-only replay refuses, and the tie would then report a
-    // perfectly good build as "not of this build".
+    // certified with the symbolic rules on can carry a node a replay
+    // with them off refuses, and the tie would then report a perfectly
+    // good build as "not of this build".
     let readback = crate::eval::replay_leaf(
         doc,
         &leaf_opts(tied.box_.clone(), resolver, stop),
         verdict.lane(),
-        &crate::eval::LeafPrior::None,
         &stop.cancel,
         crate::eval::LeafRequest {
             keys: true,
@@ -1895,12 +1904,12 @@ impl core::error::Error for StackupRefusal {}
 /// report is schedule-independent (D9).
 ///
 /// The worst case re-evaluates the measure over each certified leaf's
-/// environment ON THE LANE THE DRIVE RAN — the symbolic tier on or off
-/// exactly as `ParamBoxVerdict::symbolic` says,
-/// because a leaf the tier certified can carry a node a numeric-only
-/// replay refuses. The numeric channel is the same either way, so the
-/// hulled brackets are the same bits; what the lane decides is which
-/// leaves have one. It ties every leaf's keys to the drive's record on
+/// environment AT THE DIALS THE DRIVE RAN — `Sym<Interval>` under
+/// `ParamBoxVerdict::symbolic`'s budget, rules and retry, because which
+/// decisions the tier proves, and so which leaves certified, rides on
+/// them. The numeric channel does not, so the hulled brackets are the
+/// same bits at any dials; what the dials decide is which leaves have
+/// one. It ties every leaf's keys to the drive's record on
 /// the way and hulls the certified brackets. One evaluation per
 /// certified leaf, bounded above by the drive's own cost — the v1 cost
 /// decision, taken over a recording dial on `DriveConfig`.
@@ -2079,39 +2088,14 @@ fn worst_case(
     tol: Tol,
 ) -> Result<WorstCase, StackupRefusal> {
     let leaves = verdict.certified();
-    let lane = verdict.lane();
-    // One shared memo prior over the DEGENERATE box — every axis fixed
-    // at the nominal, bound through the same door and the same
-    // arithmetic a leaf's fixed axes bind through — so the
-    // parameter-independent subgraph (and every node downstream only
-    // of fixed axes) is evaluated once and served to every leaf.
-    // Read-only and shared, so the parallel schedule sees exactly what
-    // the sequential one does; the memo serves bit-equal inputs only,
-    // so the hull is the same with or without it.
-    // The root collapsed to the nominal (`ParamBox::at_nominal`): it
-    // varies the leaves' axes, so its profile lift is theirs (guided) and
-    // a node outside every axis's cone keys alike in prior and leaf.
-    let nominal_box = verdict.root().at_nominal();
     // The hull runs on the lane the drive ran on
-    // (`ParamBoxVerdict::symbolic`), for the tie's reason: a leaf the
-    // symbolic tier certified may carry a node a numeric-only replay
-    // refuses. The numeric channel of the wrapped scalar is the plain
-    // one's, verbatim, so the BRACKETS are the same bits either way —
-    // only which leaves have one changes. The prior is the numeric
-    // lane's alone; `LeafPrior` states why the symbolic lane has none.
-    let prior = crate::eval::LeafPrior::of(
-        doc,
-        &leaf_opts(nominal_box, resolver, stop),
-        lane,
-        &stop.cancel,
-        tol,
-    );
+    // (`ParamBoxVerdict::symbolic`), for the tie's reason.
+    let lane = verdict.lane();
     let one = |leaf: &CertifiedLeaf| -> Result<(f64, f64), StackupRefusal> {
         let readback = crate::eval::replay_leaf(
             doc,
             &leaf_opts(leaf.box_.clone(), resolver, stop),
             lane,
-            &prior,
             &stop.cancel,
             crate::eval::LeafRequest {
                 keys: true,
@@ -2351,6 +2335,8 @@ mod tests {
                 node: measure,
                 kind: crate::eval::NodeErrorKind::EmptyOperand { input: slab.block },
                 escalations: std::sync::Arc::new(Vec::new()),
+                verdicts: std::sync::Arc::default(),
+                marks: std::sync::Arc::default(),
                 sym: std::sync::Arc::default(),
                 keys: None,
             }),
@@ -2391,7 +2377,7 @@ mod tests {
         let (doc, depth, thickness) = slab(1.0);
         let record = Record::new(&doc, &record_run(&doc), thickness).expect("binds");
         let mut pass = pass_run(&doc, depth);
-        match record.read(&doc, &pass, thickness, &Chamber::LocalOnly) {
+        match record.read(&doc, &pass, thickness, depth, &Chamber::LocalOnly) {
             Ok(SensitivityOutcome::Derivative { value, .. }) => assert_eq!(value, 1.0),
             other => panic!("the unperturbed pass reads its derivative: {other:?}"),
         }
@@ -2405,7 +2391,7 @@ mod tests {
         let base = value.value;
         value.value = f64::from_bits(base.to_bits() + 1);
         let perturbed = value.value;
-        match record.read(&doc, &pass, thickness, &Chamber::LocalOnly) {
+        match record.read(&doc, &pass, thickness, depth, &Chamber::LocalOnly) {
             Err(Unread::Drift(Drift { pass, base: got })) => {
                 assert_eq!(pass.to_bits(), perturbed.to_bits(), "the pass's value half");
                 match got {
@@ -2444,12 +2430,14 @@ mod tests {
                     process_eps: 2.0,
                 },
                 escalations: std::sync::Arc::new(Vec::new()),
+                verdicts: std::sync::Arc::default(),
+                marks: std::sync::Arc::default(),
                 sym: std::sync::Arc::default(),
                 keys: None,
             }),
         );
         let outcome = record
-            .read(&doc, &pass, thickness, &Chamber::LocalOnly)
+            .read(&doc, &pass, thickness, depth, &Chamber::LocalOnly)
             .expect("a refused measure is an entry, not a refusal");
         let SensitivityOutcome::MeasureRefused {
             node: Some(at),
@@ -2473,6 +2461,23 @@ mod tests {
         assert!(text.contains("the dual's alone"), "{text}");
     }
 
+    /// **A pass that does not carry the entry's parameter refuses at the
+    /// binding**: a derivative is read by parameter, so a pass seeded on
+    /// another one was built over other options than its entry's, and is
+    /// never that other parameter's derivative under this entry's name.
+    /// Red under a read of the pass's tangent whatever it carries.
+    #[test]
+    fn a_pass_seeded_on_another_parameter_refuses_at_the_binding() {
+        let (doc, depth, thickness) = slab(1.0);
+        let record = Record::new(&doc, &record_run(&doc), thickness).expect("binds");
+        let pass = pass_run(&doc, depth);
+        // `thickness` is a variable of this document the pass did not seed.
+        match record.read(&doc, &pass, thickness, thickness, &Chamber::LocalOnly) {
+            Err(Unread::Binding(v)) => assert_eq!(v, BindingViolation::Options),
+            other => panic!("a pass not carrying the parameter must refuse: {other:?}"),
+        }
+    }
+
     /// **A pass from another revision, tolerance or parts set refuses
     /// at the binding**, before its measured value is read.
     #[test]
@@ -2483,6 +2488,7 @@ mod tests {
             &doc,
             pass,
             thickness,
+            depth,
             &Chamber::LocalOnly,
         ) {
             Err(Unread::Binding(v)) => v,

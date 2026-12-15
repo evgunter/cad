@@ -960,7 +960,7 @@ fn a_parting_at_no_mark_falls_to_the_group_size_rung() {
         now: 1,
         cutters: GroupCutters::NotSeamBounded,
     };
-    use editor_core::resolve::{FirstTurn, Parting, first_turn};
+    use editor_core::resolve::{FirstTurn, Parting, compare};
     let c = |predicate| choice(predicate, Sign::Positive);
     let same = || c("bool_point_in_solid_plane");
     let at = |verdicts: Vec<Verdict>, marks: Vec<Mark>| vec![(h.node, (verdicts, marks))];
@@ -1012,7 +1012,7 @@ fn a_parting_at_no_mark_falls_to_the_group_size_rung() {
         };
         let ((v1, m1), (v2, m2)) = (path(&prior), path(&now));
         assert_eq!(
-            first_turn(
+            compare(
                 editor_core::resolve::Path {
                     verdicts: &v1,
                     marks: &m1,
@@ -1021,7 +1021,8 @@ fn a_parting_at_no_mark_falls_to_the_group_size_rung() {
                     verdicts: &v2,
                     marks: &m2,
                 },
-            ),
+            )
+            .branch,
             turn,
             "{case}: how the runs compare"
         );

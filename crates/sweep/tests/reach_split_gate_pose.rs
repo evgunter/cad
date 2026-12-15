@@ -446,17 +446,20 @@ fn split_posed(
 /// integral.
 #[test]
 fn a_cut_clear_of_the_face_splits_in_every_pose() {
-    // Pinned since PR 5728 (limb 2 for every carrier): at ε = 1e-12 a sphere
-    // fixture (extent 2236) refuses to revolve as limb 2's kernel limit, bound
-    // 3.35e-12. Whether that is an accepted kernel limit or a regression is
-    // the question of
+    // At ε = 1e-12 a sphere fixture (extent 2236) stops short of the cut:
+    // it revolves (since the polynomial along a conic charges its forms'
+    // coefficients their own chains, it no longer refuses as limb 2's kernel
+    // limit), and its finished body's pcurve certificate escalates its
+    // envelope's radius term at its own extent's rounding. Whether that is
+    // an accepted limit is the question of
     // `work/shell/main-red-five-slow-rows-refuse-at-limb-2s-kernel-limit-since-5728`;
     // until it closes, the row stops there, and the pin goes red the day the
-    // row passes.
-    test_utils::kernel_limit::pinned_row(
+    // row passes or stops otherwise.
+    test_utils::pinned_red::row(
         geom_core::Tol::witness().eps(),
         &[1e-12],
         "the posed sphere faces",
+        &["Pcurve", "Escalated", "EnvelopeTerm(Radius)"],
         a_cut_clear_of_the_face_splits_in_every_pose_row,
     );
 }

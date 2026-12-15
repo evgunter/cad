@@ -33,7 +33,7 @@ of edge never reach it:
 
 Pinned today as a PASS:
 `crates/sweep/tests/a_swept_cusp_is_legal_at_rest.rs`'s
-`a_loft_whose_sections_disagree_passes_with_the_seam_unjudged_by_kind`
+`a_loft_whose_sections_disagree_passes_with_the_seam_unjudged`
 lofts a section with a `.cusp()`-declared joint against one whose same
 joint is a corner, so the seam between those walls is a cusp at one
 end and a corner at the other; `validate_geometric` passes it and the
@@ -44,3 +44,19 @@ split rule's posture) or derive a verdict (for NURBS, from the
 description rather than the fit, O5's open conversation) — and pin it.
 
 Moved from RESTDATUM to RESTFRONT on 2026-11-20, by `git mv`, when RESTDATUM merged into RESTFRONT: RESTDATUM held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one RESTFRONT carries.
+
+## 2026-12-14 — class 2 narrowed, not resolved (EMBEDSMOOTH, PR 9264)
+
+`tier-3-reads-a-spline-faces-wedge-from-its-jet` retires the by-kind
+exemption: check 4's whole-edge fold reads a spline face at each station
+off its chart's jet. What the stations prove is now judged: a sign or
+class that changes between them refuses `MixedDihedral`, a lamina
+refuses, an undecided station escalates. What they only agree on, a
+crease, seam or wedge end at every station, earns no class and no mark
+(`geom_brep::WedgeRung::Span`), because no bound carries a station's
+reading across the spans between them
+(`embedsmooth/a-spline-faces-smooth-edge-walk-carries-no-drift-bound`,
+P1). So a wedge end beside a spline face still passes unjudged, now for
+that reason rather than its kind. The witness keeps its pass:
+`a_loft_whose_sections_disagree_passes_with_the_seam_unjudged`, the
+seam `Unmarked` with no class kept. Class 2 closes with the P1's bound.

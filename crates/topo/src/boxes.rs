@@ -4384,7 +4384,20 @@ pub(crate) mod sphere_rect_rows {
     /// arcs from pole to pole, each on its exact circle, described as the
     /// sphere cut by the circle's plane. The face holds both poles as
     /// vertices; the rest of the sphere is the sheet's second face.
-    pub(crate) fn sphere_lune_sheet((u0, u1): (f64, f64), tol: Tol) -> (Body<f64>, FaceKey) {
+    pub(crate) fn sphere_lune_sheet(u: (f64, f64), tol: Tol) -> (Body<f64>, FaceKey) {
+        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        sphere_lune_sheet_on(frame, u, tol)
+    }
+
+    /// [`sphere_lune_sheet`]'s lune, its meridians about `ẑ` as there, on
+    /// the unit sphere charted in `frame`: where `frame`'s axis is not
+    /// `ẑ`, the chart's poles are not the lune's, and its rows are not
+    /// coordinate lines.
+    pub(crate) fn sphere_lune_sheet_on(
+        frame: geom::Frame<f64>,
+        (u0, u1): (f64, f64),
+        tol: Tol,
+    ) -> (Body<f64>, FaceKey) {
         let radial = |u: f64| Vec3::new(u.cos(), u.sin(), 0.0);
         let (south, north) = (Point3::new(0.0, 0.0, -1.0), Point3::new(0.0, 0.0, 1.0));
         let mut body = Body::<f64>::new();
@@ -4394,7 +4407,7 @@ pub(crate) mod sphere_rect_rows {
                 seed.face,
                 FaceSurface::New {
                     surface: Surface::Sphere {
-                        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                        frame,
                         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
                     sense: true,
