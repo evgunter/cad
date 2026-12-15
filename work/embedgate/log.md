@@ -506,3 +506,4 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-15 14:45Z (orchestrator): edge-point-ties is at 860e88697b. The FaceFace row is now P1, with the touch-line spec appended.
   - New row: a-two-solid-union-finishes-without-its-cap-circles-point-touch-records. `keeping(&u.body, face_face)` finishes Ok without either cap circle's EF record. That is a possible false Ok, so I raised it to P1, and the gate lane confirms it outside the test helper.
   - The crossing unit has started on edge-point-ties, with a general TiePoint as its point name.
+- 2026-12-15 15:07Z (orchestrator): HELDRECORDS PR 9386 (bridge-touch-end, head b0b489d644; the EE minted meeting cites the door decision) is up into main and in full review. The crossing unit's door-decided half waits on its merge.
