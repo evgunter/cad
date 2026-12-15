@@ -844,11 +844,15 @@ pub(super) enum Whole {
 /// whose cells are dropped so is decided within the band, the finding
 /// DESIGN's `[topology.tiers]` refuses as ("a face refuses as within
 /// the band only where every point of it is decided so"). The search
-/// reads the live cell whose station stood farthest from the other
-/// face's carrier first ([`carrier_floor`], a distance from below,
-/// the cell's own once read on the face, else its parent's), the widest
-/// among equals, and halves it across its wider side, so it climbs
-/// toward where the face stands off the other. No width stops it: a
+/// reads first the live cell whose parent's station stood farthest from
+/// the other face's carrier ([`carrier_floor`], a distance from below,
+/// read where the station is on the face), the widest among equals, and
+/// halves it across its wider side, so it climbs toward where the face
+/// stands off the other. A cell whose station is not on the face is
+/// read after every cell read on it, nearest the face's own boundary
+/// first, so a face small in its window (a cap on a whole sphere's
+/// chart) is found where its boundary is rather than by gridding the
+/// window. No width stops it: a
 /// cell is dropped only by its bound, by its region
 /// ([`CellRegion::Outside`]), or not halved at the `f64` grid, which
 /// refuses as [`Whole::Floor`]. A capped cell, which the region never
@@ -889,9 +893,19 @@ fn a_point_clear_of(
         }
     }
     boundary.sort_by(|a, b| reach(b).total_cmp(&reach(a)));
+    // A cell whose station is not on the face is ordered by how near it
+    // comes to the face's own boundary, nearest first and behind every
+    // cell read on the face: a face small in its window lies where its
+    // boundary is.
+    let toward_the_face = |cell: &Cell| {
+        -boundary
+            .iter()
+            .map(|p| lo(separation(&cell.enc, p)))
+            .fold(f64::INFINITY, f64::min)
+    };
     if boundary
-        .into_iter()
-        .any(|p| matches!(clears(p, region), Read::Clear))
+        .iter()
+        .any(|&p| matches!(clears(p, region), Read::Clear))
     {
         return Whole::Found;
     }
@@ -1004,9 +1018,13 @@ fn a_point_clear_of(
         let key = if on {
             let floor = carrier_floor(other.surface, &station);
             farthest.0 = farthest.0.max(floor);
+            #[cfg(test)]
+            if floor > st.best.0 {
+                st.best = (floor, uv, w);
+            }
             floor
         } else {
-            key
+            key.min(toward_the_face(&cell))
         };
         if !past_the_band(bound, band) {
             count!(dropped_bound);
@@ -1108,6 +1126,7 @@ pub(crate) mod witness_stats {
         pub stop: &'static str,
         pub live_at_stop: usize,
         pub root: ((f64, f64), (f64, f64)),
+        pub best: (f64, (f64, f64), f64),
     }
 
     thread_local! {
