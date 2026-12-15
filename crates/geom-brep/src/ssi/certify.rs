@@ -725,14 +725,19 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
             },
         };
         let decided = decide_reported("ssi_on_locus_foot", Margin::of(proj.distance), band);
-        if let Some(short) = short
-            && !matches!(decided, Ok(Decided { sign: Sign::Zero, .. }))
-        {
-            return Err(SsiError::FootPointInconclusive {
-                t,
-                last_distance: short.nearest_distance,
-            });
-        }
+        // A stopped foot past the zero shows no miss: it ends as its
+        // undecided sibling does, a located refusal in the band.
+        let decided = match (short, decided) {
+            (Some(_), Ok(Decided { sign, margin, .. })) if sign != Sign::Zero => {
+                Err(geom_core::Indeterminate {
+                    margin,
+                    terminal_sliver: false,
+                    band,
+                    predicate: Some("ssi_on_locus_foot"),
+                })
+            }
+            (_, decided) => decided,
+        };
         worst = worst.max(proj.distance);
         if locatable(&decided) {
             at.spans.push(RefusedSpan { lo: t, hi: t });
@@ -779,7 +784,12 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
             .or_else(|short| surface.stopped_at(c, &short).ok_or(short));
         foot.is_ok_and(|proj| {
             matches!(
-                geom_core::k_stats::check_unlogged("ssi_image_miss_tell", proj.distance, band, "F21"),
+                geom_core::k_stats::check_unlogged(
+                    "ssi_image_miss_tell",
+                    proj.distance,
+                    band,
+                    "F21"
+                ),
                 Ok(Sign::Zero)
             )
         })

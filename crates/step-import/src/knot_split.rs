@@ -433,7 +433,10 @@ fn feet(solid: &SolidSpec, f: usize, s: &NurbsSurface<f64>) -> Vec<[f64; 4]> {
         for i in 0..=8 {
             let t = spec.t0 + (spec.t1 - spec.t0) * f64::from(i) / 8.0;
             let p = spec.carrier.eval(t);
-            let Ok(foot) = s.project(p).or_else(|short| s.stopped_at(p, &short).ok_or(short)) else {
+            let Ok(foot) = s
+                .project(p)
+                .or_else(|short| s.stopped_at(p, &short).ok_or(short))
+            else {
                 continue;
             };
             let jet = s.ders(foot.u, foot.v);

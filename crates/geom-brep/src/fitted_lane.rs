@@ -489,7 +489,10 @@ mod wiring_rows {
         ) {
             return Err("general_image_lane is not `pcurve_cache::general_image_lane`");
         }
-        if !std::ptr::fn_addr_eq(lane.chart_foot_lane, chart_foot_lane::<T> as fn(_, _, _) -> _) {
+        if !std::ptr::fn_addr_eq(
+            lane.chart_foot_lane,
+            chart_foot_lane::<T> as fn(_, _, _) -> _,
+        ) {
             return Err("chart_foot_lane is not `pcurve_cache::chart_foot_lane`");
         }
         if !std::ptr::fn_addr_eq(

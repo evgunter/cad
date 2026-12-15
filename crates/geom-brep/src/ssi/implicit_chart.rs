@@ -412,7 +412,11 @@ impl<'a> ImplicitSection<'a> {
     /// [`SsiError::SeedOutsideChartTube`] where the certified branch's
     /// tube does not hold the settled state.
     pub fn branch_at(&mut self, seed: Point3<f64>) -> Result<SectionReading<'_>, SsiError> {
-        let (u, v) = foot(self.lane.wall.charted().surface(), seed, self.lane.wall.band())?;
+        let (u, v) = foot(
+            self.lane.wall.charted().surface(),
+            seed,
+            self.lane.wall.band(),
+        )?;
         let x = self.lane.ends()?.settle([u, v])?;
         if let Some(i) = self.banked.holding(&x) {
             return Ok(SectionReading::Branch(&self.banked.branches[i]));

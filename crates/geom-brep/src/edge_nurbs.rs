@@ -1710,34 +1710,36 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
     // speeds are the tube's, which incidence does not ask.
     let eval = |t| carrier.eval(t);
     let (domain, ends) = crate::carrier_net::carrier_span(carrier, params);
-    let fitted =
-        chart_image(Schedule::new(&eval, domain, ends), chart, band, |_, _| Ok(())).and_then(|pcurve| {
-            geom_core::solved::admit_net(&pcurve, enter, |pcurve| {
-                #[cfg(test)]
-                if crate::pcurve_cache::mutants::net_entry_unchecked() {
-                    return Ok(PlaneNurbsIncidence {
-                        on_locus_max: T::zero(),
-                        hull_sup: T::zero(),
-                    });
-                }
-                crate::ssi::certify::incidence_limbs(
-                    carrier,
-                    params,
-                    &[
-                        IncidenceOperand::Analytic(plane),
-                        IncidenceOperand::Chart(chart, pcurve),
-                    ],
-                    band,
-                    &mut crate::ssi::certify::Refused::default(),
-                )
-                .map(|(on_locus_max, hull_sup)| PlaneNurbsIncidence {
-                    on_locus_max,
-                    hull_sup,
-                })
-                .map_err(refusal)
+    let fitted = chart_image(Schedule::new(&eval, domain, ends), chart, band, |_, _| {
+        Ok(())
+    })
+    .and_then(|pcurve| {
+        geom_core::solved::admit_net(&pcurve, enter, |pcurve| {
+            #[cfg(test)]
+            if crate::pcurve_cache::mutants::net_entry_unchecked() {
+                return Ok(PlaneNurbsIncidence {
+                    on_locus_max: T::zero(),
+                    hull_sup: T::zero(),
+                });
+            }
+            crate::ssi::certify::incidence_limbs(
+                carrier,
+                params,
+                &[
+                    IncidenceOperand::Analytic(plane),
+                    IncidenceOperand::Chart(chart, pcurve),
+                ],
+                band,
+                &mut crate::ssi::certify::Refused::default(),
+            )
+            .map(|(on_locus_max, hull_sup)| PlaneNurbsIncidence {
+                on_locus_max,
+                hull_sup,
             })
-            .map(|admitted| *admitted.bound())
-        });
+            .map_err(refusal)
+        })
+        .map(|admitted| *admitted.bound())
+    });
     fitted.map_err(|e| after_exact(e, exact.as_ref().and_then(ExactRim::refused)))
 }
 
@@ -3394,9 +3396,9 @@ where
         let proj =
             crate::stopped_foot::surface_foot(wall, p, wall.project(p), band, "chart_image_foot")
                 .map_err(|e| PlaneNurbsRefusal::FootPointInconclusive {
-                    sample: i,
-                    last_distance: e.nearest_distance,
-                })?;
+                sample: i,
+                last_distance: e.nearest_distance,
+            })?;
         let foot = Point2::new(proj.u, proj.v);
         uv.push(foot);
         params.push(frac);

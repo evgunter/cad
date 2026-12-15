@@ -3260,7 +3260,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                 let lane = Self::certified();
                 let row = "spline_face_stored_root_on";
                 let (t, foot) = decide_admit(row, candidate, held, band, |at: T| {
-                    let (residual, witness) = match lane.surface_foot(chart, carrier.eval(at), band) {
+                    let (residual, witness) = match lane.surface_foot(chart, carrier.eval(at), band)
+                    {
                         Ok(foot) => (geom_core::Margin::of(foot.distance), true),
                         Err(_) => (geom_core::Margin::of(T::zero()), false),
                     };

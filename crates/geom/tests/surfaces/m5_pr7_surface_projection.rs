@@ -158,7 +158,10 @@ fn poison_input_refuses_typed_and_never_panics() {
     let s = bump_patch();
     let bad = s.project(Point3::new(f64::NAN, 0.0, 0.0));
     let e = bad.expect_err("NaN converges nowhere");
-    assert!(e.nearest_distance.is_nan(), "poison holds no nearest iterate: {e:?}");
+    assert!(
+        e.nearest_distance.is_nan(),
+        "poison holds no nearest iterate: {e:?}"
+    );
     // The Display carries the diagnosis without pretending to a foot.
     let msg = format!("{e}");
     assert!(msg.contains("surface projection stopped short"), "{msg}");
@@ -302,8 +305,9 @@ fn opaques(profile: &geom_core::sym::profile::SymProfile) -> u64 {
 /// payload carries them; each still enters `T` as its own unknown, which
 /// the session profile counts at the session's end. The sweep mints one
 /// per `u` row and one per sample; each Newton pass mints two for its
-/// jet, and an accepted foot two more. The stagnation step is a length
-/// decided at `f64` and mints none.
+/// jet, and the foot is a pass's jet: the crown settles on the cosine at
+/// the pass after its last step, the clamped edge on the zero step of
+/// its last pass. The step is a length decided at `f64` and mints none.
 #[test]
 fn the_sweep_and_the_newton_jets_mint_their_unknowns() {
     use geom::PROJECT_SEEDS_PER_SPAN;
@@ -329,9 +333,9 @@ fn the_sweep_and_the_newton_jets_mint_their_unknowns() {
         n + n * n,
         "the bump is one window: one unknown per u row and one per sample"
     );
-    for (label, q) in [
-        ("crown foot", (0.5, 0.5, 2.0)),
-        ("clamped edge", (-4.0, 0.5, 0.0)),
+    for (label, q, passes_past_steps) in [
+        ("crown foot", (0.5, 0.5, 2.0), 1),
+        ("clamped edge", (-4.0, 0.5, 0.0), 0),
     ] {
         start_profile();
         let (iterations, _) = with_session(budget, || {
@@ -342,8 +346,51 @@ fn the_sweep_and_the_newton_jets_mint_their_unknowns() {
         assert!(iterations > 0, "{label}: the fixture takes a Newton step");
         assert_eq!(
             atoms,
-            n + n * n + 2 * iterations as u64 + 2,
-            "{label}: the sweep's samples, every pass's jet, and the accepted foot are unknowns"
+            n + n * n + 2 * (iterations as u64 + passes_past_steps),
+            "{label}: the sweep's samples and every pass's jet are unknowns"
         );
     }
+}
+
+/// **A point on a surface a kilometre out stops on its own iterates.**
+/// The bump moved to `(1000, −1000, 500)`, projected from points of its
+/// own at nine places: one float spacing there is past 1e-13 m, so the
+/// cosine reads rounding and the run settles on an exact zero step or
+/// stops short at a cycle or the budget. Every run hands back a foot
+/// within 1e-11 m of its point — settled, or the nearest iterate of a run
+/// that stopped short — and the row asserts that some run did stop
+/// short, so the stopped path is read. Red against a run refused with no
+/// iterate handed back, and against a nearest iterate that is not the
+/// nearest.
+#[test]
+fn a_point_on_a_far_surface_stops_with_its_nearest_iterate_on_it() {
+    use geom::ProjectionStop;
+    let near = bump_patch();
+    let far = near.map_points(|p| Point3::new(p.x + 1000.0, p.y - 1000.0, p.z + 500.0));
+    let mut stopped = 0usize;
+    for (u, v) in
+        (1..=3).flat_map(|i| (1..=3).map(move |j| (0.25 * f64::from(i), 0.25 * f64::from(j))))
+    {
+        let p = far.eval(u, v);
+        let foot = match far.project(p) {
+            Ok(foot) => foot,
+            Err(short) => {
+                stopped += 1;
+                assert!(
+                    matches!(short.stop, ProjectionStop::Cycle | ProjectionStop::Budget),
+                    "({u}, {v}): a far run stops on its iterates: {short:?}"
+                );
+                let foot = far
+                    .stopped_at(p, &short)
+                    .expect("a stopped run holds an iterate");
+                assert!(
+                    foot.distance.to_bits() == short.nearest_distance.to_bits(),
+                    "({u}, {v}): the foot handed back is the nearest iterate: {foot:?} {short:?}"
+                );
+                foot
+            }
+        };
+        assert!(foot.distance <= 1e-11, "({u}, {v}): {foot:?}");
+    }
+    assert!(stopped > 0, "some far run stops short of its cosine");
 }

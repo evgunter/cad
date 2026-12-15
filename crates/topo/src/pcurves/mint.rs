@@ -1137,8 +1137,12 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         // (`work/pcert/a-spline-seam-on-an-interior-column-is-offered-no-measured-column.md`).
         if (row_space.forward || row_space.backward)
             && let (Some(f0), Some(f1)) = (
-                derive_chart_foot(carrier.eval(t0), surface, band).ok().flatten(),
-                derive_chart_foot(carrier.eval(t1), surface, band).ok().flatten(),
+                derive_chart_foot(carrier.eval(t0), surface, band)
+                    .ok()
+                    .flatten(),
+                derive_chart_foot(carrier.eval(t1), surface, band)
+                    .ok()
+                    .flatten(),
             )
         {
             let rising = f1.x > f0.x;
