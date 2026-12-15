@@ -49,10 +49,12 @@ fn hand_mesh(positions: Vec<Point3<f64>>, triangles: Vec<[u32; 3]>) -> Mesh {
     Mesh {
         positions,
         patches: vec![FacePatch {
+            solid: Default::default(),
             face: fk,
             triangles,
         }],
         boundaries: Vec::new(),
+        chordal: 1.0,
     }
 }
 

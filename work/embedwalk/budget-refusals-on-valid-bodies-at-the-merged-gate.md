@@ -159,7 +159,7 @@ routes every group but the last:
   - `others` `witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named`: Pairs Plane/Plane
 - NURBS walls: a collapsed side's twin strut (`mesh`) and a tilted circle elbow at the loft door; faces share four vertices (`Budget(Pairs)`) (2):
   - `mesh` `trimmed::collapsed_rows::a_collapsed_side_is_walked_as_its_unpinned_twins_strut_is_chorded`: Pairs Nurbs/Nurbs
-  - `sweep` `pinned_corners_at_the_loft_door::a_tilted_circle_elbow_just_clear_of_its_tangent_builds`: Pairs Nurbs/Nurbs
+  - `sweep` `pinned_corners_at_the_loft_door::a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns`: Pairs Nurbs/Nurbs
 - Torus and sphere pairs (`Budget(Pairs)`): thin tube walls, the plane under a donut's tube, sphere seam regions (6):
   - `sweep` `germ_plane_torus_frame::a_band_pose_under_the_tubes_top_reaches_the_donuts_door`: Pairs Plane/Torus; Pairs Torus/Plane
   - `sweep` `the_door_reads_seam_regions_as_tier_3_does::a_corrupt_body_does_not_finish_and_the_raw_door_panics_only_where_it_did`: Pairs Sphere/Sphere
@@ -274,7 +274,7 @@ Their asks up to the cap are read.
 | `editor-core` | `a_taken_slab_over_a_box_is_never_refused_as_a_flip::a_slab_under_a_taker_over_wider_boxes_is_never_refused_as_a_flip` | `Budget(Pairs)` Plane/Plane | routed (new row) |
 | `editor-core` | `witness_premises_rows::a_flip_on_a_body_with_a_round_hole_is_refused_named` | `Budget(Pairs)` Plane/Plane | routed (new row) |
 | `mesh` | `trimmed::collapsed_rows::a_collapsed_side_is_walked_as_its_unpinned_twins_strut_is_chorded` | `CollapsedChart` | off this row: carried by `embed/a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate` |
-| `sweep` | `pinned_corners_at_the_loft_door::a_tilted_circle_elbow_just_clear_of_its_tangent_builds` | `Crosses` at `9.4e-10`, Nurbs `6v1` against itself | routed (new row) |
+| `sweep` | `pinned_corners_at_the_loft_door::a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns` | `Crosses` at `9.4e-10`, Nurbs `6v1` against itself | routed (new row) |
 | `sweep` | `germ_plane_torus_frame::a_band_pose_under_the_tubes_top_reaches_the_donuts_door` | `Budget(Depth)` Torus/Plane | routed |
 | `sweep` | `the_door_reads_seam_regions_as_tier_3_does::a_corrupt_body_does_not_finish_and_the_raw_door_panics_only_where_it_did` | `Budget(Pairs)` Sphere/Sphere | routed (new row) |
 | `sweep` | `…::an_over_cover_whose_region_encodes_its_side_is_refused_by_the_census` | the same | routed (new row) |
@@ -302,7 +302,7 @@ pairs, cells and numbers.
 | a torus cell read whole beside a plane's part across the thin cap strip the plane cuts off the tube's top | EMBEDWALK `curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented` | `a_band_pose_under_the_tubes_top_reaches_the_donuts_door` |
 | two lunes of one sphere sharing meridians and a pole: the cells overlap on the one carrier, and no separator parts the presented sides | new, EMBEDWALK `two-lunes-of-one-balls-sphere-sharing-meridians-and-a-pole-spend-the-pair-budget` (P1) | both `the_door_reads_seam_regions_as_tier_3_does` rows |
 | a torus bore of minor radius about `1.4e-8`, its halves across the tube both `P-side`, halved along the major circle | new, EMBEDWALK `a-torus-whose-minor-radius-is-a-band-or-two-spends-the-pair-budget-along-its-major-circle` (P1) | `r2_the_bore_has_a_nonempty_escalating_zone` |
-| a loft wall pinched at an elbow: two chart points one short ruling apart read as a crossing under the band; `monotone` fails across the pinch | new, EMBEDWALK `a-loft-wall-pinched-to-a-few-hundred-eps-reads-crosses-against-itself-within-the-band` (P1) | `a_tilted_circle_elbow_just_clear_of_its_tangent_builds` |
+| a loft wall pinched at an elbow: two chart points one short ruling apart read as a crossing under the band; `monotone` fails across the pinch | new, EMBEDWALK `a-loft-wall-pinched-to-a-few-hundred-eps-reads-crosses-against-itself-within-the-band` (P1) | `a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns` |
 | plane corners of a body over a document box: `present_plane`'s corner-frame coordinates uncertified at an enclosure vertex | new, EMBED `a-body-over-a-document-box-spends-the-pair-budget-at-its-plane-corners` (P1) | both `editor-core` rows |
 | a spline wall against itself at its collapsed side | EMBED `a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate` (section added) | the `mesh` row |
 

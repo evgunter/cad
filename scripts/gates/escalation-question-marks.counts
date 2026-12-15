@@ -48,3 +48,8 @@ crates/geom-brep/src/ssi/ends.rs 1
 crates/geom-brep/src/quartic.rs 1
 # props curved: sphere_boundary decides every edge's rim.
 crates/geom-brep/src/props/curved.rs 1
+# dihedral_side: chart_station_jets decides, in both chart directions,
+# every crease run the station is not on lies off it in space (another
+# sheet escalates); every line is needed, so the first refusal is as good
+# as any.
+crates/geom-brep/src/dihedral_side.rs 1

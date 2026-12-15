@@ -636,7 +636,12 @@ pub use topo::{
 };
 
 // --- 7. Tessellation and export -------------------------------
-pub use mesh::{Mesh, TessellateError, tessellate};
+// `read_bounds` is the STL writers' door: they take only the `Bounds` it
+// makes, and `Unbounded` (with its `BoundaryFailure`) is what it refuses
+// with, so a caller who writes a file can match on the refusal it gets.
+pub use mesh::{
+    BoundaryFailure, Bounds, Mesh, TessellateError, Unbounded, read_bounds, tessellate,
+};
 pub use step_export::{StepExportError, StepOptions, step_string, write_step};
 // **`PromotedKind` is `StepImportError::RecognitionAmbiguous`'s
 // discriminant** — which analytic kind's estimator declined on a face
