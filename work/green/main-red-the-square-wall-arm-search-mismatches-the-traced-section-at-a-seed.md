@@ -78,3 +78,8 @@ way reports it identically. PR 9303 touches `section_cert.rs` only to add
 a match arm for `CarryRefusal::SideRow`, which is why the slow set ran
 the row at all. Same shape as
 `the-square-wall-fuzzer-finds-a-strip-crossing-at-a-tubes-top-read-tangent`.
+
+Seed `0x3109468b72109f20` (PR 9303 at `eebe108b19`) fails the same way:
+one mismatch, "a strip crossing at a tube circle's top", read `R-tan`
+`section_torus_square_wall_fold_half`, R 0.1018, r 0.0942. Main
+`b88f36e7e5` built locally reports it identically.
