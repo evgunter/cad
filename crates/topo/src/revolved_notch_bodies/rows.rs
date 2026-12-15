@@ -585,6 +585,64 @@ fn every_pose(bands: f64) -> Vec<Asked> {
     bodies
 }
 
+/// The notch with `T`'s rim `bands` bands over `P` (the control's is
+/// five), as built in every pose and mirrored across a generic plane,
+/// each named and completed but not finished: the finish is what the
+/// rows ask of it.
+fn every_pose_unfinished(bands: f64) -> Vec<(String, Body<T>, BTreeMap<&'static str, FaceKey>)> {
+    let width = bands * band() / sine();
+    let complete = |mut body: Body<T>| {
+        crate::finish::complete_in_place(&mut body, tol()).expect("the notch completes");
+        body
+    };
+    let mut bodies: Vec<_> = POSES
+        .iter()
+        .map(|pose| {
+            let built = the_revolved_notch(width, *pose);
+            let what = format!("the notch {bands} bands over P, {}, at {SCALAR}", pose.name);
+            (what, complete(built.body), built.faces)
+        })
+        .collect();
+    let reflection = crate::Reflection::across(
+        pt([0.1, -0.2, 0.3]),
+        geom_core::Vec3::new(T::from_f64(1.0), T::from_f64(2.0), T::from_f64(3.0)),
+        tol(),
+    )
+    .expect("a mirror");
+    let mirrored = crate::mirror::mirror_body(&bodies[0].1, &reflection).expect("a mirror");
+    let faces = bodies[0].2.clone();
+    bodies.push((
+        format!("the notch {bands} bands over P, mirrored, at {SCALAR}"),
+        complete(mirrored),
+        faces,
+    ));
+    bodies
+}
+
+#[test]
+fn tmp_measure_every_pose_finish() {
+    for bands in [0.03, 0.3, 5.0] {
+        for (what, body, faces) in every_pose_unfinished(bands) {
+            let names: BTreeMap<FaceKey, &str> = faces.iter().map(|(n, f)| (*f, *n)).collect();
+            match <T as crate::AtRestPolicy>::finish(crate::Built::of(body), tol()) {
+                Ok(_) => println!("TMPM {what}: finishes"),
+                Err(e) => {
+                    for f in e.as_slice() {
+                        let s = format!("{f:?}");
+                        let s: String = s.chars().take(200).collect();
+                        let named = match f {
+                            crate::ValidationError::BoundaryMeetsItself { faces: [a, b], .. } => format!("{:?}/{:?}", names.get(a), names.get(b)),
+                            crate::ValidationError::EmbeddingUncertified { refusal, .. } => format!("{refusal:?}").chars().take(160).collect(),
+                            _ => String::new(),
+                        };
+                        println!("TMPM {what}: {named} :: {s}");
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// **The notch whose rim stands inside the band over its plate is
 /// refused in every pose, each ask on what it reads**: `T`'s rim 0.03
 /// and 0.3 bands over `P`, and the control's five, as built, turned, a
