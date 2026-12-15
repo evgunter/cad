@@ -1285,3 +1285,28 @@ designer the questions the other's state raises.
   of any member not laid, and the four rows.
 - Lane told at 00:42Z (priority now). The question to Ev waits on its
   runs under this text.
+
+## The corrected clause built and run on forced cells (lane, 2026-12-15 00:53Z)
+
+- Report: `tesslane-which-folds-give-up-a-lattice-node-corrected-clause-lane.md`
+  (probe `2e48e2a825`, switch `LANE_R2C`; the lane's figures, not
+  re-run by the orchestrator).
+- Before this build the probe chained, per face; the earlier
+  three-end merge on the forced cell was a chained cluster (0.053 rad
+  wide against a forced threshold of 0.03).
+- Under the agreed clause and anchored clusters the forced cell
+  meshes (186 triangles); rims owning no end carry one point per
+  line; the owning rim keeps its end and takes none at the line;
+  every face holds the line at the lesser.
+- The four rows: three chained ends give two lines; reversed visiting
+  order gives the same canonical mesh; the wrap gives one line at the
+  first end the scan meets, but that cell refuses `FoldedTriangle`
+  under the forced 1.6 rad threshold (main meshes it); a division
+  point near a cluster's last member is not laid.
+- Not built: a physical body with the owns-neither topology, or one
+  with two ends near the wrap. Both stay owed by the unit.
+- Open with the lane: what "the nodes at the −333.20 and −26.80 lines
+  are dropped by the clearance" on face 1v11 means for the line being
+  held on every face (asked 00:58Z).
+- Not sent to the designers as a round: nothing in it asks them for a
+  decision. It goes with the final text of the question.
