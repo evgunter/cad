@@ -4270,8 +4270,11 @@ mod tests {
         /// `(∫∫ f, ∫∫ g)` over `{u ∈ [ua, ub], lo(u) ≤ v ≤ hi(u)}`:
         /// iterated Gauss–Legendre, `u` cut at the chart's `u` knots and
         /// where `lo` or `hi` crosses a `v` knot (scanned and bisected),
-        /// each piece in `sub` more, and `v` cut at the `v` knots, so every
-        /// rule sees one smooth piece.
+        /// each piece in `sub` more, and `v` cut at the `v` knots, each
+        /// piece in `sub / 4` more (at least one), so every rule sees one
+        /// smooth piece. Read at two `sub`s, the drift between them sees
+        /// both directions' resolution: the integrand is rational in `v`
+        /// as well as `u` once the weights vary along `v`.
         pub(super) fn region(
             chart: &Chart,
             (ua, ub): (f64, f64),
@@ -4327,12 +4330,20 @@ mod tests {
                         let mut vc = vec![v0];
                         vc.extend(bv.iter().copied().filter(|&k| v0 < k && k < v1));
                         vc.push(v1);
+                        let vsub = (sub / 4).max(1);
                         for vw in vc.windows(2) {
-                            for &(y, wy) in &rule {
-                                let (f, g) = chart.fg(u, vw[0] + (vw[1] - vw[0]) * y);
-                                let jac = (q - p) * wx * (vw[1] - vw[0]) * wy;
-                                tf += jac * f;
-                                tg += jac * g;
+                            for vp in 0..vsub {
+                                #[allow(clippy::cast_precision_loss)]
+                                let (c, d) = (
+                                    vw[0] + (vw[1] - vw[0]) * vp as f64 / vsub as f64,
+                                    vw[0] + (vw[1] - vw[0]) * (vp + 1) as f64 / vsub as f64,
+                                );
+                                for &(y, wy) in &rule {
+                                    let (f, g) = chart.fg(u, c + (d - c) * y);
+                                    let jac = (q - p) * wx * (d - c) * wy;
+                                    tf += jac * f;
+                                    tg += jac * g;
+                                }
                             }
                         }
                     }
@@ -5417,7 +5428,35 @@ mod tests {
             !net_t.weights_constant_along_v() && net_t.weights_constant_along_u(),
             "the fixture's weights lie along v"
         );
-        let chords_t: Vec<TrimChord> = chords.iter().map(TrimChord::transposed).collect();
+        // The transposed trim written out, not derived: the same loop with
+        // each point's coordinates swapped by hand.
+        let chords_t = vec![
+            iso((0.0, 0.0), (0.0, 1.0)),
+            iso((0.0, 1.0), (c[2], 1.0)),
+            general(&[(c[2], 1.0), (c[1], 0.5), (c[0], 0.0)], 0.0),
+            iso((c[0], 0.0), (0.0, 0.0)),
+        ];
+        let bits = |p: RPt2| [p.0.lo(), p.0.hi(), p.1.lo(), p.1.hi()].map(f64::to_bits);
+        for (k, (by_hand, derived)) in chords_t
+            .iter()
+            .zip(chords.iter().map(TrimChord::transposed))
+            .enumerate()
+        {
+            let points = |c: &TrimChord| {
+                let mut v = vec![bits(c.a), bits(c.b)];
+                v.extend(
+                    c.piece
+                        .iter()
+                        .flat_map(|img| img.control.iter().map(|&p| bits(p))),
+                );
+                v
+            };
+            assert_eq!(
+                points(by_hand),
+                points(&derived),
+                "chord {k}: TrimChord::transposed swaps every point"
+            );
+        }
         let out = trimmed(&net_t, &chords_t, window).expect("the transposed wall answers");
         let moment = quarter_arc_moment(c);
         let slack = 1e-13 * r * r * h * moment;
@@ -5745,6 +5784,45 @@ mod tests {
         assert!(escapes.is_empty(), "{escapes:#?}");
         let names: Vec<&str> = refused.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(names, [""; 0], "the runs that refuse: {refused:?}");
+    }
+
+    /// **The composite inner rule's two remainder reads are enclosures
+    /// over the cell, not samples at its midpoint.** On one leg
+    /// `[0, 1]`, `g = 1/(1 + v)³` (a quotient's shape, convex, its
+    /// derivatives varying several-fold across a cell) is integrated by
+    /// [`column_midpoint`] and [`column_mean`] at 1, 2 and 4 cells: each
+    /// reading must hold `∫g = 3/8` exactly. Read at the midpoint, the
+    /// midpoint rule's remainder `(h³/24)·g_vv` is a point, and so is
+    /// the mean rule's `h·g`, and neither point is the integral: either
+    /// swap reds this row (planted and measured on `quad/rational-along-v`).
+    #[test]
+    fn the_composite_inner_rules_remainders_are_read_over_the_cell() {
+        let column = Column {
+            below: Vec::new(),
+            vk: 0.0,
+            mid_v: 0.5,
+        };
+        let at = |c: Collapse<'_>| match c {
+            Collapse::AtSpan { t, .. } => *t,
+            Collapse::At(t) => pt(t),
+            Collapse::Over(_) => panic!("the column reads spans"),
+        };
+        let g = |c: Collapse<'_>| pt(1.0) / (pt(1.0) + at(c)).powi(3);
+        let g_vv = |c: Collapse<'_>| pt(12.0) / (pt(1.0) + at(c)).powi(5);
+        let truth = 0.375;
+        for pieces in [1, 2, 4] {
+            let (value, remainder) = column_midpoint(&column, pt(1.0), pieces, &g, &g_vv);
+            let midpoint = value + remainder;
+            assert!(
+                midpoint.lo() <= truth && truth <= midpoint.hi(),
+                "{pieces} cells: the midpoint rule {midpoint:?} with its remainder excludes 3/8"
+            );
+            let mean = column_mean(&column, pt(1.0), pieces, &g);
+            assert!(
+                mean.lo() <= truth && truth <= mean.hi(),
+                "{pieces} cells: the cell means {mean:?} exclude 3/8"
+            );
+        }
     }
 
     /// [`rational_trough`] with its weights varying along `v` as well,

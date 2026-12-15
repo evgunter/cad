@@ -520,12 +520,7 @@ impl PatchNet<'_> {
     /// `f64` structure, C6): [`Self::weights_constant_along_v`] of the
     /// [transposed](Self::transposed) net.
     pub(super) fn weights_constant_along_u(&self) -> bool {
-        let nv = self.knots_v().control_count();
-        nv > 0
-            && self.with_weights(|ws| {
-                ws.chunks_exact(nv)
-                    .all(|row| row.iter().zip(&ws[..nv]).all(|(x, y)| x.lo() == y.lo()))
-            })
+        self.transposed().weights_constant_along_v()
     }
 
     /// The same patch with `u` and `v` exchanged: control point `(i, j)`

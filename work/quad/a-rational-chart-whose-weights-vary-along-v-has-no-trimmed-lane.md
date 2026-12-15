@@ -99,13 +99,19 @@ of the rational piece, so the run's budget sees it. Uncertifiable input
 still refuses typed (non-positive weights, the monotone-piece refusal
 when the quotient's tangent hull loses the chord's direction).
 
-**Rows** (all red on main with `TRIM_RATIONAL_ALONG_V`, run there):
+**Rows** (red on main by stand-in: the rows use the new transposition
+helpers and do not compile on main, so a scratch test on `a41ea9fd6c`
+built each row's chart and ran the lane, and every one refused with
+`TRIM_RATIONAL_ALONG_V`):
 `a_wall_whose_weights_lie_along_v_is_read_transposed`,
 `a_nurbs_sphere_and_torus_trimmed_by_a_general_row_hold_their_closed_forms`,
 `the_composite_inner_arm_holds_the_reference_across_charts_and_regions`,
 `the_composite_inner_arms_remainder_holds_the_reference_and_narrows`,
 and `a_constant_weight_chart_is_measured_as_its_polynomial`'s varying
-case. Lily wall 8 builds at ε 1e-9 (`lily::wall8_measures`, its volume
+case. `the_composite_inner_rules_remainders_are_read_over_the_cell` holds
+both remainder reads to enclosures over the cell: sampling `f_vv` or
+`f_uu` at the cell's midpoint reds it (planted and measured; the first
+also reds the across-charts row). Lily wall 8 builds at ε 1e-9 (`lily::wall8_measures`, its volume
 held to its mesh's).
 
 The time the entering round's area costs on such a long chart is
