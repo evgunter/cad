@@ -2575,3 +2575,86 @@ fn a_cusp_is_read_only_on_an_edge_both_faces_hold() {
         "the fold reads embedded, or as a cusp: {got:?}"
     );
 }
+
+#[test]
+fn reva_probe_folds_across_ties() {
+    use crate::rest_facts::SpanTie;
+    let find_v = |body: &Body<f64>, at: [f64; 3], not: Option<VertexKey>| {
+        body.vertex_points()
+            .filter(|(v, p)| p.equals_exactly(Point3::from_array(at)) && Some(*v) != not)
+            .map(|(v, _)| v)
+            .collect::<Vec<_>>()
+    };
+    let edge_between = |body: &Body<f64>, a: VertexKey, b: VertexKey| {
+        body.edges().map(|(e, _)| e).find(|&e| {
+            let (s, t) = crate::query::edge_ends(body, e);
+            (s, t) == (a, b) || (s, t) == (b, a)
+        })
+    };
+    // Span folds, several placements / orientations.
+    let span_parts: &[(&str, Part, [f64; 3], [f64; 3])] = &[
+        ("pin3 y-back", ([0.3, 0.0, 0.0], [0.4, 0.0, 0.0], [0.0, -0.3, 0.0], [0.0, 0.0, 0.3]), [0.3, 0.0, 0.0], [0.7, 0.0, 0.0]),
+        ("z-back", ([0.3, 0.0, 0.0], [0.4, 0.0, 0.0], [0.0, 0.3, 0.0], [0.0, 0.0, -0.3]), [0.3, 0.0, 0.0], [0.7, 0.0, 0.0]),
+        ("y-back reversed a", ([0.7, 0.0, 0.0], [-0.4, 0.0, 0.0], [0.0, 0.0, 0.3], [0.0, -0.3, 0.0]), [0.7, 0.0, 0.0], [0.3, 0.0, 0.0]),
+        ("y-back from cube end", ([0.0, 0.0, 0.0], [0.4, 0.0, 0.0], [0.0, -0.3, 0.0], [0.0, 0.0, 0.3]), [0.0, 0.0, 0.0], [0.4, 0.0, 0.0]),
+        ("y-back thin tilt", ([0.3, 0.0, 0.0], [0.4, 0.0, 0.0], [0.0, -0.3, 0.05], [0.0, 0.0, 0.3]), [0.3, 0.0, 0.0], [0.7, 0.0, 0.0]),
+        ("checker diag (valid)", ([0.3, 0.0, 0.0], [0.4, 0.0, 0.0], [0.0, 0.0, -0.3], [0.0, -0.3, 0.0]), [0.3, 0.0, 0.0], [0.7, 0.0, 0.0]),
+        ("inside cube (crossing)", ([0.3, 0.0, 0.0], [0.4, 0.0, 0.0], [0.0, 0.0, 0.3], [0.0, 0.3, 0.0]), [0.3, 0.0, 0.0], [0.7, 0.0, 0.0]),
+    ];
+    for (name, part, s, t) in span_parts {
+        let (body, _corners, cube) = cube_and_parts(&[*part]);
+        let cube_vs = |p: [f64; 3]| find_v(&body, p, None);
+        let mine = |p: [f64; 3]| {
+            find_v(&body, p, None)
+                .into_iter()
+                .find(|v| {
+                    let (a, b) = crate::query::edge_ends(&body, cube);
+                    *v != a && *v != b
+                })
+        };
+        let (Some(c), Some(far)) = (mine(*s), mine(*t)) else {
+            eprintln!("REVA {name}: ends not found {:?} {:?}", cube_vs(*s), cube_vs(*t));
+            continue;
+        };
+        let Some(edge) = edge_between(&body, c, far) else {
+            eprintln!("REVA {name}: no edge");
+            continue;
+        };
+        for flip in [false, true] {
+            let (edges, ends) = if flip { ([edge, cube], [far, c]) } else { ([cube, edge], [c, far]) };
+            let got = verdict_tied(
+                &body,
+                RecordTies {
+                    on_edges: vec![(c, cube), (far, cube)],
+                    spans: vec![SpanTie { edges, ends }],
+                    ..RecordTies::default()
+                },
+            );
+            eprintln!("REVA span {name} flip={flip}: {got:?}");
+        }
+    }
+    // VE cut fold: a rhombus face back to back on y = 0, its corner on the edge.
+    for (name, part) in [
+        ("ve y-back", ([0.5, 0.0, 0.0], [0.2, 0.0, 0.2], [-0.2, 0.0, 0.2], [0.0, -0.3, 0.0])),
+        ("ve y-back flat edge-on", ([0.5, 0.0, 0.0], [0.2, 0.0, 0.0], [0.0, 0.0, 0.3], [0.0, -0.3, 0.0])),
+    ] {
+        let (body, corners, cube) = cube_and_parts(&[part]);
+        let got = verdict_tied(
+            &body,
+            RecordTies { on_edges: vec![(corners[0], cube)], ..RecordTies::default() },
+        );
+        eprintln!("REVA ve {name}: {got:?}");
+    }
+    // Shared point key: a part's corner tied to the cube's corner, its face back to back.
+    for (name, part) in [
+        ("key y-back", ([0.0, 0.0, 0.0], [0.3, 0.0, 0.3], [0.0, 0.0, 0.3], [0.0, -0.3, 0.0])),
+        ("key y-back b", ([0.0, 0.0, 0.0], [0.3, 0.0, 0.1], [0.1, 0.0, 0.3], [0.0, -0.3, 0.0])),
+    ] {
+        let (body, corners, _cube) = cube_and_parts(&[part]);
+        let cv = find_v(&body, [0.0, 0.0, 0.0], Some(corners[0]));
+        let got = verdict(&body, &[[cv[0], corners[0]]]);
+        eprintln!("REVA key {name}: {got:?}");
+        let got = verdict(&body, &[[corners[0], cv[0]]]);
+        eprintln!("REVA key {name} rev: {got:?}");
+    }
+}
