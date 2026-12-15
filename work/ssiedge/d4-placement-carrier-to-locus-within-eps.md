@@ -44,10 +44,15 @@ pair reads apart from it (C2's structural paragraph,
 `crates/geom-brep/README.md`). So for rows D4 reads the edge's placement
 as within ε of both surfaces, with no exact branch beside it that the
 band cannot read apart: the boundary pass refuses
-`SsiError::SideCoincidence` where the zero set beside the row lies past
-ε but within the band, and keeps the branch as its own where it lies
-past the band. The executed probe above (`h = −2ε·y(1 − y)` on a wall of
-slope 0.01, its arc about 50ε inside) is that last case at the default
-ε, where Kε = 10ε: by the cover's arithmetic the arc reads apart from
-the side, and the side holds no region (read off the code, not run).
+`SsiError::SideCoincidence` where the least cover distance beside the
+row, an upper bound on how far its zero set lies from it, is in band.
+Where that bound is past the band nothing certifies the branch apart:
+the pass leaves the side to its own roots, and the body does not
+build. Run by PR 9418's review (a flared loft of slope 0.01, the brick
+`0.2ε` and `0.5ε` above its rim, the branch 20ε and 50ε inside), both
+unions refuse at the join, typed
+(`Join(BooleanJoin(Euler(DescriptionUncertified{Minted,
+ResidualExceeded{EndpointStart}})))`), the same on the base. The
+executed probe above (`h = −2ε·y(1 − y)` on a wall of slope 0.01, its
+arc about 50ε inside) is that case.
 For every other carrier the question stands.

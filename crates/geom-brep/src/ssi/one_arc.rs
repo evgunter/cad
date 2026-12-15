@@ -674,8 +674,8 @@ struct CarrierEnd {
 /// end certified far ([`end_reading`]), a side's end off its stretch. A
 /// reading that resolves neither is [`Shortfall::Undecided`]: an arc's
 /// end read neither way, a side's end whose `φ` is refused
-/// ([`Reading::Refused`]), or whose `|φ|` is not certified within ε
-/// ([`Reading::Beyond`], which is no certificate that it is beyond).
+/// or whose `|φ|` is not certified within ε ([`Reading::Unread`], which
+/// is no certificate that it is beyond).
 fn reaches_end<'p, T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     partner: impl Into<ChartPhi<'p>>,
@@ -696,7 +696,7 @@ fn reaches_end<'p, T: CertifiedBounds>(
             let reader = reader_of(readers, side).ok_or(Shortfall::Undecided)?;
             match read_stretch_by(reader, (side, cut_along(side, r, (t, t))), eps) {
                 Reading::Within(_) => Ok(()),
-                Reading::Refused | Reading::Beyond => Err(Shortfall::Undecided),
+                Reading::Unread => Err(Shortfall::Undecided),
             }
         }
         Piece::Crossing => match end_reading(boxes, partner, r, q, end, eps) {
@@ -770,7 +770,7 @@ fn link<'p, T: CertifiedBounds>(
             let reader = reader_of(readers, s).ok_or(Shortfall::Undecided)?;
             match read_stretch_by(reader, (s, overlap), eps) {
                 Reading::Within(_) => Ok(()),
-                Reading::Refused | Reading::Beyond => Err(Shortfall::Undecided),
+                Reading::Unread => Err(Shortfall::Undecided),
             }
         }
         _ => found(

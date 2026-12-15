@@ -889,18 +889,19 @@ mod tests {
     #[test]
     fn a_rim_within_eps_certifies_on_either_side_and_one_past_it_stays_empty() {
         let plane = level(0.0);
-        let rows: [(&str, &dyn Fn(usize) -> f64); 5] = [
-            ("flat 1e-10 above", &|_| 1e-10),
-            ("flat 5e-10 above", &|_| 5e-10),
-            ("tilted 0 to 1e-10", &|i| 0.5e-10 * i as f64),
-            ("crossing", &|i| -0.5e-10 + 0.5e-10 * i as f64),
-            ("flat 3e-9 above", &|_| 3e-9),
+        // Each bottom row, and whether it is decided Zero (a region).
+        let rows: [(&str, &dyn Fn(usize) -> f64, bool); 5] = [
+            ("flat 1e-10 above", &|_| 1e-10, true),
+            ("flat 5e-10 above", &|_| 5e-10, true),
+            ("tilted 0 to 1e-10", &|i| 0.5e-10 * i as f64, true),
+            ("crossing", &|i| -0.5e-10 + 0.5e-10 * i as f64, true),
+            ("flat 3e-9 above", &|_| 3e-9, false),
         ];
-        for (what, bottom) in rows {
+        for (what, bottom, zero) in rows {
             let wall = net(&|i, j| if j == 0 { bottom(i) } else { 0.5 * j as f64 });
             let section = ImplicitSection::of(&plane, &wall, domain(), band()).unwrap();
             let rows = section.region_rows().expect("the pass reads");
-            if what == "flat 3e-9 above" {
+            if !zero {
                 assert!(rows.is_empty(), "{what}: no region: {rows:?}");
                 continue;
             }

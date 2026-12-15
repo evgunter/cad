@@ -633,16 +633,17 @@ pub enum SsiError {
         verdict: BandVerdict,
     },
     /// A side of the wall is decided Zero against the partner (D4:
-    /// within ε, whatever its sign), and the zero set beside it lies
-    /// within the band of it but not within ε
-    /// (`ssi_boundary_side_coincidence`): a branch within reach of the
-    /// side that does not read apart from it. The side and that branch
-    /// are one in-band coincidence, refused as one.
+    /// within ε, whatever its sign), and the certified upper bound on how
+    /// far the zero set beside it lies from it is in band
+    /// (`ssi_boundary_side_coincidence`): a zero within reach of the side
+    /// that is neither certified within ε of it nor read past the band.
+    /// The side and that zero are read as one in-band coincidence,
+    /// refused as one.
     SideCoincidence {
         /// The side.
         side: ChartSide,
-        /// The verdict on the zero set's certified distance from the
-        /// side, in metres.
+        /// The verdict on the upper bound of the zero set's distance from
+        /// the side, in metres.
         verdict: BandVerdict,
     },
     /// A side's plane distance, within the band of the plane, was not
@@ -1131,9 +1132,9 @@ impl core::fmt::Display for SsiError {
             Self::SideCoincidence { side, verdict } => write!(
                 f,
                 "ssi: {side} lies within the tolerance of the partner, and the section beside \
-                 it lies within the tolerance band of it but not within the tolerance \
-                 (distance margin {} m): the side and that branch are one coincidence the \
-                 tolerance cannot read apart",
+                 it is bounded within the tolerance band of it but not within the tolerance \
+                 (distance bound margin {} m): the side and that section are one coincidence \
+                 the tolerance cannot read apart",
                 verdict.margin_text()
             ),
             Self::SideSignBudget { side, halvings } => {
@@ -1662,7 +1663,8 @@ impl SsiError {
             Self::BoundaryTangent { verdict, .. } => CertCheck::Transversality.end(verdict.arm()),
             // The zero set's placement beside a side decided Zero: the
             // boundary section's own placement decision, read across the
-            // strip. A cover past ε is never decided Zero.
+            // strip. `Refused` is a cover distance past ε decided Zero,
+            // which `side_region` asserts never happens: a defect.
             Self::SideCoincidence { verdict, .. } => match verdict {
                 BandVerdict::Undecided(cause) => {
                     SsiDecision::Trace(TraceDecision::BoundarySection).end(cause)

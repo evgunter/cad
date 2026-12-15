@@ -62,7 +62,7 @@ use super::exhaust::UvRect;
 use super::march::MarchTol;
 use super::residual::ImplicitForm;
 use super::section::{
-    BoundarySection, SIDE_SIGN_HALVINGS, SectionRoot, band_verdict, implicit_roots,
+    BandVerdict, BoundarySection, SIDE_SIGN_HALVINGS, SectionRoot, band_verdict, implicit_roots,
     implicit_section, magnitude, one_signed, settle_implicit_root, sign,
 };
 use super::{ChartAxis, SsiError, TraceDecision};
@@ -694,8 +694,11 @@ impl<P: Partner> Pass<'_, P> {
     ///
     /// Where a rung's cover lies inside its strip but none within ε of
     /// the side, the side is [`SideClass::Apart`]: on a side decided Zero
-    /// only where that distance is decided past the band, the zero set
-    /// reading apart from the side. `Ok(None)` where no rung's slope
+    /// only where the least of those covers' distances, an upper bound on
+    /// how far the zero set lies from the side, is past the band. That
+    /// bound certifies no zero apart; it only fails to bring one within
+    /// the band, and the side's own roots then decide the arcs (the roots
+    /// door). `Ok(None)` where no rung's slope
     /// across the side is one-signed, or no rung's cover lies inside its
     /// strip: the strip certificate has nothing to stand on, and the
     /// side's own roots decide it.
@@ -704,9 +707,10 @@ impl<P: Partner> Pass<'_, P> {
     ///
     /// [`SsiError::BoundaryTangent`] where the slope across the side
     /// does not clear the band; [`SsiError::SideCoincidence`] where the
-    /// side is decided Zero and the strip's zero set lies within the
-    /// band of it but not within ε: a branch beside the side that does
-    /// not read apart from it.
+    /// side is decided Zero and the least cover distance, an upper bound
+    /// on how far the strip's zero set lies from it, is in band: a zero
+    /// beside the side that is neither within ε of it nor read past the
+    /// band.
     fn side_region(
         &self,
         side: ChartSide,
@@ -722,12 +726,13 @@ impl<P: Partner> Pass<'_, P> {
             u: (u0, u1),
             v: (v0, v1),
         };
-        let rungs = self.rungs();
+        let rungs =
+            super::certify::tube_ladder(self.extent, self.band).map(|r| (r, self.speeds.pad(r)));
         let mut classified = false;
         let mut clear = None;
         let mut covered = false;
         let mut apart = f64::INFINITY;
-        for pad in rungs {
+        for (radius, pad) in rungs {
             let strip = self.strip(side, pad);
             let (pu, pv) = self.partials(strip);
             let across = match side.fixed {
@@ -744,7 +749,18 @@ impl<P: Partner> Pass<'_, P> {
                     if !zero {
                         return Ok(Some(SideClass::Clear { strip }));
                     }
-                    clear = Some(strip);
+                    // A side decided Zero is its region over a clear strip
+                    // only where the strip spans the band: its rung's
+                    // radius is at least Kε, so every point of the wall
+                    // the ladder's crossing of metres into chart units
+                    // (`ChartSpeeds::pad`, the tube's) puts within Kε of
+                    // the side lies in it, and holds no zero. A narrower
+                    // strip leaves a zero in band of the side unread, so
+                    // the side is read by its covers below, which refuse
+                    // that coincidence.
+                    if radius >= self.band.escalate() {
+                        clear = Some(strip);
+                    }
                 }
                 // The least sine of the angle between the wall and the
                 // plane across the side over the strip, levered by the
@@ -787,6 +803,13 @@ impl<P: Partner> Pass<'_, P> {
             let margin = Margin::of(apart);
             if let Some(verdict) = band_verdict("ssi_boundary_side_coincidence", margin, self.band)
             {
+                // Every rung's cover distance read past ε, so none decides
+                // Zero; a `Refused` verdict here is the decision and the
+                // cover disagreeing, a defect, still refused typed.
+                debug_assert!(
+                    matches!(verdict, BandVerdict::Undecided(_)),
+                    "a cover past ε decided Zero: {verdict:?}"
+                );
                 return Err(SsiError::SideCoincidence { side, verdict });
             }
         }
@@ -909,6 +932,18 @@ impl<P: Partner> Pass<'_, P> {
                 reach: self.band.zero(),
             });
         }
+        // The cell is not clear and no rung's cover is within ε, a corner
+        // decided Zero among them: the zero set cuts the cell, inward of
+        // the corner, and its arc ends on the two sides through it. No
+        // side through the corner is decided over a strip (`run` skips
+        // the corner otherwise), so both ends are those sides' roots,
+        // each settled and decided transversal, and the arc between them
+        // is traced and certified as an exact branch. Unlike a side, a
+        // corner is a point and no row is certified along it: the pass
+        // reports no region here, so the cell has one answer, that
+        // branch, and there is no second answer for it to be read apart
+        // from. That is why no coincidence is refused here as it is
+        // beside a side (`side_region`).
         Ok(CornerClass::Through)
     }
 
@@ -1250,10 +1285,10 @@ fn nth_piece(along: (f64, f64), count: u32, k: u32) -> (f64, f64) {
 /// A stretch of a side as the boundary pass reads it ([`read_stretch_by`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Reading {
-    /// `φ` along a piece is refused.
-    Refused,
-    /// `|φ|` along it is not certified within ε: no side's piece.
-    Beyond,
+    /// `φ` along a piece is refused, or `|φ|` along the stretch is not
+    /// certified within ε: no side's piece, and no certificate that the
+    /// stretch stands past ε either.
+    Unread,
     /// `|φ| ≤ ε` along it, at most this many metres: decided Zero, so
     /// its sign is never read.
     Within(f64),
@@ -1283,12 +1318,12 @@ pub(crate) fn read_stretch_by(
     for k in 0..count {
         let m = magnitude(reader.stretch(nth_piece((a, b), count, k)).distance());
         if !m.is_finite() {
-            return Reading::Refused;
+            return Reading::Unread;
         }
         sup = max_bound(sup, m);
     }
     if reader.metres(sup) > eps {
-        return Reading::Beyond;
+        return Reading::Unread;
     }
     Reading::Within(sup)
 }

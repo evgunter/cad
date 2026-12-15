@@ -3710,6 +3710,42 @@ fn plane_off(at: Point3<f64>, n: Vec3<f64>, off: f64) -> Surface<f64> {
     }
 }
 
+/// **A corner decided Zero whose cover reads past ε answers the exact
+/// branch cutting it, and one clear of the plane its region.** On the
+/// flat 1 m wall in `y = 0`, the plane of normal `(1, 3, 1)` stands
+/// `0.9ε` from the `(0, 0)` corner: decided Zero, its sign never read.
+/// Into the wall it meets the wall on `x + z = 0.9ε·√11`, the segment
+/// between the corner's two sides' crossings; the wall's inward slopes
+/// against it are a third of its own, so the corner cell's cover reaches
+/// past ε, no region is reported, and the answer is that segment as one
+/// branch, no coincidence refused. Out of the wall the cell is clear and
+/// the corner is its region. Every ε.
+#[test]
+fn a_corner_within_eps_whose_cover_reads_past_eps_answers_the_branch_cutting_it() {
+    let eps = band().zero();
+    let wall = flat_wall(1.0, 1.0);
+    let origin = Point3::new(0.0, 0.0, 0.0);
+    let n = Vec3::new(1.0, 3.0, 1.0);
+    let run = |off: f64| {
+        ssi::plane_nurbs_ssi(
+            &plane_off(origin, n, off),
+            &wall,
+            wall_box(1.0, 1.0),
+            band(),
+        )
+    };
+    let what = "the corner plane 0.9ε into the wall";
+    let (_, span) = one_branch(what, run(0.9 * eps));
+    let want = 0.9 * eps * n.norm() * std::f64::consts::SQRT_2;
+    assert!(
+        (span - want).abs() <= 1.0e-2 * want,
+        "{what}: spans {span:e}, the segment {want:e}"
+    );
+    let what = "the corner plane 0.9ε off the wall";
+    let reach = one_region_off_the_wall(what, run(-0.9 * eps));
+    assert!(reach >= 0.0, "{what}: reach {reach:e}");
+}
+
 /// **A region is reported only where the locus is within ε of the
 /// corner or side, and elsewhere the roots decide.** On the flat 1 m
 /// wall in `y = 0`, each plane lies within the band of a corner or side

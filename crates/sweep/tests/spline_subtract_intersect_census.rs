@@ -700,6 +700,24 @@ fn a_spline_cap_pierced_inside_a_partners_face_refuses_on_the_fallback() {
     }
 }
 
+/// The union of a lofted solid of revolution standing on a brick, its
+/// rim the join, as every pose of these rows builds it: one solid of 11
+/// faces, 24 edges and 16 vertices. A sliver face, edge or vertex of
+/// ε's scale minted at the rim moves a count.
+fn one_solid_of_the_rim_join(what: &str, body: &topo::Body<f64>) {
+    let counts = (
+        body.solids().count(),
+        body.faces().count(),
+        body.edges().count(),
+        body.vertices().count(),
+    );
+    assert_eq!(
+        counts,
+        (1, 11, 24, 16),
+        "{what}: (solids, faces, edges, vertices)"
+    );
+}
+
 /// **A lofted cylinder whose rim stands within ε of a brick's face
 /// builds both unions, on either side of the face** (D4: within ε the
 /// rim's distance is zero, whatever its sign). The brick's top `1e-16`,
@@ -744,6 +762,7 @@ fn a_lofted_cylinder_within_eps_of_a_brick_builds_both_unions() {
                 topo::validate_closed(&body.body).is_ok(),
                 "{what}: the body is closed"
             );
+            one_solid_of_the_rim_join(&what, &body.body);
             let (v, pad) = result_volume(&format!("{what}: the result"), &r);
             topo::test_support::assert_volume_near(
                 &format!("{what}: V(O ∪ B) against the closed form"),
@@ -828,6 +847,7 @@ fn a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed() {
                         topo::validate_closed(&body.body).is_ok(),
                         "{what}: the body is closed"
                     );
+                    one_solid_of_the_rim_join(&what, &body.body);
                     topo::test_support::assert_volume_near(
                         &format!("{what}: V(O ∪ B) against the closed form"),
                         v,

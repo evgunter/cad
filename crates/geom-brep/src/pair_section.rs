@@ -1422,8 +1422,12 @@ fn domain_about(center: Point3<f64>, half_extent: f64, extent: f64) -> SsiDomain
 /// or a side held tangent, a tangency along a handed-in row, a section
 /// touching a side of two charts that nothing handed in covers) is a
 /// pinch named by its decision; an escalation is the value's escalation,
-/// as the analytic arms' in-band readings are; and any other refusal,
-/// the reading's incapacity among them, is [`SectionError::Unaccounted`],
+/// as the analytic arms' in-band readings are, and so is a side decided
+/// Zero whose neighbouring zero set is bounded in band
+/// ([`SsiError::SideCoincidence`] undecided); that refusal decided Zero
+/// instead is a defect `side_region` asserts against, and is
+/// [`SectionError::Unaccounted`] by name; and any other refusal, the
+/// reading's incapacity among them, is [`SectionError::Unaccounted`],
 /// carrying its cause.
 pub(crate) fn whole_reading_refused(e: SsiError) -> SectionError {
     if let Some(predicate) = e.tangency() {
@@ -1437,6 +1441,12 @@ pub(crate) fn whole_reading_refused(e: SsiError) -> SectionError {
             verdict: crate::ssi::BandVerdict::Undecided(cause),
             ..
         } => SectionError::Escalated(cause),
+        defect @ SsiError::SideCoincidence {
+            verdict: crate::ssi::BandVerdict::Refused(_),
+            ..
+        } => SectionError::Unaccounted {
+            cause: defect.to_string(),
+        },
         other => SectionError::Unaccounted {
             cause: other.to_string(),
         },

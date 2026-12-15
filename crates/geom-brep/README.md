@@ -288,7 +288,9 @@ simple solutions on its boundary, or a stretch of its boundary on a
 side of the wall's domain that the boundary pass reads within ε of the
 plane (the side's own section, where a side decided Zero is zero
 whatever its sign, C3), whose cover puts every solution in
-the box within ε of the side. That piece meets the slice through every knot
+the box within ε of the side, or beside which the box reads clear of
+the plane on the refined hull (`stretch_clear`), holding no solution to
+stand apart from it. That piece meets the slice through every knot
 two boxes share and the slices through both ends of the carrier: an
 arc's end counting also where a zero of the locus is certified within ε
 of the carrier's end, on a slice beside it, and a side's where the end,
@@ -503,10 +505,13 @@ decided over a strip beside it where the wall's slope across it is
 one-signed. A side whose own distance from the plane is decided Zero
 (D4: within ε it is zero, so its sign is never read) is a `Side` region
 where the locus is coincident with it (below), whichever side of the
-plane it stands on, and where the strip is clear of the plane, which
-holds no zero to stand apart from it; where the strip's zero set lies
-within the band of it but not within ε, the side and that branch are
-one coincidence, refused as one (`SsiError::SideCoincidence`).
+plane it stands on, and where a strip whose rung spans the band (radius
+at least Kε) is clear of the plane, which holds no zero to stand apart
+from it; where the least cover distance, an upper bound on how far the
+strip's zero set lies from the side, is in band, the side and that
+zero set are read as one coincidence, refused as one
+(`SsiError::SideCoincidence`); where that bound is past the band,
+nothing is certified apart, and the side's own crossings decide it.
 Otherwise, nothing where the strip is clear of the plane (its plane
 distance one-signed and the wall moving further that way inward; a
 piece of the side whose Bernstein hull straddles zero is halved until
