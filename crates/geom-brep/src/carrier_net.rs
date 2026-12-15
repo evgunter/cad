@@ -76,9 +76,6 @@ type Series = Vec<Interval>;
 struct EnclosingNet {
     knots: KnotVector,
     coords: Vec<Vec<Interval>>,
-    /// [`CarrierNet::rounding`]: the widest control before any
-    /// remainder is added.
-    rounding: f64,
 }
 
 /// The carrier `C(t) = P₀ + U·α(t) + V·β(t)` in the scalar's
@@ -458,9 +455,8 @@ fn basis_key(alpha: &Alpha, a: f64, b: f64, n: usize) -> [u64; 10] {
 }
 
 /// The span `[a, b]`'s Bernstein coefficients, degree `n`, per
-/// coordinate, enclosing the carrier over the span, and the widest of
-/// them before the remainder is added ([`CarrierNet::rounding`]).
-fn span_bernstein(h: &Harmonic, a: f64, b: f64, n: usize) -> ([Vec<Interval>; 3], f64) {
+/// coordinate, enclosing the carrier over the span.
+fn span_bernstein(h: &Harmonic, a: f64, b: f64, n: usize) -> [Vec<Interval>; 3] {
     let h = h.over(a, b);
     let basis = span_basis(&h.alpha, a, b, n);
     let SpanBasis {
@@ -470,32 +466,20 @@ fn span_bernstein(h: &Harmonic, a: f64, b: f64, n: usize) -> ([Vec<Interval>; 3]
         terms,
         choose,
     } = &basis;
-    let mut rounding = 0.0_f64;
-    let mut coords = |p0: Interval, u: Interval, v: Interval| -> Vec<Interval> {
+    let coords = |p0: Interval, u: Interval, v: Interval| -> Vec<Interval> {
         let node = channel(p0, u, v, &at_node.0, &at_node.1);
         let span = channel(p0, u, v, &over_span.0, &over_span.1);
         let rest = span[n + 1] * *reach;
-        // The polynomial's own coefficient first, whose width is the
-        // rounding no round removes, and the remainder after.
         taylor_to_bernstein(&node, terms, choose, n)
             .into_iter()
-            .map(|poly| {
-                let width = if poly.is_certified() {
-                    Bounds::hi(poly) - Bounds::lo(poly)
-                } else {
-                    f64::NAN
-                };
-                rounding = widest(rounding, width);
-                poly + rest
-            })
+            .map(|poly| poly + rest)
             .collect()
     };
-    let rows = [
+    [
         coords(h.p0.x, h.u.x, h.v.x),
         coords(h.p0.y, h.u.y, h.v.y),
         coords(h.p0.z, h.u.z, h.v.z),
-    ];
-    (rows, rounding)
+    ]
 }
 
 /// The diagonal of a box given as each channel's `(least, greatest)`:
@@ -594,7 +578,6 @@ pub(crate) struct CarrierNet {
     weights: Vec<f64>,
     coords: Vec<Vec<Interval>>,
     cuts: Vec<f64>,
-    rounding: f64,
 }
 
 impl CarrierNet {
@@ -611,24 +594,12 @@ impl CarrierNet {
     }
 
     /// **The net's own enclosure width**, in metres: the widest of its
-    /// controls' enclosures over every channel. What the composite read
-    /// of the carrier cannot be sharper than, whatever it is composed
-    /// with: the carrier's own rounding in the frame it is written in.
-    /// NaN where a control does not certify.
+    /// controls' enclosures over every channel, a closed form's Taylor
+    /// remainder included. What the composite read of the carrier cannot
+    /// be sharper than, whatever it is composed with. NaN where a control
+    /// does not certify.
     pub(crate) fn width(&self) -> f64 {
         widest_control(&self.coords)
-    }
-
-    /// **The width no halving removes**, in metres: the widest control
-    /// before a Taylor remainder is added — a spline's and a line's
-    /// controls as they are, a curved closed form's polynomial
-    /// coefficients before the span's remainder. It is the carrier's
-    /// own data rounded into the frame (at a family scalar, the data's
-    /// spread over the box), which a shorter span reads no sharper,
-    /// whereas the remainder in [`Self::width`] falls as a span is
-    /// halved. NaN where a control does not certify.
-    pub(crate) fn rounding(&self) -> f64 {
-        self.rounding
     }
 
     /// **The net's extent**, in metres: the diagonal of its controls'
@@ -693,7 +664,6 @@ fn spline_net<T: CertifiedBounds>(
     CarrierNet {
         knots: net.knots_f64_interim().clone(),
         weights: net.weights_f64_interim().to_vec(),
-        rounding: widest_control(&coords),
         coords,
         cuts: breaks.to_vec(),
     }
@@ -736,7 +706,6 @@ pub(crate) fn carrier_net<T: CertifiedBounds>(
         knots: net.knots,
         coords: net.coords,
         cuts: Vec::new(),
-        rounding: net.rounding,
     })
 }
 
@@ -781,7 +750,6 @@ pub(crate) fn framed_carrier_net<T: CertifiedBounds>(
         knots: net.knots,
         coords: net.coords,
         cuts: Vec::new(),
-        rounding: net.rounding,
     })
 }
 
@@ -809,7 +777,7 @@ pub(crate) fn framed_span_net<T: CertifiedBounds>(
         return Err(refuse());
     }
     let h = harmonic(carrier, Some(frame)).ok_or_else(refuse)?;
-    let (coords, rounding) = factored_bernstein(&h, a, b, order);
+    let coords = factored_bernstein(&h, a, b, order);
     if !coords.iter().all(|row| span_certifies(row)) {
         return Err(refuse());
     }
@@ -821,7 +789,6 @@ pub(crate) fn framed_span_net<T: CertifiedBounds>(
         knots,
         coords: coords.into(),
         cuts: Vec::new(),
-        rounding,
     })
 }
 
@@ -883,35 +850,23 @@ fn factored_basis(alpha: &Alpha, a: f64, b: f64, n: usize) -> FactoredBasis {
 }
 
 /// The span `[a, b]`'s degree-`n` Bernstein coefficients per coordinate
-/// through [`FactoredBasis`], enclosing the carrier over the span, and
-/// the widest of them before the remainders are added.
-fn factored_bernstein(h: &Harmonic, a: f64, b: f64, n: usize) -> ([Vec<Interval>; 3], f64) {
+/// through [`FactoredBasis`], enclosing the carrier over the span.
+fn factored_bernstein(h: &Harmonic, a: f64, b: f64, n: usize) -> [Vec<Interval>; 3] {
     let h = h.over(a, b);
     let FactoredBasis { alpha, beta, rest } = factored_basis(&h.alpha, a, b, n);
-    let mut rounding = 0.0_f64;
-    let mut coords = |p0: Interval, u: Interval, v: Interval| -> Vec<Interval> {
+    let coords = |p0: Interval, u: Interval, v: Interval| -> Vec<Interval> {
         let tail = u * rest.0 + v * rest.1;
         alpha
             .iter()
             .zip(&beta)
-            .map(|(&ai, &bi)| {
-                let poly = p0 + u * ai + v * bi;
-                let width = if poly.is_certified() {
-                    Bounds::hi(poly) - Bounds::lo(poly)
-                } else {
-                    f64::NAN
-                };
-                rounding = widest(rounding, width);
-                poly + tail
-            })
+            .map(|(&ai, &bi)| p0 + u * ai + v * bi + tail)
             .collect()
     };
-    let rows = [
+    [
         coords(h.p0.x, h.u.x, h.v.x),
         coords(h.p0.y, h.u.y, h.v.y),
         coords(h.p0.z, h.u.z, h.v.z),
-    ];
-    (rows, rounding)
+    ]
 }
 
 /// **The interval a carrier's certificate spans**: the `f64` domain
@@ -1007,7 +962,6 @@ fn enclosing_net<T: CertifiedBounds>(
         ];
         return Ok(EnclosingNet {
             knots: KnotVector::clamped(knots, 1).map_err(|_| refuse(whole))?,
-            rounding: widest_control(&coords),
             coords,
         });
     }
@@ -1020,10 +974,8 @@ fn enclosing_net<T: CertifiedBounds>(
     }
     knots.extend(core::iter::repeat_n(last, order + 1));
     let mut coords: Vec<Vec<Interval>> = vec![Vec::new(), Vec::new(), Vec::new()];
-    let mut rounding = 0.0;
     for pair in breaks.windows(2) {
-        let (span, width) = span_bernstein(&h, pair[0], pair[1], order);
-        rounding = widest(rounding, width);
+        let span = span_bernstein(&h, pair[0], pair[1], order);
         if !span.iter().all(|row| span_certifies(row)) {
             return Err(refuse((pair[0], pair[1])));
         }
@@ -1037,7 +989,6 @@ fn enclosing_net<T: CertifiedBounds>(
     Ok(EnclosingNet {
         knots: KnotVector::clamped(knots, order).map_err(|_| refuse(whole))?,
         coords,
-        rounding,
     })
 }
 
@@ -1203,7 +1154,6 @@ mod tests {
             .unwrap();
             for (a, b) in [(0.0, 0.19), (0.4, 0.61), (2.9, 3.1), (0.4, 0.61)] {
                 let got: Vec<Vec<(u64, u64)>> = span_bernstein(&h, a, b, ORDER)
-                    .0
                     .iter()
                     .map(|row| {
                         row.iter()
@@ -1650,12 +1600,13 @@ mod stored_curve_rows {
     //! A conic's net against the exact curve its stored numbers state,
     //! read in exact dyadics ([`crate::exact_dyadic`]).
 
-    use crate::exact_dyadic::{Dy, cross, sin_cos};
+    use crate::exact_dyadic::{Dy, of, sin_cos};
+    use geom_core::exact::cross;
     use geom_core::{Bounds, Interval, Point3, Real, Vec3};
     use test_utils::fuzz;
 
     fn d3(v: Vec3<f64>) -> [Dy; 3] {
-        [Dy::of(v.x), Dy::of(v.y), Dy::of(v.z)]
+        [of(v.x), of(v.y), of(v.z)]
     }
 
     fn unit(s: &mut fuzz::Rng) -> Vec3<f64> {
@@ -1740,11 +1691,11 @@ mod stored_curve_rows {
                         let stored = d3(at - Point3::origin());
                         let truth = |t: f64| -> [Dy; 3] {
                             let (sn, cs) = sin_cos(t);
-                            let k = cs.sub(&Dy::of(phase));
+                            let k = cs.minus(&of(phase));
                             core::array::from_fn(|i| {
                                 stored[i]
-                                    .add(&u[i].mul(&Dy::of(a)).mul(&k))
-                                    .add(&v[i].mul(&Dy::of(b)).mul(&sn))
+                                    .plus(&u[i].times(&of(a)).times(&k))
+                                    .plus(&v[i].times(&of(b)).times(&sn))
                             })
                         };
                         let mid = if held == "arc" {
@@ -1785,7 +1736,7 @@ mod stored_curve_rows {
                                     for d in 0..3 {
                                         let want = if framed {
                                             (0..3).fold(Dy::zero(), |acc, i| {
-                                                acc.add(&c[i].sub(&od[i]).mul(&axes[d][i]))
+                                                acc.plus(&c[i].minus(&od[i]).times(&axes[d][i]))
                                             })
                                         } else {
                                             c[d].clone()
@@ -1803,14 +1754,14 @@ mod stored_curve_rows {
                                         );
                                         let slack = skew(t);
                                         let held_in = value.is_certified()
-                                            && Dy::of(value.lo()).sub(&Dy::of(slack)).le(&want)
-                                            && want.le(&Dy::of(value.hi()).add(&Dy::of(slack)));
+                                            && of(value.lo()).minus(&of(slack)).le(&want)
+                                            && want.le(&of(value.hi()).plus(&of(slack)));
                                         if !held_in {
                                             misses.push(format!(
                                                 "{held} a {a:e} w {w:e} framed {framed} span {k} t {t} channel {d}: [{:e}, {:e}] against {:e}",
                                                 value.lo(),
                                                 value.hi(),
-                                                want.to_f64()
+                                                want.bounds().0
                                             ));
                                         }
                                     }

@@ -6571,7 +6571,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "outer_loop_encloses_no_area",
             "pinch_wedge",
             "resolution_overflow",
-            "rounding_unresolved",
             "self_touching_trim_loop",
             "sphere_trim_shape",
             "step_not_positive",

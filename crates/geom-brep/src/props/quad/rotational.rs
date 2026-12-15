@@ -1329,6 +1329,7 @@ enum RoundZero {
 impl RoundZero {
     /// Whether `self` and `other` name one integrand, bit for bit.
     fn same(self, other: Self) -> bool {
+        // An identity check, asserted only: no enclosure rests on it.
         let bits = |x: Interval| (x.lo().to_bits(), x.hi().to_bits());
         match (self, other) {
             (

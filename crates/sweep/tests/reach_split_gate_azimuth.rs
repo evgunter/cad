@@ -137,10 +137,9 @@ fn revolved(f: &Fixture, s: f64) -> Result<sweep::Revolved<f64>, sweep::RevolveE
 #[test]
 fn a_fixture_past_the_session_box_is_refused_by_it() {
     let f = fixtures().remove(0);
-    crate::common::refused_by_the_box_or_limb_2(
+    crate::common::refused_by_the_session_box(
         &format!("the {} ×700", f.name),
         (CY + R) * 700.0,
-        &[],
         revolved(&f, 700.0),
     );
 }

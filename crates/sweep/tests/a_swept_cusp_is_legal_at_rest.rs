@@ -205,10 +205,12 @@ fn a_revolve_wire_case_cusp_is_legal_on_its_one_rim() {
 }
 
 /// **Not a validation of the cusp.** A loft's walls are NURBS, and
-/// check 4 reads a spline face's wedge at its stations alone: the seam
-/// at the cusp joint reads a cusp at every station, but no bound carries
-/// that across the spans between them (`geom_brep::WedgeRung::Span`), so
-/// the seam earns no mark and no class. The body passes because nothing
+/// check 4 reads a spline face's wedge at its stations: the seam at the
+/// cusp joint reads a cusp at every station, but a tangency beside a
+/// spline face is not carried across the spans between them
+/// (`geom_brep::WedgeRung::Span`,
+/// `work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`),
+/// so the seam earns no mark and no class. The body passes because nothing
 /// about that seam was certified, not because the cusp was found legal.
 /// The tier-3 facts still keep the seam's two ends as tied vertices.
 #[test]
@@ -302,10 +304,12 @@ fn crescent_raw(far: Point2<f64>) -> ProfileLoop<f64> {
 /// Sections that DISAGREE at one joint: a cusp in one, a corner in the
 /// other, same arc (so the loft's pcurve lane admits it). The seam is
 /// NURBS-adjacent, and its stations agree (it opens from the cusp
-/// section's end, a corner along it), which certifies no class beside a
-/// spline face: it stays unjudged either way, and this row pins that the
-/// pass is that, not a verdict. The cusp section's cap corner, where the
-/// wedge closes, stays a tied vertex.
+/// section's end, a corner along it), but the crease closes toward the
+/// cusp end, and over a span there the walls' normals turn farther than
+/// the crease's margin at its stations (a negative margin at
+/// `wedge_chart_span`): it stays unjudged (`geom_brep::WedgeRung::Span`),
+/// and this row pins that the pass is that, not a verdict. The cusp
+/// section's cap corner, where the wedge closes, stays a tied vertex.
 #[test]
 fn a_loft_whose_sections_disagree_passes_with_the_seam_unjudged() {
     let tol = Tol::witness();
@@ -334,6 +338,13 @@ fn a_loft_whose_sections_disagree_passes_with_the_seam_unjudged() {
         let seam = built.seam_edges[0][j][0].unwrap();
         let marks = topo::contact_marks(&built.body, tol).expect("valid");
         assert_eq!(marks.get(seam), Some(&ContactMark::Unmarked));
+        let band = geom_core::Band::linear(tol).expect("a band");
+        match topo::edge_wedge(&built.body, seam, band) {
+            Some(geom_brep::WedgeVerdict::InBand(stop)) => {
+                assert_eq!(stop.rung(), geom_brep::WedgeRung::Span, "{stop:?}");
+            }
+            verdict => panic!("the seam escalates at a span: {verdict:?}"),
+        }
         let rest = topo::geometric(&built.body, tol).expect("valid");
         assert_eq!(rest.facts().class(seam), None, "the seam earns no class");
         let point = |v| {

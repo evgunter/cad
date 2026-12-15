@@ -430,8 +430,13 @@
 //! seed computed in `f64` (`line_conic`'s `o + d̂·t`, `transverse`'s
 //! plane root), and `ℓ` is read from it as it landed: `line_conic`'s is
 //! `(e + |h|)/|d̂·n̂|`, `h` the seed's own height above the plane, so the
-//! seed's distance from the true crossing is read, not charged. Where
-//! that ball is clear of either span, by the span's own
+//! seed's distance from the true crossing is read, not charged. Every
+//! point within `ℓ` of the crossing is at least `clear − ℓ` from the
+//! second carrier, `clear` a lower bound on the crossing's own distance
+//! from it ([`Curve3::clearance`]); that bound is a distance, so read no
+//! less than zero, and where it is past the band no pair of the window
+//! is within `e` and the pose reads none (`curve_pair_pose_clear`). Where
+//! the ball of `ℓ + e` is clear of either span, by the span's own
 //! piece walk in metres ([`Span::clear_by`],
 //! `curve_carrier_piece_clear_by`), the window holds no such pair and the
 //! pose reads none. A parameter's distance along a carrier is no such
@@ -1283,7 +1288,12 @@ impl<T: Decide> Polish<'_, T> {
     /// inequality is not proved.
     fn closest(&self, band: Band) -> Result<Option<Candidate<T>>, MeetFault> {
         let (s0, t0) = self.start;
-        if decide(row::CLEAR, Margin::of(self.clear - self.reach), band) == Ok(Sign::Positive) {
+        // Every point within `ℓ` of the start is at least `clear − ℓ`
+        // from the second carrier: a lower bound on a distance, so read
+        // no less than zero. A clamped zero records Zero though it says
+        // only that no floor is known; nothing here reads a Zero.
+        let floor = (self.clear - self.reach).max(T::zero());
+        if decide(row::CLEAR, Margin::of(floor), band) == Ok(Sign::Positive) {
             return Ok(None);
         }
         let two = T::from_f64(2.0);

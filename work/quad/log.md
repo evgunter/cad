@@ -589,3 +589,22 @@ Merged at a6e4606b58. The P0 is closed, and lily wall 8 builds at 1e-9.
 I dispatched the endpoint-census P1 (`quad/endpoint-census`) to
 re-measure after 9339 and disposition every read. It is the last open
 QUAD P0/P1.
+
+## 2026-12-15 — census P1 merged (PR 9364); hand-back
+
+The lane found the eight reads unchanged after PR 9339. All of them are
+safe by how they are used: weight-channel point brackets in net.rs, an
+assert-only identity check in rotational.rs, and the trim box's
+coverage-only clamp in trimmed.rs. No kernel change was needed. The
+pins citing the row are gone. I merged at 6bc6415b4a with `gate ok` red
+on the census row: its two red lines are other programs' and both are
+red on main (`spline_face.rs` belongs to SECTARMS' P0 from PR 9361;
+`injective.rs` moved with EMBEDCHART's PR 9317). QUAD's three lines
+pass. I didn't pin the other two, because that would hide live main
+reds. I added the injective move to GREEN's open census row.
+
+QUAD has no open P0 or P1 left, so I'm handing it back as `ready`. Open
+below P1: the P2 rows (one-cell lanes spend by how the surface is cut;
+the long rational chart's minute-long area), and the P3s (fixed-window
+volume comparisons, the cut-cylinder pad that converges an order slower
+than its error, 9339's style items).
