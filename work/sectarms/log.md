@@ -1588,3 +1588,4 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - the foot's two margins are kept apart by prose;
   - the row doesn't check that margin ≤ ε.
   The reviewer's third instance (the lying-arc `vertex_on_curved_face_at` drops a held spline foot) is added to the honejoin item by PR 9421, merged as docs-only.
+- imgcost correction: the pin moves come from `charge_entry` reordering the resolution walk, not from the area pad (the meter divides by mid(area)). Control run with `charge_entry(0)` reproduces 7537's brackets exactly. Times drop: brick o_less_b 91 → 26 s at default ε, slab 132 → 55 s. The P3 is withdrawn; the PR is next.
