@@ -51,8 +51,12 @@ fn ball(r: f64, c: Vec3<f64>) -> AtRestBody<f64> {
 fn assert_body(label: &str, body: &Body<f64>, expected: f64) {
     assert_solid(label, body, expected);
     for delta in [1e-2, 2e-2, 4e-2] {
-        let mesh = mesh::tessellate(body, delta, Tol::witness())
-            .unwrap_or_else(|e| panic!("{label}, δ {delta}: tessellate, got {e:?}"));
+        let mesh = mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            delta,
+            Tol::witness(),
+        )
+        .unwrap_or_else(|e| panic!("{label}, δ {delta}: tessellate, got {e:?}"));
         mesh::validate::check_mesh(&mesh)
             .unwrap_or_else(|e| panic!("{label}, δ {delta}: the mesh: {e:?}"));
         crate::common::differential::assert_meshed_geometry(

@@ -14,11 +14,11 @@
 //! ladder ([`crate::half_angle::half_angle_roots_past`]) solves it — Bézout's
 //! eight for a conic against a quartic surface loses four to the
 //! circular points at infinity, through which both the circle and the
-//! (bicircular) torus pass. At most four crossings per turn. The
-//! harmonics are read from the torus's one home along a conic
-//! ([`crate::ConicTorusHarmonics`], of degree four on an ellipse);
-//! on a circle its third and fourth harmonics are rounding, charged to
-//! the noise.
+//! (bicircular) torus pass. At most four crossings per turn. `F` is read
+//! from the torus's one home along a conic, the polynomial along it
+//! ([`crate::ConicTorusForm`], of degree four on an ellipse); on a
+//! circle its part past degree two is the frame's rounding, bounded and
+//! charged to the noise ([`crate::ConicTorusForm::degree_two`]).
 //!
 //! The door's rows are the special poses' (`curve_face_pose_torus_*`,
 //! the parallel arm's `curve_face_pose_contour_residual`,
@@ -34,31 +34,32 @@
 //!
 //! # The harmonics' noise, and the jet
 //!
-//! `F`'s harmonics are sums of terms as large as `(|C₀ − c|² + ρ²)²` —
-//! `ρ⁴` for a large circle — which cancel to the small values `F` takes
-//! where the carrier passes the tube. `F = 2r·res·Q` with `Q ≥ R² − r²`
-//! on a ring torus, so the floor on `|F|` per metre of residual is
-//! `2r(R² − r²)`. The door reads the ring the torus holds
-//! ([`geom::RingTorus`]). The harmonics' rounding is a residual
-//! error past the band once `ρ⁴ ≳ 10ε·r·R²/(u·SHORT_CHAIN_ULPS)`: from
-//! `ρ ≈ 50` at the default band against a torus `R = 1, r = 0.25`.
+//! `F`'s coefficients are sums of terms as large as
+//! `(|C₀ − c|² + ρ²)²` — `ρ⁴` for a large circle — which cancel to the
+//! small values `F` takes where the carrier passes the tube.
+//! `F = 2r·res·Q` with `Q ≥ R² − r²` on a ring torus, so the floor on
+//! `|F|` per metre of residual is `2r(R² − r²)`. The door reads the ring
+//! the torus holds ([`geom::RingTorus`]). The coefficients' rounding is
+//! a residual error past the band once
+//! `ρ⁴ ≳ 10ε·r·R²/(u·SHORT_CHAIN_ULPS)`: from `ρ ≈ 50` at the default
+//! band against a torus `R = 1, r = 0.25`.
 //!
-//! So the subdivision does not read its Taylor terms from the harmonics.
-//! The jet ([`crate::conic_torus_jet`]) reads `F`, `F′`, `F″` and
-//! `F‴` at the carrier point, by the chain rule through `|q|²` and
-//! `q·â`: every term is at the point's own scale (`|q| ≤ R + 2r` near the
-//! tube, one power of the carrier's speed per derivative). Its point is
-//! formed as `(C₀ − c) + E`, the torus's offset first, so it rounds at
-//! its own scale rather than the frame's `|C₀|`: `C₀ − c` is exact
-//! wherever the two centres agree within a factor two per coordinate
-//! (Sterbenz), and `|E|` is at most the carrier's size.
-//! Nothing is truncated: Taylor's remainder takes the one global bound on
-//! `|F⁗|` the harmonics give, `Σ k⁴Aₖ` with their noise charged, which is
-//! rounded only relative to the amplitudes it bounds. What the walk's
-//! decisions carry then grows like `u·ρ`, not `u·ρ⁴`. The noise still
-//! meters the ladder, which reads the harmonics and only escalates
-//! ([`super::circle_roots`], "The half-angle ladder, and the subdivision
-//! that answers").
+//! So the subdivision does not read its Taylor terms from the
+//! coefficients. The jet ([`crate::conic_torus_jet`]) reads `F`, `F′`,
+//! `F″` and `F‴` at the carrier point, by the chain rule through `|q|²`
+//! and `q·â`, each coordinate of `q` and `q·â` a polynomial of degree one
+//! read at the point: every term is at the point's own scale
+//! (`|q| ≤ R + 2r` near the tube, one power of the carrier's speed per
+//! derivative). Each is formed as the stored point's offset from `c`
+//! plus the placement's `U·κ + V·σ`, the torus's offset first, so it
+//! rounds at its own scale rather than the stored point's `|C₀|`.
+//! Nothing is truncated: Taylor's remainder takes one global bound on
+//! `|F⁗|`, the degree-two part's `Σ k⁴Aₖ` with its noise charged and the
+//! rest's at `4⁴`, rounded only relative to the amplitudes it bounds.
+//! What the walk's decisions carry then grows like `u·ρ`, not `u·ρ⁴`.
+//! The noise still meters the ladder, which reads the degree-two part
+//! and only escalates ([`super::circle_roots`], "The half-angle ladder,
+//! and the subdivision that answers").
 //!
 //! What remains is the residual read at the point in [`geom::Conic`]'s
 //! own order, which the walk's piece ends and the root slack take: it
@@ -150,9 +151,7 @@ use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 use super::circle_roots::CircleRoots;
 #[cfg(test)]
 use super::circle_roots::DoorRefusal;
-use crate::half_angle::{
-    DegreeTwo, HalfAngleFrame, HalfAngleRows, Local, RootSlack, SubdivisionFrame,
-};
+use crate::half_angle::{HalfAngleFrame, HalfAngleRows, Local, RootSlack, SubdivisionFrame};
 #[cfg(test)]
 use crate::roots::{OnCarrier, Roots};
 use crate::roots::{RootRefusal, Unsettled};
@@ -319,7 +318,7 @@ pub(crate) struct Axes<T: geom_core::Real> {
 /// [`Axes`] of `circle` against the torus `(center, axis)`.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 pub(super) fn axes<T: Decide>(
     circle: &geom::Circle<T>,
@@ -369,7 +368,7 @@ pub(super) fn coaxial<T: Decide>(
 /// coordinates as large as `|C| + |c|`.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 pub(super) fn meridian<T: Decide>(
     circle: &geom::Circle<T>,
@@ -393,8 +392,8 @@ pub(super) fn meridian<T: Decide>(
 }
 
 /// The general walk of a circle against a torus (module docs): the
-/// residual's harmonics of degree two, its third and fourth charged,
-/// read by the half-angle subdivision, its clear margin read through the
+/// residual's part of degree two, the rest charged, read by the
+/// half-angle subdivision, its clear margin read through the
 /// ring's `floor` on `|F|` per metre.
 fn circle_walk<T: Decide>(
     circle: &geom::Circle<T>,
@@ -407,53 +406,32 @@ fn circle_walk<T: Decide>(
     let two = T::from_f64(2.0);
     let radius = circle.radius();
     let point_at = |theta: T| circle.point_at(theta);
+    let line = geom::Line {
+        origin: t_center,
+        dir: t_axis,
+    };
     // `F` along the carrier from the torus's one home along a conic
-    // ([`crate::ConicTorusHarmonics`]): of degree two on a circle, its
-    // third and fourth harmonics no more than the frame's rounding. The
-    // walk's bound on `|F⁗|` charges `2⁴·noise` (Bernstein at degree two),
-    // and theirs as computed is up to `4⁴·dropped`, so they are charged
-    // sixteen-fold. The rounding share covers the rest of the degree-four
-    // `F` the jet reads: the exact third and fourth harmonics against the
-    // computed ones, and the jet's exact `v̂ = n̂ × û` against the rounded
-    // `v_ref` the harmonics are built from.
-    let h = crate::conic_torus_harmonics(
-        circle,
-        geom::Line {
-            origin: t_center,
-            dir: t_axis,
-        },
-        major_radius,
-        minor_radius,
-    );
-    let hypot = |x: T, y: T| (x.powi(2) + y.powi(2)).sqrt();
-    let dropped = hypot(h.cos[3], h.sin[3]) + hypot(h.cos[4], h.sin[4]);
-    let harmonics = DegreeTwo::new(h.cos[0], h.cos[1], h.sin[1], h.cos[2], h.sin[2]);
+    // ([`crate::ConicTorusForm`]): of degree two in the harmonics on a
+    // circle, the rest the frame's rounding, bounded over the turn
+    // ([`crate::ConicTorusForm::degree_two`]). The ladder reads the
+    // degree-two part; the walk reads `F` at the point (module docs,
+    // "The harmonics' noise, and the jet"), whose `|F⁗|` is the
+    // degree-two part's bound and the rest's at `4⁴` (Bernstein at
+    // degree four).
+    let h = crate::conic_torus_form(circle, line, major_radius, minor_radius);
+    let second = h.degree_two();
     // The lever (module docs, "The lever").
     let lever = (two * radius).min(major_radius + minor_radius);
-    // The walk's Taylor terms, read at the point (module docs, "The
-    // harmonics' noise, and the jet").
-    let jet = |theta| {
-        crate::conic_torus_jet(
-            circle,
-            geom::Line {
-                origin: t_center,
-                dir: t_axis,
-            },
-            major_radius,
-            minor_radius,
-            theta,
-        )
-    };
-    let noise = rounding_charge(h.terms) + T::from_f64(16.0) * dropped;
+    let jet = |theta| crate::conic_torus_jet(circle, line, major_radius, minor_radius, theta);
+    let (noise, fourth) = (second.noise(), second.fourth());
     let found = crate::half_angle::half_angle_roots_past(
-        &harmonics,
+        &second.f,
         |theta| crate::implicit_residual(torus, point_at(theta)),
         HalfAngleFrame {
             walk: SubdivisionFrame {
                 t0,
                 t1,
                 speed_hi: radius,
-                noise,
                 f_per_metre: floor,
                 // The clear margin is read through the torus's ceiling on
                 // `|F|` per metre, as the ellipse × torus door reads it:
@@ -464,26 +442,18 @@ fn circle_walk<T: Decide>(
             },
             jet: Some(Local {
                 at: &jet,
-                fourth: harmonics.poly().fourth_bound(noise),
+                fourth,
                 degree: 2,
             }),
             speed_lo: radius,
             lever,
+            noise,
         },
         &CIRCLE_TORUS_ROWS,
         &RootSlack {
             row: ROOT_SLACK,
             residual: &|theta| {
-                crate::conic_torus_implicit(
-                    circle,
-                    geom::Line {
-                        origin: t_center,
-                        dir: t_axis,
-                    },
-                    major_radius,
-                    minor_radius,
-                    theta,
-                )
+                crate::conic_torus_implicit(circle, line, major_radius, minor_radius, theta)
             },
             f_per_metre_hi: T::one(),
         },

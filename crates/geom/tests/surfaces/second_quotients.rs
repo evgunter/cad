@@ -70,11 +70,7 @@ fn the_second_quotients_are_the_partials_pointwise() {
     );
     let ((cu, cv), pieces) = cell_second_quotients(
         (axis_u, axis_v),
-        CellBlock::Points {
-            points: &points,
-            weights: &weights,
-            origin: points[0],
-        },
+        CellBlock::points(&points, &weights),
         (2, 2),
     )
     .unwrap();

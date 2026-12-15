@@ -306,6 +306,8 @@ impl<T> SsiTube<T> {
     }
 }
 
+impl<T: Real> geom_core::solved::net_certificate_roster::Listed for SsiCertificate<T> {}
+
 /// The three-limb certificate of a rung-3 fitted carrier. Every field
 /// is a bound the corresponding limb proved, in the unit its own doc
 /// names: metres, except the chart tube's pads ([`SsiTube::Chart`]).
@@ -602,6 +604,8 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
             at,
         )?;
     }
+    // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — analytic_limbs: limb
+    //   1's worst measured-miss floor, an f64 bound, held as T in on_locus_max
     let worst = T::from_computed(worst);
     // ---- limb 2: the reader's distance bound ----
     // A measured miss at a break is decided first, at the value's
@@ -744,6 +748,9 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         } else if tb == t1 {
             h1
         } else {
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: the image-miss tell's break: an interior point limb 2's subdivision chose,
+            //   where the carrier's foot is read (the ends are the carrier's held ends)
             T::from_f64(tb)
         };
         let p = pcurve.eval(th);
@@ -1269,6 +1276,8 @@ pub(crate) fn hull_limb<T: Decide>(
     } else {
         (Interval::from_bounds(hull.sup, hull.sup) + Interval::from_bounds(reach, reach)).hi()
     };
+    // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — hull_limb: a limb bound
+    //   held as T, the hull with its knot-rectangle reach
     let sup = T::from_computed(bound);
     let decided = decide_reported(arm.sup, Margin::of(sup), band);
     if locatable(&decided) {
@@ -1674,6 +1683,9 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
     /// enclosure is refused with it, and the probe reads that rung as
     /// unprobed ([`tube_margin`]).
     fn link(&self, raw: Box3, span: (f64, f64), base: usize) -> Link<T> {
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: a
+        //   cover link's span midpoint where its box's axis is read: a direction the certificate
+        //   holds for whichever one it is handed
         let t = self
             .carrier
             .deriv(T::from_f64(geom::mid_param(span.0, span.1)));
@@ -1799,6 +1811,9 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
         if is_graph(clearance) || !wider {
             return false;
         }
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: a
+        //   cover link's span midpoint where the rung's box about the carrier is read: a point the
+        //   cover chose, steering only whether the link is halved
         let at = self
             .carrier
             .eval(T::from_f64(geom::mid_param(link.span.0, link.span.1)));
@@ -2347,6 +2362,9 @@ fn probe_tube_pair<T: Decide + Bounds + CertifiedEnclosure>(
     for (x, mid) in chain {
         // A chain box's midpoint steers which determinant is asked: a
         // point the chain chose, entered as the constant it is.
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: a
+        //   pair tube chain box's midpoint: a point the chain chose, steering which determinant the
+        //   certified graph margin is asked for
         let e = tangent(T::from_f64(mid))?;
         // No row reaches this refusal: the ℝ⁴ Jacobian is refused only
         // from a non-finite chart net, whose speeds `ChartedNurbs::mint`
@@ -2432,14 +2450,6 @@ pub(crate) const CHART_TUBE_PARTNER_INEXACT: &str = "the chart uniqueness tube r
      partner through its canonical form at f64, and this partner's parameters are not exact, \
      certified values at the certificate's scalar — refused rather than represented by a \
      midpoint";
-
-/// A scalar as one exact `f64`: its value where its enclosure certifies
-/// a single point, `None` where it is widened or left its domain
-/// ([`chart_partner_form`]).
-pub(crate) fn exact_certified<T: CertifiedEnclosure>(x: T) -> Option<f64> {
-    x.certified_bracket()
-        .and_then(|(lo, hi)| (lo == hi && !lo.is_nan()).then_some(lo))
-}
 
 /// **The form limb 3 reads a chart's partner by**: the partner, a plane
 /// among them, at `f64` ([`super::residual::ImplicitForm`]), so only
@@ -2853,6 +2863,8 @@ fn certificate<T: Real>(
     (rung, transversality): (Rung, T),
 ) -> SsiCertificate<T> {
     SsiCertificate {
+        // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — certificate:
+        //   rung.tube lifted into T
         samples: CERT_SAMPLES,
         on_locus_max: on_locus,
         hull_sup,
@@ -3257,23 +3269,9 @@ fn node_ends<T: CertifiedBounds>(
     };
     let domain = wall.boxes().domain();
     let unit = wall.speeds().pad(1.0);
-    let mut jets: Option<Option<super::node::Jets>> = None;
+    let jets = wall.boxes();
     core::array::from_fn(|end| {
         let at = pcurve_end(pcurve, &spans, end)?;
-        let jets = jets
-            .get_or_insert_with(|| {
-                let inexact = core::cell::Cell::new(false);
-                let at_f64 = wall.surface().map_scalar(|x| {
-                    exact_certified(x).unwrap_or_else(|| {
-                        inexact.set(true);
-                        f64::NAN
-                    })
-                });
-                (!inexact.get())
-                    .then(|| super::node::Jets::of(&at_f64))
-                    .flatten()
-            })
-            .as_ref()?;
         let SpanHull { hull, .. } = if end == 0 {
             *spans.first()?
         } else {
@@ -3365,6 +3363,8 @@ fn tube_transversality<T: Decide>(
     let verdict = match clearance {
         Clearance::Clear(i) => {
             let clearance = i.lo();
+            // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — tube_transversality:
+            //   a clearance bound held as T
             let transversality = Margin::levered(T::from_computed(clearance), arm);
             match decide_reported("ssi_tube_transversality", transversality, band) {
                 Ok(near) if near.sign == Sign::Positive => return Ok(transversality.value()),

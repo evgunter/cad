@@ -89,13 +89,13 @@
 //! transported corner, read per carrier kind: an analytic carrier's
 //! closed-form inverse anchored at the endpoint's old parameter
 //! (`Curve3::param_near` — line, circle, ellipse, spiric), and a spline
-//! carrier's Newton foot from the same anchor
+//! carrier's one foot from the same anchor (`geom::one_foot`)
 //! (`geom_brep::SplineFoot::carrier_foot`, read off
 //! [`crate::AtRestPolicy::spline_foot`]). What refuses is
 //! [`ReplaceFaceError::VertexDisagreement`] (the point the read names
 //! is not the corner), [`ReplaceFaceError::ReanchorPastCarrierEnd`] (the
 //! corner lies past the carrier's end),
-//! [`ReplaceFaceError::ReanchorInconclusive`] (Newton did not converge)
+//! [`ReplaceFaceError::ReanchorInconclusive`] (the foot proved no enclosure, or was not admitted)
 //! and [`ReplaceFaceError::NurbsLaneUnsupported`] (the scalar holds no
 //! spline foot, or no section lane for a spline edge's section or root).
 //!
@@ -236,7 +236,7 @@ use crate::body::Body;
 use crate::chart_groups::ChartGroups;
 use crate::entity::{EdgeKey, EntityId, FaceKey, GeomRef, SolidKey, VertexKey};
 use crate::euler::EulerOpError;
-use crate::geometry::{SurfaceKey, SurfaceMiss};
+use crate::geometry::{SurfaceKey, SurfaceMiss, SurfaceSlot};
 use crate::live::{dangling_link, linked, proven};
 use crate::offset_derive::WallSlot;
 use crate::validate::ValidationError;
@@ -660,15 +660,16 @@ pub enum ReplaceFaceError<T: Real> {
         /// The offset distance, as given.
         offset: T,
     },
-    /// A spline carrier's foot-point Newton did not converge from the
-    /// moved endpoint's old parameter. No foot is offered in its place.
+    /// A spline carrier's foot of the moved endpoint, searched from its
+    /// old parameter, proved no enclosure or was not admitted
+    /// ([`geom::one_foot`]). No foot is offered in its place.
     ///
     /// Standing ([`Self::refusal`]): row 1(b), a reading that did not settle: kept as unsettled.
     ReanchorInconclusive {
         /// The edge whose carrier the foot was sought on.
         edge: EdgeKey,
-        /// The projection's own refusal, verbatim.
-        error: geom::ProjectionInconclusive,
+        /// The foot's own refusal, verbatim.
+        error: geom::one_foot::FootUnsettled,
     },
     /// An edge ending at a moved vertex rides a spline carrier, and the
     /// scalar the door ran at holds no spline foot to read its foot
@@ -1002,6 +1003,12 @@ impl<T: Real> ReplaceFaceError<T> {
                     ),
                 ..
             } => refused.refusal(),
+            // A corner whose root reads in the band is a margin question:
+            // a tighter ε decides it.
+            Self::CornerSection {
+                verdict: crate::offset_derive::CornerVerdict::Undecided { source },
+                ..
+            } => Ok(geom_core::ladder::Refusal::Margin(*source)),
             Self::Band { .. }
             | Self::StaleFace { .. }
             | Self::SharedSurfaceKey { .. }
@@ -1469,13 +1476,9 @@ fn transport_curve<T: Decide>(
                     let delta = radial * d;
                     Some((translate_curve(curve, delta), Some(delta)))
                 }
-                Curve3::Circle(conic_k) => {
-                    let carrier_frame_40 = &conic_k.frame();
-                    let radius = moved_radius(conic_k.radius() + d, band)?;
-                    Some((
-                        Curve3::Circle(geom::Circle::new(*carrier_frame_40, radius)),
-                        None,
-                    ))
+                Curve3::Circle(circle) => {
+                    let radius = moved_radius(circle.radius() + d, band)?;
+                    Some((Curve3::Circle(circle.concentric(radius)), None))
                 }
                 // Neither an ellipse nor a spiric lies on a cylinder.
                 Curve3::Ellipse(..) | Curve3::Spiric { .. } => None,
@@ -1510,21 +1513,18 @@ fn transport_curve<T: Decide>(
                     Some((translate_curve(curve, delta), Some(delta)))
                 }
                 // A parallel: `v` shifts by the action's own shift, and
-                // the circle re-mints against the action's own APEX —
-                // the slide the mint applies and this arm used to omit.
+                // the circle moves with the action's own APEX and that
+                // shift along the axis, a translation of its placement.
                 Curve3::Circle(circle_k) => {
-                    let frame = &circle_k.frame();
-                    let v = (frame.origin() - apex).dot(axis.get()) / cos_a;
+                    let v = (circle_k.frame().origin() - apex).dot(axis.get()) / cos_a;
                     let v_new = v + action.shift();
                     // A magnitude, decided positive as every arm's is:
                     // a parallel moved onto the apex collapses as one
                     // moved onto a cylinder's axis does.
                     let radius = moved_radius((v_new * sin_a).abs(), band)?;
+                    let by = (action.apex() - apex) + axis.get() * (action.shift() * cos_a);
                     Some((
-                        Curve3::Circle(geom::Circle::new(
-                            frame.with_origin(action.apex() + axis.get() * (v_new * cos_a)),
-                            radius,
-                        )),
+                        Curve3::Circle(circle_k.translated(by).concentric(radius)),
                         None,
                     ))
                 }
@@ -1554,8 +1554,7 @@ fn transport_curve<T: Decide>(
             let (center, axis) = (carrier_frame.origin(), carrier_frame.axis());
             match curve {
                 Curve3::Circle(conic_k) => {
-                    let carrier_frame_39 = &conic_k.frame();
-                    let (c, ca) = (carrier_frame_39.origin(), carrier_frame_39.axis());
+                    let (c, ca) = (conic_k.frame().origin(), conic_k.axis());
                     let radius = conic_k.radius();
                     // Meridian or parallel is a question about the STORED
                     // circle's frame against the torus'; the margin is the
@@ -1585,20 +1584,16 @@ fn transport_curve<T: Decide>(
                         let sin_v = h / minor_radius;
                         let moved = moved_radius(radius + d * cos_v, band)?;
                         Some((
-                            Curve3::Circle(geom::Circle::new(
-                                carrier_frame_39.with_origin(center + axis * (h + d * sin_v)),
-                                moved,
-                            )),
+                            Curve3::Circle(
+                                conic_k.translated(axis * (d * sin_v)).concentric(moved),
+                            ),
                             None,
                         ))
                     } else {
                         // A meridian (tube) circle: the tube centre is
                         // fixed and the radius moves with the minor.
                         let moved = moved_radius(minor_radius + d, band)?;
-                        Some((
-                            Curve3::Circle(geom::Circle::new(*carrier_frame_39, moved)),
-                            None,
-                        ))
+                        Some((Curve3::Circle(conic_k.concentric(moved)), None))
                     }
                 }
                 _ => None,
@@ -1627,6 +1622,8 @@ fn transport_curve<T: Decide>(
 fn mid_domain_normal<T: Decide>(s: &NurbsSurface<T>) -> Option<Vec3<T>> {
     let (u0, u1) = s.knots_u_f64_interim().domain();
     let (v0, v1) = s.knots_v_f64_interim().domain();
+    // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
+    //   mid_domain_normal: the domain's centre, a sample point where the chart normal is read
     let jet = s.ders(
         T::from_f64(geom::mid_param(u0, u1)),
         T::from_f64(geom::mid_param(v0, v1)),
@@ -1660,12 +1657,10 @@ pub(crate) fn translate_curve<T: Real>(curve: &Curve3<T>, delta: Vec3<T>) -> Cur
 }
 
 /// `curve` under the homothety of ratio `k` about `c` — the sphere
-/// offset's own map. A circle's image takes the radius the caller
-/// decided ([`moved_radius`]), and has none where that is `None`.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
+/// offset's own map. A circle's image is the circle's own
+/// ([`geom::Circle::homothety`]), its placement carried and its radius
+/// the one the caller decided ([`moved_radius`]); it has none where that
+/// is `None`.
 fn homothety<T: Real>(
     curve: &Curve3<T>,
     c: Point3<T>,
@@ -1674,13 +1669,7 @@ fn homothety<T: Real>(
 ) -> Option<Curve3<T>> {
     let map = |p: Point3<T>| c + (p - c) * k;
     Some(match curve {
-        Curve3::Circle(conic_k) => {
-            let carrier_frame_38 = &conic_k.frame();
-            Curve3::Circle(geom::Circle::new(
-                carrier_frame_38.with_origin(map(carrier_frame_38.origin())),
-                moved?,
-            ))
-        }
+        Curve3::Circle(circle) => Curve3::Circle(circle.homothety(c, k, moved?)),
         // A homothety is affine: the net's image, knots and weights as
         // they are held.
         Curve3::Nurbs(n) => Curve3::Nurbs(Arc::new(n.map_points(map))),
@@ -1925,7 +1914,7 @@ fn planned_charts<T: Decide + crate::props::AtRestPolicy>(
                 !matches!(old_surface, Surface::Cone { .. }),
                 "a cone's nappe and apex window are the door's"
             );
-            let new_surface = mint_offset(
+            let new_slot = mint_offset(
                 face,
                 &old_surface,
                 d,
@@ -1939,7 +1928,7 @@ fn planned_charts<T: Decide + crate::props::AtRestPolicy>(
                 old_key,
                 shift: apex_shift(&old_surface, d),
                 old_surface,
-                new_surface,
+                new_slot,
                 nappe: Nappe::Opening,
                 d,
             }
@@ -2000,7 +1989,7 @@ pub fn offset_corner_arms_for_tests<T: Decide + crate::props::AtRestPolicy>(
     let view = body.proven_face(face);
     let old_key = view.record().surface;
     let old_surface = view.surface().expect("the face is described").clone();
-    let new_surface = mint_offset(
+    let new_slot = mint_offset(
         face,
         &old_surface,
         d,
@@ -2015,7 +2004,7 @@ pub fn offset_corner_arms_for_tests<T: Decide + crate::props::AtRestPolicy>(
         old_key,
         shift: apex_shift(&old_surface, d),
         old_surface,
-        new_surface,
+        new_slot,
         nappe: Nappe::Opening,
         d,
     };
@@ -2159,13 +2148,22 @@ pub(crate) struct MovedChart<'a, T: Real> {
     faces: &'a [FaceKey],
     old_key: SurfaceKey,
     old_surface: Surface<T>,
-    new_surface: Surface<T>,
+    /// The slot the chart moves onto, with its certificate where it is
+    /// an approximating one ([`MovedChart::new_surface`] is its surface).
+    new_slot: crate::geometry::Described<T>,
     nappe: Nappe,
     /// The offset in the mint's convention: the caller's number turned
     /// by the chart's nappe.
     d: T,
     /// The cone's `d·cot α` parameter shift; zero on every other kind.
     shift: T,
+}
+
+impl<T: Real> MovedChart<'_, T> {
+    /// The surface the chart moves onto.
+    fn new_surface(&self) -> &Surface<T> {
+        self.new_slot.surface()
+    }
 }
 
 /// **The operation's wall slots** ([`crate::offset_derive::WallCharts`]):
@@ -2315,7 +2313,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             _ => Nappe::Opening,
         };
         let d = nappe.turn(d);
-        let new_surface = mint_offset(
+        let new_slot = mint_offset(
             face,
             &old_surface,
             d,
@@ -2382,7 +2380,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             faces,
             old_key,
             old_surface,
-            new_surface,
+            new_slot,
             nappe,
             d,
             shift,
@@ -2442,7 +2440,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
     for chart in &charts {
         let Surface::Cone {
             frame, half_angle, ..
-        } = chart.new_surface
+        } = chart.new_surface()
         else {
             continue;
         };
@@ -2505,7 +2503,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
     for chart in &charts {
         recharts.push(offset_rechart(
             &work,
-            chart.new_surface.clone(),
+            SurfaceSlot::of(chart.new_slot.clone()),
             chart.faces,
         )?);
     }
@@ -2597,24 +2595,47 @@ fn mint_offset<T: Decide>(
     band: Band,
     tol: Tol,
     offset_fit: Option<impl geom_brep::OffsetFitLaneOf<T>>,
-) -> Result<Surface<T>, ReplaceFaceError<T>> {
+) -> Result<crate::geometry::Described<T>, ReplaceFaceError<T>> {
     if let Surface::Nurbs(base) = old {
-        return match offset_fit {
-            None => Err(ReplaceFaceError::ApproxLaneUnsupported {
+        let Some(lane) = offset_fit else {
+            return Err(ReplaceFaceError::ApproxLaneUnsupported {
                 face,
                 scalar: T::NAME,
-            }),
-            Some(lane) => lane
-                .mint(Arc::clone(base), d, tol)
-                .map(Surface::Approx)
-                .map_err(|error| ReplaceFaceError::Fit { face, error }),
+            });
         };
+        let fit = |error| ReplaceFaceError::Fit { face, error };
+        let spec = lane.fit_spec(Arc::clone(base), d, tol).map_err(fit)?;
+        let slot = crate::geometry::Described::certify_by(spec, |description, net, window| {
+            lane.minted(description, net, window, tol)
+        })
+        .map_err(fit)?;
+        return Ok(slot);
     }
     // `d` is `geom_brep::offset_surface`'s own convention here, turned
     // at the door by the face's nappe (`crate::offset_nappe`) — the
     // mint is nappe-blind by contract and this call does not re-read it.
-    geom_brep::offset_surface(old, d, band)
-        .map_err(|error| ReplaceFaceError::Offset { face, error })
+    let surface = geom_brep::offset_surface(old, d, band)
+        .map_err(|error| ReplaceFaceError::Offset { face, error })?;
+    exact_offset(face, surface)
+}
+
+/// The plain slot of `face`'s exact offset `surface`. An approximating
+/// surface is no exact offset: it is refused as the offset door refuses
+/// one (`OffsetError::ApproxNesting`).
+///
+/// # Errors
+///
+/// [`ReplaceFaceError::Offset`] for an approximating `surface`.
+pub(crate) fn exact_offset<T: Real>(
+    face: FaceKey,
+    surface: Surface<T>,
+) -> Result<crate::geometry::Described<T>, ReplaceFaceError<T>> {
+    crate::geometry::Described::plain(surface).map_err(|crate::UncertifiedApprox| {
+        ReplaceFaceError::Offset {
+            face,
+            error: geom_brep::OffsetError::ApproxNesting,
+        }
+    })
 }
 
 /// **Whether the arm serves this pose** at the C5 gate: the moved
@@ -2722,10 +2743,6 @@ fn group_cone_v_window<T: Decide>(
 
 /// The `v`-range of one carrier on a cone chart (see
 /// [`group_cone_v_window`]).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn cone_v_range<T: Decide>(
     carrier: &Curve3<T>,
     t0: T,
@@ -2744,31 +2761,16 @@ fn cone_v_range<T: Decide>(
             let (a, b) = (v_of(carrier.eval(t0)), v_of(carrier.eval(t1)));
             (a.min(b), a.max(b))
         }
-        // A conic's `v` is `centre ± amplitude·cos(θ − φ)`: the
-        // amplitude is the semi-axes' own components along the cone
-        // axis. Taken over the FULL period, which is conservative on a
-        // sub-arc and exact on a closed rim.
-        Curve3::Circle(circle) => {
-            let (center, ca, u_ref) = (circle.frame().origin(), circle.axis(), circle.u_ref());
-            let radius = circle.radius();
-            let v_ref = ca.cross(u_ref);
-            let amp = ((u_ref.dot(axis.get()) * radius).powi(2)
-                + (v_ref.dot(axis.get()) * radius).powi(2))
-            .sqrt()
-                / cos_a;
-            let c = v_of(center);
-            (c - amp, c + amp)
-        }
-        Curve3::Ellipse(ellipse) => {
-            let (center, ca, u_ref) = (ellipse.frame().origin(), ellipse.axis(), ellipse.u_ref());
-            let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
-            let v_ref = ca.cross(u_ref);
-            let amp = ((u_ref.dot(axis.get()) * semi_u).powi(2)
-                + (v_ref.dot(axis.get()) * semi_v).powi(2))
-            .sqrt()
-                / cos_a;
-            let c = v_of(center);
-            (c - amp, c + amp)
+        // A conic's height along the axis is a first harmonic, read from
+        // the point the conic stores ([`geom::Conic::height_along`]).
+        // Taken over the FULL period, which is conservative on a sub-arc
+        // and exact on a closed rim.
+        Curve3::Circle(_) | Curve3::Ellipse(_) => {
+            let Some(conic) = carrier.conic() else {
+                unreachable!("a circle or an ellipse is a conic")
+            };
+            let (lo, hi) = conic.height_along(apex, axis.get()).extremes();
+            (lo / cos_a, hi / cos_a)
         }
         // The convex-hull property: the image lies in the hull of the
         // control polygon, and an affine functional's range over a hull
@@ -2965,7 +2967,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         mover.faces,
         mover.old_key,
         &mover.old_surface,
-        &mover.new_surface,
+        mover.new_surface(),
         mover.nappe,
         mover.d,
         mover.shift,
@@ -3105,7 +3107,14 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
 
     // **Between the moved surface and a distinct held one, the edge is
     // their section** — transported only where the held surface is
-    // carried onto itself by the move (`offset_derive`'s shortcut).
+    // carried onto itself by the move (`offset_derive`'s shortcut), and
+    // never for a spline wall's iso beside a moved plane: once the plane
+    // moves, the edge is the wall's iso at its new level where the wall
+    // holds one, which the section states and a transported carrier
+    // does not. The kind test names the walls this routing changes: a
+    // fitted (`Approx`) wall never holds a plane's move, so its iso is
+    // derived either way, and an analytic wall's iso keeps the
+    // transport, which is the section exactly where it holds.
     let other_key = if sides[0] == old_key {
         sides[1]
     } else {
@@ -3114,7 +3123,11 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
     if other_key != old_key {
         let held = held_surface(body, edge, other_key)?;
         let extent = geom_brep::edge_extent_inf(&old_carrier, t0, t1);
-        if !crate::offset_derive::holds_the_move(old_surface, held, None, d, band) {
+        let wall_iso = matches!(new_surface, Surface::Plane { .. })
+            && held.kind() == SurfaceKind::Nurbs
+            && matches!(&description, EdgeDescription::Chart(c)
+                if c.surface == other_key && matches!(c.pcurve, geom_brep::Pcurve::IsoLine { .. }));
+        if wall_iso || !crate::offset_derive::holds_the_move(old_surface, held, None, d, band) {
             return derive_edge(
                 (edge, start, end, sides),
                 (curve.carrier(), &description, (t0, t1)),
@@ -3412,7 +3425,8 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         // An image in an untouched neighbour's chart: the edge has left
         // the locus it draws and lies on the moved surface and that
         // neighbour, whose pair the rule is asked; it stores what the
-        // rule reads, declared or not.
+        // rule reads, declared or not. (A spline wall's iso beside a
+        // moved plane is derived above, never here.)
         EdgeDescription::Chart(ref c) => {
             neighbour_section(c.surface)?;
             let held = body.get_surface(c.surface).unwrap_or_else(|miss| {
@@ -3509,7 +3523,7 @@ fn edge_side_keys<T: Real>(
 /// surfaces, so it is their section. Anywhere else the edge is the
 /// section of the two MOVED surfaces through C5, seeded by the old
 /// carrier for branch and sense ([`derive_edge`]).
-fn plan_between_moved<'w, 's, T: Decide>(
+fn plan_between_moved<'w, 's, T: geom::StoresFoot>(
     (edge, start, end, sides): (EdgeKey, VertexKey, VertexKey, [SurfaceKey; 2]),
     (curve, region): (
         &geom_brep::EdgeCurve<T>,
@@ -3553,7 +3567,7 @@ fn plan_between_moved<'w, 's, T: Decide>(
             |declared| {
                 crate::offset_restate::re_ask_on_pair(
                     edge,
-                    [(a.old_key, &a.new_surface), (b.old_key, &b.new_surface)],
+                    [(a.old_key, a.new_surface()), (b.old_key, b.new_surface())],
                     &carrier,
                     (t0, t1),
                     reach,
@@ -3564,7 +3578,7 @@ fn plan_between_moved<'w, 's, T: Decide>(
             || {
                 crate::offset_restate::re_ask_chart(
                     edge,
-                    [(a.old_key, &a.new_surface), (b.old_key, &b.new_surface)],
+                    [(a.old_key, a.new_surface()), (b.old_key, b.new_surface())],
                     &carrier,
                     (t0, t1),
                     reach,
@@ -3594,7 +3608,7 @@ fn plan_between_moved<'w, 's, T: Decide>(
         (edge, start, end, sides),
         (curve.carrier(), &description, (t0, t1)),
         region,
-        (a.old_key, b.old_key, &a.new_surface, &b.new_surface),
+        (a.old_key, b.old_key, a.new_surface(), b.new_surface()),
         (extent, reach),
         band,
         (section_lane, slots),
@@ -3700,14 +3714,16 @@ fn untilted<T: Real>(
 }
 
 /// **An edge between the moved surface and a neighbour the move does not
-/// carry onto itself** — a held surface, or another moved one: their
-/// section, nearest the old carrier and
-/// running with it, stated as their `Intersection` with any sketch
-/// record beside it dropped — the moved edge is not the curve a sketch
-/// drew — or, for a pair that under-determined the old edge, as the
-/// must-carry rule reads the section ([`crate::offset_restate::re_ask_on_pair`]).
+/// carry onto itself** — a held surface, or another moved one — or a
+/// spline wall's iso beside a moved plane: their section, nearest the
+/// old carrier and running with it, stated as their `Intersection` with
+/// any sketch record beside it dropped — the moved edge is not the curve
+/// a sketch drew — or as the wall's iso where the section is one
+/// ([`crate::offset_derive::Sectioned`]), or, for a pair that
+/// under-determined the old edge, as the must-carry rule reads the
+/// section ([`crate::offset_restate::re_ask_on_pair`]).
 /// Its ends are its corners', read once those are solved.
-fn derive_edge<'w, 's, T: Decide>(
+fn derive_edge<'w, 's, T: geom::StoresFoot>(
     (edge, start, end, sides): (EdgeKey, VertexKey, VertexKey, [SurfaceKey; 2]),
     (old, description, (t0, t1)): (&Curve3<T>, &EdgeDescription<T>, (T, T)),
     region: Result<geom_brep::Reach<T>, ReplaceFaceError<T>>,
@@ -3801,13 +3817,13 @@ fn derive_edge<'w, 's, T: Decide>(
         band,
         esc,
     )?;
-    let (carrier, refused) = match section {
-        Ok(carrier) => (carrier, None),
+    let (carrier, iso, refused) = match section {
+        Ok(crate::offset_derive::Sectioned { carrier, iso }) => (carrier, iso, None),
         // The moved pair meets in an arc no door certifies: a fact about
         // the pose, not about where the corners land, so no corner solve
         // could name it better.
         Err(verdict @ SectionVerdict::OpenConic { .. }) => return Err(refused(verdict)),
-        Err(verdict) => (old.clone(), Some(refused(verdict))),
+        Err(verdict) => (old.clone(), None, Some(refused(verdict))),
     };
     // The plane×cone arm serves a line only as the pair through the apex,
     // read over the old edge's span; the new edge's is read once its ends
@@ -3847,9 +3863,10 @@ fn derive_edge<'w, 's, T: Decide>(
     let witness = carrier.mid_point(t0, t1);
     // A pair the two surfaces under-determined is re-asked the rule over
     // the section: the moved pair may now cross, touch determinately or
-    // still under-determine it.
-    let description = match (description, &refused) {
-        (EdgeDescription::OnPair { .. }, None) => crate::offset_restate::re_ask_on_pair(
+    // still under-determine it. A section that is a wall's own iso is
+    // that iso, on the whole row, as the import states it.
+    let description = match (description, &refused, iso) {
+        (EdgeDescription::OnPair { .. }, None, _) => crate::offset_restate::re_ask_on_pair(
             edge,
             [(old_key, new_surface), (other_key, neighbour)],
             &carrier,
@@ -3858,6 +3875,14 @@ fn derive_edge<'w, 's, T: Decide>(
             || Ok(None),
             band,
         )?,
+        (_, None, Some(crate::offset_derive::SectionIso { on_second, image })) => {
+            EdgeDescriptionSpec::Chart {
+                surface: if on_second { other_key } else { old_key },
+                image: Some(image),
+                wrap: false,
+                declared: None,
+            }
+        }
         _ => EdgeDescriptionSpec::Intersection {
             pair: SurfacePair::new(old_key, other_key),
             selector: geom_brep::CurveSelector::Witness(witness),
@@ -3976,18 +4001,18 @@ pub(crate) fn translate_mapped<T: Real>(
     })
 }
 
-/// `faces` onto one fresh chart, `surface`, each keeping the material
+/// `faces` onto one fresh chart, `slot`, each keeping the material
 /// side it has now: an offset moves a chart along its own normal, so
 /// the side the material lies on does not change.
 pub(crate) fn offset_rechart<T: Real>(
     body: &Body<T>,
-    surface: Surface<T>,
+    slot: SurfaceSlot<T>,
     faces: &[FaceKey],
 ) -> Result<Rechart<T>, ReplaceFaceError<T>> {
     // The faces are the plan's, resolved before the clone was taken.
     let sense = |face: FaceKey| proven(&body.faces, face, EntityId::Face).sense;
     let (&first, rest) = faces.split_first().ok_or(ReplaceFaceError::EmptyGroup)?;
-    let mut chart = Rechart::new(surface, first, sense(first));
+    let mut chart = Rechart::of_slot(slot, first, sense(first));
     for &face in rest {
         chart = chart.with(face, sense(face));
     }
@@ -4151,6 +4176,9 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
     spline_foot: Option<impl geom_brep::SplineFootOf<T>>,
 ) -> Result<Vec<Reanchored<T>>, ReplaceFaceError<T>> {
     let moved = corners.moved_points();
+    // The run's R, which a spline foot is posed against
+    // (`geom::one_foot`).
+    let run_r = tol.rounding_reach();
     let on_boundary: std::collections::BTreeSet<EdgeKey> = boundary.iter().copied().collect();
     let solved = &corners.solved;
     let mut out = Vec::new();
@@ -4279,22 +4307,21 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
             let t_new = match root {
                 Some(t) => t,
                 None => {
-                    let (t_new, clamped_at) = match &carrier {
+                    let (t_new, clamped_at, along) = match &carrier {
                         Curve3::Nurbs(spline) => {
                             let foot =
                                 spline_foot.ok_or(ReplaceFaceError::NurbsLaneUnsupported {
                                     edge,
                                     scalar: T::NAME,
                                 })?;
-                            let (t, at) =
-                                carrier_foot(foot.carrier_foot(spline, point, t_old), spline)
-                                    .map_err(|error| ReplaceFaceError::ReanchorInconclusive {
-                                        edge,
-                                        error,
-                                    })?;
-                            let (lo, hi) = spline.domain();
-                            let clamped = at == lo || at == hi;
-                            (t, clamped.then_some(at))
+                            let found = carrier_foot(
+                                foot.carrier_foot(spline, point, t_old, band, run_r),
+                                spline,
+                            )
+                            .map_err(|error| {
+                                ReplaceFaceError::ReanchorInconclusive { edge, error }
+                            })?;
+                            (found.t, found.clamped, found.along)
                         }
                         // An edge is read on its clamped view, a spline.
                         Curve3::Periodic(_) => {
@@ -4311,12 +4338,18 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                                 unreachable!("`param_near` inverts every analytic kind")
                             }),
                             None,
+                            0.0,
                         ),
                     };
                     let on = carrier.eval(t_new);
                     corner_beyond_range(vertex, [(on, point)])?;
                     let gap = on.distance(point);
-                    if !gap_within_eps(gap, tol, band)? {
+                    let along = if geom::one_foot::mutant("gap-along-zero") {
+                        0.0
+                    } else {
+                        along
+                    };
+                    if !gap_within_eps_along(gap, along, tol, band)? {
                         let Some(end) = clamped_at else {
                             return Err(ReplaceFaceError::VertexDisagreement { vertex, gap });
                         };
@@ -4327,12 +4360,12 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                             unreachable!("only the spline foot clamps")
                         };
                         let foot_of = |t: T| {
-                            foot.carrier_foot(spline, carrier.eval(t), t)
-                                .map(|p| p.t)
-                                .map_err(|error| ReplaceFaceError::ReanchorInconclusive {
-                                    edge,
-                                    error,
-                                })
+                            carrier_foot(
+                                foot.carrier_foot(spline, carrier.eval(t), t, band, run_r),
+                                spline,
+                            )
+                            .map(|p| p.place)
+                            .map_err(|error| ReplaceFaceError::ReanchorInconclusive { edge, error })
                         };
                         let (own, far) = (foot_of(t_old)?, foot_of(t_other)?);
                         return Err(if (end - far).abs() < (end - own).abs() {
@@ -4533,29 +4566,12 @@ struct Incident<T: Real> {
 /// section's own domain ([`derive_edge`]). An analytic carrier's root is
 /// levered at the span's reach from the root
 /// ([`crate::offset_derive::analytic_root`]).
+#[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
 pub(crate) fn corner_arm<T: Decide>(carrier: &Curve3<T>, t0: T, t1: T) -> geom_core::Lever<T> {
     geom_brep::edge_extent_inf(carrier, t0, t1)
 }
 
-/// **Whether the distance `gap`, in metres, is within ε**
-/// (`offset_vertex_agreement`): two points that should be one corner, a
-/// corner and the edge read at it, or a carrier's end and the surface
-/// it stands in for a root on. The module's one read of ε: a corner is
-/// held to it on every surface.
-///
-/// The margin `ε − gap` is decided at the band (ε, K·ε), so a gap up to
-/// 2ε reads coincident, one past ε + K·ε does not, and one between the
-/// two escalates by the predicate's name.
-fn gap_within_eps<T: Decide>(gap: T, tol: Tol, band: Band) -> Result<bool, ReplaceFaceError<T>> {
-    decided(GAP_WITHIN_EPS, gap_within_eps_margin(gap, tol), band)
-        .map(|d| !past_eps(&d))
-        .map_err(|kept| {
-            let (Kept::InBand(source) | Kept::Blocked(source)) = kept;
-            ReplaceFaceError::Escalated { source }
-        })
-}
-
-/// [`gap_within_eps`] of a gap read as an `f64` bound: `ε − gap`, the
+/// [`gap_within_eps_along`] of a gap read as an `f64` bound: `ε − gap`, the
 /// gap the margin's subtracted bound ([`Margin::less`]). A gap that is no
 /// number reads no sign, as [`decided`] keeps a margin that is not finite.
 fn bound_within_eps<T: Decide>(
@@ -4573,7 +4589,7 @@ fn bound_within_eps<T: Decide>(
         })
 }
 
-/// [`gap_within_eps`]'s sign test, the file's one spelling of it: the
+/// [`gap_within_eps_along`]'s sign test, the file's one spelling of it: the
 /// margin `ε − gap` decided negative is a gap past ε.
 fn past_eps(d: &Decided) -> bool {
     d.sign == Sign::Negative
@@ -4634,29 +4650,128 @@ fn corner_beyond_range<T: Real>(
 }
 
 /// **Whether one corner's solved points are one point**: every pair
-/// within ε ([`gaps_apart`]). `Some` of a pair's gap where one is past
-/// ε, `None` where every pair is within it.
+/// within ε ([`gaps_apart`]), each point read for every candidate within
+/// its reach along (a stored crossing's bracket length; zero for a point
+/// the model holds), so a pair is within ε only where every pair of
+/// candidates is, and apart only where every pair is
+/// ([`within_eps_along`]). `Some` of a pair's gap where one is past ε,
+/// `None` where every pair is within it.
 ///
 /// # Errors
 ///
-/// The kept reading, where no pair is past ε and one is in band.
+/// The kept reading, where no pair is past ε and one is in band or
+/// straddles it.
 fn corner_apart<T: Decide>(
-    points: &[Point3<T>],
+    points: &[(Point3<T>, f64)],
     tol: Tol,
     band: Band,
 ) -> Result<Option<T>, Indeterminate> {
-    let pairs: Vec<T> = points
+    let pairs: Vec<(T, f64)> = points
         .iter()
         .enumerate()
-        .flat_map(|(i, a)| points[i + 1..].iter().map(move |b| a.distance(*b)))
+        .flat_map(|(i, a)| {
+            points[i + 1..]
+                .iter()
+                .map(move |b| (a.0.distance(b.0), a.1 + b.1))
+        })
         .collect();
-    gaps_apart(&pairs, tol, band).map(|apart| apart.map(|(_, gap)| gap))
+    if pairs.iter().all(|(_, along)| *along == 0.0) {
+        let gaps: Vec<T> = pairs.iter().map(|(gap, _)| *gap).collect();
+        return gaps_apart(&gaps, tol, band).map(|apart| apart.map(|(_, gap)| gap));
+    }
+    // Any pair past ε is the disagreement, whatever an earlier pair read;
+    // the first pair that does not decide is kept.
+    let mut kept = None;
+    for (gap, along) in pairs {
+        match within_eps_along(gap, along, tol, band) {
+            Ok(false) => return Ok(Some(gap)),
+            Ok(true) => {}
+            Err(diag) => {
+                kept.get_or_insert(diag);
+            }
+        }
+    }
+    kept.map_or(Ok(None), Err)
 }
 
-/// [`gap_within_eps`]'s predicate name.
+/// **Whether a distance `gap` read at one candidate is within ε for every
+/// candidate within `along` of it** (metres; a stored crossing's reach):
+/// within where `gap + along` is, past where `gap − along` is, and
+/// otherwise a straddle of the two readings under
+/// [`GAP_WITHIN_EPS`]. With no reach it is [`gap_within_eps_along`]'s reading.
+///
+/// # Errors
+///
+/// The band's escalation, or the straddle.
+fn within_eps_along<T: Decide>(
+    gap: T,
+    along: f64,
+    tol: Tol,
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    let source = |kept| {
+        let (Kept::InBand(source) | Kept::Blocked(source)) = kept;
+        source
+    };
+    let margin = gap_within_eps_margin(gap, tol);
+    // With no reach, or a margin that is no finite number, the one reading
+    // is the ladder's funnel's, which keeps a margin it cannot read rather
+    // than decide it maximally past.
+    if along == 0.0 || !geom_core::is_finite_length(margin.value()) {
+        return decided(GAP_WITHIN_EPS, margin, band)
+            .map(|d| !past_eps(&d))
+            .map_err(source);
+    }
+    let read = |less: f64| {
+        geom_core::k_stats::decide_reported(GAP_WITHIN_EPS, margin.less(less), band)
+            .map_err(|cause| source(Kept::of(cause)))
+    };
+    let far = read(along)?;
+    if !past_eps(&far) {
+        return Ok(true);
+    }
+    let near = read(-along)?;
+    if past_eps(&near) {
+        return Ok(false);
+    }
+    Err(geom_core::k_stats::straddle(
+        GAP_WITHIN_EPS,
+        near,
+        far,
+        band,
+    ))
+}
+
+/// **Whether the distance `gap`, in metres, is within ε**
+/// (`offset_vertex_agreement`): two points that should be one corner, a
+/// corner and the edge read at it, or a carrier's end and the surface
+/// it stands in for a root on. The module's one read of ε: a corner is
+/// held to it on every surface.
+///
+/// The margin `ε − gap` is decided at the band (ε, K·ε), so a gap up to
+/// 2ε reads coincident, one past ε + K·ε does not, and one between the
+/// two escalates by the predicate's name.
+///
+/// [`within_eps_along`] for a re-anchor's gap: that reading of a gap whose point stands anywhere within `along` of the one
+/// it was read at, the one form every solved value with a reach is held
+/// to ε by (a corner's crossing, a carrier's foot).
+///
+/// # Errors
+///
+/// [`ReplaceFaceError::Escalated`], as [`within_eps_along`]'s.
+fn gap_within_eps_along<T: Decide>(
+    gap: T,
+    along: f64,
+    tol: Tol,
+    band: Band,
+) -> Result<bool, ReplaceFaceError<T>> {
+    within_eps_along(gap, along, tol, band).map_err(|source| ReplaceFaceError::Escalated { source })
+}
+
+/// [`gap_within_eps_along`]'s predicate name.
 const GAP_WITHIN_EPS: &str = "offset_vertex_agreement";
 
-/// [`gap_within_eps`]'s margin, `ε − gap`: negative where `gap` is past ε.
+/// [`gap_within_eps_along`]'s margin, `ε − gap`: negative where `gap` is past ε.
 fn gap_within_eps_margin<T: Decide>(gap: T, tol: Tol) -> Margin<T> {
     Margin::of(eps_of::<T>(tol) - gap)
 }
@@ -4667,24 +4782,52 @@ fn eps_of<T: Decide>(tol: Tol) -> T {
 }
 
 /// The parameter of `point`'s foot on the spline `carrier`, nearest
-/// `seed`, in `T` and as the lane measured it: Newton's `f64`, so it
-/// enters as a computed value, except where the domain clamp stopped it
-/// at an end, where it is the carrier's held end knot (the value
-/// `corner_of_root`'s short root enters too).
+/// `seed`, as the lane found it ([`geom_brep::SplineFootAt`]): the
+/// admitted foot with how far along another candidate its check admits
+/// could lie, or, where the residual points out of the domain at an end,
+/// the carrier's held end knot (the value `corner_of_root`'s short root
+/// enters too) and which end, with nothing to reach. With the place the
+/// foot stands at, an `f64` a clamp's end reading compares.
 fn carrier_foot<T: Decide>(
-    foot: Result<geom::Projection3<T>, geom::ProjectionInconclusive>,
+    foot: Result<geom_brep::SplineFootAt<T>, geom::one_foot::FootUnsettled>,
     carrier: &NurbsCurve3<T>,
-) -> Result<(T, f64), geom::ProjectionInconclusive> {
-    let foot = foot?;
+) -> Result<CarrierFoot<T>, geom::one_foot::FootUnsettled> {
+    use geom::one_foot::HeldEnd;
     let ((lo, hi), (held_lo, held_hi)) = (carrier.domain(), carrier.knot_values().domain());
-    let at = if foot.t == lo {
-        held_lo
-    } else if foot.t == hi {
-        held_hi
-    } else {
-        T::from_computed(foot.t)
-    };
-    Ok((at, foot.t))
+    Ok(match foot? {
+        geom_brep::SplineFootAt::Admitted { t, along } => CarrierFoot {
+            t,
+            along,
+            clamped: None,
+            place: t
+                .structure_bracket()
+                .map_or(f64::NAN, geom_core::bracket_mid),
+        },
+        geom_brep::SplineFootAt::End(HeldEnd::Lo) => CarrierFoot {
+            t: held_lo,
+            along: 0.0,
+            clamped: Some(lo),
+            place: lo,
+        },
+        geom_brep::SplineFootAt::End(HeldEnd::Hi) => CarrierFoot {
+            t: held_hi,
+            along: 0.0,
+            clamped: Some(hi),
+            place: hi,
+        },
+    })
+}
+
+/// [`carrier_foot`]'s reading.
+struct CarrierFoot<T> {
+    /// The stored parameter.
+    t: T,
+    /// How far along, in metres, another candidate could lie.
+    along: f64,
+    /// The domain end the foot stands at, where it does.
+    clamped: Option<f64>,
+    /// The place the foot stands at, compared and never stored.
+    place: f64,
 }
 
 /// **A corner's root along the spline carrier of `edge`**, nearest
@@ -4704,30 +4847,50 @@ fn carrier_foot<T: Decide>(
 /// than the face reaches past the edge. On any other carrier the
 /// verdict refuses the corner.
 ///
-/// The root and a short root's end are the lane's own numbers
-/// ([`crate::offset_derive::SplineRoot`]); the lane measures its gap in
-/// `f64`, so the gap enters as a computed value.
+/// The root is the crossing the storing door admitted, and a short
+/// root's end the carrier's own end knot
+/// ([`crate::offset_derive::SplineRoot`]); whether either is the corner
+/// is decided at it, by the corner's pairwise agreement within ε. The
+/// lane measures a short root's gap as an `f64` bound, so the gap enters
+/// as a computed value.
 #[allow(clippy::type_complexity)]
 fn corner_of_root<T: Decide>(
-    root: Result<crate::offset_derive::SplineRoot<T>, crate::offset_derive::CornerVerdict<T>>,
+    root: Result<
+        Result<crate::offset_derive::SplineRoot<T>, crate::offset_derive::CornerVerdict<T>>,
+        Indeterminate,
+    >,
     (vertex, edge, derived): (VertexKey, EdgeKey, bool),
     d: T,
     band: Band,
     tol: Tol,
-) -> Result<Result<T, crate::offset_derive::CornerVerdict<T>>, ReplaceFaceError<T>> {
-    use crate::offset_derive::SplineRoot;
+) -> Result<Result<(T, f64), crate::offset_derive::CornerVerdict<T>>, ReplaceFaceError<T>> {
+    use crate::offset_derive::{CornerVerdict, SplineRoot};
+    use geom_brep::curve_face::Candidates;
+    // A reading in the band: on a derived section it contributes no root,
+    // as every non-fault verdict does there; on any other it refuses the
+    // corner, naming its vertex, as a margin question.
+    let root = root.unwrap_or_else(|source| Err(CornerVerdict::Undecided { source }));
     match root {
-        Ok(SplineRoot::At(t)) => Ok(Ok(t)),
+        Ok(SplineRoot::At(stored)) => {
+            let (t, _, candidates) = stored.into_parts();
+            let along = match candidates {
+                Candidates::Within(reach) => reach.along(),
+                Candidates::Model => 0.0,
+            };
+            Ok(Ok((t, along)))
+        }
         Ok(SplineRoot::Short {
             end,
             near_gap,
             near: true,
-        }) if bound_within_eps::<T>(near_gap, tol, band)? => Ok(Ok(end)),
+        }) if bound_within_eps::<T>(near_gap, tol, band)? => Ok(Ok((end, 0.0))),
         Ok(SplineRoot::Short {
             near_gap,
             near: true,
             ..
         }) => Err(ReplaceFaceError::ReanchorPastCarrierEnd {
+            // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — corner_of_root:
+            //   the lane's measured gap, a bound, carried as T in ReanchorPastCarrierEnd
             edge,
             // The field is the walking re-anchor's measured gap too, in `T`.
             gap: T::from_computed(near_gap),
@@ -4735,7 +4898,10 @@ fn corner_of_root<T: Decide>(
         Ok(SplineRoot::Short { near: false, .. }) => {
             Err(ReplaceFaceError::ReanchorCollapse { edge, offset: d })
         }
-        Err(verdict) if derived => Ok(Err(verdict)),
+        // A fault is never passed over, on a derived section or not.
+        Err(verdict) if derived && !matches!(verdict, CornerVerdict::Fault { .. }) => {
+            Ok(Err(verdict))
+        }
         Err(verdict) => Err(ReplaceFaceError::CornerSection {
             vertex,
             edge,
@@ -4777,7 +4943,7 @@ fn solve_corners<T: Decide>(
     let is_moved = |key: SurfaceKey| moved_of(charts, key).is_some();
     let surface_of = |key: SurfaceKey| -> &Surface<T> {
         match moved_of(charts, key) {
-            Some(chart) => &chart.new_surface,
+            Some(chart) => chart.new_surface(),
             None => body.get_surface(key).unwrap_or_else(|miss| {
                 unreachable!("{key:?} is a face's described surface, read off a live face: {miss}")
             }),
@@ -4876,8 +5042,13 @@ fn solve_corners<T: Decide>(
         let carried_whole = movers.len() > 1
             && refused_here.is_none()
             && incident.iter().all(|i| i.boundary && !i.derived);
-        let points = if (all_hold || carried_whole) && !transported.is_empty() {
-            transported
+        // Each candidate with its reach along: a transported point and a
+        // closed form's are the model's own, a stored crossing's is its
+        // bracket's length.
+        let points: Vec<(Point3<T>, f64)> = if (all_hold || carried_whole)
+            && !transported.is_empty()
+        {
+            transported.into_iter().map(|p| (p, 0.0)).collect()
         } else {
             corners.rooted.extend(group.iter().copied());
             let mut points = Vec::new();
@@ -4915,7 +5086,7 @@ fn solve_corners<T: Decide>(
                             edge,
                             verdict,
                         };
-                        let t = match &inc.carrier {
+                        let (t, along) = match &inc.carrier {
                             Curve3::Nurbs(spline) => {
                                 let lane =
                                     section_lane.ok_or(ReplaceFaceError::NurbsLaneUnsupported {
@@ -4923,19 +5094,13 @@ fn solve_corners<T: Decide>(
                                         scalar: T::NAME,
                                     })?;
                                 match corner_of_root(
-                                    lane.root(
-                                        surface,
-                                        spline,
-                                        seed,
-                                        corner_arm(&inc.carrier, inc.span.0, inc.span.1),
-                                        band,
-                                    ),
+                                    lane.root(surface, spline, seed, band),
                                     (vertex, edge, inc.derived),
                                     d,
                                     band,
                                     tol,
                                 )? {
-                                    Ok(t) => t,
+                                    Ok(rooted) => rooted,
                                     Err(verdict) => {
                                         passed.get_or_insert((edge, verdict));
                                         continue;
@@ -4951,7 +5116,7 @@ fn solve_corners<T: Decide>(
                             )
                             .map_err(esc)?
                             {
-                                Ok(t) => t,
+                                Ok(t) => (t, 0.0),
                                 Err(verdict @ CornerVerdict::Graze { .. }) => {
                                     grazed.push((k, edge, verdict));
                                     continue;
@@ -4959,7 +5124,7 @@ fn solve_corners<T: Decide>(
                                 Err(verdict) => return Err(corner(verdict)),
                             },
                         };
-                        points.push(inc.carrier.eval(t));
+                        points.push((inc.carrier.eval(t), along));
                         for s in inc.sides.into_iter().chain([k]) {
                             if !covered.contains(&s) {
                                 covered.push(s);
@@ -5034,14 +5199,14 @@ fn solve_corners<T: Decide>(
             points
                 .iter()
                 .enumerate()
-                .flat_map(|(i, a)| points[i + 1..].iter().map(move |b| (*a, *b))),
+                .flat_map(|(i, a)| points[i + 1..].iter().map(move |b| (a.0, b.0))),
         )?;
         if let Some(gap) = corner_apart(&points, tol, band)
             .map_err(|source| ReplaceFaceError::Escalated { source })?
         {
             return Err(ReplaceFaceError::VertexDisagreement { vertex, gap });
         }
-        corners.groups.push((group, points[0]));
+        corners.groups.push((group, points[0].0));
         corners.offsets.push(d);
         Ok(())
     };
@@ -5178,6 +5343,9 @@ fn read_ends<T: Decide>(
     spline_foot: Option<impl geom_brep::SplineFootOf<T>>,
 ) -> Result<(), ReplaceFaceError<T>> {
     let edge = plan.edge;
+    // The run's R, which a spline foot is posed against
+    // (`geom::one_foot`).
+    let run_r = tol.rounding_reach();
     let at = |v: VertexKey| {
         moved
             .get(&v)
@@ -5187,6 +5355,8 @@ fn read_ends<T: Decide>(
     let (p_start, p_end) = (at(plan.start), at(plan.end));
     let carrier = &plan.spec.carrier;
     let span = plan.spec.param_end - plan.spec.param_start;
+    // How far along another candidate each end's foot admits could lie.
+    let mut alongs = (0.0, 0.0);
     let (t0, t1) = match carrier {
         Curve3::Nurbs(spline) => {
             let lane = spline_foot.ok_or(ReplaceFaceError::NurbsLaneUnsupported {
@@ -5195,11 +5365,13 @@ fn read_ends<T: Decide>(
             })?;
             let (lo, hi) = seeds.unwrap_or_else(|| spline.knot_values().domain());
             let foot = |p, seed| {
-                carrier_foot(lane.carrier_foot(spline, p, seed), spline)
-                    .map(|(t, _)| t)
+                carrier_foot(lane.carrier_foot(spline, p, seed, band, run_r), spline)
+                    .map(|found| (found.t, found.along))
                     .map_err(|error| ReplaceFaceError::ReanchorInconclusive { edge, error })
             };
-            (foot(p_start, lo)?, foot(p_end, hi)?)
+            let ((t0, r0), (t1, r1)) = (foot(p_start, lo)?, foot(p_end, hi)?);
+            alongs = (r0, r1);
+            (t0, t1)
         }
         c => {
             let inverse = |p, near| {
@@ -5227,6 +5399,16 @@ fn read_ends<T: Decide>(
     {
         let (vertex, ..) = ends[at];
         return Err(ReplaceFaceError::VertexDisagreement { vertex, gap });
+    }
+    // Within ε at the admitted feet: and at every candidate their checks
+    // admit, or the reading escalates.
+    for (((vertex, ..), gap), along) in ends.iter().zip(gaps).zip([alongs.0, alongs.1]) {
+        if along > 0.0 && !gap_within_eps_along(gap, along, tol, band)? {
+            return Err(ReplaceFaceError::VertexDisagreement {
+                vertex: *vertex,
+                gap,
+            });
+        }
     }
     plan.spec.param_start = t0;
     plan.spec.param_end = t1;
@@ -5484,12 +5666,14 @@ mod offset_fit_door_rows {
 
     /// The `+0.05` mint on the bowed patch, through whatever door the
     /// caller names.
-    fn mint(door: Option<OffsetFitLane<f64>>) -> Result<Surface<f64>, ReplaceFaceError<f64>> {
+    fn mint(
+        door: Option<OffsetFitLane<f64>>,
+    ) -> Result<crate::SurfaceSlot<f64>, ReplaceFaceError<f64>> {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let (_, face) = crate::fixtures::approx_faced_body::<f64>();
         let base = Surface::Nurbs(Arc::new(crate::fixtures::bowed_patch()));
-        mint_offset(face, &base, 0.05, band, tol, door)
+        mint_offset(face, &base, 0.05, band, tol, door).map(crate::SurfaceSlot::of)
     }
 
     /// **No door: the mint refuses**, naming the face and the scalar it
@@ -5512,17 +5696,22 @@ mod offset_fit_door_rows {
     #[test]
     fn the_f64_door_mints_the_free_function_s_surface() {
         let tol = Tol::witness();
-        let Ok(Surface::Approx(through_door)) = mint(Some(OffsetFitLane::fit())) else {
+        let Ok(slot) = mint(Some(OffsetFitLane::fit())) else {
             panic!("the bowed patch's offset fits at the witness tolerance");
+        };
+        let Ok(Surface::Approx(through_door)) = slot.described() else {
+            panic!("the mint puts an approximating surface on the slot");
         };
         let Ok(free) =
             geom_brep::approx_offset_surface(Arc::new(crate::fixtures::bowed_patch()), 0.05, tol)
         else {
             panic!("the free function mints the same surface");
         };
-        let (a, b) = (through_door.certificate(), free.certificate());
+        let (a, b) = (
+            slot.certificate().expect("a minted slot holds one"),
+            free.certificate(),
+        );
         crate::fixtures::assert_certificates_agree("the mint door", a, b);
-        assert_eq!(a.rounds, b.rounds, "the refinement history moved");
         // The fit's whole net, as bits: control points, weights and
         // both knot vectors.
         let bits = |n: &geom::NurbsSurface<f64>| -> Vec<u64> {
@@ -5559,10 +5748,12 @@ mod shift_chart_v_rows {
         let section = Pcurve::FocalSection(FocalImage {
             u0: 0.1,
             t0: 0.0,
-            v0: 2.0,
-            va: -0.4,
-            vb: 0.0,
-            vl: 0.0,
+            second: geom_brep::Channel::Free {
+                c: 2.0,
+                a: -0.4,
+                b: 0.0,
+                l: 0.0,
+            },
             beta: 0.2,
             sense: 1.0,
         });
@@ -6988,13 +7179,13 @@ mod pair_over_its_span_rows {
 /// `(-1, 0, 0) → (0, 0, 0)` on `[0, 1]`: where a plane past its end is
 /// taken as the corner, and what a surface the lane does not root does.
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod spline_corner {
     use geom::{NurbsCurve3, Surface};
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    use super::{ReplaceFaceError, corner_of_root};
+    use super::{ReplaceFaceError, corner_of_root, gap_within_eps_along};
     use crate::entity::{EdgeKey, VertexKey};
     use crate::offset_derive::{CornerVerdict, SectionLane, SectionLaneOf};
 
@@ -7023,14 +7214,20 @@ mod spline_corner {
     ) -> Result<Result<f64, CornerVerdict<f64>>, ReplaceFaceError<f64>> {
         let tol = Tol::witness();
         let (spline, band) = (segment(), Band::linear(tol).unwrap());
-        let extent = geom_core::test_support::fixture_lever(1.0);
         corner_of_root(
-            SectionLaneOf::root(SectionLane::f64(), surface, &spline, 1.0, extent, band),
+            SectionLaneOf::root(
+                SectionLane::f64(),
+                surface,
+                &std::sync::Arc::new(spline),
+                1.0,
+                band,
+            ),
             (VertexKey::default(), EdgeKey::default(), derived),
             0.1,
             band,
             tol,
         )
+        .map(|rooted| rooted.map(|(t, _)| t))
     }
 
     /// The band `offset_vertex_agreement` is decided at: ε and K·ε.
@@ -7082,6 +7279,378 @@ mod spline_corner {
                 "derived {derived}: a gap of {gap:e} refuses, got {got:?}"
             );
         }
+    }
+
+    /// **A corner's root inside the carrier is a crossing the storing door
+    /// admitted, at `f64` and at `Interval`.** The plane `x = −0.3` crosses
+    /// the segment at `t = 0.7`. The ring composite proposes the crossing,
+    /// the door admits it inside the bracket its walk closed on, and the
+    /// corner stores the admitted parameter: at `f64` the root a bisection
+    /// to adjacent scalars gives, its point on the plane; at `Interval` one
+    /// number for the family, inside the same bracket. Its reach is the
+    /// bracket's length, far inside the band's zero.
+    ///
+    /// The reach is pinned from both sides: at least the carrier's length
+    /// over the one float step the bisection closed on, at most a few.
+    ///
+    /// Mutants: the door widening the enclosure by the band's zero (the
+    /// reach is a band long), its length halved (the reach is under the
+    /// step), or the root stored outside the door (no reach is handed
+    /// on).
+    #[test]
+    fn a_corner_root_inside_the_carrier_is_admitted_through_the_crossing_door() {
+        use crate::offset_derive::{SplineRoot, plane_spline_root};
+        use geom_brep::curve_face::Candidates;
+        use geom_core::{Bounds, Interval};
+        let (tol, band) = (Tol::witness(), band());
+        let spline = std::sync::Arc::new(segment());
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::clone(&spline));
+        let plane = across(-0.3);
+        let at_f64 = match plane_spline_root(&plane, &spline, 1.0, band) {
+            Ok(Ok(SplineRoot::At(stored))) => stored,
+            other => panic!("the plane crosses the segment inside: {other:?}"),
+        };
+        let (t, point, candidates) = at_f64.into_parts();
+        let Candidates::Within(reach) = candidates else {
+            panic!("a searched crossing is stored with its reach: {candidates:?}");
+        };
+        assert!(
+            (t - 0.7).abs() <= 1e-15 && (point.x + 0.3).abs() <= 1e-15,
+            "the root at 0.7, its point on the plane: {t} at {point:?}"
+        );
+        // The segment has unit speed: the bracket's length is its width.
+        let step = t.next_up() - t;
+        assert!(
+            step <= reach.along() && reach.along() <= 4.0 * step,
+            "the reach is the bracket's length, one to a few float steps of {step:e}: {:e}",
+            reach.along()
+        );
+        let stored = corner_of_root(
+            plane_spline_root(&plane, &spline, 1.0, band),
+            (VertexKey::default(), EdgeKey::default(), false),
+            0.1,
+            band,
+            tol,
+        );
+        assert!(
+            matches!(stored, Ok(Ok((s, along))) if s.to_bits() == t.to_bits()
+                && along.to_bits() == reach.along().to_bits()),
+            "the corner stores the admitted root with its reach: {stored:?}"
+        );
+
+        // At `Interval`, the same crossing door: the table's proposal
+        // stored through the door (the lane is built at `f64` alone, so
+        // `plane_spline_root` is not reached at `Interval`). What the
+        // corner's half pins is that `corner_of_root` keeps the door's
+        // parameter and reach as the door handed them on.
+        let point = |x: f64| Interval::from_bounds(x, x);
+        let carrier = carrier.map_scalar(geom_core::lift::Stated(&point));
+        let plane = plane.map_scalar(geom_core::lift::Stated(&point));
+        let span = geom_brep::curve_pair::Span::new(&carrier, (point(0.0), point(1.0)));
+        let read = geom_brep::curve_face::cross(&span, &plane, band).expect("the crossing reads");
+        let [meeting] = &read.meetings[..] else {
+            panic!("one crossing at Interval: {:?}", read.meetings);
+        };
+        let at_interval = meeting
+            .place
+            .stored(&span, &plane, band)
+            .expect("the door admits it at Interval");
+        let (ti, _, candidates) = at_interval.into_parts();
+        let Candidates::Within(reach_i) = candidates else {
+            panic!("stored with its reach: {candidates:?}");
+        };
+        assert!(
+            ti.lo().to_bits() == ti.hi().to_bits()
+                && (ti.lo() - t).abs() <= reach_i.along() + reach.along(),
+            "one number, within the two reaches of the f64 root {t}: {ti:?}"
+        );
+        assert!(
+            step <= reach_i.along() && reach_i.along() <= 4.0 * step,
+            "a family of points spreads no further than the f64 bracket: {:e}",
+            reach_i.along()
+        );
+        let stored = corner_of_root(
+            Ok(Ok(SplineRoot::At(at_interval))),
+            (VertexKey::default(), EdgeKey::default(), false),
+            point(0.1),
+            band,
+            tol,
+        );
+        assert!(
+            matches!(stored, Ok(Ok((s, along))) if s.lo().to_bits() == ti.lo().to_bits()
+                && along.to_bits() == reach_i.along().to_bits()),
+            "the corner stores the admitted root at Interval: {stored:?}"
+        );
+    }
+
+    /// **Review row (red at `d46e362660`): an edge lying in the moved
+    /// plane is refused, never rooted at its end.** The segment lies in
+    /// the plane `y = 0`. The crossing table refuses it with one window
+    /// over the whole carrier, which `plane_spline_root` reads as "a
+    /// window at an end" and answers `Short { near_gap: 0 }`, so the
+    /// corner takes the carrier's end as the root. Before the root was a
+    /// crossing this was `Unsupported("the edge lies in the moved
+    /// plane")`.
+    #[test]
+    fn review_an_edge_lying_in_the_moved_plane_is_refused_not_rooted_at_its_end() {
+        use crate::offset_derive::plane_spline_root;
+        let spline = std::sync::Arc::new(segment());
+        let lying = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_z()),
+        };
+        let root = plane_spline_root(&lying, &spline, 1.0, band());
+        assert!(
+            matches!(root, Ok(Err(CornerVerdict::Unsupported { .. }))),
+            "a carrier in the plane has no root along it: {root:?}"
+        );
+        let corner = corner_of_root(
+            plane_spline_root(&lying, &spline, 1.0, band()),
+            (VertexKey::default(), EdgeKey::default(), false),
+            0.1,
+            band(),
+            Tol::witness(),
+        );
+        assert!(
+            !matches!(corner, Ok(Ok(_))),
+            "no corner is stored on an edge the plane holds whole: {corner:?}"
+        );
+    }
+
+    /// **Review row (red at `d46e362660`): a transverse root a few ε
+    /// inside the carrier's end is a root.** The plane `x = −kε` crosses
+    /// the segment at `t = 1 − kε`, inside the carrier. The crossing
+    /// table leaves a window at the end there (its end reading is in the
+    /// band's gap), `plane_spline_root` answers `Short`, and the corner
+    /// takes the end (k ≤ 2), escalates (2 < k ≲ 11), where the old root
+    /// answered the crossing. An end-to-end body that moved with it:
+    /// `sweep` `encl_curved_loft_shell`'s twisted loft, cap offset inward
+    /// by 0.5ε to 8ε.
+    #[test]
+    fn review_a_root_a_few_eps_inside_the_carriers_end_is_a_root() {
+        use crate::offset_derive::{SplineRoot, plane_spline_root};
+        let spline = std::sync::Arc::new(segment());
+        let eps = band().zero();
+        for k in [1.5, 3.0, 5.0, 8.0] {
+            let plane = across(-k * eps);
+            let root = plane_spline_root(&plane, &spline, 1.0, band());
+            let Ok(Ok(SplineRoot::At(stored))) = root else {
+                panic!("k = {k}: the plane crosses the segment inside its end: {root:?}");
+            };
+            let (_, point, _) = stored.into_parts();
+            assert!(
+                (point.x + k * eps).abs() <= 0.5 * eps,
+                "k = {k}: the root's point is on the plane, not the carrier's end: {point:?}"
+            );
+        }
+    }
+
+    /// **A root a few ε inside the carrier's end is carried past the end
+    /// rule's window and admitted through the door, and the corner's ε
+    /// reading decides it at the admitted value.** The plane `x = −kε`
+    /// crosses the segment at `t = 1 − kε`:
+    ///
+    /// - k = 1.5, 3, 10: the crossing table leaves a window at the end
+    ///   (the root's chord to it in the band's gap), which carries the
+    ///   root its walk closed on. The corner stores it with its reach,
+    ///   and its point is within ε of the plane at every candidate
+    ///   ([`gap_within_eps_along`]).
+    /// - k = 0.5: the walk reads the end as the meeting, stored at the
+    ///   end's own parameter; k = 12: a meeting inside. Both as before.
+    /// - At k = 3 the lanes' reader of the table still reads a refusal
+    ///   (`boolean::reduce::beside_end_rows`).
+    ///
+    /// Mutant: the window's carried root dropped (the corner reads a
+    /// short root and takes the end, or escalates).
+    #[test]
+    fn a_root_a_few_eps_inside_the_end_is_carried_past_the_end_window() {
+        use crate::offset_derive::plane_spline_root;
+        let (tol, band) = (Tol::witness(), band());
+        let eps = band.zero();
+        let spline = std::sync::Arc::new(segment());
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::clone(&spline));
+        let stored = |k: f64| {
+            corner_of_root(
+                plane_spline_root(&across(-k * eps), &spline, 1.0, band),
+                (VertexKey::default(), EdgeKey::default(), false),
+                0.1,
+                band,
+                tol,
+            )
+        };
+        for k in [1.5, 3.0, 10.0] {
+            let got = stored(k);
+            let Ok(Ok((t, along))) = got else {
+                panic!("k = {k}: the corner stores the carried root: {got:?}");
+            };
+            let point = carrier.eval(t);
+            assert!(
+                (t - (1.0 - k * eps)).abs() <= 1e-15 && along <= 4.0 * (t.next_up() - t),
+                "k = {k}: the root at 1 − kε with its bracket's reach: {t} {along:e}"
+            );
+            assert!(
+                matches!(
+                    gap_within_eps_along((point.x + k * eps).abs(), along, tol, band),
+                    Ok(true)
+                ),
+                "k = {k}: the admitted point is within ε of the plane at every candidate"
+            );
+        }
+        assert!(
+            matches!(stored(0.5), Ok(Ok((t, along))) if t.to_bits() == 1.0f64.to_bits() && along == 0.0),
+            "k = 0.5: the end is the meeting: {:?}",
+            stored(0.5)
+        );
+        assert!(
+            matches!(stored(12.0), Ok(Ok((t, _))) if (t - (1.0 - 12.0 * eps)).abs() <= 1e-15),
+            "k = 12: a meeting inside: {:?}",
+            stored(12.0)
+        );
+        // A second reader of the same window, the lanes', still reads a
+        // refusal there: `boolean::reduce::beside_end_rows`.
+    }
+
+    /// The three shapes of the delta review's finding B, against the
+    /// plane z = 0, seed 1.0, ε the witness band's zero.
+    fn b_shapes() -> Vec<(&'static str, geom::NurbsCurve3<f64>)> {
+        use geom_core::spline::KnotVector;
+        let eps = geom_core::Band::linear(geom_core::Tol::witness())
+            .unwrap()
+            .zero();
+        let quad = |z: [f64; 3]| {
+            let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+            geom::NurbsCurve3::new(
+                geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                vec![
+                    geom_core::Point3::new(-1.0, 0.0, z[0]),
+                    geom_core::Point3::new(0.0, 0.0, z[1]),
+                    geom_core::Point3::new(1.0, 0.0, z[2]),
+                ],
+                vec![geom_core::Real::one(); 3],
+            )
+            .unwrap()
+        };
+        let a = 0.1;
+        vec![
+            ("touch", quad([a, -a, a])),
+            (
+                "two-below",
+                quad([a - 10.0 * eps, -a - 10.0 * eps, a - 10.0 * eps]),
+            ),
+            ("off-5eps", quad([5.0 * eps, 5.0 * eps, 5.0 * eps])),
+        ]
+    }
+    fn b_plane() -> geom::Surface<f64> {
+        geom::Surface::Plane {
+            frame: geom::Frame::new(
+                geom_core::Point3::origin(),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+        }
+    }
+
+    /// **A corner whose root reads in the band**: the three shapes of PR
+    /// 9200's delta review, against the plane `z = 0`, a quadratic touching
+    /// it, one 10ε below a touch (two real roots the band does not part),
+    /// and one 5ε off it along its length. The crossing table reads each in
+    /// the band (`spline_composite_past_the_band`): on a derived section it
+    /// contributes no root; elsewhere the corner refuses naming its vertex
+    /// (`CornerSection`, so the shell door names its face), and the
+    /// refusal reads as a margin question.
+    #[test]
+    fn a_root_read_in_the_band_is_passed_over_on_a_derived_section_and_refused_by_its_vertex_elsewhere()
+     {
+        let (tol, band) = (Tol::witness(), band());
+        for (name, spline) in b_shapes() {
+            let spline = std::sync::Arc::new(spline);
+            let corner = |derived| {
+                corner_of_root(
+                    SectionLaneOf::root(SectionLane::f64(), &b_plane(), &spline, 1.0, band),
+                    (VertexKey::default(), EdgeKey::default(), derived),
+                    0.1,
+                    band,
+                    tol,
+                )
+            };
+            let in_band = |d: &geom_core::Indeterminate| {
+                d.predicate == Some("spline_composite_past_the_band")
+            };
+            assert!(
+                matches!(corner(true), Ok(Err(CornerVerdict::Undecided { source })) if in_band(&source)),
+                "{name}: a derived section passes it over: {:?}",
+                corner(true)
+            );
+            let refused = corner(false);
+            assert!(
+                matches!(&refused, Err(ReplaceFaceError::CornerSection {
+                    verdict: CornerVerdict::Undecided { source }, ..
+                }) if in_band(source)),
+                "{name}: any other section refuses the corner, naming its vertex: {refused:?}"
+            );
+            let Err(refused) = refused else {
+                unreachable!()
+            };
+            assert!(
+                matches!(refused.refusal(), Ok(geom_core::ladder::Refusal::Margin(_))),
+                "{name}: a margin question, which a tighter ε decides"
+            );
+        }
+    }
+
+    /// **A fault is never passed over, on a derived section or not**, and
+    /// a reading in the band is: on a derived section it contributes no
+    /// root (`CornerVerdict::Undecided`), elsewhere it refuses the corner
+    /// with it.
+    ///
+    /// Mutants: a fault passed over on a derived section; the band
+    /// reading refused before `derived` is read.
+    #[test]
+    fn a_fault_is_never_passed_over_and_a_band_reading_is_on_a_derived_section() {
+        let (tol, band) = (Tol::witness(), band());
+        let corner = |root, derived| {
+            corner_of_root(
+                root,
+                (VertexKey::default(), EdgeKey::default(), derived),
+                0.1,
+                band,
+                tol,
+            )
+        };
+        for derived in [true, false] {
+            assert!(
+                matches!(
+                    corner(Ok(Err(CornerVerdict::Fault { what: "x" })), derived),
+                    Err(ReplaceFaceError::CornerSection {
+                        verdict: CornerVerdict::Fault { .. },
+                        ..
+                    })
+                ),
+                "derived {derived}: a fault refuses the corner"
+            );
+        }
+        let diag = geom_core::k_stats::decide(
+            "offset_band_corner_row",
+            geom_core::Margin::of(0.5e-9),
+            Band::new(1e-10, 1e-9).unwrap(),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(
+                corner(Err(diag), true),
+                Ok(Err(CornerVerdict::Undecided { .. }))
+            ),
+            "a derived section passes a band reading over"
+        );
+        assert!(
+            matches!(
+                corner(Err(diag), false),
+                Err(ReplaceFaceError::CornerSection {
+                    verdict: CornerVerdict::Undecided { .. },
+                    ..
+                })
+            ),
+            "any other section refuses the corner, naming its vertex"
+        );
     }
 
     /// A cylinder, which the lane roots no spline against: a derived
@@ -7201,7 +7770,9 @@ mod from_computed_rows {
 
     /// A carrier foot enters as a computed value: the lane's foot of a
     /// point the parameter moves along a spline segment at `Sym<f64>`
-    /// does not re-value to the parameter `p0` measured.
+    /// does not re-value to the parameter `p0` measured, and neither does
+    /// the residual its admission reads at the candidate (a steep foot's
+    /// bracket is read at `f64` as real numbers, and logs no decision).
     #[test]
     fn a_carrier_foot_enters_as_computed() {
         let found = revalued([-0.25, -0.25 + 1.0e-3], |_, x| {
@@ -7216,18 +7787,25 @@ mod from_computed_rows {
             .unwrap();
             let point = Point3::new(x, S::from_f64(0.125), S::zero());
             let foot = geom_brep::SplineFoot::certified();
-            let (t, _) = carrier_foot(
-                foot.carrier_foot(&segment, point, S::from_f64(0.5)),
+            let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+            let found = carrier_foot(
+                foot.carrier_foot(
+                    &segment,
+                    point,
+                    S::from_f64(0.5),
+                    band,
+                    geom_core::tolerance::SESSION_BOX_EXTENT,
+                ),
                 &segment,
             )
             .unwrap();
-            vec![t]
+            vec![found.t]
         });
         assert_eq!(
             found,
             Revalued {
                 kept: 0,
-                opaque: 1,
+                opaque: 2,
                 laundered: 0,
             }
         );
@@ -7254,12 +7832,19 @@ mod from_computed_rows {
             .unwrap();
             let point = Point3::new(S::from_f64(5.0), S::from_f64(0.125), S::zero());
             let foot = geom_brep::SplineFoot::certified();
-            let (t, _) = carrier_foot(
-                foot.carrier_foot(&segment, point, S::from_f64(0.5)),
+            let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+            let found = carrier_foot(
+                foot.carrier_foot(
+                    &segment,
+                    point,
+                    S::from_f64(0.5),
+                    band,
+                    geom_core::tolerance::SESSION_BOX_EXTENT,
+                ),
                 &segment,
             )
             .unwrap();
-            vec![t]
+            vec![found.t]
         });
         assert_eq!(
             found,
@@ -7456,11 +8041,93 @@ mod corner_rows {
             .find(|&g| gaps_apart(&[g], tol, band).is_err())
             .expect("some gap between ε and its band's edge reads in band");
         let points = [
-            Point3::new(0.0, 0.0, 0.0),
-            Point3::new(in_band, 0.0, 0.0),
-            Point3::new(0.0, 1.0, 0.0),
+            (Point3::new(0.0, 0.0, 0.0), 0.0),
+            (Point3::new(in_band, 0.0, 0.0), 0.0),
+            (Point3::new(0.0, 1.0, 0.0), 0.0),
         ];
         assert_eq!(corner_apart(&points, tol, band).ok(), Some(Some(1.0)));
+    }
+
+    /// **A gap that is no finite number is kept, not decided, with a
+    /// reach as without one**: an infinite gap, or one past the range,
+    /// read for every candidate within a reach of ε.
+    ///
+    /// Mutant: the reach's readings taken past the ladder's funnel (an
+    /// infinite gap reads definitely past ε).
+    #[test]
+    fn a_gap_that_is_no_number_is_kept_with_a_reach_as_without() {
+        use super::{gap_within_eps_along, within_eps_along};
+        let (tol, band) = (Tol::witness(), Band::linear(Tol::witness()).unwrap());
+        for gap in [f64::INFINITY, f64::MAX * 2.0, f64::NAN] {
+            for along in [0.0, band.zero()] {
+                assert!(
+                    within_eps_along(gap, along, tol, band).is_err(),
+                    "gap {gap:e}, reach {along:e}: kept"
+                );
+                assert!(
+                    matches!(
+                        gap_within_eps_along(gap, along, tol, band),
+                        Err(super::ReplaceFaceError::Escalated { .. })
+                    ),
+                    "gap {gap:e}, reach {along:e}: escalated, never past"
+                );
+            }
+        }
+    }
+
+    /// **A corner decides for every candidate within its crossing's
+    /// reach.** Two points half ε apart, one a stored crossing whose
+    /// bracket reaches `r` along. With no reach they are one point. With
+    /// a reach of 4ε, some candidate stands within ε and some past it:
+    /// the pair straddles, and escalates under `offset_vertex_agreement`.
+    /// With a reach of a quarter ε, every candidate is within. Two points
+    /// 20ε apart with a reach of 4ε are past ε at every candidate. The
+    /// test door's enclosure states the reach: the composite closes a
+    /// transverse crossing on adjacent scalars today.
+    ///
+    /// Mutant: the reach dropped from the reading (the straddle reads
+    /// within).
+    #[test]
+    fn a_pair_is_read_for_every_candidate_within_its_reach() {
+        use geom_core::solved::{Checked, decide_admit};
+        let (tol, band) = (Tol::witness(), Band::linear(Tol::witness()).unwrap());
+        let eps = band.zero();
+        // A crossing's reach, as the door hands it on.
+        let reach = |along: f64| {
+            let held = geom_core::test_support::enclosure((0.5, 0.5), along);
+            let (admitted, ()) =
+                decide_admit::<f64, ()>("offset_corner_reach_row", 0.5, &held, band, |_| Checked {
+                    residual: geom_core::Margin::of(0.0),
+                    witness: (),
+                })
+                .unwrap();
+            admitted.into_parts().1.along()
+        };
+        let pair = |gap: f64, along: f64| {
+            corner_apart(
+                &[
+                    (Point3::new(0.0, 0.0, 0.0), 0.0),
+                    (Point3::new(gap, 0.0, 0.0), along),
+                ],
+                tol,
+                band,
+            )
+        };
+        assert_eq!(pair(0.5 * eps, 0.0).ok(), Some(None), "no reach: one point");
+        assert_eq!(
+            pair(0.5 * eps, reach(0.25 * eps)).ok(),
+            Some(None),
+            "every candidate within ε"
+        );
+        let straddle = pair(0.5 * eps, reach(4.0 * eps));
+        assert!(
+            matches!(&straddle, Err(d) if d.predicate == Some("offset_vertex_agreement")),
+            "some candidate within ε and some past it: {straddle:?}"
+        );
+        assert!(
+            matches!(pair(20.0 * eps, reach(4.0 * eps)), Ok(Some(_))),
+            "past ε at every candidate"
+        );
     }
 }
 
@@ -7898,5 +8565,113 @@ mod iso_row_span_rows {
         }
         at!(f64, "f64", false);
         at!(Interval, "Interval", true);
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::panic, clippy::unwrap_used)]
+mod cone_v_range_rows {
+    use geom::{Conic, Curve3};
+    use geom_core::exact::Expansion;
+    use geom_core::{Point3, UnitVec3, Vec3};
+
+    use super::cone_v_range;
+
+    fn arr(v: Vec3<f64>) -> [f64; 3] {
+        [v.x, v.y, v.z]
+    }
+
+    /// `e / c` to well past an ulp: one rounded quotient and the
+    /// remainder's correction, read exactly ([`Expansion`]).
+    fn quotient(e: &Expansion, c: f64) -> (f64, f64) {
+        let r = e.estimate() / c;
+        let mut rest = e.clone();
+        rest.add_expansion(&Expansion::product(r, c).negated());
+        (r, rest.estimate() / c)
+    }
+
+    /// The exact `(lo, hi)` of `(P(θ) − apex)·axis / cos α` over the
+    /// whole turn of an ellipse held at its vertex anchor (phase
+    /// `(1, 0)`), from its stored numbers: the anchor's height
+    /// `H = (anchor − apex)·axis − p` with `p = a·(u·axis)`,
+    /// `q = b·(v·axis)`, and the swing `√(p² + q²)` refined once past its
+    /// rounding. Each end as a rounded value and its correction.
+    fn truth(
+        e: &geom::Ellipse<f64>,
+        apex: Point3<f64>,
+        axis: Vec3<f64>,
+        cos_a: f64,
+    ) -> [(f64, f64); 2] {
+        let (a, b) = e.semi_axes();
+        let anchor = e.point_at(0.0);
+        let p = Expansion::dot(arr(e.plane_basis().0), arr(axis)).scaled(a);
+        let q = Expansion::dot(arr(e.plane_basis().1), arr(axis)).scaled(b);
+        let mut h = Expansion::difference_dot(
+            [anchor.x, anchor.y, anchor.z],
+            [apex.x, apex.y, apex.z],
+            arr(axis),
+        );
+        h.add_expansion(&p.negated());
+        let mut square = p.times(&p);
+        square.add_expansion(&q.times(&q));
+        let s0 = square.estimate().sqrt();
+        let mut rest = square.clone();
+        rest.add_expansion(&Expansion::product(s0, s0).negated());
+        let ds = rest.estimate() / (2.0 * s0);
+        [-1.0, 1.0].map(|sign| {
+            let mut end = h.clone();
+            end.add(sign * s0);
+            end.add(sign * ds);
+            quotient(&end, cos_a)
+        })
+    }
+
+    /// **A cone's `v`-window over an arc-held ellipse is read from its
+    /// stored point**, within 2 ulp of the window its stored numbers
+    /// state, on tilted ellipses held at their vertex (the form
+    /// `plane_cone_section`'s `TiltedEllipse` is minted in), semi-axes
+    /// from 1e2 to 6e6. Read about the derived centre, as the door once
+    /// was, the second fixture misses by 4.8 ulp: red if the door goes
+    /// back to `frame()`.
+    #[test]
+    fn a_cone_v_window_over_an_arc_held_ellipse_is_the_stored_numbers() {
+        let apex = Point3::new(0.25, -0.5, 1.0);
+        let axis = UnitVec3::squared(Vec3::new(0.2, -0.1, 1.0));
+        let cos_a = 0.8;
+        for (i, (a, b, at)) in [
+            (3.7e3, 1.1e3, Point3::new(1.0e4, -3.0e3, 2.0e3)),
+            (1.9e5, 4.0e4, Point3::new(-2.0e5, 1.0e5, 7.0e4)),
+            (7.3e1, 3.3e1, Point3::new(4.0e2, 9.0e1, -3.0e2)),
+            (6.1e6, 5.9e6, Point3::new(3.0e6, -1.0e7, 4.0e6)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let n = Vec3::new(0.3, 0.1 * i as f64, 1.0);
+            let toward = Vec3::new(1.0, -0.2, 0.1 * i as f64).reject_from(n);
+            let carrier = Curve3::ellipse_anchored(
+                at,
+                n,
+                toward,
+                (geom_core::Size::fixture(a), geom_core::Size::fixture(b)),
+            )
+            .unwrap();
+            let Curve3::Ellipse(e) = carrier else {
+                panic!("an ellipse")
+            };
+            let line = geom::Line {
+                origin: apex,
+                dir: axis,
+            };
+            let got = cone_v_range(&carrier, 0.0, 1.0, line, cos_a);
+            let want = truth(&e, apex, axis.get(), cos_a);
+            for (g, (r, c)) in [got.0, got.1].into_iter().zip(want) {
+                let ulps = ((g - r) - c).abs() / (r.abs() * f64::EPSILON);
+                assert!(
+                    ulps <= 2.0,
+                    "fixture {i}: {ulps} ulp from the stored numbers"
+                );
+            }
+        }
     }
 }

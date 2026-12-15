@@ -43,3 +43,20 @@ patch, a cylinder's wall within a slab, each already a `Cover` piece),
 read by `gaps_in_depth` for a cell as it is for a face. For the spline
 walls there is no site, so that pair needs another reading: the
 offset relation between the two walls, where the builder knows it.
+
+## Narrowed (2026-12-11, PR 8948)
+
+The first shape is now read per cell for carriers that lie at a level.
+Where the boxes, the supports and the parts leave a cell pair open,
+`clearance`'s `parted_about_loci` reads the two cells' depths about a
+cylinder's axis, a sphere's centre, or a torus's or a spindle sheet's
+core circle. It reads each cell's hull as a cover, the curved one met
+with its carrier at its level. This is the "cover of a chart rectangle"
+this row names, read in the walk rather than through `gaps_in_depth`.
+Still open:
+- a cone's cells, which lie at no level about the axis
+  (`coaxial-cone-walls-a-thin-gap-apart-have-no-depth-that-parts-them`);
+- the two spline walls, which propose no site;
+- a plane cell against a torus core, which is read through the cover's
+  `Core::through` (the line range and the support), not along a
+  direction.

@@ -23,7 +23,12 @@ use geom_core::Tol;
 use topo::{Body, BooleanResult, mass_properties, subtract, union};
 
 fn checked_mesh_volume(body: &Body<f64>) -> f64 {
-    let mesh = mesh::tessellate(body, 1e-2, Tol::witness()).expect("tessellate");
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        1e-2,
+        Tol::witness(),
+    )
+    .expect("tessellate");
     mesh::validate::check_mesh(&mesh).expect("watertight, consistently oriented");
     mesh::validate::signed_volume(&mesh)
 }

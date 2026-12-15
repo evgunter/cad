@@ -2,10 +2,13 @@
 id: a-dual-pierces-a-spline-face-on-the-value-channel
 kind: issue
 title: For a dual to pierce a spline face, the pierce's lever goes on the value channel and PierceDatum, GermBend, RingPlan and HalfGerm's direction are retyped to T::Value
-status: open
+status: closed
 opened: 2026-12-04
 priority: P1
 parent: the-value-view-audit-left-four-reader-chains-untraced
+closed: 2026-12-13
+pr: 9148
+branch: scalar/a-dual-pierces-on-the-value-channel
 ---
 
 
@@ -98,3 +101,27 @@ reader that wants a `T` from either gets none.
 - 2026-12-04: the interim's early refusal precedes `build_sectors`, the
   cone-apex `CurvedBooleanUnsupported` and the lever at a dual, each of
   which main reached first.
+
+## Measured at 3220734c9, 2026-12-13
+
+The premise held: at a dual the pierce of a spline face refused
+`PierceLeverUnread { cause: NoLane }` before `build_sectors`
+(`vtxfac_spline_rows::at_a_dual_a_pierce_of_a_spline_face_holds_no_normal`
+pinned it on the bump and the crease). A second producer of the same
+refusal at a dual stood outside the row's list: `bound_side.rs`
+`ChartLever`, the charge lever a bound's side of another sector's spline
+face is read at (`sectors.rs` `charge_lever`), read its arm through
+`T::nurbs_lane()` too.
+
+## Closed, 2026-12-13 (PR 9148)
+
+A dual pierces a spline face on the value channel. The pierce's lever is read there, and `PierceDatum`, `GermBend`, `RingPlan` and `HalfGerm`'s direction are typed `T::Value`. The single full review asked for nine fixes, all taken in the fix pass. Among them:
+
+- An undecided nappe in `cone_apex_plane` turns its axis by the hull and escalates as a precision limit, as main did. The review's 36-case table is identical at base and head, and is now the enumeration row `cone_apex_plane_interval_rows`.
+- The arm's entries are owed at every scalar.
+- The dual rows compare what the base reads at germs and charges.
+
+Two follow-ups are filed:
+
+- `the-pierces-spline-lever-value-is-pinned-by-no-row` (P2);
+- `four-spellings-of-an-aggregate-on-the-value-channel` (P3).

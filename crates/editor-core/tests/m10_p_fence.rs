@@ -288,13 +288,12 @@ fn fixture_walk<T: profile::ArcCarrierScalar>(seen: &mut impl FnMut(Seen<'_, T>)
             .collect();
         match profile::replay(&steps, Tol::witness()) {
             Ok(lp) => {
-                let lp = lp.as_loop();
                 seen(Seen::FixtureLoop {
                     i,
                     vertices: lp.vertices().len(),
                 });
                 for (j, (v, s)) in lp.vertices().iter().zip(lp.segments()).enumerate() {
-                    let sweep = match s {
+                    let sweep = match s.segment() {
                         profile::Segment::Line => T::zero(),
                         profile::Segment::Arc(arc) => arc.sweep,
                     };
