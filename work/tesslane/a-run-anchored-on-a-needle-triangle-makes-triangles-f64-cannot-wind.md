@@ -129,6 +129,8 @@ that refusal at the default ε and reads nothing of the cone there; its
 1e-6 and 1e-12 arms (height 1) run as before. The placeholder is retired
 by `work/oneround/an-edge-with-no-locus-of-its-own-has-no-carrier.md`,
 which changes that row back. (2026-12-15: main retired `split_rulings.rs`
-in `15e7532cb0`; the box's refusal of the 1000 cone's full revolve is now
-pinned by `sweep`'s
-`session_box_reach::a_full_revolved_cone_with_its_rim_on_the_boxs_face_builds`.)
+in `15e7532cb0`; the box's refusal of the 1000 cone's full revolve was
+then pinned by `sweep`'s `session_box_reach`. That unit retired the
+placeholder, and the row is now
+`session_box_reach::a_full_revolved_cone_with_its_rim_on_the_boxs_face_builds`:
+the cone builds at the default ε and 1e-6, and stands down at 1e-12.)

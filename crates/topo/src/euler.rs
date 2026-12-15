@@ -1203,7 +1203,7 @@ pub enum EulerOpError {
     /// A null joint ([`crate::null`]) between two vertices on two stored
     /// points: a joint decides nothing, so its ends sit on one
     /// `PointKey`. Two stored points are joined by a move
-    /// ([`Body::join_vertex_onto`]) first.
+    /// ([`Body::fuse`](crate::construction::Construct::fuse)) first.
     JointAcrossPoints {
         /// The joint's start vertex.
         from: VertexKey,
@@ -1211,7 +1211,7 @@ pub enum EulerOpError {
         to: VertexKey,
     },
     /// A move of a vertex onto another stored point
-    /// ([`Body::join_vertex_onto`]) whose two points are decided apart
+    /// ([`Body::fuse`](crate::construction::Construct::fuse)) whose two points are decided apart
     /// in the band: they are two points, not one.
     PointsApart {
         /// The vertex the move would rebind.
@@ -1222,7 +1222,7 @@ pub enum EulerOpError {
         margin: geom_core::MarginDiag,
     },
     /// A move of a vertex onto another stored point
-    /// ([`Body::join_vertex_onto`]) whose distance between the two
+    /// ([`Body::fuse`](crate::construction::Construct::fuse)) whose distance between the two
     /// points escalates: inside the band, neither one point nor two.
     PointsUndecided {
         /// The vertex the move would rebind.
@@ -4323,7 +4323,7 @@ impl<T: Decide> Body<T> {
     /// `vertices` rebound onto `onto`'s stored point.
     ///
     /// That two stored points are one point is a coincidence, which its
-    /// margin decides whatever their bits ([verdicts]): the distance
+    /// margin decides whatever their bits (`[verdicts]`): the distance
     /// between each vertex's point and `onto`'s, decided in the band,
     /// joins at Zero, refuses [`EulerOpError::PointsApart`] apart and
     /// [`EulerOpError::PointsUndecided`] in the band. The rebind moves the

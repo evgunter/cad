@@ -33,6 +33,19 @@ that refusal at the default ε and reads nothing of the cone there; its
 1e-6 and 1e-12 arms (height 1) run as before. The placeholder is retired
 by `work/oneround/an-edge-with-no-locus-of-its-own-has-no-carrier.md`,
 which changes that row back. (2026-12-15: main retired `split_rulings.rs`
-in `15e7532cb0`; the box's refusal of the 1000 cone's full revolve is now
-pinned by `sweep`'s
-`session_box_reach::a_full_revolved_cone_with_its_rim_on_the_boxs_face_builds`.)
+in `15e7532cb0`; the box's refusal of the 1000 cone's full revolve was
+then pinned by `sweep`'s `session_box_reach`. That unit retired the
+placeholder, and the row is now
+`session_box_reach::a_full_revolved_cone_with_its_rim_on_the_boxs_face_builds`:
+the cone builds at the default ε and 1e-6, and stands down at 1e-12.)
+
+**A second witness at 1e-12 (ONEROUND, `oneround/no-carrier-edge`,
+2026-12-15).** A washer `(999, 0), (1000, 0), (1000, 0.5), (999, 0.5)`
+revolved whole about `y` does not revolve at ε 1e-12: the door refuses
+`DescriptionUncertified { error: AnalyticRung3(KernelLimit { operand:
+Cylinder, bound: 4.31e-12, margin: 4.31e-12, stop: Stall, width: 4.89e-12,
+extent: 2825.6 }) }` (CI run 49575779083, `test (kernel)`, eps 1e-12). At
+the default ε and 1e-6 it revolves and its outer rim chamfers
+(`sweep` `band_chamfer_frustum::a_one_edge_rim_on_the_session_boxs_face_chamfers`,
+which stands down at 1e-12 on this). The same question: whether a part of
+size 1000 stopping at fine ε is a band scaling with the part's size.
