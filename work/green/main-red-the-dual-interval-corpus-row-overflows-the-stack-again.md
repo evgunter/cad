@@ -24,14 +24,18 @@ rewritten to opt-level 0 by `scripts/rustc-test-crates-opt0.sh`.
 - On PR 9016's head `693651eac4` the hosted slow set fails this way.
   The slow set selected the row only because that PR edits two doc
   comment lines in its file.
-- The certified-role lane ran the same row on main `907fb945c5`, on its
-  own build, and it overflows the same way.
+- The certified-role lane ran the row at the slow job's settings
+  (that env plus the opt-level-0 wrapper, a fresh target dir per tree):
+  PR 9016's head `693651eac4` overflowed at 5.63 s, and its main parent
+  `817f348802` at 6.25 s. A plain dev-profile run on main `907fb945c5`
+  also overflowed (28.9 s).
 - Main's nightly of 2026-12-14 (run 49219902661, `df8b29aa7b`, full
   suite at the default ε) passed the row in 6.2 s. The nightly builds
   at opt-level 2 without the opt-level-0 wrapper
   (`.github/workflows/nightly.yml:603-617`), so it does not run the
   per-PR frames. Whether the row passed at the slow set's settings on
-  an older main is unmeasured.
+  an older main is unmeasured, so the nightly's pass does not bound
+  where the regression entered.
 
 The same symptom was closed on 2026-11-10 by PR 6785
 (`work/onecopy/main-red-two-dual-interval-corpus-rows-overflow-the-stack.md`),
