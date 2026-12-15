@@ -1060,7 +1060,7 @@ impl Through {
                 .into_iter()
                 .chain(by)
                 .chain(rest.iter().copied())
-                .any(|c| !super::records::holds(tool, c))
+                .any(|c| !c.held_by(tool))
             {
                 return Err(unread());
             }
