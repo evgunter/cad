@@ -1098,6 +1098,10 @@ const INDIRECT: &[(&str, &str)] = &[
         "validate.rs: wedge_holds_tied: names.before_arriving()",
         CARRIER_CALL,
     ),
+    (
+        "vertex_section.rs: posed: (VERTEX_SECTION_SINE, VERTEX_SECTION_SINE_STRADDLE)",
+        ROW_AND_STRADDLE,
+    ),
     ("vertex_section.rs: decide_vertex_on_plane: name", FORWARDS),
     ("vertex_section.rs: side_as: name", FORWARDS),
     (
