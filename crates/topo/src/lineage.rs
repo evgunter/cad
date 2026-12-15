@@ -26,7 +26,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::boolean::{Cell, EdgeJoin};
+use crate::Cell;
+use crate::boolean::EdgeJoin;
 use crate::entity::FaceKey;
 
 /// **What an op made of one input cell.**

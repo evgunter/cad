@@ -24,7 +24,7 @@ fn a_record_citing_an_edge_in_the_plane_lands_on_each_side() {
         &mut body,
         &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
         (0.0, 1.0),
-        |x, y, z| Point3::new(x, y, z),
+        Point3::new,
         FaceGeometry::Certified,
         tol,
     );

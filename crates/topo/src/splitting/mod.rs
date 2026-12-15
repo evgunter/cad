@@ -1329,7 +1329,7 @@ impl std::error::Error for SplitError {}
 /// Runs reduce + join on a scratch clone, returning the joined
 /// reduction and the completed sections (shared prefix of [`split`]
 /// and [`plane_section`]).
-pub(crate) fn split_scratch<T: geom_core::Decide + crate::props::AtRestPolicy>(
+pub(in crate::splitting) fn split_scratch<T: geom_core::Decide + crate::props::AtRestPolicy>(
     operand: &Body<T>,
     plane: &SplitPlane<T>,
     tol: Tol,
@@ -1577,7 +1577,7 @@ fn split_direct<T: geom_core::Decide + crate::props::AtRestPolicy>(
 mod every_cell_accounted {
     use super::finish::{FinishDesync, Sides};
     use super::split_direct;
-    use crate::boolean::Cell;
+    use crate::Cell;
     use crate::test_support_fixtures::{
         FaceGeometry, describe_as_intersections, prism_ops, split_plane,
     };

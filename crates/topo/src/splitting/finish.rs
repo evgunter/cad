@@ -110,9 +110,10 @@ use slotmap::SecondaryMap;
 use super::containment::{LoopContainment, point_in_loop};
 use super::join::{CompletedSection, LoopStartsFault, SectionKind, loop_points_of};
 use super::{KnifeEdge, KnifeEdgeSite, PlaneSide, SplitReduction, section_loops};
+use crate::Cell;
 use crate::attach::{Named, Rechart};
 use crate::body::Body;
-use crate::boolean::{CarryRefusal, Cell};
+use crate::boolean::CarryRefusal;
 use crate::carve::{CarveError, NotOneSolid, carve, single_solid};
 use crate::entity::{EdgeKey, EntityId, FaceKey, ShellKey, SolidKey, VertexKey};
 use crate::euler::{EulerOpError, FaceSurface};
@@ -659,6 +660,16 @@ impl<'a, T: Real> Sides<'a, T> {
             .collect();
         for root in roots(&fragments) {
             let pieces: Vec<FaceKey> = Descent::of(root, &fragments).cells().collect();
+            // Each piece as the side's merges leave it: a chord between a
+            // section face and a piece a merge took in bounds the face
+            // that merge kept.
+            let held: Vec<FaceKey> = pieces
+                .iter()
+                .filter_map(|&p| match lineage.joined(Cell::Face(p)) {
+                    Cell::Face(f) => Some(f),
+                    _ => None,
+                })
+                .collect();
             let mut minted = Vec::new();
             for body in &bodies {
                 for (g, _) in body.edges() {
@@ -666,8 +677,8 @@ impl<'a, T: Real> Sides<'a, T> {
                         continue;
                     };
                     let (f0, f1) = sides.faces();
-                    let chord = (section(f0) && pieces.contains(&f1))
-                        || (section(f1) && pieces.contains(&f0));
+                    let chord =
+                        (section(f0) && held.contains(&f1)) || (section(f1) && held.contains(&f0));
                     if chord && !minted.contains(&Cell::Edge(g)) {
                         minted.push(Cell::Edge(g));
                     }
