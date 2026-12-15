@@ -312,9 +312,11 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
 /// and at no vertex. The record the bridge carries ties them there, and
 /// the gate refuses it `SelfContactUnread { kind: EdgeCrossing }`, a point
 /// meeting it does not name, not `EdgeCurve`: the two run along no one
-/// carrier. Naming the point needs a vertex on each edge from the door that
-/// carries the record
-/// (`work/embedgate/the-gate-has-no-tie-reading-for-two-edges-along-one-curve-inside-a-solid.md`).
+/// carrier. The point is named by the record plus the meeting decision
+/// of the door that carries it, which this carry does not cite yet
+/// (`work/heldrecords/a-bridge-union-carries-a-touch-line-onto-two-edges-tangent-at-a-point-no-vertex-names.md`;
+/// the gate's reading of it,
+/// `work/embedgate/the-gate-has-no-tie-reading-for-two-edges-crossing-inside-a-solid.md`).
 #[test]
 fn a_bridges_floor_pinched_at_the_rods_touch_refuses_as_an_unnamed_point_meeting() {
     let plate = finished(
