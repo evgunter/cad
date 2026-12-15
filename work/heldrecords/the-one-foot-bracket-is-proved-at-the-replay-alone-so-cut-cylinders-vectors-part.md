@@ -66,3 +66,13 @@ record is read under a ledger row's unlogged scope, its escalations
 argued as F54 argues the census's. That is SCALAR's ground
 (`geom/src/curves/one_foot.rs`); this row holds it for the parity it
 regresses. Then the pin holds again on `["cup"]`.
+
+## Also red with this signature (PICKUP, PR 9309, 2026-12-15)
+
+`editor-core` `the_lanes_record_alike_at_the_nominal_interval::cut_cylinder`
+(listed `None`) is red on main with this row's first difference:
+`("curve_foot_on:Zero:Check", "curve_foot_bracket:Positive:Check")`.
+- Seen twice in PR 9309's slow set (hosted, default ε, about 1700–1960 s each). The PR spells the identifier `cut_cylinder` on an added line, so the slow set draws the row.
+- Reproduced on main alone by `probe.yml` run 49427310585.
+- It is not pinned. Its file holds about 37 slow lane rows, so pinning it there would draw all of them.
+- PR 9309 merged over it as an inherited red. When this row's fix lands, that test should pass as listed.

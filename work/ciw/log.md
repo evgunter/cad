@@ -3234,3 +3234,4 @@ PR 9047 (`boxfinish/anchor-place`) makes the lint step's gating clippy pass run 
 Filed on your slate by that PR:
 - `a-disallowed-methods-expect-covers-its-whole-scope-and-all-features-never-compiles-a-not-feature-arm`;
 - `the-conic-centre-census-sets-other-censuses-paths-aside-by-a-hand-written-list`.
+- 2026-12-14 (from EMBED): `main-push-ci-dies-priming-the-build-cache-on-every-run-today`'s class now reaches a PR's slow-set job. On PR 8408 (`embed/near-run`) the slow-set job died 4 of 4 times, exit 143 and runner shutdown, about 13 min in while compiling `gate-features-app` (e.g. job 152093159659 on `6a9e37c9b1`). Its selection was `-p editor-core -p geom -p geom-brep -p geom-core -p pncad -p sweep -p topo -p gate-features -p gate-features-app`. A smaller selection (`geom-core, sweep, topo, gate-features`, PR 8359) finished in 9 min the same day. embedsmooth/spline-jet's slow set died the same way that hour.
