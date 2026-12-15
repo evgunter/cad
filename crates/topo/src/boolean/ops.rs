@@ -1427,14 +1427,14 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // The interior-loop guard is raised inside the gate, ahead of the
     // finish (`gate_guarded`): a surgery it refuses reaches the caller
     // as that limit, not as a finding the finish reads on its body.
-    let body = gate_guarded(
+    let body = gate(
         finished,
         &Held::of((&contacts, &coincidences), decls),
         &decls.operands,
-        interior_loops,
         band,
         tol,
     )?;
+    interior_loops?;
     let (graft_vertices, graft_edges, graft_dead_edges, mut graft_faces) = graft_rows(&fin.graft);
     // The naming's face divisions: the cut-ins', then the join's.
     let [mut face_fragments_a, face_fragments_b] =
@@ -7308,7 +7308,6 @@ pub(super) fn gate_guarded<T: Decide + Bounds + AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<T::Finished, BooleanError> {
-    guard?;
     // A record cites a row the op hands back beside the body, which the
     // carry renumbered it onto.
     if held.contacts.cites_past(held.rows).is_some() {
@@ -7346,6 +7345,7 @@ pub(super) fn gate_guarded<T: Decide + Bounds + AtRestPolicy>(
     {
         return Err(overlap);
     }
+    guard?;
     #[cfg(feature = "door-tier3-meter")]
     let from = std::time::Instant::now();
     #[cfg(any(test, feature = "test-support"))]
