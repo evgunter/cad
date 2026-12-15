@@ -497,3 +497,4 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - The checkerboard corner-to-corner case still reaches Departure, and the mutant goes red.
   - topo in CI's config shows the 13 known reds and no new ones.
   - Review tier: one Opus reviewer. The change only moves a refusal and adds no Ok path.
+- 2026-12-15 14:40Z (orchestrator): PR 9405 merged the gate's 0d02075ee8 in cleanly, so its head is now ee53519844. The review stays on 474d7b6d7e: the merge adds only 9376, which touches different files.
