@@ -47,7 +47,8 @@
 //! lens region ([`lens_region`], `O(log n)` each, plus the `k` points the
 //! regions hold, each then read against its chord once). A point outside
 //! a chord's region fails (3), so the region drops no point the read
-//! would find. Where chords are short beside the distances between loops,
+//! would find; the region is a cull derived from (3), and (3) is the
+//! rule. Where chords are short beside the distances between loops,
 //! `k` is about the chords' own neighbours and a round costs
 //! `O((n + c) log n)`
 //! (`tests::the_lens_read_grows_with_the_holes_not_their_square`).
@@ -262,6 +263,9 @@ fn faces_read<'a>(
         for (lk, _, _) in view.loops() {
             walk.extend(crate::boundary::loop_edges(body, lk, fk)?);
         }
+        // The chord pass's lattice read has built this row for every
+        // routed cylinder and cone face already (`chords::FaceLattice::of`,
+        // through `ChartRow::of`), so the lens refuses nothing new here.
         let row = match surface {
             Surface::Plane { .. } => None,
             _ => Some(AnalyticRow::of(body, fk, surface)?),
@@ -355,20 +359,27 @@ fn rounding(points: [Point3<f64>; 3]) -> f64 {
     crate::cert::rounding_allowance(crate::cert::coordinate_scale(points))
 }
 
-/// **Chord `j`'s lens region**: a box every point the read finds in the
-/// chord's lens lies in. Such a point is within `sagitta` and the
-/// rounding of its foot (condition 3), a point the carrier evaluates on
-/// the arc, so the region is the arc's box grown by `sagitta` and twice
-/// the rounding allowance at the box's coordinate scale (the read's, and
-/// the evaluation's).
+/// **Chord `j`'s lens region**: a box that holds every point within
+/// `sagitta` and the read's rounding of a point of the chord's arc, so
+/// every point condition (3) can admit. It is the cull the read is found
+/// through, derived from (3), and axis-aligned: a read by the box alone
+/// would turn with the body's frame, which (3) does not.
 ///
 /// - A circle's arc of at most half a turn (every chord the pass makes,
 ///   under the angular cap) has every point within its sagitta of the
 ///   chord between the carrier's own points at its ends, so its box is
-///   that chord's grown by the sagitta.
+///   that chord's, and a point within `sagitta` of the arc is within
+///   twice it of the chord.
 /// - Any other arc's box is its cover's (`geom::Curve3::cover_over_at`
 ///   over the chord's span); an arc with no cover reads the poison box,
 ///   which every point meets.
+///
+/// The box is grown by that reach and by twice the rounding allowance
+/// (the read's, and the evaluation's of the foot), at a scale that bounds
+/// the read's: the read's is at the largest of `|A|`, `|B|` and `|P|`, and
+/// `|P| ≤ s + r + a` for `s` the box's largest coordinate norm, `r` the
+/// reach and `a` the read's own allowance, which is the allowance's factor
+/// `k` times its scale, so `a ≤ k·(s + r)/(1 − k)`.
 fn lens_region(chain: &Chain<'_>, j: usize, sagitta: f64) -> bvh::Aabb {
     let (a, b) = (chain.ts[j], chain.ts[j + 1]);
     let (arc, reach) = if chain.carrier.as_circle().is_some() && b - a <= core::f64::consts::PI {
@@ -390,21 +401,27 @@ fn lens_region(chain: &Chain<'_>, j: usize, sagitta: f64) -> bvh::Aabb {
             Err(_) => return bvh::Aabb::poison(),
         }
     };
-    let corner = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
-    let allowance = rounding([
-        corner(arc.min_x, arc.min_y, arc.min_z),
-        corner(arc.max_x, arc.max_y, arc.max_z),
-        chain.points[j],
-    ]);
+    let far = |lo: f64, hi: f64| lo.abs().max(hi.abs());
+    let farthest = Point3::new(
+        far(arc.min_x, arc.max_x),
+        far(arc.min_y, arc.max_y),
+        far(arc.min_z, arc.max_z),
+    );
+    let scale = crate::cert::coordinate_scale([farthest, chain.points[j], chain.points[j + 1]]);
+    let k = crate::cert::rounding_allowance(1.0);
+    let allowance = k * (scale + reach) / (1.0 - k);
     arc.padded(reach + 2.0 * allowance)
 }
 
 /// **The foot of `p` strictly inside chord `j` of `chain`**, through
 /// `geom`'s doors: a circle's nearest point in closed form
 /// (`Curve3::nearest`, read near the chord's middle; a point on the axis
-/// has none), any other carrier's admitted foot over the chord's span
-/// (`Curve3::foot_within`, seeded at its middle, `band` deciding it), and
-/// none where no foot is admitted. A foot at either end is that end's.
+/// has none), and any other carrier's root of the along-residual inside a
+/// bracket the search proved to hold one (`geom::one_foot::search` over
+/// the chord's span, seeded at its middle, `band` deciding a shallow
+/// bracket's ends; a caller holding a band passes the session box as its
+/// rounding reach). A held end, an unproved iterate and a farthest point
+/// are no foot, and a foot at either end is that end's.
 fn foot_on(chain: &Chain<'_>, j: usize, p: Point3<f64>, band: Band) -> Option<f64> {
     let (a, b) = (chain.ts[j], chain.ts[j + 1]);
     let mid = geom_core::mid_param(a, b);
@@ -412,11 +429,20 @@ fn foot_on(chain: &Chain<'_>, j: usize, p: Point3<f64>, band: Band) -> Option<f6
         Nearest::At(t) => t,
         Nearest::Every { .. } => return None,
         Nearest::Unread => {
-            let foot = chain.carrier.foot_within(p, (a, b), mid, band);
-            if foot.unsettled().is_some() {
-                return None;
+            let found = geom::one_foot::with_reads(chain.carrier, |reads| {
+                geom::one_foot::search(
+                    reads,
+                    p,
+                    mid,
+                    Some((a, b)),
+                    band,
+                    geom_core::tolerance::SESSION_BOX_EXTENT,
+                )
+            });
+            match found {
+                geom::one_foot::FootSearch::Root(root) => root.candidate(),
+                _ => return None,
             }
-            foot.seed()
         }
     };
     (t > a && t < b).then_some(t)
