@@ -28,8 +28,11 @@
 //!   ends, each point a floor holds a rim to past what the division gives
 //!   it, and each point the lens cut adds to a rim. Lines within
 //!   [`LINE_MERGE`] of the step, or [`LINE_RESOLUTION`] rounding
-//!   allowances in space, of one of them are one line at the least of
-//!   them in `θ`; a division point that close to one is not laid.
+//!   allowances in space, of one of them are one line, and so is a chain
+//!   of them each that close to the next; the line stands at the least
+//!   rim end among them in `θ` (read from just past the turn's widest
+//!   gap), or at the least of them where none is an end; a division point
+//!   that close to any of them is not laid.
 //! - **A rim's chord points** are the lines inside its arc, but at a line
 //!   whose members it owns one of, where its own point serves.
 //! - **The lattice's columns** on each face are the run's lines in its
@@ -104,11 +107,22 @@ pub(crate) struct Run<'r> {
 pub(crate) type Lifts<'a> = HashMap<FaceKey, &'a FaceLift<f64>>;
 
 /// **A division point of a run**: the run, named by its least face
-/// key, and the point's index `k` of the run's `n`.
+/// key, and the point's index `k` of the run's count `n`. A point is one
+/// angle, `2π·k/n`: a decline read at one count names no point at another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct DivisionPoint {
     pub(crate) run: FaceKey,
+    pub(crate) n: usize,
     pub(crate) k: usize,
+}
+
+impl DivisionPoint {
+    /// Its angle in the run.
+    fn theta(self) -> f64 {
+        #[allow(clippy::cast_precision_loss)]
+        let at = turn() * (self.k as f64 / self.n as f64);
+        at
+    }
 }
 
 /// The division points the clearance's means does not lay
@@ -168,6 +182,8 @@ struct Fixed {
     source: (FaceKey, f64),
     /// The rim edge it belongs to.
     owner: EdgeKey,
+    /// Whether it is that rim's end (not a floor's or the cut's point).
+    end: bool,
 }
 
 /// **One line of a run**, as every face of it reads it.
@@ -181,6 +197,9 @@ pub(crate) struct Line {
     pub(crate) point: Option<DivisionPoint>,
     /// The rim edges whose own points stand on it.
     owners: Vec<EdgeKey>,
+    /// Its fixed points: each one's rim, angle's bits, and whether it is
+    /// that rim's end.
+    members: Vec<(EdgeKey, u64, bool)>,
     /// For a division point: whether every rim that takes a chord point
     /// there keeps, without it, a piece within the sizing's bound on a
     /// rim piece (`sizing::turn_step` of `sizing::sagitta_step` at the
@@ -645,8 +664,10 @@ struct Lines {
 
 /// **The fixed points clustered and the division laid** at count `n`
 /// (module docs): the clusters read from just past the widest gap round
-/// the turn, each one line at its first member; a division point within
-/// the merge of any member of one not laid, nor one `declined`.
+/// the turn, a cluster being a chain of members each within the merge of
+/// the one before it; each one line at its least rim end in that reading,
+/// or its least member where it holds no end; a division point within the
+/// merge of any member of one not laid, nor one `declined`.
 fn lines_at(
     n: usize,
     resolution: f64,
@@ -695,18 +716,25 @@ fn lines_at(
     let mut lines = Vec::new();
     let mut i = 0;
     while i < ms.len() {
+        // A chain: each member within the merge of the one before it.
         let mut j = i;
-        while j + 1 < ms.len() && unwrapped[j + 1] - unwrapped[i] <= merge {
+        while j + 1 < ms.len() && unwrapped[j + 1] - unwrapped[j] <= merge {
             j += 1;
         }
         let mut owners: Vec<EdgeKey> = ms[i..=j].iter().map(|m| m.owner).collect();
         owners.sort();
         owners.dedup();
+        // At its least end in the reading's order, else its least member.
+        let at = &ms[(i..=j).find(|&k| ms[k].end).unwrap_or(i)];
         lines.push(Line {
-            theta: ms[i].theta,
-            source: Some(ms[i].source),
+            theta: at.theta,
+            source: Some(at.source),
             point: None,
             owners,
+            members: ms[i..=j]
+                .iter()
+                .map(|m| (m.owner, m.theta.to_bits(), m.end))
+                .collect(),
             declinable: false,
         });
         i = j + 1;
@@ -714,7 +742,7 @@ fn lines_at(
     for k in 0..n {
         #[allow(clippy::cast_precision_loss)]
         let theta = turn() * (k as f64 / n as f64);
-        let point = DivisionPoint { run: root, k };
+        let point = DivisionPoint { run: root, n, k };
         if declined.contains(&point) || ms.iter().any(|m| round_turn(m.theta, theta) <= merge) {
             continue;
         }
@@ -723,6 +751,7 @@ fn lines_at(
             source: None,
             point: Some(point),
             owners: Vec::new(),
+            members: Vec::new(),
             declinable: false,
         });
     }
@@ -747,6 +776,7 @@ fn fixed_of(
                 theta: map.theta(u).rem_euclid(turn()),
                 source: (rim.face, u),
                 owner: rim.edge,
+                end: true,
             });
         }
     }
@@ -759,6 +789,7 @@ fn fixed_of(
                 theta: map.theta(u).rem_euclid(turn()),
                 source: (rim.face, u),
                 owner: edge,
+                end: false,
             });
         }
     }
@@ -858,70 +889,78 @@ fn lay_run(
             .iter()
             .any(|f| run.raised.contains(f));
     }
-    let unfloored = own.clone();
+    // The run's lines laid with the declined points absent, and each rim's
+    // chord points on them; then, where a piece of a rim that spans a
+    // declined point passes the bound (two neighbours declined, say), every
+    // declined point in that piece stands again, and the run is laid again.
+    // Points only come back, so this ends, and it reads no order.
     let start = asked(run, members, r)?;
-    let settled = settle(
-        members, r, chains, floors, declined, resolution, &home, &mut own, start,
-    )?;
-    let (_, laid) = if raised {
-        own = unfloored;
-        settle(
-            members,
-            r,
-            chains,
-            floors,
-            declined,
-            resolution,
-            &home,
-            &mut own,
-            settled.0 + 1,
-        )?
-    } else {
-        settled
-    };
-    let Lines {
-        step,
-        merge,
-        mut lines,
-    } = laid;
-    // Each rim edge's chord points: the lines inside its arc but those it
-    // owns a member of, and its own points.
-    let mut taken: BTreeMap<EdgeKey, Vec<(usize, f64)>> = BTreeMap::new();
-    for (&edge, &i) in &home {
-        let rim = &members.rims[i];
-        let mut at: Vec<(usize, f64)> = inside(&lines, r.maps[&rim.face], rim.face, rim.span())
-            .into_iter()
-            .filter(|&(l, _)| !lines[l].owners.contains(&edge))
-            .collect();
-        let mut ts: Vec<f64> = at.iter().map(|&(_, u)| rim.t(u)).collect();
-        if let Some(mine) = own.get(&edge) {
-            ts.extend(mine.iter().copied());
+    let unfloored = own.clone();
+    let mut absent: Declined = declined
+        .iter()
+        .filter(|p| p.run == r.root)
+        .copied()
+        .collect();
+    let (lines, step, merge, taken, points) = loop {
+        own = unfloored.clone();
+        let settled = settle(
+            members, r, chains, floors, &absent, resolution, &home, &mut own, start,
+        )?;
+        let (n, laid) = if raised {
+            own = unfloored.clone();
+            settle(
+                members,
+                r,
+                chains,
+                floors,
+                &absent,
+                resolution,
+                &home,
+                &mut own,
+                settled.0 + 1,
+            )?
+        } else {
+            settled
+        };
+        let (taken, points) = rim_points(members, r, &home, &own, chains, &laid.lines)?;
+        let mut stands = Declined::new();
+        for (&edge, at) in &taken {
+            let rim = &members.rims[home[&edge]];
             let map = r.maps[&rim.face];
-            for &t in mine {
-                let u = rim.phase + rim.rate * t;
-                let theta = map.theta(u).rem_euclid(turn());
-                if let Some(l) = lines
-                    .iter()
-                    .position(|l| l.owners.contains(&edge) && round_turn(l.theta, theta) <= merge)
-                {
-                    at.push((l, u));
+            let (lo, hi) = rim.span();
+            let bound = rim_bound(run, rim, raised)?;
+            for p in absent.iter().filter(|p| p.n == n) {
+                let u0 = map.u(p.theta());
+                for m in -2i32..=2 {
+                    let u = u0 + f64::from(m) * turn();
+                    if !(lo < u && u < hi) {
+                        continue;
+                    }
+                    let prev = at
+                        .iter()
+                        .map(|&(_, x)| x)
+                        .filter(|&x| x < u)
+                        .fold(lo, f64::max);
+                    let next = at
+                        .iter()
+                        .map(|&(_, x)| x)
+                        .filter(|&x| x > u)
+                        .fold(hi, f64::min);
+                    if next - prev > bound {
+                        stands.insert(*p);
+                    }
                 }
             }
         }
-        let chain = &chains[&edge];
-        let ascending = chain.ts()[chain.ts().len() - 1] > chain.ts()[0];
-        ts.sort_by(|a, b| {
-            if ascending {
-                a.total_cmp(b)
-            } else {
-                b.total_cmp(a)
-            }
-        });
-        ts.dedup_by(|a, b| a.to_bits() == b.to_bits());
-        let new = chain.at(ts);
+        if stands.is_empty() {
+            break (laid.lines, laid.step, laid.merge, taken, points);
+        }
+        absent.retain(|p| !stands.contains(p));
+    };
+    let mut lines = lines;
+    for (edge, ts) in points {
+        let new = chains[&edge].at(ts);
         chains.insert(edge, new);
-        at.sort_by(|a, b| a.1.total_cmp(&b.1));
-        taken.insert(edge, at);
     }
     // Which division points can be declined: every rim taking one keeps a
     // piece within the sizing's bound without it.
@@ -940,16 +979,7 @@ fn lay_run(
             let (lo, hi) = rim.span();
             let prev = if j == 0 { lo } else { at[j - 1].1 };
             let next = at.get(j + 1).map_or(hi, |&(_, u)| u);
-            let step = crate::sizing::turn_step(crate::sizing::sagitta_step(run.delta, rim.radius));
-            // A raised run's rim keeps its piece within one chord more
-            // than its own count, as the re-read raises an edge.
-            #[allow(clippy::cast_precision_loss)]
-            let bound = if raised {
-                turn() / (crate::sizing::ceil_count(turn(), step)? + 1) as f64
-            } else {
-                step
-            };
-            within &= next - prev <= bound;
+            within &= next - prev <= rim_bound(run, rim, raised)?;
         }
         line.declinable = carriers > 0 && within;
     }
@@ -978,6 +1008,87 @@ fn lay_run(
         );
     }
     Ok(())
+}
+
+/// **The sizing's bound on a piece of `rim`** (`sizing::turn_step` of
+/// `sizing::sagitta_step` at its radius); in a raised run, one chord finer
+/// than the rim's own count a turn, as the re-read raises an edge.
+fn rim_bound(run: &Run<'_>, rim: &Rim, raised: bool) -> Result<f64, TessellateError> {
+    let step = crate::sizing::turn_step(crate::sizing::sagitta_step(run.delta, rim.radius));
+    #[allow(clippy::cast_precision_loss)]
+    let bound = if raised {
+        turn() / (crate::sizing::ceil_count(turn(), step)? + 1) as f64
+    } else {
+        step
+    };
+    Ok(bound)
+}
+
+/// Each rim's chord points on run `r`'s `lines`: the lines inside its arc
+/// but those it owns a member of, and its own points, one at each line
+/// they stand on and none at a line that holds its end, which serves
+/// there. By rim edge: the lines taken with their `u` on the rim's home
+/// face, ascending, and the chord parameters in the chain's direction.
+#[allow(clippy::type_complexity)]
+fn rim_points(
+    members: &Members<'_>,
+    r: &RunOf,
+    home: &BTreeMap<EdgeKey, usize>,
+    own: &BTreeMap<EdgeKey, Vec<f64>>,
+    chains: &HashMap<EdgeKey, Chain<'_>>,
+    lines: &[Line],
+) -> Result<
+    (
+        BTreeMap<EdgeKey, Vec<(usize, f64)>>,
+        BTreeMap<EdgeKey, Vec<f64>>,
+    ),
+    TessellateError,
+> {
+    let mut taken = BTreeMap::new();
+    let mut params = BTreeMap::new();
+    for (&edge, &i) in home {
+        let rim = &members.rims[i];
+        let mut at: Vec<(usize, f64)> = inside(lines, r.maps[&rim.face], rim.face, rim.span())
+            .into_iter()
+            .filter(|&(l, _)| !lines[l].owners.contains(&edge))
+            .collect();
+        let mut ts: Vec<f64> = at.iter().map(|&(_, u)| rim.t(u)).collect();
+        if let Some(mine) = own.get(&edge) {
+            let map = r.maps[&rim.face];
+            let mut mine = mine.clone();
+            mine.sort_by(f64::total_cmp);
+            for t in mine {
+                let u = rim.phase + rim.rate * t;
+                let theta = map.theta(u).rem_euclid(turn());
+                let l = lines
+                    .iter()
+                    .position(|l| l.members.contains(&(edge, theta.to_bits(), false)))
+                    .ok_or(TessellateError::MissingEntity {
+                        what: "the line a rim's own point stands on",
+                    })?;
+                let holds_end = lines[l].members.iter().any(|&(e, _, end)| e == edge && end);
+                if holds_end || at.iter().any(|&(k, _)| k == l) {
+                    continue;
+                }
+                ts.push(t);
+                at.push((l, u));
+            }
+        }
+        let chain = &chains[&edge];
+        let ascending = chain.ts()[chain.ts().len() - 1] > chain.ts()[0];
+        ts.sort_by(|a, b| {
+            if ascending {
+                a.total_cmp(b)
+            } else {
+                b.total_cmp(a)
+            }
+        });
+        ts.dedup_by(|a, b| a.to_bits() == b.to_bits());
+        at.sort_by(|a, b| a.1.total_cmp(&b.1));
+        taken.insert(edge, at);
+        params.insert(edge, ts);
+    }
+    Ok((taken, params))
 }
 
 /// **A run's lines settled from count `n`**: laid at `n`, a floor that
@@ -1152,6 +1263,7 @@ pub(crate) mod tests {
             theta,
             source: (f, theta),
             owner: e,
+            end: true,
         }
     }
 
@@ -1303,7 +1415,12 @@ pub(crate) mod tests {
     #[test]
     fn a_declined_division_point_is_laid_on_no_line() {
         let (_, f) = keys();
-        let declined: super::Declined = [super::DivisionPoint { run: f[0], k: 3 }].into();
+        let declined: super::Declined = [super::DivisionPoint {
+            run: f[0],
+            n: 8,
+            k: 3,
+        }]
+        .into();
         let lines = super::lines_at(8, 0.0, &[], f[0], &declined);
         assert_eq!(read(&lines).1, [0, 1, 2, 4, 5, 6, 7]);
     }
@@ -1356,6 +1473,34 @@ pub(crate) mod tests {
         std::collections::BTreeMap<topo::EdgeKey, Vec<u64>>,
         super::Division,
     ) {
+        laid_with_cut(body, delta, turn, &[])
+    }
+
+    /// [`laid_with`], the points `cut` handed to the division as the lens
+    /// cut's (an edge and its parameter each).
+    fn laid_with_cut(
+        body: &topo::Body<f64>,
+        delta: f64,
+        turn: impl Fn(&mut super::Members<'_>),
+        cut: &[(topo::EdgeKey, f64)],
+    ) -> (
+        std::collections::BTreeMap<topo::EdgeKey, Vec<u64>>,
+        super::Division,
+    ) {
+        laid_declining(body, delta, turn, cut, &super::Declined::new())
+    }
+
+    /// [`laid_with_cut`], the division points `declined` not laid.
+    fn laid_declining(
+        body: &topo::Body<f64>,
+        delta: f64,
+        turn: impl Fn(&mut super::Members<'_>),
+        cut: &[(topo::EdgeKey, f64)],
+        declined: &super::Declined,
+    ) -> (
+        std::collections::BTreeMap<topo::EdgeKey, Vec<u64>>,
+        super::Division,
+    ) {
         let mut positions = Vec::new();
         let mut vids = std::collections::HashMap::new();
         for (vk, p) in body.vertex_points() {
@@ -1398,15 +1543,7 @@ pub(crate) mod tests {
         let mut members = super::members(&run).unwrap();
         turn(&mut members);
         let mut chains = chains.clone();
-        let division = super::divide(
-            &run,
-            &members,
-            &mut chains,
-            &floors,
-            &super::Declined::new(),
-            &[],
-        )
-        .unwrap();
+        let division = super::divide(&run, &members, &mut chains, &floors, declined, cut).unwrap();
         let ts = chains
             .iter()
             .map(|(&ek, c)| (ek, c.ts().iter().map(|t| t.to_bits()).collect()))
@@ -2137,18 +2274,49 @@ pub(crate) mod tests {
             let upper = usize::from(rim.at[1] > rim.at[0]);
             rim.at[upper] -= 0.25 * super::LINE_MERGE * std::f64::consts::TAU / 8.0;
         };
-        let cases: Vec<(usize, &topo::AtRestBody<f64>, bool)> = bodies
+        // And a chain on the two-rim cell, read from either side: the ended
+        // rim's end `a`, a cut point `b` on the full-circle rim 0.6 of the
+        // merge inside it, and a cut point `c` on the ended rim 1.2 of the
+        // merge inside `a` — `a` within the merge of `b`, `b` of `c`, `a` not
+        // of `c`. They are one line at `a`, so the full-circle rim, which
+        // owns `b` and no end there, keeps `b` and takes no point at the line.
+        let merge = super::LINE_MERGE * std::f64::consts::TAU / 8.0;
+        let (full, ended, hi) = {
+            let rims = std::cell::RefCell::new(None);
+            laid_with(&bodies[1], 1e9, |m| {
+                let face = m.rims[0].face;
+                let on: Vec<&super::Rim> = m.rims.iter().filter(|r| r.face == face).collect();
+                let twice = |e: topo::EdgeKey| m.rims.iter().filter(|r| r.edge == e).count() == 2;
+                let full = on
+                    .iter()
+                    .find(|r| twice(r.edge) && (r.span().1 - r.span().0) > 6.28)
+                    .unwrap();
+                let ended = on
+                    .iter()
+                    .find(|r| twice(r.edge) && (r.span().1 - r.span().0) < 6.0)
+                    .unwrap();
+                assert!(full.rate == 1.0 && ended.rate == 1.0 && full.phase == ended.phase);
+                *rims.borrow_mut() = Some((full.edge, ended.edge, (ended.span().1, ended.phase)));
+            });
+            rims.into_inner().unwrap()
+        };
+        let (end, phase) = hi;
+        let c = [
+            (full, end - 0.6 * merge - phase),
+            (ended, end - 1.2 * merge - phase),
+        ];
+        let cases: Vec<(usize, &topo::AtRestBody<f64>, u8)> = bodies
             .iter()
             .enumerate()
-            .map(|(i, b)| (i, b, false))
-            .chain(std::iter::once((0, &bodies[0], true)))
+            .map(|(i, b)| (i, b, 0))
+            .chain([(0, &bodies[0], 1), (1, &bodies[1], 2)])
             .collect();
-        for (i, body, move_one) in cases {
+        for (i, body, case) in cases {
             for delta in [1e9, 0.1] {
-                let (ts, division) = if move_one {
-                    laid_with(body, delta, moved)
-                } else {
-                    laid_with(body, delta, |_| {})
+                let (ts, division) = match case {
+                    1 => laid_with(body, delta, moved),
+                    2 => laid_with_cut(body, delta, |_| {}, &c),
+                    _ => laid_with(body, delta, |_| {}),
                 };
                 let mut read = 0;
                 for (fk, _) in body.faces() {
@@ -2158,7 +2326,7 @@ pub(crate) mod tests {
                         for w in t.windows(2) {
                             assert!(
                                 (w[1] - w[0]).abs() > d.merge,
-                                "body {i} δ {delta}: rim {edge:?} has chord points {} apart, within the merge {}",
+                                "body {i} case {case} δ {delta}: rim {edge:?} has chord points {} apart, within the merge {}",
                                 (w[1] - w[0]).abs(),
                                 d.merge
                             );
@@ -2167,6 +2335,15 @@ pub(crate) mod tests {
                     }
                 }
                 assert!(read > 0, "body {i}: rims read");
+                if case == 2 {
+                    let t_c = c[1].1;
+                    assert!(
+                        ts[&ended]
+                            .iter()
+                            .all(|&b| (f64::from_bits(b) - t_c).abs() > 0.5 * merge),
+                        "δ {delta}: the ended rim keeps no own point in the line its end serves"
+                    );
+                }
             }
         }
     }
@@ -2183,6 +2360,7 @@ pub(crate) mod tests {
             source: None,
             point: None,
             owners: Vec::new(),
+            members: Vec::new(),
             declinable: false,
         };
         let d = super::FaceDivision {
@@ -2333,6 +2511,80 @@ pub(crate) mod tests {
                 d.step
             );
         }
+    }
+
+    /// **The piece left is read with every decline applied**
+    /// (`crates/mesh/README.md` `[mesh.sizing]`, the clearance bullet). The
+    /// torus of tube 0.1 less the box from `x = cos 44.43°`, at δ 1e9, eight a
+    /// turn: each rim's arc runs from its end at 44.43° to 315.57°, and the
+    /// bound is the angular cap, 9/8 of 45°. Declined alone, the points at
+    /// 45° and 315° beside the ends each leave a piece of 45.57°, within it,
+    /// and are not laid. Declined with their neighbours at 90° and 270°, the
+    /// pieces from the ends would be 90.57°, past it: all four stand.
+    ///
+    /// *Breaks if* the laying that applies the declines does not read the
+    /// pieces they leave.
+    #[test]
+    fn two_neighbouring_declines_that_leave_a_piece_past_the_bound_stand() {
+        use std::f64::consts::FRAC_PI_4;
+        let body = torus_less(0.1, (FRAC_PI_4 - 0.0127 * FRAC_PI_4).cos(), -2.0);
+        let (_, plain) = laid_with(&body, 1e9, |_| {});
+        let root = *plain.faces.keys().min().unwrap();
+        let laid_ks = |ks: &[usize]| -> Vec<usize> {
+            let declined: super::Declined = ks
+                .iter()
+                .map(|&k| super::DivisionPoint { run: root, n: 8, k })
+                .collect();
+            let (_, d) = laid_declining(&body, 1e9, |_| {}, &[], &declined);
+            let face = &d.faces[&root];
+            assert_eq!(face.step, FRAC_PI_4, "eight a turn");
+            face.lines
+                .iter()
+                .filter_map(|l| l.point.map(|p| p.k))
+                .collect()
+        };
+        let alone = laid_ks(&[1, 7]);
+        assert!(
+            !alone.contains(&1) && !alone.contains(&7),
+            "beside the ends, declined: {alone:?}"
+        );
+        let with = laid_ks(&[1, 2, 6, 7]);
+        for k in [1, 2, 6, 7] {
+            assert!(
+                with.contains(&k),
+                "with its neighbour, {k} stands: {with:?}"
+            );
+        }
+    }
+
+    /// **A declined point names one angle** (`DivisionPoint`'s count): a
+    /// decline read at eight a turn drops the point at 45° there, and drops
+    /// nothing where the run is laid at nine.
+    ///
+    /// *Breaks if* a decline is read by its index alone.
+    #[test]
+    fn a_decline_read_at_one_count_drops_no_point_at_another() {
+        let (_, f) = keys();
+        let declined: super::Declined = [super::DivisionPoint {
+            run: f[0],
+            n: 8,
+            k: 1,
+        }]
+        .into();
+        let at = |n: usize| {
+            let (_, ks) = read(&super::lines_at(n, 0.0, &[], f[0], &declined));
+            ks
+        };
+        assert_eq!(
+            at(8),
+            vec![0, 2, 3, 4, 5, 6, 7],
+            "eight a turn: 45° dropped"
+        );
+        assert_eq!(
+            at(9),
+            (0..9).collect::<Vec<_>>(),
+            "nine a turn: none dropped"
+        );
     }
 
     /// **A vertex met at two `u` with one line between them raises the run's
@@ -2499,11 +2751,14 @@ pub(crate) mod tests {
         }
     }
 
-    /// Reviewer probe: three fixed lines, a within the merge of b and b
-    /// of c, a not of c. The text's "within `LINE_MERGE` times the step of
-    /// one of them ... are one line" reads them as one line.
+    /// **A chain of lines is one line** (a reviewer's row): three fixed
+    /// lines, a within the merge of b and b of c, a not of c. The text's
+    /// "within `LINE_MERGE` times the step of one of them ... are one line"
+    /// reads them as one line.
+    ///
+    /// *Breaks if* a cluster is read against its first member alone.
     #[test]
-    fn review_a_chain_of_near_lines_is_one_line() {
+    fn a_chain_of_lines_each_within_the_merge_of_the_next_is_one_line() {
         let (e, f) = keys();
         let step = std::f64::consts::TAU / 8.0;
         let m = super::LINE_MERGE * step;
