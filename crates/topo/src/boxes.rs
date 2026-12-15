@@ -312,6 +312,8 @@ pub(crate) fn sweep_pad_width(band: Band) -> geom_core::BandWidth {
 /// # Panics
 ///
 /// As [`face_cover`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a box builder, its cover's bracketed
+// box
 pub(crate) fn face_box<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     face: FaceKey,
@@ -380,6 +382,8 @@ pub(crate) fn centred_box<T: Bounds>(c: Point3<T>, r: T, pad: f64) -> Aabb {
 /// curve is not an uncertified one. The bodies are at rest (the census,
 /// the separation and the operand gate) or the reduction's working
 /// copies, whose links hold by [`crate::live::OPERATORS_KEEP_LINKS`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a box builder, its cover's bracketed
+// box
 pub(crate) fn edge_box<T: Decide + Bounds>(body: &Body<T>, edge: EdgeKey, pad: f64) -> Aabb {
     cover_box(&edge_cover(body, edge), pad)
 }
