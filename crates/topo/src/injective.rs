@@ -45480,6 +45480,75 @@ mod presentation_rows {
         }
     }
 
+    /// Review probe (A): the cap's drifts the new row leaves unread.
+    /// A torus whose centre is shifted (radial drift, height drift) or
+    /// whose axis is tilted must not read zero; a cap whose plane cuts
+    /// one oval (`d` in `(R − r, R + r)`) reads zero on its own torus up
+    /// to the ends where `f = 0`.
+    #[test]
+    fn review_a_cap_drifts() {
+        let ey = Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0));
+        let cap = |off: f64, span: (f64, f64)| {
+            let plane = Surface::Plane {
+                frame: geom::Frame::new(Point3::new(iv0(off), iv0(0.0), iv0(0.0)), ex(), ey),
+            };
+            let curve = Curve3::Spiric {
+                frame: geom::Frame::new(origin(), ez(), ex()),
+                ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
+                offset: iv0(off),
+            };
+            let row = geom_brep::chart_pcurve_over(&curve, iv0(span.0), iv0(span.1), &plane, band())
+                .expect("the cap's row");
+            let chart = ChartCurve::of(row, span, false).expect("its chart curve");
+            let Some(Form::Cap { image, .. }) = Form::of(&plane, chart) else {
+                panic!("a cap");
+            };
+            image
+        };
+        let torus = |c: Point3<Interval>, axis: Vec3<Interval>| {
+            Psi::Carrier(Implicit::Torus {
+                c,
+                axis: geom_core::UnitVec3::checked(axis),
+                major: iv0(2.0),
+                minor: iv0(0.5),
+            })
+        };
+        let image = cap(OFF, (0.2, 3.0));
+        let t = iv((0.2, 3.0));
+        let tilt = Vec3::new(iv0(1e-3f64.sin()), iv0(0.0), iv0(1e-3f64.cos()));
+        for (what, psi) in [
+            ("centre x + 1e-3", torus(Point3::new(iv0(1e-3), iv0(0.0), iv0(0.0)), ez())),
+            ("centre y + 1e-3", torus(Point3::new(iv0(0.0), iv0(1e-3), iv0(0.0)), ez())),
+            ("centre z + 1e-3", torus(Point3::new(iv0(0.0), iv0(0.0), iv0(1e-3)), ez())),
+            ("axis tilted 1e-3", torus(origin(), tilt)),
+            ("axis tilted 1e-3 toward y", torus(origin(), Vec3::new(iv0(0.0), iv0(1e-3f64.sin()), iv0(1e-3f64.cos())))),
+        ] {
+            match image.psi(&psi, t) {
+                Some(v) => {
+                    eprintln!("{what}: {v:?}");
+                    assert!(!is_zero(v, band()), "{what}: read zero {v:?}");
+                }
+                None => eprintln!("{what}: None"),
+            }
+        }
+        // One oval: d = 2.2 in (R − r, R + r), f = 0 at its ends. Measured:
+        // `geom_brep` mints no cap row there over any span (the incidence
+        // margin is Invalid), so `CapImage` never reads that regime.
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::new(iv0(2.2), iv0(0.0), iv0(0.0)), ex(), ey),
+        };
+        let curve = Curve3::Spiric {
+            frame: geom::Frame::new(origin(), ez(), ex()),
+            ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
+            offset: iv0(2.2),
+        };
+        for span in [(0.1, 0.5), (-1.0, 1.0)] {
+            let row = geom_brep::chart_pcurve_over(&curve, iv0(span.0), iv0(span.1), &plane, band());
+            assert!(row.is_err(), "d 2.2 over {span:?} mints: {row:?}");
+        }
+        let _ = cap;
+    }
+
     /// Its wall image on [`ring`]: `u = atan2(f(t), 0.3)`, `v = t`.
     fn wall() -> Wall {
         Wall {
