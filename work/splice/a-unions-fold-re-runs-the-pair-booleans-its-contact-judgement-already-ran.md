@@ -2,10 +2,12 @@
 id: a-unions-fold-re-runs-the-pair-booleans-its-contact-judgement-already-ran
 kind: issue
 title: A union's fold re-runs every pair boolean its contact judgement already ran, so the joined teapot costs twice its joins
-status: open
+status: closed
+closed: 2026-12-15
 opened: 2026-12-06
 priority: P1
 cost: M
+pr: 9310
 ---
 
 Filed by the SPLICE unit that ships the joined teapot (branch
@@ -94,3 +96,37 @@ made once") now holds both decisions of PR 8684:
    rows, one-carrier glue, the handed-only rim guard) become one.
 
 2 is separable from 1 and can land first; 1 reads simplest on top of it.
+
+## 2026-12-14: decision 1 fails Ev's condition
+
+Lane H stopped before building. `run_members` (`crates/topo/src/boolean/nary.rs`)
+runs `one_description_per_class` after every judgement and before step 1
+(nary.rs:827-833). It re-finishes ("wears") each member whose faces a
+one-carrier class moves onto the kept description, and step 1 runs on those
+worn bodies, while judgement (0, 1) ran on the unworn members. So wherever
+members 0 and 1 rest on each other, the judgement is not step 1's
+computation. Reusing it needs "only where neither member 0 nor 1 is worn",
+a special case beyond "ran in list order". The alternative, judging worn
+members, reads the classes before the judgements their verdicts come from.
+Per Ev's condition, this goes back to Ev; decision 2 proceeds on its own.
+
+**Ruled (Ev, PR 9292, 2026-12-14): "sounds good".** Decision 1 is dropped and DM4
+no longer makes the first step the judgement. The first pair stays paid
+twice; the next cost lever is the per-step gate
+(`a-unions-fold-gates-the-whole-accumulation-at-every-step`). This row now
+holds only decision 2, which SPLICE lane H is building on
+`splice/handed-verdict-one-form`; it closes with that PR.
+
+## Closed (2026-12-15)
+
+Decision 2 landed in PR 9310: a handed verdict builds the body and rows that
+deciding builds, as far as DM4's "A decision has one form" states today.
+The gaps that remain are filed: `a-handed-fold-step-records-no-section-rows`,
+`a-handed-junction-carries-no-rim-so-its-ends-are-not-settled`,
+`a-margin-bearing-handed-decision-has-a-row-by-convention`, and ONEDOOR's
+`a-given-one-carrier-verdict-is-used-over-faces-it-was-not-read-over`.
+
+The cost this row was filed for stands. Ev dropped the reuse (PR 9292), so
+the teapot union still pays its first pair twice, and render.yml's
+`scene-inputs` timeout stays as it is. The next lever on that cost is
+`a-unions-fold-gates-the-whole-accumulation-at-every-step`.

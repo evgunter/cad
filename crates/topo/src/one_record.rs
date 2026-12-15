@@ -1062,7 +1062,7 @@ impl<T: Decide> Body<T> {
         band: geom_core::Band,
     ) -> Result<Result<DihedralAcross<T>, geom_brep::WedgeRefusal>, EulerOpError>
     where
-        T: geom_brep::ScalarLanes,
+        T: crate::props::AtRestPolicy,
     {
         self.stored_curve(edge)?;
         let stale = || {

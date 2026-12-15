@@ -80,6 +80,7 @@ dependencies = [
  "geom",
  "geom-core",
  "libm",
+ "num-bigint",
  "slotmap",
  "strum",
 ]
@@ -133,10 +134,14 @@ checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 name = "mesh"
 version = "0.0.0"
 dependencies = [
+ "bvh",
  "geom",
  "geom-brep",
  "geom-core",
+ "interval-transcendentals",
  "libm",
+ "num-bigint",
+ "num-integer",
  "rayon",
  "spade",
  "topo",

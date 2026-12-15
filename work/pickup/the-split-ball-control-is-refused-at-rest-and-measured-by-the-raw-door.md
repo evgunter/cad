@@ -2,10 +2,13 @@
 id: the-split-ball-control-is-refused-at-rest-and-measured-by-the-raw-door
 kind: issue
 title: Since PR 7941 sphere_face_flips' split-ball control is refused at rest while the raw door measures it, red at every seed and every ε row
-status: open
+status: closed
 opened: 2026-12-05
 priority: P1
 cost: E
+closed: 2026-12-14
+branch: pickup/split-ball-control
+pr: 9296
 ---
 
 
@@ -65,3 +68,9 @@ passes while the failure stands (the pin holds it); with the
 `pinned_red::row` wrapper removed it fails on the line above. Before
 this branch merges, the same failure is the closing assertion of
 `every_sphere_face_flip_is_refused_and_named` at any seed.
+
+## Closed (2026-12-14, PR 9296)
+
+Traced: the finish refuses the split ball for check 12 alone, one `MergeableFacesAtRest` at the single edge the merge glues (`3v1`). The double cover is refused for `SeamRegionOvercovered`, and the merge glues nothing there. So this was the hand-split-fixture class (check 12 refusing as intended), not a wrong refusal, as the row foresaw.
+
+Resolved as PR 7941 resolved its siblings, reading (b): the control reads tier 3 beside check 12 (`common::latitude_seam::but_check_12`, which asserts check 12's findings are exactly the merge's glued edges). It also asserts the split ball is valid at rest but for check 12. The door's parity with tier 3 over the seam regions is the row's subject and is unchanged. The pin is gone, and the row passes at the default ε, 1e-6 and 1e-12.

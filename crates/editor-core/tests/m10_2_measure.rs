@@ -1255,12 +1255,14 @@ fn a_cusp_revolve_document_gathers_at_the_product_gate() {
 }
 
 /// A `.cusp()` lune LOFTED between two sections gathers — but this row
-/// is **not a validation of the cusp**: loft walls are NURBS, and tier
-/// 3's material arm exempts a NURBS-adjacent edge BY KIND, so the seam
-/// at the cusp joint is unjudged (`Unmarked`) and the product passes
-/// because nothing about that seam was asked.
+/// is **not a validation of the cusp**: loft walls are NURBS, and tier 3
+/// reads a spline face's wedge at its stations alone. The seam at the
+/// cusp joint reads a cusp at every station, and no bound carries that
+/// across the spans between them, so the seam earns no mark and no class
+/// (`geom_brep::WedgeRung::Span`): it is unjudged, and the product passes
+/// because nothing about that seam was certified.
 #[test]
-fn a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged_by_kind() {
+fn a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged() {
     let mut doc = ProfileDoc::empty(DocumentId::derive("cusp-loft-lune"), Tol::witness());
     let mut profiles = Vec::new();
     for _ in [0.0, 1.0] {
@@ -1295,7 +1297,33 @@ fn a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged_by_kind() {
     assert_eq!(
         tangent_marks(&body, on_the_kiss),
         (0, 0),
-        "no loft seam is judged: the NURBS walls exempt it by kind"
+        "no loft seam is marked tangent"
+    );
+    let marks = topo::contact_marks(&body, Tol::witness()).expect("a gathered body is valid");
+    let rest = topo::geometric(&body, Tol::witness()).expect("a gathered body is valid");
+    let point = |v| {
+        *body
+            .get_point(body.get_vertex(v).expect("live vertex").point)
+            .expect("live point")
+    };
+    let seams: Vec<_> = body
+        .edges()
+        .map(|(edge, _)| edge)
+        .filter(|&edge| {
+            let (v0, v1) = body.edge_vertices(edge).expect("live edge");
+            on_the_kiss(&point(v0)) && on_the_kiss(&point(v1))
+        })
+        .collect();
+    assert_eq!(seams.len(), 1, "the cusp strut is one seam: {seams:?}");
+    assert_eq!(
+        marks.get(seams[0]),
+        Some(&topo::ContactMark::Unmarked),
+        "the cusp seam is unjudged"
+    );
+    assert_eq!(
+        rest.facts().class(seams[0]),
+        None,
+        "the cusp seam earns no class"
     );
 }
 
