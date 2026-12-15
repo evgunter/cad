@@ -1689,3 +1689,10 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Reviewer usage at 05:48Z: 26.93 USD, 160,463 out tokens. Implementer 40.99 USD / 292,721 (before second fix pass).
 - 06:01Z: tip-on-chord10 (lens/impl-tip10-0558Z.md): at 24f45829cb DEBUG all 24 readings mesh; the earlier UnresolvedWinding (k2, δ 1e9 and 0.1) was in RELEASE with the reviewer's probe at 2eaba27a07 and 4a25ca9160, variant only. So either release-vs-debug ([determinism] question) or the merge of main. ASKED the implementer for a release rebuild at 24f45829cb with the payload, and with the cut off if it refuses. RESULT → update work/tesslane/the-chord-lens-cut-is-unexercised-on-these-shapes.md ("One disagreement" section) in a follow-up tracker-only PR AFTER 8761's hosted run completes (a push to ev-rim-chord-fold would cancel the run), or file its own row if release refuses where debug meshes.
 - The GitHub event for 9312 said "closed without merging"; the REST read says merged=true merged_at 05:59:20Z (merged by the base branch containing its head).
+
+## 2026-12-15 06:07Z one-division: first buildable head, PR 9351 OPEN
+- Implementer's first report (ev12/onediv-first-head-0606Z.md): head f35a93dadc; division.rs built; five folding cells + worked case mesh (108 triangles, two division points declined each); 100 controls 100/100 (base 28/100); mesh ci 437/437, no outcome changes over 1233 meshings, triangles +0.44%, 120 meshings move; one K-stream golden re-baselined (route_rows cone: chord pass reads a walk-shaped face's apex), one memo row re-stated. Its figures, not checked.
+- PR 9351 opened (base tesslane/ev-one-division), subscribed. PR 9308 CLOSED unmerged with comment 7725415991; unsubscribed. Branch tesslane/lattice-node-out stays (list at hand-back).
+- Subscribed PRs now: 8752, 8761, 9329, 9335, 9351.
+- Implementer told: merge ev-one-division 671e5490d2; explain the golden/memo moves and the apex read (stop if a README sentence should name it); batch pushes; don't park on hosted.
+- When frozen: read docs/SECOND-REVIEWER-PROTOCOL.md, dispatch the dual review.
