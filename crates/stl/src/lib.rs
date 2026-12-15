@@ -1,11 +1,21 @@
 //! STL export from certified tessellations: binary and
-//! ASCII writers over [`mesh::Mesh`].
+//! ASCII writers over [`mesh::Bounds`], a mesh whose every solid bounds a
+//! region.
 //!
 //! # What is exported, and what is promised
 //!
-//! The writers consume `Mesh::positions` and each patch's triangles —
-//! outward winding is guaranteed by the tessellator — and
-//! drop the back-reference keys (faces/edges/vertices mean nothing to
+//! **The writers take only a mesh that passed `mesh::read_bounds`**
+//! (`crates/mesh/README.md` `[mesh.boundary]`), and they take it by type:
+//! a [`mesh::Bounds`] is made by that read and nothing else. Read on the
+//! coordinates the file holds, each solid's mesh then bounds a region:
+//! every edge used as often one way as the other, every point off it
+//! winding 0 or 1, and 1 just behind each triangle and 0 just in front.
+//! A mesh that fails is refused there, typed ([`mesh::Unbounded`]),
+//! naming δ and what failed; no writer sees it. Solids are read apart,
+//! so a body whose solids touch or overlap is written as it is.
+//!
+//! The writers consume the mesh's positions and each patch's triangles
+//! and drop the back-reference keys (faces/edges/vertices mean nothing to
 //! STL). Everything a file carries that is *not* triangles — the ASCII
 //! solid name, the binary 80-byte header — comes from the caller,
 //! through [`AsciiOptions`] and [`BinaryOptions`]: one options type per
@@ -18,6 +28,13 @@
 //! bitwise determinism (verified across debug/release and the ε rows)
 //! carries through: **same mesh value + same options ⇒ byte-identical
 //! STL output** (D9).
+//!
+//! ```compile_fail,E0308
+//! // A mesh that has not passed the read is not something a writer takes.
+//! fn write(mesh: &mesh::Mesh) {
+//!     let _ = stl::write_binary(mesh, &stl::BinaryOptions::default(), &mut Vec::new());
+//! }
+//! ```
 //!
 //! # The f32 narrowing is an honest display-layer loss
 //!
@@ -96,12 +113,6 @@ pub enum StlError {
         /// The triangle's position indices.
         triangle: [u32; 3],
     },
-    /// A triangle references a position index out of range — corrupt
-    /// mesh, surfaced rather than trusted.
-    IndexOutOfRange {
-        /// The offending index.
-        index: u32,
-    },
     /// The mesh holds more than `u32::MAX` triangles — unrepresentable
     /// in binary STL's 32-bit facet count.
     TooManyTriangles {
@@ -121,9 +132,6 @@ impl core::fmt::Display for StlError {
                  cross product, so no normal can be written (a tessellated mesh's \
                  windings are resolved; this mesh is not one)"
             ),
-            Self::IndexOutOfRange { index } => {
-                write!(f, "stl export: position index {index} out of range")
-            }
             Self::TooManyTriangles { count } => write!(
                 f,
                 "stl export: {count} triangles exceed binary STL's u32 facet count"
@@ -158,22 +166,19 @@ pub(crate) struct Facet {
 
 /// Iterate the mesh's facets in the fixed export order, computing each
 /// winding normal in f64 (module docs). This is the single triangle
-/// walk both writers share.
-pub(crate) fn facets(mesh: &mesh::Mesh) -> Result<Vec<Facet>, StlError> {
-    let n = mesh.positions.len();
+/// walk both writers share. Every index is in range: the read that made
+/// the [`mesh::Bounds`] refuses one that is not.
+pub(crate) fn facets(mesh: &mesh::Bounds<'_>) -> Result<Vec<Facet>, StlError> {
+    let mesh = mesh.mesh();
     let mut out = Vec::new();
     for patch in &mesh.patches {
         for tri in &patch.triangles {
-            for &i in tri {
-                if (i as usize) >= n {
-                    return Err(StlError::IndexOutOfRange { index: i });
-                }
-            }
             // The normal is computed from the f64 vertices — the
             // honest normal of the certified tessellation. Its
             // ORIENTATION comes from the triangle order and nothing
-            // else: outwardness is the mesh's guarantee, already
-            // sense-correct (module docs).
+            // else: each triangle's winding is outward against its own
+            // face, sense-correct (module docs), and the read the
+            // `Bounds` passed is what says the whole bounds a region.
             // (Not computed from the f32-narrowed vertices:
             // apex-fan slivers become EXACTLY collinear
             // under f32 rounding at every practical δ, so an

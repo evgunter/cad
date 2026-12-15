@@ -523,10 +523,16 @@ fn flank_read<T: geom_brep::ScalarLanes>(
 fn sheet_side<T: Decide>(
     (dir, reach): Rep<T>,
     sheet: &BoolSector<T>,
-    rd: crate::link::metric::Reading<T>,
-) -> (Option<Sign>, Option<super::sectors::SheetRead<T>>) {
+    rd: crate::link::metric::Reading<T::Value>,
+) -> (Option<Sign>, Option<super::sectors::SheetRead<T::Value>>) {
     use super::sectors::Unparted;
-    super::sectors::given_side_read(dir, reach, sheet.datum(), rd, Unparted::OnTheFace)
+    super::sectors::given_side_read(
+        dir.map(geom_core::Real::without_tangent),
+        reach.without_tangent(),
+        sheet.datum().without_tangent(),
+        rd,
+        Unparted::OnTheFace,
+    )
 }
 
 /// **A flanker's key against a reference** ([`flank_keys`]), with its
@@ -1339,7 +1345,7 @@ type Crossing<T> = (Flanks<T>, [bool; 2]);
 #[derive(Clone, Copy, Debug)]
 pub(super) struct HeldFace<T: geom_core::Real> {
     /// The face's datum at the point.
-    pub datum: super::vtxfac::PierceDatum<T>,
+    pub datum: super::vtxfac::PierceDatum<T::Value>,
     /// The other operand, whose vertex touches the face.
     pub operand: Operand,
     /// Its touching vertex.
@@ -1408,7 +1414,7 @@ impl<T: Decide> HeldFace<T> {
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Folded<T: geom_core::Real> {
     wedge: Wedge,
-    datum: super::vtxfac::PierceDatum<T>,
+    datum: super::vtxfac::PierceDatum<T::Value>,
 }
 
 impl<T: Decide> Folded<T> {
@@ -1419,8 +1425,8 @@ impl<T: Decide> Folded<T> {
         (sector.bend.shape() == FaceShape::Plane).then(|| Self {
             wedge: w,
             datum: super::vtxfac::PierceDatum {
-                normal: sector.tangent(),
-                bend: sector.bend,
+                normal: sector.tangent().without_tangent(),
+                bend: sector.bend.without_tangent(),
                 lever: super::sectors::PierceLever::Everywhere(super::sectors::NO_CURVATURE()),
             },
         })
@@ -1624,7 +1630,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         // A face of a solid's holding the line beside its wedge lies to
         // one side of it, read off the wedge's own bounds as the touch
         // reads its partners' (`vtxfac::PierceDatum::side`).
-        let to_one_side = |datum: super::vtxfac::PierceDatum<T>| match bounds
+        let to_one_side = |datum: super::vtxfac::PierceDatum<T::Value>| match bounds
             .map(|(dir, reach)| datum.side(dir, reach, crate::link::metric::Reading::plain(band)))
         {
             [Ok(SideCode::In), Ok(SideCode::In)] | [Ok(SideCode::Out), Ok(SideCode::Out)] => Ok(()),
@@ -1689,9 +1695,10 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 .map(|(i, fan)| (Sheet::Sector(i), fan))
                 .unzip();
         from.extend(holding[slot].map(Sheet::Held));
+        // Read on the value channel, where a held face's datum is.
         let cone = crate::link::Cone::gathered(
-            points[1 - slot],
-            fans,
+            points[1 - slot].map(geom_core::Real::without_tangent),
+            fans.into_iter().map(crate::link::Fan::without_tangent),
             holding[slot].map(|face| face.datum.normal.vec()),
         )
         .map_err(|_| BooleanError::ClassificationInvariant {
@@ -1851,7 +1858,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
         // that limit; and where no gate's margin refused (a reference a
         // tighter band may give, an unplaced crossing), the line's faces
         // too close to place it.
-        let unread_of = |cause: crate::link::Unread<T>| {
+        let unread_of = |cause: crate::link::Unread<T::Value>| {
             use crate::link::Unread;
             let sheet = cause.sector().map(|k| from[k]);
             let escalation = cause.escalation_as(band);
@@ -1871,7 +1878,11 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 (_, _, None) => unreachable!("`line_unread_of` takes every unescalated cause"),
             }
         };
-        match cone.reads_tied_departed(reach.point(points[own], dir), &given, &departed, band) {
+        let at = reach.without_tangent().point(
+            points[own].map(geom_core::Real::without_tangent),
+            dir.map(geom_core::Real::without_tangent),
+        );
+        match cone.reads_tied_departed(at, &given, &departed, band) {
             Ok(Material::In) => Ok(true),
             Ok(Material::Out) => Ok(false),
             Ok(Material::Boundary) => Err(unread(super::LineUnread::Along)),

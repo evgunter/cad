@@ -306,7 +306,7 @@ fn a_strip_cup_a_size_edit_puts_inside_a_bands_region_vanishes_where_the_blends_
                 (v.verdicts.clone(), v.marks.clone())
             };
             let ((v1, m1), (v2, m2)) = (path(&ev1), path(&ev2));
-            let turn = editor_core::first_turn(
+            let turn = editor_core::resolve::compare(
                 editor_core::resolve::Path {
                     verdicts: &v1,
                     marks: &m1,
@@ -315,7 +315,8 @@ fn a_strip_cup_a_size_edit_puts_inside_a_bands_region_vanishes_where_the_blends_
                     verdicts: &v2,
                     marks: &m2,
                 },
-            );
+            )
+            .branch;
             let Some((site, step)) = turn.mark() else {
                 panic!(
                     "{what} ({verb}): the blend's two runs part at a mark before any choice \

@@ -483,13 +483,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
         .operation_of(family.read)
         .expect("the family is a node");
     let affordance = session.delete_affordance(block);
-    assert_eq!(
-        affordance.label,
-        format!(
-            "Delete Extrude {} and 5 dependent features",
-            test_utils::refusal::tag(block.0.digest())
-        )
-    );
+    assert_eq!(affordance.label, "Delete Extrude and 5 dependent features");
     assert!(
         affordance.hover.as_deref().is_some_and(|hover| {
             ["2 × Union", "3 × Place"]

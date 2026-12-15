@@ -305,7 +305,7 @@ pub struct Truth {
 #[allow(clippy::panic)]
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "an oracle of the stored numbers: it reads the stored frame's rotation and, held at its centre, the stored centre (held on its arc, the anchor and phase), never the readings under test"
 )]
 pub fn truth(carrier: &geom::Curve3<f64>, surface: &geom::Surface<f64>) -> Truth {
     let (carrier_frame, (a, b)) = match *carrier {
@@ -365,8 +365,11 @@ pub fn truth(carrier: &geom::Curve3<f64>, surface: &geom::Surface<f64>) -> Truth
         Some(DatumValue::Point(p)) => Some(p),
         _ => None,
     };
-    let w = match stored {
-        None => offset(carrier_frame.origin(), anchor),
+    // Its parameter is zero at the anchor, so the semi-diameters at
+    // parameter zero and a quarter turn on are `(A, B)` turned by `θ₀`,
+    // and the roots below are parameters.
+    let (w, big_a, big_b) = match stored {
+        None => (offset(carrier_frame.origin(), anchor), big_a, big_b),
         Some(stored) => {
             let from = offset(stored, anchor);
             let (c0, s0) = match carrier.data().named(CurveDatum::Phase) {
@@ -374,7 +377,12 @@ pub fn truth(carrier: &geom::Curve3<f64>, surface: &geom::Surface<f64>) -> Truth
                 _ => panic!("an anchor is stored with its phase"),
             };
             let (back_a, back_b) = (scaled(big_a, Dd::of(c0)), scaled(big_b, Dd::of(s0)));
-            core::array::from_fn(|i| from[i].sub(back_a[i]).sub(back_b[i]))
+            let (turn_a, turn_b) = (scaled(big_a, Dd::of(s0)), scaled(big_b, Dd::of(c0)));
+            (
+                core::array::from_fn(|i| from[i].sub(back_a[i]).sub(back_b[i])),
+                core::array::from_fn(|i| back_a[i].add(back_b[i])),
+                core::array::from_fn(|i| turn_b[i].sub(turn_a[i])),
+            )
         }
     };
     let one_plus = vec![Dd::of(1.0), Dd::ZERO, Dd::of(1.0)];

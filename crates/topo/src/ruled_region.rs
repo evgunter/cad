@@ -309,10 +309,10 @@ impl<T: Decide> region::Course<T> for LegShape<T> {
         }
     }
 
-    fn span(&self, end: Option<T>) -> ((T, T), bool) {
+    fn span(&self) -> ((T, T), bool) {
         match self {
-            Self::Parallel(round) => round.span(end),
-            Self::Ruling(line) => line.span(end),
+            Self::Parallel(round) => round.span(),
+            Self::Ruling(line) => line.span(),
         }
     }
 }
@@ -566,8 +566,8 @@ impl<T: Decide> RuledFaceRegion<T> {
     /// The parallel through `p`, run `forward` (right-handed about the
     /// axis) or back: at the surface's own radius at `p`'s height.
     fn parallel(&self, p: QueryFoot<T>, forward: bool) -> Result<Leg<T>, Fault> {
-        let curve =
-            SurfaceCurve::parallel(&self.charted, p.uv(), forward).map(|c| c.starting_at(p.at()));
+        let curve = SurfaceCurve::parallel(&self.charted, p.uv(), forward)
+            .and_then(|c| c.starting_at(p.at()));
         Ok(Leg::whole(LegShape::Parallel(Round::on(region::built(
             curve,
         )?))))
@@ -609,7 +609,7 @@ impl<T: Decide> RuledFaceRegion<T> {
     }
 }
 
-impl<T: Decide> Region<T> for RuledFaceRegion<T> {
+impl<T: geom::StoresFoot> Region<T> for RuledFaceRegion<T> {
     fn edges(&self) -> &[Edge<T>] {
         &self.edges
     }
@@ -632,7 +632,7 @@ impl<T: Decide> Region<T> for RuledFaceRegion<T> {
     }
 }
 
-impl<T: Decide> Paths<T> for RuledFaceRegion<T> {
+impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
     /// `p`'s parallel, or its ruling run `forward` outward.
     fn single(
         &self,
@@ -729,7 +729,7 @@ impl<T: Decide> RuledFaceRegion<T> {
     }
 }
 
-impl<T: Decide> Legs<T> for RuledFaceRegion<T> {
+impl<T: geom::StoresFoot> Legs<T> for RuledFaceRegion<T> {
     type Course = LegShape<T>;
 
     const AT: &'static str = "bool_ruled_region_at";
