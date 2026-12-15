@@ -1544,3 +1544,5 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - the cost is filed as a P2 performance item.
   
   The spiric cause is confirmed (852 of 867 s is 9 new builds); (b) is filed as P2. Teapot wall 3 now builds at 1e-12 and its pin was retired (`5f8070b833`); I asked for the new body's validation and volume, and why it builds now. Head is f9a1430602 (main merged).
+
+- 2026-12-15 — **9354 merged** (`55e76b2b34`): the closure build runs at two jobs when topo is in scope. Lint and closure were green; the kernel red was the main-red thin-lemon 1e-12 row only, noted on the PR. 9313's new head (771263e3b4) is green; awaiting the osc3 hand-back.
