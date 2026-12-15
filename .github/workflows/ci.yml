@@ -350,11 +350,21 @@ jobs:
         run: |
           # viewer's `app` feature is the eframe/wgpu graph; the viewer job
           # lints it when the diff seeds viewer, pncad or bvh.
-          # `--force-warn clippy::disallowed_methods` reports every use of
-          # a door `clippy.toml` lists, whatever attribute sits over it,
-          # as a warning that `-D warnings` does not raise. The second
-          # invocation takes the same arguments, so it replays the first's
-          # diagnostics from cargo's cache, as JSON, and
+          # The first invocation is the gate, and it is NOT forced: every
+          # library and binary root denies clippy::disallowed_methods
+          # outside cfg(test), so a production use of a path
+          # `clippy.toml` lists reds here unless an `#[expect(…, reason)]`
+          # over it says why (scripts/gates/README.md, "What a census
+          # compares the tree against": a hazard site carries its
+          # decision). It reds a use in a scope with no such expect of its
+          # own; a use under an expect written for another listed path, an
+          # arm under cfg(not(feature = …)) (this pass is --all-features),
+          # and examples and demos/tour, which deny nothing, are out of its
+          # sight. A forced run cannot do this, since
+          # `--force-warn clippy::disallowed_methods` reports every use,
+          # annotated or not, as a warning that `-D warnings` does not
+          # raise. The censuses read the forced runs that follow. The second
+          # invocation reports every use as JSON, and
           # scripts/conic_centre_census.py holds the production reads of
           # the crates this run checked at their pins
           # (scripts/gates/conic-centre-reads.sh holds this wiring), and
@@ -367,7 +377,7 @@ jobs:
             [ "$TOOLKIT" = true ] || SCOPE="$(echo " $SCOPE " | sed 's/ -p viewer / /')"
           fi
           # shellcheck disable=SC2086 # SCOPE is a list of -p flags
-          cargo clippy $SCOPE --all-targets --all-features -- -D warnings --force-warn clippy::disallowed_methods
+          cargo clippy $SCOPE --all-targets --all-features -- -D warnings
           DIAGNOSTICS="$RUNNER_TEMP/clippy-diagnostics.json"
           # shellcheck disable=SC2086
           cargo clippy $SCOPE --all-targets --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods > "$DIAGNOSTICS"

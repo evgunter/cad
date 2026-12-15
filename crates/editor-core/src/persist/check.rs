@@ -1445,9 +1445,11 @@ pub enum SnapshotError {
         /// Why.
         fault: SelectionBodyFault,
     },
-    /// The nodes' reads close a loop ([`crate::Doc::upstream`]): no edit
-    /// leaves a document so, since every door that writes a read asks
-    /// acyclicity ([`crate::EditError::WouldCycle`]).
+    /// The nodes' reads close a loop ([`crate::Doc::upstream`], and the
+    /// spaces read by name, [`crate::Doc::reader_cycle`]): no edit leaves
+    /// a document so, since every door that writes a read asks
+    /// acyclicity ([`crate::EditError::WouldCycle`],
+    /// [`crate::EditError::ReadsItsReader`]).
     ReadCycle {
         /// A node on the loop.
         at: SpokenNode,
@@ -1748,7 +1750,7 @@ impl crate::Say for SnapshotError {
                 " is not in the document's mint log — the document never minted it"
             ),
             Self::StepIds { node, fault } => {
-                say!(f, by.mention(node), format_args!("'s step ids: {fault}"))
+                say!(f, by.mention(node), "'s step ids: ", Said(fault, by))
             }
             Self::SectionIds { node, fault } => match fault {
                 SectionIdBreak::Unminted { section } => say!(
@@ -1764,18 +1766,21 @@ impl crate::Say for SnapshotError {
                 SectionIdBreak::NotMinted { section } => say!(
                     f,
                     by.mention(node),
+                    " spells ",
+                    crate::ByTag::Section(*section),
                     format_args!(
-                        " spells the section id {section}, which the document's mint log does \
-                     not hold as a section's — the document never minted it. {}",
+                        ", which the document's mint log does not hold as a section's — the \
+                         document never minted it. {}",
                         geom_core::KERNEL_OR_FILE_DEFECT_ENDING
                     )
                 ),
                 SectionIdBreak::Repeated { section } => say!(
                     f,
                     by.mention(node),
+                    " holds ",
+                    crate::ByTag::Section(*section),
                     format_args!(
-                        "'s section id {section} stands for a second section in the document, \
-                     which no mint writes. {}",
+                        " as a second section in the document, which no mint writes. {}",
                         geom_core::KERNEL_OR_FILE_DEFECT_ENDING
                     )
                 ),
@@ -1789,28 +1794,29 @@ impl crate::Say for SnapshotError {
             Self::NameReadNotMinted { name, read } => say!(
                 f,
                 Said(&name, by),
-                format_args!(
-                    " carries the read {read}, which the document's mint log does not hold \
-                 as a variable's — the document never minted it"
-                )
+                " carries the read ",
+                by.said_var(*read),
+                ", which the document's mint log does not hold as a variable's — the document \
+                 never minted it"
             ),
             Self::AppearanceReadNotABody { name, read } => say!(
                 f,
                 "an appearance entry on ",
                 Said(&name, by),
+                " is read in ",
+                by.said_var(*read),
                 format_args!(
-                    " is read in {read}, which the document holds as \
-                 no output holding a body, so no table names what it holds. {}",
+                    ", which the document holds as no output holding a body, so no table names \
+                     what it holds. {}",
                     geom_core::KERNEL_OR_FILE_DEFECT_ENDING
                 )
             ),
             Self::NameStepNotMinted { name, step } => say!(
                 f,
                 Said(&name, by),
-                format_args!(
-                    " spells the profile step id {step}, which the document's mint log \
-                 does not hold — the document never minted it"
-                )
+                " spells ",
+                crate::ByTag::Step(*step),
+                ", which the document's mint log does not hold — the document never minted it"
             ),
             // A document written before operands were reads holds a
             // node id in every operand, which the log holds as a node.
@@ -1864,8 +1870,10 @@ impl crate::Say for SnapshotError {
             Self::PoseShape { var, fault } => say!(
                 f,
                 by.var(var),
+                " is not a pose a door writes: ",
+                Said(fault, by),
                 format_args!(
-                    " is not a pose a door writes: {fault}. {}",
+                    ". {}",
                     crate::sentence::Recourse(super::REGENERATE_RECOURSE)
                 )
             ),
@@ -1873,9 +1881,10 @@ impl crate::Say for SnapshotError {
                 SelectionBodyFault::Unminted { body } => say!(
                     f,
                     by.var(var),
+                    " selects in ",
+                    by.said_var(*body),
                     format_args!(
-                        " selects in {body}, which the document's mint log does not hold as a \
-                     variable. {}",
+                        ", which the document's mint log does not hold as a variable. {}",
                         crate::sentence::Recourse(super::REGENERATE_RECOURSE)
                     )
                 ),
@@ -2034,10 +2043,9 @@ impl crate::Say for SnapshotError {
                 f,
                 "the definition of ",
                 by.var(var),
-                format_args!(
-                    " reads variable {read}, which the document never \
-                 minted"
-                )
+                " reads ",
+                by.var_as("variable", *read),
+                ", which the document never minted"
             ),
             Self::DefinitionVarKind {
                 var,
@@ -2067,44 +2075,63 @@ impl crate::Say for SnapshotError {
                     by
                 )
             ),
-            Self::NameOnMissingVar { var, name } => write!(
+            Self::NameOnMissingVar { var, name } => say!(
                 f,
-                "the name {name} is attached to variable {var}, which is not live"
+                format_args!("the name {name} is attached to "),
+                by.var_as("variable", *var),
+                ", which is not live"
             ),
             Self::IndexSeat { var, other, fault } => match fault {
-                IndexSeatFault::AfterNoIndex => write!(
+                IndexSeatFault::AfterNoIndex => say!(
                     f,
-                    "index {var} comes after {other}, which is no other live index"
+                    by.var_as("index", *var),
+                    " comes after ",
+                    by.said_var(*other),
+                    ", which is no other live index"
                 ),
-                IndexSeatFault::AfterTwice => write!(
+                IndexSeatFault::AfterTwice => say!(
                     f,
-                    "index {var} comes after an index {other} already comes after, and a \
-                     binder's indices are one sequence"
+                    by.var_as("index", *var),
+                    " comes after ",
+                    by.var_as("index", *other),
+                    ", which another index already comes after, and a binder's indices are one \
+                     sequence"
                 ),
-                IndexSeatFault::YieldNotLive => {
-                    write!(f, "the binder {var} yields {other}, which is not live")
-                }
-                IndexSeatFault::YieldIndex => write!(
+                IndexSeatFault::YieldNotLive => say!(
                     f,
-                    "the binder {var} yields {other}, which is an index, and a binder mints \
-                     its indices"
+                    by.var_as("binder", *var),
+                    " yields ",
+                    by.said_var(*other),
+                    ", which is not live"
                 ),
-                IndexSeatFault::YieldTwice => {
-                    write!(
-                        f,
-                        "{other} is yielded twice, and by binder {var} the second time"
-                    )
-                }
-                IndexSeatFault::YieldOutside => write!(
+                IndexSeatFault::YieldIndex => say!(
                     f,
-                    "the binder {var} yields {other}, which reads none of its indices, and a \
-                     binder yields what repeats in it"
+                    by.var_as("binder", *var),
+                    " yields ",
+                    by.said_var(*other),
+                    ", which is an index, and a binder mints its indices"
+                ),
+                IndexSeatFault::YieldTwice => say!(
+                    f,
+                    by.said_var(*other),
+                    " is yielded twice, and by ",
+                    by.var_as("binder", *var),
+                    " the second time"
+                ),
+                IndexSeatFault::YieldOutside => say!(
+                    f,
+                    by.var_as("binder", *var),
+                    " yields ",
+                    by.said_var(*other),
+                    ", which reads none of its indices, and a binder yields what repeats in it"
                 ),
             },
-            Self::VarNameTwice { name, a, b } => write!(
+            Self::VarNameTwice { name, a, b } => say!(
                 f,
-                "the name {name} is held by two variables, {a} and {b}, and a name is unique \
-                 within a document"
+                format_args!("the name {name} is held by two variables"),
+                crate::ByTag::Aside(*a),
+                crate::ByTag::Aside(*b),
+                ", and a name is unique within a document"
             ),
             Self::PickPath { var, at } => {
                 say!(f, crate::edit::PicksNoPiece(by.var(var), *at))
@@ -2112,7 +2139,9 @@ impl crate::Say for SnapshotError {
             Self::ProductRead { read, fault } => {
                 say!(
                     f,
-                    format_args!("the product slot reads {read}, and "),
+                    "the product slot reads ",
+                    by.said_var(*read),
+                    ", and ",
                     Said(&fault, by)
                 )
             }
@@ -2144,7 +2173,9 @@ impl crate::Say for SnapshotError {
             Self::ReaderOfUnmintedVar { node, var } => say!(
                 f,
                 by.mention(node),
-                format_args!(" reads variable {var}, which this document never minted")
+                " reads ",
+                by.var_as("variable", *var),
+                ", which this document never minted"
             ),
             Self::SlotVarKind {
                 node,
@@ -2471,11 +2502,12 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
             });
         }
     }
-    // Acyclicity over the reads (`Doc::upstream`), which every door
-    // that writes a read asks: `order` is presentation order, since a
+    // Acyclicity over the reads and the spaces read by name, by the walk
+    // the edit door's backstop asks (`Doc::reader_cycle`): `order` is
+    // presentation order, since a
     // re-point may read a node inserted after its reader, so a loop is
     // the one thing a file can be wrong about here.
-    if let Some(&at) = crate::eval::schedule::schedule(doc).unschedulable.first() {
+    if let Some(at) = doc.reader_cycle() {
         return Err(SnapshotError::ReadCycle { at: doc.spoken(at) });
     }
     // The witness store's key rule, by the same
@@ -2555,7 +2587,9 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
 /// The first program fault in the document's profile and path nodes
 /// (module docs): a step order the program's shape refuses at every
 /// value, read off the program alone
-/// ([`ProfileProgram::lattice`](crate::ProfileProgram::lattice)), then
+/// ([`ProfileProgram::lattice`](crate::ProfileProgram::lattice)), a
+/// step reading a trace the profile does not hold
+/// ([`ProfileProgram::trace_fault`](crate::ProfileProgram::trace_fault)), then
 /// a profile's blocks' faults in the document (`Doc::block_fault`); and
 /// a path's program that is not one chain drawn on no frame
 /// ([`crate::ProfilePayload::path_fault`]).
@@ -2563,8 +2597,7 @@ fn first_program_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, ProgramRe
     use crate::ProfilePayload as _;
     snapshot.nodes.iter().find_map(|(&id, node)| {
         let checked = match node {
-            Node::Profile(program) => program
-                .lattice()
+            Node::Profile(program) => crate::ProfilePayload::lattice(program)
                 .and_then(|()| snapshot.block_fault(program).map_or(Ok(()), Err)),
             Node::Path(program) => program.path_fault(),
             _ => return None,

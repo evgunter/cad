@@ -454,7 +454,7 @@ fn r1_the_lift_layer_lifts_the_all_tangent_loop_the_algebra_authors() {
         .tangent()
         .tangent_arc_to(Start.arrives_tangent(), t)
         .expect("the stadium closes");
-    let lifted = profile::lift(&closed.loop_, t).expect("the stadium lifts");
+    let lifted = profile::lift(&closed.loop_.clone().into_loop(), t).expect("the stadium lifts");
     assert!(
         matches!(
             lifted.last(),

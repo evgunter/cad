@@ -49,7 +49,6 @@
 use std::collections::BTreeMap;
 
 use crate::blocks::{Spans, block, block_of, block_on, block_on_of, failure, run};
-use crate::corpus::body_of;
 use crate::emit_boolean_vertex_keys::named_geometry;
 use crate::fixture::{against, axes_at, desc, insert, len};
 use editor_core::{Evaluation, Node, NodeErrorKind, ProfileDoc, RecipeNodeId};
@@ -452,11 +451,7 @@ fn built(
             "{n} binds two entities"
         );
     }
-    let body = topo::test_support::finished(
-        "body",
-        topo::Body::clone(&(body_of(ev, union))),
-        Tol::witness(),
-    );
+    let body = crate::corpus::finished_of(ev, union);
     let topology = (
         body.faces().count(),
         body.edges().count(),

@@ -39,6 +39,11 @@
 //! - **computed**: the exact number of the unit rounded to the *grid*;
 //! - **offered**: that number rounded on the grid toward the side that
 //!   works when typed, and never past a far edge the builder states;
+//! - a number told **round** ([`Told::about`], [`Told::at_most_figures`]):
+//!   the computed or offered spelling at no more than the figures the
+//!   builder names, in the reader's unit, so a round number reads round
+//!   in every notation; a float within its own rounding of a round
+//!   number on the grid is offered as that number;
 //! - **compared** ([`Told::beside`]): both numbers at the first
 //!   precision, from the grid up, at which they read in their true
 //!   order.
@@ -87,6 +92,14 @@ use quantity::{Decimal, InUnit, Notation, ROUND_TRIP_FIGURES, Rounding, UnitDef,
 
 use crate::Real;
 use crate::tolerance::DEFAULT_EPS;
+
+/// How near, relative to it, a float lies to a round number when the
+/// difference is its own rounding and no length: the float's own
+/// spacing, one machine epsilon of it. An offered bound snapped to the
+/// round number crosses its side by no more than that; anything wider
+/// is a real length at a fine enough tolerance (at ε 1e-12, a relative
+/// 1e-12 of a 12 m room is ten tolerances).
+const NOISE: f64 = f64::EPSILON;
 
 /// The significant figures of the grid where no length governs.
 const GRID_FIGURES: i64 = 4;
@@ -319,6 +332,9 @@ struct Quantity {
     /// Told in the canonical unit in every notation
     /// ([`Told::of_the_tolerance`]).
     names_the_tolerance: bool,
+    /// At most this many significant figures in the reader's unit, for
+    /// a number told round ([`Told::about`], [`Told::at_most_figures`]).
+    figures: Option<usize>,
 }
 
 impl Quantity {
@@ -338,6 +354,7 @@ impl Quantity {
             held: Held::Offered { bound, side, edge },
             dimension,
             names_the_tolerance: false,
+            figures: None,
         }
     }
 
@@ -399,7 +416,12 @@ impl Quantity {
             Held::Given(Read::Unreadable) | Held::Computed(Read::Unreadable) => return None,
             Held::Computed(Read::Value(_)) => {
                 let x = first.as_ref()?;
-                Spelled::One(x.nearest(x.figures(extra)))
+                // A round number gains figures where a comparison asks
+                // for them (`extra`), as the grid does.
+                let figures = self.figures.map_or(x.figures(extra), |cap| {
+                    (cap + extra).min(x.figures(extra)).max(1)
+                });
+                Spelled::One(x.nearest(figures))
             }
             Held::Computed(Read::Enclosure { .. }) => {
                 let (lo, hi) = (first.as_ref()?, second.as_ref()?);
@@ -407,6 +429,27 @@ impl Quantity {
                     lo.toward(lo.figures(extra), Side::AtMost),
                     hi.toward(hi.figures(extra), Side::AtLeast),
                 )
+            }
+            Held::Offered { side, edge, .. } if self.figures.is_some() => {
+                let figures = self.figures.unwrap_or(ROUND_TRIP_FIGURES);
+                let x = first.as_ref()?;
+                // A bound a float's rounding put a hair below a round
+                // number reads as that number: past the float's own
+                // spacing, no length sits between them.
+                let snapped = x.nearest(x.figures(extra));
+                let start = (figures + extra).min(x.figures(extra)).max(1);
+                let offer = if (snapped.read_back(unit) - x.x).abs() <= NOISE * x.x.abs() {
+                    Float::of(snapped.read_back(unit), unit, self.dimension).toward(start, side)
+                } else {
+                    x.toward(start, side)
+                };
+                let typed = offer.read_back(unit);
+                let within = edge.is_none_or(|edge| !side.holds(typed, edge) || typed == edge);
+                if within {
+                    Spelled::One(offer)
+                } else {
+                    Spelled::One(x.toward(ROUND_TRIP_FIGURES, side))
+                }
             }
             Held::Offered { side, edge, .. } => {
                 let x = first.as_ref()?;
@@ -483,6 +526,27 @@ impl Told {
             Side::AtLeast,
             None,
         ))
+    }
+
+    /// [`Told::at_most`], spelled at no more than `figures` significant
+    /// figures of the reader's unit, rounded down: a round number to
+    /// type back, below the bound in every notation. A bound within a
+    /// float's rounding of a round number on the grid is that number.
+    #[must_use]
+    pub fn at_most_figures<T: Real>(bound: &T, dimension: Dimension, figures: usize) -> Self {
+        let mut told = Self::at_most_reading(bound.told_reading(), dimension, None);
+        told.0.figures = Some(figures);
+        told
+    }
+
+    /// [`Told::computed`], spelled at no more than `figures` significant
+    /// figures of the reader's unit, to nearest: a number a sentence
+    /// describes, never one it offers or compares.
+    #[must_use]
+    pub fn about<T: Real>(x: &T, dimension: Dimension, figures: usize) -> Self {
+        let mut told = Self::computed(x, dimension);
+        told.0.figures = Some(figures);
+        told
     }
 
     /// A bound the person is asked to type back, where every value not
@@ -599,6 +663,7 @@ impl Told {
             held: Held::Given(reading.0),
             dimension,
             names_the_tolerance: false,
+            figures: None,
         })
     }
 
@@ -608,6 +673,7 @@ impl Told {
             held: Held::Computed(reading.0),
             dimension,
             names_the_tolerance: false,
+            figures: None,
         })
     }
 
