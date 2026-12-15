@@ -1115,7 +1115,7 @@ mod tests {
 
     /// The pieces `held` reads while `body` meshes at δ with every side
     /// every face has inside split (`FORCED`), and the mesh.
-    fn forced(body: &topo::Body<f64>, delta: f64) -> (usize, crate::Mesh) {
+    fn forced(body: &topo::AtRestBody<f64>, delta: f64) -> (usize, crate::Mesh) {
         FORCED.with(|f| f.set(true));
         HELD.with(|n| n.set(0));
         let mesh = crate::tessellate(body, delta, Tol::witness());
@@ -1177,19 +1177,20 @@ mod tests {
     }
 
     /// A ball (`r` 1) or a cylinder, cone or torus about `y`, revolved.
-    fn revolved(profile: Vec<((f64, f64), f64)>) -> topo::Body<f64> {
-        sweep::test_support::revolved_about_y(
+    fn revolved(profile: Vec<((f64, f64), f64)>) -> topo::AtRestBody<f64> {
+        let body = sweep::test_support::revolved_about_y(
             profile
                 .into_iter()
                 .map(|((x, y), b)| (geom_core::Point2::new(x, y), b))
                 .collect(),
             sweep::Revolution::Full,
             Tol::witness(),
-        )
+        );
+        sweep::test_support::finished("the revolved body", body, Tol::witness())
     }
 
     /// `body` less the box `x ≥ 0.5`, which trims each of its curved faces.
-    fn less_box(body: topo::Body<f64>) -> topo::Body<f64> {
+    fn less_box(body: topo::AtRestBody<f64>) -> topo::AtRestBody<f64> {
         use sweep::test_support::{brick, finished};
         let tol = Tol::witness();
         let x = finished(
@@ -1197,8 +1198,8 @@ mod tests {
             brick::<f64>((0.5, 2.0), (-2.0, 2.0), (-2.0, 2.0), tol),
             tol,
         );
-        let out = topo::boolean::subtract(&finished("the body", body, tol), &x, tol).unwrap();
-        topo::Body::clone(&out.body().expect("a body is left").body)
+        let out = topo::boolean::subtract(&body, &x, tol).unwrap();
+        out.body().expect("a body is left").body.clone()
     }
 
     /// **Every lane reads the pieces of its split, through `split`.** With

@@ -69,10 +69,18 @@ mod a_census_row_is_among_the_values_coincidences;
 mod a_check_carries_the_assertion_that_quiets_it;
 #[path = "a_document_sweeps_along_its_path.rs"]
 mod a_document_sweeps_along_its_path;
+#[path = "a_dual_corpus_copies_out_to_its_plain_build.rs"]
+mod a_dual_corpus_copies_out_to_its_plain_build;
 #[path = "a_dual_is_bound_to_its_build_of_record.rs"]
 mod a_dual_is_bound_to_its_build_of_record;
+#[path = "a_dual_stores_a_searched_crossing_as_its_record_does.rs"]
+mod a_dual_stores_a_searched_crossing_as_its_record_does;
+#[path = "a_failure_is_one_value.rs"]
+mod a_failure_is_one_value;
 #[path = "a_gather_carries_its_finished_members.rs"]
 mod a_gather_carries_its_finished_members;
+#[path = "a_gather_records_its_gate_once_at_every_taker.rs"]
+mod a_gather_records_its_gate_once_at_every_taker;
 #[path = "a_keel_on_the_floor_names_its_two_edges.rs"]
 mod a_keel_on_the_floor_names_its_two_edges;
 #[path = "a_node_failure_carries_its_site.rs"]
@@ -199,8 +207,16 @@ mod docm8_flat_merged;
 mod docm9_range;
 #[path = "door_step_order.rs"]
 mod door_step_order;
+#[path = "draw_on_datum_doors.rs"]
+mod draw_on_datum_doors;
+#[path = "draw_on_datum_doors_3.rs"]
+mod draw_on_datum_doors_3;
 #[path = "dsc_checks.rs"]
 mod dsc_checks;
+#[path = "dual_slots.rs"]
+mod dual_slots;
+#[path = "dual_slots_counts.rs"]
+mod dual_slots_counts;
 #[path = "e4_dual_door.rs"]
 mod e4_dual_door;
 #[path = "e6_drive_over_a_loft_at_interval.rs"]
@@ -241,6 +257,8 @@ mod edit_planar_carve;
 mod edit_recorded_notation;
 #[path = "edit_ruled_carve.rs"]
 mod edit_ruled_carve;
+#[path = "edit_set_drawn_on.rs"]
+mod edit_set_drawn_on;
 #[path = "edit_set_program.rs"]
 mod edit_set_program;
 #[path = "edit_step_segments.rs"]
@@ -325,10 +343,16 @@ mod resolve_piece_ladder;
 mod resolve_upstream_scope;
 #[path = "revalue_corpus.rs"]
 mod revalue_corpus;
+#[path = "review_gather_taker_census.rs"]
+mod review_gather_taker_census;
 #[path = "rv_dm7_probes.rs"]
 mod rv_dm7_probes;
+#[path = "set_drawn_on_doors.rs"]
+mod set_drawn_on_doors;
 #[path = "takeover_door.rs"]
 mod takeover_door;
+#[path = "the_comparison_reads_its_checks_before_the_branch_parts.rs"]
+mod the_comparison_reads_its_checks_before_the_branch_parts;
 #[path = "the_lanes_record_alike_at_the_nominal_interval.rs"]
 mod the_lanes_record_alike_at_the_nominal_interval;
 
@@ -802,6 +826,8 @@ mod a_nodes_result_at_the_symbolic_scalar_is_its_keys;
 mod a_pick_of_a_pick_reaches_the_copy_it_reads;
 #[path = "sym_9_retry_interval.rs"]
 mod sym_9_retry_interval;
+#[path = "the_gather_reads_the_records_of_what_it_gathers.rs"]
+mod the_gather_reads_the_records_of_what_it_gathers;
 
 #[path = "m10_10_evidence_interval.rs"]
 mod m10_10_evidence_interval;
@@ -850,16 +876,26 @@ mod a_cut_through_a_conventional_vertex_reads_its_edge;
 mod a_datum_is_a_placed_frame;
 #[path = "a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band.rs"]
 mod a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band;
+#[path = "a_fillets_spine_token_reads_alike_at_every_scalar.rs"]
+mod a_fillets_spine_token_reads_alike_at_every_scalar;
 #[path = "a_keel_ring_names_its_two_edges.rs"]
 mod a_keel_ring_names_its_two_edges;
 #[path = "a_mate_on_a_full_turn_bore_names.rs"]
 mod a_mate_on_a_full_turn_bore_names;
 #[path = "a_mirror_is_a_construction.rs"]
 mod a_mirror_is_a_construction;
+#[path = "a_range_stated_is_a_range_that_builds.rs"]
+mod a_range_stated_is_a_range_that_builds;
+#[path = "a_refusals_record_is_its_own_sizes.rs"]
+mod a_refusals_record_is_its_own_sizes;
+#[path = "a_stated_bound_is_a_size_that_builds.rs"]
+mod a_stated_bound_is_a_size_that_builds;
 #[path = "a_subtract_cuts_by_every_tool.rs"]
 mod a_subtract_cuts_by_every_tool;
 #[path = "a_subtract_of_tools_meeting_on_a_rim.rs"]
 mod a_subtract_of_tools_meeting_on_a_rim;
+#[path = "a_zero_budget_is_the_rules_off_baseline.rs"]
+mod a_zero_budget_is_the_rules_off_baseline;
 #[path = "datum_carriage.rs"]
 mod datum_carriage;
 #[path = "datum_review_a.rs"]
@@ -990,6 +1026,8 @@ mod member_read_shapes;
 mod review_binders_a;
 #[path = "review_datum_b.rs"]
 mod review_datum_b;
+#[path = "review_named_span_rows.rs"]
+mod review_named_span_rows;
 #[path = "review_s5b_r2_probes.rs"]
 mod review_s5b_r2_probes;
 #[path = "review_subtract_bodies.rs"]
@@ -1019,3 +1057,5 @@ mod a_read_through_a_pick_reaches_its_copy_however_spelled;
 mod review_binders_delta;
 #[path = "review_delta_dump.rs"]
 mod review_delta_dump;
+#[path = "review_gather_records.rs"]
+mod review_gather_records;

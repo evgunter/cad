@@ -724,19 +724,6 @@ const REFUSING: &[(Listed, &str)] = &[
             "in-plane circle",
             1e6,
             true,
-            0.3,
-            "Interval",
-            false,
-            "curve_pair_coplanar_sub_side",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-9,
-            "in-plane circle",
-            1e6,
-            true,
             5.0,
             "Interval",
             false,
@@ -1292,32 +1279,6 @@ const REFUSING: &[(Listed, &str)] = &[
     ),
     (
         (
-            1e-12,
-            "small ellipse",
-            1e6,
-            false,
-            5.0,
-            "Interval",
-            false,
-            "curve_carrier_gap",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
-            "small ellipse",
-            1e6,
-            true,
-            5.0,
-            "Interval",
-            false,
-            "curve_carrier_gap",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
             1e-6,
             "small ellipse",
             1e9,
@@ -2339,7 +2300,7 @@ const REFUSING: &[(Listed, &str)] = &[
             5.0,
             "Interval",
             false,
-            "curve_carrier_gap",
+            "curve_carrier_straddle",
         ),
         IN_PLANE,
     ),
@@ -2615,8 +2576,866 @@ const REFUSING: &[(Listed, &str)] = &[
             "curve_pair_pose_level_arc",
         ),
         LEVEL_ARC,
+    ),
+    (
+        (
+            1e-12,
+            "in-plane circle",
+            1e6,
+            false,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "in-plane circle",
+            1e6,
+            false,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "in-plane circle",
+            1e6,
+            true,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "in-plane circle",
+            1e6,
+            true,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "in-plane circle",
+            1e9,
+            false,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "in-plane circle",
+            1e9,
+            false,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "in-plane circle",
+            1e9,
+            true,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "in-plane circle",
+            1e9,
+            true,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "small ellipse",
+            1e6,
+            false,
+            0.3,
+            "Interval",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "small ellipse",
+            1e6,
+            false,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "small ellipse",
+            1e6,
+            false,
+            5.0,
+            "Interval",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "small ellipse",
+            1e6,
+            false,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "small ellipse",
+            1e6,
+            true,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "small ellipse",
+            1e6,
+            true,
+            5.0,
+            "Interval",
+            false,
+            "curve_carrier_gap",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "small ellipse",
+            1e6,
+            true,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "small ellipse",
+            1e9,
+            false,
+            0.3,
+            "Interval",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "small ellipse",
+            1e9,
+            false,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "small ellipse",
+            1e9,
+            false,
+            5.0,
+            "Interval",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "small ellipse",
+            1e9,
+            false,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "small ellipse",
+            1e9,
+            true,
+            0.3,
+            "Interval",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "small ellipse",
+            1e9,
+            true,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "small ellipse",
+            1e9,
+            true,
+            5.0,
+            "Interval",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-12,
+            "small ellipse",
+            1e9,
+            true,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-6,
+            "in-plane circle",
+            1e6,
+            false,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-6,
+            "in-plane circle",
+            1e6,
+            false,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-6,
+            "in-plane circle",
+            1e6,
+            true,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-6,
+            "in-plane circle",
+            1e6,
+            true,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-6,
+            "in-plane circle",
+            1e9,
+            false,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-6,
+            "in-plane circle",
+            1e9,
+            false,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-6,
+            "in-plane circle",
+            1e9,
+            true,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-6,
+            "in-plane circle",
+            1e9,
+            true,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-6,
+            "small ellipse",
+            1e6,
+            false,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-6,
+            "small ellipse",
+            1e6,
+            false,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-6,
+            "small ellipse",
+            1e6,
+            true,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-6,
+            "small ellipse",
+            1e6,
+            true,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-6,
+            "small ellipse",
+            1e9,
+            false,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-6,
+            "small ellipse",
+            1e9,
+            false,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-6,
+            "two in one plane",
+            1e6,
+            false,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-6,
+            "two in one plane",
+            1e6,
+            false,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-6,
+            "two in one plane",
+            1e6,
+            true,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-6,
+            "two in one plane",
+            1e6,
+            true,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-6,
+            "two in one plane",
+            1e9,
+            false,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-6,
+            "two in one plane",
+            1e9,
+            false,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "in-plane circle",
+            1e6,
+            false,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "in-plane circle",
+            1e6,
+            false,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "in-plane circle",
+            1e6,
+            true,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "in-plane circle",
+            1e6,
+            true,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "in-plane circle",
+            1e9,
+            false,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "in-plane circle",
+            1e9,
+            false,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "in-plane circle",
+            1e9,
+            true,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "in-plane circle",
+            1e9,
+            true,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "small ellipse",
+            1e6,
+            false,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "small ellipse",
+            1e6,
+            false,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "small ellipse",
+            1e6,
+            true,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "small ellipse",
+            1e6,
+            true,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "small ellipse",
+            1e9,
+            false,
+            0.3,
+            "Interval",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "small ellipse",
+            1e9,
+            false,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "small ellipse",
+            1e9,
+            false,
+            5.0,
+            "Interval",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "small ellipse",
+            1e9,
+            false,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "small ellipse",
+            1e9,
+            true,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "small ellipse",
+            1e9,
+            true,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "two in one plane",
+            1e6,
+            false,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "two in one plane",
+            1e6,
+            false,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "two in one plane",
+            1e6,
+            true,
+            0.3,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
+    ),
+    (
+        (
+            1e-9,
+            "two in one plane",
+            1e6,
+            true,
+            5.0,
+            "f64",
+            false,
+            "curve_carrier_straddle",
+        ),
+        FOOT_REACH,
     ),
 ];
+
+/// A foot on a carrier of semi-axis 1e6 m and more, which lies past the
+/// session box (`geom::one_foot`). At `f64` the curve pair's foot holds
+/// only a band, so it is posed against the box standing in for the run's
+/// rounding reach `R`, and is shallow: its bracket's ends are decided past
+/// the band, its reach about twice the escalation, and the gap read for
+/// every candidate passes the zero while the lower bound is in it.
+/// Conservative, not wrong; `R` is owed to this path
+/// (`work/scalar/the-run-s-rounding-reach-reaches-the-band-only-foot-readers.md`).
+/// At `Interval` the proved bracket is a few units in the last place of
+/// its parameter, which at that speed reach past the zero.
+pub(super) const FOOT_REACH: &str = "a carrier past the session box: the band-only foot poses against the box and is shallow, \
+     or its proved bracket's ulps reach past the zero at its speed";
 
 /// The thin section's tip at the anchor, about a metre in curvature
 /// radius: the polish's basin meter refuses a pose of that shape, and the
@@ -2815,7 +3634,7 @@ fn a_line_out_through_the_anchor_vertex_meets_it() {
     let thirty = 30.0 * band().zero();
     let (mut failed, mut met) = (Vec::new(), Vec::new());
     for f in poses() {
-        let (vertex, u) = (f.e.point_at(0.0), f.e.u_ref());
+        let (vertex, u) = (f.e.point_at(0.0), f.e.plane_basis().0);
         let half = 10.0 * f.r / f.b;
         let line = |start: Point3<f64>| Curve3::line(start, geom_core::UnitVec3::checked(u));
         let (bad, hit) = Case {
@@ -2999,6 +3818,9 @@ fn two_arc_held(slow: bool) {
 /// swing) the roots were off and the polish refused on
 /// `curve_pair_pose_basin` at 1e-12 (the review's m1); main reads all
 /// three wrongly. At 1e-9 the swing is in the band's gap and escalates.
+/// At 1e-6 the carrier past the session box reads the foot
+/// conservatively ([`FOOT_REACH`]) and the meeting refuses on the
+/// straddle.
 #[test]
 fn two_arc_held_ellipses_in_one_plane_meet_where_they_are_turned_at_f64() {
     use geom_core::Affine3;
@@ -3025,6 +3847,12 @@ fn two_arc_held_ellipses_in_one_plane_meet_where_they_are_turned_at_f64() {
         match at {
             Ok(pts) if pts.len() == 1 && (pts[0] - p).norm() <= band().escalate() => {}
             Err(ref f) if swing_gap && named(f) == Some("curve_pair_pose_swing") => {}
+            // At 1e-6 the carrier, 1e8 m across, lies past the session
+            // box: the pair's band-only foot poses against the box and
+            // is shallow, and the meeting point reads the straddle of its
+            // gap and reach. Conservative; `R` is owed to this path
+            // (`FOOT_REACH`).
+            Err(ref f) if band().zero() == 1e-6 && named(f) == Some("curve_carrier_straddle") => {}
             other => failed.push(format!(
                 "s = {s}: {}",
                 match other {
@@ -3095,7 +3923,7 @@ fn an_arc_held_edges_plane_reads_a_line_against_it() {
                 },
             );
             let line = SurfaceCurve::u_line(&chart, geom_core::Point2::new(0.0, 0.0)).unwrap();
-            edge.under(&line, (0.0, 4.0), false, band())
+            edge.under(&line.carrier(), (0.0, 4.0), false, band())
         };
         let lies = under(f.p, f.n, f.d);
         assert!(
@@ -3159,7 +3987,7 @@ fn the_plane_door_reads_an_arc_held_ellipses_own_plane() {
 /// side of it, at
 /// `f64` and at `Interval`; and the same plane moved `30ε` off the arc,
 /// away from it, as missed. The graze's side is read off the height's
-/// extremes ([`geom::Height::extremes`]).
+/// extremes ([`geom::ConicPoly::extremes`]).
 #[test]
 fn the_plane_door_reads_a_plane_grazing_an_arc_held_ellipse() {
     use crate::curve_face::plane_crossing::tests::{Meet, on_plane};
@@ -3176,8 +4004,8 @@ fn the_plane_door_reads_a_plane_grazing_an_arc_held_ellipse() {
         let run = (2.0 * band.escalate() * (0.3 * a).powi(2) / a).sqrt() / (0.3 * a);
         for sign in [-1.0, 1.0] {
             // The ellipse lies on the side of `−u_ref` from its vertex.
-            let n = f.e.u_ref() * sign;
-            let at = |off: f64| vertex + f.e.u_ref() * off;
+            let n = f.e.plane_basis().0 * sign;
+            let at = |off: f64| vertex + f.e.plane_basis().0 * off;
             let got = on_plane(&f.carrier, -half, half, &(at(0.0), n), band);
             assert!(
                 matches!(&got, Meet::Roots(Ok(r))

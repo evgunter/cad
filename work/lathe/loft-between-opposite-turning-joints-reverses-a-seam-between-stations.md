@@ -44,10 +44,10 @@ Executed on the audit's branch.
 - Each section passes `Profile::validate` on its own. The cusp door
   (`ProfileError::UndeclaredTangency`, `PathError::JunctionCusp`)
   judges a section's joints, and neither section has a cusp.
-- Tier 3's material arm exempts an edge with a NURBS face by kind,
-  so the seam is never judged. `crates/editor-core/tests/m10_2_measure.rs`'s
-  `a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged_by_kind`
-  states the same exemption for a declared cusp.
+- Tier 3 judges an edge with a NURBS face only where its stations
+  disagree (PR 9264), so a seam whose stations agree is never judged. `crates/editor-core/tests/m10_2_measure.rs`'s
+  `a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged`
+  states the same for a declared cusp.
 - `sweep_body` cannot reach this, because every station is the same
   profile. The loft's cross-section correspondence is the author's
   (`loft_body`'s "Correspondence" docs), so nothing compares joint

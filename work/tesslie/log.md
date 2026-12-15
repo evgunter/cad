@@ -157,3 +157,35 @@ The four P1 rows and what each gets:
   - closed the trap the unit's own fix had opened: the census had copied check_mesh's rule, so the verdict now has one home, `validate::EdgeUses`, with `boundary::directed_sides`.
 
   Merged over one inherited red: the slow set's `a_closed_conic_in_the_partners_face::a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent`, a boolean `TiedVertexUnread CurveAlike`, red at the merge base and filed as `work/green/main-reds-ring-clearance-counts-and-ray-wall-bore-under-all-features.md`. Retiring `TieChainsApart` is scheduled on `a-ties-edges-are-chorded-alike-from-its-contact-records`.
+- 2026-12-13 — (TESSLIE orchestrator) **PR 9054 merged: `tessellate` takes the finished body.** `tessellate-takes-the-finished-body` (P1) is closed. Step 3 rode in this PR once 9046 had merged: the census's under-use arm now runs in every build. Review (full single, Opus): APPROVE WITH FIXES, then a delta review: APPROVE. Fixes:
+  - A deleted test held the only finished-body witnesses of `DomainUnread { OuterOpen }`: the seamless pipe and frustum. The refusals row had filed them as gate-refused, which invited a later lane to retire a live refusal as `unreachable!`. Restored, and the row corrected.
+  - The tour's `run_body` re-finished every body and panicked where the at-rest arm narrates. It now finishes once.
+  - The self-slit plate was re-measured: the finish refuses it with `RingMeetsRing`. The lens went to the lost-coverage row. Two stripped-row rows were restored as positive witnesses.
+
+  Found on the way: main red on three slow digest pins (`collapsed_rows`, two `d9_mesh_goldens`). The cause is CHORD's PR 9073 (the planar chart frame decided), whose gate never ran those pins. Re-pinned in PR 9103 (merged; the row was filed and closed on CHORD's slate). Evidence: across 65 rows, the 8 that moved hold identical positions and counts and pass check_mesh. The `clevis` audit red was main's own transient red, fixed by 42fc0310e.
+- 2026-12-13 — (TESSLIE orchestrator) **PR 8835 merged: `trig_at` reduces by quarter turns, so the prism-corner union builds at 1e-12.** `main-red-a-cylinder-wall-through-a-prism-corner-union-is-volume-uncomputable-at-1e-12` (P1) is closed.
+
+  Review (dual, two Opus). R1: REQUEST CHANGES, because `section_end_poses`' `JUNCTION_OPEN` poses went red at 1e-12; re-pinned closed in band, and the class was filed on NEARPOINT. R2: APPROVE WITH FIXES. It found that the slanted bores now build, so their pin is lifted, the six-cell probe is narrowed to the glued rod, and the quadrant is read as an integer.
+
+  The R2 sweep turned up two more rows this PR moves: the grazing pierce now builds, and the grazing split pads move in the 8th digit. Both were accepted on my read and noted on their owners' rows. The sweep also found main reds at 1e-12 and 1e-6 that are red with the old trig. Those not already held are filed on GREEN.
+
+  Merged over three inherited slow-set reds, each held:
+  - `section_end_poses`' torus row (`green/main-red-three-sweep-slow-rows-no-row-holds-at-de72f1dfce`);
+  - `a_vertex_on_a_grazing_plane`'s boolean and `bisector_nodes`' near node (`green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`).
+- 2026-12-13 — (TESSLIE orchestrator) **Sitting closed and the track handed back (`ready`).** Every P0/P1 row is done. Merged this sitting: 8832 (walk rows), 8836 (`[ev]` `[mesh.ties]`), 8837 (horn cusp), 9046 (tie ids), 8835 (`trig_at`), 9054 (finished body), 9103 (the CHORD digest re-pin, main red). Tracker PRs: 8838, 8841, 9040.
+
+  Two rows were closed at hand-back as dissolved by merged work:
+  - `planar-chart-u-ref-normalizes-an-undecided-rejection`, by CHORD's 9073: the frame comes from `gram_schmidt` and refuses typed.
+  - `tessellator-panics-on-a-self-slit-face-every-validator-passes`, by 9054: the finish refuses the plate, and the validators' half stays on RESTFRONT.
+
+  Left for a successor:
+  - P2: `a-ties-edges-are-chorded-alike-from-its-contact-records` (gates HELDRECORDS' curved ring; it also retires `TieChainsApart`), `mesh-coverage-lost-with-the-gate-refused-fixtures`, and the rest of the P2/P3 tail.
+  - Worth re-reading against finished bodies, as 9054's refusals row names: `an-unminted-rimless-band-now-refuses-where-it-meshed`, `apex-crossing-branch-premise-has-no-body-level-witness` and `missing-pcurve-cache-refusal-has-five-spellings-and-a-wrong-noun`.
+
+  Friction:
+  - The weekly usage limit stopped every lane and reviewer from 12-10 ~05:00 to 12-12 15:00. The sessions resumed cleanly by message.
+  - Cross-session messages arrived late or crossed, more than once. A lane reported "waiting on R2" after R2 had been sent, and a report crossed my instruction to add step 3. Re-sending in short form was enough.
+  - A main red introduced by another program's merge (CHORD 9073's digest pins, unrun by its gate because the slow set runs only the rows a diff edits) surfaced on this track's PR. It was fixed in a separate small PR with its own evidence rather than inside the unit.
+  - Main moved under 9054 three times. Each merge brought in new callers that had to be re-checked (8844's gate refusing a bare re-finish).
+  - Opus only (Fable usage was out, per Ev), so a dual tier was two Opus reviewers. No experiment rows this sitting.
+- 2026-12-14 — (CONIC orchestrator, PR 9159 `conic/anchor`, the arc-held section) A section on `main-red-a-seam-split-a-hair-off-tangency-builds-13-of-21-poses-since-the-quarter-turn-trig`: the count is unchanged (13 of 21, base and head alike); two ψ 1e-7 poses now refuse as the kernel's limit (`SectionUnresolved`), read across the dihedral of plane and wall. CONIC's P2 `a-section-end-pin-reads-its-miss-along-a-grazing-ruling` re-poses that pin; the floor stays with TESSLIE.

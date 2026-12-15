@@ -2115,7 +2115,7 @@ fn wall<T, E: core::fmt::Debug>(
 /// the same ball turned a third and two thirds of a turn about the
 /// lantern's axis through its zone sphere's centre, subtracted in turn.
 /// Each seam's section is a circle tilted against the zone's chart.
-pub fn seamed_lantern(lantern: Body<f64>, tol: Tol) -> Result<Body<f64>, BooleanError> {
+pub fn seamed_lantern(lantern: Body<f64>, tol: Tol) -> Result<AtRestBody<f64>, BooleanError> {
     let (zc, axis) = lantern
         .faces()
         .find_map(|(fk, _)| match lantern.face_surface(fk) {
@@ -2140,7 +2140,70 @@ pub fn seamed_lantern(lantern: Body<f64>, tol: Tol) -> Result<Body<f64>, Boolean
             .body
             .clone();
     }
-    Ok(body.into_body())
+    Ok(body)
+}
+
+/// **Wall 8 where its union builds**, the tour's own scalar at ε 1e-9:
+/// the stem and the long leaf unioned as authored, and the union's
+/// volume read against its mesh. The mesh is the independent reading:
+/// its enclosed volume comes from triangles each certified within δ of
+/// the surface, with no quadrature in it, so it misses the body's by at
+/// most `δ ·` area ([`pncad::mesh::validate::check_volume`]). Measured:
+/// the certificate 0.0579238 ± 6.2e-7 m³ at the tour's question; the
+/// mesh 0.0576905 at δ 1e-3, 0.0578542 at 3e-4 and 0.0578998 at 1e-4,
+/// linear in δ and extrapolating to 0.057923 at δ = 0; the operands
+/// alone hold 0.021713 (stem) and 0.036485 (leaf), so the two overlap
+/// by about 2.7e-4.
+///
+/// # Panics
+///
+/// Where the union refuses, comes back empty, or its volume misses its
+/// mesh's by more than the chordal deficit allows.
+fn wall8_measures(what: &str, tol: Tol) {
+    const DELTA: f64 = 3e-4;
+    let pieces = plant::<f64>(tol);
+    let operand = |name: &str| {
+        let body = pieces
+            .iter()
+            .find(|p| p.name == name)
+            .expect("named lily piece")
+            .body
+            .clone();
+        finished(name, body, tol)
+    };
+    let (stem, leaf) = (operand("lily_stem"), operand("lily_leaf_a"));
+    let rederive = || {
+        format!(
+            "re-derive this probe, its walls::CURVED_JOIN_STOPS entry and {}'s table \
+             row with it",
+            crate::walls::UMBRELLA
+        )
+    };
+    let joined = match try_union(&stem, &leaf, tol) {
+        Ok(pncad::topo::BooleanResult::Body(b)) => b.body,
+        Ok(pncad::topo::BooleanResult::Empty) => {
+            panic!("wall 8 ({what}) came back EMPTY at ε 1e-9 — {}", rederive())
+        }
+        Err(e) => panic!(
+            "wall 8 ({what}) built at ε 1e-9 when last measured, and refuses again \
+             ({e:?}) — {}",
+            rederive()
+        ),
+    };
+    let props = pncad::topo::mass_properties(&joined, tol, crate::printed())
+        .unwrap_or_else(|e| panic!("wall 8 ({what}): the union's volume refuses {e:?}"));
+    let (volume, area) = (props.enclosure.volume, props.enclosure.surface_area);
+    let mesh = pncad::mesh::tessellate(&joined, DELTA, tol).unwrap_or_else(|e| {
+        panic!("wall 8 ({what}): the union does not mesh at δ {DELTA:e}: {e:?}")
+    });
+    pncad::mesh::validate::check_volume(&mesh, volume, area, DELTA)
+        .unwrap_or_else(|e| panic!("wall 8 ({what}): the union's volume misses its mesh's: {e:?}"));
+    println!(
+        "   wall 8 RETIRED at ε 1e-9 — {what}: the union builds, volume {volume:.7} ± \
+         {:.1e} m³, its mesh at δ {DELTA:e} {:.7}",
+        props.enclosure.volume_pad,
+        pncad::mesh::validate::signed_volume(&mesh)
+    );
 }
 
 /// The lily's frontier, run live: every shape the plant WANTED and the
@@ -2402,10 +2465,14 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //
     //    The slit pass then asks one of the leaf's circle rim arcs, a
     //    planar cap's edge, whether it lies in the leaf's other NURBS
-    //    wall, which holds both the arc's vertices. Nothing records the
-    //    pair; the arc's place on a spline face is not read, so the union
-    //    refuses `EdgeInFace { gap: SplineFace }`
-    //    (`work/splice/an-unread-rider-related-only-by-its-own-vertices-refuses.md`).
+    //    wall, which holds both the arc's vertices. The curve × face
+    //    table's spline-face arm reads the arc meeting that wall's chart
+    //    at its ends alone, so it lies in no piece of the wall, and the
+    //    union is built. At 1e-9 its result gate measures it, the two
+    //    lofted walls by the trimmed lane's composite inner rule (their
+    //    profile arc's middle weight is interpolated along the loft, so
+    //    their weights vary both ways), and the union stands
+    //    ([`wall8_measures`]).
     //    At 1e-6 it stops in the join instead. The minted torus × spline
     //    section edge's chart tube reads a transversality enclosure that
     //    holds zero on four of its 28 windows at every rung, and escalates
@@ -2420,104 +2487,101 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //    its edge, whose at-rest certificate escalates on the leaf wall's
     //    image of the arc (`Escalated { check: PlaneNurbsHullValue }`)
     //    (`work/sectarms/a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung.md`).
-    crate::walls::join_wall(
-        "lily",
-        8,
-        "grow the long leaf out of the stem (its NURBS walls through the \
-         lower stem's torus wall)",
-        crate::booleans::try_union(stem, leaf_a, tol),
-        |e| {
-            // Which of the leaf's two NURBS walls a face is: `Some(true)`
-            // for the ridge wall, whose control points about the root
-            // stand on the ridge side of the root's chord (`+v` of the
-            // sheath's frame), `Some(false)` for the other, `None` off
-            // both.
-            let (root, (_, sheath_up, _), _, _) = leaf_a_spine(tol);
-            let ridge_side = |f| match leaf_a.face_surface(f) {
-                Ok(pncad::topo::Surface::Nurbs(n)) => {
-                    let lean: f64 = n
-                        .control()
-                        .iter()
-                        .map(|c| Point3::new(c.x.f(), c.y.f(), c.z.f()))
-                        .filter(|c| (*c - root).norm() < 0.1)
-                        .map(|c| (c - root).dot(sheath_up))
-                        .sum();
-                    Some(lean > 0.0)
-                }
-                _ => None,
-            };
-            let scalar = <S as pncad::geom_core::Real>::NAME;
-            let marches = scalar == <f64 as pncad::geom_core::Real>::NAME;
-            // The lower stem's tube: the torus on its ring.
-            let (lower, _) = lower_stem();
-            let lower_tube = |f| match stem.face_surface(f) {
-                Ok(pncad::topo::Surface::Torus {
-                    frame,
-                    ring: torus_ring,
-                    ..
-                }) => {
-                    let major_radius = torus_ring.major_radius();
-                    let center = frame.origin();
-                    let c = Point3::new(center.x.f(), center.y.f(), center.z.f());
-                    (c - lower.center).norm() < 1e-9 && (major_radius.f() - lower.ring).abs() < 1e-9
-                }
-                _ => false,
-            };
-            match e {
-                // At the tour's own scalar the torus × spline section
-                // marches and is accounted, the pierce pass places its
-                // points, and the slit asks a rim arc of the leaf
-                // whether it lies in the leaf's other spline wall. The
-                // payload's keys name the join's working body, which the
-                // refusal hands back no view of, so the arc's and the
-                // wall's kinds cannot be read here, and the gap is the pin.
-                BooleanError::EdgeInFace {
-                    gap: pncad::topo::EdgeInFaceGap::SplineFace,
-                    ..
-                } => marches,
-                // At 1e-12, the minted section edge's at-rest certificate
-                // on the leaf wall's image of the arc.
-                BooleanError::Join(join) => {
-                    use pncad::geom_brep::{CertCheck, CertifyError};
-                    use pncad::topo::{EulerOpError, JoinError};
-                    marches
-                        && tol.eps() <= 1e-12
-                        && matches!(
-                            join.error(),
-                            JoinError::Euler(EulerOpError::DescriptionUncertified {
-                                error: CertifyError::Escalated {
-                                    check: CertCheck::PlaneNurbsHullValue,
+    let wall8 = "grow the long leaf out of the stem (its NURBS walls through the \
+                 lower stem's torus wall)";
+    if <S as pncad::geom_core::Real>::NAME == <f64 as pncad::geom_core::Real>::NAME
+        && tol.eps() == 1e-9
+    {
+        wall8_measures(wall8, tol);
+    } else {
+        crate::walls::join_wall(
+            "lily",
+            8,
+            wall8,
+            crate::booleans::try_union(stem, leaf_a, tol),
+            |e| {
+                // Which of the leaf's two NURBS walls a face is: `Some(true)`
+                // for the ridge wall, whose control points about the root
+                // stand on the ridge side of the root's chord (`+v` of the
+                // sheath's frame), `Some(false)` for the other, `None` off
+                // both.
+                let (root, (_, sheath_up, _), _, _) = leaf_a_spine(tol);
+                let ridge_side = |f| match leaf_a.face_surface(f) {
+                    Ok(pncad::topo::Surface::Nurbs(n)) => {
+                        let lean: f64 = n
+                            .control()
+                            .iter()
+                            .map(|c| Point3::new(c.x.f(), c.y.f(), c.z.f()))
+                            .filter(|c| (*c - root).norm() < 0.1)
+                            .map(|c| (c - root).dot(sheath_up))
+                            .sum();
+                        Some(lean > 0.0)
+                    }
+                    _ => None,
+                };
+                let scalar = <S as pncad::geom_core::Real>::NAME;
+                let marches = scalar == <f64 as pncad::geom_core::Real>::NAME;
+                // The lower stem's tube: the torus on its ring.
+                let (lower, _) = lower_stem();
+                let lower_tube = |f| match stem.face_surface(f) {
+                    Ok(pncad::topo::Surface::Torus {
+                        frame,
+                        ring: torus_ring,
+                        ..
+                    }) => {
+                        let major_radius = torus_ring.major_radius();
+                        let center = frame.origin();
+                        let c = Point3::new(center.x.f(), center.y.f(), center.z.f());
+                        (c - lower.center).norm() < 1e-9
+                            && (major_radius.f() - lower.ring).abs() < 1e-9
+                    }
+                    _ => false,
+                };
+                match e {
+                    // At 1e-12, the minted section edge's at-rest certificate
+                    // on the leaf wall's image of the arc.
+                    BooleanError::Join(join) => {
+                        use pncad::geom_brep::{CertCheck, CertifyError};
+                        use pncad::topo::{EulerOpError, JoinError};
+                        marches
+                            && tol.eps() <= 1e-12
+                            && matches!(
+                                join.error(),
+                                JoinError::Euler(EulerOpError::DescriptionUncertified {
+                                    error: CertifyError::Escalated {
+                                        check: CertCheck::PlaneNurbsHullValue,
+                                        ..
+                                    },
                                     ..
-                                },
-                                ..
-                            })
-                        )
+                                })
+                            )
+                    }
+                    // PINNED, not wanted: a scalar handed no march lane (the
+                    // K sweep's) reads the ridge wall's section one refusal
+                    // short of the tour, and the refusal names that scalar.
+                    // It waits on
+                    // `work/sectarms/the-torus-spline-germ-section-has-no-march-lane-at-the-recording-scalar.md`.
+                    BooleanError::GermSectionUnbuilt {
+                        a_face,
+                        a_kind: SurfaceKind::Torus,
+                        b_face,
+                        b_kind: SurfaceKind::Nurbs,
+                        why:
+                            SectionUnbuilt::Refused(pncad::geom_brep::SectionError::NoMarch {
+                                scalar: unmarched,
+                            }),
+                    } => {
+                        !marches
+                            && *unmarched == scalar
+                            && lower_tube(*a_face)
+                            && ridge_side(*b_face) == Some(true)
+                    }
+                    _ => false,
                 }
-                // PINNED, not wanted: a scalar handed no march lane (the
-                // K sweep's) reads the ridge wall's section one refusal
-                // short of the tour, and the refusal names that scalar.
-                // It waits on
-                // `work/sectarms/the-torus-spline-germ-section-has-no-march-lane-at-the-recording-scalar.md`.
-                BooleanError::GermSectionUnbuilt {
-                    a_face,
-                    a_kind: SurfaceKind::Torus,
-                    b_face,
-                    b_kind: SurfaceKind::Nurbs,
-                    why:
-                        SectionUnbuilt::Refused(pncad::geom_brep::SectionError::NoMarch {
-                            scalar: unmarched,
-                        }),
-                } => {
-                    !marches
-                        && *unmarched == scalar
-                        && lower_tube(*a_face)
-                        && ridge_side(*b_face) == Some(true)
-                }
-                _ => false,
-            }
-        },
-        "join the long leaf to the stem it grows from",
-    );
+            },
+            "join the long leaf to the stem it grows from",
+        );
+    }
 
     // 13 — RETIRED. It pinned the merge door SHUT on a full revolve's
     //      axis-touching caps: two half-faces on one plane key. #1031's

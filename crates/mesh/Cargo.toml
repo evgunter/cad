@@ -67,8 +67,21 @@ spade = { workspace = true }
 # independent DAG nodes; the workspace table carries the version and the
 # vetting.
 rayon = { workspace = true }
+# Exact integers for `read_bounds`'s predicates where an interval
+# enclosure holds zero (`src/bounds/arith.rs`).
+num-bigint = { workspace = true }
+num-integer = { workspace = true }
+# The read's interval filter (`src/bounds/arith.rs`): the outward-rounded
+# interval geom-core's own `Interval` is built on.
+interval-transcendentals = { workspace = true }
+# The box tree the read (`src/bounds/solid.rs`) and the chord's lens
+# (`lens::read_face`, one per face and round) read through.
+bvh = { path = "../bvh" }
 
 [dev-dependencies]
+# Distinct solid and face keys for hand-built meshes
+# (`tests/a_solid_mesh_bounds_a_region.rs`).
+slotmap = { workspace = true }
 # The agreement pin of a certificate read by its support (geom-brep's
 # `read-pins-testing`), on in this crate's tests only.
 geom-brep = { path = "../geom-brep", features = ["read-pins-testing"] }

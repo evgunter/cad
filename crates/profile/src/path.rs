@@ -86,7 +86,7 @@
 //! contract): a fillet's trim geometry is computed against the two
 //! sides' **anchors** (the incoming ray's origin and the arrival
 //! side's anchor), so `line_line_fillet_trims(origin, corner, anchor,
-//! r)` — matching a hand author's raw `fillet(corner, anchor,
+//! r, σ)` — matching a hand author's raw `fillet(corner, anchor,
 //! r)` bit-for-bit whenever the ray origin is the chain head, which is
 //! every case except a side squeezed between two fillets (where the
 //! head is the previous trim point, mathematically on the same
@@ -403,6 +403,7 @@ mod family;
 mod onto;
 mod open;
 pub mod order;
+pub mod prefix;
 pub mod program;
 pub mod schedule;
 pub mod shape;
@@ -2318,6 +2319,59 @@ pub(crate) fn authored_ratio<T: Real>(x: T) -> Told {
     Told::given(&x, Dimension::Dimensionless)
 }
 
+/// **What a person changes to answer a path refusal**: the closed set
+/// of a path decision's levers ([`geom_core::Story`]), as data each door
+/// spells in its own words (the Python door's `.cusp()`, the viewer's
+/// declared cusp).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PathLever {
+    /// A cusp declared at the junction: the reversal, written as meant.
+    DeclareCusp,
+    /// The geometry at the junction, moved.
+    Geometry,
+}
+
+/// The junction cusp's account ([`PathError::story`]).
+#[derive(Debug)]
+struct CuspAccount {
+    margin: Told,
+    arm: Told,
+}
+
+impl Tell for CuspAccount {
+    fn tell(&self, notation: Notation, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "the junction's turn reverses at any precision you could care about (turn margin \
+             {} on a {} arm), and a reversal is a cusp only where one is declared",
+            self.margin.told_in(notation),
+            self.arm.told_in(notation)
+        )
+    }
+}
+
+impl<T: Real> PathError<T> {
+    /// **The decision's story** ([`geom_core::Story`]): its headline, its
+    /// mechanism, and its levers. `None` for a decision whose story is
+    /// not yet written apart from its sentence.
+    #[must_use]
+    pub fn story(&self) -> Option<geom_core::Story<PathLever>> {
+        match self {
+            Self::JunctionCusp { margin, arm } => Some(geom_core::Story {
+                headline: geom_core::Sentence::from(
+                    "the path turns straight back on itself here, a cusp nobody declared",
+                ),
+                account: geom_core::Sentence::new(CuspAccount {
+                    margin: margin.clone(),
+                    arm: arm.clone(),
+                }),
+                levers: vec![PathLever::DeclareCusp, PathLever::Geometry],
+            }),
+            _ => None,
+        }
+    }
+}
+
 impl<T: Real> core::fmt::Display for PathError<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         self.tell(Notation::CANONICAL, f)
@@ -3973,23 +4027,26 @@ fn center_sweep<T: Real>(
 /// **A fillet side's carrier run**: the arc from `a` to `b` about the
 /// side's `centre`, on the side's circle of `radius` (the mode's own
 /// spelling of it, [`verbs::PendingArc::circle_radius`]), in the side's
-/// `winding` — the sweep [`center_sweep`] — with the `facts` its caller
-/// proved.
+/// `winding` — the sweep [`center_sweep`] — with its ends `held` as its
+/// caller proved them.
 ///
-/// **Its endpoint facts are theorems** ([`crate::Facts::Registered`])
-/// wherever both ends lie on that circle by construction: the fillet
+/// **Its endpoint facts are theorems** wherever both ends lie on that
+/// circle by construction ([`crate::Held::ByConstruction`]): the fillet
 /// resolution puts its tangent point on the side's circle, and the
 /// other end is the anchor itself or a point the incoming mode's
 /// algebra put on the same circle; the quarter-tangent [`center_sweep`]
-/// reads is then tan(θ/4) exactly. A caller with an end on it only to a decision passes
-/// [`crate::Facts::Decided`].
+/// reads is then tan(θ/4) exactly. Its radials are minted at validation
+/// ([`crate::Facts::RegisteredRadialMinted`]): the tangent point is a
+/// projection onto the circle along a spoke over its own length, which
+/// the resolution does not keep. A caller with an end on it only to a
+/// decision passes [`crate::Held::ByDecision`].
 fn side_arc<T: Real>(
     a: Point2<T>,
     b: Point2<T>,
     centre: Point2<T>,
     radius: T,
     winding: ArcSweep,
-    facts: crate::Facts,
+    held: crate::Held,
 ) -> BuiltArc<T> {
     BuiltArc::new(
         Arc2 {
@@ -3997,7 +4054,7 @@ fn side_arc<T: Real>(
             radius,
             sweep: center_sweep(a, b, centre, radius, winding),
         },
-        facts,
+        crate::Facts::minted(held),
     )
     .sensed(winding)
 }
@@ -4020,7 +4077,7 @@ fn center_arc<T: Real>(
         centre,
         (a - centre).norm(),
         winding,
-        crate::Facts::Decided,
+        crate::Held::ByDecision,
     )
 }
 
@@ -4058,11 +4115,16 @@ fn via_arc<T: Real>(
 /// `‖b − c‖² = |d|² − 2ρ·across + ρ² = ρ²` by the choice of ρ; the
 /// centre lies on the chord's perpendicular bisector, so the included
 /// angle about it is 2δ, whose quarter-tangent X is. Its radials, which
-/// [`tangent_arc_geom`] records, are `σ·(t.y, −t.x)` for the tangent `t`
+/// it records, are `σ·(t.y, −t.x)` for the tangent `t`
 /// at each end: `c + σρ·σ·(u.y, −u.x) = a + n̂·(ρ − σ²ρ) = a` at every
 /// value of `ρ`, by `σ² = 1`, and the end's by the chord's reflection.
-fn tangent_arc<T: Real>(a: Point2<T>, u: Vec2<T>, b: Point2<T>, side: ArcSweep) -> BuiltArc<T> {
-    let d = b - a;
+fn tangent_arc<T: Real>(
+    a: Point2<T>,
+    unit: UnitVec2<T>,
+    b: Point2<T>,
+    side: ArcSweep,
+) -> BuiltArc<T> {
+    let (u, d) = (unit.get(), b - a);
     // The unit read is the consistent one for this construction. With
     // `c = a + perp(u)·ρ` and `ρ = |d|²/(2·u×d)` read on the same stored
     // `u`, `‖a − c‖ = |u|·|ρ|` and `‖b − c‖² = |d|² − 2ρ·(u×d) + |u|²ρ²`,
@@ -4074,13 +4136,17 @@ fn tangent_arc<T: Real>(a: Point2<T>, u: Vec2<T>, b: Point2<T>, side: ArcSweep) 
     let (along, across) = (u.dot(d), u.perp_dot(d));
     let x = crate::sugar::split_half_tan(across, along, d.norm());
     let rho = d.norm_squared() / (T::from_f64(2.0) * across);
+    // The tangents at the ends are the departure at `a` and, at `b`, the
+    // departure reflected across the chord ([`crate::radial_from_tangent`]).
     BuiltArc::new(
         Arc2 {
             centre: a + Vec2::new(-u.y, u.x) * rho,
             radius: side.sign::<T>() * rho,
             sweep: T::from_f64(4.0) * x.atan(),
         },
-        crate::Facts::Registered,
+        crate::Facts::Registered {
+            radials: [unit, unit.reflected_across(d)].map(|t| crate::radial_from_tangent(t, side)),
+        },
     )
 }
 
@@ -4143,14 +4209,7 @@ fn tangent_arc_geom<T: Decide>(
     // The arc arrives along `u` reflected across its chord: the
     // tangent-chord angle is the same at both ends.
     let end_ang = u.reflected_across(d);
-    // The radial at each end is the tangent there turned a quarter
-    // away from the centre, which lies on the side the sense decided.
-    let away = |t: UnitVec2<T>| t.quarter_turn().sensed(sense.reversed());
-    let arc = (!on_line).then(|| {
-        tangent_arc(at, u.get(), p, sense)
-            .sensed(sense)
-            .radial([away(u), away(end_ang)])
-    });
+    let arc = (!on_line).then(|| tangent_arc(at, u, p, sense).sensed(sense));
     let chord = d.norm_squared().sqrt();
     Ok(TangentArcGeom {
         arc,
@@ -4508,7 +4567,8 @@ fn emit_straight_leg_at<T: Decide>(
 /// shape whichever pair refused. Nothing is sorted here: one entry is
 /// already nearest.
 ///
-/// On a straight leg the setback is `r·|tan(φ/2)|`, so the fillet that
+/// On a straight leg the setback is `σ·r·tan(φ/2)` (`r·|tan(φ/2)|` in
+/// value, `σ` the corner's decided turn), so the fillet that
 /// ends exactly at a leg's anchor has radius `r·available/setback`: the
 /// closed form of `radius_at_anchor` on this pair, one branch and no
 /// search; ended `fit_reach` short of the anchor, it is
@@ -4575,9 +4635,13 @@ fn one_corner<T: Real>(at: Point2<T>, radius: T, reason: CornerReason) -> PathEr
 /// [`crate::sugar::split_half_tan`] of the legs' split
 /// ([`line_line_fillet_trims`]'s half-angle identity), or from its first
 /// arm on the centre's split (`arc_fillet`'s, a fillet sweeping under a
-/// half turn) — with `facts`, which the caller derives by
-/// [`fillet_facts`].
-fn fillet_arc<T: Real>(carrier: ArcData<T>, bulge: T, facts: crate::Facts) -> BuiltArc<T> {
+/// half turn) — with `facts` as [`fillet_held`] derives how its ends are held: the
+/// line×line fillet's carrying the radials its legs' directors give
+/// (its tangent points are the corner moved along those directors, and
+/// its centre the end moved along the arrival's normal), an
+/// arc-carrier fillet's minted ([`crate::Facts::minted`]), its
+/// tangent points being projections whose spoke it does not keep.
+fn fillet_arc<T: Real>(carrier: ArcData<T>, bulge: T, facts: crate::Facts<T>) -> BuiltArc<T> {
     BuiltArc::new(
         Arc2 {
             centre: carrier.center,
@@ -4593,7 +4657,7 @@ fn fillet_arc<T: Real>(carrier: ArcData<T>, bulge: T, facts: crate::Facts) -> Bu
 /// (`centre`: the line×line centre always, an arc-carrier centre on the
 /// crossing branch) and the arc starts at its own tangent point `t1`
 /// (`fit_in` Positive), the endpoint facts are theorems
-/// ([`crate::Facts::Registered`]): `t1` and `t2` are the feet of the
+/// ([`crate::Held::ByConstruction`]): `t1` and `t2` are the feet of the
 /// centre on the two carriers, so the rim at each is the radius over
 /// the reals at every value of the corner's data the door's decisions
 /// hold for, and `b` is tan(θ/4) of the turn from `t1` to `t2` about
@@ -4601,13 +4665,13 @@ fn fillet_arc<T: Real>(carrier: ArcData<T>, bulge: T, facts: crate::Facts) -> Bu
 /// or an exact fit that springs the arc off the incoming side's anchor
 /// instead of `t1` — the chain head, or the end of a run in drawn to it
 /// ([`Core::run_in_end`]) — holds them only to that decision
-/// ([`crate::Facts::Decided`]).
+/// ([`crate::Held::ByDecision`]).
 /// An arc that ends on a vertex other than `t2` is its caller's to
 /// downgrade ([`BuiltArc::decided`]).
-fn fillet_facts(centre: crate::Facts, fit_in: Sign) -> crate::Facts {
+fn fillet_held(centre: crate::Held, fit_in: Sign) -> crate::Held {
     match (centre, fit_in) {
-        (crate::Facts::Registered, Sign::Positive) => crate::Facts::Registered,
-        _ => crate::Facts::Decided,
+        (crate::Held::ByConstruction, Sign::Positive) => crate::Held::ByConstruction,
+        _ => crate::Held::ByDecision,
     }
 }
 
@@ -5148,23 +5212,29 @@ impl<T: Decide> Core<T> {
         // (3) the `.to(Start)` seam gate ran first.
         // (4) the shared line×line closed form, anchored: head = the
         // ray's origin, next = the arrival's anchor.
-        let mut trims =
-            line_line_fillet_trims(pending.origin, corner, arr_pos, pending.radius, band).map_err(
-                |e| {
-                    if let TrimRefusal::DoesNotFit { tangents, .. } = e {
-                        self.fit_answered(bound_at, || {
-                            program::FilletFit::Overrun(vec![program::Overrun::new(
-                                corner,
-                                tangents[1] + Vec2::new(-u2.y, u2.x) * (sgn * pending.radius),
-                                pending.radius,
-                                tangents,
-                                sense,
-                            )])
-                        });
-                    }
-                    map_fillet_err(e, corner, pending.radius, exact_fit_reach(band))
-                },
-            )?;
+        let mut trims = line_line_fillet_trims(
+            pending.origin,
+            corner,
+            arr_pos,
+            [pending.dir, arr_ang],
+            pending.radius,
+            sgn,
+            band,
+        )
+        .map_err(|e| {
+            if let TrimRefusal::DoesNotFit { tangents, .. } = e {
+                self.fit_answered(bound_at, || {
+                    program::FilletFit::Overrun(vec![program::Overrun::new(
+                        corner,
+                        tangents[1] + Vec2::new(-u2.y, u2.x) * (sgn * pending.radius),
+                        pending.radius,
+                        tangents,
+                        sense,
+                    )])
+                });
+            }
+            map_fillet_err(e, corner, pending.radius, exact_fit_reach(band))
+        })?;
         // A straight carrier pair derives ONE corner and its
         // construction admits one candidate, so the fit signs are this
         // resolution's whole discrete content.
@@ -5181,19 +5251,29 @@ impl<T: Decide> Core<T> {
                 winding: sense,
             })
         });
-        let built = fillet_arc(
-            arc,
-            trims.bulge,
-            fillet_facts(crate::Facts::Registered, trims.fit_in),
-        )
-        .sensed(sense);
+        // The centre is spelled from `t2`, moved `σ·r` along the
+        // arrival's left normal ([`fillet_arc_carrier`]); `t1` is the
+        // corner moved back along the incoming director, and closes
+        // against the centre through the registered tangency
+        // ([`register_incoming_tangency`]). Each end's radial is its
+        // leg's held director turned ([`crate::radial_from_tangent`]).
+        let facts = match fillet_held(crate::Held::ByConstruction, trims.fit_in) {
+            crate::Held::ByConstruction => crate::Facts::Registered {
+                radials: [pending.dir, arr_ang].map(|u| crate::radial_from_tangent(u, sense)),
+            },
+            crate::Held::ByDecision => crate::Facts::Decided,
+        };
+        let built = fillet_arc(arc, trims.bulge, facts).sensed(sense);
         register_incoming_tangency(&built, trims.t1, pending.dir, sgn * pending.radius, tol);
         // (5) incoming side emission: Positive fit emits the straight
         // piece + constructed joint (exactly the raw fillet's rule),
         // whatever leg the ray departs; a head trailing the ray's origin
         // draws a run in to that origin; otherwise the arc springs off the last vertex.
+        // A run in lies along the ray: from the ray's origin, or from a
+        // trailing head behind it on the same carrier, forward to `t1` or
+        // to the origin, as the fits decided. It records the ray's unit.
         match self.run_in_end(trims.fit_in, trims.t1, pending.origin)? {
-            Some(end) => self.push_straight_run_in(end)?,
+            Some(end) => self.push_straight_run_in(end, Some(pending.dir))?,
             None => self.not_drawn(PieceRole::RunIn)?,
         }
         // (6) the arc. Interior: emitted, its outgoing joint declared
@@ -5256,7 +5336,7 @@ impl<T: Decide> Core<T> {
             return self.not_drawn(PieceRole::RunIn);
         };
         match t.in_arc {
-            None => self.push_straight_run_in(end),
+            None => self.push_straight_run_in(end, None),
             Some((centre, sweep)) => {
                 let run = run.ok_or(PathError::UnderdeterminedLeg {
                     site: "an arc side's run without its opened arc side",
@@ -5339,8 +5419,15 @@ impl<T: Decide> Core<T> {
 
     /// A fillet's straight run in to its tangent point `t1`, with the
     /// joint at `t1` constructed — whatever leg the run departs from.
-    fn push_straight_run_in(&mut self, t1: Point2<T>) -> Result<(), PathError<T>> {
-        self.push(t1, Emitted::Line { director: None }, PieceRole::RunIn)?;
+    /// `director` is the incoming ray's unit where the run lies along
+    /// that ray (the line×line fillet's run, from the ray's origin
+    /// forward to `t1`).
+    fn push_straight_run_in(
+        &mut self,
+        t1: Point2<T>,
+        director: Option<UnitVec2<T>>,
+    ) -> Result<(), PathError<T>> {
+        self.push(t1, Emitted::Line { director }, PieceRole::RunIn)?;
         self.construct_last();
         Ok(())
     }
@@ -5767,15 +5854,19 @@ fn circle_loop<T: Decide>(
 ) -> Result<ConstructedChain<T>, PathError<T>> {
     let n = on_carrier.len();
     let (vertices, radials): (Vec<_>, Vec<_>) = on_carrier.iter().copied().unzip();
-    let arc = BuiltArc::new(
-        Arc2 {
-            centre,
-            radius,
-            sweep,
-        },
-        crate::Facts::Registered,
-    )
-    .sensed(ArcSweep::Ccw);
+    let arc = |k: usize| {
+        BuiltArc::new(
+            Arc2 {
+                centre,
+                radius,
+                sweep,
+            },
+            crate::Facts::Registered {
+                radials: [radials[k], radials[(k + 1) % n]],
+            },
+        )
+        .sensed(ArcSweep::Ccw)
+    };
     let pieces = crate::structure::carrier_schedule(form)?.pieces();
     if pieces.len() != n {
         return Err(disagrees(
@@ -5784,7 +5875,7 @@ fn circle_loop<T: Decide>(
     }
     for (k, &piece) in pieces.iter().enumerate() {
         arc_reads_back(
-            arc,
+            arc(k),
             vertices[k],
             vertices[(k + 1) % n],
             band,
@@ -5795,7 +5886,7 @@ fn circle_loop<T: Decide>(
     let chain: Vec<_> = (0..n)
         .map(|k| {
             let (start, end) = (vertices[k], vertices[(k + 1) % n]);
-            let arc = arc.radial([radials[k], radials[(k + 1) % n]]);
+            let arc = arc(k);
             arc.register(start, end, tol);
             (start, arc.constructed())
         })
@@ -7517,18 +7608,18 @@ mod tests {
                             );
                             // The departure-line gate's floor: the
                             // smallest band of any gated ε row.
-                            let u = Vec2::new(cx, cy) / n;
+                            let unit = UnitVec2::normalized(Vec2::new(cx, cy));
+                            let u = unit.get();
                             if u.perp_dot(b - at).abs() <= 1e-11 {
                                 continue;
                             }
                             let side = ArcSweep::of_constant(u.perp_dot(b - at));
-                            let f = tangent_arc(at, u, b, side).arc;
+                            let f = tangent_arc(at, unit, b, side).arc;
                             let lift = Interval::from_f64;
                             let (ci, cj) = (lift(cx), lift(cy));
-                            let ni = (ci * ci + cj * cj).sqrt();
                             let i = tangent_arc(
                                 Point2::new(lift(at.x), lift(at.y)),
-                                Vec2::new(ci, cj) / ni,
+                                UnitVec2::normalized(Vec2::new(ci, cj)),
                                 Point2::new(lift(b.x), lift(b.y)),
                                 side,
                             )
@@ -8055,10 +8146,10 @@ mod stored_arc_landing {
 
     /// The tangent probe: the tip at the origin heading `+x`, the target
     /// at chord 2.7 behind it on the carrier of radius `r`.
-    fn tangent_probe(r: f64) -> (Point2<f64>, Vec2<f64>, Point2<f64>) {
+    fn tangent_probe(r: f64) -> (Point2<f64>, UnitVec2<f64>, Point2<f64>) {
         (
             Point2::new(0.0, 0.0),
-            Vec2::new(1.0, 0.0),
+            UnitVec2::exact_x(),
             Point2::new(-CHORD, CHORD * CHORD / (2.0 * r)),
         )
     }
@@ -8149,7 +8240,7 @@ mod stored_arc_landing {
 
     fn tangent_miss(r: f64) -> f64 {
         let (a, u, b) = tangent_probe(r);
-        cancelling_tangent(a, u, b).landing(a).distance(b)
+        cancelling_tangent(a, u.get(), b).landing(a).distance(b)
     }
 
     fn centre_miss(r: f64) -> f64 {
@@ -8164,7 +8255,7 @@ mod stored_arc_landing {
     }
 
     fn built<T: Real>(arc: Arc2<T>) -> BuiltArc<T> {
-        BuiltArc::new(arc, crate::Facts::Registered)
+        BuiltArc::new(arc, crate::Facts::RegisteredRadialMinted)
     }
 
     fn read<T: Decide>(
@@ -8211,7 +8302,7 @@ mod stored_arc_landing {
         let (a, u, b) = tangent_probe(r);
         let verb = program::Verb::TangentArcTo;
         let miss = defect(
-            read(built(cancelling_tangent(a, u, b)), a, b, verb),
+            read(built(cancelling_tangent(a, u.get(), b)), a, b, verb),
             ArcRead::Landing,
             verb,
             "the cancelling tangent arc",
@@ -8240,9 +8331,8 @@ mod stored_arc_landing {
             arc: cancelling_centre(a, b, c),
             ..center_arc(a, b, c, ArcSweep::Ccw)
         };
-        assert_eq!(
-            cancelling.facts,
-            crate::Facts::Decided,
+        assert!(
+            matches!(cancelling.facts, crate::Facts::Decided),
             "premise: a decided arc"
         );
         let miss = defect(
@@ -8368,7 +8458,7 @@ mod stored_arc_landing {
         let r = probe_radius(seg::LANDING_ULPS, tangent_miss);
         let (a, u, b) = tangent_probe(r);
         let (ai, bi) = (iv(a), iv(b));
-        let ui = Vec2::new(Interval::from_f64(u.x), Interval::from_f64(u.y));
+        let ui = u.get().map(Interval::from_f64);
         let arc = cancelling_tangent(ai, ui, bi);
         assert!(
             read(built(arc), ai, bi, verb).is_ok(),
@@ -8676,7 +8766,7 @@ mod stored_arc_landing {
                 radius: 1e160,
                 sweep: 1e-162,
             },
-            crate::Facts::Registered,
+            crate::Facts::RegisteredRadialMinted,
         );
         assert!(
             !far.arc.off_carrier(a).is_finite(),

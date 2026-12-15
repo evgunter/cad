@@ -23,11 +23,14 @@
 //!   corner its zero.
 //!
 //! Each op's body is embedded through the door in the program's five
-//! poses at `f64`, but the bar's mirrored union and difference. At
-//! `Interval` the coaxial seam's and the bar's ops that hold the reflex
-//! corner refuse in every pose, and the vertex-on-the-face's in its
-//! mirrored pose, each on a plane and a torus across their edge. The coaxial seam rebuilt with `A` swept `0.7` or `0.9` puts the
-//! reflex vertex strictly inside the cells halving makes; the walk cuts
+//! poses at `f64`. At `Interval` the bar's ops that hold the reflex
+//! corner refuse in every pose, on a plane and a torus across their
+//! edge; the torus's carrier parts the coaxial seam's pairs and, in the
+//! mirrored pose, the vertex-on-the-face's and the notched half donut's
+//! plane faces lying in a meridian's plane. At ε = 1e-12 the coaxial
+//! seam's moved poses and those mirrored poses refuse too. The coaxial
+//! seam rebuilt with `A` swept `0.7` or `0.9` puts the reflex vertex
+//! strictly inside the cells halving makes; the walk cuts
 //! such a cell at the vertex's line, and it is embedded as the seam is.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -317,49 +320,21 @@ fn kind<T: Real>(body: &Body<T>, f: topo::FaceKey) -> &'static str {
 
 /// `body` refuses the door, `Uncertified` by the departure, across a
 /// shared edge, on a pair of the faces `kinds`: never embedded, never
-/// read to cross. Where `gap`, it refuses instead as a sliver on the
-/// self-intersection gap ([`coarse_gap`]), on the same kinds.
-fn refuses<T: Scalar>(what: &str, body: &Body<T>, kinds: Kinds, gap: bool) {
+/// read to cross.
+fn refuses<T: Scalar>(what: &str, body: &Body<T>, kinds: Kinds) {
     let verdict = verdict(what, body);
-    let (a, b) = match verdict {
-        Embedding::Refused(EngineRefusal::Uncertified {
-            a,
-            b,
-            arm: CertificateArm::Departure,
-            shared: topo::clearance::SharedCell::Edge(_),
-        }) if !gap => (a, b),
-        Embedding::Refused(EngineRefusal::Sliver {
-            predicate: "self_intersection_gap",
-            a,
-            b,
-        }) if gap => (a, b),
-        _ => panic!(
-            "{what}: refuses {}: {verdict:?}",
-            if gap {
-                "as a sliver on the self-intersection gap"
-            } else {
-                "uncertified across an edge, by the departure"
-            }
-        ),
+    let Embedding::Refused(EngineRefusal::Uncertified {
+        a,
+        b,
+        arm: CertificateArm::Departure,
+        shared: topo::clearance::SharedCell::Edge(_),
+    }) = verdict
+    else {
+        panic!("{what}: refuses uncertified across an edge, by the departure: {verdict:?}")
     };
     let mut got = [kind(body, a), kind(body, b)];
     got.sort_unstable();
     assert_eq!(got, kinds, "{what}: the refused pair");
-}
-
-/// **The coaxial seam's union at `Interval` and a coarse ε refuses on
-/// the self-intersection gap**: at ε `1e-6`, in every pose and at every
-/// sweep (`π/4`, `0.7`, `0.9`), `A ∪ B` is refused
-/// `Sliver { self_intersection_gap }` on a plane and a torus before the
-/// departure the other ε read, once each cell has its own depth floor
-/// (`topo::clearance`'s `at_floor`); under the per-pair floor it read
-/// the departure. Measured at `1e-6`; the default ε and `1e-12` read the
-/// departure.
-fn coarse_gap(witness: &str, op: &str, scalar: &str) -> bool {
-    witness.starts_with("the coaxial seam")
-        && op == "A ∪ B"
-        && scalar == "Interval"
-        && tol().eps() >= 1e-6
 }
 
 /// Every op's body, in every pose, is embedded, but where `pinned`
@@ -374,7 +349,7 @@ fn embedded_in_every_pose<T: Scalar>(
         for (pose, body) in poses(body) {
             let what = format!("{witness}, {op}, {pose}, at {scalar}");
             match pinned(op, pose) {
-                Some(kinds) => refuses(&what, &body, kinds, coarse_gap(witness, op, scalar)),
+                Some(kinds) => refuses(&what, &body, kinds),
                 None => assert_eq!(verdict(&what, &body), Embedding::Embedded, "{what}"),
             }
         }
@@ -393,12 +368,41 @@ fn embedded_in_every_pose<T: Scalar>(
 /// and the refusal met first is the departure on a plane and a torus
 /// across their edge, untraced. The mirrored vertex-on-the-face's ends
 /// at a cell on its corner line's non-face side, holding the line's
-/// enclosure, about twenty ulps wide.
+/// enclosure, about twenty ulps wide. The torus's carrier parts the
+/// coaxial seam's pairs and the mirrored poses' at the default ε and at
+/// 1e-6 (`work/embed/a-plane-face-in-a-torus-meridians-plane-has-no-separator-but-the-torus-carrier.md`),
+/// so the poses `posed` names are those that still refuse there.
 fn at_interval(
     reflex: &'static [&'static str],
     kinds: Kinds,
+    posed: fn(&str) -> bool,
 ) -> impl Fn(&str, &str) -> Option<Kinds> {
-    move |op, _| reflex.contains(&op).then_some(kinds)
+    move |op, pose| (reflex.contains(&op) && posed(pose)).then_some(kinds)
+}
+
+/// Whether the run's ε is the 1e-12 row, where the torus's carrier parts
+/// fewer pairs than at the default ε and at 1e-6.
+fn tight() -> bool {
+    tol().eps() <= 1e-12
+}
+
+/// Every pose but the mirrored one, and that too at 1e-12.
+fn unmirrored_or_tight(pose: &str) -> bool {
+    pose != "mirrored across a generic plane" || tight()
+}
+
+/// The mirrored pose, at 1e-12 alone.
+fn mirrored_and_tight(pose: &str) -> bool {
+    pose == "mirrored across a generic plane" && tight()
+}
+
+/// **The coaxial seam's pins at `Interval`**: none at the default ε and
+/// at 1e-6, where one torus's carrier parts every pair; at 1e-12 every
+/// pose of `B − A` and `A ∪ B` turned, moved out or mirrored refuse on a
+/// plane and a torus.
+fn seam_at_interval(op: &str, pose: &str) -> Option<Kinds> {
+    let refuses = op == "B − A" || !matches!(pose, "as built" | "on non-dyadic coordinates");
+    (tight() && refuses).then_some(PLANE_TORUS)
 }
 
 /// **The coaxial seam is embedded**, `A ∪ B` and `B − A`, in the five
@@ -415,16 +419,17 @@ fn the_coaxial_seam_is_embedded_at_f64() {
     );
 }
 
-/// [`the_coaxial_seam_is_embedded_at_f64`], at `Interval`: both ops
-/// refuse ([`at_interval`]).
+/// [`the_coaxial_seam_is_embedded_at_f64`], at `Interval`: embedded,
+/// the pairs parted by one torus's carrier; at 1e-12 `B − A` and the
+/// moved `A ∪ B` refuse ([`seam_at_interval`]).
 #[test]
-fn the_coaxial_seam_refuses_at_interval() {
+fn the_coaxial_seam_at_interval() {
     let turn = core::f64::consts::FRAC_PI_4;
     embedded_in_every_pose(
         "the coaxial seam",
         "Interval",
         coaxial_ops::<Interval>(turn),
-        at_interval(&["A ∪ B", "B − A"], PLANE_TORUS),
+        seam_at_interval,
     );
 }
 
@@ -449,13 +454,21 @@ fn the_bar_on_the_meridian_plane_at_f64() {
 /// ([`at_interval`]). `T ∪ P` refused on its two tori across their
 /// shared parallel while the walk's depth floor was one count per
 /// pair.
+///
+/// What refuses is the torus cell at the convex vertex where the shared
+/// meridian `u = π` meets the band's parallel `v = π/2`, the cell on the
+/// meridian's non-face side within its touch and past the parallel by
+/// `1.42e-13`. It holds none of the face, but the band wraps `u`, so its
+/// `v` extent is not read and no line covers the cell's strip past the
+/// parallel: it is unpresented
+/// (`work/embedchart/a-plane-curve-read-past-its-shared-edge-beside-an-unpresented-reflex-corner-cell-is-read-by-no-separator.md`).
 #[test]
 fn the_bar_on_the_meridian_plane_at_interval() {
     embedded_in_every_pose(
         "the bar",
         "Interval",
         bar_ops::<Interval>(),
-        at_interval(&["T ∪ P", "T − P"], PLANE_TORUS),
+        at_interval(&["T ∪ P", "T − P"], PLANE_TORUS, |_| true),
     );
 }
 
@@ -472,31 +485,26 @@ fn the_vertex_on_the_box_face_is_embedded_at_f64() {
     );
 }
 
-/// [`the_vertex_on_the_box_face_is_embedded_at_f64`], at `Interval`: the
-/// mirrored `T ∪ P` and `T − P` refuse ([`at_interval`]); every other
-/// body is embedded, its line through the reflex corner enclosed within
-/// the touch.
+/// [`the_vertex_on_the_box_face_is_embedded_at_f64`], at `Interval`:
+/// every body is embedded, its line through the reflex corner enclosed
+/// within the touch, or the torus's carrier parting the mirrored pair;
+/// at 1e-12 the mirrored `T ∪ P` and `T − P` refuse ([`at_interval`]).
 #[test]
 fn the_vertex_on_the_box_face_at_interval() {
-    let mirrored = at_interval(&["T ∪ P", "T − P"], PLANE_TORUS);
     embedded_in_every_pose(
         "the vertex on the face",
         "Interval",
         vertex_on_face_ops::<Interval>(),
-        |op, pose| {
-            (pose == "mirrored across a generic plane")
-                .then(|| mirrored(op, pose))
-                .flatten()
-        },
+        at_interval(&["T ∪ P", "T − P"], PLANE_TORUS, mirrored_and_tight),
     );
 }
 
 /// **The coaxial seam off the grid is embedded at `f64`**: `A` swept
 /// `0.7` and `0.9` puts `B`'s reflex vertex strictly inside the cells
 /// halving makes, and the walk cuts such a cell at the vertex's line, so
-/// each half holds it on its side. In the five poses; at `Interval` both
-/// ops refuse, as the seam's do ([`at_interval`]). Red if a cell holding
-/// the corner is halved.
+/// each half holds it on its side. In the five poses, and at `Interval`,
+/// where at 1e-12 the poses the seam's refuse in refuse
+/// ([`seam_at_interval`]). Red if a cell holding the corner is halved.
 #[test]
 fn the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex() {
     for turn in [0.7, 0.9] {
@@ -506,7 +514,7 @@ fn the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex() {
             &witness,
             "Interval",
             coaxial_ops::<Interval>(turn),
-            at_interval(&["A ∪ B", "B − A"], PLANE_TORUS),
+            seam_at_interval,
         );
     }
 }
@@ -525,10 +533,15 @@ fn the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex() {
 /// cell across that side at the corner's other line (`corner_cut`, a
 /// corner on a cell's side), so each half holds the corner at a corner
 /// (`work/embedchart/a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner.md`).
-/// At `Interval` every pose refuses on a plane and the torus: the
-/// meridian's end at the corner, a rounding wide, reads as reaching the
-/// cell, which is the clip-end row's shape
-/// (`work/embedchart/a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it.md`).
+/// At `Interval` every pose but the mirrored refuses on a plane and the
+/// torus: at the vertex where the shared meridian meets the parallel
+/// `9v1`, the parallel's end is read by the reach as its joint's
+/// enclosure, which crosses the cell's side by `6e-16`, while the touch
+/// reads the meridian's held value, so the parallel clips a cell it
+/// does not cover
+/// (`work/embedsmooth/the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again.md`).
+/// The mirrored pose at `Interval` is parted by the torus's carrier,
+/// but at 1e-12.
 #[test]
 fn the_notched_half_donut_is_embedded_at_f64() {
     embedded_in_every_pose(
@@ -541,6 +554,6 @@ fn the_notched_half_donut_is_embedded_at_f64() {
         "the notched half donut",
         "Interval",
         notched_ops::<Interval>(),
-        |_, _| Some(PLANE_TORUS),
+        at_interval(&["T − P"], PLANE_TORUS, unmirrored_or_tight),
     );
 }

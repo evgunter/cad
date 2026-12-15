@@ -547,12 +547,11 @@ class TessellateError(PncadError):
     """The tessellator refused a body.
 
     `variant` is the refusing arm's tag —
-    `invalid_chordal_tolerance`, `unsupported_surface`,
-    `unsupported_nurbs_face`, `unsupported_curve`,
-    `null_scaffold_edge`, `domain_unread`, `empty_loop`,
-    `missing_entity`, `resolution_overflow`, `step_not_positive`,
-    `certificate_exceeded`, `rounding_unresolved`, `triangulation`,
-    `self_touching_trim_loop` or `unresolved_winding`.
+    `invalid_chordal_tolerance`, `unsupported_nurbs_face`,
+    `unsupported_curve`, `domain_unread`, `missing_entity`,
+    `resolution_overflow`, `step_not_positive`, `certificate_exceeded`,
+    `rounding_unresolved`, `triangulation`, `self_touching_trim_loop`
+    or `unresolved_winding`.
 
     The offending face or edge is an arena KEY and does not cross, so
     what a caller reads beside the tag is the arm's NUMBERS, always
@@ -574,8 +573,11 @@ class TessellateError(PncadError):
 class StlError(PncadError):
     """An STL export refused.
 
-    `variant` is `degenerate_triangle`, `index_out_of_range`,
-    `too_many_triangles`, `io` or `not_utf8` from the writers, or
+    `variant` is, from the writers' door (the read of whether each
+    solid's mesh bounds a region, on the coordinates the file holds):
+    `unbalanced_edge`, `winding`, `triangle_side`, `index_out_of_range` or
+    `not_finite`; from the writers: `degenerate_triangle`,
+    `too_many_triangles`, `io` or `not_utf8`; or
     `solid_name_unrepresentable`, `binary_header_too_long` or
     `binary_header_sniffs_ascii` from the two validated option values
     — which are keyword arguments here, so they refuse the same call
@@ -583,11 +585,21 @@ class StlError(PncadError):
 
     The arm's payload rides beside it: `triangle` (the offending
     facet's three position indices), `index` (a position index out of
-    range), `count` (a triangle count binary STL cannot number),
-    `character` (the character the `solid <name>` grammar does not
-    admit), `len` (the header's byte length), and `detail` — the
-    underlying reporter's own words, whether that reporter is the
-    output sink or the UTF-8 decoder.
+    range, or one with no finite `f32` coordinates), `count` (a
+    triangle count binary STL cannot number), `character` (the
+    character the `solid <name>` grammar does not admit), `len` (the
+    header's byte length), and `detail` — the underlying reporter's
+    own words, whether that reporter is the output sink or the UTF-8
+    decoder.
+
+    A mesh that bounds no region carries `chordal`, the δ it was
+    tessellated at (a finer δ may separate its faces), and what failed:
+    `edge`, its two ends, used `forward` times one way and `backward`
+    the other; or a point `at` on the mesh, beside which points wind
+    `winding` (neither 0 nor 1), or behind and in front of a triangle of
+    patch `patch` wind `behind` and `front` (not 1 and 0). `patches`
+    are the indices `Mesh.patch` takes, of the patches around
+    what failed.
 
     Every field is present on every arm, `None` where that arm does
     not carry it."""
@@ -599,6 +611,18 @@ class StlError(PncadError):
     character: Optional[str]
     len: Optional[int]
     detail: Optional[str]
+    chordal: Optional[Length]
+    edge: Optional[
+        tuple[tuple[Length, Length, Length], tuple[Length, Length, Length]]
+    ]
+    forward: Optional[int]
+    backward: Optional[int]
+    at: Optional[tuple[Length, Length, Length]]
+    winding: Optional[int]
+    patch: Optional[int]
+    behind: Optional[int]
+    front: Optional[int]
+    patches: Optional[list[int]]
 
 class StepImportError(PncadError):
     """A STEP text the importer refused, or one that parsed to a
@@ -3935,6 +3959,25 @@ class DocEdit:
         list refuses `set_members_on_non_list`."""
 
     @staticmethod
+    def set_drawn_on(
+        node: NodeId, frame: _Operand | None, traced: Sequence[_Operand] | None = None
+    ) -> DocEdit:
+        """Put a live profile on a frame, or take it off one: the frame
+        it is drawn on (a datum, or a `PoseDef` such as a face's chart)
+        and the faces it traces, written whole; `frame` `None` makes it
+        free. Every reader of the profile moves with it.
+        `DocEdit.set_param` at its `frame` slot re-points the frame alone.
+
+        Every check `Doc.insert` makes of a profile is remade of the
+        rewritten one: `slot_var_kind`, `would_cycle` for a frame that
+        reads the profile, `reads_its_reader` for one that reads it through
+        a space read by name, `profile_program_refused` for a step reading a
+        trace the new frame and list do not hold (any trace, drawn free).
+        A node that is no profile refuses
+        `set_drawn_on_non_profile`. Raises `ValueError` for faces traced
+        with no frame."""
+
+    @staticmethod
     def set_loft_sections(
         node: NodeId,
         first: tuple[_Operand, SectionId | None],
@@ -6001,16 +6044,23 @@ class Mesh:
         interior grid points."""
 
     @property
+    def chordal(self) -> Length:
+        """δ, the chordal budget the mesh was tessellated at: what a
+        refusal to write it names."""
+
+    @property
     def triangles(self) -> list[tuple[int, int, int]]:
         """Every patch's triangles, concatenated in the fixed export
         order — the same walk the STL writers make, so these and an
         exported file agree facet for facet.
 
         Indices point into `positions`, and the winding is OUTWARD
-        (counterclockwise seen from outside the material). That is
-        what makes a divergence-theorem volume over these triangles
-        POSITIVE for a closed body, and it is already stated in the
-        outward frame: do not re-apply a face sense on top of it."""
+        against each triangle's own face (counterclockwise seen from
+        outside the material), already stated in the outward frame: do
+        not re-apply a face sense on top of it. A divergence-theorem
+        volume over these triangles is the body's where the mesh bounds
+        a region; its sign alone does not say that it does: the STL
+        writers ask it."""
 
     @property
     def patch_count(self) -> int: ...
@@ -6041,7 +6091,9 @@ class Mesh:
     def to_stl_ascii(self, solid_name: Optional[str] = None) -> str:
         """The ASCII STL text, `solid <name>` first line.
 
-        The name is validated, not sanitized: a character outside the
+        Written only where each solid's mesh bounds a region on the
+        coordinates the file holds; otherwise raises `StlError`, naming
+        δ and what failed. The name is validated, not sanitized: a character outside the
         printable ASCII the single-line grammar admits raises
         `StlError`. Omitted, it is the Rust default — the generic part
         name `AsciiOptions` carries, so the file this door writes with
@@ -6050,7 +6102,9 @@ class Mesh:
     def to_stl_binary(self, header: Optional[str] = None) -> bytes:
         """The binary STL bytes.
 
-        `header` is the 80-byte header field's free text —
+        Written only where each solid's mesh bounds a region on the
+        coordinates the file holds; otherwise raises `StlError`, naming
+        δ and what failed. `header` is the 80-byte header field's free text —
         conventionally the producer. A header that does not fit, or
         that would make the file sniff as ASCII STL, raises
         `StlError` rather than being truncated or written. Omitted, it

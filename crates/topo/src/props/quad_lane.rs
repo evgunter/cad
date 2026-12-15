@@ -162,17 +162,18 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
         let normal = frame.axis();
         return Ok((planar_face_about(&loops, normal, centre)?, true));
     }
+    let place = <Interval as super::AtRestPolicy>::anchor_place();
     match moved_by(&surface, &loops, centre) {
         Some((surface, moved_loops)) => {
             let moved_held: Vec<Point3<Interval>> =
                 held.iter().map(|&p| moved_point(p, centre)).collect();
             Ok((
-                super::closed_form_of(&surface, &moved_loops, &moved_held, sense, band)?,
+                super::closed_form_of(&surface, &moved_loops, &moved_held, sense, band, place)?,
                 true,
             ))
         }
         None => {
-            let about_origin = super::closed_form_of(&surface, &loops, &held, sense, band)?;
+            let about_origin = super::closed_form_of(&surface, &loops, &held, sense, band, place)?;
             about_centre(about_origin.flux, about_origin.area, Point3::origin())
         }
     }
@@ -705,7 +706,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
             // projected one through its carrier in the chart's frame. A
             // fitted or focal-section image has neither on an analytic
             // chart's Green reduction, and refuses typed.
-            if let Some((p0, pa, pb, pl)) = image.harmonic_form() {
+            if let Some((p0, pa, pb, pl)) = image.stated_form() {
                 harmonic_carrier(&le.carrier)?;
                 let (t0, t1) = (iv(t0), iv(t1));
                 edges.push(quad::EdgeTermQ::Harmonic(TrimEdgeQ {

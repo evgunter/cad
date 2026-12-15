@@ -4,7 +4,7 @@ kind: issue
 title: Two plane faces of a slab Kε thick that share nothing (by the build, its two caps), spend the pair budget in the distance walk once the slab's side strips are read
 status: open
 opened: 2026-12-13
-priority: P3
+priority: P1
 cost: M
 refs: [a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget]
 ---

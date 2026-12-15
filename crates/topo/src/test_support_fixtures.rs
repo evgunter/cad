@@ -1135,6 +1135,36 @@ pub fn mapped_cube<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body
 }
 
+/// **A brick `size[0] × size[1] × size[2]` turned off the axes**: about
+/// `(37, −21, 13)` by 0.7 rad, its corner moved to `at`, so every
+/// coordinate rounds and no face lies along an axis.
+pub fn turned_brick<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    size: [f64; 3],
+    at: [f64; 3],
+    tol: Tol,
+) -> Body<T> {
+    let (x, y, z) = {
+        let n = (37.0_f64.powi(2) + 21.0_f64.powi(2) + 13.0_f64.powi(2)).sqrt();
+        (37.0 / n, -21.0 / n, 13.0 / n)
+    };
+    let (s, c) = geom_core::Real::sin_cos(0.7_f64);
+    let k = 1.0 - c;
+    let r = [
+        [c + x.powi(2) * k, x * y * k - z * s, x * z * k + y * s],
+        [y * x * k + z * s, c + y.powi(2) * k, y * z * k - x * s],
+        [z * x * k - y * s, z * y * k + x * s, c + z.powi(2) * k],
+    ];
+    mapped_cube::<T>(
+        move |a, b, c| {
+            let p = [a * size[0], b * size[1], c * size[2]];
+            let at = |i: usize| r[i][0] * p[0] + r[i][1] * p[1] + r[i][2] * p[2] + at[i];
+            let f = geom_core::test_support::fixture::<T>;
+            Point3::new(f(at(0)), f(at(1)), f(at(2)))
+        },
+        tol,
+    )
+}
+
 /// **A wedge cornered on a block's top**: the block `[−1, 3] × [−2, 2.5]
 /// × [0, 1]`, and a parallelepiped cornered at `(0.5, 0.2, 1)` by an
 /// `opening_deg` wedge angle, its face in the block's top plane tilted
@@ -2081,7 +2111,7 @@ pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> 
         }
     }
     for (_, slot) in &mut body.surfaces {
-        if let crate::SurfaceSlot::Described(surface) = slot {
+        if let Some(surface) = slot.plain_mut_for_tests() {
             *surface = surface.map_scalar(geom_core::lift::Stated(|x| map(Stored::Surface, x)));
         }
     }
@@ -2429,16 +2459,31 @@ pub(crate) fn oblique_rim_wall_from<T: geom_core::Decide + crate::props::AtRestP
 /// start corner at the carrier's start, its end corner at the carrier's
 /// end plus `off` (certified, so `off` lies within the run's zero band).
 /// Returns the body and the cap face.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 pub fn arc_cap<T: geom_core::Decide + crate::props::AtRestPolicy>(
     carrier: Curve3<T>,
     span: (T, T),
     off: Vec3<T>,
     tol: Tol,
 ) -> (Body<T>, FaceKey) {
+    try_arc_cap(carrier, span, off, tol).unwrap()
+}
+
+/// [`arc_cap`], with the operators' refusal (an arc whose certificate
+/// meets the kernel's size limit) handed back.
+///
+/// # Errors
+///
+/// The [`crate::EulerOpError`] of the arc's `mev` or the chord's `mef`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
+pub fn try_arc_cap<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    carrier: Curve3<T>,
+    span: (T, T),
+    off: Vec3<T>,
+    tol: Tol,
+) -> Result<(Body<T>, FaceKey), crate::EulerOpError> {
     let Curve3::Circle(conic_k) = carrier else {
         unreachable!("an arc cap is cut from a circle, and the caller passed another curve")
     };
@@ -2453,41 +2498,37 @@ pub fn arc_cap<T: geom_core::Decide + crate::props::AtRestPolicy>(
         frame: conic_k.frame(),
         radius: geom::Radius::fixture(radius, tol),
     });
-    let arc = body
-        .mev(
-            MevSite::Lone {
-                r#loop: seed.r#loop,
+    let arc = body.mev(
+        MevSite::Lone {
+            r#loop: seed.r#loop,
+        },
+        p1,
+        EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Intersection {
+                pair: SurfacePair::new(wall, plane),
+                selector: geom_brep::CurveSelector::Witness(
+                    carrier.eval(geom::mid_param(span.0, span.1)),
+                ),
             },
-            p1,
-            EdgeCurveSpec {
-                description: EdgeDescriptionSpec::Intersection {
-                    pair: SurfacePair::new(wall, plane),
-                    selector: geom_brep::CurveSelector::Witness(
-                        carrier.eval(geom::mid_param(span.0, span.1)),
-                    ),
-                },
-                carrier,
-                param_start: span.0,
-                param_end: span.1,
-            },
-            tol,
-        )
-        .unwrap();
-    let cap = body
-        .mef(
-            MefSite::Chords {
-                he1: arc.he_minus,
-                he2: arc.he_plus,
-            },
-            EdgeCurveSpec::line_between(p1, p0),
-            FaceSurface::Shared {
-                key: plane,
-                sense: true,
-            },
-            tol,
-        )
-        .unwrap();
-    (body, cap.face)
+            carrier,
+            param_start: span.0,
+            param_end: span.1,
+        },
+        tol,
+    )?;
+    let cap = body.mef(
+        MefSite::Chords {
+            he1: arc.he_minus,
+            he2: arc.he_plus,
+        },
+        EdgeCurveSpec::line_between(p1, p0),
+        FaceSurface::Shared {
+            key: plane,
+            sense: true,
+        },
+        tol,
+    )?;
+    Ok((body, cap.face))
 }
 
 /// **A planar half-disc cap** ([`arc_cap`]): the unit circle's arc from

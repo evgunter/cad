@@ -2,10 +2,13 @@
 id: a-chart-rows-certificate-and-an-edges-locus-are-held-bare-at-a-dual
 kind: issue
 title: a chart row's certificate and an edge's locus are held bare at a dual, where the edge's own certificate is empty by type
-status: open
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: M
+branch: boxfinish/bare-fields
+closed: 2026-12-13
+pr: 9108
 ---
 
 
@@ -61,3 +64,19 @@ Over the dual corpus: how many rows hold a certificate at a dual, and
 how many edges hold `Some(turn)` or `Some(locus)` there. It says
 whether this closes a live breach of DL3 or a hole nothing walks
 through; the type change stands either way.
+
+## Closed (2026-12-13, PR 9108)
+
+At a dual, a chart row's certificate and an edge's locus are held as
+`T::Carries<…>`, empty by type. Every row door goes through
+`PcurveCache::through_the_door`. At a dual it runs the door's checks on
+the value channel, refuses where its base refuses (DL3, as ruled at
+review), and drops the record. The fitted guard has one home.
+
+The single FULL review (NOT-MERGEABLE-AS-IS on one MAJOR: the
+closed-form door and `restated` checked nothing at a dual) and two delta
+reads were taken. The f64/Interval refusal differential over geom-brep's
+and topo's fast sets is the base's.
+
+The edge door's sibling is filed as
+`a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six`.

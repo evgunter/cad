@@ -232,7 +232,7 @@ fn under_the_sample_width<T: AtRestPolicy>() -> bool {
 /// the circle in both forms, which no row holds, and the ellipse, which
 /// has no exact class. At `Interval` where the band is under the image's
 /// sample width, the certificate reads in band and the row ends "not yet".
-fn a_bending_rim_certifies<T: AtRestPolicy + geom_core::Bounds>() {
+fn a_bending_rim_certifies<T: AtRestPolicy + geom_core::CertifiedBounds>() {
     for rim in RIMS {
         let (_, _, got) = minted::<T>(rim, 0.0);
         match got {
@@ -389,12 +389,11 @@ fn a_stored_row_off_its_wall_keeps_its_term_at_interval() {
 ///   row off the description and derives nothing, so its certificate's
 ///   refusal stands.
 ///
-/// `a_stated_wrong_general_row_keeps_its_term_at_f64` runs on every pull
-/// request; `a_stated_wrong_general_row_keeps_its_term_at_interval` is in
-/// the slow set, so a pull request runs it only where its added lines
-/// name it: a change to the edge door's stated route
-/// (`geom_brep::certify`) or the mint's relabel sites (`topo::pcurves`)
-/// should.
+/// Both scalars' rows are in the slow set (each is over the fast set's
+/// bar), so a pull request runs them only where its added lines name
+/// them: a change to the edge door's stated route (`geom_brep::certify`),
+/// the mint's relabel sites (`topo::pcurves`) or limb 2's hold of the
+/// image to the knot rectangle (`geom_brep::ssi::certify`) should.
 fn a_stated_wrong_general_row_keeps_its_term<T: AtRestPolicy + geom_core::Bounds>() {
     for rim in [Rim::Circle, Rim::Ellipse] {
         let (_, _, got) = minted::<T>(rim, 0.0);

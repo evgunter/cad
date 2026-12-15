@@ -101,9 +101,7 @@ pub enum MeshError {
     /// way. This is the other thing: a property RE-DERIVED from the
     /// emitted mesh, where the count is the only evidence there is.
     /// `tessellate` re-derives it too, in the cross-face census, which
-    /// is `debug_assertions`-only; in release this arm is the whole of
-    /// what sees a hole whose structural fact no guard in front of the
-    /// walk has found yet.
+    /// panics on a side used fewer than twice in every profile.
     ///
     /// The state is not otherwise unnamed — an empty patch leaves its
     /// face's chord segments used once by each neighbour, so the edge
@@ -168,8 +166,9 @@ pub enum MeshError {
 ///
 /// The check is **combinatorial only** — it inspects indices and
 /// counts, never positions: geometrically-zero-area slivers (distinct
-/// indices, coincident points) and globally-inverted shells both pass;
-/// [`signed_volume`] is the orientation backstop.
+/// indices, coincident points), globally-inverted shells and sheets that
+/// cross all pass. Whether each solid's mesh bounds a region is
+/// [`crate::read_bounds`]'s question.
 ///
 /// # Errors
 ///
@@ -219,8 +218,11 @@ pub fn check_mesh(mesh: &Mesh) -> Result<(), MeshError> {
 
 /// The mesh's signed volume by the divergence theorem,
 /// `V = (1/6)·Σ det[a−o, b−o, c−o]` over all triangles, with `o` the
-/// positions' bbox centre — positive for outward-wound closed meshes
-/// (the global orientation invariant).
+/// positions' bbox centre: the volume of the region a closed mesh bounds
+/// where it bounds one ([`crate::read_bounds`]). Its sign is no reading of
+/// that: a mesh within δ of a body thinner than δ can cross itself and
+/// sum to either sign, and two sheets can cross while the sum stays
+/// positive (`crates/mesh/README.md` `[mesh.boundary]`).
 ///
 /// Two distinct properties, with distinct premises:
 ///
@@ -304,6 +306,12 @@ pub struct VolumeMismatch {
 /// What this sees that [`check_mesh`] cannot is GEOMETRY: a face meshed
 /// as its complement, or wound inward, is a closed manifold mesh whose
 /// volume misses by a face's worth.
+///
+/// **What it admits widens as `delta · area` nears `volume`**, a body
+/// thinner than δ. The band is two-sided, `|got − volume| ≤ delta · area`:
+/// once `delta · area` reaches `volume` it admits a mesh that encloses
+/// nothing, and once it reaches `2 · volume` one turned inside out. Whether
+/// a mesh bounds a region is [`crate::read_bounds`]'s question.
 pub fn check_volume(mesh: &Mesh, volume: f64, area: f64, delta: f64) -> Result<(), VolumeMismatch> {
     let got = signed_volume(mesh);
     let bound = delta * area;
@@ -555,6 +563,7 @@ mod tests {
             .chain([Point3::new(0.875, 1e-9, 0.0)])
             .collect();
         let patch = |triangles: Vec<[u32; 3]>| FacePatch {
+            solid: Default::default(),
             face: FaceKey::default(),
             triangles,
         };
@@ -562,6 +571,7 @@ mod tests {
             positions,
             patches: vec![patch(vec![[0, 1, 2]]), patch(vec![[0, 1, 4]])],
             boundaries: Vec::new(),
+            chordal: 1.0,
         };
         assert_eq!(check_winding(&mesh), Ok(()), "thin, and resolved");
         mesh.patches[1].triangles.push([0, 1, 3]);

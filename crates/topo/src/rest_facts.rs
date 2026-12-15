@@ -3,8 +3,7 @@
 //! these and decides none of them.
 //!
 //! - **An edge's class** ([`EdgeClass`]): what check 4's whole-edge fold
-//!   read there. An edge check 4 exempts by kind (one beside a spline
-//!   face) has none.
+//!   read there, beside a spline face as beside an analytic one.
 //! - **A face's run from each edge and vertex of its boundary**
 //!   ([`geom_brep::BoundaryStations`]): how far the face runs from that
 //!   cell, measured across it and from below. Two faces that share the
@@ -171,6 +170,44 @@ pub struct Tier3Facts<T: geom_core::Real> {
     vertex_runs: SecondaryMap<FaceKey, BTreeMap<VertexKey, Lever<T>>>,
     singular: SecondaryMap<FaceKey, Vec<VertexKey>>,
     ties: SecondaryMap<VertexKey, Vec<TiedVertex<T>>>,
+}
+
+/// **Two edges leaving a vertex along one carrier**, as tier 3 found
+/// them (`crate::tied_vertex::settle`): a coincidence, not a tie, so no
+/// fact of it is kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Coincident {
+    pub(crate) vertex: VertexKey,
+    /// The two edges, in key order.
+    pub(crate) edges: [EdgeKey; 2],
+}
+
+/// **The coincidences tier 3 found**, each pair once, returned beside
+/// its facts and never among them. The at-rest gate takes them
+/// ([`Self::into_pairs`]) and refuses each that no record backs; every
+/// other reader of tier 3 says it leaves them
+/// ([`Self::left_to_the_gate`]).
+#[derive(Debug, Default)]
+#[must_use]
+pub(crate) struct Coincidences(Vec<Coincident>);
+
+impl Coincidences {
+    /// Hands on `found`, once per pair of edges.
+    pub(crate) fn hand_on(&mut self, found: Coincident) {
+        if !self.0.iter().any(|c| c.edges == found.edges) {
+            self.0.push(found);
+        }
+    }
+
+    /// The pairs, for the gate that reads them.
+    pub(crate) fn into_pairs(self) -> Vec<Coincident> {
+        self.0
+    }
+
+    /// **Read by no one here**: a door that runs tier 3 alone, or a
+    /// reading whose census reads every overlap itself, leaves the
+    /// coincidences to the at-rest gate and refuses none of them.
+    pub(crate) fn left_to_the_gate(self) {}
 }
 
 impl<T: geom_core::Real> Default for Tier3Facts<T> {

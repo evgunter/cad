@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use geom::Surface;
 use geom_core::k_stats::{self, Detached};
 use geom_core::{Band, Point3, Tol};
-use topo::{Body, EdgeKey, FaceKey};
+use topo::{AtRestBody, Body, EdgeKey, FaceKey};
 
 use crate::budget;
 use crate::chords::{compute_chords, edge_ends};
@@ -145,7 +145,7 @@ impl Patch {
     }
 }
 
-/// Tessellates a closed body into a watertight [`Mesh`] within the
+/// Tessellates a finished body into a watertight [`Mesh`] within the
 /// chordal tolerance `chordal` (δ, meters) of its exact surfaces —
 /// watertight as [`crate::validate::check_mesh`] reads it.
 ///
@@ -155,27 +155,23 @@ impl Patch {
 /// determinism contract (byte-identical mesh for identical
 /// `(body, chordal)`).
 ///
-/// The input is expected to be a closed solid at rest (tier 2, with
-/// tier-3 geometry); tessellation does not re-validate — corrupt input
-/// surfaces as typed errors where cheaply detectable (dangling keys,
-/// pending faces, certificate failures) and is otherwise
-/// garbage-in/garbage-out on the mesh *values*.
-/// [`crate::validate::check_mesh`] is the backstop for that, and
-/// **this function does not call it**: it is available to a caller,
-/// and the acceptance suites run it, but nothing on this path does.
+/// The body is one the at-rest gate passed ([`AtRestBody`]): a closed
+/// solid at rest, every face described and every row stored, so
+/// tessellation does not re-validate it.
+/// [`crate::validate::check_mesh`] is not called on this path: it is
+/// available to a caller, and the acceptance suites run it.
 /// What this path does census is the sides two faces' patches can share:
 /// one that two patches both have inside is split in each
 /// (`crate::join`).
 ///
 /// # Errors
 ///
-/// [`TessellateError`] (closed enum): invalid δ, a pending face, NURBS
-/// faces outside the chart lane's spline inventory (illegal-rational /
-/// C⁰-creased — `nurbs_cert`), unsupported carriers, a curved face whose
-/// loops have no reading in one sheet of its chart, empty loops, dangling
-/// keys, resolution overflow, certificate failure (a split's halves
-/// included), CDT insertion failure.
-pub fn tessellate(body: &Body<f64>, chordal: f64, tol: Tol) -> Result<Mesh, TessellateError> {
+/// [`TessellateError`] (closed enum): invalid δ, NURBS faces outside the
+/// chart lane's spline inventory (illegal-rational / C⁰-creased —
+/// `nurbs_cert`), unsupported carriers, a curved face whose loops have no
+/// reading in one sheet of its chart, dangling keys, resolution overflow,
+/// certificate failure (a split's halves included), CDT insertion failure.
+pub fn tessellate(body: &AtRestBody<f64>, chordal: f64, tol: Tol) -> Result<Mesh, TessellateError> {
     tessellate_impl(body, chordal, tol, None).map(|(mesh, _)| mesh)
 }
 
@@ -221,7 +217,7 @@ pub struct Tessellation {
 ///
 /// As [`tessellate`].
 pub fn tessellate_with(
-    body: &Body<f64>,
+    body: &AtRestBody<f64>,
     chordal: f64,
     tol: Tol,
     memo: &mut PatchMemo,
@@ -250,9 +246,7 @@ pub(crate) enum Lane {
 /// the lift's door and sizes nothing.
 ///
 /// A described NURBS face and an approximating surface's fit are the
-/// chart lane's like any other non-planar face (M7 — the flip of the
-/// historical first-arm refusal, whose record is on
-/// [`TessellateError::UnsupportedSurface`]); illegal-rational/C⁰ classes
+/// chart lane's like any other non-planar face (M7); illegal-rational/C⁰ classes
 /// refuse [`TessellateError::UnsupportedNurbsFace`] there. The fit is the
 /// geometry, so the triangles it produces are the face's own. The
 /// certificate's bound is deliberately NOT folded into the mesh tolerance
@@ -321,6 +315,9 @@ pub(crate) struct FaceRoute {
 /// it again from the surface ([`Routes::lane`]).
 pub(crate) struct Routes {
     lanes: HashMap<FaceKey, Option<Lane>>,
+    /// The band every face was routed at, which the passes after the
+    /// routing decide at too.
+    band: Band,
 }
 
 impl Routes {
@@ -345,7 +342,12 @@ impl Routes {
             .iter()
             .map(|r| (r.face, r.route.as_ref().ok().map(Route::lane)))
             .collect();
-        (Self { lanes }, routed)
+        (Self { lanes, band }, routed)
+    }
+
+    /// The band the faces were routed at.
+    pub(crate) fn band(&self) -> Band {
+        self.band
     }
 
     /// Face `fk`'s lane this run: `Some` where its route chose one, so
@@ -378,15 +380,17 @@ impl Routes {
 
 /// A face's surface ([`Body::face_surface`]), its misses named as the
 /// tessellator names them: the one door the tessellator reads a face's
-/// surface through, so a pending face is refused here and nowhere
-/// past it.
+/// surface through. A finished body has no pending face (tier 2 refuses
+/// one at rest).
 pub(crate) fn face_surface(
     body: &Body<f64>,
     fk: FaceKey,
 ) -> Result<&Surface<f64>, TessellateError> {
     body.face_surface(fk).map_err(|miss| match miss {
         topo::SurfaceMiss::Stale => TessellateError::MissingEntity { what: "face" },
-        topo::SurfaceMiss::Pending => TessellateError::UnsupportedSurface { face: fk },
+        topo::SurfaceMiss::Pending => {
+            unreachable!("a finished body's face {fk:?} has a pending surface")
+        }
     })
 }
 
@@ -422,11 +426,12 @@ struct FaceWork<'m> {
 /// The one implementation behind both doors: `memo` is `None` for
 /// [`tessellate`] and the path is then exactly the memo-free one.
 fn tessellate_impl(
-    body: &Body<f64>,
+    finished: &AtRestBody<f64>,
     chordal: f64,
     tol: Tol,
     memo: Option<&mut PatchMemo>,
 ) -> Result<(Mesh, PatchKeys), TessellateError> {
+    let body: &Body<f64> = finished;
     if !(chordal.is_finite() && chordal > 0.0) {
         return Err(TessellateError::InvalidChordalTolerance { value: chordal });
     }
@@ -745,8 +750,15 @@ fn tessellate_impl(
                     });
                     break;
                 }
+                let Some(solid) = body.solid_of_face(face.face) else {
+                    refusal = Some(TessellateError::MissingEntity {
+                        what: "a face's solid",
+                    });
+                    break;
+                };
                 patches.push(FacePatch {
                     face: face.face,
+                    solid,
                     triangles,
                 });
             }
@@ -784,6 +796,7 @@ fn tessellate_impl(
             positions,
             patches,
             boundaries,
+            chordal,
         },
         shared_below as u32,
         eps,
@@ -813,23 +826,19 @@ fn tessellate_impl(
 ///   (`[failure.taxonomy]`, row 4): no input shape makes it but the one
 ///   below.
 /// - **A side used fewer times** is the same bug, or a face that emitted
-///   the segment under other ids or not at all (issue 897), or an open
-///   body, which [`tessellate`] does not re-validate: a chord no second
-///   face uses is a side of one triangle there. It is read in debug
-///   builds only (`debug_assertions`), and panics there as a debug
-///   assertion. A `Body` does not say whether it is closed, so this arm
-///   moves to every profile with `tessellate` taking the finished body
-///   (`work/tesslie/tessellate-takes-the-finished-body.md`).
+///   the segment under other ids or not at all (issue 897). The body is
+///   finished, so closed, and no input shape leaves a chord no second face
+///   uses: it panics in every profile too.
 /// - **Either, at a chain of a tie one face holds, its chains apart**
 ///   ([`tie_chains_apart`]), refuses typed,
-///   [`TessellateError::TieChainsApart`], in the profile its arm runs in:
+///   [`TessellateError::TieChainsApart`], in every profile:
 ///   the face holds two edges between one vertex pair whose chords lie
 ///   on each other without being one chain bitwise, and reads a side of
 ///   either from where the chains fall, which can give a triangle the
 ///   other edge's ids. A triangle with a chain's segment as a side then
 ///   puts the other chain's segment past twice; one that meets a chain
 ///   only at its chord point leaves sides used once and nothing past
-///   twice, which only the debug arm reads. Chording a tie's edges alike
+///   twice. Chording a tie's edges alike
 ///   is `[mesh.ties]`'s and not yet built.
 fn joined(
     body: &Body<f64>,
@@ -858,23 +867,16 @@ fn joined(
             faces_using(&mesh, side)
         );
     }
-    #[cfg(debug_assertions)]
-    {
-        let short = first_side(&uses, short_of_two);
-        if let Some((side, _)) = short
-            && let Some((face, edges)) = tie_chains_apart(body, &mesh, side, eps)
-        {
+    if let Some((side, (n, _))) = first_side(&uses, short_of_two) {
+        if let Some((face, edges)) = tie_chains_apart(body, &mesh, side, eps) {
             return Err(TessellateError::TieChainsApart { face, edges });
         }
-        debug_assert!(
-            short.is_none(),
-            "side {:?} is an edge of {} triangles of faces {:?}, not two. The census counts \
-             and cannot say why. Known causes: the body is open, the faces meeting on that \
-             edge emitted the segment under different ids, or a face there emitted no \
+        unreachable!(
+            "side {side:?} is an edge of {n} triangles of faces {:?}, not two, on a finished \
+             body. The census counts and cannot say why. Known causes: the faces meeting on \
+             that edge emitted the segment under different ids, or a face there emitted no \
              triangle along it (issue 897)",
-            short.map(|(side, _)| side),
-            short.map_or(0, |(_, (n, _))| n),
-            short.map(|(side, _)| faces_using(&mesh, side))
+            faces_using(&mesh, side)
         );
     }
     Ok(mesh)
@@ -888,7 +890,6 @@ const fn past_two_or_one_way(n: usize, balance: i64) -> bool {
 
 /// A side used fewer than twice ([`EdgeUses::Short`]): a chord segment no
 /// triangle uses, or one triangle's alone.
-#[cfg(debug_assertions)]
 const fn short_of_two(n: usize, balance: i64) -> bool {
     matches!(EdgeUses::of(n, balance), EdgeUses::Short)
 }
@@ -1273,7 +1274,7 @@ mod patch_tests {
         /// shared.
         fn keel_ring(
             pose: &topo::test_support::meeting::Pose,
-        ) -> (Body<f64>, Mesh, [Vec<u32>; 2], FaceKey, u32) {
+        ) -> (AtRestBody<f64>, Mesh, [Vec<u32>; 2], FaceKey, u32) {
             use topo::test_support::{
                 FaceGeometry, describe_as_intersections, finished, prism_ops, split_plane,
             };
@@ -1310,7 +1311,7 @@ mod patch_tests {
             let topo::SplitPart::Body(walls) = r.above else {
                 panic!("the walls' side is empty");
             };
-            let body = walls.into_body();
+            let body = walls;
             let mesh = crate::tessellate(&body, 0.1, tol).expect("the ring meshes");
             let ring: Vec<_> = mesh
                 .boundaries
@@ -1414,11 +1415,10 @@ mod patch_tests {
         }
 
         /// **A crossing that meets the chain only at its point leaves sides
-        /// used once and none past twice**, which the debug arm reads: it
-        /// refuses typed there too. In a release build it is unread.
-        #[cfg(debug_assertions)]
+        /// used once and none past twice**, which the short arm reads: it
+        /// refuses typed there too.
         #[test]
-        fn a_tie_crossed_off_its_segments_refuses_typed_in_debug() {
+        fn a_tie_crossed_off_its_segments_refuses_typed() {
             let (body, mesh, chains, face, shared_below) = keel_ring(&apart());
             let crossed = crossed(mesh, &chains, face, false);
             let polylines: Vec<&[u32]> = crossed
@@ -1434,7 +1434,7 @@ mod patch_tests {
             assert_eq!(
                 first_side(&uses, past_two_or_one_way),
                 None,
-                "no side past twice or one way: only the debug arm reads it"
+                "no side past twice or one way: only the short arm reads it"
             );
             assert!(
                 matches!(
@@ -1513,7 +1513,11 @@ mod patch_tests {
         #[should_panic(expected = "after the join split every side two patches had inside")]
         fn a_mesh_whose_patches_overuse_a_side_does_not_join() {
             let tol = geom_core::Tol::witness();
-            let body = sweep::test_support::cube::<f64>(1.0, tol);
+            let body = sweep::test_support::finished(
+                "the cube",
+                sweep::test_support::cube::<f64>(1.0, tol),
+                tol,
+            );
             let mesh = crate::tessellate(&body, 0.1, tol).expect("the cube meshes");
             let shared_below = 1 + mesh
                 .boundaries

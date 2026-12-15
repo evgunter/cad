@@ -304,6 +304,14 @@ pub(crate) fn sliver_text(
                 "{what} is neither a definite corner nor definitely smooth{at}: {source}"
             );
         }
+        WedgeRung::Normal => format!("whether the spline face at {what} has one normal{at}"),
+        WedgeRung::Image => format!(
+            "where {what} lies on its spline face's chart{at}, which the kernel does not yet read"
+        ),
+        WedgeRung::Span => format!(
+            "whether {what} meets its spline face the same way between the points it is read \
+             at, which the kernel does not yet bound"
+        ),
         WedgeRung::Sign => format!("whether the corner at {what} is convex or concave{at}"),
         WedgeRung::Pairing => {
             format!("whether the material of the smooth faces at {what} lies on one side{at}")
@@ -766,13 +774,9 @@ pub(crate) fn sketch_chord<T: Real, S: SweptChord<T>>(seg: &S) -> (UnitVec2<T>, 
 /// lies along the axis, which the half turn fixes, so both placings
 /// carry it to the same direction.
 ///
-/// **What it touches: nothing.** `Curve3::circle_at` over the spec's
+/// **What it touches: nothing.** `Conic::point_at` over the spec's
 /// own carrier and span is the node the certifier evaluates; the
 /// placed carrier end is built here and thrown away.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn register_placed_carrier_ends<T: Real>(
     carrier: &Curve3<T>,
     param_end: T,
@@ -796,7 +800,7 @@ fn register_placed_carrier_ends<T: Real>(
             "a placed arc's carrier end from its placed sketch carrier end",
         ),
     ] {
-        let built = Curve3::circle_at(&circle.frame(), circle.radius_size(), param);
+        let built = geom::Conic::point_at(circle, param);
         let held = place.point(sketch);
         for (b, h) in [(built.x, held.x), (built.y, held.y), (built.z, held.z)] {
             b.register_equal(h, tol).handle(fact);
@@ -1827,12 +1831,14 @@ pub(crate) fn rest_join<T: Decide + topo::AtRestPolicy, E: From<EulerOpError>>(
 /// touching, over the whole row. A construction that knows its edge is
 /// such a row by construction states it here.
 ///
-/// `Ok(false)` where the edge's images in the two charts do not certify
-/// as one row at `band`: nothing is stored then.
+/// `Ok(false)` where the edge's images in the two charts are not read as
+/// one row at `band`: nothing is stored then.
 ///
 /// # Errors
 ///
-/// The restatement's refusal ([`Body::restate_stored_edge`]).
+/// The restatement's refusal ([`Body::restate_stored_edge`]), the shared
+/// row's certificate's among them: a picked row that does not certify is
+/// a finding.
 ///
 /// # Panics
 ///
@@ -1894,7 +1900,8 @@ pub(crate) fn rest_shared_row<T: Decide + topo::AtRestPolicy>(
 /// No dihedral is read here. Its one caller is loft's two caps, whose
 /// every edge is a cap–wall rim between a plane and a `Surface::Nurbs`
 /// wall; D2 exempts NURBS-adjacent edges from the must-carry demand,
-/// and loft's module doc says these rims are never classified.
+/// and the loft door classifies no cap–wall dihedral (loft's module
+/// doc); check 4 reads these rims at rest.
 ///
 /// # Panics
 ///
