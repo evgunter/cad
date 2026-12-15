@@ -836,3 +836,71 @@ fn a_disc_on_the_plate_is_confirmed_at_rest_over_the_faces_meet() {
         confirmed_at_tier_3_prime(doc.clone(), what, &members);
     }
 }
+
+/// REVIEW PROBE: two rods of radius 0.5 touching along the ruling at
+/// (0.5, 2.5), the second `h` tall, each rod's seams at `phase`.
+#[test]
+fn review_probe_two_rods() {
+    for (h, pa, pb) in [
+        (3e-5, 0.0, 0.0),
+        (1.0, 0.0, 0.0),
+        (3e-5, PI / 2.0, PI / 2.0),
+        (3e-5, 0.0, PI / 2.0),
+        (3e-5, PI / 2.0, 0.0),
+        (3e-5, 0.3, 0.3),
+        (3e-5, 1e-3, 1e-3),
+    ] {
+        let doc = ProfileDoc::empty_derived("probe-rods", Tol::witness());
+        let rod_at = |doc: ProfileDoc, cx: f64, length: f64, phase: f64| {
+            let (doc, profile) = insert(
+                doc,
+                Node::Profile(ProfileProgram {
+                    loops: vec![LoopProgram::circle_split(cx, 2.5, 0.5, 2, phase).expect("finite")],
+                    ids: Vec::new(),
+                    on: None,
+                }),
+            );
+            insert(
+                doc,
+                Node::Extrude {
+                    profile: profile.into(),
+                    distance: len(length),
+                },
+            )
+        };
+        let (doc, a) = rod_at(doc, 0.0, 1.0, pa);
+        let (doc, b) = rod_at(doc, 1.0, h, pb);
+        let (doc, b) = against(
+            doc,
+            a,
+            b,
+            &axes_at([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+        );
+        let (doc, u) = union_over(doc, &[a, b]);
+        let ev = run(&doc);
+        let said = match failure(&ev, u) {
+            Some(e) => format!("REFUSED {e:?}"),
+            None => match ev.value(u) {
+                None => "member refused".to_owned(),
+                Some(value) => {
+                    let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload
+                    else {
+                        panic!("not a body")
+                    };
+                    let ff = value
+                        .contacts()
+                        .rows()
+                        .iter()
+                        .filter(|c| matches!(c.record.kind(), topo::ContactKind::FaceFace(..)))
+                        .count();
+                    format!(
+                        "BUILT ff_records={ff} finished={:?}",
+                        body.holding().finished(Tol::witness()).map(|f| f.bar())
+                    )
+                }
+            },
+        };
+        let said: String = said.chars().take(700).collect();
+        eprintln!("PROBE2 h={h:e} phase_a={pa} phase_b={pb}: {said}");
+    }
+}
