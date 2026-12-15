@@ -5117,6 +5117,9 @@ fn pole_against_arc<T: Decide>(
     let in_span = match circle {
         Ok(Sign::Positive) => return Ok(AgainstArc::Circulates(NonzeroSign::Positive)),
         Ok(Sign::Negative) => return Ok(AgainstArc::Circulates(NonzeroSign::Negative)),
+        // The f64 sign of a norm is enough: a point off the axis only by
+        // rounding reads a foot of noise, and every point of the circle is
+        // then a nearest point, so the foot read is as good as any.
         Ok(Sign::Zero) | Err(_) => match decide(
             "props_sphere_pole_off_axis",
             Margin::sign_of(arc.axis.cross(p - arc.centre).norm()),
@@ -5207,6 +5210,11 @@ fn pole_side<T: Decide>(
         Climb::Undecided(e) => return Err(e),
         Climb::Passed => {}
     }
+    // `pole_turning` is `None` only for a whole arc whose circulation is
+    // unread. A whole arc reads `ρ·gap` Zero, so its span's margin to any
+    // foot is at least `−ρ·gap/2`, Zero: the foot is in span, and the pole
+    // is on the arc or escalated, never clear of it. Posed by
+    // `pole_climb_rows::a_whole_arcs_span_holds_the_foot_of_a_pole_in_band_of_its_circle`.
     let Some(turning) = pole_turning(center, pole, lp, &circulations, band)? else {
         unreachable!(
             "a whole arc's span holds every foot, so its circulation is read or the pole is on it"
@@ -5248,7 +5256,9 @@ fn circulation<T: Real>(arc: &SphereArc<T>, side: NonzeroSign) -> T {
 /// under its foot's chord `m` to the arc's nearer end, which keeps the
 /// image under `4π/3`: the bound is approached at a small circle's
 /// centre, where the image sweeps the arc's own span and `d < m` leaves
-/// at least `60°` clear on either side of the foot. `Ok(None)` for a
+/// at least `60°` clear on either side of the foot
+/// (`pole_climb_rows::an_arc_whose_circulation_is_unread_sweeps_under_four_thirds_of_a_turn`
+/// re-takes it). `Ok(None)` for a
 /// whole arc whose circulation is not read: a whole circle's image has
 /// no chord, and its circulation is its turn's sign.
 ///
@@ -7792,6 +7802,161 @@ mod pole_climb_rows {
             escalated(pole(2e-10, 3e-9)),
             Some("props_sphere_pole_circle"),
             "a band off the axis of a circle within ε, its foot in the span"
+        );
+    }
+
+    /// **A whole arc's span holds its pole's foot** ([`pole_side`]'s
+    /// `unreachable!`): an arc is whole (`props_sphere_pole_arc_full`)
+    /// only where `ρ·gap` reads Zero, and the foot of a pole in band of
+    /// its circle is then in its span or in band of it
+    /// (`props_sphere_pole_on_arc`), never clear, so a whole arc never
+    /// leaves its circulation unread. Posed at the corner a probe aimed
+    /// at it: a small circle notched about the north pole's foot, the
+    /// notch's half-width just under `ε/2`, the pole a few `ε` either
+    /// side of the circle, its foot at the notch's middle and at its
+    /// edge, at ε `1e-9` and `1e-12`. Each arc reads whole, each pole
+    /// reads off it or on it, and the pole's side is read without
+    /// reaching the `unreachable!`.
+    #[test]
+    fn a_whole_arcs_span_holds_the_foot_of_a_pole_in_band_of_its_circle() {
+        let (o, z) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let beta = 0.01_f64;
+        let rho = beta.sin();
+        for eps in [1e-9, 1e-12] {
+            let band = Band::new(eps, 10.0 * eps).unwrap();
+            for half in [0.499 * eps, 0.45 * eps, 0.2 * eps] {
+                for inset in [-9.0, -3.0, -0.5, 0.5, 3.0, 9.0].map(|k| k * eps) {
+                    // The circle's rim passes `inset` from the pole; the
+                    // foot is at parameter zero, from the cap's centre
+                    // toward the pole.
+                    let alpha = beta - inset;
+                    let axis = Vec3::new(alpha.sin(), 0.0, alpha.cos());
+                    let centre = o + axis * beta.cos();
+                    let toward = Vec3::new(-alpha.cos(), 0.0, alpha.sin());
+                    let on =
+                        |t: f64| centre + (toward * t.cos() + axis.cross(toward) * t.sin()) * rho;
+                    let g = half / rho;
+                    for foot in [0.0, 0.9 * g] {
+                        // The notch from `foot − g` to `foot + g` about the
+                        // pole's foot, read from the pole's side.
+                        let notch = sphere_loop(vec![arc(
+                            centre,
+                            axis,
+                            on(g - foot),
+                            core::f64::consts::TAU - 2.0 * g,
+                        )]);
+                        let a = &notch.arcs[0];
+                        assert_eq!(
+                            pole_arc_full(a.extent, a.radius, band),
+                            Ok(true),
+                            "ε {eps:e}, half-width {half:e}, inset {inset:e}: the arc reads whole"
+                        );
+                        let against = pole_against_arc(o, 1.0, a, o + z, band);
+                        assert!(
+                            !matches!(against, Ok(AgainstArc::Clear)),
+                            "ε {eps:e}, half-width {half:e}, inset {inset:e}, foot {foot:e}: {against:?}"
+                        );
+                        let side = pole_side(o, 1.0, unit_sphere_arm(), z, &notch, band);
+                        assert!(
+                            matches!(side, Ok(None) | Err(PropsError::Escalated { .. })),
+                            "ε {eps:e}, half-width {half:e}, inset {inset:e}, foot {foot:e}: {side:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **An arc whose circulation is unread sweeps under `4π/3`**
+    /// ([`pole_turning`]'s bound, which keeps `2·atan2(cross, lead)` at
+    /// least `2π/3` from its cut). Sampled over the arms' whole class: a
+    /// small circle of angular radius `r` on the unit sphere, the north
+    /// pole at signed distance `d = q·r` from it, the circle notched about
+    /// the pole's foot by a gap from `f₁` before it to `f₂` after it, each
+    /// end's chord to the foot past `|d|`, many of them driven to that
+    /// boundary. The sweep is re-taken apart from the code, as the
+    /// turning of a fine polyline on the stereographic image from the
+    /// pole, and the code's reading is held to it. The largest sweep is
+    /// approached at a small circle's centre (`q → 1`).
+    #[test]
+    fn an_arc_whose_circulation_is_unread_sweeps_under_four_thirds_of_a_turn() {
+        use core::f64::consts::{PI, TAU};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let (o, z) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        // The stereographic image from the north pole, in the plane
+        // `z = 0`.
+        let image = |p: Point3<f64>| {
+            let w = (p - o).normalize();
+            let s = (w - z).norm_squared() * 0.5;
+            (w.x / s, w.y / s)
+        };
+        let turn = |a: (f64, f64), b: (f64, f64)| {
+            // Oriented by `−pole`, as the code reads it.
+            (-(a.0 * b.1 - a.1 * b.0)).atan2(a.0 * b.0 + a.1 * b.1)
+        };
+        let mut largest = 0.0_f64;
+        let mut read = 0_usize;
+        for r in [1e-4, 1e-3, 0.01, 0.1, 0.5, 1.0, 1.5] {
+            let rho = f64::sin(r);
+            for q in [-1.9, -1.0, -0.5, 0.0, 0.5, 0.9, 0.99, 0.999, 0.9999] {
+                let d = q * r;
+                let alpha = r - d;
+                if alpha <= 0.0 || alpha >= PI || d.abs() >= 2.0 * rho {
+                    continue;
+                }
+                let axis = Vec3::new(alpha.sin(), 0.0, alpha.cos());
+                let centre = o + axis * r.cos();
+                let toward = Vec3::new(-alpha.cos(), 0.0, alpha.sin());
+                let on = |t: f64| centre + (toward * t.cos() + axis.cross(toward) * t.sin()) * rho;
+                // The least angle from the foot whose chord passes `|d|`.
+                let least = 2.0 * (d.abs() / (2.0 * rho)).asin();
+                let ends = [least * 1.0001, least + 0.01, least + 0.3, least + 1.0];
+                for f1 in ends.into_iter().filter(|f| *f > 0.0) {
+                    for f2 in ends.into_iter().filter(|f| *f > 0.0) {
+                        let extent = TAU - f1 - f2;
+                        if extent <= 0.01 {
+                            continue;
+                        }
+                        let n = 4000_u32;
+                        let points: Vec<(f64, f64)> = (0..=n)
+                            .map(|i| image(on(f2 + extent * f64::from(i) / f64::from(n))))
+                            .collect();
+                        let segments: Vec<(f64, f64)> = points
+                            .windows(2)
+                            .map(|w| (w[1].0 - w[0].0, w[1].1 - w[0].1))
+                            .collect();
+                        let inner: f64 = segments.windows(2).map(|s| turn(s[0], s[1])).sum();
+                        // A circle's tangent turns half a segment's angle
+                        // past each end chord.
+                        let first = turn(segments[0], segments[1]);
+                        let last = turn(segments[segments.len() - 2], segments[segments.len() - 1]);
+                        let polyline = inner + 0.5 * (first + last);
+                        let mut a = arc(centre, axis, on(f2), extent);
+                        a.at = on(f2 + extent);
+                        a.arrive = axis.cross(a.at - centre).normalize();
+                        let code = pole_turning(o, z, &sphere_loop(vec![a]), &[None], band)
+                            .unwrap()
+                            .unwrap();
+                        assert!(
+                            (code - polyline).abs() < 1e-4,
+                            "r {r}, q {q}, f₁ {f1}, f₂ {f2}: the code reads {code}, the image turns {polyline}"
+                        );
+                        largest = largest.max(polyline.abs());
+                        read += 1;
+                    }
+                }
+            }
+        }
+        assert!(read > 300, "{read} arcs sampled");
+        assert!(
+            largest < 4.0 * PI / 3.0,
+            "the largest sweep, {}π, is past 4π/3",
+            largest / PI
+        );
+        assert!(
+            largest > 1.3 * PI,
+            "the sample reaches the bound's corner: {}π",
+            largest / PI
         );
     }
 

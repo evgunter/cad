@@ -2130,8 +2130,10 @@ encodes no side: under either sense its face holds a pole, which is
 validity's to refuse. Nor does a loop whose poles both read undecided,
 each within the ambiguity band of an arc of the loop: such a face is
 measured under its bit alone. A pole within the band of an arc's circle
-and clear of the arc is read, so a pole's antipode in band of a great
-circle's plane reads unless it stands near the arc as well. A face with holes reads its side
+and clear of the arc is read: whether a pole stands on an arc is its
+distance to the arc's circle along the sphere and its foot's place in
+the arc's span, so a pole's antipode in band of a great circle reads
+unless its foot is in the arc's span as well. A face with holes reads its side
 off the sign of its own Gauss–Bonnet area. (8) In-house SVD and
 least-squares solvers with fixed elimination order
 (`geom-core/src/linalg`). (9) The curvo audit is `docs/CURVO-AUDIT.md`
