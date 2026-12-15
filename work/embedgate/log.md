@@ -423,3 +423,9 @@
   1. Finish the 9394 fix pass, with a pin doc note that FaceFace and EdgeFaceOffPlanes sit behind EdgeCrossing.
   2. Implement the crossing unit as specced anyway: every crossing body needs that kind.
   3. The faces-against-each-other row goes to P1 (the lane sets it on edge-point-ties). A tangent-line reading is a design question, so designers weigh it before anyone implements it.
+
+## 2026-12-15: FaceFace designer A reports
+- Recommends a touch line. A face–face record reads as one shared curve cell along the tangent locus. A record or key names each end, generalising the crossing's point name to a tie point. The question reads it as a slit-like rim shared by both faces, plus the second-order arm. A point tangency and a tangent circle refuse typed.
+- Premise: no planar first unit exists, since the smallest real case is a ruling on a cylinder. The face–face-only test bodies are under-recorded: they lack the cap-circle edge–face record, so refusing them is right.
+- Possible defect A flagged: `keeping(&u.body, ff_only)` finishes Ok on the two-solid union. Check it after designer B reports.
+- Waiting on designer B to reconcile.
