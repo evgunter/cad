@@ -292,7 +292,7 @@ fn foot_normal<T: Decide>(
 ) -> Result<(OutwardNormal<T>, Lever<T>), SideEscalation> {
     let foot = foot.map_err(|e| SideEscalation::FootInconclusive {
         role,
-        last_distance: e.nearest_distance,
+        last_distance: e.best_distance,
     })?;
     // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — foot_normal: a foot
     //   the side's normal is read at, to decide; a place held at T

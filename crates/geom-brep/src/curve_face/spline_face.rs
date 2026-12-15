@@ -606,7 +606,7 @@ impl<T: CertifiedBounds> Pair<'_, T> {
     /// foot on `chart` of the carrier's point there, with an enclosure of
     /// `F` at that state. The point's enclosure only seeds the foot, so its
     /// middle is taken. `None` where the foot is not found: a projection
-    /// that stopped short seeds with its nearest iterate only where that
+    /// that stopped short seeds with its best iterate only where that
     /// stands within the band's zero of the point ([`crate::stopped_foot`]).
     fn end_state(&self, end: f64, chart: &NurbsSurface<T>, band: Band) -> Option<End> {
         let c = self.path.at(exact(end));
@@ -615,10 +615,10 @@ impl<T: CertifiedBounds> Pair<'_, T> {
             Ok(foot) => (foot.u, foot.v),
             Err(short) => crate::stopped_foot::stopped_within(
                 "spline_face_end_foot",
-                short.nearest_distance,
+                short.best_distance,
                 band,
             )
-            .then_some((short.nearest_u, short.nearest_v))?,
+            .then_some((short.best_u, short.best_v))?,
         };
         let at = [end, u, v];
         Some(End {

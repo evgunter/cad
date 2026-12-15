@@ -66,3 +66,15 @@ is this one.
 - So the refusal is the stop criterion's, not a miss. A residual
   already decided Zero against the band at that distance needs no
   orthogonality.
+
+## 2026-12-15 — deleted by ONEROUND's `oneround/loop-stops`
+
+`PROJECT_EPS_POINT` is gone with both of its exits (coincidence and
+stagnation). A projection settles on the cosine or where an iterate
+repeats, and otherwise stops short at its budget, naming the stop
+(`geom::ProjectionStop`) and carrying its best iterate
+(`NurbsSurface::stopped_at`, `NurbsCurve3::stopped_at`). Each consumer
+reads that at its band, listed in the unit's PR. The sectarms foot rows
+record what moved (a kilometre-scale sphere × strip and plane × bump now
+certify where they refused). The m8_4 seam fixture scaled to 1024 m in
+this row was not re-run. Left open for KNOT to close.

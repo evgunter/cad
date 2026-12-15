@@ -1515,7 +1515,7 @@ fn gap_to(c: &Curve3<f64>, p: Point3<f64>) -> f64 {
 }
 
 /// **`p`'s foot on a spline carrier**, its parameter and distance: the
-/// projection ([`geom::NurbsCurve3::project`]), or the nearest iterate of
+/// projection ([`geom::NurbsCurve3::project`]), or the best iterate of
 /// one that stopped short, whose distance bounds `p`'s from above and
 /// is read at the file's band by the callers.
 fn spline_foot(n: &geom::NurbsCurve3<f64>, p: Point3<f64>) -> Option<(f64, f64)> {

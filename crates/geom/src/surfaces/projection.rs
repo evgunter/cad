@@ -44,10 +44,10 @@
 //!   ε₂ = [`PROJECT_EPS_COSINE`]; or an exact zero step through the
 //!   chart, `|Δu·S_u + Δv·S_v| = 0` (a domain-edge foot settles there:
 //!   the clamp pins the parameters); or an iterate repeated, at the
-//!   nearest iterate of the cycle it closes.
+//!   best iterate of the cycle it closes.
 //! - **Stopping short** (`crate::projection_policy`, "Where Newton
 //!   stops"): degenerate arithmetic or the budget end the run in the typed [`SurfaceProjectionInconclusive`], which
-//!   carries the nearest iterate, a distance bound from above and
+//!   carries the best iterate, a distance bound from above and
 //!   nothing tighter — never a foot.
 //!
 //! # Honesty, in two parameters
@@ -63,8 +63,7 @@
 use geom_core::{Bounds, CertifiedBounds, Point3, Readable, Real};
 
 use crate::projection_policy::{
-    Held, Nearest, PROJECT_EPS_COSINE, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, ProjectionStop,
-    mid,
+    Held, PROJECT_EPS_COSINE, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, ProjectionStop, mid,
 };
 use crate::surfaces::NurbsSurface;
 
@@ -108,7 +107,7 @@ pub struct SurfaceProjection<T: Real> {
 
 /// **The typed refusal of a run that stopped short of a foot**
 /// (`crate::projection_policy`, "Stopping short"): the stop, and the
-/// nearest iterate the run held, whose distance bounds the query
+/// best iterate the run held, whose distance bounds the query
 /// point's distance from the surface above and nothing tighter
 /// ([`NurbsSurface::stopped_at`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -117,25 +116,25 @@ pub struct SurfaceProjectionInconclusive {
     pub iterations: usize,
     /// What stopped the run.
     pub stop: ProjectionStop,
-    /// The nearest iterate's `u` (NaN where the run held none).
-    pub nearest_u: f64,
-    /// The nearest iterate's `v` (NaN where the run held none).
-    pub nearest_v: f64,
+    /// The best iterate's `u` (NaN where the run held none).
+    pub best_u: f64,
+    /// The best iterate's `v` (NaN where the run held none).
+    pub best_v: f64,
     /// `|S − P|` there, read at `f64` (NaN where the run held none).
-    pub nearest_distance: f64,
+    pub best_distance: f64,
 }
 
 impl core::fmt::Display for SurfaceProjectionInconclusive {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "surface projection stopped short after {} iterations, as {}: its nearest \
+            "surface projection stopped short after {} iterations, as {}: its best \
              iterate is (u, v) = ({}, {}), at distance {}",
             self.iterations,
             self.stop,
-            Readable(self.nearest_u),
-            Readable(self.nearest_v),
-            Readable(self.nearest_distance)
+            Readable(self.best_u),
+            Readable(self.best_v),
+            Readable(self.best_distance)
         )
     }
 }
@@ -230,7 +229,6 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         let mut u = seed_u.clamp(ulo, uhi);
         let mut v = seed_v.clamp(vlo, vhi);
         let mut iterations = 0usize;
-        let mut nearest = Nearest::new();
         let mut held = Held::new();
         let stop = loop {
             if iterations == PROJECT_MAX_ITERS {
@@ -248,7 +246,6 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             // T-valued jet above is what the accepted payload is built
             // from (module docs: f64 structure, T payload).
             let dist = mid(r.norm());
-            nearest.offer((u, v), dist);
             let fu = mid(j.du.dot(r));
             let fv = mid(j.dv.dot(r));
             let speed_u = mid(j.du.norm());
@@ -289,7 +286,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                     ..settled
                 });
             }
-            held.hold((u, v), dist);
+            held.hold((u, v), dist, moved);
             if let Some((cu, cv)) = held.cycle((un, vn)) {
                 if let Some(foot) = self.foot_at(p, (cu, cv), iterations) {
                     return Ok(foot);
@@ -299,18 +296,18 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             u = un;
             v = vn;
         };
-        let ((nearest_u, nearest_v), nearest_distance) =
-            nearest.at.unwrap_or(((f64::NAN, f64::NAN), f64::NAN));
+        let ((best_u, best_v), best_distance) =
+            held.shortest().unwrap_or(((f64::NAN, f64::NAN), f64::NAN));
         Err(SurfaceProjectionInconclusive {
             iterations,
             stop,
-            nearest_u,
-            nearest_v,
-            nearest_distance,
+            best_u,
+            best_v,
+            best_distance,
         })
     }
 
-    /// **The nearest iterate of a run that stopped short**, evaluated at
+    /// **The best iterate of a run that stopped short**, evaluated at
     /// the consumer's scalar (`crate::projection_policy`, "Stopping
     /// short"): a point of the surface and its distance from `p`, which
     /// bounds `p`'s distance from the surface above and nothing tighter.
@@ -322,7 +319,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         p: Point3<T>,
         short: &SurfaceProjectionInconclusive,
     ) -> Option<SurfaceProjection<T>> {
-        self.foot_at(p, (short.nearest_u, short.nearest_v), short.iterations)
+        self.foot_at(p, (short.best_u, short.best_v), short.iterations)
     }
 
     /// The surface's point at the iterate `(u, v)` as a foot of `p`, at

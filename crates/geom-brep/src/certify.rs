@@ -3379,7 +3379,7 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
     /// # Errors
     ///
     /// [`geom::SurfaceProjectionInconclusive`] when Newton stops short
-    /// with its nearest iterate not shown within the band of `point`.
+    /// with its best iterate not shown within the band of `point`.
     pub fn surface_foot(
         self,
         surface: &geom::NurbsSurface<T>,

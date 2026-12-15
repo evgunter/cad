@@ -1,6 +1,6 @@
 //! **A projection read at a band** (DESIGN `[tolerance.recourse]` (iv)):
 //! a foot `geom`'s projectors settled on is a foot; a run that stopped
-//! short hands back its nearest iterate, a point of the curve or surface
+//! short hands back its best iterate, a point of the curve or surface
 //! whose distance bounds the query point's distance above and nothing
 //! tighter (`geom::NurbsSurface::stopped_at`). Read at the band, that
 //! distance can show the point within the band's zero of the curve or
@@ -23,12 +23,12 @@ pub(crate) fn stopped_within<T: Decide>(row: &'static str, distance: T, band: Ba
 
 /// `run`, a projection of `p` onto `surface`, read at `band` (module
 /// docs): its foot where it settled, or where it stopped short its
-/// nearest iterate if that stands within the band's zero of `p`, decided
+/// best iterate if that stands within the band's zero of `p`, decided
 /// under `row`.
 ///
 /// # Errors
 ///
-/// `run`'s refusal where it stopped short and its nearest iterate is not
+/// `run`'s refusal where it stopped short and its best iterate is not
 /// shown within the band.
 pub fn surface_foot<T: Decide + CertifiedBounds>(
     surface: &NurbsSurface<T>,

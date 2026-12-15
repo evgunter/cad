@@ -77,7 +77,7 @@ fn dense_true_sup(c: &NurbsCurve3<f64>, wall: &NurbsSurface<f64>) -> (f64, usize
             }
             Err(e) => {
                 unconverged += 1;
-                e.nearest_distance
+                e.best_distance
             }
         };
         sup = sup.max(plane_res.max(wall_res));

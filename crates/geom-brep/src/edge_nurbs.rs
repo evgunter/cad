@@ -3392,7 +3392,7 @@ where
         ));
         let proj = placed_foot(wall, p).map_err(|e| PlaneNurbsRefusal::FootPointInconclusive {
             sample: i,
-            last_distance: e.nearest_distance,
+            last_distance: e.best_distance,
         })?;
         let foot = Point2::new(proj.u, proj.v);
         uv.push(foot);
@@ -3405,7 +3405,7 @@ where
 }
 
 /// **Where the mint places a point's foot on a wall**: the projection's
-/// foot, or the nearest iterate of one that stopped short. A placed foot
+/// foot, or the best iterate of one that stopped short. A placed foot
 /// is structure: the image fitted through it is read by the certificate,
 /// whose limb 1 reads a stopped foot at its band (`ssi::certify`).
 fn placed_foot<T: geom_core::CertifiedBounds>(
@@ -3435,7 +3435,7 @@ fn placed_foot<T: geom_core::CertifiedBounds>(
 ///
 /// [`PlaneNurbsRefusal::FootPointInconclusive`] when the projection
 /// holds no iterate (never a best-effort foot); one that stopped short
-/// places the foot at its nearest iterate ([`placed_foot`]).
+/// places the foot at its best iterate ([`placed_foot`]).
 pub(crate) fn chart_foot<T>(
     point: Point3<T>,
     wall: &NurbsSurface<T>,
@@ -3445,7 +3445,7 @@ where
 {
     let proj = placed_foot(wall, point).map_err(|e| PlaneNurbsRefusal::FootPointInconclusive {
         sample: 0,
-        last_distance: e.nearest_distance,
+        last_distance: e.best_distance,
     })?;
     Ok(Point2::new(proj.u, proj.v))
 }
@@ -3562,7 +3562,7 @@ where
             .map(|p| Point2::new(p.u, p.v))
             .map_err(|e| PlaneNurbsRefusal::FootPointInconclusive {
                 sample: first_rung_sample(at),
-                last_distance: e.nearest_distance,
+                last_distance: e.best_distance,
             })
     };
     let climb = || -> Option<NurbsCurve2<f64>> {
@@ -3678,8 +3678,10 @@ fn knot_lines<T: Bounds>(wall: &NurbsSurface<T>, degree: usize) -> Vec<KnotLine>
 
 /// Where the first rung's path crosses each of `lines`, each found by
 /// halving between the two feet it falls between, to `f64`'s resolution:
-/// the node on the far side of the line nearest it. In fraction order,
-/// one node per fraction.
+/// the node on the far side of the line nearest it, held on the line. Its
+/// foot there may stand a float off the line on either side of a crease,
+/// and an image broken a float short of the line crosses it inside a
+/// piece. In fraction order, one node per fraction.
 ///
 /// # Errors
 ///
@@ -3713,7 +3715,13 @@ fn crossings(
                     far = node;
                 }
             }
-            found.push(far);
+            let mut on = far;
+            if axis == 0 {
+                on.foot.x = k;
+            } else {
+                on.foot.y = k;
+            }
+            found.push(on);
         }
     }
     found.sort_by(|a, b| a.at.total_cmp(&b.at));

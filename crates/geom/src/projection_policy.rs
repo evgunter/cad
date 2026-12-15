@@ -74,7 +74,8 @@
 //! gone as far as the arithmetic takes it. An exact zero step is the
 //! cycle of one (a clamp at the domain's edge pins the parameter, or the
 //! iterate is Newton's fixed point), and the foot is that iterate; on a
-//! longer cycle it is the cycle's nearest iterate. No length is compared
+//! longer cycle it is the cycle's iterate whose step is shortest
+//! (`Held`). No length is compared
 //! with a threshold, so a point off a surface by less than the
 //! coordinates can resolve settles where its iterates circle, as a point
 //! near the origin does.
@@ -87,8 +88,8 @@
 //! # Stopping short
 //!
 //! Never a best-effort answer: each half returns its own typed refusal,
-//! naming the stop and carrying the **nearest iterate** it held, the one
-//! standing least far from the query point. That iterate is a point of
+//! naming the stop and carrying the **best iterate** it held, the one
+//! whose step is shortest (`Held`). That iterate is a point of
 //! the curve or surface, so its distance bounds the query point's
 //! distance from the curve or surface above, and nothing tighter: a
 //! consumer that reads it ([`crate::NurbsSurface::stopped_at`],
@@ -174,11 +175,17 @@ impl core::fmt::Display for ProjectionStop {
     }
 }
 
-/// **The iterates a run has held** (module docs, "Where Newton stops"),
-/// each with its distance, to read a cycle off: at most
-/// [`PROJECT_MAX_ITERS`], one a step.
+/// **The iterates a run has held** (module docs, "Where Newton stops"):
+/// each with its distance from the query point and the length of the
+/// step taken from it, at most [`PROJECT_MAX_ITERS`], one a step. An
+/// iterate whose distance or step is not a number is not held.
+///
+/// Among held iterates, the foot is the one whose step is shortest:
+/// Newton's step is its own first-order reading of how far an iterate
+/// stands from the foot along the curve or surface, where the distance
+/// from the query point moves only to second order.
 pub(crate) struct Held<P: Copy + PartialEq> {
-    held: [Option<(P, f64)>; PROJECT_MAX_ITERS],
+    held: [Option<(P, f64, f64)>; PROJECT_MAX_ITERS],
     count: usize,
 }
 
@@ -190,46 +197,38 @@ impl<P: Copy + PartialEq> Held<P> {
         }
     }
 
-    /// Holds `at`, the iterate a step was taken from, at `distance`.
-    pub(crate) fn hold(&mut self, at: P, distance: f64) {
+    /// Holds `at`, standing `distance` from the query point, whose step
+    /// is `step` long.
+    pub(crate) fn hold(&mut self, at: P, distance: f64, step: f64) {
+        if distance.is_nan() || step.is_nan() {
+            return;
+        }
         if let Some(slot) = self.held.get_mut(self.count) {
-            *slot = Some((at, distance));
+            *slot = Some((at, distance, step));
             self.count += 1;
         }
     }
 
-    /// Where `next` is an iterate already held, the nearest iterate of
-    /// the cycle it closes (from that iterate on); a NaN distance is
-    /// never the nearest while another is a number.
+    /// Where `next` is an iterate already held, the foot of the cycle it
+    /// closes: its iterate with the shortest step, from that iterate on.
     pub(crate) fn cycle(&self, next: P) -> Option<P> {
         let held = &self.held[..self.count];
         let first = held
             .iter()
-            .position(|h| h.is_some_and(|(p, _)| p == next))?;
-        held[first..]
-            .iter()
+            .position(|h| h.is_some_and(|(p, ..)| p == next))?;
+        Self::shortest_of(&held[first..]).map(|(at, _)| at)
+    }
+
+    /// The held iterate with the shortest step, and its distance.
+    pub(crate) fn shortest(&self) -> Option<(P, f64)> {
+        Self::shortest_of(&self.held[..self.count])
+    }
+
+    fn shortest_of(held: &[Option<(P, f64, f64)>]) -> Option<(P, f64)> {
+        held.iter()
             .flatten()
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|&(at, _)| at)
-    }
-}
-
-/// The nearest iterate of a run so far: its parameter and its
-/// distance, kept where an iterate stands strictly nearer (a NaN
-/// distance never does).
-pub(crate) struct Nearest<P: Copy> {
-    pub(crate) at: Option<(P, f64)>,
-}
-
-impl<P: Copy> Nearest<P> {
-    pub(crate) const fn new() -> Self {
-        Self { at: None }
-    }
-
-    pub(crate) fn offer(&mut self, at: P, distance: f64) {
-        if self.at.is_none_or(|(_, d)| distance < d) && !distance.is_nan() {
-            self.at = Some((at, distance));
-        }
+            .min_by(|a, b| a.2.total_cmp(&b.2))
+            .map(|&(at, distance, _)| (at, distance))
     }
 }
 

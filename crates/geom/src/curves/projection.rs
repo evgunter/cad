@@ -27,11 +27,11 @@
 //! - **Settling**: the Book's *cosine* condition
 //!   `|g| ≤` [`PROJECT_EPS_COSINE`]`·|C′|·|C − P|`, an exact zero step
 //!   along the curve, `|Δt|·|C′| = 0` (a domain-end foot settles there:
-//!   the clamp pins `t`), or an iterate repeated, at the nearest iterate
+//!   the clamp pins `t`), or an iterate repeated, at the best iterate
 //!   of the cycle it closes.
 //! - **Stopping short** (`crate::projection_policy`, "Where Newton
 //!   stops"): degenerate arithmetic or the budget end the run in the typed [`ProjectionInconclusive`], which carries
-//!   the nearest iterate, a distance bound from above and nothing
+//!   the best iterate, a distance bound from above and nothing
 //!   tighter — never a foot.
 //!
 //! # Honesty, in one parameter
@@ -52,13 +52,12 @@ use geom_core::{Bounds, CertifiedBounds, Point2, Point3, Readable, Real};
 
 use crate::curves::{NurbsCurve2, NurbsCurve3};
 use crate::projection_policy::{
-    Held, Nearest, PROJECT_EPS_COSINE, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, ProjectionStop,
-    mid,
+    Held, PROJECT_EPS_COSINE, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, ProjectionStop, mid,
 };
 
 /// **The typed refusal of a run that stopped short of a foot**
 /// (`crate::projection_policy`, "Stopping short"): the stop, and the
-/// nearest iterate the run held, whose distance bounds the query
+/// best iterate the run held, whose distance bounds the query
 /// point's distance from the curve above and nothing tighter (each
 /// curve's `stopped_at`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -67,22 +66,22 @@ pub struct ProjectionInconclusive {
     pub iterations: usize,
     /// What stopped the run.
     pub stop: ProjectionStop,
-    /// The nearest iterate's parameter (NaN where the run held none).
-    pub nearest_t: f64,
-    /// `|C(nearest_t) − P|`, read at `f64` (NaN where the run held none).
-    pub nearest_distance: f64,
+    /// The best iterate's parameter (NaN where the run held none).
+    pub best_t: f64,
+    /// `|C(best_t) − P|`, read at `f64` (NaN where the run held none).
+    pub best_distance: f64,
 }
 
 impl core::fmt::Display for ProjectionInconclusive {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "projection stopped short after {} iterations, as {}: its nearest iterate is \
+            "projection stopped short after {} iterations, as {}: its best iterate is \
              t = {}, at distance {}",
             self.iterations,
             self.stop,
-            Readable(self.nearest_t),
-            Readable(self.nearest_distance)
+            Readable(self.best_t),
+            Readable(self.best_distance)
         )
     }
 }
@@ -196,7 +195,6 @@ macro_rules! nurbs_project {
                 let (lo, hi) = self.domain();
                 let mut t = seed.clamp(lo, hi);
                 let mut iterations = 0usize;
-                let mut nearest = Nearest::new();
                 let mut held = Held::new();
                 let stop = loop {
                     if iterations == PROJECT_MAX_ITERS {
@@ -215,7 +213,6 @@ macro_rules! nurbs_project {
                     // accepted payload is built from (module docs:
                     // f64 structure, T payload).
                     let dist = mid(d.norm());
-                    nearest.offer(t, dist);
                     let g = mid(c1.dot(d));
                     let speed = mid(c1.norm());
                     let settled = $Projection {
@@ -243,7 +240,7 @@ macro_rules! nurbs_project {
                             ..settled
                         });
                     }
-                    held.hold(t, dist);
+                    held.hold(t, dist, ((tn - t) * speed).abs());
                     if let Some(ct) = held.cycle(tn) {
                         if let Some(foot) = self.foot_at(p, ct, iterations) {
                             return Ok(foot);
@@ -252,16 +249,16 @@ macro_rules! nurbs_project {
                     }
                     t = tn;
                 };
-                let (nearest_t, nearest_distance) = nearest.at.unwrap_or((f64::NAN, f64::NAN));
+                let (best_t, best_distance) = held.shortest().unwrap_or((f64::NAN, f64::NAN));
                 Err(ProjectionInconclusive {
                     iterations,
                     stop,
-                    nearest_t,
-                    nearest_distance,
+                    best_t,
+                    best_distance,
                 })
             }
 
-            /// **The nearest iterate of a run that stopped short**,
+            /// **The best iterate of a run that stopped short**,
             /// evaluated at the consumer's scalar
             /// (`crate::projection_policy`, "Stopping short"): a point of
             /// the curve and its distance from `p`, which bounds `p`'s
@@ -274,7 +271,7 @@ macro_rules! nurbs_project {
                 p: $Point<T>,
                 short: &ProjectionInconclusive,
             ) -> Option<$Projection<T>> {
-                self.foot_at(p, short.nearest_t, short.iterations)
+                self.foot_at(p, short.best_t, short.iterations)
             }
 
             /// The curve's point at the iterate `t` as a foot of `p`, at

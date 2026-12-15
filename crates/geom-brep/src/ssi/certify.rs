@@ -708,7 +708,7 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         // makes a disagreement visible rather than hidden by a global
         // seeding sweep landing somewhere else. The seed is a
         // parameter — `f64` structure on both sides of the M6-2 lift.
-        // A run that stopped short is read at its nearest iterate, whose
+        // A run that stopped short is read at its best iterate, whose
         // distance can show the sample on the surface and nothing else
         // (`crate::stopped_foot`): undecided otherwise, never a miss.
         let p = pcurve.eval(th);
@@ -719,7 +719,7 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
                 None => {
                     return Err(SsiError::FootPointInconclusive {
                         t,
-                        last_distance: short.nearest_distance,
+                        last_distance: short.best_distance,
                     });
                 }
             },
@@ -782,7 +782,7 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         };
         let p = pcurve.eval(th);
         let c = carrier.eval(th);
-        // A run that stopped short is read at its nearest iterate, which
+        // A run that stopped short is read at its best iterate, which
         // can show the foot on the surface and nothing else.
         let foot = surface
             .project_from_seed(c, p.x.lo(), p.y.lo())

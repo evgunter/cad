@@ -176,7 +176,7 @@ fn a_sphere_cuts_the_strip_in_two_arcs_across_it() {
 /// read whole at ε 1e-9 (its own band): two branches, as at the origin.
 /// One float spacing there is past 1e-13 m, so limb 1's foot on the
 /// strip's chart stops on its own iterates rather than its cosine, and
-/// its nearest iterate is read at the band
+/// its best iterate is read at the band
 /// (`work/sectarms/a-chart-limb-1-foot-refuses-a-pose-far-from-the-origin.md`).
 /// Red against a foot accepted only within an absolute distance, or a
 /// stopped foot read as a refusal whatever its distance.

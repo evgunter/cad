@@ -75,7 +75,7 @@ impl TubeCell<2> for UvRect {
 /// # Errors
 ///
 /// [`SsiError::FootPointInconclusive`] when the projection stops short
-/// with its nearest iterate not shown within the band of `seed`.
+/// with its best iterate not shown within the band of `seed`.
 pub(crate) fn foot(
     s: &NurbsSurface<f64>,
     seed: Point3<f64>,
@@ -85,7 +85,7 @@ pub(crate) fn foot(
         .map(|f| (f.u, f.v))
         .map_err(|e| SsiError::FootPointInconclusive {
             t: f64::NAN,
-            last_distance: e.nearest_distance,
+            last_distance: e.best_distance,
         })
 }
 

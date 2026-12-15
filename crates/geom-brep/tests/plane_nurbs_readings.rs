@@ -297,7 +297,7 @@ fn the_plane_doors_refuse_a_curved_partner() {
 /// over `[0, 1]²` whose middle nine controls stand 0.6 up) cut by the
 /// level plane at 0.15, the whole pose moved along `x`, at ε 1e-6. At
 /// 1000, 2000 and 4000 m the loop certifies: where the foot's Newton run
-/// stops short of its cosine, its nearest iterate is read at the band
+/// stops short of its cosine, its best iterate is read at the band
 /// (`work/sectarms/a-chart-limb-1-foot-refuses-a-pose-far-from-the-origin.md`).
 /// Red against a foot accepted only within an absolute distance, which
 /// one float spacing passes beyond 512 m. Run at its own band.

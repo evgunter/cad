@@ -423,7 +423,7 @@ fn crossing_knots(solid: &SolidSpec, f: usize, along_v: bool, eps_in: f64) -> Ve
 
 /// Face `f`'s boundary samples on its chart `s`: each edge at nine
 /// points, each read by projection as `[u, v, |S_u|, |S_v|]` at its
-/// foot, or at the nearest iterate of a projection that stopped short. A
+/// foot, or at the best iterate of a projection that stopped short. A
 /// sample whose projection held no iterate is no evidence, and is left
 /// out.
 fn feet(solid: &SolidSpec, f: usize, s: &NurbsSurface<f64>) -> Vec<[f64; 4]> {
@@ -935,7 +935,7 @@ fn split_face_once(
     let line = Span::new(&reading, read_span);
     // The chart's side of a point: its coordinate across the line, read
     // at its foot, which must lie within the band of it. A projection that
-    // stopped short is read at its nearest iterate, whose distance bounds
+    // stopped short is read at its best iterate, whose distance bounds
     // the point's from above.
     let side_at = |p: Point3<f64>| -> Option<Side> {
         let f = s

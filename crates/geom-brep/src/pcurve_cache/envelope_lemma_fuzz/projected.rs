@@ -297,7 +297,7 @@ fn a_carrier_on_its_chart_images_exactly_at_f64_and_interval() {
 
 /// The seed at which [`a_carrier_on_its_chart_images_exactly_at_f64_and_interval`]
 /// drew a torus spline whose `Interval` certificate escalates at ε 1e-12.
-const EXACTNESS_FRAME_COST_SEED: u64 = 0xe36d_1e24_2801_47a5;
+const EXACTNESS_FRAME_COST_SEED: u64 = 0xbb3d_a7f6_656d_a9e2;
 
 /// **The exactness sweep at the seed that draws the frame cost**: at
 /// ε 1e-12 at least one draw's `Interval` certificate escalates

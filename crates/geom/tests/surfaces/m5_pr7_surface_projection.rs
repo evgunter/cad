@@ -159,8 +159,8 @@ fn poison_input_refuses_typed_and_never_panics() {
     let bad = s.project(Point3::new(f64::NAN, 0.0, 0.0));
     let e = bad.expect_err("NaN converges nowhere");
     assert!(
-        e.nearest_distance.is_nan(),
-        "poison holds no nearest iterate: {e:?}"
+        e.best_distance.is_nan(),
+        "poison holds no best iterate: {e:?}"
     );
     // The Display carries the diagnosis without pretending to a foot.
     let msg = format!("{e}");
@@ -233,8 +233,8 @@ fn an_overflowing_residual_refuses_rather_than_reporting_an_infinite_foot() {
     match s.project(p) {
         Err(e) => {
             assert!(
-                e.nearest_distance.is_nan() && s.stopped_at(p, &e).is_none(),
-                "an overflowed residual holds no nearest iterate: {e:?}"
+                e.best_distance.is_nan() && s.stopped_at(p, &e).is_none(),
+                "an overflowed residual holds no best iterate: {e:?}"
             );
         }
         Ok(pr) => panic!("an overflowed residual was reported as a foot point: {pr:?}"),
@@ -357,10 +357,10 @@ fn the_sweep_and_the_newton_jets_mint_their_unknowns() {
 /// own at nine places: one float spacing there is past 1e-13 m, so the
 /// cosine reads rounding and the run settles where its iterates repeat,
 /// or stops short at its budget. Every run hands back a foot
-/// within 1e-11 m of its point — settled, or the nearest iterate of a run
+/// within 1e-11 m of its point — settled, or the best iterate of a run
 /// that stopped short — and the row asserts that some run did stop
 /// short, so the stopped path is read. Red against a run refused with no
-/// iterate handed back, and against a nearest iterate that is not the
+/// iterate handed back, and against a best iterate that is not the
 /// nearest.
 #[test]
 fn a_point_on_a_far_surface_stops_with_its_nearest_iterate_on_it() {
@@ -384,8 +384,8 @@ fn a_point_on_a_far_surface_stops_with_its_nearest_iterate_on_it() {
                     .stopped_at(p, &short)
                     .expect("a stopped run holds an iterate");
                 assert!(
-                    foot.distance.to_bits() == short.nearest_distance.to_bits(),
-                    "({u}, {v}): the foot handed back is the nearest iterate: {foot:?} {short:?}"
+                    foot.distance.to_bits() == short.best_distance.to_bits(),
+                    "({u}, {v}): the foot handed back is the best iterate: {foot:?} {short:?}"
                 );
                 foot
             }
