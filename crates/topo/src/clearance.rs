@@ -4090,7 +4090,7 @@ enum Least {
 /// pair's lower bound ([`lower_end`]), and never under the faces' depth
 /// gap ([`faces_lower`]); a cell decided outside its face holds none of
 /// it. Its upper end is the least separation of two centre stations each
-/// decided on its face ([`bracket_witness`]), so a pair of face points.
+/// placed on its face ([`bracket_witness`]), as [`min_separation`]'s is.
 /// A pair whose lower bound is decided past the band is a leaf, and so
 /// is one whose lower bound reaches the upper end already witnessed:
 /// neither is refined, which is what refining against the band, and not
@@ -4247,10 +4247,13 @@ fn faces_lower<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// **What a cell pair witnesses of two faces' least distance from
 /// above**, folded into `upper`: the separation of the cells' centre
 /// stations, where it certifies and each station is decided on its face,
-/// in a cell decided inside it or placed `In` by its point door. A
-/// station placed on the boundary, within the band of it, is not taken:
-/// the bracket's upper end is a distance between two points of the
-/// faces.
+/// in a cell decided inside it or placed by its point door, as
+/// [`min_separation`]'s upper end is ([`Bracket::witness`]). A station
+/// placed `OnEdge` or `OnVertex` lies within the band of its face, so the
+/// upper end bounds the faces' least distance from above up to the band.
+/// Only the lower end parts a pair, so the upper end decides no parting:
+/// it caps the lower end, prunes the pairs that cannot hold a lesser
+/// distance, and says whether the bracket sits in the band.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs); no bracket of T is branched on
 fn bracket_witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
@@ -4273,13 +4276,7 @@ fn bracket_witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
     {
         CellRegion::Inside => true,
         CellRegion::Outside => false,
-        CellRegion::Undecided => match w.region {
-            Region::Whole => true,
-            Region::Trimmed => matches!(
-                region.station(side_b, index, w, station),
-                Some(FaceContainment::In)
-            ),
-        },
+        CellRegion::Undecided => Candidate::placed(region, side_b, index, w, station),
     };
     if on(false, i, x, a, sa) && on(true, j, y, b, sb) {
         *upper = Some(stations.hi());

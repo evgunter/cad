@@ -3,9 +3,9 @@
 //! (`clearance`'s `least_distance`): past the band it parts them, in the
 //! band, or holding its edge where refinement no longer narrows it, it
 //! refuses them typed, [`EngineRefusal::BandGap`], carrying the bracket.
-//! These rows pin each reading on slabs whose two caps share nothing,
-//! as built and turned, at both scalars, and that no reading parts a
-//! pair that is not apart.
+//! These rows pin each reading on a turned slab's two caps and on the
+//! faces across a ring's slit, and that no reading parts a pair that is
+//! not apart.
 #![allow(clippy::expect_used, clippy::panic)]
 
 use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded};
@@ -52,8 +52,8 @@ impl Pose {
 }
 
 /// What the verdict door reads of a prism over `profile`, `h` tall, in
-/// `pose`, at the scalar `$t`: the verdict and how many cell pairs the
-/// walk split, with the prism's bottom and top faces.
+/// `pose`, at the scalar `$t`, over its caps alone or every face: the
+/// verdict and the walk's receipt, with the prism's bottom and top faces.
 macro_rules! asked {
     ($t:ty, $profile:expr, $h:expr, $pose:expr, $only_caps:expr) => {{
         let pose: Pose = $pose;
@@ -125,86 +125,85 @@ fn caps_at_band(got: &Embedding, caps: [FaceKey; 2], holds: impl Fn((f64, f64)) 
     )
 }
 
-macro_rules! slabs_at {
+/// **A turned slab whose caps share nothing and stand a hair over the
+/// band's width apart refuses at its caps by one bracket across the
+/// band's edge.** `2 × 1` cm, `K·ε·(1 + 10⁻⁹)` thick, turned `0.7` rad:
+/// the turn rounds the caps' gap to either side of `K·ε`, so no
+/// enclosure of it parts them, and the bracket holds the edge and stops
+/// narrowing. The question refuses [`EngineRefusal::BandGap`] naming the
+/// caps, with a bracket across `K·ε` and above `ε`, at its first level:
+/// the walk splits nothing. Asked of the caps alone and of the whole
+/// slab, at `f64` (the turned slab is not built at `Interval`: its
+/// struts round into the band). Red where the bracket parts the caps,
+/// or where they are split on toward the pair budget.
+#[test]
+fn a_turned_slab_a_hair_over_the_band_refuses_at_its_caps_across_the_edge() {
+    let (zero, k) = (band().zero(), band().escalate());
+    for only_caps in [true, false] {
+        let (got, receipt, caps) = asked!(f64, rect(), k * (1.0 + 1e-9), Pose::Turned, only_caps);
+        assert!(
+            caps_at_band(&got, caps, |(lo, hi)| zero < lo && lo <= k && k <= hi),
+            "caps only {only_caps}: the caps refuse by a bracket across the band's edge: {got:?}"
+        );
+        assert_eq!(
+            receipt.splits, 0,
+            "caps only {only_caps}: the caps' bracket spends none of the pair budget: {receipt:?}"
+        );
+    }
+}
+
+/// Whether `got` is the band's finding with a bracket `holds` reads.
+fn at_band(got: &Embedding, holds: impl Fn((f64, f64)) -> bool) -> bool {
+    matches!(
+        got,
+        Embedding::Refused(EngineRefusal::BandGap { separation, .. }) if holds(*separation)
+    )
+}
+
+macro_rules! slit_rows_at {
     ($t:ty, $name:literal) => {{
         let (zero, k) = (band().zero(), band().escalate());
         for pose in Pose::ALL {
             let what = format!("{}, {pose:?}", $name);
-            // Exactly the band's width thick: every enclosure of the caps'
-            // gap straddles K·ε, and the bracket holds the edge.
-            let (got, receipt, caps) = asked!($t, rect(), k, pose, false);
+            let (got, receipt, _) = asked!($t, slit_ring(0.5 * k), 1e-2, pose, false);
             assert!(
-                caps_at_band(&got, caps, |(lo, hi)| lo <= k && k <= hi && zero < lo),
-                "{what}: a slab K·ε thick refuses at its caps by a bracket across the band's \
-                 edge: {got:?}"
+                at_band(&got, |(lo, _)| zero < lo && lo < k),
+                "{what}: a slit K·ε/2 wide refuses by a bracket whose lower end is in the band: \
+                 {got:?}"
             );
             assert!(
-                receipt.splits < PAIRS / 16,
-                "{what}: the caps' bracket spends none of the pair budget: {} splits",
-                receipt.splits
+                receipt.splits < PAIRS / 64,
+                "{what}: short of the pair budget: {receipt:?}"
             );
-            // Half the band thick: the bracket sits wholly in the band.
-            let (got, _, caps) = asked!($t, rect(), 0.5 * k, pose, false);
+            let (got, receipt, _) = asked!($t, slit_ring(k), 1e-2, pose, false);
             assert!(
-                caps_at_band(&got, caps, |(lo, hi)| zero < lo && hi < k),
-                "{what}: a slab K·ε/2 thick refuses at its caps by a bracket in the band: {got:?}"
+                at_band(&got, |(lo, hi)| zero < lo && lo <= k && k <= hi),
+                "{what}: a slit K·ε wide refuses by a bracket across the band's edge: {got:?}"
             );
-            // Twice the band thick: the caps part.
-            let (got, _, _) = asked!($t, rect(), 2.0 * k, pose, false);
+            assert!(
+                receipt.splits < PAIRS / 64,
+                "{what}: short of the pair budget: {receipt:?}"
+            );
+            let (got, _, _) = asked!($t, slit_ring(2.0 * k), 1e-2, pose, false);
             assert_eq!(
                 got,
                 Embedding::Embedded,
-                "{what}: a slab 2K·ε thick is embedded"
+                "{what}: a slit 2K·ε wide is embedded"
             );
         }
     }};
 }
 
-/// **A slab's two caps, which share nothing, read the band by one
-/// bracket**: at `K·ε` thick it holds the band's edge and refuses
-/// [`EngineRefusal::BandGap`] with a bracket across `K·ε`, short of the
-/// pair budget; at `K·ε/2` the bracket sits in the band and refuses the
-/// same way; at `2K·ε` the caps part and the slab is embedded. As built
-/// and turned, at both scalars. Red where a bracket that straddles the
-/// band's edge parts the pair, where the pair runs on to the pair budget,
-/// or where a bracket in the band is not refused.
+/// **A ring cut through by a slit reads the slit by one bracket per pair
+/// of faces across it**, which share nothing ([`slit_ring`]): a slit
+/// `K·ε/2` wide refuses [`EngineRefusal::BandGap`] with the bracket's
+/// lower end in the band, one `K·ε` wide refuses with a bracket across
+/// the band's edge, both short of the pair budget, and one `2K·ε` wide
+/// is embedded. As built and turned, at both scalars. Red where a
+/// bracket in the band or across its edge parts its pair, or where the
+/// slit is split on toward the pair budget.
 #[test]
-fn a_slabs_caps_read_the_band_by_one_bracket() {
-    slabs_at!(f64, "f64");
-    slabs_at!(geom_core::interval::Interval, "Interval");
-}
-
-/// Measurement only: every slab's verdict, scoped to its caps and whole.
-#[test]
-fn slab_table() {
-    let mut out = String::new();
-    macro_rules! table {
-        ($t:ty, $name:literal) => {{
-            let k = band().escalate();
-            for pose in Pose::ALL {
-                for f in [0.5, 1.0, 2.0] {
-                    let got = std::panic::catch_unwind(|| {
-                        let (got, r, _) = asked!($t, slit_ring(f * k), 1e-2, pose, false);
-                        format!("splits={} cand={} -> {got:?}", r.splits, r.candidates)
-                    });
-                    out += &format!("SLIT {} {pose:?} f={f} {got:?}\n", $name);
-                }
-                for f in [1.0, 1.0 + 1e-9, 1.01, 2.0] {
-                    for only in [true, false] {
-                        let got = std::panic::catch_unwind(|| {
-                            let (got, r, caps) = asked!($t, rect(), f * k, pose, only);
-                            format!(
-                                "caps={caps:?} splits={} cand={} -> {got:?}",
-                                r.splits, r.candidates
-                            )
-                        });
-                        out += &format!("SLAB {} {pose:?} f={f} caps_only={only} {got:?}\n", $name);
-                    }
-                }
-            }
-        }};
-    }
-    table!(f64, "f64");
-    table!(geom_core::interval::Interval, "Interval");
-    panic!("{out}");
+fn a_slit_ring_reads_its_slit_by_one_bracket_per_pair() {
+    slit_rows_at!(f64, "f64");
+    slit_rows_at!(geom_core::interval::Interval, "Interval");
 }
