@@ -2,11 +2,12 @@
 id: the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric
 kind: issue
 title: The torus-wall-corner body rows still refuse Departure on a plane cap against its torus after the plane reads its spiric (PR 8050), at an exit no one has traced, and the lens now takes 74 s at opt-level 1
-status: dispatched
+status: review
 branch: embedchart/spiric-exit
 opened: 2026-12-03
 priority: P0
 cost: M
+pr: 9422
 ---
 
 
@@ -116,3 +117,41 @@ This is the shape this row describes: a plane cap against its torus,
 the plane read by its spiric's `Row`, refused `Departure`. Here the exit
 is named: both stuck at a vertex the two share at the spiric's end, with
 no lens there. Placed on this row by shape and by that exit.
+
+## 2026-12-15: the plane's side read in closed form (`embedchart/spiric-exit`)
+
+**Trace (the coaxial kiss's notch, on main + `embedgate/gate`).** At
+`8v1` the torus `3v1` is `Structural`, and rightly: its corner there is
+the spiric's wall (`7v7`) against the floor's parallel (`8v3`), reflex
+on the torus's side (`leaves_graph`'s `Leaves::Reflex`; `line_onward`
+refuses the run). So the one arm left is the torus's carrier signing
+the plane, and the plane's side was the spiric's cap read as
+`Form::Row`, which has no `ψ` (`Curved::psi`), so `unsigned_by_row`
+typed it stuck. Owner: this track, the plane's reading of its spiric.
+
+**Fix.** `Form::Cap` (`CapImage` in `injective.rs`): the cap row's
+closed form `q + m·f(t) + a·sin t` in space, whose `ψ` against its
+torus's carrier is formed drift by drift before `t` is read, so reads
+rounding at any width; and against a linear separator. A row read in a
+frame, or on a horn or spindle carrier, stays a `Row`. Pinned by
+`a_spirics_cap_reads_zero_on_its_own_torus_alone` (and its crossing
+negatives); four mutants red.
+
+**Measured.**
+- The notch: `1v9 × 3v1` now resolves (33 splits, 9 certificates). The
+  fixture's cut then refuses `Budget { Pairs 65536 }` on `3v1 × 4v1`,
+  the torus's two faces across their closed parallels, about 200 s:
+  `3v1` is `Structural` at `present_chart_in`'s `Unplaced::NoSheet`
+  there, 36.6k of the run's 36.9k `first_order` calls. That is EMBEDWALK's
+  `a-coordinate-line-on-a-face-of-unknown-extent-is-unplaced`, reached
+  here as exhaustion rather than a refusal. Not re-homed.
+- The pierced ring: `Embedded` in all 30 asks (five poses, two scalars,
+  three ε rows) but `Interval` turned about the generic axis at 1e-12,
+  which refuses `Departure` on plane × torus (`3v1 × 6v5` across
+  `5v7`), not traced. Re-pinned as
+  `the_pierced_ring_holds_against_its_caps_plane`.
+- The tie bar's three refusing ops are `Embedded`: re-pinned as
+  `germ_plane_torus_frame::the_tie_bars_every_op_is_embedded`.
+
+Still owed here: the pierced ring's one 1e-12 `Interval` exit; the notch
+waits on EMBEDWALK's row.

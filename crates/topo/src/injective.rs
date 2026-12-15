@@ -8438,6 +8438,22 @@ fn trig4(k: [Interval; 9], t: Interval) -> Interval {
     })
 }
 
+/// `w` less its part along `axis`, a unit vector to its enclosure
+/// ([`square_to`] divides by `|axis|²`; this spelling keeps each
+/// coefficient a polynomial in `w`'s).
+fn off_axis(w: Vec3<Interval>, axis: Vec3<Interval>) -> Vec3<Interval> {
+    w - axis * w.dot(axis)
+}
+
+/// **`|ψ| ≤ |Q| / d` for `Q = ψ·D`, `D ≥ d > 0`**: the symmetric bound a
+/// curve's `ψ` against a quadric or a torus is read by ([`Trig::psi`],
+/// [`CapImage::psi`]); `None` where `d` is not decided positive or the
+/// quotient is not certified.
+fn over(q: Interval, d: Interval) -> Option<Interval> {
+    let m = q.abs() / d;
+    (m.is_certified() && d.lo() > 0.0).then(|| Interval::from_bounds(-m.hi(), m.hi()))
+}
+
 impl Trig {
     /// **The image of a harmonic chart curve on `surface`**, where it is
     /// a curve of this form: on a plane, any image with no linear term;
@@ -8502,13 +8518,8 @@ impl Trig {
         // a `UnitVec3`, unit to its enclosure, so the two agree, and this
         // spelling keeps each coefficient a polynomial in the curve's.
         let radial = |o: Point3<Interval>, axis: Vec3<Interval>| {
-            let perp = |w: Vec3<Interval>| w - axis * w.dot(axis);
+            let perp = |w| off_axis(w, axis);
             (perp(self.c - o), perp(self.a), perp(self.b))
-        };
-        // `|ψ| ≤ |Q| / d` for `Q = ψ·D`, `D ≥ d > 0`.
-        let over = |q: Interval, d: Interval| {
-            let m = q.abs() / d;
-            (m.is_certified() && d.lo() > 0.0).then(|| Interval::from_bounds(-m.hi(), m.hi()))
         };
         match *psi {
             Psi::Linear { n, q } => Some(linear(n, q)),
@@ -8614,10 +8625,21 @@ enum Form {
         chart: ChartCurve,
         image: Box<WallImage>,
     },
+    /// A spiric's image on its cutting plane, and its image in space
+    /// ([`CapImage`]), whose `ψ` is read against any torus carrier (its
+    /// centre, axis and radii) from the cap's own radii and stand-off,
+    /// and against a linear separator.
+    Cap {
+        chart: ChartCurve,
+        image: Box<CapImage>,
+    },
     /// A chart curve read by its enclosures alone: no separator's value
     /// is read along it ([`Curved::psi`] is `None`), so the carrier arm
     /// never signs a side it bounds, and a plane or the graph signs it by
-    /// membership. Which rows these are is [`ChartCurve::enclosed_on`]'s.
+    /// membership. Which rows these are is [`ChartCurve::enclosed_on`]'s,
+    /// less those [`Form::of`] reads first: a spiric's cap on its plane
+    /// is a [`Form::Cap`], and a `Row` only where [`CapImage::of`]
+    /// refuses it (read in a frame, or on a horn or spindle carrier).
     Row(ChartCurve),
 }
 
@@ -8625,8 +8647,13 @@ impl Form {
     /// **The form [`present_curved`] reads a chart curve in on
     /// `surface`**: a harmonic row whose image is a [`Trig`]
     /// ([`Trig::of`]: on a plane or a cylinder); a wall image on its
-    /// torus ([`WallImage::of`]); the rows [`ChartCurve::enclosed_on`]
-    /// names, by their enclosures alone ([`Form::Row`]).
+    /// torus ([`WallImage::of`]); a spiric's cap on its cutting plane
+    /// ([`CapImage::of`]); the rows [`ChartCurve::enclosed_on`] names, by
+    /// their enclosures alone ([`Form::Row`]). The arms are asked in that
+    /// order and the first that reads wins: a cap is also a row
+    /// [`ChartCurve::enclosed_on`] names, so the cap is asked first, and
+    /// a cap row it refuses (read in a frame, on a horn carrier) is read
+    /// as a [`Form::Row`].
     /// [`present_curved`]'s argument is made for any chart curve it reads
     /// by enclosures of its image and rate, so a wall image is read by it
     /// wherever it is asked: as one run at a corner [`present_wall`] does
@@ -8656,13 +8683,22 @@ impl Form {
                 image: Box::new(image),
             });
         }
+        if let Some(image) = CapImage::of(surface, &chart) {
+            return Some(Self::Cap {
+                chart,
+                image: Box::new(image),
+            });
+        }
         chart.enclosed_on(surface).then_some(Self::Row(chart))
     }
 
     /// The chart curve.
     fn chart(&self) -> &ChartCurve {
         match self {
-            Self::Harmonic { chart, .. } | Self::Wall { chart, .. } | Self::Row(chart) => chart,
+            Self::Harmonic { chart, .. }
+            | Self::Wall { chart, .. }
+            | Self::Cap { chart, .. }
+            | Self::Row(chart) => chart,
         }
     }
 }
@@ -8675,6 +8711,7 @@ impl Curved {
         match &self.form {
             Form::Harmonic { image, .. } => image.psi(psi, t),
             Form::Wall { image, .. } => image.psi(psi, t),
+            Form::Cap { image, .. } => image.psi(psi, t),
             Form::Row(_) => None,
         }
     }
@@ -9861,6 +9898,27 @@ impl ChartCurve {
         })
     }
 
+    /// **A spiric's cap row on its cutting plane**: its radii, its
+    /// stand-off, and its chart coefficients `p0`, `pm`, `pa`
+    /// (`geom_brep::SpiricImage::Cap`); `None` for any other row, and
+    /// for a row read in a frame, whose coefficients are not the plane's
+    /// chart's.
+    fn cap(&self) -> Option<([Interval; 3], [[Interval; 2]; 3])> {
+        let geom_brep::Pcurve::Spiric {
+            major,
+            minor,
+            offset,
+            image: geom_brep::SpiricImage::Cap { p0, pm, pa },
+        } = *self.row
+        else {
+            return None;
+        };
+        self.frame.is_none().then_some((
+            [major, minor, offset],
+            [[p0.x, p0.y], [pm.x, pm.y], [pa.x, pa.y]],
+        ))
+    }
+
     /// **The wall view of a spiric wall row** ([`Wall`]); `None` for any
     /// other row.
     pub(crate) fn wall(&self) -> Option<Wall> {
@@ -9901,15 +9959,21 @@ impl ChartCurve {
     }
 
     /// **Whether the row is read by its enclosures alone on `surface`**
-    /// ([`Form::Row`]): one [`Self::is_enclosed_only`] names, on any
-    /// chart, or a section ellipse's focal image on its cone.
+    /// ([`Form::Row`]) where no closed form reads it first: one
+    /// [`Self::is_enclosed_only`] names, on any chart, or a section
+    /// ellipse's focal image on its cone. A spiric's cap is one, read as a
+    /// [`Form::Cap`] wherever [`CapImage::of`] reads it ([`Form::of`]
+    /// asks that first); this answers for the caps it refuses.
     fn enclosed_on(&self, surface: &Surface<Interval>) -> bool {
         self.is_enclosed_only() || (self.is_focal() && matches!(surface, Surface::Cone { .. }))
     }
 
     /// Whether the row is a projected image, a spline image (general or
-    /// fitted), or a spiric's image on its cutting plane: the rows read by
-    /// their enclosures alone on any chart ([`Self::enclosed_on`]).
+    /// fitted), or a spiric's image on its cutting plane: the rows whose
+    /// chart path is read by its enclosures on any chart, which the
+    /// corner readings admit ([`beside_a_line`], [`vertex_corner`]) and
+    /// [`Self::enclosed_on`] reads as a [`Form::Row`] where no closed
+    /// form reads it first.
     fn is_enclosed_only(&self) -> bool {
         matches!(
             *self.row,
@@ -10258,6 +10322,120 @@ struct WallImage {
     zc: Vec3<Interval>,
     zs: Vec3<Interval>,
     delta: [Interval; 3],
+}
+
+/// **A spiric's image on its cutting plane, in space**:
+/// `P(t) = q + m·f(t) + a·sin t`, `f(t) = √((R + r·cos t)² − d²)`, the
+/// cap row's chart coefficients mapped through the plane's chart
+/// (`geom_brep::SpiricImage::Cap`), with the carrier's radii `R`, `r`
+/// and stand-off `d`. On its own torus, `P − c` has radial part
+/// `n·d + m·f` of length `R + r·cos t` and height `a·sin t = r·sin t`,
+/// so the torus's `ψ` is zero along it: [`Self::psi`] forms the drift
+/// of each of those from the face's torus coefficient by coefficient
+/// before `t` is read, and so reads rounding at any width of `t`.
+#[derive(Clone, Copy, Debug)]
+struct CapImage {
+    radii: [Interval; 3],
+    q: Point3<Interval>,
+    m: Vec3<Interval>,
+    a: Vec3<Interval>,
+}
+
+impl CapImage {
+    /// The image of a cap row on `surface`, a plane; `None` on anything
+    /// else, for any other row, and on a horn or spindle carrier, whose
+    /// `R − r` bounds no radial part away from zero. A section with
+    /// `f → 0` (the plane tangent to the tube, or cutting one oval) is
+    /// refused upstream: `geom_brep::chart_pcurve_over` mints no cap row
+    /// there.
+    fn of(surface: &Surface<Interval>, chart: &ChartCurve) -> Option<Self> {
+        let Surface::Plane { frame } = *surface else {
+            return None;
+        };
+        let (radii, [p0, pm, pa]) = chart.cap()?;
+        if (radii[0] - radii[1]).lo() <= 0.0 || radii[1].lo() <= 0.0 {
+            return None;
+        }
+        let (u_ref, v_ref) = (frame.u_ref(), frame.v_ref());
+        let map = |p: [Interval; 2]| u_ref * p[0] + v_ref * p[1];
+        Some(Self {
+            radii,
+            q: frame.origin() + map(p0),
+            m: map(pm),
+            a: map(pa),
+        })
+    }
+
+    /// **`ψ` along the image over `t`**, bounded: for a linear
+    /// separator, its value; for a torus carrier, the bound of
+    /// [`Trig::psi`]'s kind, a distance to the spine less the minor
+    /// radius. With `w = P − c` split into its radial part `ρ` and its
+    /// height `h` about the torus's axis, `ρ² − (R + r·cos t)²` and
+    /// `h − σ·r·sin t` (`σ` the height's sign along the axis) are each
+    /// a sum of drifts times bounded terms, `ρ + R + r·cos t ≥ R − r`
+    /// turns the first into `ρ`'s, and
+    /// `D² − r_t² = (r² − r_t²) + 2r(ε₁·cos t + σ·ε₂·sin t) + ε₁² + ε₂²`
+    /// with `ε₁ = ρ − R_t − r·cos t`, `ε₂` the height's, `D` the
+    /// distance to the face torus's spine, whose radii are `R_t`, `r_t`;
+    /// `D + r_t ≥ r_t`. `None` for any other separator.
+    ///
+    /// `f` is read as `√max(0, ·)`, which differs from the cap's own
+    /// `f` only outside its domain, where `(R + r cos t)² < d²`; inside
+    /// it the clamp encloses the true `f`, so the bound holds as `f → 0`
+    /// too. That regime (a tangent or one-oval section) is not argued
+    /// further here because `geom_brep::chart_pcurve_over` mints no cap
+    /// row for it ([`CapImage::of`]).
+    fn psi(&self, psi: &Psi, t: Interval) -> Option<Interval> {
+        let [major, minor, offset] = self.radii;
+        let (s, c) = t.sin_cos();
+        let rho_c = major + minor * c;
+        let f = (rho_c.powi(2) - offset.powi(2)).max(at(0.0)).sqrt();
+        match *psi {
+            Psi::Linear { n, q } | Psi::Carrier(Implicit::Plane { o: q, n }) => {
+                Some(n.dot(self.q - q) + n.dot(self.m) * f + n.dot(self.a) * s)
+            }
+            Psi::Carrier(Implicit::Torus {
+                c: centre,
+                axis,
+                major: big,
+                minor: small,
+            }) => {
+                let axis = axis.get();
+                let w0 = self.q - centre;
+                let perp = |w| off_axis(w, axis);
+                let (p0, pm, pa) = (perp(w0), perp(self.m), perp(self.a));
+                let (h0, hm, ha) = (w0.dot(axis), self.m.dot(axis), self.a.dot(axis));
+                let sigma = if ha.lo() > 0.0 {
+                    1.0
+                } else if ha.hi() < 0.0 {
+                    -1.0
+                } else {
+                    return None;
+                };
+                let one = at(1.0);
+                let two = at(2.0);
+                // ρ² − (R + r cos t)², f² read as (R + r cos t)² − d².
+                let radial = (p0.norm_squared() - pm.norm_squared() * offset.powi(2))
+                    + (pm.norm_squared() - one) * rho_c.powi(2)
+                    + pa.norm_squared() * s.powi(2)
+                    + p0.dot(pm) * f * two
+                    + p0.dot(pa) * s * two
+                    + pm.dot(pa) * f * s * two;
+                // ρ + R + r cos t ≥ R − r.
+                let e1 = (major - big) + over(radial, major - minor)?;
+                let e2 = h0 + hm * f + (ha - minor * at(sigma)) * s;
+                let spine = (minor.powi(2) - small.powi(2))
+                    + minor * (e1 * c + e2 * s * at(sigma)) * two
+                    + e1.powi(2)
+                    + e2.powi(2);
+                over(spine, small)
+            }
+            Psi::Carrier(
+                Implicit::Cylinder { .. } | Implicit::Sphere { .. } | Implicit::Cone { .. },
+            )
+            | Psi::Graph { .. } => None,
+        }
+    }
 }
 
 impl WallImage {
@@ -11616,8 +11794,8 @@ enum Reading {
     /// other edge a circle off it, its projected image; or, on any of
     /// the four, the shared edge a coordinate line and the other edge
     /// another; or, on a spline chart, the shared edge a coordinate line
-    /// and the other edge another or a curve read by its enclosures
-    /// ([`Form::Row`]). The other edge's chart path over its parameters
+    /// and the other edge another or a curve whose chart path is read by
+    /// its enclosures ([`ChartCurve::is_enclosed_only`]). The other edge's chart path over its parameters
     /// ([`wall_paths`]). Where the curve is not decided onto the line's
     /// face side, the two are read as one run by the curve
     /// ([`run_from_line`]) where the [`Reflex`] says so.
@@ -11829,7 +12007,8 @@ fn line_edge(r: &Rim) -> bool {
 }
 
 /// **Whether a curve beside a straight edge is one a line corner reads**:
-/// its chart curve harmonic, or read by its enclosures ([`Form::Row`]).
+/// its chart curve harmonic, or its chart path read by its enclosures
+/// ([`ChartCurve::is_enclosed_only`], a spiric's cap among them).
 /// The one admission of both a plane's line reading ([`plane_line`]) and
 /// the quadrant at a vertex alone ([`vertex_corner_in`]): [`after_quadrant`]
 /// asks the quadrant first and the line after, which rests on the two
@@ -13495,8 +13674,9 @@ fn quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
 /// the curved one, and the curved one's chart curve. Read on a plane (a
 /// line edge) and on a cylinder (a coordinate line), the charts that are
 /// regular everywhere, the curve a harmonic chart curve or one read by
-/// its enclosures ([`Form::Row`]: a projected, general or fitted row, or
-/// a spiric's image on its cutting plane); a half-disc's corner too
+/// its enclosures ([`ChartCurve::is_enclosed_only`]: a projected,
+/// general or fitted row, or a spiric's image on its cutting plane); a
+/// half-disc's corner too
 /// ([`alone_pair`]). `None` for any other corner:
 /// the vertex not shared alone, a wall on the shared cell, or edges or a
 /// surface of other kinds. Shared alone here is one shared vertex and
@@ -16216,9 +16396,9 @@ fn monotone_run(
     // R + r cos t`. Past both column ends at its ends, such a curve
     // crosses each end's level, and every level between, once: twice
     // more would be three crossings of one level of `cos` within a turn,
-    // so this check is not load-bearing for it. On a curve read by its
-    // enclosures alone ([`Form::Row`], [`ChartCurve::enclosed_on`]) it
-    // is:
+    // so this check is not load-bearing for it. On a curve whose chart
+    // path is read by its enclosures ([`ChartCurve::is_enclosed_only`],
+    // a spiric's cap included: its `f` is not harmonic) it is:
     // nothing else keeps the run from turning back inside the columns. It
     // also changes verdicts: a run that turns past the exit end, as an
     // open arc may, refuses here, conservatively.
@@ -20509,12 +20689,7 @@ fn edge_piece(
 /// under any one of them: a graph square to both that builds may still
 /// leave a face unsigned where the carrier's direction signs it (a
 /// torus's side spanning a wide arc of its meridian, square to `t` at
-/// the vertex only). Each is read for its own signs ([`graphs_part`]):
-/// on the tie bar as built neither signs the plane against the torus,
-/// and the three ops that meet it keep their pinned refusal
-/// (`germ_plane_torus_frame`'s
-/// `the_tie_bars_unions_and_torus_difference_refuse_on_the_plane`); a
-/// graph taken without its own reading would move that pinned refusal.
+/// the vertex only). Each is read for its own signs ([`graphs_part`]).
 /// Where `t·c′` is
 /// decided positive over the piece, the projected piece is the graph of
 /// `γ` over `s`, whichever `t` was chosen. It lists the edge: `ψ` vanishes on the
@@ -45720,6 +45895,138 @@ mod presentation_rows {
             frame: geom::Frame::new(origin(), ez(), ex()),
             ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
             offset: iv0(OFF),
+        }
+    }
+
+    /// **A spiric's cap on its cutting plane reads zero on its own
+    /// torus's carrier, at any width of `t`, and on no other**
+    /// ([`CapImage::psi`]): [`spiric`]'s row on the plane `x = 0.3`, the
+    /// one `geom_brep` mints for it, is read as a cap ([`Form::Cap`]),
+    /// and over `t ∈ [0.2, 3]` at once its `ψ` against [`ring`]`(2)`'s
+    /// carrier, either way up, and against its own plane is zero to the
+    /// band. Against a torus a millimetre off it is not: its major or
+    /// minor radius, its centre along each axis (the radial drift
+    /// `ρ − (R + r cos t)`, and the height's), its axis tilted toward
+    /// `x` or `y`; nor against a plane a millimetre over. Red if the cap
+    /// is read by its enclosures alone (no `ψ`), if the height's sign
+    /// along the axis is not read (the turned axis), or if a radius's,
+    /// the radial or the height's drift is dropped.
+    #[test]
+    fn a_spirics_cap_reads_zero_on_its_own_torus_alone() {
+        let ey = Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0));
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::new(iv0(OFF), iv0(0.0), iv0(0.0)), ex(), ey),
+        };
+        let span = (0.2, 3.0);
+        let row = geom_brep::chart_pcurve_over(&spiric(), iv0(span.0), iv0(span.1), &plane, band())
+            .expect("the cap's row");
+        let chart = ChartCurve::of(row, span, false).expect("its chart curve");
+        let Some(Form::Cap { image, .. }) = Form::of(&plane, chart) else {
+            panic!("the spiric's row on its plane is read as a cap");
+        };
+        let moved = |c: Point3<Interval>, axis: Vec3<Interval>, major: f64, minor: f64| {
+            Psi::Carrier(Implicit::Torus {
+                c,
+                axis: geom_core::UnitVec3::checked(axis),
+                major: iv0(major),
+                minor: iv0(minor),
+            })
+        };
+        let torus =
+            |major: f64, minor: f64, axis: Vec3<Interval>| moved(origin(), axis, major, minor);
+        let off = 1e-3_f64;
+        let at_ = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
+        let tilted = |x: f64, y: f64| Vec3::new(iv0(x), iv0(y), iv0((1.0 - x * x - y * y).sqrt()));
+        let flat = |x: f64| {
+            Psi::Carrier(Implicit::Plane {
+                o: Point3::new(iv0(x), iv0(0.0), iv0(0.0)),
+                n: ex(),
+            })
+        };
+        let t = iv(span);
+        for (what, psi, zero) in [
+            ("its torus", torus(2.0, 0.5, ez()), true),
+            ("its torus, the axis turned", torus(2.0, 0.5, -ez()), true),
+            ("its plane", flat(OFF), true),
+            ("a torus of major 2.001", torus(2.001, 0.5, ez()), false),
+            ("a torus of minor 0.501", torus(2.0, 0.501, ez()), false),
+            ("the plane x = 0.301", flat(OFF + 1e-3), false),
+            (
+                "the centre moved along x",
+                moved(at_(off, 0.0, 0.0), ez(), 2.0, 0.5),
+                false,
+            ),
+            (
+                "the centre moved along y",
+                moved(at_(0.0, off, 0.0), ez(), 2.0, 0.5),
+                false,
+            ),
+            (
+                "the centre moved along z",
+                moved(at_(0.0, 0.0, off), ez(), 2.0, 0.5),
+                false,
+            ),
+            (
+                "the axis tilted toward x",
+                moved(origin(), tilted(off, 0.0), 2.0, 0.5),
+                false,
+            ),
+            (
+                "the axis tilted toward y",
+                moved(origin(), tilted(0.0, off), 2.0, 0.5),
+                false,
+            ),
+        ] {
+            let v = image.psi(&psi, t).expect("a torus or a plane reads");
+            assert_eq!(is_zero(v, band()), zero, "{what}: zero {zero}, read {v:?}");
+        }
+    }
+
+    /// **A spiric's cap bounds its torus's value at each of its points**
+    /// ([`CapImage::psi`]): [`spiric`]'s cap on the plane `x = 0.3` over
+    /// `t ∈ [−3, 3]`, against [`ring`]`(2)`'s carrier with its axis
+    /// tilted 1e-3 toward `y`, so every drift term is non-zero. At each
+    /// `t` of a half-step grid, the bound read over the point `t` holds
+    /// the carrier's own value ([`Psi::value`]) at the cap's point there.
+    /// A zero test cannot see a drift term dropped where the other terms
+    /// still read non-zero; this row can. Red if the height's `f` drift
+    /// (`h_m·f`) is dropped: at `t = −3` the value `−2.7376e-4` then
+    /// falls outside the bound `±2.7188e-4`.
+    #[test]
+    fn a_spirics_cap_bounds_its_toruss_value_at_each_point() {
+        let ey = Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0));
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::new(iv0(OFF), iv0(0.0), iv0(0.0)), ex(), ey),
+        };
+        let span = (-3.0, 3.0);
+        let row = geom_brep::chart_pcurve_over(&spiric(), iv0(span.0), iv0(span.1), &plane, band())
+            .expect("the cap's row");
+        let chart = ChartCurve::of(row, span, false).expect("its chart curve");
+        let Some(Form::Cap { image, .. }) = Form::of(&plane, chart) else {
+            panic!("the spiric's row on its plane is read as a cap");
+        };
+        let tilt = 1e-3_f64;
+        let psi = Psi::Carrier(Implicit::Torus {
+            c: origin(),
+            axis: geom_core::UnitVec3::checked(Vec3::new(
+                iv0(0.0),
+                iv0(tilt.sin()),
+                iv0(tilt.cos()),
+            )),
+            major: iv0(2.0),
+            minor: iv0(0.5),
+        });
+        for k in 0..=12 {
+            let t = -3.0 + 0.5 * f64::from(k);
+            let (s, c) = iv0(t).sin_cos();
+            let f = ((iv0(2.0) + iv0(0.5) * c).powi(2) - iv0(OFF).powi(2)).sqrt();
+            let point = image.q + image.m * f + image.a * s;
+            let value = psi.value(point).expect("a torus's value");
+            let bound = image.psi(&psi, iv0(t)).expect("a torus reads");
+            assert!(
+                bound.lo() <= value.lo() && value.hi() <= bound.hi(),
+                "t {t}: the value {value:?} lies outside the bound {bound:?}"
+            );
         }
     }
 
