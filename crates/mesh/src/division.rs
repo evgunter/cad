@@ -571,7 +571,7 @@ fn runs(members: &Members<'_>) -> Vec<RunOf> {
 /// Valid input reaching it was probed with two faces of a run coaxial only
 /// within ε (the torus ∪ ball less a box, the ball moved or the torus
 /// tilted 0.3 and 0.9 of ε, at three ε): every body built meshes
-/// (`one_division::a_run_whose_faces_are_coaxial_only_within_eps_reaches_no_route_panic`).
+/// (`tests::a_run_whose_faces_are_coaxial_only_within_eps_reaches_no_route_panic`).
 fn assert_route(had: Map, again: Map, a: &Rim, b: &Rim) {
     let off = round_turn(had.offset, again.offset);
     let rounding = crate::validate::rounding_allowance(turn() + a.phase.abs() + b.phase.abs());
@@ -2843,5 +2843,95 @@ pub(crate) mod tests {
             .map(|l| (l.theta, l.owners.clone()))
             .collect();
         assert_eq!(fixed_lines.len(), 1, "one line: {fixed_lines:?}");
+    }
+
+    /// **Two faces of a run coaxial only within ε** (the route check's
+    /// reach): the torus of tube 0.3 united with the unit ball poled on `y`,
+    /// less a box, with the ball moved off the torus's axis, or the torus
+    /// tilted off the ball's, by 0.3 and 0.9 of ε. The union refuses the
+    /// torus tilted 0.9 of ε, at ε 1e-6, 1e-9 and 1e-12; the three bodies it
+    /// builds each lay one run holding faces of both solids, so the route
+    /// check reads a face reached through a second rim; each meshes at δ 1e9
+    /// and 0.05, and none reaches the route check's panic or the rate
+    /// assertion (a face winding a shared rim at a rate other than ±1).
+    #[test]
+    fn a_run_whose_faces_are_coaxial_only_within_eps_reaches_no_route_panic() {
+        use sweep::test_support::turn_about;
+        let tol = Tol::witness();
+        let eps = Tol::witness().get().eps;
+        let fin = |what: &str, b: topo::Body<f64>| sweep::test_support::finished(what, b, tol);
+        let mut read = 0;
+        for share in [0.3, 0.9] {
+            for tilt in [false, true] {
+                let what = format!("{} {share} ε", if tilt { "tilted" } else { "moved" });
+                let torus = fin(
+                    "the torus",
+                    sweep::test_support::revolved_about_y(
+                        vec![(Point2::new(1.0, -0.3), 1.0), (Point2::new(1.0, 0.3), 1.0)],
+                        sweep::Revolution::Full,
+                        tol,
+                    ),
+                );
+                let torus = if tilt {
+                    let pose = turn_about([0.0; 3], [1.0, 0.0, 0.0], share * eps);
+                    fin(
+                        "the torus, tilted",
+                        topo::transform_rigid(&torus, &geom_core::test_support::rigid(&pose, tol))
+                            .unwrap(),
+                    )
+                } else {
+                    torus
+                };
+                let centre = if tilt { 0.0 } else { share * eps };
+                let ball = fin(
+                    "the ball",
+                    sweep::test_support::ball_poled_y(
+                        1.0,
+                        geom_core::Vec3::new(centre, 0.0, 0.0),
+                        tol,
+                    ),
+                );
+                let Ok(both) = topo::union(&torus, &ball, tol) else {
+                    assert!(tilt && share == 0.9, "{what}: the union builds");
+                    continue;
+                };
+                let Some(both) = both.body() else { continue };
+                let notch = fin(
+                    "the box",
+                    sweep::test_support::brick::<f64>((0.55, 3.0), (-3.0, 3.0), (-3.0, 3.0), tol),
+                );
+                let Ok(cut) = topo::boolean::subtract(&both.body, &notch, tol) else {
+                    panic!("{what}: the cut refuses");
+                };
+                let Some(cut) = cut.body() else { continue };
+                // The run holds faces of both solids: the torus's and the ball's,
+                // each reached through a rim the two share, so the route check is
+                // read on them.
+                let (_, division) = laid_with(&cut.body, 1e9, |_| {});
+                let mut runs: std::collections::BTreeMap<topo::FaceKey, (bool, bool)> =
+                    std::collections::BTreeMap::new();
+                for (fk, _) in cut.body.faces() {
+                    let Some(d) = division.face(fk) else { continue };
+                    let kinds = runs.entry(d.run).or_default();
+                    match cut.body.face_surface(fk) {
+                        Ok(geom::Surface::Torus { .. }) => kinds.0 = true,
+                        Ok(geom::Surface::Sphere { .. }) => kinds.1 = true,
+                        _ => {}
+                    }
+                }
+                assert!(
+                    runs.values().any(|&(torus, ball)| torus && ball),
+                    "{what}: a run holds the torus's faces and the ball's: {runs:?}"
+                );
+                for delta in [1e9, 0.05] {
+                    let mesh = crate::tessellate(&cut.body, delta, tol)
+                        .unwrap_or_else(|e| panic!("{what} at δ {delta}: {e:?}"));
+                    crate::validate::check_mesh(&mesh)
+                        .unwrap_or_else(|e| panic!("{what} at δ {delta}: {e:?}"));
+                    read += 1;
+                }
+            }
+        }
+        assert_eq!(read, 6, "three bodies built, at both δ");
     }
 }
