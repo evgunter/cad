@@ -510,18 +510,10 @@ impl Rat {
         if x == 0.0 {
             return Some(Self::zero());
         }
-        let bits = x.to_bits();
-        let sign = if bits >> 63 == 1 { -1i128 } else { 1i128 };
-        let raw_exp = ((bits >> 52) & 0x7ff) as i32;
-        let frac = (bits & 0x000f_ffff_ffff_ffff) as i128;
-        // Subnormals carry no implicit leading bit and sit one exponent
-        // step above what the biased field alone would say.
-        let (mantissa, exp) = if raw_exp == 0 {
-            (frac, -1074)
-        } else {
-            (frac | (1i128 << 52), raw_exp - 1075)
-        };
-        Self::new(sign * mantissa, 1, exp)
+        let (negative, mantissa, exp) =
+            crate::exact::decompose(x).unwrap_or_else(|| unreachable!("a finite f64 has parts"));
+        let mantissa = i128::from(mantissa);
+        Self::new(if negative { -mantissa } else { mantissa }, 1, exp)
     }
 
     pub(super) fn is_zero(&self) -> bool {

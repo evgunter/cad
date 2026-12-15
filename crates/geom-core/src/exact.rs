@@ -15,7 +15,7 @@
 
 mod dyadic;
 
-pub use dyadic::{Dyadic, decompose};
+pub use dyadic::{Dyadic, decompose, exponent};
 
 /// Knuth's 2Sum: the exact sum of two `f64`s as the unevaluated pair
 /// `(s, e)` with `s = fl(a + b)` and `s + e = a + b` **in ℝ**.
@@ -253,18 +253,12 @@ impl Expansion {
 /// of `2^k` and no larger power; `None` for zero, which constrains
 /// nothing.
 fn low_bit(x: f64) -> Option<i32> {
-    if x == 0.0 || !x.is_finite() {
-        return None;
-    }
-    let bits = x.to_bits();
-    let biased = i32::try_from((bits >> 52) & 0x7ff).unwrap_or(0);
-    let fraction = bits & ((1u64 << 52) - 1);
-    let (mantissa, exponent) = if biased == 0 {
-        (fraction, -1074)
-    } else {
-        (fraction | (1u64 << 52), biased - 1075)
-    };
-    Some(exponent + i32::try_from(mantissa.trailing_zeros()).unwrap_or(0))
+    let (_, mantissa, exponent) = decompose(x)?;
+    (mantissa != 0).then(|| {
+        exponent
+            + i32::try_from(mantissa.trailing_zeros())
+                .unwrap_or_else(|_| unreachable!("at most 64"))
+    })
 }
 
 /// **Whether every digit of [`harmonic_belly`]'s expansions is kept**

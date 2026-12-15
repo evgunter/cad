@@ -35,6 +35,15 @@ pub fn decompose(x: f64) -> Option<(bool, u64, i32)> {
     Some((bits >> 63 == 1, mantissa, exponent))
 }
 
+/// **The binary exponent of `|x|`**: `e` with `2^e ≤ |x| < 2^(e+1)`,
+/// subnormals included; `None` for a zero, a NaN or an infinity.
+#[must_use]
+pub fn exponent(x: f64) -> Option<i32> {
+    let (_, mantissa, e) = decompose(x)?;
+    let top = 63 - i32::try_from(mantissa.leading_zeros()).ok()?;
+    (mantissa != 0).then_some(e + top)
+}
+
 /// **An exact dyadic value**, `m · 2^e`. Equality and order are by
 /// value.
 #[derive(Clone, Debug)]
@@ -548,5 +557,35 @@ mod tests {
         );
         let exact = ratio(&d(1, -1120), &d(1, -1100));
         assert_eq!(exact, (2f64.powi(-20), 2f64.powi(-20)));
+    }
+
+    /// **The exponent brackets its value**, at the least subnormal, the
+    /// subnormal/normal seam and both ends, and a zero or a non-finite
+    /// value has none. Red with a subnormal's top bit read as a normal's.
+    #[test]
+    fn the_exponent_brackets_its_value() {
+        for x in [
+            f64::from_bits(1),
+            f64::from_bits(3),
+            f64::MIN_POSITIVE / 2.0,
+            f64::MIN_POSITIVE,
+            0.75,
+            1.0,
+            1.0 - f64::EPSILON / 2.0,
+            3.0,
+            -3.0,
+            f64::MAX,
+        ] {
+            let e = exponent(x).unwrap();
+            let (lo, hi) = (
+                Dyadic::from_parts(BigInt::from(1), i64::from(e)),
+                Dyadic::from_parts(BigInt::from(1), i64::from(e) + 1),
+            );
+            let v = of(x).abs();
+            assert!(lo <= v && v < hi, "{x:e}: exponent {e}");
+        }
+        for x in [0.0, -0.0, f64::NAN, f64::INFINITY] {
+            assert_eq!(exponent(x), None, "{x}");
+        }
     }
 }
