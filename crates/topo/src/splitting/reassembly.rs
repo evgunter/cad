@@ -112,17 +112,9 @@ pub(crate) fn reglue_pair<T: geom_core::Decide + crate::props::AtRestPolicy>(
     let start =
         |body: &Body<T>, he: crate::entity::HalfEdgeKey| body.get_half_edge(he).unwrap().start;
     for j in crate::boolean::zip::fusion_order(n) {
-        let joint = if j == 0 {
-            crate::fuse::Joint::Loops {
-                target: ob[0],
-                ring: rs[0],
-            }
-        } else {
-            crate::fuse::Joint::Chord {
-                he1: ob[j],
-                he2: rs[j],
-            }
-        };
+        // Pair 0 joins the two loops (`mekr`), each later pair divides
+        // the one they make (`mef`).
+        let joint = crate::fuse::Joint::between(body, ob[j], rs[j]).unwrap();
         let keep = start(body, ob[j]);
         body.fuse_door(joint, keep, tol).unwrap();
         if j != 0 {

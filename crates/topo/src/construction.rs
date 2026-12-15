@@ -221,8 +221,8 @@ pub trait Construct<T: geom_core::Real> {
     ///
     /// The move is a decision: the distance between the two stored
     /// points, read in the band, joins at Zero, refuses
-    /// [`EulerOpError::JoinApart`] apart and
-    /// [`EulerOpError::JoinUndecided`] in the band; and every edge
+    /// [`EulerOpError::PointsApart`] apart and
+    /// [`EulerOpError::PointsUndecided`] in the band; and every edge
     /// ending at the moved vertex is certified again there
     /// ([`EulerOpError::RebasedCarrier`]). Two vertices already on one
     /// stored point (a copy [`Body::mev_copy`](crate::construction::Construct::mev_copy) or

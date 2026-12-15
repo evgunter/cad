@@ -1870,8 +1870,8 @@ impl OpPlacement {
             | E::RestJoinMixed { .. }
             | E::KillTurnUndecided { .. }
             | E::JointAcrossPoints { .. }
-            | E::JoinApart { .. }
-            | E::JoinUndecided { .. }
+            | E::PointsApart { .. }
+            | E::PointsUndecided { .. }
             | E::SplitJointUndecided { .. }
             | E::PcurveSplit { .. }
             | E::PcurveMint { .. }

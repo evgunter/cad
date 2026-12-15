@@ -256,8 +256,8 @@ mod tests {
             let before = deep_snapshot(&body);
             let got = body.join_vertices_onto(&[b], c, Tol::witness());
             match (apart, &got) {
-                (true, Err(EulerOpError::JoinApart { vertex, onto, .. }))
-                | (false, Err(EulerOpError::JoinUndecided { vertex, onto, .. })) => {
+                (true, Err(EulerOpError::PointsApart { vertex, onto, .. }))
+                | (false, Err(EulerOpError::PointsUndecided { vertex, onto, .. })) => {
                     assert_eq!((*vertex, *onto), (b, c));
                 }
                 _ => panic!("c {dc:e} m from b: want apart = {apart}, got {got:?}"),

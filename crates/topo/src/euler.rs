@@ -1213,7 +1213,7 @@ pub enum EulerOpError {
     /// A move of a vertex onto another stored point
     /// ([`Body::join_vertex_onto`]) whose two points are decided apart
     /// in the band: they are two points, not one.
-    JoinApart {
+    PointsApart {
         /// The vertex the move would rebind.
         vertex: VertexKey,
         /// The vertex whose stored point it would take.
@@ -1224,7 +1224,7 @@ pub enum EulerOpError {
     /// A move of a vertex onto another stored point
     /// ([`Body::join_vertex_onto`]) whose distance between the two
     /// points escalates: inside the band, neither one point nor two.
-    JoinUndecided {
+    PointsUndecided {
         /// The vertex the move would rebind.
         vertex: VertexKey,
         /// The vertex whose stored point it would take.
@@ -1674,18 +1674,19 @@ impl EulerOpError {
                 "a null joint from {from:?} to {to:?} runs between two stored points; a joint's \
                  ends sit on one, and two are joined by a move first"
             ),
-            Self::JoinApart {
+            Self::PointsApart {
                 vertex,
                 onto,
                 margin,
             } => format!(
                 "{vertex:?} and {onto:?} are two points, decided apart (margin {margin:e}): \
-                 they are not joined. Recourse: move the geometry so the two points meet"
+                 they are not joined. {}",
+                geom_core::move_recourse!("so the two points meet")
             ),
-            Self::JoinUndecided { vertex, onto, diag } => format!(
-                "whether {vertex:?} and {onto:?} are one point is not decided: {}. Recourse: \
-                 move the geometry so the two points meet or stand clearly apart",
-                diag.payload()
+            Self::PointsUndecided { vertex, onto, diag } => format!(
+                "whether {vertex:?} and {onto:?} are one point is not decided: {}. {}",
+                diag.payload(),
+                geom_core::move_recourse!("so the two points meet or stand clearly apart")
             ),
             Self::SameLoop { r#loop } => format!(
                 "two distinct loops required, but both sides name loop \
@@ -2063,12 +2064,12 @@ pub(crate) fn every_euler_op_error_once()
             vertex: vk,
         },
         EulerOpError::JointAcrossPoints { from: vk, to: vk },
-        EulerOpError::JoinApart {
+        EulerOpError::PointsApart {
             vertex: vk,
             onto: vk,
             margin: geom_core::MarginDiag::value(5e-8),
         },
-        EulerOpError::JoinUndecided {
+        EulerOpError::PointsUndecided {
             vertex: vk,
             onto: vk,
             diag: geom_core::Indeterminate {
@@ -4324,8 +4325,8 @@ impl<T: Decide> Body<T> {
     /// That two stored points are one point is a coincidence, which its
     /// margin decides whatever their bits ([verdicts]): the distance
     /// between each vertex's point and `onto`'s, decided in the band,
-    /// joins at Zero, refuses [`EulerOpError::JoinApart`] apart and
-    /// [`EulerOpError::JoinUndecided`] in the band. The rebind moves the
+    /// joins at Zero, refuses [`EulerOpError::PointsApart`] apart and
+    /// [`EulerOpError::PointsUndecided`] in the band. The rebind moves the
     /// vertex up to the band, so every edge ending at a moved vertex is
     /// certified again with its ends where the move leaves them
     /// ([`Body::certify_rebased_run`] over the moved vertices' fans,
@@ -4365,13 +4366,13 @@ impl<T: Decide> Body<T> {
             ) {
                 Ok((geom_core::k_stats::Magnitude::Zero, _)) => moved.push(vertex),
                 Ok((geom_core::k_stats::Magnitude::Positive, margin)) => {
-                    return Err(EulerOpError::JoinApart {
+                    return Err(EulerOpError::PointsApart {
                         vertex,
                         onto,
                         margin,
                     });
                 }
-                Err(diag) => return Err(EulerOpError::JoinUndecided { vertex, onto, diag }),
+                Err(diag) => return Err(EulerOpError::PointsUndecided { vertex, onto, diag }),
             }
         }
         let run: Vec<HalfEdgeKey> = moved
