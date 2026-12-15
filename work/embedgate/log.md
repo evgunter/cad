@@ -571,3 +571,11 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - The keel fate corner turned about z still refuses (Departure). Admitting it would need a few-ulps concession, which is Ev's call: EMBEDCHART owns it, and it goes into the landing [ev] mapping.
   - join_pierce outer lane and rest_nested_strut are untouched by the rule, so they stay EMBEDCORNER's.
 - 2026-12-15 22:11Z (orchestrator): HELDRECORDS NOTE-8: confirmed at-rest records can read NotOne through edges_meet (two_tubes_in_the_zero_band, 6 times). Ruling: between two solids nothing changes (confirm only, met). Inside one solid it refuses a new typed kernel limit, EdgeMeetingNotOne, distinct from Unread and Undecided, since the gate never infers a point. The crossing census counts it and checks two_tubes; it stops if a valid body moves.
+- 2026-12-15 22:15Z (orchestrator): the PR 9426 fix pass is at b73f83aab5.
+  - The bool3 READINGS pin holds exact (boolean, tier 3) counts per predicate, and the +2/+1 are traced to 4 stations.
+  - (b) is argued, and P3 follow-up row a-parallel-legs-readings-against-an-edges-plane-cite-no-ring is filed.
+  - The door takes a Station (one place step, evaluated inside), and the near-copy is gone.
+  - A swap pin is added, and M1 now goes red.
+  - Docs and the PR body are done.
+  - topo shows the 13 known reds; the sweep torus family 363/364 (known).
+  Merges after CI.
