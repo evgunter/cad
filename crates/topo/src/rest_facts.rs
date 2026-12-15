@@ -274,7 +274,9 @@ impl TiePoint {
 /// **Two line edges a record ties at one point inside both**
 /// ([`RecordTies::meetings`]): the point as tier 3′'s confirm reads the
 /// record's cells meeting, and its parameter on each edge's carrier, the
-/// first edge's first. The question cuts each rim at its own parameter.
+/// first edge's first. The question cuts each rim at its own parameter,
+/// at the carrier's point there; the point itself is read only where
+/// tier 3′ keeps each face's run from it, at the gate.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct MeetingTie<T: geom_core::Real> {
     pub(crate) edges: [EdgeKey; 2],

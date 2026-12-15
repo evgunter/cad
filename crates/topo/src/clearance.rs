@@ -4838,9 +4838,9 @@ pub(crate) struct PointTies<T: Real> {
     /// interior, with the face and the two vertices that end the overlap.
     slits: Vec<crate::rest_facts::SlitTie>,
     /// Each line edge a record ties at a point inside it to another, with
-    /// each such meeting: its place among the record ties' meetings, its
-    /// point, and the edge's parameter there.
-    meetings: BTreeMap<EdgeKey, Vec<(usize, Point3<T>, T)>>,
+    /// each such meeting: its place among the record ties' meetings and
+    /// the edge's parameter there.
+    meetings: BTreeMap<EdgeKey, Vec<(usize, T)>>,
 }
 
 impl<T: Real> Default for PointTies<T> {
@@ -4908,7 +4908,7 @@ impl<T: Real> PointTies<T> {
         let mut meetings: BTreeMap<EdgeKey, Vec<_>> = BTreeMap::new();
         for (i, m) in records.meetings.iter().enumerate() {
             for (&e, &t) in m.edges.iter().zip(&m.params) {
-                meetings.entry(e).or_default().push((i, m.at, t));
+                meetings.entry(e).or_default().push((i, t));
             }
         }
         Self {
@@ -4955,7 +4955,8 @@ impl<T: Real> PointTies<T> {
     /// parameter: one cut per class of the vertices a record ties inside
     /// it, each read on `carrier`, the edge's lifted line, at the foot of
     /// its vertex's point; and one per meeting inside it, at the edge's
-    /// parameter tier 3′ read there, lifted by `scalar`. Empty where no
+    /// parameter tier 3′ read there, lifted by `scalar`, the cut at the
+    /// carrier's point there. Empty where no
     /// record ties a vertex or a meeting inside `e`. `None` where a cut
     /// does not read: the carrier is no line, a parameter is not
     /// certified strictly inside `span`, a meeting has no name, or two
@@ -4987,14 +4988,17 @@ impl<T: Real> PointTies<T> {
                 at,
             })
         });
-        let meeting = ms.into_iter().flatten().map(|&(i, at, t)| {
+        // A meeting's cut is where the edge's own carrier is at its
+        // parameter: the parameter is the reading's, and an isometry of
+        // the body leaves it alone.
+        let meeting = ms.into_iter().flatten().map(|&(i, t)| {
             let tie = crate::rest_facts::TiePoint::Meeting(i);
             let t = scalar(t);
             inside(t).then_some(Cut {
                 t,
                 name: tie.key(body)?,
                 point: tie,
-                at: point(&at),
+                at: line.at(t),
             })
         });
         let mut cuts = resting.chain(meeting).collect::<Option<Vec<_>>>()?;
