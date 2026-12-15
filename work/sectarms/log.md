@@ -1589,3 +1589,4 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - the row doesn't check that margin ≤ ε.
   The reviewer's third instance (the lying-arc `vertex_on_curved_face_at` drops a held spline foot) is added to the honejoin item by PR 9421, merged as docs-only.
 - imgcost correction: the pin moves come from `charge_entry` reordering the resolution walk, not from the area pad (the meter divides by mid(area)). Control run with `charge_entry(0)` reproduces 7537's brackets exactly. Times drop: brick o_less_b 91 → 26 s at default ε, slab 132 → 55 s. The P3 is withdrawn; the PR is next.
+- 9418 fix pass handed back at `c6f3993b58`, hosted CI green on every job. The corner arm argues Through instead of refusing; the clear strip counts only at rung radius ≥ Kε (the lane says this is not a 3D lower bound, nor is the cover arm's). Resent both arms to the 9418 reviewer for a focused re-review against Ev's bar before merging.
