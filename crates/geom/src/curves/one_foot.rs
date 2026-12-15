@@ -27,6 +27,16 @@
 //!   along the carrier as its reach: every candidate the bracket holds
 //!   lies within that length of the admitted one, and the root does.
 //!
+//! **What reaches a node's verdict log** is the admission alone. The
+//! search's decisions are its scalar's route, a proof at one scalar and a
+//! pose at the other, so the two lanes would log rows the other cannot
+//! have; they are held off the log (ledger row F55 in
+//! `docs/predicate-dimension-audit.md`). A search that shows no foot
+//! would forward an escalation it left live; none does today, since each
+//! refused attempt's record is superseded inside it, and a refused search
+//! costs the driver no cue because its callers escalate or decide on
+//! their own.
+//!
 //! The bracket proves a root, not that it is the only one: a bracket
 //! about a hairpin's two feet holds both, and a reader decides for every
 //! candidate within the reach or refuses ([`geom_core::solved::Reach`]).
@@ -355,10 +365,24 @@ pub fn search<V: Decide<Value = V>>(
     if !t.is_finite() {
         return FootSearch::Unproved { last: t };
     }
-    match V::WITNESS {
-        geom_core::Witness::Exact => proved(reads, q, t, hold),
-        geom_core::Witness::Inexact => posed(reads, q, t, hold, (band, rounding_reach)),
-    }
+    // The bracket is the scalar's route: proved at a scalar whose
+    // comparisons are proofs, posed at `f64`. Its verdicts stay off the
+    // node's log and only the admission's reach it. Where no foot is shown
+    // an escalation the route left live would reach it; today none is left,
+    // a guard for a future route (ledger row F55).
+    geom_core::k_stats::unlogged_but_escalations(
+        "F55",
+        || match V::WITNESS {
+            geom_core::Witness::Exact => proved(reads, q, t, hold),
+            geom_core::Witness::Inexact => posed(reads, q, t, hold, (band, rounding_reach)),
+        },
+        |found| {
+            matches!(
+                found,
+                FootSearch::Unproved { .. } | FootSearch::Farthest { .. }
+            )
+        },
+    )
 }
 
 /// The residual `g` at a place, at `V`.
