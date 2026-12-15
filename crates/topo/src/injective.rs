@@ -8951,16 +8951,17 @@ struct Chart<'c> {
 /// `walls` meet, one of them curved on `piece`'s own chart, and where no
 /// chart reads the corner. A chart reads it where the walls at it are
 /// all its coordinate lines, where [`corner_read`], asked as the pair
-/// near the vertex alone asks it, finds a corner reading, or where
+/// near the vertex alone asks it, finds a corner reading, where
 /// [`beside_read`] finds one with plane lines ending at the vertex beside
-/// it; a pose reads
+/// it, or where [`far_read`] finds a shared curve ending there read from
+/// its other end; a pose reads
 /// nothing where two of those walls are its meridians, which meet at its
 /// pole alone ([`at_its_pole`]). On `piece`'s own chart the walls at a
 /// candidate are never all coordinate lines: one is curved there, which
 /// on a chart is a use no coordinate line holds, and on a plane a carrier
 /// that is no line, where no use holds one (a plane stores no row,
-/// `geom_brep`'s C4). Its reading comes through [`corner_read`] and
-/// [`beside_read`] alone.
+/// `geom_brep`'s C4). Its reading comes through [`corner_read`],
+/// [`beside_read`] and [`far_read`] alone.
 /// So the answer is a fact of the face, the vertex and the shared cells
 /// at it, and of the set of poses: what the cell contributes is only
 /// which vertices it holds.
@@ -9084,7 +9085,8 @@ fn at_its_pole(b: &Boundary, walls: &[usize]) -> bool {
 /// one boundary edge**: a corner where a curved edge meets another at
 /// a vertex of the shared cell, which no corner reading reads
 /// ([`reading`], [`vertex_corner`], [`curves_corner`]) by a cell near
-/// that vertex alone, is read by no presentation, at any depth; a curved
+/// that vertex alone, nor from the far end of a curve ending there
+/// ([`far_read`]), is read by no presentation, at any depth; a curved
 /// edge no presentation reads, when shared, is not either; otherwise a
 /// smaller cell may hold the curve alone, or the corner alone.
 fn beside_curve(
@@ -9246,11 +9248,29 @@ fn through_of(
 /// continuations together are short of a turn, as [`through_of`]'s cap
 /// keeps one continuation.
 ///
+/// **Why the face's part of the cell is on the curve's face side**:
+/// [`present_corner`]'s steps 1 to 3, from both ends. The curve's graph
+/// runs across every column past both `V` and `V′`. Nothing in reach of
+/// `R` bounds the face but `E`, `O`, `O′` and walls beside decided
+/// strictly on the face's side of the graph ([`graph_beside`]); `O` and
+/// `O′` each leave their end strictly into that side and stay there
+/// within `R`, read against the curve's tangent over every column
+/// ([`leaving`] for a straight edge, [`leaves_curve`] for a curved one),
+/// so their far ends, admitted where the edge is straight, are there
+/// too. So `D`, the part of `R` across the graph, holds no boundary, nor
+/// do the continuations past `V` and past `V′`; `D` is connected; and
+/// near each end the face is the part of a small disc between `E` and
+/// that end's other edge on the face's side, which `D` does not meet. `O`
+/// read as one run with the curve through `V` is not read so: the curve
+/// continued past `V` then bounds nothing on the run's far side.
+///
+/// [`present_curved`] asks it only where the reading from the corner
+/// alone is `Local`, and its own refusal leaves that one standing.
 /// `None` but at a corner whose shared edge is the curve alone
-/// ([`OnShared::Read`]), `O′` not shared, read alone and not on the curve's
-/// own conic, the curve open with a form past its span, and `O′` neither
-/// closed nor `O` (two edges between `V` and `V′` bound a lens, which no
-/// far end reads).
+/// ([`OnShared::Read`]), `O′` not shared (the curve's zero would not name
+/// it), read alone and not on the curve's own conic, the curve open with
+/// a form past its span, and `O′` neither closed nor `O` (two edges
+/// between `V` and `V′` bound a lens, which no far end reads).
 fn far_through(
     b: &Boundary,
     ei: usize,
@@ -9282,7 +9302,7 @@ fn far_through(
     }
     let end = End::of(e, vertex)?;
     let ext = (TURN - (t1 - t0)) * 0.25;
-    if !(ext > 0.0) {
+    if ext.is_nan() || ext <= 0.0 {
         return None;
     }
     Some(Through {
@@ -9403,7 +9423,9 @@ fn chart_regular(surface: &Surface<Interval>, y: (f64, f64)) -> bool {
 ///    axis, meets `R` ([`apart`]); every vertex in reach of `R`'s ball is
 ///    an end of the curve, or through a corner the far end of its other
 ///    edge where that edge is decided onto the face's side ([`far_end`]),
-///    and every other edge in reach is a wall
+///    or, read from both ends, the far end of the one other edge at the
+///    curve's other end, decided onto the face's side the same way
+///    ([`far_through`]), and every other edge in reach is a wall
 ///    beside it, every point of which in `R`, on every copy, is decided
 ///    strictly on the face's side of the curve in its column
 ///    ([`beside_of`], [`graph_beside`]). So on the curve's other side `R`
@@ -11401,7 +11423,9 @@ fn corner_of(
 ///    end, which the run read passes outside `R`.
 ///    A line's other end `V′` is refused, as in `R` the face could come
 ///    round it, unless the edge leaving it is read from `V′` as `O` is
-///    from `V` ([`corner_reach`], [`far_corner`]). So `D`, and the
+///    from `V` ([`corner_reach`], [`far_corner`]); a curve's, unless the
+///    curve is continued past `V′` too and the edge leaving it is read
+///    from `V′` the same way ([`far_through`]). So `D`, and the
 ///    continuation of `E` past `V` (and past `V′`), hold no point of the
 ///    boundary. `F` is admitted only
 ///    where `O` is read that way, not where `O` is on the run read (a
@@ -12664,11 +12688,14 @@ fn leaves_curve(
     // too ([`OnShared::Both`]: the curve alone parts no partner across
     // it). η is a distance along `b`; the larger of the two speeds over
     // `R` bounds `b`'s, as the first order's step reads them
-    // ([`rect_jet`]). That lever is an upper bound wherever this is read;
-    // in fact only a plane's chart, of speed one, reaches it: on a chart
-    // with a periodic axis [`reading_in`]'s lean guard gives a straight
-    // angle no curve reading, and on a cylinder's `OnShared::Alone` path
-    // [`graph_read`] reads the run ([`curve_onward`]) instead.
+    // ([`rect_jet`]). That lever is an upper bound wherever this is read.
+    // At a corner's own vertex only a plane's chart, of speed one, reaches
+    // it: on a chart with a periodic axis [`reading_in`]'s lean guard gives
+    // a straight angle no curve reading, and on a cylinder's
+    // `OnShared::Alone` path [`graph_read`] reads the run
+    // ([`curve_onward`]) instead. At a curve's far end read from both ends
+    // ([`far_through`]) any chart may reach it: that corner needs no
+    // reading of its own.
     let graph = (th.corner.on != OnShared::Both)
         .then(|| {
             let [su, sv] = shifted(start, k);
@@ -15312,7 +15339,9 @@ fn graph(
 
 /// [`graph`], `None` where the curve is not read as one. Through a
 /// corner whose other edge is decided onto the curve's face side
-/// ([`leaving`]) the curve is read alone, continued past the vertex.
+/// ([`leaving`]) the curve is read alone, continued past the vertex;
+/// read from both ends ([`far_through`]), past its other end too, the
+/// edge there read from it the same way, and in no other arm.
 /// Where it is not decided so (reflex, or no rate decided) and the
 /// other edge is straight in the chart, or where the other edge is
 /// curved, the two are read as one run ([`line_onward`],
@@ -16557,7 +16586,9 @@ fn apart(rb: (f64, f64), others: &[Interval], periodic: bool) -> bool {
 /// the curve nor `far`, the other edge's far end where the caller decides
 /// that edge on the curve's face side over its whole length in `R`. Both
 /// of the curve's ends are admitted: the run read passes both column
-/// ends, so an end not continued past lies outside `R`.
+/// ends, so an end not continued past lies outside `R`, and an end
+/// continued past is a corner's, its other edge among `other`
+/// ([`far_through`]).
 fn beside_of(
     piece: &Piece<'_>,
     ei: usize,
