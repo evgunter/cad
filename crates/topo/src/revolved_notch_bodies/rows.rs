@@ -42,6 +42,8 @@ fn pt(p: P) -> Point3<T> {
 pub(crate) struct Built {
     pub(crate) body: Body<T>,
     pub(crate) faces: BTreeMap<&'static str, FaceKey>,
+    /// Its corners by name.
+    pub(crate) vertices: BTreeMap<&'static str, VertexKey>,
 }
 
 type Faces = [(&'static str, &'static [&'static str])];
@@ -177,6 +179,7 @@ fn topology(
         Built {
             body,
             faces: closed,
+            vertices: verts,
         },
         made,
     )

@@ -39,6 +39,8 @@ fn pt(p: P) -> Point3<T> {
 struct Built {
     body: Body<T>,
     faces: BTreeMap<&'static str, FaceKey>,
+    /// Its corners by name.
+    vertices: BTreeMap<&'static str, VertexKey>,
 }
 
 type Faces = [(&'static str, &'static [&'static str])];
@@ -174,6 +176,7 @@ fn topology(
         Built {
             body,
             faces: closed,
+            vertices: verts,
         },
         made,
     )
@@ -452,6 +455,7 @@ fn the_revolved_notch(a_width: f64, pose: usize) -> Built {
     Built {
         body: built.body,
         faces: built.faces,
+        vertices: built.vertices,
     }
 }
 
@@ -485,8 +489,8 @@ fn read_pair(what: &str, built: &Built, faces: [&str; 2]) -> (Embedding, Embeddi
 /// of one face within the band of the other, by name (the asks beside
 /// what the two share, before the walk), which is what every body these
 /// rows build gives ([`names_a_part_in_band`]).
-fn refuses_at_the_edge(verdict: &Embedding, body: &Body<T>) -> bool {
-    names_a_part_in_band(verdict, 0.0, body)
+fn refuses_at_the_edge(verdict: &Embedding, built: &Built, meant: InBand) -> bool {
+    names_a_part_in_band(verdict, 0.0, built, meant)
 }
 
 /// **The engine names a part in the band at the pair's own door, in
@@ -505,7 +509,7 @@ fn the_engine_names_a_part_in_the_band_of_the_ls_pair() {
     let band = Band::linear(tol()).unwrap();
     let verdict = crate::clearance::embedded(&geometric, pair, band, budgets()).verdict;
     assert!(
-        names_a_part_in_band(&verdict, 0.0, &built.body),
+        names_a_part_in_band(&verdict, 0.0, &built, L_IN_BAND),
         "the L in band at {SCALAR}: S, P: {verdict:?}"
     );
 }
@@ -514,10 +518,10 @@ fn the_engine_names_a_part_in_the_band_of_the_ls_pair() {
 /// ([`clear`]): the first never `Embedded`, by the pair's own refusal
 /// across the shared edge, and the whole body never `Embedded`; the
 /// second `Embedded`.
-fn the_pair_answers(what: &str, build: &dyn Fn(f64) -> Built) {
+fn the_pair_answers(what: &str, build: &dyn Fn(f64) -> Built, meant: InBand) {
     let (pair, body) = read(what, &build(in_band()));
     assert!(
-        refuses_at_the_edge(&pair, &build(in_band()).body),
+        refuses_at_the_edge(&pair, &build(in_band()), meant),
         "{what} at {SCALAR}, in band: S against P refuses across their edge: {pair:?}"
     );
     assert!(
@@ -539,13 +543,21 @@ fn the_pair_answers(what: &str, build: &dyn Fn(f64) -> Built) {
 #[test]
 fn a_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair() {
     for pose in poses() {
-        the_pair_answers(&format!("the L, {}", pose.name), &|a| the_l(a, pose));
-        the_pair_answers(&format!("the notch, {}", pose.name), &|a| {
-            the_notch(a, pose)
-        });
-        the_pair_answers(&format!("the taper, {}", pose.name), &|a| {
-            the_taper(a, pose)
-        });
+        the_pair_answers(
+            &format!("the L, {}", pose.name),
+            &|a| the_l(a, pose),
+            L_IN_BAND,
+        );
+        the_pair_answers(
+            &format!("the notch, {}", pose.name),
+            &|a| the_notch(a, pose),
+            NOTCH_IN_BAND,
+        );
+        the_pair_answers(
+            &format!("the taper, {}", pose.name),
+            &|a| the_taper(a, pose),
+            TAPER_IN_BAND,
+        );
     }
 }
 
@@ -560,9 +572,11 @@ fn a_cone_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair()
         .into_iter()
         .take(poses().len().min(2))
     {
-        the_pair_answers(&format!("the revolved notch, {name}"), &|a| {
-            the_revolved_notch(a, pose)
-        });
+        the_pair_answers(
+            &format!("the revolved notch, {name}"),
+            &|a| the_revolved_notch(a, pose),
+            NOTCH_IN_BAND,
+        );
     }
 }
 
@@ -650,14 +664,13 @@ fn the_controls_are_embedded_whole() {
     let named = [POSES[0], POSES[2], POSES[4]];
     for pose in named {
         if tight && pose.name != POSES[0].name {
-            test_utils::vacuity::stood_down(
-                "the controls are embedded whole",
-                &format!(
-                    "the L and the notch {} at ε {}: not built under 1e-9",
-                    pose.name,
-                    tol().eps()
-                ),
-            );
+            for (what, corners, faces) in [
+                ("the L", L_CORNERS(clear()).to_vec(), L_FACES),
+                ("the notch", NOTCH_CORNERS(clear()).to_vec(), NOTCH_FACES),
+            ] {
+                let refused = plane_refusal(&corners, faces, pose);
+                println!("PROBE {what} {} at ε {}: {refused:?}", pose.name, tol().eps());
+            }
             continue;
         }
         holds(&format!("the L, {}", pose.name), &the_l(clear(), pose));
@@ -667,14 +680,17 @@ fn the_controls_are_embedded_whole() {
         );
     }
     if tight {
-        test_utils::vacuity::stood_down(
-            "the controls are embedded whole",
-            &format!(
-                "the revolved notch, as built and a hundred units out, at ε {}: refused \
-                 at a departure under 1e-9, as on main",
-                tol().eps()
-            ),
-        );
+        for pose in [0, 2] {
+            let built = the_revolved_notch(clear(), pose);
+            match crate::geometric(&built.body, tol()) {
+                Err(e) => println!("PROBE the revolved notch {pose} at ε {}: tier 3: {e:?}", tol().eps()),
+                Ok(g) => {
+                    let all: Vec<FaceKey> = built.body.faces().map(|(k, _)| k).collect();
+                    let v = crate::clearance::embedded(&g, all, Band::linear(tol()).unwrap(), budgets()).verdict;
+                    println!("PROBE the revolved notch {pose} at ε {}: {v:?}", tol().eps());
+                }
+            }
+        }
         return;
     }
     holds("the revolved notch", &the_revolved_notch(clear(), 0));
@@ -697,10 +713,16 @@ fn the_verdicts_are_the_same_from_two_four_and_eight_pieces() {
     for halvings in [1, 2, 3] {
         geom_brep::with_near_run_start(halvings, || {
             let what = format!("from {} pieces", 1 << halvings);
-            the_pair_answers(&format!("the L, {what}"), &|a| the_l(a, POSES[0]));
-            the_pair_answers(&format!("the revolved notch, {what}"), &|a| {
-                the_revolved_notch(a, 0)
-            });
+            the_pair_answers(
+                &format!("the L, {what}"),
+                &|a| the_l(a, POSES[0]),
+                L_IN_BAND,
+            );
+            the_pair_answers(
+                &format!("the revolved notch, {what}"),
+                &|a| the_revolved_notch(a, 0),
+                NOTCH_IN_BAND,
+            );
             let (low, _) = read_pair(&what, &the_l(width(0.8 * band), POSES[0]), ["T", "end0"]);
             assert!(
                 matches!(
@@ -951,9 +973,55 @@ fn the_sliver(h: f64) -> Built {
     )
 }
 
+/// **The parts a body is built to put in the band of a face it meets**:
+/// each the face a part bounds and the part by its corners (one name a
+/// vertex, `X-Y` the edge between two).
+type InBand = &'static [(&'static str, &'static [&'static str])];
+
+/// The L's narrow arm: its far end `S4–S5` and the edge `S3–S4` down to
+/// it, of `S`; `S5`, of the end wall it closes.
+const L_IN_BAND: InBand = &[
+    ("S", &["S4", "S5", "S3-S4", "S4-S5"]),
+    ("end0", &["S5", "S5-T0"]),
+];
+
+/// The notch's narrow arm: its far end `N0–N1` and the edges down to it.
+const NOTCH_IN_BAND: InBand = &[("S", &["N0", "N1", "N0-N1", "A1-N0", "N1-B1"])];
+
+/// The taper's tip `S4` and the edge `S3–S4` down to it.
+const TAPER_IN_BAND: InBand = &[("S", &["S4", "S3-S4"])];
+
+/// The tongue's `T` (`Tb–Te`) and the edge down to it, of `B`, of the
+/// wall `F` under it and of the triangle `G` at its start; and `F`'s foot
+/// `Ga–Fa` on `A`, under `B` by `h·(1 + w)`.
+const TONGUE_IN_BAND: InBand = &[
+    ("B", &["Tb", "Te", "Tb-Te", "Te-K1"]),
+    ("F", &["Tb", "Te", "Tb-Te"]),
+    ("G", &["Tb"]),
+    ("A", &["Ga", "Fa", "Ga-Fa", "U1-Fa"]),
+];
+
+/// The notched tongue's: the tongue's, with `N–Tb` reaching `T`'s start
+/// and `W2` closing under it.
+const NOTCHED_TONGUE_IN_BAND: InBand = &[
+    ("B", &["Tb", "Te", "Tb-Te", "Te-K1", "N-Tb"]),
+    ("F", &["Tb", "Te", "Tb-Te"]),
+    ("W2", &["Tb", "N-Tb"]),
+    ("A", &["Ga", "Fa", "Ga-Fa", "U1-Fa", "M-Ga"]),
+];
+
+/// The sliver's far edge `P0–P1`, of `B` and of the wall `C` under it.
+const SLIVER_IN_BAND: InBand = &[
+    ("B", &["P0", "P1", "P0-P1"]),
+    ("C", &["P0", "P1", "P0-P1"]),
+];
+
 /// Whether `verdict` refuses a part within the band by name, at a
-/// distance found inside the band and no less than `least`.
-fn names_a_part_in_band(verdict: &Embedding, least: f64, body: &Body<T>) -> bool {
+/// distance found inside the band and no less than `least`: a part of
+/// one face off what it shares with the other, and one of the parts the
+/// body is built to put there (`meant`), of the face it bounds.
+fn names_a_part_in_band(verdict: &Embedding, least: f64, built: &Built, meant: InBand) -> bool {
+    let body = &built.body;
     let Embedding::Refused(EngineRefusal::Sliver {
         a,
         b,
@@ -977,14 +1045,40 @@ fn names_a_part_in_band(verdict: &Embedding, least: f64, body: &Body<T>) -> bool
         StrangerPart::Face(_) => return false,
     };
     let face = if part.of == Which::First { *a } else { *b };
-    !shared.is_empty()
+    let named = |v: &VertexKey| {
+        built
+            .vertices
+            .iter()
+            .find(|(_, k)| *k == v)
+            .map_or("?", |(n, _)| *n)
+    };
+    let names: Vec<&str> = stranger.iter().map(named).collect();
+    let meant_here = meant.iter().any(|(of, parts)| {
+        built.faces.get(of) == Some(&face)
+            && parts.iter().any(|p| {
+                let corners: Vec<&str> = p.split('-').collect();
+                corners.len() == names.len()
+                    && corners.iter().all(|c| names.contains(c))
+                    && names.iter().all(|c| corners.contains(c))
+            })
+    });
+    let ok = !shared.is_empty()
         && on(*a, &shared)
         && on(*b, &shared)
         && !stranger.is_empty()
         && on(face, &stranger)
         && stranger.iter().all(|v| !shared.contains(v))
         && part.length.1 >= least * (1.0 - 1e-9)
-        && part.length.1 < band()
+        && part.length.1 < band();
+    if ok && !meant_here {
+        let side = built
+            .faces
+            .iter()
+            .find(|(_, k)| **k == face)
+            .map_or("?", |(n, _)| *n);
+        println!("named {} of {side}, not one the body is built to give", names.join("-"));
+    }
+    ok && meant_here
 }
 
 /// **A part of one face within the band of the other refuses by name,
@@ -1026,7 +1120,7 @@ fn a_part_within_the_band_of_the_other_face_refuses_by_name() {
     for (what, built) in bodies {
         let (pair, body) = read_pair(what, &built, ["A", "B"]);
         assert!(
-            names_a_part_in_band(&pair, h, &built.body),
+            names_a_part_in_band(&pair, h, &built, TONGUE_IN_BAND),
             "{what} at {SCALAR}: A, B: {pair:?}"
         );
         // The set-back tongue's whole body: the walk proves a crossing
@@ -1037,7 +1131,7 @@ fn a_part_within_the_band_of_the_other_face_refuses_by_name() {
         // `work/embed/a-station-off-a-faces-trim-by-less-than-the-band-convicts-a-valid-plane-body-of-crossing.md`.
         let main_crosses = what == "the tongue set back" && matches!(body, Embedding::Crosses(_));
         assert!(
-            names_a_part_in_band(&body, h, &built.body) || main_crosses,
+            names_a_part_in_band(&body, h, &built, TONGUE_IN_BAND) || main_crosses,
             "{what} at {SCALAR}: whole: {body:?}"
         );
     }
@@ -1099,11 +1193,11 @@ fn a_notched_tongue_refuses_a_part_by_name_and_lifted_its_pair_holds() {
     let built = the_notched_tongue(h);
     let (pair, body) = read_pair("the notched tongue", &built, ["A", "B"]);
     assert!(
-        names_a_part_in_band(&pair, h, &built.body),
+        names_a_part_in_band(&pair, h, &built, NOTCHED_TONGUE_IN_BAND),
         "the notched tongue at {SCALAR}: A, B: {pair:?}"
     );
     assert!(
-        names_a_part_in_band(&body, h, &built.body),
+        names_a_part_in_band(&body, h, &built, NOTCHED_TONGUE_IN_BAND),
         "the notched tongue at {SCALAR}: whole: {body:?}"
     );
     let (pair, _) = read_pair(
@@ -1159,11 +1253,11 @@ fn a_plane_sliver_is_refused_by_its_far_part_by_name() {
     // there only.
     let main_crosses = |v: &Embedding| tol().eps() < 1e-9 && matches!(v, Embedding::Crosses(_));
     assert!(
-        names_a_part_in_band(&pair, h, &built.body) || main_crosses(&pair),
+        names_a_part_in_band(&pair, h, &built, SLIVER_IN_BAND) || main_crosses(&pair),
         "the sliver at {SCALAR}: A, B: {pair:?}"
     );
     assert!(
-        names_a_part_in_band(&body, h, &built.body) || main_crosses(&body),
+        names_a_part_in_band(&body, h, &built, SLIVER_IN_BAND) || main_crosses(&body),
         "the sliver at {SCALAR}: whole: {body:?}"
     );
     let (pair, body) = read_pair("the sliver lifted", &the_sliver(5.0 * band()), ["A", "B"]);
