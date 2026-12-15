@@ -579,7 +579,12 @@ fn an_unmoved_gather_leaf_is_taken_alike_at_f64_and_interval() {
 #[test]
 fn no_public_door_carries_over_a_body_no_gate_read() {
     let tol = Tol::witness();
-    let far = common::brick::<f64>((2.0e3, 2.0e3 + 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+    // The far solid is built at home and carried 2 km out by
+    // `transform_rigid`, which asks nothing: built there, certification's
+    // ask of the session box would refuse its first edge.
+    let home = common::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+    let out = geom_core::RigidMotion::translation(geom_core::Vec3::new(2.0e3, 0.0, 0.0)).unwrap();
+    let far = topo::transform_rigid(&home, &out).expect("the brick moves");
     let arrival = finished(brick::<f64>(0.03), tol).expect("the brick finishes");
     let mut seeded = topo::Assembled::<f64>::of_solids(far);
     seeded
