@@ -669,6 +669,32 @@ fn certify_errors() -> Vec<CertifyError> {
             refusal: geom_brep::RowRefusal::Singular,
         },
         CertifyError::WrapOnNonPeriodic,
+        CertifyError::OutsideSessionBox {
+            margin: geom_core::MarginDiag::value(-2.5e3),
+        },
+        CertifyError::SessionBoxUnshown {
+            margin: geom_core::MarginDiag::value(-75.0),
+        },
+        // An edge with no cover, one per cause class: a limit (an
+        // unbounded locus), a stored-data fault, and an end that is not
+        // a finite point.
+        CertifyError::SessionBoxUncovered {
+            why: geom_brep::session_box::EdgeUncoveredCause::Carrier {
+                kind: "line",
+                what: geom::cover::Unknown::Unbounded,
+                unbounded_only: true,
+            },
+        },
+        CertifyError::SessionBoxUncovered {
+            why: geom_brep::session_box::EdgeUncoveredCause::Carrier {
+                kind: "nurbs",
+                what: geom::cover::Unknown::PoisonedNet,
+                unbounded_only: false,
+            },
+        },
+        CertifyError::SessionBoxUncovered {
+            why: geom_brep::session_box::EdgeUncoveredCause::Ends,
+        },
         // Both zero-span stories: a length a smaller tolerance decides,
         // and a span of no length, which none does.
         CertifyError::IntervalNotForward {
@@ -792,10 +818,12 @@ fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
             operand: geom::SurfaceKind::Cylinder,
             reach: 1e3,
         },
+        // One per stop limb 2's rounds end on: the story names it.
         A::KernelLimit {
             operand: geom::SurfaceKind::Plane,
             bound: 7.5e-5,
             margin: MarginDiag::value(7.5e-5),
+            stop: geom_brep::HullStop::Stall,
             width: 1e-6,
             extent: 2.0,
         },
@@ -803,24 +831,15 @@ fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
             operand: geom::SurfaceKind::Torus,
             bound: 7.5e-5,
             margin: MarginDiag::value(7.5e-5),
+            stop: geom_brep::HullStop::Work,
             width: 1e-15,
-            extent: 2.0,
-        },
-        // The two stories a bound within the carrier's own enclosure
-        // width tells (`AnalyticRung3Refusal::KernelLimit`'s ending):
-        // the edge's extent as the limit, shorter edges its lever, and a
-        // wider enclosure with no cause the numbers name.
-        A::KernelLimit {
-            operand: geom::SurfaceKind::Cylinder,
-            bound: 1e-13,
-            margin: MarginDiag::value(1e-13),
-            width: 1e-14,
             extent: 2.0,
         },
         A::KernelLimit {
             operand: geom::SurfaceKind::Sphere,
             bound: 1e-6,
             margin: MarginDiag::value(1e-6),
+            stop: geom_brep::HullStop::Cleared,
             width: 1e-6,
             extent: 2.0,
         },
@@ -3196,36 +3215,24 @@ mod tests {
                         A::TubeNotOneArc { cause, .. } => cause.ending(OneArcDoor::AtRest, at),
                         _ => unreachable!("the kind is the arm"),
                     },
-                    // Limb 2's kernel limit tells its own story off the
-                    // data, door-blind: the extent's rounding names
-                    // shorter edges, a wider enclosure the last resort.
+                    // Limb 2's kernel limit names the stop that ended its
+                    // rounds, door-blind, and the last resort.
                     AK::KernelLimit => match &refusal {
-                        A::KernelLimit {
-                            bound,
-                            width,
-                            extent,
-                            ..
-                        } => {
-                            let rounding =
-                                *bound <= geom_brep::KERNEL_LIMIT_ROUNDING_FACTOR * width;
-                            let at_extent = *width
-                                <= geom_brep::KERNEL_LIMIT_EXTENT_FACTOR * extent * f64::EPSILON;
-                            match (rounding, at_extent) {
-                                (true, true) => "The bound is the curve's own rounding at its \
-                                                 length, too long to certify at this tolerance. \
-                                                 Recourse: split the edge into shorter edges"
-                                    .to_owned(),
-                                (true, false) => format!(
-                                    "The bound is the curve's own enclosure width, wider than \
-                                     its length's rounding. {}",
-                                    geom_core::KERNEL_LIMIT_RECOURSE
-                                ),
-                                (false, _) => format!(
-                                    "The bound lies far above the curve's own enclosure width. \
-                                     {}",
-                                    geom_core::KERNEL_LIMIT_RECOURSE
-                                ),
-                            }
+                        A::KernelLimit { stop, .. } => {
+                            let stopped = match stop {
+                                geom_brep::HullStop::Stall => {
+                                    "Halving the curve's spans stopped lowering the bound."
+                                }
+                                geom_brep::HullStop::Work => {
+                                    "The rounds that halve the curve's spans ran out of work \
+                                     before they stalled."
+                                }
+                                geom_brep::HullStop::Cleared => {
+                                    "The bound cleared on the curve's spans but not as read \
+                                     over the edge."
+                                }
+                            };
+                            format!("{stopped} {}", geom_core::KERNEL_LIMIT_RECOURSE)
                         }
                         _ => unreachable!("the kind is the arm"),
                     },

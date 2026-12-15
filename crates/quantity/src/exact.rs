@@ -645,7 +645,9 @@ fn as_u64(q: u128) -> u64 {
     q
 }
 
-/// `m · 2^p`, exact where that is a float, `inf` past the format.
+/// `m · 2^p`, exact where that is a float, `inf` past the format. Its
+/// own: this crate sits below `geom-core`, whose `pow2` is the one home,
+/// and reads nothing.
 fn ldexp(m: f64, p: i64) -> f64 {
     let power = |p: i64| f64::from_bits(((p + 1023) as u64) << 52);
     let (mut x, mut p) = (m, p);

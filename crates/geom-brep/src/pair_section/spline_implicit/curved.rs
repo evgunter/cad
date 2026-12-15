@@ -59,7 +59,9 @@ pub(super) fn whole(
     let reading = ImplicitSection::of(&partner, pose.net(), pose.domain(), band)
         .map_err(super::super::whole_reading_refused)?;
     let form = reading.form().clone();
-    let out = reading.all().map_err(super::super::whole_reading_refused)?;
+    let out = super::Whole::read(reading, |r| {
+        r.all().map_err(super::super::whole_reading_refused)
+    })?;
     listed(
         pose.clone(),
         Bracketed {
@@ -118,7 +120,9 @@ pub(super) fn section(
     ) {
         Sweep::Declined(Declined::InBand(_, why)) => Err(SectionError::Escalated(why)),
         Sweep::Declined(declined) => {
-            let out = reading.all().map_err(super::super::whole_reading_refused)?;
+            let out = super::Whole::read(reading, |r| {
+                r.all().map_err(super::super::whole_reading_refused)
+            })?;
             let section = listed(
                 pose,
                 Bracketed {

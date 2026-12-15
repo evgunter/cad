@@ -490,8 +490,8 @@ pub(crate) fn decide_positive<T: Decide, A: geom_core::MarginTerms>(
 /// share of the band. This is an amplification
 /// share, kept until `work/oneround/site-rounding-charges-owed-a-re-posing.md`
 /// re-poses the readings that need it: a reading whose chain amplifies
-/// its rounding past the run's admission rule — a quotient by a small
-/// sine, a section carrier stored far from its arc — is typed as the
+/// its rounding past the run's admission rule (a section carrier stored
+/// far from its arc) is typed as the
 /// input's, with its lever, only where this admits it; past it, no lever
 /// is offered. A reading whose rounding is a short chain on in-box
 /// coordinates (a line chord's residual,
@@ -3067,8 +3067,10 @@ pub enum WedgeCheck {
     /// ([`geom_brep::WedgeRung::Image`]): a kernel gap, not a defect.
     Image,
     /// What every station beside a spline face agrees on, carried across
-    /// the spans between them, which no drift bound yet does
-    /// ([`geom_brep::WedgeRung::Span`]): a kernel gap. Check 4 reads it
+    /// the spans between them, where the faces' normal bound does not
+    /// carry a crease over some span, or a tangency, which no span carries
+    /// ([`geom_brep::WedgeRung::Span`]): a kernel gap, the bound's slack or
+    /// a turn between stations. Check 4 reads it
     /// as no class and no finding (the edge stays unmarked); a door that
     /// needs the class refuses with it.
     Span,
@@ -3318,9 +3320,9 @@ pub(crate) const TOLERANCE: &str = geom_brep::recourse::BAND_TOLERANCE_RECOURSE;
 /// The recourse of the session box's refusals where the body or its
 /// cover reaches past the box ([`ValidationError::OutsideSessionBox`],
 /// [`ValidationError::SessionBoxUnshown`]): the box bounds the model,
-/// not the tolerance, so the geometry moves.
-pub(crate) const SESSION_BOX: &str =
-    "Recourse: place the geometry nearer the origin, or model it at a smaller size";
+/// not the tolerance, so the geometry moves. The one recourse is
+/// geom-brep's, which certification's box refusals end in too.
+pub(crate) const SESSION_BOX: &str = geom_brep::session_box::SESSION_BOX_RECOURSE;
 
 /// **Why a face has no cover, read off the body**
 /// ([`ValidationError::SessionBoxUncovered`]): the cover's own refusal
@@ -3746,6 +3748,13 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Stand
             }))
             .0
         }
+        CertifyError::OutsideSessionBox { .. } => "it reaches past the session box",
+        CertifyError::SessionBoxUnshown { .. } => {
+            "the kernel cannot bound it inside the session box"
+        }
+        CertifyError::SessionBoxUncovered { .. } => {
+            "it has no cover, so the kernel cannot show it inside the session box"
+        }
         CertifyError::StatedImageMissed { .. } => {
             "the chart image it states does not follow its carrier"
         }
@@ -3959,7 +3968,10 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Stand
             | CertifyError::TangentDriftUnargued { .. } => (NOT_YET_ENDING.into(), Ok(Refusal::Limit)),
             // A band the run's tolerance cannot form: invalid input, row 1(a).
             CertifyError::Band(_) => (TOLERANCE.into(), Err(Aborts)),
-            CertifyError::ChartImageUnavailable { .. }
+            CertifyError::OutsideSessionBox { .. }
+            | CertifyError::SessionBoxUnshown { .. }
+            | CertifyError::SessionBoxUncovered { .. }
+            | CertifyError::ChartImageUnavailable { .. }
             | CertifyError::StatedImageMissed { .. }
             | CertifyError::StatedImageUnsettled
             | CertifyError::NoGeneralLane { .. }
@@ -8118,9 +8130,11 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
 /// (`work/select/a-wedge-end-is-legal-by-its-stations-not-certified-along-the-edge.md`). A mixed edge refuses rather than falls
 /// silent: silence would validate a wedge end on an edge whose own
 /// stations disagreed. A reading every station beside a spline face
-/// agrees on, which no bound yet carries across the spans between them
-/// ([`geom_brep::WedgeRung::Span`]), is unmarked and raises nothing: the
-/// stations prove no defect, and the edge earns no class.
+/// agrees on, a crease the faces' normal bound does not carry across
+/// some span between them or a tangency, which no span carries
+/// ([`geom_brep::WedgeRung::Span`]), is unmarked
+/// and raises nothing: the stations prove no defect, and the edge earns
+/// no class.
 pub(crate) fn wedge_reading(
     verdict: geom_brep::WedgeVerdict,
     edge: EdgeKey,
@@ -8863,11 +8877,13 @@ pub(crate) fn tier3_local_checks_marked<
         // A spline face (`Nurbs`, or `Approx` through its fit) is read
         // off its chart's jet at the edge's image on it (C7): what its
         // stations prove, a sign or class that changes between them, a
-        // lamina, an escalation, is found as an analytic face's is. What
-        // they agree on is no class of the edge, since no drift bound
-        // carries it across the spans between them
-        // (`geom_brep::WedgeRung::Span`): such an edge stays `Unmarked`
-        // with no class kept. The prefer-intrinsic demand stays off
+        // lamina, an escalation, is found as an analytic face's is. A
+        // crease they agree on is a class of the edge where the faces'
+        // normal bound carries its sign across every span between them,
+        // and is marked as an analytic face's is; a tangency they agree
+        // on (a seam or a wedge end) is never carried across the spans.
+        // Where nothing is carried (`geom_brep::WedgeRung::Span`) the edge
+        // stays `Unmarked` with no class kept. The prefer-intrinsic demand stays off
         // them: their wall junctions keep the conventional descriptions
         // their loft and sweep builders mint (the README's
         // prefer-intrinsic paragraph).
@@ -21042,13 +21058,14 @@ mod certify_escalation_rows {
                         operand: geom::SurfaceKind::Torus,
                         bound: 2.0e-8,
                         margin: geom_core::MarginDiag::value(2.0e-8),
+                        stop: geom_brep::HullStop::Stall,
                         width: 2.0e-15,
                         extent: 3.0,
                     },
                 )),
                 "the check's certified bound on how far it strays from its faces does not clear \
-                 the tolerance, the kernel's approximation limit. The bound lies far above the \
-                 curve's own enclosure width. Recourse: loosen the tolerance, as a last resort; \
+                 the tolerance, the kernel's approximation limit. Halving the curve's spans \
+                 stopped lowering the bound. Recourse: loosen the tolerance, as a last resort; \
                  this refusal may indicate a kernel bug worth reporting",
             ),
             // A span shorter than the tolerance is a length a user may

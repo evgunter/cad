@@ -494,11 +494,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
         "crates/geom-brep/src/props/quad/net.rs",
         7,
         2,
-        "Pinned red at main's count since PR 7881 (QUAD): 3 new reads are not yet dispositioned (`work/quad/the-endpoint-census-reads-eight-undispositioned-reads-in-the-quadrature-lane`). \
-         `widen`'s 2 refuse the bracket it reads by name. The remainder is `PatchNet::at`'s 1 and \
-         `is_rational`'s 1, which read the weight channel that `PatchNet::new`, its one \
-         constructor, fills with `pt` of a weight it has checked finite: a point bracket that \
-         certifies, whose `lo` IS the weight",
+        "`widen`'s 2 refuse the bracket it reads by name. The remainder is the 5 weight reads, \
+         `PatchNet::at`'s 1, `is_rational`'s 1, `weights_positive`'s 1 and \
+         `weights_constant_along_v`'s 2 (which `weights_constant_along_u` reads through \
+         `transposed`, a copy of the same channel). Each reads the weight channel that \
+         `PatchNet::new`, its one constructor, fills with `pt` of a weight it has checked finite: a \
+         point bracket that certifies, whose `lo` IS the weight (`with_weights`)",
     ),
     (
         "crates/geom-brep/src/props/quad/projected_edge.rs",
@@ -510,28 +511,32 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
         "crates/geom-brep/src/props/quad/rotational.rs",
         22,
         19,
-        "Pinned red at main's count since PRs 7873 and 7884 (QUAD): 2 new reads are not yet dispositioned (`work/quad/the-endpoint-census-reads-eight-undispositioned-reads-in-the-quadrature-lane`). \
-         19 read after asking by name. `rotational_cut_face_rounds`' 2 are the ring torus's \
+        "19 read after asking by name. `rotational_cut_face_rounds`' 2 are the ring torus's \
          floor, `(R − r).lo()` and `r.lo()`; `torus_face`'s 14 are its count window, every one past a refusal \
          unless `x` and `A` both certify with `A.lo() > 0`, so `x + n·A` at the finite count `n` \
          certifies too. The remainder is `piece_reach`'s 1, the chart radius's \
          upper end scaled to the length a rational chart term's round-0 piece may span: a \
          schedule (`term_schedule`, whose pieces each ask their own speed's `is_certified()`, \
          feeding the rounds' cost), so a refused radius moves how finely the term is first cut, \
-         never what a piece certifies",
+         never what a piece certifies; and `RoundZero::same`'s 2, the bits of a chart radius \
+         compared only inside `projected_at`'s assertion that the entry read round 0's terms for \
+         the integrand asked, so they decide a panic, never an enclosure",
     ),
     (
         "crates/geom-brep/src/props/quad/trimmed.rs",
         9,
         3,
-        "Pinned red at main's count since PRs 7881 and 7884 (QUAD): 3 new reads are not yet dispositioned (`work/quad/the-endpoint-census-reads-eight-undispositioned-reads-in-the-quadrature-lane`). \
-         `norm_lo` (1) and `cuts`' crossing bracket (2) refuse the bracket they read by name. The \
+        "`norm_lo` (1) and `cuts`' crossing bracket (2) refuse the bracket they read by name. The \
          remainder is `composite_piece`'s 3: the located cell's containment test only picks \
          which cell's polynomial the rule reads, and the rule then integrates at `chord.ell` of \
          the same chord, whose slope's decoration rides into the piece's value (an uncertified \
          slope makes an uncertified piece, and `widen` hands one on unwidened); the column \
          bound's `h` is the width of a hull `ParamRange::certified` has just accepted, a \
-         difference of two finite point brackets. Every other read in `props/quad/` goes through \
+         difference of two finite point brackets; and `Quotient::of`'s 3, the trim box's ends \
+         clamped to the chart's domain to place the hull blocks the quotient's area reads. Each \
+         block is read over its own cell, and a region the blocks do not cover reads refused \
+         (`QuotientBlocks::area_over`), so a refused box moves coverage, never what a block \
+         encloses. Every other read in `props/quad/` goes through \
          `lo_or_refuse`/`certified_hi`/`mid` (`props/bracket.rs`), which are the guarded ones, \
          or asks `is_certified()` of the bracket it reads (`rotational.rs`)",
     ),

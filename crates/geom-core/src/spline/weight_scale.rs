@@ -17,22 +17,6 @@ pub fn pow2_scaled(w: f64, k: i32) -> f64 {
     w * crate::pow2(k / 2) * crate::pow2(k - k / 2)
 }
 
-/// The binary exponent `e` of a positive finite `x`: `2^e ≤ x < 2^(e+1)`,
-/// read off the bits, subnormals included.
-fn exponent(x: f64) -> i32 {
-    let bits = x.to_bits();
-    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
-    let biased = ((bits >> 52) & 0x7ff) as i32;
-    if biased == 0 {
-        // Subnormal: `x = m · 2^-1074`, `m` the mantissa field.
-        #[allow(clippy::cast_possible_wrap)]
-        let top_bit = 63 - (bits & ((1 << 52) - 1)).leading_zeros() as i32;
-        top_bit - 1074
-    } else {
-        biased - 1023
-    }
-}
-
 /// The weights scaled by the one power of two `2^k` that carries the
 /// largest into `[1, 2)`, with `k` — or `None` when there is nothing to
 /// do (`k = 0`) or when the scaling would drop a bit of some weight
@@ -46,11 +30,9 @@ pub fn unit_scale_exact(weights: &[f64]) -> Option<(i32, Vec<f64>)> {
     if weights.iter().any(|w| !(*w > 0.0) || !w.is_finite()) {
         return None;
     }
+    // No weight, and so a zero largest, has no exponent.
     let top = weights.iter().copied().fold(0.0, f64::max);
-    if top == 0.0 {
-        return None;
-    }
-    let k = -exponent(top);
+    let k = -crate::exact::exponent(top)?;
     if k == 0 {
         return None;
     }
@@ -65,30 +47,7 @@ pub fn unit_scale_exact(weights: &[f64]) -> Option<(i32, Vec<f64>)> {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
-    use super::{exponent, pow2_scaled, unit_scale_exact};
-
-    /// The exponent read off the bits brackets its value, at the
-    /// smallest subnormal, the subnormal/normal seam and both ends.
-    #[test]
-    fn the_exponent_brackets_its_value() {
-        for x in [
-            f64::from_bits(1),
-            f64::from_bits(3),
-            f64::MIN_POSITIVE / 2.0,
-            f64::MIN_POSITIVE,
-            0.75,
-            1.0,
-            1.0 - f64::EPSILON / 2.0,
-            3.0,
-            f64::MAX,
-        ] {
-            let e = exponent(x);
-            assert!(
-                pow2_scaled(1.0, e) <= x && (e == 1023 || x < pow2_scaled(1.0, e + 1)),
-                "{x:e}: exponent {e}"
-            );
-        }
-    }
+    use super::{pow2_scaled, unit_scale_exact};
 
     /// Weights below one are carried up into `[1, 2)` by one power of
     /// two, whatever their spread: scaling up never drops a bit.

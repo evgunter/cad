@@ -356,7 +356,7 @@ fn read_face(
 
 /// The rounding allowance at the coordinate scale of `points`.
 fn rounding(points: [Point3<f64>; 3]) -> f64 {
-    crate::cert::rounding_allowance(crate::cert::coordinate_scale(points))
+    crate::validate::rounding_allowance(crate::validate::coordinate_scale(points))
 }
 
 /// **Chord `j`'s lens region**: a box that holds every point within
@@ -407,8 +407,8 @@ fn lens_region(chain: &Chain<'_>, j: usize, sagitta: f64) -> bvh::Aabb {
         far(arc.min_y, arc.max_y),
         far(arc.min_z, arc.max_z),
     );
-    let scale = crate::cert::coordinate_scale([farthest, chain.points[j], chain.points[j + 1]]);
-    let k = crate::cert::rounding_allowance(1.0);
+    let scale = crate::validate::coordinate_scale([farthest, chain.points[j], chain.points[j + 1]]);
+    let k = crate::validate::rounding_allowance(1.0);
     let allowance = k * (scale + reach) / (1.0 - k);
     arc.padded(reach + 2.0 * allowance)
 }

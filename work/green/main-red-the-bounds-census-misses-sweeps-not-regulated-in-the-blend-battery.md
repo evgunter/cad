@@ -2,10 +2,11 @@
 id: main-red-the-bounds-census-misses-sweeps-not-regulated-in-the-blend-battery
 kind: issue
 title: Main red: geom-core bounds_census every_sole_bracket_bound_door_is_in_the_roster finds sweep blend/battery.rs's impl<T: Bounds> NotRegulated<T> unrostered
-status: open
+status: closed
 opened: 2026-12-14
 priority: P2
 cost: E
+closed: 2026-12-15
 ---
 
 Filed by SCALAR's orchestrator on the report of the `scalar/the-door-takes-the-enclosure` lane (PR 9200), whose hosted runs met it red. Not re-run by the orchestrator.
@@ -17,3 +18,7 @@ Filed by SCALAR's orchestrator on the report of the `scalar/the-door-takes-the-e
 
 Until then, every PR whose diff seeds geom-core runs the census and meets this red. Such a PR annotates the red at merge with this row's id.
 
+
+## Closed
+
+Landed with CONIC's PR 9165 (`conic/poly-sweep`), which added the roster line for `impl<T: Bounds> NotRegulated<T>` (`crates/geom-core/tests/bounds_census.rs:406`). That PR did not close this row. PICKUP re-ran `every_sole_bracket_bound_door_is_in_the_roster` on main ed8829da5 on 2026-12-15 and it passes.

@@ -2,7 +2,9 @@
 //! generic over [`Ring`] so `sign!` decides it exactly, and the exact
 //! constructions of the few points the read builds.
 
-use super::arith::{Dy, Held, Ring, V, cross, det, dot, ints, negv, pt, ratio_bounds, scale, sub};
+use geom_core::exact::{cross, det3, dot, negv, scale, sub};
+
+use super::arith::{Dy, Held, Ring, V, ints, pt, ratio_bounds};
 
 /// A corner, as the file holds it (an `f32` widened exactly).
 pub(crate) type P = [f64; 3];
@@ -83,9 +85,11 @@ pub(crate) fn normal<R: Ring>(t: &[P; 3]) -> V<R> {
     cross(&sub(&pt(&t[1]), &a), &sub(&pt(&t[2]), &a))
 }
 
-/// `n · (q − t₀)`: positive where `q` is on the side `t`'s normal points to.
+/// `(q − t₀) · ((t₁ − t₀) × (t₂ − t₀))`: positive where `q` is on the
+/// side `t`'s normal points to.
 pub(crate) fn orient<R: Ring>(t: &[P; 3], q: &P) -> R {
-    dot(&normal::<R>(t), &sub(&pt(q), &pt(&t[0])))
+    let a = pt::<R>(&t[0]);
+    det3(&sub(&pt(q), &a), &sub(&pt(&t[1]), &a), &sub(&pt(&t[2]), &a))
 }
 
 /// One component of `(b − a) × (c − a)`: all three zero is three
@@ -113,7 +117,7 @@ const fn kept(k: usize) -> (usize, usize) {
 pub(crate) fn orient2<R: Ring>(k: usize, a: &P, b: &P, c: &P) -> R {
     let (i, j) = kept(k);
     let (u, v) = (sub(&pt::<R>(b), &pt(a)), sub(&pt::<R>(c), &pt(a)));
-    u[i].mul(&v[j]).sub(&u[j].mul(&v[i]))
+    u[i].times(&v[j]).minus(&u[j].times(&v[i]))
 }
 
 /// `(b − a) · (c − a)`: where `c` falls along `a → b`.
@@ -136,8 +140,10 @@ fn line_pt<R: Ring>(l: &Line, x: &LinePt) -> (R, R) {
         LinePt::At(p) => (dot(&d, &pt(p)), R::int(1)),
         LinePt::Cross { pos, neg, plane } => {
             let (op, on) = (orient::<R>(plane, pos), orient::<R>(plane, neg));
-            let num = op.mul(&dot(&d, &pt(neg))).sub(&on.mul(&dot(&d, &pt(pos))));
-            (num, op.sub(&on))
+            let num = op
+                .times(&dot(&d, &pt(neg)))
+                .minus(&on.times(&dot(&d, &pt(pos))));
+            (num, op.minus(&on))
         }
     }
 }
@@ -146,7 +152,7 @@ fn line_pt<R: Ring>(l: &Line, x: &LinePt) -> (R, R) {
 pub(crate) fn cmp_along<R: Ring>(l: &Line, x: &LinePt, y: &LinePt) -> R {
     let (nx, dx) = line_pt::<R>(l, x);
     let (ny, dy) = line_pt::<R>(l, y);
-    nx.mul(&dy).sub(&ny.mul(&dx))
+    nx.times(&dy).minus(&ny.times(&dx))
 }
 
 /// `x` against the plane of `t`, times a positive factor.
@@ -155,7 +161,7 @@ pub(crate) fn on_plane<R: Ring>(t: &[P; 3], x: &LinePt) -> R {
         LinePt::At(p) => orient(t, p),
         LinePt::Cross { pos, neg, plane } => {
             let (op, on) = (orient::<R>(plane, pos), orient::<R>(plane, neg));
-            op.mul(&orient(t, neg)).sub(&on.mul(&orient(t, pos)))
+            op.times(&orient(t, neg)).minus(&on.times(&orient(t, pos)))
         }
     }
 }
@@ -174,7 +180,7 @@ fn arm<R: Ring>(l: &Line, a: &Arm) -> V<R> {
 /// `d · (a × b)`: positive where `b` is counterclockwise of `a` about
 /// the line's direction, within a half turn.
 pub(crate) fn turn<R: Ring>(l: &Line, a: &Arm, b: &Arm) -> R {
-    det(&line_dir::<R>(l), &arm(l, a), &arm(l, b))
+    det3(&line_dir::<R>(l), &arm(l, a), &arm(l, b))
 }
 
 /// The dot of `a` and `b` square to the line: positive where they point
@@ -183,14 +189,14 @@ pub(crate) fn across_dot<R: Ring>(l: &Line, a: &Arm, b: &Arm) -> R {
     let d = line_dir::<R>(l);
     let (u, v) = (arm::<R>(l, a), arm::<R>(l, b));
     dot(&u, &v)
-        .mul(&dot(&d, &d))
-        .sub(&dot(&u, &d).mul(&dot(&v, &d)))
+        .times(&dot(&d, &d))
+        .minus(&dot(&u, &d).times(&dot(&v, &d)))
 }
 
 /// `n · (d × u)`: positive where turning counterclockwise across the
 /// half-plane moves from behind the triangle `t` to in front of it.
 pub(crate) fn jump<R: Ring>(l: &Line, h: &Half, t: &[P; 3]) -> R {
-    det(&normal::<R>(t), &line_dir(l), &arm(l, &Arm::Half(*h)))
+    det3(&normal::<R>(t), &line_dir(l), &arm(l, &Arm::Half(*h)))
 }
 
 fn hp<R: Ring>(o: &HPoint) -> (V<R>, R) {
@@ -224,7 +230,7 @@ pub(crate) fn line_side<R: Ring>(o: &HPoint, r: &Dir, a: &P, b: &P) -> R {
     let (num, den) = hp::<R>(o);
     let a = sub(&scale(&pt(a), &den), &num);
     let b = sub(&scale(&pt(b), &den), &num);
-    det(&dir(r), &a, &b)
+    det3(&dir(r), &a, &b)
 }
 
 /// The orientation of three built points seen along axis `k`, times a
@@ -236,7 +242,7 @@ pub(crate) fn orient2_built<R: Ring>(k: usize, a: &HPoint, b: &HPoint, c: &HPoin
     let (nc, dc) = hp::<R>(c);
     let u = sub(&scale(&nb, &da), &scale(&na, &db));
     let v = sub(&scale(&nc, &da), &scale(&na, &dc));
-    u[i].mul(&v[j]).sub(&u[j].mul(&v[i]))
+    u[i].times(&v[j]).minus(&u[j].times(&v[i]))
 }
 
 fn held3(v: V<Dy>) -> [Held; 3] {
@@ -261,7 +267,7 @@ pub(crate) fn built(x: &LinePt) -> HPoint {
             let num = sub(&scale(&pt::<Dy>(neg), &op), &scale(&pt(pos), &on));
             HPoint {
                 num: held3(num),
-                den: Held::new(op.sub(&on)),
+                den: Held::new(op.minus(&on)),
             }
         }
     }
@@ -273,10 +279,10 @@ pub(crate) fn crossing2(k: usize, a: &P, b: &P, c: &P, d: &P) -> HPoint {
     let (oa, ob) = (orient2::<Dy>(k, c, d, a), orient2::<Dy>(k, c, d, b));
     let (num, den) = (
         sub(&scale(&pt::<Dy>(b), &oa), &scale(&pt(a), &ob)),
-        oa.sub(&ob),
+        oa.minus(&ob),
     );
     let (num, den) = if den.sign().is_lt() {
-        (negv(&num), den.neg())
+        (negv(&num), den.negated())
     } else {
         (num, den)
     };
@@ -299,7 +305,7 @@ pub(crate) fn weighted(points: &[&HPoint], w: &[i64]) -> HPoint {
         )
     };
     let parts: Vec<(V<Dy>, Dy)> = points.iter().map(|h| exact(h)).collect();
-    let all = parts.iter().fold(Dy::int(1), |acc, (_, d)| acc.mul(d));
+    let all = parts.iter().fold(Dy::int(1), |acc, (_, d)| acc.times(d));
     let mut num = [Dy::int(0), Dy::int(0), Dy::int(0)];
     let mut total = Dy::int(0);
     for (i, (n, _)) in parts.iter().enumerate() {
@@ -307,28 +313,28 @@ pub(crate) fn weighted(points: &[&HPoint], w: &[i64]) -> HPoint {
             .iter()
             .enumerate()
             .filter(|&(j, _)| j != i)
-            .fold(Dy::int(w[i]), |acc, (_, (_, d))| acc.mul(d));
+            .fold(Dy::int(w[i]), |acc, (_, (_, d))| acc.times(d));
         num = [
-            num[0].add(&n[0].mul(&others)),
-            num[1].add(&n[1].mul(&others)),
-            num[2].add(&n[2].mul(&others)),
+            num[0].plus(&n[0].times(&others)),
+            num[1].plus(&n[1].times(&others)),
+            num[2].plus(&n[2].times(&others)),
         ];
-        total = total.add(&Dy::int(w[i]));
+        total = total.plus(&Dy::int(w[i]));
     }
     HPoint {
         num: held3(num),
-        den: Held::new(total.mul(&all)),
+        den: Held::new(total.times(&all)),
     }
 }
 
 /// `(q − p) · (x − y)`: where `x` falls against `y` along `p → q`.
 pub(crate) fn along_diff<R: Ring>(p: &P, q: &P, x: &P, y: &P) -> R {
-    along_pair::<R>(p, q, x).sub(&along_pair::<R>(p, q, y))
+    along_pair::<R>(p, q, x).minus(&along_pair::<R>(p, q, y))
 }
 
 /// A component of `a − b`, times `den_a · den_b`.
 pub(crate) fn apart_component<R: Ring>(a: &HPoint, b: &HPoint, i: usize) -> R {
     R::held(&a.num[i])
-        .mul(&R::held(&b.den))
-        .sub(&R::held(&b.num[i]).mul(&R::held(&a.den)))
+        .times(&R::held(&b.den))
+        .minus(&R::held(&b.num[i]).times(&R::held(&a.den)))
 }

@@ -95,8 +95,16 @@
 //! node's point, its tube is graded toward the node and ends in the
 //! node's own box, kept whole among its cells, and the ray it names is
 //! the one whose sector holds its tube's last box ([`ray_at`]). A
-//! loop on the chart ([`super::NoCarrier::ChartLoop`]) is listed with no
-//! carrier.
+//! `Side` region is carried as the branch along its side: the side's
+//! row of the net, certified on the chart lane with the side's own line
+//! as its pcurve ([`crate::ImplicitSection::region_rows`]), limb 3
+//! holding it by its side arm, and read on its cells as an open branch
+//! is ([`Whole`]). A row limb 3 does not hold (a stretch of it within ε
+//! of the plane on the side the wall rises away from, where the wall
+//! meets the plane nowhere) carries its certificate's refusal
+//! ([`super::CarryRefusal::SideRow`]). A `Corner` region ([`super::NoCarrier::WallRegion`])
+//! and a loop on the chart ([`super::NoCarrier::ChartLoop`]) are listed
+//! with no carrier.
 //!
 //! A refusal maps by name: a tangency the reading reports (the march's
 //! transversality, a graze of a side, a side held tangent) is a pinch
@@ -124,7 +132,9 @@ use crate::ssi::boundary::BoundaryPass;
 use crate::ssi::enclose::{Box3, NurbsBoxes, UvWindow};
 use crate::ssi::exhaust::UvRect;
 use crate::ssi::residual::ImplicitForm;
-use crate::ssi::{BranchEnd, BranchTip, SsiBoundaryContact, SsiBranch, SsiDomain, SsiTube};
+use crate::ssi::{
+    BranchEnd, BranchTip, RegionRow, SsiBoundaryContact, SsiBranch, SsiDomain, SsiTube,
+};
 
 #[cfg(test)]
 mod carry_rows;
@@ -764,7 +774,7 @@ pub(super) fn section(
             return Err(SectionError::Escalated(why));
         }
         sweep::Sweep::Declined(declined) => {
-            let out = reading.all().map_err(super::whole_reading_refused)?;
+            let out = Whole::read(reading, |r| r.all().map_err(super::whole_reading_refused))?;
             let section = listed(
                 pose,
                 Bracketed {
@@ -812,9 +822,10 @@ pub(super) fn section(
 pub(super) fn read_listing(
     reading: crate::ImplicitSection<'_>,
     decided: &[sweep::Critical],
-) -> Result<(crate::ssi::SsiOutcome, Witnesses), SectionError> {
+) -> Result<(Whole, Witnesses), SectionError> {
     let witnesses = Witnesses(witnesses(reading.boxes(), decided));
-    Ok((read_crossing(reading, decided)?, witnesses))
+    let whole = Whole::read(reading, |r| read_crossing(r, decided))?;
+    Ok((whole, witnesses))
 }
 
 /// The decided points' witnesses a crossing reading kept
@@ -1041,7 +1052,7 @@ pub(super) fn whole(
         None => reading,
     };
     let form = reading.form().clone();
-    let out = reading.all().map_err(super::whole_reading_refused)?;
+    let out = Whole::read(reading, |r| r.all().map_err(super::whole_reading_refused))?;
     listed(
         pose.clone(),
         Bracketed {
@@ -1067,6 +1078,47 @@ fn contact_reach(region: &SsiBoundaryContact) -> ChartReach {
 /// along").
 pub(super) const NODE_RAY: &str = "spline_node_ray";
 
+/// **The whole reading's outcome, each boundary region beside its row**
+/// ([`listed`]'s input): the branches the reading certified, and each
+/// region its boundary pass reported with its row
+/// ([`crate::ImplicitSection::region_rows`]), read off the one pass the
+/// outcome was.
+pub(super) struct Whole {
+    /// The outcome, its regions moved to `regions`.
+    out: crate::ssi::SsiOutcome,
+    /// Each region with its row, in the pass's order.
+    regions: Vec<RegionRow>,
+}
+
+impl Whole {
+    /// `reading`'s regions with their rows, then its outcome, read by
+    /// `all`, which consumes it.
+    ///
+    /// # Errors
+    ///
+    /// The pass's refusal, mapped ([`super::whole_reading_refused`]);
+    /// `all`'s; [`SectionError::Unaccounted`] where the outcome's
+    /// regions are not the ones the rows were read off.
+    pub(super) fn read<'a>(
+        reading: crate::ImplicitSection<'a>,
+        all: impl FnOnce(crate::ImplicitSection<'a>) -> Result<crate::ssi::SsiOutcome, SectionError>,
+    ) -> Result<Self, SectionError> {
+        let regions = reading
+            .region_rows()
+            .map_err(super::whole_reading_refused)?;
+        let mut out = all(reading)?;
+        let boundary = std::mem::take(&mut out.boundary);
+        if !boundary.iter().eq(regions.iter().map(|r| &r.region)) {
+            return Err(SectionError::Unaccounted {
+                cause: "the boundary regions' rows were read off another pass than the \
+                        outcome's"
+                    .to_owned(),
+            });
+        }
+        Ok(Self { out, regions })
+    }
+}
+
 /// **The whole reading's outcome as the section's components** (module
 /// docs), with the decided points it was handed, if any ([`Listing`]):
 ///
@@ -1084,17 +1136,21 @@ pub(super) const NODE_RAY: &str = "spline_node_ray";
 ///
 /// - each open branch carried as the reading fitted it, on its cells
 ///   ([`cells`]), an arc to a node carried on to it; a loop with no
-///   carrier.
+///   carrier;
+/// - each `Side` region's certified row an open arc along its side,
+///   carried as an open branch is ([`Whole`]); a region whose row
+///   refused carries that refusal ([`super::CarryRefusal::SideRow`]),
+///   and a `Corner` region no carrier.
 ///
 /// # Errors
 ///
 /// [`SectionError::Unaccounted`] for a branch that ends off the wall's
-/// rectangle; [`SectionError::Pinched`] as above, and
-/// [`SectionError::Escalated`] for a ray read in the band.
+/// rectangle; [`SectionError::Pinched`] as above, and [`SectionError::Escalated`]
+/// for a ray read in the band.
 fn listed(
     pose: SplineImplicitPose<f64>,
     partner: Bracketed<'_>,
-    out: crate::ssi::SsiOutcome,
+    Whole { out, regions }: Whole,
     listing: Option<&Listing<'_>>,
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
@@ -1175,6 +1231,19 @@ fn listed(
         };
         read.push((b, shape, minted));
     }
+    let mut unread = Vec::new();
+    for RegionRow { region, row } in regions {
+        match row {
+            Some(Ok(b)) => read.push((b, open(contact_reach(&region)), Ok([None, None]))),
+            Some(Err(e)) => unread.push((
+                region,
+                ClassCarrier::Fitted(Box::new(Err(super::CarryError::Refused(
+                    super::CarryRefusal::SideRow(e),
+                )))),
+            )),
+            None => unread.push((region, ClassCarrier::Unminted(super::NoCarrier::WallRegion))),
+        }
+    }
     for (n, ends) in at_node.iter().enumerate() {
         let mut claimed = [false; 4];
         for &(k, start, ray) in ends {
@@ -1216,7 +1285,7 @@ fn listed(
         })
         .collect();
     let meets = cells::apart(&mut arcs, band);
-    let mut components = Vec::with_capacity(read.len() + out.boundary.len());
+    let mut components = Vec::with_capacity(read.len() + unread.len());
     for (((b, shape, _), arc), meet) in read.iter().zip(arcs).zip(meets) {
         let witness = witness(b, pose.net(), partner);
         let carrier = match (arc, meet) {
@@ -1237,14 +1306,18 @@ fn listed(
             cut_ends: None,
         });
     }
-    components.extend(out.boundary.iter().map(|region| SectionComponent {
-        shape: open(contact_reach(region)),
-        winds: [false, false],
-        witness: None,
-        pad: 0.0,
-        carrier: ClassCarrier::Unminted(super::NoCarrier::WallRegion),
-        cut_ends: None,
-    }));
+    components.extend(
+        unread
+            .into_iter()
+            .map(|(region, carrier)| SectionComponent {
+                shape: open(contact_reach(&region)),
+                winds: [false, false],
+                witness: None,
+                pad: 0.0,
+                carrier,
+                cut_ends: None,
+            }),
+    );
     for (c, &witness) in decided.iter().zip(witnesses) {
         if c.kind == sweep::Kind::Touch {
             components.push(SectionComponent {
