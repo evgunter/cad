@@ -754,10 +754,11 @@ impl<P: Partner> Pass<'_, P> {
                     // radius is at least Kε, so every point of the wall
                     // the ladder's crossing of metres into chart units
                     // (`ChartSpeeds::pad`, the tube's) puts within Kε of
-                    // the side lies in it, and holds no zero. A narrower
-                    // strip leaves a zero in band of the side unread, so
-                    // the side is read by its covers below, which refuse
-                    // that coincidence.
+                    // the side lies in it, and holds no zero. That is a
+                    // chart measure, not metres in space. A narrower
+                    // strip is read by its covers below instead: a region
+                    // where one is within ε, the coincidence refused where
+                    // the least bound is in band, and `Apart` past it.
                     if radius >= self.band.escalate() {
                         clear = Some(strip);
                     }
@@ -932,18 +933,14 @@ impl<P: Partner> Pass<'_, P> {
                 reach: self.band.zero(),
             });
         }
-        // The cell is not clear and no rung's cover is within ε, a corner
-        // decided Zero among them: the zero set cuts the cell, inward of
-        // the corner, and its arc ends on the two sides through it. No
-        // side through the corner is decided over a strip (`run` skips
-        // the corner otherwise), so both ends are those sides' roots,
-        // each settled and decided transversal, and the arc between them
-        // is traced and certified as an exact branch. Unlike a side, a
-        // corner is a point and no row is certified along it: the pass
-        // reports no region here, so the cell has one answer, that
-        // branch, and there is no second answer for it to be read apart
-        // from. That is why no coincidence is refused here as it is
-        // beside a side (`side_region`).
+        // The cell is not clear and no cover is within ε: the zero set
+        // cuts the cell in one arc (both inward partials one-signed), its
+        // ends the two sides' roots, traced as an exact branch. No row is
+        // certified at a point, so the section has no second answer to
+        // refuse as a coincidence, as `side_region` does. A corner decided
+        // Zero is itself ON the partner, though, and the arc's ends sit
+        // up to the cover's distance from it: the body's edge certificate
+        // at those ends reads that and refuses in band.
         Ok(CornerClass::Through)
     }
 

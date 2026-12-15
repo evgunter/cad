@@ -7090,6 +7090,8 @@ impl std::error::Error for BooleanError {}
 ///
 /// [`BooleanError`] — see each variant; the first failure wins and the
 /// operands are never mutated (the clones are dropped).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a door of the reduction, sweeping
+// through the certified face boxes the driver reads
 pub fn boolean_reduce<F: crate::FinishedBody>(
     op: BooleanOp,
     a_operand: &F,
@@ -7129,6 +7131,8 @@ where
 ///
 /// [`BooleanError`] — the same gates and sweep refusals as
 /// [`boolean_reduce`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a door of the reduction, sweeping
+// through the certified face boxes the driver reads
 #[cfg(feature = "sweep-testing")]
 #[allow(clippy::type_complexity)] // (A→B, B→A) traces
 pub fn sweep_traces<T: Decide + Bounds + crate::props::AtRestPolicy>(
@@ -7158,6 +7162,8 @@ pub fn sweep_traces<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// # Errors
 ///
 /// [`BooleanError`] as [`sweep_traces`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a door of the reduction, sweeping
+// through the certified face boxes the driver reads
 #[cfg(feature = "sweep-testing")]
 #[allow(clippy::type_complexity)] // (A→B, B→A) traces
 pub fn sweep_traces_with_pad<T: Decide + Bounds + crate::props::AtRestPolicy>(
@@ -7460,6 +7466,8 @@ const WALL_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite:
 /// the idealized/realized door (PERF-PLAN §4.4): production always
 /// runs `Realized`; the differential suite runs both and pins
 /// bit-equality. Reached via [`boolean_op_with`] for full ops.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a door of the reduction, sweeping
+// through the certified face boxes the driver reads
 pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
     a_operand: &Body<T>,
@@ -7476,6 +7484,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     // near band's reach is sized from the sphere's radius as its box
     // bounds it, so a looser box only glues less.
     let above = |center: Point3<T>, radius: T| {
+        // cover-reader: refuses — the box of the smaller sphere of a point-touch pair bounds its radius from above, which sizes the near band the touch is placed on: a bigger box widens that band, so the door glues less and the stage that meets the pair refuses it, never a touch glued nearer a boundary
         let ball = crate::boxes::centred_box(center, radius, 0.0);
         0.5 * (ball.max_x - ball.min_x)
     };
@@ -7779,6 +7788,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
                 .filter(|&k| crate::face_normal::face_plane(piercing_body, k).is_none())
                 .collect();
             for face in curved {
+                // cover-reader: prunes — the held-pierce read's curved face boxes: a face whose box clears the pierce point is not asked, any other is decided on its residual and trim
                 curved_boxes.insert(face, crate::boxes::face_box(piercing_body, face, pad, band));
             }
         }
@@ -9106,7 +9116,9 @@ pub(in crate::boolean) fn common_reach<T: geom_brep::ScalarLanes>(
     (b, fb): (&Body<T>, FaceKey),
     band: Band,
 ) -> Result<geom_brep::ExtentBall<T>, geom_brep::PairSide> {
+    // cover-reader: two-sided — the ball holding what both faces' covers meet levers a face pair's carrier rows at rest: a bigger ball reads a tilt that confirms within the band as definite, so a true tangency refuses; it reads a nonzero tilt only where the carriers are tangent nowhere, so no verdict it grants is wrong
     let a = crate::cover::face_cover(a, fa, band).map_err(|_| geom_brep::PairSide::First)?;
+    // cover-reader: two-sided — the ball holding what both faces' covers meet levers a face pair's carrier rows at rest: a bigger ball reads a tilt that confirms within the band as definite, so a true tangency refuses; it reads a nonzero tilt only where the carriers are tangent nowhere, so no verdict it grants is wrong
     let b = crate::cover::face_cover(b, fb, band).map_err(|_| geom_brep::PairSide::Second)?;
     // About the meet's box centre, so a scalar that cannot order two
     // equal radii reads one centre, not the swing of two; out to the
@@ -9910,6 +9922,7 @@ fn witness_span<T: geom_brep::ScalarLanes>(
         let invalid = |what| UnreadFace { operand, what };
         body.face(f)
             .ok_or(invalid("declared face's boundary is unwalkable"))?;
+        // cover-reader: examines — each face's cover's range along the tangent line bounds the witness span: a bigger range admits a pair to the exact line reading and lengthens the metered span, which only refuses more
         let cover = crate::cover::face_cover(body, f, band)
             .map_err(|_| invalid("a face of the pair has no cover to meter the tangent witness"))?;
         let (lo, hi) = cover.range_along(line.dir.get() / line.dir.get().norm_squared());

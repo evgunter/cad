@@ -210,6 +210,8 @@ impl GlueCensus {
 ///
 /// [`BooleanError::ClassificationInvariant`] where the face tree returns
 /// an index past its input; a face box's own refusal.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the glue door's box sweep, the
+// amendment's funnel shape
 pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
@@ -291,6 +293,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
         });
         [(a, fa), (b, fb)].into_iter().any(|(body, glued)| {
             body.edges().any(|(e, _)| {
+                // cover-reader: refuses — an edge's distance from a glued coaxial circle (against the sweep's pad), and from a torus face's core (against the face's reach), decides whether the glue door glues the circle: a looser edge cover reads it nearer and leaves the circle unglued
                 crate::cover::edge_cover(body, e)
                     .ok()
                     .is_none_or(|cover| cover.range_about(&circle).0.lo() <= reach)
@@ -303,6 +306,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
             .into_iter()
             .any(|(body, face, other)| {
                 body.proven_face(face).expect_described().kind() == geom::SurfaceKind::Torus && {
+                    // cover-reader: refuses — the torus face's reach from its core, against which the distance of an edge that is not a circle decides whether the glue door glues a coaxial circle: a looser face cover reaches farther and keeps the pair's section refusal
                     let torus = crate::cover::face_cover(body, face, band).ok();
                     let core = torus.as_ref().and_then(|cover| {
                         cover
@@ -314,6 +318,7 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                         Some((torus, core)) => {
                             let reach = torus.range_about(&core).1.hi() + pad;
                             other.edges().any(|(e, _)| {
+                                // cover-reader: refuses — an edge's distance from a glued coaxial circle (against the sweep's pad), and from a torus face's core (against the face's reach), decides whether the glue door glues the circle: a looser edge cover reads it nearer and leaves the circle unglued
                                 !crate::census::edge_is_circle(other, e)
                                     && crate::cover::edge_cover(other, e)
                                         .ok()
@@ -510,6 +515,8 @@ fn ruled(kinds: (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
 ///
 /// A face box's own refusal; [`BooleanError::ClassificationInvariant`]
 /// where the face tree returns an index past its input.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the glue door's box sweep, the
+// amendment's funnel shape
 pub(super) fn overlapping_pairs<T: geom_brep::ScalarLanes + Bounds>(
     site: geom_core::k_stats::QuerySite,
     a: &Body<T>,
@@ -519,6 +526,7 @@ pub(super) fn overlapping_pairs<T: geom_brep::ScalarLanes + Bounds>(
 ) -> Result<Vec<(FaceKey, FaceKey)>, BooleanError> {
     let pad = boxes::sweep_pad(band);
     let boxed = |body: &Body<T>| -> Result<Vec<(FaceKey, bvh::Aabb)>, BooleanError> {
+        // cover-reader: prunes — both operands' face boxes feed the glue sweep: a loose box only adds pairs the carrier ladder reads and leaves apart
         body.face_views()
             .filter(|face| face.surface().is_ok_and(&keep))
             .map(|face| Ok((face.key(), boxes::face_box(body, face.key(), pad, band))))
@@ -594,6 +602,8 @@ fn pairs_among(
 /// both operands at this door's pad and band (`reduce::face_tree`), so a
 /// face box refused here would refuse there, and the door only meets it
 /// first.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the glue door's box sweep, the
+// amendment's funnel shape
 #[allow(clippy::type_complexity)] // (table, rows) — one door's reading
 pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
     a: &Body<T>,
@@ -643,12 +653,14 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
     // face's for the region, the served faces' boxes for the pairs.
     let pad = boxes::sweep_pad(band);
     let covered = |body: &Body<T>| -> Vec<(FaceKey, crate::cover::FaceCovered<T>)> {
+        // cover-reader: two-sided — every face's cover is boxed and the operands' hulls meet within the band as the operation's region, which bounds the section's trace and levers its pose decisions (parallel or coaxial on Zero, transverse on nonzero, both read): Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
         body.face_views()
             .map(|face| (face.key(), crate::cover::face_cover(body, face.key(), band)))
             .collect()
     };
     let (a_covers, b_covers) = (covered(a), covered(b));
     let boxed = |covers: &[(FaceKey, crate::cover::FaceCovered<T>)]| -> Vec<(FaceKey, bvh::Aabb)> {
+        // cover-reader: two-sided — every face's cover is boxed and the operands' hulls meet within the band as the operation's region, which bounds the section's trace and levers its pose decisions (parallel or coaxial on Zero, transverse on nonzero, both read): Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
         covers
             .iter()
             .map(|(k, c)| (*k, boxes::cover_box(c, pad)))
@@ -659,9 +671,11 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
         boxed.iter().map(|&(_, bx)| bx).reduce(|h, bx| h.hull(&bx))
     };
     let hull = |covers: Vec<(FaceKey, crate::cover::FaceCovered<T>)>| {
+        // cover-reader: two-sided — every face's cover is boxed and the operands' hulls meet within the band as the operation's region, which bounds the section's trace and levers its pose decisions (parallel or coaxial on Zero, transverse on nonzero, both read): Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
         crate::cover::hull_of_covers(covers.into_iter().map(|(_, c)| c))
     };
     let region = match (box_hull(&a_boxes), box_hull(&b_boxes)) {
+        // cover-reader: two-sided — every face's cover is boxed and the operands' hulls meet within the band as the operation's region, which bounds the section's trace and levers its pose decisions (parallel or coaxial on Zero, transverse on nonzero, both read): Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower region misses section points
         (Some(ha), Some(hb)) if ha.overlaps(&hb) => hull(a_covers)
             .zip(hull(b_covers))
             .map(|(ca, cb)| crate::cover::meet_within(&ca, &cb, boxes::sweep_pad_width(band))),

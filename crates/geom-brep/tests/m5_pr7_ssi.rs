@@ -3714,12 +3714,15 @@ fn plane_off(at: Point3<f64>, n: Vec3<f64>, off: f64) -> Surface<f64> {
 /// branch cutting it, and one clear of the plane its region.** On the
 /// flat 1 m wall in `y = 0`, the plane of normal `(1, 3, 1)` stands
 /// `0.9ε` from the `(0, 0)` corner: decided Zero, its sign never read.
-/// Into the wall it meets the wall on `x + z = 0.9ε·√11`, the segment
-/// between the corner's two sides' crossings; the wall's inward slopes
-/// against it are a third of its own, so the corner cell's cover reaches
-/// past ε, no region is reported, and the answer is that segment as one
-/// branch, no coincidence refused. Out of the wall the cell is clear and
-/// the corner is its region. Every ε.
+/// The wall's inward slopes against it are `1/√11` of its own, so the
+/// corner cell's cover reaches `c = 0.9ε·√11 ≈ 3ε` along each side, past
+/// ε, and no region is reported. Into the wall the answer is the one
+/// branch cutting the cell, `x + z = c`: it ends on the corner's two
+/// sides, one end on each, each at the cover's bound `c` from the
+/// corner. Out of the wall the cell is clear and the corner is its
+/// region, of reach ε. Every ε. Red under `Through` answering a branch
+/// that does not cut the corner's cell, or none, and under a clear cell
+/// of a corner decided Zero read empty.
 #[test]
 fn a_corner_within_eps_whose_cover_reads_past_eps_answers_the_branch_cutting_it() {
     let eps = band().zero();
@@ -3735,15 +3738,35 @@ fn a_corner_within_eps_whose_cover_reads_past_eps_answers_the_branch_cutting_it(
         )
     };
     let what = "the corner plane 0.9ε into the wall";
-    let (_, span) = one_branch(what, run(0.9 * eps));
-    let want = 0.9 * eps * n.norm() * std::f64::consts::SQRT_2;
+    let (out, _) = one_branch(what, run(0.9 * eps));
+    let b = &out.branches[0];
+    let cover = 0.9 * eps * n.norm();
+    let ends = [b.carrier.eval(b.params.0), b.carrier.eval(b.params.1)];
+    for p in ends {
+        let from = (p - origin).norm();
+        assert!(
+            (from - cover).abs() <= 1.0e-2 * cover,
+            "{what}: the end {p:?} lies {from:e} from the corner, the cover {cover:e}"
+        );
+    }
+    // On the `u = 0` side `x = 0`, on the `v = 0` side `z = 0`.
+    let on = |p: Point3<f64>, x_side: bool| (if x_side { p.x } else { p.z }).abs() <= eps;
     assert!(
-        (span - want).abs() <= 1.0e-2 * want,
-        "{what}: spans {span:e}, the segment {want:e}"
+        (on(ends[0], true) && on(ends[1], false)) || (on(ends[0], false) && on(ends[1], true)),
+        "{what}: one end on each side through the corner: {ends:?}"
     );
     let what = "the corner plane 0.9ε off the wall";
-    let reach = one_region_off_the_wall(what, run(-0.9 * eps));
-    assert!(reach >= 0.0, "{what}: reach {reach:e}");
+    let out = run(-0.9 * eps).unwrap_or_else(|e| panic!("{what}: {e}"));
+    assert!(out.branches.is_empty(), "{what}: no branch: {out:?}");
+    let [SsiBoundaryContact::Corner { corner, reach }] = out.boundary.as_slice() else {
+        panic!("{what}: the corner's region alone: {:?}", out.boundary);
+    };
+    assert_eq!(
+        (corner.u, corner.v),
+        (ChartEnd::Low, ChartEnd::Low),
+        "{what}"
+    );
+    assert_eq!(*reach, eps, "{what}: a clear cell's reach is ε");
 }
 
 /// **A region is reported only where the locus is within ε of the

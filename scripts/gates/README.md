@@ -21,7 +21,7 @@ four gates stay greps.
 
 | Gate | The rule |
 | --- | --- |
-| `bounds-allowlist.sh` | which files may name a compound `Bounds` bound |
+| `bounds-allowlist.sh` | where a compound `Bounds` bound may be named: at a site marked with its ruling |
 | `evalscalar-allowlist.sh` | the same rule over the name `EvalScalar` |
 | `no-extra-real-bounds.sh` | no second bound on a type parameter carrying `Real` |
 | `interval-square-allowlist.sh` | no `x * x` where the enclosure may straddle zero |
@@ -117,9 +117,10 @@ checked against a register of dispositioned sites.
 is the appearance of a text, and the ban has a measured receipt.
 
 **`bounds-allowlist.sh` and `evalscalar-allowlist.sh` are, for the rule they
-actually enforce.** That rule is *which files may name a bound*, which is not a
-type question and not a resolution question — it is a question about file
-paths, and a file path is exactly what a grep reads. `evalscalar-allowlist.sh`
+actually enforce.** That rule is *where a bound may be named* (at a site whose
+marker names its ruling, or in a listed file), which is not a type question and
+not a resolution question — it is a question about text at a path, and that is
+exactly what a grep reads. `evalscalar-allowlist.sh`
 is what the encoded alternative costs: the trait is `pub`, so without that step
 any file in any crate acquires a compound `Bounds` bound invisibly to the gate
 beside it. Encoding the rule in the type needs MORE grep, not less.
