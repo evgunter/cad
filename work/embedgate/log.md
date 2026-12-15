@@ -265,3 +265,8 @@
   This is evidence for EMBEDWALK's `a-refusing-departure-ask-spends-minutes-before-it-refuses` (the same price class: a budget refusal that spends minutes first).
   My ruling: (a). The row pins the 0.03 band's finish refusal and the 5.0 control's finish in every pose. The 0.3 band keeps its old asks over the unfinished body at the row's own budgets() and is never finished; its doc states the measured finish refusal and cites the EMBEDWALK row.
 - 2026-12-15 (orchestrator): in the every_pose rewrite, the 0.3 band's own asks at budgets() (65,536 pairs) take ~20 minutes each on the gate. The row's nextest pin (414 s) says they used to take minutes. I asked the gate lane to time one ask on main adb627477f and one on the gate b62503288c. If the gate is the slow one, it's the gate's own price and gets an EMBEDGATE row. If both are, it came from main, and the row cuts to one 0.3 pose and records the rest as EMBEDWALK evidence.
+- 2026-12-15 (orchestrator): the cusp-across-a-tie code and pins are done, at 8ea9f752e8 (gate b62503288c merged in).
+  - The change: cusp() reads only through a common_edge shared with class_of.
+  - The pins and both mutants hold.
+  - The pre-merge census is identical in reds; 10 tests moved SecondOrder→Departure, the keel fate-corner among them, and none moved from built to refused.
+  The PR opens once the census against b62503288c, with union_flush added, is in.
