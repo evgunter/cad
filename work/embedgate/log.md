@@ -309,3 +309,8 @@
   - with cusp as it is: 3 still refuse SecondOrder at cusp (four_prisms, union_pinch solids_touching, keel fate corner);
   - with cusp probed off: only the keel fate corner turned about z refuses (Departure). Its carriers are collinear only to a rounding, which EMBEDCHART filed as `a-straight-corner-of-two-stored-lines-one-only-to-a-rounding-is-read-as-two-pieces`.
   So once 9341 lands, 10 of the 11 should build. EMBEDCHART's numbers on 9341 itself (8ea9f752e8) are to follow.
+- 2026-12-15 (orchestrator): the gate lane timed the revolved_notch 0.3-band ask as built, f64, P/T at budgets(), at opt 0 on one box.
+  - gate 868d4e7b56: 1,669 s, Refused Budget{Pairs 65,536} P/T;
+  - main adb627477f: still running at the 1,800 s cap.
+  So the slowdown came from main, not the gate, and no EMBEDGATE price row is needed; on main the row is over its 414 s pin too. Per branch (2), the row keeps only the as-built 0.3 pose, and the other four plus these times go in its doc as evidence for EMBEDWALK's `a-refusing-departure-ask-spends-minutes-before-it-refuses`.
+  (My 00:34 and 04:04 messages reached the lane only at 05:16, which is why 868d4e7b56 was pushed before the ruling.)
