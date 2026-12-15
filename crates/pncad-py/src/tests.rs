@@ -5462,8 +5462,8 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "corrupt",
             "empty_contains",
             "face",
-            "no_outline",
             "no_carrier_edge",
+            "no_outline",
             "pending_face",
             "poisoned",
             "resolution_finer_than_eps",
@@ -6729,10 +6729,10 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "multiply_owned",
             "negative_volume",
             "next_prev_mismatch",
-            "no_dihedral_arm",
             "no_carrier_at_rest",
-            "null_face_at_rest",
             "no_carrier_shared",
+            "no_dihedral_arm",
+            "null_face_at_rest",
             "orbit_foreign_member",
             "orientation_undecided",
             "orphan_entity",
@@ -6999,6 +6999,9 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // A split's and an inline's refusal of a name on a dropped step: one
     // fact (`editor_core::refactor::Unmapped::Step`), one word.
     ("name_on_dropped_step", 2),
+    // One fact: an edge with no carrier (`topo::CurveGeom::NoCarrier`),
+    // read back or moved.
+    ("no_carrier", 2),
     ("no_such_body", 2),
     ("node_failed", 2),
     ("non_finite", 5),
