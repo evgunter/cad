@@ -323,10 +323,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/curve_face/spline_face.rs",
-        36,
-        35,
-        "35 sit in a function that refuses by name: `certified_window`, the NURBS \
-         carrier's window over a parameter enclosure, the sector reading (`sector`, 19), the cut \
+        42,
+        41,
+        "41 sit in a function that refuses by name: `certified_window`, the NURBS \
+         carrier's window over a parameter enclosure, the harmonics over a window \
+         (`window_harmonics`), the sector reading (`sector`), the cut \
          and speed bounds (`cuts`, `speeds`), the Krawczyk step (`krawczyk_with`) and `isolate`. \
          The remainder is `settle`'s 1: the upper end of a meeting's box along the carrier \
          (`speed · width`, exact points off a certified isolation), handed to `decide_admit` as \
