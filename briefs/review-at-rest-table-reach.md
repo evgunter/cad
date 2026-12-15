@@ -1,4 +1,4 @@
-# Review: PR 9314 (`heldrecords/at-rest-table-reach`), frozen head `<HEAD>`, base `main` — single FULL review
+# Review: PR 9314 (`heldrecords/at-rest-table-reach`), frozen head `587e7f72b8`, base `main` — single FULL review
 
 Read first:
 - `CLAUDE.md`
@@ -8,7 +8,7 @@ Read first:
 - PR 8724's diff (glued-meet), which gave the glue door's table the meet's reach; this PR is its at-rest twin
 - `crates/topo/src/boolean/contact_verify.rs` (`table_extent`, `tangent_locus_relation`, `tangent_pair_relation`, `bend_changes_sign`), `boolean/mod.rs` (`tangent_table_at_rest`, `verify_distinct`, `common_reach`) and the two census callers in `crates/topo/src/census.rs`
 
-Review `git diff origin/main...<HEAD>`.
+Review `git diff origin/main...587e7f72b8`.
 
 **What it claims:**
 - **Fix.** `tangent_table_at_rest`, the one at-rest reader of the C4 table, now passes `common_reach` for a line locus through the new `tangent_locus_relation_within`. So the census levers a face pair's tangent line over the two faces' meet, as the door has done since PR 8724. A circle keeps its own extent. A face with no cover leaves the overlap's extent alone. The public `tangent_pair_relation` door does the same.
