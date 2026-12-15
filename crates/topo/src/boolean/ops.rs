@@ -2300,10 +2300,12 @@ pub(crate) enum SectionPath {
     /// The crossings path: every pair with a face that is not a plane.
     Crossings,
     /// The no-crossings fallback: every pair with a face that is not a
-    /// plane, except a sphere against a plane or a sphere — those are
-    /// the extent scan's ([`sphere_extent_scan`]), which runs first and
-    /// keeps its cut-in. A sphere against a cylinder, a torus, a cone or
-    /// a spline is certified here: none is ever an escape face, so the
+    /// plane, except a sphere against a face [`section_pass_takes`]
+    /// does not take (a plane, a sphere, a spindle or an approximated
+    /// face) — those are the extent scan's ([`sphere_extent_scan`]),
+    /// which runs first and keeps its cut-in. A sphere against a
+    /// cylinder, a torus, a cone or a NURBS face is certified here:
+    /// none is ever an escape face, so the
     /// scan's only question of the pair is disjointness, and with no
     /// event anywhere "every component cleared" is disjointness.
     Fallback,
@@ -7823,7 +7825,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         }
                     }
                     // `Approx` joins the no-wired-arm refusal, not the
-                    // NURBS lane: the pair-scoped operand gate refuses
+                    // section pass: the pair-scoped operand gate refuses
                     // it by kind before this scan runs.
                     geom::Surface::Approx(_) => {
                         // REACH FIRST, kind second. This arm asks
@@ -11687,7 +11689,7 @@ mod tests {
 }
 
 /// **`sphere_extent_scan`: a torn surface panics**, where it read as a
-/// face that is neither NURBS nor a sphere; **the face boundary walks
+/// face that is no sphere; **the face boundary walks
 /// panic on a ring link that does not resolve**, where they stepped
 /// over it.
 #[cfg(test)]

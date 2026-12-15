@@ -58,7 +58,18 @@
 //!   side; it is reported where the side lies within the band of the
 //!   other face's plane, so the side's points in `X` lie on an edge of
 //!   `X` within the band of that face, a contact the sweep records or
-//!   refuses (S).
+//!   refuses (S). That is all the crossings path needs. The no-crossings
+//!   path needs `γ ∩ int F ∩ int G = ∅`, and it follows as under W4:
+//!   `γ` reaches past `int X`, so were it to meet `int F ∩ int G` a walk
+//!   along `γ` from that point would leave `F` (or `G`) at a point of an
+//!   edge of one face lying on the other's carrier inside it. That edge
+//!   crosses the other face, a crossing the sweep records or refuses
+//!   (S), and the run would not be on the no-crossings path; where the
+//!   carriers are tangent along `γ` the classification reads the pinch
+//!   and refuses R-tan first. With a spline face on the pair this leans
+//!   on S for the edges against a spline face, as W1 and W2 lean on it
+//!   for the cylinder, cone and torus; it is what lets the containment
+//!   fallback clear a spline wall flush on a plane by its `Side` region.
 //! - **W2, essential**: `γ` is essential on the carrier of `X` (it winds
 //!   about the axis, or around the tube) and `X` reads [`Sheet::One`]:
 //!   every closed curve in `int X` lifts to a closed curve with zero
@@ -123,7 +134,9 @@
 //!   cylinder neither parallel nor square to its axis, a torus tilted
 //!   to it; a cone whose apex lies on a torus off its axis, a node or a
 //!   touch the march does not end at; a NURBS or approximated
-//!   face paired with anything but a plane or another spline face, and a
+//!   face paired with a cone or a spindle, or with a cylinder, sphere or
+//!   torus in a pose its classification neither certifies apart nor
+//!   reads loop-free, C3's whole reading being the plane's alone; and a
 //!   spline pair the whole reading refused short of a tangency). Every
 //!   pair with a face that is not a
 //!   plane is examined; two planes meet in a line, which W1 clears.
@@ -632,8 +645,8 @@ impl Refusal {
             Self::Reach => {
                 "a curved face's box overlaps a face of the other solid, no crossing layer saw \
                  an event, and the pair has no section classification (an oblique or \
-                 non-coaxial pose, or a spline face) to prove the two faces do not meet \
-                 in a closed loop interior to both"
+                 non-coaxial pose, or a spline face against a curved face it cannot read \
+                 whole) to prove the two faces do not meet in a closed loop interior to both"
             }
             Self::Tangent(_) => {
                 "a curved face and a face of the other solid have tangent or near-tangent \

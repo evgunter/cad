@@ -4490,7 +4490,9 @@ pub enum BooleanError {
     /// blocker left is a JOIN lane, not `revert`:
     ///
     /// - **Sphere**: not gated here — the `(Plane, Sphere)` germ arm
-    ///   (exact C5 Circle) plus the extent-certified fallback cut-in.
+    ///   (exact C5 Circle) plus the extent-certified fallback cut-in
+    ///   against a plane or a sphere; on the fallback its pairs with a
+    ///   cylinder, torus, cone or NURBS face are the section pass's.
     /// - **Torus**: not gated up front — its pairs meet the same typed
     ///   doors under ∖ and ∩ as under ∪: the crossing layer's, the
     ///   no-crossings section pass, the join catch-all below, and this
@@ -4532,7 +4534,9 @@ pub enum BooleanError {
     /// - **NURBS**: not gated up front, as the torus. Its pairs meet
     ///   typed doors under every op — the spline crossing lanes', the
     ///   germ frame's, the held pierce's, and the fallback's section
-    ///   pass ([`BooleanError::FallbackExtentUnsupported`]) — though not
+    ///   pass ([`BooleanError::FallbackExtentUnsupported`]), which reads
+    ///   a NURBS face against a plane, another spline face, a cylinder,
+    ///   a sphere or a torus and refuses it against a cone — though not
     ///   always the same door under ∖ and ∩ as under ∪: the
     ///   classification is op-dependent (an on-sector's Eq. 15.3 lump),
     ///   so a cap shared with or stacked on the partner reaches the

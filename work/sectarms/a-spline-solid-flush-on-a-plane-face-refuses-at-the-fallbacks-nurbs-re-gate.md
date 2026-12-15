@@ -63,9 +63,21 @@ NURBS face on the containment fallback is the section pass's
 pairs included. The section certificate already reads a spline ×
 implicit pair (`section_cert::spline_implicit`) and clears a `Side`
 region by W1′: the rim is an edge of the wall lying in the plane face,
-so no point of it is in both interiors. Nothing raises
+so the component is not interior to the wall, and with premise S for
+the edges against a spline face it misses both interiors (argued at
+W1′ in `section_cert.rs`). Nothing raises
 `NurbsExtentUnsupported` any more, and the variant is retired.
 
 Every run of the three placements above builds, `validate_closed`, at
 its closed form (`a_lofted_cylinder_flush_on_a_brick_builds_every_op`).
 
+What the re-gate guaranteed is pinned end to end by
+`a_spline_cap_pierced_inside_a_partners_face_refuses_on_the_fallback`: a
+bumped NURBS cap poking through a brick's bottom face, or into a ball
+(sphere × NURBS), in a closed loop interior to both faces, refuses
+`FallbackExtentUnsupported` under every op, and the same partners held
+clear build. A fallback walk that skips NURBS pairs turns it red.
+
+The pyramid-apex pose the re-gate used to refuse now unions to a
+kernel invariant:
+`work/sectarms/a-pyramid-apex-touching-a-spline-wall-unions-to-a-contact-record-citing-no-decision.md`.
