@@ -189,25 +189,31 @@ more than the work of running it.
   lattice's own columns.
   On a plane, cylinder or cone face no boundary point stands in the
   lens of a chord of the same face, between the chord and its arc.
-  Where one does (read in space: the triangle of the chord and the
-  point is wound against the face, by the one fold read; and the point
-  of the chord's arc nearest it, its foot, is strictly inside the arc,
-  with the point on the face's side of the arc there), the chord takes
-  a point at such a foot, until none stands in a lens. On a plane such
+  Where one does, the chord takes a point at its foot, until none
+  stands in a lens. The read is in space, and today's means is three
+  conditions (`lens`): the triangle of the chord and the point is wound
+  against the face, by the one fold read; the point of the chord's arc
+  nearest it, its foot, is strictly inside the arc; and the point is
+  within the chord's sagitta of its foot, to rounding. Every point of the
+  closed lens meets the last; on a curved face the first two do not
+  imply it, since a triangle long beside the curvature reads folded at
+  its far corner. On a plane such
   a point lies outside what the face's chords bound, though the face
   holds it: the chorded boundary crosses itself, or its loops no
   longer nest as the face's do, and no triangulation of that boundary
   is the face's. On a cylinder or cone the chord leaves the surface,
   and its triangle with such a point is wound against the face even
   where the unrolled boundary does not cross. The rule names these
-  three surfaces on a measurement, held by no row: over `mesh`'s ci
-  set and the bodies added to it, at eight and at five pieces a turn,
-  the test finds a point on no plane, cylinder or cone face that
-  meshes right. On torus faces, counted at five, it finds points far
-  across faces that mesh right, and no other surface was read (the
-  tables are in PR 8761's body). Every face is read against the same
-  chords and the cuts of a round are applied together, so no order of
-  edges is read.
+  three surfaces on a measurement (`lens::reads` is its one list):
+  `lens::tests::the_lens_finds_no_point_on_faces_that_mesh_right`
+  holds bodies on which a weaker read finds a point and the three
+  conditions find none, among them an oblique rim's chord against a
+  point across its curved face. On torus faces, counted at five
+  pieces a turn by an earlier read without the sagitta's condition,
+  points are found far across faces that mesh right, and no other
+  surface was read. Every face is read against the same chords and
+  the cuts of a round are applied together, so no order of edges is
+  read.
 - **The lattice keeps clear of the boundary.** The relation between a
   face's boundary and its lattice runs both ways (and round the axis
   its rims run round, the two divide the turn as one, above). A

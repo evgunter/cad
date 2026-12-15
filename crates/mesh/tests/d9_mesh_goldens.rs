@@ -365,15 +365,15 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
     ("washer", [0x4c2c_5629_bad0_2b45, 0x2965_b1fc_027c_1db5]),
     (
         "tilted_above",
-        [0xe75f_4c20_8757_5320, 0x7287_50f8_fda6_89b9],
+        [0x469c_91a0_1a6f_ea5a, 0xf2d1_75e8_d465_9804],
     ),
     (
         "tilted_below",
-        [0x9f02_f8b1_d709_be52, 0x066c_5095_98ac_554d],
+        [0x8c4a_b323_baac_74d0, 0xd921_23bc_ff4d_c0f7],
     ),
     (
         "wide_tilted_above",
-        [0x4604_4f30_b307_1cc2, 0x2bd3_f22e_0067_3ba6],
+        [0x28f3_1f7e_6232_c645, 0x2bd3_f22e_0067_3ba6],
     ),
     (
         "notched_wall",

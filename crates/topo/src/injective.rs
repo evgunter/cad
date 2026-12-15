@@ -8508,11 +8508,13 @@ fn lens_or_on<'a>(
 /// vertex, read by a curve of the two alone ([`present_curved`]), the
 /// shared one first, which admits the other only where it decides it on
 /// the face's side of the curve in every column ([`graph_beside`]); or
-/// a cell holding three, read at a corner of two of them
-/// ([`present_corner`]), whose readings admit the third the same way
+/// a cell holding three or four, read at a corner of two of them
+/// ([`present_corner`]), whose readings admit the rest the same way
 /// ([`graph_beside`], [`walls_read`]) where no end of it in reach is a
-/// vertex the reading refuses ([`present_corner`], step 1). `Local` where
-/// none reads it.
+/// vertex the reading refuses ([`present_corner`], step 1); on a plane,
+/// a line ending at the corner's vertex is admitted instead by how it
+/// leaves it ([`ending_at`], [`beside_leave`]). `Local` where none reads
+/// it.
 fn beside_wall<'a>(
     piece: &Piece<'a>,
     walls: &[usize],
@@ -8522,9 +8524,9 @@ fn beside_wall<'a>(
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
-    if let &[i, j, k] = walls {
-        // A corner of two of the three, the third beside it.
-        return [[i, j], [i, k], [j, k]]
+    if matches!(walls.len(), 3 | 4) {
+        // A corner of two of the walls, the rest beside it.
+        return pairs(walls)
             .into_iter()
             .filter_map(|pair| {
                 corner_of(b, &pair, near_edges, near_vertices, &piece.local.vertices)
@@ -8554,6 +8556,15 @@ fn beside_wall<'a>(
         .ok_or(Unpresented::Local(None))
 }
 
+/// Every pair of `walls`, in order.
+fn pairs(walls: &[usize]) -> Vec<[usize; 2]> {
+    walls
+        .iter()
+        .enumerate()
+        .flat_map(|(k, &i)| walls[k + 1..].iter().map(move |&j| [i, j]))
+        .collect()
+}
+
 /// **Whether a corner reading reads the corner at `v`** that the edges
 /// `at_v` make, on the chart `s` of a face bounded there by `b` (`whole`
 /// where the cell is the whole face): [`reading_in`] on what
@@ -8579,6 +8590,63 @@ fn corner_read(
         .is_some_and(|c| reading_in(s, b, whole, c, band).is_some())
         || vertex_corner_in(s, b, whole, at_v, &near_at_v, shared_v, band).is_some()
         || curves_corner_in(s, b, whole, at_v, &near_at_v, shared_v, band).is_some()
+}
+
+/// **Whether three or four walls at `v` are read as a corner of two with
+/// the rest beside it** ([`beside_wall`]): two of them make a corner a
+/// corner reading reads ([`corner_read`]), and each of the rest is a
+/// wall [`graph_read`] reads by how it leaves `v` ([`ends_at`]). That reading may still refuse in a cell, but
+/// a smaller one may read it; a corner none of this holds for is read
+/// at no depth.
+#[allow(clippy::too_many_arguments)]
+fn beside_read(
+    s: &Surface<Interval>,
+    b: &Boundary,
+    whole: bool,
+    at_v: &[usize],
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    v: VertexKey,
+    band: Band,
+) -> bool {
+    matches!(at_v.len(), 3 | 4)
+        && pairs(at_v).into_iter().any(|pair| {
+            corner_read(s, b, whole, &pair, near_edges, near_vertices, v, band)
+                && at_v
+                    .iter()
+                    .filter(|w| !pair.contains(w))
+                    .all(|&w| b.edges.get(w).is_some_and(|r| ends_at(s, r, v)))
+        })
+}
+
+/// **A wall beside a run read through the vertex `v` that is told by
+/// how it leaves `v`** ([`beside_leave`]), not by [`graph_beside`]: a
+/// line of a plane's chart ending at `v`. Only a plane's: a wall
+/// straight in another chart (a cylinder's ruling, a torus's iso line)
+/// is no line in space beside the curve, and its arms read no such
+/// wall, so it is left to [`graph_beside`], which refuses a wall that
+/// meets the run.
+fn ends_at(s: &Surface<Interval>, r: &Rim, v: VertexKey) -> bool {
+    matches!(s, Surface::Plane { .. }) && straight(s, r, v).is_some()
+}
+
+/// **`beside` parted into the walls that end at the vertex `v` the run
+/// is read through ([`ends_at`]), and the rest**; with no vertex, none
+/// ends there.
+fn ending_at(
+    piece: &Piece<'_>,
+    beside: &[usize],
+    v: Option<VertexKey>,
+) -> (Vec<usize>, Vec<usize>) {
+    beside.iter().copied().partition(|&w| {
+        v.is_some_and(|v| {
+            piece
+                .boundary
+                .edges
+                .get(w)
+                .is_some_and(|r| ends_at(piece.surface, r, v))
+        })
+    })
 }
 
 /// **The shared cells at `v`, as the pair near `v` alone holds them**:
@@ -8635,14 +8703,17 @@ struct Chart<'c> {
 /// vertex, or an end of a shared edge), where two or more of the walls
 /// `walls` meet, one of them curved on `piece`'s own chart, and where no
 /// chart reads the corner. A chart reads it where the walls at it are
-/// all its coordinate lines, or where [`corner_read`], asked as the pair
-/// near the vertex alone asks it, finds a corner reading; a pose reads
+/// all its coordinate lines, where [`corner_read`], asked as the pair
+/// near the vertex alone asks it, finds a corner reading, or where
+/// [`beside_read`] finds one with plane lines ending at the vertex beside
+/// it; a pose reads
 /// nothing where two of those walls are its meridians, which meet at its
 /// pole alone ([`at_its_pole`]). On `piece`'s own chart the walls at a
 /// candidate are never all coordinate lines: one is curved there, which
 /// on a chart is a use no coordinate line holds, and on a plane a carrier
 /// that is no line, where no use holds one (a plane stores no row,
-/// `geom_brep`'s C4). Its reading comes through [`corner_read`] alone.
+/// `geom_brep`'s C4). Its reading comes through [`corner_read`] and
+/// [`beside_read`] alone.
 /// So the answer is a fact of the face, the vertex and the shared cells
 /// at it, and of the set of poses: what the cell contributes is only
 /// which vertices it holds.
@@ -8690,6 +8761,7 @@ fn unread_corners(
             let reads = |s: &Surface<Interval>, cb: &Boundary, whole: bool| {
                 lines(cb, &at_v)
                     || corner_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
+                    || beside_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
             };
             on_shared(&v)
                 && at_v.len() > 1
@@ -8716,7 +8788,10 @@ fn unread_corners(
 /// **It denies the corner reading as well as the lines**
 /// ([`unread_corners`]), and no row tells the two apart, for want of a
 /// cell that could. At three walls or more [`corner_read`] reads nothing,
-/// each of its readings being of a corner of two walls. At two, both
+/// each of its readings being of a corner of two walls, and
+/// [`beside_read`], which reads three or four, reads none on a pose: the
+/// walls beside it must be a plane's lines ([`ends_at`]), and a pose is a
+/// sphere's. At two, both
 /// meridians: with neither shared, no arm of it reads two lines of a
 /// sphere at a vertex shared alone ([`alone_run`] reads curves, the
 /// quadrant readings a plane or a cylinder, [`alone_pair`]); with one
@@ -11967,9 +12042,41 @@ fn leaving(
     r: ((f64, f64), (f64, f64)),
     band: Band,
 ) -> Option<Leaving> {
+    let at_v = (th.corner.other, th.corner.vertex);
+    leaving_edge(
+        piece,
+        at_v,
+        column,
+        (tau_a, tau_b),
+        order_two.map(|o| (o, th.corner.on)),
+        rising,
+        above,
+        vertex,
+        r,
+        band,
+    )
+}
+
+/// [`leaving`] of the edge `oi`, straight in the chart, from its end
+/// `v`: the corner's other edge, with its [`OnShared`] where it may be
+/// read at order two, or a wall beside the curve that ends at the
+/// corner's vertex ([`beside_leave`]), read at order one only.
+#[allow(clippy::too_many_arguments)]
+fn leaving_edge(
+    piece: &Piece<'_>,
+    (oi, v): (usize, VertexKey),
+    column: Axis,
+    (tau_a, tau_b): (Interval, Interval),
+    order_two: Option<((Jet, Sign), OnShared)>,
+    rising: bool,
+    above: bool,
+    vertex: [Interval; 2],
+    r: ((f64, f64), (f64, f64)),
+    band: Band,
+) -> Option<Leaving> {
     let surface = piece.surface;
-    let o = piece.boundary.edges.get(th.corner.other)?;
-    let (d, ends) = straight(surface, o, th.corner.vertex)?;
+    let o = piece.boundary.edges.get(oi)?;
+    let (d, ends) = straight(surface, o, v)?;
     let [near, far] = ends;
     let k = turns_to(periodic_axes(surface), [near.x, near.y], vertex);
     no_other_copy(surface, ends, k, r)?;
@@ -11988,10 +12095,10 @@ fn leaving(
     // `b`; the larger of the two speeds over `R` bounds `b`'s, as the first
     // order's step reads them ([`rect_jet`]).
     let at_order_two = || {
-        let Some((jet, onward)) = order_two else {
+        let Some(((jet, onward), on)) = order_two else {
             return false;
         };
-        if th.corner.on == OnShared::Both || !straight_angle(da, onward) {
+        if on == OnShared::Both || !straight_angle(da, onward) {
             return false;
         }
         let columns = (a.of((vertex[0], vertex[1])), a.of((near[0], near[1])));
@@ -12017,6 +12124,47 @@ fn leaving(
         near,
         far,
         leaves,
+    })
+}
+
+/// **A wall beside the curve that ends at the corner's vertex**
+/// ([`graph_read`]'s step 2, for a wall [`graph_beside`] cannot tell, as
+/// it meets the run there): straight in the chart, it leaves the vertex
+/// strictly onto the face's side of the graph whose slope over the
+/// columns is `slope`, turned to rise with them ([`leaving_edge`]), and,
+/// where the run is two edges, it advances along the column axis
+/// `onward` or not, into the columns that graph holds. Its height over
+/// the graph is zero at the vertex and its derivative along it is of
+/// one strict sign wherever it is in those columns, so it stands
+/// strictly on the face's side everywhere in `R` but the vertex, as the
+/// corner's other edge does ([`leaving`]).
+#[allow(clippy::too_many_arguments)]
+fn beside_leave(
+    piece: &Piece<'_>,
+    w: usize,
+    th: &Through,
+    column: Axis,
+    tau: (Interval, Interval),
+    onward: Option<bool>,
+    above: bool,
+    vertex: [Interval; 2],
+    r: ((f64, f64), (f64, f64)),
+    band: Band,
+) -> bool {
+    leaving_edge(
+        piece,
+        (w, th.corner.vertex),
+        column,
+        tau,
+        None,
+        true,
+        above,
+        vertex,
+        r,
+        band,
+    )
+    .is_some_and(|l| {
+        l.leaves == Leaves::Face && onward.is_none_or(|up| line_advances(&l, column, toward(up)))
     })
 }
 
@@ -12239,6 +12387,11 @@ struct Onward {
     reach: Interval,
     share: Option<f64>,
     others: Vec<Interval>,
+    /// The edge's chart tangent over its run in the columns, turned to
+    /// rise with them: the graph's slope past the vertex, which a wall
+    /// beside that ends at the vertex and runs on that way is read
+    /// against ([`beside_leave`]).
+    slope: (Interval, Interval),
 }
 
 /// **A straight edge run on from the vertex across the columns `a`**
@@ -12283,10 +12436,15 @@ fn line_onward(
     if !Real::is_bounded(reach) {
         return Err(Unpresented::Local(None));
     }
+    let turn = at(if onward { 1.0 } else { -1.0 });
     Ok(Onward {
         reach,
         share: Some(share),
         others: Vec::new(),
+        slope: (
+            column.of((l.d[0], l.d[1])) * turn,
+            other.of((l.d[0], l.d[1])) * turn,
+        ),
     })
 }
 
@@ -12438,10 +12596,16 @@ fn curve_onward(
         .map(|run| run_reach(&p, run, other))
         .collect::<Option<Vec<_>>>()
         .ok_or(Unpresented::Local(None))?;
+    let ts = Interval::from_bounds(tv.min(out), tv.max(out));
+    let turn = at(if wanted == Sign::Positive { 1.0 } else { -1.0 });
     Ok(Onward {
         reach,
         share: None,
         others,
+        slope: (
+            p.chart.rate(column, ts) * turn,
+            p.chart.rate(other, ts) * turn,
+        ),
     })
 }
 
@@ -14384,8 +14548,11 @@ fn lens_parts(
 /// a graph over every column of `R` ([`graph_read`]'s step 1), so at each
 /// column the parallel stands past it toward the face. The face is above
 /// the curve on the other axis (`above`), between it and the parallel,
-/// so the parallel's face side is toward the curve. `None` where it is
-/// not decided, or the columns are not the parallel's moving axis.
+/// so the parallel's face side is toward the curve. Every other wall
+/// beside the curve is off its far side ([`graph_beside`]): no wall
+/// ending at the vertex reaches this arm ([`graph_read`] refuses one).
+/// `None` where it is not decided, or the columns are not the
+/// parallel's moving axis.
 fn lens_graph(
     piece: &Piece<'_>,
     th: &Through,
@@ -14839,6 +15006,15 @@ fn graph(
 /// continues its conic, a curved `O` decided onto the face's side is
 /// read as one run, not alone, and the unclipped `R` is refused below
 /// the arms.
+///
+/// **A wall beside that ends at the vertex** ([`ending_at`]: a plane's
+/// line) meets the run there, so [`graph_beside`] cannot tell it. It is
+/// told by how it leaves the vertex ([`beside_leave`]): against the
+/// curve's slope over `R` where the curve is read alone or on its own
+/// conic, and on a run against the curve up to the vertex or the next
+/// edge past it, by which way it advances along the columns. The lens
+/// and notch arms read no such wall and refuse one; every other wall
+/// beside is cleared by [`graph_beside`].
 fn graph_read(
     piece: &Piece<'_>,
     ei: usize,
@@ -14992,7 +15168,11 @@ fn graph_read(
         rect: (x, y),
         above,
     };
-    if !beside.iter().all(|&w| graph_beside(piece, &read, w, band)) {
+    let (ending, beside_rest) = ending_at(piece, &beside, through.map(|th| th.corner.vertex));
+    if !beside_rest
+        .iter()
+        .all(|&w| graph_beside(piece, &read, w, band))
+    {
         return None;
     }
     if let Some(th) = through {
@@ -15018,11 +15198,28 @@ fn graph_read(
         };
         let tau = (p.chart.rate(column, ts), p.chart.rate(other, ts));
         let jet = Jet::of(p.chart, column, th.t, ts, (a0, a1));
+        let rise = at(if rising { 1.0 } else { -1.0 });
+        // The curve's slope over its run in `R`, turned to rise with the
+        // columns: a wall beside that ends at the vertex is read against
+        // it wherever it is in `R` ([`beside_leave`]).
+        let read_slope = (tau.0 * rise, tau.1 * rise);
+        let ending_leave = |r, slope, side: Option<bool>| {
+            ending
+                .iter()
+                .all(|&w| beside_leave(piece, w, th, column, slope, side, above, vertex, r, band))
+        };
+        if th.conic && !ending_leave((x, y), read_slope, None) {
+            return None;
+        }
         // An arc of the curve's own conic is on the run read: nothing
         // leaves it ([`Reading::Conic`]).
         if th.corner.lens {
             // A lens: the parallel decided onto the curve's face side at
-            // both ends, at second order; the curve is then read alone.
+            // both ends, at second order; the curve is then read alone,
+            // so no wall ending at the vertex is read beside it.
+            if !ending.is_empty() {
+                return None;
+            }
             lens_graph(piece, th, column, above, vertex, (x, y), band)?;
         } else if !th.conic {
             let o = piece.boundary.edges.get(th.corner.other)?;
@@ -15138,15 +15335,18 @@ fn graph_read(
                     // A notch: the curve continued past the vertex is the
                     // first piece's zero, and the other edge leaves onto
                     // its far side. The corner's other premises are
-                    // [`present_notch`]'s.
-                    return (leaves == Some(Leaves::Reflex)).then_some(Ok(Graph {
-                        x,
-                        y,
-                        above,
-                        t: (ta, tb),
-                        run: GraphRun::Notch,
-                        ends_at: None,
-                    }));
+                    // [`present_notch`]'s; it reads no wall ending at the
+                    // vertex beside the curve.
+                    return (ending.is_empty() && leaves == Some(Leaves::Reflex)).then_some(Ok(
+                        Graph {
+                            x,
+                            y,
+                            above,
+                            t: (ta, tb),
+                            run: GraphRun::Notch,
+                            ends_at: None,
+                        },
+                    ));
                 }
                 let runs_on = runs_through(surface)
                     || th.corner.on == OnShared::Alone
@@ -15172,6 +15372,9 @@ fn graph_read(
                     }
                 }
             };
+            if run.is_none() && !ending_leave((x, y), read_slope, None) {
+                return None;
+            }
             if let Some((on, segment)) = run {
                 let (x, y, beside, _) =
                     clear((rb.0.min(on.reach.lo()), rb.1.max(on.reach.hi())), None)?;
@@ -15179,8 +15382,45 @@ fn graph_read(
                 // from `R`, each on the copy nearest the cell, as the
                 // curve's own are.
                 let others: Vec<Interval> = on.others.iter().map(|&g| nearest(g)).collect();
-                if !beside.is_empty() || !apart(other.of((x, y)), &others, periodic(surface, other))
-                {
+                if !apart(other.of((x, y)), &others, periodic(surface, other)) {
+                    return None;
+                }
+                // A wall beside the run ends at the vertex, straight, and
+                // runs on one side of its column: read against the curve
+                // up to the vertex there, or against the next edge past it.
+                let (ending, rest) = ending_at(piece, &beside, Some(th.corner.vertex));
+                let t = th.end.pick(((th.t, tb), (ta, th.t)));
+                let up_to = Interval::from_bounds(t.0, t.1);
+                let curve_slope = (
+                    p.chart.rate(column, up_to) * rise,
+                    p.chart.rate(other, up_to) * rise,
+                );
+                let read_on = |w: usize| {
+                    beside_leave(
+                        piece,
+                        w,
+                        th,
+                        column,
+                        curve_slope,
+                        Some(!onward),
+                        above,
+                        vertex,
+                        (x, y),
+                        band,
+                    ) || beside_leave(
+                        piece,
+                        w,
+                        th,
+                        column,
+                        on.slope,
+                        Some(onward),
+                        above,
+                        vertex,
+                        (x, y),
+                        band,
+                    )
+                };
+                if !rest.is_empty() || !ending.iter().all(|&w| read_on(w)) {
                     return None;
                 }
                 // Defence, as in [`leaving`]: on the grown `R` too.
@@ -18271,7 +18511,8 @@ fn turn_read(psi: &Psi, sep: &Piece<'_>, side: Sign) -> Option<geom_brep::Convex
         geom::mid_param(sep.v.0, sep.v.1),
     );
     let jet = sep.surface.point_jet(u, v);
-    let outward = jet.du.cross(jet.dv) * at(if sep.boundary.sense { 1.0 } else { -1.0 });
+    let outward =
+        crate::face_normal::chart_outward_normal(jet.du.cross(jet.dv), sep.boundary.sense).vec();
     let along = enclosure_sign_as(
         psi.rate(jet.point, outward),
         SELF_INTERSECTION_DEPARTURE_SIDE,
@@ -26280,7 +26521,7 @@ mod presentation_rows {
         match read(&[1]) {
             Ok(Presentation::Of(q)) => {
                 assert!(
-                    matches!(&q.zero, Zero::Side(_, a) if a.edges == [edge(2)] && a.on_edges),
+                    matches!(&q.zero, Zero::Side(Side::XLo, a) if a.edges == [edge(2)] && a.on_edges),
                     "the short side shared is the zero side, on its edge"
                 );
                 let image = q.whole();
@@ -26296,12 +26537,12 @@ mod presentation_rows {
         }
         assert!(
             matches!(read(&[0]), Ok(Presentation::Of(q))
-                if matches!(&q.zero, Zero::Side(_, a) if a.edges == [edge(1)])),
+                if matches!(&q.zero, Zero::Side(Side::YLo, a) if a.edges == [edge(1)])),
             "a long side shared is the zero side"
         );
         assert!(
             matches!(read(&[2]), Ok(Presentation::Of(q))
-                if matches!(&q.zero, Zero::Side(_, a) if a.edges == [edge(3)])),
+                if matches!(&q.zero, Zero::Side(Side::YLo, a) if a.edges == [edge(3)])),
             "the other long side shared is the zero side"
         );
         assert!(
@@ -26341,7 +26582,7 @@ mod presentation_rows {
         assert!(
             matches!(
                 present_in(&plane, &triangle, cell, &end, &[1]),
-                Ok(Presentation::Of(q)) if matches!(&q.zero, Zero::Side(_, a) if a.edges == [edge(2)])
+                Ok(Presentation::Of(q)) if matches!(&q.zero, Zero::Side(Side::XLo, a) if a.edges == [edge(2)])
             ),
             "a sliver triangle's short side is a strip's end"
         );
@@ -26369,7 +26610,7 @@ mod presentation_rows {
         assert!(
             matches!(
                 present_in(&plane, &splayed, cell, &end, &[1]),
-                Ok(Presentation::Of(q)) if matches!(&q.zero, Zero::Side(_, a) if a.edges == [edge(2)] && !a.on_edges)
+                Ok(Presentation::Of(q)) if matches!(&q.zero, Zero::Side(Side::XLo, a) if a.edges == [edge(2)] && !a.on_edges)
             ),
             "a short side read past its end is not on its edge"
         );
@@ -26764,9 +27005,23 @@ mod presentation_rows {
                 (4, (0.0, w), (0.0, 0.0), [4, 1]),
             ])
         };
-        for (what, cell, shared, held, key) in [
-            ("the end", ((9.99, 10.5), (-1.0, 1.0)), 1, vec![0, 1, 2], 2),
-            ("the middle", ((4.0, 5.0), (-1e-4, 2e-3)), 0, vec![0, 2], 1),
+        for (what, cell, shared, held, key, side) in [
+            (
+                "the end",
+                ((9.99, 10.5), (-1.0, 1.0)),
+                1,
+                vec![0, 1, 2],
+                2,
+                Side::XLo,
+            ),
+            (
+                "the middle",
+                ((4.0, 5.0), (-1e-4, 2e-3)),
+                0,
+                vec![0, 2],
+                1,
+                Side::YLo,
+            ),
         ] {
             let (plane, mut b) = thin();
             let (local, ball) = real_local(&mut b, cell);
@@ -26784,9 +27039,9 @@ mod presentation_rows {
             assert!(
                 matches!(
                     present_plane(&piece, &[shared], &[], band()),
-                    Ok(Presentation::Of(q)) if matches!(&q.zero, Zero::Side(_, a) if a.edges == [edge(key)])
+                    Ok(Presentation::Of(q)) if matches!(&q.zero, Zero::Side(s, a) if *s == side && a.edges == [edge(key)])
                 ),
-                "{what}: presented, edge {key} its zero side"
+                "{what}: presented, edge {key} its zero side, the face on its {side:?}"
             );
         }
     }
@@ -26813,7 +27068,7 @@ mod presentation_rows {
                     assert!(
                         matches!(
                             present_in(&plane, &b, cell, &holding(&[0, 1, 2], &[2, 3]), &[1]),
-                            Ok(Presentation::Of(q)) if matches!(&q.zero, Zero::Side(_, a) if a.edges == [edge(2)])
+                            Ok(Presentation::Of(q)) if matches!(&q.zero, Zero::Side(Side::XLo, a) if a.edges == [edge(2)])
                         ),
                         "w = {w:e}, turned {turn}, half-size {half:e}: the short side is the zero side"
                     );
@@ -28382,7 +28637,7 @@ mod presentation_rows {
             let pieces = present(edges);
             let on_edge: Vec<_> = pieces
                 .iter()
-                .filter(|q| matches!(q.zero, Zero::Side(..)))
+                .filter(|q| matches!(q.zero, Zero::Side(Side::YLo, _)))
                 .collect();
             assert_eq!(on_edge.len(), sides, "edges {edges:?}");
             for q in on_edge {
@@ -28407,7 +28662,7 @@ mod presentation_rows {
         // read. A two-line plane corner no longer presents one, so it is
         // built from the two pieces' sides.
         let [first, second] = present(&[0, 1]);
-        let (Zero::Side(_, on_first), Zero::Side(_, on_second)) =
+        let (Zero::Side(Side::YLo, on_first), Zero::Side(Side::YLo, on_second)) =
             (first.zero.clone(), second.zero.clone())
         else {
             panic!("two sides");
@@ -29684,7 +29939,7 @@ mod presentation_rows {
         };
         match present_plane(&piece, &[0], &[], band()) {
             Ok(Presentation::Of(p)) => match p.zero {
-                Zero::Curve(_, c) => *c,
+                Zero::Curve(Side::XHi, c) => *c,
                 z => panic!("v {v:?}: the arc is the zero: {z:?}"),
             },
             p => panic!("v {v:?}: the corner is presented: {:?}", read(p)),
@@ -30528,7 +30783,7 @@ mod presentation_rows {
             let Ok(Presentation::Of(q)) = &p else {
                 panic!("the corner is presented: {:?}", p.err());
             };
-            let Zero::Curve(_, c) = &q.zero else {
+            let Zero::Curve(Side::YHi, c) = &q.zero else {
                 panic!("the curve is the zero: {:?}", q.zero);
             };
             assert_eq!(
@@ -30624,7 +30879,10 @@ mod presentation_rows {
         );
         let cell = ((0.98, 1.02), (-0.02, 0.02));
         let alone = |p: &Result<Presentation<'_>, Unpresented>| match p {
-            Ok(Presentation::Of(q)) => q.row().is_some_and(|c| c.run.is_none()),
+            Ok(Presentation::Of(q)) => {
+                matches!(q.zero, Zero::Curve(Side::YHi, _))
+                    && q.row().is_some_and(|c| c.run.is_none())
+            }
             _ => false,
         };
         let (typed, read) =
@@ -30683,7 +30941,10 @@ mod presentation_rows {
             (&[1], &[vertex(1)]),
             (&[vertex(1)], &[]),
             |p| match p {
-                Ok(Presentation::Of(q)) => q.row().is_some_and(|c| c.run.is_some()),
+                Ok(Presentation::Of(q)) => {
+                    matches!(q.zero, Zero::Curve(Side::XHi, _))
+                        && q.row().is_some_and(|c| c.run.is_some())
+                }
                 _ => false,
             },
         );
@@ -30696,7 +30957,7 @@ mod presentation_rows {
             (&[1], &[vertex(1)]),
             (&[vertex(1)], &[]),
             |p| match p {
-                Ok(Presentation::Of(q)) if matches!(q.zero, Zero::Side(..)) => {
+                Ok(Presentation::Of(q)) if matches!(q.zero, Zero::Side(Side::YLo, _)) => {
                     sign_on(&psi, None, q, None, band()).map(|d| d.side())
                 }
                 _ => None,
@@ -30737,7 +30998,7 @@ mod presentation_rows {
                 q.x,
                 q.y
             );
-            let Zero::Curve(_, c) = &q.zero else {
+            let Zero::Curve(Side::YHi, c) = &q.zero else {
                 panic!("the curve is the zero: {:?}", q.zero);
             };
             assert_eq!(
@@ -30840,14 +31101,19 @@ mod presentation_rows {
         b.with_runs()
     }
 
-    /// A presented corner's rectangle and its curve zero, or why not.
-    fn folded<'q>(p: &'q Result<Presentation<'_>, Unpresented>) -> (&'q Presented<'q>, &'q Curved) {
+    /// A presented corner's rectangle and its curve zero, the face on
+    /// `side` of it, or why not.
+    fn folded<'q>(
+        p: &'q Result<Presentation<'_>, Unpresented>,
+        side: Side,
+    ) -> (&'q Presented<'q>, &'q Curved) {
         let Ok(Presentation::Of(q)) = p else {
             panic!("the corner is presented: {:?}", p.as_ref().err());
         };
-        let Zero::Curve(_, c) = &q.zero else {
+        let Zero::Curve(s, c) = &q.zero else {
             panic!("the curve is the zero: {:?}", q.zero);
         };
+        assert_eq!(*s, side, "the face's side of the curve");
         (q, c)
     }
 
@@ -30868,7 +31134,7 @@ mod presentation_rows {
             Vec::new(),
         );
         at_spline_corner(&b, (0.98, 1.02), (-0.02, 0.02), |p| {
-            let (q, c) = folded(&p);
+            let (q, c) = folded(&p, Side::YHi);
             assert_eq!((c.past, c.run), (None, None), "read up to the vertex");
             assert!(c.t.0 > 0.0 && c.t.1 == 1.0, "to the finish: {:?}", c.t);
             assert!(q.x.1 <= 1.0 + 1e-9, "R stops at the column: {:?}", q.x);
@@ -30891,7 +31157,7 @@ mod presentation_rows {
             Vec::new(),
         );
         at_spline_corner(&b, (0.98, 1.02), (-0.04, 0.02), |p| {
-            let (q, c) = folded(&p);
+            let (q, c) = folded(&p, Side::YHi);
             assert!(
                 holds_point(q, (1.005, -0.03)),
                 "R holds the face past the column: {:?} × {:?}",
@@ -30919,7 +31185,7 @@ mod presentation_rows {
             Vec::new(),
         );
         at_spline_corner(&b, (0.98, 1.02), (-0.02, 0.02), |p| {
-            let (q, c) = folded(&p);
+            let (q, c) = folded(&p, Side::YHi);
             assert_eq!((c.past, c.run), (None, None), "read up to the vertex");
             assert!(q.x.1 <= 1.0, "R stops at the column: {:?}", q.x);
             for point in [(0.99, -0.01), (0.999, -0.019), (0.981, -0.0001)] {
@@ -30944,7 +31210,7 @@ mod presentation_rows {
             Vec::new(),
         );
         at_spline_corner(&b, (0.98, 1.02), (-0.02, 0.02), |p| {
-            let (q, c) = folded(&p);
+            let (q, c) = folded(&p, Side::XHi);
             assert_eq!((c.past, c.run), (None, None), "read up to the vertex");
             assert!(q.y.0 >= 0.0, "R stops at the column: {:?}", q.y);
             for point in [(0.99, 0.01), (0.981, 0.0001), (0.9999, 0.019)] {
@@ -31067,7 +31333,7 @@ mod presentation_rows {
             .expect("a line");
         assert!(near.hi() > 1.0, "the fixture's end is wide: {near:?}");
         at_spline_corner(&b, (0.98, 1.02), (-0.02, 0.02), |p| {
-            let (q, c) = folded(&p);
+            let (q, c) = folded(&p, Side::YHi);
             assert_eq!((c.past, c.run), (None, None), "the fold-back");
             assert!(
                 q.x.1 >= near.hi() && q.x.1 <= 1.0 + 1e-9,
@@ -31094,7 +31360,7 @@ mod presentation_rows {
             Vec::new(),
         );
         at_spline_corner(&b, (0.98, 1.02), (-0.02, 0.02), |p| {
-            let (q, _) = folded(&p);
+            let (q, _) = folded(&p, Side::YHi);
             let point = (1.0 + d / 2.0, -0.01);
             assert!(
                 holds_point(q, point),
@@ -31124,7 +31390,7 @@ mod presentation_rows {
             Vec::new(),
         );
         at_spline_corner(&b, (0.98, 1.0), (-0.02, 0.02), |p| {
-            let (q, c) = folded(&p);
+            let (q, c) = folded(&p, Side::YHi);
             assert_eq!((c.past, c.run), (None, None), "the fold-back");
             assert!(
                 q.x.1 >= 1.0 + d,
@@ -31245,7 +31511,7 @@ mod presentation_rows {
             .insert(vertex(3), Point3::new(iv0(far.0), iv0(far.1), iv0(0.0)));
         let b = b.with_runs();
         at_spline_corner(&b, (0.98, 1.02), (-0.04, 0.02), |p| {
-            let (q, c) = folded(&p);
+            let (q, c) = folded(&p, Side::YHi);
             assert!(
                 holds_point(q, (1.002, -0.02)),
                 "R holds the face past the column: {:?} × {:?}",
@@ -31363,8 +31629,8 @@ mod presentation_rows {
         let Ok(Presentation::Of(q)) = &got else {
             panic!("the corner is presented: {:?}", got.err());
         };
-        let Zero::Curve(_, c) = &q.zero else {
-            panic!("the curve is the zero: {:?}", q.zero);
+        let Zero::Curve(Side::YHi, c) = &q.zero else {
+            panic!("the curve is the zero, the face below it: {:?}", q.zero);
         };
         assert!(
             matches!(c.form, Form::Row(_)),
@@ -31793,7 +32059,7 @@ mod presentation_rows {
         );
         let zero = line_shared_zero(&b, cell);
         assert!(
-            matches!(&zero, Some(Zero::Side(_, a)) if a.edges == [edge(20)]
+            matches!(&zero, Some(Zero::Side(Side::YLo, a)) if a.edges == [edge(20)]
                 && a.params.is_some_and(|p| p.t.1 > 1.0)),
             "the line shared: its face side, continued past the vertex: {zero:?}"
         );
@@ -32000,7 +32266,9 @@ mod presentation_rows {
             let got = present_plane(&piece, &[shared], &vertices, band());
             let read = match &got {
                 Ok(Presentation::Of(q)) => match &q.zero {
-                    Zero::Curve(_, c) => Some((c.run.is_none(), c.past.is_none())),
+                    Zero::Curve(s, c) if *s == if sense { Side::XHi } else { Side::XLo } => {
+                        Some((c.run.is_none(), c.past.is_none()))
+                    }
                     _ => None,
                 },
                 _ => None,
@@ -32550,7 +32818,7 @@ mod presentation_rows {
         let got = on_halves(&s, &tip, &local);
         assert!(
             matches!(&got, Ok(Presentation::Of(q)) if matches!(&q.zero,
-                Zero::Curve(_, c) if c.past.is_none()
+                Zero::Curve(Side::XHi, c) if c.past.is_none()
                     && c.run.is_none()
                     && c.along.edges == [edge(10)])),
             "two circles that are not one: the shared arc read alone: {:?}",
@@ -32912,7 +33180,8 @@ mod presentation_rows {
                 } else {
                     assert!(
                         matches!(&got, Ok(Presentation::Of(q)) if matches!(&q.zero,
-                            Zero::Curve(_, z) if z.past.is_none()
+                            Zero::Curve(s, z) if *s == if x > 0.0 { Side::XHi } else { Side::XLo }
+                                && z.past.is_none()
                                 && z.run.is_some_and(|r| r.edge == edge(11)))),
                         "kink {c} at {x}: one run, on along the lower arc: {:?}",
                         read(got)
@@ -33166,7 +33435,7 @@ mod presentation_rows {
         for (local, order) in [(&local, "in order"), (&swapped, "swapped")] {
             let read = match at_the_vertex_alone(&s, &disc, local) {
                 Ok(Presentation::Of(q)) => match &q.zero {
-                    Zero::Curve(_, c) => c.along.edges.clone(),
+                    Zero::Curve(Side::XHi, c) => c.along.edges.clone(),
                     _ => Vec::new(),
                 },
                 _ => Vec::new(),
@@ -33188,7 +33457,7 @@ mod presentation_rows {
         let straight = halves(true, 11, Some((flat, core::f64::consts::PI)));
         match at_the_vertex_alone(&s, &straight, &local) {
             Ok(Presentation::Of(q)) => match &q.zero {
-                Zero::Curve(_, c) => {
+                Zero::Curve(Side::XHi, c) => {
                     assert_eq!(c.past, Some(vertex(1)), "run on through the vertex");
                     assert_eq!(
                         c.run.as_ref().map(|r| r.edge),
@@ -33606,6 +33875,11 @@ mod presentation_rows {
             ) else {
                 panic!("{hx} {hy}: both faces are presented");
             };
+            for (q, side, what) in [(&qx, Side::XHi, "inside"), (&qy, Side::XLo, "outside")] {
+                if let Zero::Curve(s, _) = &q.zero {
+                    assert_eq!(*s, side, "{hx} {hy}: the face {what} the circle");
+                }
+            }
             let runs = |q: &Presented<'_>| matches!(&q.zero, Zero::Curve(_, c) if c.run.is_some());
             if !(runs(&qx) && runs(&qy)) {
                 continue;
@@ -33628,6 +33902,235 @@ mod presentation_rows {
             asked += 1;
         }
         assert!(asked > 0, "some cell reads both faces as runs");
+    }
+
+    /// The curve zero a presentation reads the cell by: the edges it
+    /// runs along, the edge it runs on along past the vertex, and the
+    /// vertex it reads past; `None` for any other answer.
+    type CurveZero = (Vec<EdgeKey>, Option<EdgeKey>, Option<VertexKey>);
+    fn curve_zero(p: &Result<Presentation<'_>, Unpresented>) -> Option<CurveZero> {
+        match p {
+            Ok(Presentation::Of(q)) => match &q.zero {
+                Zero::Curve(_, c) => Some((c.along.edges.clone(), c.run.map(|r| r.edge), c.past)),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// [`present_plane`] on [`floor`] of `b` in the cell `u × v`, the
+    /// edge 0 shared ([`on_floor`]), as its [`curve_zero`].
+    fn floor_zero(
+        b: &Boundary,
+        edges: Vec<usize>,
+        u: (f64, f64),
+        v: (f64, f64),
+    ) -> Option<CurveZero> {
+        let s = floor();
+        let local = Local {
+            edges,
+            vertices: vec![vertex(1)],
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: b,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        curve_zero(&present_plane(&piece, &[0], &[], band()))
+    }
+
+    /// **A run through a pinched vertex reads each straight wall ending
+    /// there by how it leaves the vertex** ([`beside_leave`]): about
+    /// `(1, 0)` the disc on the circle's two halves, both shared, is
+    /// pinched there by two lines into it, to `(0.6, ±0.4)`, so four
+    /// walls meet at the vertex. It is read as the circle through the
+    /// vertex, the lines beside it; and so where the lower half is an
+    /// ellipse of semi-axis `0.5`, the run on along it. A line leaving
+    /// the vertex out of the disc, to `(1.4, 0.4)`, is not read: red if
+    /// the leave test is dropped. Below the ellipse's straight angle, a
+    /// line `x = 1 + 0.015·y` runs into the disc of the upper half's
+    /// circle but crosses the ellipse at `y = −0.0075`, in the cell: not
+    /// read, red if a line advancing past the vertex is read against the
+    /// curve up to it.
+    #[test]
+    fn a_run_reads_the_straight_walls_ending_at_its_vertex_by_how_they_leave_it() {
+        let s = floor();
+        let local = Local {
+            edges: vec![0, 1, 2, 3],
+            vertices: vec![vertex(1)],
+        };
+        let flat = Curve3::ellipse(
+            origin(),
+            Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0)),
+            geom_core::Size::fixture(iv0(1.0)),
+            geom_core::Size::fixture(iv0(0.5)),
+            Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+        )
+        .expect("the half-ellipse");
+        let pinched = |lower: Option<(Curve3<Interval>, f64)>, ends: [(f64, f64); 2]| {
+            let mut b = halves(true, 11, lower);
+            for (k, end) in ends.into_iter().enumerate() {
+                let n = 3 + k as u64;
+                b.edges.push(segment(20 + n, [1, n], (1.0, 0.0), end));
+                b.vertices
+                    .insert(vertex(n), Point3::new(iv0(end.0), iv0(end.1), iv0(0.0)));
+            }
+            b.with_runs()
+        };
+        let read_of = |b: &Boundary| {
+            read(present_plane(
+                &piece_on(&s, b, &local, 1),
+                &[0, 1],
+                &[],
+                band(),
+            ))
+        };
+        let zero_of = |b: &Boundary| {
+            curve_zero(&present_plane(
+                &piece_on(&s, b, &local, 1),
+                &[0, 1],
+                &[],
+                band(),
+            ))
+        };
+        let into = [(0.6, 0.4), (0.6, -0.4)];
+        let pi = core::f64::consts::PI;
+        // The upper arc through the vertex, on the shared cell: on its own
+        // circle, nothing run on; on along the ellipse otherwise.
+        for (what, lower, run) in [
+            ("the circle", None, None),
+            (
+                "the circle and the ellipse",
+                Some((flat.clone(), pi)),
+                Some(edge(11)),
+            ),
+        ] {
+            assert_eq!(
+                zero_of(&pinched(lower, into)),
+                Some((vec![edge(10)], run, None)),
+                "{what}, two lines into the disc"
+            );
+        }
+        let out = pinched(None, [(1.4, 0.4), (0.6, -0.4)]);
+        let got = read_of(&out);
+        assert!(
+            !matches!(got, Read::Of(..)),
+            "a line leaving out of the disc: {got:?}"
+        );
+        let crossing = pinched(Some((flat, pi)), [(0.6, 0.4), (1.0 - 0.015 * 0.4, -0.4)]);
+        let got = read_of(&crossing);
+        assert!(
+            !matches!(got, Read::Of(..)),
+            "a line past the vertex across the ellipse: {got:?}"
+        );
+    }
+
+    /// **Only a plane's line ending at the vertex is told by how it
+    /// leaves it** ([`ends_at`]): the quarter disc's line into its corner
+    /// at `(1, 0)` is; the ruling of [`ruling_corner`], straight in the
+    /// cylinder's chart and ending at its corner, is not, and is left to
+    /// [`graph_beside`]. Red if a wall straight in a curved chart is read
+    /// by [`beside_leave`], whose arms read lines in space.
+    #[test]
+    fn only_a_planes_line_ending_at_the_vertex_is_told_by_how_it_leaves_it() {
+        let disc = quarter(segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)), Vec::new());
+        assert!(
+            ends_at(&floor(), &disc.edges[1], vertex(1)),
+            "the plane's line"
+        );
+        let walled = ruling_corner(
+            harmonic_rim(
+                11,
+                [3, 4],
+                harmonic([0.97, 0.0], 0.0, (0.0, 0.0, 1.0)),
+                (0.55, 0.95),
+            ),
+            Vec::new(),
+            (0.97, 0.55),
+        );
+        let (s, ruling) = (cylinder(), &walled.edges[0]);
+        assert!(
+            straight(&s, ruling, vertex(1)).is_some(),
+            "the ruling is straight in the cylinder's chart"
+        );
+        assert!(!ends_at(&s, ruling, vertex(1)), "the cylinder's ruling");
+    }
+
+    /// **A curve read alone through a corner reads a line ending at its
+    /// vertex only where it leaves onto the face** ([`graph_read`], the
+    /// arm with no run): the quarter disc's arc, shared, meets the line
+    /// from the origin at `(1, 0)`, which leaves into the circle, so the
+    /// arc is read alone; a third wall, a line from the vertex, is read
+    /// beside it into the quarter, to `(0.9, 0.3)`, and not out of the
+    /// circle, to `(1.3, 0.3)`. Red, the second, if that arm does not ask
+    /// how the wall leaves.
+    #[test]
+    fn a_curve_read_alone_reads_a_line_ending_at_its_vertex_where_it_leaves_onto_the_face() {
+        let with = |end: (f64, f64)| {
+            let b = quarter(
+                segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)),
+                vec![segment(21, [1, 4], (1.0, 0.0), end)],
+            );
+            on_floor(
+                &b,
+                vec![0, 1, 2],
+                vec![vertex(1)],
+                (0.98, 1.02),
+                (-0.02, 0.02),
+            )
+        };
+        let b = quarter(
+            segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)),
+            vec![segment(21, [1, 4], (1.0, 0.0), (0.9, 0.3))],
+        );
+        assert_eq!(
+            floor_zero(&b, vec![0, 1, 2], (0.98, 1.02), (-0.02, 0.02)),
+            Some((vec![edge(10)], None, None)),
+            "a line into the quarter: the arc alone"
+        );
+        assert!(
+            !matches!(with((1.3, 0.3)), Read::Of(..)),
+            "a line out of the circle: {:?}",
+            with((1.3, 0.3))
+        );
+    }
+
+    /// **A run through a corner reads no wall beside it that the run's
+    /// own reach brings in** ([`graph_read`]'s run arm): the quarter
+    /// disc's arc, shared, meets at `(1, 0)` a line leaving out of the
+    /// circle to `(1.5, −0.05)`, so the two are read as one run, and over
+    /// the cell's columns, `v ∈ (−0.002, 0.002)`, the line runs out to
+    /// `u = 1.02`, far past the cell's `u ∈ (0.999, 1.001)`. A wall
+    /// `u = 1.01` across the line there, out of the cell's reach, is in
+    /// the run's: the run is not read. Red if the walls beside the run's
+    /// reach are not asked.
+    #[test]
+    fn a_run_reads_no_wall_its_own_reach_brings_in() {
+        let other = |end: (f64, f64)| segment(20, [1, 3], (1.0, 0.0), end);
+        let across = segment(21, [5, 6], (1.01, -0.05), (1.01, 0.05));
+        let (end, cell) = ((1.5, -0.05), ((0.999, 1.001), (-0.002, 0.002)));
+        let alone = quarter(other(end), Vec::new());
+        let got = on_floor(&alone, vec![0, 1], vec![vertex(1)], cell.0, cell.1);
+        assert!(
+            matches!(got, Read::Of(x, _) if x.1 > 1.01),
+            "the run alone, its R past the wall: {got:?}"
+        );
+        assert_eq!(
+            floor_zero(&alone, vec![0, 1], cell.0, cell.1),
+            Some((vec![edge(10)], Some(edge(20)), Some(vertex(1)))),
+            "the arc run on along the line past the vertex"
+        );
+        let crossed = quarter(other(end), vec![across]);
+        let got = on_floor(&crossed, vec![0, 1], vec![vertex(1)], cell.0, cell.1);
+        assert!(
+            !matches!(got, Read::Of(..)),
+            "a wall across the run's reach: {got:?}"
+        );
     }
 
     /// **A corner of two shared arcs is typed unread where no run reads
@@ -36660,8 +37163,8 @@ mod presentation_rows {
         };
         match present_chart(&piece, &[0], &[vertex(1)], band()) {
             Ok(Presentation::Of(q)) => match &q.zero {
-                Zero::Curve(_, c) if c.run.is_none() && c.past.is_none() => "alone",
-                Zero::Curve(_, c) if c.run.is_some() => "run",
+                Zero::Curve(Side::YHi, c) if c.run.is_none() && c.past.is_none() => "alone",
+                Zero::Curve(Side::YHi, c) if c.run.is_some() => "run",
                 _ => "other",
             },
             _ => "unread",
@@ -36849,6 +37352,12 @@ mod presentation_rows {
             let vertices = if shared == 0 { vec![] } else { vec![vertex(1)] };
             let what = match &present_plane(&piece, &[shared], &vertices, band()) {
                 Ok(Presentation::Of(q)) => match &q.zero {
+                    Zero::Curve(s, _) if *s != if sense { Side::XHi } else { Side::XLo } => {
+                        format!("a curve, the face on its {s:?}")
+                    }
+                    Zero::Side(s @ (Side::XHi | Side::YHi), _) => {
+                        format!("a side, the face on its {s:?}")
+                    }
                     Zero::Curve(_, c) if c.run.is_none() && c.past.is_none() => "alone".into(),
                     Zero::Curve(_, c) if c.run.is_some() => "run".into(),
                     Zero::Curve(..) => "curve".into(),
@@ -39746,10 +40255,10 @@ mod presentation_rows {
         // `P₊` is the right sector's second edge and the top's first.
         let x = quadrant_piece(&s, &right, &local, 1, NODE_CELL);
         let y = quadrant_piece(&s, &top, &local, 2, NODE_CELL);
-        for (piece, i, what) in [(&x, 1, "right"), (&y, 0, "top")] {
+        for (piece, i, side, what) in [(&x, 1, Side::YHi, "right"), (&y, 0, Side::YLo, "top")] {
             let got = present_chart(piece, &[i], &[vertex(1)], band());
             assert!(
-                matches!(&got, Ok(Presentation::Of(q)) if matches!(q.zero, Zero::Curve(..))),
+                matches!(&got, Ok(Presentation::Of(q)) if matches!(q.zero, Zero::Curve(s, _) if s == side)),
                 "{what}: read by P₊: {:?}",
                 read(got)
             );
@@ -40869,7 +41378,7 @@ mod presentation_rows {
             let got = present_chart(&near, &[0], &[vertex(1)], band());
             assert!(
                 matches!(&got, Ok(Presentation::Of(q)) if matches!(&q.zero,
-                    Zero::Curve(_, c) if c.past.is_none() && c.run.is_none())),
+                    Zero::Curve(Side::YHi, c) if c.past.is_none() && c.run.is_none())),
                 "{u:?} × {v:?}: the curve read alone, never as a run: {:?}",
                 read(got)
             );
@@ -41698,7 +42207,7 @@ mod presentation_rows {
         let Ok(Presentation::Of(q)) = present_plane(&piece, &[0], &[], band()) else {
             panic!("the rim is presented");
         };
-        let Zero::Curve(_, c) = &q.zero else {
+        let Zero::Curve(Side::XHi, c) = &q.zero else {
             panic!("across a curve");
         };
         let carrier = |r: f64| {
@@ -41763,7 +42272,7 @@ mod presentation_rows {
         let Ok(Presentation::Of(q)) = present_plane(&piece, &[0], &[], band()) else {
             panic!("the rim is presented");
         };
-        let Zero::Curve(_, c) = &q.zero else {
+        let Zero::Curve(Side::XHi, c) = &q.zero else {
             panic!("across a curve");
         };
         let rim = b.edges[0].key;
@@ -43869,7 +44378,7 @@ mod presentation_rows {
         let Ok(Presentation::Of(q)) = on_wall(&s, &b, &local, (&[0], &[]), cell) else {
             panic!("presented");
         };
-        let Zero::Curve(_, c) = q.zero else {
+        let Zero::Curve(Side::XHi, c) = q.zero else {
             panic!("across the curve");
         };
         c
@@ -44171,7 +44680,9 @@ mod presentation_rows {
         );
         match &got {
             Ok(Presentation::Of(q)) => match &q.zero {
-                Zero::Curve(_, c) if matches!(c.form, Form::Wall { .. }) => c.along.stops.clone(),
+                Zero::Curve(Side::XHi, c) if matches!(c.form, Form::Wall { .. }) => {
+                    c.along.stops.clone()
+                }
                 z => panic!("v {v:?}: the wall is the zero: {z:?}"),
             },
             p => panic!("v {v:?}: the corner is presented: {:?}", p.as_ref().err()),
@@ -44309,7 +44820,7 @@ mod presentation_rows {
         let got = corner_cell(&convex, 1);
         assert!(cornered(&got), "convex: {:?}", got.as_ref().err());
         assert!(
-            matches!(&got, Ok(Presentation::Of(q)) if matches!(q.zero, Zero::Side(..))),
+            matches!(&got, Ok(Presentation::Of(q)) if matches!(q.zero, Zero::Side(Side::YLo, _))),
             "convex: by the line"
         );
         let reflex = wall_corner(0.5, false, 1.0);
@@ -44651,7 +45162,7 @@ mod presentation_rows {
         let Ok(Presentation::Of(q)) = &got else {
             panic!("read: {:?}", got.as_ref().err());
         };
-        let Zero::Curve(_, c) = &q.zero else {
+        let Zero::Curve(Side::XHi, c) = &q.zero else {
             panic!("a curve zero: {:?}", q.zero);
         };
         let near = |(a, b): (f64, f64)| (a - 1.0).abs() < 1e-9 && (b - 1.01).abs() < 1e-9;
@@ -44932,7 +45443,7 @@ mod presentation_rows {
         let piece = notch_piece(&s, &b, &local);
         let (first, second) =
             present_notch(&piece, &[0], &[vertex(1)], band()).expect("the notch is presented");
-        let Zero::Curve(_, c) = &first.zero else {
+        let Zero::Curve(Side::YHi, c) = &first.zero else {
             panic!("the first piece's zero is the curve: {:?}", first.zero);
         };
         assert_eq!(c.past, Some(vertex(1)), "read past the vertex");
@@ -45467,7 +45978,10 @@ mod presentation_rows {
         let Ok(Presentation::Of(p)) = on_wall(&s, &b, &local, (&[1], &[vertex(1)]), cell) else {
             panic!("the cell is presented");
         };
-        assert!(matches!(p.zero, Zero::Side(..)), "the line is its zero");
+        assert!(
+            matches!(p.zero, Zero::Side(Side::YLo, _)),
+            "the line is its zero"
+        );
         assert_eq!(p.y, (1.0, 1.0), "no width across the line");
         let line = &b.edges[1];
         let plane = Psi::Linear {
@@ -46123,7 +46637,7 @@ mod presentation_rows {
         let not_whole = presented(&s, &spline, &at_corner, (0.97, 1.03), (0.45, 0.5));
         assert!(
             not_whole.corner
-                && matches!(&not_whole.zero, Zero::Side(_, a) if !a.whole && a.params.is_none()),
+                && matches!(&not_whole.zero, Zero::Side(Side::YHi, a) if !a.whole && a.params.is_none()),
             "read through the corner, not whole: {:?}",
             not_whole.zero
         );
@@ -46323,7 +46837,7 @@ mod presentation_rows {
             let Ok(Presentation::Of(q)) = present_chart(&piece, &[0], &[vertex(1)], band()) else {
                 panic!("presented");
             };
-            let Zero::Side(_, a) = &q.zero else {
+            let Zero::Side(Side::YHi, a) = &q.zero else {
                 panic!("one side: {:?}", q.zero);
             };
             let (psi, on) = rim_graph((-TURN, TURN));
@@ -46566,7 +47080,7 @@ mod presentation_rows {
             panic!("the corner presented as its two pieces");
         };
         assert!(
-            matches!(q.zero, Zero::Side(..)),
+            matches!(q.zero, Zero::Side(Side::YLo, _)),
             "the piece on the shared edge has it for its side: {:?}",
             q.zero
         );
@@ -46710,7 +47224,7 @@ mod presentation_rows {
             panic!("the cell is presented by one run");
         };
         assert!(
-            matches!(&q.zero, Zero::Curve(_, c) if c.past.is_some() && c.run.is_some()),
+            matches!(&q.zero, Zero::Curve(Side::XLo, c) if c.past.is_some() && c.run.is_some()),
             "the curve is read past the vertex and on along the next edge"
         );
         assert_eq!(
@@ -47666,7 +48180,7 @@ mod presentation_rows {
                 read(presented)
             );
         };
-        let Zero::Curve(_, c) = &p.zero else {
+        let Zero::Curve(Side::YHi, c) = &p.zero else {
             panic!("not a curve");
         };
         assert!(c.run.is_some(), "the corner is one run over u");
@@ -47763,7 +48277,7 @@ mod presentation_rows {
         let Ok(Presentation::Of(p)) = presented else {
             panic!("the arc is not presented: {:?}", read(presented));
         };
-        let Zero::Curve(_, c) = &p.zero else {
+        let Zero::Curve(Side::YHi, c) = &p.zero else {
             panic!("not a curve");
         };
         assert!(c.run.is_none(), "no run through a vertex here");
@@ -47886,7 +48400,7 @@ mod presentation_rows {
         let Ok(Presentation::Of(p)) = presented else {
             panic!("the tangent joint is not presented: {:?}", read(presented));
         };
-        let Zero::Curve(_, c) = &p.zero else {
+        let Zero::Curve(Side::YHi, c) = &p.zero else {
             panic!("not a curve: {:?}", p.zero);
         };
         assert!(c.run.is_some(), "the joint is one run");
@@ -48058,7 +48572,7 @@ mod presentation_rows {
         let b = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
         let zero = line_shared_zero(&b, ((0.98, 1.0), (-0.02, 0.0)));
         assert!(
-            matches!(&zero, Some(Zero::Side(_, a)) if a.edges == [edge(20)]),
+            matches!(&zero, Some(Zero::Side(Side::YLo, a)) if a.edges == [edge(20)]),
             "the floor is read by the line: {zero:?}"
         );
     }
@@ -48095,7 +48609,7 @@ mod presentation_rows {
                 read(presented)
             );
         };
-        let Zero::Curve(_, c) = &p.zero else {
+        let Zero::Curve(Side::XLo, c) = &p.zero else {
             panic!("the floor is read by the run: {:?}", p.zero);
         };
         assert_eq!(
@@ -48493,7 +49007,7 @@ mod presentation_rows {
             );
         };
         assert!(
-            matches!(p.zero, Zero::Side(..)),
+            matches!(p.zero, Zero::Side(Side::YLo, _)),
             "on the line: {:?}",
             p.zero
         );
@@ -48674,7 +49188,7 @@ mod presentation_rows {
         };
         // The fixture's carrier is a stand-in line; the section is an
         // ellipse, whose own plane holds it whole.
-        let Zero::Curve(_, c) = &mut p.zero else {
+        let Zero::Curve(Side::YHi, c) = &mut p.zero else {
             panic!("a curve");
         };
         assert!(c.run.is_some(), "a run");
@@ -48886,7 +49400,7 @@ mod presentation_rows {
             };
             match present_chart(&piece, &[0], &[vertex(1)], band()) {
                 Ok(Presentation::Of(q)) => match q.zero {
-                    Zero::Side(_, a) => Ok(a.stops),
+                    Zero::Side(Side::YHi, a) => Ok(a.stops),
                     other => Err(format!("{other:?}")),
                 },
                 other => Err(format!("{:?}", read(other))),
@@ -50208,9 +50722,11 @@ mod presentation_rows {
             let Ok(Presentation::Of(p)) = got else {
                 panic!("plus {plus}: presented about the seam: {:?}", read(got));
             };
-            let Zero::Curve(_, c) = &p.zero else {
+            let Zero::Curve(s, c) = &p.zero else {
                 panic!("plus {plus}: the zero is the run: {:?}", p.zero);
             };
+            let side = if plus { Side::YLo } else { Side::YHi };
+            assert_eq!(*s, side, "plus {plus}: the face's side of the run");
             assert_eq!(c.past, None, "plus {plus}: the run is on the shared cell");
             assert_eq!(
                 c.run.map(|r| r.edge),
@@ -50440,19 +50956,20 @@ mod presentation_rows {
                 shifted(&s, &same, &local, 2),
                 shifted(&s, &other, &local, 2),
             );
-            for (piece, what) in [
-                (&a, "the face"),
-                (&same, "same side"),
-                (&other, "other side"),
+            for (piece, side, what) in [
+                (&a, Side::YLo, "the face"),
+                (&same, Side::YLo, "same side"),
+                (&other, Side::YHi, "other side"),
             ] {
                 assert!(
                     matches!(
                         seam_read(piece),
                         Ok(SeamRead {
+                            side: s,
                             run: Some(_),
                             past: None,
                             ..
-                        })
+                        }) if s == side
                     ),
                     "plus {plus}, {what}: presented as the run: {:?}",
                     seam_read(piece)
@@ -51884,7 +52401,7 @@ mod posed_rows {
         let (s, b) = (sphere(), charted(triangle()));
         let at_t = ((0.76, 0.81), (1.19, 1.23));
         match posed(&s, &b, at_t, (&[0], &[vertex(3)])) {
-            Ok((Zero::Side(_, along), _, _, axis)) => {
+            Ok((Zero::Side(Side::YLo, along), _, _, axis)) => {
                 assert_eq!(along.edges, vec![edge(1)], "the circle x = A is the zero");
                 assert_eq!(axis.to_array(), [1.0, 0.0, 0.0], "the pose about x");
             }
@@ -51909,7 +52426,7 @@ mod posed_rows {
             ((0.2, 1.4), (-0.05, 1.25)),
             (&[2], &[vertex(1), vertex(2)]),
         ) {
-            Ok((Zero::Side(_, along), _, _, _)) => {
+            Ok((Zero::Side(Side::YLo, along), _, _, _)) => {
                 assert_eq!(along.edges, vec![edge(3)], "the equator is the zero");
             }
             other => panic!("the whole triangle, by the equator from both ends: {other:?}"),

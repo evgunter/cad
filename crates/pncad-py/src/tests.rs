@@ -2182,14 +2182,13 @@ fn the_frame_doors_band_arm_is_construction_only() {
     );
 }
 
-/// The STL writers' four arms, by construction: none is reachable
+/// The STL writers' three arms, by construction: none is reachable
 /// from Python.
 ///
 /// `Mesh.to_stl_ascii` and `Mesh.to_stl_binary` write into a `Vec<u8>`
 /// and tessellate their own mesh, so `io` has no failing sink,
-/// `degenerate_triangle` and `index_out_of_range` need a mesh that
-/// broke its own contract, and `too_many_triangles` needs more than
-/// `u32::MAX` facets. The two OPTION refusals are the reachable half
+/// `degenerate_triangle` needs a mesh that broke its own contract, and
+/// `too_many_triangles` needs more than `u32::MAX` facets. The two OPTION refusals are the reachable half
 /// and are driven through the real doors in `tests/test_mesh.py`.
 #[test]
 fn the_stl_writers_arms_are_construction_only() {
@@ -2201,10 +2200,6 @@ fn the_stl_writers_arms_are_construction_only() {
             triangle: [0, 1, 2]
         }),
         "degenerate_triangle"
-    );
-    assert_eq!(
-        stl_error_tag(&StlError::IndexOutOfRange { index: 9 }),
-        "index_out_of_range"
     );
     assert_eq!(
         stl_error_tag(&StlError::TooManyTriangles { count: 1 << 33 }),
@@ -4848,6 +4843,17 @@ const TAG_INVENTORY: &[TagEntry] = &[
         delegates: &["label_fault_tag", "pin_refusal_tag"],
     },
     TagEntry {
+        function: "boundary_failure_tag",
+        values: &[
+            "index_out_of_range",
+            "not_finite",
+            "triangle_side",
+            "unbalanced_edge",
+            "winding",
+        ],
+        delegates: &[],
+    },
+    TagEntry {
         function: "budget_kind_tag",
         values: &["depth", "leaves", "resolution"],
         delegates: &[],
@@ -6534,12 +6540,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "stl_error_tag",
-        values: &[
-            "degenerate_triangle",
-            "index_out_of_range",
-            "io",
-            "too_many_triangles",
-        ],
+        values: &["degenerate_triangle", "io", "too_many_triangles"],
         delegates: &[],
     },
     TagEntry {
@@ -6547,6 +6548,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         values: &["not_utf8"],
         delegates: &[
             "binary_header_error_tag",
+            "boundary_failure_tag",
             "solid_name_error_tag",
             "stl_error_tag",
         ],
@@ -6561,6 +6563,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         values: &[
             "boundary_bounds_no_region",
             "certificate_exceeded",
+            "chord_lens_uncut",
             "chorded_loops_do_not_bound_face",
             "domain_unread",
             "folded_triangle",
