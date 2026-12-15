@@ -1907,3 +1907,4 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
   - README: cert::rounding_allowance -> validate::rounding_allowance (the symbol's real path); + "No row re-takes that window: ... the mesher holds no switch to turn its merge off" + pointer to the read's own threshold row. Approved-text edits to carry into PR 9335's body.
   - Nothing wrong found by reading. Reviewer delta read NOT planned (a wrong division still meets the certificate and winding read: cost is a refusal, not a wrong mesh) unless the report shows outcomes moved.
 - Lane RUNNING at 16:37Z ("clippy fix committing; mesh suite 603/607, 4 failures on main"). Re-armed ~17:10Z.
+- correction: the delta read above was done 16:37-16:39Z (I typed 16:40Z); and the lay_run line lost a word to the shell: it settles with the set named absent.
