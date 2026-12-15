@@ -276,3 +276,11 @@
   - EMBEDCHART is told.
 - 2026-12-15 (orchestrator): EMBEDCHART reports on its collinear-chain lane, PR 9317. Both reviews approve with fixes, and the fixes are in progress. With the gate merged and cusp on it already takes topo 4→2 and union_pinch 7→1; with no cusp, 1 and 0. Next it measures our 13 on 9341's head 8ea9f752e8 merged with its branch.
 - 2026-12-15 (orchestrator): PR 9317 (EMBEDCHART's collinear chain) had written a Step 2 line into work/embedgate/log.md. I asked for it to come out of that diff, to avoid an append conflict with this branch. Its content, the topo and union_pinch counts, is logged in the entry above.
+- 2026-12-15 (orchestrator): PR 9341 reviewer B: merge, nothing blocking.
+  - The fall-through only splits past CUSP_DEPTH, with the same separators as any other pair. Every planar fold across a span or cut was caught as Crosses before the arm, tested both ways at thin values down to 1e-7.
+  - MINOR: pin 3 cannot go red, since the crossing search answers it first. The census's "same pair" claim is false for 3 of 7 (the cell is the same; the old pair now certifies).
+  - NOTEs:
+    - common_edge's owns default lets a slit face pass the guard. This is unexercised and in the safe direction, but undisclosed.
+    - pin 1 accepts any outcome but SecondOrder.
+    - the owns map is duplicated with Facts::of.
+  Probes are on embedgate/review-cusp-B-7c3e19.
