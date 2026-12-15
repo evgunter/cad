@@ -2,11 +2,12 @@
 id: a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the-distance-walk
 kind: issue
 title: Two plane faces of a slab Kε thick that share nothing (by the build, its two caps), spend the pair budget in the distance walk once the slab's side strips are read
-status: open
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: M
 refs: [a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget]
+closed: 2026-12-15
 ---
 
 
@@ -62,3 +63,37 @@ is left as it is.
   also spends it on: `1v1`/`6v1`, at its K = 3 extrude. This row's
   shape is a slab Kε thick whose two caps share nothing. Placed here by
   shape; not traced.
+
+## Built (2026-12-15, `embedwalk/slab-caps`)
+
+The decided reading (`[topology.tiers]`, `[tolerance.measure]`'s floor
+exit) is built. At the injectivity question's root, a pair of distinct
+faces that share nothing, left undecided below, has its least distance
+read as one bracket (`clearance::least_distance`), refined against the
+band over the pair's own cells. The bracket has a budget of its own
+(`DEFAULT_MAX_BRACKET_PAIRS`) and stops on `geom_brep::descent`'s stall.
+A bracket wholly past the band parts the pair. One in the band, or
+holding its edge and no longer narrowing, refuses typed as
+`EngineRefusal::BandGap` and carries the bracket. Neither spends the
+walk's pair budget. Pinned by `topo` `share_nothing_rows`.
+
+What the three witnesses read on `embedgate/gate` `9cc11090d2` with the
+bracket carried onto it (`embedwalk/slab-caps-probe-gate2`, MEASUREMENT
+ONLY; runs 49662947567 and 49665968745, default ε):
+
+- `review_blend_k_rk_probes::a_tilted_sketch_plane_moves_nothing`: the
+  caps `1v1`/`2v1` now refuse `BandGap` with a bracket across the edge,
+  no longer `Budget(Pairs)`. The probe expects the extrude to pass:
+  `the-tilted-rk-probe-slab-a-billionth-over-k-eps-refuses-at-its-caps-in-band-where-it-expects-to-extrude`.
+- `review_fillet_h6_r1_probes::worst_admitted_obliquity_on_a_tight_rim_is_the_faces_corner`
+  and `fillet_h6_cap_rim::the_cap_rim_arm_is_unreachable_on_both_sides_of_the_crossover`
+  still refuse `Budget(Pairs)` on `1v1`/`6v1`. A per-root trace of the
+  first one finds `1v1`/`2v1` the body's only pair that shares nothing.
+  `1v1`/`6v1` shares an edge: it is a cap and a thin face along one
+  edge, the shape of
+  `a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget`,
+  not this row's. It was "placed here by shape; not traced" above. Now
+  traced, it is not here.
+
+This row's shape, two faces that share nothing at the band's width, is
+closed. Its witnesses are each carried by the rows named above.
