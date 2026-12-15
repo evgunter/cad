@@ -43,7 +43,9 @@ the walk reads another. The frame refuses the leg.
 A ring-cited form for each, so that no predicate is asked there:
 
 1. The circle frame of a ring torus's parallel cites the ring for its
-   seam's length, as the radius does (`on_surface.rs`, `parallel`).
+   seam's length, as the radius does (`on_surface.rs`, `parallel`). This
+   is the cheap one, and it removes `on_surface_circle_frame`'s hits on
+   both runs, the boolean's and tier 3's.
 2. A ring torus's parallel against an edge the region holds to be this
    torus's meridian lands in closed form at chart `(u_edge, v_leg)`. The
    edge's family is read by the chart's iso reading

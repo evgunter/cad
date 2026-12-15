@@ -81,9 +81,11 @@ bit. It gets there through `cell_region::station_region` and
   away. The swing (`(R − r)·|sin θ|`) is read against the brick side's
   spiric planes, `EdgeKey(13v1)` and `EdgeKey(18v1)`, which are parallel
   to the axis, so the sine is one. Tier 3 alone reads neither, only
-  `on_surface_circle_frame`, a leg's own frame. In band each would set
-  one path aside as a graze, and the walk would read another; neither
-  refuses the query. `bool3_torus_doors::a_boolean_on_a_torus_decides_no_ring`
+  `on_surface_circle_frame`, a leg's own frame. They stand, named for
+  the boolean's walk alone, for two reasons. The ring entails `ρ > 0`,
+  not `ρ > |d₀|` or `ρ·|sin θ| > 0`. And in band each sets one path
+  aside as a graze, and the walk reads another; neither refuses the
+  query. `bool3_torus_doors::a_boolean_on_a_torus_decides_no_ring`
   pins each run's count per predicate exactly, (the boolean, tier 3):
   `on_surface_circle_frame` (127, 2), `curve_face_pose_belly_graze`
   (113, 0) and `curve_face_pose_plane_parallel` (15, 0). That holds
