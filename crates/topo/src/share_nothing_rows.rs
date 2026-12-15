@@ -90,7 +90,6 @@ macro_rules! asked {
     }};
 }
 
-/// A rectangle `2 × 1` cm.
 /// A rectangle `2·s × s`, `s` a million band widths (`1` cm at the
 /// default band): the slab's caps and struts round alike at every band.
 fn rect() -> Vec<(f64, f64)> {
@@ -209,4 +208,73 @@ macro_rules! slit_rows_at {
 fn a_slit_ring_reads_its_slit_by_one_bracket_per_pair() {
     slit_rows_at!(f64, "f64");
     slit_rows_at!(geom_core::interval::Interval, "Interval");
+}
+
+macro_rules! stacked_at {
+    ($t:ty, $name:literal) => {{
+        for pose in Pose::ALL {
+            let s = 1e6 * band().escalate();
+            let mut body = crate::Body::<$t>::new();
+            let at = |dz: f64| {
+                move |x: f64, y: f64, z: f64| {
+                    let [px, py, pz] = pose.place([x, y, z + dz]);
+                    Point3::new(<$t>::from_f64(px), <$t>::from_f64(py), <$t>::from_f64(pz))
+                }
+            };
+            let below = prism_ops(
+                &mut body,
+                &rect(),
+                (0.0, s),
+                at(0.0),
+                FaceGeometry::Certified,
+                tol(),
+            );
+            let square = [(0.0, 0.0), (s, 0.0), (s, s), (0.0, s)];
+            let above = prism_ops(
+                &mut body,
+                &square,
+                (0.0, s),
+                at(s),
+                FaceGeometry::Certified,
+                tol(),
+            );
+            describe_as_intersections(&mut body, tol());
+            let g = crate::geometric(&body, tol())
+                .unwrap_or_else(|e| panic!("{}, {pose:?}: the boxes are geometric: {e:?}", $name));
+            let report = embedded(
+                &g,
+                vec![below.seed.face, above.bottom.face],
+                band(),
+                Budgets {
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: PAIRS,
+                },
+            );
+            eprintln!(
+                "STACKED {} {pose:?}: {:?} {:?}",
+                $name, report.verdict, report.receipt
+            );
+            assert!(
+                matches!(report.verdict, Embedding::Crosses(_)),
+                "{}, {pose:?}: a box's top and the bottom of a box stood on it touch: {:?}",
+                $name,
+                report.verdict
+            );
+        }
+    }};
+}
+
+/// **Two faces that share nothing and touch are never parted.** A box
+/// `s` tall over [`rect`] and a cube of side `s` stood on its top over
+/// half of it, in one body: the lower box's top and the cube's bottom
+/// share nothing and meet over the cube's whole bottom. Their centre
+/// stations stand `s/2` apart; halved once, the top's half under the
+/// cube has its centre on the cube's bottom's, so the bracket reads
+/// within ε of zero there, which is the walk's to witness. The question
+/// finds them crossing. Red where a bracket within ε of zero, or one
+/// that does not conclude, parts the pair or leaves it undivided.
+#[test]
+fn two_faces_that_share_nothing_and_touch_are_found_crossing() {
+    stacked_at!(f64, "f64");
+    stacked_at!(geom_core::interval::Interval, "Interval");
 }
