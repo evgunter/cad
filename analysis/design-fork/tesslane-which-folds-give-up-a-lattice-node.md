@@ -1465,3 +1465,18 @@ Both answers crossed addendum 51 (sent before it reached them).
 - Lane re-ordered at 01:07Z: sweeps, slanted cells, a count with no
   build, then c-iii built and run; the forced column on main skipped
   as answered. Next addendum = 54.
+
+## The tube sweep; addendum 54 (2026-12-15 01:09Z)
+
+- Lane 01:07Z to 01:08Z (`…-tubes-lane.md`, its figures): under the
+  fraction or K a window of gaps folds on tubes 0.01, 0.003 and 0.001
+  (lower edge 0.038, 0.0127, 0.0064 of a step; upper edge near 0.06
+  to 0.08); the thinnest refuses, the others take up to 23 rounds.
+  Under a sixteenth at tube 0.01 the fold persists just past the
+  threshold (0.076 of a step, one round). main meshes every cell with
+  no round.
+- B's prediction of the refusing tubes at 1e-2 rad (under about
+  0.0055): 0.01 clean, 0.003 folds and converges in 7 rounds, 0.001
+  refuses.
+- Addendum 54 (problem branch @ cedf151693), data to both, sent
+  01:09Z. Next addendum = 55.
