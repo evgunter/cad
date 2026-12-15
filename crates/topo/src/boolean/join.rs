@@ -2882,6 +2882,7 @@ fn frame_lever<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<FrameExtent<T>, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
+    // cover-reader: two-sided — the curved face's cover's ball centre is where the germ frame reads its datum and measures its lever from (frame_extent): a looser cover moves that point and the reach read from it, and the frame's pose is read on either sign
     let at = frame_reading(
         sa,
         || crate::cover::face_cover(body_a, face_a, band),
@@ -2976,6 +2977,7 @@ pub(super) fn frame_extent<T: geom_brep::ScalarLanes>(
         }
         _ => {
             let ball = |body, face| {
+                // cover-reader: two-sided — the two faces' covers' ball is the region the value's two-cone pose is read over at a frame ask, read on either sign: a looser cover lengthens the lever, deciding the axes' tilt nonzero sooner, a tighter one reads a decided tilt in band
                 crate::cover::face_cover(body, face, band)
                     .ok()
                     .map(|cover| geom_brep::ExtentBall::of_cover(&cover))
@@ -3005,6 +3007,7 @@ fn cone_window<T: geom_brep::ScalarLanes>(
     if !matches!(wall, geom::Surface::Cone { .. }) {
         return None;
     }
+    // cover-reader: two-sided — a cone face's cover narrows the cone reach's window, and that reach levers the plane-cone pose read on either sign: a wider window lengthens the arm and decides nonzero sooner, a narrower one than the section's reads a decided tilt in band
     crate::cover::face_cover(body, face, band).ok()
 }
 
@@ -3019,6 +3022,7 @@ fn cone_reach<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<FrameExtent<T>, &'static str> {
     let within = cone_window(plane_body, plane_face, cone, band);
+    // cover-reader: two-sided — a cone face's reach from the germ levers the plane-cone section's pose, read on Zero and nonzero alike: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
     crate::cover::cone_face_reach(body, face, at, (cone, within.as_ref()), band)
         .map(FrameExtent::Cone)
         .map_err(|_| UNCOVERED_WALL)
@@ -3043,6 +3047,7 @@ pub(super) fn surface_pair_reach<T: geom_brep::ScalarLanes>(
     cone: &geom::Surface<T>,
     band: Band,
 ) -> Result<geom_brep::Reach<T>, &'static str> {
+    // cover-reader: two-sided — the cone faces' covers' hull's centre is the point the plane-cone reach is measured from, whose reach levers the pose read on either sign: a looser hull moves that point and lengthens the arm, deciding nonzero sooner
     let at = crate::cover::hull_of_covers(
         pairs
             .iter()

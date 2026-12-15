@@ -461,8 +461,10 @@ impl<T: geom_brep::ScalarLanes> WedgeReach<'_, T> {
         read.cover
             .get_or_init(|| {
                 let covered = if self.lifts {
+                    // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
                     crate::cover::face_cover(self.body, face, self.band)
                 } else {
+                    // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
                     crate::cover::face_cover_unlifted(self.body, face, self.band)
                 };
                 let surface = self.body.proven_face(face).surface().ok();
@@ -483,6 +485,7 @@ fn held<T: geom_brep::ScalarLanes>(
     points: &[Point3<T>],
     band: Band,
 ) -> Option<Cover<T>> {
+    // cover-reader: refuses — a face's cover read as its reach's bound from above (geom_brep::ReachBounds) is kept only where it holds the face's stored vertices, which the reach's bound from below is read off: a plane face's cover holds them by construction and a miss panics; a surface's cover that misses one bounds nothing from above, and the door then refuses a Zero; a looser cover keeps a bound the true face reads farther than, a farther bound from above, which turns a Zero into a straddle the door refuses, never a different granted sign
     if crate::cover::holds_points(&cover, points, band) {
         return Some(cover);
     }
@@ -601,6 +604,7 @@ impl<T: geom_brep::ScalarLanes> ReadAbove<T> for EdgeReach<'_, '_, '_, T> {
             let at: Point3<T> = carrier.mid_point(t0, t1);
             let far = |cover: &Cover<T>| ExtentBall::of_cover_from(Some(cover), at).lever();
             let ends = (carrier.eval(t0), carrier.eval(t1));
+            // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
             let own = crate::cover::edge_cover_over(carrier, (t0, t1), ends).ok()?;
             let [a, b] = self.faces;
             let mut above = far(&own);

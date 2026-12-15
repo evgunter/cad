@@ -1342,6 +1342,7 @@ fn partial_ball<T: geom_brep::ScalarLanes>(
     anchor: Point3<T>,
     band: Band,
 ) -> Result<geom_brep::ExtentBall<T>, PointInSolidError> {
+    // cover-reader: refuses — a face's ball about the ray anchor is the region the skip question refuses inside: a bigger cover widens it and refuses more
     crate::cover::face_ball_about(body, face, anchor, band)
         .map_err(|_| PointInSolidError::CorruptFace { face })
 }
@@ -2637,6 +2638,7 @@ pub(crate) fn selection_ball<T: geom_brep::ScalarLanes>(
 ) -> Result<SelectionBall<T>, PointInSolidError> {
     let mut ball: Option<(T, Lever<T>)> = None;
     for &face in faces {
+        // cover-reader: two-sided — each face's ball about the query point is the ray's window and levers the parallel-ray gate: a smaller cover ends the window short of a crossing or skips a ray that crosses; a bigger one only lengthens the window, but reads a crossing for a ray the true reach holds along the carrier
         let b = crate::cover::face_ball_about(body, face, q, band)
             .map_err(|_| PointInSolidError::CorruptFace { face })?;
         let (r, l) = (b.radius(), b.lever());

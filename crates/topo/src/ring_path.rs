@@ -2120,6 +2120,7 @@ fn spline_crossings<T: geom::StoresFoot>(
         // tried reaches this reading against a circle piece with a lever
         // that decides apart (`crossing_reach_rows`' module doc).
         let (t0, t1) = params;
+        // cover-reader: two-sided — an arc piece's reach from a meeting, read from below, levers the crossing's sine, which counts a crossing only on Positive: a circle arc's cover is exact, so a looser cover could only lengthen the arm and read a crossing sooner
         let length = crate::cover::piece_reach_bounds(
             &curve,
             params,

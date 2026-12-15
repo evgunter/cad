@@ -1337,6 +1337,7 @@ fn step_cover<T: Decide>(
     r#loop: LoopKey,
     step: &LoopStep<'_, T>,
 ) -> Result<Option<Cover<T>>, PointInLoopError> {
+    // cover-reader: two-sided — each edge's cover folded into a ball about the point levers the point-in-loop crossing decisions, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner
     match crate::cover::edge_cover(body, step.edge) {
         Ok(cover) => Ok(Some(cover)),
         Err(crate::cover::EdgeUncovered::Scaffold) => Ok(None),
@@ -1457,6 +1458,7 @@ pub(crate) fn arc_distance_floor<T: Decide>(
     // The carrier's half of an edge's cover: the callers read carrier
     // spans, some with no edge record behind them, and read their ends
     // as vertices of their own.
+    // cover-reader: refuses — the arc's cover's nearest distance is the floor the cell door and touch gate clear on: a looser cover lowers the floor and clears less, never a wrong clear
     let near = crate::cover::arc_cover(carrier, (t0, t1))
         .ok()?
         .distance_range(&Site::Point(q))

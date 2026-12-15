@@ -4261,6 +4261,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     // The chart window a torus, sheet, cylinder or sphere face's
     // boundary reads, in the channels its carrier reads; `None` off
     // those.
+    // cover-reader: refuses — a torus, sheet or cylinder face's chart window, the span its boundary's chart images cover in each channel its carrier reads, widened by its chord slack and read only on the loop's bounded side, each channel the whole turn (the sheet's v the apex-to-apex range) where it spans a period or does not certify: a wider window is still a superset of the face, so it never grants a pair, and only adds cells off the face, which near the axis of a near-horn tube, near an apex, or past a cylinder's ruling at the turn's end no reading parts; a narrower one would leave part of the face outside its window
     let chart = || crate::cover::bounded_chart_window(body, face, allowance);
     let mut cap = None;
     let (u, v, region) = match &charted {
@@ -4837,6 +4838,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             let (t0, t1) = curve.params();
             let span = (lift.of(t0), lift.of(t1));
             let carrier = curve.carrier().map_scalar(lift.sealed()).with_span_memo();
+            // cover-reader: refuses — each edge's cover over its span is a piece of the face's boundary region, whose supports along the chart's directions its carrier window is read off: a bigger cover widens the window, still a superset of the face, so it never grants a pair; but a window even an ulp wider moves every halving off the points it lands on and can turn a holding body into a refusal (a cell a rounding off a curved edge, measured on the tour's budfillet), and an unbounded one refuses as not a finite rectangle; a smaller one leaves part of the face outside its window
             arcs.push(crate::cover::arc_cover(&carrier, span).ok()?);
             let ends = <[_; 2]>::from(crate::query::edge_ends(body, ek));
             let uses = hes

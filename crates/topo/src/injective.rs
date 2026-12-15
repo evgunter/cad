@@ -15761,6 +15761,7 @@ fn plane_reading(
 ) -> Option<Interval> {
     let (c, span) = r.arc.as_ref()?;
     let ends = (b.vertices.get(&r.ends[0])?, b.vertices.get(&r.ends[1])?);
+    // cover-reader: refuses — a plane edge's cover read along a column's reference says whether the edge stays off the strip past a vertex's reading (strip_empty): a bigger cover reads more edges as meeting the strip and records fewer stops, which leaves the zero continued past the vertex and refuses more, never a stop where an edge can lie in the strip
     let cover = crate::cover::edge_cover_over(c, *span, (*ends.0, *ends.1)).ok()?;
     let reference = match column {
         Axis::U => frame.u_ref(),
