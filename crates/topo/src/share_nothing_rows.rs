@@ -55,7 +55,7 @@ impl Pose {
 /// `pose`, at the scalar `$t`: the verdict and how many cell pairs the
 /// walk split, with the prism's bottom and top faces.
 macro_rules! asked {
-    ($t:ty, $profile:expr, $h:expr, $pose:expr) => {{
+    ($t:ty, $profile:expr, $h:expr, $pose:expr, $only_caps:expr) => {{
         let pose: Pose = $pose;
         let mut body = crate::Body::<$t>::new();
         let ops = prism_ops(
@@ -75,14 +75,18 @@ macro_rules! asked {
             .unwrap_or_else(|e| panic!("{pose:?}: the slab is geometric: {e:?}"));
         let report = embedded(
             &g,
-            body.faces().map(|(k, _)| k).collect(),
+            if $only_caps {
+                caps.to_vec()
+            } else {
+                body.faces().map(|(k, _)| k).collect()
+            },
             band(),
             Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: PAIRS,
             },
         );
-        (report.verdict, report.receipt.splits, caps)
+        (report.verdict, report.receipt, caps)
     }};
 }
 
@@ -108,24 +112,25 @@ macro_rules! slabs_at {
             let what = format!("{}, {pose:?}", $name);
             // Exactly the band's width thick: every enclosure of the caps'
             // gap straddles K·ε, and the bracket holds the edge.
-            let (got, splits, caps) = asked!($t, rect(), k, pose);
+            let (got, receipt, caps) = asked!($t, rect(), k, pose, false);
             assert!(
                 caps_at_band(&got, caps, |(lo, hi)| lo <= k && k <= hi && zero < lo),
                 "{what}: a slab K·ε thick refuses at its caps by a bracket across the band's \
                  edge: {got:?}"
             );
             assert!(
-                splits < PAIRS / 16,
-                "{what}: the caps' bracket spends none of the pair budget: {splits} splits"
+                receipt.splits < PAIRS / 16,
+                "{what}: the caps' bracket spends none of the pair budget: {} splits",
+                receipt.splits
             );
             // Half the band thick: the bracket sits wholly in the band.
-            let (got, _, caps) = asked!($t, rect(), 0.5 * k, pose);
+            let (got, _, caps) = asked!($t, rect(), 0.5 * k, pose, false);
             assert!(
                 caps_at_band(&got, caps, |(lo, hi)| zero < lo && hi < k),
                 "{what}: a slab K·ε/2 thick refuses at its caps by a bracket in the band: {got:?}"
             );
             // Twice the band thick: the caps part.
-            let (got, _, _) = asked!($t, rect(), 2.0 * k, pose);
+            let (got, _, _) = asked!($t, rect(), 2.0 * k, pose, false);
             assert_eq!(
                 got,
                 Embedding::Embedded,
@@ -147,4 +152,29 @@ macro_rules! slabs_at {
 fn a_slabs_caps_read_the_band_by_one_bracket() {
     slabs_at!(f64, "f64");
     slabs_at!(geom_core::interval::Interval, "Interval");
+}
+
+/// Measurement only: every slab's verdict, scoped to its caps and whole.
+#[test]
+fn slab_table() {
+    let mut out = String::new();
+    macro_rules! table {
+        ($t:ty, $name:literal) => {{
+            let k = band().escalate();
+            for pose in Pose::ALL {
+                for f in [0.5, 1.0, 1.0 + 1e-9, 1.01, 2.0] {
+                    for only in [true, false] {
+                        let (got, r, caps) = asked!($t, rect(), f * k, pose, only);
+                        out += &format!(
+                            "SLAB {} {pose:?} f={f} caps_only={only} caps={caps:?} splits={} cand={} -> {got:?}\n",
+                            $name, r.splits, r.candidates
+                        );
+                    }
+                }
+            }
+        }};
+    }
+    table!(f64, "f64");
+    table!(geom_core::interval::Interval, "Interval");
+    panic!("{out}");
 }
