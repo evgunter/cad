@@ -87,3 +87,5 @@ one mismatch, "a strip crossing at a tube circle's top", read `R-tan`
 Seed `0x0b9be76382298aa0` (PR 9303's hosted slow set at `48f3705268`) gives three mismatches. Main `b88f36e7e5` reports them line-identically, with the same tally from the search (PR 9303's delta re-review).
 
 And `CAD_FUZZ_SEED=0x4941bd15b5bb3ba2` (2026-12-14, `heldrecords/one-foot-parity`'s hosted probe of topo at 1e-12, slow set on), red at the head only. The branch does not touch `section_cert`.
+
+Another seed, 2026-12-15 (ONEROUND, from PR 9008's slow set, run 49480719744): `CAD_FUZZ_SEED=0x0cc5819b3cfd2479` at `EFFORT=1` gives 3 mismatches on PR 9008's head `3e7b5fa5d1` and the same 3 on main `91c0e25b8c` (the apex-gap lane's clean worktree).

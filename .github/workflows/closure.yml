@@ -99,8 +99,15 @@ jobs:
         env:
           SCOPE: ${{ steps.classify.outputs.CLOSURE_SCOPE }}
         run: |
+          # With topo in the scope, four parallel compiles can exceed the
+          # 16 GB hosted runner: topo's unit-test harness alone peaks past
+          # 7 GB, editor-core's and sweep's integration binaries at 6.1 and
+          # 5.5 GB. Every closure build that died by runner shutdown had
+          # topo in its scope (70/70 builds without topo passed).
+          jobs=""
+          case " $SCOPE " in *" -p topo "*) jobs="--build-jobs 2" ;; esac
           # shellcheck disable=SC2086 # SCOPE is a list of -p flags
-          cargo nextest run --no-run --profile ci $SCOPE
+          cargo nextest run --no-run --profile ci $jobs $SCOPE
       - name: every integration binary built went through the opt-level-0 wrapper
         id: wrapper
         if: steps.classify.outputs.CLOSURE_SCOPE != ''

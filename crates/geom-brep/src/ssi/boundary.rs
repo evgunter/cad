@@ -368,7 +368,9 @@ impl Partner for &ImplicitForm {
     /// [`CURVED_PARTIAL_PIECES`]² sub-windows: `∇f` turns with the wall's
     /// point, and its box and the derivative's box read over a whole
     /// side's strip part nothing of their correlation, so a side lying on
-    /// the partner would read no slope across it one-signed.
+    /// the partner would read no slope across it one-signed. The hull is
+    /// met with the window's readings about its middle
+    /// ([`super::enclose::ChartPhi::met`]).
     fn partial(&self, boxes: &NurbsBoxes<'_, f64>, w: UvWindow, along_u: bool) -> Interval {
         count_reading();
         if let Some(g) = self.constant_gradient() {
@@ -400,7 +402,7 @@ impl Partner for &ImplicitForm {
                 out = Some(out.map_or(p, |o| Interval::hull(o, p)));
             }
         }
-        out.unwrap_or_else(Interval::refused)
+        super::enclose::ChartPhi(self).met(boxes, w, along_u, out.unwrap_or_else(Interval::refused))
     }
 
     fn at_point(&self, p: Point3<f64>) -> (Interval, f64) {
