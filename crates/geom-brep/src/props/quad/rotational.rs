@@ -1329,6 +1329,7 @@ enum RoundZero {
 impl RoundZero {
     /// Whether `self` and `other` name one integrand, bit for bit.
     fn same(self, other: Self) -> bool {
+        // An identity check, asserted only: no enclosure rests on it.
         let bits = |x: Interval| (x.lo().to_bits(), x.hi().to_bits());
         match (self, other) {
             (
@@ -2501,7 +2502,7 @@ fn end_slack(e: &EdgeTermQ, entry: &EdgeEntry, end: bool) -> f64 {
         EdgeTermQ::Projected(p) => (p.env, 0.0),
         EdgeTermQ::Spiric(w) => (w.image.env, 0.0),
     };
-    (1.5 * certified_hi(env) + bracket) * (1.0 + 1e-12)
+    1.5 * certified_hi(env) + bracket
 }
 
 /// Per loop its turns `[W_u, W_v]`, and per loop each junction's whole
