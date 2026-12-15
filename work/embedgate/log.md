@@ -562,3 +562,4 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - Stale docs.
   - The PR body states the refusal→answer move near band zero.
   The fix pass went to the gate lane.
+- 2026-12-15 19:51Z (orchestrator): the crossing unit is at 91ff81e6bf, with gate 9cc11090d2 merged in. The cut used to read the moved `at`; it now sits at the edge's own carrier at the read parameter, and `at` is read only at the gate for the runs. The 22 topo tie tests pass. Waiting on 9386.
