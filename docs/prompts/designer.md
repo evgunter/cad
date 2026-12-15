@@ -134,7 +134,9 @@ designers' reconciled reports. It need not follow `docs/prompts/ev-pr.md`, but
 read that file and keep it in mind: the orchestrator will need the answers it
 asks for (the rule behind the change, the design principle it follows from,
 why it is right as a final state, every coherent alternative and why it lost),
-so the report should hold them. Lead with the decision.
+so the report should hold them. Lead with the decision and its reason: the
+reader should not have to read into the report to work out why a choice was
+made.
 
 - **Recommendation** first. If more than one answer is defensible, say so:
   lay out each with its pros and cons and which way you lean, rather than

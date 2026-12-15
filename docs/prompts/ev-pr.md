@@ -29,7 +29,9 @@ is that principle applied.
 
 ## What each decision carries
 
-In this order. The first is what Ev reads if Ev reads nothing else.
+In this order. The first is what Ev reads if Ev reads nothing else, and
+Ev should not have to read into the body to work out why a choice was
+made: each decision's reason stands with it at the top.
 
 1. **The proposal as one plain sentence**, in terms of what the kernel
    does or what a user sees. It is the sentence Ev would otherwise
