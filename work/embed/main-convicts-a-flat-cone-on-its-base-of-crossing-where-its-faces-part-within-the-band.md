@@ -2,9 +2,10 @@
 id: main-convicts-a-flat-cone-on-its-base-of-crossing-where-its-faces-part-within-the-band
 kind: issue
 title: main tells a valid flat cone on its base disc (R = 1, h = 25ε) that it crosses: distance reads cone and disc cells off the shared rim, where the faces are less than ε apart, as a coincidence
-status: open
+status: closed
 opened: 2026-12-06
 priority: P0
+closed: 2026-12-15
 ---
 
 
@@ -49,3 +50,13 @@ closes with it.
 and in the turns at 25ε that main does not convict, main and head alike
 refuse `Budget { Pairs }` on cone × disc. Filed on its own:
 `a-turned-flat-cone-on-its-base-is-refused-by-budget-where-as-built-it-holds`.
+
+## Closed (2026-12-15, PR 8359)
+
+Between two faces that share an edge, distance now only clears: a pair
+it does not clear goes to the certificate, and a crossing there is
+convicted only by a change of side (`[topology.tiers]`, "A pair of
+cells shown to cross"). The flat cone on its base is no longer told it
+crosses: it is refused at the pair budget (87 s on the merged head),
+never `Crosses`. The turned cone's budget refusal stays open on its own
+row, `a-turned-flat-cone-on-its-base-is-refused-by-budget-where-as-built-it-holds`.
