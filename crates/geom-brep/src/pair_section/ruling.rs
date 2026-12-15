@@ -610,6 +610,7 @@ impl<T: Real> RuledCylinders<T> {
     fn root(&self, cell: &Cell<T>) -> Iv<T> {
         let x = self.x(cell);
         let reach = self.rho + self.gap.abs();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         x.square()
             .from(self.r.powi(2))
             .widen(rounding_charge(self.r.powi(2) + reach.powi(2)))
@@ -628,7 +629,9 @@ impl<T: Real> RuledCylinders<T> {
     fn charge(&self) -> (T, T) {
         let size =
             (self.frame.origin() - Point3::origin()).norm() + self.rho + self.r + self.gap.abs();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let t = rounding_charge(size + self.rho + self.r) * self.tilt().abs();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         (rounding_charge(size), t)
     }
 }
@@ -639,6 +642,7 @@ impl<T: Real> Ruled<T> for RuledCylinders<T> {
     }
 
     fn discriminant(&self, cell: &Cell<T>) -> Iv<T> {
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         self.x(cell)
             .abs()
             .from(self.r)
@@ -646,6 +650,7 @@ impl<T: Real> Ruled<T> for RuledCylinders<T> {
     }
 
     fn discriminant_slope(&self, cell: &Cell<T>) -> Iv<T> {
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         self.x(cell)
             .times(cell.sin)
             .widen(rounding_charge(self.rho + self.gap.abs()))
@@ -967,6 +972,7 @@ impl<T: Real> RuledCone<T> {
         // `4|u|` times it, and `E` by `2|p₁|` and `4|p₂|` times those.
         let slack = self.partner.slack;
         let (m1, m0) = (four * slack, four * big_u * slack);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         (
             rounding_charge(two),
             rounding_charge(s1) + m1,
@@ -1037,6 +1043,7 @@ impl<T: Real> RuledCone<T> {
         // The quotient's rounding: the numerator's, of size `|u|`, and the
         // divisor's relative one, both levered by `1/|v × d|`, which a
         // ruling near the axis's direction makes large.
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let charge = den
             .lo
             .select_le_zero(T::zero(), rounding_charge(reach + reach) / den.lo);
@@ -1050,6 +1057,7 @@ impl<T: Real> RuledCone<T> {
         // Its rounding: the numerator's, of size `|u|`, through the
         // quotient by `|v × d|²`, which a ruling near the axis's direction
         // levers as it levers `δ`'s.
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let slope_charge = den.lo.select_le_zero(
             T::zero(),
             rounding_charge(reach + reach) * (T::one() + reach / den.lo) / den.lo.powi(2),
@@ -1080,6 +1088,7 @@ impl<T: Real> RuledCone<T> {
         let u = self.u();
         let wide = T::from_f64(WIDE);
         let reach = self.reach();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let charge = rounding_charge(reach + reach);
         let w = self.dir(cell).cross(u);
         let dw = self.turn(cell).cross(u);
@@ -1112,6 +1121,7 @@ impl<T: Real> RuledCone<T> {
     /// The point `apex + t·v` over the cell, `t` the enclosure given.
     fn point(&self, cell: &Cell<T>, t: Iv<T>) -> V3<T> {
         let size = (self.apex - Point3::origin()).norm() + t.size();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         V3::at(self.apex)
             .plus(self.dir(cell).times(t))
             .widen(rounding_charge(size))
@@ -1228,6 +1238,7 @@ impl<T: Real> RuledCone<T> {
         let half = T::from_computed(0.5 * cell.width());
         let e = mid.e.size() + q.de.size() * half;
         let value = e / (T::from_f64(4.0) * q.p2.abs().lo);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let value = value + rounding_charge(value);
         let t = q.p1.quotient(q.p2.scale(two)).neg();
         let w = self.point(cell, t).less(at);
@@ -1235,6 +1246,7 @@ impl<T: Real> RuledCone<T> {
         let gv = w
             .times(Iv::point(two * kappa))
             .plus(V3::along(d, dw.scale(two * beta)));
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let g = gv.norm().lo - rounding_charge(two * w.norm().hi);
         let k = T::one() + T::one() / q.p2.abs().lo;
         let room = T::from_f64(4.0) * k * value - g.powi(2);

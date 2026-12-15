@@ -531,13 +531,11 @@ pub enum ShellError<T: Real> {
         /// The operand face whose moved wall holds the second; `face`
         /// itself when one wall folds through itself.
         other: FaceKey,
-        /// The two points, each as a `(u, v)` of its moved face's
-        /// stored chart.
-        stations: [(f64, f64); 2],
-        /// How far apart the two points are at most, in meters: the
-        /// upper end of the separation the verifier decided not strictly
-        /// positive at the self-intersection site.
-        distance: f64,
+        /// The witness, its charts the moved faces': two points of
+        /// pieces that do not meet decided coincident, or a path of one
+        /// wall shown to pass through the other
+        /// ([`crate::clearance::Crossing`]).
+        crossing: crate::clearance::Crossing,
     },
     /// **The cavity's self-intersection question refused**: the engine
     /// could not certify the moved clone embedded, so it is not
@@ -4608,7 +4606,7 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
     tol: Tol,
     band: Band,
 ) -> Result<(), ShellError<T>> {
-    use crate::clearance::{Budgets, Crossing, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
     match CavityGate::at::<T>() {
         CavityGate::Asks => {}
         CavityGate::WaitsOnTheEngineRows => return Ok(()),
@@ -4624,16 +4622,12 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
         scope.re_scope(cavity, &[solid]);
         match embedded(&geometric, scope.faces_in_scope(), band, budgets).verdict {
             Embedding::Embedded => {}
-            Embedding::Crosses(Crossing {
-                faces: (face, other),
-                stations,
-                distance,
-            }) => {
+            Embedding::Crosses(crossing) => {
+                let (face, other) = crossing.faces();
                 return Err(ShellError::CavityCrosses {
                     face,
                     other,
-                    stations,
-                    distance,
+                    crossing,
                 });
             }
             Embedding::Refused(refusal) => {
@@ -4812,6 +4806,7 @@ fn edge_box_in<T: Decide>(
     frame: &InPlane<T>,
 ) -> Vec<(T, T)> {
     use crate::cover::EdgeUncovered;
+    // cover-reader: refuses — each edge's cover box in the face's plane builds the wall-clearance footprint: a bigger footprint sends a clearing pair to the wall reading, which refuses
     match crate::cover::edge_cover_linked(body, edge) {
         Ok(cover) => cover_box_in(&cover, frame).to_vec(),
         Err(EdgeUncovered::Scaffold) => Vec::new(),
@@ -5442,6 +5437,7 @@ fn moved_walls<T: Decide>(
                 // The edge's cover (`boolean::crate::cover::edge_cover_linked`):
                 // `None` for null scaffolding, a chord the wall's own
                 // vertices below hold.
+                // cover-reader: prunes — each wall's box from its edges' covers: walls whose boxes are apart are never read for a crossing; a bigger box costs that reading and lengthens its lever
                 let cover = match crate::cover::edge_cover_linked(cavity, edge) {
                     Err(crate::cover::EdgeUncovered::Scaffold) => None,
                     other => Some(other),

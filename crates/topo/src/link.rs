@@ -2976,6 +2976,7 @@ impl<T: Decide> FaceSector<T> {
             }
         }
         let radius = radius.ok_or(TouchUnread::Corrupt)?;
+        // cover-reader: two-sided — a face's ball about the link point sizes the cleared fan's rim beside the radius, whose wedges are compared on either sign: a bigger cover carries the rim farther, a smaller one stops it short of the face
         let far = crate::cover::face_ball_about(body, f, p, band)
             .map_err(|_| TouchUnread::Corrupt)?
             .radius();

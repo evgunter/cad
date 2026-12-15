@@ -94,6 +94,7 @@ impl<T: geom_brep::ScalarLanes> SectorReach<T> {
         let face = sector.face;
         let above = face_extent(body, vertex, face, band).map_err(FaceUnreached::Uncovered)?;
         let pivot = body.resolve_vertex_point(vertex, Proven);
+        // cover-reader: two-sided — the boundary's reach from the vertex, read from below, is the face's reach from below, which levers the split's coplanarity sine where it reads the two normals apart (a definite sign at that lever, not shown of the face): on a line or circle edge the bound is the cover's own and exact, elsewhere the samples, so a looser cover could only lengthen an exact kind's arm and read a definite sign sooner
         let below = crate::cover::boundary_reach_below_past_scaffolding(body, face, pivot)
             .map_err(|why| FaceUnreached::Boundary { face, why })?;
         Ok(match sector.at {

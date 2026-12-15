@@ -341,6 +341,7 @@ fn one_sense<T: Decide>(
     };
     let (carrier, (t0, t1)) = edge_span(a.0, he)?;
     let p = carrier.eval(geom::mid_param(t0, t1));
+    // cover-reader: two-sided — face a's boundary reach from p, read from below, levers the cosine of the two faces' normals, and only Positive goes on: a looser cover lengthens only an exact kind's arm, which reads that one sign sooner, and never turns a refusal into the other
     let arm = crate::cover::boundary_reach_below(a.0, a.1, p).map_err(|why| {
         use crate::cover::BoundaryReachUnread as W;
         match why {
@@ -556,6 +557,7 @@ fn half_plane<T: Decide>(
             .ok_or_else(torn)
     };
     let ends = (vertex(v0)?, vertex(v1)?);
+    // cover-reader: refuses — each half's reach from the overlap point is read as bounds, and the half-plane side decides only where both bounds agree; the margin is monotone in the arm, so a bigger cover only turns agreement into a straddle, which refuses
     let reaches = crate::cover::halves_reach(carrier, (t, (t0, t1)), p, ends);
     Ok(Leaving::halves(unit, bend, reaches, forward))
 }
