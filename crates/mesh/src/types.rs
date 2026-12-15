@@ -193,7 +193,8 @@ pub enum TessellateError {
     /// δ (`cert::verdict`) — the
     /// certified-conservative promise could not be established, and an
     /// uncertified mesh is never shipped. A face read over δ is read
-    /// again once with one chord more on each of its curved edges
+    /// again once with one chord more on each of its curved edges, its
+    /// run's division one step finer on a rim of a run
     /// (`crate::tessellate`); this is a face still over δ on that second
     /// reading, or one whose bound is a NaN. What else it means is the
     /// lane's:

@@ -76,11 +76,17 @@ fn azimuth(p: Point3<f64>) -> f64 {
     p.z.atan2(p.x)
 }
 
-/// **The principle, read off a torus mesh**: on every torus face, no
-/// point the face lays inside itself stands strictly inside a rim
-/// chord's span round the axis, and every rim of the face takes a chord
-/// point at each azimuth inside its arc where another rim of the face has
-/// one or ends. The rims are the boundary polylines on circles about `y`.
+/// **The principle, read off a mesh as its positions give it**, about
+/// the `y` axis and no other. What it calls a rim is any boundary polyline
+/// of two or more points that share one `y` and one distance from the
+/// axis (to 1e-9), whatever edge it is; what it calls a lattice point is
+/// any point of a torus face's patch on no boundary polyline, a
+/// correction's point among them. It asserts that no such point stands
+/// strictly inside any rim's chord span in azimuth, and that no rim's
+/// point stands strictly inside another rim's chord span, rims of every
+/// face alike. A body whose correction adds a point off the lines, or
+/// that holds an equal-`y` circle of the same radius that is no rim, reads
+/// red here though the division holds: such rows read the rims alone.
 fn holds_the_division(what: &str, body: &topo::AtRestBody<f64>, mesh: &mesh::Mesh) {
     let near = 1e-9;
     let rims: Vec<Vec<f64>> = mesh

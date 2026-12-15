@@ -302,7 +302,7 @@ defined:
   say when two lines of a run's division are one line (the rim-chord
   rule above): within `LINE_MERGE` times the division's step of one
   of them, or within `LINE_RESOLUTION` times the fold read's rounding
-  allowance (`cert::rounding_allowance`) of it, in space. Both apply
+  allowance (`validate::rounding_allowance`) of it, in space. Both apply
   to a division point beside a line that cannot be dropped and to two
   such lines alike, and neither reads ε. They are two because each
   covers where the other fails. Where an edge meets a rim's end at a
@@ -313,7 +313,11 @@ defined:
   step is itself inside the read's rounding, and the allowances, a
   length, merge them there. Measured: the fold read fails to resolve
   two chord points 1.5 allowances apart and resolves them at 2, at
-  every tube radius and scale tried. `LINE_MERGE` sits between
+  every tube radius and scale tried. No row re-takes that window: it was
+  measured on bodies with the merge off, and the mesher holds no switch
+  to turn its merge off, so a row would need code kept for the row. The
+  read's own threshold, a height against one allowance, is pinned
+  beside it (`validate::tests::a_winding_is_resolved_above_eight_epsilons_of_its_coordinate_scale`). `LINE_MERGE` sits between
   two bounds: above it, a merged end must not stand so far off its
   line that a thin tube folds (a tube thinner than about that fraction
   of its ring; computed for a torus, not measured); below it, the

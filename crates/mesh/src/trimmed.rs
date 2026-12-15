@@ -530,13 +530,20 @@ pub(crate) fn row_ends(
     (lift.joint_point(i), lift.exit_point(i))
 }
 
+/// **The chart axis a boundary image holds**: `U` where it is a ruling
+/// (its `u` held), `V` where it is a rim (its `v` held), `None` where it
+/// lies on no coordinate line. The one read of which a row is, for the walk
+/// ([`straight_row`]) and for the division's rims (`crate::division`).
+pub(crate) fn held_axis(image: &geom_brep::Pcurve<f64>) -> Option<geom_brep::ChartAxis> {
+    image.coordinate_line().map(|held| held.line.axis)
+}
+
 /// Whether a lifted row is a straight side of a ruled chart: `Some(true)`
 /// where its image holds the chart's `u` (a ruling), `Some(false)` where
-/// it holds `v` (a rim), `None` where it lies on no coordinate line.
+/// it holds `v` (a rim), `None` where it lies on no coordinate line
+/// ([`held_axis`]).
 fn straight_row(row: &topo::pcurves::LiftedRow<f64>) -> Option<bool> {
-    row.pcurve
-        .coordinate_line()
-        .map(|held| held.line.axis == geom_brep::ChartAxis::U)
+    held_axis(&row.pcurve).map(|axis| axis == geom_brep::ChartAxis::U)
 }
 
 /// **Each edge of the face's loops that is a straight side**

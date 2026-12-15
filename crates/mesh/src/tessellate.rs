@@ -675,7 +675,9 @@ fn renaming(
 /// [`tessellate`] and the path is then exactly the memo-free one.
 ///
 /// **A face the certificate reads over δ is read again with one chord
-/// more on each of its curved edges**, once. The edges' chord counts are
+/// more on each of its curved edges**, once; a rim of a run takes its
+/// run's division one step finer, every face and rim of the run together
+/// (`crate::division`). The edges' chord counts are
 /// the sizing's inverse of the sagitta at δ, and the certificate reads
 /// that sagitta forward: where the two land on δ to the last bit the
 /// certificate may read the worst triangle past it, and a count of
@@ -713,7 +715,8 @@ fn tessellate_impl(
 }
 
 /// One reading of `body` at `chordal`, the faces in `raised` with one
-/// chord more on each curved edge, which leaves in `over` every face
+/// chord more on each curved edge that is no rim of a run, and the runs
+/// holding them divided one step finer, which leaves in `over` every face
 /// whose lane refused with a certificate over δ and a bound that is a
 /// number ([`tessellate_impl`]).
 fn read_once(

@@ -23,7 +23,9 @@
 //!   holding a rim of the run asks over a turn, raised until no face of
 //!   the run holds a vertex seen at two `u` with exactly one line
 //!   strictly between them (`trimmed::repeat_columns`' shape, composed
-//!   here because a count belongs to the run).
+//!   here because a count belongs to the run). A run holding a face the
+//!   re-read raises (`crate::tessellate`) is laid again from one more than
+//!   the count it settled at.
 //! - **The lines that are not division points** ([`Fixed`]): each rim's
 //!   ends, each point a floor holds a rim to past what the division gives
 //!   it, and each point the lens cut adds to a rim. Lines within
@@ -37,6 +39,13 @@
 //!   whose members it owns one of, where its own point serves.
 //! - **The lattice's columns** on each face are the run's lines in its
 //!   chart ([`FaceDivision::columns`]).
+//! - **A division point the clearance's means may decline**
+//!   ([`Line::declinable`]): every rim that takes it keeps, without it, a
+//!   piece within the sizing's bound on a rim piece (in a raised run, one
+//!   chord finer than the rim's own count). The laying that applies the
+//!   declines reads every rim piece they leave, and where one passes the
+//!   bound the declined points in it stand; a decline names its count, and
+//!   drops nothing at another.
 //!
 //! Nothing here reads the order faces or rims are met in: every
 //! collection is keyed or sorted before it is read, and
@@ -84,7 +93,10 @@ pub(crate) const LINE_MERGE: f64 = 1.0 / 1_048_576.0;
 /// a line standing that far off a rim's end folds only a face about that
 /// thin (about 1.8e-12 m at unit scale, computed). 2¹⁰ leaves room above
 /// the window for an edge meeting the end at a shallow angle; 16 in its
-/// place passes everything measured. Neither constant reads ε.
+/// place passes everything measured. Neither constant reads ε. No row
+/// re-takes the measured window: it was read on bodies with the merge
+/// off, and the mesher holds no switch for that (`crates/mesh/README.md`,
+/// the constants bullet).
 pub(crate) const LINE_RESOLUTION: f64 = 1024.0;
 
 /// A whole turn of the angle about a face's axis: every chart a run's
@@ -298,9 +310,11 @@ impl Division {
 /// rim's ends are, so the division is laid again with it and the cut
 /// read again on the new chains; a round that adds none ends it, and
 /// past [`crate::lens::MAX_LENS_ROUNDS`] the first face still cut
-/// refuses as the cut refuses. The bound is the cut's own budget, and no
-/// row reaches it: each round lays every earlier point a line, so a lens
-/// a cut point leaves is the cut's to clear in that round.
+/// refuses as the cut refuses. The bound is the cut's own budget. No body
+/// of the suites reaches it, and no row is built to (filed with the
+/// bodies the unit's rows do not build): each round lays every earlier
+/// point a line, so a lens a cut point leaves is the cut's to clear in
+/// that round.
 ///
 /// # Errors
 ///
@@ -436,11 +450,7 @@ fn rim_of(
     forward: bool,
     (entry, exit): (f64, f64),
 ) -> Result<Option<Rim>, TessellateError> {
-    if !image
-        .coordinate_line()
-        .is_some_and(|held| held.line.axis == ChartAxis::V)
-        || entry == exit
-    {
+    if crate::trimmed::held_axis(image) != Some(ChartAxis::V) || entry == exit {
         return Ok(None);
     }
     let Pcurve::Harmonic {
@@ -542,7 +552,7 @@ fn runs(members: &Members<'_>) -> Vec<RunOf> {
                 }
             }
         }
-        let mut rims: Vec<usize> = maps
+        let rims: Vec<usize> = maps
             .keys()
             .flat_map(|f| by_face[f].iter().copied())
             .collect();
