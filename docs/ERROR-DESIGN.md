@@ -461,7 +461,7 @@ A face on an analytic carrier is injective by its kind; a torus needs
 R > r decided first. A pair is a violation, with a witness, in two
 ways: a non-touching pair at distance 0 whose faces share no edge (a
 *coincidence*: two points decided within ε), or a pair shown to cross
-by a change of side (a *passage*: a path in one cell from one side of
+by a change of side (a *side change*: a path in one cell from one side of
 the other face's carrier to the other, each side decided past the
 band, the path inside its face and every point where it can meet
 that carrier inside the other face; `[topology.tiers]`). A pair that is
