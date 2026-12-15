@@ -1085,6 +1085,7 @@ fn no_unjoined_coincidence<T: geom::StoresFoot + Bounds>(
         });
     }
     let pad = crate::boxes::sweep_pad(band);
+    // cover-reader: prunes — the curved edges' padded boxes pick the pairs the one-curve reading is asked of before ∖ reverts its operand part: a loose box only asks more pairs
     let boxed = |e| crate::boxes::edge_box(body, e, pad);
     match crate::census::curved_overlaps(body, band, boxed).first() {
         Some(&(edges, at)) => Err(BooleanError::Revert {
@@ -2497,7 +2498,9 @@ pub(crate) fn face_rows<T: geom_brep::ScalarLanes + Bounds>(
     body.face_views()
         .map(|fd| {
             let (face, surface) = (fd.key(), fd.expect_described().clone());
+            // cover-reader: examines — one box per face for the section certificate's pair scan: a loose box sends a separated pair through the classification and lengthens its reach lever
             let cover = crate::cover::face_cover(body, face, band);
+            // cover-reader: examines — one box per face for the section certificate's pair scan: a loose box sends a separated pair through the classification and lengthens its reach lever
             let bbox = boxes::cover_box(&cover, pad);
             Ok(FaceRow {
                 face,
@@ -2518,6 +2521,7 @@ fn overlap_reach<T: Real>(
     b: &crate::cover::FaceCovered<T>,
     band: Band,
 ) -> geom_brep::Reach<T> {
+    // cover-reader: two-sided — two faces' covers met within the band are the section certificate's reach, which pivots and levers the angular margins the classification reads on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; a narrower one misses the section
     geom_brep::Reach::Ball(crate::cover::meet_within(
         a,
         b,
@@ -2683,6 +2687,7 @@ fn face_boundary_meets<T: geom_brep::ScalarLanes + Bounds>(
             continue;
         };
         let ek = edge.key();
+        // cover-reader: refuses — a plane face's boundary edge boxes against the section circle's box: a bigger box sends the pair to FallbackExtentUnsupported unless the narrow phase parts it
         if boxes::edge_box(body, ek, pad).overlaps(region)
             && !crate::separating::apart(
                 (body, crate::separating::Item::Edge(ek)),
@@ -7334,8 +7339,10 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     // the sort reads the body whole and unsorted where its probe met the
     // unfilled face.
     let pad = crate::boxes::sweep_pad(band);
+    // cover-reader: refuses — the cylinder-face arm clears a face box against the ball's extent before refusing by kind: a bigger box refuses an operation whose faces never meet
     let face_box = |body: &Body<T>, f| Some(crate::boxes::face_box(body, f, pad, band));
     crate::finish::fed(&mut body, Some(held.contacts), tol, |body| {
+        // cover-reader: refuses — the cylinder-face arm clears a face box against the ball's extent before refusing by kind: a bigger box refuses an operation whose faces never meet
         crate::pieces::sort_into_pieces(body, band, tol, T::quad_lane(), Some(&face_box))
     })
     .map_err(|fed| match fed {
@@ -7615,6 +7622,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
             // alike: the section certificate places the circle inside
             // one face (R-loop), and that face takes the cut
             // ([`SphereCutIn`]).
+            // cover-reader: refuses — the sphere ball's box and each section circle's box decide the extent fallback: a bigger box turns a separated pair into a typed refusal
             let ball_box = boxes::centred_box(center, radius.get(), pad);
             for (y_row, (yf, _)) in y_rows.iter().zip(y.faces()) {
                 if y_row.face != yf {
@@ -7677,6 +7685,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                                     frame: frame.with_origin(foot),
                                     radius: rho,
                                 };
+                                // cover-reader: refuses — the sphere ball's box and each section circle's box decide the extent fallback: a bigger box turns a separated pair into a typed refusal
                                 if face_boundary_meets(
                                     y,
                                     yf,
@@ -8036,12 +8045,14 @@ fn sphere_pair_cut<T: Decide>(
 /// faces on it keep: a reach of those faces is a subset of the ball, and
 /// a face clear of that subset may still lie inside the ball.
 fn ball_may_reach<T: geom_brep::ScalarLanes>(
+    // cover-reader: refuses — the approximated-face fallback refuses unless the ball's extent clears the face box: a bigger box refuses a separated pair as CurvedBooleanUnsupported
     (y, yf, face_box): (&Body<T>, FaceKey, &bvh::Aabb),
     (center, radius, ball_box): (Point3<T>, T, &bvh::Aabb),
     axes: &[geom_core::UnitVec3<T>],
     pad: f64,
     band: Band,
 ) -> bool {
+    // cover-reader: refuses — the approximated-face fallback refuses unless the ball's extent clears the face box: a bigger box refuses a separated pair as CurvedBooleanUnsupported
     face_box.overlaps(ball_box)
         && !crate::separating::apart(
             (y, crate::separating::Item::Face(yf)),

@@ -9984,6 +9984,7 @@ fn ring_pairs<T: Decide + geom_core::Bounds>(
         .enumerate()
         .filter_map(|(i, &ring)| {
             let cycle = loop_cycle_of(body, ring)?;
+            // cover-reader: prunes — two rings of one face whose hulled edge boxes clear are never handed to the contact arms: a bigger box costs a pair the exact arms
             let ring_box = cycle
                 .iter()
                 .filter_map(|&he| body.half_edges.get(he))

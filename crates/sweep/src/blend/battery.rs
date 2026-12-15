@@ -1102,6 +1102,7 @@ fn junction_arm<T: Decide>(links: &[(&Curve3<T>, (T, T))], at: Option<Point3<T>>
     links
         .iter()
         .map(|&(carrier, (t0, t1))| match at {
+            // cover-reader: refuses — each link's reach from the junction, from above, levers the chain's G1, whose Zero is acted on (the junction accepted as smooth): a looser cover lengthens the arm and reads a kink sooner, which refuses
             Some(p) => geom_brep::span_reach_bounds(carrier, (t0, t1), p).above(),
             None => geom_brep::edge_extent_sup(carrier, t0, t1),
         })
@@ -3257,6 +3258,7 @@ fn cap_arm<T: geom_brep::ScalarLanes>(
     at: Point3<T>,
     band: Band,
 ) -> Option<Lever<T>> {
+    // cover-reader: refuses — a contact cap's cover ball, read from the touch, levers the tilt of its plane off square, and fillet3_contact_caps_one_plane builds only on Zero: a looser cover lengthens the arm and leaves Zero sooner, which escalates in band or refuses Caps beyond it, never fuses two caps that are not one plane; a cap with no cover refuses UnsupportedGeometry
     let cover = topo::face_cover(body, cap, band).ok()?;
     Some(geom_brep::ExtentBall::of_cover(&cover).lever_from(at))
 }

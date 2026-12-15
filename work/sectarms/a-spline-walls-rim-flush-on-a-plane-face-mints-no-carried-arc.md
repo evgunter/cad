@@ -7,8 +7,8 @@ opened: 2026-12-14
 priority: P0
 cost: M
 refs: [the-join-reads-a-spline-implicit-section, a-spline-solid-flush-on-a-plane-face-refuses-at-the-fallbacks-nurbs-re-gate, a-brick-face-just-below-a-spline-rim-refuses-the-union-as-a-join-desync]
-branch: sectarms/flush-rim-carried
-pr: 9303
+branch: sectarms/rimzero
+pr: 9418
 ---
 
 Filed by the `sectarms/join-retire-plane-wall` lane (2026-12-14).
@@ -92,3 +92,27 @@ That case is
 `a_rim_partly_clear_of_the_plane_carries_its_rows_refusal`
 (`carry_rows.rs`), both in the slow set, since a refused row spends
 every one of limb 3's rungs.
+
+## Within ε on either side (`sectarms/rimzero`, PR 9337's design)
+
+Ev ruled on PR 9337 that a side within ε of the partner is decided Zero
+(D4), never read by its sign, and that the row is certified as the edge
+by three readings: its distance decided Zero, the wall's slope across
+it one-signed with a margin, and no exact branch reading apart from it.
+The boundary pass (`ssi::boundary`, `Pass::side_region`) now reports a
+side decided Zero as a `Side` region where its cover holds or its strip
+is clear, and limb 3's side arm (`side_stretch`) holds a stretch decided
+Zero where its cover holds every zero within ε or its window holds none.
+The clear test no longer refuses a side within ε. So the row above the
+plane, tilted, crossing or bumped `1e-10` above it, and the brick turned
+`3e-13` rad, all carry. The `Carry(SideRow(TubeNotOneArc))` stop above
+is gone; `CarryRefusal::SideRow` stays as the carrier of any other row
+refusal. A shallow wall whose exact branch lies within the band of the
+row but not within ε refuses `SsiError::SideCoincidence`, typed. Rows:
+`a_side_regions_row_certifies_on_either_side_of_the_plane`,
+`a_rim_within_eps_certifies_on_either_side_and_one_past_it_stays_empty`
+and `a_shallow_walls_rim_builds_on_its_far_side_and_escalates_on_its_near_side`
+(`ssi/implicit_chart.rs`),
+`a_rim_within_eps_of_the_plane_is_carried_on_either_side_of_it`
+(`carry_rows.rs`), and the census's
+`a_lofted_cylinder_within_eps_of_a_brick_builds_both_unions`.

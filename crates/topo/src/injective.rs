@@ -2578,6 +2578,7 @@ const PIECES: usize = 64;
 /// a rounding. Every reading that grants it is an ε concession and says
 /// so where it does (the module docs list them).
 pub(crate) fn few_ulps(x: f64) -> f64 {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     8.0 * f64::EPSILON * x.abs().max(1.0)
 }
 
@@ -15956,6 +15957,7 @@ fn plane_reading(
 ) -> Option<Interval> {
     let (c, span) = r.arc.as_ref()?;
     let ends = (b.vertices.get(&r.ends[0])?, b.vertices.get(&r.ends[1])?);
+    // cover-reader: refuses — a plane edge's cover read along a column's reference says whether the edge stays off the strip past a vertex's reading (strip_empty): a bigger cover reads more edges as meeting the strip and records fewer stops, which leaves the zero continued past the vertex and refuses more, never a stop where an edge can lie in the strip
     let cover = crate::cover::edge_cover_over(c, *span, (*ends.0, *ends.1)).ok()?;
     let reference = match column {
         Axis::U => frame.u_ref(),

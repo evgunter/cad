@@ -52,6 +52,7 @@ impl FaceBoxes {
         let mut boxes = Vec::new();
         for (face, _) in body.faces() {
             faces.push(face);
+            // cover-reader: prunes — every face's box in one tree for the blend's reach meter: loose only adds candidates and cells until the per-face cell budget refuses as uncertified
             boxes.push(face_box(body, face, pad, band));
         }
         let tree = Bvh::build(&boxes);

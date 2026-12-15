@@ -752,6 +752,7 @@ pub(super) fn joined_on_face<T: geom_brep::ScalarLanes + Bounds>(
     band: Band,
 ) -> Result<JoinedRead<T>, BooleanError> {
     let carrier = span.carrier();
+    // cover-reader: prunes — a boundary edge's box clear of the joined run's ball box on one side is clear at once (run_clear_of_boundary, edge_clear_of_ball's reject on the value channel), any other is decided on its arc's floor: a bigger box costs that floor, and refuses only where the edge has no certified curve
     let boxed = |edge| crate::boxes::edge_box(y, edge, crate::boxes::sweep_pad(band));
     if run_clear_of_boundary(y, face, surface, carrier, run, boxed, band)? {
         return Ok(JoinedRead::Vertex);
