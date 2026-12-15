@@ -18,8 +18,8 @@
 //!   `v`, `∇f·S_d / (sup‖∇f‖·sup‖S_d‖)` on the closed cell's derivative
 //!   boxes ([`NurbsBoxes::deriv_box_closed`], [`NurbsBoxes::speed_sup`])
 //!   and `∇f` over the cell's box (the plane's unit normal), its
-//!   numerator met with `∇φ`'s mean-value form about the cell's middle
-//!   ([`critical::about_middle`]), levered by the feature extent, is decided off
+//!   numerator met with its readings about the cell's middle
+//!   ([`ChartPhi::partial_closed`]), levered by the feature extent, is decided off
 //!   zero (`spline_sweep_regular`), as the march decides
 //!   transversality;
 //! - **claimed** where a decided critical point's region holds it;
@@ -91,14 +91,14 @@
 //!
 //! A cell still unread at the floor declines the sweep there too.
 
-use std::cell::{Cell, OnceCell, RefCell};
+use std::cell::{Cell, RefCell};
 
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::k_stats::decide;
 use geom_core::{Band, Interval, Margin, Sign, Vec3};
 
 use crate::ssi::SsiError;
-use crate::ssi::enclose::{NurbsBoxes, UvWindow};
+use crate::ssi::enclose::{ChartPhi, NurbsBoxes};
 use crate::ssi::exhaust::{SweepFloor, UvRect, sweep_chart_regular};
 use crate::ssi::residual::ImplicitForm;
 
@@ -196,34 +196,28 @@ pub(super) fn sweep(
             Ok(Sign::Positive | Sign::Negative)
         )
     };
-    // `∇f` over a window, and an upper bound on its length there.
-    let gradient = |w: UvWindow| {
-        let q = phi.framed(boxes.rect_box(w));
-        (
-            phi.gradient(q),
-            Interval::from_certified(phi.gradient_sup(q)),
-        )
-    };
-    // The wall's slope off the partner along `u` (`along_u`) or `v` over
-    // a window, decided off zero: `∇φ`'s partial there read at first
-    // order, met with `second`'s reading of it where that certifies.
-    let slope_off = |w: UvWindow, along_u: bool, second: &dyn Fn() -> Interval| {
-        let (n, length) = gradient(w);
-        let speed = boxes.speed_sup(w, along_u);
-        if !(speed.is_finite() && speed > 0.0) {
-            return false;
-        }
-        let d = boxes.deriv_box_closed(w, along_u);
-        let speed = Interval::from_certified(speed);
-        let first = sine(n, length, Vec3::new(d.x, d.y, d.z), speed);
-        let slope = critical::met(first, second() / (length * speed));
-        off_as("spline_sweep_regular", Margin::levered(slope, extent))
-    };
+    // Whether the wall's slope off the partner along `u` or `v` over a
+    // cell is decided off zero: `φ`'s partial over the closed cell
+    // ([`ChartPhi::partial_closed`]), over the upper bounds of `‖∇f‖` and
+    // `‖S_d‖` there. `∇f` and the reading about the cell's middle serve
+    // both directions.
+    let chart = ChartPhi(phi);
     let regular = |cell: UvRect| {
-        let second = OnceCell::new();
-        let partial = |k: usize| second.get_or_init(|| critical::about_middle(boxes, phi, cell))[k];
         cell.window().is_some_and(|w| {
-            slope_off(w, true, &|| partial(0)) || slope_off(w, false, &|| partial(1))
+            let q = phi.framed(boxes.rect_box(w));
+            let n = phi.gradient(q);
+            let length = Interval::from_certified(phi.gradient_sup(q));
+            let about = chart.about_middle(boxes, w);
+            [true, false].into_iter().any(|along_u| {
+                let speed = boxes.speed_sup(w, along_u);
+                if !(speed.is_finite() && speed > 0.0) {
+                    return false;
+                }
+                let partial =
+                    ChartPhi::partial_closed(boxes, w, along_u, [n.x, n.y, n.z], about.as_ref());
+                let slope = partial / (length * Interval::from_certified(speed));
+                off_as("spline_sweep_regular", Margin::levered(slope, extent))
+            })
         })
     };
     // `φ` over a cell, in metres: a floor on its distance, signed.

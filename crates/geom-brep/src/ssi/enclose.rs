@@ -96,6 +96,7 @@ use geom_core::spline::{
 };
 use geom_core::{CertifiedBounds, CertifiedEnclosure, Interval, Point3, SupSpeed, Vec3};
 
+use super::node::AboutMiddle;
 use super::{ChartAxis, ChartSpeedRefusal, SsiError, TubeDegeneracy};
 
 /// An axis-aligned enclosure box in ℝ³.
@@ -970,7 +971,8 @@ impl ChartPhi<'_> {
     }
 
     /// `φ`'s partial along `u` (`along_u`) or `v` over the window `w`:
-    /// `∇f·S_d`, on the wall's derivative box there.
+    /// `∇f·S_d`, on the wall's derivative box there, met with its
+    /// second-order reading ([`ChartPhi::met`]).
     pub(crate) fn partial<T: CertifiedBounds>(
         self,
         boxes: &NurbsBoxes<'_, T>,
@@ -979,7 +981,67 @@ impl ChartPhi<'_> {
     ) -> Interval {
         super::boundary::count_reading();
         w.map_or_else(Interval::refused, |w| {
-            super::boundary::plane_partial(self.gradient(boxes, Some(w)), boxes, w, along_u)
+            let first =
+                super::boundary::plane_partial(self.gradient(boxes, Some(w)), boxes, w, along_u);
+            self.met(boxes, w, along_u, first)
+        })
+    }
+
+    /// [`ChartPhi::partial`] over the CLOSED window
+    /// ([`NurbsBoxes::deriv_box_closed`]: a window ending on a crease is
+    /// read through its own span's derivative up to it), on `gradient`,
+    /// `∇f` over the window as [`ChartPhi::gradient`] reads it, met with
+    /// `about`, the window's [`ChartPhi::about_middle`]. A reader of both
+    /// partials reads those two once.
+    pub(crate) fn partial_closed<T: CertifiedBounds>(
+        boxes: &NurbsBoxes<'_, T>,
+        w: UvWindow,
+        along_u: bool,
+        gradient: [Interval; 3],
+        about: Option<&AboutMiddle>,
+    ) -> Interval {
+        let [n0, n1, n2] = gradient;
+        let d = boxes.deriv_box_closed(w, along_u);
+        Self::meet_about(n0 * d.x + n1 * d.y + n2 * d.z, about, along_u)
+    }
+
+    /// `φ` read about the window's middle ([`AboutMiddle`]), where it pays
+    /// and is sound: `None` against a plane, whose `∇f` is constant, so
+    /// its first-order reading loses nothing to the surfaces' curvatures
+    /// cancelling, and where a crease lies inside `w`, across which
+    /// `∇φ` jumps.
+    pub(crate) fn about_middle<T: CertifiedBounds>(
+        self,
+        boxes: &NurbsBoxes<'_, T>,
+        w: UvWindow,
+    ) -> Option<AboutMiddle> {
+        (self.0.constant_gradient().is_none() && boxes.first_order_continuous_in(w)).then(|| {
+            let x = [
+                Interval::from_bounds(w.u.start(), w.u.end()),
+                Interval::from_bounds(w.v.start(), w.v.end()),
+            ];
+            AboutMiddle::of(boxes, self.0, x, 1)
+        })
+    }
+
+    /// `first`, a reading of `φ`'s partial along `u` (`along_u`) or `v`
+    /// over `w`, met with its readings about the window's middle
+    /// ([`ChartPhi::about_middle`]): the mean-value form, and the
+    /// first-order partial its jet reads over `w`.
+    pub(crate) fn met<T: CertifiedBounds>(
+        self,
+        boxes: &NurbsBoxes<'_, T>,
+        w: UvWindow,
+        along_u: bool,
+        first: Interval,
+    ) -> Interval {
+        Self::meet_about(first, self.about_middle(boxes, w).as_ref(), along_u)
+    }
+
+    fn meet_about(first: Interval, about: Option<&AboutMiddle>, along_u: bool) -> Interval {
+        let k = usize::from(!along_u);
+        about.map_or(first, |a| {
+            meet_sound(meet_sound(first, a.over.gradient[k]), a.mean_value(k))
         })
     }
 }
@@ -2435,6 +2497,17 @@ fn translate(
             .collect()
     });
     Some((c, h))
+}
+
+/// Two enclosures of one value met where both are certified, and the
+/// certified one where only one is: each sound reading bounds the value
+/// alone.
+fn meet_sound(a: Interval, b: Interval) -> Interval {
+    match (a.is_certified(), b.is_certified()) {
+        (true, true) => a.meet(b),
+        (false, true) => b,
+        _ => a,
+    }
 }
 
 /// The box every reading over a window that names no region answers.

@@ -942,8 +942,11 @@ fn a_small_partner_resting_on_a_saddle_touches_it() {
 /// the cells about the node read neither regular nor excluded at every
 /// depth; read at second order about the cell's middle, a cell reads
 /// regular a few of its own widths from the node. The sweep lists the one
-/// node at the chart's middle. Red against the slope read at first order
-/// alone (the sweep declines at the cell budget).
+/// node at the chart's middle, reading `φ` about a box's middle (each
+/// cell's slope and each Krawczyk test) fewer than `READS` times. Red
+/// against the slope read at first order alone (the sweep declines at
+/// the cell budget, about 200 000 cells on), and against a second-order
+/// reading that pays only near the node (the reads pass the bound).
 #[test]
 fn a_nearly_osculating_node_is_listed() {
     // `a·s²` over `s ∈ [−0.1, 0.1]` in Bernstein form.
@@ -961,6 +964,8 @@ fn a_nearly_osculating_node_is_listed() {
     let form = ImplicitForm::of(pose.partner()).expect("a sphere's form");
     let reading = ImplicitSection::of(pose.partner(), pose.net(), pose.domain(), band())
         .expect("the pair is read");
+    const READS: usize = 1000;
+    let before = crate::ssi::node::about_middle_reads();
     let got = super::sweep::sweep(
         reading.boxes(),
         &form,
@@ -968,9 +973,12 @@ fn a_nearly_osculating_node_is_listed() {
         band(),
         pose.ball().certified_diameter(),
     );
+    let reads = crate::ssi::node::about_middle_reads() - before;
+    eprintln!("about-middle reads: {reads}");
     let Sweep::LoopFree(decided) = &got else {
-        panic!("the nearly osculating pair sweeps to {got:?}");
+        panic!("the nearly osculating pair sweeps to {got:?} after {reads} reads");
     };
+    assert!(reads < READS, "the sweep read about a middle {reads} times");
     assert!(
         matches!(decided.as_slice(), [c] if c.kind == Kind::Node
             && (c.at.0 - 0.5).abs() <= 1e-6 && (c.at.1 - 0.5).abs() <= 1e-6),
