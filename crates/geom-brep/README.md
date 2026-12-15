@@ -1549,7 +1549,15 @@ once by the face's placement, at a point decided clear of every boundary
 curve. A root joined to a span end by a run everywhere decided on the
 other object is that end's meeting, whatever its chord to the end; a
 root near an end with no such run, its chord to the end in the band's
-gap, escalates. A window whose region on the
+gap, escalates. A root's run to an end is the arc of the carrier
+between them that passes no other end, the same arc however the root's
+parameter is named, so no answer rests on which copy names it: on an
+open carrier a root past an end has one run, to that end; on a closed
+one a root inside the span has the span's two parts, and a root in the
+gap the span leaves has the gap's two halves. A root inside the span
+joined to both ends is neither end's, the span being on the other
+object from end to end, and stands where its chords put it; a root in
+the gap joined to both is the meeting of each. A window whose region on the
 surface the face's own placement certifies wholly outside the face,
 with no boundary of the face reaching it, holds no point of the face;
 any other window, less the stretches of the boundary meetings at the
