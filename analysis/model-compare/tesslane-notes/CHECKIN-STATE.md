@@ -1352,3 +1352,7 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 ## 2026-12-15 00:23Z
 - CONTAINER RESTARTED ~00:20Z. Disk survived (all worktrees, notes, uncommitted README draft in wt-ev-one-division). Cone-apex subagent aa54fcccab5a7167c was stopped with one local unpushed commit 09b5b14dbe; RESUMED by SendMessage to its id (finish verification, push, report). Cloud lanes unaffected. Check-in still armed for 00:38Z.
 - PR 9304 head 844db922a9a: checks 5 success, 16 skipped. Waits for Ev.
+
+## 2026-12-15 00:24Z
+- Lane M3 (ev12/lane-M3-0023Z.md), both facts CHECKED on main: (1) the two "boolean panics" cells are a typed refusal CurvedBooleanUnsupported{kind: Torus} unwrapped by the lane's scratch helper — NO panic, no row to file (v8's "two box positions where the boolean panics" is wrong; dropped from v9). (2) the pole map's nine refusing cells are already pinned by sweep's a_circle_beside_a_pole_meshes_across_the_delta_sweep_where_the_fold_cure_converges (spheres_crossing_off_every_edge.rs:485,518) and already have a row: work/tesslane/the-sphere-arm-triangulates-in-one-affine-image-of-its-chart.md (P2 open). So no new row for them; add a line to that item with the trace (30 + 12 folds; none on an angle-holding chord) at state-sync.
+- Lane running deciding cells: tangent (main meshes all), small far rim, two-ends. Switches LANE_TAU / LANE_R2 not yet committed.

@@ -36,7 +36,7 @@ The rest of the new paragraph is today's means of keeping it: the faces joined t
 - *Some very short chords and thin triangles* where a rim ends just beside a division point. `[mesh.winding]` already says "a triangle may be thin".
 - *Two new constants,* for lines too close to keep apart: lines closer than a millionth of a step (2⁻²⁰), or closer than the winding test can resolve (2¹⁰ of its rounding allowance, a length; the test was measured to fail up to about 2.5), are one line. Neither reads ε. ⟦They were added after a probe found a cell that meshes today and refused under an earlier form of this rule: a rim ending 1.5 rounding allowances from a division point made a triangle too small to read, not reversed. Under the two constants ⟦RESULT⟧.⟧
 
-**What it does not claim.** Only the turn about the axis is divided together. Along the chart's other axis nothing changes; whether a fold of this kind exists there (the end of a pipe elbow near its axis) was not measured, and is a tracker row. So are 9 sphere cells near a pole that refuse today and still do: their fold is against a chord of a curve that holds neither coordinate fixed, which this sentence does not reach.
+**What it does not claim.** Only the turn about the axis is divided together. Along the chart's other axis nothing changes; whether a fold of this kind exists there (the end of a pipe elbow near its axis) was not measured, and is a tracker row. 9 sphere cells near a pole refuse today and still do: their fold is against a chord of a curve that holds neither coordinate fixed, which this sentence does not reach. They already have a tracker row of their own and a test that pins them.
 
 ### Decision 2: strike the removal
 
