@@ -33,6 +33,13 @@ mod cap_rows {
         })
     }
 
+    /// [`asks_in`], or `None` where the cap's body is not built at this
+    /// ε (its pcurves do not mint: R1's chart a microradian off the pole,
+    /// at ε `1e-6`).
+    fn asks_if_built(h: f64, frame: Frame<f64>) -> Option<[Option<EngineRefusal>; 2]> {
+        std::panic::catch_unwind(|| asks_in(h, frame)).ok()
+    }
+
     /// The band the asks read at, the cap's depth unit.
     fn band() -> f64 {
         Band::linear(Tol::witness()).unwrap().escalate()
@@ -88,7 +95,10 @@ mod cap_rows {
             for &k in &depths {
                 let frame = scan_charts(k * band())[ci].1;
                 witness_stats::take();
-                let read = witness_stats::with_budget(budget, || asks_in(k * band(), frame));
+                let Some(read) = witness_stats::with_budget(budget, || asks_if_built(k * band(), frame)) else {
+                    line.push_str(&format!(" {k}:unbuilt"));
+                    continue;
+                };
                 let searches = witness_stats::take();
                 let mark: String = read.iter().map(|r| match r {
                     None => 'C',
@@ -181,7 +191,10 @@ mod cap_rows {
             for &k in &depths {
                 let frame = scan_charts(k * band())[ci].1;
                 witness_stats::take();
-                let read = asks_in(k * band(), frame);
+                let Some(read) = asks_if_built(k * band(), frame) else {
+                    println!("cap scan {chart} at {k} bands: not built at ε {}", Tol::witness().eps());
+                    continue;
+                };
                 for s in witness_stats::take().iter().filter(|s| s.stop == "found") {
                     if s.read > most.0 {
                         most = (s.read, format!("{chart} at {k} bands"));
@@ -213,7 +226,9 @@ mod cap_rows {
                 .map(|&k| {
                     let frame = scan_charts(k * band())[ci].1;
                     witness_stats::take();
-                    let read = asks_in(k * band(), frame);
+                    let Some(read) = asks_if_built(k * band(), frame) else {
+                        return format!("{k}:unbuilt");
+                    };
                     let live: Vec<usize> = witness_stats::take()
                         .iter()
                         .filter(|s| s.stop == "budget")

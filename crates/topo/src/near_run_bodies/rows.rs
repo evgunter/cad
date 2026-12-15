@@ -657,6 +657,17 @@ fn the_controls_are_embedded_whole() {
         assert!(matches!(body, Embedding::Embedded), "{what}: {body:?}");
     };
     for pose in [POSES[0], POSES[2], POSES[4]] {
+        for (what, refused) in [
+            ("the L", plane_refusal(&L_CORNERS(clear()), L_FACES, pose)),
+            ("the notch", plane_refusal(&NOTCH_CORNERS(clear()), NOTCH_FACES, pose)),
+        ] {
+            assert!(
+                refused.is_none(),
+                "{what}, {}, at ε {}: a plane refused: {refused:?}",
+                pose.name,
+                tol().eps()
+            );
+        }
         holds(&format!("the L, {}", pose.name), &the_l(clear(), pose));
         holds(
             &format!("the notch, {}", pose.name),
