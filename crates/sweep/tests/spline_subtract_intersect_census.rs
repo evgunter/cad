@@ -880,7 +880,7 @@ fn a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed() {
 /// `Pass::corner_class`), and the body's certificate of the minted edge
 /// escalates at its end (`EndpointEnd`), where the corner vertex,
 /// decided on the face, stands `1.27ε` from the arc's end. Both unions,
-/// at the default ε.
+/// every ε.
 #[test]
 fn a_brick_turned_within_eps_of_a_rims_seam_corners_refuses_at_the_edges_end() {
     use geom_brep::{CertCheck, CertifyError};
