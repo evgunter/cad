@@ -1268,7 +1268,7 @@ fn name_split_edges_vertices<T: Decide>(
         }
         // Vertices. Pair membership FIRST: a vertex the tool plane
         // passed through exists as a coincident copy in BOTH halves
-        // (null-pair rows), so even an operand-named original takes
+        // (vertex copy rows), so even an operand-named original takes
         // `OnToolVertex`, never the bare pass-through (the bare name
         // would alias across the two halves).
         let pair_originals: BTreeSet<VertexKey> = naming

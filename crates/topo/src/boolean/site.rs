@@ -360,9 +360,9 @@ macro_rules! each_cited {
                     $c!(*operand, Cell, *key)
                 }
                 // A split's list, or a list over the combined body or the
-                // result, whose keys are no operand's. A join's edge copy
-                // list refuses only a copy it already names, and each copy
-                // is a chord the join just minted.
+                // result, whose keys are no operand's. A Boolean's join
+                // keeps an edge copy list too, which the Boolean never
+                // takes, so no refusal of it reaches here.
                 LineageRows::EdgeDivisions(None)
                 | LineageRows::VertexCopies
                 | LineageRows::EdgeCopies

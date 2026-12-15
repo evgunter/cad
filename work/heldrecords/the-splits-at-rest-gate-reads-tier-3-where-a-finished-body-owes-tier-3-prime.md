@@ -285,3 +285,23 @@ its plane, and the figure-eight's two sides pass the census on their
 records. The split also refuses a side holding a cell its lineage does
 not name (`FinishDesync::CellUnstated`). The other blockers listed
 above are untouched.
+
+It adds one to the population the gate waits on: **operands that touch
+themselves along a straight pinch and hold no record of it.** The split
+used to record two distinct line edges on one segment of one side
+(`shared_segments` over the operand's in-plane lines); it now records
+only two copies of one operand edge on one side, since the operand's
+own touch is backed by the operand's record (Ev, `[ev]` PR 9330). A
+record-less pinch operand's sides therefore hold the pair with no
+record. Two unit bricks united along `x = y = 1`, finished with their
+records given up, split by `x = y`: each side passes tier 3 and the
+census refuses `UnrecordedContact { EdgeEdgeOverlap }` at `(1, 1, 0.5)`,
+pinned at today's verdict in
+`crates/topo/tests/a_split_along_an_edge_copies_it_onto_both_sides.rs`
+`a_split_along_a_record_less_pinch_passes_tier_3_and_its_sides_owe_an_edge_edge_record`.
+With the operand's records kept, the pinch's record carries and the
+sides pass. The same move shows in
+`census::split_wedge_tests::a_split_through_a_pinch_keeps_its_wedges_disjoint`
+(the diagonal plane records nothing of its own now) and in
+`a_later_cut_across_the_ring_builds_and_so_does_one_through_its_tip`'s
+fifth split.

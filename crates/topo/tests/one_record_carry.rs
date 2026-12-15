@@ -1,7 +1,7 @@
 //! **One lineage, one carry** (D1, Ev's rulings on `[ev]` PRs 4749 and
 //! 4951): every op states what it made of each cell it touched, and one
 //! carry lands each record on its cells' images by lineage where the op
-//! kept or substituted both, and otherwise on every pair of its two
+//! held both whole, and otherwise on every pair of its two
 //! cells' images the census confirms. Two cells a cut mints on a recorded touch, meeting at a
 //! point, land citing the record alone where one plane made both.
 #![allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]

@@ -26,8 +26,10 @@ So a chord a Boolean's join mints along a germ's locus edge
 (`join_lone_ring`'s `LoneRing::Closed`), is stated nowhere in the
 Boolean's lineage as a copy of that edge. Whether the Boolean's own
 fates already hold it (its per-operand clone pieces, `ops::fate_of`)
-was not checked: that lineage is built from other rows, and no fixture
-was found or built where a record cites such an edge.
+was not checked: that lineage is built from other rows. Fixtures that
+mint such copies are plentiful (the review of PR 9340 counted 226 topo
+tests whose joins mint copies, 168 of them only inside a Boolean); none
+was found where a record cites a copied edge through a Boolean.
 
 ## Owed
 
