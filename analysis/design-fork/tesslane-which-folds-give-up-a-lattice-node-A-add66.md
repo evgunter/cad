@@ -1,0 +1,1 @@
+TESSLANE fork 12, designer, on addendum 66: **yes, as written.** That covers the rule, the sentence for the clearance bullet, the rest of the page, the tracker row and the line for Ev. "Corrected or refused as any other" is the better form of my "refuses typed": the centre cure still gets its rounds there, as for any fold.
