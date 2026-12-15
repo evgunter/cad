@@ -19,8 +19,16 @@ thread_local! {
     pub(crate) static BUDGET: Cell<Option<usize>> = const { Cell::new(None) };
     /// The cuts the last chord pass on this thread made.
     static CUTS: Cell<usize> = const { Cell::new(0) };
+    /// The (chord, boundary point) pairs that pass read: the points each
+    /// chord's lens region held, over every round.
+    static READ: Cell<usize> = const { Cell::new(0) };
     /// The rounds that pass took to find no point in a lens.
     static ROUNDS: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Notes the boundary points one chord's lens region holds.
+pub(crate) fn note_read(points: usize) {
+    READ.with(|r| r.set(r.get() + points));
 }
 
 /// Notes one round's cuts.
@@ -39,16 +47,20 @@ struct Meshed {
     mesh: Result<crate::Mesh, TessellateError>,
     cuts: usize,
     rounds: usize,
+    /// The (chord, boundary point) pairs its lens regions held.
+    read: usize,
 }
 
 fn meshed(body: &AtRestBody<f64>, delta: f64) -> Meshed {
     CUTS.with(|c| c.set(0));
+    READ.with(|r| r.set(0));
     ROUNDS.with(|r| r.set(usize::MAX));
     let mesh = crate::tessellate(body, delta, Tol::witness());
     Meshed {
         mesh,
         cuts: CUTS.with(Cell::get),
         rounds: ROUNDS.with(Cell::get),
+        read: READ.with(Cell::get),
     }
 }
 
@@ -398,10 +410,8 @@ fn a_point_beyond_the_arc_stands_in_no_lens() {
     );
     let at = |r: f64| centre + (foot - centre) * r;
     let read = |p| {
-        let feet = super::feet(&chain, p);
-        assert_eq!(feet.len(), 1, "one foot, inside the first chord: {feet:?}");
-        assert_eq!(feet[0].0, 0, "the foot's chord");
-        super::in_lens(face, &chain, 0, forward, p, feet[0].1)
+        let t = super::foot_on(&chain, 0, p).expect("a foot inside the first chord");
+        super::in_lens(face, &chain, 0, forward, p, t, sag)
     };
     assert!(
         read(at(1.0 - 0.5 * sag)),
@@ -411,4 +421,52 @@ fn a_point_beyond_the_arc_stands_in_no_lens() {
         !read(at(1.0 + 0.5 * sag)),
         "the point beyond the arc stands in no lens"
     );
+}
+
+/// A square plate `2n × 2n`, 0.1 thick, with an `n × n` grid of holes of
+/// radius 0.5 at the centres of its unit-2 cells.
+fn perforated(n: u32) -> AtRestBody<f64> {
+    let side = 2.0 * f64::from(n);
+    let mut loops = vec![ProfileLoop::polygon([
+        Point2::new(0.0, 0.0),
+        Point2::new(side, 0.0),
+        Point2::new(side, side),
+        Point2::new(0.0, side),
+    ])];
+    for i in 0..n {
+        for k in 0..n {
+            let at = |c: u32| 2.0 * f64::from(c) + 1.0;
+            loops.push(circle(at(i), at(k), 0.5, -1.0));
+        }
+    }
+    plate(loops, 0.1)
+}
+
+/// **The lens read costs what its regions hold, not the face's points
+/// times its chords.** A perforated plate of 1 and of 4 holes, at a
+/// coarse and a fine δ: neither takes a cut, and the pairs read on the 4
+/// holes are 4 times those on the 1 (every hole is read alike, and each
+/// chord's region holds the points beside it alone). Read without the
+/// regions, each of a plane face's points would be read against each of
+/// its arcs: 16 times as many.
+#[test]
+fn the_lens_read_grows_with_the_holes_not_their_square() {
+    for delta in [1e9, 0.1] {
+        let [few, many] = [1, 2].map(|n| {
+            let got = meshed(&perforated(n), delta);
+            assert!(got.mesh.is_ok(), "{n}×{n} holes at δ {delta}: meshes");
+            assert_eq!(
+                (got.cuts, got.rounds),
+                (0, 0),
+                "{n}×{n} holes at δ {delta}: no cut"
+            );
+            got.read
+        });
+        assert!(few > 0, "δ {delta}: the one hole's chords are read");
+        assert_eq!(
+            many,
+            4 * few,
+            "δ {delta}: the pairs read on 4 holes against 1"
+        );
+    }
 }

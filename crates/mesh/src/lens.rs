@@ -11,7 +11,7 @@
 //! 1. **the triangle `(A, B, P)` is wound against `f`**, by the one fold
 //!    read (`crate::validate::folded`, a tie read as a fold);
 //! 2. **`P`'s foot `F` on the chord's arc is strictly inside the arc**:
-//!    the foot is found by the arc's parameter ([`feet`]) and clamped to
+//!    the foot is found by the arc's parameter ([`foot_on`]) and clamped to
 //!    the arc's span, so a foot at or past an end is that end exactly.
 //!    A foot that rounding moves a hair inside an end belongs to a point
 //!    on that end's normal to the arc, which the fold read (1) finds on
@@ -47,6 +47,18 @@
 //! middle, the lesser parameter on a tie. Rounds repeat until none stands
 //! in a lens, at most [`MAX_LENS_ROUNDS`], past which the face refuses
 //! ([`TessellateError::ChordLensUncut`]).
+//!
+//! **Its cost.** A round reads each face against its own chords: a box
+//! tree over the face's `n` boundary points (`bvh::Bvh`, `O(n log n)` to
+//! build), queried by each of its `c` curved chords with that chord's
+//! lens region (`O(log n)` each, plus the `k` points the regions hold,
+//! each then read against its chord once). A point outside a chord's
+//! region fails condition (4), so the region drops no point the read
+//! would find. On a face whose chords are short beside the distances
+//! between its loops, `k` is about the chords' own neighbours, and a
+//! round costs `O((n + c) log n)`: linear in the holes of a perforated
+//! plate, where reading every point against every arc is quadratic
+//! (`tests::the_lens_read_grows_with_the_holes_not_their_square`).
 //!
 //! The rounds run after the chord pass's floors (`crate::chords`). A cut
 //! only adds points, so every chord it leaves spans no more of a lattice
@@ -229,9 +241,24 @@ fn faces_read<'a>(
     Ok(faces)
 }
 
+/// The query site of a face's boundary points under a chord's lens
+/// region ([`read_face`]).
+const LENS_SITE: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+    "mesh::lens::read_face",
+    "the boundary points of a face whose boxes meet a chord's lens region",
+);
+
 /// Reads one face's chords against its boundary points, noting each
 /// chord a point stands in the lens of in `cuts`; the first such chord's
 /// edge.
+///
+/// A point is read against a chord only where it lies in the chord's
+/// **lens region** ([`lens_region`]): a point outside it is no nearer
+/// the arc than the sagitta, so condition (4) fails there. The points
+/// are found through a box tree over the face's boundary points
+/// (`bvh::Bvh`), so a face of `n` boundary points and `c` curved chords
+/// costs `O(n log n)` to build the tree and `O(c log n + k)` to query it,
+/// for the `k` points the regions hold, each read once against its chord.
 fn read_face(
     face: &Face<'_>,
     chains: &HashMap<EdgeKey, Chain<'_>>,
@@ -251,6 +278,11 @@ fn read_face(
             }
         }
     }
+    let boxes: Vec<bvh::Aabb> = points
+        .iter()
+        .map(|&(_, p)| bvh::Aabb::from_points([p]).unwrap_or_else(bvh::Aabb::poison))
+        .collect();
+    let tree = bvh::Bvh::build(&boxes);
     let mut read = HashSet::new();
     for &(ek, forward) in &face.walk {
         let Some(chain) = chains.get(&ek) else {
@@ -259,12 +291,20 @@ fn read_face(
         if !chain.carrier.is_curved() || !read.insert((ek, forward)) {
             continue;
         }
-        for &(id, p) in &points {
-            for (j, t) in feet(chain, p) {
+        for j in 0..chain.ts.len() - 1 {
+            let sag = sagitta(chain, j);
+            let candidates = tree.overlapping(LENS_SITE, &lens_region(chain, j, sag));
+            #[cfg(test)]
+            tests::note_read(candidates.len());
+            for k in candidates {
+                let (id, p) = points[k];
                 if id == chain.id(ek, j) || id == chain.id(ek, j + 1) {
                     continue;
                 }
-                if in_lens(face, chain, j, forward, p, t) {
+                let Some(t) = foot_on(chain, j, p) else {
+                    continue;
+                };
+                if in_lens(face, chain, j, forward, p, t, sag) {
                     fired.get_or_insert(ek);
                     let (a, b) = (chain.ts[j], chain.ts[j + 1]);
                     let off = (t - geom_core::mid_param(a, b)).abs();
@@ -279,72 +319,103 @@ fn read_face(
     fired
 }
 
-/// **The feet of `p` strictly inside chords of `chain`**: `(j, t)` for
-/// chord `j` (between points `j` and `j + 1`) and the foot's parameter
-/// `t`, strictly between the chord's.
+/// **Chord `j`'s lens region**: a box every point of the chord's lens
+/// read lies in. A point in the lens is within `sagitta` of its foot
+/// (condition 4), a point the carrier evaluates on the arc; so the region
+/// is the arc's box grown by `sagitta` and by the rounding allowance at
+/// the box's coordinate scale.
+///
+/// - A circle's arc of at most half a turn (every chord the pass makes,
+///   under the angular cap) has every point within its sagitta of the
+///   chord between the carrier's own points at its ends, so its box is
+///   that chord's grown by the sagitta.
+/// - Any other arc's box is its cover's (`geom::Curve3::cover_over_at`
+///   over the chord's span), the sagitta of an arc not a circle being
+///   sampled; an arc with no cover reads the poison box, which every
+///   point meets.
+fn lens_region(chain: &Chain<'_>, j: usize, sagitta: f64) -> bvh::Aabb {
+    let (a, b) = (chain.ts[j], chain.ts[j + 1]);
+    let (arc, reach) = if chain.carrier.as_circle().is_some() && b - a <= core::f64::consts::PI {
+        // An interior chain point is the carrier's own; a vertex is only
+        // within ε of it.
+        let last = chain.ts.len() - 1;
+        let at = |i: usize| match i {
+            0 => chain.carrier.eval(a),
+            i if i == last => chain.carrier.eval(b),
+            i => chain.points[i],
+        };
+        let ends = [at(j), at(j + 1)];
+        let Some(chord) = bvh::Aabb::from_points(ends) else {
+            return bvh::Aabb::poison();
+        };
+        (chord, 2.0 * sagitta)
+    } else {
+        match chain.carrier.cover_over_at(a, b) {
+            Ok(cover) => (cover.aabb(0.0), sagitta),
+            Err(_) => return bvh::Aabb::poison(),
+        }
+    };
+    let corner = |x: f64, y: f64, z: f64| Point3::new(x, y, z);
+    let scale = crate::cert::coordinate_scale([
+        corner(arc.min_x, arc.min_y, arc.min_z),
+        corner(arc.max_x, arc.max_y, arc.max_z),
+        chain.points[j],
+    ]);
+    arc.padded(reach + crate::cert::rounding_allowance(scale))
+}
+
+/// **The foot of `p` strictly inside chord `j` of `chain`**, its
+/// parameter strictly between the chord's.
 ///
 /// A circle's foot is `p`'s azimuth about it, read within half a turn of
-/// the chain's middle (the chain spans at most a turn), and a point on
-/// the axis has none (every point of the circle is as near). Another
-/// curve's foot on a chord is the root of `(C(t) − p)·C′(t)` where it
-/// falls from negative at the chord's start to positive at its end,
-/// found by bisection: the nearest point of the arc wherever the
-/// distance has one minimum along it, which an arc short beside its
-/// curvature has for every point near it.
-fn feet(chain: &Chain<'_>, p: Point3<f64>) -> Vec<(usize, f64)> {
-    let ts = &chain.ts;
-    let last = ts.len() - 1;
+/// the chord's middle, and a point on the axis has none (every point of
+/// the circle is as near). Another curve's foot is the root of
+/// `(C(t) − p)·C′(t)` where it falls from negative at the chord's start
+/// to positive at its end, found by bisection: the nearest point of the
+/// arc wherever the distance has one minimum along it, which an arc short
+/// beside its curvature has for every point near it.
+fn foot_on(chain: &Chain<'_>, j: usize, p: Point3<f64>) -> Option<f64> {
+    let (a, b) = (chain.ts[j], chain.ts[j + 1]);
     if chain.carrier.as_circle().is_some() {
         let Some(azimuth) = chain.carrier.azimuth(p) else {
             unreachable!("a circle reads an azimuth")
         };
         if azimuth.is_undirected() {
-            return Vec::new();
+            return None;
         }
-        let t = azimuth.near(geom_core::mid_param(ts[0], ts[last]));
-        // The chord whose span holds `t` strictly.
-        let j = ts.partition_point(|&s| s < t);
-        return if j == 0 || j > last || ts[j] == t {
-            Vec::new()
-        } else {
-            vec![(j - 1, t)]
-        };
+        let t = azimuth.near(geom_core::mid_param(a, b));
+        return (t > a && t < b).then_some(t);
     }
     let slope = |t: f64| (chain.carrier.eval(t) - p).dot(chain.carrier.deriv(t));
-    let mut out = Vec::new();
-    let mut at_start = slope(ts[0]);
-    for j in 0..last {
-        let at_end = slope(ts[j + 1]);
-        if at_start < 0.0 && at_end > 0.0 {
-            let (mut lo, mut hi) = (ts[j], ts[j + 1]);
-            loop {
-                let mid = geom_core::mid_param(lo, hi);
-                if mid <= lo || mid >= hi {
-                    break;
-                }
-                if slope(mid) < 0.0 {
-                    lo = mid;
-                } else {
-                    hi = mid;
-                }
-            }
-            let t = if slope(hi).abs() < slope(lo).abs() {
-                hi
-            } else {
-                lo
-            };
-            if t > ts[j] && t < ts[j + 1] {
-                out.push((j, t));
-            }
-        }
-        at_start = at_end;
+    let falls = slope(a).partial_cmp(&0.0) == Some(core::cmp::Ordering::Less);
+    let rises = slope(b).partial_cmp(&0.0) == Some(core::cmp::Ordering::Greater);
+    if !(falls && rises) {
+        return None;
     }
-    out
+    let (mut lo, mut hi) = (a, b);
+    loop {
+        let mid = geom_core::mid_param(lo, hi);
+        if mid <= lo || mid >= hi {
+            break;
+        }
+        if slope(mid) < 0.0 {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let t = if slope(hi).abs() < slope(lo).abs() {
+        hi
+    } else {
+        lo
+    };
+    (t > a && t < b).then_some(t)
 }
 
 /// Whether `p`, whose foot on chord `j` of `chain` is at `t` strictly
 /// inside its span, stands in that chord's lens on `face` (module docs),
-/// the chain traversed `forward` (`he_plus`'s way) or against it.
+/// `sagitta` its chord's ([`sagitta`]), the chain traversed `forward`
+/// (`he_plus`'s way) or against it.
 fn in_lens(
     face: &Face<'_>,
     chain: &Chain<'_>,
@@ -352,6 +423,7 @@ fn in_lens(
     forward: bool,
     p: Point3<f64>,
     t: f64,
+    sagitta: f64,
 ) -> bool {
     let (s, e) = (chain.points[j], chain.points[j + 1]);
     let (a, b) = if forward { (s, e) } else { (e, s) };
@@ -368,7 +440,7 @@ fn in_lens(
     if !above((p - foot).dot(left), allowance * left.norm()) {
         return false;
     }
-    if !above(sagitta(chain, j), (p - foot).norm()) {
+    if !above(sagitta, (p - foot).norm()) {
         return false;
     }
     let normal = (b - a).cross(p - a);
