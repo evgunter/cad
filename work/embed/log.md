@@ -1908,3 +1908,24 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **A class: a review's mutant table claimed a row red under a mutant where it was not** (wedge-clears, mutant b). The table was carried from an earlier definition of the mutant rather than re-run on the final code. A mutant table in a report or a PR body is re-run on the head it describes, or it says which head it was run on.
 - **contact-depth (PR 8634): the last pass is done, frozen at `1b22872a13`.** I read its delta: D1 is fixed at its cause, and `hair` takes its both-ways branch only for a sub-ulp cell. The hosted gate is red only on reds inherited from near-run; the slow set is green. One deviation, which the brief allowed: letter G's tie-bound body was never attempted, and the lane filed it with the candidate. The second-reviewer row is drafted on `analysis/second-reviewer/embed-contact-depth` and rides last on the unit's branch once its base (PR 8537) can merge. The lane holds; no-run-gate follows the third-distance unit.
 - **near-run (PR 8408)** is finishing its freeze: 12 reds of 9,138 at ε 1e-12 and 4 new sweep reds, each being compared against main before it is called a regression.
+
+## 2026-12-15 18:25Z — wedge-clears through two merges of main, near-run's delta round out (orchestrator)
+
+- **wedge-clears (PR 8359)** met main twice after its last review head. Each merge was the lane's, and each was checked again before it was pushed.
+  - **The first merge (main `c2eeeca939`, head `fb8abf6e29`)** needed one code change. PR 9317's collinear chain cuts a pair off a shared line's side (`shared_cut`, in `Bound::pair`'s `split_by(near…)`). A routed pair's near set is its faces' shared edges, read to route it, so the lane filtered routed pairs out of that cut (`644960cbd7`, `crates/topo/src/clearance.rs:2807-2821`). I read it and ruled that it stands. Whether a routed pair should be cut off a shared line is unmeasured and filed P2 (`whether-a-routed-pair-is-shared-cut-is-unmeasured`).
+  - **The second merge (main `745c581352`, head `d209a77ebd`)** needed no code change. Neither merge moved a verdict: the 36 rows at 1e-9 pass, 35/36 pass at 1e-12 (the one failure is GREEN's filed flap fixture), and the tour reads 83/86 as before.
+  - **Main's endpoint census pins are stale, and main's own CI cannot see it.** The census is a slow-set row, and main's kernel shard never runs it.
+    - injective has read 393/152 since PR 9030's eleven non-asking reads, against main's pin of 372/142;
+    - clearance reads 57/14 against 63/20;
+    - separation.rs has no row.
+
+    PR 8359 carries the true counts plus its own. The GREEN row `main-red-the-endpoint-census-reads-382-in-topo-injective-against-a-pin-of-372` records the drift.
+  - **A class: the fast-set bar trips on runner hardware, not on the change.** `a_gap_over_a_metre_is_read_in_metres` read 0.322 s alone on an Intel Xeon 8573C against 0.144 s on an EPYC. The reference workload put the Xeon at factor 0.930, yet sweep construction rows ran 2–3× slower on it. Locally the row is 0.16–0.18 s on every tree. The row went to the slow set (`0b01b6219c`). The finding is filed with GREEN (`the-speed-reference-misses-a-runner-that-runs-sweep-construction-rows-two-to-three-times-slower`, P2).
+  - **A class: a slow-set line a PR adds reds the gate once main adds the same line** ("listed twice"). Main added the same entry in `1a2afba420`. The branch dropped its copy in `930704b12a`. Before pushing a merge of main, check its slow-set list for lines main now carries.
+- **near-run (PR 8408)** froze at `ec90ea2147` (main `00bf4c5b75` merged in).
+  - Every closing re-run that is red on the head is red on main too, and two of main's reds are fixed on it. The tour reads 80/84, as main does, and the local slow-set stand-in passes 184/184.
+  - Its hosted slow-set job died to a runner shutdown (exit 143, the known class), so `gate ok` reads failure. The local stand-in covers the job.
+  - The same reviewer pair took a delta round (`briefs/review-near-run-delta.md` @ `d3618d22e2`), dispatched 17:2xZ with identical text. The lane is re-running gates, the slow set, topo, geom-brep and sweep at 1e-9, and the tour on the frozen head. At merge it merges main after PR 8359 and re-pins its census (+1/+1 at clearance.rs).
+- **Incoming on embed:**
+  - ONEROUND filed P3 `hand-spelled-plane-stand-offs-outside-the-section-arms-are-unjudged-for-a-cancelling-sum`.
+  - EMBEDGATE measured two gate-landing blockers (curved_notch_pinch; m5's f4 trihedron) onto the P2 `a-partner-zero-no-carrier-signs-beside-a-stuck-part-is-not-typed-stuck`. It stays P2: typing refuses earlier and does not build a wrong answer.
