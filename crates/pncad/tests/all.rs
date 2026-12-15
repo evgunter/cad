@@ -453,6 +453,7 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::BallRoom => "ball_room",
         BlendDecision::RingClearance => "ring_clearance",
         BlendDecision::ContactCapRing => "contact_cap_ring",
+        BlendDecision::ContactCapsOnePlane => "contact_caps_one_plane",
         BlendDecision::SupportCoaxiality => "support_coaxiality",
         BlendDecision::ContactArm => "contact_arm",
         BlendDecision::ContactWedge => "contact_wedge",
@@ -1365,7 +1366,8 @@ fn the_authoring_ladder_runs_on_one_dependency() {
     assert!(!mesh.positions.is_empty());
 
     let mut stl_out: Vec<u8> = Vec::new();
-    write_binary(&mesh, &BinaryOptions::default(), &mut stl_out).expect("stl");
+    let bounds = read_bounds(&mesh).expect("each solid's mesh bounds a region");
+    write_binary(&bounds, &BinaryOptions::default(), &mut stl_out).expect("stl");
     assert!(!stl_out.is_empty());
 
     let step = step_string(&finished, &StepOptions::default(), Tol::witness()).expect("step");

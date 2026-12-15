@@ -19,9 +19,9 @@ Two box readings about an axis `â` compute a vector componentwise as
 In interval arithmetic the two are read as independent operands, and
 the component reads wider than its range:
 
-- `axial_split` (`crates/geom-brep/src/ssi/enclose.rs:428`) forms the
+- `axial_split` (`crates/geom-brep/src/ssi/enclose.rs:445`) forms the
   radial vector `w = q − â(q·â)` of `q = p − origin`.
-- `Hessian::Axial::apply` (`enclose.rs:904-917`) forms the cylinder's
+- `Hessian::Axial::apply` (`enclose.rs:921-934`) forms the cylinder's
   gradient `J·q = (q − â·k(q·â))/r`.
 
 Forming the matrix `(I − ââᵀ)` (and `(I − k·ââᵀ)`) from the axis first
@@ -39,13 +39,13 @@ needs a Hessian enclosure.
 
 ## Readers
 
-- `implicit_gradient_enclosure` (`enclose.rs:518`), the Krawczyk
+- `implicit_gradient_enclosure` (`enclose.rs:535`), the Krawczyk
   operator's Jacobian and limb 3's `graph_margin`;
-- `OnePoint` (`enclose.rs:924`);
-- `Radial::gradient` (`enclose.rs:489`), the cylinder's mean-value form.
+- `OnePoint` (`enclose.rs:941`);
+- `Radial::gradient` (`enclose.rs:506`), the cylinder's mean-value form.
 
-`Quartic::gradient` (`enclose.rs:776`) reads the same `w`
-(`radial * w[i] + axis[i] * along`), and `ConeParts` (`enclose.rs:567`)
+`Quartic::gradient` (`enclose.rs:793`) reads the same `w`
+(`radial * w[i] + axis[i] * along`), and `ConeParts` (`enclose.rs:584`)
 is built on `axial_split`; both need the same check.
 
 ## Next

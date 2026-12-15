@@ -18,3 +18,7 @@ Eight test files in `crates/mesh/tests` each define their own FNV-1a over a mesh
 ## What closing it takes
 
 One digest in `tests/common` (or `test-utils`), with the fold named (what bytes it reads), and the files moved onto it where their fold matches. A constant that moves with the fold is re-pinned in the same change.
+
+## Evidence: two of the eight assert nothing (2026-12-15, TESSLANE orchestrator)
+
+Read on main at `a41ea9fd6c` while preparing the fork-12 question: `crates/mesh/tests/r1_probe_hash.rs` `r1_probe_corpus_hashes` prints its digests and asserts nothing, and `crates/mesh/tests/r2_bytes.rs` `r2_byte_stability_report` asserts only the count of lines it printed. A test that asserts nothing is never a gate (`docs/prompts/implementer-discipline.md`), so closing this item either gives each a pinned digest on the shared fold or drops it, saying how to run the print by hand.

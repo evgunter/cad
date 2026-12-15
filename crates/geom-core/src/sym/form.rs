@@ -832,7 +832,13 @@ pub(super) struct Form {
 /// how the denominator is held, not part of what it is.
 impl PartialEq for Form {
     fn eq(&self, other: &Self) -> bool {
-        self.poisoned == other.poisoned && self.num == other.num && self.den == other.den
+        let Self {
+            num,
+            den,
+            keys: _,
+            poisoned,
+        } = self;
+        poisoned == &other.poisoned && num == &other.num && den == &other.den
     }
 }
 

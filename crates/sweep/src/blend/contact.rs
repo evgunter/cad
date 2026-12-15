@@ -22,13 +22,32 @@
 //! **The line and its ends.** The line is a side's edge where one side
 //! is an edge, and otherwise the ruling where the two sheets touch
 //! (two cylinders on parallel axes, or a cylinder on a plane). Its two
-//! ends are where the touch leaves the two pieces' faces, and the body
-//! records each as a touch of their boundary cells: the two records
-//! whose cells bound one side's cell each. Each end runs into one plane
-//! face per side, its cap, and the two caps lie on one stored plane (one
-//! surface key; coplanar caps on two keys refuse), each decided square to
-//! the line: the band is cut off there, as a ruled band is at its caps, and the
-//! surgery merges the two caps across the line.
+//! ends are where the touch leaves a piece's face, and the body records
+//! each as a touch of the two sides' cells there: the two records other
+//! than the contact's own whose cells each bound one side's cell or are
+//! that cell. Where both pieces stop at an end, its record's two cells
+//! bound the two sides' cells, and the end runs into one plane face per
+//! side, its cap. Where only one piece stops (a shorter piece, or one
+//! offset along the line), the record pairs a boundary cell of the piece
+//! that stops with the other side's own face, which runs on past the
+//! end: the end runs into the one cap of the piece that stops, and the
+//! band ends where that cap meets the other piece's wall. A side that
+//! runs on as a seam of its surface (an edge) is not built there
+//! ([`ContactUnbuilt::RunsOnASeam`]): the trim across its wall would
+//! cross the seam at the touch.
+//!
+//! The caps of an end are one plane by geometry, not by surface key: the
+//! battery decides each cap's plane through the touch and square to the
+//! line over the end's extent, so every point of either cap lies within
+//! the band of the other's plane (`battery::contact_caps_square`,
+//! `fillet3_contact_caps_one_plane`), so a union that left them on two
+//! coplanar stored planes builds as one that left them on one, and two
+//! caps that are not one plane refuse [`ContactUnbuilt::Caps`]. The band
+//! is cut off there, as a ruled band is at its caps. Where both pieces
+//! stop, the surgery fuses the two caps across the line, restating the
+//! rims of the one that goes on the plane of the one that stays; where
+//! one runs on, it ends the band in the one cap and trims the wall that
+//! runs on along the cap's plane.
 
 use geom::{Curve3, Surface};
 use geom_core::{Decide, Point3, Real, UnitVec3, Vec3};
@@ -214,10 +233,19 @@ fn bounds<T: Decide>(body: &Body<T>, cell: Cell, x: Cell) -> bool {
     }
 }
 
-/// **The contact's two ends**, in the body's record order: each a record of
-/// the body whose two cells bound the contact's two cells, its point
-/// where the line leaves them, and the plane face each side runs into
-/// there.
+/// Whether `x` is `cell` itself or a cell of its boundary: a side's
+/// cell at an end of the touch, the side running on or stopping there.
+fn meets<T: Decide>(body: &Body<T>, cell: Cell, x: Cell) -> bool {
+    x == cell || bounds(body, cell, x)
+}
+
+/// **The contact's two ends**, in the body's record order: each a record
+/// of the body, other than the contact's own, whose two cells each bound
+/// one of the contact's two cells or are that cell, at least one bounding
+/// it (that side stops there); its point where the line leaves the side
+/// that stops; and the plane face each side runs into there. A side that
+/// runs on past the end (its cell at the end is its own face) runs into
+/// the cap of the side that stops, so both entries name that one cap.
 fn contact_ends<T: Decide>(
     body: &Body<T>,
     records: &ContactRecords,
@@ -228,33 +256,45 @@ fn contact_ends<T: Decide>(
     let unbuilt = |why| BlendError::ContactUnbuilt { contact, why };
     let mut ends = Vec::new();
     for row in records.rows() {
+        if row.record == contact {
+            continue;
+        }
         let [x, y] = row.record.cells();
-        let placed = if bounds(body, sides[0].cell, x) && bounds(body, sides[1].cell, y) {
+        let placed = if meets(body, sides[0].cell, x) && meets(body, sides[1].cell, y) {
             [x, y]
-        } else if bounds(body, sides[0].cell, y) && bounds(body, sides[1].cell, x) {
+        } else if meets(body, sides[0].cell, y) && meets(body, sides[1].cell, x) {
             [y, x]
         } else {
             continue;
         };
-        let point = placed
-            .iter()
-            .find_map(|&c| end_point(body, c, (origin, dir)))
+        let runs = [0, 1].map(|k| crate::blend::chain::runs_on(contact, placed, k));
+        if runs[0] && runs[1] {
+            continue;
+        }
+        // A side that runs on as a seam of its surface: its trim across
+        // the wall would cross the seam at the touch, which the carve does
+        // not build.
+        if (0..2).any(|k| runs[k] && !matches!(sides[k].cell, Cell::Face(_))) {
+            return Err(unbuilt(ContactUnbuilt::RunsOnASeam));
+        }
+        let point = (0..2)
+            .filter(|&k| !runs[k])
+            .find_map(|k| end_point(body, placed[k], (origin, dir)))
             .ok_or_else(|| unbuilt(ContactUnbuilt::Ends))?;
         let cap_of = |k: usize| {
             cap(body, placed[k], &sides[k].faces).ok_or_else(|| unbuilt(ContactUnbuilt::Caps))
         };
-        let caps = [cap_of(0)?, cap_of(1)?];
-        // The two caps on one stored plane, one surface key: the carve
-        // fuses them into one face, and every rim edge's description names
-        // that one surface. Two coplanar caps a union left on two keys
-        // refuse, the fusion not re-describing the dying cap's rims
-        // (`work/band/a-contact-whose-caps-a-union-left-on-two-coplanar-planes-refuses.md`).
-        let one_plane = matches!(body.face_surface(caps[0]), Ok(Surface::Plane { .. }))
-            && body.get_face(caps[0]).map(|f| f.surface)
-                == body.get_face(caps[1]).map(|f| f.surface);
-        if !one_plane {
-            return Err(unbuilt(ContactUnbuilt::Caps));
-        }
+        let caps = match runs {
+            [true, _] => {
+                let cap = cap_of(1)?;
+                [cap, cap]
+            }
+            [_, true] => {
+                let cap = cap_of(0)?;
+                [cap, cap]
+            }
+            _ => [cap_of(0)?, cap_of(1)?],
+        };
         ends.push(ContactEnd {
             record: row.record,
             point,
@@ -268,11 +308,15 @@ fn contact_ends<T: Decide>(
 /// Where the line `(origin, dir)` (`dir` a unit) leaves `cell`: a
 /// vertex's point, or the foot on the line of an edge's start point.
 ///
-/// The foot is the crossing exactly when the edge lies in a plane square
-/// to the line, and an end that is built runs into such a plane: its
-/// caps are decided square ([`ContactUnbuilt::Caps`]) before the band is
-/// minted. So no crossing is solved, and nothing divides by a cosine
-/// that could vanish.
+/// The start point may stand far from the touch (a plate's rim runs the
+/// plate's width), so the foot is the crossing only where the whole cap
+/// the edge bounds lies in one plane square to the line through it. An
+/// end that is built does: before the band is minted, the battery
+/// decides one reading per end (`fillet3_contact_caps_one_plane`) that
+/// bounds every point of both caps, the far start point included, within
+/// the band's zero width of the plane square to the line through this
+/// point. It refuses [`ContactUnbuilt::Caps`] otherwise. So no crossing
+/// is solved, and nothing divides by a cosine that could vanish.
 fn end_point<T: Decide>(
     body: &Body<T>,
     cell: Cell,

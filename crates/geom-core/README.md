@@ -200,14 +200,25 @@ search chooses is which number stands for the root, not where the root
 is. A curve fitted through measured feet (an edge's image in a spline
 wall's chart) is a net of numbers, one of many that would serve. A proposal is `f64` by type until one door admits it: the
 candidate and its check go in, the door enters the candidate in `T` and
-runs the check there (for a number, that it lies within the enclosure of
-the model's root its search proved, and that the residual of the
+runs the check there (for a number, that it lies within the bracket its
+search closed on, inside the enclosure of the model's root its search
+proved, and that the residual of the
 equation it solves reads zero within the band: for a crossing, its
 point read against the face; for a foot, its offset along the carrier;
 for a fitted image, the certificate that the wall composed with
 it stays within the band of the carrier), and the admitted `T` with
-what the check produced, or the refusal, comes out. A caller cannot
-have the `T` without its check, so what the value claims is what was
+what the check produced, or the refusal, comes out. At `f64` a search
+for a crossing proves which root a number stands for, not how near it
+lies: the number's residual reads zero within the band, but rounding
+over the crossing's sine can carry the sign change the search closes on
+more than the band from the model's root along the curve. So at `f64`
+the enclosure a crossing's search proves is the piece of the curve shown
+to hold that one root and no other (today, a monotone piece whose ends
+read past the band on opposite sides), and the bracket the door admits a
+number within (today, two adjacent floats where the walk proves each
+end's sign, longer where the band decides an end) says which number is
+stored, not how far it lies from the root. A caller cannot have the `T` without
+its check, so what the value claims is what was
 checked: this number lies within that enclosure of the true root and
 its residual reads zero, this curve serves, never that it is the true
 root or the true image. Whether the point at an admitted value meets a
@@ -239,10 +250,24 @@ it refuses as unresolved at the band. The door therefore returns the
 admitted value with that bound: how far another admissible candidate
 could lie from it, in each direction a reader decides on (for a fitted
 image, the certificate's envelope; for a crossing parameter, the
-enclosure's length along the edge as well as the distance across the
-face). A check that
+length along the edge of the bracket its search closed on, which at
+`f64` bounds which number was drawn and not where the root lies, as well
+as the distance across the face). A check that
 bounds less than its readers decide on is widened, or the reader
-re-posed. The check is the one decision a proposal may change, and its
+re-posed. A decision about where a crossing's root stands against a
+feature (an end, a trim edge, another root), searched or closed form, is
+asked of the model in a form the crossing's sine does not enter (today:
+whether the curve comes within the band of the trim edge; whether the
+end's point lies within the band of the surface; whether the curve
+between the two roots stays within the band). Where the model puts the
+two within the band of each other, the root and the feature are one
+meeting, which is the answer and where the body is split. Where it shows
+them apart, the side is read at the stored number, which stands on the
+root's side, since the curve between the stored number and the root
+stays within the band of the surface, and so cannot pass the feature
+without meeting it. Where it can do neither, the reader refuses as
+unresolved at the band. The check is the one decision a proposal may
+change, and its
 refusal says which it is: no candidate passes, which a person can act
 on, or the one drawn did not, which is the kernel's own frontier.
 
@@ -621,7 +646,12 @@ This section is where that rule's parts live.
   admission rule read as a length, the longest lever over which a short
   chain's rounding still fits the headroom (a run is admitted exactly
   where `R` is at least the box). `R` is read through one `Tolerance`
-  door, never a site's own constant. A read made before the extent it is
+  door, never a site's own constant. A crossing's root's place along its
+  curve, searched or closed form, is a quotient of this kind, its
+  residual over its crossing's sine, but a re-posing removes it: what is
+  decided from that place is asked with none of that crossing's sine in
+  it (DL5.2), so the pole's reach does not apply to it. A read made
+  before the extent it is
 consumed over exists (a trace read through a face chart's turn before
 the profile's loops resolve, a datum's turn before its readers) is a selection: its pose is decided over the
 session box, and its conditioning by the carriage that consumes it. A formula that loses digits where its
@@ -639,7 +669,10 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   plus two vectors times two functions of its parameter, and every
   reading of where the conic is (at a parameter, along it, or of a
   point against it) is read from that position. Its centre is a datum
-  of the whole conic, stored or derived. No
+  of the whole conic, stored or derived. A rounding bound is not a
+  value a site holds: at `f64` nothing reads, combines or decides one.
+  What must account for rounding is evaluated at `Interval`, whose
+  enclosure is the bound. No
   `Margin` door takes hand-written slack. The backstop is a
   tree gate on bare `f64::EPSILON` and on every use of
   `running`'s charge doors (its `pub` items, and every call of a
@@ -652,6 +685,12 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   raised beside a new site is held only by review, not against the
   merge base
   (`work/ciw/the-bare-rounding-list-rises-in-the-diff-that-adds-its-site.md`).
+- **Where an iteration stops.** An iteration whose progress the spacing
+  of floats ends stops on its own progress, read off its iterates; its
+  refusal names the stop that ended it. The spacing of adjacent floats
+  at a coordinate is a fact about representable numbers, which a site
+  may hold and compare exactly; a count of spacings standing for a
+  computation's error is an estimate, which no site holds.
 - **A verdict's lever arm** (`Lever<T>`, the arm of
   `Margin::levered`). It is the length at which a tilt (a sine, a
   cosine, an angle between directions) displaces the geometry it
@@ -697,6 +736,9 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   read from below and from above, and a record whose verdicts read from
   different points, or are used over different extents, holds its
   region, not a lever.
+  A lever read from one point is known from another only to within the
+  distance between the two, and a datum read at the first has their
+  offset as a term of its reading at the second, in metres.
 - **The session box** is one predicate over the region a piece of
   geometry occupies, never a carrier's stored terms. The region is read
   from outside as its cover, and from inside off points known to lie on
@@ -707,6 +749,24 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   asks it, before anything is decided on that region: certification asks
   it of an edge with its ends, the finished-body gate of a body's faces,
   and the door that stands a body by a map of that body where it stands.
+- **A stored frame.** A rigid motion stores three axes and an origin,
+  and at `f64` the axes are never exactly orthonormal. The frame means
+  the rotation nearest them (the orthogonal factor of their polar
+  decomposition), and nothing measures how far they sit from it: at
+  `f64` a reader reads the stored axes as that rotation, and at
+  `Interval` the frame is the enclosure of it. A mint whose arithmetic
+  can add stretch (a product of two motions, a carrier's frame moved by
+  one, a spin) takes one step toward that rotation,
+  `M − ½·M·(MᵀM − I)`, which over the reals leaves it where it was. A
+  mint that rounds nothing (a translation, a product with a factor
+  whose entries are each exactly 0 or ±1) stores what it computed, and
+  at an enclosure scalar a product is kept as computed. No slot of a
+  frame is its axis more than another, so two frames that stored one
+  direction bit for bit need not after a move: that they share it is
+  held by their construction, or decided at the band. No door takes
+  twelve numbers for a rigid motion. One is made by a construction (an
+  axis and an angle; an origin, an axis and a reference direction; an
+  aim), so a mirror, a scale or a shear has no spelling.
 - **The Interval lane** makes an ill-posed formula loud (its
   enclosure lands in the band, which is terminal); it does not certify
   around it.

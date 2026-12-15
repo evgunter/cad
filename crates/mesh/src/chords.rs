@@ -1786,12 +1786,11 @@ pub(crate) mod tests {
     /// uniform along the circle multiplies it by about `10³`. Both poses'
     /// chords keep the rule's premise, sampled densely ([`premise_holds`]).
     ///
-    /// At ε `10⁻⁶` the row stands down, saying so: the union refuses
-    /// `GermSectionUnbuilt` (the march's tube straddles the section) at
-    /// `d` of `10⁻²`, `10⁻³` and `10⁻⁴` and `VertexNearConeAxis` at `10⁻⁵`
-    /// (`work/ssiarith/a-ball-beside-a-cone-apex-misses-a-march-component.md`),
-    /// and the far pose is pinned to refuse there, so the stand-down
-    /// goes red once it builds.
+    /// At ε `10⁻⁶` the far pose meshes and keeps the premise, and the
+    /// comparison stands down, saying so: the near pose's union refuses
+    /// `VertexNearConeAxis` (a vertex of its section inside the band about
+    /// the cone's axis), and it is pinned to that refusal, so the
+    /// stand-down goes red once it builds.
     #[test]
     fn near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks() {
         use geom_core::Point2;
@@ -1811,14 +1810,17 @@ pub(crate) mod tests {
         let down = down / down.norm();
         let (c, s) = (0.7f64.cos(), 0.7f64.sin());
         let down = geom_core::Vec3::new(down.x * c, down.y, -down.x * s);
-        let count = |d: f64| {
+        let union = |d: f64| {
             let centre = geom_core::Vec3::new(0.0, height, 0.0) + down * (0.05 + d);
             let ball = sweep::test_support::finished(
                 "the ball",
                 sweep::test_support::ball_poled_y(0.05, centre, tol),
                 tol,
             );
-            let body = topo::boolean::union(&cone, &ball, tol)
+            topo::boolean::union(&cone, &ball, tol)
+        };
+        let count = |d: f64| {
+            let body = union(d)
                 .expect("the cone and the ball union")
                 .body()
                 .expect("a body")
@@ -1826,32 +1828,29 @@ pub(crate) mod tests {
                 .clone();
             crate::tessellate(&body, 1e-2, tol)
                 .unwrap_or_else(|e| panic!("d {d:e}: the union meshes, got {e:?}"));
-            assert!(premise_holds(&body, 1e-2) > 0, "the premise is read");
+            assert!(
+                premise_holds(&body, 1e-2) > 0,
+                "d {d:e}: the premise is read"
+            );
             busiest(&body, 1e-2).1.count()
         };
+        let far = count(1e-2);
         if test_utils::kernel_limit::at_row(tol.get().eps, &[1e-6]) {
-            let centre = geom_core::Vec3::new(0.0, height, 0.0) + down * (0.05 + 1e-2);
-            let ball = sweep::test_support::finished(
-                "the ball",
-                sweep::test_support::ball_poled_y(0.05, centre, tol),
-                tol,
-            );
-            let refused = topo::boolean::union(&cone, &ball, tol);
+            let refused = union(1e-5);
             assert!(
-                matches!(&refused, Err(e) if format!("{e:?}")
-                    .contains("ssi_tube_transversality_straddle")),
-                "pinned to refuse at ε 1e-6: {:?}",
+                matches!(&refused, Err(e) if format!("{e:?}").contains("VertexNearConeAxis")),
+                "d 1e-5 pinned to refuse at ε 1e-6: {:?}",
                 refused.map(|_| "a body")
             );
             test_utils::vacuity::stood_down(
                 "the cone's apex at ε 1e-6",
-                "that the count near a cone's apex does not grow as the distance shrinks: \
-                 the cone and ball do not union at this ε at d 1e-2, 1e-3, 1e-4 or 1e-5; the \
-                 row is read at ε 1e-9 and 1e-12",
+                "that the count at d 1e-5 is under twice the count at d 1e-2: the cone and \
+                 ball do not union at d 1e-5 at this ε; the comparison is read at ε 1e-9 and \
+                 1e-12",
             );
             return;
         }
-        let (far, near) = (count(1e-2), count(1e-5));
+        let near = count(1e-5);
         assert!(near < 2 * far, "d 1e-2 asks {far}, d 1e-5 asks {near}");
     }
 

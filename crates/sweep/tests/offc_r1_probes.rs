@@ -475,6 +475,13 @@ fn a_skinned_base_approx_face_earns_the_germ_pair_refusal() {
             topo::ValidationError::DescriptionNotAdjacent { .. }
                 | topo::ValidationError::ApproxCertification { .. }
                 | topo::ValidationError::Pcurve { .. }
+                // The stranded edges derive no image on the cap's chart,
+                // so tier 3 cannot read their wedge there: a kernel gap
+                // (`geom_brep::WedgeRung::Image`), on the same edges.
+                | topo::ValidationError::SliverDihedral {
+                    check: topo::WedgeCheck::Image,
+                    ..
+                }
         )),
         "every finding is the stranded cap's: {errors:?}"
     );
