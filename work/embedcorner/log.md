@@ -2427,3 +2427,8 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - `a-concave-crease-between-a-cylinder-and-a-plane-beside-a-seams-vertex-refuses-departure` (P0, id kept) moved here, retitled to its traced witness: `verbs_germarms::a_bar_tangent_to_the_wall_answers_at_its_closed_forms`. The plane `10v3`'s cells beside its horn at `14v1` are `Local` (read through the vertex by `line_onward`), and the pair splits to the depth floor.
 - `a-lens-closed-at-one-named-vertex-is-read-by-no-corner` (P0, new): the bore rim at its seam. The gate's `PointTies` makes the lens's two copies one vertex, so `lens_leaves` reads neither face and the pair refuses at once. The fix is a reading here: the naming is ratified (PR 8574, `[topology.tiers]`), so leaving the copies unnamed would be a revision for Ev, and is not proposed.
 - Both are untraced on the bar test's second body and on the 30 editor-core readings. Trace branch: `origin/embedchart/concave-crease-measure`.
+
+## 2026-12-15 — EMBEDWALK's orchestrator takes `a-short-curved-shared-edge-between-two-corners-is-read-by-no-corner-reading` (P1)
+
+- EMBEDCORNER has no orchestrator running. Ev agreed in chat (2026-12-15) that EMBEDWALK's orchestrator may take this row. EMBEDWALK's umbrella trace filed it, in PR 9353.
+- `curved-far-corner` dispatched: an Opus 5.5 implementer on branch `embedcorner/curved-far-corner`. **Letter H, tier DUAL.** Like PR 8126's `far_corner`, it admits corners into reach on a certifying reading, here for a curved read edge, so one admitted wrongly would certify a crossing. If the problem is a design fork, the lane stops and reports. Reviews and the merge are run by EMBEDWALK's orchestrator, under `analysis/second-reviewer/embedcorner-curved-far-corner`.
