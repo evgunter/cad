@@ -85,3 +85,15 @@ The single FULL review (Opus 5.5) found no MAJOR. Its fix pass:
 - retired `edge_coordinate_reach_below`.
 
 Residue, filed: `the-box-walls-are-a-second-signed-axis` (P4), and the `product.rs` `gather_sources` evidence on ONEHOME's far-apart row.
+
+**A row of this unit's now pins certification (ONEROUND, PR 7272,
+2026-12-11).** With certification asking the session box of every edge,
+`sweep`'s `session_box_reach::an_arc_whose_middle_alone_is_past_the_box_refuses_past_it`
+is refused at the arc's certification by one margin
+(`CertifyError::OutsideSessionBox`, 5 m) before the finished body is
+read, so its per-wall reading (`OutsideSessionBox { walls: [+x by 5 m] }`)
+is no longer what it pins, and its "*Breaks if*" now names the ask. The
+finished-body fold's read of an edge's own points, per wall, is held by
+topo's `session_box::tests::a_rim_whose_middle_alone_is_past_the_box_is_refused_past_it`
+(a drum carried out by an image, so no certification asks it; red when
+`reach_of` drops `edge_walls`: `SessionBoxUnshown`).
