@@ -312,8 +312,8 @@ defined:
   a power of two picked inside its two bounds, not derived. What the
   fold read's arithmetic gives is conditional: a short side resolves
   when its length times the sine of its angle to the third corner
-  clears the allowance, and no bound on that angle exists, so a body
-  past both constants can still refuse typed. A merge moves no point
+  clears a small multiple of the allowance, and no bound on that angle
+  exists, so a body past both constants can still refuse typed. A merge moves no point
   of the body: every rim keeps its own end as its chord point, and the
   merge decides only where the lattice's lines stand.
 - **quality:** `ASPECT_CAP` (A = 16, `docs/TESS-BUDGET.md`) is a

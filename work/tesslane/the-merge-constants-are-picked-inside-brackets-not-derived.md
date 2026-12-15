@@ -40,7 +40,8 @@ None is re-run by the orchestrator.
   everything measured (addenda 46, 49).
 - **`LINE_MERGE` = 2⁻²⁰ of the division's step.** Lower bound, computed:
   it clears the window at a 45° step when the rim's radius over its
-  distance from the origin is above about 6e-9. Upper bound, computed
+  distance from the origin is above about 5e-9 (4.7e-9 for the 2
+  allowances that mesh; first computed as 6e-9, from 2.5). Upper bound, computed
   for a torus: an end standing off its line by that fraction folds a
   tube thinner than about a millionth of its ring. Picked over 2⁻³⁰,
   the side away from the measured failure. Measured: two ends are one
@@ -59,7 +60,8 @@ None is re-run by the orchestrator.
    arithmetic (`validate::folded`, bound = the allowance × the
    triangle's longest side), the smallest separation it resolves as a
    function of the triangle's angles, with the measured 0.64 checked
-   against it. `validate`'s own doc says its bound omits the face
+   against it (a piece resolves from about 1.6 allowances, not from
+   one). `validate`'s own doc says its bound omits the face
    normal's rounding; the lemma states that limit or removes it. It is
    conditional: no body-independent guarantee exists, since the angle
    at which an edge meets a rim's end has no lower bound.
