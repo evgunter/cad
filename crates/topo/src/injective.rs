@@ -18310,6 +18310,23 @@ fn first_order(
             corner: corner(&qxs) || corner(&qys),
         };
     }
+    // A piece whose zero is a shared vertex alone, beside a shared edge:
+    // parted at that vertex, every other piece as above.
+    if !near.edges.is_empty() {
+        let at_vertex = |q: &Presented<'_>| match q.zero {
+            Zero::Point(_, _, v) if near.vertices.contains(&v) => Some(v),
+            _ => None,
+        };
+        let tagged = |qs: &[&Presented<'_>]| qs.iter().map(|q| at_vertex(q)).collect::<Vec<_>>();
+        let (tx, ty) = (tagged(&qxs), tagged(&qys));
+        if parted_at_its_vertex(x, y, near, (&qxs, &tx), &qys, Which::First, extent, band)
+            || parted_at_its_vertex(x, y, near, (&qys, &ty), &qxs, Which::Second, extent, band)
+        {
+            return Outcome::Certified {
+                corner: corner(&qxs) || corner(&qys),
+            };
+        }
+    }
     // The pair's one shared vertex `v`, with shared edges near: the plane
     // through `v` alone, each face presented against `v` alone. Its own
     // path, not one more separator of the list above: those are read on
@@ -18475,16 +18492,9 @@ fn pieces_parted(
 }
 
 /// **A torus face at a notch parted from its partner piece by piece**
-/// ([`present_notch`]), where nothing above parted the pair: the first
-/// piece from every piece of the partner's presentation
-/// ([`pieces_parted`]), the second, whose zero is the shared vertex `v`
-/// alone, from every piece of the partner presented against `v` alone,
-/// by a plane through `v` ([`planes_through`]). A coincidence with the
-/// face in the cell is one with a piece, and each presentation of the
-/// partner holds its part of the cell. The partner against `v` is
-/// presented unposed, as the one-shared-vertex arm's is, while the first
-/// piece is read against the posed presentation
-/// (`work/embedcorner/the-one-shared-vertex-arm-reads-no-posed-presentation.md`).
+/// ([`present_notch`]), where nothing above parted the pair: its two
+/// pieces under [`parted_at_its_vertex`], the second, whose zero is the
+/// shared vertex `v` alone, tagged with `v`.
 ///
 /// **Each check is all but redundant on a valid pair.** The partner is
 /// a plane ([`first_order`]'s wall-image gate refuses a shared spiric
@@ -18512,40 +18522,107 @@ fn notch_apart(
     let Some(v) = one_shared_vertex(&near.vertices).filter(|_| near.edges.len() == 1) else {
         return false;
     };
-    let alone = Near {
-        edges: Vec::new(),
-        vertices: vec![v],
-    };
-    let unposed = FacePoses::default();
-    let unposed = Poses::none(&unposed);
-    let wedge = |a: &Presented<'_>, b: &Presented<'_>| {
-        planes_through(x, y, &alone, a, b)
-            .into_iter()
-            .any(|sep| read_apart(a, b, sep, extent, band))
-    };
-    let every = |p: &Result<Presentation<'_>, Unpresented>, f: &dyn Fn(&Presented<'_>) -> bool| {
-        p.as_ref().is_ok_and(|p| {
-            let ps = p.pieces();
-            !ps.is_empty() && ps.iter().all(|q| f(q))
-        })
-    };
+    let (theirs_x, theirs_y) = (
+        px.as_ref().map(|p| p.pieces()).unwrap_or_default(),
+        py.as_ref().map(|p| p.pieces()).unwrap_or_default(),
+    );
     if let Some((p1, p2)) = present_notch(x, ex, &near.vertices, band)
-        && every(py, &|q| pieces_parted(x, y, near, &p1, q, extent, band))
-        && every(&present(y, &[], &alone.vertices, band, &unposed), &|r| {
-            wedge(&p2, r)
-        })
+        && parted_at_its_vertex(
+            x,
+            y,
+            near,
+            (&[&p1, &p2], &[None, Some(v)]),
+            &theirs_y,
+            Which::First,
+            extent,
+            band,
+        )
     {
         return true;
     }
     if let Some((p1, p2)) = present_notch(y, ey, &near.vertices, band)
-        && every(px, &|q| pieces_parted(x, y, near, q, &p1, extent, band))
-        && every(&present(x, &[], &alone.vertices, band, &unposed), &|r| {
-            wedge(r, &p2)
-        })
+        && parted_at_its_vertex(
+            x,
+            y,
+            near,
+            (&[&p1, &p2], &[None, Some(v)]),
+            &theirs_x,
+            Which::Second,
+            extent,
+            band,
+        )
     {
         return true;
     }
     false
+}
+
+/// **One face's pieces parted from its partner, each at what its zero
+/// is on** ([`first_order`], [`notch_apart`]). A piece tagged with a
+/// shared vertex `v`, its zero `v` alone, is parted from every piece of
+/// the partner presented against `v` alone, by a plane through `v`
+/// ([`planes_through`]); every other piece from every piece of
+/// `theirs`, the partner's presentation against the shared cell
+/// ([`pieces_parted`]). `mine` are the pieces of `x` where `which` is
+/// [`Which::First`], else of `y`, with their tags. Nothing is read
+/// where no piece is tagged: the pieces then are the pair's own,
+/// which [`first_order`]'s planes have read.
+///
+/// **Why it is sound.** The face's part of the cell is in the union of
+/// its pieces, and each presentation of the partner holds the partner's
+/// part of the cell, up to the module's ε concessions (the touch, the
+/// cover and the sheet's overlap, as in any presentation). So a common
+/// point of the two parts lies in some piece and some piece of each
+/// presentation of the partner, and that pair is signed apart off its
+/// zero sets. Against `{v}` those meet at `v` alone, as on the
+/// one-shared-vertex arm: a zero carrying an edge reads nothing under a
+/// plane that lists `v` alone ([`On::holds`]). No angle is read: a
+/// corner a rounding past straight keeps its sliver inside the piece
+/// across its unshared edge, and a partner reaching into it shares that
+/// piece's ray to a rounding, which no plane through `v` signs off both.
+///
+/// The partner against `v` is presented unposed, as the
+/// one-shared-vertex arm's is, while the untagged pieces are read
+/// against its posed presentation
+/// (`work/embedcorner/the-one-shared-vertex-arm-reads-no-posed-presentation.md`).
+#[allow(clippy::too_many_arguments)]
+fn parted_at_its_vertex(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    (mine, tags): (&[&Presented<'_>], &[Option<VertexKey>]),
+    theirs: &[&Presented<'_>],
+    which: Which,
+    extent: Option<Lever<Interval>>,
+    band: Band,
+) -> bool {
+    if mine.is_empty() || tags.iter().all(Option::is_none) {
+        return false;
+    }
+    let first = matches!(which, Which::First);
+    let other = if first { y } else { x };
+    let unposed = FacePoses::default();
+    let unposed = Poses::none(&unposed);
+    mine.iter().zip(tags).all(|(q, tag)| match *tag {
+        Some(v) => {
+            let alone = Near {
+                edges: Vec::new(),
+                vertices: vec![v],
+            };
+            present(other, &[], &alone.vertices, band, &unposed).is_ok_and(|p| {
+                every_piece(&p.pieces(), |r| {
+                    let (a, b) = if first { (*q, r) } else { (r, *q) };
+                    planes_through(x, y, &alone, a, b)
+                        .into_iter()
+                        .any(|sep| read_apart(a, b, sep, extent, band))
+                })
+            })
+        }
+        None => every_piece(theirs, |r| {
+            let (a, b) = if first { (*q, r) } else { (r, *q) };
+            pieces_parted(x, y, near, a, b, extent, band)
+        }),
+    })
 }
 
 /// **Two pieces read apart under one separator** ([`first_order`]):
