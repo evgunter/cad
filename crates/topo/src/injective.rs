@@ -9660,8 +9660,13 @@ fn present_curved_as<'a>(
     let one = read(through);
     // The far end read as a second corner, where the reading from the
     // corner alone is `Local`; its own refusal leaves that one standing.
-    match (one, through.and_then(|th| far_through(piece.boundary, ei, &th, (t0, t1), near_edges))) {
-        (Err(Unpresented::Local(axis)), Some(far)) => read(Some(far)).map_err(|_| Unpresented::Local(axis)),
+    match (
+        one,
+        through.and_then(|th| far_through(piece.boundary, ei, &th, (t0, t1), near_edges)),
+    ) {
+        (Err(Unpresented::Local(axis)), Some(far)) => {
+            read(Some(far)).map_err(|_| Unpresented::Local(axis))
+        }
         (one, _) => one,
     }
 }
@@ -15490,7 +15495,9 @@ fn graph_read(
     });
     // `R` over the range `rb` on the other axis, where nothing is in it
     // but the curve, through a corner its other edge, and `admit`.
-    let clear = |rb: (f64, f64), admit: Option<VertexKey>, also: Option<(usize, Option<VertexKey>)>| {
+    let clear = |rb: (f64, f64),
+                 admit: Option<VertexKey>,
+                 also: Option<(usize, Option<VertexKey>)>| {
         // One axis, not [`wraps`]: `R` is grown across the columns alone.
         if periodic(surface, other) && whole_turn(rb.0, rb.1) {
             return None;
@@ -15512,10 +15519,7 @@ fn graph_read(
             .into_iter()
             .chain(also.map(|(o, _)| o))
             .collect();
-        let vertices: Vec<VertexKey> = admit
-            .into_iter()
-            .chain(also.and_then(|(_, f)| f))
-            .collect();
+        let vertices: Vec<VertexKey> = admit.into_iter().chain(also.and_then(|(_, f)| f)).collect();
         beside_of(piece, ei, &edges, &vertices, &local).map(|w| (x, y, w, local))
     };
     let rb = (b0.min(g.lo()), b1.max(g.hi()));
@@ -15797,7 +15801,16 @@ fn graph_read(
                     .map(|l| l.leaves)
                 } else {
                     leaves_curve(
-                        piece, &far_th, column, tau, order_two, rising, above, fp, (x, y), band,
+                        piece,
+                        &far_th,
+                        column,
+                        tau,
+                        order_two,
+                        rising,
+                        above,
+                        fp,
+                        (x, y),
+                        band,
                     )
                 };
                 if run.is_some() || leaves != Some(Leaves::Face) {
@@ -15805,8 +15818,11 @@ fn graph_read(
                 }
             }
             if let Some((on, segment)) = run {
-                let (x, y, beside, _) =
-                    clear((rb.0.min(on.reach.lo()), rb.1.max(on.reach.hi())), None, None)?;
+                let (x, y, beside, _) = clear(
+                    (rb.0.min(on.reach.lo()), rb.1.max(on.reach.hi())),
+                    None,
+                    None,
+                )?;
                 // A curved next edge's other runs over the columns: apart
                 // from `R`, each on the copy nearest the cell, as the
                 // curve's own are.
@@ -15871,10 +15887,13 @@ fn graph_read(
     // Not a conic's: its arc past the vertex is the next edge's, which
     // its zero holds and the graph's piece is widened by
     // ([`OnShared::Both`]).
-    let ends_at = through.filter(|th| th.far.is_none()).zip(vertex).and_then(|(th, (vc, _))| {
-        stops_at_vertex(piece, ei, th, p.chart, column, rising, (a0, a1), vc, &local)
-            .then_some(th.corner.vertex)
-    });
+    let ends_at = through
+        .filter(|th| th.far.is_none())
+        .zip(vertex)
+        .and_then(|(th, (vc, _))| {
+            stops_at_vertex(piece, ei, th, p.chart, column, rising, (a0, a1), vc, &local)
+                .then_some(th.corner.vertex)
+        });
     Some(Ok(Graph {
         x,
         y,
@@ -40241,12 +40260,36 @@ mod presentation_rows {
         let cell = ((0.995, 1.002), (-0.003, 0.023));
         let inward = (0.5, 0.0);
         let delta = 0.02;
-        let read = on_short_arc(&short_arc(delta, inward, (0.5, 0.3), Vec::new()), vec![0, 1, 2], &[0], cell);
-        assert!(matches!(read, Read::Of(..)), "both edges leaving into the circle: {read:?}");
-        let reflex = on_short_arc(&short_arc(delta, inward, (1.5, 0.3), Vec::new()), vec![0, 1, 2], &[0], cell);
-        assert!(!matches!(reflex, Read::Of(..)), "O′ leaving out of the circle: {reflex:?}");
-        let back = on_short_arc(&short_arc(delta, (1.5, 0.0), (0.5, 0.3), Vec::new()), vec![0, 1, 2], &[0], cell);
-        assert!(!matches!(back, Read::Of(..)), "O leaving out of the circle: {back:?}");
+        let read = on_short_arc(
+            &short_arc(delta, inward, (0.5, 0.3), Vec::new()),
+            vec![0, 1, 2],
+            &[0],
+            cell,
+        );
+        assert!(
+            matches!(read, Read::Of(..)),
+            "both edges leaving into the circle: {read:?}"
+        );
+        let reflex = on_short_arc(
+            &short_arc(delta, inward, (1.5, 0.3), Vec::new()),
+            vec![0, 1, 2],
+            &[0],
+            cell,
+        );
+        assert!(
+            !matches!(reflex, Read::Of(..)),
+            "O′ leaving out of the circle: {reflex:?}"
+        );
+        let back = on_short_arc(
+            &short_arc(delta, (1.5, 0.0), (0.5, 0.3), Vec::new()),
+            vec![0, 1, 2],
+            &[0],
+            cell,
+        );
+        assert!(
+            !matches!(back, Read::Of(..)),
+            "O leaving out of the circle: {back:?}"
+        );
         let long = TURN - 0.02;
         let (c, s) = (long.cos(), long.sin());
         let around = on_short_arc(
@@ -40256,15 +40299,32 @@ mod presentation_rows {
             ((0.995, 1.002), (s - 0.003, 0.003)),
         );
         assert!(c > 0.995, "the long arc's far end is in the cell");
-        assert!(!matches!(around, Read::Of(..)), "the arc all but a sliver of a turn: {around:?}");
+        assert!(
+            !matches!(around, Read::Of(..)),
+            "the arc all but a sliver of a turn: {around:?}"
+        );
         let crossing = on_short_arc(
-            &short_arc(delta, inward, (0.5, 0.3), vec![segment(33, [7, 8], (0.99, 0.0215), (1.01, 0.0215))]),
+            &short_arc(
+                delta,
+                inward,
+                (0.5, 0.3),
+                vec![segment(33, [7, 8], (0.99, 0.0215), (1.01, 0.0215))],
+            ),
             vec![0, 1, 2, 3],
             &[0],
             cell,
         );
-        assert_eq!(crossing, Read::Local, "a wall across the arc's continuation past V′");
-        let shared = on_short_arc(&short_arc(delta, inward, (0.5, 0.3), Vec::new()), vec![0, 1, 2], &[0, 2], cell);
+        assert_eq!(
+            crossing,
+            Read::Local,
+            "a wall across the arc's continuation past V′"
+        );
+        let shared = on_short_arc(
+            &short_arc(delta, inward, (0.5, 0.3), Vec::new()),
+            vec![0, 1, 2],
+            &[0, 2],
+            cell,
+        );
         assert!(!matches!(shared, Read::Of(..)), "O′ shared too: {shared:?}");
     }
 
