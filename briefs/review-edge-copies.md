@@ -1,4 +1,4 @@
-# Review: PR 9340 (`heldrecords/edge-copies`), frozen head `<HEAD>`, base `main` — single FULL review
+# Review: PR 9340 (`heldrecords/edge-copies`), frozen head `9239c4e511`, base `main` — single FULL review
 
 Read first:
 - `CLAUDE.md`
@@ -7,7 +7,7 @@ Read first:
 - the row it closes, `work/cleavetail/the-split-keeps-an-in-plane-edge-it-doubles-at-a-dead-key.md`, the figure-eight row, the gate row `the-splits-at-rest-gate-reads-tier-3-where-a-finished-body-owes-tier-3-prime`, the P3 it files (`work/heldrecords/the-booleans-join-logs-edge-copies-its-lineage-does-not-read.md`), and the PR body
 - Ev's PR 5967 ruling on the split's coincident-pair records
 
-Review `git diff origin/main...<HEAD>`.
+Review `git diff origin/main...9239c4e511`.
 
 **What it claims:** the join logs edge copies at the mint (`EdgeCopies`), vertex copies move to a minted list (`VertexCopies`), `Kept`/`Substituted` become `Held(Holders)`, the split's lineage states each copied root as held by its copies, the split's pair records are read off the copy rows (retiring `Tree::slit`'s segment-key pairing, `edge_pairs`' `shared_segments` branch and `keel_pairs`), and `Sides::accounted` refuses `CellUnstated` with no carve-outs. The carry is unchanged.
 
