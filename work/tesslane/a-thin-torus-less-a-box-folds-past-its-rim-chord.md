@@ -2,12 +2,13 @@
 id: a-thin-torus-less-a-box-folds-past-its-rim-chord
 kind: issue
 title: a thin torus less a box refuses FoldedTriangle at N = 8: a lattice point past a rim chord, and the fold cure walks onto the rim
-status: open
+status: dispatched
 opened: 2026-12-08
 priority: P2
 cost: M
-design: true
 refs: [8761]
+branch: tesslane/lattice-node-out
+pr: 8761
 ---
 
 
@@ -77,3 +78,7 @@ The same hack over the 48 meshed cells of the pole-circle map and `mesh`'s ci se
 - **Folds of boundary points alone are common and the centre cure mends them today.** Over the 12 face meshings that take fold rounds on main, the folds count 70 of boundary points alone, 8 with one lattice-or-added corner (all on cure-added points), 20 with two and 4 with three; 6 of the 12 faces have boundary-only folds and mesh. A rule that refuses a boundary-only fold at once would refuse faces that mesh today.
 
 Both designers are sent this; the answer on `[ev]` PR 8761 changes with it.
+
+## Ev's answer (PR 8761, 2026-12-14)
+
+Ev asked for a picture on 2026-12-08 and, with it posted, answered: "thanks, those are super useful! this plan sounds good." So both additions to `[mesh.sizing]` stand as the diff has them, and this row builds the second: a lattice node that a fold joins to two boundary points is taken out for good (branch `tesslane/lattice-node-out`, stacked on the branch that carries the README text). It is P2 and is built in this sitting all the same: its sentence of the README lands in one PR with the chord pass's, and the README does not say what the code does not do.

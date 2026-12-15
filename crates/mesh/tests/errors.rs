@@ -99,6 +99,7 @@ test_utils::f6_variants! {
         TrimLoopOrientation,
         TieChainsApart,
         FoldedTriangle,
+        ChordLensUncut,
         UnresolvedWinding,
         SphereTrimShape,
     ];
@@ -275,6 +276,10 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
                 edges: [edge, edge],
             },
             vec!["tie", "bitwise", "chorded alike"],
+        ),
+        (
+            TessellateError::ChordLensUncut { face, edge },
+            vec!["lens read", "between a chord", "cut rounds"],
         ),
         (
             TessellateError::FoldedTriangle { face },

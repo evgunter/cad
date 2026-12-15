@@ -33,8 +33,10 @@
 //!    is it. Where a node, or a touch beside components with ends, meets
 //!    arcs, the pose is read whole with the decided points handed in and
 //!    listed with its arcs ([`listed`]): each node with its lines and side,
-//!    each arc end at it naming its ray. Where
-//!    the sweep declines, the pose is read whole on the same pass, on the
+//!    each arc end at it naming its ray. A critical point whose value
+//!    reads in band, not decided zero, escalates
+//!    ([`SectionError::Escalated`]). Where
+//!    the sweep declines otherwise, the pose is read whole on the same pass, on the
 //!    1×2 trace ([`crate::ImplicitSection`]), a plane's pass carried on
 //!    the pose.
 //!
@@ -724,13 +726,14 @@ pub(super) fn classified<T: Decide>(
 /// regularity sweep ([`sweep`]). Its loop-free verdict is the section:
 /// no component where the pass found no end, else
 /// [`Components::Reaching`] on the sides the pass's crossings and
-/// regions lie on, the pass carried on the pose. Where the sweep
-/// declines, the plane's reading lists the section whole on the same
-/// pass.
+/// regions lie on, the pass carried on the pose. A critical point in
+/// band escalates; where the sweep declines otherwise, the plane's
+/// reading lists the section whole on the same pass.
 ///
 /// # Errors
 ///
-/// The pass's refusal and the whole reading's, mapped (module docs), and
+/// The pass's refusal and the whole reading's, mapped (module docs);
+/// [`SectionError::Escalated`] at a critical point in band; and
 /// [`curved::section`]'s.
 pub(super) fn section(
     mut pose: SplineImplicitPose<f64>,
@@ -762,9 +765,12 @@ pub(super) fn section(
         read_band,
         pose.ball().certified_diameter(),
     ) {
-        sweep::Sweep::Declined(_) => {
+        sweep::Sweep::Declined(sweep::Declined::InBand(_, why)) => {
+            return Err(SectionError::Escalated(why));
+        }
+        sweep::Sweep::Declined(declined) => {
             let out = Whole::read(reading, |r| r.all().map_err(super::whole_reading_refused))?;
-            return listed(
+            let section = listed(
                 pose,
                 Bracketed {
                     surface: &pivot.plane,
@@ -773,7 +779,8 @@ pub(super) fn section(
                 out,
                 None,
                 band,
-            );
+            )?;
+            return never_empty_in_band(section, declined);
         }
         sweep::Sweep::Enclosing { decided } => {
             let (out, listing) = read_listing(reading, &decided)?;
@@ -865,6 +872,31 @@ pub(super) fn read_crossing(
         .with_criticals(&nodes, &claimed)
         .all()
         .map_err(crossing_refused)
+}
+
+/// **A floor cell within the band never lets the certified empty
+/// stand** (`crates/geom-brep/README.md`: anything in band escalates):
+/// the whole reading's `section`, where the sweep declined at a floor
+/// cell whose `φ` in metres reads within the band (decided Zero, or in
+/// band), escalates in its place when it lists no component and decides
+/// no tangency. Any other answer stands.
+///
+/// # Errors
+///
+/// [`SectionError::Escalated`] with the floor cell's escalation.
+fn never_empty_in_band(
+    section: PairSection<f64>,
+    declined: sweep::Declined,
+) -> Result<PairSection<f64>, SectionError> {
+    match declined {
+        sweep::Declined::Floor(_, Some(why))
+            if section.tangency().is_none()
+                && matches!(section.components(), Components::Counted(c) if c.is_empty()) =>
+        {
+            Err(SectionError::Escalated(why))
+        }
+        _ => Ok(section),
+    }
 }
 
 /// **What a crossing section's whole reading refuses as**
