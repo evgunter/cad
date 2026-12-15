@@ -4,6 +4,8 @@ kind: issue
 title: A plane unit has no in-plane lift to a space unit: four sites set (x, y, 0) by hand and two measure it again
 status: open
 opened: 2026-12-06
+priority: P3
+cost: E
 ---
 
 

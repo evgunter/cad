@@ -1454,7 +1454,7 @@ impl crate::Say for ObservedRefusal {
     fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::Measure(standing) => say!(f, Said(&standing, by)),
-            Self::Expr(source) => write!(f, "{source}"),
+            Self::Expr(source) => say!(f, Said(source, by)),
         }
     }
 }

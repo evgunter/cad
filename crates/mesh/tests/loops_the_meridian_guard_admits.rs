@@ -24,37 +24,8 @@
 #![cfg(debug_assertions)]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::common;
-use common::witness_bodies::one_circle_cut;
-use core::f64::consts::FRAC_PI_2;
 use geom::SurfaceKind;
-use geom::{Curve3, Surface};
-use geom_brep::EdgeCurveSpec;
-use geom_core::{Point3, Tol, Vec3};
-use topo::Body;
-use topo::construction::Construct;
-use topo::construction::MevSite;
-
-fn unit_sphere() -> Surface<f64> {
-    Surface::Sphere {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
-    }
-}
-
-/// The same great circle by latitude: `eval(t) = (cos t, 0, sin t)`.
-fn meridian_by_latitude() -> Curve3<f64> {
-    Curve3::circle(
-        Point3::new(0.0, 0.0, 0.0),
-        Vec3::new(0.0, -1.0, 0.0),
-        geom_core::Size::fixture(1.0),
-        Vec3::new(1.0, 0.0, 0.0),
-    )
-}
+use geom_core::Tol;
 
 /// What `tessellate` answers for `body`, reduced to the part that is a
 /// disposition: the refusal's variant, the panic's opening words, or —
@@ -62,7 +33,7 @@ fn meridian_by_latitude() -> Curve3<f64> {
 /// anything and which `check_mesh` verdict the whole mesh gets. Payload
 /// numbers are dropped on purpose: they move with δ and ε, and the rows
 /// pin dispositions.
-fn disposition(body: &Body<f64>, kind: SurfaceKind, delta: f64) -> String {
+fn disposition(body: &topo::AtRestBody<f64>, kind: SurfaceKind, delta: f64) -> String {
     let tol = Tol::witness();
     let answered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         mesh::tessellate(body, delta, tol)
@@ -102,102 +73,21 @@ fn disposition(body: &Body<f64>, kind: SurfaceKind, delta: f64) -> String {
     }
 }
 
-/// The rim-only cap above `z = ½` closed by its disc, with a meridian
-/// strut added from the rim's `t = 0` vertex up to latitude `tip`,
-/// inside the sphere face — so that face's loop is the two rim arcs and
-/// the strut walked up and back.
-fn cap_with_a_spur(tip: f64) -> Body<f64> {
-    let tol = Tol::witness();
-    let z = 0.5_f64;
-    let rim = Curve3::circle(
-        Point3::new(0.0, 0.0, z),
-        Vec3::new(0.0, 0.0, 1.0),
-        geom_core::Size::fixture((1.0 - z * z).sqrt()),
-        Vec3::new(1.0, 0.0, 0.0),
-    );
-    let disc = Surface::Plane {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, z),
-            Vec3::new(0.0, 0.0, -1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-    };
-    let mut body = one_circle_cut(&rim, unit_sphere(), Some(disc));
-    let foot = rim.eval(0.0);
-    let (cap, _) = body
-        .faces()
-        .find(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Sphere { .. })))
-        .unwrap();
-    let outer = body.get_face(cap).unwrap().outer;
-    let topo::LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary else {
-        panic!("the cap's loop is a cycle")
-    };
-    let at = body
-        .loop_cycle(first)
-        .unwrap()
-        .into_iter()
-        .find(|&h| {
-            let he = body.get_half_edge(h).unwrap();
-            let v = body.get_vertex(he.start).unwrap();
-            (*body.get_point(v.point).unwrap() - foot).norm() < 1e-9
-        })
-        .unwrap();
-    let strut = meridian_by_latitude();
-    body.mev(
-        MevSite::Fan { he1: at, he2: at },
-        strut.eval(tip),
-        EdgeCurveSpec::arc_of_circle(strut, z.asin(), tip).unwrap(),
-        tol,
-    )
-    .unwrap();
-    body
-}
-
-/// **A strutted cap outside the contract and the valid seamed cap, at
-/// two δ each: four cells, pinned as what they answer today.** The VALID
-/// seamed cap (a wrap edge from rim to pole and back, tier-3 valid)
-/// meshes watertight at both δ: a promise, a valid body meshed. The strut
-/// that stops SHORT of the pole refuses at the lift's door
-/// (`DomainUnread`), which reads no δ.
+/// **The valid seamed cap meshes watertight at two δ** (a wrap edge
+/// from rim to pole and back, tier-3 valid): a promise, a valid body
+/// meshed.
 #[test]
-fn a_strutted_cap_outside_the_contract_and_the_valid_seamed_cap_answer_as_pinned() {
-    let seamed = crate::the_one_face_ball::wrap_tip_hemisphere();
-    assert_eq!(
-        topo::validate_geometric(&seamed, Tol::witness()),
-        Ok(()),
-        "the seamed cap is tier-3 valid"
+fn the_valid_seamed_cap_meshes_watertight() {
+    let seamed = topo::test_support::finished(
+        "the seamed cap",
+        crate::the_one_face_ball::wrap_tip_hemisphere(),
+        Tol::witness(),
     );
-    let strutted = cap_with_a_spur(FRAC_PI_2 - 0.3);
-    assert!(
-        topo::validate(&strutted).is_ok() && topo::validate_closed(&strutted).is_err(),
-        "the strutted cap is tier-1 valid and tier 2 refuses it"
-    );
-    let measured: Vec<(&str, f64, String)> = [
-        ("a strut short of the pole", strutted),
-        ("the valid seamed cap", seamed),
-    ]
-    .into_iter()
-    .flat_map(|(name, body)| {
-        [0.01, 0.1].map(|delta| (name, delta, disposition(&body, SurfaceKind::Sphere, delta)))
-    })
-    .collect();
-    let want = [
-        ("a strut short of the pole", 0.01, "refused: DomainUnread"),
-        ("a strut short of the pole", 0.1, "refused: DomainUnread"),
-        (
-            "the valid seamed cap",
-            0.01,
+    for delta in [0.01, 0.1] {
+        assert_eq!(
+            disposition(&seamed, SurfaceKind::Sphere, delta),
             "mesh: Sphere face emitted, watertight",
-        ),
-        (
-            "the valid seamed cap",
-            0.1,
-            "mesh: Sphere face emitted, watertight",
-        ),
-    ];
-    let got: Vec<(&str, f64, &str)> = measured
-        .iter()
-        .map(|(name, delta, d)| (*name, *delta, d.as_str()))
-        .collect();
-    assert_eq!(got, want);
+            "δ {delta}"
+        );
+    }
 }

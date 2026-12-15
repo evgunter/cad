@@ -408,7 +408,7 @@ fn continuing(state: TipState, last: Option<&Step<f64>>) -> &'static [Verb] {
 /// `k` of `lp` between two arcs on one circle: the same centre and
 /// radius to the rounding two constructions of one circle leave.
 fn on_one_circle(lp: &profile::ConstructedLoop<f64>, k: usize) -> bool {
-    let segs = lp.segments();
+    let segs: Vec<_> = lp.segments().iter().map(|s| s.segment()).collect();
     let n = segs.len();
     let constructed = lp.constructed_joints().binary_search(&k).is_ok();
     match (&segs[(k + n - 1) % n], &segs[k]) {
@@ -438,7 +438,10 @@ fn joint_agrees(
     lp: &profile::ConstructedLoop<f64>,
     k: usize,
 ) -> bool {
-    let (v, segs) = (lp.vertices(), lp.segments());
+    let (v, segs): (_, Vec<_>) = (
+        lp.vertices(),
+        lp.segments().iter().map(|s| s.segment()).collect(),
+    );
     let n = segs.len();
     let p = (k + n - 1) % n;
     let (pieces, continues) = (shape.pieces(), shape.continues()[k]);
@@ -611,7 +614,7 @@ fn retrims_agree(
         let seam = lp.constructed_joints().binary_search(&0).is_ok();
         // Vertex 0 is where the retrim moved it, the fillet arc's end:
         // on the closing arc's circle.
-        let retrimmed = match lp.segments().last() {
+        let retrimmed = match lp.segments().last().map(|s| s.segment()) {
             Some(Segment::Arc(a)) => {
                 (lp.vertices()[0].distance(a.centre) - a.radius).abs() <= 1e-9 * (1.0 + a.radius)
             }
@@ -682,7 +685,7 @@ fn path_joint_agrees(
     };
     let legs: Vec<profile::Leg<f64>> = chain.legs().collect();
     let joint = chain.joints().nth(j).map(|joint| joint.kind);
-    match (&legs[j].segment, &legs[k].segment) {
+    match (&legs[j].segment.segment(), &legs[k].segment.segment()) {
         (Segment::Line, Segment::Line)
             if straight(steps, pieces[j]) && straight(steps, pieces[k]) =>
         {
@@ -1356,13 +1359,15 @@ fn carried(steps: &[Step<f64>], end: End) -> Option<Vec<(profile::Piece, Carrier
             let v = lp.vertices();
             let n = v.len();
             let carriers = (lp.segments().iter().enumerate())
-                .map(|(k, s)| Carrier::of(s, v[k], v[(k + 1) % n]))
+                .map(|(k, s)| Carrier::of(&s.segment(), v[k], v[(k + 1) % n]))
                 .collect();
             (record.pieces, carriers)
         }
         End::Path => {
             let (chain, record) = replay_open_recording(steps, Tol::witness()).ok()?;
-            let carriers = chain.legs().map(|l| Carrier::of(&l.segment, l.from, l.to));
+            let carriers = chain
+                .legs()
+                .map(|l| Carrier::of(&l.segment.segment(), l.from, l.to));
             (record.pieces, carriers.collect())
         }
     };

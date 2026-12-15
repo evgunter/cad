@@ -49,6 +49,30 @@ fn turn(at: [f64; 3], about: [f64; 3], angle: f64) -> Affine3<f64> {
     )
 }
 
+/// Whether `out` is tier 3's refusal of an edge whose faces turn from a
+/// crease to a smooth join, or from convex to concave, along it
+/// (`MixedDihedral`), and of nothing else.
+fn refused_mixed<B>(out: &Result<B, LoftError>) -> bool {
+    matches!(out, Err(LoftError::NotFinished { findings })
+    if findings.as_slice().iter().all(|f| {
+        matches!(f, topo::ValidationError::MixedDihedral { .. })
+    }))
+}
+
+/// `out` passes where `mixed` is false and refuses `MixedDihedral` where
+/// it is true.
+fn builds_unless_mixed<B>(out: &Result<B, LoftError>, mixed: bool, what: &str) {
+    if mixed {
+        assert!(
+            refused_mixed(out),
+            "{what}: refuses its mixed edge: {:?}",
+            out.as_ref().err()
+        );
+    } else {
+        assert!(out.is_ok(), "{what}: {:?}", out.as_ref().err());
+    }
+}
+
 fn lift(z: f64) -> Affine3<f64> {
     Affine3::translation(Vec3::new(0.0, 0.0, z))
 }
@@ -363,14 +387,28 @@ fn an_elbow_whose_planes_meet_outside_the_circle_builds_from_any_start() {
     }
 }
 
-/// **A tilted D whose arc rows step back builds.** A D (the line x = 0
-/// from (0, −1) to (0, 1), a semicircle through (±1, 0)) tilted about
-/// y with its arc side down, then moved by (1.2, 0, h). Every ruling
-/// stays at its own y, and each y-slice is a simple quad, so the body
-/// is embedded; the arc's mid control points step back along the base
-/// normal, which the step does not read.
+/// **A tilted D whose arc rows step back builds unless its arc wall
+/// turns through its cap.** A D (the line x = 0 from (0, −1) to (0, 1),
+/// a semicircle through (±1, 0)) tilted about y with its arc side down,
+/// then moved by (1.2, 0, h). Every ruling stays at its own y, and each
+/// y-slice is a simple quad, so the body is embedded; the arc's mid
+/// control points step back along the base normal, which the step does
+/// not read. Where the arc side dips below the base plane the arc wall's
+/// rulings cross it: along the base arc the wall leaves the cap convex
+/// at the D's corners and concave where the rulings point down (probed
+/// at θ 0.3, h 0.1: `(n_cap × n_wall)·τ̂` is +1 at the corner and −0.17
+/// at the arc's crown), so tier 3 refuses the edge `MixedDihedral`.
 #[test]
-fn a_tilted_d_whose_arc_rows_step_back_builds() {
+fn a_tilted_d_whose_arc_rows_step_back_builds_unless_its_wall_turns_through_its_cap() {
+    let mixed = [
+        (0.3, 0.1),
+        (0.3, 0.2),
+        (0.5, 0.1),
+        (0.5, 0.2),
+        (0.5, 0.3),
+        (0.7, 0.2),
+        (0.7, 0.3),
+    ];
     let tol = Tol::witness();
     for bulge in [1.0, -1.0] {
         let d = vec![bulge_loop(vec![
@@ -388,17 +426,84 @@ fn a_tilted_d_whose_arc_rows_step_back_builds() {
                     tol,
                 );
                 let out = loft_body::<f64>(&vec![d.clone(); 2], &ps, 1, tol);
-                assert!(out.is_ok(), "bulge {bulge}, θ {th}, h {h}: {:?}", out.err());
+                builds_unless_mixed(
+                    &out,
+                    bulge > 0.0 && mixed.contains(&(th, h)),
+                    &format!("bulge {bulge}, θ {th}, h {h}"),
+                );
             }
         }
     }
 }
 
-/// **A tight-bend tube sweeps whatever vertex its circle starts at.** A
-/// circle of radius up to 0.9 swept along a radius-1 quarter circle,
-/// its vertices toward the bend's axis or 45° off it.
+/// **A tilted D whose crease turns between stations builds unmarked.**
+/// The D of the row above at θ 0.7, h 0.1, arc side down: its base arc
+/// edge reads a concave crease at every one of its stations, and is
+/// convex at the D's corner, so the edge is mixed between its vertex
+/// and its first station, where no station sees it. Beside a spline wall
+/// no bound carries the stations' agreement across a span, so the edge
+/// certifies no class and no mark: the body builds with its base arc
+/// `Unmarked`, which is no false `Crease`, though tier 3 does not see
+/// the mix either
+/// (`work/embedsmooth/a-spline-faces-smooth-edge-walk-carries-no-drift-bound.md`).
 #[test]
-fn a_tight_bend_tube_sweeps_from_any_start() {
+fn a_tilted_d_with_a_crease_hidden_between_stations_builds_unmarked() {
+    let tol = Tol::witness();
+    let d = vec![bulge_loop(vec![
+        (Point2::new(0.0, -1.0), 0.0),
+        (Point2::new(0.0, 1.0), -1.0),
+    ])];
+    let ps = places(
+        &[
+            Affine3::identity(),
+            Affine3::translation(Vec3::new(1.2, 0.0, 0.1)) * turn([0.0; 3], [0.0, 1.0, 0.0], 0.7),
+        ],
+        tol,
+    );
+    let built = loft_body::<f64>(&vec![d; 2], &ps, 1, tol).expect("the tilted D builds");
+    let walls: Vec<_> = built.side_faces[0][1]
+        .iter()
+        .flatten()
+        .flatten()
+        .copied()
+        .collect();
+    let marks = topo::contact_marks(&built.body, tol).expect("valid");
+    let rest = topo::geometric(&built.body, tol).expect("valid");
+    let arc: Vec<_> = built
+        .body
+        .edges()
+        .map(|(edge, _)| edge)
+        .filter(|&edge| {
+            let [a, b] = topo::edge_faces(&built.body, edge);
+            [a, b].contains(&built.bottom) && (walls.contains(&a) || walls.contains(&b))
+        })
+        .collect();
+    assert!(!arc.is_empty(), "the base arc has edges");
+    for edge in arc {
+        assert_eq!(
+            marks.get(edge),
+            Some(&topo::ContactMark::Unmarked),
+            "{edge:?}"
+        );
+        assert_eq!(
+            rest.facts().class(edge),
+            None,
+            "{edge:?} certifies no class"
+        );
+    }
+}
+
+/// **A tight-bend tube sweeps whatever vertex its circle starts at,
+/// unless a ruled bend's arc spans both sides of the bend.** A circle of
+/// radius up to 0.9 swept along a radius-1 quarter circle, its vertices
+/// toward the bend's axis or 45° off it. At v-degree 1 the wall is ruled
+/// between stations and creases at the middle station: convex on the
+/// bend's outside, concave inside, smooth where the circle crosses the
+/// bend's binormal. Started 45° off, an arc there runs from the outside
+/// to the inside (probed at r 0.3: `(n₁ × n₂)·τ̂` from −0.54 through 0 at
+/// the arc's middle to +0.54), so tier 3 refuses it `MixedDihedral`.
+#[test]
+fn a_tight_bend_tube_sweeps_from_any_start_unless_a_ruled_crease_turns() {
     let tol = Tol::witness();
     let h = core::f64::consts::FRAC_1_SQRT_2;
     let path = geom::NurbsCurve3::new(
@@ -420,10 +525,10 @@ fn a_tight_bend_tube_sweeps_from_any_start() {
             let profile = circle(r, toward - shift.to_radians());
             for (stations, v) in [(3usize, 2usize), (5, 2), (3, 1)] {
                 let out = sweep_body::<f64>(&profile, place, &path, stations, v, tol);
-                assert!(
-                    out.is_ok(),
-                    "r {r}, shift {shift}, {stations} stations, v {v}: {:?}",
-                    out.err()
+                builds_unless_mixed(
+                    &out,
+                    shift > 0.0 && (stations, v) == (3, 1),
+                    &format!("r {r}, shift {shift}, {stations} stations, v {v}"),
                 );
             }
         }
@@ -580,9 +685,15 @@ fn a_d_turned_about_its_carriers_tangent_off_the_arc_builds() {
 /// the rims are apart by at least 16 ε (at the default ε, 1.6e-8 to
 /// 4e-6, the review's triple), past the band, and the caps are apart.
 /// The reader's in-band or unsettled readings near the touch decide
-/// nothing, so no clearance in this range refuses.
+/// nothing, so no clearance in this range refuses at the door. Tilted
+/// and turned far enough, the wall's rulings near the axis are short and
+/// turn the wall through the cap: along a cap's rim arc the wall leaves
+/// it convex, then concave (probed at tilt 0.3, turn 1.2, d 300 ε:
+/// `(n_cap × n_wall)·τ̂` from +0.41 through −0.27), so tier 3 refuses the
+/// rim `MixedDihedral` at every clearance there.
 #[test]
-fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds() {
+fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns() {
+    let mixed = [(0.3, 1.2), (0.6, 0.4), (0.6, 1.2), (1.0, 0.4), (1.0, 1.2)];
     let tol = Tol::witness();
     for tilt in [0.0f64, 0.3, 0.6, 1.0] {
         for angle in [0.1, 0.4, 1.2] {
@@ -593,10 +704,10 @@ fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds() {
                     tol,
                 );
                 let out = loft_body::<f64>(&vec![circle(1.0, 45f64.to_radians()); 2], &ps, 1, tol);
-                assert!(
-                    out.is_ok(),
-                    "tilt {tilt}, turn {angle}, d {d}: {:?}",
-                    out.err()
+                builds_unless_mixed(
+                    &out,
+                    mixed.contains(&(tilt, angle)),
+                    &format!("tilt {tilt}, turn {angle}, d {d}"),
                 );
             }
         }
@@ -673,10 +784,13 @@ fn a_circle_elbows_pinched_wall_never_reads_crossing_itself() {
 
 /// **An elbow's verdict does not depend on its spelling.** The unit
 /// circle turned about an axis outside it, in its plane or tilted
-/// 0.3 rad out of it, authored from every 45° and in both senses:
-/// every spelling builds.
+/// 0.3 rad out of it, authored from every 45° and in both senses: every
+/// spelling builds, or every spelling refuses. Tilted 0.3 and turned
+/// 1.2 about an axis within 0.02 of the circle, the wall turns through
+/// a cap along its rim (probed at 1.001: `(n_cap × n_wall)·τ̂` from +0.41
+/// through −0.26), and every spelling refuses it `MixedDihedral`.
 #[test]
-fn an_elbow_builds_from_every_spelling() {
+fn an_elbow_reads_alike_from_every_spelling() {
     let tol = Tol::witness();
     for tilt in [0.0f64, 0.3] {
         for off in [1.001, 1.02, 1.05, 1.2] {
@@ -695,11 +809,13 @@ fn an_elbow_builds_from_every_spelling() {
                             (p(a + core::f64::consts::PI), bulge),
                         ])];
                         let out = loft_body::<f64>(&vec![c; 2], &ps, 1, tol);
-                        assert!(
-                            out.is_ok(),
-                            "tilt {tilt}, axis at {off}, turn {angle}, start {start}, \
-                             bulge {bulge}: {:?}",
-                            out.err()
+                        builds_unless_mixed(
+                            &out,
+                            tilt > 0.0 && off < 1.05 && angle > 1.0,
+                            &format!(
+                                "tilt {tilt}, axis at {off}, turn {angle}, start {start}, \
+                                 bulge {bulge}"
+                            ),
                         );
                     }
                 }
