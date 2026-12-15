@@ -113,28 +113,19 @@ mod cap_rows {
         out
     }
 
-    /// Probe: each refusal of the cap scan with the witness search's
-    /// counts, at the budget `CAP_BUDGET` (default the search's own).
+    /// Probe: each chart and depth of the cap scan, at the search's own
+    /// budget, with the witness search's counts for each search that did
+    /// not find its witness (and how many cells each that did read).
     #[test]
     #[ignore = "probe: prints the cap scan's causes"]
     fn cap_scan_causes() {
         use crate::clearance::witness_stats;
-        let budget: u32 = std::env::var("CAP_BUDGET")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(witness_stats::budget());
-        let only = std::env::var("CAP_CHART").ok();
-        let depths: Vec<f64> = std::env::var("CAP_DEPTHS").ok().map_or(
-            vec![
-                0.5, 0.9, 1.02, 1.05, 1.1, 1.15, 1.2, 1.3, 1.5, 1.7, 2.0, 2.5, 3.0, 5.0, 10.0,
-                100.0, 1000.0,
-            ],
-            |v| v.split(',').map(|x| x.parse().unwrap()).collect(),
-        );
+        let budget = witness_stats::budget();
+        let depths = [
+            0.5, 0.9, 1.02, 1.05, 1.1, 1.15, 1.2, 1.3, 1.5, 1.7, 2.0, 2.5, 3.0, 5.0, 10.0, 100.0,
+            1000.0,
+        ];
         for (ci, (chart, _)) in scan_charts(band()).into_iter().enumerate() {
-            if only.as_deref().is_some_and(|o| o != chart) {
-                continue;
-            }
             let t = std::time::Instant::now();
             let mut line = String::new();
             let mut notes = Vec::new();
