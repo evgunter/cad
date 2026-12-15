@@ -442,13 +442,22 @@ fn ask(
     faces: &BTreeMap<&'static str, FaceKey>,
     of: &[&str],
 ) -> Embedding {
+    ask_of(&body.geometric(), faces, of)
+}
+
+/// [`ask`] over a body with tier 3's facts on it, finished or not.
+fn ask_of(
+    of_body: &crate::Geometric<'_, T>,
+    faces: &BTreeMap<&'static str, FaceKey>,
+    of: &[&str],
+) -> Embedding {
     let band = Band::linear(tol()).unwrap();
     let scope: Vec<FaceKey> = if of.is_empty() {
-        body.faces().map(|(k, _)| k).collect()
+        of_body.body().faces().map(|(k, _)| k).collect()
     } else {
         of.iter().map(|name| faces[name]).collect()
     };
-    crate::clearance::embedded(&body.geometric(), scope, band, budgets()).verdict
+    crate::clearance::embedded(of_body, scope, band, budgets()).verdict
 }
 
 /// A pose's body, named, with its faces by name.
@@ -553,17 +562,21 @@ impl Reads {
 }
 
 /// The notch with `T`'s rim `bands` bands over `P` (the control's is
-/// five), finished in every pose and mirrored across a generic plane,
-/// each named.
-fn every_pose(bands: f64) -> Vec<Asked> {
+/// five), as built in every pose and mirrored across a generic plane,
+/// each named and completed but not finished: the finish is what the
+/// rows ask of it.
+fn every_pose_unfinished(bands: f64) -> Vec<(String, Body<T>, BTreeMap<&'static str, FaceKey>)> {
     let width = bands * band() / sine();
+    let complete = |mut body: Body<T>| {
+        crate::finish::complete_in_place(&mut body, tol()).expect("the notch completes");
+        body
+    };
     let mut bodies: Vec<_> = POSES
         .iter()
         .map(|pose| {
             let built = the_revolved_notch(width, *pose);
             let what = format!("the notch {bands} bands over P, {}, at {SCALAR}", pose.name);
-            let body = crate::test_support::finished(&what, built.body, tol());
-            (what, body, built.faces)
+            (what, complete(built.body), built.faces)
         })
         .collect();
     let reflection = crate::Reflection::across(
@@ -572,14 +585,11 @@ fn every_pose(bands: f64) -> Vec<Asked> {
         tol(),
     )
     .expect("a mirror");
-    let mirrored = bodies[0]
-        .1
-        .mirrored(&reflection, tol())
-        .expect("a mirror keeps it finished");
+    let mirrored = crate::mirror::mirror_body(&bodies[0].1, &reflection).expect("a mirror");
     let faces = bodies[0].2.clone();
     bodies.push((
         format!("the notch {bands} bands over P, mirrored, at {SCALAR}"),
-        mirrored,
+        complete(mirrored),
         faces,
     ));
     bodies
@@ -587,10 +597,10 @@ fn every_pose(bands: f64) -> Vec<Asked> {
 
 /// **The notch whose rim stands inside the band over its plate is
 /// refused in every pose, each ask on what it reads**: `T`'s rim 0.03
-/// and 0.3 bands over `P`, and the control's five, as built, turned, a
-/// hundred units out, at non-dyadic coordinates and mirrored, `P`
-/// against `T` alone and every face, at every ε. The 0.03 band's `P`,
-/// `T` crosses, and its whole body crosses at `P` against `stepR`, whose
+/// bands over `P`, and the control's five, as built, turned, a hundred
+/// units out, at non-dyadic coordinates and mirrored, and the 0.3 band
+/// as built, `P` against `T` alone and every face, at every ε. The 0.03
+/// band's `P`, `T` crosses, and its whole body crosses at `P` against `stepR`, whose
 /// corner `N1` stands the same gap over `P`, or under an ε of `1e-10` at
 /// `P` against `T` first; the 0.3 band's spends the pair budget on both,
 /// the whole body's first open pair on `P`; the control is `Embedded`.
@@ -598,6 +608,26 @@ fn every_pose(bands: f64) -> Vec<Asked> {
 /// `at_floor`), so the pairs no depth decides run on to the pair
 /// budget, and a pair split as deep in all as one cell may go is probed
 /// for its crossing on the way.
+///
+/// The asks read each body unfinished, over tier 3's facts
+/// (`crate::geometric`), because the at-rest gate refuses the two inner
+/// bands at the finish. The 0.03 band's finish refuses
+/// `BoundaryMeetsItself` at the pair its whole ask crosses at, and the
+/// control's finishes. The 0.3 band's finish is not asked here: as built
+/// at `f64` the gate refuses it `EmbeddingUncertified` on its pair budget
+/// (65,536 pairs, `P` against `T`), after about twenty minutes on a lane
+/// box at opt-level 0.
+///
+/// **The 0.3 band is asked as built alone**, because each of its asks
+/// spends the whole pair budget. Measured once on a lane box at opt-level
+/// 0 (2026-12-15), its `P` against `T` ask over the unfinished body took
+/// 1,669 s on the gate's branch, refused `Budget(Pairs)` at `P` against
+/// `T`; on main at `adb627477f` the same ask ran past a 1,800 s cap. So
+/// the cost is the question's own, not the gate's. Turned, a hundred
+/// units out, at non-dyadic coordinates and mirrored, the band is not
+/// asked here; it read `Pairs` on `P` in every pose while each ask cost
+/// minutes. That price is
+/// `work/embedwalk/a-refusing-departure-ask-spends-minutes-before-it-refuses`'s.
 /// Red if the distance arm's support along a direction reads a gap the
 /// cells do not have, by about two bands or more at ε `1e-12` (a pull
 /// of half a band stays green there): pulled in by `2e-8` at each end,
@@ -606,7 +636,10 @@ fn every_pose(bands: f64) -> Vec<Asked> {
 fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose() {
     let tight = tol().eps() < 1e-10;
     for (bands, which) in [(0.03, 0), (0.3, 1), (5.0, 2)] {
-        for (what, body, faces) in every_pose(bands) {
+        // The 0.3 band is asked as built alone: its asks are the price
+        // the doc records.
+        let poses = if which == 1 { 1 } else { usize::MAX };
+        for (what, body, faces) in every_pose_unfinished(bands).into_iter().take(poses) {
             let (pair, whole) = match which {
                 0 => (
                     Reads::Crosses(["P", "T"]),
@@ -619,16 +652,40 @@ fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_p
                 1 => (Reads::Pairs("P"), Reads::Pairs("P")),
                 _ => (Reads::Embedded, Reads::Embedded),
             };
-            let verdict = ask(&body, &faces, &["P", "T"]);
-            assert!(
-                pair.holds(&verdict, &faces),
-                "{what}, P against T: {verdict:?}, not {pair:?}"
-            );
-            let verdict = ask(&body, &faces, &[]);
-            assert!(
-                whole.holds(&verdict, &faces),
-                "{what}, every pair: {verdict:?}, not {whole:?}"
-            );
+            {
+                let geometric =
+                    crate::geometric(&body, tol()).expect("tier 3's local battery passes");
+                let verdict = ask_of(&geometric, &faces, &["P", "T"]);
+                assert!(
+                    pair.holds(&verdict, &faces),
+                    "{what}, P against T: {verdict:?}, not {pair:?}"
+                );
+                let verdict = ask_of(&geometric, &faces, &[]);
+                assert!(
+                    whole.holds(&verdict, &faces),
+                    "{what}, every pair: {verdict:?}, not {whole:?}"
+                );
+            }
+            if which == 1 {
+                continue;
+            }
+            let crossing = whole;
+            let finished = <T as crate::AtRestPolicy>::finish(crate::Built::of(body), tol());
+            match (crossing, finished) {
+                (Reads::Embedded, Ok(_)) => {}
+                (Reads::Crosses(names), Err(findings)) => {
+                    let [a, b] = names.map(|name| faces[name]);
+                    assert!(
+                        findings.as_slice().iter().any(|f| matches!(
+                            f,
+                            crate::ValidationError::BoundaryMeetsItself { faces: [x, y], .. }
+                                if (*x, *y) == (a, b) || (*x, *y) == (b, a)
+                        )),
+                        "{what}: the finish refuses the crossing at {names:?}: {findings:?}"
+                    );
+                }
+                (expected, got) => panic!("{what}: the finish, not {expected:?}: {got:?}"),
+            }
         }
     }
 }
@@ -638,8 +695,10 @@ fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_p
 /// `1e-10` up (the walk finds the crossing within a few dozen cells
 /// there; under it the walk meets `P` against `T`'s crossing first, which
 /// [`a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose`]
-/// pins). Red if the distance arm's support reads a gap the cells do
-/// not have.
+/// pins). The at-rest gate catches the crossing at the finish: the
+/// finish refuses `BoundaryMeetsItself` naming those two faces. Red if
+/// the distance arm's support reads a gap the cells do not have
+/// (`work/embed/a-curved-cells-support-along-a-direction-loses-its-cancellation-off-the-axes`).
 #[test]
 fn the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses() {
     let eps = tol().eps();
@@ -653,8 +712,17 @@ fn the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses() 
     }
     let built = the_revolved_notch(0.03 * band() / sine(), POSES[1]);
     let what = format!("the notch 0.03 bands over P, turned, at {SCALAR}");
-    let body = crate::test_support::finished(&what, built.body, tol());
-    let verdict = ask(&body, &built.faces, &[]);
-    let crosses = Reads::Crosses(["P", "stepR"]);
-    assert!(crosses.holds(&verdict, &built.faces), "{what}: {verdict:?}");
+    let [p, step] = ["P", "stepR"].map(|name| built.faces[name]);
+    let Err(findings) = <T as crate::AtRestPolicy>::finish(crate::Built::of(built.body), tol())
+    else {
+        panic!("{what} crosses, and it finished");
+    };
+    assert!(
+        findings.as_slice().iter().any(|f| matches!(
+            f,
+            crate::ValidationError::BoundaryMeetsItself { faces: [a, b], .. }
+                if (*a, *b) == (p, step) || (*a, *b) == (step, p)
+        )),
+        "{what} crosses at P against stepR: {findings:?}"
+    );
 }
