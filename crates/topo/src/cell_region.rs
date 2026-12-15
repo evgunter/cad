@@ -405,6 +405,7 @@ fn clear_of_boundary_as(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use core::f64::consts::{PI, TAU};
 

@@ -667,14 +667,17 @@ fn a_disjoint_union_with_a_donut_now_assembles() {
 ///   spells it (`geom_core::k_stats::margin_watch`). A ring's decision decides the
 ///   tube and then this half, so a restored one classifies it.
 ///
-/// Three readings classify the half's value as a parallel's, not the
-/// ring's, and are named: a frame's seam length on the inner equator
-/// (`on_surface_circle_frame`), and the torus region's walk from a
-/// station there, the at-rest ask's, posing its legs along or across that
-/// parallel (`curve_face_pose_belly_graze`,
-/// `curve_face_pose_plane_parallel`). The station itself is off the axis
-/// by the ring's decision and read at its own coordinates, so the
-/// region's axis guard and chart read-back are not named.
+/// Readings of the half's value as the inner equator's parallel are
+/// named, per run. Tier 3 reads one, a parallel leg's frame
+/// (`on_surface_circle_frame`). The boolean reads that and two more,
+/// from the at-rest ask's walk of the torus face from a station on the
+/// inner equator: its leg's reach past a profile meridian's plane
+/// (`curve_face_pose_belly_graze`) and its swing across the brick
+/// side's oval plane (`curve_face_pose_plane_parallel`). Each count is
+/// pinned exactly ([`READINGS`]), so a new reading of the value, or one
+/// moved to another row, is red. The station itself is off the axis by
+/// the ring's decision and read at its own coordinates, so the region's
+/// axis guard and chart read-back are not named.
 ///
 /// Its limits. The watch matches bit for bit, so a re-decision spelled
 /// otherwise (`r − R`, or `R − r` with a term added), or read at
@@ -779,43 +782,76 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         // (`chart_point_on_axis`) among them: a station of the torus's own
         // chart is off its axis by the ring's decision and read at its own
         // coordinates (`TorusFaceRegion::contains_at_chart`).
-        // - `on_surface_circle_frame`: the seam length of a parallel on the
-        //   inner equator, a circle of radius `R − r`, a frame's decision.
-        // - `curve_face_pose_belly_graze`, `curve_face_pose_plane_parallel`:
-        //   the torus region's walk from a station on the inner equator
-        //   (the at-rest ask's, `cell_region`), whose legs run along that
-        //   parallel or across it, each leg's pose against an edge decided
-        //   at the parallel's radius `R − r`: a reading of the leg's own
-        //   circle, not of the ring.
-        let named = [
+        //
+        // Tier 3 reads one: `on_surface_circle_frame`, the seam length of a
+        // parallel leg on the inner equator, a circle of radius `R − r`,
+        // minted by the leg's frame (its point door's walk, `root_held`).
+        let count = |hits: &[margin_watch::Hit], predicate: &str| {
+            hits.iter().filter(|h| h.predicate == predicate).count()
+        };
+        let tier3_others: Vec<_> = tier3_values
+            .iter()
+            .filter(|h| h.predicate != "on_surface_circle_frame")
+            .collect();
+        assert!(
+            tier3_others.is_empty(),
+            "{what}: tier 3 decided the ring half again: {tier3_others:?}"
+        );
+        // The boolean reads more: its finish asks the at-rest embedding
+        // question, whose region walk reads the torus face from stations
+        // of its chart, the inner equator's among them (`cell_region`).
+        // Its legs from there run round the inner equator's parallel, and
+        // two readings of that leg against an edge's plane are its radius
+        // `R − r` exactly:
+        // - `curve_face_pose_belly_graze`: the leg's reach past the plane
+        //   of a profile meridian (`R − r − |d₀|`, the plane holding the
+        //   axis, so `d₀` rounds away next to the radius);
+        // - `curve_face_pose_plane_parallel`: the leg's swing across the
+        //   brick side's spiric's plane (`(R − r)·|sin θ|`, the plane
+        //   parallel to the axis, so the sine is one);
+        // and `on_surface_circle_frame` again, each leg's own mint. Each
+        // reads the leg against an edge's plane: in band it sets that path
+        // aside as a graze, and the walk reads another, where the axis
+        // guard refused the query. Their counts beyond tier 3's are exact,
+        // so a new reading, or a reading moved to another row or another
+        // station, is red.
+        let walked = [
             "on_surface_circle_frame",
             "curve_face_pose_belly_graze",
             "curve_face_pose_plane_parallel",
         ];
-        for (run, hits) in [("the boolean", &during_values), ("tier 3", &tier3_values)] {
-            let others: Vec<_> = hits
+        let others: Vec<_> = during_values
+            .iter()
+            .filter(|h| !walked.contains(&h.predicate))
+            .collect();
+        assert!(
+            others.is_empty(),
+            "{what}: the boolean decided the ring half again: {others:?}"
+        );
+        let counts: Vec<(&str, usize, usize)> = walked
+            .iter()
+            .map(|&p| (p, count(&during_values, p), count(&tier3_values, p)))
+            .collect();
+        let pinned = READINGS[usize::from(crossing)];
+        assert_eq!(
+            counts,
+            walked
                 .iter()
-                .filter(|h| !named.contains(&h.predicate))
-                .collect();
-            assert!(
-                others.is_empty(),
-                "{what}: {run} decided the ring half again: {others:?}"
-            );
-        }
-        // The boolean reads more of the parallel than tier 3 alone: its
-        // finish asks the at-rest embedding question, whose region walk
-        // reads the inner equator's parallel from its stations (the named
-        // readings above). So the two runs' hits are not one list; each is
-        // held to the named readings, and tier 3's to no more than the
-        // boolean's.
-        for h in &tier3_values {
-            assert!(
-                during_values.contains(h),
-                "{what}: tier 3 read the ring half where the boolean did not: {h:?}"
-            );
-        }
+                .zip(pinned)
+                .map(|(&p, (during, tier3))| (p, during, tier3))
+                .collect::<Vec<_>>(),
+            "{what}: the readings of the inner equator's parallel, (the boolean, tier 3)"
+        );
     }
 }
+
+/// The readings of the inner equator's parallel in
+/// [`a_boolean_on_a_torus_decides_no_ring`], (the boolean, tier 3), per
+/// brick (clear of the donut, then through its tube), in the order
+/// `on_surface_circle_frame`, `curve_face_pose_belly_graze`,
+/// `curve_face_pose_plane_parallel`: what the boolean reads beyond tier 3
+/// is its at-rest walk's.
+const READINGS: [[(usize, usize); 3]; 2] = [[(0, 0); 3], [(127, 2), (113, 0), (15, 0)]];
 
 /// **The refusal that stays.** The torus arm retires `KindUnsupported`
 /// for `Torus` and for nothing else; a spindle sheet's kind keeps the
