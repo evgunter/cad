@@ -64,6 +64,17 @@
 //! nearer the other end a turn away, so the side is its own to rounding;
 //! on a span of a whole turn the two read alike, the nearer end's.
 //!
+//! **The root's copy.** The end rule's runs are read from the root's
+//! parameter to each end's, so on a closed carrier they rest on which
+//! copy names the root: the copy below the start reads the run beyond the
+//! start and the one through the span to the stop, the copy above the
+//! stop the mirror pair. About the middle the copy is the root's own
+//! except at the middle's antipode, where [`Period::near`](geom_core::period::Period::near)'s mark is
+//! decided at the rounding at `f64` and taken upper where an enclosure
+//! straddles it. So a root within the band of the antipode is named on
+//! the upper copy at every scalar (`curve_pair_span_root_antipode`), and
+//! both lanes read one pair of runs.
+//!
 //! **Past needs a nearest foot.** That the foot lies past the span says
 //! the point lies off it only where the foot is the point's nearest point
 //! of the span, which it is on a line's segment and a circle's arc
@@ -658,6 +669,46 @@ impl<'a, T: Decide> Span<'a, T> {
             .branch_near(t, geom::mid_param(self.t0, self.t1))
     }
 
+    /// **A root's parameter as the end rule reads its runs**
+    /// ([`Self::place_root`]; module docs, "The root's copy"): [`Self::branch`],
+    /// and a root within the band of the middle's antipode on the upper
+    /// copy at every scalar: the root's distance from the antipode, on
+    /// either copy (`curve_pair_span_root_antipode`), reads alike at both
+    /// lanes. Undecided takes the upper copy too, and its record is
+    /// superseded: no answer rests on which copy a tie names but the
+    /// runs read from it.
+    fn root_branch(&self, t: T, band: Band) -> T {
+        let t = self.branch(t);
+        let Some(period) = self.carrier.period().filter(|_| self.ended) else {
+            return t;
+        };
+        let from_middle = t - geom::mid_param(self.t0, self.t1);
+        let upper = || from_middle.select_le_zero(t + period.length(), t);
+        let (clear, record) = k_stats::detached(|| {
+            decide_reported(
+                "curve_pair_span_root_antipode",
+                Margin::metered_sup(period.half() - from_middle.abs(), self.hi),
+                band,
+            )
+        });
+        match clear {
+            Ok(Decided {
+                sign: Sign::Zero, ..
+            }) => {
+                k_stats::splice(record);
+                upper()
+            }
+            Ok(_) => {
+                k_stats::splice(record);
+                t
+            }
+            Err(_) => {
+                k_stats::splice_superseded(record);
+                upper()
+            }
+        }
+    }
+
     /// **The parameters a shared run of this span and another is read
     /// at**: this span's middle, and halfway between each of its ends and
     /// each of `feet`, the feet on this carrier of the other span's ends.
@@ -852,7 +903,7 @@ impl<'a, T: Decide> Span<'a, T> {
         mut joined: impl FnMut(SpanEnd, (T, T)) -> bool,
         band: Band,
     ) -> Result<RootPlace, Indeterminate> {
-        let t = self.branch(t);
+        let t = self.root_branch(t, band);
         Ok(
             match self.ends_place(self.carrier.eval(t), Some((t, &mut joined)), t, band)? {
                 EndsPlace::Inside => RootPlace::Inside,

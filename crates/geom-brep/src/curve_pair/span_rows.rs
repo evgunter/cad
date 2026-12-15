@@ -1300,3 +1300,58 @@ fn a_foot_held_at_an_end_reads_the_end_rules_chords() {
         );
     }
 }
+
+/// **A root at the middle's antipode reads one pair of runs at both
+/// lanes** (`Span::place_root`; module docs, "The root's copy"): on the
+/// ellipse, over a span of half a turn, a root an ulp above the lower
+/// antipode is kept on its lower copy by `Period::near` at `f64`, and
+/// the same root as an enclosure a picometre wide straddles the mark and
+/// is renamed whole onto the upper copy. Each lane asks the end rule's
+/// runs from the copy it reads, so both ask from the upper one and read
+/// alike. Red where the root is named about the middle alone: the `f64`
+/// lane asks the run below the start and the one through the span to the
+/// stop, the enclosure the mirror pair (`cut_cylinder`'s two vectors
+/// parted on that).
+#[test]
+fn a_root_at_the_middles_antipode_reads_one_pair_of_runs_at_both_lanes() {
+    use geom_core::{Bounds, Interval, Real};
+    fn runs<T: Bounds + geom_core::Decide>(c: &Curve3<T>, ends: (T, T), t: T) -> Vec<String> {
+        let span = Span::new(c, ends);
+        let mut asked = Vec::new();
+        let got = span.place_root(
+            t,
+            |end, (a, b): (T, T)| {
+                let (a, b) = (0.5 * (a.lo() + a.hi()), 0.5 * (b.lo() + b.hi()));
+                asked.push(format!("{end:?} ({a:.6}, {b:.6})"));
+                false
+            },
+            band(),
+        );
+        assert_eq!(got, Ok(super::RootPlace::Past), "the root is past the span");
+        asked
+    }
+    let (t0, t1) = (-2.120_379_414_355_588, 1.021_213_239_234_205_3);
+    let mid = geom::mid_param(t0, t1);
+    let lower = (mid - PI).next_up();
+    let c = ellipse();
+    assert_eq!(
+        c.branch_near(lower, mid),
+        lower,
+        "the f64 root is on its lower copy"
+    );
+    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let ti = Interval::from_bounds(lower - 1e-12, lower + 1e-12);
+    let ends = (Interval::from_f64(t0), Interval::from_f64(t1));
+    let named = ci.branch_near(ti, geom::mid_param(ends.0, ends.1));
+    assert!(
+        named.lo() > t1,
+        "the enclosure is renamed onto the upper copy: {named:?}"
+    );
+    let (f, i) = (runs(&c, (t0, t1), lower), runs(&ci, ends, ti));
+    assert_eq!(f, i, "the two lanes ask the end rule's runs from one copy");
+    assert!(
+        f.first()
+            .is_some_and(|run| run == "Start (2.592010, -2.120379)"),
+        "the runs are asked from the upper copy: {f:?}"
+    );
+}
