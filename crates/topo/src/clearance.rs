@@ -2699,8 +2699,8 @@ where
             // whether it is routed: its cells touch through a shared
             // cell, or it is routed as above. A pair is routed only where
             // none of the distance path's clears (`parted_in_depth` at the
-            // root, `parted_on_faces`, `parted_about_loci`) clears it: what
-            // distance clears is no crossing.
+            // root, `parted_on_faces`, `one_sphere`, `parted_about_loci`)
+            // clears it: what distance clears is no crossing.
             let near = if meet || sh.is_empty() || apart {
                 None
             } else {
@@ -5761,9 +5761,11 @@ fn apart_by_support(
 /// Whether one of the distance path's clears past the box and the
 /// support clears the pair of `task` against `c`: the two faces' depths at
 /// the root ([`parted_in_depth`]), the injectivity question's part of each
-/// cell ([`parted_on_faces`]), and the cells' depths about a curved
-/// carrier's locus ([`parted_about_loci`]). `search` is the walk's floor,
-/// `lift` the scalar's enclosure and `off` the station test, as there.
+/// cell ([`parted_on_faces`]), two faces of one sphere read as one chart
+/// ([`one_sphere`]), and the cells' depths about a curved carrier's locus
+/// ([`parted_about_loci`]): the distance path's own, so a pair it clears
+/// is not routed to the certificate. `search` is the walk's floor, `lift` the scalar's
+/// enclosure and `off` the station test, as there.
 fn distance_clears<T: geom_brep::ScalarLanes>(
     locals: &mut LocalMemo,
     task: &Task,
@@ -5775,6 +5777,7 @@ fn distance_clears<T: geom_brep::ScalarLanes>(
 ) -> bool {
     (task.pair.depth == 0 && parted_in_depth(x, y, c, band, lift))
         || parted_on_faces(locals, task, (x, y), c, band, search, off)
+        || one_sphere(locals, task, (x, y), off)
         || parted_about_loci(locals, task, (x, y), c, band, true, off)
 }
 
