@@ -515,6 +515,36 @@ impl PatchNet<'_> {
                     .all(|row| row.iter().all(|x| x.lo() == row[0].lo()))
             })
     }
+
+    /// Whether every column of weights is one value along `u` (exact
+    /// `f64` structure, C6): [`Self::weights_constant_along_v`] of the
+    /// [transposed](Self::transposed) net.
+    pub(super) fn weights_constant_along_u(&self) -> bool {
+        let nv = self.knots_v().control_count();
+        nv > 0
+            && self.with_weights(|ws| {
+                ws.chunks_exact(nv)
+                    .all(|row| row.iter().zip(&ws[..nv]).all(|(x, y)| x.lo() == y.lo()))
+            })
+    }
+
+    /// The same patch with `u` and `v` exchanged: control point `(i, j)`
+    /// of the result is `(j, i)` of this net, over the two vectors
+    /// swapped. It is the same point set; its normal `S_v×S_u` is the
+    /// negation of this net's.
+    pub(super) fn transposed(&self) -> PatchNet<'_> {
+        let [x, y, z, w] = self.net.channels();
+        PatchNet {
+            net: TensorChannels::from_fn(self.knots_v(), self.knots_u(), |i, j| {
+                [
+                    x.net().get(j, i),
+                    y.net().get(j, i),
+                    z.net().get(j, i),
+                    w.net().get(j, i),
+                ]
+            }),
+        }
+    }
 }
 
 /// One (possibly derivative-exhausted) tensor grid of a vector
