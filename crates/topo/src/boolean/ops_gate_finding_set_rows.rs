@@ -139,6 +139,7 @@ fn the_gates_refused_set_is_the_finishs_with_the_records_it_holds() {
         // The op returns the one row the record cites.
         rows: 1,
         records: [Box::leak(Box::default()), Box::leak(Box::default())],
+        guard: Ok(()),
     };
     let jointed: Vec<HalfEdgeKey> = base
         .half_edges
@@ -244,6 +245,7 @@ fn a_record_citing_past_the_ops_rows_refuses_at_the_gate() {
         contacts,
         rows,
         records: [Box::leak(Box::default()), Box::leak(Box::default())],
+        guard: Ok(()),
     };
     let body = crate::AtRestBody::into_body(body);
     match super::gate(body.clone(), &held(rows - 1), &[], band, tol) {
@@ -268,7 +270,7 @@ fn a_record_citing_past_the_ops_rows_refuses_at_the_gate() {
 /// drum whose stale joint element makes completion refuse is fed to the
 /// gate, so the pieces sort's `crate::finish::fed` reads the finish's
 /// finding set early. With an interior-loop guard's refusal standing
-/// (`super::gate_guarded`), the gate answers that refusal, not the early
+/// (`super::Held::guarded`), the gate answers that refusal, not the early
 /// set. Red if the guard is raised only ahead of the final finish, where
 /// `fed`'s fallback already refused with a finding about the caller's
 /// geometry.
@@ -315,11 +317,10 @@ fn a_guarded_surgerys_early_finish_findings_give_way_to_the_guard() {
                 other_face: face,
                 other_kind: geom::SurfaceKind::Plane,
             };
-            match super::gate_guarded(
+            match super::gate(
                 body.clone(),
-                &super::Held::nothing(),
+                &super::Held::nothing().guarded(Err(guard)),
                 &[],
-                Err(guard),
                 band,
                 tol,
             ) {
@@ -332,7 +333,7 @@ fn a_guarded_surgerys_early_finish_findings_give_way_to_the_guard() {
                     other.map(drop)
                 ),
             }
-            match super::gate_guarded(body, &super::Held::nothing(), &[], Ok(()), band, tol) {
+            match super::gate(body, &super::Held::nothing(), &[], band, tol) {
                 Err(crate::BooleanError::ResultInvalid { .. }) => {}
                 other => panic!(
                     "{he:?} shift {shift}: unguarded, the early finding set: {:?}",
