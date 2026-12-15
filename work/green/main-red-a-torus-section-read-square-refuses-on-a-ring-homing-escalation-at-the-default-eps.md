@@ -2,10 +2,12 @@
 id: main-red-a-torus-section-read-square-refuses-on-a-ring-homing-escalation-at-the-default-eps
 kind: issue
 title: main red: sweep section_end_poses' torus-square lever row escalates its ring homing at the default ε
-status: open
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: E
+closed: 2026-12-15
+pr: 9006
 ---
 
 
@@ -36,3 +38,7 @@ the row's scope.
 
 Settles when the row is green at the default ε on main, or the change
 that moved it is named and the row re-stated on its behaviour.
+
+## Closed
+
+2026-12-15, by PICKUP: the row is green at the default ε on main. A hosted probe on main `26bc7ffb03` (slow set, run 49557657464) passes it in 44.7 s. **PR 9006** (`oneround/squaring-cross-form`, merge `1750091ffea`) re-stated it on its behaviour. At `h = 0` the block's face, turned `ε/(R + r)`, stands off the torus's rim by exactly `ε`, the band's zero. Whether the rings' homing (`point_in_loop_plane`) reads that stand-off as Zero or in band is the frames' last bit. So the row now also accepts the homing's escalation at that pose, and the doc says so. With the turn a millionth inside, the pose builds in every op (PR 9006's body). ORBIT's `the-torus-square-lever-row-reads-one-tilt-one-order` still holds the row's scope.
