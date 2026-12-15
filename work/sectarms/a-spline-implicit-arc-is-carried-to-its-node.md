@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-12
 priority: P1
 cost: H
-blocked_on: [the-join-reads-a-spline-implicit-section, a-node-arcs-chord-misses-its-at-rest-chart-image, the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc]
+blocked_on: [a-node-arcs-chord-misses-its-at-rest-chart-image, the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc]
 ---
 
 

@@ -694,12 +694,12 @@ fn a_generic_node_is_listed() {
 /// **A unit-scale node is listed.** Against `z = 0`: the cross saddle
 /// `(x − ½)(y − ½)` and the oblique saddle `(x − ½)² − 2(y − ½)²` over
 /// `[0, 1]²`, and the saddle `(x − ½)² − (y − ½)²` over `[0, 1] × [0.1,
-/// 0.9]`, each of whose nodes holds more floor cells within the band than
-/// the sweep's cap. Each lists one node at `(½, ½, 0)` and its four arcs,
-/// every ray claimed once, each end naming the ray toward its own arc.
-/// Red against the cap read per floor cell (the sweep declines, the
-/// section is read whole with no node handed in, and the march refuses
-/// at the node).
+/// 0.9]`, each of whose nodes holds many floor cells within the band.
+/// Each lists one node at `(½, ½, 0)` and its four arcs, every ray
+/// claimed once, each end naming the ray toward its own arc. Red at
+/// ε 1e-6 against a point decided over a box the operator was still
+/// narrowing at its round limit (the node's frame reads wider than the
+/// band places, `spline_node_box`).
 #[test]
 fn a_unit_scale_node_is_listed() {
     for (what, wall) in [
@@ -1019,12 +1019,13 @@ fn carried_to(
 /// hundred units across each list one node and carry their four arcs to
 /// it, at the run's ε. At a hundredth of a unit and ε 1e-6 the node's
 /// settle reach is a quarter of the wall, and its box reaches past the
-/// box the march entered, where one reading of the wall's jet over it
-/// no longer contracts.
+/// box the march entered.
 ///
-/// Red against: the node box read with one reading of the Hessian over
-/// it (`node::NODE_BOX_SPLITS` 1): at a hundredth of a unit the node is
-/// not read at the chain's end, whose tube straddles.
+/// Red against: no mutant measured. The node box read with one reading
+/// of the Hessian over it (`node::NODE_BOX_SPLITS` 1) is green here at
+/// each ε, as is every node, node-end and carry row but the rim-arc
+/// carry row at 1e-12, which runs past 900 s there with eight parts as
+/// well (`work/sectarms/the-node-boxs-hessian-splits-no-longer-earn-their-reads`).
 #[test]
 fn a_node_is_listed_and_carried_to_at_every_scale() {
     for s in [0.01, 1.0, 100.0] {
@@ -1103,8 +1104,9 @@ fn a_node_box_is_its_settle_reach() {
 /// edge reads a node).
 #[test]
 fn the_node_reading_decides_a_node_and_nothing_else() {
+    use crate::ssi::enclose::NurbsBoxes;
     use crate::ssi::exhaust::UvRect;
-    use crate::ssi::node::{Jets, Kind, decide};
+    use crate::ssi::node::{Kind, decide};
     use crate::ssi::residual::ImplicitForm;
     let about = |c: (f64, f64), h: f64| UvRect {
         u: (c.0 - h, c.0 + h),
@@ -1163,7 +1165,7 @@ fn the_node_reading_decides_a_node_and_nothing_else() {
         let Surface::Nurbs(net) = &wall else {
             panic!("a spline wall")
         };
-        let jets = Jets::of(net).expect("the wall lifts");
+        let jets = NurbsBoxes::new(net);
         let form = ImplicitForm::of(&level(h)).expect("a plane");
         let got = decide(&jets, &form, rect, band()).map(|d| d.kind);
         assert_eq!(got, want, "{what}");

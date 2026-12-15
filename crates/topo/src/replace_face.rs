@@ -5748,10 +5748,12 @@ mod shift_chart_v_rows {
         let section = Pcurve::FocalSection(FocalImage {
             u0: 0.1,
             t0: 0.0,
-            v0: 2.0,
-            va: -0.4,
-            vb: 0.0,
-            vl: 0.0,
+            second: geom_brep::Channel::Free {
+                c: 2.0,
+                a: -0.4,
+                b: 0.0,
+                l: 0.0,
+            },
             beta: 0.2,
             sense: 1.0,
         });
@@ -8602,8 +8604,8 @@ mod cone_v_range_rows {
     ) -> [(f64, f64); 2] {
         let (a, b) = e.semi_axes();
         let anchor = e.point_at(0.0);
-        let p = Expansion::dot(arr(e.u_ref()), arr(axis)).scaled(a);
-        let q = Expansion::dot(arr(e.v_ref()), arr(axis)).scaled(b);
+        let p = Expansion::dot(arr(e.plane_basis().0), arr(axis)).scaled(a);
+        let q = Expansion::dot(arr(e.plane_basis().1), arr(axis)).scaled(b);
         let mut h = Expansion::difference_dot(
             [anchor.x, anchor.y, anchor.z],
             [apex.x, apex.y, apex.z],

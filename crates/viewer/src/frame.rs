@@ -507,6 +507,13 @@ impl Message {
         for run in said.into().runs() {
             out.append(match run {
                 Run::Words(words) => unmarked(words),
+                // Kept told, so the surface that draws it says it in its
+                // reader's notation (`widgets::sentence`).
+                Run::Told(told) => {
+                    let mut kept = Sentence::new();
+                    kept.told(told.clone());
+                    kept
+                }
                 Run::ByTag(tagged) => Sentence::from(tagged.clone()),
                 Run::Mention(mention) => {
                     let spelled = crate::tree::said(&Sentence::from(mention.clone()));
@@ -3378,7 +3385,8 @@ pub fn projection_badge(error: Option<&CameraError>) -> Option<Badge> {
 /// nothing of**, and `None` when it drew every one.
 ///
 /// A profile is drawn from its validated value at the display
-/// tolerance, and what empties it is a point the flattener cannot
+/// tolerance, or where it failed from the loops its evaluation kept,
+/// and what empties it is a point the flattener cannot
 /// compute — a vertex's own position, an arc's frame, or a point along
 /// an arc (`crate::sketch::committed`) — a fact about the document at
 /// this tolerance, so the subject is the document and the tone
@@ -4170,7 +4178,10 @@ mod tests {
         let states: usize = [
             RowStatus::Ok,
             RowStatus::Failed {
-                message: Sentence::new(),
+                failure: Box::new(pncad::document::Failure::said(
+                    RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                    Sentence::new(),
+                )),
                 carried: Vec::new(),
                 site: Vec::new(),
             },

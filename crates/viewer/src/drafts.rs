@@ -1749,19 +1749,37 @@ impl Drafts {
     /// **The committed profile the edit door is drawing in place of
     /// its committed loops** — the draft's node, whenever the edit
     /// door took a preview this frame (`edit_preview`, taken from
-    /// [`Self::door_loops`]'s `edit`). The committed-profile pass
-    /// leaves it out (`sketch::committed`'s `except`), so the node
-    /// shows only the edit: what its preview draws, which for a
-    /// refused step is the prefix before it and may be nothing, beside
-    /// the form's sentence. Whether the committed shape shows does not
-    /// turn on whether a prefix happened to replay.
+    /// [`Self::door_loops`]'s `edit`) and something in the draft waits:
+    /// a change the document does not hold yet, a row with no verb, or
+    /// a change the document holds whose run has not landed (`landed`,
+    /// the document the picture was drawn from, holds another program
+    /// for the node than `committed`).
+    /// The committed-profile pass leaves it out (`sketch::committed`'s
+    /// `except`), so the node shows only the edit: what its preview
+    /// draws, which for a refused step is the prefix before it and may
+    /// be nothing, beside the form's sentence. Whether the committed
+    /// shape shows does not turn on whether a prefix happened to
+    /// replay. Where nothing waits, the node is drawn as the document
+    /// has it: its evaluated loops, or the loops a failed profile
+    /// wrote, standing in for it.
     pub(crate) fn edited_in_place(
         &self,
         edit_preview: Option<&Result<sketch::ProfilePreview, sketch::PreviewError>>,
+        committed: &Doc<ProfileProgram>,
+        landed: Option<&Doc<ProfileProgram>>,
     ) -> Option<RecipeNodeId> {
+        let written = |doc: &Doc<ProfileProgram>, node| match doc.node(node) {
+            Some(Node::Profile(program)) => Some(sketch::written_program(doc, program)),
+            _ => None,
+        };
+        let drawn =
+            |node| landed.is_some_and(|landed| written(landed, node) == written(committed, node));
         self.profile_edit
             .as_ref()
-            .filter(|_| edit_preview.is_some())
+            .filter(|edit| {
+                edit_preview.is_some()
+                    && (edit.holds_changes() || edit.has_blank() || !drawn(edit.node))
+            })
             .map(|edit| edit.node)
     }
 
@@ -1931,6 +1949,12 @@ impl Drafts {
             }
             crate::recourse::Lead::EditPlacement { placement, .. } => tools
                 .open_placement_or_news(crate::placement::PlacementEditor::edit(doc, placement)),
+            // The node's own rows hold the field; its bound is drawn
+            // beside it off the node's failure.
+            crate::recourse::Lead::Slot { node, slot, .. } => {
+                self.slot_focus = Some((node, slot));
+                None
+            }
         }
     }
 
@@ -3902,15 +3926,17 @@ mod tests {
         assert_eq!(edit.ids(), vec![vec![None]], "its count moved");
     }
 
-    /// **The profile being edited shows only its live preview.** The
-    /// edit door's preview stands in for the node, which the
-    /// committed-profile pass then leaves out; with no preview taken,
-    /// nothing stands in and the committed drawing stays. A refused
-    /// preview's rows are the viewport's
+    /// **The profile being edited shows its live preview only while a
+    /// change waits in it.** Opened, the draft holds nothing the
+    /// document does not, so the node is drawn as the document has it
+    /// and the committed drawing stays. A held change makes the edit
+    /// door's preview stand in for the node, which the committed-profile
+    /// pass then leaves out; with no preview taken, nothing stands in.
+    /// A refused preview's rows are the viewport's
     /// (`a_refused_edit_hides_the_committed_profile_with_or_without_a_prefix`),
     /// where the lanes it paints can be read.
     #[test]
-    fn the_edited_profile_is_drawn_only_as_its_preview() {
+    fn the_edited_profile_is_drawn_as_its_preview_only_while_a_change_waits() {
         let tol = Tol::witness();
         let chord = 1.0e-4;
         let (doc, mut drafts, profile) = authored_as_a_square();
@@ -3933,19 +3959,77 @@ mod tests {
             vec![profile],
             "the control: drawn when nothing edits it"
         );
+        let preview_of = |drafts: &Drafts| {
+            let held = drafts
+                .door_loops(&doc, tol)
+                .expect("the editor holds loops");
+            sketch::preview(sketch::profile_plane(), &held.loops, tol, chord)
+        };
         drafts.profile_edit(&doc, profile).expect("held");
-        let held = drafts
-            .door_loops(&doc, tol)
-            .expect("the editor holds loops");
-        let placement = sketch::profile_plane();
-        let preview = sketch::preview(placement, &held.loops, tol, chord);
+        let preview = preview_of(&drafts);
         assert!(
             matches!(&preview, Ok(p) if !p.loops.is_empty()),
             "the live preview draws"
         );
-        let except = drafts.edited_in_place(Some(&preview));
-        assert_eq!(except, Some(profile));
+        assert_eq!(
+            drafts.edited_in_place(Some(&preview), &doc, Some(&doc)),
+            None,
+            "opened, nothing waits: the document's drawing is the picture"
+        );
+        drafts.profile_edit.as_mut().expect("held").set_step(
+            &doc,
+            (0, 2),
+            crate::test_support::line_to(0.02, 0.01),
+        );
+        let preview = preview_of(&drafts);
+        let except = drafts.edited_in_place(Some(&preview), &doc, Some(&doc));
+        assert_eq!(except, Some(profile), "a held change stands in");
         assert!(drawn(except).is_empty(), "the committed loops are left out");
-        assert_eq!(drafts.edited_in_place(None), None, "no preview taken");
+        assert_eq!(
+            drafts.edited_in_place(None, &doc, Some(&doc)),
+            None,
+            "no preview taken"
+        );
+    }
+
+    /// **A change that landed in the document is drawn as the editor's
+    /// preview until its run lands**: the draft reloads over the
+    /// program it wrote and holds nothing, but while the picture was
+    /// drawn from the document before it, the committed drawing is the
+    /// old shape, so the preview stays in place. Once the landed
+    /// document holds the program, the document's drawing is the
+    /// picture.
+    #[test]
+    fn a_landed_change_is_drawn_as_the_preview_until_its_run_lands() {
+        let tol = Tol::witness();
+        let (doc, mut drafts, profile) = authored_as_a_square();
+        drafts.profile_edit(&doc, profile).expect("held");
+        drafts.profile_edit.as_mut().expect("held").set_step(
+            &doc,
+            (0, 2),
+            crate::test_support::line_to(0.02, 0.01),
+        );
+        let committed = applied(&doc, drafts.profile_edit.as_ref().expect("held"));
+        drafts.sync_profile_edit(&committed, Some(profile));
+        let edit = drafts
+            .profile_edit
+            .as_ref()
+            .expect("reloaded over the landed program");
+        assert!(
+            !edit.holds_changes(),
+            "the premise: the draft holds nothing"
+        );
+        let held = drafts.door_loops(&committed, tol).expect("loops");
+        let preview = sketch::preview(sketch::profile_plane(), &held.loops, tol, 1.0e-4);
+        assert_eq!(
+            drafts.edited_in_place(Some(&preview), &committed, Some(&doc)),
+            Some(profile),
+            "the picture still draws the old square: the preview stands in"
+        );
+        assert_eq!(
+            drafts.edited_in_place(Some(&preview), &committed, Some(&committed)),
+            None,
+            "the run landed: the document's drawing is the picture"
+        );
     }
 }

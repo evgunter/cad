@@ -3126,6 +3126,9 @@ impl eframe::App for ViewerApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        // Before anything is drawn: every told run a frame draws is said
+        // in it.
+        crate::widgets::hold_working_notation(ui.ctx(), self.session.notation());
         if core::mem::take(&mut self.derived.release_focus) {
             crate::widgets::let_go_of_the_focused_edit(ui.ctx());
         }
@@ -3217,7 +3220,11 @@ impl eframe::App for ViewerApp {
         // the preview's outline.
         let display = display.previewing(
             self.drafts
-                .edited_in_place(profile_previews.edit.as_ref())
+                .edited_in_place(
+                    profile_previews.edit.as_ref(),
+                    self.session.committed_doc(),
+                    self.session.landed_pair().map(|(doc, _)| doc),
+                )
                 .map(|node| {
                     let drawn = profile_previews.edit.as_ref().and_then(|p| p.as_ref().ok());
                     crate::display::PreviewedProfile::of(node, drawn)
@@ -3242,6 +3249,7 @@ impl eframe::App for ViewerApp {
         // never a `SessionOp`, because it changes nothing a document
         // says.
         let mut notation = self.session.notation();
+        let failed_rows = self.session.failed_rows();
         // **The tiles stand on the chrome's own ground.** `no_frame`
         // alone gives the panes no background at all, which does not
         // leave them transparent onto something sensible: it leaves
@@ -3276,6 +3284,7 @@ impl eframe::App for ViewerApp {
                     drafts: &mut self.drafts,
                     unseen_display: &display,
                     site: &self.site,
+                    failed_rows: &failed_rows,
                     toggles: &toggles,
                     tools: &mut self.tools,
                     part_chooser: &mut self.part_chooser,
@@ -3488,6 +3497,10 @@ pub(crate) struct ViewerBehavior<'a> {
     /// Where every failure's site is lit this frame
     /// ([`ViewerApp::sync_scene`], `marks::site`).
     pub(crate) site: &'a marks::SiteMark,
+    /// Each failed node's row, built once this frame
+    /// ([`crate::session::DocSession::failed_rows`]): every callout,
+    /// status section and lead's field reads its failure from here.
+    pub(crate) failed_rows: &'a [(pncad::document::RecipeNodeId, crate::tree::TreeRow)],
     /// Every show/hide toggle, read once over the committed document:
     /// what the View pane lists and the Properties pane's checkboxes
     /// read.
@@ -10670,6 +10683,410 @@ mod properties_pane_tests {
         );
     }
 
+    /// **A failure is drawn at its site** (GUI-DESIGN G6): a fillet of
+    /// one of the plate's vertical edges wider than the plate refuses at
+    /// the clearance screen, and the viewport draws, on the picture, the
+    /// node that failed, the decision's headline in the radius's terms
+    /// with the radius lever and the size that fits, and the caption
+    /// naming the stand-in drawn in its place. Red if any is missing, or
+    /// if the headline is painted in words the failure value does not
+    /// hold.
+    #[test]
+    fn a_failure_is_drawn_at_its_site_with_its_lever_and_its_stand_in_captioned() {
+        let mut driven = Driven::with(Vec::new());
+        driven.settle();
+        let lateral = {
+            let eval = driven.app.session.evaluation().expect("landed");
+            pncad::select::all_edges(eval, extrude())
+                .into_iter()
+                .find(|name| format!("{name:?}").contains("LateralEdge"))
+                .expect("the plate has a vertical edge")
+        };
+        driven.perform(SessionOp::AddFillet {
+            target: extrude(),
+            radius: crate::test_support::len(10.0),
+            selection: vec![lateral],
+        });
+        let fillet = driven.the_one(|node| matches!(node, Node::Fillet { .. }));
+        driven.settle();
+        driven.select(Selection::Node(fillet));
+        let painted = driven.quiet();
+        let said = |text: &str| painted.iter().any(|(run, _)| run.contains(text));
+        let failure = match driven.app.session.node_row(fillet).map(|row| row.status) {
+            Some(crate::tree::RowStatus::Failed { failure, .. }) => failure,
+            other => panic!("the premise: the oversized fillet fails, got {other:?}"),
+        };
+        let notation = driven.app.session.notation();
+        // As the viewer writes them (`tree::said`): a node no name says
+        // is painted in words, its tag on hover.
+        let headline = crate::tree::said(&failure.headline(notation));
+        let title = crate::tree::said(&failure.title);
+        assert!(
+            headline.contains("does not fit in the"),
+            "the premise: the clearance screen refuses: {headline}"
+        );
+        // Runs only the callout paints: its title, and its headline alone
+        // (the status section paints them as one line), and the bound
+        // beside its lead.
+        let painted_exactly = |text: &str| painted.iter().filter(|(run, _)| run == text).count();
+        assert_eq!(
+            (painted_exactly(&title), painted_exactly(&headline)),
+            (1, 1),
+            "the callout paints the failure value's title and headline once each: {painted:?}"
+        );
+        // The plate has a hole, a ring a larger blend can swallow and a
+        // smaller one cross, so the size stated is the one the door
+        // built: "… builds", never a range.
+        let bound = painted
+            .iter()
+            .filter(|(run, _)| run.ends_with(" builds"))
+            .count();
+        assert!(
+            !painted.iter().any(|(run, _)| run.starts_with("under ")),
+            "a ringed plate's refusal states no range: {painted:?}"
+        );
+        assert_eq!(
+            bound, 2,
+            "the bound is said beside the callout's lead and beside the field, and nowhere \
+             else: {painted:?}"
+        );
+        assert!(
+            said("showing ") && said(" in place of "),
+            "the stand-in drawn for the fillet is captioned: {painted:?}"
+        );
+    }
+
+    /// The failures of four
+    /// oversized fillets and two extrudes of no length, drawn in
+    /// `window`: every callout's title and headline, with where each was
+    /// painted.
+    fn callouts_drawn_in(window: egui::Vec2, zero_extrudes: usize) -> Vec<(String, egui::Rect)> {
+        let mut driven = Driven::in_window(
+            Vec::new(),
+            |app| {
+                let tol = pncad::tolerance::witness();
+                let mut doc = app.session.committed_doc().clone();
+                for _ in 0..zero_extrudes {
+                    doc = crate::test_support::edited(
+                        &doc,
+                        pncad::document::DocEdit::InsertNode {
+                            node: Box::new(Node::Extrude {
+                                profile: startup_node(0).into(),
+                                distance: crate::test_support::len(0.0),
+                            }),
+                            fresh: Vec::new(),
+                        },
+                        tol,
+                    )
+                    .0;
+                }
+                app.session = crate::session::DocSession::inline(doc, tol);
+                app.session.pump();
+            },
+            window,
+        );
+        driven.settle();
+        let laterals: Vec<_> = {
+            let eval = driven.app.session.evaluation().expect("landed");
+            pncad::select::all_edges(eval, extrude())
+                .into_iter()
+                .filter(|name| format!("{name:?}").contains("LateralEdge"))
+                .collect()
+        };
+        for lateral in laterals {
+            driven.perform(SessionOp::AddFillet {
+                target: extrude(),
+                radius: crate::test_support::len(10.0),
+                selection: vec![lateral],
+            });
+        }
+        driven.settle();
+        let painted = driven.quiet();
+        let doc = driven.app.session.committed_doc();
+        let notation = driven.app.session.notation();
+        let mut words: Vec<String> = Vec::new();
+        let mut titles: Vec<String> = Vec::new();
+        for id in doc.ids() {
+            if let Some(crate::tree::RowStatus::Failed { failure, .. }) =
+                driven.app.session.node_row(id).map(|row| row.status)
+            {
+                titles.push(crate::tree::said(&failure.title));
+                words.push(crate::tree::said(&failure.title));
+                words.push(crate::tree::said(&failure.headline(notation)));
+            }
+        }
+        let drawn: Vec<_> = painted
+            .iter()
+            .filter(|(run, _)| words.contains(run))
+            .cloned()
+            .collect();
+        let callouts = drawn.iter().filter(|(run, _)| titles.contains(run)).count();
+        let more = titles.len() - callouts;
+        // The premise: six failures, and each one either has its callout
+        // or is counted in the one overflow line, whose words are drawn
+        // with the callouts and so are checked against them too.
+        assert_eq!(titles.len(), 4 + zero_extrudes, "the premise: the failures");
+        let overflow = format!(
+            "and {more} more failure{}:",
+            if more == 1 { "" } else { "s" }
+        );
+        let said = painted.iter().find(|(run, _)| *run == overflow);
+        assert_eq!(
+            said.is_some(),
+            more > 0,
+            "in {window:?}, {more} failures have no callout, and the overflow line \
+             {overflow:?} is said exactly then: {painted:?}"
+        );
+        drawn.into_iter().chain(said.cloned()).collect()
+    }
+
+    /// **No two callouts' words are painted over
+    /// one another**, at the suite's window and at smaller ones.
+    #[test]
+    fn callouts_do_not_overlap_at_any_window() {
+        let mut broken = Vec::new();
+        for (window, zero) in [
+            (WINDOW, 2),
+            (egui::vec2(1400.0, 930.0), 2),
+            (egui::vec2(1000.0, 600.0), 2),
+            (egui::vec2(900.0, 480.0), 3),
+            (egui::vec2(1600.0, 420.0), 3),
+        ] {
+            let drawn = callouts_drawn_in(window, zero);
+            println!("window {window:?}: {} callout runs", drawn.len());
+            for (run, rect) in &drawn {
+                println!("  {rect:?} {}", run.chars().take(48).collect::<String>());
+            }
+            // At the suite's window and the next smaller one every
+            // failure has its callout (title, headline); in the small ones
+            // at least one does, the rest said in the overflow line.
+            let least = if window.y >= 900.0 { 2 * (4 + zero) } else { 2 };
+            assert!(
+                drawn.len() >= least,
+                "the premise: callouts are drawn in {window:?}: {drawn:?}"
+            );
+            for (i, (a, ra)) in drawn.iter().enumerate() {
+                for (b, rb) in &drawn[i + 1..] {
+                    if ra.shrink(1.0).intersects(rb.shrink(1.0)) {
+                        broken.push(format!("{window:?}: {a:?} at {ra:?} over {b:?} at {rb:?}"));
+                    }
+                }
+            }
+        }
+        assert!(
+            broken.is_empty(),
+            "callout words painted over one another:\n{}",
+            broken.join("\n")
+        );
+    }
+
+    /// Each failure's title, headline, and the name the overflow line
+    /// says it by.
+    type Said = Vec<(String, String, String)>;
+
+    /// `fillets` oversized fillets (anchored at their edges) and `docked`
+    /// extrudes of no length (no site, so docked), drawn in `window`:
+    /// every painted run with its rect, the failures' titles, and the
+    /// names the overflow line would say them by.
+    fn callouts_mixed(
+        window: egui::Vec2,
+        fillets: usize,
+        docked: usize,
+    ) -> (Vec<(String, egui::Rect)>, Said) {
+        let mut driven = Driven::in_window(
+            Vec::new(),
+            |app| {
+                let tol = pncad::tolerance::witness();
+                let mut doc = app.session.committed_doc().clone();
+                for _ in 0..docked {
+                    doc = crate::test_support::edited(
+                        &doc,
+                        pncad::document::DocEdit::InsertNode {
+                            node: Box::new(Node::Extrude {
+                                profile: startup_node(0).into(),
+                                distance: crate::test_support::len(0.0),
+                            }),
+                            fresh: Vec::new(),
+                        },
+                        tol,
+                    )
+                    .0;
+                }
+                app.session = crate::session::DocSession::inline(doc, tol);
+                app.session.pump();
+            },
+            window,
+        );
+        driven.settle();
+        let laterals: Vec<_> = {
+            let eval = driven.app.session.evaluation().expect("landed");
+            pncad::select::all_edges(eval, extrude())
+                .into_iter()
+                .filter(|name| format!("{name:?}").contains("LateralEdge"))
+                .take(fillets)
+                .collect()
+        };
+        assert_eq!(laterals.len(), fillets, "the premise: the plate's laterals");
+        for lateral in laterals {
+            driven.perform(SessionOp::AddFillet {
+                target: extrude(),
+                radius: crate::test_support::len(10.0),
+                selection: vec![lateral],
+            });
+        }
+        driven.settle();
+        let painted = driven.quiet();
+        let doc = driven.app.session.committed_doc();
+        let notation = driven.app.session.notation();
+        let mut failures = Vec::new();
+        for id in doc.ids() {
+            if let Some(crate::tree::RowStatus::Failed { failure, .. }) =
+                driven.app.session.node_row(id).map(|row| row.status)
+            {
+                failures.push((
+                    crate::tree::said(&failure.title),
+                    crate::tree::said(&failure.headline(notation)),
+                    crate::tree::spelled(&doc.spoken(id)),
+                ));
+            }
+        }
+        assert_eq!(
+            failures.len(),
+            fillets + docked,
+            "the premise: the failures"
+        );
+        (painted, failures)
+    }
+
+    /// **From one failure to eight, docked and anchored mixed, in three
+    /// windows**: every failure has its callout (its title and headline
+    /// painted once each, inside the window) or is one of the "and N
+    /// more failures:" the overflow line counts; no two callouts' words,
+    /// nor the overflow line's, are painted over one another.
+    #[test]
+    fn every_mix_of_callouts_is_drawn_apart_or_named_in_the_overflow_line() {
+        let mut broken = Vec::new();
+        for window in [WINDOW, egui::vec2(1000.0, 600.0), egui::vec2(800.0, 500.0)] {
+            for (fillets, docked) in [
+                (1, 0),
+                (0, 1),
+                (1, 1),
+                (2, 1),
+                (0, 3),
+                (4, 0),
+                (2, 3),
+                (4, 2),
+                (3, 4),
+                (4, 4),
+            ] {
+                let at = format!("{window:?} {fillets} anchored + {docked} docked");
+                let (painted, failures) = callouts_mixed(window, fillets, docked);
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, window);
+                let mut words: Vec<(String, egui::Rect)> = Vec::new();
+                let mut callouts = 0;
+                let mut counted: Vec<&String> = Vec::new();
+                for (title, headline, _) in &failures {
+                    if counted.contains(&title) {
+                        continue;
+                    }
+                    counted.push(title);
+                    let titles: Vec<_> = painted.iter().filter(|(run, _)| run == title).collect();
+                    let headlines: Vec<_> =
+                        painted.iter().filter(|(run, _)| run == headline).collect();
+                    // Identical titles (two nodes no name says, painted by
+                    // their noun) and identical headlines (two extrudes of
+                    // no length) are counted over all the failures that
+                    // say them.
+                    let titled = failures.iter().filter(|(t, _, _)| t == title).count();
+                    let same = failures.iter().filter(|(_, h, _)| h == headline).count();
+                    if titles.len() > titled || headlines.len() > same {
+                        broken.push(format!(
+                            "{at}: {title:?} painted {} times of {titled}, its headline {} of \
+                             {same}",
+                            titles.len(),
+                            headlines.len()
+                        ));
+                    }
+                    for drawn in &titles {
+                        callouts += 1;
+                        if !screen.contains_rect(drawn.1) {
+                            broken.push(format!("{at}: {title:?} at {:?} off the window", drawn.1));
+                        }
+                        words.push((*drawn).clone());
+                    }
+                }
+                for (headline, rect) in painted
+                    .iter()
+                    .filter(|(run, _)| failures.iter().any(|(_, h, _)| h == run))
+                {
+                    if !words.iter().any(|(_, r)| r == rect) {
+                        words.push((headline.clone(), *rect));
+                    }
+                }
+                let more = failures.len() - callouts;
+                let overflow = format!(
+                    "and {more} more failure{}:",
+                    if more == 1 { "" } else { "s" }
+                );
+                let said = painted
+                    .iter()
+                    .find(|(run, _)| run.starts_with("and ") && run.contains(" more failure"));
+                match (more, said) {
+                    (0, None) => {}
+                    (0, Some(line)) => broken.push(format!(
+                        "{at}: every failure has a callout, and an overflow line is said: {line:?}"
+                    )),
+                    (_, None) => broken.push(format!(
+                        "{at}: {more} failures have no callout and no overflow line counts them"
+                    )),
+                    (_, Some(line)) => {
+                        if line.0 != overflow {
+                            broken.push(format!(
+                                "{at}: {more} failures have no callout; said {:?}",
+                                line.0
+                            ));
+                        }
+                        if !screen.contains_rect(line.1) {
+                            broken.push(format!(
+                                "{at}: the overflow line at {:?} is off the window",
+                                line.1
+                            ));
+                        }
+                        words.push(line.clone());
+                    }
+                }
+                for (i, (a, ra)) in words.iter().enumerate() {
+                    for (b, rb) in &words[i + 1..] {
+                        if ra.shrink(1.0).intersects(rb.shrink(1.0)) {
+                            broken.push(format!("{at}: {a:?} at {ra:?} over {b:?} at {rb:?}"));
+                        }
+                    }
+                }
+                println!("{at}: {callouts} callouts, {more} in the overflow line");
+            }
+        }
+        assert!(broken.is_empty(), "{}", broken.join("\n"));
+    }
+
+    /// A failure's site is drawn under the marks
+    /// of a pick, so a picked site edge reads as picked.
+    #[test]
+    fn the_site_lane_is_drawn_under_every_pick_mark() {
+        use crate::marks::EdgeLane;
+        let at = |lane| {
+            EdgeLane::DRAW_ORDER
+                .iter()
+                .position(|l| *l == lane)
+                .expect("a lane")
+        };
+        for pick in [EdgeLane::Held, EdgeLane::Hovered, EdgeLane::Selected] {
+            assert!(
+                at(EdgeLane::Site) < at(pick),
+                "{pick:?} is drawn over the site"
+            );
+        }
+    }
+
     /// **A stranded product's recourse is painted beside its badge**,
     /// on the toolbar's second row with the other reads: the node the
     /// plate's product reads deleted under the slot, the product badge
@@ -10871,10 +11288,10 @@ mod properties_pane_tests {
             .iter()
             .find(|row| row.id == extrude())
             .expect("the extrude's row");
-        let crate::tree::RowStatus::Failed { message, .. } = &failed.status else {
+        let crate::tree::RowStatus::Failed { failure, .. } = &failed.status else {
             panic!("the premise: no distance fails, got {:?}", failed.status)
         };
-        let text = crate::tree::said(message);
+        let text = crate::tree::said(&failure.line);
         let name = crate::tree::spelled(&driven.app.session.doc().spoken(extrude()));
         let said = |landed: &[crate::pane::headless::Landed]| {
             landed
@@ -19460,12 +19877,15 @@ mod properties_pane_tests {
             .find(|(run, _)| run == "stop")
             .map(|(_, rect)| rect.center())
             .unwrap_or_else(|| panic!("row 2's range… draws its stop while proving: {proving:?}"));
-        // Clicked where it stands once the pointer is on it, as a person
-        // clicks it: the pointer arriving on a pane taller than its window
-        // can move the rows under it
-        // (`work/ux/the-hold-moves-the-rows-when-the-pointer-arrives-on-a-scrolling-pane.md`).
+        // Pressed where the frame before the pointer's arrival drew it:
+        // the room the hold gave back as the pointer left the pane is
+        // given back on that frame, not the arrival's.
         let arrived = driven.frame(vec![egui::Event::PointerMoved(stop)]);
-        let stop = Driven::only(&arrived, "stop");
+        assert_eq!(
+            Driven::only(&arrived, "stop"),
+            stop,
+            "row 2's stop stands where it stood as the pointer arrives on it"
+        );
         driven.click_at(stop);
         let stopped = runs(driven.quiet());
         assert!(

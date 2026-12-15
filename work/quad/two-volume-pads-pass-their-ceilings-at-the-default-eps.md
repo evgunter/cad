@@ -69,3 +69,19 @@ section ends found no partner` (probe run 47089951975). That looks like
 GREEN's open
 `main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb` (item 1, the
 boolean's ψ 3° straddle), and it is not held here.
+
+## Under the arc-held section (PR 9159, 2026-12-14)
+
+With the cylinder's tilted section held on its arc, the grazing split's pads
+shrink. Each half's volume was read against its exact closed form, at 50
+digits:
+- At the default ε, ψ 30° reads `1.0643e-6 + 1.0643e-6` (it was
+  `6.23e-7 + 5.01e-6`), atan 0.1 reads `9.38e-7`, and 3° reads `6.53e-7`. All
+  clear the `4e-6` ceiling, and each half is within `0.5%` of its pad of the
+  exact volume.
+- At 1e-12, atan 0.1 clears (`1.82e-9`), and ψ 3° on the plane passes:
+  `7.9307e-11 + 5.0786e-9 pass 4e-9`. Each half is within `0.12%` of its pad.
+
+So on that branch this item holds the grazing split at 1e-12 alone, at ψ 3°.
+At the default ε the row stops first on GREEN's ψ 3° straddle, which it now
+pins there.

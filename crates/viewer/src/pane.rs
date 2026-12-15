@@ -370,6 +370,9 @@ pub(crate) mod headless {
         input: egui::RawInput,
         draw: &mut dyn FnMut(&mut egui::Ui),
     ) -> Vec<Landed> {
+        // A suite's frame works in the default notation, as a fresh
+        // session does.
+        crate::widgets::hold_working_notation(ctx, crate::props::Notation::DEFAULT);
         let mut plain = crate::app::drive::PlainView::default();
         let mut output = ctx.run_ui(input, |ui| {
             draw(ui);

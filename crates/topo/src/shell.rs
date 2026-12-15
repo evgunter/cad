@@ -5832,7 +5832,7 @@ mod tests {
             let carrier =
                 geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(r)));
             let east = (key(1), carrier.eval(0.0));
-            let u = carrier.conic().expect("a circle").u_ref();
+            let u = carrier.conic().expect("a circle").plane_basis().0;
             let disc = MovedWall {
                 face: FaceKey::default(),
                 solid: SolidKey::default(),

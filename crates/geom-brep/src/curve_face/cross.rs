@@ -186,6 +186,16 @@ impl<T: Real> Held<T> {
         }
     }
 
+    /// How far along the carrier another candidate could stand from the
+    /// proposed one: the bracket's length, `None` for a span end proved the
+    /// root itself.
+    pub(crate) fn reach(&self) -> Option<T> {
+        match self {
+            Self::Composite(bracket) => bracket.reach(),
+            Self::Bisected(_) | Self::Advance(_) => Some(self.along().arc),
+        }
+    }
+
     /// The reach along the carrier ([`Along`]).
     pub(super) fn along(&self) -> Along<T> {
         match self {
@@ -535,7 +545,7 @@ impl<T: Decide> Proposal<T> {
 
     /// As [`Self::stated_within`], a span end that is its own meeting.
     pub(crate) fn stated_at(carrier: &geom::Curve3<T>, t: T) -> Self {
-        Self::stated_within(carrier, t, super::composite::Bracket::End(t))
+        Self::stated_within(carrier, t, super::composite::Bracket::End(t, None))
     }
 
     /// This proposal with another candidate, its bracket kept: the
@@ -592,6 +602,7 @@ mod selection {
     impl Sealed for Indeterminate {}
     impl Sealed for &'static str {}
     impl Sealed for super::CrossWhy {}
+    impl Sealed for geom_core::solved::Unreached {}
     impl<S: Sealed> Sealed for Option<S> {}
     impl<S: Sealed> Sealed for Vec<S> {}
     impl<S: Sealed, E: Sealed> Sealed for Result<S, E> {}
@@ -607,6 +618,7 @@ impl Selection for SpanEnd {}
 impl Selection for Indeterminate {}
 impl Selection for &'static str {}
 impl Selection for CrossWhy {}
+impl Selection for geom_core::solved::Unreached {}
 impl<S: Selection> Selection for Option<S> {}
 impl<S: Selection> Selection for Vec<S> {}
 impl<S: Selection, E: Selection> Selection for Result<S, E> {}
@@ -638,6 +650,27 @@ impl<T: Real> Place<T> {
         match self {
             Self::Solved { point, .. } => value_point(*point),
             Self::Proposed(found) => found.point(),
+        }
+    }
+
+    /// **The one reading of which places have a reach**: a searched
+    /// root's bracket ([`Along`]); a root in closed form has none.
+    #[must_use]
+    pub(crate) fn along(&self) -> Option<Along<T>> {
+        match self {
+            Self::Solved { .. } => None,
+            Self::Proposed(found) => Some(found.along()),
+        }
+    }
+
+    /// How far along the carrier another candidate could stand from this
+    /// place, in metres at `T`: [`Self::along`]'s arc, `None` for a root
+    /// in closed form or a span end proved the root itself.
+    #[must_use]
+    pub(crate) fn reach(&self) -> Option<T> {
+        match self {
+            Self::Solved { .. } => None,
+            Self::Proposed(found) => found.held.reach(),
         }
     }
 
@@ -969,10 +1002,7 @@ pub fn own_place<T: Decide>(
     let tangency = MeetFault::Unsettled(Unsettled::Tangency);
     // A searched root's reach: its standing is decided for every
     // candidate, as `place` decides it (`clear_of_ends`).
-    let stated = match *place {
-        Place::Solved { .. } => None,
-        Place::Proposed(found) => Some(found.along()),
-    };
+    let stated = place.along();
     let about = {
         let reach = super::escalation_reach(span, band);
         let (lo, hi) = stated.map_or((t, t), Along::over);
@@ -1333,6 +1363,32 @@ impl<T: Decide> Walked<T> {
             })
             .collect()
     }
+}
+
+/// **Whether a crossing window is an end's**, for a reader that holds
+/// that end's own record of the meeting: the plane-crossing door's
+/// placement window (a root in band of an end, or two roots in band of
+/// each other there), a band's reach about a root, whose centre the span
+/// reads at an end or in band of one. No other door's window is: the
+/// ring composite's at an end is the end's run, which runs past the
+/// band's escalation into the span (`composite`'s `end_run`), and holds
+/// a meeting no end's record reads.
+pub fn window_at_an_end<T: Decide>(
+    span: &Span<'_, T>,
+    w: &Undecided<T, CrossWhy>,
+    band: Band,
+) -> bool {
+    let CrossWhy::Method {
+        door: Door::PlaneCrossing,
+        fault: MeetFault::Escalated(_) | MeetFault::Unsettled(Unsettled::Tangency),
+    } = w.why
+    else {
+        return false;
+    };
+    matches!(
+        span.place_param(geom::mid_param(w.window.0, w.window.1), band),
+        Ok(Standing::End(_)) | Err(_)
+    )
 }
 
 /// **The pose, then the door's one method** ([`super::cross()`]).

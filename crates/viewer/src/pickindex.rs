@@ -1152,27 +1152,46 @@ struct Outline {
     /// The copy carrying it there
     /// ([`crate::sketch::CommittedProfile::copy`]).
     copy: Option<RecipeNodeId>,
+    /// Where a failed profile's failing place is, in its space
+    /// ([`crate::sketch::StandIn::site_on`]); `None` for an outline
+    /// that stands in for nothing, or whose refusal lights nothing.
+    site: Option<Point3<f64>>,
 }
 
 impl Outline {
     fn of(profile: crate::sketch::CommittedProfile) -> Self {
-        // A datum's loops are sized where it is measured, so none are
-        // kept in metres here.
-        let loops = if profile.datum {
-            Vec::new()
-        } else {
-            profile
-                .loops
-                .iter()
+        use crate::sketch::OutlineDrawing;
+        let drawn = |profile: &crate::sketch::CommittedProfile| {
+            (profile.loops.iter())
                 .map(|lp| lp.drawn_on(&profile.plane))
                 .collect()
         };
+        let (loops, site) = match &profile.kind {
+            OutlineDrawing::Profile => (drawn(&profile), None),
+            // A stand-in is picked where it is drawn, and its failure's
+            // callout stands on the place its refusal names.
+            // A lit point is picked as a segment of no length, which
+            // measures as the point.
+            OutlineDrawing::StandIn(mark) => {
+                let mut loops: Vec<Vec<Point3<f64>>> = drawn(&profile);
+                loops.extend(mark.points().map(|[x, y]| {
+                    let at = profile.plane.to_world(pncad::geom_core::Point2::new(x, y));
+                    vec![at, at]
+                }));
+                (loops, mark.site_on(&profile.plane))
+            }
+            // A datum's loops are sized where it is measured, so none
+            // are kept in metres here.
+            OutlineDrawing::Datum => (Vec::new(), None),
+        };
+        let datum = matches!(profile.kind, OutlineDrawing::Datum);
         Self {
             node: profile.node,
             loops,
             frame: profile.frame,
             copy: profile.copy,
-            datum: profile.datum.then_some(profile),
+            site,
+            datum: datum.then_some(profile),
         }
     }
 }
@@ -1563,10 +1582,34 @@ impl PickIndex {
         self.outside.contains(&(node, body))
     }
 
+    /// **Where a failed profile's failing place is drawn**: the point
+    /// on its stand-in outline ([`crate::sketch::StandIn::site_on`])
+    /// under the display map that outline is drawn with — the point the
+    /// failure's callout stands on. `None` for a node no outline stands
+    /// in for, one whose refusal lights nothing on it, or one hidden.
+    pub fn stand_in_site(&self, node: RecipeNodeId, display: &DisplayView) -> Option<Point3<f64>> {
+        let outline = (self.outlines.iter())
+            .find(|outline| outline.node == node && outline.site.is_some())?;
+        let site = [vec![outline.site?]];
+        let shown = display.outline(node, outline.frame, outline.copy, &site)?;
+        shown.first()?.first().copied()
+    }
+
     /// **The reader with no value the drawn body `body` of `node`
     /// stands in for**, if it is a stand-in, which the picture marks.
     pub fn stands_in_for(&self, node: RecipeNodeId, body: u32) -> Option<RecipeNodeId> {
         self.stand_ins.get(&(node, body)).copied()
+    }
+
+    /// **Each node a drawn body stands in for, beside the node that
+    /// body is**: `(stand-in, reader)`, once per pair, in node order.
+    pub fn stand_in_pairs(&self) -> Vec<(RecipeNodeId, RecipeNodeId)> {
+        let pairs: BTreeSet<(RecipeNodeId, RecipeNodeId)> = self
+            .stand_ins
+            .iter()
+            .map(|(&(node, _), &reader)| (node, reader))
+            .collect();
+        pairs.into_iter().collect()
     }
 
     /// **The standing of the run this index was built from**: the one
@@ -1764,6 +1807,42 @@ impl PickIndex {
             return Ok(SceneMesh::nothing(self.key.delta()));
         }
         SceneMesh::build_parts_marked(&parts, self.key.delta(), focus, site)
+    }
+
+    /// **Where the patch `id` is drawn**: the mean of its triangles'
+    /// corners, under the display map its part is drawn with
+    /// ([`Self::scene_marked`]) — the point a failure's callout stands
+    /// on ([`crate::marks::SiteMark::anchors`]). `None` for an id no
+    /// drawn part carries.
+    pub fn patch_centre(&self, id: u32, display: &DisplayView) -> Option<Point3<f64>> {
+        let part = self.parts.iter().find(|part| {
+            !display.hides(part.node(), part.body())
+                && self
+                    .patches
+                    .in_target(part.node(), part.body())
+                    .contains(&id)
+        })?;
+        let ids = self.patches.in_target(part.node(), part.body());
+        let index = ids.iter().position(|&at| at == id)?;
+        let mesh = part.mesh();
+        let corners: Vec<Point3<f64>> = mesh
+            .patches
+            .get(index)?
+            .triangles
+            .iter()
+            .flatten()
+            .filter_map(|&i| mesh.positions.get(i as usize).copied())
+            .collect();
+        let n = corners.len() as f64;
+        let sum = corners.iter().fold([0.0; 3], |acc, p| {
+            [acc[0] + p.x, acc[1] + p.y, acc[2] + p.z]
+        });
+        let centre = Point3::new(sum[0] / n, sum[1] / n, sum[2] / n);
+        let map = crate::scene::composed(
+            display.space_frame(part.node()).map(|frame| frame.affine()),
+            crate::scene::composed(display.preview_carry(part.node()), in_space_of(part)),
+        );
+        (!corners.is_empty()).then(|| map.map_or(centre, |map| map.transform_point(centre)))
     }
 
     /// The nearest face a ray meets, as a stable name.

@@ -2,7 +2,9 @@
 id: a-section-conic-is-anchored-at-a-general-point-of-its-arc
 kind: issue
 title: A section conic can be anchored only at a principal vertex: a cylinder's shallow off-axis cut, whose in-box arc lies half a radian from any vertex, is still stored at its far centre
-status: dispatched
+status: closed
+closed: 2026-12-14
+pr: 9159
 opened: 2026-11-20
 priority: P1
 cost: H
@@ -211,3 +213,27 @@ its reading of the conic's frame now happens in `geom_brep`'s plane
 image. The claim is unchanged.
 
 `implicit::conic_residual_harmonics` (named above) is deleted by `oneround/dead-doors` (PR 8987), with no production caller; the quadric harmonics stand in `conic_sphere_harmonics` and `conic_cylinder_harmonics`.
+
+## Closed (2026-12-14, PR 9159)
+
+An arc-held ellipse is anchored at a general point of its arc, with its
+parameter zero there: it stores the anchor's phase `(cos θ₀, sin θ₀)` beside
+its principal frame and semi-axes, and its eccentric anomaly is `θ₀ + t`. A
+re-seam keeps the anchor, `Position`'s pairs are the anchor's conjugate pair,
+and `u_ref` and `v_ref` have left `Conic` and `Ellipse` (the principal
+directions are `plane_basis`). The cylinder's tilted section is minted held on
+its arc, and an arc-held carrier's resolution is read at its arc's scale
+wherever the part sits. A section end pin reads the carrier's resolution
+across the dihedral of the section plane and the divided face (`ρ / sin δ`)
+plus the foot read's second-order remainder (`Conic::readback_residual`).
+
+Filed by the unit, each open:
+- `a-section-end-pin-reads-its-miss-along-a-grazing-ruling` (P2: re-pose the
+  end pin as a distance to the curve);
+- `an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval` (P2:
+  the anchor's `Interval` width; two `split_section_rings` rows pinned to the
+  refusal it gives at 1e-12);
+- `a-centre-held-conics-parameter-read-back-is-not-charged-in-its-resolution`,
+  `conicpolys-general-phase-arms-are-dead-once-the-position-is-written-at-the-anchor`,
+  `one-plane-and-wall-read-at-two-reaches-store-two-statements-of-one-locus` and
+  `the-centre-forms-transitional-doors-leave-with-the-frame`.

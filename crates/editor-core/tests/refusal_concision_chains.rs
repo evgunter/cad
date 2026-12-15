@@ -894,7 +894,7 @@ mod kernel {
             Band, ChainNotConnected, RadiusHeadroom, FaceClearanceUncertified,
             FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
-            ChamferArmUnsupported, WedgeUnsettled, Escalated, RepeatedEdge, Size,
+            ChamferArmUnsupported, WedgeUnsettled, Escalated, Repeated, ContactUnbuilt, Size,
         ComputedSize, UnsupportedChain,
         UnsupportedGeometry,
         BodyNotIntact, NotFinished, Carry, SurgeryInvariant,
@@ -4080,6 +4080,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 face,
                 margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
                 gap: MarginDiag::value(0.2),
+                fit: None,
                 cross_chain: false,
             },
         ),
@@ -4089,6 +4090,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 face,
                 margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
                 gap: MarginDiag::value(0.2),
+                fit: None,
                 cross_chain: true,
             },
         ),
@@ -4120,7 +4122,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "KnifeEdge(no room)",
             E::KnifeEdge {
-                edge,
+                meet: sweep::blend::Meet::Edge(edge),
                 margin: decided("fillet3_knife_room", -1e-3, Sign::Negative),
                 refusal: KnifeRefusal::NoRoom { radius: 1.2 },
             },
@@ -4128,7 +4130,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "BallDoesNotFit",
             E::BallDoesNotFit {
-                edge,
+                meet: sweep::blend::Meet::Edge(edge),
                 margin: decided("fillet3_ball_room", -0.2, Sign::Negative),
                 radius: 0.6,
             },
@@ -4227,7 +4229,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "SpineUnsupported",
             E::SpineUnsupported {
-                edge,
+                meet: sweep::blend::Meet::Edge(edge),
                 supports: "cone–torus",
                 miss: PairMiss::Kinds,
             },
@@ -4235,7 +4237,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "SpineUnsupported(NotCoaxial)",
             E::SpineUnsupported {
-                edge,
+                meet: sweep::blend::Meet::Edge(edge),
                 supports: "a curved support pair off one axis",
                 miss: PairMiss::NotCoaxial(decided(
                     "fillet3_support_coaxiality",
@@ -4247,7 +4249,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "ChamferArmUnsupported",
             E::ChamferArmUnsupported {
-                edge,
+                meet: sweep::blend::Meet::Edge(edge),
                 supports: "cylinder–sphere",
                 miss: PairMiss::Kinds,
             },
@@ -4255,7 +4257,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "ChamferArmUnsupported(NotCoaxial)",
             E::ChamferArmUnsupported {
-                edge,
+                meet: sweep::blend::Meet::Edge(edge),
                 supports: "non-(plane–plane / cylinder–plane)",
                 miss: PairMiss::NotCoaxial(decided(
                     "fillet3_support_coaxiality",
@@ -4267,7 +4269,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated(radius)",
             E::Escalated {
-                site: BlendSite::Link { edge },
+                site: BlendSite::Link {
+                    meet: sweep::blend::Meet::Edge(edge),
+                    crescent: sweep::blend::Crescent::First,
+                },
                 decision: BlendDecision::RadiusHeadroom,
                 source: escalated("fillet3_radius_headroom"),
             },
@@ -4275,7 +4280,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated(clearance)",
             E::Escalated {
-                site: BlendSite::Link { edge },
+                site: BlendSite::Link {
+                    meet: sweep::blend::Meet::Edge(edge),
+                    crescent: sweep::blend::Crescent::First,
+                },
                 decision: BlendDecision::FaceClearance,
                 source: escalated("fillet3_face_clearance"),
             },
@@ -4291,7 +4299,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated(contact-arm)",
             E::Escalated {
-                site: BlendSite::Link { edge },
+                site: BlendSite::Link {
+                    meet: sweep::blend::Meet::Edge(edge),
+                    crescent: sweep::blend::Crescent::First,
+                },
                 decision: BlendDecision::ContactArm,
                 source: escalated("dihedral_arm"),
             },
@@ -4299,7 +4310,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated(contact-wedge)",
             E::Escalated {
-                site: BlendSite::Link { edge },
+                site: BlendSite::Link {
+                    meet: sweep::blend::Meet::Edge(edge),
+                    crescent: sweep::blend::Crescent::First,
+                },
                 decision: BlendDecision::ContactWedge,
                 source: escalated("dihedral_wedge"),
             },
@@ -4307,7 +4321,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated(contact)",
             E::Escalated {
-                site: BlendSite::Link { edge },
+                site: BlendSite::Link {
+                    meet: sweep::blend::Meet::Edge(edge),
+                    crescent: sweep::blend::Crescent::First,
+                },
                 decision: BlendDecision::ContactSecondOrder,
                 source: escalated("tangent_second_order"),
             },
@@ -4328,7 +4345,24 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 source: escalated("fillet3_ring_clearance"),
             },
         ),
-        ("RepeatedEdge", E::RepeatedEdge { edge }),
+        (
+            "Repeated",
+            E::Repeated {
+                meet: sweep::blend::Meet::Edge(edge),
+            },
+        ),
+        (
+            "ContactUnbuilt",
+            E::ContactUnbuilt {
+                contact: topo::Contact::new(
+                    &topo::Body::<f64>::new(),
+                    topo::Cell::Edge(edge),
+                    topo::Cell::Face(topo::FaceKey::default()),
+                )
+                .expect("two cells of an empty body bound nothing"),
+                why: sweep::blend::ContactUnbuilt::Transverse,
+            },
+        ),
         (
             "Size",
             E::Size {

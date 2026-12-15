@@ -191,10 +191,10 @@ pub use path::{
     ArcCarrierScalar, ArcForm, ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ChainShape,
     ContinueTarget, CornerReason, CornerRefusal, CornerWindow, Deferral, EscalatedAt, FormLowered,
     FormTarget, Joint, JointKind, Leg, LegFit, LeveredTurn, LineTarget, OntoTarget, Open, OpenPath,
-    OrderFault, PartialPath, PathError, PathErrorKind, PathNoCornerReason, PlanarChain, PointLeg,
-    Radius, Recourse, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, Start, StepForm,
-    Sweep, TangentArcTarget, TurnLever, Via, chain_shape, chain_states, circle, circle_split,
-    path_shape, rectangle,
+    OrderFault, PartialPath, PathError, PathErrorKind, PathLever, PathNoCornerReason, PlanarChain,
+    PointLeg, Radius, Recourse, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, Start,
+    StepForm, Sweep, TangentArcTarget, TurnLever, Via, chain_shape, chain_states, circle,
+    circle_split, path_shape, rectangle,
 };
 pub use seg::ArcRead;
 /// The path door's read-back rounding bounds and its magnitude
@@ -212,10 +212,10 @@ pub use sugar::{ArcSweep, FilletLegShape, bulge_from_center, bulge_from_via};
 #[cfg(any(test, feature = "test-support"))]
 pub use validate::ARC_SCENE_RESOLUTION_RECOURSE;
 pub use validate::{
-    ArcCheck, BlendArc, ConstructedProfile, ContactKind, DecidedJoint, EscalationSite, FilletLeg,
-    FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason, OverrunLegs, PINNED_UNDER_GUIDANCE,
-    ProfileError, SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile, ValidatedSegment,
-    ValueNotAPoint, is_full_turn,
+    ArcCheck, BlendArc, ConstructedProfile, ContactKind, DecidedJoint, ErrorPlaces, EscalationSite,
+    FilletLeg, FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason, OverrunLegs,
+    PINNED_UNDER_GUIDANCE, ProfileError, SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile,
+    ValidatedSegment, ValueNotAPoint, is_full_turn,
 };
 
 /// One segment of a loop in its canonical form: a carrier plus a signed

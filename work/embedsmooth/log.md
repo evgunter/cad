@@ -384,3 +384,7 @@ Per the sitting rule (Ev, 2026-10-19) the track is handed back `ready`: no P0/P1
 ## 2026-12-14 — Ev answers PR 9191
 
 Ev: "nice, sounds good! no opinion on ordering, as long as it doesn't get dropped (e.g. if you're not doing it it should be at least P1)". The README edits stand as ratified. Filed P1 `tier-3-reads-a-spline-faces-wedge-from-its-jet`; ordered first, so the arm needs no interim guard. The arm row loses `design: true` and waits on that row and on EMBED's 8634. The track is taken back up for the P1.
+
+## 2026-12-14 — a current row reaches K's tie (from EMBEDCHART)
+
+Lane `embedchart/plane-curve-past-reflex` traced the notched half donut's four unmirrored `Interval` `T − P` refusals to `the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again`: the parallel `9v1`'s end at `10v1` is enclosed `6e-16` past the cell's inward side under the reach, while the touch reads the meridian's held value. Annotated on the row with the numbers; the pins stay. The row's priority is EMBEDSMOOTH's to revisit now that a body reaches it.

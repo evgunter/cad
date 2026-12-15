@@ -117,7 +117,7 @@ fn the_levels_rounding_read_as_a_length_is_within_its_measured_bounds() {
         } else {
             vertex - toward * big
         };
-        let (ub, vb) = (b.u_ref(), b.v_ref());
+        let (ub, vb) = b.plane_basis();
         let (a2, b2) = (Exact::product(big, big), Exact::product(small, small));
         let mut worst = 0.0_f64;
         for i in 0..4000 {
@@ -177,8 +177,11 @@ fn fourth_holds(
     let (sbu, sbv) = kb.semi_axes();
     let w: [Exact; 3] = core::array::from_fn(|i| a_centre[i].add(&b_centre[i].neg()));
     let vector = |v: Vec3<f64>, s: f64| [v.x, v.y, v.z].map(|c| Exact::product(c, s));
-    let (a1, a2) = (vector(ka.u_ref(), sau), vector(ka.v_ref(), sav));
-    let parts = [kb.u_ref(), kb.v_ref()].map(|axis| {
+    let (a1, a2) = (
+        vector(ka.plane_basis().0, sau),
+        vector(ka.plane_basis().1, sav),
+    );
+    let parts = [kb.plane_basis().0, kb.plane_basis().1].map(|axis| {
         (
             dot(&w, axis).value(),
             dot(&a1, axis).value(),
@@ -267,8 +270,8 @@ fn the_level_fourth_bound_holds_where_its_readings_round_or_cancel() {
         } else {
             Ellipse::new(fa, sau, sav)
         };
-        let a_centre = centre_of(Point3::from_array(ca), a.u_ref(), 1e-6, a_arc);
-        let b_centre = centre_of(Point3::from_array(cb), b.u_ref(), bu, b_arc);
+        let a_centre = centre_of(Point3::from_array(ca), a.plane_basis().0, 1e-6, a_arc);
+        let b_centre = centre_of(Point3::from_array(cb), b.plane_basis().0, bu, b_arc);
         fourth_holds(&Curve3::Ellipse(a), &a_centre, &b, &b_centre)
     };
     let readings = [
@@ -320,7 +323,7 @@ fn the_level_fourth_bound_holds_where_its_readings_round_or_cancel() {
         Size::fixture(1.0),
         Size::fixture(1e6),
     );
-    let (ubb, b_origin) = (b.u_ref(), cb);
+    let (ubb, b_origin) = (b.plane_basis().0, cb);
     let b_centre = centre_of(b_origin, ubb, 1.0, true);
     for i in 0..32 {
         let h = Vec3::new(f64::from(i).sin(), f64::from(i).cos(), 0.37);

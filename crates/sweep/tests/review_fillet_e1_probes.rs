@@ -85,7 +85,7 @@ fn the_size_is_minted_before_the_repeated_edge_gate_on_both_doors() {
     // repeated-edge gate having gone quiet.
     let f = fillet_edges(&body, &edges, 0.1, t).expect_err("a repeated edge is malformed");
     assert!(
-        matches!(f.error, BlendError::RepeatedEdge { .. }),
+        matches!(f.error, BlendError::Repeated { .. }),
         "the repeated-edge gate still answers once the size is one: {f:?}"
     );
 }

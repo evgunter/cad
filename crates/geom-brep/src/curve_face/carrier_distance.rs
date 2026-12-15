@@ -547,10 +547,12 @@ pub fn departure<T: crate::ScalarLanes>(
         .map(|&(_, far, _)| far)
         .last()
         .unwrap_or(end);
-    // A tangency window at the end (the method could not tell a touch from
-    // a pair of roots there) holds an even number of crossings, each within
-    // the band of the end's point: it is the end's meeting, as a run within
-    // the band from the end is, and the stretch starts past it.
+    // A touch or tangency window whose near end is within the band of the
+    // end's point is the end's meeting, and the stretch starts past it: a
+    // touch or a pair of roots the method could not tell apart there, or
+    // the ring composite's end run, which lies on the end's monotone piece
+    // and so holds at most one crossing, the end's own, wherever along the
+    // run it stands.
     let mut windows = windows;
     let mut start = start;
     if let Some(why) = refused

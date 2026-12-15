@@ -47,3 +47,9 @@ parked `a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-fro
 Once that cut lands as its own unit, this row's `blocked_on` names it.
 The change here is then the one comparison in `posed`, and the floor
 `slope_lever` reads; nothing else in the walk reads the box.
+
+## After PR 9181 (2026-12-14)
+
+9181 ruled that an `f64` crossing's root says which root, not how near. So the place-lever site (`root_lever` × `lever_length`) is an interim, and it goes with `the-composites-root-pose-and-stretch-are-an-interim-the-9181-ruling-retires` rather than being given R.
+
+`posed` and the slope verdict's `slope_lever` stay under the ruling, and still read the box where R belongs. This row is now theirs.
