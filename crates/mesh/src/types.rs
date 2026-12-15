@@ -373,12 +373,26 @@ pub enum TessellateError {
     /// normal points into the surface it stands for. The CDT runs in
     /// the chart, so a lattice point inside the UV trim polygon but
     /// past the 3-D chord beside it (within the boundary arc's sagitta)
-    /// makes a triangle that folds over that chord. The mesh would
+    /// makes a triangle that folds over that chord (and the chord pass
+    /// cuts a chord a boundary point stands in the lens of on the faces
+    /// `lens::reads` names). The mesh would
     /// still be closed and manifold, so the per-triangle winding census
-    /// refuses it.
+    /// refuses it, where the chart lane's fold cure spends its rounds or
+    /// at once on a walked face.
     FoldedTriangle {
         /// The face whose patch folds.
         face: FaceKey,
+    },
+    /// The chord pass's lens read (`crates/mesh/README.md`
+    /// `[mesh.sizing]`, the rim-chord rule, on the faces `lens::reads`
+    /// names) still finds a boundary point in the lens of a chord of its
+    /// face, between the chord and its arc, once its cut rounds are spent
+    /// (`lens::MAX_LENS_ROUNDS`).
+    ChordLensUncut {
+        /// The first face, in arena order, holding such a point.
+        face: FaceKey,
+        /// The edge whose chord the point stands beside.
+        edge: EdgeKey,
     },
     /// A face's patch holds a triangle whose winding is inside the
     /// rounding of its own corner positions: its height over its longest
@@ -684,10 +698,15 @@ impl TessellateError {
                  there do not pair up with its neighbours' — the tie's edges are not \
                  yet chorded alike, so the mesh is refused rather than returned open",
             ),
+            Self::ChordLensUncut { .. } => f.write_str(
+                "tessellate: the chord pass's lens read still finds a boundary point \
+                 between a chord of its face and the chord's arc once its cut rounds \
+                 are spent",
+            ),
             Self::FoldedTriangle { .. } => f.write_str(
                 "tessellate: a trimmed face's triangle folds over the chord beside \
                  it and is wound against the face in 3-D — the mesh would be \
-                 closed and wrong, so it is refused; a finer δ may clear it",
+                 closed and wrong, so it is refused",
             ),
             Self::UnresolvedWinding { unresolved, .. } => {
                 let crate::validate::Unresolved {

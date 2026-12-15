@@ -296,8 +296,8 @@ fn the_plane_doors_refuse_a_curved_partner() {
 /// The bump of PR 6479's review (R2's far sweep: a bicubic 5×5 net over
 /// `[0, 1]²` whose middle nine controls stand 0.6 up) cut by the level
 /// plane at 0.15, the whole pose moved along `x`, at ε 1e-6. At 1000 m
-/// the loop certifies; at 2000 m limb 1's foot on the wall's chart does
-/// not converge, and the section refuses `FootPointInconclusive`
+/// and 2000 m the loop certifies; at 3000 m limb 1's foot on the wall's
+/// chart does not converge, and the section refuses `FootPointInconclusive`
 /// (`work/sectarms/a-chart-limb-1-foot-refuses-a-pose-far-from-the-origin.md`,
 /// whose 54-pose table shows the frontier noisy between the two). Red
 /// against a foot that moves the frontier either way past these poses:
@@ -319,7 +319,7 @@ fn the_plane_reads_the_kilometre_foot_frontier_on_both_sides() {
         NurbsSurface::new(k.clone(), k, control, vec![1.0; 25]).unwrap()
     }
     let b = geom_core::Band::new(1e-6, 1e-5).unwrap();
-    for (t, decides) in [(1000.0, true), (2000.0, false)] {
+    for (t, decides) in [(1000.0, true), (2000.0, true), (3000.0, false)] {
         let plane = Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(0.5 + t, 0.5, 0.15),

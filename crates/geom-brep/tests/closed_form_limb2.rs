@@ -407,14 +407,47 @@ fn a_part_moved_to_the_boxs_edge_reads_as_at_the_origin() {
     }
 }
 
-/// **A long line between two planes, past the session box, is refused
-/// by the box**: a 12 km line where two skew planes cross, at the gate's
-/// finest band, reaches 8.2 km past the box, and certification refuses
-/// it there before limb 2 reads its ends (which at 12 km enclose
-/// `[0, 9.1e-12]`, the data's own rounding).
+/// The band of a run at the least `ε` the session box admits at `K = 10`.
+fn least_band() -> Band {
+    Band::new(2e-13, 2e-12).unwrap()
+}
+
+/// Limb 2's kernel limit on `got`: its operand, bound, stop and extent.
+fn kernel_limit(
+    got: &Result<EdgeCurve<f64>, CertifyError>,
+) -> Option<(geom::SurfaceKind, f64, geom_brep::HullStop, f64)> {
+    match got {
+        Err(CertifyError::AnalyticRung3(AnalyticRung3Refusal::KernelLimit {
+            operand,
+            bound,
+            stop,
+            extent,
+            ..
+        })) => Some((*operand, *bound, *stop, *extent)),
+        _ => None,
+    }
+}
+
+/// `unit(v)`.
+fn unit(v: Vec3<f64>) -> Vec3<f64> {
+    v / v.norm()
+}
+
+/// **A line between planes across the session box, at the least
+/// admitted `ε`, is the kernel's limit**: two skew planes cross on a line
+/// through `(0.3, −0.2, 0.1)`, and the edge runs 1200 m either way along
+/// it, every coordinate inside the box. Its distance from each plane is
+/// affine along it, so the sup is at an end, and each end's distance is
+/// measured in certification arithmetic, the data lifted through its
+/// certified brackets. That enclosure reaches zero, so it is only an
+/// upper bound, which says nothing about the input, and the composite's
+/// stall stands: the kernel's limit
+/// ([`AnalyticRung3Refusal::KernelLimit`]) on the stall, never the
+/// measured escalation. Red under an ends rule read in round-to-nearest
+/// `f64`, and under one that escalates on an end enclosure reaching
+/// zero.
 #[test]
-fn a_twelve_kilometre_line_between_planes_is_refused_by_the_session_box() {
-    let unit = |v: Vec3<f64>| v / v.norm();
+fn a_line_across_the_box_between_planes_refuses_as_the_kernel_limit() {
     let at = Point3::new(0.3, -0.2, 0.1);
     let (n1, n2) = (
         unit(Vec3::new(1.0, 2.0, 3.0)),
@@ -424,21 +457,29 @@ fn a_twelve_kilometre_line_between_planes_is_refused_by_the_session_box() {
         frame: geom::Frame::new(at, n, unit(n.cross(Vec3::unit_z()))),
     };
     let line = Curve3::line(at, geom::stated_direction(unit(n1.cross(n2))));
-    let got = certify(&plane(n1), &plane(n2), &line, (0.0, 12_000.0), fine_band());
-    assert!(
-        matches!(got, Err(CertifyError::OutsideSessionBox { .. })),
-        "{got:?}"
+    let got = certify(
+        &plane(n1),
+        &plane(n2),
+        &line,
+        (-1200.0, 1200.0),
+        least_band(),
     );
+    let stop = kernel_limit(&got).map(|(_, _, stop, _)| stop);
+    assert_eq!(stop, Some(geom_brep::HullStop::Stall), "{got:?}");
 }
 
-/// **A long edge past the session box is refused by the box**: a 12 km
-/// ruling of a skew cylinder, where a plane through its axis cuts it, at
-/// the gate's finest band, reaches 8.6 km past the box, and certification
-/// refuses it there, before limb 2's bound (which at 12 km rounds at
-/// about `ulp(12000)` in the cylinder's frame) is read.
+/// **An edge across the box stops on the stall, and its story names
+/// that stop and claims no lever**: a ruling of a skew cylinder, where
+/// a plane through its axis cuts it, 1200 m either way from
+/// `(0.3, −0.2, 0.1)` at the least admitted `ε`. Limb 2's bound cannot
+/// clear the band against the plane, which the limbs read first; the
+/// rounds stall, and the refusal is the kernel's approximation limit,
+/// never a miss, read over the edge's extent. Its story says the
+/// halving stopped lowering the bound and names loosening as the last
+/// resort. The far half of the edge, a shorter edge, keeps the whole
+/// edge's bound, so no story names shorter edges.
 #[test]
-fn a_twelve_kilometre_edge_is_refused_by_the_session_box() {
-    let unit = |v: Vec3<f64>| v / v.norm();
+fn an_edge_across_the_box_refuses_as_the_kernel_limit_on_the_stall() {
     let at = Point3::new(0.3, -0.2, 0.1);
     let axis = unit(Vec3::new(1.0, 2.0, 3.0));
     let across = unit(axis.cross(Vec3::unit_z()));
@@ -450,20 +491,80 @@ fn a_twelve_kilometre_edge_is_refused_by_the_session_box() {
         frame: geom::Frame::new(at, unit(axis.cross(across)), axis),
     };
     let line = Curve3::line(at + across, geom::stated_direction(axis));
-    let got = certify(&cylinder, &plane, &line, (0.0, 12_000.0), fine_band());
+    let got = certify(&cylinder, &plane, &line, (-1200.0, 1200.0), least_band());
+    let Some((operand, bound, stop, extent)) = kernel_limit(&got) else {
+        panic!("the kernel's limit: {got:?}");
+    };
+    assert_eq!(operand, geom::SurfaceKind::Plane);
+    assert_eq!(stop, geom_brep::HullStop::Stall);
     assert!(
-        matches!(got, Err(CertifyError::OutsideSessionBox { .. })),
-        "{got:?}"
+        bound > least_band().zero(),
+        "the bound does not clear the band: {bound:e}"
     );
+    assert!((2399.0..2401.0).contains(&extent), "the extent: {extent}");
+    let ending = got
+        .unwrap_err()
+        .ending(geom_brep::recourse::Reading::Build)
+        .unwrap_or_default();
+    assert!(
+        ending.contains("stopped lowering the bound")
+            && ending.contains(geom_core::KERNEL_LIMIT_RECOURSE)
+            && !ending.contains("shorter"),
+        "{ending}"
+    );
+    let half = certify(&cylinder, &plane, &line, (600.0, 1200.0), least_band());
+    let Some((_, half_bound, ..)) = kernel_limit(&half) else {
+        panic!("the far half is the kernel's limit too: {half:?}");
+    };
+    assert!(
+        half_bound >= bound,
+        "the far half keeps the whole edge's bound: {half_bound:e} against {bound:e}"
+    );
+}
+
+/// **A Villarceau arc the rounds cannot finish stops on the work, and its
+/// story says so**: `R = 800`, `r = 0.05`, over `(0.25, 1.75)` at the
+/// least admitted ε. The work budget (`SSI_HULL_WORK`) ends the rounds
+/// before they stall, and the kernel limit carries that stop to its
+/// story. Red if the payload drops the stop the rounds returned. Which
+/// of the two stops ends a refused arc turns on its nets (`R = 500`
+/// stalls), so a change to the nets may move this row to another arc.
+#[test]
+fn a_thin_torus_villarceau_arc_refuses_as_the_kernel_limit_on_the_work() {
+    let (big, small) = (800.0_f64, 0.05_f64);
+    let torus = Surface::Torus {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
+    };
+    let tilt = (small / big).asin();
+    let (m, u) = (
+        Vec3::new(-tilt.sin(), 0.0, tilt.cos()),
+        Vec3::new(tilt.cos(), 0.0, tilt.sin()),
+    );
+    let bitangent = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), m, u),
+    };
+    let outer = Curve3::circle(
+        Point3::new(0.0, small, 0.0),
+        m,
+        geom_core::Size::fixture(big),
+        u,
+    );
+    let got = certify(&torus, &bitangent, &outer, (0.25, 1.75), least_band());
+    let stop = kernel_limit(&got).map(|(_, _, stop, _)| stop);
+    assert_eq!(stop, Some(geom_brep::HullStop::Work), "{got:?}");
+    let ending = got
+        .unwrap_err()
+        .ending(geom_brep::recourse::Reading::Build)
+        .unwrap_or_default();
+    assert!(ending.contains("ran out of work"), "{ending}");
 }
 
 /// **A thin torus's circles certify through its composite**: on a torus
 /// with `R/r = 50`, at the gate's finest band, a Villarceau arc, which no
 /// closed form of the within-band reader reads, certifies through limb
-/// 2's composite, posed about the tube's core (about the torus's centre
-/// it bounded the arc far above the net's own rounding and refused at
-/// the kernel's limit). So does the circle where a level plane cuts the
-/// same torus, coaxial with it.
+/// 2's composite, posed about the tube's core. So does the circle where
+/// a level plane cuts the same torus, coaxial with it.
 #[test]
 fn a_thin_torus_circle_certifies_through_its_composite() {
     let (big, small) = (10.0_f64, 0.2_f64);

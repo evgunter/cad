@@ -7,7 +7,7 @@ opened: 2026-12-07
 priority: P2
 cost: M
 refs: [8683, 8752]
-blocked_on: [a-shallow-frustum-walks-into-a-fold, a-thin-torus-less-a-box-folds-past-its-rim-chord]
+blocked_on: [a-thin-torus-less-a-box-folds-past-its-rim-chord]
 ---
 
 
