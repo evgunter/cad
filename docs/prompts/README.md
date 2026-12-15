@@ -1,6 +1,6 @@
 # `docs/prompts/` — text handed to agents, not prose for humans
 
-Everything in this directory is given to a subagent **by path**, verbatim and
+Everything in this directory is given to an agent **by path**, verbatim and
 binding. It is not background reading and it is not a design document.
 
 **The rule: point, never paste.** A dispatch says "read
@@ -12,6 +12,7 @@ text.
 | `reviewer-style-lane.md` | reviewers, alongside the claims to falsify | `docs/REVIEW-STYLE-DISPATCH.md` |
 | `implementer-discipline.md` | every implementer lane | `memories/orchestration-model.md` |
 | `designer.md` | the Opus and Fable designers who weigh a design fork before it goes to Ev | `memories/orchestration-model.md`, `docs/DESIGN-FORK-PROTOCOL.md` |
+| `ev-pr.md` | whoever writes an `[ev]` PR or a `## For Ev` section, the orchestrator included | "Asking Ev" in `CLAUDE.md` |
 
 **Scope: repo-general prompts only.** A program whose specs carry their own
 standing brief lines keeps them there.

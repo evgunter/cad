@@ -133,7 +133,8 @@ The report has two sections, clearly delimited.
 
 **`## For Ev`** is forwarded to Ev as written, unsigned — do not name
 yourself, your model, or any other lane. Ev reads it on a phone, so lead with
-the decision.
+the decision. It becomes the body of an `[ev]` PR, so read
+`docs/prompts/ev-pr.md` in full and write it to that.
 
 - **Recommendation** first. If more than one answer is defensible, say so:
   lay out each with its pros and cons and which way you lean, rather than
