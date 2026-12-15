@@ -1669,3 +1669,12 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Hosted run on 24f45829cb began ~05:51Z (1 job in progress, 12 queued).
 - Then: merge 9312 into tesslane/ev-rim-chord-fold; strike removal paragraph + "(the tables are in PR 8761's body)"; rewrite 8761 body; land 8761.
 - Heads: one-exact-dyadic 12afa43384 (not frozen); one-division f35a93dadc (no report yet).
+
+## 2026-12-15 05:54Z check-in
+- No comment from Ev since 05:21Z. Main e31ee4e302 → now 3f02803949 after my PR 9348; no rule drift vs acf0db7e0a; no incoming on work/tesslane.
+- RUNNER QUEUE finding filed on CIW's slate and merged (PR 9348, 3f02803949): work/ciw/probe-dispatches-from-two-programs-hold-the-runners-and-pr-gates-queue-forty-minutes.md. At 05:52Z: 10 probe runs running (3 heldrecords from 03:22–04:01Z, 7 embedwalk), 18 queued; CI on chord-lens-cut 24f45829cb created 05:11:49Z, gate jobs began ~05:51Z; CI on one-exact-dyadic 12afa43384 created 05:28:45Z still queued; CI on ev-pieces-a-turn 86dd03409c created 05:24:26Z queued.
+- PR 9329 head 12afa43384 (05:28Z: det3 dot-of-cross, triple_product keeps six-term form, stated and filed); not reported frozen.
+- one-division: f605ac1c32 (05:30Z, the division built) and f35a93dadc (05:49Z, guard + rows); no report yet.
+- PR 9312: waiting on implementer's tracker commit + hosted run; everything else prepared.
+- Worktrees added: wt-probe-queue (tesslane/probe-queue-finding, merged), wt-lens-sync.
+- Next check-in armed (30 min).
