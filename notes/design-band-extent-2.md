@@ -132,6 +132,10 @@ the joint-bridge scale that F2's premise has to exclude. (likely)
   side from the parallels' face sides (measurement only, never pushed).
   Hack and test print were reverted locally. Test target is
   `sweep --test all`, not the file name.
+- Regression run with the hack, default ε, the `a_reflex_corner`,
+  `a_torus_wall_corner` and `germ_plane_torus*` tests: 36 pass. One
+  fails, the bar's pin, which is expected: it now certifies. I lost the
+  output for 6 of the 43 to a `head` cut, so they are unseen.
 - The 1e-12 mirrored refusals are untraced. Run the measure branch's
   `TMP_B` floor trace with F1 in place before re-pinning them.
 - Unverified: that `Boundary` can carry each rim's lift hull and winding
