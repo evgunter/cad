@@ -8,6 +8,7 @@ closed: 2026-12-14
 priority: P1
 cost: M
 refs: [the-one-cell-lanes-spend-by-how-their-surface-is-cut]
+pr: 9323
 branch: quad/slab-volume
 ---
 
