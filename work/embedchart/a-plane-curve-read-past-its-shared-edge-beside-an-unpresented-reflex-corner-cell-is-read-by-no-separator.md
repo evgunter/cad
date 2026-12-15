@@ -4,6 +4,7 @@ kind: issue
 title: A torus face whose outer loop closes in the chart is bounded on a periodic axis its hull spans less than a turn of, so the bar's band is clipped to its parallel and its Interval ops are embedded
 status: closed
 closed: 2026-12-15
+pr: 9356
 branch: embedchart/band-extent
 opened: 2026-12-14
 priority: P2
