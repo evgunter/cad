@@ -867,12 +867,8 @@ fn a_null_edges_first_description_completes_the_wall() {
 fn a_null_edge_described_off_the_chart_leaves_the_wall_rowless() {
     let (mut body, face, m) = wall();
     let (null, p) = null_strut_at_tip(&mut body, face, m);
-    body.set_edge_curve(
-        null.edge,
-        geom_brep::EdgeCurveSpec::self_loop_circle_at(p),
-        tol(),
-    )
-    .unwrap();
+    body.set_edge_curve(null.edge, topo::test_support::unit_circle_from(p), tol())
+        .unwrap();
     assert_eq!(rows_of(&body, face), (0, 9));
     loud_at_rest(&mut body);
 }

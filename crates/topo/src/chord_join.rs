@@ -119,10 +119,9 @@
 //! the site's copies the split's null edges leave there.
 //! In the plane × plane
 //! lane, on a planar face the split divides, or on a ruling section, a
-//! self-loop is a lone site, and rides `mef`'s placeholder circle
-//! (`EdgeCurveSpec::self_loop_circle_at`), which bounds nothing. A
-//! tangent ruling has no self-loop: its two ends coincide along the
-//! ruling, which refuses.
+//! self-loop is a lone site, and is `mef`'s self-loop with no carrier
+//! ([`crate::null`]), which bounds nothing. A tangent ruling has no
+//! self-loop: its two ends coincide along the ruling, which refuses.
 
 use geom::Conic;
 use geom_brep::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
@@ -2029,28 +2028,6 @@ pub(crate) fn section_conic<T: Real>(carrier: geom::Curve3<T>) -> Option<Section
     })
 }
 
-/// Whether an edge from `start` to `end` on `curve` is a lone site's
-/// placeholder: a self-loop on a scaffold carrier, which `mef` certifies
-/// at a lone site as `EdgeCurveSpec::self_loop_circle_at` and
-/// [`chord_spec`] leaves on a self-loop chord in the plane × plane and
-/// along-edge lanes, where no conic is sectioned (module docs, "The
-/// section-chord geometry"; a curved face's self-loop and the boolean's
-/// pierce are the whole section loop). Its circle is arbitrary, so it
-/// bounds nothing.
-///
-/// Nothing in the edge marks a placeholder apart from an honest
-/// whole-turn scaffold, so this reading holds only in a body whose
-/// self-loop scaffolds are all the operation's own lone sites: the
-/// split's scratch body, made from an operand at rest, where tier 3
-/// has refused every scaffold.
-pub(crate) fn lone_site_placeholder<T: Real>(
-    start: VertexKey,
-    end: VertexKey,
-    curve: &geom_brep::EdgeCurve<T>,
-) -> bool {
-    start == end && curve.description().is_scaffold()
-}
-
 /// Where a chord's arc ends on its section conic.
 #[derive(Clone, Copy, Debug)]
 enum ArcEnd<T> {
@@ -2532,7 +2509,7 @@ fn dihedral_sine<T: Decide>(
 ///    chord from a vertex to itself or to a copy of its site
 ///    ([`same_site`]) is the whole conic, run the same way; on
 ///    a ruling section, and in the plane × plane and along-edge lanes,
-///    a self-loop stays a lone site (`None`, the placeholder circle). A
+///    a self-loop stays a lone site (`None`, a self-loop with no carrier). A
 ///    self-loop along a closed edge never reaches here: it copies the
 ///    edge ([`closed_edge_spec`]).
 /// 3. Describe as `Intersection { wall, aux plane, witness }` with the
@@ -4927,8 +4904,7 @@ fn along_edge_spec<T: Decide>(
 /// every lane — the segment is the edge, so no section is asked — run
 /// the way the chord's `mef` `site` needs
 /// ([`closed_chord_runs_forward`]). It is stated in the chart of the
-/// face it divides, on which it lies: a whole-turn scaffold circle reads
-/// as a null edge's placeholder (`containment::carrier_loop`).
+/// face it divides, on which it lies.
 fn closed_edge_spec<T: Decide>(
     body: &Body<T>,
     edge: EdgeKey,
@@ -5036,9 +5012,7 @@ fn closed_chord_runs_forward<T: Decide>(
                 .ok_or_else(|| corrupt_he(x))
         };
         let null = edge_of(next)?;
-        let is_null = body
-            .edge(null)
-            .is_some_and(|n| n.curve().has_no_carrier());
+        let is_null = body.edge(null).is_some_and(|n| n.curve().has_no_carrier());
         Ok(d.parent_loop == split && is_null && edge_of(prev)? == null)
     };
     let own = match (between_nulls(e.he_plus)?, between_nulls(e.he_minus)?) {
@@ -5716,7 +5690,7 @@ impl ChordJoiner {
             minted.push(created.edge);
             second = Some(created.face);
         }
-        // A placeholder's strut (no curve) keeps the re-homing below.
+        // A lone site's strut (no carrier) keeps the re-homing below.
         if let Some(lone) = plan.strut
             && curve.spec.is_some()
             && let (Some((first, _)), Some(second), &[e1, e2]) = (newf, second, &minted[..])
@@ -8038,7 +8012,9 @@ mod null_site_rows {
         let stale = body.vertices.insert(data);
         body.vertices.remove(stale);
         assert_eq!(null_site(&body, &[stale]), Err(StaleSite), "a stale root");
-        let Some(CurveGeom::NoCarrier(crate::null::NoCarrier::Null(attr))) = body.curves.get_mut(curve) else {
+        let Some(CurveGeom::NoCarrier(crate::null::NoCarrier::Null(attr))) =
+            body.curves.get_mut(curve)
+        else {
             panic!("the strut's curve is null scaffolding");
         };
         attr.above_end = stale;

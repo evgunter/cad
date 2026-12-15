@@ -73,7 +73,7 @@ use crate::body::Body;
 use crate::chord_join::{
     ChordJoiner, ConicCrossingsCase, CutOutcome, Datum, FragmentRows, JoinError, JoinLane, Leave,
     SectionCase, SectionConic, SectionCtx, SegmentEdge, WallSection, corrupt_edge, corrupt_face,
-    corrupt_he, corrupt_loop, he_face, lone_site_placeholder, wall_section,
+    corrupt_he, corrupt_loop, he_face, wall_section,
 };
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
 use crate::null::{CurveGeom, NullFacePair};
@@ -1156,16 +1156,13 @@ impl<T: Decide> Sweep<T> {
         for &he in &hes {
             let he_data = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?;
             let edge = body.linked_edge(he_data.edge, EntityId::HalfEdge(he), "edge");
+            // An edge with no carrier bounds nothing; a loop of such
+            // edges alone is a point.
             let CurveGeom::Certified(curve) = edge.curve() else {
+                placeholders += 1;
                 continue;
             };
             let end = body.half_edge_end(he).ok_or_else(|| corrupt_he(he))?;
-            // A placeholder bounds nothing, whatever plane its circle
-            // lies in; a loop of placeholders alone is a point.
-            if lone_site_placeholder(he_data.start, end, curve) {
-                placeholders += 1;
-                continue;
-            }
             let conic: &dyn geom::Conic<T> = match curve.carrier() {
                 // A chord: the shoelace is exact.
                 geom::Curve3::Line(_) => continue,

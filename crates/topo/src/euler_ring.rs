@@ -244,11 +244,11 @@ use crate::entity::{
 #[cfg(debug_assertions)]
 use crate::euler::ArenaDelta;
 use crate::euler::FaceSurface;
+use crate::euler::RechartDoor;
 use crate::euler::{
     BadArgument, Clearing, EulerOpError, KillAnchor, KillInto, KillRun, NewCurve, Records,
     RunExtent, require_halves, shared_loop,
 };
-use crate::euler::RechartDoor;
 use crate::geometry::{CurveKey, SurfaceKey};
 use crate::joint::JointElement;
 use crate::live::{Arg, Live, link, linked, lookup, require_key};
@@ -1510,14 +1510,7 @@ impl<T: Decide> Body<T> {
         );
         // ---- Geometry gate (still no mutation): certify u → w (the
         // he_plus forward order).
-        let new = self.gate_new_edge(
-            curve,
-            (u, p_u),
-            (w, p_w),
-            [face_key; 2],
-            |_| Ok(()),
-            tol,
-        )?;
+        let new = self.gate_new_edge(curve, (u, p_u), (w, p_w), [face_key; 2], |_| Ok(()), tol)?;
         // ---- The pcurve rows the new halves need (still no mutation):
         // he_plus → ring … prev(ring) → he_minus → target … prev(target).
         let rows = self.plan_new_site_rows(
@@ -1609,14 +1602,7 @@ impl<T: Decide> Body<T> {
         );
         // ---- Geometry gate (still no mutation): certify u → w (the
         // he_plus forward order).
-        let new = self.gate_new_edge(
-            curve,
-            (u, p_u),
-            (w, p_w),
-            [face_key; 2],
-            |_| Ok(()),
-            tol,
-        )?;
+        let new = self.gate_new_edge(curve, (u, p_u), (w, p_w), [face_key; 2], |_| Ok(()), tol)?;
         // ---- The pcurve rows the new halves need (still no mutation):
         // he_plus → he_minus → target … prev(target).
         let rows = self.plan_new_site_rows(
@@ -1698,14 +1684,7 @@ impl<T: Decide> Body<T> {
         );
         // ---- Geometry gate (still no mutation): certify u → w (the
         // he_plus forward order).
-        let new = self.gate_new_edge(
-            curve,
-            (u, p_u),
-            (w, p_w),
-            [face_key; 2],
-            |_| Ok(()),
-            tol,
-        )?;
+        let new = self.gate_new_edge(curve, (u, p_u), (w, p_w), [face_key; 2], |_| Ok(()), tol)?;
         // ---- The pcurve rows the new halves need (still no mutation):
         // he_plus → ring … prev(ring) → he_minus.
         let rows = self.plan_new_site_rows(
@@ -1796,14 +1775,7 @@ impl<T: Decide> Body<T> {
         );
         // ---- Geometry gate (still no mutation): certify u → w (the
         // he_plus forward order).
-        let new = self.gate_new_edge(
-            curve,
-            (u, p_u),
-            (w, p_w),
-            [face_key; 2],
-            |_| Ok(()),
-            tol,
-        )?;
+        let new = self.gate_new_edge(curve, (u, p_u), (w, p_w), [face_key; 2], |_| Ok(()), tol)?;
         // ---- The pcurve rows the new halves need (still no mutation):
         // he_plus → he_minus.
         let rows = self.plan_new_site_rows(

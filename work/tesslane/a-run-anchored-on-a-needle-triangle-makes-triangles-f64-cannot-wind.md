@@ -131,4 +131,4 @@ by `work/oneround/an-edge-with-no-locus-of-its-own-has-no-carrier.md`,
 which changes that row back. (2026-12-15: main retired `split_rulings.rs`
 in `15e7532cb0`; the box's refusal of the 1000 cone's full revolve is now
 pinned by `sweep`'s
-`session_box_reach::a_full_revolves_seam_placeholder_past_the_box_refuses_a_cone_inside_it`.)
+`session_box_reach::a_full_revolved_cone_with_its_rim_on_the_boxs_face_builds`.)

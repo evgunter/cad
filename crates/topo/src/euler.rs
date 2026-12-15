@@ -170,9 +170,9 @@
 //! - Chord-line sugar for polyhedral construction and the migrated M1
 //!   suites: [`Body::mev_line`](crate::construction::Construct::mev_line), [`Body::mef_chord`](crate::construction::Construct::mef_chord),
 //!   [`Body::mekr_chord`](crate::construction::Construct::mekr_chord) derive the spec from the site's endpoint
-//!   points ([`geom_brep::EdgeCurveSpec::line_between`]; self-loop
-//!   sites use the canonical scaffolding circle,
-//!   [`geom_brep::EdgeCurveSpec::self_loop_circle_at`]).
+//!   points ([`geom_brep::EdgeCurveSpec::line_between`]); at a self-loop
+//!   site the new edge has no carrier until it is described
+//!   ([`crate::null`]).
 //! - The new face joins the old face's shell (membership plus
 //!   back-pointer).
 //!
@@ -2427,7 +2427,8 @@ impl<T: Decide> Body<T> {
     {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
-        let created = self.mev_with(site, NewVertexAt::Point(point), NewCurve::Given(curve), tol)?;
+        let created =
+            self.mev_with(site, NewVertexAt::Point(point), NewCurve::Given(curve), tol)?;
         #[cfg(debug_assertions)]
         self.assert_euler_postcondition(before, ArenaDelta::MEV, "mev");
         Ok(created)
@@ -5785,7 +5786,7 @@ mod tests {
         let before = deep_snapshot(&body);
         for (point, spec) in [
             (far, geom_brep::EdgeCurveSpec::line_between(here, far)),
-            (here, geom_brep::EdgeCurveSpec::self_loop_circle_at(here)),
+            (here, crate::test_support_fixtures::unit_circle_from(here)),
         ] {
             let site = MevSite::Fan {
                 he1: nul.he_plus,
@@ -5833,7 +5834,7 @@ mod tests {
                     he1: nul.he_minus,
                     he2: nul.he_plus,
                 },
-                geom_brep::EdgeCurveSpec::self_loop_circle_at(here),
+                crate::test_support_fixtures::unit_circle_from(here),
                 FaceSurface::Inherit,
                 tol,
             )
@@ -6185,7 +6186,7 @@ mod tests {
             .mev(
                 site,
                 here,
-                geom_brep::EdgeCurveSpec::self_loop_circle_at(here),
+                crate::test_support_fixtures::unit_circle_from(here),
                 tol,
             )
             .expect("the M7-8 edge re-certifies where nothing moves");
@@ -6228,7 +6229,7 @@ mod tests {
         assert_eq!(carrier_bits(&body, edge), carrier_before);
         body.set_edge_curve(
             created.edge,
-            geom_brep::EdgeCurveSpec::self_loop_circle_at(here),
+            crate::test_support_fixtures::unit_circle_from(here),
             tol,
         )
         .unwrap();
@@ -6361,7 +6362,7 @@ mod tests {
                     he2: d.he_plus,
                 },
                 p_old,
-                geom_brep::EdgeCurveSpec::self_loop_circle_at(p_old),
+                crate::test_support_fixtures::unit_circle_from(p_old),
                 tol,
             )
             .unwrap();
@@ -6414,7 +6415,7 @@ mod tests {
         body.mev(
             MevSite::Fan { he1: stale, he2 },
             p_old,
-            geom_brep::EdgeCurveSpec::self_loop_circle_at(p_old),
+            crate::test_support_fixtures::unit_circle_from(p_old),
             tol,
         )
         .unwrap();
@@ -7081,7 +7082,12 @@ mod tests {
             b.mev_line(site, at + geom_core::Vec3::new(0.5, 0.0, 0.0), tol)
         });
         assert_torn_op_panics("mev", body, premise, |b| {
-            b.mev(site, at, EdgeCurveSpec::self_loop_circle_at(at), tol)
+            b.mev(
+                site,
+                at,
+                crate::test_support_fixtures::unit_circle_from(at),
+                tol,
+            )
         });
     }
 
@@ -7283,8 +7289,13 @@ mod tests {
                     body.mev_null(site, crate::construction::NewVertexSide::Above)
                         .unwrap()
                 } else {
-                    body.mev(site, at, EdgeCurveSpec::self_loop_circle_at(at), tol)
-                        .unwrap()
+                    body.mev(
+                        site,
+                        at,
+                        crate::test_support_fixtures::unit_circle_from(at),
+                        tol,
+                    )
+                    .unwrap()
                 };
                 assert_eq!(validate(&body), Ok(()), "{door}");
                 for &h in &halves {

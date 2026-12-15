@@ -6782,10 +6782,7 @@ pub(crate) fn closed_by_tier<T: Real>(
     // ch. 14/15 surgery transients, refused by name exactly like the
     // other scaffolding shapes (see `crate::null`).
     for (edge_key, edge) in body.edges.iter() {
-        if matches!(
-            body.curves.get(edge.curve),
-            Some(CurveGeom::NoCarrier(_))
-        ) {
+        if matches!(body.curves.get(edge.curve), Some(CurveGeom::NoCarrier(_))) {
             errors.push(ValidationError::NullEdgeAtRest { edge: edge_key });
         }
     }

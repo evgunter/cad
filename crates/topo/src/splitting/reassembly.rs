@@ -31,11 +31,9 @@ use geom_core::{Point3, Tol, Vec3};
 use super::split_scratch;
 use crate::body::Body;
 use crate::entity::{FaceKey, LoopBoundary};
-use crate::euler::{FaceSurface, MefSite};
-use crate::euler_ring::MekrSite;
+use crate::euler::FaceSurface;
 use crate::test_support_fixtures::{FaceGeometry, prism_ops};
 use crate::validate::{validate, validate_closed};
-use geom_brep::EdgeCurveSpec;
 
 /// A geometric quad prism (profile in x–y, extruded +z): planar Newell
 /// surfaces, certified chord-line carriers.
@@ -108,36 +106,25 @@ pub(crate) fn reglue_pair<T: geom_core::Decide + crate::props::AtRestPolicy>(
     // The zip, derived from OUR op semantics (see the trace in the PR
     // writeup): pair 0 via mekr (kills the ring loop) + kev; pairs
     // n−1 … 1 via mef + kev + kef(rs[j+1 mod n]); final kef(rs[1]).
-    let self_loop = |body: &Body<T>, he| EdgeCurveSpec::self_loop_circle_at(point_of(body, he));
-    // The zip's kills merge a vertex into its coincident copy across a
-    // certified closing circle, and the merged fan's chords must still
-    // end where they land: the band-taking kill re-certifies each one.
+    // Each pair is fused (`crate::fuse::fuse`): the copy moved onto the
+    // corner's stored point, its distance decided and its chords
+    // certified again there, then a null joint and its kill.
+    let start =
+        |body: &Body<T>, he: crate::entity::HalfEdgeKey| body.get_half_edge(he).unwrap().start;
     for j in crate::boolean::zip::fusion_order(n) {
-        let he_plus = if j == 0 {
-            body.mekr(
-                MekrSite::Cycles {
-                    target: ob[0],
-                    ring: rs[0],
-                },
-                self_loop(body, ob[0]),
-                tol,
-            )
-            .unwrap()
-            .he_plus
+        let joint = if j == 0 {
+            crate::fuse::Joint::Loops {
+                target: ob[0],
+                ring: rs[0],
+            }
         } else {
-            body.mef(
-                MefSite::Chords {
-                    he1: ob[j],
-                    he2: rs[j],
-                },
-                self_loop(body, ob[j]),
-                FaceSurface::Inherit,
-                tol,
-            )
-            .unwrap()
-            .he_plus
+            crate::fuse::Joint::Chord {
+                he1: ob[j],
+                he2: rs[j],
+            }
         };
-        body.kev_describing(he_plus, &[], tol).unwrap();
+        let keep = start(body, ob[j]);
+        body.fuse_door(joint, keep, tol).unwrap();
         if j != 0 {
             body.kef(rs[(j + 1) % n]).unwrap();
         }

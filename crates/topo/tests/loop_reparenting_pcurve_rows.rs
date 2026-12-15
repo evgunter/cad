@@ -2622,7 +2622,7 @@ fn mef_lone_derives_the_parents_bit_on_its_chart_and_writes_the_stated_one_elsew
             MefSite::Lone {
                 r#loop: seed.r#loop,
             },
-            EdgeCurveSpec::self_loop_circle_at(origin),
+            topo::test_support::unit_circle_from(origin),
             spec.build(&body, own, second),
             tol(),
         );

@@ -598,9 +598,9 @@ fn graft_solids_impl<T: geom_brep::ScalarLanes>(
     for (k, c) in src.curves.iter() {
         let mapped = match c {
             CurveGeom::Certified(_)
-            | CurveGeom::NoCarrier(crate::null::NoCarrier::Joint | crate::null::NoCarrier::SelfLoop) => {
-                c.clone()
-            }
+            | CurveGeom::NoCarrier(
+                crate::null::NoCarrier::Joint | crate::null::NoCarrier::SelfLoop,
+            ) => c.clone(),
             CurveGeom::NoCarrier(crate::null::NoCarrier::Null(attr)) => {
                 let mut attr = *attr;
                 let holder = GeomRef::Curve(k);

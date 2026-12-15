@@ -520,9 +520,10 @@ pub trait Construct<T: geom_core::Real> {
     /// - distinct end vertices ⇒ the chord line between their points
     ///   ([`EdgeCurveSpec::line_between`]);
     /// - a self-loop site (`Lone`, `Chords` with `he1 == he2`, or both
-    ///   halves starting at one vertex) ⇒ the canonical scaffolding
-    ///   circle at the shared point
-    ///   ([`EdgeCurveSpec::self_loop_circle_at`]).
+    ///   halves starting at one vertex) ⇒ a self-loop with no carrier
+    ///   ([`crate::NoCarrier::SelfLoop`]), certified nothing and asked
+    ///   nothing, until [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve) describes it; its
+    ///   halves hold their loops open, as a null edge's do.
     ///
     /// The dispatch is **structural** (key equality, never a scalar
     /// comparison); two *distinct* vertices at coincident coordinates
@@ -554,8 +555,8 @@ pub trait Construct<T: geom_core::Real> {
     /// were complete, has its merged loop re-minted with both halves in
     /// it before any mutation, on the terms `mev` states.
     ///
-    /// **Minting order** (D9, exact): curve (placeholder, anchored at the
-    /// target anchor vertex's coordinates), edge, `he_plus`, `he_minus`.
+    /// **Minting order** (D9, exact): curve, edge, `he_plus`,
+    /// `he_minus`.
     /// **Kill order**: the ring loop (with its provenance entry and every
     /// null-face record naming it, as a null-face record lives only while
     /// its face holds both loops it names — [`crate::null`]), after the
@@ -606,9 +607,9 @@ pub trait Construct<T: geom_core::Real> {
     /// [`Body::mekr`](crate::construction::Construct::mekr) with derived scaffolding geometry — the
     /// polyhedral/migration sugar (see `crate::euler`'s geometry
     /// policy): the chord line between the two anchor vertices' points
-    /// (`EdgeCurveSpec::line_between`), or the canonical scaffolding
-    /// circle when both anchors are one vertex (structural key
-    /// equality — `EdgeCurveSpec::self_loop_circle_at`).
+    /// (`EdgeCurveSpec::line_between`), or a self-loop with no carrier
+    /// until described when both anchors are one vertex (structural key
+    /// equality — [`crate::NoCarrier::SelfLoop`]).
     ///
     /// # Errors
     ///

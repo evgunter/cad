@@ -842,10 +842,6 @@ pub(crate) struct ConicArc<T: geom_core::Real> {
     /// them (`Curve3::eval`), so every reading of an end reads the point
     /// whose pin to its vertex was certified.
     ends: [Point3<T>; 2],
-    /// The span's turn ([`Self::of`]): short of a whole turn, a whole
-    /// turn (over one never builds a `ConicArc`), or `Err` where it is
-    /// unsettled with any overlap within the escalation band.
-    span_turn: Result<Within, Indeterminate>,
     /// The arc's parameter interval on its carrier ([`Self::carrier`]).
     span: (T, T),
 }
@@ -926,11 +922,25 @@ impl<T: Decide> ConicArc<T> {
     /// [`Self::of`] over an interval and its extent.
     fn read(
         carrier: &geom::Curve3<T>,
-        (t0, t1): (T, T),
+        span: (T, T),
         extent: Extent<T>,
         rows: ConicRows,
         band: Band,
     ) -> Result<Option<Self>, ConicArcError> {
+        Ok(Self::read_turned(carrier, span, extent, rows, band)?.map(|(arc, _)| arc))
+    }
+
+    /// [`Self::read`], with the span's turn beside the arc: short of a
+    /// whole turn, a whole turn (over one never builds a `ConicArc`), or
+    /// `Err` where it is unsettled with any overlap within the
+    /// escalation band.
+    fn read_turned(
+        carrier: &geom::Curve3<T>,
+        (t0, t1): (T, T),
+        extent: Extent<T>,
+        rows: ConicRows,
+        band: Band,
+    ) -> Result<Option<(Self, Result<Within, Indeterminate>)>, ConicArcError> {
         // A conic arc, read in its carrier's own period.
         let (Some(_), Some(one_turn)) = (carrier.conic(), carrier.period()) else {
             return Ok(None);
@@ -958,9 +968,7 @@ impl<T: Decide> ConicArc<T> {
             }
         });
         // An arc kept on an unsettled turn rests on no escalation: its
-        // readings are superseded by the arc (`k_stats::splice_superseded`),
-        // and a scaffold that does read the turn records it itself
-        // (`carrier_loop`).
+        // readings are superseded by the arc (`k_stats::splice_superseded`).
         match turn {
             Err(undecided) if undecided.not_over_at_sup() => {
                 geom_core::k_stats::splice_superseded(recording);
@@ -982,12 +990,14 @@ impl<T: Decide> ConicArc<T> {
             }
             Err(TurnUndecided { diag, .. }) => Err(diag),
         };
-        Ok(Some(Self {
-            carrier: carrier.clone(),
-            ends: [carrier.eval(t0), carrier.eval(t1)],
+        Ok(Some((
+            Self {
+                carrier: carrier.clone(),
+                ends: [carrier.eval(t0), carrier.eval(t1)],
+                span: (t0, t1),
+            },
             span_turn,
-            span: (t0, t1),
-        }))
+        )))
     }
 
     /// The carrier read as a conic: the probes' placement.
@@ -1380,29 +1390,6 @@ pub(crate) fn carrier_loop<T: Decide>(
             continue;
         };
         match ConicArc::of(curve.carrier(), curve.turn(), conic, band) {
-            // A whole-turn scaffold circle is how
-            // `EdgeCurveSpec::self_loop_circle_at` certifies a NULL edge:
-            // a deliberately arbitrary unit circle, which the conic row
-            // would cross as a real one. Nothing in the edge tells that
-            // placeholder from an honest whole-turn scaffold, so the loop
-            // is not read; and a scaffold whose span is in the band is
-            // not known to be either, so it escalates on that span.
-            Ok(Some(k)) if curve.description().is_scaffold() => match k.span_turn {
-                Ok(Within::Short) => edges.push(LoopEdge::Conic(k)),
-                Ok(Within::Whole) => return Err(corrupt()),
-                Err(diag) => {
-                    // The arc set this escalation aside (`ConicArc::read`);
-                    // the scaffold's refusal rests on it.
-                    geom_core::k_stats::relog(&geom_core::k_stats::Recorded {
-                        verdicts: Vec::new(),
-                        escalations: vec![geom_core::k_stats::Escalation { source: diag }],
-                        marks: Vec::new(),
-                    });
-                    return Err(PointInLoopError::on_margin(r#loop, LoopDecision::ArcSpan)(
-                        diag,
-                    ));
-                }
-            },
             Ok(Some(k)) => edges.push(LoopEdge::Conic(k)),
             Ok(None) => edges.push(match *curve.carrier() {
                 geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) => {
@@ -2353,6 +2340,24 @@ mod tests {
         .expect("a forward fixture span");
         ConicArc::read(carrier, (t0, t1), extent, rows, band)
     }
+
+    /// [`conic_of`] with the span's turn beside the arc.
+    fn conic_turn_of<T: Decide>(
+        carrier: &geom::Curve3<T>,
+        (t0, t1): (T, T),
+        rows: ConicRows,
+        band: Band,
+    ) -> Result<Option<(ConicArc<T>, Result<Within, Indeterminate>)>, ConicArcError> {
+        let extent = Extent::forward(
+            "test_conic_extent",
+            t0,
+            t1,
+            geom_core::InfSpeed::new(T::one()),
+            band,
+        )
+        .expect("a forward fixture span");
+        ConicArc::read_turned(carrier, (t0, t1), extent, rows, band)
+    }
     use geom_core::Tol;
 
     /// An arc's end neighbourhood is the band's own width along the
@@ -3087,72 +3092,6 @@ mod tests {
         }
     }
 
-    /// **A null self-loop is not its placeholder circle.** `mef`'s lone
-    /// site certifies the new edge as `self_loop_circle_at(p)`, the unit
-    /// circle about `p + x̂`. Read as an arc it would put that circle's
-    /// centre `In` a region the null edge does not bound; the walk
-    /// refuses each loop holding it instead.
-    #[test]
-    fn a_scaffold_circle_is_refused_not_read_as_an_arc() {
-        let tol = Tol::witness();
-        let band = Band::linear(tol).unwrap();
-        let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
-        let circ = body
-            .mef_chord(
-                crate::euler::MefSite::Lone {
-                    r#loop: seed.r#loop,
-                },
-                tol,
-            )
-            .unwrap();
-        let centre = Point3::new(1.0, 0.0, 0.0);
-        let up = geom::Frame::new(
-            Point3::origin(),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        );
-        for lp in [seed.r#loop, circ.r#loop] {
-            let got = point_in_loop(&body, lp, up, centre, band);
-            assert!(
-                matches!(got, Err(PointInLoopError::CorruptLoop { r#loop }) if r#loop == lp),
-                "the placeholder's centre is refused on {lp:?}, got {got:?}"
-            );
-        }
-        // The same placeholder wound ε/2 past a period. Certification
-        // reads that overlap Zero at the build's band — a whole turn — and
-        // the walk is asked at a band ten times finer, where ε/2 is IN
-        // the band: whether it is a whole turn is not known there, so the
-        // walk escalates on the span row rather than calling the loop
-        // corrupt. (Certification's winding row meters the same `τ − w`
-        // at the same lever, so at one band an in-band span never
-        // certifies; a finer walk band is the only way in.)
-        let eps = band.zero();
-        let mut spec = geom_brep::EdgeCurveSpec::self_loop_circle_at(Point3::new(0.0, 0.0, 0.0));
-        let over = spec.param_end + 0.5 * eps;
-        spec.param_end = over;
-        if let geom_brep::EdgeDescriptionSpec::Scaffold(geom_brep::MappedCurve {
-            source: geom_brep::MappedSource::RevolvedPoint { ref mut angle, .. },
-            ..
-        }) = spec.description
-        {
-            *angle = over;
-        }
-        body.set_edge_curve(circ.edge, spec, tol)
-            .expect("an overlap inside the build's band certifies");
-        let fine = Band::new(0.1 * eps, eps).expect("a finer band");
-        let got = point_in_loop(&body, circ.r#loop, up, centre, fine);
-        assert!(
-            matches!(
-                &got,
-                Err(PointInLoopError::Escalated { r#loop, decision: LoopDecision::ArcSpan, diag, .. })
-                    if *r#loop == circ.r#loop
-                        && diag.predicate == Some("point_in_arc_loop_conic_span")
-            ),
-            "an in-band scaffold span escalates on its span row, got {got:?}"
-        );
-    }
-
     /// What a conic span reads as, the question `ConicArc::of` asks
     /// ("not over"): wound past a period, escalated (on a margin or a
     /// straddle), or an arc with its turn — short (`Positive`), whole
@@ -3224,10 +3163,10 @@ mod tests {
 
     /// The span as `ConicArc::of` now reads it.
     fn new_span_rule(carrier: &geom::Curve3<f64>, span: (f64, f64), band: Band) -> SpanRead {
-        match conic_of(carrier, span, WALK_ROWS.conic(), band) {
+        match conic_turn_of(carrier, span, WALK_ROWS.conic(), band) {
             Err(ConicArcError::WoundPastPeriod) => SpanRead::Wound,
             Err(ConicArcError::Escalated(e)) => SpanRead::Escalated(e.escalation),
-            Ok(Some(k)) => SpanRead::Arc(k.span_turn.ok().map(|turn| match turn {
+            Ok(Some((_, span_turn))) => SpanRead::Arc(span_turn.ok().map(|turn| match turn {
                 Within::Short => Sign::Positive,
                 Within::Whole => Sign::Zero,
             })),

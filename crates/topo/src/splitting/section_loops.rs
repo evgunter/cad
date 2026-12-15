@@ -128,8 +128,8 @@ fn chord_direction<T: Real>(body: &Body<T>, l: LoopKey, points: &[Point3<T>]) ->
 }
 
 /// The principal direction (`u_ref`) of the section conic the cycle at
-/// `first` is, when that cycle is one edge on a section conic that is no
-/// placeholder ([`crate::chord_join::lone_site_placeholder`]).
+/// `first` is, when that cycle is one edge on a section conic (an edge
+/// with no carrier has none).
 fn whole_conic_principal<T: Real>(
     body: &Body<T>,
     first: crate::entity::HalfEdgeKey,
@@ -138,8 +138,7 @@ fn whole_conic_principal<T: Real>(
     let curve = body
         .linked_edge(he.edge, crate::entity::EntityId::HalfEdge(first), "edge")
         .certified()?;
-    let end = body.half_edge_end(first)?;
-    if he.next != first || crate::chord_join::lone_site_placeholder(he.start, end, curve) {
+    if he.next != first {
         return None;
     }
     curve.carrier().conic().map(|k| k.plane_basis().0)

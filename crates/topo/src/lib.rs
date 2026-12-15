@@ -673,7 +673,7 @@ pub mod test_support {
         fresh_keyed_body, geometric_cube, holed_block, identity_map, kill_under_a_null_strut, line,
         mapped_cube, plane, plane_every_face, plant_disc_face, plant_ring_face, prism, prism_ops,
         prism_z, set_sheet_sense, split_plane, straddle_seat, tool_on_a_block_corner, turned_brick,
-        wedge_on_a_block_top,
+        unit_circle_from, wedge_on_a_block_top,
     };
     pub use crate::test_support_fixtures::{Stored, seamless_drum};
     pub use crate::test_support_impl::ArenaCounts;
@@ -1938,6 +1938,7 @@ pub use clearance::{ClearanceLane, ClearanceLaneOf};
 pub use coincidence::{
     Backing, Cited, Cites, Coincidence, DecisionSite, Discharge, OwnRow, Relation, RowCell,
 };
+pub use fuse::{Fused, Joint};
 pub use geom::Curve3;
 pub use geom::Surface;
 pub use geom_brep::{
@@ -1956,7 +1957,6 @@ pub use merge_faces::{
     EdgeDescribeFailure, MergeCoplanarError, MergeCoplanarOutcome, MergeDecision, MergeKind,
     MergedGroup, OutlineVerdict, SkippedMerge,
 };
-pub use fuse::{Fused, Joint};
 pub use null::{CurveGeom, NoCarrier};
 pub use offset_axial::{is_axial, offset_charts_together};
 pub use offset_derive::{

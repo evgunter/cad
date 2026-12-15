@@ -1624,7 +1624,7 @@ fn mekr_site_chord(body: &Body<f64>, site: MekrSite) -> Option<geom_brep::EdgeCu
     };
     let point = |v| crate::readback::vertex_point(body, v).ok();
     Some(if u == w {
-        geom_brep::EdgeCurveSpec::self_loop_circle_at(point(u)?)
+        crate::test_support_fixtures::unit_circle_from(point(u)?)
     } else {
         geom_brep::EdgeCurveSpec::line_between(point(u)?, point(w)?)
     })

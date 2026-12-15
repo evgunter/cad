@@ -60,7 +60,6 @@
 
 use geom::Curve3;
 use geom::Surface;
-use geom_core::UnitVec3;
 use geom_core::period::{Exact, Extent, NotForward, Turn, TurnRows, TurnUndecided, Within};
 use geom_core::spline::SpanLocate;
 use geom_core::{
@@ -2315,54 +2314,6 @@ impl<T: Real> EdgeCurveSpec<T> {
         match rest {
             crate::RestLocus::Chart(surface) => self.at_rest_in_chart(surface, false),
             crate::RestLocus::Pair(pair) => self.at_rest_on_pair(pair),
-        }
-    }
-
-    /// The canonical full-period self-loop spec at `p`: a unit circle
-    /// through `p` (center `p + x̂`, axis `ẑ`, parameters `0 … τ`),
-    /// described as `p`'s trajectory under a full revolution about
-    /// that center.
-    ///
-    /// **Scaffolding convention**: null edges at `p` need *some*
-    /// certified closed carrier during construction sequences whose
-    /// real geometry arrives later (or never reaches rest — ring
-    /// scaffolding is typically consumed by `kemr`). Two shapes
-    /// qualify: self-loop edges (both endpoints one vertex — `mef`'s
-    /// circular/lone sites), and null edges between two **distinct**
-    /// bitwise-coincident vertices (sweep's zip closure; the book's
-    /// `loopglue` does the same) — the endpoint-pin certification
-    /// holds either way, because the full-period parameter interval
-    /// makes both endpoint evaluations the *same* identity, forcing
-    /// bitwise coincidence. This is that deterministic choice: honest
-    /// data (the carrier truly is this circle and truly closes at
-    /// `p`), deliberately arbitrary geometry — the stored parameter
-    /// interval `(0, τ)` is exactly the certified-cache case the
-    /// module docs cover.
-    pub fn self_loop_circle_at(p: Point3<T>) -> Self {
-        use geom_core::{Affine3, Point2, Vec3};
-        let center = p + Vec3::unit_x();
-        let circle = geom::Circle::new(
-            // The written frame `u = −x̂`, `w = ẑ`: the half turn about
-            // `ẑ`, exact at every scalar, placed at the centre.
-            geom::Frame::of_motion(&geom_core::RigidMotion::half_turn_z().with_origin(center)),
-            geom_core::Size::one(),
-        );
-        Self {
-            description: EdgeDescriptionSpec::Scaffold(crate::mapped::MappedCurve::whole(
-                crate::mapped::MappedSource::RevolvedPoint {
-                    point: Point2::new(T::zero(), T::zero()),
-                    place: Affine3::translation(p - Point3::origin()),
-                    axis: geom::Line {
-                        origin: center,
-                        dir: UnitVec3::exact_z(),
-                    },
-                    // A whole revolution, an angle by construction.
-                    angle: geom_core::period::Period::<T>::angle().length(),
-                },
-            )),
-            carrier: Curve3::Circle(circle),
-            param_start: T::zero(),
-            param_end: circle.period().length(),
         }
     }
 }
@@ -8512,9 +8463,20 @@ mod tests {
     }
 
     #[test]
-    fn self_loop_circle_certifies_at_its_anchor() {
+    fn a_whole_turn_certifies_from_its_start_to_itself_and_a_line_there_does_not() {
         let p = Point3::new(-2.0, 0.5, 7.0);
-        let spec = EdgeCurveSpec::self_loop_circle_at(p);
+        // The unit circle about `p + x̂`, normal `ẑ`, starting at `p`.
+        let circle = geom::Circle::new(
+            geom::Frame::new(
+                p + geom_core::Vec3::unit_x(),
+                geom_core::Vec3::unit_z(),
+                -geom_core::Vec3::unit_x(),
+            ),
+            geom_core::Size::one(),
+        );
+        let spec =
+            EdgeCurveSpec::arc_of_circle(Curve3::Circle(circle), 0.0, circle.period().length())
+                .unwrap();
         EdgeCurve::certify(
             spec.clone(),
             p,
@@ -8525,9 +8487,8 @@ mod tests {
             NurbsLane::certified(),
         )
         .unwrap();
-        // Coincident-endpoint LINE specs, by contrast, poison and are
-        // refused (typed, no panic) — the reason the circle convention
-        // exists.
+        // A coincident-endpoint LINE spec, by contrast, poisons and is
+        // refused (typed, no panic).
         let bad = EdgeCurveSpec::line_between(p, p);
         assert!(
             EdgeCurve::certify(

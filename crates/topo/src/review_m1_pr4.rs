@@ -960,7 +960,7 @@ fn hexagon_pillow_with_fully_degenerate_coordinates_is_stable() {
     let degenerate_pillow = || {
         let mut body = Body::<f64>::new();
         let seed = body.mvfs(p7, true).unwrap();
-        let circle = || geom_brep::EdgeCurveSpec::self_loop_circle_at(p7);
+        let circle = || crate::test_support_fixtures::unit_circle_from(p7);
         let first = body
             .mev(
                 MevSite::Lone {

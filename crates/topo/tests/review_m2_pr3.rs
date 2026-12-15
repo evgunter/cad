@@ -310,7 +310,7 @@ fn survives_atomicity_deep_snapshots_on_every_failure_path() {
     let err = body
         .mef(
             MefSite::Chords { he1: he, he2: he },
-            EdgeCurveSpec::self_loop_circle_at(Point3::origin()),
+            topo::test_support::unit_circle_from(Point3::origin()),
             FaceSurface::Shared {
                 key: stale_surface,
                 sense: true,
@@ -330,7 +330,7 @@ fn survives_atomicity_deep_snapshots_on_every_failure_path() {
     // 3. mef whose curve fails certification (wrong carrier): the
     //    self-loop site (trivially same-loop) with a carrier pinned
     //    nowhere near start(he1).
-    let mut bad = EdgeCurveSpec::self_loop_circle_at(Point3::new(50.0, 50.0, 50.0));
+    let mut bad = topo::test_support::unit_circle_from(Point3::new(50.0, 50.0, 50.0));
     bad.param_start = 0.0; // keep the spec well-formed; endpoints are wrong
     let err = body
         .mef(

@@ -2,8 +2,8 @@
 //! `kfmrh(a_face, b_face)` — the cross-shell fusion (or same-shell
 //! genus form once a previous polygon already fused the shells) that
 //! ch. 12's `loopglue` was promised as a second consumer for — then
-//! the loopglue zip itself: per coincident vertex pair one scaffolding
-//! `mekr`/`mef` + `kev`, per doubled seam edge a `kef`; the section
+//! the loopglue zip itself: per coincident vertex pair one fusion
+//! ([`crate::fuse::fuse`]), per doubled seam edge a `kef`; the section
 //! faces die and the seam becomes ordinary edges of the result.
 //!
 //! **Correspondence is record data** (F9): the ring half-edge matched
@@ -23,13 +23,11 @@
 //! any surgery
 //! ([`BooleanError::SeamOrientation`]) rather than zipped.
 //!
-//! Scaffolding carriers use the canonical full-period self-loop spec
-//! ([`EdgeCurveSpec::self_loop_circle_at`](geom_brep::EdgeCurveSpec::self_loop_circle_at)),
-//! whose endpoint-pin certification *requires* the zipped vertex
-//! pairs to be bitwise coincident — the pipeline's coincidences are (crossing points are
-//! computed once and inserted into both bodies; ring vertices copy the
-//! pierce point bitwise); anything less refuses loudly at
-//! certification, never zips approximately.
+//! Each pair's two vertices are decided coincident by their margin,
+//! the one moved onto the other's stored point, and every edge the move
+//! touches certified again there ([`crate::fuse::fuse`]); the joint
+//! between them then has no carrier and its kill moves nothing. A pair
+//! decided apart refuses, and one in the band escalates.
 //!
 //! **A pinch is one vertex per cone** ([`split_cones`]): before any
 //! zip, each operand vertex whose section corners lead into several
@@ -200,18 +198,22 @@ pub(super) fn point_classes<T: geom_core::Real>(
 /// class's live vertices sit on several of its keys, they move onto
 /// the smallest live key holding the first-written side's point
 /// (`ops::PointOwners`, [`super::glue::FIRST_WRITTEN`]), or the smallest live
-/// key where the class holds none of that side's ([`Body::share_point`]);
-/// elsewhere nothing moves. Either way the class keeps one of its keys'
-/// points, and those may differ inside the band, so the choice is which
-/// point the glued vertices keep. The classes come from the seams, after
+/// key where the class holds none of that side's; elsewhere nothing
+/// moves. Either way the class keeps one of its keys' points, and those
+/// may differ inside the band, so the choice is which point the glued
+/// vertices keep. Each rebind is the move
+/// ([`Body::join_vertices_onto`]): every moved vertex's distance to the
+/// kept point decided in the band, and every edge ending at it certified
+/// again there, before anything is written. The classes come from the seams, after
 /// the zips ([`point_classes`]), and from the result's vertex-vertex
 /// records, at the output stage (`ops::record_classes`). The census's
 /// same-point rung and the join then read the point from its keys.
 ///
 /// # Errors
 ///
-/// [`BooleanError::ZipCorrespondence`] where a vertex no longer
-/// resolves, which the index built just before rules out.
+/// The move's refusal ([`BooleanError::Euler`]): a vertex decided apart
+/// from the kept point or in the band of it, or an edge ending at it
+/// that does not certify there.
 pub(super) fn share_points<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     classes: &[PointClass],

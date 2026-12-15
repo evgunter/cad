@@ -1074,8 +1074,8 @@ fn split_site(body: &Body<f64>, edge: EdgeKey, tol: Tol) -> Option<(f64, EdgeCur
     // Every OTHER minting op takes its point from the counter, which
     // makes distinctness free; a split point is derived from GEOMETRY,
     // so two edges over the same pair of points mint the same point —
-    // two self-loops at one vertex (identical `self_loop_circle_at`
-    // circles), or two parallel edges over one vertex pair. The
+    // two self-loops at one vertex (identical stated circles), or two
+    // parallel edges over one vertex pair. The
     // separation must be DEFINITE, not merely bitwise: two such splits
     // land one ulp apart, and `mef_chord` then refuses their chord as
     // an unmeterable zero-length carrier. Same metering the chord
@@ -1126,9 +1126,8 @@ type Redescriptions = Vec<(EdgeKey, EdgeCurveSpec<f64>)>;
 /// What this walk hands [`Body::kev_describing`](crate::construction::Construct::kev_describing) when it kills `he`:
 /// every merged member ([`Body::kev_merged_members`](crate::construction::Construct::kev_merged_members)), re-described as
 /// the straight chord between the endpoints the merge gives it — or,
-/// where the merge closes it onto one point, the canonical self-loop
-/// circle there ([`EdgeCurveSpec::self_loop_circle_at`], what
-/// `mef_chord` mints at a self-loop site).
+/// where the merge closes it onto one point, the unit circle stated
+/// there ([`crate::test_support_fixtures::unit_circle_from`]).
 ///
 /// **Why every member and not only the ones that need it.** On the
 /// counter lattice two distinct vertices never share a point, so a
@@ -1169,7 +1168,7 @@ pub(crate) fn try_chord_redescriptions(
 fn chord_of(member: &MergedMember<f64>) -> (EdgeKey, EdgeCurveSpec<f64>) {
     let bits = |p: Point3<f64>| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()];
     let spec = if bits(member.start) == bits(member.end) {
-        EdgeCurveSpec::self_loop_circle_at(member.start)
+        crate::test_support_fixtures::unit_circle_from(member.start)
     } else {
         EdgeCurveSpec::line_between(member.start, member.end)
     };

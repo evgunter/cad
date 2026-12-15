@@ -3032,7 +3032,7 @@ mod tests {
                     he1: seg.he_minus,
                     he2: seg.he_minus,
                 },
-                EdgeCurveSpec::self_loop_circle_at(p(1.0)),
+                crate::test_support_fixtures::unit_circle_from(p(1.0)),
                 crate::euler::FaceSurface::Inherit,
                 tol,
             )
@@ -3073,7 +3073,7 @@ mod tests {
                     he2: d.he_plus,
                 },
                 p(0.0),
-                EdgeCurveSpec::self_loop_circle_at(p(0.0)),
+                crate::test_support_fixtures::unit_circle_from(p(0.0)),
                 tol,
             )
             .unwrap();
@@ -3758,7 +3758,7 @@ mod tests {
             // pillow → circular-edge body: the surviving edge closes
             // onto the seed vertex, so the kill re-describes it as the
             // circle there.
-            let circle = EdgeCurveSpec::self_loop_circle_at(p(0.0));
+            let circle = crate::test_support_fixtures::unit_circle_from(p(0.0));
             body.kev_describing(seg.he_plus, &[(split.edge, circle)], Tol::witness())
                 .unwrap();
             body

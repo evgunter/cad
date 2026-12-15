@@ -130,7 +130,11 @@ pub(crate) fn fuse<T: Decide + crate::props::AtRestPolicy, E: From<EulerOpError>
             (made.he_plus, made.he_minus, Some(made.face))
         }
     };
-    let he = if start(body, plus)? == keep { plus } else { minus };
+    let he = if start(body, plus)? == keep {
+        plus
+    } else {
+        minus
+    };
     body.kev_describing(he, &[], tol)?;
     Ok(Fused {
         dead,
