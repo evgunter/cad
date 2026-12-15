@@ -2,13 +2,14 @@
 id: a-shallow-frustum-walks-into-a-fold
 kind: issue
 title: a shallow frustum whose rims take different chord counts refuses FoldedTriangle on the walk at N = 8
-status: dispatched
+status: closed
 opened: 2026-12-08
 priority: P1
 cost: M
-refs: [8761]
+refs: [8761, 9312]
 branch: tesslane/chord-lens-cut
-pr: 8761
+pr: 9312
+closed: 2026-12-15
 ---
 
 
@@ -63,3 +64,7 @@ Not in the signed text, a designer's note with no witness body: the sphere may b
 ## Ev's answer (PR 8761, 2026-12-14)
 
 Ev asked for a picture on 2026-12-08 and, with it posted, answered: "thanks, those are super useful! this plan sounds good." So both additions to `[mesh.sizing]` stand as the diff has them, and this row builds the first: the chord pass's cut (branch `tesslane/chord-lens-cut`, stacked on the branch that carries the README text, so the text and the code land together). What "Weighed" above leaves to the unit is its to settle and report. The lattice node is built beside it by `a-thin-torus-less-a-box-folds-past-its-rim-chord`.
+
+## Closed (2026-12-15, PR 9312, landing through PR 8761)
+
+The chord pass cuts a chord whose lens holds a boundary point of its own face (`crates/mesh/src/lens.rs`), and the frustum of this row meshes: `lens::tests::a_shallow_frustum_meshes_once_its_chords_are_cut_at_the_feet` holds it. What the cut was not exercised on has its own row, `the-chord-lens-cut-is-unexercised-on-these-shapes`. The log entry of this date has the reviews and the rulings.

@@ -123,7 +123,7 @@ spike's list holds but one.
 **What remains, and why this row stays open:** a pair neither of whose
 faces is a plane, cylinder, sphere or cone (`implicit_of`) has no `ψ` and
 refuses at once, as before. Witness:
-`a_cusp_loft_passes_with_its_nurbs_seam_unjudged_by_kind` (NURBS loft,
+`a_cusp_loft_passes_with_its_nurbs_seam_unjudged` (NURBS loft,
 `Uncertified { Edge(9v1), SecondOrder }`, unchanged). The spike measured
 its enclosure decided at depth 23 with the surfaces' own normal
 curvatures, so the reading exists; what is missing is a separator.
@@ -150,15 +150,15 @@ Results:
 
 **The refusals are:**
 
-- `a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged_by_kind`:
+- `a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged`:
   `Edge(9v1)`, faces `5v1`/`6v1`. The lune is lofted between two equal
   sections, so the seam is the vertical line through the cusp point.
   `injective` from the suite's own helper refuses the same way in
   0.28 s (78 splits, 33 certified). The `Interval` loft of the lune
   panicked in the probe, and that was not traced. The editor twin
-  `m10_2_measure::a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged_by_kind`
+  `m10_2_measure::a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged`
   refuses the same way.
-- `a_swept_cusp_is_legal_at_rest::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged_by_kind`:
+- `a_swept_cusp_is_legal_at_rest::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged`:
   `Edge(6v1)`, faces `4v1`/`5v1`, in both orders. The seam is a cusp at
   one section and a corner at the other.
 
@@ -204,8 +204,10 @@ these options:
 
 Coupled with any of the four: `end_parted` reads a piece's zero only
 along edges that tier 3 classes `End` or `Seam` (`tangent_along`). Tier 3
-exempts a spline-beside edge by kind, so it would have to class these
-edges, or the arm would have to take the cusp test's reading in its
+classes no spline-beside edge its stations agree on (PR 9264: no bound
+carries the stations' reading across the spans,
+`a-spline-faces-smooth-edge-walk-carries-no-drift-bound`), so it would
+have to class these edges, or the arm would have to take the cusp test's reading in its
 place. The sibling row
 `two-spline-walls-tangent-along-a-non-planar-edge-have-no-separator`
 holds the same fork for a G1 seam. The witnesses here rule out that

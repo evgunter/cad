@@ -9,8 +9,9 @@
 //! treated one of four ways ([`face_walk`]):
 //!
 //! - dropped where a component of `F`, enclosed over the piece by the
-//!   two charts' first-order boxes ([`NurbsBoxes::rect_box`]), is
-//!   zero-free;
+//!   two charts' boxes ([`NurbsBoxes::rect_box_unless`]: the first-order
+//!   box, met with the wall's points over the piece where that box alone
+//!   leaves the component's zero open), is zero-free;
 //! - kept where the Krawczyk operator of `F` restricted to the face maps
 //!   the piece strictly into its own interior: exactly one solution,
 //!   enclosed by the image;
@@ -29,7 +30,7 @@ use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::interval::certification::Certification;
 use geom_core::{Bounds, CertifiedBounds, Interval, Point2};
 
-use super::enclose::{Box3, NurbsBoxes, UvWindow, refused_box};
+use super::enclose::{Box3, NurbsBoxes, RectRead, UvWindow, refused_box};
 use super::exhaust::UvRect;
 use super::one_arc::{EXIT_CUT, EXIT_DEPTH, EXIT_PIECES, Shortfall};
 use super::section::sign;
@@ -166,13 +167,35 @@ impl<'a, T: CertifiedBounds> PairBoxes<'a, T> {
 
     /// An enclosure of `F = S₁ − S₂` over `x`, per component.
     pub(crate) fn residual(&self, x: Box4) -> [Interval; 3] {
-        let a = x
-            .window_a()
-            .map_or_else(refused_box, |w| self.a.rect_box(w));
-        let b = x
-            .window_b()
-            .map_or_else(refused_box, |w| self.b.rect_box(w));
-        [a.x - b.x, a.y - b.y, a.z - b.z]
+        self.residual_unless(x, |_| false)
+    }
+
+    /// [`PairBoxes::residual`] for a reader that decides on it: read on
+    /// the walls' first-order boxes where `decides` takes that reading
+    /// ([`NurbsBoxes::rect_box_unless`]).
+    pub(crate) fn residual_unless(
+        &self,
+        x: Box4,
+        decides: impl Fn(&[Interval; 3]) -> bool,
+    ) -> [Interval; 3] {
+        let (a, b) = (
+            x.window_a().map(|w| self.a.rect_read(w)),
+            x.window_b().map(|w| self.b.rect_read(w)),
+        );
+        // Each wall's first-order box, or (`met`) its met box.
+        let gap = |met: bool| {
+            let read = |r: &Option<RectRead<'_, '_, T>>| {
+                r.as_ref()
+                    .map_or_else(refused_box, |r| if met { r.met() } else { r.first() })
+            };
+            let (a, b) = (read(&a), read(&b));
+            [a.x - b.x, a.y - b.y, a.z - b.z]
+        };
+        let first = gap(false);
+        if decides(&first) {
+            return first;
+        }
+        gap(true)
     }
 
     /// An enclosure of `F`'s Jacobian over `x`: column `j` is `∂F/∂xⱼ`,
@@ -437,7 +460,12 @@ fn face_walk<T: CertifiedBounds>(
         return Err(None);
     }
     let walked = bisect_within([(x, 0u32)], pieces, |(x, depth)| {
-        if pair.residual(x).iter().any(|c| sign(*c).is_some()) || covered(x, skip) {
+        if pair
+            .residual_unless(x, |r| r.iter().any(|c| sign(*c).is_some()))
+            .iter()
+            .any(|c| sign(*c).is_some())
+            || covered(x, skip)
+        {
             return Step::Settled;
         }
         match krawczyk(pair, x, free) {

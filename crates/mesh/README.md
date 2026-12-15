@@ -211,9 +211,9 @@ more than the work of running it.
   point across its curved face. On torus faces, counted at five
   pieces a turn by an earlier read without the sagitta's condition,
   points are found far across faces that mesh right, and no other
-  surface was read (the tables are in PR 8761's body). Every face is read against the same
-  chords and the cuts of a round are applied together, so no order of
-  edges is read.
+  surface was read. Every face is read against the same chords and
+  the cuts of a round are applied together, so no order of edges is
+  read.
 - **The lattice keeps clear of the boundary.** The relation between a
   face's boundary and its lattice runs both ways (and round the axis
   its rims run round, the two divide the turn as one, above). A
@@ -306,11 +306,22 @@ defined:
   merges them. On a small rim far from the origin that fraction of a
   step is itself inside the read's rounding, and the allowances, a
   length, merge them there. Measured: the fold read fails to resolve
-  two chord points up to about 2.5 allowances apart, at every tube
-  radius, scale and gap tried. `LINE_MERGE` sits between
+  two chord points 1.5 allowances apart and resolves them at 2, at
+  every tube radius and scale tried. `LINE_MERGE` sits between
   two bounds: above it, a merged end must not stand so far off its
   line that a thin tube folds (a tube thinner than about that fraction
-  of its ring); below it, the merge must clear the measured window.
+  of its ring; computed for a torus, not measured); below it, the
+  merge must clear the measured window. `LINE_RESOLUTION` sits
+  likewise between clearing that window, with room for an edge
+  meeting the end at a shallow angle, and the thinness of face that an
+  end standing off its line by that length could fold. Each value is
+  a power of two picked inside its two bounds, not derived. What the
+  fold read's arithmetic gives is conditional: a short side resolves
+  when its length times the sine of its angle to the third corner
+  clears a small multiple of the allowance, and no bound on that angle
+  exists, so a body past both constants can still refuse typed. A merge moves no point
+  of the body: every rim keeps its own end as its chord point, and the
+  merge decides only where the lattice's lines stand.
 - **quality:** `ASPECT_CAP` (A = 16, `docs/TESS-BUDGET.md`) is a
   heuristic that keeps the NURBS split from choosing a long thin strip.
   It is not a promise about triangle shape, and it can be replaced by

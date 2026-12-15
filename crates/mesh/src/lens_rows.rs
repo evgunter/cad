@@ -382,7 +382,8 @@ fn boolean(op: topo::BooleanOp, a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtR
 /// round hole (a cylinder's other rim within a chord's span); and a rod
 /// cut by a plane 60° to its axis (a point far across a curved face whose
 /// long triangle with an oblique rim's chord reads folded at its far
-/// corner, which (3) leaves unread). No cut at any δ read.
+/// corner: with condition (3) gone from both the read and its region, the
+/// rod's chords are cut). No cut at any δ read.
 #[test]
 fn the_lens_finds_no_point_on_faces_that_mesh_right() {
     let dovetail = |crown: f64| {
@@ -524,4 +525,163 @@ fn the_lens_budget_refuses_typed_when_it_is_spent() {
         ),
         "the forty holes' four rounds, less one, refuse"
     );
+}
+
+/// Chord `j` of the chain of a curved edge of `face`, with the face and
+/// the edge's traversal on it.
+fn chord_on<'a>(
+    faces: &'a [super::Face<'a>],
+    body: &'a AtRestBody<f64>,
+    carrier_is: impl Fn(&geom::Curve3<f64>) -> bool,
+) -> (&'a super::Face<'a>, EdgeKey, bool) {
+    faces
+        .iter()
+        .find_map(|face| {
+            face.walk.iter().find_map(|&(ek, forward)| {
+                let curve = crate::boundary::edge_curve(body, ek).expect("a certified edge");
+                carrier_is(curve.carrier()).then_some((face, ek, forward))
+            })
+        })
+        .expect("a face with such an edge")
+}
+
+/// The chain of `ek` over `ts` (its carrier's own points at its ends).
+fn chain_over(body: &AtRestBody<f64>, ek: EdgeKey, ts: Vec<f64>) -> Chain<'_> {
+    let carrier = crate::boundary::edge_curve(body, ek)
+        .expect("the edge")
+        .carrier();
+    let ends = crate::chords::edge_ends(body, ek).expect("the edge's ends");
+    let at = (carrier.eval(ts[0]), carrier.eval(ts[ts.len() - 1]));
+    Chain::new(carrier, ends, ts, at)
+}
+
+/// Whether `region` holds `p`.
+fn holds(region: &bvh::Aabb, p: Point3<f64>) -> bool {
+    (region.min_x..=region.max_x).contains(&p.x)
+        && (region.min_y..=region.max_y).contains(&p.y)
+        && (region.min_z..=region.max_z).contains(&p.z)
+}
+
+/// **A point the chord's region holds past the sagitta's reach stands in
+/// no lens.** On the unit disc plate's top face, one rim chord a quarter
+/// turn wide: the point under the arc's middle one and a half sagittas
+/// outside the arc is past the chord (its triangle reads folded), its
+/// foot is inside the arc, and the region, grown by twice the sagitta
+/// about the chord, holds it; it is farther than the sagitta from its
+/// foot, and condition (3) leaves it out. Half a sagitta inside the arc
+/// it stands in the lens.
+#[test]
+fn a_point_the_region_holds_past_the_sagitta_is_in_no_lens() {
+    let body = plate(vec![circle(0.0, 0.0, 1.0, 1.0)], 0.1);
+    let routes = crate::tessellate::Routes::witness(&body);
+    let faces = super::faces_read(&body, &routes).expect("the faces read");
+    let (face, ek, forward) = chord_on(&faces, &body, |c| c.as_circle().is_some());
+    let (t0, t1) = crate::boundary::edge_curve(&body, ek)
+        .expect("the edge")
+        .params();
+    let quarter = 0.25 * core::f64::consts::TAU;
+    let chain = chain_over(&body, ek, vec![t0, t0 + quarter, t1]);
+    let foot = chain.carrier.eval(t0 + 0.5 * quarter);
+    let centre = Point3::new(0.0, 0.0, foot.z);
+    let sag = super::sagitta(&chain, 0);
+    let region = super::lens_region(&chain, 0, sag);
+    let at = |r: f64| centre + (foot - centre) * r;
+    let read = |p| {
+        let t = super::foot_on(&chain, 0, p, face.band).expect("a foot inside the first chord");
+        super::in_lens(face, &chain, 0, forward, p, t, sag)
+    };
+    let past = at(1.0 + 1.5 * sag);
+    assert!(
+        holds(&region, past),
+        "the region holds the point past the sagitta"
+    );
+    let (a, b) = if forward {
+        (chain.points[0], chain.points[1])
+    } else {
+        (chain.points[1], chain.points[0])
+    };
+    assert!(
+        face.folded([a, b, past]),
+        "the point past the chord reads folded"
+    );
+    assert!(!read(past), "the point past the sagitta stands in no lens");
+    assert!(
+        read(at(1.0 - 0.5 * sag)),
+        "the point inside the arc stands in the lens"
+    );
+}
+
+/// **A chord's region holds every point within its sagitta of its arc**,
+/// the claim the cull rests on (`lens_region`), enumerated at its edges: on
+/// each arm, chords of several spans, points at nine places along each
+/// arc moved by the sagitta along each of the 26 directions of a cube's
+/// faces, edges and corners. The circle arm on the unit disc plate's rim,
+/// chords of an eighth, a quarter, three eighths and a half of a turn;
+/// the cover arm on the elliptic rim of a rod cut 60° to its axis.
+#[test]
+fn a_chords_region_holds_every_point_within_its_sagitta_of_its_arc() {
+    let disc = plate(vec![circle(0.0, 0.0, 1.0, 1.0)], 0.1);
+    let tilt = 60f64.to_radians();
+    let finished = |what, b| topo::test_support::finished(what, b, Tol::witness());
+    let rod = boolean(
+        topo::BooleanOp::Subtract,
+        &rod_about(geom_core::Vec3::new(tilt.sin(), 0.0, tilt.cos()), 0.5, 3.0),
+        &finished(
+            "a box",
+            sweep::test_support::brick::<f64>((-9.0, 9.0), (-9.0, 9.0), (0.1, 9.0), Tol::witness()),
+        ),
+    );
+    let mut directions = Vec::new();
+    for x in [-1.0f64, 0.0, 1.0] {
+        for y in [-1.0f64, 0.0, 1.0] {
+            for z in [-1.0f64, 0.0, 1.0] {
+                let d = geom_core::Vec3::new(x, y, z);
+                if d.norm() > 0.0 {
+                    directions.push(d * (1.0 / d.norm()));
+                }
+            }
+        }
+    }
+    let mut read = 0;
+    for (what, body, is_arm, spans) in [
+        ("the circle", &disc, true, vec![0.125, 0.25, 0.375, 0.5]),
+        ("the ellipse", &rod, false, vec![0.03, 0.06, 0.125]),
+    ] {
+        let edge = body
+            .edges()
+            .map(|(ek, _)| ek)
+            .find(|&ek| {
+                let c = crate::boundary::edge_curve(body, ek)
+                    .expect("the edge")
+                    .carrier();
+                if is_arm {
+                    c.as_circle().is_some()
+                } else {
+                    c.as_ellipse().is_some()
+                }
+            })
+            .expect("the rim");
+        let (t0, t1) = crate::boundary::edge_curve(body, edge)
+            .expect("the edge")
+            .params();
+        for span in spans {
+            let b = t0 + span * core::f64::consts::TAU;
+            assert!(b <= t1, "{what}: a span of {span} turn fits the edge");
+            let chain = chain_over(body, edge, vec![t0, b, t1]);
+            let sag = super::sagitta(&chain, 0);
+            let region = super::lens_region(&chain, 0, sag);
+            for i in 0..=8 {
+                let arc = chain.carrier.eval(t0 + (b - t0) * f64::from(i) / 8.0);
+                for d in &directions {
+                    read += 1;
+                    let p = arc + *d * sag;
+                    assert!(
+                        holds(&region, p),
+                        "{what}, a {span} turn chord: {p:?}, the sagitta {sag} from {arc:?}, is outside {region:?}"
+                    );
+                }
+            }
+        }
+    }
+    assert_eq!(read, 7 * 9 * 26, "points read");
 }
