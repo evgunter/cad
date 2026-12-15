@@ -2712,6 +2712,13 @@ where
                             })
                         };
                         if let Err(stop) = split {
+                            if std::env::var_os("TMP_B").is_some() {
+                                eprintln!(
+                                    "TMP_B refused at the floor ({stop:?}): {:?} {:?} arm {arm:?} shared {shared:?} cells a u {:?} v {:?} b u {:?} v {:?}\n  {}",
+                                    x.face, y.face, pair.a.u, pair.a.v, pair.b.u, pair.b.v,
+                                    injective::TMP_LAST.with(|l| l.borrow().clone())
+                                );
+                            }
                             return self.refuse_below(match stop {
                                 CellBudget::Depth { .. } => EngineRefusal::Uncertified {
                                     a: x.face,

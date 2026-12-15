@@ -820,3 +820,22 @@ fn a_one_face_torus_whose_vertex_lies_on_the_box_face_builds_its_true_body() {
         about_the_tube(big_r, r),
     );
 }
+
+/// MEASUREMENT ONLY: the box edge's eighteen bodies' verdicts, printed.
+#[test]
+fn tmp_probe_box_edge_verdicts() {
+    let (big_r, r) = (2.0, 0.5);
+    for h in [-0.1, -0.3, -0.45] {
+        let t = one_face_torus(big_r, r, PI);
+        let p = bar((0.0, 6.0), (h, h + 12.0), (-6.0, 6.0));
+        for (label, built) in six(&t, &p) {
+            let what = format!("h {h}, {label}");
+            let Ok(b) = built else { eprintln!("TMP_V {what}: op refused"); continue };
+            let Some(b) = b.body() else { eprintln!("TMP_V {what}: empty"); continue };
+            let b = topo::test_support::finished("b", topo::Body::clone(&b.body), Tol::witness());
+            let body: &topo::Body<f64> = &b;
+            let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
+            eprintln!("TMP_V {what}: {:?}", embedding(body, faces));
+        }
+    }
+}
