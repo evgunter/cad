@@ -63010,6 +63010,7 @@ mod torus_carrier_rows {
 /// unit sphere's two faces `a` west of the meridian `u = 1` and `b` east
 /// of it, the pair the cells `[0.9, 1.1] × [−0.5, −0.4]` of both.
 #[cfg(test)]
+#[allow(clippy::expect_used)]
 mod one_sphere_steps {
     use core::f64::consts::{FRAC_PI_2, TAU};
 
@@ -63082,7 +63083,7 @@ mod one_sphere_steps {
         let span = (-1.2, 0.3);
         let m = meridian(1, 1.0, span);
         assert!(
-            read(&[m.clone()], &[m.clone()], apart),
+            read(std::slice::from_ref(&m), std::slice::from_ref(&m), apart),
             "the shared meridian"
         );
         let wide = Mark {
@@ -63090,16 +63091,16 @@ mod one_sphere_steps {
             ..m.clone()
         };
         assert!(
-            !read(&[m.clone()], &[wide], apart),
+            !read(std::slice::from_ref(&m), &[wide], apart),
             "a row held only to `1e-6` in `u`: a cluster wider than the slack"
         );
         assert!(
-            !read(&[m.clone()], &[meridian(2, 1.0, span)], apart),
+            !read(std::slice::from_ref(&m), &[meridian(2, 1.0, span)], apart),
             "the edge is not both faces'"
         );
         let short = meridian(1, 1.0, (-1.2, -0.45));
         assert!(
-            !read(&[short.clone()], &[short], apart),
+            !read(std::slice::from_ref(&short), &[short], apart),
             "the row stops inside the band"
         );
         let j = joint(1, 7, (1.0, -0.45));
@@ -63108,7 +63109,11 @@ mod one_sphere_steps {
             "a joint in the band"
         );
         assert!(
-            !read(&[m.clone()], &[m.clone()], |_, _| false),
+            !read(
+                std::slice::from_ref(&m),
+                std::slice::from_ref(&m),
+                |_, _| false
+            ),
             "a column on both faces"
         );
     }
@@ -63167,11 +63172,11 @@ mod one_sphere_steps {
         let m = meridian(1, 1.0, span);
         let lifted = meridian(2, 1.0 + TAU, span);
         assert!(
-            read(&[m.clone()], &[m.clone()], apart),
+            read(std::slice::from_ref(&m), std::slice::from_ref(&m), apart),
             "the shared meridian alone"
         );
         assert!(
-            !read(&[m.clone()], &[m, lifted], apart),
+            !read(std::slice::from_ref(&m), &[m, lifted], apart),
             "an unshared edge a turn on"
         );
     }
@@ -63195,7 +63200,7 @@ mod one_sphere_steps {
         let m = meridian(1, 1.0, (-1.2, 0.3));
         let cell = ((0.9, up), CELL.1);
         assert!(
-            !read_in(&[m.clone()], &[m], (cell, cell), |_, _| true),
+            !read_in(std::slice::from_ref(&m), &[m], (cell, cell), |_, _| true),
             "a column one ulp wide"
         );
         // A south latitude whose middle with the next float is itself:
@@ -63215,15 +63220,20 @@ mod one_sphere_steps {
         let cell = (CELL.0, (south, south.next_up()));
         assert!(
             read_in(
-                &[pole.clone()],
-                &[pole.clone()],
+                std::slice::from_ref(&pole),
+                std::slice::from_ref(&pole),
                 ((CELL.0, (low, -1.4)), (CELL.0, (low, -1.4))),
                 |_, _| true
             ),
             "the pole cells"
         );
         assert!(
-            !read_in(&[pole.clone()], &[pole], (cell, cell), |_, _| true),
+            !read_in(
+                std::slice::from_ref(&pole),
+                &[pole],
+                (cell, cell),
+                |_, _| true
+            ),
             "a band one ulp tall"
         );
     }

@@ -12742,7 +12742,7 @@ mod pole_part_rows {
 /// sheet's two faces, the lune `u ∈ [0.3, 1.9]` and the rest of the
 /// sphere, sharing both meridians and both poles.
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod one_chart_rows {
     use core::f64::consts::{FRAC_PI_2, TAU};
 
