@@ -364,11 +364,9 @@ pub enum TessellateError {
     /// normal points into the surface it stands for. The CDT runs in
     /// the chart, so a lattice point inside the UV trim polygon but
     /// past the 3-D chord beside it (within the boundary arc's sagitta)
-    /// makes a triangle that folds over that chord. A boundary point of a
-    /// plane, cylinder or cone face stands in no lens of a chord of that
-    /// face, since the chord pass cuts such a chord at the point's foot
-    /// (`lens`): a walked face does not meet the fold of a rim's chord
-    /// over a point of the other rim in its lens. The mesh would
+    /// makes a triangle that folds over that chord (and the chord pass
+    /// cuts a chord a boundary point stands in the lens of on the faces
+    /// `lens::reads` names). The mesh would
     /// still be closed and manifold, so the per-triangle winding census
     /// refuses it, where the chart lane's fold cure spends its rounds or
     /// at once on a walked face.
@@ -376,13 +374,11 @@ pub enum TessellateError {
         /// The face whose patch folds.
         face: FaceKey,
     },
-    /// A boundary point of a plane, cylinder or cone face still stands in
-    /// the lens of a chord of that face, between the chord and its arc,
-    /// after the chord pass's cut rounds are spent
-    /// (`crates/mesh/README.md` `[mesh.sizing]`, the rim-chord rule; the
-    /// budget is `lens::MAX_LENS_ROUNDS`). Each round cuts the chord at
-    /// the point's foot on its arc, so a point is left there only where
-    /// the rounds cannot chord the arc clear of it.
+    /// The chord pass's lens read (`crates/mesh/README.md`
+    /// `[mesh.sizing]`, the rim-chord rule, on the faces `lens::reads`
+    /// names) still finds a boundary point in the lens of a chord of its
+    /// face, between the chord and its arc, once its cut rounds are spent
+    /// (`lens::MAX_LENS_ROUNDS`).
     ChordLensUncut {
         /// The first face, in arena order, holding such a point.
         face: FaceKey,
@@ -694,10 +690,9 @@ impl TessellateError {
                  yet chorded alike, so the mesh is refused rather than returned open",
             ),
             Self::ChordLensUncut { .. } => f.write_str(
-                "tessellate: a boundary point of a plane, cylinder or cone face still \
-                 stands between a chord of that face and the chord's arc once the chord \
-                 pass's cut rounds are spent, so no triangulation of the chorded \
-                 boundary is the face's",
+                "tessellate: the chord pass's lens read still finds a boundary point \
+                 between a chord of its face and the chord's arc once its cut rounds \
+                 are spent",
             ),
             Self::FoldedTriangle { .. } => f.write_str(
                 "tessellate: a trimmed face's triangle folds over the chord beside \

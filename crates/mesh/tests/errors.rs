@@ -279,7 +279,7 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
         ),
         (
             TessellateError::ChordLensUncut { face, edge },
-            vec!["between a chord", "arc", "cut rounds are spent"],
+            vec!["lens read", "between a chord", "cut rounds"],
         ),
         (
             TessellateError::FoldedTriangle { face },
