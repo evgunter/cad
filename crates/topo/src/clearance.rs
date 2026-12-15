@@ -1744,6 +1744,28 @@ impl<T: Decide + CertifiedBounds> Candidate<'_, '_, T> {
         (a, b)
     }
 
+    /// **The walk's point door as an [`Off`]**: whether the face's point
+    /// door places a station of the window of side b (`side_b`) or side a
+    /// off its face ([`RegionMemo::station`]), for the task `task` of the
+    /// windows `x` and `y`. Borrows only the region, beside the walk's
+    /// other fields.
+    fn station_off<'r>(
+        region: &'r mut RegionMemo,
+        task: &'r Task,
+        (x, y): (&'r Window<'_, T>, &'r Window<'_, T>),
+    ) -> impl FnMut(bool, (f64, f64)) -> bool + 'r
+    where
+        T: geom_brep::ScalarLanes,
+    {
+        move |side_b, p| {
+            let (index, w) = if side_b { (task.j, y) } else { (task.i, x) };
+            matches!(
+                region.station(side_b, index, w, p),
+                Some(FaceContainment::Out)
+            )
+        }
+    }
+
     /// Whether the point door places `(u, v)` of window `index` on its
     /// face — in the window, for a window that is its face.
     fn placed(
@@ -2552,24 +2574,6 @@ impl Bucket {
     }
 }
 
-/// **The walk's point door as an [`Off`]**: whether the face's point door
-/// places a station `p` of the window of side b (`side_b`) or side a off
-/// its face ([`RegionMemo::station`]), for the task `$task` of the
-/// windows `$x` and `$y`. A macro rather than a function: the closure
-/// borrows only the region, beside the walk's other fields, and a
-/// function would spell the door's scalar bound again.
-macro_rules! station_off {
-    ($region:expr, $task:expr, $x:expr, $y:expr) => {
-        |side_b: bool, p: (f64, f64)| {
-            let (index, w) = if side_b { ($task.j, $y) } else { ($task.i, $x) };
-            matches!(
-                $region.station(side_b, index, w, p),
-                Some(FaceContainment::Out)
-            )
-        }
-    };
-}
-
 impl<T, W, F> Question<T> for Bound<'_, W, F>
 where
     T: geom_brep::ScalarLanes + CertifiedBounds,
@@ -2690,7 +2694,7 @@ where
                                     &mut self.locals,
                                     &task,
                                     (x, y),
-                                    &mut station_off!(self.region, task, x, y),
+                                    &mut Candidate::station_off(&mut self.region, &task, (x, y)),
                                 ) =>
                             {
                                 Outcome::Certified { corner: false }
@@ -2827,7 +2831,7 @@ where
         };
         {
             // The door's borrow of the region ends with this block.
-            let mut off = station_off!(self.region, task, x, y);
+            let mut off = Candidate::station_off(&mut self.region, &task, (x, y));
             if let (Some(Reading::Undecided(source)), Some(lo)) = (&r.below, bound.lower())
                 && !source.margin.is_invalid()
                 && (along.unwrap_or_else(|| support(lo))
@@ -5672,7 +5676,7 @@ fn parted_on_faces<T: Real>(
 
 /// **Whether the face's point door places a station `(u, v)` of a
 /// side's window off the face** (`true` for side b): the walk's
-/// [`RegionMemo::station`] (`station_off!`), which [`LocalMemo::poles`]
+/// [`RegionMemo::station`] ([`Candidate::station_off`]), which [`LocalMemo::poles`]
 /// and [`one_sphere`] read.
 type Off<'a> = &'a mut dyn FnMut(bool, (f64, f64)) -> bool;
 
