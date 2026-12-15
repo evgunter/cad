@@ -560,3 +560,15 @@ fn the_notched_half_donut_is_embedded_at_f64() {
         at_interval(&["T − P"], PLANE_TORUS, unmirrored_or_tight),
     );
 }
+
+#[test]
+fn reva_tmp_bar_verdicts() {
+    for (op, body) in &bar_ops::<Interval>() {
+        if !matches!(*op, "T ∪ P" | "T − P") { continue; }
+        for (pose, body) in poses(body) {
+            if pose != "mirrored across a generic plane" { continue; }
+            let what = format!("{op}, {pose}");
+            eprintln!("REVA {what}: {:?}", verdict(&what, &body));
+        }
+    }
+}

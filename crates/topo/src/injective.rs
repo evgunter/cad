@@ -4322,7 +4322,7 @@ fn face_extent(
         };
         let within = [0, 1].map(|k| {
             if periodic[k] {
-                (b.closes && !whole_turn(extent[k].0, extent[k].1)).then_some(extent[k])
+                (b.closes && !whole_turn(extent[k].0, extent[k].1) && std::env::var_os("REVA_NOF1").is_none()).then_some(extent[k])
             } else if regular {
                 b.loops[k]
             } else {
