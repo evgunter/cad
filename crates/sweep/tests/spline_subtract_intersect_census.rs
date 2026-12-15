@@ -347,31 +347,6 @@ const UNMEASURED: &[(&str, &[f64], Stops)] = &[
         Stops::Wide,
     ),
     (
-        "lofted cylinder × a slab through every wall / O∪B",
-        COARSE,
-        Stops::Wide,
-    ),
-    (
-        "lofted cylinder × a slab through every wall / B∪O",
-        COARSE,
-        Stops::Wide,
-    ),
-    (
-        "lofted cylinder × a slab through every wall / O∖B",
-        COARSE,
-        Stops::Wide,
-    ),
-    (
-        "lofted cylinder × a slab through every wall / O∩B",
-        COARSE,
-        Stops::Wide,
-    ),
-    (
-        "lofted cylinder × a slab through every wall / B∩O",
-        COARSE,
-        Stops::Wide,
-    ),
-    (
         "lofted cylinder × a slab through every wall / B∖O",
         COARSE,
         Stops::Wide,

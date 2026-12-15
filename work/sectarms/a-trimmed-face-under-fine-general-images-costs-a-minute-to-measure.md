@@ -2,10 +2,11 @@
 id: a-trimmed-face-under-fine-general-images-costs-a-minute-to-measure
 kind: issue
 title: A trimmed spline face under two General trim images of some fifty knots costs about seventy seconds to measure
-status: open
+status: review
 opened: 2026-12-15
 priority: P2
 cost: M
+branch: sectarms/image-area-cost
 ---
 
 
@@ -48,3 +49,33 @@ the census's resolution in seconds, not minutes, with the rows that price
 the lane (`round_cost_of`'s) moved to what it then costs; or the cost is
 measured and argued as what the image's resolution requires, and this
 item says so.
+
+## Found
+
+The cost was not the rounds' blocks. It was the area pass. The area pass
+(`chord_polygon_area`, `crates/geom-brep/src/props/quad/trimmed.rs`)
+read `CHORD_AREA_CELLS²` = 64 × 64 cells for every chord, so a three-sided
+loop of some 250 chords read about 500,000 cells on each entry, and
+nothing priced it: 8.1 to 8.4 s of a brick face's round 0 at the default
+ε. It now reads the region's 64 u cells, and gives each chord its share
+of them by its u reach (at least one), about `64·(64k + n)` cells for `k`
+loops' `n` chords: 12,032 cells and 0.19 s for the same face. The lane
+charges the cells it read to the call's entry (`Run::charge_entry`) at
+`w_trimmed_area`, measured per chart degree.
+
+Measured on `sectarms/image-area-cost` against PR 7537's head merged
+with main, one box, the same build profile:
+
+- census rows at the default ε: brick o_less_b 91 → 26 s, slab o_less_b
+  132 → 55 s; at 1e-6: brick 40 → 12 s, slab 52 → 22 s; every_op is in
+  the PR;
+- teapot wall 3 at ε 1e-12: `finish` 199 s, which did not end before;
+  evaluate 4795 s and volume 1006 s. At the default ε, evaluate takes
+  785 s. Evaluate's cost is in limb 3 (`probe_tube_chart` per image
+  span), not in the quadrature.
+
+The pre-check before round 0 is filed apart
+(`work/quad/a-faces-round-zero-is-not-priced-before-it-runs.md`), as are
+the rectangle lanes' area passes, which are still not counted
+(`work/quad/the-rectangle-lanes-area-passes-are-not-in-the-work-they-spend.md`).
+

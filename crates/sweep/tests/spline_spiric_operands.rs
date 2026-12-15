@@ -316,43 +316,15 @@ fn cavity_census(pins: (&Unmeasured, &Rows)) -> Vec<String> {
 }
 
 /// **The results this census builds and cannot measure to its band**
-/// ([`Unmeasured`]): the lofted cylinder cut by a slab through its wall,
-/// at the 1e-6 row, where ε is the finest resolution the row measures
-/// to. Each reads within its own bracket of its oracle (6.7884435760
-/// against the closed form 6.7884435930 for the union, ± 1.1e-5 against
-/// a band of 6.8e-6).
-const UNMEASURED: &[(&str, &[f64], Stops)] = &[
-    (
-        "lofted cylinder / slab through the wall / O∪B",
-        COARSE,
-        Stops::Wide,
-    ),
-    (
-        "lofted cylinder / slab through the wall / B∪O",
-        COARSE,
-        Stops::Wide,
-    ),
-    (
-        "lofted cylinder / slab through the wall / O∖B",
-        COARSE,
-        Stops::Wide,
-    ),
-    (
-        "lofted cylinder / slab through the wall / O∩B",
-        COARSE,
-        Stops::Wide,
-    ),
-    (
-        "lofted cylinder / slab through the wall / B∩O",
-        COARSE,
-        Stops::Wide,
-    ),
-    (
-        "lofted cylinder / slab through the wall / B∖O",
-        COARSE,
-        Stops::Wide,
-    ),
-];
+/// ([`Unmeasured`]): the slab through the lofted cylinder's wall, less the
+/// cylinder (`B∖O`), at the 1e-6 row, where ε is the finest resolution
+/// the row measures to. It reads within its own bracket of its oracle
+/// (± 1.6e-6 against a band of 1e-6).
+const UNMEASURED: &[(&str, &[f64], Stops)] = &[(
+    "lofted cylinder / slab through the wall / B∖O",
+    COARSE,
+    Stops::Wide,
+)];
 
 /// The census's dearest case, run as [`PARTS`] in rows of its own: the
 /// lofted cylinder's results that keep its trimmed spline wall, measured
