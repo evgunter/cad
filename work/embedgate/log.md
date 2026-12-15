@@ -330,3 +330,4 @@
   - 10 build: union_pinch ×7, four_prisms, a_third_prism, and union_flush three_pieces.
   - 3 refuse Departure, all one class: a straight corner whose two line carriers are one line only to a rounding (keel fate corner turned about z; union_flush pinch_line and every_tied_strut). EMBEDCHART tracks them in `a-straight-corner-of-two-stored-lines-one-only-to-a-rounding-is-read-as-two-pieces` (P2, a design question).
   Of my four targets, 1 builds after both changes and 3 sit on that EMBEDCHART row.
+- 2026-12-15 (orchestrator): the every_pose pair is green on the gate at 2cbeae2f3a: f64 3,533 s and Interval 3,599 s, at opt 0 (it was 17,462 s before the cut). The gate lane now takes the 33 sweep closure reds to main adb627477f, sorting each into red on main too or gate-only (with its refusal and whether the body is valid). This is input to the landing census.
