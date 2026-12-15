@@ -667,7 +667,11 @@ fn analysis_keeps_its_ids_across_a_rename() {
     assert_eq!(editor_core::test_support::var_text(&after.spoken(w)), "v");
 
     let deleted = step(&renamed, DocEdit::DeleteVar { var: w.into() }).doc;
-    match seed_env::<geom_core::Dual64, _>(&deleted, deleted.var_env(), w) {
+    match seed_env::<geom_core::Dual64, _>(
+        &deleted,
+        deleted.var_env(),
+        &editor_core::Seeding::one(w),
+    ) {
         Err(editor_core::analysis::SeedError::UnknownVar { var }) => {
             assert_eq!(var.id(), w);
         }
@@ -1714,7 +1718,9 @@ fn the_assertion_key_reads_the_value_at_the_runs_scalar() {
         None,
         &editor_core::CancelToken::new(),
         &editor_core::EvalOptions {
-            seed: doc.var_named("a"),
+            seeding: doc
+                .var_named("a")
+                .map_or_else(editor_core::Seeding::default, editor_core::Seeding::one),
             ..editor_core::EvalOptions::default()
         },
         Tol::witness(),

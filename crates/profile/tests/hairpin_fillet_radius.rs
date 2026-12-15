@@ -55,7 +55,7 @@ fn grid_case(l: f64, delta: f64, r: f64, far: bool) -> Vec<Step<f64>> {
 /// The fillet arc, its start and end vertices, and the vertices either
 /// side of it.
 fn fillet<T: Real>(lp: &ConstructedLoop<T>) -> (geom_core::Arc2<T>, [Point2<T>; 4]) {
-    let segments = lp.segments();
+    let segments: Vec<_> = lp.segments().iter().map(|s| s.segment()).collect();
     let i = segments
         .iter()
         .position(|s| matches!(s, Segment::Arc(_)))

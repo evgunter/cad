@@ -315,7 +315,7 @@ use std::collections::BTreeSet;
 
 use crate::live::NAMES_ONLY_LIVE;
 use bvh::{Aabb, Bvh};
-use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span as CarrierSpan, meet};
+use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span as CarrierSpan};
 use geom_core::k_stats::{Magnitude, QuerySite, decide_reported, straddle};
 use geom_core::ladder::{Aborts, Answering, Climb, Evidence, Refusal, Rung, climb, climb_evidence};
 use geom_core::one_line::on_one_line;
@@ -1975,7 +1975,7 @@ fn edge_halves<T: Decide>(
 /// `f`'s cone at `q`, which `at` placed in its closure: half the
 /// tangent plane at an edge, the angle its two edges make at a vertex,
 /// each edge departing along its tangent there.
-fn face_cone<T: Decide>(
+fn face_cone<T: geom::StoresFoot>(
     body: &Body<T>,
     geo: &Geo<T>,
     f: FaceKey,
@@ -2351,7 +2351,7 @@ enum ConesUnread {
 /// shared open sector is points of both interiors arbitrarily near `q`.
 /// An escalation is pushed.
 #[allow(clippy::too_many_arguments)] // the two faces, the point and its frame, the run's state
-fn cones_meet<T: Decide>(
+fn cones_meet<T: geom::StoresFoot>(
     body: &Body<T>,
     geo: &Geo<T>,
     [(x, at_x), (y, at_y)]: [(FaceKey, FaceContainment); 2],
@@ -3590,7 +3590,7 @@ fn pair_vertex_curved_edge<T: geom_brep::ScalarLanes>(
 /// `Some(Some((s, margin)))` on the interior at arc length `s`, by the
 /// margin that put it on the line; `Some(None)` off the interior, an end
 /// included; `None` escalated (pushed).
-fn on_edge_interior_reading<T: Decide>(
+fn on_edge_interior_reading<T: geom::StoresFoot>(
     q: Point3<T>,
     e: &impl Spans<T>,
     band: Band,
@@ -3618,7 +3618,7 @@ fn on_edge_interior_reading<T: Decide>(
 /// `Some(Some(margin))` on the interior, by the margin that put it there;
 /// `Some(None)` off it, an end included; `None` where a decision
 /// escalated or the edge is not read (pushed).
-fn vertex_on_edge_reading<T: Decide>(
+fn vertex_on_edge_reading<T: geom::StoresFoot>(
     body: &Body<T>,
     line: Option<&EdgeGeo<T>>,
     e: EdgeKey,
@@ -3644,7 +3644,7 @@ fn vertex_on_edge_reading<T: Decide>(
 ///
 /// The reading's first finding: its escalation where a decision is in
 /// band, or the curved lane's refusal of an edge it does not read.
-pub(crate) fn on_edge_interior_margin<T: Decide>(
+pub(crate) fn on_edge_interior_margin<T: geom::StoresFoot>(
     body: &Body<T>,
     e: EdgeKey,
     q: Point3<T>,
@@ -4542,7 +4542,7 @@ fn pierce_inside<T: geom_brep::ScalarLanes>(
 /// licenses there needs the curve to approach `S` near head-on, where
 /// the end's own containment reading refuses.
 #[allow(clippy::too_many_arguments)] // the clearance's whole state
-fn span_clear_as<T: Decide>(
+fn span_clear_as<T: geom::StoresFoot>(
     body: &Body<T>,
     geo: &Geo<T>,
     e: &EdgeGeo<T>,
@@ -5209,7 +5209,7 @@ fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
 /// not be read or a crossing could not be decided (refusal pushed). Each
 /// loop is read by [`crate::splitting::containment::carrier_loop`], and
 /// each of its edges against `e` by [`edge_crossings`].
-fn boundary_crossings<T: Decide>(
+fn boundary_crossings<T: geom::StoresFoot>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
     f: &FaceGeo<T>,
@@ -5327,7 +5327,7 @@ struct BoundarySide<T: Real> {
 /// cut; a shared run is a collinear boundary rest, the edge-edge overlap
 /// pass's finding. `None` where the reading refused (pushed, about
 /// `face`).
-fn edge_crossings<T: Decide>(
+fn edge_crossings<T: geom::StoresFoot>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
     face: FaceKey,
@@ -5380,7 +5380,7 @@ fn edge_crossings<T: Decide>(
 
 /// [`edge_crossings`]' meeting reading of `e`'s segment and the boundary
 /// edge's span, past its gates.
-fn meetings<T: Decide>(
+fn meetings<T: geom::StoresFoot>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
     edge: &crate::splitting::containment::LoopEdge<T>,
@@ -5435,7 +5435,7 @@ fn meetings<T: Decide>(
         }
         None => (segment, boundary),
     };
-    let met = meet(&segment, &boundary, band).map_err(|r| {
+    let met = curved::meet_unlogged(&segment, &boundary, band).map_err(|r| {
         cross_refused(
             r.fault,
             format_args!("edge {:?} against boundary edge {:?}", e.key, side.key),
@@ -5670,6 +5670,27 @@ fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
     }
 }
 
+/// **Whether pass 5 reads line edges `a` and `b` overlapping along a
+/// length**: [`parallel_overlap`], the reading pass 5 and
+/// [`collinear_overlaps`] make of a pair, read in key order
+/// ([`ordered`]) so it answers one way for the pair whichever is named
+/// first. It is meaningful only beside a decided sense: two edges near
+/// the band's length read parallel at any angle, so tier 3 asks it only
+/// of two straight sides already decided to leave their vertex the same
+/// way (`crate::tied_vertex::tied_vertex_errors`). A reading that
+/// escalates, or an edge that is not a line, is `false`.
+pub(crate) fn line_overlap<T: Decide>(body: &Body<T>, a: EdgeKey, b: EdgeKey, band: Band) -> bool {
+    let [a, b] = ordered(a, b);
+    let line = |e| edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
+    let (Some(ea), Some(eb)) = (line(a), line(b)) else {
+        return false;
+    };
+    matches!(
+        parallel_overlap(&ea, &eb, band, &mut Vec::new()),
+        Some(Some(_))
+    )
+}
+
 /// **Where pass 5′ reads `a` and `b` overlapping along one curve**: the
 /// meeting [`curved::interiors_meeting`] places on both interiors where
 /// it reads the two carriers as one curve ([`curved::one_curve_overlap`]),
@@ -5678,7 +5699,7 @@ fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
 /// [`curved_overlap_sides`]). The one reading ∖'s check before it
 /// reverts ([`curved_overlaps`]) acts on. A reading that escalates or
 /// refuses is `None`.
-pub(crate) fn curved_overlap<T: Decide>(
+pub(crate) fn curved_overlap<T: geom::StoresFoot>(
     body: &Body<T>,
     a: EdgeKey,
     b: EdgeKey,
@@ -5699,7 +5720,7 @@ pub(crate) fn curved_overlap<T: Decide>(
 /// (`boolean::ops::no_unjoined_coincidence`). A pair whose reading
 /// escalates is not one; where its edges tie at a vertex tier 3 refuses
 /// the tie (`crate::tied_vertex::settle`, `CurveAlike`).
-pub(crate) fn curved_overlaps<T: Decide>(
+pub(crate) fn curved_overlaps<T: geom::StoresFoot>(
     body: &Body<T>,
     band: Band,
     boxed: impl Fn(EdgeKey) -> Aabb,
@@ -6734,7 +6755,7 @@ fn ee_overlap_sides<T: Decide>(
 }
 
 /// `a` and `b` in key order, as a pair's findings name them.
-fn ordered(a: EdgeKey, b: EdgeKey) -> [EdgeKey; 2] {
+pub(crate) fn ordered(a: EdgeKey, b: EdgeKey) -> [EdgeKey; 2] {
     if a < b { [a, b] } else { [b, a] }
 }
 
@@ -6777,7 +6798,7 @@ fn sides_finding(
 /// two wedges read disjoint at all three could overlap only where a sheet
 /// of one passes a sheet of the other and back, two of their faces
 /// crossing near the curve; that is not read here.
-fn curved_overlap_sides<T: Decide>(
+fn curved_overlap_sides<T: geom::StoresFoot>(
     body: &Body<T>,
     (a, b): (EdgeKey, EdgeKey),
     met: &curved::Interior<T>,
@@ -6800,7 +6821,7 @@ type RunPoint<T> = Result<(Point3<T>, (T, T)), WedgeRefusal>;
 /// wedges at, each with its parameter on both carriers: the meeting the
 /// one-curve reading found, then each end of the run
 /// ([`curved::run_ends`]), a refused end standing as a side not read.
-fn side_points<T: Decide>(
+fn side_points<T: geom::StoresFoot>(
     body: &Body<T>,
     (a, b): (EdgeKey, EdgeKey),
     met: &curved::Interior<T>,
@@ -8255,6 +8276,7 @@ impl Undecided {
             | E::PartialTorusFace { .. }
             | E::PartialSplineFace { .. }
             | E::EdgeCarrierUnsupported { .. }
+            | E::SplineCrossingUnread { .. }
             | E::WallOutlineUnsupported { .. }
             | E::Loop(L::Uncrossable(_)) => Self::FaceKindUnsupported,
             E::PendingFace { .. } => Self::PendingFace,
@@ -8434,7 +8456,7 @@ mod curved;
 mod finding_solids;
 #[cfg(test)]
 pub(crate) use confirm_only::decided_apart;
-pub(crate) use confirm_only::{Confirmation, confirm_only};
+pub(crate) use confirm_only::{Confirmation, confirm_only, unbacked};
 pub(crate) use curved::{EdgeSpan, edge_span};
 pub use finding_solids::census_finding_solids;
 pub(crate) mod depth_gap;
@@ -10315,7 +10337,7 @@ fn departure<T: Decide>(
 /// Where it does not read it refuses as [`curved::edge_tangent_refusal`]
 /// says: a sign in band, or [`TouchUnread::EdgeTangent`] with its reason.
 /// Neither is a tangency a second-order reading would part.
-fn half_edge_tangent<T: Decide>(
+fn half_edge_tangent<T: geom::StoresFoot>(
     body: &Body<T>,
     he: HalfEdgeKey,
     p: Point3<T>,
@@ -12086,7 +12108,7 @@ fn confirm_vertex_on_face<T: geom_brep::ScalarLanes>(
 /// span: pass 2's two decisions on a line, so the two directions agree,
 /// and the curved lane's ([`curved::on_curved_interior`]) on any other
 /// carrier.
-fn confirm_vertex_on_edge<T: Decide>(
+fn confirm_vertex_on_edge<T: geom::StoresFoot>(
     body: &Body<T>,
     geo: &Geo<T>,
     vertex: VertexKey,
@@ -12132,7 +12154,7 @@ fn confirm_vertex_on_edge<T: Decide>(
 /// [`curved_overlap_sides`]): the record answers
 /// for the overlap, never for its sides (D1). A crossing at a point is
 /// read for its meeting alone.
-fn confirm_edge_edge<T: Decide>(
+fn confirm_edge_edge<T: geom::StoresFoot>(
     body: &Body<T>,
     geo: &Geo<T>,
     (a, b): (EdgeKey, EdgeKey),
@@ -12409,7 +12431,7 @@ pub fn line_segments_overlap<T: Decide>(
 /// # Errors
 ///
 /// The first reading the band could not call, in that order.
-pub fn line_segments_meet<T: Decide>(
+pub fn line_segments_meet<T: geom::StoresFoot>(
     a: (Point3<T>, Point3<T>),
     b: (Point3<T>, Point3<T>),
     band: Band,
@@ -12886,7 +12908,7 @@ fn exact_curved_face<T: Real>(body: &Body<T>, f: FaceKey) -> bool {
 /// `Ok(false)` where no pair does; unread where none does and a reading
 /// escalated ([`InteriorsUnread::Undecided`]) or refused
 /// ([`InteriorsUnread::Unbuilt`]).
-fn shared_run<T: Decide>(
+fn shared_run<T: geom::StoresFoot>(
     body: &Body<T>,
     ea: &BTreeSet<EdgeKey>,
     eb: &BTreeSet<EdgeKey>,
@@ -13259,7 +13281,7 @@ fn arc_interiors_meet<T: geom_brep::ScalarLanes>(
     for (i, (_, x)) in sa.iter().enumerate() {
         for (j, (_, y)) in sb.iter().enumerate() {
             let (x, y) = x.joined_with(y, band);
-            match meet(&x, &y, band) {
+            match curved::meet_unlogged(&x, &y, band) {
                 Ok(met) => {
                     for m in &met.points {
                         cuts_a[i].push(x.at(m.on_a));

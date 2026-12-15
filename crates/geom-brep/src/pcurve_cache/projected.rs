@@ -1916,9 +1916,9 @@ pub(crate) fn face_locus<T: Decide>(
 /// read by the mint's lane choice (`chart_image`, through [`has_lane`])
 /// and by check 4's gates here. A spline net on any analytic chart; a
 /// circle or an ellipse on a sphere, cylinder, cone or torus, whose
-/// incidence term is the chart's form along the conic, a trigonometric
-/// polynomial, bounded
-/// by its harmonics' sups (`implicit::conic_form_sup`); and a line on a
+/// incidence term is the chart's form along the conic, the polynomial
+/// along it, bounded by its range over the turn
+/// (`implicit::conic_form_sup`); and a line on a
 /// cylinder or a cone, whose incidence term is the chart's form along
 /// the line, a quadratic, bounded by its Bernstein coefficients over the
 /// edge.
@@ -3759,12 +3759,9 @@ pub(super) fn projected_envelope<T: Decide>(
                 },
             ));
             let rho_floor = (rho_twin - d).max(T::zero());
-            let Some(form_sup) = crate::implicit::conic_form_sup(&twin, conic) else {
+            let Some(f) = crate::implicit::conic_form_sup(&twin, conic) else {
                 return Err(refuse("the conic's chart has no form along it"));
             };
-            let f = form_sup.bound();
-            #[cfg(test)]
-            let f = super::mutants::form_uncharged(form_sup.harmonics).unwrap_or(f);
             // The sphere's conversion reads `|ξ|`, which the axis floor
             // also bounds; it is read at `0`, its whole-turn form.
             let rho = match meters {

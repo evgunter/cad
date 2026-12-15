@@ -160,7 +160,7 @@ pub type FirstHarmonicRoots<T> = Roots<T, 2, OnCarrier>;
 /// already moves the roots by no more than that over `|R′|`, the
 /// phase's share included.
 #[derive(Clone, Copy, Debug)]
-pub struct FirstHarmonic<T> {
+pub struct FirstHarmonic<T: geom_core::Real> {
     /// The least residual, `c₀ − A₁`, with the bound on its error.
     pub lo: Rounded<T>,
     /// The greatest residual, `c₀ + A₁`, with the bound on its error.
@@ -171,6 +171,12 @@ pub struct FirstHarmonic<T> {
     pub sin_part: T,
     /// The bound on the phase components' error, in their units.
     pub phase_noise: T,
+    /// The residual's first degree as the polynomial along the conic,
+    /// where the door has it: its roots are then posed by its placement's
+    /// own rule ([`geom::ConicPoly::roots_from`]), about the point the
+    /// conic stores; the phase components are its pair
+    /// ([`geom::ConicPoly::pair`]).
+    pub posed: Option<geom::ConicPoly<T>>,
 }
 
 impl<T: Decide> FirstHarmonic<T> {
@@ -214,6 +220,7 @@ pub fn harmonic_roots_as<T: Decide>(
         cos_part,
         sin_part,
         phase_noise,
+        posed,
     } = *h;
     let (lo_value, hi_value) = (lo.value, hi.value);
     // At either root `R = lo·(1 − cos ψ)/2 + hi·(1 + cos ψ)/2` with
@@ -242,8 +249,16 @@ pub fn harmonic_roots_as<T: Decide>(
     // `Period::near`'s span argument. Its readers read an end of a
     // whole-turn span alike.
     let middle = geom::mid_param(t0, t1);
-    let phi = geom::Azimuth::of(sin_part, cos_part).near(middle);
-    let (a, b) = (phi - half_chord, phi + half_chord);
+    let (a, b) = match posed {
+        Some(first) => {
+            let [falling, rising] = first.roots_from(T::zero(), (lo_value, hi_value));
+            (rising, falling)
+        }
+        None => {
+            let phi = geom::Azimuth::of(sin_part, cos_part).near(middle);
+            (phi - half_chord, phi + half_chord)
+        }
+    };
     let turn = Period::angle();
     let roots = [turn.near(a, middle), turn.near(b, middle)];
     if held {
@@ -311,6 +326,7 @@ mod tests {
             cos_part: 1.0,
             sin_part: 0.0,
             phase_noise: 0.0,
+            posed: None,
         };
         assert_eq!(h.most(), 0.75, "the larger magnitude, bound included");
     }
@@ -332,6 +348,7 @@ mod tests {
             cos_part: 1.0,
             sin_part: 0.0,
             phase_noise: 0.0,
+            posed: None,
         };
         assert_eq!(harmonic(0.25, 0.1).noise(), 0.25, "the lower's wider");
         assert_eq!(harmonic(0.1, 0.25).noise(), 0.25, "the upper's wider");

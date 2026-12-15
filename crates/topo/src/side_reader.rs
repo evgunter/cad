@@ -1233,7 +1233,7 @@ mod pre_filter_tests {
         let spline = *faces.last().expect("a brick has faces");
         let key = body.get_face(spline).expect("the face resolves").surface;
         *body.surfaces.get_mut(key).expect("its surface resolves") =
-            geom::test_support::unit_patch().into();
+            crate::SurfaceSlot::plain(geom::test_support::unit_patch()).expect("a plain chart");
         let sel = SolidFaces::select(&body, faces).expect("the faces select");
         let read = side_at_infinity(&body, &sel, band, || {
             Err::<SolidContainment, _>("the volume")
@@ -1270,7 +1270,7 @@ mod pre_filter_tests {
         let spline = *faces.last().expect("a brick has faces");
         let key = body.get_face(spline).expect("the face resolves").surface;
         *body.surfaces.get_mut(key).expect("its surface resolves") =
-            geom::test_support::unit_patch().into();
+            crate::SurfaceSlot::plain(geom::test_support::unit_patch()).expect("a plain chart");
         let sel = SolidFaces::select(&body, faces).expect("the faces select");
         let at = |x: f64| {
             crate::solid_contain::point_in_solid_faces(&body, &sel, Point3::new(x, x, x), band, tol)
@@ -1304,7 +1304,8 @@ mod pre_filter_tests {
         let spline = *faces.last().expect("a brick has faces");
         let key = body.get_face(spline).expect("the face resolves").surface;
         *body.surfaces.get_mut(key).expect("its surface resolves") =
-            crate::fixtures::poisoned_net(|_| true).into();
+            crate::SurfaceSlot::plain(crate::fixtures::poisoned_net(|_| true))
+                .expect("a plain chart");
         assert_eq!(
             selection_ball(&body, &faces, aim, band).map(|b| b.radius()),
             Err(PointInSolidError::CorruptFace { face: spline }),

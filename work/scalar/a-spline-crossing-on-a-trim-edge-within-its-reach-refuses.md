@@ -30,3 +30,86 @@ Could the composite state its walk's adjacent-scalar bracket as its reach, as th
 So the walk's bracket is an enclosure of the CERTIFIED FORM's root, and of neither the residual's root nor the model's: they stand bands away from it. The second review's reading of the cause: the rounded Bernstein form's evaluation noise (its coefficients are of order `R⁴`) amplified by `1 / sine`.
 
 Stating that bracket as the composite's reach would be unsound. The unit that narrows the composite's reach must first bound the form's evaluation rounding, or mint its bracket on the metred residual.
+
+## Re-measured on main `3220734c95`, and built (2026-12-13)
+
+PR 8520 (SPLICE, merged 2026-12-06, after the table above) poses the torus form about the tube's core, so the dozen-band gap is gone. The walk's bracket still is not an enclosure of the model's root. Exact rational arithmetic on the model's `f64` data (`composite::enclosure_rows`), eleven fixtures (planes at sines `10⁻²`, `10⁻³`, `0.7`; tori 100 × 0.1, 100 × 0.01, 10 × 0.01, 2 × 0.5, sines `10⁻³` to `0.7`; a 1 km cylinder at `10⁻²` and `10⁻³`):
+
+| bracket | `f64`: encloses the exact root | `f64`: worst miss | `Interval` (point data): encloses | `Interval`: width |
+|---|---|---|---|---|
+| the walk's, on the form | planes only | 0.016 bands (1 km cylinder, `10⁻³`) | every fixture with a root | up to 12 219 bands (torus 100 × 0.1, `10⁻³`); the thin torus refuses |
+| closed on the metred residual | planes at `10⁻²`, `10⁻³` | 0.057 bands (the same cylinder) | every fixture | 3·10⁻⁵ to 1.2 bands |
+
+At `f64` neither adjacent-scalar bracket holds the exact root: the misses are the `f64` rounding of the form and of the residual, which DESIGN `[simple.conditioned]` does not charge at `f64`. So the brief's first option (bound the form's rounding and widen) is excluded at `f64` by that clause. The second is what the clause asks for ("a formula ... that loses digits is re-posed"), and it is what PR 9147 (`scalar/the-composite-states-its-enclosure`) builds: the bracket is minted on the residual's proved sign change, the door reads it again at its ends, and the reach is the bracket's length.
+
+## F1 build, measurement (c): the f64 monotone verdict (2026-12-13)
+
+The F1 brief (`briefs/f1-build-the-composite-places-a-shallow-root.md` @ `9f6641a4ce`) asks first whether `spline_composite_slope`, the walk's `f64` verdict that a piece is monotone, can be misread past `R`, and to stop before building if it can. Measured on `716eb3b89` (the fix-pass head with main merged), by a probe that was not kept.
+
+**Method.** A straight cubic leaves a torus's outer equator at sine `s`, for rings 100 × 0.1, 100 × 0.01 and 10 × 1 at the origin, and 2 × 0.5 and 100 × 0.1 900 m out, with `s` from 0.5 down to `10⁻⁶`. The f64 and Interval (point data) pieces are cut in lockstep about the crossing, as the walk cuts, down to the piece where the f64 walk first reads monotone. That piece's slope row is then read at Interval, where a proved sign is the exact row's. `L` is the far control point's distance plus the frame origin's plus `R + r`.
+
+| ring | the f64 verdict is proved at Interval up to | first unproved at |
+|---|---|---|
+| 100 × 0.1 | `L ÷ s` = 2.0·10⁶ (s = 10⁻⁴) | 2.0·10⁷ (s = 10⁻⁵): the whole span |
+| 100 × 0.01 | 2.0·10⁶ | 2.0·10⁷ |
+| 10 × 1 | 2.2·10⁶ (s = 10⁻⁵) | 2.2·10⁷ (s = 10⁻⁶) |
+| 2 × 0.5, 900 m out | 1.8·10⁸ (s = 10⁻⁵) | 1.8·10⁹ (s = 10⁻⁶) |
+| 100 × 0.1, 900 m out | 1.8·10⁷ (s = 10⁻⁴) | 1.8·10⁸ (s = 10⁻⁵) |
+
+- **The proved sign never disagreed with the f64 sign.** No wrong verdict was found.
+- A second probe built double crossings: a cubic dipping 20 to 50 nm into those tubes and out, over 1 mm to 1 m. The f64 walk found both crossings on all 64 fixtures. The Interval walk found one and a window on two of them.
+
+**Reading.**
+- The verdict's provability does not depend on ε: no band enters it.
+- `R = 5.07·10¹⁵ · ε`, which is 5.1·10³ m at ε 1e-12, 5.1·10⁶ at 1e-9 and 5.1·10⁹ at 1e-6.
+- So the f64 monotone verdict is unproved (it rests on its rounding) from about `L ÷ s ≈ 10⁷`. That is past `R` at 1e-12 and 1e-9, and well inside `R` at 1e-6.
+- The shallow tier's premise ("the slope is decided of one sign across the bracket, so the bracket holds one meeting") would rest on that verdict wherever `L ÷ s` passes about 10⁷.
+- Under the brief's stop condition, I read this as "can be misread": nothing in the arithmetic supports the verdict there, though no misread was exhibited. The slope then owes its own pose. Stopped here; nothing of the F1 build is written.
+
+### What the slope's lever is (2026-12-13, after the ruling "read (c) as can")
+
+Measured on the same fixtures, at the walk's verdict piece (here the whole span), by a probe that was not kept:
+
+- **The slope row's own conditioning is not it.** `κ = max(|N′|·|D| + |N|·|D′|) ÷ min|N′D − ND′|` over the row's coefficients is 1.6 to 1.7 on every fixture, provable or not.
+- **The composed rows' rounding is.** The numerator row's Interval width `W` (form units) is fixed per surface and placement, independent of the sine: 1.15·10⁻⁵ on the 100 × 0.1 ring, 1.45·10⁻⁹ on 10 × 1, 3·10⁻¹² on 2 × 0.5 900 m out. The slope row's width is about 24 `W`. The least slope coefficient `m` scales with the sine.
+- **The verdict stops being provable where `16·W ÷ m` passes 1**, on all 20 fixtures:
+
+| ring | last proved: `16W/m` | first unproved: `16W/m` |
+|---|---|---|
+| 100 × 0.1 (origin and 900 m out) | 0.058 (s = 10⁻⁴) | 5.7 (s = 10⁻⁵) |
+| 10 × 1 | 0.06 (s = 10⁻⁵) | 5.9 (s = 10⁻⁶) |
+| 2 × 0.5, 900 m out | 0.024 (s = 10⁻⁵) | 2.5 (s = 10⁻⁶) |
+
+So the slope's lever is the magnitude the *composition's* rounding scales with (the canonical form's terms over the posed hull), over the slope's least coefficient. That magnitude is not available to an `f64` walk as it stands:
+
+- it can be read as the rows' Interval width (an `f64` run reading `Interval`: the question the orchestrator puts to Ev);
+- or it can come from a term majorant written into `geom_core::spline::compose` (`piece_rows` returning, beside the rows, a bound on their terms' magnitude);
+- or it can come from a geometric bound from the frame's origin. For a torus posed about its core, that overstates the terms by orders of magnitude and sends crossings to `Stretch` that are provable.
+
+Which of these to build is a design choice the ruling does not settle. Stopped again, before writing code.
+
+## Ruled (PR 9181, 2026-12-14): the re-posing, for every crossing
+
+Ev approved `[ev]` PR 9181. DL5.2 now says:
+- A decision about where a crossing's root stands against a feature, whether searched or closed form, at every scalar, is asked of the model with none of the crossing's sine in it.
+- For a trim edge that means whether the curve comes within the band of the edge.
+  - **Within the band:** the root and the edge are one meeting, which is the answer and where the body is split.
+  - **Shown apart:** the side is read at the stored number.
+  - **Neither:** it refuses as unresolved at the band.
+
+This is the re-posing this row names, now for every crossing, not only searched ones.
+
+**The unit.**
+- Wire the boundary pass's curve × edge meeting (`geom_brep::curve_pair::meet`, reached from `curve_face::read`/`located`) ahead of `contain::placed_within_reach` at:
+  - `topo::boolean::face_reading::face_crossings` (`crates/topo/src/boolean/face_reading.rs:334`);
+  - `reduce`'s spline-interior arm (`crates/topo/src/boolean/reduce.rs:4314`);
+  - `face_reading::joined_on_face`.
+- A meeting found within the band is the crossing's answer and its split point. That meeting is itself a searched root, claiming which meeting.
+- Re-word `crates/geom-brep/README.md`'s `curve_face::Stored` paragraph with the code ("placed … in a face's trim … for every candidate within the reach").
+
+**Measure before landing.**
+- **The new refusal zone.** Where the curve passes a trim edge between ε and Kε away, the reading refuses. For a curve leaving across the edge, that is a root (K−1)ε ÷ sine wide: 1 to 10 µm from the edge at sine 1e-3 and the default ε. Those read "inside" today. Count the suite and tour rows that fall there, and report the count before landing.
+- **`meet` for a curve nearly parallel to an edge.** It has its own pose there. Check its answer and its cost per crossing per boundary edge.
+- **The 56-band body against the exact oracle.**
+
+PR 9147's guard stays until this unit and its two siblings land (`the-composites-root-pose-and-stretch-are-an-interim-the-9181-ruling-retires`).
