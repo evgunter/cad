@@ -1,0 +1,23 @@
+BASE: test result: ok. 661 passed; 0 failed; 0 ignored; 0 measured; 3761 filtered out; finished in 69.30s
+F: test injective::presentation_rows::a_straight_corner_sharing_one_edge_is_parted_in_every_pose ... FAILED
+F: test result: FAILED. 660 passed; 1 failed; 0 ignored; 0 measured; 3761 filtered out; finished in 70.03s
+G1: test result: ok. 661 passed; 0 failed; 0 ignored; 0 measured; 3761 filtered out; finished in 69.95s
+G2: test result: ok. 661 passed; 0 failed; 0 ignored; 0 measured; 3761 filtered out; finished in 69.73s
+G3: test result: ok. 661 passed; 0 failed; 0 ignored; 0 measured; 3761 filtered out; finished in 69.49s
+G4: test result: ok. 661 passed; 0 failed; 0 ignored; 0 measured; 3761 filtered out; finished in 69.92s
+M2: test injective::presentation_rows::a_corner_a_rounding_past_straight_is_never_parted_from_a_partner_in_its_sliver ... FAILED
+M2: test injective::presentation_rows::a_notch_is_certified_where_its_one_run_is_not_read ... FAILED
+M2: test injective::presentation_rows::a_straight_corner_sharing_one_edge_is_parted_in_every_pose ... FAILED
+M2: test result: FAILED. 658 passed; 3 failed; 0 ignored; 0 measured; 3761 filtered out; finished in 69.81s
+M6: test injective::presentation_rows::a_corner_a_rounding_past_straight_is_never_parted_from_a_partner_in_its_sliver ... FAILED
+M6: test injective::presentation_rows::a_notch_is_certified_where_its_one_run_is_not_read ... FAILED
+M6: test injective::presentation_rows::a_reflex_sector_is_parted_from_a_face_rising_out_of_a_gap ... FAILED
+M6: test injective::presentation_rows::faces_sharing_a_vertex_alone_are_parted_piece_by_piece ... FAILED
+M6: test injective::presentation_rows::parting_normal_parts_two_cones_exactly_where_they_share_no_ray ... FAILED
+M6: test injective::presentation_rows::the_wedge_plane_reads_a_curved_corners_axes_over_its_rectangle ... FAILED
+M6: test injective::presentation_rows::two_plane_wedges_at_a_vertex_alone_certify_only_where_a_plane_parts_them ... FAILED
+M6: test result: FAILED. 654 passed; 7 failed; 0 ignored; 0 measured; 3761 filtered out; finished in 69.54s
+M7: test injective::presentation_rows::a_corner_a_rounding_past_straight_is_never_parted_from_a_partner_in_its_sliver ... FAILED
+M7: test injective::presentation_rows::a_face_through_the_unshared_arc_of_a_side_is_not_certified ... FAILED
+M7: test injective::presentation_rows::two_pinched_faces_folded_on_their_shared_line_are_parted ... FAILED
+M7: test result: FAILED. 658 passed; 3 failed; 0 ignored; 0 measured; 3761 filtered out; finished in 69.63s

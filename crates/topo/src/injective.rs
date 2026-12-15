@@ -18186,9 +18186,9 @@ fn first_order(
     }
     // A piece whose zero is a shared vertex alone, beside a shared edge:
     // parted at that vertex, every other piece as above.
-    if !near.edges.is_empty() {
+    if !reva("OFF") && (reva("G2") || !near.edges.is_empty()) {
         let at_vertex = |q: &Presented<'_>| match q.zero {
-            Zero::Point(_, _, v) if near.vertices.contains(&v) => Some(v),
+            Zero::Point(_, _, v) if reva("G1") || near.vertices.contains(&v) => Some(v),
             _ => None,
         };
         let tagged = |qs: &[&Presented<'_>]| qs.iter().map(|q| at_vertex(q)).collect::<Vec<_>>();
@@ -18196,6 +18196,14 @@ fn first_order(
         if parted_at_its_vertex(x, y, near, (&qxs, &tx), &qys, Which::First, extent, band)
             || parted_at_its_vertex(x, y, near, (&qys, &ty), &qxs, Which::Second, extent, band)
         {
+            if reva("TRACE") {
+                eprintln!(
+                    "REVA rule certified {:?}/{:?} near {:?} tags x {:?} y {:?} zeros x {:?} y {:?}",
+                    x.face, y.face, near.vertices, tx, ty,
+                    qxs.iter().map(|q| format!("{:?}", q.zero).chars().take(40).collect::<String>()).collect::<Vec<_>>(),
+                    qys.iter().map(|q| format!("{:?}", q.zero).chars().take(40).collect::<String>()).collect::<Vec<_>>()
+                );
+            }
             return Outcome::Certified {
                 corner: corner(&qxs) || corner(&qys),
             };
@@ -18460,6 +18468,10 @@ fn notch_apart(
 /// against its posed presentation
 /// (`work/embedcorner/the-one-shared-vertex-arm-reads-no-posed-presentation.md`).
 #[allow(clippy::too_many_arguments)]
+fn reva(m: &str) -> bool {
+    std::env::var("REVA").is_ok_and(|v| v.split(',').any(|x| x == m))
+}
+
 fn parted_at_its_vertex(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -18470,7 +18482,7 @@ fn parted_at_its_vertex(
     extent: Option<Lever<Interval>>,
     band: Band,
 ) -> bool {
-    if mine.is_empty() || tags.iter().all(Option::is_none) {
+    if mine.is_empty() || (!reva("G3") && tags.iter().all(Option::is_none)) {
         return false;
     }
     let first = matches!(which, Which::First);
@@ -18478,6 +18490,19 @@ fn parted_at_its_vertex(
     let unposed = FacePoses::default();
     let unposed = Poses::none(&unposed);
     mine.iter().zip(tags).all(|(q, tag)| match *tag {
+        Some(_) if reva("M7") => true,
+        Some(v) if reva("M2") => {
+            let alone = Near {
+                edges: Vec::new(),
+                vertices: vec![v],
+            };
+            every_piece(theirs, |r| {
+                let (a, b) = if first { (*q, r) } else { (r, *q) };
+                planes_through(x, y, &alone, a, b)
+                    .into_iter()
+                    .any(|sep| read_apart(a, b, sep, extent, band))
+            })
+        }
         Some(v) => {
             let alone = Near {
                 edges: Vec::new(),
@@ -18485,7 +18510,7 @@ fn parted_at_its_vertex(
             };
             present(other, &[], &alone.vertices, band, &unposed).is_ok_and(|p| {
                 every_piece(&p.pieces(), |r| {
-                    let (a, b) = if first { (*q, r) } else { (r, *q) };
+                    let (a, b) = if first || reva("G4") { (*q, r) } else { (r, *q) };
                     planes_through(x, y, &alone, a, b)
                         .into_iter()
                         .any(|sep| read_apart(a, b, sep, extent, band))
@@ -19534,7 +19559,7 @@ fn wedges_apart(px: &Presented<'_>, py: &Presented<'_>) -> Option<Vec3<f64>> {
 /// [`wedges_apart`]'s normal from the two corners' axes.
 fn parting_normal([a1, a2]: [Vec3<f64>; 2], [b1, b2]: [Vec3<f64>; 2]) -> Option<Vec3<f64>> {
     let g = [a1, a2, -b1, -b2].map(|d| [d.x, d.y, d.z]);
-    let [x, y, z] = gordan(&g)?;
+    let [x, y, z] = if reva("M6") { gordan(&g[1..])? } else { gordan(&g)? };
     unit(Vec3::new(x, y, z))
 }
 
@@ -26662,6 +26687,7 @@ mod presentation_rows {
             let r = self.turn;
             let ([a, b, c], [d, e, f], [g, h, i]) = (r(PX), r(PY), r(PZ));
             let det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+            if reva("F") { return r(n); }
             r(n).map(|x| x * det)
         }
     }
@@ -26836,6 +26862,73 @@ mod presentation_rows {
             parted_at_vertex_1(&f, &wall, &[(1, 1)]),
             "a turn's rounding: the wall"
         );
+    }
+
+
+    /// REVIEW-A PROBE (never merges): adversarial legs on the vertex rule.
+    #[test]
+    fn review_a_probe_vertex_rule_legs() {
+        // A wall in y = 0 from +x round past -x by `s` rad about -y.
+        let wall_past = |s: f64| {
+            let a = std::f64::consts::PI + s;
+            sector_at_vertex_1(MY, PX, [a.cos(), 0.0, a.sin()], (1, 80))
+        };
+        let mut out = Vec::new();
+        // B/C: X a rounding or more off straight against a reflex wall
+        // holding the -x ray by 10°.
+        for (what, d2) in [
+            ("X straight", MX),
+            ("X convex 1e-12°", heading(180.0 - 1e-12)),
+            ("X convex 1e-9°", heading(180.0 - 1e-9)),
+            ("X convex 1e-7°", heading(180.0 - 1e-7)),
+            ("X convex 1e-5°", heading(180.0 - 1e-5)),
+            ("X convex 1e-3°", heading(180.0 - 1e-3)),
+            ("X convex 1°", heading(179.0)),
+            ("X convex rounding", [-1.0, 1e-15, 0.0]),
+            ("X reflex rounding", [-1.0, -1e-15, 0.0]),
+            ("X reflex 1e-12°", heading(180.0 + 1e-12)),
+            ("X reflex 1e-7°", heading(180.0 + 1e-7)),
+            ("X reflex 1e-5°", heading(180.0 + 1e-5)),
+            ("X reflex 1e-3°", heading(180.0 + 1e-3)),
+            ("X reflex 1°", heading(181.0)),
+        ] {
+            let f = straight_at_vertex_1(PZ, PX, d2, (1, 2), PY);
+            for (w, s) in [("wall reflex 10°", 10f64.to_radians()), ("wall reflex 1e-3", 1e-3)] {
+                let g = wall_past(s);
+                out.push(format!("{what} vs {w}: parted {}", parted_at_vertex_1(&f, &g, &[(1, 1)])));
+            }
+        }
+        // E/F: V shared, the -x rims distinct edges on one line (or a
+        // rounding off it): the faces meet along -x off the shared cell.
+        for (what, dx, dy) in [
+            ("both exact", MX, MX),
+            ("Y's rim a rounding below", MX, [-1.0, -1e-15, 0.0]),
+            ("Y's rim a rounding above", MX, [-1.0, 1e-15, 0.0]),
+            ("X's rim a rounding below", [-1.0, -1e-15, 0.0], MX),
+            ("both a rounding, apart", [-1.0, 1e-15, 0.0], [-1.0, -1e-15, 0.0]),
+            ("both a rounding, crossed", [-1.0, -1e-15, 0.0], [-1.0, 1e-15, 0.0]),
+            ("Y 1e-7° below", MX, heading(180.0 + 1e-7)),
+        ] {
+            let f = straight_at_vertex_1(PZ, PX, dx, (1, 2), PY);
+            // Y from `dy` round to +x about +z: the half-plane y ≤ 0.
+            let g = straight_at_vertex_1(PZ, dy, PX, (3, 1), MY);
+            out.push(format!("coplanar {what}: parted {}", parted_at_vertex_1(&f, &g, &[(1, 0)])));
+            // The wall straight in y = 0, its -x rim its own.
+            let w = sector_at_vertex_1(MY, PX, [dy[0], 0.0, -dy[1]], (1, 80));
+            out.push(format!("wall {what}: parted {}", parted_at_vertex_1(&f, &w, &[(1, 1)])));
+        }
+        for pose in straight_poses() {
+            let f = straight_posed(PZ, PX, MX, (1, 2), PY, pose);
+            let g = sector_posed(PZ, MX, PX, (3, 1), pose);
+            out.push(format!(
+                "posed {} {:?} rev {}: coplanar both exact parted {}",
+                pose.what,
+                pose.at,
+                pose.reversed,
+                parted_either_way_at(&f, &g, &[(1, 0)], pose.at)
+            ));
+        }
+        println!("{}", out.join("\n"));
     }
 
     /// **A corner past straight is never parted from a coplanar partner
