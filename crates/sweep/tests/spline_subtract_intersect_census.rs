@@ -868,3 +868,56 @@ fn a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed() {
         }
     }
 }
+
+/// **A brick turned 45° whose face stands within ε of the rim's two seam
+/// corners refuses typed at the edge's end, never as a broken join.**
+/// The lofted cylinder of radius 1 against the 4×4 brick turned 45°
+/// about `x`, its turned top `0.9ε` from both points `(±1, 0, 0)` where
+/// the rim meets the wall's seam: those corners of the wall's chart are
+/// decided Zero. The wall meets the face on an arc cutting each corner's
+/// cell, its ends on the rim and the seam about `1.27ε` from the
+/// corner, past ε; the boundary pass answers that arc (`Through`,
+/// `Pass::corner_class`), and the body's certificate of the minted edge
+/// escalates at its end (`EndpointEnd`), where the corner vertex,
+/// decided on the face, stands `1.27ε` from the arc's end. Both unions,
+/// every ε.
+#[test]
+fn a_brick_turned_within_eps_of_a_rims_seam_corners_refuses_at_the_edges_end() {
+    use geom_brep::{CertCheck, CertifyError};
+    use topo::{BooleanError, EulerOpError, JoinError};
+    let t = tol();
+    let eps = Band::linear(t).unwrap().zero();
+    let lcyl = finished("the lofted cylinder", lofted_cylinder(2.0, t), t);
+    let axis =
+        geom_core::UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "x", Band::linear(t).unwrap()).unwrap();
+    let (bk, _) = brick((-2.0, 2.0), (-2.0, 2.0), (-1.0, 0.9 * eps));
+    let turn = RigidMotion::rotation(axis, std::f64::consts::FRAC_PI_4).unwrap();
+    let bk = finished(
+        "the brick turned 45°",
+        topo::transform_rigid(&bk, &turn).unwrap(),
+        t,
+    );
+    for (op, got) in [
+        ("O∪B", topo::union(&lcyl, &bk, t)),
+        ("B∪O", topo::union(&bk, &lcyl, t)),
+    ] {
+        let what = format!("the brick turned 45° 0.9ε off the seam corners / {op}");
+        let Err(BooleanError::Join(join)) = &got else {
+            panic!("{what}: refuses at the join, read {:?}", got.map(|_| ()));
+        };
+        assert!(
+            matches!(
+                join.error(),
+                JoinError::Euler(EulerOpError::DescriptionUncertified {
+                    error: CertifyError::Escalated {
+                        check: CertCheck::EndpointEnd,
+                        ..
+                    },
+                    ..
+                })
+            ),
+            "{what}: the minted edge escalates at its end: {:?}",
+            join.error()
+        );
+    }
+}
