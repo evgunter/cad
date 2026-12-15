@@ -252,7 +252,7 @@ enum Toward {
 /// exact where the result is a double, one rounding then a step outward
 /// where it is not (under the normal range), and `f64::MAX` or `+∞` past
 /// the range.
-fn scaled(x: f64, n: i64, toward: Toward) -> f64 {
+fn scaled_toward(x: f64, n: i64, toward: Toward) -> f64 {
     let to_i32 = |v: i64| i32::try_from(v).unwrap_or_else(|_| unreachable!("inside f64's range"));
     let bits = x.to_bits();
     let k = i64::try_from((bits >> 52) & 0x7ff).unwrap_or_else(|_| unreachable!("11 bits")) - 1023;
@@ -306,7 +306,7 @@ fn upper(v: u128) -> f64 {
 
 /// **f64 bounds on `a · 2^e`**, `a > 0` an integer known to within one
 /// below (`inexact`: the true value lies in `(a, a + 1)`): its top 64
-/// bits bound it, rounded outward, then scaled by [`scaled`].
+/// bits bound it, rounded outward, then scaled by [`scaled_toward`].
 fn magnitude_bounds(a: &BigUint, inexact: bool, e: i64) -> (f64, f64) {
     let shift = a.bits().saturating_sub(64);
     let top: BigUint = a >> shift;
@@ -318,8 +318,8 @@ fn magnitude_bounds(a: &BigUint, inexact: bool, e: i64) -> (f64, f64) {
     let exp = e + bits_as_i64(shift);
     let hi = u128::from(t) + u128::from(dropped);
     (
-        scaled(lower(u128::from(t)), exp, Toward::Down),
-        scaled(upper(hi), exp, Toward::Up),
+        scaled_toward(lower(u128::from(t)), exp, Toward::Down),
+        scaled_toward(upper(hi), exp, Toward::Up),
     )
 }
 

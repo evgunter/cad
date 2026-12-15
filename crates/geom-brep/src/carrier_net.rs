@@ -1650,7 +1650,8 @@ mod stored_curve_rows {
     //! A conic's net against the exact curve its stored numbers state,
     //! read in exact dyadics ([`crate::exact_dyadic`]).
 
-    use crate::exact_dyadic::{Dy, cross, of, sin_cos};
+    use crate::exact_dyadic::{Dy, of, sin_cos};
+    use geom_core::exact::cross;
     use geom_core::{Bounds, Interval, Point3, Real, Vec3};
     use test_utils::fuzz;
 

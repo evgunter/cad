@@ -16,17 +16,6 @@ pub(crate) fn of(x: f64) -> Dy {
     Dy::of(x).unwrap()
 }
 
-/// `a × b`, exactly: what a frame's `v_ref` (`axis × u_ref`, formed on
-/// each read) is at `Interval`, which encloses the exact cross product of
-/// the stored axis and `u_ref` where the `f64` read rounds it.
-pub(crate) fn cross(a: &[Dy; 3], b: &[Dy; 3]) -> [Dy; 3] {
-    [
-        a[1].times(&b[2]).minus(&a[2].times(&b[1])),
-        a[2].times(&b[0]).minus(&a[0].times(&b[2])),
-        a[0].times(&b[1]).minus(&a[1].times(&b[0])),
-    ]
-}
-
 /// `(sin x, cos x)` to within `2^-380`, `|x| ≤ 8`.
 pub(crate) fn sin_cos(x: f64) -> (Dy, Dy) {
     assert!(x.abs() <= 8.0);

@@ -2488,7 +2488,7 @@ mod tests {
     #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     mod polygon_tests {
         use geom_brep::props::quad::RoundWindow;
-        use geom_core::exact::Dyadic;
+        use geom_core::exact::{Dyadic, cross, dot, sub};
         use geom_core::{Band, Bounds, Interval, Point3, Real, Tol};
 
         use crate::body::Body;
@@ -2507,18 +2507,6 @@ mod tests {
 
         fn d3(p: Point3<f64>) -> D3 {
             [d(p.x), d(p.y), d(p.z)]
-        }
-        fn sub(a: &D3, b: &D3) -> D3 {
-            [0, 1, 2].map(|i| a[i].plus(&b[i].negated()))
-        }
-        fn cross(a: &D3, b: &D3) -> D3 {
-            let c = |i: usize, j: usize| a[i].times(&b[j]).plus(&a[j].times(&b[i]).negated());
-            [c(1, 2), c(2, 0), c(0, 1)]
-        }
-        fn dot(a: &D3, b: &D3) -> Dyadic {
-            a[0].times(&b[0])
-                .plus(&a[1].times(&b[1]))
-                .plus(&a[2].times(&b[2]))
         }
 
         /// An exact fraction of two dyadics, its denominator positive.

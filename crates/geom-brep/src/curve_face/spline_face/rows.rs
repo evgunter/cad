@@ -1233,7 +1233,8 @@ fn a_meetings_check_admits_no_parameter_outside_its_box() {
 /// of the semi-axes' rounding (`2.4e-7` there).
 #[test]
 fn a_conics_path_holds_the_curve_its_stored_numbers_state() {
-    use crate::exact_dyadic::{Dy, cross, of, sin_cos};
+    use crate::exact_dyadic::{Dy, of, sin_cos};
+    use geom_core::exact::cross;
     use geom_core::{Bounds, Interval, Real};
     let d3 = |v: Vec3<f64>| [of(v.x), of(v.y), of(v.z)];
     let size = geom_core::Size::fixture;

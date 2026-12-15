@@ -1355,20 +1355,6 @@ mod tests {
         v.map(d)
     }
 
-    fn dyadic_dot(a: &[Dyadic; 3], b: &[Dyadic; 3]) -> Dyadic {
-        a[0].times(&b[0])
-            .plus(&a[1].times(&b[1]))
-            .plus(&a[2].times(&b[2]))
-    }
-
-    fn dyadic_cross(a: &[Dyadic; 3], b: &[Dyadic; 3]) -> [Dyadic; 3] {
-        [
-            a[1].times(&b[2]).minus(&a[2].times(&b[1])),
-            a[2].times(&b[0]).minus(&a[0].times(&b[2])),
-            a[0].times(&b[1]).minus(&a[1].times(&b[0])),
-        ]
-    }
-
     /// **The running bounds hold against the exact factored form.** On
     /// the STORED inputs, in exact dyadic arithmetic, the factored
     /// extremes are `(P + ρ² + e_n² − r² ∓ 2ρ√P)/2r` with
@@ -1430,9 +1416,9 @@ mod tests {
             let e: [Dyadic; 3] = core::array::from_fn(|i| d(c[i]).minus(&d(sc[i])));
             let (dn, du) = (dyadic_vec([n.x, n.y, n.z]), dyadic_vec([ur.x, ur.y, ur.z]));
             let (eu, ev, en) = (
-                dyadic_dot(&e, &du),
-                dyadic_dot(&e, &dyadic_cross(&dn, &du)),
-                dyadic_dot(&e, &dn),
+                geom_core::exact::dot(&e, &du),
+                geom_core::exact::dot(&e, &geom_core::exact::cross(&dn, &du)),
+                geom_core::exact::dot(&e, &dn),
             );
             let p = eu.times(&eu).plus(&ev.times(&ev));
             let (dr, drho) = (d(r), d(rho));

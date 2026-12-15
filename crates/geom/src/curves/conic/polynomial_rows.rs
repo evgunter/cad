@@ -171,10 +171,11 @@ fn a_range_holds_the_window() {
         let fourth = f.fourth_over(span);
         let e = QPoly::values_of(&f);
         for t in samples(span) {
-            let ex = e.jet(t)[4].to_f64_report().abs();
+            let ex = e.jet(t)[4].abs();
             assert!(
-                ex <= fourth,
-                "{carrier:?} θ {t:e}: |F⁗| {ex:e} past the window's {fourth:e}"
+                ex <= q(fourth),
+                "{carrier:?} θ {t:e}: |F⁗| ≤ {:e} past the window's {fourth:e}",
+                mag(&ex)
             );
         }
     }
@@ -281,7 +282,7 @@ fn the_whole_turn_range_charges_its_rounding_once() {
                 assert!(
                     q(lo) <= at && at <= q(hi),
                     "{carrier:?} θ {t}: the exact {:e} outside [{lo:e}, {hi:e}]",
-                    at.to_f64_report()
+                    at.bounds().1
                 );
             }
         }
@@ -332,9 +333,8 @@ fn a_heights_extent_holds_its_window_within_its_bound() {
 // measures a reading's distance from the exact polynomial at the exact
 // angle, the evaluation's sines and cosines included.
 
-use geom_core::exact::Dyadic;
+use geom_core::exact::{Dyadic, dot};
 use num_bigint::BigInt;
-use num_traits::ToPrimitive;
 
 use super::super::Held;
 use super::{MAX_DEGREE, Position, monomials};
@@ -342,25 +342,11 @@ use super::{MAX_DEGREE, Position, monomials};
 /// An exact dyadic.
 type Q = Dyadic;
 
-/// The rows' readings of an exact value.
-trait Reading {
-    /// The sign of `self − x`.
-    fn cmp_f64(&self, x: f64) -> core::cmp::Ordering;
-    /// The nearest `f64`, near enough for a measured margin.
-    fn to_f64_report(&self) -> f64;
-}
-
-impl Reading for Q {
-    fn cmp_f64(&self, x: f64) -> core::cmp::Ordering {
-        self.cmp(&q(x))
-    }
-
-    fn to_f64_report(&self) -> f64 {
-        let (m, e) = self.parts();
-        let drop = m.bits().saturating_sub(62);
-        let top = (m >> usize::try_from(drop).unwrap()).to_f64().unwrap();
-        top * 2.0_f64.powi(i32::try_from(e + i64::try_from(drop).unwrap()).unwrap())
-    }
+/// An upper bound on `|x|`, read off its enclosure: a measured margin's
+/// reading of an exact value.
+fn mag(x: &Q) -> f64 {
+    let (lo, hi) = x.bounds();
+    lo.abs().max(hi.abs())
 }
 
 /// An `f64`, exactly.
@@ -506,12 +492,6 @@ fn qv(v: Vec3<f64>) -> [Q; 3] {
     [q(v.x), q(v.y), q(v.z)]
 }
 
-fn qdot(a: &[Q; 3], b: &[Q; 3]) -> Q {
-    a[0].times(&b[0])
-        .plus(&a[1].times(&b[1]))
-        .plus(&a[2].times(&b[2]))
-}
-
 fn qscale(a: &[Q; 3], k: &Q) -> [Q; 3] {
     [a[0].times(k), a[1].times(k), a[2].times(k)]
 }
@@ -526,12 +506,12 @@ fn stated_height(p: &Position<f64>, o: Point3<f64>, n: Vec3<f64>) -> QPoly {
         q(p.at.z).minus(&q(o.z)),
     ];
     let mut out = QPoly::zero(p.form(), 1);
-    out.c[0][0] = qdot(&d, &n);
+    out.c[0][0] = dot(&d, &n);
     let (pu, pv) = stated_turn(
         p,
         (
-            q(p.semi.0).times(&qdot(&qv(p.u), &n)),
-            q(p.semi.1).times(&qdot(&qv(p.v), &n)),
+            q(p.semi.0).times(&dot(&qv(p.u), &n)),
+            q(p.semi.1).times(&dot(&qv(p.v), &n)),
         ),
     );
     out.c[1][0] = pu;
@@ -562,7 +542,7 @@ fn stated_squared_distance(p: &Position<f64>, o: Point3<f64>, w: Option<UnitVec3
         match w {
             Some(w) => {
                 let w = qv(w.get());
-                let along = qdot(&w, &x);
+                let along = dot(&w, &x);
                 [0, 1, 2].map(|i| x[i].minus(&w[i].times(&along)))
             }
             None => x,
@@ -587,12 +567,12 @@ fn stated_squared_distance(p: &Position<f64>, o: Point3<f64>, w: Option<UnitVec3
     };
     let two = q(2.0);
     let mut out = QPoly::zero(p.form(), 2);
-    out.c[0][0] = qdot(&e, &e);
-    out.c[1][0] = two.times(&qdot(&e, &up));
-    out.c[0][1] = two.times(&qdot(&e, &vp));
-    out.c[2][0] = qdot(&up, &up);
-    out.c[1][1] = two.times(&qdot(&up, &vp));
-    out.c[0][2] = qdot(&vp, &vp);
+    out.c[0][0] = dot(&e, &e);
+    out.c[1][0] = two.times(&dot(&e, &up));
+    out.c[0][1] = two.times(&dot(&e, &vp));
+    out.c[2][0] = dot(&up, &up);
+    out.c[1][1] = two.times(&dot(&up, &vp));
+    out.c[0][2] = dot(&vp, &vp);
     out
 }
 
@@ -604,7 +584,7 @@ fn within(x: f64, exact: &Q, bound: f64) -> bool {
 
 /// `|x − exact|`, read back to `f64` for a measured margin.
 fn distance(x: f64, exact: &Q) -> f64 {
-    q(x).minus(exact).to_f64_report().abs()
+    mag(&q(x).minus(exact))
 }
 
 fn turn(n: u32) -> impl Iterator<Item = f64> {
@@ -697,16 +677,16 @@ fn readings_hold_the_exact_polynomial_where_formation_dominates() {
                 "{what} θ {t}: the value stands {:e} from the exact, past the noise {noise:e}",
                 distance(jet[0].value, &ex[0])
             );
-            let at = ex[0].to_f64_report();
             assert!(
-                lo <= at && at <= hi,
-                "{what} θ {t}: the exact {at} outside [{lo}, {hi}]"
+                q(lo) <= ex[0] && ex[0] <= q(hi),
+                "{what} θ {t}: the exact {:?} outside [{lo}, {hi}]",
+                ex[0].bounds()
             );
-            outside |= at < c0 - swing || at > c0 + swing;
+            outside |= ex[0] < q(c0 - swing) || ex[0] > q(c0 + swing);
             let (wlo, whi) = p.range_over((t, t));
             assert!(
-                q(wlo).minus(&ex[0]).cmp_f64(0.0).is_le()
-                    && q(whi).minus(&ex[0]).cmp_f64(0.0).is_ge(),
+                q(wlo).minus(&ex[0]).cmp(&q(0.0)).is_le()
+                    && q(whi).minus(&ex[0]).cmp(&q(0.0)).is_ge(),
                 "{what} θ {t}: the exact value outside the window's [{wlo}, {whi}]"
             );
         }
@@ -821,8 +801,8 @@ fn short_seam() -> (ConicPoly<f64>, QPoly) {
     let seams = (0..64).map(|k| Vec3::new(1.0, 0.1 * f64::from(k), -0.3));
     for seam in seams {
         let (h, e, _) = along_its_axis(seam);
-        let gap = e.c[0][1].to_f64_report().abs() - h.c[1][0].value.hypot(h.c[0][1].value);
-        if gap > 4.0 * f64::EPSILON * 2e5 * 1e-3 && e.c[1][0].to_f64_report().abs() < 1e-9 {
+        let gap = mag(&e.c[0][1]) - h.c[1][0].value.hypot(h.c[0][1].value);
+        if gap > 4.0 * f64::EPSILON * 2e5 * 1e-3 && mag(&e.c[1][0]) < 1e-9 {
             return (h, e);
         }
     }
@@ -848,8 +828,8 @@ fn a_heights_pair_bounds_hold_where_its_dots_cancel() {
         distance(jet[0].value, &ex[0]),
         jet[0].error
     );
-    let slope = e.jet(0.0)[1].to_f64_report().abs();
-    let past = |x: f64| q(x).minus(&q(slope)).cmp_f64(0.0).is_ge();
+    let slope = mag(&e.jet(0.0)[1]);
+    let past = |x: f64| q(x).minus(&q(slope)).cmp(&q(0.0)).is_ge();
     let tiny = 1e-30;
     assert!(
         slope > h.c[1][0].value.hypot(h.c[0][1].value),
@@ -885,10 +865,10 @@ fn a_heights_pair_bounds_hold_where_its_dots_cancel() {
         assert!(
             brackets_root(&below, &above, &p),
             "an extreme {end:?} misses the exact √P = {:e}",
-            p.to_f64_report().sqrt()
+            mag(&p).sqrt()
         );
         assert!(
-            at.times(&at).minus(&p).cmp_f64(0.0).is_ne(),
+            at.times(&at).minus(&p).cmp(&q(0.0)).is_ne(),
             "the extreme {end:?} is off the exact one"
         );
     }
@@ -896,9 +876,9 @@ fn a_heights_pair_bounds_hold_where_its_dots_cancel() {
 
 /// `a ≤ √p ≤ b`, decided exactly.
 fn brackets_root(a: &Q, b: &Q, p: &Q) -> bool {
-    (a.cmp_f64(0.0).is_le() || a.times(a).minus(p).cmp_f64(0.0).is_le())
-        && b.cmp_f64(0.0).is_ge()
-        && b.times(b).minus(p).cmp_f64(0.0).is_ge()
+    (a.cmp(&q(0.0)).is_le() || a.times(a).minus(p).cmp(&q(0.0)).is_le())
+        && b.cmp(&q(0.0)).is_ge()
+        && b.times(b).minus(p).cmp(&q(0.0)).is_ge()
 }
 
 /// The four exact unit phases an anchor is held at.
@@ -983,19 +963,21 @@ fn derivative_bounds_hold_the_exact_derivatives() {
                 f.degree
             );
             for t in samples(window) {
-                let ex = e.jet(t)[n].to_f64_report().abs();
+                let ex = e.jet(t)[n].abs();
                 assert!(
-                    ex <= over,
-                    "degree {}, θ {t}: |F{n}| {ex:e} past the window's {over:e}",
-                    f.degree
+                    ex <= q(over),
+                    "degree {}, θ {t}: |F{n}| ≤ {:e} past the window's {over:e}",
+                    f.degree,
+                    mag(&ex)
                 );
             }
             for t in turn(24) {
-                let ex = e.jet(t)[n].to_f64_report().abs();
+                let ex = e.jet(t)[n].abs();
                 assert!(
-                    ex <= whole,
-                    "degree {}, θ {t}: |F{n}| {ex:e} past the turn's {whole:e}",
-                    f.degree
+                    ex <= q(whole),
+                    "degree {}, θ {t}: |F{n}| ≤ {:e} past the turn's {whole:e}",
+                    f.degree,
+                    mag(&ex)
                 );
             }
         }
@@ -1048,11 +1030,11 @@ fn a_second_harmonics_remainder_stays_within_its_bound() {
         for t in turn(32) {
             let gap = exact.jet(t)[0].minus(&e1.jet(t)[0]);
             assert!(
-                gap.cmp_f64(rest + carried).is_le() && gap.cmp_f64(-(rest + carried)).is_ge(),
+                gap.cmp(&q(rest + carried)).is_le() && gap.cmp(&q(-(rest + carried))).is_ge(),
                 "{what} θ {t}: the remainder {:e} past {rest:e} + {carried:e}",
-                gap.to_f64_report()
+                gap.bounds().1
             );
-            worst = worst.max(gap.to_f64_report().abs());
+            worst = worst.max(mag(&gap));
         }
         if reaches {
             assert!(
@@ -1189,7 +1171,7 @@ fn the_extremes_about_an_anchor_hold_the_exact_ones() {
                     brackets_root(&below, &above, &p),
                     "a {a:e}, phase {phase:?}: an extreme {end:?} misses the exact"
                 );
-                moved |= at.times(&at).minus(&p).cmp_f64(0.0).is_ne();
+                moved |= at.times(&at).minus(&p).cmp(&q(0.0)).is_ne();
             }
         }
     }
@@ -1294,15 +1276,15 @@ fn a_heights_extent_carries_its_windows_bound_and_holds_the_exact_height() {
                     q(lo.value)
                         .minus(&q(lo.error))
                         .minus(&ex)
-                        .cmp_f64(0.0)
+                        .cmp(&q(0.0))
                         .is_le()
                         && q(hi.value)
                             .plus(&q(hi.error))
                             .minus(&ex)
-                            .cmp_f64(0.0)
+                            .cmp(&q(0.0))
                             .is_ge(),
                     "{anchor:?} ({w0}, {w1}) θ {t}: the exact {:e} outside [{lo:?}, {hi:?}]",
-                    ex.to_f64_report()
+                    ex.bounds().1
                 );
             }
             for (end, t) in [(lo, w0), (lo, w1), (hi, w0), (hi, w1)] {
@@ -1364,7 +1346,7 @@ fn a_round_axis_aligned_conics_first_degree_constant_is_the_stored_points_own() 
         assert!(
             within(got.value, &exact.c[0][0], got.error),
             "a {a:e}: {got:?} misses the exact {:e}",
-            exact.c[0][0].to_f64_report()
+            exact.c[0][0].bounds().1
         );
     }
 }
@@ -1412,9 +1394,13 @@ fn each_charge_covers_what_its_coefficients_bounds_admit() {
     let e = 1e-6;
     let p = stated_with_bounds(anchor, &[((2, 0), 1.0, e)]);
     let pi = core::f64::consts::PI;
-    let exact = QPoly::values_of(&p).jet(pi)[2].to_f64_report().abs();
+    let exact = QPoly::values_of(&p).jet(pi)[2].abs();
     let over = p.derivative_over(2, (pi - 0.01, pi + 0.01));
-    assert!(over >= exact, "|F″(π)| {exact} past the window's {over}");
+    assert!(
+        q(over) >= exact,
+        "|F″(π)| ≤ {:e} past the window's {over}",
+        mag(&exact)
+    );
     assert!(
         p.noise() >= 4.0 * e,
         "F(π) moves by 4e under c₂₀'s bound: noise {:e}",
@@ -1424,14 +1410,14 @@ fn each_charge_covers_what_its_coefficients_bounds_admit() {
     let p = stated_with_bounds(anchor, &[((1, 0), 1.0, 1e-3)]);
     let (lo, _) = p.extremes_rounded();
     assert!(
-        q(lo.value).minus(&q(lo.error)).cmp_f64(-2.002).is_le(),
+        q(lo.value).minus(&q(lo.error)).cmp(&q(-2.002)).is_le(),
         "the trough −2p reaches −2.002 under p's bound: {lo:?}"
     );
 
     let p = stated_with_bounds(Held::Centre, &[((1, 0), 1.0, 1e-3)]);
     let (_, hi) = p.extent_rounded(&crate::curves::boxes::ArcWindow::new(-0.5, 0.5));
     assert!(
-        q(hi.value).plus(&q(hi.error)).cmp_f64(1.001).is_ge(),
+        q(hi.value).plus(&q(hi.error)).cmp(&q(1.001)).is_ge(),
         "a crest inside the window reaches 1.001 under p's bound: {hi:?}"
     );
 
@@ -1476,7 +1462,7 @@ fn each_charge_covers_what_its_coefficients_bounds_admit() {
                     brackets_root(&below, &above, &p2),
                     "{phase:?} ({pv}, {qv}): {end:?} misses the exact"
                 );
-                moved |= at.times(&at).minus(&p2).cmp_f64(0.0).is_ne();
+                moved |= at.times(&at).minus(&p2).cmp(&q(0.0)).is_ne();
             }
         }
     }

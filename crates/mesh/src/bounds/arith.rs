@@ -84,28 +84,10 @@ pub(crate) fn ints<R: Ring>(v: &[i64; 3]) -> V<R> {
     [R::int(v[0]), R::int(v[1]), R::int(v[2])]
 }
 
-pub(crate) fn sub<R: Ring>(a: &V<R>, b: &V<R>) -> V<R> {
-    [a[0].minus(&b[0]), a[1].minus(&b[1]), a[2].minus(&b[2])]
-}
-
 pub(crate) fn scale<R: Ring>(a: &V<R>, s: &R) -> V<R> {
     [a[0].times(s), a[1].times(s), a[2].times(s)]
 }
 
 pub(crate) fn negv<R: Ring>(a: &V<R>) -> V<R> {
     [a[0].negated(), a[1].negated(), a[2].negated()]
-}
-
-pub(crate) fn dot<R: Ring>(a: &V<R>, b: &V<R>) -> R {
-    a[0].times(&b[0])
-        .plus(&a[1].times(&b[1]))
-        .plus(&a[2].times(&b[2]))
-}
-
-pub(crate) fn cross<R: Ring>(a: &V<R>, b: &V<R>) -> V<R> {
-    [
-        a[1].times(&b[2]).minus(&a[2].times(&b[1])),
-        a[2].times(&b[0]).minus(&a[0].times(&b[2])),
-        a[0].times(&b[1]).minus(&a[1].times(&b[0])),
-    ]
 }
