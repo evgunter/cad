@@ -1929,3 +1929,20 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **Incoming on embed:**
   - ONEROUND filed P3 `hand-spelled-plane-stand-offs-outside-the-section-arms-are-unjudged-for-a-cancelling-sum`.
   - EMBEDGATE measured two gate-landing blockers (curved_notch_pinch; m5's f4 trihedron) onto the P2 `a-partner-zero-no-carrier-signs-beside-a-stuck-part-is-not-typed-stuck`. It stays P2: typing refuses earlier and does not build a wrong answer.
+
+## 2026-12-15 20:15Z — wedge-clears merged; main's lily red bisected to PR 9335; near-run's second fix pass out (orchestrator)
+
+- **wedge-clears (PR 8359) merged at `a9b26d2807`** (head `930704b12a`). It closes the P0 `main-convicts-a-flat-cone-on-its-base-of-crossing-where-its-faces-part-within-the-band`.
+  - Every hosted job passed except `demos (tour + wild)`, whose one red is inherited from main (below). It is annotated on the PR, and the merge went over it under the inherited-red rule (`memories/agent-lane-operations.md`, Merging).
+  - The hosted slow set took 2h03m (one long job, as on `87bf863360`).
+  - The lane's own checks agree: slow-set selection 179/179; the 36 rows at 1e-9 36/36; the same rows at 1e-12 35/36, the one failure being GREEN's filed flap fixture; fast set 16251/16251.
+  - Main's endpoint-census pins are corrected by this merge. The GREEN row stays open for PR 9030's eleven reads.
+- **Main red: the lily lantern's tessellation table.** `demos/tour/tests/lily.rs:742` reads 1166/2692 against pins of 826/1860. The wedge lane bisected it to PR 9335's merge `3bb4a9d8fe` (`tesslane/ev-one-division`): its parent passes, and its merge fails.
+  - **Why main didn't see it:** main's push runs skip the demos jobs, and PR 9335's own run skipped them too.
+  - TESSLANE's sitting has ended with every lane archived, so there is no lane to summon. The debt stands on the GREEN row `main-red-the-lily-lanterns-tessellation-table-reads-1166-and-2692-against-826-and-1860` (P1).
+- **near-run (PR 8408): both delta reports in, fix pass 2 out.** Both are NOT-MERGEABLE-AS-IS on one bilateral, demonstrated MAJOR. The wholeness search still lets `WITNESS_CELLS`, and the chart, decide whether a cap with a point past the band is cleared.
+  - R1 found it on the chart about (1,2,3), and R2 on ten seeded tilted charts at three ε.
+  - The refusals are not monotone in depth, and on one chart they are not the count alone.
+  - Nothing that should refuse was cleared. No tally candidate.
+  - The fix brief is `briefs/fix-near-run-2.md` @ `8068d95bfa`, letters A–J. Letter A goes cause first, and STOPs for a design question if no search meets the bar. The same pair reads the delta.
+- **A class: a pin a PR's run never reads goes stale on main.** Both of today's main reds are of this kind: the endpoint census (slow set, never run on main's kernel shard) and the lily table (demos jobs, skipped on PR 9335 and on main's push). Each showed up only on a later PR that ran the job. The census half is CIW's open `dependents-slow-sets-skip-a-kernel-pr`. The demos half has no row; it is noted on the GREEN lily row.
