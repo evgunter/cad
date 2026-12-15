@@ -2350,7 +2350,9 @@ pub(crate) mod tests {
                 let twice = |e: topo::EdgeKey| m.rims.iter().filter(|r| r.edge == e).count() == 2;
                 let full = on
                     .iter()
-                    .find(|r| twice(r.edge) && (r.span().1 - r.span().0) > 6.28)
+                    .find(|r| {
+                        twice(r.edge) && (r.span().1 - r.span().0) > std::f64::consts::TAU - 1e-9
+                    })
                     .unwrap();
                 let ended = on
                     .iter()
