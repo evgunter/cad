@@ -2598,3 +2598,11 @@ Waiting for R1.
 - F6: fold the tangent arms if a single overlap-source helper does it.
 - F7: rows for the convention invariant (P3), a GREEN row for the stack overflow, and the stale revalue count.
 Not taken: R1 m2 (noted in the body), m4 (moot), s3; R2 S2.
+
+2026-12-15 02:20Z — **9310's fix pass, accepted at 4c4f67d47e.**
+- F1: the kept side is removed (no reader was found). DM4's means-clause now names the margin and a coaxial circle's parting.
+- F2: not a bug. A cut step reads the tool's face turned, and it is now stated and pinned. The pin's mutant goes red through a LoopWinding refusal rather than the relation assertion.
+- F3: M5 is witnessed by the box-top grazing cylinder. The junction is reachable and is witnessed by rod + half ball. M6 is cited.
+- F4: `Junction.rim` deleted, plus a P2 row. F5 and F6 done: the tangent arms are folded into `record_tangency`. F7: rows filed.
+- Gates: hosted green except `offer_rows::every_withdrawn_tolerance_stays_withdrawn`, which is red on main and held by GREEN. demo-tour 28/28.
+No re-review, since F2 is not a bug fix. My merge was refused: the PR conflicts with main. Sent it back to H to merge main in.
