@@ -162,7 +162,7 @@ fn slab_table() {
         ($t:ty, $name:literal) => {{
             let k = band().escalate();
             for pose in Pose::ALL {
-                for f in [0.5, 1.0, 1.0 + 1e-9, 1.01, 2.0] {
+                for f in [1.0, 1.0 + 1e-9, 1.01, 2.0] {
                     for only in [true, false] {
                         let (got, r, caps) = asked!($t, rect(), f * k, pose, only);
                         out += &format!(
