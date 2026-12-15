@@ -107,8 +107,10 @@ more than the work of running it.
   join nodes further off. So every triangle is held to its
   certificate, and where one reads over δ the lane adds a point there
   and triangulates the face again. Today that is also one chord more
-  on each curved edge of every face read over δ, all such faces in one
-  pass, and one reading more; a face still over δ then refuses. It
+  on each curved edge of every face read over δ (on a rim of a run,
+  the run's turn divided into one step more, for all its faces
+  and rims together), all such faces in one pass, and one reading
+  more; a face still over δ then refuses. It
   refuses typed when its round budget ends.
 - **A lane that can prove its first guess is never corrected says
   so**, in closed form, pinned beside its step function. The shape to
@@ -240,7 +242,9 @@ more than the work of running it.
   that division point is not laid; elsewhere the line stands, and a
   fold there is corrected or refused as any other. Where a division
   point is not laid, the reach there is the piece left, which the same
-  condition holds within the sizing's bound.
+  condition holds within the sizing's bound. Today's means for a run
+  that holds a face read again over δ (the re-read above): that bound
+  is the rim's own count of pieces a turn, one chord finer.
 
 ## Where a body touches itself
 
@@ -298,7 +302,7 @@ defined:
   say when two lines of a run's division are one line (the rim-chord
   rule above): within `LINE_MERGE` times the division's step of one
   of them, or within `LINE_RESOLUTION` times the fold read's rounding
-  allowance (`cert::rounding_allowance`) of it, in space. Both apply
+  allowance (`validate::rounding_allowance`) of it, in space. Both apply
   to a division point beside a line that cannot be dropped and to two
   such lines alike, and neither reads ε. They are two because each
   covers where the other fails. Where an edge meets a rim's end at a
@@ -309,7 +313,11 @@ defined:
   step is itself inside the read's rounding, and the allowances, a
   length, merge them there. Measured: the fold read fails to resolve
   two chord points 1.5 allowances apart and resolves them at 2, at
-  every tube radius and scale tried. `LINE_MERGE` sits between
+  every tube radius and scale tried. No row re-takes that window: it was
+  measured on bodies with the merge off, and the mesher holds no switch
+  to turn its merge off, so a row would need code kept for the row. The
+  read's own threshold, a height against one allowance, is pinned
+  beside it (`validate::tests::a_winding_is_resolved_above_eight_epsilons_of_its_coordinate_scale`). `LINE_MERGE` sits between
   two bounds: above it, a merged end must not stand so far off its
   line that a thin tube folds (a tube thinner than about that fraction
   of its ring; computed for a torus, not measured); below it, the

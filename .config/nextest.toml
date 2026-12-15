@@ -1278,11 +1278,39 @@ failure-output = "immediate-final"
 # and the rounded puck less a pocket by its torus-bordered rim, meshed at
 # five δ (local debug, in the file's parallel pass):
 #    0.38 s  mesh::all a_ring_outside_its_face_refuses::a_pocket_in_a_caps_rim_chords_lens_beside_a_torus_meshes
+# The one division's thin-torus cells, each a boolean of a thin torus and
+# a box meshed and read (local debug, alone):
+#    2.30 s  mesh::all one_division::the_cells_that_fold_under_the_division_alone_mesh_at_mains_count
+#    0.99 s  mesh::all one_division::a_rims_end_an_ulp_from_a_division_point_is_one_line_with_it
+#    0.80 s  mesh::all one_division::a_rims_end_inside_another_rims_chord_span_takes_a_chord_point_there
+#    0.43 s  mesh::all one_division::a_lattice_line_inside_a_rim_chords_span_is_one_of_the_rims_lines
+#    0.27 s  mesh::all one_division::a_rims_end_between_two_lattice_lines_is_a_line_of_its_run
+#    0.26 s  mesh::all one_division::the_worked_case_declines_the_point_beside_its_rims_end_and_meshes
+#    0.25 s  mesh::all one_division::the_worked_case_half_a_step_from_a_division_point_meshes
+#    1.27 s  mesh::all one_division::a_run_whose_charts_start_or_wind_differently_reads_one_division (a reviewer's row: three poses, two unions and a cut each)
+# and the division's own rows on those bodies (local debug, alone):
+#    6.83 s  mesh division::tests::the_means_declines_only_where_a_first_attempt_folds_beside_a_rims_end
+#    0.70 s  mesh division::tests::the_division_reads_no_order
+#    0.62 s  mesh division::tests::a_point_the_lens_cut_adds_to_a_rim_is_a_line_of_its_run
+#    0.59 s  mesh trimmed::tests::a_run_faces_clearance_box_reads_the_divisions_step
+#    0.28 s  mesh division::tests::a_run_is_read_from_its_least_face_and_a_second_route_must_agree
+#    0.27 s  mesh division::tests::a_rim_a_floor_holds_past_the_division_keeps_its_points_as_lines
+#    0.26 s  mesh division::tests::a_face_is_in_a_run_where_its_lane_lays_a_lattice
+#    1.55 s  mesh division::tests::a_rims_chord_points_stand_more_than_the_merge_apart
+#    0.32 s  mesh division::tests::a_division_point_is_declinable_only_within_the_sizings_bound
+#    0.46 s  mesh division::tests::a_raised_faces_run_is_divided_one_step_finer_on_every_face_and_rim
+#    0.30 s  mesh division::tests::a_raised_run_declines_a_point_only_within_one_chord_finer_than_the_bound
+#    0.28 s  mesh trimmed::tests::the_means_keeps_a_line_in_each_way_it_names
+#    0.28 s  mesh division::tests::two_neighbouring_declines_that_leave_a_piece_past_the_bound_stand
+#    0.32 s  mesh tessellate::patch_tests::a_face_whose_division_moved_is_touched_though_no_chord_did
+#    1.02 s  mesh division::tests::a_run_whose_faces_are_coaxial_only_within_eps_reaches_no_route_panic
 # The cone-apex row whose kernel limit now pins its stop (PR 9029); the
 # hosted probe's full parallel pass read it 0.20 to 0.33 s:
 #    0.33 s  sweep::all a_cone_apex_on_an_edge::an_edge_ending_just_off_the_apex_refuses_box_first_and_builds_cone_first
 default-filter = """
 not (
+  (binary_id(mesh) & (test(=division::tests::a_rims_chord_points_stand_more_than_the_merge_apart) | test(=division::tests::a_division_point_is_declinable_only_within_the_sizings_bound) | test(=division::tests::the_means_declines_only_where_a_first_attempt_folds_beside_a_rims_end) | test(=division::tests::the_division_reads_no_order) | test(=division::tests::a_point_the_lens_cut_adds_to_a_rim_is_a_line_of_its_run) | test(=trimmed::tests::a_run_faces_clearance_box_reads_the_divisions_step) | test(=division::tests::a_run_is_read_from_its_least_face_and_a_second_route_must_agree) | test(=division::tests::a_rim_a_floor_holds_past_the_division_keeps_its_points_as_lines) | test(=division::tests::a_face_is_in_a_run_where_its_lane_lays_a_lattice) | test(=division::tests::a_raised_faces_run_is_divided_one_step_finer_on_every_face_and_rim) | test(=division::tests::a_raised_run_declines_a_point_only_within_one_chord_finer_than_the_bound) | test(=trimmed::tests::the_means_keeps_a_line_in_each_way_it_names) | test(=division::tests::two_neighbouring_declines_that_leave_a_piece_past_the_bound_stand) | test(=tessellate::patch_tests::a_face_whose_division_moved_is_touched_though_no_chord_did) | test(=division::tests::a_run_whose_faces_are_coaxial_only_within_eps_reaches_no_route_panic))) |
+  (binary_id(mesh::all) & (test(=one_division::the_cells_that_fold_under_the_division_alone_mesh_at_mains_count) | test(=one_division::a_run_whose_charts_start_or_wind_differently_reads_one_division) | test(=one_division::a_rims_end_an_ulp_from_a_division_point_is_one_line_with_it) | test(=one_division::a_rims_end_inside_another_rims_chord_span_takes_a_chord_point_there) | test(=one_division::a_lattice_line_inside_a_rim_chords_span_is_one_of_the_rims_lines) | test(=one_division::a_rims_end_between_two_lattice_lines_is_a_line_of_its_run) | test(=one_division::the_worked_case_declines_the_point_beside_its_rims_end_and_meshes) | test(=one_division::the_worked_case_half_a_step_from_a_division_point_meshes))) |
   (binary_id(sweep::all) & test(=snowman::a_cap_thinner_than_delta_bounds_a_region)) |
   (binary_id(stl::all) & (test(=a_mesh_that_bounds_no_region_is_not_written::a_rod_in_a_cavity_is_written_only_at_a_delta_that_parts_its_faces) | test(=a_mesh_that_bounds_no_region_is_not_written::a_thin_ring_is_written_only_at_a_delta_that_parts_its_faces))) |
   (binary_id(geom-brep) & test(=polygon_orientation::rows::a_loop_wound_round_many_times_reads_its_sign)) |
