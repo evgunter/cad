@@ -6055,6 +6055,10 @@ fn present_chart_in<'a>(
         if let Some(read) = curved_walls(piece, &walls, sheet, near_edges, near_vertices, band) {
             return match read {
                 Err(Unpresented::Local(_)) => {
+                    let first = tmp_lo_take();
+                    if std::env::var_os("TMP_TRACE").is_some() {
+                        eprintln!("TMPWALLS face={:?} walls={} local@{first}", piece.face, walls.len());
+                    }
                     beside_line(piece, &walls, sheet, near_edges, near_vertices, band, posed)
                         .ok_or_else(|| tmp_lo(line!(), Unpresented::Local(None)))
                 }
@@ -18400,7 +18404,10 @@ fn sign_on(
                         && run.is_none_or(|o| on.run.is_some_and(|r| r.edge == o))
                 }
                 (Some(on), _) => run.is_none() && on.holds(&c.along, true),
-                (None, _) => run.is_none() && c.psi(psi).is_some_and(|v| is_zero(v, band)),
+                (None, _) => {
+                    (run.is_none() || std::env::var_os("TMP_RUNCAR").is_some())
+                        && c.psi(psi).is_some_and(|v| is_zero(v, band))
+                }
             };
             if !zero {
                 return None;
@@ -19032,7 +19039,13 @@ fn first_order(
                     .iter()
                     .map(|p| {
                         let form = match &p.zero {
-                            Zero::Curve(_, c) => tmp_word(&format!("{:?}", c.form)),
+                            Zero::Curve(_, c) => format!(
+                                "{} run={} past={} z={:?}",
+                                tmp_word(&format!("{:?}", c.form)),
+                                c.run.is_some(),
+                                c.past.is_some(),
+                                c.psi(&psi).map(|v| is_zero(v, band))
+                            ),
                             z => tmp_zero(z),
                         };
                         let raw = sign_on(&psi, None, p, None, band);
