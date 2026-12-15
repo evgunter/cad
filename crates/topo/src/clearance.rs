@@ -12524,18 +12524,22 @@ mod one_sphere_rows {
         use std::collections::BTreeMap;
 
         use super::{
-            AtRefusal, Bound, Candidate, ClearanceBound, ClearanceLane, ClearanceLaneOf,
-            DischargeWidths, Question, RegionMemo, Shared, Side, Sweep, Walk, WindowFaces,
+            AtRefusal, Bound, Candidate, ClearanceBound, DischargeWidths, Question, RegionMemo,
+            Shared, Side, Sweep, Walk, WindowFaces,
         };
-        // The windows with tier 3's facts on them, as the embedding
-        // question reads them: the departure asks them.
-        let of = crate::validate::geometric(body, geom_core::Tol::witness()).unwrap();
-        let lane = ClearanceLane::<f64>::certified();
-        let side = Side {
+        // The departure reads tier 3's facts, which the sheet's
+        // intersection-described meridians do not pass: each window holds
+        // none of them (no class, tie or run), as a face tier 3 kept
+        // nothing on would.
+        let mut w = Side {
             body,
             faces: vec![fx, fy],
-        };
-        let w = lane.reading(lane.windows(&side, Which::First).unwrap(), &of);
+        }
+        .windows(Which::First)
+        .unwrap();
+        for window in &mut w.of {
+            window.boundary.facts = Some(crate::injective::Facts::default());
+        }
         let at = |f| w.of.iter().position(|w| w.face == f).unwrap();
         let (i, j) = (at(fx), at(fy));
         let (x, y) = (&w.of[i], &w.of[j]);
