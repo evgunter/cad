@@ -747,6 +747,54 @@ fn a_rim_partly_clear_of_the_plane_carries_its_rows_refusal() {
     }
 }
 
+/// **A side region whose row refused is listed with that refusal, as the
+/// side row's** (`listed`'s refusing arm, fast): the rim lying in the
+/// plane, its one `Side` region's row replaced by a certificate refusal,
+/// lists one component holding `CarryRefusal::SideRow` with that error,
+/// and the section carries that refusal. The geometry that refuses
+/// (`a_rim_partly_clear_of_the_plane_carries_its_rows_refusal`) spends
+/// limb 3's every rung, so it runs in the slow set.
+///
+/// Red against: a refused row listed as a march's refusal
+/// (`CarryRefusal::March`) or with no carrier.
+#[test]
+fn a_side_regions_refused_row_is_listed_as_the_side_rows_refusal() {
+    use crate::pair_section::ClassCarrier;
+    use crate::ssi::SsiError;
+    let (p, w) = (level(0.0), wall(1.0));
+    let pose = super::SplineImplicitPose::of(&w, &p).expect("a spline wall and a plane");
+    let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band())
+        .expect("the pair is read");
+    let form = reading.form().clone();
+    let mut whole = super::Whole::read(reading, |r| Ok(r.all().expect("the pair reads whole")))
+        .expect("the pass reads");
+    let [region] = whole.regions.as_mut_slice() else {
+        panic!("the rim is one side region");
+    };
+    region.row = Some(Err(SsiError::InvalidMarchTol { value: -1.0 }));
+    let partner = super::Bracketed {
+        surface: &p,
+        form: &form,
+    };
+    let section = super::listed(pose.clone(), partner, whole, None, band()).expect("it lists");
+    let carrier = one_listed(&section);
+    assert!(
+        matches!(
+            &carrier,
+            ClassCarrier::Fitted(f) if matches!(
+                f.as_ref(),
+                Err(CarryError::Refused(CarryRefusal::SideRow(SsiError::InvalidMarchTol { .. })))
+            )
+        ),
+        "the component holds the row's refusal: {carrier:?}"
+    );
+    let refused = section.carry(Some(SsiLane::marched()), band());
+    assert!(
+        matches!(refused, Err(CarryError::Refused(CarryRefusal::SideRow(_)))),
+        "the section carries the refusal: {refused:?}"
+    );
+}
+
 /// **A wall leaving the plane at its corner carries none, by name**:
 /// [`lifted_wall`] with its `x = 1` column raised a metre meets the
 /// plane `z = 0` only at the corner `x = −1` of its bottom row, rising

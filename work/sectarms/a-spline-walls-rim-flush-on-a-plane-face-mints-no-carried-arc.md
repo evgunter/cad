@@ -90,4 +90,5 @@ That case is
 `a_side_regions_row_certifies_only_where_no_stretch_of_it_clears`
 (`ssi/implicit_chart.rs`) and
 `a_rim_partly_clear_of_the_plane_carries_its_rows_refusal`
-(`carry_rows.rs`).
+(`carry_rows.rs`), both in the slow set, since a refused row spends
+every one of limb 3's rungs.

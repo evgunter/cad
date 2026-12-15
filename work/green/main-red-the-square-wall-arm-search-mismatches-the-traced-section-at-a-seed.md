@@ -67,3 +67,14 @@ nothing in `section_cert`), at `CAD_FUZZ_EFFORT=1`: seeds
 PR's merge base `68635fc5a` in a hosted `probe.yml` run (topo, default
 ε, slow set on), and the review replayed `0xd941cd11ef9eae20` red on
 that base.
+
+## Another seed (2026-12-15, PR 9303's slow set)
+
+`CAD_FUZZ_SEED=0xbfbd2dbdc446311c CAD_FUZZ_EFFORT=1` gives one mismatch,
+"a strip crossing at a tube circle's top", read `R-tan` at
+`Tangent("section_torus_square_wall_fold_half")` (R 0.3124, r 0.0811,
+tilt 0). PR 9303's head reports it, and main `b88f36e7e5` built the same
+way reports it identically. PR 9303 touches `section_cert.rs` only to add
+a match arm for `CarryRefusal::SideRow`, which is why the slow set ran
+the row at all. Same shape as
+`the-square-wall-fuzzer-finds-a-strip-crossing-at-a-tubes-top-read-tangent`.
