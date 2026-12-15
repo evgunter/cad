@@ -17,3 +17,7 @@ Found twice on 2026-12-11 by ONEROUND lanes running the slow set, neither of whi
 The reviewer's first read of the same slow walks on 2026-12-05 did not have it, so it turned red on main between then and `bdc488b88d`. No bisect was run and no cause is known. The test is a slow-set row, so a PR sees it only when its diff names the test or edits its file, and the nightly otherwise.
 
 Not confirmed by this filer on current main: the two runs above are the lanes' reports.
+
+2026-12-11, confirmed on main (CIW, PR 8992): `probe.yml` run 48872965324
+on main fails the row with the same text. It has since redded the slow set of
+every census PR whose diff edits `offer_rows.rs` or topo (8992, 9342).
