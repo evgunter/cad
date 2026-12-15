@@ -456,13 +456,6 @@ fn tessellate_impl(
     }
 }
 
-#[cfg(test)]
-std::thread_local! {
-    /// How many readings `tessellate` has made of a body on this thread
-    /// ([`read_once`]), for the rows that count them.
-    pub(crate) static READINGS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
-}
-
 /// One reading of `body` at `chordal`, the faces in `raised` with one
 /// chord more on each curved edge, which leaves in `over` every face
 /// whose lane refused with a certificate over δ and a bound that is a
@@ -476,7 +469,7 @@ fn read_once(
     over: &mut HashSet<FaceKey>,
 ) -> Result<(Mesh, PatchKeys), TessellateError> {
     #[cfg(test)]
-    READINGS.with(|n| n.set(n.get() + 1));
+    patch_tests::READINGS.with(|n| n.set(n.get() + 1));
     if !(chordal.is_finite() && chordal > 0.0) {
         return Err(TessellateError::InvalidChordalTolerance { value: chordal });
     }
@@ -1595,12 +1588,13 @@ mod patch_tests {
             let _ = joined(&body, overused, shared_below, Eps::at(tol));
         }
     }
-}
 
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod reread_tests {
-    use super::READINGS;
+    std::thread_local! {
+        /// How many readings `tessellate` has made of a body on this
+        /// thread (`read_once`), for the rows that count them.
+        pub(crate) static READINGS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    }
+
     use core::f64::consts::PI;
     use geom_core::{Point2, Tol};
     use profile::RawLoop as _;

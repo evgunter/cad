@@ -1927,11 +1927,11 @@ mod tests {
             p(1397.0, 220.0, 1_000_004.0),
             p(880.0, 1796.0, 1_000_003.0),
         ];
-        let deviation = 0.364_769_612_137_601_898_86 * s;
+        let deviation = 0.364_769_612_137_601_9 * s;
         for order in orders(tri) {
             let got = cert_sphere(Point3::origin(), 1_000_005.0 * s, order);
             assert!(
-                (got - deviation).abs() <= 16.0 * f64::EPSILON * deviation,
+                (got - deviation).abs() <= oracle_rounding(2.0 * deviation),
                 "{order:?}: {got:e}, not {deviation:e}"
             );
         }
