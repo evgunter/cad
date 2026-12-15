@@ -61,6 +61,7 @@ fn r2_tol_u(one: f64, step: f64) -> f64 {
         Some("FRAC" | "F1") => one.max(2f64.powi(-20) * step),
         Some("F16") => (16.0 * one).max(2f64.powi(-20) * step),
         Some("F1024") => (1024.0 * one).max(2f64.powi(-20) * step),
+        Some(x) if x.starts_with('U') => x[1..].parse::<f64>().unwrap(),
         Some(x) => panic!("LANE_R2={x}"),
     }
 }
