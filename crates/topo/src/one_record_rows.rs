@@ -937,14 +937,16 @@ mod run_class {
             let walls: Vec<FaceKey> = pr
                 .body
                 .faces()
-                .filter_map(|(f, _)| match pr.body.face_surface(f) {
-                    Ok(geom::Surface::Plane { frame, .. })
-                        if frame.axis().y.abs() > 0.5 && frame.origin().y > -0.5 =>
-                    {
-                        Some(f)
-                    }
-                    _ => None,
-                })
+                .filter_map(
+                    |(f, _)| match pr.body.face(f).expect("a live face").surface() {
+                        Ok(geom::Surface::Plane { frame, .. })
+                            if frame.axis().y.abs() > 0.5 && frame.origin().y > -0.5 =>
+                        {
+                            Some(f)
+                        }
+                        _ => None,
+                    },
+                )
                 .collect();
             assert_eq!(walls.len(), 3, "a = {a}: three walls");
             let class: Vec<Wearer> = walls
@@ -972,14 +974,16 @@ mod run_class {
             let after: Vec<crate::SurfaceKey> = pr
                 .body
                 .faces()
-                .filter_map(|(f, face)| match pr.body.face_surface(f) {
-                    Ok(geom::Surface::Plane { frame, .. })
-                        if frame.axis().y.abs() > 0.5 && frame.origin().y > -0.5 =>
-                    {
-                        Some(face.surface)
-                    }
-                    _ => None,
-                })
+                .filter_map(
+                    |(f, face)| match pr.body.face(f).expect("a live face").surface() {
+                        Ok(geom::Surface::Plane { frame, .. })
+                            if frame.axis().y.abs() > 0.5 && frame.origin().y > -0.5 =>
+                        {
+                            Some(face.surface)
+                        }
+                        _ => None,
+                    },
+                )
                 .collect();
             assert_eq!(
                 after,

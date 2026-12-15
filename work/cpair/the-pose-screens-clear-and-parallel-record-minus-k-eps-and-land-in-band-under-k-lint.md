@@ -64,3 +64,54 @@ the band's edge. If the margin is right as recorded, say so on the
 `bool_pair_gap` row: these three names then join its rule (4) ruling.
 The in-band rows still need an answer here, because rule 1 is not
 demotable and no threshold reaches it.
+
+## 2026-12-06: `_parallel`'s margin changed form (PR 8458)
+
+The measurement above is of `9fe94da35` and stands as a record of that
+tree. Since PR 8458, `route`'s `curve_pair_pose_parallel` is
+`offset − rate·(length/2 + ρ + 2e)`, `ρ` the overlap ends' rounding
+charge, and `rate = s` for two lines (not `s/c`) and `|d̂·n̂|` for a line
+and a plane. The two-conic plane screen, which recorded under the same
+name, now records under `curve_pair_pose_plane_apart`.
+
+- Where the geometric term is zero, the margin is `−2·rate·Kε` (plus
+  `rate·ρ`), not `−rate·Kε`.
+- Square corners record `−2Kε`, definite, where they recorded `±∞` at
+  `f64` and `Invalid` at the box scalars.
+- The twins at exactly `Kε` become `2Kε`. `0.342·Kε` on lily_walls
+  becomes `0.684·Kε`, still in band. Lines square to a plane leave
+  rule 1.
+- The pad sits on the band's edge at `rate = ½` (30°), not at 45° (two
+  lines) or across 5.8°–89.9° (a line and a plane). A pair meeting with
+  a one-point overlap is in band at the parallel row for
+  `rate ∈ (1/(2K), ½)`.
+
+The large-K lint is pinned on its exit status, which does not move; its
+printed counts do. `_clear` and `_tilt` are untouched. The row's
+question (whether a screen whose margin is its own pad should record
+it) stays open.
+
+## 2026-12-06: `_clear` leaves an escalation at a square rim corner at the box scalars (BOXFINISH pose-rate review)
+
+`Polish::closest` (`curve_pair/pose.rs`) reads `clear − reach`, where
+`reach = (e + h)/|d̂·n̂|` for a line and a conic. It is the same "margin
+is its own pad" shape as `_parallel` was, but `reach` also sizes the
+polish's window, so the parallel row's pad change does not carry over in
+two lines.
+
+**Measured on PR 8458's head**, at a line leaving a circle's rim square
+to its plane (`curve_pair::parallel_margin_rows::a_line_square_to_a_conics_plane_reads_its_parallel_margin_alike`'s
+pair, the circle's plane tilted (0, 0.6, 0.8)):
+- `reach = e` and `clear ≈ 0`, so the margin is `−e`, on the
+  escalation edge.
+- `curve_pair_pose_clear` escalates at `Interval` and at
+  `Sym<Interval>`, not at `f64`. The pose is Generic at all three, and
+  the meeting is found.
+
+**On M30's population**, after PR 8458: 5 of the 126 builds whose first
+escalation was `curve_pair_pose_parallel` now first-escalate on
+`curve_pair_pose_clear`. All 5 also escalated at `f64` already.
+
+The owed answer above (whether a screen whose margin is its own pad
+should record it, and whether the pad belongs at the band's edge) now
+has this box-lane case beside the k-lint one.

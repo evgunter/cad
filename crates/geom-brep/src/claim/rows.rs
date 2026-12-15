@@ -145,7 +145,7 @@ fn the_hinged_slab_answers_at_the_doors() {
         match all(&face, &turned, band) {
             Ok(All::Zero(claim)) => {
                 assert!(
-                    claim.against().same_content_by(&turned, |a, b| a == b),
+                    claim.against().shares_content_by(&turned, |a, b| a == b),
                     "k = {k}: its carrier"
                 );
                 assert_eq!(claim.band(), band, "k = {k}: its band");
@@ -172,7 +172,7 @@ fn the_hinged_slab_answers_at_the_doors() {
     );
     assert_eq!(claim.band(), band, "k = 50: the Some claim's band");
     assert!(
-        claim.against().same_content_by(&turned, |a, b| a == b),
+        claim.against().shares_content_by(&turned, |a, b| a == b),
         "k = 50: its carrier"
     );
     let near = known(&face, p(0.0, 0.0, 0.0));

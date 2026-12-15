@@ -82,13 +82,14 @@ pub(crate) enum Description {
     Intersection,
     /// The tangential contact of the two surfaces.
     Tangent,
-    /// A spline wall's boundary column or row: its chart image on the
-    /// built carrier's parameter.
+    /// A spline wall's iso, a boundary column or row or an interior row
+    /// a plane holds ([`level_iso`]): its chart image on the built
+    /// carrier's parameter.
     Iso {
         /// The wall.
         wall: Side,
-        /// The image.
-        image: Pcurve<f64>,
+        /// The image, boxed: an image is large beside the other variants.
+        image: Box<Pcurve<f64>>,
     },
     /// A periodic face's wrap edge: its surface's own seam generator.
     Wrap,
@@ -189,6 +190,21 @@ struct Chosen {
 }
 
 impl Chosen {
+    /// An edge described as `wall`'s iso `map`, carried on `carrier`, the
+    /// whole iso ([`cap_row`], [`level_iso`]).
+    fn wall_iso(wall: Side, carrier: Curve3<f64>, map: IsoMap) -> Self {
+        Self {
+            iso: Some(map),
+            ..Self::built(
+                Description::Iso {
+                    wall,
+                    image: Box::new(map.whole()),
+                },
+                carrier,
+            )
+        }
+    }
+
     /// An edge whose description builds its carrier now.
     fn built(description: Description, carrier: Curve3<f64>) -> Self {
         Self {
@@ -309,7 +325,7 @@ pub(crate) fn build<'a>(
         let description = match (description, iso) {
             (Description::Iso { wall, .. }, Some(map)) => Description::Iso {
                 wall,
-                image: map.image(t0, t1),
+                image: Box::new(map.image(t0, t1)),
             },
             (other, _) => other,
         };
@@ -739,6 +755,9 @@ fn spline_pair(
         }
         Err(source) => return Err(escalated(file, id, source)),
     };
+    if let Some(iso) = level_iso(id, spec, (sa, sb), extent.below(), (file, eps_band))? {
+        return Ok(iso);
+    }
     // A straight section is the line it is, where its spline reads as the
     // straight map ([`crate::recognize_curve::straight_map`], at the
     // file's band). No committed row reaches this read with a re-timed
@@ -762,6 +781,61 @@ fn spline_pair(
         between_ends,
         ..Chosen::built(Description::Intersection, carrier)
     })
+}
+
+/// **A plane × wall section that is the wall's own iso** is stated as
+/// that iso: where the wall's net is level in the plane's normal, the
+/// section is the wall's row at the plane's root
+/// ([`topo::plane_wall_level_row`]), known in advance, so the edge is
+/// described as it ([`Description::Iso`]) and carried on the whole row,
+/// on its own parameter or run back, uncut, as a cap's rim is
+/// ([`cap_row`]). `None` where the section is no such row, or the row
+/// reads as the straight map (the line rung below states it), or the
+/// edge runs along it in neither sense.
+///
+/// **The ε concession.** "Level" is decided at the band, not bit for
+/// bit (a placed net is level only to its rounding), so the iso is the
+/// wall's exactly but lies within the band of the plane, not on it.
+/// The readers that compare exactly read the iso against the *wall*:
+/// QUAD, `spline_known` and [`iso_end`] compare its held coordinate
+/// with the wall's domain sides, a chart fact the iso holds by
+/// construction (a boundary row is held at its own coordinate, the
+/// root at an exact end being that end). Its agreement with the plane
+/// is read nowhere exactly: it is the edge's gap to its other face,
+/// which the file's band already concedes for every section it states,
+/// an `Intersection` as much as this.
+fn level_iso(
+    id: u64,
+    spec: &EdgeSpec,
+    (sa, sb): (&Surface<f64>, &Surface<f64>),
+    extent: geom_core::Lever<f64>,
+    (file, eps_band): (FileBand, geom_core::Band),
+) -> Result<Option<Chosen>, StepImportError> {
+    let (wall, plane, net) = match (sa, sb) {
+        (Surface::Nurbs(net), Surface::Plane { frame, .. }) => (Side::Plus, *frame, net),
+        (Surface::Plane { frame, .. }, Surface::Nurbs(net)) => (Side::Minus, *frame, net),
+        _ => return Ok(None),
+    };
+    let Some(Ok(topo::LevelRow { fixed, at, row })) =
+        topo::plane_wall_level_row(plane, net, extent, eps_band)
+            .map_err(|source| escalated(file, id, source))?
+    else {
+        return Ok(None);
+    };
+    if crate::recognize_curve::straight_map(&row, file).is_some() {
+        return Ok(None);
+    }
+    let Some((carrier, running)) = column_carrier(row, spec, file) else {
+        return Ok(None);
+    };
+    let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier));
+    on_description(id, spec, &carrier, file)?;
+    let map = IsoMap {
+        fixed: at,
+        column: matches!(fixed, geom_brep::ChartAxis::U),
+        running,
+    };
+    Ok(Some(Chosen::wall_iso(wall, carrier, map)))
 }
 
 /// Whether two planes an edge lies on cross: the sine of their normals'
@@ -1526,7 +1600,7 @@ fn iso_of_wall(
         ..Chosen::built(
             Description::Iso {
                 wall,
-                image: map.whole(),
+                image: Box::new(map.whole()),
             },
             carrier,
         )
@@ -1616,16 +1690,7 @@ fn cap_row(
         })
         .collect();
     let structure = |source| StepImportError::WallColumnStructure { id, source };
-    let chosen = |wall, carrier, map: IsoMap| Chosen {
-        iso: Some(map),
-        ..Chosen::built(
-            Description::Iso {
-                wall,
-                image: map.whole(),
-            },
-            carrier,
-        )
-    };
+    let chosen = Chosen::wall_iso;
     for &(wall, net) in &walls {
         let cap = match (wall, sa, sb) {
             (
@@ -2237,6 +2302,14 @@ fn build_vertices(
             let fixed = match rooted(solid, sides, chosen, (edges, faces), printed, eps_band) {
                 Ok(Rooted::At(point)) => Some(point),
                 Ok(Rooted::Unfixed) => singular_point(solid, faces, printed, file)?,
+                Ok(Rooted::Fault(what)) => {
+                    return Err(not_yet(
+                        file,
+                        (BuiltEntity::Vertex, v),
+                        format!("a vertex its description fixes: {what}"),
+                        ROOT_LANE,
+                    ));
+                }
                 Ok(Rooted::Unsupported(what)) => {
                     match singular_point(solid, faces, printed, file)? {
                         Some(point) => Some(point),
@@ -2361,13 +2434,17 @@ fn singular_point(
     Ok((file.read(STEP_VERTEX_BUILT, point.distance(printed)) == Read::Zero).then_some(point))
 }
 
-/// **An end of a wall's iso a vertex stands at**: an edge whose
-/// description is a spline wall's boundary column or row spans the whole
-/// iso, so its ends are the iso's ends, fixed by the description (the
+/// **An end of a wall's iso a vertex stands at**: an edge described as
+/// a spline wall's iso (a boundary column or row, or an interior row a
+/// plane holds) is carried on the whole iso, whose domain ends are fixed
+/// by the description: where the iso meets the wall's own boundary (the
 /// corner of a knot-split wall's piece among them, where a crease line
-/// meets the wall's rim). The one end the printed point reads Zero
-/// against at the file's band; none where both do (a closed iso) or
-/// neither.
+/// meets the wall's rim). The edge need not span the whole iso (an
+/// interior row may end at a third face), so this reads only the iso's
+/// ends: the one the printed point reads Zero against at the file's
+/// band, which the file cannot tell from the vertex; none where both do
+/// (a closed iso) or neither, and a vertex inside the iso's domain is
+/// [`rooted`].
 fn iso_end(
     chosen: &BTreeMap<u64, Chosen>,
     edges: &[u64],
@@ -2407,12 +2484,16 @@ enum Rooted {
     /// A definite root: the vertex.
     At(Point3<f64>),
     /// No construction fixes the vertex here: none was asked, or one read
-    /// a definite no-root or a decided graze. The vertex is free.
+    /// a definite no-root, a decided graze, or a reading in the band at a
+    /// tangency, which fixes the vertex no better than a graze. The vertex
+    /// is free.
     Unfixed,
     /// Every construction asked answered that it does not solve this
     /// root (a surface with no normal where it is sought among them): the
     /// vertex is fixed by a construction the kernel does not have.
     Unsupported(String),
+    /// A construction met a kernel fault: nothing decided reads past it.
+    Fault(String),
 }
 
 /// The first root, in edge then face order, of a face's surface along a
@@ -2424,7 +2505,17 @@ enum Rooted {
 /// answers, and the first escalation refuses only where none does.
 ///
 /// **Every verdict ends.** A definite no-root and a decided graze say the
-/// surface does not fix the vertex along that carrier. An unsupported
+/// surface does not fix the vertex along that carrier, and so does the
+/// spline lane's escalation (`CornerVerdict::Undecided`: a tangency's band
+/// reading, an end window beside a found root, or the storing door's band
+/// readings of a transverse root), which fixes it at no root the kernel
+/// read and admitted.
+/// A vertex left free is footed from its printed point and read at ε on
+/// every incident carrier; where a free vertex is a corner of a plane
+/// face (the tangent third face among them), the at-rest gate's check 3
+/// reads it on that plane (`topo::validate_geometric`, planar-face
+/// corners, `ValidationError::PlanarFaceResidual`; its row is `topo`'s
+/// `tier3_tests::offset_plane_at_rest_fails_planar_residuals`). An unsupported
 /// root (among them a surface with no normal where the root is sought: a
 /// spline surface has no implicit form to read one from) says nothing:
 /// where every construction
@@ -2471,22 +2562,15 @@ fn rooted(
             // tolerance of the carrier it is read on.
             let printed_edge = (&spec.carrier, (spec.t0, spec.t1));
             let edge = span_on(carrier, printed_edge).map_or(printed_edge, |span| (carrier, span));
-            match root_on(surface, carrier, printed, edge, band) {
-                Ok(Ok(point)) => return Ok(Rooted::At(point)),
-                Ok(Err(topo::CornerVerdict::Unsupported { what })) => {
-                    unsupported.get_or_insert_with(|| {
-                        format!(
-                            "face #{}'s surface along edge #{e}: {what}",
-                            solid.faces[f].id
-                        )
-                    });
+            let at = || format!("face #{}'s surface along edge #{e}", solid.faces[f].id);
+            match root_read(root_on(surface, carrier, printed, edge, band), at) {
+                RootRead::At(point) => return Ok(Rooted::At(point)),
+                RootRead::Fault(what) => return Ok(Rooted::Fault(what)),
+                RootRead::Unsupported(what) => {
+                    unsupported.get_or_insert(what);
                 }
-                Ok(Err(
-                    topo::CornerVerdict::NoRoot
-                    | topo::CornerVerdict::Graze { .. }
-                    | topo::CornerVerdict::Ssi(_),
-                )) => decided = true,
-                Err(source) => {
+                RootRead::Decided => decided = true,
+                RootRead::Unsettled(source) => {
                     unsettled.get_or_insert(source);
                 }
             }
@@ -2499,6 +2583,51 @@ fn rooted(
         Some(what) if !decided => Rooted::Unsupported(what),
         _ => Rooted::Unfixed,
     })
+}
+
+/// What one construction's root read says of the vertex ([`root_read`]).
+#[derive(Debug)]
+enum RootRead {
+    /// A definite root: the vertex.
+    At(Point3<f64>),
+    /// A kernel fault: nothing decided reads past it.
+    Fault(String),
+    /// The construction does not fix the vertex here, in words: it does
+    /// not solve this root, or its reading did not run to an answer or
+    /// keep the crossing it found.
+    Unsupported(String),
+    /// A definite no-root, a decided graze, or the spline lane's escalation
+    /// (`CornerVerdict::Undecided`, `topo::root_along`'s three kinds): the
+    /// vertex is free of it. Nothing of the undecided reading is admitted or used as a
+    /// value; it says only that this construction does not fix the vertex.
+    Decided,
+    /// A reading in the band.
+    Unsettled(geom_core::Indeterminate),
+}
+
+/// **One construction's root answer, read** ([`rooted`]): `at` words
+/// where it was asked. A fault fails loud; a limit of the reading (an
+/// unread stretch, a crossing the door could not keep) fixes nothing and
+/// decides nothing; only a definite no-root or a graze is decided.
+fn root_read(
+    answer: Result<Result<Point3<f64>, topo::CornerVerdict<f64>>, geom_core::Indeterminate>,
+    at: impl FnOnce() -> String,
+) -> RootRead {
+    use topo::CornerVerdict as C;
+    match answer {
+        Ok(Ok(point)) => RootRead::At(point),
+        Ok(Err(C::Fault { what })) => RootRead::Fault(format!("{}: a kernel fault: {what}", at())),
+        Ok(Err(C::Unsupported { what })) => RootRead::Unsupported(format!("{}: {what}", at())),
+        Ok(Err(verdict @ (C::Unread { .. } | C::Unstored { .. }))) => {
+            RootRead::Unsupported(format!("{}: {verdict}", at()))
+        }
+        // The spline lane's escalation (`root_along`'s three kinds: a
+        // tangency's band reading, an end window beside a found root, the
+        // door's band readings of a transverse root) fixes the vertex at
+        // no root the kernel read and admitted, so it fixes nothing.
+        Ok(Err(C::NoRoot | C::Graze { .. } | C::Undecided { .. })) => RootRead::Decided,
+        Err(source) => RootRead::Unsettled(source),
+    }
 }
 
 /// **The root of `surface` along `carrier` from `printed`, settled**
@@ -2727,6 +2856,176 @@ mod unit_direction_rows {
 mod tests {
     use super::*;
     use geom_core::spline::KnotVector;
+
+    /// **A spline edge's root against a plane, read as an import reads it**
+    /// (`root_read(root_on(..))`): a quadratic touching the plane `z = 0`,
+    /// the touch moved 10ε below it (two roots the band does not part),
+    /// and a carrier 5ε off it along its length each read in the band at
+    /// the crossing table, which the import decides on as a graze, and
+    /// the vertex is free; a transverse crossing is the root.
+    ///
+    /// Mutant: the spline lane's band reading left an escalation (each of
+    /// the first three reads unsettled, and the import fails).
+    #[test]
+    fn a_spline_edges_band_reading_against_a_plane_frees_the_vertex() {
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let eps = band.zero();
+        let quad = |z: [f64; 3]| {
+            let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+            Curve3::Nurbs(std::sync::Arc::new(
+                geom::NurbsCurve3::new(
+                    geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                    vec![
+                        Point3::new(-1.0, 0.0, z[0]),
+                        Point3::new(0.0, 0.0, z[1]),
+                        Point3::new(1.0, 0.0, z[2]),
+                    ],
+                    vec![geom_core::Real::one(); 3],
+                )
+                .unwrap(),
+            ))
+        };
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let a = 0.1;
+        let read = |carrier: &Curve3<f64>| {
+            let printed = carrier.eval(0.5);
+            root_read(
+                root_on(&plane, carrier, printed, (carrier, (0.0, 1.0)), band),
+                || "here".to_owned(),
+            )
+        };
+        for (name, z) in [
+            ("a touch", [a, -a, a]),
+            (
+                "two roots 10ε below a touch",
+                [a - 10.0 * eps, -a - 10.0 * eps, a - 10.0 * eps],
+            ),
+            ("a carrier 5ε off the plane", [5.0 * eps; 3]),
+        ] {
+            let got = read(&quad(z));
+            assert!(
+                matches!(got, RootRead::Decided),
+                "{name}: the vertex is free: {got:?}"
+            );
+        }
+        let got = read(&quad([-a, 0.0, a]));
+        assert!(
+            matches!(got, RootRead::At(p) if p.z.abs() <= eps && p.x.abs() <= eps),
+            "a transverse crossing is the root: {got:?}"
+        );
+    }
+
+    /// **A transverse root beside an end window frees the vertex**: a cubic
+    /// crossing the plane `z = 0` transversally near `x = 0.13`, its far
+    /// end 3ε off the plane. The end window sits in the band's gap beside
+    /// the found root, so which root the corner takes is not read: the
+    /// spline lane escalates, and the import takes it as fixing nothing
+    /// (`topo::root_along`'s second kind). The same crossing with the end
+    /// half a unit off, or 3ε on the other side, is the root.
+    ///
+    /// Mutant: the spline lane's escalation left an escalation (the first
+    /// reads unsettled).
+    #[test]
+    fn a_transverse_root_beside_an_end_window_frees_the_vertex() {
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let eps = band.zero();
+        let cubic = |end: f64| {
+            let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+            let z = [-0.1, 0.2, 0.2, end];
+            Curve3::Nurbs(std::sync::Arc::new(
+                geom::NurbsCurve3::new(
+                    geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                    (0..4u8)
+                        .map(|i| Point3::new(f64::from(i) / 3.0, 0.0, z[usize::from(i)]))
+                        .collect(),
+                    vec![geom_core::Real::one(); 4],
+                )
+                .unwrap(),
+            ))
+        };
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let read = |end: f64| {
+            let c = cubic(end);
+            root_read(
+                root_on(&plane, &c, c.eval(0.2), (&c, (0.0, 1.0)), band),
+                || "here".to_owned(),
+            )
+        };
+        assert!(
+            matches!(read(3.0 * eps), RootRead::Decided),
+            "the end 3ε off: the vertex is free: {:?}",
+            read(3.0 * eps)
+        );
+        for end in [0.5, -3.0 * eps] {
+            let got = read(end);
+            assert!(
+                matches!(got, RootRead::At(p) if p.z.abs() <= eps),
+                "the end at {end:e}: the transverse crossing is the root: {got:?}"
+            );
+        }
+    }
+
+    /// **A construction's root answer is read by what it is**: a kernel
+    /// fault fails loud, a limit of the reading (an unread stretch, a
+    /// crossing the door could not keep) decides nothing, a reading in the
+    /// band at a tangency is decided as not fixing the vertex, like a
+    /// graze, and an escalation of the construction is unsettled.
+    ///
+    /// Mutants: a fault read as decided or unsupported; `Unread` or
+    /// `Unstored` read as decided; `Undecided` read as unsettled.
+    #[test]
+    fn a_root_answer_is_read_by_what_it_is() {
+        use geom_brep::curve_face::{CrossWhy, Door, StoreRefusal};
+        use geom_brep::curve_pair::MeetFault;
+        use topo::CornerVerdict as C;
+        let at = || "here".to_owned();
+        let diag = geom_core::k_stats::decide(
+            "row",
+            geom_core::Margin::of(0.5e-9),
+            geom_core::Band::new(1e-10, 1e-9).unwrap(),
+        )
+        .unwrap_err();
+        let read = |v: C<f64>| root_read(Ok(Err(v)), at);
+        assert!(
+            matches!(read(C::Fault { what: "x" }), RootRead::Fault(w) if w.contains("kernel fault")),
+            "a fault fails loud"
+        );
+        let unread = C::Unread {
+            why: CrossWhy::Method {
+                door: Door::SplineComposite,
+                fault: MeetFault::Unsettled(geom_brep::roots::Unsettled::Reach),
+            },
+        };
+        assert!(
+            matches!(read(unread), RootRead::Unsupported(_)),
+            "an unread stretch decides nothing"
+        );
+        assert!(
+            matches!(
+                read(C::Unstored {
+                    why: StoreRefusal::NoFoot
+                }),
+                RootRead::Unsupported(_)
+            ),
+            "a crossing not kept decides nothing"
+        );
+        assert!(
+            matches!(read(C::NoRoot), RootRead::Decided),
+            "a definite no-root"
+        );
+        assert!(
+            matches!(read(C::Undecided { source: diag }), RootRead::Decided),
+            "the spline lane's escalation fixes the vertex at no root"
+        );
+        assert!(
+            matches!(root_read(Err(diag), at), RootRead::Unsettled(_)),
+            "an escalation is unsettled"
+        );
+    }
 
     /// **A carrier's signature parts an ellipse held at a point as its
     /// centre from one held there on its arc**: one frame and one pair of

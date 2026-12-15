@@ -924,6 +924,46 @@ pub fn unlogged<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
     out
 }
 
+/// **Runs `work` with its verdicts and marks held off the log, and its
+/// escalations forwarded where its outcome is a refusal** — [`unlogged`]
+/// for a reading whose ROUTE is the scalar's but whose undecided outcome
+/// is the node's. The verdicts would part the two lanes' vectors (rows
+/// one lane has and the other cannot). An escalation is the subdivision
+/// driver's cue to refine, or wholly in the band a sliver it names:
+/// where `refused` says the outcome is a refusal, the outcome rests on
+/// the scope's escalations and they reach this thread's open frame, so
+/// the node does not read as one that decided; where it says the work
+/// decided, they were superseded by that decision, as
+/// [`splice_superseded`] argues, and go with the verdicts. K samples
+/// reach the installed sink as under [`unlogged`].
+///
+/// **The caller owes that argument at its own site**, as
+/// [`splice_superseded`]'s caller does: this door cannot tell a
+/// superseded escalation from a live one, so a reading that defaults on
+/// an escalation and still reports a decided outcome has it dropped
+/// here, and the node reads, to the driver, as one that decided.
+///
+/// `ledger_row` is the audit row in `docs/predicate-dimension-audit.md`
+/// that argues why the verdicts are taken outside the log.
+pub fn unlogged_but_escalations<R>(
+    ledger_row: &'static str,
+    work: impl FnOnce() -> R,
+    refused: impl FnOnce(&R) -> bool,
+) -> R {
+    let _ = ledger_row;
+    let scope = Bracket::open();
+    let out = work();
+    let recorded = scope.finish();
+    if refused(&out) {
+        relog(&Recorded {
+            verdicts: Vec::new(),
+            escalations: recorded.escalations,
+            marks: Vec::new(),
+        });
+    }
+    out
+}
+
 /// **One check named for the recorder and NOT logged**: [`unlogged`]
 /// around a single classification. Its sites are a ruled decision that
 /// is not part of what a certificate states, such as `geom_brep`'s
@@ -1071,7 +1111,20 @@ pub fn choose<T: Decide, A: MarginTerms>(
     margin: Margin<T, A>,
     ledger_row: &'static str,
 ) -> Pick {
-    match unlogged(ledger_row, || classify(name, margin, Band::least())).map(|d| d.sign) {
+    choose_at(name, margin, ledger_row, Band::least())
+}
+
+/// [`choose`] on a band the caller names: an order that has always been
+/// read on another band than the least (`geom-brep`'s
+/// `chart_singularity` order of two distances, F53, on
+/// [`Band::enclosure_sign`]) keeps it, and reads through the one door.
+pub fn choose_at<T: Decide, A: MarginTerms>(
+    name: &'static str,
+    margin: Margin<T, A>,
+    ledger_row: &'static str,
+    band: Band,
+) -> Pick {
+    match unlogged(ledger_row, || classify(name, margin, band)).map(|d| d.sign) {
         Ok(Sign::Positive) => Pick::Positive,
         Ok(Sign::Negative) => Pick::Negative,
         Ok(Sign::Zero) | Err(_) => Pick::Tie,
@@ -1879,6 +1932,22 @@ pub fn detached<R>(work: impl FnOnce() -> R) -> (R, Detached) {
     )
 }
 
+/// **A trial run whose every per-node record is dropped**: `work` framed
+/// by [`detached`] (verdicts, escalations, marks and samples) and by
+/// [`crate::sym::trial`] (the symbolic node state, its mints under a
+/// scope of their own named by `words`, and the per-decision logs), and
+/// all of it dropped on the way out. The one door for a run whose
+/// decisions are not the node's: one frame for every record a node
+/// carries, so a record added to the node later is framed here, or
+/// missed in one place only.
+pub fn trial<R>(words: &[u64], work: impl FnOnce() -> R) -> R {
+    crate::sym::trial(words, || {
+        let (out, recorded) = detached(work);
+        drop(recorded);
+        out
+    })
+}
+
 /// **Appends a detached run's recording to this thread's open frame and
 /// installed sink**, in the order the calls are made.
 ///
@@ -2330,7 +2399,7 @@ impl Real for Probe {
 
     const NAME: &'static str = "telemetry probe";
 
-    type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = C;
+    type Carries<C: Clone + core::fmt::Debug + Send + Sync + 'static> = C;
 
     fn certified<D: crate::CertifyHalf<Self>>(
         half: D,
@@ -2520,11 +2589,11 @@ impl crate::real::CertifiedEnclosure for Probe {
         crate::real::CertifiedEnclosure::certified_bracket(self.0)
     }
 
-    fn carried<C: Copy + core::fmt::Debug + Send + Sync + 'static>(record: C) -> C {
+    fn carried<C: Clone + core::fmt::Debug + Send + Sync + 'static>(record: C) -> C {
         record
     }
 
-    fn held<C: Copy + core::fmt::Debug + Send + Sync + 'static>(held: &C) -> &C {
+    fn held<C: Clone + core::fmt::Debug + Send + Sync + 'static>(held: &C) -> &C {
         held
     }
 
@@ -2741,6 +2810,52 @@ mod tests {
         assert_eq!(names, ["scope_before", "scope_after"]);
         assert!(log.escalations.is_empty(), "{:?}", log.escalations);
         assert_eq!(open_frames(), 0);
+    }
+
+    /// **The route scope forwards a refusal's escalations and nothing
+    /// else**: a verdict taken inside [`unlogged_but_escalations`] is
+    /// gone either way, and its escalation reaches the caller's frame
+    /// where the scope's outcome is a refusal and not where it decided.
+    /// Red where the scope drops a refusal's escalations ([`unlogged`]'s
+    /// rule), forwards a decision's, or keeps its verdicts.
+    #[test]
+    fn a_route_scope_forwards_a_refusals_escalations_and_drops_its_verdicts() {
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        for refused in [true, false] {
+            let bracket = Bracket::open();
+            assert_eq!(
+                decide("route_before", Margin::of(1.0f64), b),
+                Ok(Sign::Positive)
+            );
+            let inside = unlogged_but_escalations(
+                "F54",
+                || {
+                    assert_eq!(open_frames(), 2, "the scope runs under a frame of its own");
+                    (
+                        decide("route_verdict", Margin::of(-1.0f64), b),
+                        decide("route_escalation", Margin::of(mid), b).is_err(),
+                    )
+                },
+                |_| refused,
+            );
+            assert_eq!(
+                inside,
+                (Ok(Sign::Negative), true),
+                "the scope hands its readings back"
+            );
+            let log = bracket.finish();
+            let names: Vec<_> = log.verdicts.iter().map(|v| v.predicate).collect();
+            assert_eq!(names, ["route_before"], "refused {refused}");
+            let escalated: Vec<_> = log.escalations.iter().map(|e| e.source.predicate).collect();
+            let want: &[Option<&str>] = if refused {
+                &[Some("route_escalation")]
+            } else {
+                &[]
+            };
+            assert_eq!(escalated, want, "refused {refused}");
+            assert_eq!(open_frames(), 0);
+        }
     }
 
     /// The K stream does not move across the scope: its samples reach

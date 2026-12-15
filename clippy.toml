@@ -26,14 +26,36 @@ ignore-interior-mutability = ["editor_core::names::role::NameRef"]
 # (`#[expect(clippy::disallowed_methods, reason = "...")]`).
 # `scripts/gates/conic-centre-reads.sh` holds the wiring.
 disallowed-methods = [
-    { path = "geom::Conic::frame", reason = "a conic's centre frame: read where the conic is through its readings (point_at, extent_along, cover_over, azimuth, axis, u_ref, v_ref)" },
+    { path = "geom::Conic::frame", reason = "a conic's centre frame: read where the conic is through its readings (point_at, extent_along, cover_over, azimuth, axis, plane_basis, semi_diameters)" },
+    # The centre form's transitional doors: a reader that states the conic
+    # about its centre in its principal frame turns a parameter or a
+    # harmonic into that statement through them. With `plane_basis` and
+    # `semi_axes` they state the centre form, so they are counted with the
+    # centre's reads, and leave with them
+    # (`work/conic/the-centre-forms-transitional-doors-leave-with-the-frame.md`).
+    { path = "geom::Conic::principal_anomaly", reason = "the centre form's anomaly at a parameter: read where the conic is through its position (semi_diameters, height_along, along)" },
+    { path = "geom::Conic::running_principal_anomaly", reason = "the centre form's anomaly at a parameter: read where the conic is through its position (semi_diameters, height_along, along)" },
+    { path = "geom::Conic::harmonic_in_parameter", reason = "a harmonic stated about the centre in the principal frame: form it from the conic's position (semi_diameters, height_along, along)" },
     { path = "geom::Conic::center", reason = "a conic's centre: read where the conic is through its readings" },
     { path = "geom::Circle::frame", reason = "a circle's centre frame: read where the circle is through its readings" },
     { path = "geom::Ellipse::frame", reason = "an ellipse's centre frame, derived where it is held on its arc: read where it is through its readings" },
     { path = "geom::Curve3::frame", reason = "a carrier's centre frame: read where a conic is through its readings" },
+    { path = "geom::Conic::plane", reason = "a conic's stored point, its centre on every circle and centre-held ellipse: read where the conic is through its readings" },
     { path = "geom::Conic::unit_in_plane", reason = "a point's unit coordinates about the conic's centre, derived where an ellipse is held on its arc" },
     { path = "geom::Curve3::circle_at", reason = "a circle rebuilt on a frame the caller restates: map the conic's own placement instead" },
+    # The doors of a conic's centre as a datum (`geom::Centre`): a
+    # reporter into a centre-form format or a mint of a new entity's
+    # datum reads them, and no decision does. Their production uses are
+    # held apart from the reads above (`scripts/gates/conic-centre-datum.counts`).
+    { path = "geom::Centre::axis_line", reason = "a conic's centre is a datum no decision reads: only a reporter into a centre-form format or a mint of a new entity's datum (a surface about the conic's axis, a section loop's turning axis) takes its axis line" },
+    { path = "geom::Centre::coordinates", reason = "a conic's centre is a datum no decision reads: only a reporter into a centre-form format or a mint of a new entity's datum takes its coordinates" },
     { path = "geom::cover::Cover::arc", reason = "an arc's cover on a frame the caller restates: a carrier's is Curve3::cover_over" },
+    # A chart image's coefficients restated about the centre: a conic's
+    # channel (`Channel::Along`) is held as the conic is, and its
+    # centre-form constant is derived, a datum for a reporter or a mint.
+    { path = "geom_brep::Channel::coefficients", reason = "a chart channel restated about the centre, its constant derived on a conic's image: read the image through Channel::at and Channel::rates" },
+    { path = "geom_brep::harmonic_form_of", reason = "a harmonic image restated about the centre, its constant derived on a conic's image: read the image through Pcurve::eval, Channel::at and Channel::rates" },
+    { path = "geom_brep::Pcurve::harmonic_form", reason = "a harmonic image restated about the centre, its constant derived on a conic's image: read the image through Pcurve::eval, Channel::at and Channel::rates" },
     # The frame mints that square raw directions with no decision. Production
     # holds a carrier's frame (Frame::with_origin, Frame::placed, RigidMotion::rolled)
     # or states one it decided (UnitVec3::new, then Frame::of_motion); tests and
@@ -55,6 +77,19 @@ disallowed-methods = [
     # (`#[expect(clippy::disallowed_methods, reason = "known-point: ...")]`).
     { path = "geom_brep::extent::Reach::of_span", reason = "places points known on the reach from the carrier and span handed: say why they are the edge's own (known-point: …)" },
     { path = "geom_brep::extent::Reach::of_face_region", reason = "places the vertices and edge points handed as known on the reach: say why they are the face's own (known-point: …)" },
+    # A place read off a value (geom-core's README, DL5.2's place row; the
+    # `Bounds` ledger's `anchor_place` entry in geom-core's real.rs): the slide
+    # that reads one and its door's constructor. A production site says why
+    # what it builds is the same set at every place it could have been, in an
+    # `#[expect(…, reason = "anchor_place: …")]`. The lint job's unforced
+    # gating clippy reds a use in a scope that carries no such expect of its
+    # own (the forced runs after it do not, since they report every use as a
+    # warning). It does not see a use inside a function or statement that
+    # already carries one for another listed path, nor an arm under
+    # `cfg(not(feature = …))`, which its `--all-features` pass never
+    # compiles; and examples and `demos/tour` deny nothing.
+    { path = "geom_brep::surface_anchored_at", reason = "reads a place off a value: admitted only where the result is the same set at every place it could have been (DL5.2's place row)" },
+    { path = "geom_brep::AnchorPlace::new", reason = "the door through which the slide reads a place off a value: minted only by a scalar's at-rest policy (the Bounds ledger's anchor_place entry)" },
     # THE SYSTEM LIBM (D9). std's inexact float functions call the
     # platform's libm, whose last ulp differs between platforms and glibc
     # versions; the kernel's transcendentals are the pure-Rust `libm`
