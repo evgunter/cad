@@ -72,6 +72,7 @@ pub(crate) mod patch;
 pub(crate) mod point;
 pub(crate) mod ring;
 pub(crate) mod sample;
+pub(crate) mod stand_off;
 pub(crate) mod surf;
 pub(crate) mod tol;
 pub(crate) mod topo;
