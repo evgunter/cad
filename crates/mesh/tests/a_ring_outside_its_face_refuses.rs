@@ -17,17 +17,17 @@
 //! run.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::common;
 use geom::Surface;
 use geom_core::{Point2, Point3, RigidMotion, Tol, Vec2, Vec3};
 use mesh::TessellateError;
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane, test_support::bulge_loop};
-use topo::Body;
 
 /// The coarse δs at which the rim of a unit circle takes 8 chords.
 const COARSE: [f64; 3] = [1e9, 1.0, 0.1];
 
 /// `loops` in the xy sketch plane, extruded 0.1.
-fn plate(loops: Vec<ProfileLoop<f64>>) -> Body<f64> {
+fn plate(loops: Vec<ProfileLoop<f64>>) -> topo::AtRestBody<f64> {
     let vp = Profile::new(SketchPlane::xy(), loops)
         .validate(Tol::witness())
         .expect("the plate validates");
@@ -38,7 +38,6 @@ fn plate(loops: Vec<ProfileLoop<f64>>) -> Body<f64> {
     sweep::extrude(&vp, extrusion, Tol::witness())
         .expect("the plate extrudes")
         .body
-        .into_body()
 }
 
 /// The unit circle, as two half-turn arcs.
@@ -60,19 +59,19 @@ fn hole(cx: f64, cy: f64, r: f64) -> ProfileLoop<f64> {
 /// The unit disc with a hole of radius 0.01 centred `at` from the axis
 /// at azimuth 22.5°, the middle of the rim's first chord at [`COARSE`]
 /// (whose octagon passes 0.924 from the axis there).
-fn disc_with_hole_at(at: f64) -> Body<f64> {
+fn disc_with_hole_at(at: f64) -> topo::AtRestBody<f64> {
     let a = 22.5f64.to_radians();
     plate(vec![disc(), hole(at * a.cos(), at * a.sin(), 0.01)])
 }
 
-fn refusing_face(body: &Body<f64>, delta: f64) -> topo::FaceKey {
+fn refusing_face(body: &topo::AtRestBody<f64>, delta: f64) -> topo::FaceKey {
     match mesh::tessellate(body, delta, Tol::witness()) {
         Err(TessellateError::ChordedLoopsDoNotBoundFace { face }) => face,
         other => panic!("δ {delta}: wanted ChordedLoopsDoNotBoundFace, got {other:?}"),
     }
 }
 
-fn meshes_closed(body: &Body<f64>, delta: f64, what: &str) {
+fn meshes_closed(body: &topo::AtRestBody<f64>, delta: f64, what: &str) {
     let mesh = mesh::tessellate(body, delta, Tol::witness())
         .unwrap_or_else(|e| panic!("{what} at δ {delta}: tessellate refused {e:?}"));
     assert_eq!(
@@ -150,7 +149,7 @@ fn axis() -> Vec3<f64> {
 
 /// The profile `corners` (in a sketch plane whose `v` is [`axis`],
 /// through the origin) revolved a full turn about [`axis`].
-fn tilted_revolve(corners: &[(f64, f64)]) -> Body<f64> {
+fn tilted_revolve(corners: &[(f64, f64)]) -> topo::AtRestBody<f64> {
     let u = Vec3::new(
         core::f64::consts::FRAC_1_SQRT_2,
         -core::f64::consts::FRAC_1_SQRT_2,
@@ -168,17 +167,24 @@ fn tilted_revolve(corners: &[(f64, f64)]) -> Body<f64> {
     sweep::revolve(&vp, about, sweep::Revolution::Full, Tol::witness())
         .expect("the profile revolves")
         .body
-        .into_body()
 }
 
 /// `body` less the box `x × y × z`.
-fn less(body: Body<f64>, x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
+fn less(
+    body: topo::AtRestBody<f64>,
+    x: (f64, f64),
+    y: (f64, f64),
+    z: (f64, f64),
+) -> topo::AtRestBody<f64> {
     let cutter = sweep::test_support::brick::<f64>(x, y, z, Tol::witness());
     let fin = |what, b| topo::test_support::finished(what, b, Tol::witness());
     topo::boolean_op_with(
         topo::BooleanOp::Subtract,
         &fin("the body", body),
-        &fin("the cutter", cutter),
+        &fin(
+            "the cutter",
+            topo::test_support::finished("the body", cutter, geom_core::Tol::witness()),
+        ),
         topo::SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -187,11 +193,10 @@ fn less(body: Body<f64>, x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f6
     .expect("the difference is not empty")
     .body
     .clone()
-    .into_body()
 }
 
 /// `body` less a cube of side 0.004 centred at `c`.
-fn pocketed(body: Body<f64>, c: Point3<f64>) -> Body<f64> {
+fn pocketed(body: topo::AtRestBody<f64>, c: Point3<f64>) -> topo::AtRestBody<f64> {
     let h = 0.002;
     less(
         body,
@@ -203,7 +208,7 @@ fn pocketed(body: Body<f64>, c: Point3<f64>) -> Body<f64> {
 
 /// The chord points of the boundary polyline of `body`'s mesh at δ 1e9
 /// whose every point satisfies `on`.
-fn polyline(body: &Body<f64>, on: impl Fn(&Point3<f64>) -> bool) -> Vec<Point3<f64>> {
+fn polyline(body: &topo::AtRestBody<f64>, on: impl Fn(&Point3<f64>) -> bool) -> Vec<Point3<f64>> {
     let mesh = mesh::tessellate(body, 1e9, Tol::witness()).expect("the body meshes at δ 1e9");
     mesh.boundaries
         .iter()
@@ -230,12 +235,62 @@ fn at_radius(m: Point3<f64>, r: f64) -> Point3<f64> {
     on_axis + out * (r / out.norm())
 }
 
+/// **Small holes far from the planar chart's origin mesh.** The square
+/// `[−700, 700]²` extruded 1 with a hole of radius 3e-6 down to 3e-8 at
+/// (650, 600): the planar lane's chart origin is the outer walk's first
+/// point, a corner, so the hole is some 1900 from it, where a shoelace
+/// sum about that origin has terms near 1e6 and rounding of 1e-10, and
+/// the hole's area is 1e-11 to 1e-15. Each of these read the hole wound
+/// with the outer loop and refused `TrimLoopOrientation` with the ring
+/// rule read up front and the sum about the origin; read exactly, each
+/// meshes closed. Red where the orientation read rounds
+/// (`geom_brep::PolygonOrientation::of_polygon`).
+///
+/// At ε 1e-6 and coarser no witness exists: the smallest hole the
+/// profile validates there (radius 2e-5) is above the largest that a sum
+/// about the chart origin misreads inside the session box (about 4e-9
+/// times the hole's distance from the chart origin, so 1.1e-5 at most),
+/// and 600 such plates read right summed about the origin. The row says
+/// so and asserts nothing there.
+#[test]
+fn small_holes_far_from_the_planar_charts_origin_mesh() {
+    if common::eps() >= 1e-6 {
+        test_utils::vacuity::stood_down(
+            &format!("ε = {}", common::eps()),
+            "no hole small enough for a sum about the chart origin to misread validates at this ε, \
+             so this row asserts NOTHING about the exact read here",
+        );
+        return;
+    }
+    let square = || {
+        ProfileLoop::polygon([
+            Point2::new(-700.0, -700.0),
+            Point2::new(700.0, -700.0),
+            Point2::new(700.0, 700.0),
+            Point2::new(-700.0, 700.0),
+        ])
+    };
+    for r in [3e-6, 1e-6, 3e-7, 3e-8] {
+        let vp = Profile::new(SketchPlane::xy(), vec![square(), hole(650.0, 600.0, r)])
+            .validate(Tol::witness())
+            .expect("the plate validates");
+        let extrusion = sweep::Extrusion::Distance {
+            depth: 1.0,
+            side: sweep::ExtrudeSide::Along,
+        };
+        let body = sweep::extrude(&vp, extrusion, Tol::witness())
+            .expect("the plate extrudes")
+            .body;
+        meshes_closed(&body, 1e9, &format!("the hole of radius {r:e}"));
+    }
+}
+
 /// The cone of base radius 0.5 and height 1.5 (half-angle 18.4°) about
 /// [`axis`], so that a brick's faces cut it in ellipses, less a cube
 /// centred on it `t` up the slant from the rim, at the azimuth of the
 /// middle of the rim's first chord at δ 1e9 (read off that mesh, 8
 /// chords).
-fn pocketed_cone(t: f64) -> Body<f64> {
+fn pocketed_cone(t: f64) -> topo::AtRestBody<f64> {
     let cone = tilted_revolve(&[(0.0, 0.0), (0.5, 0.0), (0.0, 1.5)]);
     let rim = polyline(&cone, |p| height(*p).abs() < 1e-9);
     assert_eq!(rim.len(), 9, "the rim's chord points at δ 1e9");
@@ -281,7 +336,7 @@ fn a_pocket_clear_of_the_cone_rim_chords_lens_meshes() {
 /// rim at δ 1e9 (8 chords) whose lens is deepest below the cut, the
 /// point on the cylinder under the chord's middle and the lens's depth
 /// along the axis.
-fn obliquely_cut_cylinder() -> (Body<f64>, f64, Point3<f64>, f64) {
+fn obliquely_cut_cylinder() -> (topo::AtRestBody<f64>, f64, Point3<f64>, f64) {
     let z0 = 1.5 / 3f64.sqrt();
     let cylinder = tilted_revolve(&[(0.0, 0.0), (0.5, 0.0), (0.5, 3.0), (0.0, 3.0)]);
     let cut = less(cylinder, (-5.0, 5.0), (-5.0, 5.0), (z0, 5.0));
