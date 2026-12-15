@@ -638,8 +638,10 @@ fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_p
 /// `1e-10` up (the walk finds the crossing within a few dozen cells
 /// there; under it the walk meets `P` against `T`'s crossing first, which
 /// [`a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose`]
-/// pins). Red if the distance arm's support reads a gap the cells do
-/// not have.
+/// pins). The at-rest gate catches the crossing at the finish: the
+/// finish refuses `BoundaryMeetsItself` naming those two faces. Red if
+/// the distance arm's support reads a gap the cells do not have
+/// (`work/embed/a-curved-cells-support-along-a-direction-loses-its-cancellation-off-the-axes`).
 #[test]
 fn the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses() {
     let eps = tol().eps();
@@ -653,8 +655,17 @@ fn the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses() 
     }
     let built = the_revolved_notch(0.03 * band() / sine(), POSES[1]);
     let what = format!("the notch 0.03 bands over P, turned, at {SCALAR}");
-    let body = crate::test_support::finished(&what, built.body, tol());
-    let verdict = ask(&body, &built.faces, &[]);
-    let crosses = Reads::Crosses(["P", "stepR"]);
-    assert!(crosses.holds(&verdict, &built.faces), "{what}: {verdict:?}");
+    let [p, step] = ["P", "stepR"].map(|name| built.faces[name]);
+    let Err(findings) = <T as crate::AtRestPolicy>::finish(crate::Built::of(built.body), tol())
+    else {
+        panic!("{what} crosses, and it finished");
+    };
+    assert!(
+        findings.as_slice().iter().any(|f| matches!(
+            f,
+            crate::ValidationError::BoundaryMeetsItself { faces: [a, b], .. }
+                if (*a, *b) == (p, step) || (*a, *b) == (step, p)
+        )),
+        "{what} crosses at P against stepR: {findings:?}"
+    );
 }
