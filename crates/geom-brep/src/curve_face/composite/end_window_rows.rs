@@ -219,3 +219,30 @@ fn a_span_stopped_short_of_a_shallow_crossing_answers_its_root() {
         );
     }
 }
+
+/// **A span stopped where the crossing's run passes the band refuses it
+/// over a window that holds it**: the cylinder of
+/// [`a_span_stopped_short_of_a_shallow_crossing_answers_its_root`],
+/// stopped at `0.3715`, where the carrier has run `3·10⁻⁸` past the
+/// crossing, past the band's zero of it along the carrier. The walk
+/// refuses there (a touch at the end), and the window holds the crossing
+/// the oracle places. The refusing stops run from `0.371` to past `0.373`,
+/// alike on both spellings of the cylinder's frame the sweep's doc names.
+#[test]
+fn a_span_stopped_past_the_band_refuses_its_root_over_a_window_that_holds_it() {
+    let fx = straight(
+        ("cylinder", (0.25, 0.0)),
+        1e-5,
+        (3, 2e-5, 0.37),
+        (NEAR, Tol::witness()),
+    );
+    let root = exact_root(&fx.0, &fx.1, (0.369, 0.371)).unwrap();
+    let band = Band::linear_at(Tol::witness(), 2e-13).unwrap();
+    let walked = walk(&fx, (0.0, 0.3715), band);
+    assert!(
+        walked.windows.iter().any(|&(w, _)| holds(w, root)),
+        "the stop refuses over a window holding the crossing {root:?}: held {:?}, windows {:?}",
+        walked.held.iter().map(bracket).collect::<Vec<_>>(),
+        walked.windows
+    );
+}
