@@ -841,7 +841,7 @@ pub(crate) struct Landing<T> {
     /// Where two minted edges of a minted meeting meet, as the census
     /// read the pair, its parameters in `at`'s order; `None` for every
     /// other landing.
-    pub(crate) on_edges: Option<crate::census::EdgesMeet<T>>,
+    pub(in crate::boolean) on_edges: Option<crate::census::EdgesMeet<T>>,
 }
 
 /// Each side's census confirm, and the removed members' body's, each

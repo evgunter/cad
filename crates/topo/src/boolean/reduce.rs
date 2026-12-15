@@ -245,7 +245,7 @@ pub(crate) struct PendingRow {
     /// For a meeting of two minted edges, the meeting's parameter on the
     /// carrier of the edge minted on each of `cells`, as its enclosure
     /// ([`crate::MeetAt`]); `None` on every other row.
-    pub(crate) at: Option<[[f64; 2]; 2]>,
+    pub(in crate::boolean) at: Option<[[f64; 2]; 2]>,
 }
 
 impl PendingRow {
