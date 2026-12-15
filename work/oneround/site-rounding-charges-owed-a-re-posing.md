@@ -118,6 +118,12 @@ re-posing that empties a file lowers or drops its row in the same change.
 - `geom_brep::props::curved::require_turn_read`: a sign of an exact norm
   of two cancelling tangents, which a charge holds off zero; owed a
   decision at the band, levered.
+- `mesh::sizing::sphere_face_widest_cos`: the widest latitude's cosine
+  read as `√(1 − s²)` from its sine `s`, which cancels at a cap near a
+  pole (`s → 1`). It charges nothing and is a sizing first guess (the
+  certificate decides, and the correction refines), so no verdict
+  rests on it; owed the cosine read from the latitude itself, or
+  `√((1 − s)(1 + s))`. Found by PR 9026's review (its NOTE 9).
 
 ## The gate's other production rows (each a charge or a pose read at rounding)
 

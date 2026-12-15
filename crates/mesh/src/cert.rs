@@ -78,10 +78,11 @@ fn all_finite(values: impl IntoIterator<Item = f64>) -> bool {
 /// point, so where that point is inside the shadow the deviation is `r`,
 /// and elsewhere the shadow's nearest point to it is on its longest
 /// side, a chord, whose sagitta is the deviation. Every length is read
-/// from differences of the triangle's own corners and the axis placed
-/// beside them ([`axis_beside`]), so nothing rounds at the corners'
-/// distance from the origin or from the frame's origin, and the
-/// sagitta's distance form cancels nothing.
+/// from the corners' offsets from the axis's foot beside them
+/// ([`axis_beside`]), so none cancels the frame origin's distance along
+/// the axis, and the sagitta's distance form cancels nothing. The foot
+/// is a stored point, so it shifts the shadow against the axis by its
+/// own rounding, the order of the corners' own.
 ///
 /// It assumes the corners are on the cylinder (a boundary corner's
 /// carrier residual is the crate's stated slack, module docs). NaN for an
@@ -129,9 +130,8 @@ pub fn cert_cylinder(origin: Point3<f64>, axis: Vec3<f64>, r: f64, tri: [Point3<
 /// angle between the two shorter sides, which is sixty degrees or more,
 /// so their cross product keeps its digits. Elsewhere the nearest point
 /// is on the longest side, whose sagitta is the deviation. Every length
-/// is read from differences of the corners, so nothing rounds at their
-/// distance from the origin, and the sagitta's distance form cancels
-/// nothing.
+/// is read from the corners' offsets from the centre and their
+/// differences, and the sagitta's distance form cancels nothing.
 ///
 /// It assumes the corners are on the sphere, as [`cert_cylinder`] does.
 /// NaN as [`cert_cylinder`]'s.
@@ -199,9 +199,10 @@ fn chord_sagitta(r: f64, from: Vec3<f64>, side: Vec3<f64>) -> f64 {
 /// **The line through `origin` along `axis`, read beside the triangle**:
 /// the line's foot across from the first of the corners in one order
 /// ([`in_one_order`]), and the part of a vector across the line. The
-/// foot rounds once, at the corner's distance from `origin`; each
-/// corner's offset from it is no longer than the triangle's own reach
-/// from the line, so its part across the line cancels only that.
+/// foot is a stored point, rounded once at its own distance from the
+/// world's origin; each corner's offset from it runs along the line by
+/// no more than the triangle's own length, so its part across the line
+/// cancels only that, not the frame origin's distance along the line.
 fn axis_beside(
     origin: Point3<f64>,
     axis: Vec3<f64>,

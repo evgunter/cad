@@ -34,9 +34,9 @@ the mesh as a whole encloses the body.
   longest side. It lives in `mesh::validate`.
 - **Read where faces join the mesh.** `tessellate` reads it for every
   triangle of every face, on every lane and for a memo hit too. A face
-  with an unresolved triangle refuses typed, under its own variant.
-  This is the same rule as the certificate's: what f64 cannot stand
-  behind is refused, not returned.
+  with an unresolved triangle refuses typed, under its own variant,
+  rather than returning a triangle whose winding its corners' rounding
+  decides.
 - **No ε is read.** The mesh stays a function of (body, δ), as
   `[tolerance.chordal]` rules. Whether a feature is large beside ε is
   a question about the body, and its validation answers it. The
