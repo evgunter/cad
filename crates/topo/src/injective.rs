@@ -63100,7 +63100,11 @@ mod one_sphere_steps {
         );
         let short = meridian(1, 1.0, (-1.2, -0.45));
         assert!(
-            !read(std::slice::from_ref(&short), &[short], apart),
+            !read(
+                std::slice::from_ref(&short),
+                std::slice::from_ref(&short),
+                apart
+            ),
             "the row stops inside the band"
         );
         let j = joint(1, 7, (1.0, -0.45));
@@ -63176,7 +63180,7 @@ mod one_sphere_steps {
             "the shared meridian alone"
         );
         assert!(
-            !read(std::slice::from_ref(&m), &[m, lifted], apart),
+            !read(std::slice::from_ref(&m), &[m.clone(), lifted], apart),
             "an unshared edge a turn on"
         );
     }
@@ -63200,7 +63204,12 @@ mod one_sphere_steps {
         let m = meridian(1, 1.0, (-1.2, 0.3));
         let cell = ((0.9, up), CELL.1);
         assert!(
-            !read_in(std::slice::from_ref(&m), &[m], (cell, cell), |_, _| true),
+            !read_in(
+                std::slice::from_ref(&m),
+                std::slice::from_ref(&m),
+                (cell, cell),
+                |_, _| true
+            ),
             "a column one ulp wide"
         );
         // A south latitude whose middle with the next float is itself:
@@ -63230,7 +63239,7 @@ mod one_sphere_steps {
         assert!(
             !read_in(
                 std::slice::from_ref(&pole),
-                &[pole],
+                std::slice::from_ref(&pole),
                 (cell, cell),
                 |_, _| true
             ),
