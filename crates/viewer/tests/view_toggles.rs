@@ -180,6 +180,11 @@ fn corner_under(view: &DisplayView, drawing: &viewer::sketch::CommittedProfile) 
         hidden_spaces: Default::default(),
         ..view.clone()
     };
+    if matches!(drawing.kind, viewer::sketch::OutlineDrawing::Datum) {
+        let shown = viewer::sketch::shown_datum(drawing, &unhidden).expect("nothing hides it");
+        let p = shown.sized(view.screen)[0][0];
+        return [p.x, p.y, p.z];
+    }
     let loops: Vec<_> = drawing
         .loops
         .iter()
@@ -221,17 +226,24 @@ fn world_and_unplaced(tag: &str, tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId
     (doc, copy, b)
 }
 
-/// **The world is listed first and its toggle hides it**: the copy in
-/// the world leaves the picture, the unplaced body stays, and the copy's
-/// own toggle stays on, so showing the world again draws it.
+/// **The world is listed first and its toggle hides it**: the copy and
+/// the datum in the world leave the picture, the unplaced body stays,
+/// and the copy's own toggle stays on, so showing the world again draws
+/// it.
 ///
 /// *Breaks if* the world is not the first group, its toggle does not
-/// reach the bodies drawn in it, or a space's hide reaches a body of
-/// another space.
+/// reach the bodies or the outlines drawn in it, or a space's hide
+/// reaches a body of another space.
 #[test]
 fn the_worlds_toggle_hides_the_world() {
     let tol = Tol::witness();
     let (doc, copy, unplaced) = world_and_unplaced("toggles-world", tol);
+    let bundle = pncad::document::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+    let (doc, datum) = common::inserted(
+        &doc,
+        pncad::document::Node::datum(pncad::document::Operand::Var(VarId::WORLD), bundle),
+        tol,
+    );
     let (mut session, mut cache) = landed(doc, tol);
     let groups = toggles(&session);
     assert_eq!(groups[0].space, Some(VarId::WORLD), "the world first");
@@ -240,6 +252,10 @@ fn the_worlds_toggle_hides_the_world() {
         "the copy is listed under the world"
     );
     let index = cache.index().expect("indexed");
+    assert!(
+        visible(index, &session.display_view(), datum),
+        "the world's datum is drawn, with no view to size it"
+    );
     assert_toggles_agree(&session, index, "at rest");
 
     perform(
@@ -253,6 +269,7 @@ fn the_worlds_toggle_hides_the_world() {
     let index = cache.index().expect("indexed");
     let view = session.display_view();
     assert!(!visible(index, &view, copy), "the world's copy goes");
+    assert!(!visible(index, &view, datum), "and its datum");
     assert!(visible(index, &view, unplaced), "the unplaced body stays");
     let (listed, world_on) = row(&session, copy);
     assert!(!world_on, "the world's toggle reads off");
@@ -1006,9 +1023,9 @@ fn two_copies_into_two_spaces_draw_an_outline_in_each() {
     );
     let said = refused.refusal.as_ref().expect("refused").to_string();
     for space in &in_spaces.spaces {
-        let name = pncad::document::Said(space, pncad::document::Speaker::TAG)
-            .sentence()
-            .to_string();
+        let name = viewer::tree::said(
+            &pncad::document::Said(space, pncad::document::Speaker::TAG).sentence(),
+        );
         assert!(said.contains(&name), "{said:?} names {name:?}");
     }
 }

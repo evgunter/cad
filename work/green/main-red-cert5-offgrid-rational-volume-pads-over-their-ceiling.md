@@ -52,3 +52,14 @@ Below the default ε the ceiling is not read.
 The cause is not bisected. Filed on QUAD, with the grazing-plane split's
 pad, as
 `work/quad/two-volume-pads-pass-their-ceilings-at-the-default-eps` (P1).
+
+## Resolved (2026-12-15, PR 9333)
+
+Bisected to PR 7884 (`93f574113e`), which reads the resolution over
+the whole surface: its first parent passes with a pad of 1.107e-6, and
+7884 reads the pads above to the last digit. The pads are honest
+against the extrusion oracle at every resolution down to `ε`. The
+ceiling asked less than `pinned_resolution` promises (`len·A/2`,
+1.31e-5 here), so the row was out of contract. It now asks its window
+as a `Settle::Contains` of the oracle, and the pins are out
+(`work/quad/two-volume-pads-pass-their-ceilings-at-the-default-eps`).

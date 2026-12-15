@@ -726,11 +726,11 @@ impl SaidFinding<'_> {
                     f,
                     crate::coincide::statement_words(row, cell),
                     format_args!(
-                        ", decided from values ({}, margin {:e}), is not proven structural: \
-                         {residual}",
+                        ", decided from values ({}, margin {:e}), is not proven structural: ",
                         crate::coincide::site_words(row.site),
                         row.margin,
-                    )
+                    ),
+                    crate::Said(&**residual, by)
                 )?;
                 if let Some(axes) = &residual.axes {
                     axes_words(f, axes, by)?;

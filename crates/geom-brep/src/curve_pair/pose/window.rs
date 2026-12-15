@@ -73,9 +73,8 @@
 //! order `((|w| + R)/s)²` for `F` and the carriers' distance from the
 //! origin for `H`, which at a far, thin or large pair reaches the band's
 //! zero. Read about the piece, `H` rounds as its few local terms do, and
-//! the far centre drops out of both; `F` still divides by `b`'s squared
-//! semi-axes, so its rounding as a length grows with `b`'s aspect, which
-//! the local read does not cure (`local_taylor`).
+//! the far centre drops out of both; `F`'s rounding, read as the length
+//! it stands for, fits the headroom within the rounding reach ([`Level`]).
 
 //! **On, along `b`.** Where `a` touches `b`, tangent to it, `d` stays
 //! within the zero band `z` over a run about `√(2z/κ)` long, `κ` their
@@ -123,7 +122,7 @@ pub(super) struct Window<'w, T: geom_core::Real> {
     pub(super) span_a: (T, T),
     pub(super) b: &'w dyn Conic<T>,
     pub(super) span_b: &'w Span<'w, T>,
-    pub(super) height: geom::Height<T>,
+    pub(super) height: geom::ConicPoly<T>,
 }
 
 /// A found meeting: its point and its parameter on `a`.
@@ -159,11 +158,9 @@ enum SpanRead {
 /// derivative at most `top` throughout. The jet is read uncharged, as
 /// exact (DESIGN `[simple.conditioned]`); an `Interval` reading encloses
 /// it (module docs, (ii)). The height's jet is a short division-free
-/// chain on in-box coordinates, which the run's admission rule covers.
-/// The level's is not: it divides by the squared semi-axes, and its
-/// rounding read as a length grows with `b`'s aspect `L/s`, which the
-/// rule does not cover. It is owed a re-posing as a length
-/// (`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`).
+/// chain on in-box coordinates, which the run's admission rule covers;
+/// the level's divides by the squared semi-axes, and read as the length
+/// it stands for fits the headroom within the rounding reach ([`Level`]).
 fn local_taylor<T: Decide>(jet: [T; 4], top: T, w: T) -> Taylor<T> {
     Taylor::over(jet.map(Rounded::exact), top, w)
 }
@@ -228,7 +225,10 @@ impl<T: Decide> Window<'_, T> {
         away: Option<bool>,
         level: &Level<'_, T>,
         band: Band,
-    ) -> Option<Read> {
+    ) -> Option<Read>
+    where
+        T: geom::StoresFoot,
+    {
         let two = T::from_f64(2.0);
         let (m, w) = ((l + r) / two, (r - l) / two);
         let speed = self.a.speed_hi();
@@ -333,7 +333,7 @@ impl<T: Decide> Window<'_, T> {
         // or escalated. The span's foot gap is never below the carrier's
         // distance, so it could only lose on readings, and answers the
         // span's question, which (i) off and the span walk ask.
-        let foot = self.span_b.carrier().foot(q, self.foot_seed(q));
+        let foot = self.span_b.carrier().foot(q, self.foot_seed(q), band);
         let gap = foot.gap() + reach;
         let close = (h.most.powi(2) + d_hi.powi(2)).sqrt();
         let on = |x: T| decide("curve_pair_window_on", Margin::of(x), band) == Ok(Sign::Zero);
@@ -500,7 +500,10 @@ impl<T: Decide> Window<'_, T> {
         away: Option<bool>,
         level: &Level<'_, T>,
         band: Band,
-    ) -> Option<Vec<((T, T), Read)>> {
+    ) -> Option<Vec<((T, T), Read)>>
+    where
+        T: geom::StoresFoot,
+    {
         let speed = self.a.speed_hi();
         let mut out = Vec::new();
         let walked = geom_core::bisect::bisect([(l, r)], |(pl, pr)| {
@@ -545,7 +548,10 @@ impl<T: Decide> Window<'_, T> {
     /// window's centre reduced there, up to the span's end: one or two on a
     /// span of at most a turn, wherever its parameters lie. A span longer
     /// than `MAX_TURNS` turns is not read (`false`).
-    pub(super) fn holds_only(&self, (lo, hi): (T, T), joints: &[Joint<T>], band: Band) -> bool {
+    pub(super) fn holds_only(&self, (lo, hi): (T, T), joints: &[Joint<T>], band: Band) -> bool
+    where
+        T: geom::StoresFoot,
+    {
         let two = T::from_f64(2.0);
         if !positive("curve_pair_window_width", T::pi() / two - (hi - lo) / two) {
             return false;
@@ -668,7 +674,7 @@ mod rows {
     use geom_core::{Band, Point3, Vec3};
 
     use super::{Joint, Read, Window};
-    use crate::half_angle::TrigPoly;
+    use crate::half_angle::fixture::TrigPoly;
 
     fn band() -> Band {
         Band::new(1e-9, 1e-8).unwrap()
@@ -1256,7 +1262,7 @@ mod rows {
             ),
             height: ka.height_along(ka.point_at(0.0), kb.axis()),
         };
-        let foot = b.foot(a.eval(5e-6), 0.0);
+        let foot = b.foot(a.eval(5e-6), 0.0, band());
         let along = w.along_b(5e-6, 5e-6, &foot);
         assert!(
             along >= far,
@@ -1319,7 +1325,7 @@ mod rows {
         for _ in 0..64 {
             let r = l.next_up();
             let (m, half) = ((l + r) / 2.0, (r - l) / 2.0);
-            let foot = b.foot(a.eval(m), 0.0);
+            let foot = b.foot(a.eval(m), 0.0, band());
             let along = w.along_b(m, half, &foot);
             let far = d(l).max(d(r));
             assert!(

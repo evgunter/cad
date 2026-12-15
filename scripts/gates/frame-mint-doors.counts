@@ -2,6 +2,7 @@
 # mint, as clippy reports them (scripts/conic_centre_census.py): the door
 # bodies that build a frame from them by design, and the test-support
 # fixtures compiled into a library. A pin only falls; a new use is red.
+crates/geom-brep/src/curve_face/composite/test_support_end_window.rs geom::Frame::new 4
 crates/geom-brep/src/curve_face/conic_oracle.rs geom::Curve3::circle 1
 crates/geom-brep/src/curve_face/conic_oracle.rs geom::Frame::new 2
 crates/geom-brep/src/curve_face/line_quadric.rs geom::Frame::new 1

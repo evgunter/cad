@@ -124,4 +124,27 @@ what the PR's head draws instead):
 - `0xb0b8f23e852c2ff1` at default, before: `draw 17 f64: Recedes on (-4.428749733424251e-8, -4.3102197854495696e-8) ring None: a Ellipse(Ellipse { at: Frame { origin: Point3 { x: 202.05269192809396, y: -13.243226428202531, z: -1.4859569135050482e-10 }, axis: Vec3 { x: 4.723773518056451e-13, y: -1.3181218593464998e-12, z: 1.0 }, u_ref: Vec3 { x: -0.9978607217761606, y: 0.065375683066105, z: 5.575399221426342e-13 } }, held: Centre, semi_u: Size(267.8699079314072), semi_v: Size(527.8471721592031) }) b (65.38386017676014, 65.34121082433343)`
   after: `draw 17 f64: Recedes on (-4.428749733424251e-8, -4.3102197854495696e-8) ring None: a Ellipse(Ellipse { at: Frame { origin: Point3 { x: 202.05269192809396, y: -13.243226428202531, z: -1.4859569135050482e-10 }, axis: Vec3 { x: 4.723773518056451e-13, y: -1.3181218593464996e-12, z: 1.0 }, u_ref: Vec3 { x: -0.9978607217761606, y: 0.065375683066105, z: 5.575399221426342e-13 } }, held: Centre, semi_u: Size(267.8699079314072), semi_v: Size(527.8471721592031) }) b (65.38386017676014, 65.34121082433343)`
 
+## 2026-12-12: a second seed, red on main (BOXFINISH pose-rate)
+
+`curve_pair::pose::window::oracle::each_window_reading_holds_on_a_dense_distance`
+drew `CAD_FUZZ_SEED=0xb02c0d8217228265` on PR 8458's gate (run
+49026263049). At the 1e-12 band, draw 52 reads `Recedes` at `f64` on
+(−6.46e-8, −5.15e-8) of a circle of radius 583 centred about 460 m out,
+where the dense distance does not recede. The same seed reproduces on
+`origin/main` `6de718b296` with the same one contradiction, so it is
+this row's shape and not the PR's.
+
+## 2026-12-13: five more seeds, red on main (CONIC `conic/level-jet`)
+
+`each_window_reading_holds_on_a_dense_distance` was run alone 30 times
+locally: 4 runs were red, all at the 1e-12 band, each one `Recedes`
+contradiction. The seeds were `0xf1f8403aa2285e24`, `0xdbc92f7c20736b91`,
+`0xebd6575527dfaa0f` and `0x5d79680e0a97d144`, plus `0x7e5364b5dc0113cc`
+from a fifth run (draw 55, a circle of radius 660 against `b`
+(109.9, 109.9)). Each reproduces on `origin/main` 3220734c9 with the same
+contradiction text, so about one seed in eight is red on main. `b`'s
+aspect is at most 13 across them (four of the six contradictions read
+`b` round), so they are not the thin-level exposure of
+`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`.
+
 - 2026-12-11 (ONEROUND U1, PR 9010's slow set): seed `0x33c22a3d5023314b` at ε 1e-12 finds three `Recedes` readings the dense distance contradicts (draw 44, an ellipse of semi-axes 843 and 2408 held at its centre about 750 m out), identical on `origin/main` at `2c357c9f08` and on PR 9010's head.

@@ -2,10 +2,13 @@
 id: two-volume-pads-pass-their-ceilings-at-the-default-eps
 kind: issue
 title: Two volume quadrature pads pass their ceilings at the default eps: cert5_offgrid_knot_rational's blade-6 and blade-10, and a_vertex_on_a_grazing_plane's split at phi 0.9 psi 30 degrees
-status: open
+status: closed
 opened: 2026-12-02
 priority: P1
 cost: M
+closed: 2026-12-15
+branch: quad/pad-ceilings
+pr: 9333
 ---
 
 
@@ -69,3 +72,87 @@ section ends found no partner` (probe run 47089951975). That looks like
 GREEN's open
 `main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb` (item 1, the
 boolean's ψ 3° straddle), and it is not held here.
+
+## Under the arc-held section (PR 9159, 2026-12-14)
+
+With the cylinder's tilted section held on its arc, the grazing split's pads
+shrink. Each half's volume was read against its exact closed form, at 50
+digits:
+- At the default ε, ψ 30° reads `1.0643e-6 + 1.0643e-6` (it was
+  `6.23e-7 + 5.01e-6`), atan 0.1 reads `9.38e-7`, and 3° reads `6.53e-7`. All
+  clear the `4e-6` ceiling, and each half is within `0.5%` of its pad of the
+  exact volume.
+- At 1e-12, atan 0.1 clears (`1.82e-9`), and ψ 3° on the plane passes:
+  `7.9307e-11 + 5.0786e-9 pass 4e-9`. Each half is within `0.12%` of its pad.
+
+So on that branch this item holds the grazing split at 1e-12 alone, at ψ 3°.
+At the default ε the row stops first on GREEN's ψ 3° straddle, which it now
+pins there.
+
+## Closed
+
+These tests were out of contract; the kernel has no defect here. Every
+pad is honest, and the kernel keeps every promise the rows' question
+bought.
+
+**What the rows asked.** Each reads its volume at `pinned_resolution`,
+`1024·ε` of mean boundary displacement over the measured surface as a
+whole (`[tolerance.measure]`). A met reading promises a volume half-width
+of at most `len·A/2` (`topo`'s `whole_width_len`). The rows held that pad
+under a fixed ceiling: cert5 at `4·QUAD_TARGET_LEN_FACTOR·ε`, which its
+own comment called "a measured pad with headroom, not a bound the rule
+guarantees", and the grazing split at `4000·ε`, "measured (PR 5334)".
+Neither ceiling is in DESIGN.md or in a design README:
+`git log --all -S'QUAD_TARGET_LEN_FACTOR'` over `docs/DESIGN.md` and the
+README pages finds nothing. And `docs/K-REPORT.md` says no number door
+reads the factor any more. So each row asked for less than the
+resolution promises. A blade's area is 25.57, so the promise is
+1.31e-5 against a 4.10e-6 ceiling. The grazing ψ 3° lower half has
+area 12.54, so at 1e-12 the promise is 6.4e-9 against 4e-9.
+
+**Bisected.** I built `93f574113e` (PR 7884, widest first) and its first
+parent and ran the three rows at the default ε. On the parent all three
+pass: both blades read a pad of 1.107e-6, because each face met the
+resolution on its own. On 7884 all three fail with the filed numbers to
+the last digit: blade-6 `9.738189284661896e-6`, blade-10
+`4.426449727201744e-6`, and the split `6.229681727698555e-7 +
+5.014931258114549e-6`. This is the slab rows' mechanism
+(`a-plate-rod-slab-unions-volume-reads-1-3e-7-off-its-closed-form-since-widest-first`).
+Since 7884 the resolution is read over the whole surface, so the planar
+faces' zero width pays for a wider quadrature face. The 1.1e-6 of
+before was surplus, not a promise.
+
+**Honest.** On origin/main `78dbf2472c`, at the default ε, each body
+was read at resolutions from `1024·ε` down to `ε`:
+- **cert5**, against the extrusion oracle (an analytic cylinder wall
+  with pad 0). Blade-6 misses by -4.32e-7 against a pad of 9.74e-6 at
+  `1024·ε`, and by -4.2e-10 against 9.5e-9 at `ε`. Blade-10 misses by
+  -1.96e-7 against 4.43e-6, and by -1.9e-10 against 4.3e-9. The miss
+  is about 4.4% of the pad at every rung, and every reading is Met
+  with its pad inside `len·A/2`.
+- **The grazing split** at φ 0.9 on the plane, each half against its
+  closed form. With `t = tan ψ` and `θ₀ = acos(1 − t)`, the side cut
+  off is `(θ₀ − sin θ₀ cos θ₀) − (θ₀ − sin θ₀ cos θ₀ − ⅔ sin³θ₀)/t`.
+  At ψ 30°, atan 0.1 and 3°, every half and every rung has
+  `|miss| ≤ 0.005·pad`. At ψ 3° and `ε` the lower half misses by
+  -5.7e-12 against a pad of 5.08e-9, which is the pad pinned at 1e-12.
+
+**The fix (tests only).**
+- `cert5_offgrid_knot_rational`'s `row` now asks the window as the
+  comparison: `Settle::Contains` of the oracle within
+  `4·QUAD_TARGET_LEN_FACTOR·ε`, settled true at the default ε and
+  looser. A straddle floor would leave that claim undecided. Both pins
+  are unwrapped.
+- `a_vertex_on_a_grazing_plane`'s split reads each half through
+  `pinned_volume`, which panics unless the reading is met. That bounds
+  the pad the volume checks take as slack by the resolution's promise.
+  `pad_ceiling` is gone. The 1e-12 pin came out. At 1e-12 the row now
+  stops on the same ψ 3° `+0.9ε` straddle it stops on at 1e-9 and 1e-6
+  (`work/green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`),
+  so that pin now holds 1e-12 too.
+
+**Filed.**
+- The pad-ceiling shape across the suite is added to
+  `suite-rows-compare-a-resolution-sized-volume-against-a-fixed-window`.
+- `a-cut-cylinder-walls-volume-pad-converges-an-order-slower-than-its-error`
+  (P3): the grazing halves' pads are 200 to 1000 times their error.

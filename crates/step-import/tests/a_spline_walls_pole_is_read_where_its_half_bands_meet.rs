@@ -1,5 +1,6 @@
 //! **A spline wall's pole is read where its bands meet**: the dome of
-//! `fixtures/spline-pole/dome.step`, a full revolution of a cubic profile
+//! `fixtures/spline-pole/dome.step` (and `dome30.step`, the same dome
+//! turned 30° about its axis), a full revolution of a cubic profile
 //! that ends on the axis, stated as two rational B-spline half-bands
 //! meeting at the pole with no edge there. Import splits each half-band
 //! at its double knot, so the dome's wall is four spline quarters, each
@@ -15,13 +16,12 @@
 
 use std::collections::BTreeSet;
 
-use geom_core::{Band, Tol};
+use geom_core::{Band, RigidMotion, Tol, UnitVec3, Vec3};
 use step_import::{ImportOptions, StepImport, import_step};
 use topo::clearance::{
-    BoundVerdict, Budgets, CertificateArm, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, EngineRefusal,
-    SharedCell, Side, Sweep, Which,
+    BoundVerdict, Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, Side, Sweep, Which,
 };
-use topo::{Body, EdgeKey, FaceKey, LoopBoundary};
+use topo::{Body, EdgeKey, FaceKey, Isometry, LoopBoundary};
 
 fn fixture(path: &str) -> String {
     let p = format!("{}/tests/fixtures/{path}", env!("CARGO_MANIFEST_DIR"));
@@ -45,8 +45,7 @@ fn edges_of(body: &Body<f64>, f: FaceKey) -> BTreeSet<EdgeKey> {
         .collect()
 }
 
-/// **Two quarters that share only the pole hold, and two that share an
-/// edge refuse typed at it, each within a few hundred cell pairs.** A
+/// **Every pair of quarters holds, each within a hundred splits.** A
 /// cell holding the pole is near the pole on both quarters, and the pole
 /// is a whole side of each chart (`v` at the knot domain's top), so no
 /// split moves a cell off it. Read as a collapsed side of the chart
@@ -58,32 +57,80 @@ fn edges_of(body: &Body<f64>, f: FaceKey) -> BTreeSet<EdgeKey> {
 /// pole-only pair and 89-113 s on each edge-sharing one). Red if the
 /// departure arm reads a collapsed side on the analytic charts alone.
 ///
-/// The quarters meeting along a meridian or a knot line meet tangent
-/// there, and refuse `Uncertified` on the departure arm at that edge
-/// (`work/embedsmooth/two-spline-walls-tangent-along-a-smooth-edge-refuse-the-departure-there.md`);
-/// that half turns with that row.
+/// Two quarters that share a meridian meet tangent along it, a stated
+/// one or a knot line, and part by a plane chosen through its control
+/// points (`topo::injective`'s `spline_plane`), which holds the meridian
+/// only to the band: beside the pole each quarter is presented by its
+/// corner of the meridian and the collapsed side, and the corner is read
+/// by `ψ`'s value along the meridian's row, decided zero at the band.
+/// Without the plane the pairs refuse `Uncertified` on the departure arm
+/// at the meridian, at the depth floor beside the pole: the shared
+/// edge's graph is the only separator through a spline edge, and it
+/// reads no cell by value; without the corner read by value they refuse
+/// the same way.
 #[test]
 fn a_spline_domes_quarters_part_at_their_pole() {
+    quarters_part("spline-pole/dome.step", None);
+}
+
+/// **The dome turned 30° about its axis parts the same way.** Its
+/// meridians' control points `(ρ·cos 30°, ρ·sin 30°, z)` are rounded to
+/// `f64`, so no plane holds them exactly (four of them span a
+/// determinant about `2e-17`, not zero); each pair reads by the value of
+/// `ψ` along the meridian's row. Red if a spline edge gets a plane only
+/// where its control points are one plane exactly.
+#[test]
+fn a_spline_dome_turned_off_its_quadrants_parts_at_its_pole() {
+    quarters_part("spline-pole/dome30.step", None);
+}
+
+/// **The dome moved by a general rigid motion parts the same way**: a
+/// turn of 0.7 about `(1, −2, 0.5)` and a shift, as
+/// `crates/sweep/tests/a_moved_body_keeps_its_verdict.rs` moves its
+/// bodies. Every control point is rounded off the plane its meridian lay
+/// in.
+#[test]
+fn a_moved_spline_dome_parts_at_its_pole() {
     let tol = Tol::witness();
-    let imported = import_step(
-        &fixture("spline-pole/dome.step"),
-        &ImportOptions::default(),
-        tol,
-    )
-    .unwrap_or_else(|e| panic!("the dome imports: {e_at}", e_at = e.render()));
+    let band = Band::linear(tol).expect("a band");
+    let axis = UnitVec3::new(Vec3::new(1.0, -2.0, 0.5), "the dome's turn", band).unwrap();
+    let motion = RigidMotion::rotation(axis, 0.7)
+        .unwrap()
+        .translated(Vec3::new(3.0, -1.25, 0.5))
+        .unwrap();
+    quarters_part("spline-pole/dome.step", Some(Isometry::Proper(motion)));
+}
+
+/// Every pair of the dome's four quarters, finished and then moved by
+/// `motion`, holds within a hundred splits: the two that share the pole
+/// alone and the four that share a meridian.
+fn quarters_part(path: &str, motion: Option<Isometry<f64>>) {
+    let tol = Tol::witness();
+    let imported = import_step(&fixture(path), &ImportOptions::default(), tol)
+        .unwrap_or_else(|e| panic!("{path} imports: {e_at}", e_at = e.render()));
     let StepImport::Solid { body, .. } = imported else {
-        panic!("the dome is a solid");
+        panic!("{path} is a solid");
     };
     let b = &*body;
-    topo::validate_geometric(b, tol).unwrap_or_else(|e| panic!("tier 3: {e:?}"));
+    topo::validate_geometric(b, tol).unwrap_or_else(|e| panic!("{path} tier 3: {e:?}"));
     let walls: Vec<FaceKey> = b
         .faces()
         .map(|(k, _)| k)
         .filter(|&f| matches!(b.face_surface(f), Ok(geom::Surface::Nurbs(_))))
         .collect();
-    assert_eq!(walls.len(), 4, "the wall imports as four spline quarters");
+    assert_eq!(
+        walls.len(),
+        4,
+        "{path}: the wall imports as four spline quarters"
+    );
     let at_rest = topo::finish(topo::Built::of(b.clone()), tol)
-        .unwrap_or_else(|e| panic!("the dome finishes: {e:?}"));
+        .unwrap_or_else(|e| panic!("{path} finishes: {e:?}"));
+    let at_rest = match &motion {
+        Some(m) => at_rest
+            .moved_by(m, tol)
+            .unwrap_or_else(|e| panic!("{path} moves: {e:?}")),
+        None => at_rest,
+    };
     let geometric = at_rest.geometric();
     let window = |f, which| Side::windows_of(&geometric, vec![f], which).expect("a window");
     let sweep = Sweep {
@@ -103,36 +150,25 @@ fn a_spline_domes_quarters_part_at_their_pole() {
                 true,
                 |_| Err::<(), _>("no witness confirmed".to_owned()),
             );
-            if edges_of(b, x).is_disjoint(&edges_of(b, y)) {
-                pole_only += 1;
-                assert!(
-                    matches!(r.verdict, BoundVerdict::Holds),
-                    "{x:?} and {y:?} share the pole alone and hold: {:?} {:?}",
-                    r.verdict,
-                    r.receipt
-                );
-            } else {
+            let shares_edge = !edges_of(b, x).is_disjoint(&edges_of(b, y));
+            if shares_edge {
                 edge_sharing += 1;
-                assert!(
-                    matches!(
-                        r.verdict,
-                        BoundVerdict::Refused(EngineRefusal::Uncertified {
-                            shared: SharedCell::Edge(_),
-                            arm: CertificateArm::Departure,
-                            ..
-                        })
-                    ),
-                    "{x:?} and {y:?} share an edge and refuse typed at it, not at the budget: \
-                     {:?} {:?}",
-                    r.verdict,
-                    r.receipt
-                );
+            } else {
+                pole_only += 1;
             }
+            assert!(
+                matches!(r.verdict, BoundVerdict::Holds) && r.receipt.splits <= 100,
+                "{path} moved {}: {x:?} and {y:?} (sharing an edge: {shares_edge}) hold within \
+                 a hundred splits: {:?} {:?}",
+                motion.is_some(),
+                r.verdict,
+                r.receipt
+            );
         }
     }
     assert_eq!(
         (pole_only, edge_sharing),
         (2, 4),
-        "two opposite pairs, four sharing an edge"
+        "{path}: two opposite pairs, four sharing an edge"
     );
 }

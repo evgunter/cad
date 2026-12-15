@@ -170,10 +170,10 @@
 //! edge endpoints**: the caller supplies `(cos t₀, sin t₀)` brackets at
 //! the limits the lane integrates between
 //! ([`trig_at_limit`](crate::props::trig::trig_at_limit), rotated from the
-//! exact `(1, 0)`), and the engine advances them by exact rotation with
-//! polynomial alternating-series bounds on the step's `(cos, sin)`
-//! (valid for |step| ≤ 1.5; every step here is ≤ 1). Sound and
-//! transcendental-free.
+//! exact `(1, 0)`), and the engine advances them by exact rotation, the
+//! step's `(cos, sin)` enclosed by whole quarter turns and an
+//! alternating series on what is left
+//! ([`trig_at`](crate::props::trig)). Sound and transcendental-free.
 //!
 //! Per piece `[p, q]`, `h = q − p`, `m` the midpoint (Taylor with
 //! integral remainder; `∫(t−m)² dt = h³/12`):
@@ -892,9 +892,9 @@ fn harmonic_rule(e: &TrimEdgeQ, p: HarmChan, pieces: usize) -> (Interval, f64) {
     #[allow(clippy::cast_precision_loss)]
     let h = span / pieces as f64;
     let h3_24 = pt(h) * pt(h).sqr() / pt(24.0);
-    // Per-piece midpoint rotation via `trig_at` (double-angle
-    // composition): the base bracket passes through exactly ONE
-    // rotation per piece, so its width never compounds across pieces
+    // Per-piece midpoint rotation via `trig_at`: the base bracket
+    // passes through exactly ONE rotation per piece, so its width never
+    // compounds across pieces
     // (a cursor march would amplify it by ~e^span).
     // Per-piece spread: midpoint ± h/2 (the interval rotation of
     // `trig_over`, midpoint-anchored).
