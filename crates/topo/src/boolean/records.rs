@@ -1088,7 +1088,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                             // as its closed edge among them: the one
                             // reading of the pair says whether they meet,
                             // and whether at one point or along a run.
-                            (Cell::Edge(x), Cell::Edge(y)) if both_minted => {
+                            (Cell::Edge(x), Cell::Edge(y)) if both_minted && !(crate::rv_probe::mutant() == "conv" && (a_point || b_point)) && crate::rv_probe::mutant() != "revert" => {
                                 use crate::census::{EdgesMeeting, EdgesUnread};
                                 let read = confirm
                                     .edges_meet(x, y)
@@ -1112,6 +1112,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                         }
                     }
                     let at_a_point = meeting.is_some() || a_point || b_point;
+                    if at_a_point && both_minted { crate::rv_probe::note(format_args!("landing minted {a:?} {b:?} meeting={} points={a_point},{b_point}", meeting.is_some())); }
                     landed = true;
                     out.push(Landing {
                         row: k,

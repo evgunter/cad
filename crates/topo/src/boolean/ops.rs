@@ -5196,6 +5196,7 @@ fn carried<T: Decide + AtRestPolicy>(
                     Some(Already::Structure) => {}
                     Some(Already::Decided(k)) => cites = cites.union(&Cites::decided(k)),
                     None => {
+                        crate::rv_probe::note(format_args!("door minted {:?} meeting={}", l.at, l.meeting.is_some()));
                         let (margin, site) = match l.meeting {
                             Some(met) => (met.margin, crate::DecisionSite::MintedEdgesMeet),
                             None => (
@@ -6815,7 +6816,7 @@ fn met_at_the_door(
 ) -> u32 {
     let same = |p: &PendingRow| {
         p.relation == crate::Relation::Meet
-            && p.site == site
+            && (p.site == site || crate::rv_probe::mutant() == "nosite")
             && (p.cells == cells || p.cells == [cells[1], cells[0]])
     };
     let k = match pending.iter().position(same) {

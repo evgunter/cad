@@ -12433,8 +12433,22 @@ fn edges_meet<T: geom::StoresFoot>(
     (a, b): (EdgeKey, EdgeKey),
     band: Band,
 ) -> Result<EdgePairReading<T>, EdgesUnread> {
-    let (x, y) = if b < a { (b, a) } else { (a, b) };
-    let read = |meeting| {
+    let mutant = crate::rv_probe::mutant();
+    let (x, y) = if b < a && mutant != "nosort" { (b, a) } else { (a, b) };
+    let read = |meeting: EdgesMeeting<T>| {
+        let meeting = match (mutant, meeting) {
+            ("span", EdgesMeeting::Point(m)) => EdgesMeeting::Along(Run::Lines((m.params[0], m.params[0]))),
+            ("point", EdgesMeeting::Along(run)) => EdgesMeeting::Point(PointMeeting {
+                point: Point3::new(T::zero(), T::zero(), T::zero()),
+                params: [T::zero(), T::zero()],
+                margin: match run { Run::Curved(m) => m.margin, Run::Lines(_) => MarginDiag::value(0.0) },
+            }),
+            (_, m) => m,
+        };
+        crate::rv_probe::note(format_args!(
+            "edges_meet {x:?} {y:?} -> {}",
+            match &meeting { EdgesMeeting::Nowhere => "nowhere", EdgesMeeting::Along(_) => "along", EdgesMeeting::Point(_) => "point" }
+        ));
         Ok(EdgePairReading {
             edges: [x, y],
             meeting,
@@ -12482,7 +12496,7 @@ fn edges_meet<T: geom::StoresFoot>(
         Some((mut all, settled)) => match all.first() {
             None => read(EdgesMeeting::Nowhere),
             Some(m) if m.overlap => read(EdgesMeeting::Along(Run::Curved(all.swap_remove(0)))),
-            Some(_) if settled && all.len() == 1 => {
+            Some(_) if ((settled || mutant == "settled") && all.len() == 1) || mutant == "first" => {
                 let m = all.swap_remove(0);
                 read(EdgesMeeting::Point(PointMeeting {
                     point: m.point,
@@ -12490,7 +12504,10 @@ fn edges_meet<T: geom::StoresFoot>(
                     margin: m.margin,
                 }))
             }
-            Some(_) => Err(EdgesUnread::NotOne),
+            Some(_) => {
+                crate::rv_probe::note(format_args!("edges_meet {x:?} {y:?} -> notone n={} settled={settled}", all.len()));
+                Err(EdgesUnread::NotOne)
+            }
         },
     }
 }
@@ -25129,3 +25146,6 @@ mod edges_meet_rows {
         }
     }
 }
+
+#[cfg(test)]
+mod rv_rows;

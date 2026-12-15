@@ -1045,6 +1045,7 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
         .into_iter()
         .map(|l| {
             let index = rows[l.row].1;
+            if l.minted { crate::rv_probe::note(format_args!("guard slit {:?}", l.at)); }
             if l.minted {
                 return Err(BooleanError::CarryRefused {
                     row: super::RefusedRow::PartingReread,
