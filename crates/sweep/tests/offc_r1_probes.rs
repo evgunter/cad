@@ -11,7 +11,7 @@
 //!   that the description's locus stays inside the edge bands — the
 //!   first body-level exercise of the re-derivation arithmetic on a
 //!   curved chart;
-//! - the never-trust red row on that curved chart;
+//! - the moved-support red row on that curved chart;
 //! - the boolean refusal SHAPE on a lofted `Approx` operand (the edge
 //!   rule fires first — recorded, not assumed) beside the germ-pair
 //!   refusal from a doubly-curved SKINNED base on a box cap.
@@ -313,8 +313,10 @@ fn a_curved_approx_walled_body_validates_at_tier_three() {
     }
 }
 
-/// The never-trust red row on the CURVED chart: coarsen one wall's fit
-/// behind an honest stored certificate; tier 3 names the face.
+/// The moved-support red row on the CURVED chart: one wall's fit
+/// coarsened behind an honest certificate, carried so that the
+/// certificate's support is not the wall's surface (O5): tier 3 derives
+/// it again and names the face.
 #[test]
 fn a_degraded_curved_fit_goes_red_at_tier_three() {
     let Some((mut body, faces)) = twisted_approx() else {
@@ -329,9 +331,7 @@ fn a_degraded_curved_fit_goes_red_at_tier_three() {
     let honest =
         geom_brep::approx_offset_surface_at(Arc::clone(&base), D, ENGINE_FIT_TARGET, band())
             .unwrap();
-    let Surface::Approx(good) = &honest else {
-        panic!("the door mints the variant")
-    };
+    let good = &honest;
     let fit = good.fit();
     let mut control = fit.control().to_vec();
     let mid = control.len() / 2;
@@ -343,20 +343,20 @@ fn a_degraded_curved_fit_goes_red_at_tier_three() {
         fit.weights().to_vec(),
     )
     .unwrap();
-    let planted = geom::ApproxSurface::certify(
+    let planted = topo::SurfaceSlot::stale_for_tests(
         geom::SurfaceSpec {
             description: geom::SurfaceDescription::Offset { base, d: D },
             fit: coarsened,
             window: good.window(),
         },
-        |_, _, _| Ok::<_, geom_brep::OffsetFitError>(*good.certificate()),
-    )
-    .unwrap();
+        *good.certificate(),
+        geom_brep::run_classification(Tol::witness()).unwrap(),
+    );
     // Lifts RechartStrandsDescriptions: the degraded fit behind an honest certificate is the row.
     body.set_face_surface_unvouched_for_tests(
         face,
-        FaceSurface::New {
-            surface: Surface::Approx(Arc::new(planted)),
+        FaceSurface::Slot {
+            slot: planted,
             sense: true,
         },
     )
@@ -380,7 +380,12 @@ fn the_curved_approx_walls_tessellate() {
     let Some((body, faces)) = twisted_approx() else {
         return;
     };
-    let mesh = mesh::tessellate(&body, 0.05, Tol::witness()).expect("the twisted body meshes");
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        0.05,
+        Tol::witness(),
+    )
+    .expect("the twisted body meshes");
     for face in faces {
         let patch = mesh
             .patches
@@ -432,9 +437,7 @@ fn a_skinned_base_approx_face_earns_the_germ_pair_refusal() {
     let base = Arc::new(skinned_base());
     let approx = geom_brep::approx_offset_surface_at(Arc::clone(&base), 0.05, 1e-5, band())
         .expect("the skinned base's offset fits to 1e-5");
-    let Surface::Approx(a_surf) = &approx else {
-        panic!("the door mints the variant")
-    };
+    let a_surf = approx.surface();
     // The certificate is real: re-derivation agrees at rest.
     let re = geom_brep::offset_fit::recertify_approx_at(a_surf, 1e-5, band())
         .expect("the skinned offset re-certifies");
@@ -445,8 +448,8 @@ fn a_skinned_base_approx_face_earns_the_germ_pair_refusal() {
     // Lifts RechartStrandsDescriptions: the certified offset on a box cap is the germ-pair gate's input.
     a.set_face_surface_unvouched_for_tests(
         face,
-        FaceSurface::New {
-            surface: approx,
+        FaceSurface::Slot {
+            slot: crate::common::approx::fitted(&approx, 1e-5),
             sense: true,
         },
     )
@@ -472,6 +475,13 @@ fn a_skinned_base_approx_face_earns_the_germ_pair_refusal() {
             topo::ValidationError::DescriptionNotAdjacent { .. }
                 | topo::ValidationError::ApproxCertification { .. }
                 | topo::ValidationError::Pcurve { .. }
+                // The stranded edges derive no image on the cap's chart,
+                // so tier 3 cannot read their wedge there: a kernel gap
+                // (`geom_brep::WedgeRung::Image`), on the same edges.
+                | topo::ValidationError::SliverDihedral {
+                    check: topo::WedgeCheck::Image,
+                    ..
+                }
         )),
         "every finding is the stranded cap's: {errors:?}"
     );
@@ -491,9 +501,7 @@ fn diag_spline_spaces() {
                 band(),
             )
             .expect("fit");
-            let Surface::Approx(a) = &approx else {
-                panic!()
-            };
+            let a = &approx;
             println!(
                 "face {fk:?}: wall ku={:?} kv={:?} | fit ku={:?} kv={:?}",
                 p.knots_u_f64_interim().knots(),

@@ -75,3 +75,40 @@ as `work/oneround/the-touch-reach-and-cover-read-a-corners-two-readings-within-f
 (ONEROUND, P1, design): which reading of a corner's end, the joint's hull
 or the meet alone, the reach, the cover and the touch share.
 
+## 2026-12-14: a current row reaches the tie (EMBEDCHART, lane `embedchart/plane-curve-past-reflex`)
+
+"No current row reaches such a cell" no longer holds. The notched half
+donut's `T − P` at `Interval`, in the four poses but mirrored (as built,
+turned about a generic axis, a hundred units out, on non-dyadic
+coordinates), pinned at the default ε, 1e-6 and 1e-12 and traced at
+the default ε, is
+`crates/sweep/tests/a_reflex_corner_on_a_cells_side.rs`'s
+`the_notched_half_donut_is_embedded_at_f64`, pinned refusing
+`Uncertified { Departure }`: torus `4v1` against plane `7v5` across
+`18v1`, at depth 40. Main `adb627477f`, probes on
+`embedchart/plane-curve-past-reflex-measure` (`TMP_CC`, `TMP_SITE`).
+
+The floor cell is the torus's `u ∈ (1.5707948287667843,
+1.5707963267948974)`, `v ∈ (1.5707903346824896, 1.5707963267949423)`,
+at the convex vertex `10v1` `(π/2, π/2)`, where the shared meridian
+`18v1` (`u = π/2`, face side `u > π/2`) meets the parallel `9v1`
+(`v = π/2`, `u ∈ [π/2, π]`, face below):
+- **the touch** reads the meridian's held value
+  `[1.5707963267948957, 1.5707963267948974]`, so the cell, on its
+  non-face side, is `outside` it;
+- **the reach** reads `9v1`'s range along its line from its image, the
+  joint's enclosure, whose end at `10v1` is enclosed down to
+  `1.570796326794894` (as `run_on` reads it; `meets`' own range was not
+  printed, but the clip is taken, so `meets` read the edge as reaching).
+  The cell's `u` side taken in by `few_ulps` is `1.5707963267948946`, so
+  the range crosses it by `6e-16`: the parallel clips `YHi`, and its edge
+  does not cover the rectangle's `u` span. `Local(None)` at
+  `sides_are_the_faces`, at every depth.
+
+Read at one value (the meridian's held value, which the touch reads),
+the parallel's end lies at the cell's side and does not reach it. The
+cell is then asked of `vacuous`, which also needs the meridian
+continued past `10v1` to cover it; that has not been measured. The
+plane partner is presented (its curve read past `10v1`, run on in the
+turned and non-dyadic poses), and the torus carrier reads it zero and
+departing, but its arm reads no past curve.

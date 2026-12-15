@@ -118,16 +118,15 @@ fn read(a: &Surface<f64>, b: &Surface<f64>) -> Result<Components<f64>, SectionEr
     }
 }
 
-/// Whether a reading refused at the whole reading's accounting cell
-/// budget, the cause the value carries being that refusal's own text: a
-/// gap to the partner the exclusion's zero test cannot resolve within
-/// the budget, and no tube holds.
-fn unaccounted_at_the_budget(got: &Result<Components<f64>, SectionError>) -> bool {
-    let budget = crate::ssi::SsiError::CellBudget {
-        budget: crate::ssi::exhaust::SSI_MAX_CELLS,
-    }
-    .to_string();
-    matches!(got, Err(SectionError::Unaccounted { cause }) if *cause == budget)
+/// Whether a reading answered the certified empty: no component, and
+/// nothing refused.
+fn certified_empty(got: &Result<Components<f64>, SectionError>) -> bool {
+    matches!(got, Ok(Components::Counted(c)) if c.is_empty())
+}
+
+/// Whether a reading escalated: the pose in band of the partner.
+fn escalated(got: &Result<Components<f64>, SectionError>) -> bool {
+    matches!(got, Err(SectionError::Escalated(_)))
 }
 
 /// **An exact sphere patch on its sphere lies on it.** The hull's
@@ -588,13 +587,12 @@ fn a_wall_leaving_a_large_cylinder_in_the_band_is_held_tangent() {
 /// excluded top would be ringed by cells read regular, which the join
 /// does not walk (SPLICE's
 /// `the-plane-spline-sweep-declines-a-loop-free-dome-beside-a-saddle`), so
-/// the pose would decline either way. Read whole, the section is empty,
-/// but the top stands only `4ε` off the sphere: the accounting's zero
-/// test, on boxes of the wall that close on the top only as fast as
-/// their cells shrink, cannot clear the cells about it before its cell
-/// budget runs out, and no tube holds them, so it refuses there,
-/// unaccounted. Red against the sweep's exclusion read on the raw form
-/// rather than in metres.
+/// the pose would decline either way. The declining floor cell's `φ`
+/// reads in band, and read whole the section lists nothing, so the pose
+/// escalates: an in-band pose never answers the certified empty. Red
+/// against the sweep's exclusion read on the raw form rather than in
+/// metres (the sweep reads the pose apart), and against the whole
+/// reading's empty answered for a top in band.
 #[test]
 fn a_touch_with_a_large_sphere_at_a_side_is_no_exclusion() {
     let (gx, gy) = ([-0.25, 0.25, -0.25], [0.0, 0.0, -1.0]);
@@ -603,11 +601,53 @@ fn a_touch_with_a_large_sphere_at_a_side_is_no_exclusion() {
         (pt(0.5 * i as f64, 0.5 * j as f64, gx[i] + gy[j]), 1.0)
     });
     let above = 100.0 + 4.0 * band().zero();
-    let got = read(&half_dome, &sphere(pt(0.5, 0.0, above), 100.0));
+    let ball = sphere(pt(0.5, 0.0, above), 100.0);
+    let swept = super::swept(&half_dome, &ball, band());
     assert!(
-        unaccounted_at_the_budget(&got),
+        matches!(
+            swept,
+            super::Sweep::Declined(super::Declined::Floor(_, Some(_)))
+        ),
+        "the sweep declines at a floor cell in band at the top: {swept:?}"
+    );
+    let got = read(&half_dome, &ball);
+    assert!(
+        escalated(&got),
         "a half dome touching a large sphere within the band reads {got:?}"
     );
+}
+
+/// **A side top within the band's zero is no certified empty.** The
+/// half dome of [`a_touch_with_a_large_sphere_at_a_side_is_no_exclusion`],
+/// its top on the side `v = 0`, half the band's zero below a sphere of
+/// radius 1 and of radius 100, and below a plane: the operator isolates
+/// no zero on the side, so the sweep declines at a floor cell whose `φ`
+/// is decided Zero, and the whole reading excludes every cell on its
+/// exact test; the floor cell's escalation answers the empty. Red
+/// against a floor cell decided Zero carrying no escalation (each reads
+/// `Ok(Counted([]))`).
+#[test]
+fn a_side_top_within_the_zero_band_is_no_certified_empty() {
+    let (gx, gy) = ([-0.25, 0.25, -0.25], [0.0, 0.0, -1.0]);
+    #[allow(clippy::cast_precision_loss)]
+    let half_dome = patch(2, 2, &|i, j| {
+        (pt(0.5 * i as f64, 0.5 * j as f64, gx[i] + gy[j]), 1.0)
+    });
+    let gap = 0.5 * band().zero();
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(pt(0.5, 0.5, gap), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    for (what, partner) in [
+        ("sphere r 1", sphere(pt(0.5, 0.0, 1.0 + gap), 1.0)),
+        ("sphere r 100", sphere(pt(0.5, 0.0, 100.0 + gap), 100.0)),
+        ("plane", plane),
+    ] {
+        let got = read(&half_dome, &partner);
+        assert!(
+            escalated(&got),
+            "a half dome's side top half the zero band below a {what} reads {got:?}"
+        );
+    }
 }
 
 /// **A torus corner in the band is no clear corner.** At the point of the
@@ -687,22 +727,100 @@ fn a_dome_touching_a_sphere_is_one_touch() {
 /// **A top only in band of a sphere is not decided.** The same dome
 /// under the unit sphere raised half way between the band's zero and its
 /// escalation: the top is a critical point whose value is in band, so it
-/// is no touch, and the sweep declines there. Read whole, the section is
-/// empty, but the top stands within the band of the sphere: the
-/// accounting's zero test cannot clear the cells about it before its
-/// cell budget runs out, and no tube holds them, so it refuses there,
-/// unaccounted. Red against the
-/// value read past the band's zero rather than decided zero (it would
-/// read a touch).
+/// is no touch, and the sweep declines there, in band: the pose
+/// escalates. Red against the value read past the band's zero rather
+/// than decided zero (the sweep would decide a touch and the section
+/// list it), and against the whole reading's empty answered for it.
 #[test]
 fn a_top_in_band_of_a_sphere_is_not_decided() {
     let b = band();
     let lift = 0.5 * (b.zero() + b.escalate());
-    let got = read(&dome(), &sphere(pt(0.5, 0.5, 1.0 + lift), 1.0));
+    let ball = sphere(pt(0.5, 0.5, 1.0 + lift), 1.0);
+    let swept = super::swept(&dome(), &ball, b);
     assert!(
-        unaccounted_at_the_budget(&got),
+        matches!(swept, super::Sweep::Declined(super::Declined::InBand(..))),
+        "the sweep declines in band at a top {lift:e} under the sphere: {swept:?}"
+    );
+    let got = read(&dome(), &ball);
+    assert!(
+        escalated(&got),
         "a top {lift:e} under the sphere reads {got:?}"
     );
+}
+
+/// **A top just past the band of a sphere is loop free.** The dome under
+/// the unit sphere whose lowest point stands `1.05` of the band's
+/// escalation above the top: the sweep excludes the cells about the top
+/// on the wall's box met with its restricted net, and reads the pose
+/// loop free with no critical point; the section is the certified empty.
+/// Red against the cells read on the first-order box alone, which does
+/// not exclude them before the floor (the sweep declines and the whole
+/// reading spends its cell budget).
+#[test]
+fn a_top_just_past_the_band_of_a_sphere_is_loop_free() {
+    let b = band();
+    let gap = 1.05 * b.escalate();
+    let ball = sphere(pt(0.5, 0.5, 1.0 + gap), 1.0);
+    let swept = super::swept(&dome(), &ball, b);
+    assert!(
+        matches!(&swept, super::Sweep::LoopFree(c) if c.is_empty()),
+        "a top {gap:e} under the sphere sweeps {swept:?}"
+    );
+    let got = read(&dome(), &ball);
+    assert!(
+        certified_empty(&got),
+        "a top {gap:e} under the sphere reads {got:?}"
+    );
+}
+
+/// **A wall's top across the band of a sphere reads as the plane's
+/// does.** The flat bilinear wall `z = 0`, the dome and the analytic
+/// plane `z = 0`, each under the unit sphere whose lowest point stands
+/// `gap` above `z = 0`. Strictly inside the band, between its zero and
+/// its escalation, all three escalate: the plane at its centre gap
+/// (`ps_center_gap`), the walls at their top, a critical point whose
+/// value reads in band. Past the band all three are apart. Red against
+/// a wall's in-band top answered by the whole reading (the empty, where
+/// the plane escalates), and against a wall's top past the band read as
+/// anything but apart.
+#[test]
+fn a_walls_top_across_the_band_of_a_sphere_reads_as_the_planes() {
+    let b = band();
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(pt(0.5, 0.5, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let level = flat([
+        [pt(0.0, 0.0, 0.0), pt(0.0, 1.0, 0.0)],
+        [pt(1.0, 0.0, 0.0), pt(1.0, 1.0, 0.0)],
+    ]);
+    let between = |f: f64| b.zero() + f * (b.escalate() - b.zero());
+    for (gap, in_band) in [
+        (between(0.05), true),
+        (between(0.5), true),
+        (between(0.95), true),
+        (2.0 * b.escalate(), false),
+        (16.0 * b.escalate(), false),
+    ] {
+        let ball = sphere(pt(0.5, 0.5, 1.0 + gap), 1.0);
+        for (what, surface) in [("plane", &plane), ("flat wall", &level), ("dome", &dome())] {
+            let got = match pair_section(surface, &ball, None, Some(SsiLane::marched()), b) {
+                Ok(SectionRead::Built(s)) => Ok(s.components().clone()),
+                Ok(SectionRead::Elsewhere(route)) => panic!("the value builds the pair: {route:?}"),
+                Err(e) => Err(e),
+            };
+            if in_band {
+                assert!(
+                    escalated(&got),
+                    "the {what} {gap:e} under the sphere reads {got:?}"
+                );
+            } else {
+                assert!(
+                    certified_empty(&got),
+                    "the {what} {gap:e} under the sphere reads {got:?}"
+                );
+            }
+        }
+    }
 }
 
 /// **A saddle at the zero level of a sphere lists its node and arcs.**
@@ -833,6 +951,66 @@ fn a_loop_round_a_ridges_top_declines() {
         ),
         "the sphere cutting the ridge's top reads {got:?}"
     );
+}
+
+/// **A ridge's top and an apex within the band's zero are no certified
+/// empty.** A tent creased along `x = ½`, its ridge rising to `z = 0.3`
+/// at the middle of its run, and a pyramid creased along `x = ½` and
+/// `y = ½`, its apex `z = 0.3` at their crossing, each half the band's
+/// zero below the unit sphere, a sphere of radius 100 and a plane. The
+/// ridge's top is read by the crease pass along its line, the apex at
+/// the crossing of two; each declines at a floor whose `φ` is decided
+/// Zero, and the whole reading excludes every cell on its exact test, so
+/// the floor's escalation answers the empty. Red against either crease
+/// mint of [`super::Declined::Floor`] carrying no escalation where `φ`
+/// is decided Zero (`Ok(Counted([]))`).
+#[test]
+fn a_ridges_top_and_an_apex_within_the_zero_band_are_no_certified_empty() {
+    let one = KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
+    // The ridge's quadratic rises to its middle control height's mean
+    // with its ends': 0.3 at `y = ½`.
+    let top = 0.3;
+    let ridge = [0.2, 0.4, 0.2];
+    let grid = |z: &dyn Fn(usize, usize) -> f64| {
+        (0..3)
+            .flat_map(|i| (0..3).map(move |j| (i, j)))
+            .map(|(i, j)| {
+                #[allow(clippy::cast_precision_loss)]
+                let (x, y) = (0.5 * i as f64, 0.5 * j as f64);
+                (pt(x, y, z(i, j)), 1.0)
+            })
+            .unzip::<_, _, Vec<_>, Vec<_>>()
+    };
+    let (control, weights) = grid(&|i, j| if i == 1 { ridge[j] } else { 0.0 });
+    let tent = wall(NurbsSurface::new(one.clone(), span(2), control, weights).unwrap());
+    let (control, weights) = grid(&|i, j| if (i, j) == (1, 1) { top } else { 0.0 });
+    let pyramid = wall(NurbsSurface::new(one.clone(), one, control, weights).unwrap());
+    let gap = 0.5 * band().zero();
+    for (shape, a) in [("tent's ridge top", &tent), ("pyramid's apex", &pyramid)] {
+        for (what, partner) in [
+            ("sphere r 1", sphere(pt(0.5, 0.5, top + 1.0 + gap), 1.0)),
+            (
+                "sphere r 100",
+                sphere(pt(0.5, 0.5, top + 100.0 + gap), 100.0),
+            ),
+            (
+                "plane",
+                Surface::Plane {
+                    frame: geom::Frame::new(
+                        pt(0.5, 0.5, top + gap),
+                        Vec3::unit_z(),
+                        Vec3::unit_x(),
+                    ),
+                },
+            ),
+        ] {
+            let got = read(a, &partner);
+            assert!(
+                !certified_empty(&got),
+                "a {shape} half the zero band below a {what} reads {got:?}"
+            );
+        }
+    }
 }
 
 /// **A pose the sweep decides needs no march tolerance.** The flat unit

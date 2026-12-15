@@ -140,7 +140,6 @@ WINDOW=16
 # THE REGISTER — `<file>|<fn>|<fragment>|<count>|<disposition>`.
 REGISTER=(
   "crates/editor-core/src/names/emit.rs|loop_half_edges||1|unaudited"
-  "crates/mesh/src/boundary.rs|loop_half_edges||1|unaudited"
   "crates/step-export/src/writer.rs|face_bound||1|unaudited"
   "crates/step-import/src/adopt.rs|rotate_loop_firsts||1|unaudited"
   "crates/sweep/src/blend/battery.rs|screened_loop||1|audited: the discarded variant is refused by name, not passed over — a lone-vertex loop on a support face returns UnsupportedGeometry naming the loop, so predicate 2 never reports a face clear without having read it"
@@ -149,6 +148,7 @@ REGISTER=(
   "crates/topo/src/boolean/join.rs|region_halves||1|unaudited"
   "crates/topo/src/boolean/ops.rs|face_boundary_meets||1|unaudited"
   "crates/topo/src/rim_wedge.rs|face_boundary_arcs||1|unaudited"
+  "crates/topo/src/rim_wedge.rs|rim_image||1|audited: a lone-vertex loop holds no edge, so it cannot ride the rim; the image is the face's one closed edge riding it, and a face that rides it on no edge reads no image, so the station escalates at its normal rather than passing over"
   "crates/topo/src/rim_wedge.rs|rim_edges_convex||1|audited: a lone-vertex loop holds no edge, so it has none on the rim for the certificate to read; the rim itself was found among the face's edges (shared_rim), and an edge the walk meets that carries no certified curve answers false rather than passing over"
   "crates/topo/src/boolean/reduce.rs|face_corner_within_pi|BoundaryMember::Isolated { .. } => return|1|audited: the discarded variant refuses by name — a cycle's members are its half-edges, so the member before one in its loop is never a lone vertex, and if it were the corner reads not within π and the end refuses ReflexCorner"
   "crates/topo/src/surface_group.rs|unmated_boundary||1|audited: a non-cycle outline answers None (not closed, not wrapping), which sends every caller to its per-face or windowed class; each of those reads the same outer loop in its own reading (sphere_chart_trim, region::boundary), and that walk is where a non-cycle is answered"

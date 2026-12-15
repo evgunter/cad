@@ -233,7 +233,7 @@ fn an_output_is_no_analysis_axis_and_no_seed() {
         doc.free_vars().all(|(id, _)| id != body),
         "an output is not free"
     );
-    match editor_core::seed_env::<f64, _>(&doc, doc.var_env(), body) {
+    match editor_core::seed_env::<f64, _>(&doc, doc.var_env(), &editor_core::Seeding::one(body)) {
         Err(SeedError::SeedOnNonFreeVar { var }) => assert_eq!(var.id(), body),
         other => panic!("a seed on an output refuses SeedOnNonFreeVar, got {other:?}"),
     }

@@ -18,8 +18,8 @@ test_utils::gated_to![
 use geom_core::{Arc2, Bounds, Interval, Point2, Real};
 use profile::test_support::{arc_verb_loop, bulge_loop};
 use profile::{
-    Bulge, Open, PathError, Profile, ProfileLoop, RawLoop, Segment, SegmentDirections, SketchPlane,
-    Start,
+    Bulge, ConstructedLoop, ConstructedSegment, Open, PathError, Profile, ProfileLoop, RawLoop,
+    Segment, SketchPlane, Start,
 };
 
 use crate::common::tol;
@@ -90,7 +90,7 @@ fn a_table_arc_whose_radius_is_not_positive_is_refused_at_its_door() {
 
 /// A bulge leg from `(4, 0)` to `(4, 4)` as a path's first leg, so no
 /// junction is read ahead of it, closed by three lines.
-fn first_leg_bulge(b: Interval) -> Result<ProfileLoop<Interval>, PathError<Interval>> {
+fn first_leg_bulge(b: Interval) -> Result<ConstructedLoop<Interval>, PathError<Interval>> {
     let l = Interval::from_f64;
     let p = |x: f64, y: f64| Point2::new(l(x), l(y));
     let w = tol();
@@ -100,9 +100,7 @@ fn first_leg_bulge(b: Interval) -> Result<ProfileLoop<Interval>, PathError<Inter
         .line_to(p(0.0, 4.0), w)?
         .line_to(p(0.0, 0.0), w)?
         .line_to(Start, w)?
-        .loop_
-        .as_loop()
-        .clone())
+        .loop_)
 }
 
 /// **A bulge whose sign does not read stores no arc.** Through the
@@ -137,22 +135,16 @@ fn a_bulge_whose_sign_does_not_read_stores_no_arc() {
         "a tie inside the band: {refusal}"
     );
     let clear = first_leg_bulge(Interval::from_bounds(0.1, 0.3)).expect("a signed bulge builds");
-    let arc = clear
+    let (arc, radials) = clear
         .segments()
         .iter()
-        .find_map(|s| match s {
-            Segment::Arc(a) => Some(*a),
-            Segment::Line => None,
+        .find_map(|s| match *s {
+            ConstructedSegment::Arc { arc, radials } => Some((arc, radials)),
+            ConstructedSegment::Line { .. } => None,
         })
         .expect("the leg is an arc");
     assert!(arc.radius.lo() > 0.0, "radius {:?}", arc.radius);
-    assert!(
-        clear
-            .directions()
-            .iter()
-            .any(|d| matches!(d, Some(SegmentDirections::Arc { .. }))),
-        "a signed bulge records its radials"
-    );
+    assert!(radials.is_some(), "a signed bulge records its radials");
     let l = Interval::from_f64;
     let fixture = bulge_loop(vec![
         (Point2::new(l(0.0), l(0.0)), l(0.0)),
@@ -246,10 +238,6 @@ fn a_far_poses_table_validates_with_its_radials_minted() {
         .unwrap()
         .loop_
         .into_loop();
-    assert!(
-        lp.directions().iter().all(Option::is_none),
-        "a table carries no directions"
-    );
     if let Err(e) = Profile::new(SketchPlane::xy(), vec![lp]).validate(w) {
         panic!("the far table validates: {e:?}");
     }

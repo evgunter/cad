@@ -177,6 +177,7 @@ fn a_side_of_an_approx_wall_certifies_on_the_pair() {
     let approx =
         geom_brep::offset_fit::approx_offset_surface_at(Arc::new(flat_patch()), 0.05, 1e-6, band())
             .expect("the flat patch's offset fits");
+    let approx = Surface::Approx(Arc::clone(approx.surface()));
     let side = segment(approx.eval(0.0, 0.0), approx.eval(0.0, 1.0));
     assert_eq!(
         (side.eval(0.0).y, side.eval(1.0).y),
@@ -226,6 +227,7 @@ fn an_approx_wall_is_metered_against_its_fit() {
     let d = 0.05;
     let approx = geom_brep::offset_fit::approx_offset_surface_at(Arc::new(base), d, 1e-3, band())
         .expect("the parabolic cylinder's offset fits");
+    let approx = Surface::Approx(Arc::clone(approx.surface()));
     // The true offset at `v`: `(x, v − 6v·d/n, 3v² + d/n)`, `n = √(1 + 36v²)`.
     let v = 0.75_f64;
     let n = (1.0 + 36.0 * v * v).sqrt();

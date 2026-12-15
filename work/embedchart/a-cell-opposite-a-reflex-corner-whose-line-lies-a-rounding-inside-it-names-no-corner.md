@@ -64,7 +64,7 @@ row's cell at the line a rounding inside it, but the class this row
 belongs to refused on head and was embedded on base: the bar on the
 meridian plane, the notched half donut and the vertex on the box face,
 each as built at `f64`, `Refused(Uncertified … Departure)`, and the
-mirrored notched half donut ran past ten minutes where base refuses in six
+mirrored notched half donut ran past ten minutes where base (`0b4ea1f793`) refuses in six
 seconds. So this row's mechanism is unchanged on main.
 
 Measured beside it (U13's battery, base `0b4ea1f793` and head, ε 1e-9,
@@ -75,3 +75,20 @@ stated 1, 100 and 700 out, and is embedded mirrored; moved `1e-15` down,
 as built and turned, it refuses after about ten minutes. The pose that
 holds as built is the one where the bar's side is the corner's line
 exactly.
+
+## Moved by lane `embedsmooth/iso-mint` (2026-12-10)
+
+`corner_cut` (`crates/topo/src/injective.rs`) now cuts a cell at a
+reflex chart corner whose line on the cut axis is strictly inside the
+cell and whose other line is inside it or on its side up to
+`few_ulps`, so each half holds the corner at a corner. With that and
+`zero_of`'s corner beside a spline row, the witness's mirrored pose at
+`f64` reads `Embedded`; the row's pin is dropped
+(`the_notched_half_donut_is_embedded_at_f64`, all five poses). The
+`Interval` poses still refuse on the clip-end row.
+
+The side cut is gated (2026-12-10, the side-cut fork, designer 2's
+reading): a corner is cut only where the cut line's enclosure is within
+the touch of the cut (`line_on_side` on the face-side half), else the
+cell is halved; that restored `the_vertex_on_the_box_face_at_interval`,
+which the ungated side cut refused, and kept this row's pose `Embedded`.

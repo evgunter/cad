@@ -22,7 +22,7 @@
 //! [`unmirrored_select_tag`] over [`UnmirroredSelect`]. Two more key
 //! off a binding enum that CARRIES the kernel value — [`stl_refusal_tag`]
 //! and [`boundary_edit_tag`] — so the arms with a kernel refusal behind
-//! them forward it to its own map and only the boundary's own word is
+//! them forward it to its own map and only the binding's own word is
 //! minted. Every one of those enums is declared in `crate::errors`,
 //! because this file's recogniser admits no `enum`, and its map lives
 //! here so the words are inventoried with the rest.
@@ -124,7 +124,7 @@ use crate::errors::{BoundaryEdit, EvalReason, StlRefusal, UnmirroredSelect, Vali
 use pncad::analysis::range::Step as RangeStep;
 use pncad::analysis::{
     AnalysisPolicyError, BudgetKind, DifferenceKind, DriveRefusal, McRefusal, MeasureUnavailable,
-    ParamBoxError, RangeRefusal, RefusalReason, SeedError, Unproven,
+    ParamBoxError, RangeRefusal, RefusalReason, SeedError, SpanRefusal, Unproven,
 };
 use pncad::document::{
     AtRestEvidence, AttrKind, Axis3, BoundEnd, CheckEvidence, ChecksError, Coord, DimensionError,
@@ -438,12 +438,13 @@ pub fn label_fault_tag(fault: &LabelFault) -> &'static str {
 /// The `StlError.variant` of everything that can refuse a `to_stl_*`
 /// call, over the [`StlRefusal`] its raise takes.
 ///
-/// Three arms forward a kernel refusal to its own map; the fourth is
-/// the boundary's own residue and is the one word this map mints. The
+/// Four arms forward a kernel refusal to its own map; the fifth is
+/// the binding's own residue and is the one word this map mints. The
 /// export door has a single raise site and it takes a [`StlRefusal`],
 /// so every word that reaches `StlError.variant` passes through here.
 pub fn stl_refusal_tag(refusal: StlRefusal<'_>) -> &'static str {
     match refusal {
+        StlRefusal::Bounds(err) => boundary_failure_tag(err),
         StlRefusal::Write(err) => stl_error_tag(err),
         StlRefusal::Name(err) => solid_name_error_tag(err),
         StlRefusal::Header(err) => binary_header_error_tag(err),
@@ -611,6 +612,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::ProfileProgramRefused { .. } => "profile_program_refused",
         EditError::UnresolvedInput { .. } => "unresolved_input",
         EditError::WouldCycle { .. } => "would_cycle",
+        EditError::ReadsItsReader { .. } => "reads_its_reader",
         EditError::SelectionShape { .. } => "selection_shape",
         EditError::SelectionNameKind { .. } => "selection_name_kind",
         EditError::PoseShape { .. } => "pose_shape",
@@ -620,6 +622,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::LoftShape { .. } => "loft_shape",
         EditError::LoftSectionsSpelled { .. } => "loft_sections_spelled",
         EditError::SetProgramOnNonProfile { .. } => "set_program_on_non_profile",
+        EditError::SetDrawnOnNonProfile { .. } => "set_drawn_on_non_profile",
         EditError::LoftSectionCount { .. } => "loft_section_count",
         EditError::StepIdsRefused { .. } => "step_ids_refused",
         EditError::SectionIdsRefused { .. } => "section_ids_refused",
@@ -839,7 +842,6 @@ pub fn unproven_tag(reason: &Unproven) -> &'static str {
         Unproven::Unfinished { .. } => "unfinished",
         Unproven::Stalled { .. } => "stalled",
         Unproven::Floor(reason) => refusal_reason_tag(reason),
-        Unproven::FlipUnfounded => "flip_unfounded",
     }
 }
 
@@ -859,6 +861,7 @@ pub fn refusal_reason_tag(reason: &RefusalReason) -> &'static str {
     match reason {
         RefusalReason::SliverTerminal { .. } => "sliver_terminal",
         RefusalReason::FlipCrossing { .. } => "flip_crossing",
+        RefusalReason::Parted { .. } => "parted",
         RefusalReason::Bifurcation(_) => "bifurcation",
         RefusalReason::Infeasible => "infeasible",
         RefusalReason::ReadsNoVariable { .. } => "reads_no_variable",
@@ -1265,6 +1268,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::UnknownNode { .. } => None,
         EditError::UnresolvedInput { .. } => None,
         EditError::WouldCycle { .. } => None,
+        EditError::ReadsItsReader { .. } => None,
         EditError::SelectionShape { fault, .. } => Some(selection_fault_tag(fault)),
         EditError::SelectionNameKind { .. } => None,
         EditError::PoseShape { fault, .. } => Some(pose_fault_tag(fault)),
@@ -1275,6 +1279,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::LoftShape { fault, .. } => Some(loft_fault_tag(fault)),
         EditError::LoftSectionsSpelled { .. } => None,
         EditError::SetProgramOnNonProfile { .. } => None,
+        EditError::SetDrawnOnNonProfile { .. } => None,
         EditError::LoftSectionCount { .. } => None,
         // What is wrong with the ids is the arm.
         EditError::StepIdsRefused { fault, .. } => Some(step_id_fault_tag(fault)),
@@ -1605,7 +1610,9 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::ChamferArmUnsupported { .. } => "chamfer_arm_unsupported",
         BlendError::WedgeUnsettled { .. } => "wedge_unsettled",
         BlendError::Escalated { .. } => "escalated",
-        BlendError::RepeatedEdge { .. } => "repeated_edge",
+        // The tag Python already reads; a contact named twice raises it too.
+        BlendError::Repeated { .. } => "repeated_edge",
+        BlendError::ContactUnbuilt { .. } => "contact_unbuilt",
         BlendError::Size { .. } => "size",
         BlendError::ComputedSize { .. } => "computed_size",
         BlendError::UnsupportedChain { .. } => "unsupported_chain",
@@ -1731,6 +1738,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::ResultInvalid => "result_invalid",
         BooleanErrorKind::UnrepresentableResult => "unrepresentable_result",
         BooleanErrorKind::GraftRecertify => "graft_recertify",
+        BooleanErrorKind::KnownRowUncertified => "known_row_uncertified",
         BooleanErrorKind::Pieces => "pieces",
         BooleanErrorKind::Revert => "revert",
         BooleanErrorKind::EdgeInFace => "edge_in_face",
@@ -1749,6 +1757,7 @@ pub fn transform_error_tag(err: &TransformError) -> &'static str {
     match err {
         TransformError::NullScaffold { .. } => "null_scaffold",
         TransformError::Corrupt { .. } => "corrupt",
+        TransformError::Unrestated { .. } => "unrestated",
     }
 }
 
@@ -2151,7 +2160,14 @@ pub fn trace_step_fault_tag(fault: &pncad::document::TraceStepFault) -> &'static
 pub fn param_box_error_tag(err: &ParamBoxError) -> &'static str {
     match err {
         ParamBoxError::UnknownParam { .. } => "unknown_param",
-        ParamBoxError::AxisUnrepresentable { .. } => "axis_unrepresentable",
+        ParamBoxError::AxisUnbound {
+            why: SpanRefusal::Unrepresentable,
+            ..
+        } => "axis_unrepresentable",
+        ParamBoxError::AxisUnbound {
+            why: SpanRefusal::NeedsSession,
+            ..
+        } => "axis_needs_session",
         ParamBoxError::SymbolsOverABox => "symbols_over_a_box",
     }
 }
@@ -2164,6 +2180,7 @@ pub fn seed_error_tag(err: &SeedError) -> &'static str {
         SeedError::CountVar { .. } => "count_param",
         SeedError::SeedOnNonFreeVar { .. } => "seed_on_non_free_var",
         SeedError::TangentUnrepresentable { .. } => "tangent_unrepresentable",
+        SeedError::SlotUnrepresentable { .. } => "slot_unrepresentable",
     }
 }
 /// The stable tag for a mate-solve refusal. Each arm is
@@ -2749,12 +2766,9 @@ pub fn eval_error_tag(err: &EvalError) -> &'static str {
 pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
     match err {
         TessellateError::InvalidChordalTolerance { .. } => "invalid_chordal_tolerance",
-        TessellateError::UnsupportedSurface { .. } => "unsupported_surface",
         TessellateError::UnsupportedNurbsFace { .. } => "unsupported_nurbs_face",
         TessellateError::UnsupportedCurve { .. } => "unsupported_curve",
-        TessellateError::NullScaffoldEdge { .. } => "null_scaffold_edge",
         TessellateError::DomainUnread { .. } => "domain_unread",
-        TessellateError::EmptyLoop { .. } => "empty_loop",
         TessellateError::MissingEntity { .. } => "missing_entity",
         TessellateError::ResolutionOverflow { .. } => "resolution_overflow",
         TessellateError::StepNotPositive { .. } => "step_not_positive",
@@ -2765,9 +2779,12 @@ pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
         TessellateError::PinchWedge { .. } => "pinch_wedge",
         TessellateError::BoundaryBoundsNoRegion { .. } => "boundary_bounds_no_region",
         TessellateError::ChordedLoopsDoNotBoundFace { .. } => "chorded_loops_do_not_bound_face",
+        TessellateError::OuterLoopEnclosesNoArea { .. } => "outer_loop_encloses_no_area",
         TessellateError::Band { .. } => "tolerance_band_unformable",
         TessellateError::TrimLoopOrientation { .. } => "trim_loop_orientation",
         TessellateError::FoldedTriangle { .. } => "folded_triangle",
+        TessellateError::ChordLensUncut { .. } => "chord_lens_uncut",
+        TessellateError::TieChainsApart { .. } => "tie_chains_apart",
         TessellateError::UnresolvedWinding { .. } => "unresolved_winding",
         TessellateError::SphereTrimShape { .. } => "sphere_trim_shape",
     }
@@ -2777,9 +2794,22 @@ pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
 pub fn stl_error_tag(err: &StlError) -> &'static str {
     match err {
         StlError::DegenerateTriangle { .. } => "degenerate_triangle",
-        StlError::IndexOutOfRange { .. } => "index_out_of_range",
         StlError::TooManyTriangles { .. } => "too_many_triangles",
         StlError::Io(_) => "io",
+    }
+}
+
+/// The stable tag for a mesh the STL writers' door refuses
+/// (`mesh::read_bounds`): what failed in the first solid that bounds no
+/// region. One namespace with [`stl_error_tag`]'s, on the same class.
+pub fn boundary_failure_tag(err: &pncad::mesh::Unbounded) -> &'static str {
+    use pncad::mesh::BoundaryFailure as F;
+    match err.failure {
+        F::IndexOutOfRange { .. } => "index_out_of_range",
+        F::NotFinite { .. } => "not_finite",
+        F::Edge { .. } => "unbalanced_edge",
+        F::Winding { .. } => "winding",
+        F::Side { .. } => "triangle_side",
     }
 }
 

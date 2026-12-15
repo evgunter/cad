@@ -373,6 +373,18 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 //   whether the pair's kinds have no arm, or its arm's supports were
 //   decided off one axis, by how much.
 // - `KnifeRefusal` is `KnifeEdge`'s: why the knife is not built.
+// - `Meet` is where a link's faces meet, an edge or a line contact:
+//   `BlendSite::Link`'s and the knife's, ball's, arms' and repeat's,
+//   and the key a blend request names its sites by.
+// - `ContactUnbuilt` is `ContactUnbuilt`'s: why a line contact's band
+//   is not built.
+// - `Crescent` is `BlendSite::Link`'s: which of a line contact's two
+//   void crescents the link fills (the first on an edge).
+// - `ClearanceFit` and its `Room` are `FaceClearanceUncertified`'s: the
+//   setback against the room the face has for it, where the caller
+//   measured them, and a size the door built in the refused one's place.
+//   `BlendLever` is `BlendError::story`'s answer, the levers a caller
+//   branches on to say what to change.
 //
 // The Python half of the CUR3 treatment does NOT apply to these, and
 // that is measured rather than skipped: `BlendError` projects no arms
@@ -383,8 +395,9 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 pub use geom_core::Sign;
 pub use sweep::blend::battery::Convexity;
 pub use sweep::blend::{
-    BlendDecision, BlendSite, BlendSizeRefusal, Breach, ClassifiedMargin, KnifeRefusal, OddEdge,
-    PairMiss, UnbuiltEnd, UnsettledWedge,
+    BlendDecision, BlendLever, BlendSite, BlendSizeRefusal, Breach, ClassifiedMargin, ClearanceFit,
+    ContactUnbuilt, Crescent, KnifeRefusal, Meet, OddEdge, PairMiss, Room, UnbuiltEnd,
+    UnsettledWedge,
 };
 // **`RevolvedKind` is `Revolved::kind`**, and it is the same claim one
 // value over: the payloads above are what a carried REFUSAL says, this
@@ -623,7 +636,12 @@ pub use topo::{
 };
 
 // --- 7. Tessellation and export -------------------------------
-pub use mesh::{Mesh, TessellateError, tessellate};
+// `read_bounds` is the STL writers' door: they take only the `Bounds` it
+// makes, and `Unbounded` (with its `BoundaryFailure`) is what it refuses
+// with, so a caller who writes a file can match on the refusal it gets.
+pub use mesh::{
+    BoundaryFailure, Bounds, Mesh, TessellateError, Unbounded, read_bounds, tessellate,
+};
 pub use step_export::{StepExportError, StepOptions, step_string, write_step};
 // **`PromotedKind` is `StepImportError::RecognitionAmbiguous`'s
 // discriminant** — which analytic kind's estimator declined on a face

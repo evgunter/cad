@@ -6,7 +6,7 @@
 use eframe::egui;
 use pncad::document::{
     Axis3, BoundShape, Claim, Dimension, Doc, Evaluation, Frame, HeldNodes, MateRef, Node,
-    OperandSlot, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, VarId, VarName,
+    OperandSlot, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, Speaker, VarId, VarName,
 };
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
@@ -21,12 +21,11 @@ use crate::session::{
     NodeKindWanted, RangeTarget, Refusal, Selection, SessionOp, Standing, ValueGestureName, admits,
 };
 use crate::theme::Theme;
-use crate::tools::ToolKind;
 use crate::tree::PickedName;
 use crate::widgets::{
-    CANCEL, FieldRoom, FieldShowing, FieldVocabulary, ProbeOps, UNIT_PICKER_WIDTH, commit_row,
-    delete_button, form_door, free_move_gesture, pick_unit, unit_choices, value_field_ops,
-    value_gesture, vec3_row_ops,
+    CANCEL, DoorPicked, FieldRoom, FieldShowing, FieldVocabulary, ProbeOps, UNIT_PICKER_WIDTH,
+    commit_row, delete_button, form_door, free_move_gesture, pick_unit, unit_choices,
+    value_field_ops, value_gesture, vec3_row_ops,
 };
 
 /// What the door that opens the add-variable form says.
@@ -34,6 +33,15 @@ pub(crate) const NEW_VARIABLE: &str = "New variable…";
 
 /// What the product door's button says ([`SessionOp::AddToProduct`]).
 pub(crate) use crate::recourse::ADD_TO_THE_PRODUCT;
+
+/// Why `Add to the product` is greyed on a node its run gave no value.
+pub(crate) const PRODUCT_WAITS_FOR_A_VALUE: &str =
+    "it did not evaluate, so it has no body to add: its status says why";
+
+/// Why `Add to the product` is greyed on a body the picture does not
+/// draw (an operation reads it, and is drawn in its place).
+pub(crate) const PRODUCT_WAITS_FOR_A_PICTURE: &str =
+    "an operation reads it, so the product has its body through that operation";
 
 /// What the button taking a copy out of the product says.
 pub(crate) const TAKE_OUT_OF_THE_PRODUCT: &str = "Take out of the product";
@@ -44,6 +52,17 @@ pub(crate) const REMOVE_CONSTRAINT: &str = "remove";
 /// The label on the button that opens a placement's editor.
 pub(crate) const EDIT_PLACEMENT: &str = "edit placement";
 
+/// The width of the selected node's name, which is its label field.
+const LABEL_FIELD_WIDTH: f32 = 160.0;
+
+/// What the inspector says of a selected variable, whose row is where
+/// it is edited.
+pub(crate) const VARIABLE_EDITED_BELOW: &str =
+    "its value is edited on its row in the Variables pane";
+
+/// What the folded display section is headed.
+pub(crate) const DISPLAY: &str = "Display";
+
 /// What the rename field's commit button says.
 pub(crate) const RENAME_COMMIT: &str = "Rename";
 
@@ -52,16 +71,28 @@ pub(crate) const RENAME_COMMIT: &str = "Rename";
 pub(crate) const NEW_VARIABLE_COMMIT: &str = "Create variable";
 
 impl ViewerBehavior<'_> {
-    /// The property panel.
+    /// **The inspector of the focus**, top to bottom: the open tool, if
+    /// one is open ([`Self::open_tool_ui`]); the selection's name,
+    /// status and Delete; the acts that take it;
+    /// what edits it ([`EditSurface`]); then, folded, what it reads and
+    /// what reads it, and its display. What can be made is the create
+    /// bar's (`pane::create`), and the document's variables are their
+    /// own pane ([`Self::variables_pane_ui`]).
     pub(crate) fn properties_ui(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Properties");
-        ui.separator();
-        self.create_ui(ui);
-        self.repick_tool_ui(ui);
+        // The room the hold reserves (`pane::hold`) heads the pane: the
+        // open tool's lines that change are blocks of their own, as
+        // what is said about the selection is, so a pointer on one is
+        // held when another above it arrives, leaves or wraps.
+        super::hold::reserved(ui);
+        self.open_tool_ui(ui);
+        // First the selection's name and verdict, then its status, then
+        // its Delete.
         let standing = self.session.standing();
-        self.standing_ui(ui, &standing);
+        super::hold::block(ui, "name", |ui| self.standing_ui(ui, &standing));
         // Under the node's name, above everything that edits it: what
         // its run said, the one place a failure is put into words.
+        // Its status draws each of its pieces as a block of its own
+        // (`pane::status::status_ui`).
         if let Standing::Node {
             node,
             present: true,
@@ -69,99 +100,213 @@ impl ViewerBehavior<'_> {
         {
             self.node_status_ui(ui, *node);
         }
-        if let Some(node) = self.session.selection().node() {
-            self.display_ui(ui, node);
-        }
+        // On a row of its own, so it is whole in a narrow pane.
+        super::hold::block(ui, "delete", |ui| {
+            if let Standing::Node {
+                node,
+                present: true,
+            } = &standing
+                && delete_button(
+                    ui,
+                    self.session,
+                    *node,
+                    crate::widgets::DeleteDrawn::UnderTheName,
+                )
+            {
+                self.ops.push(SessionOp::DeleteNode { node: *node });
+            }
+        });
+        // The acts that take the selection, each live only while it
+        // would produce something: Extrude and Revolve on a profile,
+        // the product's door, the steps a placed copy offers. The
+        // product's and the copy's each draw their sentence and their
+        // act as blocks apart.
+        super::hold::block(ui, "sweep", |ui| self.sweep_ui(ui));
         self.product_ui(ui);
         self.placement_ui(ui);
-        // The forms whose op takes the selection, under its header and
-        // above its rows, where a reader who picked it looks first:
-        // nothing at all unless the selection is a profile.
-        self.sweep_ui(ui);
         match self.session.selection().clone() {
             Selection::None => {
                 ui.weak("select a feature");
             }
             Selection::Node(node) => {
-                let groups = self.session.slot_groups();
-                // `live()` for the reason the pick arm below reads it:
-                // a deleted node has no parameters because it has no
-                // node, and the header above has already said which.
-                if groups.is_empty() && standing.live() {
-                    crate::widgets::message_toned(
-                        ui,
-                        "this feature carries no parameters",
-                        &self.theme,
-                        Tone::Advisory,
-                    );
+                // `live()`: a deleted node has no surface because it
+                // has no node, and the header has already said which.
+                if standing.live() {
+                    let surface = self.edit_surface(node);
+                    self.edit_surface_ui(ui, node, surface);
                 }
-                self.feature_rows_ui(ui, node, &groups);
-                self.placement_editing_ui(ui);
-                let doc = self.session.doc();
-                let related = crate::relations::relations(
-                    doc,
-                    &doc.read_index(),
-                    node,
-                    self.session.part_files(),
-                );
-                // Aimed over the document the rows are drawn from, so a
-                // row offers the button exactly where it shows the read;
-                // a value gesture's scratch shares the committed graph,
-                // whose door the commit enters.
-                let tol = self.session.tol();
-                let aim = |slot| crate::combine::RepickTool::aimed(doc, node, slot, tol);
-                let repick =
-                    relation_rows(ui, doc, Direction::Reads, &related.reads, self.ops, aim);
-                relation_rows(
-                    ui,
-                    doc,
-                    Direction::ReadBy,
-                    &related.read_by,
-                    self.ops,
-                    |_| None,
-                );
-                if let Some(tool) = repick {
-                    self.tools.open_repick(tool);
-                }
+                self.relations_ui(ui, node);
             }
-            // Slot rows for the feature that MADE the picked entity —
+            // The surface of the feature that MADE the picked entity —
             // the node `slot_groups` itself answered for, so the rows
             // shown and the node an edit lands on are one answer. A
             // pick is a way of reaching that feature, which is what
             // G3's click-to-select is for, and an edge reaches it the
-            // same way a face does.
+            // same way a face does. The placement drawn is the one the
+            // ray met ([`Selection::seat_node`]), where that is another.
             Selection::Face(_) | Selection::Edge(_) | Selection::Vertex(_) => {
-                let groups = self.session.slot_groups();
-                if groups.is_empty() && standing.live() {
-                    crate::widgets::message_toned(
-                        ui,
-                        "this feature carries no parameters",
-                        &self.theme,
-                        Tone::Advisory,
-                    );
+                if let Some(feature) = self.session.selection().node()
+                    && standing.live()
+                {
+                    let surface = self.edit_surface(feature);
+                    let placed_apart = self.session.selection().seat_node() != Some(feature);
+                    self.edit_surface_ui(ui, feature, surface);
+                    if placed_apart {
+                        self.placement_editing_ui(ui);
+                    }
+                    self.relations_ui(ui, feature);
                 }
-                // `Selection::node()` is the one inversion — always
-                // `Some` on these two arms, and read rather than
-                // re-derived so the rows and the edits land on the
-                // node `slot_groups` answered for.
-                if let Some(feature) = self.session.selection().node() {
-                    self.feature_rows_ui(ui, feature, &groups);
-                }
-                self.placement_editing_ui(ui);
             }
-            // A variable is edited on its own row in the variables list
-            // below, and nothing more is drawn for it here: the header
-            // above has said what is selected, or, for an undeclared
-            // variable, that nothing is ([`standing_verdict`]), and this
-            // panel says a fact once.
-            Selection::Variable(_) => {}
+            // A variable is edited on its own row in the Variables
+            // pane: the inspector names it, and the header above says,
+            // for an undeclared variable, that nothing is selected
+            // ([`standing_verdict`]).
+            Selection::Variable(_) => {
+                if standing.live() {
+                    ui.weak(VARIABLE_EDITED_BELOW);
+                }
+            }
         }
-        ui.separator();
+        if let Some(node) = self.session.selection().node() {
+            self.display_fold_ui(ui, node);
+        }
+        let selection = self.session.selection().clone();
+        super::hold::settle(ui, &selection);
+    }
+
+    /// **The Variables pane**: the document's variables, each its own
+    /// row ([`Self::variables_ui`]), the named sources, and the door to
+    /// a new variable. It reads the document, never the selection, so
+    /// it does not move when the selection changes.
+    pub(crate) fn variables_pane_ui(&mut self, ui: &mut egui::Ui) {
+        ui.strong(crate::app::VARIABLES_TAB_TITLE);
         self.variables_ui(ui);
         for row in crate::props::source_rows(self.session.doc()) {
             self.source_row_ui(ui, &row);
         }
         self.add_variable_ui(ui);
+    }
+
+    /// **What edits `node`**, as one value ([`EditSurface`]): the
+    /// profile editor where it can hold the profile — a profile it
+    /// cannot hold is edited by its slot rows, under why — else its slot
+    /// rows, a placement's, or nothing. A query: it asks whether the
+    /// editor could hold the profile ([`crate::sketch::held_written`])
+    /// and loads nothing; the editor loads its draft when it is drawn.
+    fn edit_surface(&self, node: RecipeNodeId) -> EditSurface {
+        let doc = self.session.committed_doc();
+        let groups = props::slot_groups(self.session.doc(), node);
+        if admits(doc, node, NodeKindWanted::Profile) {
+            return match crate::sketch::held_written(doc, node) {
+                Ok(_) => EditSurface::Profile,
+                Err(refusal) => EditSurface::Slots {
+                    groups,
+                    unheld: Some(format!(
+                        "the profile editor cannot hold this profile: {refusal}"
+                    )),
+                },
+            };
+        }
+        let placement = doc
+            .node(node)
+            .is_some_and(|held| !crate::tree::constraint_rows(node, held).is_empty());
+        let claim = matches!(doc.node(node), Some(Node::Assertion(_)));
+        match (placement, groups.is_empty() && !claim) {
+            (true, _) => EditSurface::Placement(groups),
+            (false, false) => EditSurface::Slots {
+                groups,
+                unheld: None,
+            },
+            (false, true) => EditSurface::Nothing,
+        }
+    }
+
+    /// **The surface that edits `node`, drawn**: its slot rows, the
+    /// profile editor, a placement's rows and mates, or the one line
+    /// saying it carries no parameters.
+    fn edit_surface_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, surface: EditSurface) {
+        match surface {
+            EditSurface::Slots { groups, unheld } => {
+                if let Some(unheld) = unheld {
+                    crate::widgets::message_toned(ui, unheld, &self.theme, Tone::Actionable);
+                }
+                self.slot_rows_ui(ui, node, &groups);
+            }
+            EditSurface::Profile => self.edit_profile_ui(ui, node),
+            EditSurface::Placement(groups) => {
+                self.slot_rows_ui(ui, node, &groups);
+                self.placement_editing_ui(ui);
+            }
+            EditSurface::Nothing => {
+                crate::widgets::message_toned(
+                    ui,
+                    "this feature carries no parameters",
+                    &self.theme,
+                    Tone::Advisory,
+                );
+            }
+        }
+    }
+
+    /// **What `node` reads and what reads it**, each folded under a
+    /// header naming them, so the inspector at rest is one line each.
+    fn relations_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
+        let doc = self.session.doc();
+        let related =
+            crate::relations::relations(doc, &doc.read_index(), node, self.session.part_files());
+        // Aimed over the document the rows are drawn from, so a row
+        // offers the button exactly where it shows the read; a value
+        // gesture's scratch shares the committed graph, whose door the
+        // commit enters.
+        let tol = self.session.tol();
+        let mut repick = None;
+        for (direction, rows) in [
+            (Direction::Reads, &related.reads),
+            (Direction::ReadBy, &related.read_by),
+        ] {
+            if rows.is_empty() {
+                continue;
+            }
+            // Each node once, however many of its seats reach this one.
+            let mut seen: Vec<(Option<Selection>, String)> = Vec::new();
+            for entry in rows.iter().flat_map(|row| row.entries.iter()) {
+                let one = (entry.selects(), crate::tree::said(entry.said()));
+                if !seen.contains(&one) {
+                    seen.push(one);
+                }
+            }
+            let named: Vec<String> = seen.into_iter().map(|(_, said)| said).collect();
+            let heading = format!("{} ({})", direction.fold(), named.join(", "));
+            egui::CollapsingHeader::new(heading)
+                .id_salt(("relations", direction.fold()))
+                .default_open(false)
+                .show(ui, |ui| {
+                    let aim = |slot| match direction {
+                        Direction::Reads => crate::combine::RepickTool::aimed(doc, node, slot, tol),
+                        Direction::ReadBy => None,
+                    };
+                    if let Some(tool) = relation_rows(ui, doc, direction, rows, self.ops, aim) {
+                        repick = Some(tool);
+                    }
+                });
+        }
+        let drawn = drawn_on_ui(ui, self.session, node, tol, self.ops);
+        if let Some(tool) = repick.or(drawn) {
+            self.tools.open_repick(tool);
+        }
+    }
+
+    /// **The selection's display, folded**: shown, and the free-move
+    /// probe ([`Self::display_ui`]). Nothing where the node admits no
+    /// display state.
+    fn display_fold_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
+        if self.session.body_toggle_refusal(node).is_some() {
+            return;
+        }
+        egui::CollapsingHeader::new(DISPLAY)
+            .id_salt("display")
+            .default_open(false)
+            .show(ui, |ui| self.display_ui(ui, node));
     }
 
     /// **The variables list: every variable a door can name is its
@@ -188,7 +333,6 @@ impl ViewerBehavior<'_> {
     ///
     /// [`Drafts::variable_focus`]: crate::drafts::Drafts::variable_focus
     fn variables_ui(&mut self, ui: &mut egui::Ui) {
-        ui.label("variables");
         let focus = self
             .drafts
             .variable_focus
@@ -226,6 +370,7 @@ impl ViewerBehavior<'_> {
                 let pickers = RowPickers {
                     dimension: Some(row.dimension),
                     unit: unit_shown(row, notation),
+                    range: true,
                 };
                 self.variable_row_ui(ui, row.var, shown, pickers, bring(row.var));
                 self.variable_range_ui(ui, row);
@@ -243,6 +388,7 @@ impl ViewerBehavior<'_> {
                 let pickers = RowPickers {
                     dimension: Some(row.dimension),
                     unit: None,
+                    range: false,
                 };
                 self.variable_row_ui(ui, row.var, shown, pickers, bring(row.var));
                 self.reading_notes_ui(ui, &name, row);
@@ -261,6 +407,7 @@ impl ViewerBehavior<'_> {
                 let pickers = RowPickers {
                     dimension: None,
                     unit: None,
+                    range: false,
                 };
                 self.variable_row_ui(ui, row.var, shown, pickers, bring(row.var));
                 self.reading_notes_ui(ui, &format!("the {name}"), row);
@@ -293,6 +440,7 @@ impl ViewerBehavior<'_> {
             let room = left_after(ui, &[]) - pickers.width(ui);
             let field = value_field_ops(
                 ui,
+                None,
                 FieldShowing {
                     room: FieldRoom::Left(room),
                     ..shown
@@ -308,6 +456,11 @@ impl ViewerBehavior<'_> {
             if let Some(written) = pickers.unit {
                 self.variable_unit_ui(ui, var, dimension, written);
             }
+            if pickers.range {
+                crate::widgets::at_the_right_edge(ui, |ui| {
+                    self.variable_doors_ui(ui, var, field.as_ref());
+                });
+            }
             field
         });
         if let Some(field) = &row.inner
@@ -317,10 +470,9 @@ impl ViewerBehavior<'_> {
             self.ops.push(SessionOp::Select(Selection::Variable(var)));
         }
         bring.apply(ui, row.response.rect, row.inner, &said, self.notices);
-        self.rename_ui(ui, var);
     }
 
-    /// **The selected variable's rename field**, under its row: its
+    /// **The selected variable's rename field**, the inspector's header: its
     /// name, editable, committed as one [`SessionOp::RenameVar`] on
     /// [`RENAME_COMMIT`] or Enter ([`RenameDraft`]). A text that is no
     /// name disables the commit and says why on hover, in the name
@@ -365,7 +517,8 @@ impl ViewerBehavior<'_> {
     /// What a definition reads at each member, or why it reads nothing,
     /// under its row, `said` naming it ([`reading_notes`]).
     fn reading_notes_ui(&self, ui: &mut egui::Ui, said: &str, row: &props::DefinedRow) {
-        for line in reading_notes(said, &row.value, row.dimension, *self.notation) {
+        let doc = self.session.doc();
+        for line in reading_notes(said, &row.value, row.dimension, *self.notation, doc) {
             crate::widgets::message_toned(ui, line, &self.theme, Tone::Advisory);
         }
     }
@@ -410,7 +563,7 @@ impl ViewerBehavior<'_> {
                 format!(
                     "{} = {} ({} cop{plural})",
                     crate::tree::spelled_var(&row.label),
-                    crate::tree::spelled_var(&row.body),
+                    crate::props::variable_label(self.session.committed_doc(), row.body.id()),
                     row.copies
                 ),
             )
@@ -423,16 +576,9 @@ impl ViewerBehavior<'_> {
         });
     }
 
-    /// **A feature's editing rows**: its slot rows — or, for a
-    /// profile, the profile editor
-    /// ([`ViewerBehavior::edit_profile_ui`]), whose fields ARE its
-    /// slots' fields. Only a profile the editor cannot hold shows its
-    /// refusal and the slot rows instead.
-    fn feature_rows_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, groups: &[SlotGroup]) {
-        let profile = admits(self.session.committed_doc(), node, NodeKindWanted::Profile);
-        if profile && self.edit_profile_ui(ui, node) {
-            return;
-        }
+    /// **A feature's slot rows**: its bound shape, for an assertion,
+    /// then one row per value ([`Self::slot_group_ui`]).
+    fn slot_rows_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, groups: &[SlotGroup]) {
         if let Some(Node::Assertion(claim)) = self.session.committed_doc().node(node)
             && let Some(shape) = bound_shape_row(ui, claim)
         {
@@ -462,8 +608,13 @@ impl ViewerBehavior<'_> {
     /// reaches the declare's own refusal of a taken name
     /// (`EditError::VarNameTaken`).
     pub(crate) fn add_variable_ui(&mut self, ui: &mut egui::Ui) {
+        let was_open = self.drafts.new_variable_open;
         if !form_door(ui, NEW_VARIABLE, &mut self.drafts.new_variable_open) {
             return;
+        }
+        // Opened by its button's click, not by an offer.
+        if !was_open {
+            crate::widgets::open_door(ui.ctx(), egui::Id::new(NEW_VARIABLE_FIELD));
         }
         // The offer from an unknown-variable parse refusal, shown
         // while the name field still says the offered name.
@@ -481,10 +632,12 @@ impl ViewerBehavior<'_> {
             }
         }
         ui.horizontal(|ui| {
-            ui.add(
+            crate::widgets::door_field(
+                ui,
                 egui::TextEdit::singleline(&mut self.drafts.new_variable_name)
                     .hint_text("name")
                     .desired_width(90.0),
+                egui::Id::new(NEW_VARIABLE_FIELD),
             );
             // One button per dimension the KERNEL has, in its order
             // and under its own word for it (`Dimension::ALL`, and the
@@ -589,19 +742,32 @@ impl ViewerBehavior<'_> {
         let landed = self.session.landed_pair();
         let said = self.session.selection_said();
         match standing {
-            Standing::Empty | Standing::Variable { .. } => {}
+            Standing::Empty | Standing::Variable { present: false, .. } => {}
+            // A variable's name is renamed here, as a node's is: its row
+            // in the Variables pane, under the pointer that selected it,
+            // does not change.
+            Standing::Variable { var, present: true } => {
+                self.rename_ui(ui, var.id());
+                return;
+            }
             Standing::Node { node, present } => {
                 ui.horizontal(|ui| {
-                    let heading = selected_node_heading(
-                        landed.map(|(doc, _)| doc),
-                        self.session.part_files(),
-                        said,
-                        *node,
-                    );
-                    let heading = crate::widgets::sentence(ui, &heading, self.session.doc(), None);
-                    self.ops.extend(heading.map(SessionOp::Follow));
-                    if *present && delete_button(ui, self.session, *node) {
-                        self.ops.push(SessionOp::DeleteNode { node: *node });
+                    if *present {
+                        // The node's name IS its label field: renamed
+                        // in place, its hover saying which node it is.
+                        // Its Delete is under its status
+                        // ([`Self::properties_ui`]).
+                        self.label_ui(ui, *node);
+                    } else {
+                        let heading = selected_node_heading(
+                            landed.map(|(doc, _)| doc),
+                            self.session.part_files(),
+                            said,
+                            *node,
+                        );
+                        let heading =
+                            crate::widgets::sentence(ui, &heading, self.session.doc(), None);
+                        self.ops.extend(heading.map(SessionOp::Follow));
                     }
                     // Beside the node's name, which is the node it is about.
                     let followed = standing_verdict(
@@ -615,9 +781,6 @@ impl ViewerBehavior<'_> {
                     );
                     self.ops.extend(followed.map(SessionOp::Follow));
                 });
-                if *present {
-                    self.label_ui(ui, *node);
-                }
                 return;
             }
             Standing::Face { face, .. } => {
@@ -653,33 +816,39 @@ impl ViewerBehavior<'_> {
     /// is said on the status line, and the field goes back to the
     /// node's label.
     fn label_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
+        let doc = self.session.doc();
+        let spoken = doc.spoken(node);
         let mut text = match &self.drafts.label_text {
             Some((typed_for, typed)) if *typed_for == node => typed.clone(),
-            _ => self
-                .session
-                .doc()
+            _ => doc
                 .label(node)
                 .map(|label| label.as_str().to_owned())
                 .unwrap_or_default(),
         };
-        ui.horizontal(|ui| {
-            ui.label("label");
-            let response = ui.text_edit_singleline(&mut text);
-            if response.changed() {
-                self.drafts.label_text = Some((node, text));
+        let hover = crate::tree::node_label(doc, node, self.session.part_files());
+        let hover = format!("{}\n{hover}", crate::tree::node_hover(&spoken));
+        let response = ui
+            .add(
+                egui::TextEdit::singleline(&mut text)
+                    .hint_text(egui::RichText::new(crate::tree::spelled(&spoken)).heading())
+                    .font(egui::TextStyle::Heading)
+                    .desired_width(LABEL_FIELD_WIDTH),
+            )
+            .on_hover_text(hover);
+        if response.changed() {
+            self.drafts.label_text = Some((node, text));
+        }
+        if response.lost_focus()
+            && let Some((typed_for, typed)) = self.drafts.label_text.take()
+            && typed_for == node
+        {
+            match crate::drafts::label_typed(&typed) {
+                Ok(label) => self.ops.push(SessionOp::SetLabel { node, label }),
+                Err(fault) => self.notices.push(crate::frame::tool_news(
+                    &crate::tools::FormKind::Label.refuses(&fault),
+                )),
             }
-            if response.lost_focus()
-                && let Some((typed_for, typed)) = self.drafts.label_text.take()
-                && typed_for == node
-            {
-                match crate::drafts::label_typed(&typed) {
-                    Ok(label) => self.ops.push(SessionOp::SetLabel { node, label }),
-                    Err(fault) => self.notices.push(crate::frame::tool_news(
-                        &crate::tools::FormKind::Label.refuses(&fault),
-                    )),
-                }
-            }
-        });
+        }
     }
 
     /// A picked entity's header line ([`entity_header`]): the entity as
@@ -692,16 +861,23 @@ impl ViewerBehavior<'_> {
         picked: &PickedName<'_>,
         standing: &Standing,
     ) {
-        ui.horizontal(|ui| {
-            let by = crate::frame::landed_speaker(self.session.landed_pair())
-                .or_held(self.session.selection_said());
-            let (label, feature) = entity_header(picked, by);
-            let label = crate::widgets::sentence(ui, &label, self.session.doc(), None);
-            self.ops.extend(label.map(SessionOp::Follow));
-            if standing.live() && delete_button(ui, self.session, feature) {
-                self.ops.push(SessionOp::DeleteNode { node: feature });
-            }
-        });
+        // The entity's sentence can fill the line, so its feature's
+        // Delete stands on the line under it rather than past the edge.
+        let by = crate::frame::landed_speaker(self.session.landed_pair())
+            .or_held(self.session.selection_said());
+        let (label, feature) = entity_header(picked, by);
+        let label = crate::widgets::sentence(ui, &label, self.session.doc(), None);
+        self.ops.extend(label.map(SessionOp::Follow));
+        if standing.live()
+            && delete_button(
+                ui,
+                self.session,
+                feature,
+                crate::widgets::DeleteDrawn::Alone,
+            )
+        {
+            self.ops.push(SessionOp::DeleteNode { node: feature });
+        }
     }
 
     /// The selected node's display controls: the hide toggle and the
@@ -735,46 +911,65 @@ impl ViewerBehavior<'_> {
         // answering a different question from the click it is standing
         // in for. Reading the same document makes the agreement
         // structural instead of circumstantial.
-        let doc = self.session.committed_doc();
+        //
         // The refusal is discarded HERE, at the party that decides the
         // two refusals are one answer, rather than by a door that
         // answered a `bool` and could not have offered anything else.
         // It is the op's own admission, read through the session's one
         // spelling of it.
-        if self.session.body_toggle_refusal(node).is_some() {
-            return;
-        }
-        ui.separator();
-        let heading = crate::relations::Related::node(doc, node, self.session.part_files());
-        let heading = crate::widgets::sentence(ui, heading.said(), self.session.doc(), None);
-        self.ops.extend(heading.map(SessionOp::Follow));
-        let mut on = self.toggles.body_on(node);
-        if body_toggle(ui, &mut on) {
-            self.ops.push(SessionOp::SetBodyOn { node, on });
-        }
+        let shown = self.session.body_toggle_refusal(node).is_none();
+        // The toggle, then why there is no probe and the probe or its
+        // recourse: each a block (`pane::hold`), so nothing pointable is
+        // under a sentence that changes in its own block. The node is
+        // not named again: the fold's heading says what this is, under
+        // the selection's own name.
+        super::hold::block(ui, "display toggle", |ui| {
+            if !shown {
+                return;
+            }
+            let mut on = self.toggles.body_on(node);
+            if body_toggle(ui, &mut on) {
+                self.ops.push(SessionOp::SetBodyOn { node, on });
+            }
+        });
+        self.free_move_ui(ui, node, shown);
+    }
+
+    /// The free-move probe of `node`, or why it has none and its
+    /// recourse, where `shown` ([`Self::display_ui`]): the sentence and
+    /// what is pointed at, blocks apart.
+    fn free_move_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, shown: bool) {
+        let doc = self.session.committed_doc();
         // The evaluation the op reads (DI5: free-move moves a shown
         // space, and a body with no value has no picture to move).
-        match free_move_check(
-            doc,
-            &self.session.run_standing(),
-            self.session.space_evaluation(),
-            node,
-        ) {
-            Err(fault) => {
-                // The typed ineligibility, shown where the control
-                // would be — the same sentence the op would refuse
-                // with. Advisory for every fault that reaches here: a
-                // body in the world (the document working as written),
-                // a picture not known yet (an evaluation still on its
-                // way), a space no drawn body is in, neither of which
-                // asks anything of the reader, or a node the evaluation
-                // refused, whose failure its status at the top of this
-                // pane already says — here it only says why there is no
-                // probe.
+        let check = shown.then(|| {
+            free_move_check(
+                doc,
+                &self.session.run_standing(),
+                self.session.space_evaluation(),
+                node,
+            )
+        });
+        // The typed ineligibility, shown where the control would be —
+        // the same sentence the op would refuse with. Advisory for every
+        // fault that reaches here: a body in the world (the document
+        // working as written), a picture not known yet (an evaluation
+        // still on its way), or a space no drawn body is in, none of
+        // which asks anything of the reader. A node with no value has
+        // its failure said at the top of this pane, which is all there
+        // is to say of it: no words of its own are added under it.
+        super::hold::block(ui, "probe said", |ui| {
+            if let Some(Err(fault)) = &check
+                && !matches!(fault, crate::display::AdmissionFault::NoSpace { .. })
+            {
                 crate::widgets::message_toned(ui, fault.to_string(), &self.theme, Tone::Advisory);
-                // The recourse the sentence names, where it is one: a
-                // copy placed into the world is given a space of its
-                // own, which the probe then moves.
+            }
+        });
+        super::hold::block(ui, "probe act", |ui| match &check {
+            // The recourse the sentence names, where it is one: a copy
+            // placed into the world is given a space of its own, which
+            // the probe then moves.
+            Some(Err(fault)) => {
                 if matches!(fault, crate::display::AdmissionFault::InTheWorld { .. })
                     && doc
                         .node(node)
@@ -784,15 +979,16 @@ impl ViewerBehavior<'_> {
                     self.ops.push(SessionOp::IntoOwnSpace { placement: node });
                 }
             }
-            Ok(key) => {
+            Some(Ok(key)) => {
                 let current = self
-                    .display
+                    .unseen_display
                     .moved
-                    .get(&key)
+                    .get(key)
                     .map_or([0.0; 3], |frame| frame.translation);
                 free_move_probe(ui, node, current, *self.notation, self.ops);
             }
-        }
+            None => {}
+        });
     }
 
     /// **The copy the selection is on, and the steps it offers**
@@ -804,11 +1000,31 @@ impl ViewerBehavior<'_> {
         let Some(node) = self.session.selection().seat_node() else {
             return;
         };
+        // Each offer's sentence and its button are blocks of their own
+        // (`pane::hold`), keyed by what the offer offers (its button's
+        // label, and how many like it came before): a sentence that
+        // changes, or an offer arriving ahead, moves no button.
+        let mut seen: Vec<(String, usize)> = Vec::new();
         for offer in self.session.placement_offers(node) {
-            crate::widgets::message(ui, offer.said);
-            if ui.button(offer.label).clicked() {
-                self.ops.push(offer.op);
-            }
+            let count = match seen.iter_mut().find(|(label, _)| *label == offer.label) {
+                Some((_, count)) => {
+                    *count += 1;
+                    *count
+                }
+                None => {
+                    seen.push((offer.label.clone(), 0));
+                    0
+                }
+            };
+            let key = ("placement", offer.label.clone(), count);
+            super::hold::block(ui, (key.clone(), "said"), |ui| {
+                crate::widgets::message(ui, offer.said);
+            });
+            super::hold::block(ui, (key, "act"), |ui| {
+                if ui.button(offer.label).clicked() {
+                    self.ops.push(offer.op);
+                }
+            });
         }
     }
 
@@ -857,37 +1073,55 @@ impl ViewerBehavior<'_> {
         let read = crate::world::body_read(doc, node, body)
             .and_then(|read| crate::world::read_var(doc, &read));
         let standing = self.session.run_standing();
-        if let Some(var) = read.filter(|var| crate::world::product_reads(doc).contains(var)) {
-            crate::widgets::message(ui, "in the product");
-            if ui.button(TAKE_OUT_OF_THE_PRODUCT).clicked() {
-                self.ops.push(SessionOp::SetProduct {
-                    bodies: crate::world::product_without(doc, var),
-                });
+        let in_product = read.filter(|var| crate::world::product_reads(doc).contains(var));
+        // What the body's standing says and the button that changes it
+        // are blocks apart (`pane::hold`): the sentence arriving moves
+        // no button under the pointer.
+        super::hold::block(ui, "product said", |ui| {
+            if in_product.is_some() {
+                crate::widgets::message(ui, "in the product");
             }
-        } else if crate::world::has_a_body_to_add(doc, &standing, node, body)
-            && crate::world::is_drawn(doc, &standing, node)
-            && ui.button(ADD_TO_THE_PRODUCT).clicked()
-        {
-            self.ops.push(SessionOp::AddToProduct { node, body });
-        }
+        });
+        // A node that makes a body is offered the door, greyed with what
+        // it waits for until the add would put a body in the product.
+        let op = super::hold::block(ui, "product act", |ui| match in_product {
+            Some(var) => {
+                ui.button(TAKE_OUT_OF_THE_PRODUCT)
+                    .clicked()
+                    .then(|| SessionOp::SetProduct {
+                        bodies: crate::world::product_without(doc, var),
+                    })
+            }
+            None if read.is_some() => {
+                let waits = if !crate::world::has_a_body_to_add(doc, &standing, node, body) {
+                    Some(PRODUCT_WAITS_FOR_A_VALUE)
+                } else if !crate::world::is_drawn(doc, &standing, node) {
+                    Some(PRODUCT_WAITS_FOR_A_PICTURE)
+                } else {
+                    None
+                };
+                crate::widgets::gated_button(ui, egui::Button::new(ADD_TO_THE_PRODUCT), waits, None)
+                    .then_some(SessionOp::AddToProduct { node, body })
+            }
+            None => None,
+        });
+        self.ops.extend(op);
     }
 
-    /// One PANEL ROW: a scalar slot on its own, or a 3-vector's three
-    /// components on one line.
+    /// **One row per value**: a scalar slot on its own, or a 3-vector's
+    /// three components on one line, its doors behind one `…` at the
+    /// row's right edge ([`Self::value_doors_ui`]).
     ///
     /// The grouping is [`crate::props::SlotGroup`]'s and the vocabulary's (see
     /// its docs); this function only lays it out. What the two arms
     /// share — the value field (numbers AND expressions, one widget),
-    /// the gesture mapping, `range?` — is called once per COMPONENT, so
+    /// the gesture mapping, the doors — is called once per COMPONENT, so
     /// a component of a vector is edited by exactly the operations a
-    /// stand-alone slot is.
-    ///
-    /// **One line per door, whatever the group's arity.** Folding
-    /// three slots onto one line buys nothing if their doors then take
-    /// three lines each, so `range?` is a single line of small
-    /// buttons tagged by axis rather than a stacked block per
-    /// component, and the doors to the variables the components read
-    /// are one line ([`edit_doors`]).
+    /// stand-alone slot is; a right-click on a component opens its own
+    /// doors. A used `range…` door's state is on the row, beside the
+    /// doors ([`Self::range_state_ui`]); a naming field and the doors to
+    /// the variables the components read ([`edit_doors`]) are drawn
+    /// under it.
     pub(crate) fn slot_group_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -898,59 +1132,92 @@ impl ViewerBehavior<'_> {
             SlotGroup::Scalar(row) => {
                 ui.horizontal(|ui| {
                     ui.label(row.label.as_str());
-                    // The field is all the row holds besides its picker
+                    // The field is all the row holds besides its doors
                     // and its words, so an expression has the rest.
-                    let mut after = vec![row.dimension.to_string()];
+                    let mut after = Vec::new();
                     if row.structural {
                         after.push("structural".to_owned());
                     }
-                    let picker = self.unit_picker_width(ui, node, core::slice::from_ref(row));
-                    let room = left_after(ui, &after) - picker;
-                    self.slot_value_ui(ui, node, row, FieldRoom::Left(room));
-                    self.slot_unit_ui(ui, node, core::slice::from_ref(row));
-                    ui.weak(row.dimension.to_string());
-                    if row.structural {
-                        ui.weak("structural");
-                    }
+                    // A range state's cell is budgeted while a reading
+                    // stands for the field, so the field gives it room
+                    // and the doors stay where they stand.
+                    let states = usize::from(self.has_range_reading(node, row));
+                    let room = left_after(ui, &after)
+                        - crate::widgets::doors_width(ui)
+                        - states as f32 * range_cell_width(ui);
+                    let field = self.slot_value_ui(ui, node, row, FieldRoom::Left(room));
+                    // At the row's right edge, so every row's doors stand
+                    // in one column and none moves as its field's text
+                    // does; an offer, on the row it is about so its
+                    // arrival moves no row, stands beside them.
+                    crate::widgets::at_the_right_edge(ui, |ui| {
+                        self.slot_doors_ui(ui, node, row, field.as_ref(), true);
+                        ui.horizontal(|ui| self.range_state_ui(ui, node, row, ""));
+                        ui.horizontal(|ui| self.offer_doors(ui, node, &[(row, "")]));
+                        if row.structural {
+                            ui.weak("structural");
+                        }
+                    });
                 });
                 self.edit_doors_ui(ui, [row]);
                 self.slot_notes_ui(ui, node, row);
-                ui.horizontal(|ui| {
-                    self.range_button(ui, node, row, "range?");
-                    self.name_button(ui, node, row, "name…");
-                });
             }
             SlotGroup::Vector { family, rows } => {
-                ui.horizontal(|ui| {
-                    ui.label(family.label());
-                    for (axis, row) in Axis3::ALL.iter().zip(rows.iter()) {
-                        ui.weak(axis.label());
-                        self.slot_value_ui(ui, node, row, FieldRoom::Number);
-                    }
-                    // ONE picker for the vector: the components of a
-                    // point that are written at all are written in one
-                    // unit, or the user is being told something they
-                    // did not mean to say. The picker reports a
-                    // disagreement rather than hiding it, and skips a
-                    // computed component out loud (`slot_unit_ui`).
-                    self.slot_unit_ui(ui, node, rows.as_slice());
-                    ui.weak(family.dimension().to_string());
-                });
-                self.edit_doors_ui(ui, rows.iter());
-                // The notes stay PER COMPONENT: a reading and a range
-                // are one field's. Each names its component's slot.
-                for row in rows.iter() {
-                    self.slot_notes_ui(ui, node, row);
-                }
                 let tagged: Vec<(&SlotRow, &str)> = rows
                     .iter()
                     .zip(Axis3::ALL)
                     .map(|(row, axis)| (row, axis.label()))
                     .collect();
-                ui.horizontal(|ui| self.tagged_doors(ui, node, &tagged, SlotDoor::Range));
-                ui.horizontal(|ui| self.tagged_doors(ui, node, &tagged, SlotDoor::Name));
+                ui.horizontal(|ui| {
+                    ui.label(family.label());
+                    let mut fields = Vec::new();
+                    for (axis, row) in Axis3::ALL.iter().zip(rows.iter()) {
+                        ui.weak(axis.label());
+                        let field = self.slot_value_ui(ui, node, row, FieldRoom::Number);
+                        // A right-click on a component opens that
+                        // component's own doors.
+                        if let Some(field) = &field {
+                            fields.push((row, field.clone()));
+                        }
+                    }
+                    // ONE doors menu for the vector: the components of a
+                    // point that are written at all are written in one
+                    // unit, and its unit door reports a disagreement or
+                    // a computed component rather than hiding it.
+                    for (row, field) in fields {
+                        self.slot_context_doors(node, row, &field);
+                    }
+                    crate::widgets::at_the_right_edge(ui, |ui| {
+                        self.value_doors_ui(ui, node, &tagged, None, true);
+                        ui.horizontal(|ui| {
+                            for (row, axis) in &tagged {
+                                self.range_state_ui(ui, node, row, axis);
+                            }
+                        });
+                        ui.horizontal(|ui| self.offer_doors(ui, node, &tagged));
+                    });
+                });
+                self.edit_doors_ui(ui, rows.iter());
+                // The notes stay PER COMPONENT: a reading is one
+                // field's. Each names its component's slot.
+                for row in rows.iter() {
+                    self.slot_notes_ui(ui, node, row);
+                }
             }
         }
+    }
+
+    /// **A component's right-click doors**: the doors menu of its one
+    /// slot, opened from its field alone (the vector's `…` is the whole
+    /// value's). Its doors are only read while it is opening or open.
+    fn slot_context_doors(&mut self, node: RecipeNodeId, row: &SlotRow, field: &egui::Response) {
+        if !field.secondary_clicked() && !field.context_menu_opened() {
+            return;
+        }
+        let rows = [(row, "")];
+        let (doors, writable) = self.value_doors(node, &rows, true);
+        let picked = crate::widgets::doors_context(field, &doors);
+        self.door_picked(&field.ctx, node, &rows, &writable, picked);
     }
 
     /// **The one value field: a number AND an expression.**
@@ -973,9 +1240,9 @@ impl ViewerBehavior<'_> {
     /// The number is shown in the unit the slot is WRITTEN in, scrubbed
     /// at a tick in that same unit, and authored back through the same
     /// factor ([`FieldWriting`], the text door's one-multiply
-    /// semantics), with NO unit suffix on the text: the picker beside
-    /// the field names the unit, and saying it twice adjacently says
-    /// it once.
+    /// semantics), the unit said after the number
+    /// ([`FieldShowing::unit`]): the field is where the unit is read,
+    /// and its doors' unit door is where it is changed.
     /// `room` is the room the row gives the field ([`FieldRoom`]).
     pub(crate) fn slot_value_ui(
         &mut self,
@@ -983,7 +1250,7 @@ impl ViewerBehavior<'_> {
         node: RecipeNodeId,
         row: &SlotRow,
         room: FieldRoom,
-    ) {
+    ) -> Option<egui::Response> {
         let draft = (self.drafts.expr_target == Some((node, row.slot)))
             .then_some(self.drafts.expr_text.as_str());
         // **The panel's value field, both doors and the gesture** —
@@ -995,8 +1262,10 @@ impl ViewerBehavior<'_> {
         // happens to match.
         let field = value_field_ops(
             ui,
+            Some(crate::widgets::slot_field_key(node, row.slot)),
             FieldShowing {
                 room,
+                unit: unit_in_field(row, *self.notation),
                 ..slot_showing(row, None, draft, *self.notation)
             },
             value_gesture(ValueGestureName::Slot {
@@ -1007,32 +1276,46 @@ impl ViewerBehavior<'_> {
             self.ops,
             self.notices,
         );
+        // Escape at a field holding refused text gives it back the
+        // value the document holds: in the field, or with nothing
+        // focused once Enter has left it. An Escape typed into ANOTHER
+        // field is that field's.
+        if draft.is_some()
+            && crate::widgets::escape::take_for_refused_text(
+                ui.ctx(),
+                field.as_ref().map(|field| field.id),
+            )
+        {
+            self.drafts.expr_target = None;
+            self.drafts.expr_text.clear();
+        }
         // A creation's default, focused once for the person to type
         // over ([`crate::drafts::Drafts::slot_focus`]).
         if self.drafts.slot_focus == Some((node, row.slot)) {
             self.drafts.slot_focus = None;
-            if let Some(field) = field {
+            if let Some(field) = &field {
                 field.request_focus();
             }
         }
+        field
     }
 
-    /// **The doors under a row of a profile editor's held fields**
-    /// (`pane::profile`'s `held_field`), each tagged by its field's
-    /// name: one line of `range?` and naming buttons
-    /// ([`Self::tagged_doors`], the vector group's), one line of doors
-    /// to the variables the row's fields read ([`edit_doors`]), then
-    /// each slot's notes ([`Self::slot_notes_ui`]): its reading, its
-    /// range reading, its offer and its naming field. Each row is the
-    /// committed slot's, as the document holds it: the slot every door
-    /// here acts on.
+    /// **What stands under a row of a profile editor's held fields**
+    /// (`pane::profile`'s `held_field`): a door opened from the row's
+    /// menu ([`Self::held_slot_door_menu_ui`]) to the variables the
+    /// row's fields read ([`edit_doors`]), then each slot's notes
+    /// ([`Self::slot_notes_ui`]): its refused text, its reading, its
+    /// range reading and its naming field; its refused text the held
+    /// row says, under its fields. Each row is the committed
+    /// slot's, as the document holds it: the slot every door here acts
+    /// on.
     ///
     /// **Naming and offers wait on held edits**: naming an argument's
     /// variable, or taking an offer, makes the slot read a named
     /// variable in the document, which moves the program the draft was
     /// loaded from, and the draft would reload over what it holds.
-    /// While the draft is not `untouched` the name buttons are not
-    /// drawn and the notes leave out the offer.
+    /// While the draft is not `untouched` the menu draws no name
+    /// doors, no offers are drawn, and the notes are only readings.
     pub(crate) fn held_slot_doors_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -1040,54 +1323,88 @@ impl ViewerBehavior<'_> {
         rows: &[(SlotRow, String)],
         untouched: bool,
     ) {
-        let tagged: Vec<(&SlotRow, &str)> = rows
-            .iter()
-            .map(|(row, name)| (row, name.as_str()))
-            .collect();
-        ui.horizontal(|ui| {
-            self.tagged_doors(ui, node, &tagged, SlotDoor::Range);
+        self.edit_doors_ui(ui, rows.iter().map(|(row, _)| row));
+        // The offers stand on the row's doors line, as a slot row's do,
+        // so taking one moves no row (README, `same value as`); a row
+        // with none draws no line. The line comes and goes with the
+        // draft (offered only while it is untouched), so it is a block
+        // of its own (`pane::hold`), keyed by the slots it offers for,
+        // as its neighbour the row's refusal is keyed by its step.
+        let slots: Vec<SlotId> = rows.iter().map(|(row, _)| row.slot).collect();
+        super::hold::block(ui, ("offers", node, slots), |ui| {
             if untouched
                 && rows
                     .iter()
-                    .any(|(row, _)| self.unnamed(node, row).is_some())
+                    .any(|(row, _)| !self.session.offered(node, row.slot).is_empty())
             {
-                self.tagged_doors(ui, node, &tagged, SlotDoor::Name);
+                let tagged: Vec<(&SlotRow, &str)> = rows
+                    .iter()
+                    .map(|(row, name)| (row, name.as_str()))
+                    .collect();
+                ui.horizontal(|ui| self.offer_doors(ui, node, &tagged));
             }
         });
-        self.edit_doors_ui(ui, rows.iter().map(|(row, _)| row));
+        // The refused text is said by the held row, once, under its
+        // fields (`pane::profile`): here, the readings and the naming
+        // field.
         for (row, _) in rows {
+            self.slot_readings_ui(ui, node, row, RangeShown::Under);
             if untouched {
-                self.slot_notes_ui(ui, node, row);
-            } else {
-                self.slot_readings_ui(ui, node, row);
+                self.name_field_ui(ui, node, row.slot);
             }
         }
     }
 
-    /// **One door per component, tagged**: `range` or `name`, then a
-    /// small button per row labelled by its tag — the line a vector's
-    /// group and a row of held fields both draw.
-    fn tagged_doors(
+    /// **The doors of a profile step's held fields, in its handle's
+    /// menu**: the doors menu's list ([`crate::widgets::doors_list`])
+    /// once per dimension the row's fields share, so a unit door writes
+    /// only fields it can (a point's two coordinates, not the angle
+    /// beside them). Naming waits on held edits, as
+    /// [`Self::held_slot_doors_ui`] says; the offers stand under the row
+    /// there.
+    pub(crate) fn held_slot_door_menu_ui(
         &mut self,
         ui: &mut egui::Ui,
         node: RecipeNodeId,
-        rows: &[(&SlotRow, &str)],
-        door: SlotDoor,
+        rows: &[(SlotRow, String)],
+        untouched: bool,
     ) {
-        match door {
-            SlotDoor::Range => {
-                ui.weak("range");
-                for (row, tag) in rows {
-                    self.range_button(ui, node, row, tag);
-                }
-            }
-            SlotDoor::Name => {
-                ui.weak("name");
-                for (row, tag) in rows {
-                    self.name_button(ui, node, row, tag);
-                }
+        let mut dimensions: Vec<Dimension> = Vec::new();
+        for (row, _) in rows {
+            if !dimensions.contains(&row.dimension) {
+                dimensions.push(row.dimension);
             }
         }
+        for dimension in dimensions {
+            let tagged: Vec<(&SlotRow, &str)> = rows
+                .iter()
+                .filter(|(row, _)| row.dimension == dimension)
+                .map(|(row, name)| (row, name.as_str()))
+                .collect();
+            let (doors, writable) = self.value_doors(node, &tagged, untouched);
+            let picked = crate::widgets::doors_list(ui, &doors);
+            self.door_picked(ui.ctx(), node, &tagged, &writable, picked);
+        }
+    }
+
+    /// **A held field's right-click doors**: the doors menu of its one
+    /// committed slot, opened from the `field` the profile editor drew
+    /// for it ([`crate::widgets::doors_context`]). Naming waits on held
+    /// edits ([`Self::held_slot_doors_ui`]).
+    pub(crate) fn held_slot_context_doors(
+        &mut self,
+        node: RecipeNodeId,
+        (row, name): (&SlotRow, &str),
+        field: &egui::Response,
+        untouched: bool,
+    ) {
+        if !field.secondary_clicked() && !field.context_menu_opened() {
+            return;
+        }
+        let rows = [(row, name)];
+        let (doors, writable) = self.value_doors(node, &rows, untouched);
+        let picked = crate::widgets::doors_context(field, &doors);
+        self.door_picked(&field.ctx, node, &rows, &writable, picked);
     }
 
     /// The written-unit picker for a document variable's row.
@@ -1126,124 +1443,11 @@ impl ViewerBehavior<'_> {
         }
     }
 
-    /// The written-unit picker for one slot or for a whole vector.
-    ///
-    /// **"How do I want this number written" is an edit, not a view
-    /// setting** — the unit is stored per literal and persists — so the
-    /// picker emits `SessionOp::SetSlotUnit`, one per component it
-    /// writes.
-    ///
-    /// **Each component is gated on the op's own slot admission**
-    /// ([`crate::session::DocSession::slot_unit_refusal`]), which is
-    /// what `SetSlotUnit` refuses a slot with whatever unit is picked. A
-    /// component driven by an expression has no written notation, and
-    /// the op refuses it with `SlotUnitFault::NotALiteral`. The picker
-    /// reads that refusal, not the row's driver, and carries its words
-    /// rather than composing its own. Two answers of the op are not read
-    /// here. A held value gesture refuses every `SetSlotUnit` in
-    /// `DocSession::perform` before this admission runs, and a pick made
-    /// then is refused loudly there. A unit that does not measure the
-    /// slot is the op's to refuse at the pick, and every option offered
-    /// comes off the slot's own dimension's table.
-    ///
-    /// **Over a vector, the picker writes the components that HAVE a
-    /// notation and says which it skips.** A computed component shows
-    /// its expression, not a number in some unit, so "the components
-    /// of a point are written in one unit" is a statement about the
-    /// literal ones; one driven component does not make that notation
-    /// any less the user's to choose. So:
-    ///
-    /// - every component refused: the picker reads `computed` and is
-    ///   drawn disabled, with the refusals' own sentences on its
-    ///   disabled hover;
-    /// - some refused: the picker is live over the rest, a pick writes
-    ///   the rest, and its hover says which components a pick writes
-    ///   and which it skips, followed by the skipped components'
-    ///   refusals, before the pick is made;
-    /// - none refused: the picker writes all of them.
-    ///
-    /// The selected text is the unit the WRITABLE components agree on,
-    /// else `mixed` — a disagreement is reported rather than quietly
-    /// normalized, and the document says what it says until someone
-    /// picks. A driven component's canonical rendering is not a
-    /// notation anyone chose, so it plays no part in that agreement.
-    /// A picker with no writable component therefore shows no unit.
-    ///
-    /// Nothing is drawn at all for a dimension with no units to choose
-    /// between (`Scalar`, `Count`; `widgets::unit_choices`).
-    pub(crate) fn slot_unit_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, rows: &[SlotRow]) {
-        let Some(UnitPicker {
-            first,
-            options,
-            writable,
-            refused,
-            common,
-            label,
-        }) = self.unit_picker(node, rows)
-        else {
-            return;
-        };
-        // The refusals render themselves; what is composed here is
-        // only which components a pick writes and which it skips.
-        let refusals: Vec<String> = refused
-            .iter()
-            .map(|(_, refusal)| crate::shown(refusal))
-            .collect();
-        let refusals = refusals.join("\n");
-        let written: Vec<String> = writable.iter().map(|(row, _)| row.label.clone()).collect();
-        let skipped: Vec<String> = refused.iter().map(|(row, _)| row.label.clone()).collect();
-        let skips = format!(
-            "a pick writes {} and skips {}:\n{refusals}",
-            written.join(", "),
-            skipped.join(", "),
-        );
-        let picker = ui.add_enabled_ui(!writable.is_empty(), |ui| {
-            // `id_salt` off the first component's slot: two vectors on
-            // one node (a plane's origin and its normal) draw two
-            // pickers, and egui identifies a popup by its id.
-            egui::ComboBox::from_id_salt((node.0, format!("{:?}", first.slot), "unit"))
-                .selected_text(label)
-                // The pickers' one width (`widgets::UNIT_PICKER_WIDTH`):
-                // this combo draws the same table's symbols and cannot
-                // be narrower than they are.
-                .width(UNIT_PICKER_WIDTH)
-                .show_ui(ui, |ui| {
-                    let mut picked = None;
-                    for option in options {
-                        let selected = common == Some(option);
-                        if ui.selectable_label(selected, option.symbol()).clicked() && !selected {
-                            picked = Some(option);
-                        }
-                    }
-                    picked
-                })
-        });
-        let combo = picker.inner;
-        if !refused.is_empty() {
-            // Disabled, the hover is why; live, it is what a pick does
-            // and skips. egui reads exactly one of the two hooks.
-            let _ = combo
-                .response
-                .clone()
-                .on_disabled_hover_text(&refusals)
-                .on_hover_text(&skips);
-        }
-        if let Some(unit) = combo.inner.flatten() {
-            for (row, _) in &writable {
-                self.ops.push(SessionOp::SetSlotUnit {
-                    node,
-                    slot: row.slot,
-                    unit,
-                });
-            }
-        }
-    }
-
-    /// **What [`Self::slot_unit_ui`] draws for `rows`**: `None` where
-    /// it draws nothing (no rows, or a dimension with no units to
-    /// choose between); else its choices, each component with the unit
-    /// it is shown in or what `SetSlotUnit` would refuse it with, the
-    /// unit they agree on, and the label the picker shows.
+    /// **What a value's unit door offers for `rows`**: `None` where it
+    /// offers nothing (no rows, or a dimension with no units to choose
+    /// between); else its choices, each component with the unit it is
+    /// shown in or what `SetSlotUnit` would refuse it with, and the unit
+    /// they agree on.
     fn unit_picker<'r>(&self, node: RecipeNodeId, rows: &'r [SlotRow]) -> Option<UnitPicker<'r>> {
         let first = rows.first()?;
         let options = unit_choices(first.dimension);
@@ -1267,29 +1471,12 @@ impl ViewerBehavior<'_> {
             .all(|(_, unit)| *unit == first_unit)
             .then_some(first_unit)
             .flatten();
-        let label = match (common, writable.is_empty()) {
-            (_, true) => "computed",
-            (Some(unit), false) => unit.symbol(),
-            (None, false) => "mixed",
-        };
         Some(UnitPicker {
-            first,
             options,
             writable,
             refused,
             common,
-            label,
         })
-    }
-
-    /// **The width [`Self::slot_unit_ui`] takes for `rows`** on `ui`'s
-    /// line, its spacing included: egui's combo box is its label, its
-    /// icon and their spacing, at least [`UNIT_PICKER_WIDTH`], inside
-    /// the button padding (`egui::containers::combo_box`). Nothing
-    /// where it draws nothing.
-    fn unit_picker_width(&self, ui: &egui::Ui, node: RecipeNodeId, rows: &[SlotRow]) -> f32 {
-        self.unit_picker(node, rows)
-            .map_or(0.0, |picker| combo_width(ui, picker.label))
     }
 
     /// The doors to the variables `rows` read ([`edit_doors`]), one
@@ -1306,112 +1493,221 @@ impl ViewerBehavior<'_> {
         }
     }
 
-    /// What a slot has to SAY, under its row ([`Self::slot_readings_ui`]),
-    /// then its offer and its naming field.
+    /// What a slot has to SAY, under its row: why the text its field
+    /// holds was refused ([`refused_words`]), its readings
+    /// ([`Self::slot_readings_ui`]), then its naming field.
     pub(crate) fn slot_notes_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow) {
-        self.slot_readings_ui(ui, node, row);
-        self.offer_ui(ui, node, row.slot);
+        let refused = (self.drafts.expr_target == Some((node, row.slot)))
+            .then(|| {
+                crate::session::parse_text(self.session.committed_doc(), &self.drafts.expr_text)
+                    .err()
+            })
+            .flatten();
+        super::hold::block(ui, ("refused", node, row.slot), |ui| {
+            if let Some(refused) = refused {
+                crate::widgets::message_toned(
+                    ui,
+                    refused_words(&refused, row.dimension),
+                    &self.theme,
+                    Tone::Actionable,
+                );
+            }
+        });
+        // The bound the node's failure states for this slot, beside the
+        // field its lead opens, in a block of its own: a failure that
+        // lands later moves no row under the pointer.
+        let bound = self.slot_bound(node, row.slot);
+        super::hold::block(ui, ("bound", node, row.slot), |ui| {
+            if let Some(bound) = bound {
+                crate::widgets::message_toned(ui, bound, &self.theme, Tone::Actionable);
+            }
+        });
+        self.slot_readings_ui(ui, node, row, RangeShown::OnTheRow);
         self.name_field_ui(ui, node, row.slot);
     }
 
-    /// The notes a slot says under its row ([`slot_notes`]), with the
-    /// session's `range?` reading when one was taken for this field,
-    /// and its stop while it is proving.
-    fn slot_readings_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow) {
+    /// **The bound `node`'s failure states for `slot`**, "under 50 mm",
+    /// told in the frame's working notation: read off the lead its
+    /// failed row offers for the slot ([`ViewerBehavior::failed_rows`]).
+    fn slot_bound(&self, node: RecipeNodeId, slot: pncad::document::SlotId) -> Option<String> {
+        self.failed_row(node)?
+            .offers
+            .iter()
+            .find_map(|offer| match offer {
+                crate::recourse::Offer::Lead(crate::recourse::Lead::Slot { slot: at, .. })
+                    if *at == slot =>
+                {
+                    offer.bound(*self.notation)
+                }
+                _ => None,
+            })
+    }
+
+    /// The notes a slot says under its row ([`slot_notes`]), in a hold
+    /// block of their own: a reading that lands later moves no row
+    /// under the pointer. Where the row has no room for its `range?`
+    /// reading ([`RangeShown::Under`]), the reading and its stop are
+    /// here too.
+    fn slot_readings_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        node: RecipeNodeId,
+        row: &SlotRow,
+        range: RangeShown,
+    ) {
+        let target = RangeTarget::Slot {
+            node,
+            slot: row.slot,
+        };
+        let (lines, proving) = match range {
+            RangeShown::Under => self.range_lines(&target),
+            RangeShown::OnTheRow => (Vec::new(), false),
+        };
+        super::hold::block(ui, ("readings", node, row.slot), |ui| {
+            let clicked = slot_notes(
+                ui,
+                &self.theme,
+                row,
+                &lines,
+                self.session.doc(),
+                *self.notation,
+            );
+            self.ops.extend(clicked.map(SessionOp::Follow));
+        });
+        // The stop, a door, in a block of its own under the readings: a
+        // reading that grows above it is taken up by the hold.
+        super::hold::block(ui, ("readings_stop", node, row.slot), |ui| {
+            if proving && stop_link(ui) {
+                self.ops.push(SessionOp::StopRange);
+            }
+        });
+    }
+
+    /// **A used `range…` door's state, on its row** (`proven 5…20 mm`):
+    /// the reading's first line, `tag` ahead of it for a component, in a
+    /// cell of fixed width ([`range_cell_width`]) on one line, cut short
+    /// where it is longer, the whole reading on its hover; beside it a
+    /// slot of fixed width that holds the run's stop while it proves.
+    /// Nothing the run writes changes the row's height or moves its
+    /// doors: the cell is the same size whatever it says. Nothing while
+    /// no run was taken for the field.
+    fn range_state_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow, tag: &str) {
         let target = RangeTarget::Slot {
             node,
             slot: row.slot,
         };
         let (lines, proving) = self.range_lines(&target);
-        let clicked = slot_notes(
-            ui,
-            &self.theme,
-            row,
-            &lines,
-            self.session.doc(),
-            *self.notation,
+        let Some(first) = lines.first() else {
+            return;
+        };
+        let height = ui.spacing().interact_size.y;
+        // Right to left: the stop's slot stands rightmost, nearest the
+        // doors, drawn empty once the run has stopped.
+        let stop_width = text_width(ui, STOP, egui::TextStyle::Body);
+        ui.allocate_ui_with_layout(
+            egui::vec2(stop_width, height),
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                ui.set_min_width(stop_width);
+                if proving && stop_link(ui) {
+                    self.ops.push(SessionOp::StopRange);
+                }
+            },
         );
-        self.ops.extend(clicked.map(SessionOp::Follow));
-        if proving && stop_link(ui) {
-            self.ops.push(SessionOp::StopRange);
-        }
+        let state = if tag.is_empty() {
+            crate::tree::said(first)
+        } else {
+            format!("{tag} {}", crate::tree::said(first))
+        };
+        let detail: Vec<String> = lines.iter().map(crate::tree::said).collect();
+        let cell = ui.add_sized(
+            egui::vec2(RANGE_STATE_WIDTH, height),
+            egui::Label::new(crate::app::toned(state, &self.theme, Tone::Advisory)).truncate(),
+        );
+        let _ = cell.on_hover_text(detail.join("\n"));
     }
-
-    /// **The offer a typed value earns** (D10), under its row: each
-    /// existing variable of equal value as a button whose click makes
-    /// the slot read it ([`SessionOp::SetSlotVariable`]), and a button
-    /// that declines, keeping the variable the typing minted
+    /// **The offer a typed value earns** (D10), on its row's doors
+    /// line: `same value as`, then one menu per row on offer — `▾`
+    /// alone for a row drawn without a tag. The menu lists each existing
+    /// variable of equal value as a button whose click makes the slot
+    /// read it ([`SessionOp::SetSlotVariable`]), and a button that
+    /// declines, keeping the variable the typing minted
     /// ([`SessionOp::DeclineOffer`]). An unnamed variable's button
     /// opens the naming field instead, empty: a variable two slots
     /// share has a name (VR2), and the commit names it and shares it as
     /// one step. Nothing is drawn while nothing is offered
     /// (`DocSession::offered`).
-    fn offer_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, slot: SlotId) {
-        let offered = self.session.offered(node, slot);
+    ///
+    /// **A menu on a line the row already has**, so an offer arriving
+    /// moves no row under the pointer.
+    fn offer_doors(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, rows: &[(&SlotRow, &str)]) {
+        let offered: Vec<(SlotId, &str, Vec<props::Offered>)> = rows
+            .iter()
+            .map(|(row, tag)| (row.slot, *tag, self.session.offered(node, row.slot)))
+            .filter(|(_, _, offered)| !offered.is_empty())
+            .collect();
         if offered.is_empty() {
             return;
         }
-        ui.horizontal_wrapped(|ui| {
-            crate::widgets::message_toned(ui, "same value as", &self.theme, Tone::Advisory);
-            for offer in offered {
-                let named = self.session.committed_doc().var_name(offer.var).is_some();
-                let hover = if named { OFFER_HOVER } else { SHARE_HOVER };
-                if !ui
-                    .add(egui::Button::new(offer.label.as_str()).small())
-                    .on_hover_text(hover)
+        crate::widgets::message_toned(ui, OFFERED, &self.theme, Tone::Advisory);
+        for (slot, tag, offered) in offered {
+            let label = if tag.is_empty() {
+                "▾".to_owned()
+            } else {
+                format!("{tag} ▾")
+            };
+            ui.menu_button(label, |ui| {
+                for offer in offered {
+                    let named = self.session.committed_doc().var_name(offer.var).is_some();
+                    let hover = if named { OFFER_HOVER } else { SHARE_HOVER };
+                    if !ui
+                        .button(offer.label.as_str())
+                        .on_hover_text(hover)
+                        .clicked()
+                    {
+                        continue;
+                    }
+                    if named {
+                        self.ops.push(SessionOp::SetSlotVariable {
+                            node,
+                            slot,
+                            var: offer.var,
+                            name: None,
+                        });
+                    } else {
+                        self.open_name_field(ui.ctx(), node, slot, offer.var, true);
+                    }
+                }
+                if ui
+                    .button(KEEP_SEPARATE)
+                    .on_hover_text(DECLINE_HOVER)
                     .clicked()
                 {
-                    continue;
+                    self.ops.push(SessionOp::DeclineOffer { node, slot });
                 }
-                if named {
-                    self.ops.push(SessionOp::SetSlotVariable {
-                        node,
-                        slot,
-                        var: offer.var,
-                        name: None,
-                    });
-                } else {
-                    self.drafts.name_draft = Some(NameDraft {
-                        node,
-                        slot,
-                        var: offer.var,
-                        share: true,
-                        text: String::new(),
-                    });
-                }
-            }
-            if ui
-                .add(egui::Button::new("keep separate").small())
-                .on_hover_text(DECLINE_HOVER)
-                .clicked()
-            {
-                self.ops.push(SessionOp::DeclineOffer { node, slot });
-            }
-        });
-    }
-
-    /// The button that opens the naming field for the variable a slot
-    /// reads — drawn only where that variable is unnamed, since a named
-    /// one is renamed at its own row. The field opens empty: nothing
-    /// proposes a name (Ev, PR 4247), and the document holds none until
-    /// the person types one and commits it (VR2).
-    fn name_button(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow, label: &str) {
-        let Some(var) = self.unnamed(node, row) else {
-            return;
-        };
-        if ui
-            .add(egui::Button::new(label).small())
-            .on_hover_text(NAME_HOVER)
-            .clicked()
-        {
-            self.drafts.name_draft = Some(NameDraft {
-                node,
-                slot: row.slot,
-                var,
-                share: false,
-                text: String::new(),
             });
         }
+    }
+
+    /// **Open the naming field** for `var`, the variable `slot` reads
+    /// (`share`: on offer there, to be shared once named), empty, and
+    /// taking the keyboard as it is drawn.
+    fn open_name_field(
+        &mut self,
+        ctx: &egui::Context,
+        node: RecipeNodeId,
+        slot: SlotId,
+        var: VarId,
+        share: bool,
+    ) {
+        self.drafts.name_draft = Some(NameDraft {
+            node,
+            slot,
+            var,
+            share,
+            text: String::new(),
+        });
+        crate::widgets::open_door(ctx, name_field_id(node, slot, var));
     }
 
     /// The unnamed variable `row`'s slot reads, which its naming
@@ -1463,7 +1759,11 @@ impl ViewerBehavior<'_> {
             let Some(draft) = self.drafts.name_draft.as_mut() else {
                 return;
             };
-            let field = ui.add(egui::TextEdit::singleline(&mut draft.text).desired_width(120.0));
+            let field = crate::widgets::door_field(
+                ui,
+                egui::TextEdit::singleline(&mut draft.text).desired_width(120.0),
+                name_field_id(node, slot, var),
+            );
             let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             let name = VarName::new(draft.text.trim());
             let button = ui.add_enabled(name.is_ok(), egui::Button::new("Name").small());
@@ -1506,6 +1806,17 @@ impl ViewerBehavior<'_> {
     /// **The session's `range?` reading for `target`**: its lines, and
     /// whether the run is still proving. No lines while no run was taken
     /// for that field, or the document changed since.
+    /// Whether a `range?` reading stands for `row`'s field.
+    fn has_range_reading(&self, node: RecipeNodeId, row: &SlotRow) -> bool {
+        let target = RangeTarget::Slot {
+            node,
+            slot: row.slot,
+        };
+        self.session
+            .range()
+            .is_some_and(|reading| reading.target == target)
+    }
+
     fn range_lines(&self, target: &RangeTarget) -> (Vec<Sentence>, bool) {
         self.session
             .range()
@@ -1515,33 +1826,163 @@ impl ViewerBehavior<'_> {
             })
     }
 
-    /// **The button that starts one slot's `range?` run.**
-    ///
-    /// Greyed ahead of the click by the kernel's admission door, which
-    /// runs no geometry ([`crate::session::DocSession::range_refusal`]):
-    /// the disabled control says the refused operation's own words. The
-    /// reading lands in [`Self::slot_notes_ui`], in the slot's unit.
-    pub(crate) fn range_button(
+    /// **One slot's doors menu** ([`crate::widgets::doors_menu`]): its
+    /// `…`, which a right-click on its `field` also opens, offering its
+    /// unit, its range run and, where its variable has no name and
+    /// `naming` holds, naming it. What a door opens is drawn under the
+    /// row by [`Self::slot_notes_ui`].
+    pub(crate) fn slot_doors_ui(
         &mut self,
         ui: &mut egui::Ui,
         node: RecipeNodeId,
         row: &SlotRow,
-        label: &str,
+        field: Option<&egui::Response>,
+        naming: bool,
     ) {
-        let target = RangeTarget::Slot {
-            node,
-            slot: row.slot,
+        self.value_doors_ui(ui, node, &[(row, "")], field, naming);
+    }
+
+    /// **A value row's doors menu**: [`Self::slot_doors_ui`] over the
+    /// components of one value, each tagged, under one unit door that
+    /// writes every literal component.
+    pub(crate) fn value_doors_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        node: RecipeNodeId,
+        rows: &[(&SlotRow, &str)],
+        field: Option<&egui::Response>,
+        naming: bool,
+    ) {
+        let Some((first, _)) = rows.first() else {
+            return;
         };
-        let refused = self.session.range_refusal(&target);
-        let restarts = self.proving(&target);
-        // A scalar row's button says it restarts; a vector's tagged one
-        // keeps its axis tag and says so on hover.
-        let label = if restarts && label == "range?" {
-            "restart"
-        } else {
-            label
+        let (doors, writable) = self.value_doors(node, rows, naming);
+        let salt = ("doors", node.0, format!("{:?}", first.slot));
+        let picked = crate::widgets::doors_menu(ui, salt, field, &doors);
+        self.door_picked(ui.ctx(), node, rows, &writable, picked);
+    }
+
+    /// **What a value's doors offer** ([`Self::value_doors_ui`]), and
+    /// the components a unit pick writes.
+    fn value_doors(
+        &self,
+        node: RecipeNodeId,
+        rows: &[(&SlotRow, &str)],
+        naming: bool,
+    ) -> (crate::widgets::ValueDoors, Vec<SlotId>) {
+        let owned: Vec<SlotRow> = rows.iter().map(|(row, _)| (*row).clone()).collect();
+        let picker = self.unit_picker(node, &owned);
+        let writable: Vec<SlotId> = picker
+            .as_ref()
+            .map(|picker| picker.writable.iter().map(|(row, _)| row.slot).collect())
+            .unwrap_or_default();
+        let unit = picker.map(|picker| {
+            let refusals: Vec<String> = picker
+                .refused
+                .iter()
+                .map(|(_, refusal)| crate::shown(refusal))
+                .collect();
+            let refusals = refusals.join("\n");
+            let written: Vec<String> = picker
+                .writable
+                .iter()
+                .map(|(row, _)| row.label.clone())
+                .collect();
+            let skipped: Vec<String> = picker
+                .refused
+                .iter()
+                .map(|(row, _)| row.label.clone())
+                .collect();
+            crate::widgets::UnitDoor {
+                options: picker.options,
+                shown: picker.common,
+                refused: picker.writable.is_empty().then(|| refusals.clone()),
+                skips: (!picker.writable.is_empty() && !picker.refused.is_empty()).then(|| {
+                    format!(
+                        "a pick writes {} and skips {}:\n{refusals}",
+                        written.join(", "),
+                        skipped.join(", "),
+                    )
+                }),
+            }
+        });
+        let slots = rows
+            .iter()
+            .map(|(row, tag)| {
+                let target = RangeTarget::Slot {
+                    node,
+                    slot: row.slot,
+                };
+                let range = match self.session.range_refusal(&target) {
+                    Some(refusal) => Err(crate::shown(&refusal)),
+                    None => Ok(self.proving(&target)),
+                };
+                let doors = crate::widgets::SlotDoors {
+                    name: naming && self.unnamed(node, row).is_some(),
+                    range,
+                };
+                ((*tag).to_owned(), doors)
+            })
+            .collect();
+        (crate::widgets::ValueDoors { unit, slots }, writable)
+    }
+
+    /// **What a door picked in a value's doors menu does**: naming opens
+    /// the naming field under the row, a range starts its run, and a
+    /// unit is written into every `writable` component.
+    fn door_picked(
+        &mut self,
+        ctx: &egui::Context,
+        node: RecipeNodeId,
+        rows: &[(&SlotRow, &str)],
+        writable: &[SlotId],
+        picked: Option<DoorPicked>,
+    ) {
+        match picked {
+            Some(DoorPicked::Name(i)) => {
+                if let Some((row, _)) = rows.get(i)
+                    && let Some(var) = self.unnamed(node, row)
+                {
+                    self.open_name_field(ctx, node, row.slot, var, false);
+                }
+            }
+            Some(DoorPicked::Range(i)) => {
+                if let Some((row, _)) = rows.get(i) {
+                    self.ops.push(SessionOp::ProveRange {
+                        target: RangeTarget::Slot {
+                            node,
+                            slot: row.slot,
+                        },
+                    });
+                }
+            }
+            Some(DoorPicked::Unit(unit)) => {
+                for &slot in writable {
+                    self.ops.push(SessionOp::SetSlotUnit { node, slot, unit });
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// **A free variable's doors menu**: its `…`, which a right-click
+    /// on its field also opens, offering its range run. Its unit and
+    /// dimension are pickers on its row.
+    fn variable_doors_ui(&mut self, ui: &mut egui::Ui, var: VarId, field: Option<&egui::Response>) {
+        let target = RangeTarget::Variable { var };
+        let range = match self.session.range_refusal(&target) {
+            Some(refusal) => Err(crate::shown(&refusal)),
+            None => Ok(self.proving(&target)),
         };
-        if range_control(ui, label, refused.as_ref(), restarts) {
+        let doors = crate::widgets::ValueDoors {
+            unit: None,
+            slots: vec![(
+                String::new(),
+                crate::widgets::SlotDoors { name: false, range },
+            )],
+        };
+        let salt = ("variable-doors", var.full().to_string());
+        if let Some(DoorPicked::Range(_)) = crate::widgets::doors_menu(ui, salt, field, &doors) {
             self.ops.push(SessionOp::ProveRange { target });
         }
     }
@@ -1552,32 +1993,12 @@ impl ViewerBehavior<'_> {
     pub(crate) fn variable_range_ui(&mut self, ui: &mut egui::Ui, row: &VariableRow) {
         let target = RangeTarget::Variable { var: row.var };
         let (lines, proving) = self.range_lines(&target);
-        let refused = self.session.range_refusal(&target);
-        let asked = range_notes(
-            ui,
-            &self.theme,
-            &lines,
-            self.session.doc(),
-            proving,
-            refused.as_ref(),
-        );
+        let asked = range_notes(ui, &self.theme, &lines, self.session.doc(), proving);
         self.ops.extend(asked.followed.map(SessionOp::Follow));
         if asked.stop {
             self.ops.push(SessionOp::StopRange);
         }
-        if asked.range {
-            self.ops.push(SessionOp::ProveRange { target });
-        }
     }
-}
-
-/// Which tagged door a line of them offers ([`ViewerBehavior::tagged_doors`]).
-#[derive(Clone, Copy, Debug)]
-enum SlotDoor {
-    /// `range?`.
-    Range,
-    /// The naming button.
-    Name,
 }
 
 /// **An assertion's bound shape row**: the shapes its claim can take
@@ -1633,6 +2054,14 @@ impl Direction {
         }
     }
 
+    /// The fold its rows are under in the inspector.
+    pub(crate) fn fold(self) -> &'static str {
+        match self {
+            Self::Reads => "Reads",
+            Self::ReadBy => "Read by",
+        }
+    }
+
     /// A row's seat, as its line opens.
     pub(crate) fn seat(self, seat: crate::relations::Seat) -> String {
         match self {
@@ -1640,6 +2069,30 @@ impl Direction {
             Self::ReadBy => format!("{} of:", seat.label()),
         }
     }
+}
+
+/// **What edits a node**, as one value the inspector draws by matching
+/// on (`ViewerBehavior::edit_surface_ui`): so "carries no parameters"
+/// is the one arm with nothing else to draw, and cannot be said over a
+/// profile's editor.
+#[derive(Clone, Debug)]
+pub(crate) enum EditSurface {
+    /// Its slot rows, one per value; for a profile the editor cannot
+    /// hold, under why it cannot.
+    Slots {
+        /// The rows.
+        groups: Vec<SlotGroup>,
+        /// Why the profile editor does not hold it, where it is a
+        /// profile.
+        unheld: Option<String>,
+    },
+    /// The profile editor, whose fields are its slots'.
+    Profile,
+    /// A placement: its slot rows, then its mates and the door to its
+    /// editor.
+    Placement(Vec<SlotGroup>),
+    /// Nothing edits it.
+    Nothing,
 }
 
 /// What a click on a placement's controls asked for.
@@ -1716,11 +2169,8 @@ pub(crate) fn relation_rows(
             };
             if let Some(tool) = tool
                 && ui
-                    .small_button(ToolKind::Repick.button())
-                    .on_hover_text(format!(
-                        "pick what the {} reads from now on",
-                        row.seat.label()
-                    ))
+                    .small_button(tool.button())
+                    .on_hover_text(tool.hover())
                     .clicked()
             {
                 opened = Some(tool);
@@ -1729,6 +2179,63 @@ pub(crate) fn relation_rows(
     }
     opened
 }
+
+/// **Where a profile is drawn**, under its relations, which are folded:
+/// **Draw on…**, which puts it on a face or a datum (a framed profile
+/// has it on its frame's row too), and on a framed profile **Draw
+/// free**, which takes it off its frame ([`SessionOp::DrawFree`]), its
+/// hover saying what moves with it ([`crate::combine::moved_with`]).
+/// Nothing for any other node. The answer is the tool a click opened.
+fn drawn_on_ui(
+    ui: &mut egui::Ui,
+    session: &crate::session::DocSession,
+    node: RecipeNodeId,
+    tol: pncad::geom_core::Tol,
+    ops: &mut Vec<SessionOp>,
+) -> Option<crate::combine::RepickTool> {
+    let doc = session.committed_doc();
+    let Some(pncad::document::Node::Profile(profile)) = doc.node(node) else {
+        return None;
+    };
+    let mut opened = None;
+    ui.horizontal_wrapped(|ui| {
+        if profile.on.is_none() {
+            ui.label("drawn free, in its own coordinates");
+        }
+        let tool = crate::combine::RepickTool::aimed(doc, node, OperandSlot::Frame, tol);
+        if let Some(tool) = tool
+            && ui
+                .small_button(tool.button())
+                .on_hover_text(tool.hover())
+                .clicked()
+        {
+            opened = Some(tool);
+        }
+        if profile.on.is_some() {
+            // Said only on hover, read once per document change.
+            let said = || {
+                let moves = session.moved_with(node);
+                crate::combine::moves_line(&moves, pncad::document::Speaker::of(doc))
+            };
+            if ui
+                .small_button(DRAW_FREE)
+                .on_hover_ui(|ui| {
+                    ui.label(format!(
+                        "take it off its frame, into its own coordinates; {}",
+                        said()
+                    ));
+                })
+                .clicked()
+            {
+                ops.push(SessionOp::DrawFree { node });
+            }
+        }
+    });
+    opened
+}
+
+/// The button that takes a profile off its frame.
+pub(crate) const DRAW_FREE: &str = "Draw free";
 
 /// The word between what a read reaches and the named variable it
 /// reads it through; the placement editor's "copy of" row says it too.
@@ -1785,7 +2292,14 @@ pub(crate) fn standing_verdict(
     said: &HeldNodes,
     on_screen: &Doc<ProfileProgram>,
 ) -> Option<Selection> {
-    let by = crate::frame::landed_speaker(landed).or_held(said);
+    // With nothing landed, the document on screen says its nodes: a node
+    // it holds is never "not in this document".
+    let by = landed
+        .map_or_else(
+            || Speaker::of(on_screen),
+            |landed| crate::frame::landed_speaker(Some(landed)),
+        )
+        .or_held(said);
     let followed = standing.said(asked, by).and_then(|line| {
         crate::widgets::sentence(ui, &line, on_screen, Some((theme, Tone::Advisory)))
     });
@@ -1865,7 +2379,18 @@ pub(crate) fn slot_showing(
         number,
         text,
         source,
+        unit: None,
     }
+}
+
+/// **The unit a slot's field says after its number**: the unit it is
+/// written in, where its dimension has units to choose between — the
+/// one its doors' unit door picks.
+pub(crate) fn unit_in_field(row: &SlotRow, notation: Notation) -> Option<&'static str> {
+    if unit_choices(row.dimension).is_empty() {
+        return None;
+    }
+    props::rendering_unit(row.dimension, row.unit, notation).map(|unit| unit.symbol())
 }
 
 /// **The width a row leaves its field** — what is left of `ui`'s line
@@ -1900,6 +2425,8 @@ struct RowPickers {
     dimension: Option<Dimension>,
     /// The written unit's, showing this one ([`unit_shown`]).
     unit: Option<UnitDef>,
+    /// Whether its doors menu offers a range run.
+    range: bool,
 }
 
 impl RowPickers {
@@ -1910,7 +2437,12 @@ impl RowPickers {
             .dimension
             .map_or(0.0, |dimension| combo_width(ui, &dimension.to_string()));
         let unit = self.unit.map_or(0.0, |unit| combo_width(ui, unit.symbol()));
-        dimension + unit
+        let doors = if self.range {
+            crate::widgets::doors_width(ui)
+        } else {
+            0.0
+        };
+        dimension + unit + doors
     }
 }
 
@@ -1946,11 +2478,9 @@ fn text_width(ui: &egui::Ui, text: &str, style: egui::TextStyle) -> f32 {
     })
 }
 
-/// What a slot row's unit picker shows and writes
+/// What a value's unit door offers and writes
 /// (`ViewerBehavior::unit_picker`).
 struct UnitPicker<'r> {
-    /// The first component, whose slot salts the combo's id.
-    first: &'r SlotRow,
     /// The units to choose between.
     options: Vec<UnitDef>,
     /// The components a pick writes, each with the unit it is shown in.
@@ -1959,8 +2489,6 @@ struct UnitPicker<'r> {
     refused: Vec<(&'r SlotRow, Refusal)>,
     /// The unit the writable components agree on.
     common: Option<UnitDef>,
-    /// What the picker shows.
-    label: &'static str,
 }
 
 /// **A free variable's value field**: its number, in the unit it was
@@ -1977,6 +2505,7 @@ pub(crate) fn variable_showing(row: &VariableRow, notation: Notation) -> FieldSh
         number: props::shown_value(writing.unit, row.value.as_f64()),
         text: None,
         source: None,
+        unit: None,
     }
 }
 
@@ -2008,6 +2537,7 @@ pub(crate) fn defined_showing(row: &props::DefinedRow, notation: Notation) -> Fi
         ),
         text: Some(said.value),
         source: Some(row.definition.formula.clone()),
+        unit: None,
     }
 }
 /// **The two doors a variable's field has**: a bare number is a
@@ -2026,13 +2556,27 @@ pub(crate) fn variable_doors(
 
 /// **The two doors a slot's field has**: a bare number through
 /// `SessionOp::SetSlot`, which replaces an expression as it replaces a
-/// literal, anything else through `SessionOp::SetSlotExpression`.
+/// literal, anything else through `SessionOp::SetSlotExpression`. A
+/// bare zero is the constant `0`, through the text door.
 pub(crate) fn slot_doors(
     node: RecipeNodeId,
     slot: SlotId,
 ) -> FieldVocabulary<impl Fn(SlotValue) -> SessionOp, impl Fn(String) -> SessionOp> {
     FieldVocabulary {
-        number: move |value| SessionOp::SetSlot { node, slot, value },
+        // A lone `0` reads the constant, as the text door reads `0`
+        // (`props::is_lone_zero`): a count's `0` too, the integer
+        // constant.
+        number: move |value| {
+            if props::is_lone_zero(value) {
+                SessionOp::SetSlotExpression {
+                    node,
+                    slot,
+                    text: "0".to_owned(),
+                }
+            } else {
+                SessionOp::SetSlot { node, slot, value }
+            }
+        },
         text: move |text| SessionOp::SetSlotExpression { node, slot, text },
     }
 }
@@ -2054,6 +2598,7 @@ pub(crate) fn reading_notes(
     value: &Result<props::Reading, props::SlotFault>,
     dimension: Dimension,
     notation: Notation,
+    doc: &Doc<ProfileProgram>,
 ) -> Vec<String> {
     let values = match value {
         Ok(props::Reading::PerMember(members)) => Some(format!(
@@ -2064,7 +2609,7 @@ pub(crate) fn reading_notes(
     };
     values
         .into_iter()
-        .chain(reading_faults(subject, value))
+        .chain(reading_faults(subject, value, doc))
         .collect()
 }
 
@@ -2073,18 +2618,26 @@ pub(crate) fn reading_notes(
 /// evaluate, each refusal among its members with the members it
 /// refused at. Empty for a reading that refused nowhere: the part of
 /// [`reading_notes`] that is about refusals.
+///
+/// Each fault is spoken by `doc`, the document the reading was read
+/// from: a variable it holds by its name, one it does not in words, never
+/// by its id (G4).
 pub(crate) fn reading_faults(
     subject: &str,
     value: &Result<props::Reading, props::SlotFault>,
+    doc: &Doc<ProfileProgram>,
 ) -> Vec<String> {
     match value {
         Ok(props::Reading::One(_)) => Vec::new(),
         Ok(props::Reading::PerMember(members)) => members
-            .refusals()
+            .refusals(doc)
             .into_iter()
             .map(|line| format!("{subject} {line}"))
             .collect(),
-        Err(error) => vec![format!("{subject}: {error}")],
+        Err(error) => vec![format!(
+            "{subject}: {}",
+            crate::tree::said(&Said(error, Speaker::of(doc)).sentence())
+        )],
     }
 }
 
@@ -2112,7 +2665,7 @@ fn slot_notes(
     on_screen: &Doc<ProfileProgram>,
     notation: Notation,
 ) -> Option<Selection> {
-    for line in reading_notes(&row.label, &row.value, row.dimension, notation) {
+    for line in reading_notes(&row.label, &row.value, row.dimension, notation, on_screen) {
         crate::widgets::message_toned(ui, line, theme, Tone::Advisory);
     }
     let mut clicked = None;
@@ -2254,10 +2807,50 @@ pub(crate) fn no_field_wording(said: &str) -> String {
     format!("{said} has no field to type into: its notation cannot name its value")
 }
 
+/// **What a field holding refused text says under it**: an unknown
+/// unit names the units a value of `dimension` is written in, and
+/// Escape; any other refusal is the parser's sentence.
+pub(crate) fn refused_words(
+    refused: &crate::session::ParseRefusal,
+    dimension: Dimension,
+) -> String {
+    let pncad::document::ParseError::UnknownUnit { symbol, .. } = &*refused.0 else {
+        return format!("{refused} — Escape puts back the value held");
+    };
+    let symbols: Vec<&str> = dimension
+        .quantity()
+        .map(|quantity| quantity.units().map(|unit| unit.symbol()).collect())
+        .unwrap_or_default();
+    // A count has no unit table, and a scalar's holds the bare number
+    // (the empty symbol) beside its named units.
+    let bare = symbols.is_empty() || symbols.contains(&"");
+    let named: Vec<&str> = symbols.into_iter().filter(|s| !s.is_empty()).collect();
+    let listed = match named.as_slice() {
+        [] => None,
+        [one] => Some((*one).to_owned()),
+        [head @ .., last] => Some(format!("{} or {last}", head.join(", "))),
+    };
+    let written = match (bare, listed) {
+        (_, None) => "is a bare number".to_owned(),
+        (true, Some(listed)) => format!("is a bare number or written in {listed}"),
+        (false, Some(listed)) => format!("is written in {listed}"),
+    };
+    let a = dimension.article();
+    format!("{symbol:?} is not a unit: {a} {dimension} {written}. Escape puts back the value held")
+}
+
 /// Where the variables list remembers the selection it last drew, so a
 /// variable selected since is brought into view once
 /// ([`ViewerBehavior::variables_ui`]).
 const VARIABLES_SAW: &str = "variables_saw";
+
+/// The naming field of `var`, read by `slot` on `node`.
+fn name_field_id(node: RecipeNodeId, slot: SlotId, var: VarId) -> egui::Id {
+    egui::Id::new(("name-field", node, slot, var))
+}
+
+/// The add-variable form's name field.
+const NEW_VARIABLE_FIELD: &str = "new-variable-name";
 
 /// What stands between two [`edit_doors`] on their line.
 const EDIT_DOOR_SEPARATOR: &str = "·";
@@ -2307,8 +2900,14 @@ fn free_move_probe(
     // translation components; the op vocabulary takes any rigid frame.
     let frame_of = |written: [f64; 3]| Frame::translation(written.map(|v| field.authored(v)));
     let ProbeOps { gesture, typed } = free_move_gesture(node, frame_of);
-    ui.horizontal(|ui| {
-        vec3_row_ops(ui, field, (&mut written, over), gesture, typed, ops);
+    // Under an id of its own, the node's, as a slot's value field is
+    // (`widgets::slot_field_key`): the blocks above it come and go, and
+    // a drag in flight on a field whose id moved is never told it ended.
+    let key = egui::Id::new(("free-move probe row", node));
+    ui.scope_builder(egui::UiBuilder::new().id(key), |ui| {
+        ui.horizontal(|ui| {
+            vec3_row_ops(ui, field, (&mut written, over), gesture, typed, ops);
+        });
     });
 }
 
@@ -2317,8 +2916,6 @@ fn free_move_probe(
 struct RangeAsked {
     /// The stop, under a run that is proving.
     stop: bool,
-    /// The `range?` button.
-    range: bool,
     /// What a mention clicked in the reading selects.
     followed: Option<Selection>,
 }
@@ -2337,7 +2934,6 @@ fn range_notes(
     lines: &[Sentence],
     on_screen: &Doc<ProfileProgram>,
     proving: bool,
-    refused: Option<&Refusal>,
 ) -> RangeAsked {
     let mut followed = None;
     for line in lines {
@@ -2347,36 +2943,13 @@ fn range_notes(
     RangeAsked {
         followed,
         stop: proving && stop_link(ui),
-        range: range_control(
-            ui,
-            if proving { "restart" } else { "range?" },
-            refused,
-            proving,
-        ),
     }
-}
-
-/// **The `range?` button**, greyed with `refused`'s own words where the
-/// admission door refuses the run. Answers whether it was clicked.
-fn range_control(
-    ui: &mut egui::Ui,
-    label: &str,
-    refused: Option<&Refusal>,
-    restarts: bool,
-) -> bool {
-    let button = ui.add_enabled(refused.is_none(), egui::Button::new(label).small());
-    match refused {
-        None => button.on_hover_text(if restarts { RESTART_HOVER } else { RANGE_HOVER }),
-        // The refusal renders itself; nothing here composes words.
-        Some(refusal) => button.on_disabled_hover_text(crate::shown(refusal)),
-    }
-    .clicked()
 }
 
 /// **The stop under a proving `range?` run**: it keeps what the run has
 /// proven. Answers whether it was clicked.
 fn stop_link(ui: &mut egui::Ui) -> bool {
-    crate::widgets::message_link(ui, "stop")
+    crate::widgets::message_link(ui, STOP)
         .on_hover_text(STOP_HOVER)
         .clicked()
 }
@@ -2385,6 +2958,39 @@ fn stop_link(ui: &mut egui::Ui) -> bool {
 fn body_toggle(ui: &mut egui::Ui, on: &mut bool) -> bool {
     ui.checkbox(on, "shown in viewport").changed()
 }
+
+/// What stops a `range?` run that is proving.
+const STOP: &str = "stop";
+
+/// **The width of a range state's cell on its row**
+/// ([`ViewerBehavior::range_state_ui`]): fixed, so a state arriving or
+/// changing moves nothing on the row.
+const RANGE_STATE_WIDTH: f32 = 120.0;
+
+/// **The room a range state takes on its row**, its stop's slot and the
+/// spacing before each included.
+fn range_cell_width(ui: &egui::Ui) -> f32 {
+    2.0 * ui.spacing().item_spacing.x
+        + RANGE_STATE_WIDTH
+        + text_width(ui, STOP, egui::TextStyle::Body)
+}
+
+/// **Where a slot's `range?` reading is drawn**: on its row, where the
+/// row has the room ([`ViewerBehavior::range_state_ui`]), or under it,
+/// where the row is a held field's doors line.
+#[derive(Clone, Copy)]
+enum RangeShown {
+    /// On the row; nothing of it under the row.
+    OnTheRow,
+    /// Under the row, with its stop.
+    Under,
+}
+
+/// What stands ahead of a row's offer menus (`ViewerBehavior::offer_doors`).
+pub(crate) const OFFERED: &str = "same value as";
+
+/// The offer menu's entry that declines it.
+pub(crate) const KEEP_SEPARATE: &str = "keep separate";
 
 /// What an offered variable's button says on hover.
 const OFFER_HOVER: &str = "read this variable here instead of the value typed: the two slots then \
@@ -2396,18 +3002,6 @@ const SHARE_HOVER: &str = "name this variable to read it here instead of the val
 
 /// What the decline button says on hover.
 const DECLINE_HOVER: &str = "keep the value typed as its own variable";
-
-/// What the naming button says on hover.
-const NAME_HOVER: &str = "name the variable this slot reads, so a formula can read it too";
-
-/// What a range button says on hover, for a slot's and a variable's
-/// alike.
-const RANGE_HOVER: &str = "prove how far this can move and stay the same build — it keeps \
-                           proving until you stop it or it can go no further, which on some \
-                           fields is never";
-
-/// What the button says on hover while its run is proving.
-const RESTART_HOVER: &str = "start proving again from nothing, dropping what this run has proven";
 
 /// What the stop under a proving run says on hover.
 const STOP_HOVER: &str = "stop proving, and keep what is proven so far";
@@ -2537,7 +3131,8 @@ mod layout_tests {
                 "step",
                 &Err(fault.clone()),
                 Dimension::Length,
-                Notation::DEFAULT
+                Notation::DEFAULT,
+                &pncad::document::Doc::empty_derived("refused", pncad::tolerance::witness())
             ),
             [format!("step: {fault}")]
         );
@@ -2802,6 +3397,7 @@ mod layout_tests {
             ui.horizontal(|ui| {
                 super::value_field_ops(
                     ui,
+                    Some(egui::Id::new("depth")),
                     slot_showing(&row, Some("depth"), None, Notation::DEFAULT),
                     super::value_gesture(crate::session::ValueGestureName::Slot {
                         node: pncad::document::RecipeNodeId::new(0, 1),
@@ -2859,7 +3455,7 @@ mod layout_tests {
     }
 
     #[test]
-    fn a_variables_range_reading_is_said_over_its_stop_and_button_inside_the_pane() {
+    fn a_variables_range_reading_is_said_over_its_stop_inside_the_pane() {
         let lines = [
             "proven 0.0012345678901234567 m…12.345678901234567 m".to_owned(),
             "checked to 0 m…24.691357802469134 m".to_owned(),
@@ -2874,17 +3470,14 @@ mod layout_tests {
                     pncad::geom_core::Tol::witness(),
                 ),
                 true,
-                None,
             );
         });
-        let button = find(&painted, "restart");
         let stop = find(&painted, "stop");
         for line in &lines {
             let said = find(&painted, line);
             assert_own_lines(region, said);
             assert_under(said, stop);
         }
-        assert_under(stop, button);
     }
 }
 
@@ -2899,11 +3492,43 @@ mod tests {
     use super::{body_toggle, free_move_probe};
     use crate::pane::headless::{painted_after_clicking, painted_text};
     use crate::props::Notation;
-    use crate::session::{Refusal, SessionOp};
+    use crate::session::SessionOp;
     use eframe::egui;
     use pncad::document::RecipeNodeId;
 
     const NODE: RecipeNodeId = RecipeNodeId::new(0, test_utils::refusal::tagged(4));
+
+    /// **A slot's number door reads a lone `0` as the constant, a
+    /// count's too** (intended: G4's lone `0` is the constant at any
+    /// dimension, and a count's zero is the integer constant): a zero,
+    /// of either sign or a count, goes through the text door as `0`; any
+    /// other number, and so `0 mm` too, which is text before it reaches
+    /// either door, does not.
+    #[test]
+    fn a_slots_number_door_reads_a_lone_zero_as_the_constant() {
+        use crate::props::SlotValue;
+        use pncad::document::SlotId;
+        let doors = super::slot_doors(NODE, SlotId::Distance);
+        for zero in [
+            SlotValue::Continuous(0.0),
+            SlotValue::Continuous(-0.0),
+            SlotValue::Count(0),
+        ] {
+            assert!(
+                matches!(
+                    (doors.number)(zero),
+                    SessionOp::SetSlotExpression { ref text, .. } if text == "0"
+                ),
+                "{zero:?} is the constant"
+            );
+        }
+        for value in [SlotValue::Continuous(0.002), SlotValue::Count(3)] {
+            assert!(
+                matches!((doors.number)(value), SessionOp::SetSlot { .. }),
+                "{value:?} is a value typed"
+            );
+        }
+    }
 
     /// **An assertion's shape row answers the shape a click chose**: a
     /// clearance's row offers every shape, and a click on `between`
@@ -3069,30 +3694,6 @@ mod tests {
             ),
         );
         assert_eq!(cap.feature(), named, "the graph's feature is the header's");
-    }
-
-    /// **Admission greys `range?`**: a refused run's button takes no
-    /// click, and an admitted one does — the same control, with and
-    /// without the refusal the session's admission door answers.
-    #[test]
-    fn a_refused_range_button_takes_no_click() {
-        for (refused, want) in [
-            (
-                Some(Refusal::Range(Box::new(
-                    pncad::analysis::RangeRefusal::SeedNotABracket { lo: 1.0, hi: 2.0 },
-                ))),
-                false,
-            ),
-            (None, true),
-        ] {
-            let clicked = Cell::new(false);
-            painted_after_clicking("range?", |ui| {
-                if super::range_control(ui, "range?", refused.as_ref(), false) {
-                    clicked.set(true);
-                }
-            });
-            assert_eq!(clicked.get(), want, "refused: {refused:?}");
-        }
     }
 
     /// **A click on the body's toggle flips it.**
@@ -3363,9 +3964,10 @@ mod variable_lines {
             ],
         );
         let value = Ok(Reading::PerMember(members));
-        let faults = reading_faults("w", &value);
+        let doc = pncad::document::Doc::empty_derived("refused", pncad::tolerance::witness());
+        let faults = reading_faults("w", &value, &doc);
         assert!(!faults.is_empty(), "the refused member is said");
-        let notes = reading_notes("w", &value, Dimension::Length, Notation::DEFAULT);
+        let notes = reading_notes("w", &value, Dimension::Length, Notation::DEFAULT, &doc);
         assert_eq!(
             notes[1..],
             faults[..],
@@ -3451,6 +4053,27 @@ mod verdict_tests {
         drawn_keeping(standing, landed, &HeldNodes::default())
     }
 
+    /// What [`standing_verdict`] painted for `standing` with nothing
+    /// landed, `on_screen` the document shown.
+    fn drawn_on(standing: &Standing, on_screen: &Doc<ProfileProgram>) -> String {
+        let (painted, _) = landed_voiced(&Theme::DEFAULT, |ui, theme| {
+            standing_verdict(
+                ui,
+                theme,
+                standing,
+                None,
+                None,
+                &HeldNodes::default(),
+                on_screen,
+            );
+        });
+        painted
+            .iter()
+            .map(|run| run.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
     /// What [`standing_verdict`] painted for `standing` over `landed`,
     /// with `said` kept of the selection's nodes.
     fn drawn_keeping(
@@ -3476,8 +4099,8 @@ mod verdict_tests {
     /// **A picked entity's verdict says its nodes as the landed
     /// document holds them**: the failed arm's name and the
     /// indeterminate arm's standing each say the block by its label
-    /// over the document they were asked of, and by its tag with none;
-    /// a minting node that document no longer holds, by its tag when
+    /// over the document they were asked of, and in words with none;
+    /// a minting node that document no longer holds, in words when
     /// the selection kept nothing.
     #[test]
     fn a_pick_verdict_says_its_nodes_from_the_landed_document() {
@@ -3498,7 +4121,8 @@ mod verdict_tests {
             &pncad::document::EvalOptions::default(),
             tol,
         );
-        let by_tag = format!("node {}", test_utils::refusal::tag(block.0.digest()));
+        // A block no document holds is words, its tag on hover (G4).
+        let by_tag = "a node not in this document".to_owned();
         let name = StableName {
             kind: EntityKind::Face,
             node: block,
@@ -3541,16 +4165,25 @@ mod verdict_tests {
                 said.contains("base block") && !said.contains(&by_tag),
                 "the {arm} verdict says the block by its label over the landed document: {said}"
             );
+            // Nothing landed: the document on screen says the block,
+            // by its label — it is in that document.
+            let shown = drawn_on(standing, &doc);
+            assert!(
+                shown.contains("base block") && !shown.contains(&by_tag),
+                "the {arm} verdict says the block by its label with nothing landed: {shown}"
+            );
+            // Nor in that one: words, its tag on hover.
             let (untied, _) = drawn(standing);
             let said = &find_opening(&untied, opening).text;
             assert!(
                 said.contains(&by_tag) && !said.contains("base block"),
-                "the {arm} verdict says the block by its tag with nothing landed: {said}"
+                "the {arm} verdict says a block no document holds in words: {said}"
             );
         }
 
         // A node the landed document no longer holds has no label to
-        // say: it is said by its tag over that document too.
+        // say: it is said in words over that document too, its tag on
+        // hover.
         let deleted = RecipeNodeId::new(0, test_utils::refusal::tagged(1));
         assert!(doc.node(deleted).is_none(), "the fixture's id is absent");
         let stranded = StableName {
@@ -3573,10 +4206,10 @@ mod verdict_tests {
             !said.contains("end cap"),
             "the verdict is about this face, and does not say its name again: {said}"
         );
-        let deleted_by_tag = format!("node {}", test_utils::refusal::tag(deleted.0.digest()));
         assert!(
-            said.contains(&deleted_by_tag),
-            "a deleted minting node is said by its tag over the landed document: {said}"
+            said.contains("a node not in this document")
+                && !said.contains(&test_utils::refusal::tag(deleted.0.digest())),
+            "a deleted minting node is said in words over the landed document: {said}"
         );
     }
 
@@ -3598,11 +4231,10 @@ mod verdict_tests {
             node: block,
             body: 0,
         });
-        let labelled = format!(
-            "\"base block\" ({})",
-            test_utils::refusal::tag(block.0.digest())
-        );
-        let by_tag = format!("node {}", test_utils::refusal::tag(block.0.digest()));
+        // A node is named by its label, or its kind where nothing
+        // speaks it (GUI-DESIGN G4).
+        let labelled = "base block".to_owned();
+        let by_tag = "node".to_owned();
         for selection in [picked_face, Selection::Node(block)] {
             let mut session = DocSession::inline(doc.clone(), tol);
             let named = session.perform(SessionOp::SetLabel {
@@ -3633,7 +4265,7 @@ mod verdict_tests {
                     let text = &find_opening(&bare, "this face is stranded: ").text;
                     assert!(
                         text.contains(&by_tag),
-                        "kept nothing, it is said by its tag: {text}"
+                        "kept nothing, it is said by its kind: {text}"
                     );
                 }
                 (
@@ -3657,7 +4289,7 @@ mod verdict_tests {
                             node,
                         ),
                         by_tag,
-                        "kept nothing, it is said by its tag"
+                        "kept nothing, it is said by its kind"
                     );
                 }
                 (_, other) => panic!("{selection:?} stands deleted as {other:?}"),
@@ -3673,7 +4305,6 @@ mod verdict_tests {
     fn a_selection_keeps_what_the_document_it_was_picked_in_says() {
         let tol = pncad::tolerance::witness();
         let (doc, block, _) = crate::test_support::boss_on_block("verdict-picked-in", tol);
-        let t = test_utils::refusal::tag(block.0.digest());
         let face = Selection::Face(FaceSelection {
             name: StableName {
                 kind: EntityKind::Face,
@@ -3700,7 +4331,7 @@ mod verdict_tests {
         session.perform(SessionOp::Select(face));
         assert_eq!(
             crate::tree::spelled(&session.selection_said().spoken(block)),
-            format!("\"base block\" ({t})"),
+            "base block",
             "the landed run still held the block, so the pick keeps its label"
         );
     }
@@ -3732,7 +4363,7 @@ mod verdict_tests {
             "the landed run does not hold the profile yet"
         );
         let labelled = crate::tree::spelled(&session.doc().spoken(profile));
-        assert!(labelled.contains("\"floor\""), "{labelled}");
+        assert_eq!(labelled, "floor");
         session.perform(SessionOp::Select(Selection::Node(profile)));
         let deleted = session.perform(SessionOp::DeleteNode { node: profile });
         assert!(deleted.refusal.is_none(), "{:?}", deleted.refusal);
@@ -3757,7 +4388,6 @@ mod verdict_tests {
     fn a_deleted_selection_says_the_last_label_its_node_had() {
         let tol = pncad::tolerance::witness();
         let (doc, block, _) = crate::test_support::boss_on_block("verdict-last-label", tol);
-        let t = test_utils::refusal::tag(block.0.digest());
         let label = |name: &str| Some(Label::new(name).expect("a label"));
         for (what, at_pick, after) in [
             ("unlabelled, then labelled", None, "base"),
@@ -3786,7 +4416,7 @@ mod verdict_tests {
                     session.selection_said(),
                     block,
                 ),
-                format!("\"{after}\" ({t})"),
+                after.to_owned(),
                 "{what}: the deleted node is said by its last label"
             );
         }
@@ -3799,7 +4429,6 @@ mod verdict_tests {
     fn a_selected_nodes_heading_says_the_landed_label_while_a_rename_has_not_landed() {
         let tol = pncad::tolerance::witness();
         let (doc, block, _) = crate::test_support::boss_on_block("heading-landed", tol);
-        let t = test_utils::refusal::tag(block.0.digest());
         let mut session = DocSession::inline(doc, tol);
         let label = |name: &str| SessionOp::SetLabel {
             node: block,
@@ -3810,13 +4439,13 @@ mod verdict_tests {
         session.perform(SessionOp::Select(Selection::Node(block)));
         assert!(session.perform(label("shown")).refusal.is_none());
         assert_eq!(
-            super::selected_node_heading(
+            crate::tree::said(&super::selected_node_heading(
                 session.landed_pair().map(|(doc, _)| doc),
                 &crate::parts::PartFiles::default(),
                 session.selection_said(),
                 block,
-            ),
-            format!("\"landed\" ({t})"),
+            )),
+            "landed",
             "the heading waits for the rename to land"
         );
     }
@@ -3854,15 +4483,10 @@ mod verdict_tests {
             }))),
         };
         let (painted, voices) = drawn(&standing);
-        let failed = format!(
-            "this edge waits on node {}, which failed",
-            test_utils::refusal::tag(
-                RecipeNodeId::new(0, test_utils::refusal::tagged(1))
-                    .0
-                    .digest()
-            )
-        );
-        assert_eq!(find(&painted, &failed).ink, Some(voices.weak));
+        // The failed node is in no document here: words, never its tag
+        // (G4).
+        let failed = "this edge waits on a node not in this document, which failed";
+        assert_eq!(find(&painted, failed).ink, Some(voices.weak));
     }
 
     /// **No evaluation yet is not a verdict about the pick**: it is
