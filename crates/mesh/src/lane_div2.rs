@@ -465,6 +465,25 @@ pub(crate) fn divide(
                 if u > lo && u < hi { us.push(u); }
             }
         }
+        // LANE_SPLIT: "col" = the face keeps its columns but the rim takes no
+        // point within a sixteenth of the step of its own ends; "rim" = the
+        // rim takes every division point in its span (columns as the rule).
+        #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+        match std::env::var("LANE_SPLIT").ok().as_deref() {
+            Some("col") => {
+                let st = TAU / run_n[&run_of[&r.fk]].0 as f64;
+                us.retain(|&u| (u - ua).abs() >= crate::trimmed::BOUNDARY_CLEARANCE * st && (u - ub).abs() >= crate::trimmed::BOUNDARY_CLEARANCE * st);
+            }
+            Some("rim") => {
+                let nn = run_n[&run_of[&r.fk]].0;
+                let o = off[&r.fk];
+                for k in -(nn as i64) * 3..=(nn as i64) * 3 {
+                    let u = TAU * (k as f64 / nn as f64) + o;
+                    if u > lo && u < hi { us.push(u); }
+                }
+            }
+            _ => {}
+        }
         us.sort_by(f64::total_cmp);
         us.dedup_by(|a, b| a.to_bits() == b.to_bits());
         let mut laid: Vec<(f64, Point3<f64>)> = Vec::new();

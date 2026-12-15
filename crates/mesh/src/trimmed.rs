@@ -8323,6 +8323,7 @@ mod lane_scratch {
                                     let k = (0..3).min_by_key(|&k| c[k]).unwrap(); c.rotate_left(k); c
                                 })).collect();
                                 tris.sort();
+                                if std::env::var_os("LANE_MESHDUMP").is_some() { for p in &m.positions { eprintln!("VTX {:e} {:e} {:e}", p.x, p.y, p.z); } }
                                 let mut g: u64 = 0xcbf29ce484222325;
                                 for t in &tris { for c in t { for x in c { g = (g ^ x).wrapping_mul(0x100000001b3); } } }
                                 format!("meshes, check_mesh ok, tris {} hash {h:016x} canon {g:016x}", m.patches.iter().map(|p| p.triangles.len()).sum::<usize>())
