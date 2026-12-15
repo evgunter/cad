@@ -1026,3 +1026,250 @@ fn the_means_keeps_its_line_in_each_way_it_names_and_counts_them() {
         );
     }
 }
+
+/// **No two chord points of a rim stand within the merge of each other**:
+/// every line is one, so a rim that owns a member of a line keeps its own
+/// point and takes none at the line. On the cells of the order row and
+/// the worked case, at a coarse and a fine δ, every rim's consecutive
+/// chord parameters (its angle at unit rate) stand more than the merge
+/// apart; and on a constructed case where a rim's own end is a member of a
+/// line inside its arc.
+#[test]
+fn a_rims_chord_points_stand_more_than_the_merge_apart() {
+    use std::f64::consts::FRAC_PI_4;
+    let bodies = [
+        torus_less(0.1, 0.85, -2.0),
+        torus_less(0.05, 0.8, 0.0),
+        quarter_torus_less(0.05, 0.8798, 0.015),
+        torus_less(0.1, 0.7071067811865493, -2.0),
+        torus_less(0.001, (FRAC_PI_4 - 0.0127 * FRAC_PI_4).cos(), -2.0),
+    ];
+    // And the one-rim cell with one rim's end moved a quarter of the merge
+    // below the other rim's end at the same angle: the two are one line, at
+    // the moved end, inside the other rim's arc, which owns the line's other
+    // member and so takes no point there.
+    let moved = |m: &mut super::Members<'_>| {
+        let rim = &mut m.rims[0];
+        let upper = usize::from(rim.at[1] > rim.at[0]);
+        rim.at[upper] -= 0.25 * super::LINE_MERGE * super::TAU / 8.0;
+    };
+    let cases: Vec<(usize, &topo::AtRestBody<f64>, bool)> = bodies
+        .iter()
+        .enumerate()
+        .map(|(i, b)| (i, b, false))
+        .chain(std::iter::once((0, &bodies[0], true)))
+        .collect();
+    for (i, body, move_one) in cases {
+        for delta in [1e9, 0.1] {
+            let (ts, division) = if move_one {
+                laid_with(body, delta, moved)
+            } else {
+                laid_with(body, delta, |_| {})
+            };
+            let mut read = 0;
+            for (fk, _) in body.faces() {
+                let Some(d) = division.face(fk) else { continue };
+                for edge in d.carried.keys() {
+                    let t: Vec<f64> = ts[edge].iter().map(|&b| f64::from_bits(b)).collect();
+                    for w in t.windows(2) {
+                        assert!(
+                            (w[1] - w[0]).abs() > d.merge,
+                            "body {i} δ {delta}: rim {edge:?} has chord points {} apart, within the merge {}",
+                            (w[1] - w[0]).abs(),
+                            d.merge
+                        );
+                    }
+                    read += 1;
+                }
+            }
+            assert!(read > 0, "body {i}: rims read");
+        }
+    }
+}
+
+/// **A column within the merge of the window's end is that end**
+/// ([`super::FaceDivision::columns`]): a line half the merge inside the
+/// window's end is not laid, and one twice the merge inside is.
+#[test]
+fn a_line_within_the_merge_of_the_windows_end_is_not_laid() {
+    let (_, f) = keys();
+    let merge = 1e-6;
+    let line = |theta: f64| super::Line {
+        theta,
+        source: None,
+        point: None,
+        owners: Vec::new(),
+        declinable: false,
+    };
+    let d = super::FaceDivision {
+        run: f[0],
+        map: super::Map {
+            sign: 1.0,
+            offset: 0.0,
+        },
+        step: 0.5,
+        merge,
+        lines: vec![line(1.0 + 0.5 * merge), line(1.5), line(2.0 - 2.0 * merge)],
+        carried: std::collections::BTreeMap::new(),
+    };
+    let us: Vec<f64> = d.columns((1.0, 2.0), f[0]).iter().map(|c| c.u).collect();
+    assert_eq!(us, [1.5, 2.0 - 2.0 * merge]);
+}
+
+/// **A face beside a rim that chords its boundary to a lattice and lays
+/// none asks the rim's count too**: a cone frustum walked between its
+/// rims, rounded at its top by a quarter-torus whose face lays a lattice.
+/// At δ 10⁻⁴ the cone's lattice asks more pieces a turn than the torus's
+/// lattice or either rim's carrier, and the torus's run is divided at the
+/// cone's count.
+#[test]
+fn a_walked_face_beside_a_rim_asks_the_rims_count() {
+    let tol = Tol::witness();
+    let round = std::f64::consts::FRAC_PI_8.tan();
+    let body = sweep::test_support::finished(
+        "the rounded frustum",
+        sweep::test_support::revolved_about_y(
+            vec![
+                (Point2::new(0.0, 0.0), 0.0),
+                (Point2::new(10.0, 0.0), 0.0),
+                (Point2::new(1.0, 50.0), round),
+                (Point2::new(0.8, 50.2), 0.0),
+                (Point2::new(0.0, 50.2), 0.0),
+            ],
+            sweep::Revolution::Full,
+            tol,
+        ),
+        tol,
+    );
+    let delta = 1e-4;
+    let (_, division) = laid_with(&body, delta, |_| {});
+    let (torus, d) = body
+        .faces()
+        .find_map(|(fk, _)| division.face(fk).map(|d| (fk, d)))
+        .expect("the torus face is a run");
+    let ask = |fk: topo::FaceKey| {
+        let surface = body.face_surface(fk).unwrap();
+        let row = crate::chart_table::AnalyticRow::of(&body, fk, surface).unwrap();
+        let (hu, _) = crate::trimmed::arm_steps(&row, delta);
+        row.axis_count(geom_brep::ChartAxis::U, super::TAU, hu)
+            .unwrap()
+    };
+    let cone = body
+        .faces()
+        .map(|(fk, _)| fk)
+        .find(|&fk| matches!(body.face_surface(fk), Ok(geom::Surface::Cone { .. })))
+        .unwrap();
+    let rims = [1.0f64, 0.8].map(|rho| {
+        crate::sizing::turn_count(super::TAU, crate::sizing::sagitta_step(delta, rho)).unwrap()
+    });
+    let (cone_ask, torus_ask) = (ask(cone), ask(torus));
+    assert!(
+        cone_ask > torus_ask.max(rims[0]).max(rims[1]),
+        "the cone asks the most: {cone_ask} against {torus_ask} and {rims:?}"
+    );
+    #[allow(clippy::cast_precision_loss)]
+    let want = super::TAU / cone_ask as f64;
+    assert_eq!(d.step, want, "the torus's run at the cone's count");
+}
+
+/// **A division point is declinable only where every rim that takes it
+/// keeps its pieces within the sizing's bound** (`Line::declinable`): at a
+/// coarse δ the bound is the angular cap, 9/8 of a step. With the rim's
+/// end 0.0127 of a step inside the point at 45° (the worked case) the
+/// piece left is inside it, and the point can be declined; with the end
+/// 0.2 of a step inside, the piece left, 1.2 steps, is past it, and the
+/// point cannot.
+#[test]
+fn a_division_point_is_declinable_only_within_the_sizings_bound() {
+    use std::f64::consts::FRAC_PI_4;
+    let at_45 = |frac: f64| {
+        let body = torus_less(0.001, (FRAC_PI_4 - frac * FRAC_PI_4).cos(), -2.0);
+        let (_, division) = laid_with(&body, 1e9, |_| {});
+        let d = body.faces().find_map(|(fk, _)| division.face(fk)).unwrap();
+        assert_eq!(d.step, FRAC_PI_4, "eight a turn");
+        d.lines
+            .iter()
+            .find(|l| l.point.is_some_and(|p| p.k == 1))
+            .expect("the point at 45° is laid")
+            .declinable
+    };
+    assert!(at_45(0.0127), "1.0127 steps left: within the cap");
+    assert!(!at_45(0.2), "1.2 steps left: past it");
+}
+
+/// **A vertex met at two `u` with one line between them raises the run's
+/// count** (`trimmed::repeat_columns`' shape, composed in the division):
+/// the sphere wedge of 1 rad below `y = 0.5` meets the pole at both ends
+/// of its window, which its latitude rim spans, where eight a turn leaves
+/// the one point at 45° between them; the run's count is raised, and no such span of its face
+/// holds one line alone.
+#[test]
+fn a_span_between_a_vertexs_two_copies_never_holds_one_line_alone() {
+    let tol = Tol::witness();
+    let wedge = sweep::test_support::finished(
+        "the wedge",
+        sweep::test_support::revolved_about_y(
+            vec![(Point2::new(0.0, -1.0), 1.0), (Point2::new(0.0, 1.0), 0.0)],
+            sweep::Revolution::Partial(1.0),
+            tol,
+        ),
+        tol,
+    );
+    let brick = sweep::test_support::finished(
+        "the brick",
+        sweep::test_support::brick::<f64>((-2.0, 2.0), (-2.0, 0.5), (-2.0, 2.0), tol),
+        tol,
+    );
+    let body = topo::boolean_op_with(
+        topo::BooleanOp::Intersect,
+        &wedge,
+        &brick,
+        topo::SweepStrategy::Realized,
+        tol,
+    )
+    .unwrap()
+    .body()
+    .unwrap()
+    .body
+    .clone();
+    let (_, division) = laid_with(&body, 0.2, |_| {});
+    let routes = crate::tessellate::Routes::witness(&body);
+    let mut read = 0;
+    for (fk, _) in body.faces() {
+        let Some(d) = division.face(fk) else { continue };
+        assert!(
+            d.step < super::TAU / 8.0,
+            "the run's count is raised past eight: {}",
+            super::TAU / d.step
+        );
+        let lift = crate::trimmed::face_domain(&body, fk, routes.band()).unwrap();
+        let mut corners: std::collections::BTreeMap<topo::VertexKey, Vec<f64>> =
+            std::collections::BTreeMap::new();
+        for l in crate::trimmed::every_loop(&lift) {
+            for (i, row) in l.rows().iter().enumerate() {
+                let he = body.get_half_edge(row.half_edge).unwrap();
+                let (a, b) = body.edge_vertices(he.edge).unwrap();
+                let forward = body.get_edge(he.edge).unwrap().he_plus == row.half_edge;
+                let (first, last) = if forward { (a, b) } else { (b, a) };
+                let (entry, exit) = crate::trimmed::row_ends(l, i);
+                corners.entry(first).or_default().push(entry.x);
+                corners.entry(last).or_default().push(exit.x);
+            }
+        }
+        for us in corners.values() {
+            for &a in us {
+                for &b in us {
+                    if a < b {
+                        let lines = d.columns((a, b), fk).len();
+                        assert_ne!(
+                            lines, 1,
+                            "{fk:?}: one line alone between copies at {a} and {b}"
+                        );
+                        read += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(read > 0, "a vertex met at two u");
+}

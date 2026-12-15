@@ -278,16 +278,20 @@ fn the_cells_that_fold_under_the_division_alone_mesh_at_mains_count() {
     }
 }
 
-/// **A rim's end one ulp either side of a division point is that one
-/// line** (`division::LINE_MERGE`): the window's end and the column are
-/// laid once, and the body meshes.
+/// **A rim's end one ulp either side of a division point, or a few
+/// rounding allowances inside it, is that one line** (`division::LINE_MERGE`,
+/// `division::LINE_RESOLUTION`): the window's end and the column are laid
+/// once, and the body meshes.
 #[test]
 fn a_rims_end_an_ulp_from_a_division_point_is_one_line_with_it() {
     let at = FRAC_PI_4.cos();
+    // And 0.7071067811865493, which puts the end 1.5 rounding allowances
+    // inside the point, where the fold read cannot resolve the two apart.
     for c in [
         at,
         f64::from_bits(at.to_bits() - 1),
         f64::from_bits(at.to_bits() + 1),
+        0.707_106_781_186_549_3,
     ] {
         let body = torus_less(false, 0.1, c, -2.0);
         divided(&format!("the end at acos({c:e})"), &body, 1e9);
@@ -327,8 +331,8 @@ fn the_notched_pipe_meshes_with_its_rims_divided_as_one() {
     }
 }
 
-/// **A sphere wedge with a latitude rim**: the wedge of 1 rad less the
-/// box over `x > 0.8` and `y > 0.5`. Its sphere face meets the pole as a
+/// **A sphere wedge with a latitude rim**: the wedge less the box over
+/// `y > 0.5`. Its sphere face meets the pole as a
 /// vertex at both ends of its `u` window and its rim spans that window,
 /// where one division point alone would make #678's fan; the run's count
 /// is raised past it (`division`, `repeat_columns`' shape), and the body
@@ -340,7 +344,7 @@ fn a_wedge_with_a_latitude_rim_raises_its_runs_count_off_678s_shape() {
         let wedge = topo::test_support::finished("the wedge", sphere_wedge(theta), tol);
         let brick = topo::test_support::finished(
             "the brick",
-            sweep::test_support::brick::<f64>((-2.0, 0.8), (-2.0, 0.5), (-2.0, 2.0), tol),
+            sweep::test_support::brick::<f64>((-2.0, 2.0), (-2.0, 0.5), (-2.0, 2.0), tol),
             tol,
         );
         let body = topo::boolean_op_with(
