@@ -17,6 +17,11 @@ const TAU: f64 = std::f64::consts::TAU;
 /// Each run face's laid columns, in its own chart u.
 pub(crate) static FACE_COLS: Mutex<Option<HashMap<FaceKey, Vec<f64>>>> = Mutex::new(None);
 
+thread_local! {
+    static DROPPED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static FRAC_SERVED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub(crate) static FACE_STEP: Mutex<Option<HashMap<FaceKey, f64>>> = Mutex::new(None);
 pub(crate) fn face_step(fk: FaceKey) -> Option<f64> {
     FACE_STEP.lock().unwrap().as_ref().and_then(|m| m.get(&fk).copied())
@@ -35,6 +40,30 @@ fn log(line: &str) {
 }
 
 pub(crate) fn kind_pub(s: &Surface<f64>) -> &'static str { kind(s) }
+
+/// LANE_TAU: the fraction of the division's step within which a division
+/// point beside an undroppable line is not laid ("2^-20", "1/16", "1/8").
+fn tau_frac() -> Option<f64> {
+    let s = std::env::var("LANE_TAU").ok()?;
+    if s == "R2" { return Some(f64::NAN); }
+    Some(if let Some(e) = s.strip_prefix("2^-") { 2f64.powi(-e.parse::<i32>().unwrap()) }
+         else if let Some((a, b)) = s.split_once('/') { a.parse::<f64>().unwrap() / b.parse::<f64>().unwrap() }
+         else { s.parse().unwrap() })
+}
+
+/// LANE_R2: two undroppable lines within this (in u) are one. `one` is one
+/// rounding allowance in u at the face's scale and least rim radius.
+fn r2_tol_u(one: f64, step: f64) -> f64 {
+    match std::env::var("LANE_R2").ok().as_deref() {
+        None | Some("K1") => one,
+        Some("K16") => 16.0 * one,
+        Some("K1024") => 1024.0 * one,
+        Some("FRAC" | "F1") => one.max(2f64.powi(-20) * step),
+        Some("F16") => (16.0 * one).max(2f64.powi(-20) * step),
+        Some("F1024") => (1024.0 * one).max(2f64.powi(-20) * step),
+        Some(x) => panic!("LANE_R2={x}"),
+    }
+}
 
 fn kind(s: &Surface<f64>) -> &'static str {
     match s {
@@ -171,7 +200,7 @@ pub(crate) fn divide(
     // Floors: a rim whose own count is more than its step asks (carrier
     // share and each face's lattice over its span) and more than the
     // division gives it keeps its own points, as ends.
-    let mut extra: HashMap<FaceKey, Vec<(f64, bool)>> = HashMap::new(); // (u, identity-held)
+    let mut extra: HashMap<FaceKey, Vec<(f64, bool, u8, bool)>> = HashMap::new(); // (u, identity-held, kind: 1 end, 2 floor, own)
     let mut floor_pts: HashMap<EdgeKey, Vec<f64>> = HashMap::new(); // edge -> u (laying face chart of rims[first])
     let mut done_floor: HashSet<EdgeKey> = HashSet::new();
     for r in &rims {
@@ -215,7 +244,7 @@ pub(crate) fn divide(
             } else { by_edge[&r.ek].iter().map(|&j| rims[j].fk).collect() };
             for f in targets {
                 let shift = off[&f] - off[&r.fk];
-                extra.entry(f).or_default().extend(us.iter().map(|&u| (u + shift, false)));
+                extra.entry(f).or_default().extend(us.iter().map(|&u| (u + shift, false, 2u8, f == r.fk)));
             }
         }
     }
@@ -227,7 +256,7 @@ pub(crate) fn divide(
             let targets: Vec<FaceKey> = if ends_mode == "face" { vec![r.fk] } else { faces.iter().copied().filter(|f| run_of[f] == run_of[&r.fk]).collect() };
             for f in targets {
                 let shift = off[&f] - off[&r.fk];
-                extra.entry(f).or_default().extend(ends.iter().map(|&(u, h)| (u + shift, h)));
+                extra.entry(f).or_default().extend(ends.iter().map(|&(u, h)| (u + shift, h, 1u8, f == r.fk)));
             }
         }
     }
@@ -250,11 +279,50 @@ pub(crate) fn divide(
             if let Curve3::Circle(..) = curve.carrier() { rho = rho.min(crate::chords::circle_radius(curve.carrier())); }
         }
         let tol_u = crate::cert::rounding_allowance(scale) / rho;
-        let mut cand: Vec<(f64, u8)> = Vec::new(); // (u, priority: 0 identity, 1 end/floor, 2 division)
+        #[allow(clippy::cast_precision_loss)]
+        let step = TAU / n as f64;
+        let tau = tau_frac();
+        let r2 = r2_tol_u(tol_u, step);
+        // The undroppable lines (ends, floor points), each turn copy, with ownership.
+        let mut und: Vec<(f64, bool, bool)> = Vec::new(); // (u, identity-held, own)
+        for &(u, h, _kd, own) in extra.get(&f).map(Vec::as_slice).unwrap_or(&[]) {
+            for m in -2..=2 { und.push((u + f64::from(m) * TAU, h, own)); }
+        }
+        und.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // R2: undroppable lines within r2 of each other are one line: this
+        // face's own if it owns one, else the lesser coordinate.
+        let mut lines: Vec<f64> = Vec::new();
+        let mut i = 0;
+        while i < und.len() {
+            let mut j = i;
+            while j + 1 < und.len() && und[j + 1].0 - und[j].0 <= r2 { j += 1; }
+            let cl = &und[i..=j];
+            let best = cl.iter().find(|c| c.2).map(|c| c.0).unwrap_or(cl[0].0);
+            if cl.iter().any(|c| c.0 != cl[0].0) {
+                merged_cols += 1;
+                if best.abs() < 2.0 * TAU {
+                    log(&format!("DIV2MERGE\t{f:?}\tline={best:e}\town={}\tmembers={}", cl.iter().any(|c| c.2 && c.0 == best), cl.iter().map(|c| format!("{:e}{}", c.0, if c.2 { "(own)" } else { "" })).collect::<Vec<_>>().join(",")));
+                }
+            }
+            lines.push(best);
+            i = j + 1;
+        }
+        let spans: Vec<(f64, f64)> = by_face[&f].iter().map(|&i| {
+            let ts = &chords.params[&rims[i].ek];
+            let (a, b) = (rims[i].pcurve.eval(ts[0]).x, rims[i].pcurve.eval(ts[ts.len() - 1]).x);
+            (a.min(b), a.max(b))
+        }).collect();
+        // TAU: a division point closer than tau·step to an undroppable line is not laid.
+        let mut cand: Vec<(f64, u8)> = lines.iter().map(|&u| (u, 0u8)).collect();
         #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
-        for k in -(n as i64) * 3..=(n as i64) * 3 { cand.push((TAU * (k as f64 / n as f64) + o, 2)); }
-        for &(u, h) in extra.get(&f).map(Vec::as_slice).unwrap_or(&[]) {
-            for m in -2..=2 { cand.push((u + f64::from(m) * TAU, if h { 0 } else { 2 })); }
+        for k in -(n as i64) * 3..=(n as i64) * 3 {
+            let u = TAU * (k as f64 / n as f64) + o;
+            let thr = match tau { Some(t) if t.is_nan() => Some(r2), Some(t) => Some(t * step), None => None };
+            if let Some(th) = thr && und.iter().any(|&(e, _, _)| (u - e).abs() < th) {
+                if spans.iter().any(|&(a, b)| u > a && u < b) { DROPPED.with(|d| d.set(d.get() + 1)); }
+                continue;
+            }
+            cand.push((u, 2));
         }
         cand.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut out: Vec<f64> = Vec::new();
@@ -303,6 +371,13 @@ pub(crate) fn divide(
             let t = (u - phase) / w;
             let p = curve.carrier().eval(t);
             if (p - e0).norm() <= allow(p, e0) || (p - e1).norm() <= allow(p, e1) { end_served += 1; continue; }
+            if std::env::var_os("LANE_R2").is_some() {
+                #[allow(clippy::cast_precision_loss)]
+                let st = TAU / run_n[&run_of[&r.fk]].0 as f64;
+                let rad = crate::chords::circle_radius(curve.carrier());
+                let tu = r2_tol_u(allow(e0, e1) / rad, st);
+                if (u - ua).abs() <= tu || (u - ub).abs() <= tu { end_served += 1; FRAC_SERVED.with(|d| d.set(d.get() + 1)); continue; }
+            }
             if let Some(&(_, q)) = laid.last() && (p - q).norm() <= allow(p, q) { once += 1; continue; }
             laid.push((u, p));
         }
@@ -328,6 +403,8 @@ pub(crate) fn divide(
         let mut su: Vec<f64> = out_ts.iter().map(|&t| phase + w * t).collect();
         su.sort_by(f64::total_cmp);
         let shortest = su.windows(2).map(|x| x[1] - x[0]).fold(f64::INFINITY, f64::min) / step;
+        let longest = su.windows(2).map(|x| x[1] - x[0]).fold(0.0, f64::max) / step;
+        log(&format!("DIV2LONG\t{:?}\t{:?}\tlongest_piece_steps={longest:.4}\tpieces={}", r.fk, r.ek, su.len() - 1));
         log(&format!("DIV2RIM\t{:?}\t{:?}\t{}\tn={}\tn_set_by={}\tbefore={}\tafter={}\tshortest_piece_steps={shortest:.3e}\tjoined={:?}", r.fk, r.ek, kinds[&r.fk], run_n[&run_of[&r.fk]].0, run_n[&run_of[&r.fk]].1, ts.len() - 1, out_ts.len() - 1, [r.joined[0].is_some(), r.joined[1].is_some()]));
         chords.params.insert(r.ek, out_ts);
         chords.ids.insert(r.ek, out_ids);
@@ -338,6 +415,7 @@ pub(crate) fn divide(
     log(&format!("DIV2BODY\truns={}\trims={}\tfaces={}\troute_disagree={disagree}\tnonaffine={nonaffine}\tend_served={end_served}\tlaid_once={once}\tcols_merged={merged_cols}", faces.iter().filter(|f| run_of[f] == **f).count(), rims.len(), faces.len()));
     #[allow(clippy::cast_precision_loss)]
     let steps: HashMap<FaceKey, f64> = faces.iter().map(|f| (*f, TAU / run_n[&run_of[f]].0 as f64)).collect();
+    log(&format!("DIV2RULE\tdropped={}\tfrac_served={}", DROPPED.with(|d| d.replace(0)), FRAC_SERVED.with(|d| d.replace(0))));
     *FACE_STEP.lock().unwrap() = Some(steps);
     *FACE_COLS.lock().unwrap() = Some(cols);
     Ok(())

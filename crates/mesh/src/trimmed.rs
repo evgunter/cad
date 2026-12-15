@@ -893,6 +893,12 @@ pub(crate) fn tessellate_trimmed(
                         (Some(_), Some(st)) if std::env::var_os("LANE_DIV2").is_some() => st,
                         _ => hu,
                     };
+                    if let (Some(lp), Some(st)) = (std::env::var_os("LANE_GAPLOG"), crate::lane_div2::face_step(fk)) {
+                        use std::io::Write as _;
+                        let mx = gaps.iter().copied().fold(0.0f64, f64::max);
+                        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(lp).unwrap();
+                        let _ = writeln!(f, "{}\t{}\t{fk:?}\twidest_gap_steps={:.4}\tcols={}", std::env::var("NEXTEST_TEST_NAME").unwrap_or_default(), crate::lane_probe::label(), mx / st, cols.len());
+                    }
                     if std::env::var_os("LANE_DUMP_DIV2").is_some() { eprintln!("CLEARU {fk:?} hu_deg={:.4} min_gap_deg={:.4}", hu.to_degrees(), gaps.iter().copied().fold(f64::MAX, f64::min).to_degrees()); }
                     for (k, &vv) in rows.iter().enumerate() {
                         let below = if k == 0 { v0 } else { rows[k - 1] };
@@ -1943,10 +1949,18 @@ impl TrimmedFace<'_> {
                     let th: f64 = th.parse().unwrap();
                     let bound = crate::validate::normal_bound(tri);
                     let mut worst = f64::INFINITY;
+                    let mut per: Vec<String> = Vec::new();
                     for k in 0..3 {
-                        if singular[k] && !a.normal_at_singular_points() { continue; }
+                        if singular[k] && !a.normal_at_singular_points() { per.push("unread".into()); continue; }
                         let out = geom_brep::implicit_outward_normal(a.surface, self.sense, tri[k]).vec();
-                        worst = worst.min(normal.dot(out) / bound);
+                        let d = normal.dot(out);
+                        per.push(format!("{d:.4e}"));
+                        worst = worst.min(d / bound);
+                    }
+                    if std::env::var_os("LANE_DOTS_PER").is_some() && worst < th {
+                        let tag = |k: usize| match ids[k] { PatchVertex::Shared(i) => format!("B{i}"), _ => "I".to_string() };
+                        eprintln!("DOTPER [{}] {:?} bound={bound:.4e} |n|={:.4e} {}", crate::lane_probe::label(), self.fk, normal.norm(),
+                            (0..3).map(|k| format!("{}(u={:.17e},v={:.6}°,p=({:.17e},{:.17e},{:.17e})) dot={}", tag(k), uv[k][0], uv[k][1].to_degrees(), tri[k].x, tri[k].y, tri[k].z, per[k])).collect::<Vec<_>>().join(" ; "));
                     }
                     let shortest = (0..3).map(|k| (tri[(k + 1) % 3] - tri[k]).norm()).fold(f64::INFINITY, f64::min);
                     if worst < th || shortest < 1e-12 {
@@ -8185,6 +8199,24 @@ mod lane_scratch {
                 sweep::test_support::brick::<f64>((c * k, 2.0 * k), (ylo * k, 2.0 * k), (-2.0 * k, 2.0 * k), tol),
                 tol,
             );
+            let x = match std::env::var("LANE_YROT").ok().map(|a| a.parse::<f64>().unwrap()) {
+                Some(a) if a != 0.0 => {
+                    use geom_core::{Affine3, Point3 as P3, Vec3};
+                    let rot = Affine3::rotation_about_axis(P3::origin(), Vec3::new(0.0, 1.0, 0.0), a);
+                    let m = topo::transform_rigid(&x, &geom_core::test_support::rigid(&rot, tol)).unwrap();
+                    sweep::test_support::finished("y-turned box", m, tol)
+                }
+                _ => x,
+            };
+            let x = match std::env::var("LANE_TURN").ok().map(|a| a.parse::<f64>().unwrap()) {
+                Some(a) if a != 0.0 => {
+                    use geom_core::{Affine3, Point3 as P3, Vec3};
+                    let rot = Affine3::rotation_about_axis(P3::new(c * k, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), a);
+                    let m = topo::transform_rigid(&x, &geom_core::test_support::rigid(&rot, tol)).unwrap();
+                    sweep::test_support::finished("turned box", m, tol)
+                }
+                _ => x,
+            };
             let out = topo::boolean::subtract(&t, &x, tol).unwrap();
             let b = out.body().expect("a body").body.clone();
             if sh == 0.0 { b } else {
