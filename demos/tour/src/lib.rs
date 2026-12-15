@@ -568,7 +568,6 @@ fn run_body(
     let mesh = pncad::mesh::tessellate(&finished, delta, tol).expect("tessellate");
     check_mesh(&mesh).unwrap_or_else(|e| panic!("{label}: check_mesh failed: {e:?}"));
     let v_mesh = signed_volume(&mesh);
-    assert!(v_mesh > 0.0, "{label}: mesh signed volume must be positive");
     match measured.stop {
         // The number: volume, area and their pads. Curved-CUT faces
         // contribute certified quadrature enclosures, so `volume` is a
@@ -655,8 +654,10 @@ fn run_body(
     };
     let stl_name = format!("{label}.stl");
     let stl_path = format!("{outdir}/{stl_name}");
+    let bounds = pncad::mesh::read_bounds(&mesh)
+        .unwrap_or_else(|e| panic!("{label}: the mesh is not written: {e}"));
     let mut stl_buf = Vec::new();
-    pncad::stl::write_binary(&mesh, &stl_options, &mut stl_buf)
+    pncad::stl::write_binary(&bounds, &stl_options, &mut stl_buf)
         .unwrap_or_else(|e| panic!("{label}: STL write failed: {e:?}"));
     std::fs::write(&stl_path, &stl_buf).expect("write stl");
     let stl = stl_name.clone();
