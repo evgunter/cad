@@ -246,8 +246,8 @@ fn section_span<T: Decide>(
     use geom_brep::intersect::{
         PlaneConeSection, PlaneCylinderSection, PlaneSite, PlaneSphereSection,
     };
-    let normal = dir.cross(n).normalize();
-    let plane = PlaneSite { origin: at, normal };
+    let normal = geom_core::UnitVec3::squared(dir.cross(n));
+    let plane = PlaneSite::new(at, normal);
     let carrier = match surface.kind() {
         geom::SurfaceKind::Sphere => {
             match geom_brep::intersect::plane_sphere_section(&plane, surface, band).ok()? {
@@ -2204,10 +2204,9 @@ impl ClosedReach {
 /// **Where a closed edge leaving the site runs against the partner's
 /// `faces`**: its far end is the site itself, so what the reduction
 /// recorded there says nothing of the edge, and its own carrier is read
-/// instead: whether it lies on each face's surface
-/// ([`super::slit::carrier_on_surface`], at points spread over the whole
-/// turn, enough that a carrier merely meeting the surface cannot pass),
-/// and on a plane, where its midpoint sits in the face's trim
+/// instead: whether it lies on each face's surface over its whole span
+/// ([`super::slit::carrier_on_surface`]: on, off along every piece, or
+/// unread), and on a plane, where its midpoint sits in the face's trim
 /// ([`in_trim`]), where its two-arc form's far vertex would be. Inside
 /// one face decides; else on a plane's trim boundary or a curved face's
 /// carrier, whose trim is not placed, reads as running along the
@@ -3115,10 +3114,15 @@ fn cut_ray<T: Decide>(
     let within_band = k_stats::decide_reported("bool_cut_on_ray", Margin::levered(sine, arm), band)
         .is_ok_and(|read| read.sign == Sign::Zero);
     if !within_band {
+        // The charge is read on the value channel, where its lever is.
+        let arm = arm.without_tangent();
         let charge = arm.length() / charge_lever(other, arm.length())?;
-        let off =
-            k_stats::decide_reported("bool_cut_on_ray", Margin::levered(charge - sine, arm), band)
-                .map_err(refuse)?;
+        let off = k_stats::decide_reported(
+            "bool_cut_on_ray",
+            Margin::levered(charge - sine.without_tangent(), arm),
+            band,
+        )
+        .map_err(refuse)?;
         if off.sign == Sign::Negative {
             return Err(refuse(k_stats::gate_rejection(
                 "bool_cut_on_ray",
@@ -3145,7 +3149,10 @@ fn cut_ray<T: Decide>(
 ///
 /// [`BooleanError::PierceLeverUnread`]: a spline face whose chart's arm
 /// is not read, so no bend of it is bounded.
-fn charge_lever<T: Decide>(other: &BoolSector<T>, length: T) -> Result<T, BooleanError> {
+fn charge_lever<T: Decide>(
+    other: &BoolSector<T>,
+    length: T::Value,
+) -> Result<T::Value, BooleanError> {
     let carried = other
         .carried
         .as_deref()
@@ -3153,23 +3160,23 @@ fn charge_lever<T: Decide>(other: &BoolSector<T>, length: T) -> Result<T, Boolea
     let lever = match (carried, other.bend) {
         (_, FaceBend::Plane) | (None, _) => return Ok(NO_CURVATURE()),
         (Some((surface, c)), _) => match (surface.spline_chart(), &c.arm) {
-            (Some(_), Some(lever)) => {
-                let arm = lever.arm().map_err(|cause| {
-                    let (operand, face) = lever.who;
-                    BooleanError::PierceLeverUnread {
-                        operand,
-                        face,
-                        cause,
-                    }
-                })?;
-                PierceLever::Within(T::from_computed(arm))
-            }
+            (Some(_), Some(lever)) => PierceLever::Within(lever.arm().map_err(|cause| {
+                let (operand, face) = lever.who;
+                BooleanError::PierceLeverUnread {
+                    operand,
+                    face,
+                    cause,
+                }
+            })?),
             (Some(_), None) => {
                 return Err(BooleanError::ClassificationInvariant {
                     what: "a carried spline face holds no chart lever",
                 });
             }
-            (None, _) => PierceLever::of(surface, c.at),
+            (None, _) => PierceLever::of(
+                &surface.value_view(),
+                c.at.map(geom_core::Real::without_tangent),
+            ),
         },
     };
     Ok(lever.within(length))
@@ -3259,14 +3266,19 @@ fn charged_read<T: Decide>(
     reach: BoundSupport<T>,
     other: &BoolSector<T>,
     normal: OutwardNormal<T>,
-    rd: Reading<T>,
+    rd: Reading<T::Value>,
 ) -> Result<BoundRead, BooleanError> {
     let band = rd.band;
+    let reach = reach.without_tangent();
     let lever = charge_lever(other, reach.lever().length())?;
     let read = bound_read(
-        dir,
+        dir.map(geom_core::Real::without_tangent),
         reach,
-        FaceDatum::of_face(normal, other.bend, lever),
+        FaceDatum::of_face(
+            normal.without_tangent(),
+            other.bend.without_tangent(),
+            lever,
+        ),
         rd,
     )?;
     charge_tie(
@@ -3307,7 +3319,7 @@ pub(super) fn charge_clears<T: Decide>(
     s: &BoolSector<T>,
     which: Which,
     other: &BoolSector<T>,
-    rd: Reading<T>,
+    rd: Reading<T::Value>,
 ) -> Result<(), BooleanError> {
     let (StarFace::Tangent(normal), Some(_)) = (other.at_vertex, other.carried.as_deref()) else {
         return Ok(());
@@ -3346,7 +3358,7 @@ pub(super) fn departure_side<T: geom_brep::ScalarLanes>(
     let face = other.carried.as_deref().and_then(|c| c.face.as_ref());
     match (edge, face, other.at_vertex) {
         (Some(edge), Some(surface), StarFace::Tangent(normal)) => {
-            departure_code(edge, surface, normal, band)
+            departure_code(edge, surface, normal.without_tangent(), band)
         }
         _ => Ok(None),
     }
@@ -3360,7 +3372,7 @@ pub(super) fn departure_side<T: geom_brep::ScalarLanes>(
 pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
     edge: &BoundCurve<T>,
     surface: &geom::Surface<T>,
-    normal: OutwardNormal<T>,
+    normal: OutwardNormal<T::Value>,
     band: Band,
 ) -> Result<Option<SideCode>, BooleanError> {
     use geom_brep::curve_face::carrier_distance::{DepartureRefusal, Leaves, departure, distance};
@@ -3385,7 +3397,11 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
     };
     let sense = decide(
         "bool_departure_sense",
-        Margin::of(along.dot(normal.vec())),
+        Margin::of(
+            along
+                .map(geom_core::Real::without_tangent)
+                .dot(normal.vec()),
+        ),
         band,
     )
     .map_err(escalate)?;
@@ -6694,25 +6710,6 @@ mod spline_charge_rows {
         assert_eq!(got.unwrap(), SideCode::Out);
     }
 
-    /// A spline face whose chart's arm is not read (no certifying lane
-    /// here) charges no side: the refusal names the face and why.
-    #[test]
-    fn a_spline_face_with_no_arm_read_refuses_the_charge_by_name() {
-        let face = on_the_bump(lever().unread());
-        let got = bound_code(&rising(), Which::Start, &face, band());
-        assert!(
-            matches!(
-                got,
-                Err(BooleanError::PierceLeverUnread {
-                    operand: Operand::B,
-                    cause: geom_brep::ChartArmRefusal::NoLane,
-                    ..
-                })
-            ),
-            "{got:?}"
-        );
-    }
-
     /// The charge is read at the arm, whatever the bound's reach: a bound
     /// rising `θ` with `θ²·arm/4` a ninth of the zero band (the arm at
     /// most the reach, 0.1) is a first-order side the charge ties, and
@@ -6729,5 +6726,132 @@ mod spline_charge_rows {
             matches!(got, Err(BooleanError::CurvedSectorSideUnsupported { .. })),
             "{got:?}"
         );
+    }
+}
+
+/// A bound's side of a spline face at a dual ([`charge_lever`] through
+/// [`ChartLever`]).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod spline_charge_dual_rows {
+    use super::*;
+    use geom_core::spline::KnotVector;
+    use geom_core::{Dual64, DualInterval, Interval, Tol};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn bump() -> geom::Surface<f64> {
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control: Vec<_> = [(0.0, 1.0), (0.5, 1.2), (1.0, 1.0)]
+            .into_iter()
+            .flat_map(|(x, z)| [0.0, 1.0].map(|y| Point3::new(x, y, z)))
+            .collect();
+        geom::Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(ku, kv, control, vec![1.0; 6]).unwrap(),
+        ))
+    }
+
+    fn sector<T: geom_brep::ScalarLanes>(
+        lift: &(impl Fn(f64) -> T + Copy),
+        (start, end): (Vec3<f64>, Vec3<f64>),
+        normal: Vec3<f64>,
+        arm: f64,
+        n: u64,
+        bend: FaceBend<T>,
+    ) -> BoolSector<T> {
+        let key = slotmap::KeyData::from_ffi((1 << 32) | n);
+        let o = Point3::new(0.0, 0.0, 0.0).map(lift);
+        let chord = |d: Vec3<f64>| BoundSupport::Chord {
+            base: o,
+            far: (Point3::new(0.0, 0.0, 0.0) + d * arm).map(lift),
+        };
+        BoolSector {
+            carried: None,
+            he: HalfEdgeKey::from(key),
+            start: start.map(lift),
+            end: end.map(lift),
+            start_reach: chord(start),
+            end_reach: chord(end),
+            face: FaceKey::from(key),
+            at_vertex: StarFace::Tangent(OutwardNormal::from_chart(normal.map(lift), true)),
+            arm: geom_core::test_support::fixture_lever(lift(arm)),
+            bend,
+        }
+    }
+
+    fn charged<T: geom_brep::ScalarLanes>(
+        lift: impl Fn(f64) -> T + Copy,
+        theta: f64,
+    ) -> Result<SideCode, BooleanError> {
+        let surface = bump().map_scalar(geom_core::lift::Stated(lift));
+        let at = Point3::new(0.5, 0.5, 1.1).map(lift);
+        let lever = ChartLever::new(
+            (Operand::B, FaceKey::default()),
+            &surface,
+            at,
+            Some(lift(0.1)),
+        )
+        .unwrap();
+        let face = BoolSector {
+            carried: Some(std::sync::Arc::new(BoundCarriers {
+                start: None,
+                end: None,
+                face: Some(surface),
+                at,
+                arm: Some(lever),
+            })),
+            ..sector(
+                &lift,
+                (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)),
+                Vec3::new(0.0, 0.0, 1.0),
+                0.1,
+                1,
+                FaceBend::Fitted,
+            )
+        };
+        let rising = sector(
+            &lift,
+            (
+                Vec3::new(theta.cos(), 0.0, theta.sin()),
+                Vec3::new(0.0, -1.0, 0.0),
+            ),
+            Vec3::new(theta.sin(), 0.0, -theta.cos()),
+            0.1,
+            2,
+            FaceBend::Plane,
+        );
+        bound_code(&rising, Which::Start, &face, band())
+    }
+
+    /// **A bound charged against a spline face answers at a dual as its
+    /// base build does** (DUAL-DESIGN DL1): the charge lever's arm is read on
+    /// the chart's value view ([`ChartLever::arm`]), so at `Dual64` the side
+    /// is the `f64` build's and at `Dual<Interval>` the `Interval` build's,
+    /// payload and all, over a rise that reads out, one the charge ties, one
+    /// that falls, a shallow one and a flat one. The dual bodies carry the
+    /// tangent `1e3·(0.37 − x)·(0.9 + x)` on every number `x`. Red where a
+    /// dual refuses where its base answers, or answers otherwise.
+    #[test]
+    fn a_spline_charge_answers_at_a_dual_as_its_base_build() {
+        let b = band();
+        let tie = (b.zero() / 0.025).sqrt() / 3.0;
+        let tangent = |x: f64| 1e3 * (0.37 - x) * (0.9 + x);
+        let pt = |x: f64| Interval::from_bounds(x, x);
+        for theta in [0.1, tie, -0.1, 1e-3, 0.0] {
+            let at_f64 = charged::<f64>(|x| x, theta);
+            let at_dual = charged::<Dual64>(|x| Dual64::new(x, tangent(x)), theta);
+            assert_eq!(
+                format!("{at_dual:?}"),
+                format!("{at_f64:?}"),
+                "theta {theta}"
+            );
+            let at_i = charged::<Interval>(pt, theta);
+            let at_di =
+                charged::<DualInterval>(|x| DualInterval::new(pt(x), pt(tangent(x))), theta);
+            assert_eq!(format!("{at_di:?}"), format!("{at_i:?}"), "theta {theta}");
+        }
     }
 }

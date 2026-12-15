@@ -150,6 +150,8 @@ impl<'a> Reader<'a> {
         (rung, pads): (f64, (f64, f64)),
         band: Band,
     ) -> (Self, Point3<Interval>) {
+        // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — Reader::new: an f64
+        //   carrier lifted to Interval to read a tube bound, as pad_and_reach lifts it
         let lift = <Interval as Real>::from_computed;
         let lifted = carrier.map_scalar(lift);
         let length: f64 = carrier
@@ -200,16 +202,28 @@ impl<'a> Reader<'a> {
     /// An enclosure of `rect`'s image on the wall, met with `within`, an
     /// enclosure of a rectangle holding it.
     fn enclosed(&self, rect: UvRect, within: Option<Box3>) -> Result<Box3, CarryError> {
+        self.enclosed_unless(rect, within, |_| false)
+    }
+
+    /// [`Self::enclosed`] for a reader that decides on it: read on the
+    /// wall's first-order box where `decides` takes that reading
+    /// ([`NurbsBoxes::rect_box_unless`]).
+    fn enclosed_unless(
+        &self,
+        rect: UvRect,
+        within: Option<Box3>,
+        decides: impl Fn(Box3) -> bool,
+    ) -> Result<Box3, CarryError> {
         let uv = rect
             .window()
             .ok_or_else(|| unread(LoopTubeRefusal::NotFinite))?;
-        let image = self.boxes.rect_box(uv);
-        Ok(within.map_or(image, |w| image.meet_enclosure(w)))
+        let held = |b: Box3| within.map_or(b, |w| b.meet_enclosure(w));
+        Ok(held(self.boxes.rect_box_unless(uv, |b| decides(held(b)))))
     }
 
     /// [`Self::enclosed`], `None` where the image is cleared.
     fn image(&self, rect: UvRect, within: Option<Box3>) -> Result<Option<Box3>, CarryError> {
-        let image = self.enclosed(rect, within)?;
+        let image = self.enclosed_unless(rect, within, |b| self.clears(b))?;
         Ok((!self.clears(image)).then_some(image))
     }
 

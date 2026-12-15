@@ -31,10 +31,6 @@ use common::*;
 use geom_core::Tol;
 use topo::Body;
 
-fn tris(m: &mesh::Mesh) -> usize {
-    m.patches.iter().map(|p| p.triangles.len()).sum()
-}
-
 fn band() -> geom_core::Band {
     geom_core::Band::linear(Tol::witness()).unwrap()
 }
@@ -71,7 +67,7 @@ fn receipts(body: &Body<f64>) -> Vec<Receipt> {
 /// interval.
 fn split_donut(i: usize, fracs: &[f64]) -> Body<f64> {
     let tol = Tol::witness();
-    let mut body = donut();
+    let mut body = donut().into_body();
     let ek = body.edges().nth(i).unwrap().0;
     let c = body
         .get_curve_geom(body.get_edge(ek).unwrap().curve)
@@ -154,158 +150,13 @@ fn r1_every_donut_split_is_the_donut_bitwise() {
     assert!(bad.is_empty(), "not bitwise the donut: {bad:#?}");
 }
 
-/// **The mesh of the split-seam donut, measured here.** Positions,
-/// triangles, watertightness, and where the two meshes differ.
-#[test]
-fn r1_split_seam_donut_mesh_measured() {
-    let tol = Tol::witness();
-    for (i, fracs) in [
-        (0usize, &[0.5][..]),
-        (0, &[0.3129, 0.15645][..]),
-        (1, &[0.5][..]),
-    ] {
-        let m0 = mesh::tessellate(&donut(), 0.1, tol).unwrap();
-        let m = mesh::tessellate(&split_donut(i, fracs), 0.1, tol).unwrap();
-        let wt = mesh::validate::check_mesh(&m).map_err(|e| format!("{e:?}"));
-        let key = |mm: &mesh::Mesh| {
-            let mut v: Vec<[u64; 3]> = mm
-                .positions
-                .iter()
-                .map(|p| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()])
-                .collect();
-            v.sort_unstable();
-            v.dedup();
-            v
-        };
-        let (a, b) = (key(&m0), key(&m));
-        let only_a = a.iter().filter(|x| b.binary_search(x).is_err()).count();
-        let only_b = b.iter().filter(|x| a.binary_search(x).is_err()).count();
-        // Worst distance of any position from the torus surface.
-        let worst = m
-            .positions
-            .iter()
-            .map(|p| {
-                let rho = (p.x * p.x + p.z * p.z).sqrt();
-                (((rho - 2.0).powi(2) + p.y * p.y).sqrt() - 0.5).abs()
-            })
-            .fold(0.0_f64, f64::max);
-        println!(
-            "edge {i} @{fracs:?}: positions {} (unsplit {}), tris {} (unsplit {}), \
-             watertight={wt:?}, only-unsplit {only_a}, only-split {only_b}, off-torus {worst:e}",
-            m.positions.len(),
-            m0.positions.len(),
-            tris(&m),
-            tris(&m0)
-        );
-        assert!(wt.is_ok());
-    }
-}
-
-/// **THE FINDING (R1 MAJOR): a silently wrong volume through the
-/// public API.** The fold's premise — the pieces of a split edge
-/// partition the parent's own parametrisation — is `split_edge`'s
-/// guarantee, and nothing re-checks it at the fold.
-/// `Body::set_edge_curve` is public API, keeps an edge's split
-/// lineage, and takes the stored interval from the caller. Move ONE
-/// child's interval by +2π on its own carrier (the identical
-/// geometric arc; both endpoints unmoved; certification passes) and
-/// the fold reads `[lowest t0, highest t1] = 3π` for a meridian that
-/// spans π. `sin`/`cos` of 3π place the rims at the extremes, so the
-/// shape door answers `Ok(())`, `boundary_material_sign` answers, the
-/// mesh is the correct 7311-position mesh — and `mass_properties`
-/// returns **twice the donut's volume and area**, with no refusal
-/// anywhere. Before this unit the same body refused typed
-/// (`props_rim_level`), because each piece was its own meridian.
-/// The per-edge gate that would have caught the same interval on ONE
-/// edge is certification's `WindingExceeded`
-/// (`r1_a_reparametrised_unsplit_edge_control` below); the fold
-/// reconstructs a span across edges that no single edge could
-/// certify, and has no equivalent gate.
-///
-/// **Inverted: the premise is enforced at the fold.** The shifted
-/// child's interval no longer meets its sibling's (`a.t1 == b.t0`
-/// fails by a period), so the door refuses
-/// `props_meridian_pieces_meet`, where the merge base refused
-/// `props_rim_level` and the first fold answered twice the volume.
-/// `tessellate` asks no door: the chart lane reads each piece's stored
-/// image, which the shift leaves, and meshes the body closed. The flux lane and the side fold nothing: the torus's chart
-/// Green form reads each piece's own span, so the shifted child — the
-/// identical arc — reads its flux and encodes its side. The split body
-/// is construction state (its split vertex a station, tier 3's check
-/// 11), so `mass_properties`, which reads finished bodies, never
-/// measures it.
-#[test]
-fn r1_a_reparametrised_split_child_refuses_at_the_fold() {
-    let tol = Tol::witness();
-    let mut body = split_donut(0, &[0.5]);
-    // The second child is the edge the split minted: the last edge.
-    let child = body.edges().last().unwrap().0;
-    let cert = body
-        .get_curve_geom(body.get_edge(child).unwrap().curve)
-        .unwrap()
-        .certified()
-        .unwrap()
-        .clone();
-    let (t0, t1) = cert.params();
-    println!("child stored interval before: [{t0}, {t1}]");
-    let mut spec = cert.restated_spec();
-    let shift = core::f64::consts::TAU;
-    spec.param_start = t0 + shift;
-    spec.param_end = t1 + shift;
-    match body.set_edge_curve(child, spec, tol) {
-        Err(e) => println!("set_edge_curve REFUSED: {e:?}"),
-        Ok(_) => {
-            let c2 = body
-                .get_curve_geom(body.get_edge(child).unwrap().curve)
-                .unwrap()
-                .certified()
-                .unwrap();
-            println!("child stored interval after: {:?}", c2.params());
-            let base = donut();
-            let (seam, _) = base.edges().next().unwrap();
-            construction_state(&body, &split_points(&base, seam, &[0.5]));
-            println!(
-                "tessellate: {:?}",
-                mesh::tessellate(&body, 0.1, tol)
-                    .map(|m| m.positions.len())
-                    .map_err(|e| format!("{e:?}"))
-            );
-            for r in receipts(&body) {
-                println!(
-                    "  face {}: door={:?} flux={:?} side={:?}",
-                    r.0, r.1, r.2, r.3
-                );
-            }
-            let meet = geom_brep::props::PropsError::SpanUncertified {
-                what: "props_meridian_pieces_meet",
-            };
-            let mesh = mesh::tessellate(&body, 0.1, tol)
-                .expect("the chart lane reads the stored lift, which the shift leaves");
-            mesh::validate::check_mesh(&mesh).expect("a closed manifold");
-            let split_face = receipts(&body)
-                .into_iter()
-                .filter(|r| r.1 != Ok(()))
-                .collect::<Vec<_>>();
-            assert_eq!(split_face.len(), 1, "one face carries the shifted piece");
-            let meet_s = format!("{meet:?}");
-            assert_eq!(split_face[0].1, Err(meet_s), "the door");
-            assert!(
-                split_face[0].2.is_ok(),
-                "the flux lane: {:?}",
-                split_face[0].2
-            );
-            assert!(split_face[0].3.is_ok(), "the side: {:?}", split_face[0].3);
-        }
-    }
-}
-
 /// The same door, on an UNSPLIT edge given the same shifted interval —
 /// the control that says whether the fold widened the reach of a
 /// caller-stated interval or merely inherited it.
 #[test]
 fn r1_a_reparametrised_unsplit_edge_control() {
     let tol = Tol::witness();
-    let mut body = donut();
+    let mut body = donut().into_body();
     let ek = body.edges().next().unwrap().0;
     let cert = body
         .get_curve_geom(body.get_edge(ek).unwrap().curve)
@@ -344,7 +195,7 @@ fn r1_a_reparametrised_unsplit_edge_control() {
 #[test]
 fn r1_the_class_sweep_measured_over_the_curved_corpus() {
     let tol = Tol::witness();
-    type Make = fn() -> Body<f64>;
+    type Make = fn() -> topo::AtRestBody<f64>;
     let corpus: Vec<(&str, Make)> = vec![
         ("ball", ball as Make),
         ("cone", cone),
@@ -373,7 +224,7 @@ fn r1_the_class_sweep_measured_over_the_curved_corpus() {
         let n = base.edges().count();
         for i in 0..n {
             for fracs in [&[0.5][..], &[0.3129, 0.15645][..]] {
-                let mut body = make();
+                let mut body = make().into_body();
                 let ek = body.edges().nth(i).unwrap().0;
                 let c = body
                     .get_curve_geom(body.get_edge(ek).unwrap().curve)

@@ -188,6 +188,8 @@ fn plate<S: Scalar>(z0: f64, tol: Tol) -> AtRestBody<S> {
     let body = extrude(
         &plate_profile::<S>(z0, false, tol),
         Extrusion::Distance {
+            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+            //   demo's program wrote or computed at f64, entered at the scene's scalar
             depth: S::from_f64(PLATE.2),
             side: ExtrudeSide::Along,
         },
@@ -206,6 +208,8 @@ fn peg<S: Scalar>(cx: f64, z0: f64, h: f64, tol: Tol) -> AtRestBody<S> {
     let body = extrude(
         &profile,
         Extrusion::Distance {
+            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+            //   demo's program wrote or computed at f64, entered at the scene's scalar
             depth: S::from_f64(h),
             side: ExtrudeSide::Along,
         },
@@ -261,6 +265,8 @@ fn plate_with_holes<S: Scalar>(tol: Tol) -> AtRestBody<S> {
     let body = extrude(
         &plate_profile::<S>(PLATE.2, true, tol),
         Extrusion::Distance {
+            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+            //   demo's program wrote or computed at f64, entered at the scene's scalar
             depth: S::from_f64(PLATE.2),
             side: ExtrudeSide::Along,
         },

@@ -549,7 +549,7 @@ fn a_clearance_seat_and_its_third_state_are_stable() {
     let said = refusal.to_string();
     assert!(crate::errors::reads_as_prose(&said), "{said}");
     // The recourse is IN the refusal: it names the lane that answers.
-    assert!(said.contains("interval lane"), "{said}");
+    assert!(said.contains("certify it at Sym<Interval>"), "{said}");
 }
 
 /// LIB-B-MEASURES: an assertion's three relations, and the symbols a
@@ -2182,14 +2182,13 @@ fn the_frame_doors_band_arm_is_construction_only() {
     );
 }
 
-/// The STL writers' four arms, by construction: none is reachable
+/// The STL writers' three arms, by construction: none is reachable
 /// from Python.
 ///
 /// `Mesh.to_stl_ascii` and `Mesh.to_stl_binary` write into a `Vec<u8>`
 /// and tessellate their own mesh, so `io` has no failing sink,
-/// `degenerate_triangle` and `index_out_of_range` need a mesh that
-/// broke its own contract, and `too_many_triangles` needs more than
-/// `u32::MAX` facets. The two OPTION refusals are the reachable half
+/// `degenerate_triangle` needs a mesh that broke its own contract, and
+/// `too_many_triangles` needs more than `u32::MAX` facets. The two OPTION refusals are the reachable half
 /// and are driven through the real doors in `tests/test_mesh.py`.
 #[test]
 fn the_stl_writers_arms_are_construction_only() {
@@ -2201,10 +2200,6 @@ fn the_stl_writers_arms_are_construction_only() {
             triangle: [0, 1, 2]
         }),
         "degenerate_triangle"
-    );
-    assert_eq!(
-        stl_error_tag(&StlError::IndexOutOfRange { index: 9 }),
-        "index_out_of_range"
     );
     assert_eq!(
         stl_error_tag(&StlError::TooManyTriangles { count: 1 << 33 }),
@@ -2599,6 +2594,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     // ---- the node roles ----
     carries(&E::UnknownNode { id: sp(1) }, &["node"]);
     carries(&E::WouldCycle { at: sp(1) }, &["node"]);
+    carries(&E::ReadsItsReader { at: sp(1) }, &["node"]);
     carries(&E::ReadSiteMissingNode { at: sp(1) }, &["node"]);
     carries(&E::SetMembersOnNonList { node: sp(1) }, &["node"]);
     carries(&E::SetLoftSectionsOnNonLoft { node: sp(1) }, &["node"]);
@@ -2617,6 +2613,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         &["node", "index"],
     );
     carries(&E::SetProgramOnNonProfile { node: sp(1) }, &["node"]);
+    carries(&E::SetDrawnOnNonProfile { node: sp(1) }, &["node"]);
     carries(
         &E::StepIdsRefused {
             node: sp(1),
@@ -3469,7 +3466,8 @@ fn a_blend_escalation_reads_as_prose_for_every_decision() {
     for decision in BlendDecision::ALL {
         let refused = BlendError::Escalated {
             site: BlendSite::Link {
-                edge: EdgeKey::default(),
+                meet: sweep::blend::Meet::Edge(EdgeKey::default()),
+                crescent: sweep::blend::Crescent::First,
             },
             decision,
             source: Indeterminate {
@@ -4717,6 +4715,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "chain_not_g1",
             "chamfer_arm_unsupported",
             "computed_size",
+            "contact_unbuilt",
             "convexity_sign_flip",
             "escalated",
             "face_clearance",
@@ -4784,6 +4783,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "join_partners_tied",
             "join_undecided",
             "junction_end_unread",
+            "known_row_uncertified",
             "line_material_unread",
             "line_wedges",
             "lineage_row",
@@ -4841,6 +4841,17 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "boundary_edit_tag",
         values: &["name_serialize", "param_name_not_an_identifier"],
         delegates: &["label_fault_tag", "pin_refusal_tag"],
+    },
+    TagEntry {
+        function: "boundary_failure_tag",
+        values: &[
+            "index_out_of_range",
+            "not_finite",
+            "triangle_side",
+            "unbalanced_edge",
+            "winding",
+        ],
+        delegates: &[],
     },
     TagEntry {
         function: "budget_kind_tag",
@@ -5084,6 +5095,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "product_read",
             "profile_program_refused",
             "read_site_missing_node",
+            "reads_its_reader",
             "rebind_appearance_collision",
             "rebind_identity",
             "rebind_kind_mismatch",
@@ -5095,6 +5107,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "section_ids_refused",
             "selection_name_kind",
             "selection_shape",
+            "set_drawn_on_non_profile",
             "set_loft_sections_on_non_loft",
             "set_members_on_non_list",
             "set_program_on_non_profile",
@@ -5751,6 +5764,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     TagEntry {
         function: "param_box_error_tag",
         values: &[
+            "axis_needs_session",
             "axis_unrepresentable",
             "symbols_over_a_box",
             "unknown_param",
@@ -6064,6 +6078,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "budget",
             "flip_crossing",
             "infeasible",
+            "parted",
             "reads_no_variable",
             "sliver_terminal",
         ],
@@ -6203,6 +6218,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         values: &[
             "count_param",
             "seed_on_non_free_var",
+            "slot_unrepresentable",
             "tangent_unrepresentable",
             "unknown_param",
         ],
@@ -6524,12 +6540,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "stl_error_tag",
-        values: &[
-            "degenerate_triangle",
-            "index_out_of_range",
-            "io",
-            "too_many_triangles",
-        ],
+        values: &["degenerate_triangle", "io", "too_many_triangles"],
         delegates: &[],
     },
     TagEntry {
@@ -6537,6 +6548,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         values: &["not_utf8"],
         delegates: &[
             "binary_header_error_tag",
+            "boundary_failure_tag",
             "solid_name_error_tag",
             "stl_error_tag",
         ],
@@ -6551,26 +6563,25 @@ const TAG_INVENTORY: &[TagEntry] = &[
         values: &[
             "boundary_bounds_no_region",
             "certificate_exceeded",
+            "chord_lens_uncut",
             "chorded_loops_do_not_bound_face",
             "domain_unread",
-            "empty_loop",
             "folded_triangle",
             "invalid_chordal_tolerance",
             "missing_entity",
-            "null_scaffold_edge",
+            "outer_loop_encloses_no_area",
             "pinch_wedge",
             "resolution_overflow",
-            "rounding_unresolved",
             "self_touching_trim_loop",
             "sphere_trim_shape",
             "step_not_positive",
+            "tie_chains_apart",
             "tolerance_band_unformable",
             "triangulation",
             "trim_loop_orientation",
             "unresolved_winding",
             "unsupported_curve",
             "unsupported_nurbs_face",
-            "unsupported_surface",
         ],
         delegates: &[],
     },
@@ -6602,7 +6613,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "transform_error_tag",
-        values: &["corrupt", "null_scaffold"],
+        values: &["corrupt", "null_scaffold", "unrestated"],
         delegates: &[],
     },
     TagEntry {
@@ -6653,7 +6664,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "unproven_tag",
-        values: &["flip_unfounded", "stalled", "unfinished"],
+        values: &["stalled", "unfinished"],
         delegates: &["refusal_reason_tag"],
     },
     TagEntry {
@@ -6924,10 +6935,6 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     ("edge_edge_point", 2),
     ("empty", 2),
     ("empty_boolean", 2),
-    // Shared by coincidence: the profile validator's word for a loop
-    // authored with no vertex, and the tessellator's for a body face's
-    // lone-vertex (scaffolding) loop.
-    ("empty_loop", 2),
     // One fact: the extrude, the revolve and the loft or path sweep each
     // refuse a profile with no loops at their own door;
     // `an_empty_profile_is_one_word_at_every_sweep` pins them.
@@ -7005,7 +7012,6 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // A coincidence: a path leaving its plane, and a pose read off a
     // face that is not a plane.
     ("not_planar", 2),
-    ("null_scaffold_edge", 2),
     // A coincidence: a coincidence record's relation of a point lying
     // on a carrier, and a sketch piece lying on the carrier it would
     // cross (`trace_step_fault_tag`).

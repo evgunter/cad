@@ -316,10 +316,8 @@ where
     let said = saying(row)?;
     let band = Band::linear(tol).ok()?;
     let kinds = if said.poses {
-        said.pose_kinds(
-            &said.read(doc, &crate::eval::Results::of(&evaluation.nodes))?,
-            band,
-        )?
+        let whole = crate::eval::View::of_evaluation(evaluation);
+        said.pose_kinds(&said.read(doc, evaluation, &whole)?, band)?
     } else {
         [None, None]
     };
@@ -470,13 +468,14 @@ struct ReadCells<'e, T: topo::AtRestPolicy + Decide> {
 }
 
 impl Saying {
-    /// The row's entity cells read ([`ReadCells`]); `None` where a name
-    /// does not resolve or a frame refuses to read, which is no
-    /// assertion either.
+    /// The row's entity cells read ([`ReadCells`]), each name resolved
+    /// in `whole`, `evaluation`'s view; `None` where a name does not
+    /// resolve or a frame refuses to read, which is no assertion either.
     fn read<'e, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy>(
         &self,
         doc: &Doc<P>,
-        results: &'e crate::eval::Results<'_, T>,
+        evaluation: &'e Evaluation<T>,
+        whole: &crate::eval::View<'_, T>,
     ) -> Option<ReadCells<'e, T>> {
         let mut framed = Vec::with_capacity(2);
         for (i, cell) in self.cells.iter().enumerate() {
@@ -484,7 +483,7 @@ impl Saying {
                 continue;
             };
             let slot = crate::OperandSlot::Measured(self.verbs[0].kind(), u8::try_from(i).ok()?);
-            let at = crate::eval::resolve_name(doc, results, slot, *read, name, |error| {
+            let at = crate::eval::resolve_name(doc, whole, slot, *read, name, |error| {
                 crate::eval::NodeErrorKind::SelectResolve {
                     slot,
                     var: *read,
@@ -493,7 +492,7 @@ impl Saying {
                 }
             })
             .ok()?;
-            let body = crate::eval::reference_body(doc, results, slot, *read, at).ok()?;
+            let body = crate::eval::reference_body_in(doc, evaluation, slot, *read, at).ok()?;
             framed.push((body, at.1));
         }
         let computing = crate::eval::Framed::computing_among(framed.iter().map(|(f, _)| *f))?;
@@ -584,8 +583,8 @@ impl Saying {
         T: crate::mate::SolveScalar + topo::AtRestPolicy,
     {
         use crate::eval::measure::{Carrier, Pose};
-        let results = crate::eval::Results::of(&evaluation.nodes);
-        let read = self.read(doc, &results)?;
+        let whole = crate::eval::View::of_evaluation(evaluation);
+        let read = self.read(doc, evaluation, &whole)?;
         let tool = self.cells.iter().enumerate().find_map(|(i, c)| match c {
             RowCell::Tool(tool) => Some((i, *tool)),
             RowCell::Entity(..) => None,
@@ -617,8 +616,7 @@ impl Saying {
                 read: tool,
                 role: self.tool_role,
             };
-            let plane =
-                crate::eval::read_pose(P::evaluable(doc)?, &results, roled, env, tol).ok()?;
+            let plane = crate::eval::read_pose(P::evaluable(doc)?, &whole, roled, env, tol).ok()?;
             let plane = Carrier::Pose {
                 pose: Pose::of(&plane)?,
                 reach: None,
@@ -1536,8 +1534,8 @@ impl LocalizeLane for geom_core::Probe {}
 
 impl LocalizeLane for geom_core::Interval {}
 
-impl<T> LocalizeLane for geom_core::Dual<T> where
-    geom_core::Dual<T>: Decide + AtRestPolicy + crate::mate::SolveScalar
+impl<T, D> LocalizeLane for geom_core::Dual<T, D> where
+    geom_core::Dual<T, D>: Decide + AtRestPolicy + crate::mate::SolveScalar
 {
 }
 

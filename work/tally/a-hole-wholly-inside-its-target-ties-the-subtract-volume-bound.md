@@ -83,3 +83,17 @@ The tour's plate document waits on this row
 (`reachhold/the-plate-document-never-cuts-its-holes`), which Ev raised to
 P1, and a blocker carries the band of what waits on it
 (`work/README.md`, Priority).
+
+## The 1e-9 whole box certifies; the real study does not (2026-12-14)
+
+Measured by SCALAR's PR 9203 (`one-foot-on-a-carrier`, the one admission of a carrier's foot, `geom::one_foot`), with `demo-tour` built at `ci-tour` on that PR's head and on PR 9200's head `7cb76104f`, the default ε:
+
+1. **The `1e-9` whole box certifies, with the study's web.** At 9200's head the cut plate refuses it as before (`Receipt { certified: 0, refused: 1 }`, the one leaf's refusal the leaf budget). On 9203's head it certifies (`certified: 1`). The stackup over it reads the cut part's web as `[0.599999999840, 0.600000000160]` mm, the uncut study's `[0.599999999840, 0.600000000160]` mm over the same box. It contains the `f64` web at the nominal, `0.600000000000` mm, which is the study's nominal bit for bit. `demos/tour/src/tolerance.rs` `cut_wall` now pins these, in place of the wall probe.
+2. **The decision that moved is `curve_carrier_gap`.** It is `geom::Foot::on_carrier`'s gap at a carrier's foot, decided in the band's zero. The instrument was the shape report (`geom_core::sym::report`) around the drive's one leaf at `Sym<Interval>`, over-band predicates counted:
+   - **9200's head:** two predicates are over the band. `curve_carrier_gap` has 24 of its 140 reads over, with enclosures within `[0, 1.768e-3]` m. `period_near_mark` has 86 of 850, `[-2.16e-10, 2.16e-10]`.
+   - **9203's head:** only `period_near_mark` (86 of 850) is over. All 140 `curve_carrier_gap` reads decide.
+   - **Reading the numbers.** `1.768e-3` m is `r·√2` for the holes' `r = 1.25` mm, the chord from a half-turn window's middle to its end. The foot whose gap was read had stayed at its seed, in the window's middle, where the old `Curve3::polish` Newton step was kept only when the next gap was decided smaller. 9203's foot is the proved bracket at `Interval` (`one_foot::search`'s proved path), admitted through `decide_admit`.
+   - **Not measured:** the caller of `on_carrier`.
+3. **The real study does not move.** ±0.05 mm, σ = 0.01 mm, 512 leaves, parallel: **0 certified**, 512 refused, every refusal the leaf budget (`Budget(Leaves { max_leaves: 512 })`, 511 splits); the stackup refuses `NothingCertified`. The uncut study certifies 211 at this budget (the tour's stop 1).
+
+This row stays open. The tour's plate document waits on the real study (`reachhold/the-plate-document-never-cuts-its-holes`), and that study still certifies nothing.

@@ -9,7 +9,8 @@
 //! operation it reads as a member replaced by that member
 //! ([`Overlay`]). A read of a family whole — a list entry spliced in,
 //! `…xs`, a product — reads the family the member stands for
-//! ([`super::NodeValue::whole`]) through the one door,
+//! ([`super::NodeValue::family`], as the node's list of reads sees it)
+//! through the one door,
 //! [`super::FamilyResult::bodies`]: the family of bodies its read
 //! gathers at a port, one place per member in index order, `None` at a
 //! member that holds no body there. An indexed read `xs[i]`, a
@@ -279,7 +280,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> Overlay<'a, T> {
 
     /// **The results at one member**: each family a member of whose
     /// stands at `bound` replaced by that member, which keeps the family
-    /// for the seats that read it whole ([`super::NodeValue::whole`]). A
+    /// for the seats that read it whole ([`super::NodeValue::family`]). A
     /// family over indices this member does not bind all of is read as
     /// it stands, which the yield rules confine to a read of it whole.
     fn at(&self, bound: &BTreeMap<VarId, u32>) -> Results<'_, T> {
@@ -291,7 +292,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> Overlay<'a, T> {
                 Some((
                     id,
                     NodeResult::Ok(NodeValue {
-                        family: Some(Arc::clone(family)),
+                        family: Some(super::wire::FamilyOf::new(Arc::clone(family))),
                         ..member.clone()
                     }),
                 ))
@@ -329,16 +330,20 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         &[(VarId, i64)],
     ) -> NodeStep<T>,
 ) -> Result<NodeStep<T>, super::Canceled> {
-    let fail = |kind| NodeStep {
+    let refuse = |kind, record: geom_core::k_stats::Recorded| NodeStep {
         result: NodeResult::Failed(NodeError {
             node: id,
             kind,
             escalations: Arc::new(Vec::new()),
+            verdicts: Arc::new(record.verdicts),
+            marks: Arc::new(record.marks),
             sym: Arc::default(),
             keys: None,
         }),
         reused: false,
+        written: None,
     };
+    let fail = |kind| refuse(kind, geom_core::k_stats::Recorded::default());
     let listed = members(
         doc,
         (env.clone(), op_env.lane.nominal.clone()),
@@ -385,10 +390,6 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             lane: super::wire::LaneEnv {
                 params: &member_env,
                 nominal: &nominal,
-                // The nominal document's results hold the family, not
-                // this member: a member reading a trace off them resolves
-                // at the nominal lane alone.
-                nominal_results: None,
                 witness: None,
                 pass_two: op_env.lane.pass_two,
             },
@@ -411,16 +412,41 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             NodeResult::Members(_) => {
                 unreachable!("a member binds every index its node reaches, so it is one value")
             }
-            NodeResult::Failed(NodeError { kind, .. }) => {
-                return Ok(fail(NodeErrorKind::MemberRefused {
-                    at,
-                    source: Box::new(kind),
-                }));
+            // The family's record is its members' in member order
+            // (`family_value`), so a refusal carries the members' before
+            // it and the refusing member's, up to where it refused. The
+            // escalations stay the family's own, as before.
+            NodeResult::Failed(e) => {
+                let mut log = geom_core::k_stats::Recorded::default();
+                for (verdicts, marks) in members
+                    .iter()
+                    .map(|(_, v)| (&v.verdicts, &v.marks))
+                    .chain(std::iter::once((&e.verdicts, &e.marks)))
+                {
+                    log.extend(&geom_core::k_stats::Recorded {
+                        verdicts: verdicts.to_vec(),
+                        escalations: Vec::new(),
+                        marks: marks.to_vec(),
+                    });
+                }
+                // The loops the refusing member wrote are the family's
+                // to draw in its place (`Evaluation::written`).
+                return Ok(NodeStep {
+                    written: step.written,
+                    ..refuse(
+                        NodeErrorKind::MemberRefused {
+                            at,
+                            source: Box::new(e.kind),
+                        },
+                        log,
+                    )
+                });
             }
             poisoned @ NodeResult::Poisoned { .. } => {
                 return Ok(NodeStep {
                     result: poisoned,
                     reused: false,
+                    written: None,
                 });
             }
         }
@@ -434,7 +460,11 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         Ok(result) => result,
         Err(kind) => return Ok(fail(kind)),
     };
-    Ok(NodeStep { result, reused })
+    Ok(NodeStep {
+        result,
+        reused,
+        written: None,
+    })
 }
 
 /// **A member's content key**: its operation's at the member's values,
@@ -591,7 +621,6 @@ mod tests {
             lane: wire::LaneEnv {
                 params: &env,
                 nominal: &nominal,
-                nominal_results: None,
                 witness: None,
                 pass_two: crate::eval::PassTwo::SkippedAtF64,
             },
@@ -618,6 +647,7 @@ mod tests {
                         Vec::new(),
                     )),
                     reused: false,
+                    written: None,
                 }
             },
         );
@@ -690,7 +720,7 @@ mod tests {
                 .as_ref()
                 .expect("a member's view keeps its family");
             assert!(
-                Arc::ptr_eq(back, &held),
+                back.shares(&held),
                 "member {at}'s view points at the family the results hold"
             );
         }
@@ -742,6 +772,8 @@ mod tests {
                 node: failed,
                 kind: NodeErrorKind::MissingInput { input: failed },
                 escalations: Arc::new(Vec::new()),
+                verdicts: std::sync::Arc::default(),
+                marks: std::sync::Arc::default(),
                 sym: Arc::default(),
                 keys: None,
             }),

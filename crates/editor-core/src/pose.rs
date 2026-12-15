@@ -910,8 +910,8 @@ impl PoseFault {
     }
 }
 
-impl core::fmt::Display for PoseFault {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl crate::Say for PoseFault {
+    fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::ReadKind {
                 read,
@@ -924,12 +924,12 @@ impl core::fmt::Display for PoseFault {
                 crate::sentence::article(&found.to_string())
             ),
             Self::DoubleFlip => f.write_str("it flips a flip, which is the unflipped pose"),
-            Self::Unminted { var } => {
-                write!(
-                    f,
-                    "it reads {var}, which the document's mint log does not hold"
-                )
-            }
+            Self::Unminted { var } => crate::say!(
+                f,
+                "it reads ",
+                by.said_var(*var),
+                ", which the document's mint log does not hold"
+            ),
             Self::ScalarKind { slot, found } => write!(
                 f,
                 "its {} holds {} {found}, where {} {} is read",
@@ -945,9 +945,11 @@ impl core::fmt::Display for PoseFault {
                 crate::sentence::article(&defined.to_string())
             ),
             Self::Cycle => f.write_str("it reaches itself through the poses it reads"),
-            Self::NotACopy { var } => write!(
+            Self::NotACopy { var } => crate::say!(
                 f,
-                "it carries its pose by {var}, which is no placement's copies"
+                "it carries its pose by ",
+                by.said_var(*var),
+                ", which is no placement's copies"
             ),
             Self::Role {
                 read,
@@ -978,6 +980,13 @@ impl core::fmt::Display for PoseFault {
                 role.kind()
             ),
         }
+    }
+}
+
+/// Its sentence, each id by its tag ([`crate::Speaker::TAG`]).
+impl core::fmt::Display for PoseFault {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 

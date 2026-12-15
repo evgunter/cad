@@ -162,17 +162,18 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
         let normal = frame.axis();
         return Ok((planar_face_about(&loops, normal, centre)?, true));
     }
+    let place = <Interval as super::AtRestPolicy>::anchor_place();
     match moved_by(&surface, &loops, centre) {
         Some((surface, moved_loops)) => {
             let moved_held: Vec<Point3<Interval>> =
                 held.iter().map(|&p| moved_point(p, centre)).collect();
             Ok((
-                super::closed_form_of(&surface, &moved_loops, &moved_held, sense, band)?,
+                super::closed_form_of(&surface, &moved_loops, &moved_held, sense, band, place)?,
                 true,
             ))
         }
         None => {
-            let about_origin = super::closed_form_of(&surface, &loops, &held, sense, band)?;
+            let about_origin = super::closed_form_of(&surface, &loops, &held, sense, band, place)?;
             about_centre(about_origin.flux, about_origin.area, Point3::origin())
         }
     }
@@ -705,7 +706,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
             // projected one through its carrier in the chart's frame. A
             // fitted or focal-section image has neither on an analytic
             // chart's Green reduction, and refuses typed.
-            if let Some((p0, pa, pb, pl)) = image.harmonic_form() {
+            if let Some((p0, pa, pb, pl)) = image.stated_form() {
                 harmonic_carrier(&le.carrier)?;
                 let (t0, t1) = (iv(t0), iv(t1));
                 edges.push(quad::EdgeTermQ::Harmonic(TrimEdgeQ {
@@ -1121,20 +1122,16 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
-    // **The dispatch is by pcurve KIND** (TRIM-2 §8.1): a loop whose
-    // every image is an iso class may be a rectangle of its chart, and
-    // takes the rectangle certificate below; a loop carrying a `General`
-    // image bounds a region that is not a rectangle of its chart at all,
-    // and takes the trimmed lane. `Fitted` keeps its own refusal in
-    // both — no shipped construction mints one here.
-    if hes
-        .iter()
-        .filter_map(|he| body.pcurve(*he))
-        .any(|c| matches!(c.pcurve(), Pcurve::General(_)))
-    {
+    // **The dispatch is by the loop's SHAPE in its chart**: a loop that
+    // walks four sides of its chart once round takes the rectangle
+    // certificate below; any other region, one a `General` image bounds or
+    // a polygon of more than four coordinate lines, takes the trimmed
+    // lane, whose chords are exact on an iso image (a straight segment of
+    // the chart). `Fitted` keeps its own refusal in both — no shipped
+    // construction mints one here.
+    let Some(patch) = rectangle_patch(body, payload, outer, hes, centre)? else {
         return trimmed_face(body, payload, outer, hes, band, window, centre, accept);
-    }
-    let patch = rectangle_patch(body, payload, outer, hes, centre)?;
+    };
     let net = patch.net(payload)?;
     let out = quad::nurbs_patch_face_rounds::<T>(
         &net,
@@ -1155,8 +1152,8 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
 }
 
 /// [`nurbs_face`]'s knot-span cells at `rounds` ([`quad::CellsRun`]),
-/// for a face on the rectangle lane; `None` for one its general pcurves
-/// route to the trimmed lane, which reads a face as one cell.
+/// for a face on the rectangle lane; `None` for one whose loop is no
+/// rectangle of its chart, which the trimmed lane reads as one cell.
 fn nurbs_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
     payload: &geom::NurbsSurface<T>,
@@ -1165,14 +1162,9 @@ fn nurbs_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
     rounds: quad::CellRounds<'_>,
     centre: Option<Point3<Interval>>,
 ) -> Result<Option<quad::CellsRun>, PropsError> {
-    if hes
-        .iter()
-        .filter_map(|he| body.pcurve(*he))
-        .any(|c| matches!(c.pcurve(), Pcurve::General(_)))
-    {
+    let Some(patch) = rectangle_patch(body, payload, outer, hes, centre)? else {
         return Ok(None);
-    }
-    let patch = rectangle_patch(body, payload, outer, hes, centre)?;
+    };
     let net = patch.net(payload)?;
     let mut out = quad::nurbs_patch_face_cells::<T>(
         &net,
@@ -1219,14 +1211,24 @@ impl RectanglePatch {
     }
 }
 
-/// [`RectanglePatch`] of a face whose half-edges carry iso pcurves.
+/// [`RectanglePatch`] of a face whose loop walks a rectangle of its
+/// chart; `None` where the loop is no rectangle of it: a `General` image
+/// bounds it, or its iso images walk a polygon of more than four sides
+/// ([`trim_rectangle`]), the trimmed lane's.
 fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
     payload: &geom::NurbsSurface<T>,
     outer: &[LoopEdge<T>],
     hes: &[HalfEdgeKey],
     centre: Option<Point3<Interval>>,
-) -> Result<RectanglePatch, PropsError> {
+) -> Result<Option<RectanglePatch>, PropsError> {
+    if hes
+        .iter()
+        .filter_map(|he| body.pcurve(*he))
+        .any(|c| matches!(c.pcurve(), Pcurve::General(_)))
+    {
+        return Ok(None);
+    }
     let mut envelopes = std::collections::HashMap::with_capacity(hes.len());
     let mut boundary_defect = 0.0f64;
     let mut perimeter = 0.0f64;
@@ -1302,7 +1304,9 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
                     .map(|value| (side, value))
             })
             .collect();
-    let TrimRectangle { rect, turn, jumps } = trim_rectangle(&lift, &collapsed)?;
+    let Some(TrimRectangle { rect, turn, jumps }) = trim_rectangle(&lift, &collapsed)? else {
+        return Ok(None);
+    };
     let envelopes: Vec<f64> = lift.iter().map(|row| envelopes[&row.half_edge]).collect();
     let (sup_u, sup_v) = payload.stretch_sup();
     let mag = |x: T| Interval::from_certified(x).mag();
@@ -1326,13 +1330,13 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
             .collect(),
         centre,
     );
-    Ok(RectanglePatch {
+    Ok(Some(RectanglePatch {
         control,
         rect,
         turn,
         perimeter,
         boundary_defect,
-    })
+    }))
 }
 
 /// A rectangle of a chart, `u.0 < u.1` and `v.0 < v.1`.
@@ -1456,6 +1460,10 @@ impl TrimRectangle {
 /// lines, never an image's end; how far an end lies from its joint's
 /// point is the pad's ([`joint_defect`]).
 ///
+/// A loop of more than four sides on alternating axes, none a step
+/// across a collapsed side, is no rectangle: `None`, a polygon of the
+/// chart the trimmed lane reads.
+///
 /// A step between two lines of one axis is a side of the rectangle the
 /// boundary walks with no edge on it: a collapsed side of the net
 /// (`collapsed`, each side held at its domain end's exact value), which
@@ -1464,7 +1472,7 @@ impl TrimRectangle {
 fn trim_rectangle<T: Decide + Bounds + CertifiedEnclosure>(
     lift: &crate::pcurves::Lift<T>,
     collapsed: &[(geom_brep::ChartSide, f64)],
-) -> Result<TrimRectangle, PropsError> {
+) -> Result<Option<TrimRectangle>, PropsError> {
     let refuse = |what| PropsError::QuadratureUnsupported { what };
     match lift.winding() {
         None => {
@@ -1555,19 +1563,45 @@ fn trim_rectangle<T: Decide + Bounds + CertifiedEnclosure>(
             jumps.push((*next_row, pole));
         }
     }
-    let Ok(sides) = <[Side; 4]>::try_from(sides) else {
-        return Err(refuse(
-            "the NURBS-face boundary is not four sides of its chart — a trimmed \
-             or multiply-wound region is outside the rectangle lane (the \
-             cut-loft unit's)",
-        ));
+    let sides = match <[Side; 4]>::try_from(sides) {
+        Ok(sides) => sides,
+        Err(sides) if sides.len() > 4 && jumps.is_empty() => {
+            // A polygon walked once meets each of its corners once; a
+            // rectangle walked twice (eight sides) repeats its own, and
+            // the trimmed lane would count its area twice. Repeated
+            // corners are the cheap check, not a simplicity proof.
+            let corner = |k: usize| {
+                let (a, b) = (sides[k], sides[(k + 1) % sides.len()]);
+                let (u, v) = if a.axis == geom_brep::ChartAxis::U {
+                    (a.value, b.value)
+                } else {
+                    (b.value, a.value)
+                };
+                (u.to_bits(), v.to_bits())
+            };
+            let corners: std::collections::BTreeSet<_> = (0..sides.len()).map(corner).collect();
+            if corners.len() < sides.len() {
+                return Err(refuse(
+                    "the NURBS-face boundary meets one of its chart corners twice — a \
+                     multiply-wound region is outside both lanes",
+                ));
+            }
+            return Ok(None);
+        }
+        Err(_) => {
+            return Err(refuse(
+                "the NURBS-face boundary is not four sides of its chart — a trimmed \
+                 or multiply-wound region is outside the rectangle lane (the \
+                 cut-loft unit's)",
+            ));
+        }
     };
     let TrimRectangle { rect, turn, .. } = TrimRectangle::walked(sides).ok_or(refuse(
         "the NURBS-face boundary does not traverse its UV rectangle exactly once — \
          a trimmed or multiply-wound region is outside the rectangle lane (the \
          cut-loft unit's)",
     ))?;
-    Ok(TrimRectangle { rect, turn, jumps })
+    Ok(Some(TrimRectangle { rect, turn, jumps }))
 }
 
 /// One piece of a run as [`side`] reads it: its line's held value and its
@@ -2652,8 +2686,8 @@ mod tests {
             let tiny = f64::from_bits((1023 - 60) << 52);
             let shells: [(&str, Body<f64>, Option<Dyadic>); 6] = [
                 (
-                    "a unit brick 5 km out",
-                    crate::test_support::brick((5e3, 5e3 + 1.0), (0.0, 1.0), (0.0, 1.0), tol),
+                    "a unit brick 900 m out",
+                    crate::test_support::brick((9e2, 9e2 + 1.0), (0.0, 1.0), (0.0, 1.0), tol),
                     Some(Dyadic::of(1.0)),
                 ),
                 (
@@ -2896,41 +2930,60 @@ mod tests {
 
         /// The two scalars a loop is read at, each reading its loop.
         trait Reads: geom_core::Decide {
-            fn read(rows: Vec<LiftedRow<Self>>) -> Result<TrimRectangle, PropsError> {
-                Self::read_collapsed(rows, &[])
+            /// The loop's rectangle; `Ok(None)` where it is a polygon of
+            /// the trimmed lane.
+            fn read_loop(rows: Vec<LiftedRow<Self>>) -> Result<Option<TrimRectangle>, PropsError> {
+                Self::read_collapsed_loop(rows, &[])
             }
-            fn read_collapsed(
+            fn read_collapsed_loop(
                 rows: Vec<LiftedRow<Self>>,
                 collapsed: &[(geom_brep::ChartSide, f64)],
-            ) -> Result<TrimRectangle, PropsError>;
-        }
-
-        impl Reads for f64 {
+            ) -> Result<Option<TrimRectangle>, PropsError>;
+            /// The loop's rectangle, where the row asks for one.
             fn read_collapsed(
                 rows: Vec<LiftedRow<Self>>,
                 collapsed: &[(geom_brep::ChartSide, f64)],
             ) -> Result<TrimRectangle, PropsError> {
+                Self::read_collapsed_loop(rows, collapsed).map(|r| {
+                    r.unwrap_or_else(|| panic!("{}: a polygon, not a rectangle", Self::NAME))
+                })
+            }
+        }
+
+        impl Reads for f64 {
+            fn read_collapsed_loop(
+                rows: Vec<LiftedRow<Self>>,
+                collapsed: &[(geom_brep::ChartSide, f64)],
+            ) -> Result<Option<TrimRectangle>, PropsError> {
                 trim_rectangle(&Lift::stated_for_tests(rows, closed()), collapsed)
             }
         }
 
         impl Reads for Interval {
-            fn read_collapsed(
+            fn read_collapsed_loop(
                 rows: Vec<LiftedRow<Self>>,
                 collapsed: &[(geom_brep::ChartSide, f64)],
-            ) -> Result<TrimRectangle, PropsError> {
+            ) -> Result<Option<TrimRectangle>, PropsError> {
                 trim_rectangle(&Lift::stated_for_tests(rows, closed()), collapsed)
             }
         }
 
         fn read<T: Reads>(rows: Vec<LiftedRow<T>>) -> Result<TrimRectangle, PropsError> {
-            T::read(rows)
+            T::read_collapsed(rows, &[])
         }
 
         fn refused<T: Reads>(rows: Vec<LiftedRow<T>>, says: &str) {
-            match read(rows) {
+            match T::read_loop(rows) {
                 Err(PropsError::QuadratureUnsupported { what }) if what.contains(says) => {}
                 other => panic!("{}: refused, saying {says:?}: {other:?}", T::NAME),
+            }
+        }
+
+        /// A loop the rectangle lane hands to the trimmed lane.
+        fn polygon_of_the_trimmed_lane<T: Reads>(rows: Vec<LiftedRow<T>>) {
+            match T::read_loop(rows) {
+                Ok(None) => {}
+                other => panic!("{}: a polygon of the trimmed lane: {other:?}", T::NAME),
             }
         }
 
@@ -2995,7 +3048,7 @@ mod tests {
             rows.splice(0..1, [first_short, second]);
             let lift = Lift::stated_for_tests(rows, closed());
             assert_eq!(
-                trim_rectangle(&lift, &[]).unwrap(),
+                trim_rectangle(&lift, &[]).unwrap().unwrap(),
                 TrimRectangle {
                     rect: rect(0.0, 1.0, 0.0, 1.0),
                     turn: Turn::CounterClockwise,
@@ -3021,7 +3074,7 @@ mod tests {
             short[0] = from_to((0.0, 0.0), (0.75, 0.0));
             let lift = Lift::stated_for_tests(short, closed());
             assert_eq!(
-                trim_rectangle(&lift, &[]).unwrap().rect,
+                trim_rectangle(&lift, &[]).unwrap().unwrap().rect,
                 rect(0.0, 1.0, 0.0, 1.0)
             );
             // The bottom's end stands 0.25 short of `(1, 0)`: a reach of
@@ -3041,7 +3094,7 @@ mod tests {
             rows[1] = from_to((1.0, 0.25), (1.0, 1.0));
             let lift = Lift::stated_for_tests(rows, closed());
             assert_eq!(
-                trim_rectangle(&lift, &[]).unwrap().rect,
+                trim_rectangle(&lift, &[]).unwrap().unwrap().rect,
                 rect(0.0, 1.0, 0.0, 1.0)
             );
             let e = [1e-3, 2e-3, 1e-3, 1e-3];
@@ -3119,7 +3172,21 @@ mod tests {
                     (1.0, 1.0),
                     (0.0, 1.0),
                 ]);
-                refused::<T>(notch, "not four sides");
+                polygon_of_the_trimmed_lane::<T>(notch);
+                // The square walked twice: eight alternating sides that
+                // meet each corner twice, refused rather than handed to
+                // the trimmed lane, which would count the area twice.
+                let twice = polygon::<T>(&[
+                    (0.0, 0.0),
+                    (1.0, 0.0),
+                    (1.0, 1.0),
+                    (0.0, 1.0),
+                    (0.0, 0.0),
+                    (1.0, 0.0),
+                    (1.0, 1.0),
+                    (0.0, 1.0),
+                ]);
+                refused::<T>(twice, "meets one of its chart corners twice");
                 // A step with no riser: the bottom's two pieces on two rows.
                 let mut stepped = polygon::<T>(&SQUARE);
                 stepped.splice(

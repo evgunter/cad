@@ -41,13 +41,13 @@
 //!
 //! A chart's singular point is one point `S(u, v_s)` for every `u`: a
 //! sphere's poles at `v = ±π/2`, a cone's apex at `v = 0`, a spindle
-//! sheet's apexes at `v = ±v*` (a horn's one cusp, at `π`). The row reads
-//! them from `topo::chart::Chart::poles`, their one home beneath which is
-//! `geom_brep::chart_singularity`, and adds what is the mesh's: where the
-//! row sits in the chart's `v` domain ([`RowEnd`]). A cylinder and a
-//! torus have none. A spline chart's are its collapsed sides, which the
-//! row does not carry: the chart lane reads them from the home
-//! (`trimmed::CollapsedSides`).
+//! sheet's apexes at `v = ±v*` (a horn's one cusp, at both copies). The
+//! row reads them from `topo::chart::Chart::poles`, their one home
+//! beneath which is `geom_brep::chart_singularity`, and adds what is the
+//! mesh's: where the row sits in the chart's `v` domain ([`RowEnd`]). A
+//! cylinder and a torus have none. A spline chart's are its collapsed
+//! sides, which the row does not carry: the chart lane reads them from
+//! the home (`trimmed::CollapsedSides`).
 //!
 //! Whether a loop vertex IS a singular point is a fact about the body,
 //! decided once, where the kernel decides it:
@@ -194,24 +194,20 @@ impl<'a> ChartRow<'a> {
     }
 
     /// The certificate of one triangle, with its 3-D corners `tri`, its
-    /// chart corners `uv` and which corners are a singular point, and the
-    /// magnitude the bound rounds at (`cert::verdict`'s `scale`).
+    /// chart corners `uv` and which corners are a singular point.
     pub(crate) fn cert(
         &self,
         tri: [Point3<f64>; 3],
         uv: [[f64; 2]; 3],
         singular: [bool; 3],
-    ) -> (f64, f64) {
+    ) -> f64 {
         match self {
             Self::Analytic(row) => row.cert(tri, uv, singular),
             // The cell(s) covering the triangle's chart box: one band's
             // cells in `v`, since rows land on the `v` cuts, but possibly
             // several in `u`, whose columns do not (`NurbsCellGrid::cert`
             // argues the straddling and half-open boundary cases).
-            Self::Spline { grid } => {
-                let bound = grid.cert(uv);
-                (bound, cert::uv_scale(bound, uv))
-            }
+            Self::Spline { grid } => grid.cert(uv),
         }
     }
 }
@@ -587,36 +583,21 @@ impl<'a> AnalyticRow<'a> {
         tri: [Point3<f64>; 3],
         uv: [[f64; 2]; 3],
         singular: [bool; 3],
-    ) -> (f64, f64) {
+    ) -> f64 {
         match *self.surface {
             Surface::Cylinder { frame, radius, .. } => {
-                let (origin, axis) = (frame.origin(), frame.axis());
-                (
-                    cert::cert_cylinder(origin, axis, radius.get(), tri),
-                    cert::position_scale(origin, tri),
-                )
+                cert::cert_cylinder(frame.origin(), frame.axis(), radius.get(), tri)
             }
             Surface::Sphere { frame, radius, .. } => {
-                let center = frame.origin();
-                (
-                    cert::cert_sphere(center, radius.get(), tri),
-                    cert::position_scale(center, tri),
-                )
+                cert::cert_sphere(frame.origin(), radius.get(), tri)
             }
-            Surface::Cone { half_angle, .. } => (
-                cert::cert_cone(half_angle.get(), uv, singular),
-                cert::cone_scale(half_angle.get(), uv),
-            ),
+            Surface::Cone { half_angle, .. } => cert::cert_cone(half_angle.get(), uv, singular),
             Surface::Torus { ring, .. } => {
-                let major_radius = ring.major_radius();
-                let minor_radius = ring.minor_radius();
-                let bound = cert::cert_torus(major_radius, minor_radius, uv);
-                (bound, cert::uv_scale(bound, uv))
+                cert::cert_torus(ring.major_radius(), ring.minor_radius(), uv)
             }
             Surface::Spindle { sheet, .. } => {
                 let (major_radius, minor_radius) = sheet.radii();
-                let bound = cert::cert_spindle(major_radius, minor_radius, uv, singular);
-                (bound, cert::uv_scale(bound, uv))
+                cert::cert_spindle(major_radius, minor_radius, uv, singular)
             }
             Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
                 unreachable!("AnalyticRow::new holds an analytic curved surface")
@@ -880,7 +861,7 @@ mod tests {
                             let apex = uv
                                 .map(|[_, v]| matches!(surface, Surface::Cone { .. }) && v == 0.0);
                             let tri = uv.map(|[u, v]| surface.eval(u, v));
-                            let (bound, _) = row.cert(tri, uv, apex);
+                            let bound = row.cert(tri, uv, apex);
                             const N: usize = 23;
                             let mut worst = 0.0f64;
                             for i in 0..=N {

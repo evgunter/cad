@@ -2238,6 +2238,8 @@ fn interior_witness<T: geom_brep::ScalarLanes + Bounds>(
     }
     // Stage 2: the pair's own arrangement.
     decomposition_witness(uv_a, uv_b, |x, y| {
+        // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — interior_witness:
+        //   a place read at T
         strictly_inside_both(T::from_computed(x), T::from_computed(y))
     })
 }
@@ -2719,6 +2721,7 @@ fn pcurve_entry<T: Decide + Bounds>(
                 geom_brep::Channel::Free { c, a, b, l } => {
                     (exact_zero(a) && exact_zero(b)).then(|| c + l * t)
                 }
+                geom_brep::Channel::Along(_) => None,
             };
             match (at(*u), at(*v)) {
                 (Some(x), Some(y)) => Ok(Point2::new(x, y)),
@@ -3370,6 +3373,8 @@ fn point_in_polygon<T: Decide>(
     let inside = ray_walk::walk(
         &SCHEDULE_2D,
         |r| {
+            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
+            //   held as f64): a fixed ray direction of the schedule
             let d = r.map(T::from_f64).normalize();
             let side_axis = Vec2::new(T::zero() - d.y, d.x); // in-plane ⟂, unit
             RayFault::of(
@@ -6803,11 +6808,13 @@ mod from_computed_rows {
         // each) and 29 fewer opaque `point_in_loop_*` steps than one
         // picked in a chart off the world axes (1189 kept, 186 opaque).
         // The plane mint reads each trim's incidence before it images it,
-        // and those reads re-value with the scale too: 12 kept.
+        // and those reads re-value with the scale too: 12 kept. Each
+        // edge's certification asks the session box of the edge first,
+        // and those decisions re-value with the scale: 36 kept.
         assert_eq!(
             found,
             Revalued {
-                kept: 1181,
+                kept: 1217,
                 opaque: 117,
                 laundered: 0,
             },

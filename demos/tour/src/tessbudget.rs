@@ -101,6 +101,9 @@ pub fn run(path: Option<String>, deviation: bool, tol: Tol) {
                      refuses the repeated `(scene, face)` join key as harness breakage. \
                      Rename the body"
                 );
+                // Finished before the meter is armed, so the rows hold
+                // the mesh's measurements and nothing the finish ran.
+                let (finished, _) = crate::finished(sb, tol);
                 budget::arm(if deviation {
                     Mode::Deviation {
                         samples_per_edge: tess_meter::DEV_SAMPLES,
@@ -110,14 +113,16 @@ pub fn run(path: Option<String>, deviation: bool, tol: Tol) {
                 });
                 // The mesh is what the rows are ABOUT: a face's chart and
                 // triangle count are already in it, so the meter is not
-                // asked to report them.
+                // asked to report them. It is the mesh of the body the
+                // tour meshes, finished through the tour's own door, and
+                // the rows read that same body.
                 let delta = sb.delta(stop.delta);
-                let mesh = pncad::mesh::tessellate(&sb.body, delta, tol)
+                let mesh = pncad::mesh::tessellate(&finished, delta, tol)
                     .unwrap_or_else(|e| panic!("{scene}: tessellate at delta {delta}: {e:?}"));
                 let measures = budget::take();
                 let rows = tess_meter::face_rows(
                     delta,
-                    &sb.body,
+                    &finished,
                     &mesh,
                     &measures,
                     sb.face_names.as_ref(),

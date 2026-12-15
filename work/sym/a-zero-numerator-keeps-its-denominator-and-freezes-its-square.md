@@ -2,12 +2,13 @@
 id: a-zero-numerator-keeps-its-denominator-and-freezes-its-square
 kind: issue
 title: A form whose numerator is the zero polynomial keeps its denominator, so a power or product of it freezes on that denominator's size
-status: review
+status: closed
 opened: 2026-12-10
 priority: P3
 cost: E
 branch: sym/lowterms
 refs: [the-mitres-feet-distance-freezes-at-sym]
+closed: 2026-12-11
 ---
 
 
@@ -39,3 +40,7 @@ Every form is now a quotient in lowest terms (`crates/geom-core/src/sym/form.rs`
 is `0` at the operation that forms it and its square or product carries no
 denominator. The zero-normalisation arm in `sym.rs`'s `combine` is retired
 with it. Close when `sym/lowterms` merges.
+
+## Closed
+
+Closed 2026-12-11 by PR 8960 (`sym/lowterms`), merged.

@@ -225,6 +225,14 @@ const PAIRING: &[(BlendDecision, &str)] = &[
         sweep::blend::FILLET3_RING_RECOURSE,
     ),
     (
+        BlendDecision::ContactCapRing,
+        sweep::blend::CONTACT_CAP_RING_RECOURSE,
+    ),
+    (
+        BlendDecision::ContactCapsOnePlane,
+        sweep::blend::CONTACT_CAPS_ONE_PLANE_RECOURSE,
+    ),
+    (
         BlendDecision::SupportCoaxiality,
         sweep::blend::FILLET3_SPINE_KIND_RECOURSE,
     ),
@@ -533,6 +541,8 @@ const NO_TOLERANCE: &[BlendDecision] = &[
     BlendDecision::ContactArm,
     BlendDecision::ContactWedge,
     BlendDecision::CapTransverse,
+    BlendDecision::ContactCapRing,
+    BlendDecision::ContactCapsOnePlane,
     BlendDecision::TurnFeetGap,
     BlendDecision::TurnOverrunChord,
     BlendDecision::TurnFeet,

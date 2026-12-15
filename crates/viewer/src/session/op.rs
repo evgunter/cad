@@ -642,7 +642,8 @@ pub enum SessionOp {
     /// The id is a fresh random one
     /// ([`pncad::workspace::random_document_id`]), never derived from
     /// the name, so two documents created under one name are two parts
-    /// to every store. A blank name refuses [`Refusal::EmptyName`];
+    /// to every store. A blank name refuses [`Refusal::EmptyName`],
+    /// and one that is not one file's name [`Refusal::NotAFileName`];
     /// an OS entropy source that refuses answers
     /// [`Refusal::Workspace`] carrying
     /// `WorkspaceError::RandomnessUnavailable`. Either refusal leaves
@@ -654,9 +655,9 @@ pub enum SessionOp {
     /// no-resolver semantics until it is saved). Refused mid-gesture
     /// by the table ([`SessionOp::permitted_during_value_gesture`]).
     NewDocument {
-        /// The name typed at the New form. It decides no identity, and
-        /// nothing past this door keeps it yet
-        /// (`work/vseam/a-new-documents-typed-name-is-kept-nowhere`).
+        /// The name typed at the New form. It decides no identity: the
+        /// session keeps it ([`crate::session::Backing::Named`]) as the
+        /// document's name until a save gives it a file.
         name: String,
     },
     /// Insert one profile node, drawn on its own plane — New profile's
@@ -690,6 +691,16 @@ pub enum SessionOp {
         /// The space it is placed into: where the selected body is
         /// drawn, or the world.
         space: VarId,
+    },
+    /// **An empty profile drawn on a datum's frame** (D10
+    /// `[placement.datums]`): the profile-on-a-face form with a datum
+    /// latched in place of a face, one `InsertNode` of a profile whose
+    /// frame is the datum's, in the datum's space, which the profile
+    /// editor fills. A node that is no datum is the insert door's to
+    /// refuse, by kind.
+    DrawOnDatum {
+        /// The datum.
+        datum: RecipeNodeId,
     },
     /// **A profile drawn on a face, tracing faces of its body** (D10
     /// `[placement]`; REFERENCES DM1; "Constructing a coincidence"):
@@ -1235,6 +1246,15 @@ pub enum SessionOp {
         /// The shape it is to have.
         shape: pncad::document::BoundShape,
     },
+    /// **Take a profile off the frame it is drawn on**: one
+    /// `DocEdit::SetDrawnOn` writing it free, one undo. Every reader of
+    /// the profile moves with it, into its own coordinates. A step that
+    /// reads a trace is refused by the door, in its own words: a free
+    /// profile traces nothing.
+    DrawFree {
+        /// The profile.
+        node: RecipeNodeId,
+    },
     /// **Re-pick what a live node reads at one operand slot** — the
     /// re-pick tool's one committed action (`crate::combine::RepickTool`):
     /// one `DocEdit::SetParam` with a read, the slot door (DM6,
@@ -1551,6 +1571,7 @@ impl SessionOp {
             Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
+            | Self::DrawOnDatum { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
@@ -1622,6 +1643,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -1699,6 +1721,7 @@ impl SessionOp {
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
+            | Self::DrawOnDatum { .. }
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
@@ -1723,6 +1746,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -1945,6 +1969,7 @@ impl SessionOp {
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
+            | Self::DrawOnDatum { .. }
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
@@ -1969,6 +1994,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -2094,6 +2120,7 @@ impl SessionOp {
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
+            | Self::DrawOnDatum { .. }
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
@@ -2118,6 +2145,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -2139,6 +2167,7 @@ impl SessionOp {
             Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
+            | Self::DrawOnDatum { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
@@ -2213,6 +2242,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -2280,6 +2310,7 @@ impl SessionOp {
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
+            | Self::DrawOnDatum { .. }
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
@@ -2304,6 +2335,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -2338,6 +2370,9 @@ pub enum Repicked {
     /// ([`AssertedSeat`]); the face a profile is drawn on is read as its
     /// chart, a face it traces on the body it was picked on.
     Seat(AssertedSeat),
+    /// A frame the document defines, read as it is: the datum a profile
+    /// is drawn on, by its frame.
+    Frame(VarId),
     /// Entities picked on one body, by name: a blend's edges, a shell's
     /// open faces, read as their insert reads them.
     Entities {
@@ -2545,10 +2580,9 @@ impl OpOutcome {
 /// evaluation its picked face does not survive loses its only door
 /// under the pointer still holding it: no release operation is
 /// emitted, the gesture stays open with no pointer behind it, and
-/// [`Refusal::GestureInFlight`] — *"finish the drag first"* — then
-/// answers every operation that moves the document, naming a remedy
-/// with nothing behind it. A cancel door is that remedy, and its
-/// absence is what made the refusal dishonest.
+/// [`Refusal::GestureInFlight`] then answers every operation that
+/// moves the document. A cancel door is the remedy it names, and a
+/// refusal naming no door would name a remedy with nothing behind it.
 ///
 /// **A door is drawn while its gesture is in flight, and only then**:
 /// the toolbar is where a cancel goes, and a cancel with nothing to

@@ -304,6 +304,14 @@ pub(crate) fn sliver_text(
                 "{what} is neither a definite corner nor definitely smooth{at}: {source}"
             );
         }
+        WedgeRung::Normal => format!("whether the spline face at {what} has one normal{at}"),
+        WedgeRung::Image => format!(
+            "where {what} lies on its spline face's chart{at}, which the kernel does not yet read"
+        ),
+        WedgeRung::Span => format!(
+            "whether {what} meets its spline face the same way between the points it is read \
+             at, which its normal bound does not carry there"
+        ),
         WedgeRung::Sign => format!("whether the corner at {what} is convex or concave{at}"),
         WedgeRung::Pairing => {
             format!("whether the material of the smooth faces at {what} lies on one side{at}")
@@ -373,9 +381,9 @@ impl<T: Real> Traversed<T> {
     /// reversed run's start radial is the last member's end radial, so
     /// it misses the run's carrier at its start by up to the cosurface
     /// margin, and a line run's director is the first member's,
-    /// negated. (`profile::ProfileLoop::reversed` reverses segment by
-    /// segment, never a run, so its directions are each segment's own,
-    /// negated or swapped exactly.)
+    /// negated. (`profile::ConstructedSegment::reversed` reverses segment
+    /// by segment, never a run, so a constructed loop's directions are
+    /// each segment's own, negated or swapped exactly.)
     pub(crate) fn reversed(self) -> Self {
         Self::backward(self.0)
     }
@@ -598,7 +606,9 @@ impl<T: Real> SweptSeg<T> {
 /// relabelling only: the carrier class is carried through, never
 /// re-decided from scalar data. Swept segment `j` retraces canonical
 /// segment `n − 1 − j`, and swept vertex `j` is canonical vertex
-/// `(n − j) mod n`.
+/// `(n − j) mod n`: the relabelling `profile` reverses its own loops by
+/// (its crate-private `retraced_chain`), written here over a validated
+/// loop's segments.
 ///
 /// **The qualifier is not a hedge.** `revolve::tube` has no validated
 /// loop — it stores the caller's radii instead of reconstructing them
@@ -764,13 +774,9 @@ pub(crate) fn sketch_chord<T: Real, S: SweptChord<T>>(seg: &S) -> (UnitVec2<T>, 
 /// lies along the axis, which the half turn fixes, so both placings
 /// carry it to the same direction.
 ///
-/// **What it touches: nothing.** `Curve3::circle_at` over the spec's
+/// **What it touches: nothing.** `Conic::point_at` over the spec's
 /// own carrier and span is the node the certifier evaluates; the
 /// placed carrier end is built here and thrown away.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn register_placed_carrier_ends<T: Real>(
     carrier: &Curve3<T>,
     param_end: T,
@@ -794,7 +800,7 @@ fn register_placed_carrier_ends<T: Real>(
             "a placed arc's carrier end from its placed sketch carrier end",
         ),
     ] {
-        let built = Curve3::circle_at(&circle.frame(), circle.radius_size(), param);
+        let built = geom::Conic::point_at(circle, param);
         let held = place.point(sketch);
         for (b, h) in [(built.x, held.x), (built.y, held.y), (built.z, held.z)] {
             b.register_equal(h, tol).handle(fact);
@@ -1825,12 +1831,14 @@ pub(crate) fn rest_join<T: Decide + topo::AtRestPolicy, E: From<EulerOpError>>(
 /// touching, over the whole row. A construction that knows its edge is
 /// such a row by construction states it here.
 ///
-/// `Ok(false)` where the edge's images in the two charts do not certify
-/// as one row at `band`: nothing is stored then.
+/// `Ok(false)` where the edge's images in the two charts are not read as
+/// one row at `band`: nothing is stored then.
 ///
 /// # Errors
 ///
-/// The restatement's refusal ([`Body::restate_stored_edge`]).
+/// The restatement's refusal ([`Body::restate_stored_edge`]), the shared
+/// row's certificate's among them: a picked row that does not certify is
+/// a finding.
 ///
 /// # Panics
 ///
@@ -1892,7 +1900,8 @@ pub(crate) fn rest_shared_row<T: Decide + topo::AtRestPolicy>(
 /// No dihedral is read here. Its one caller is loft's two caps, whose
 /// every edge is a cap–wall rim between a plane and a `Surface::Nurbs`
 /// wall; D2 exempts NURBS-adjacent edges from the must-carry demand,
-/// and loft's module doc says these rims are never classified.
+/// and the loft door classifies no cap–wall dihedral (loft's module
+/// doc); check 4 reads these rims at rest.
 ///
 /// # Panics
 ///
@@ -2173,18 +2182,18 @@ mod tests {
                     // chain under test is the lowering's registrations
                     // and the sweep's, and validation is not in it.
                     let lp = closed.loop_;
-                    let profile::Segment::Arc(arc) = lp.segments()[0] else {
-                        panic!("the first segment is the authored arc");
-                    };
-                    let Some(profile::SegmentDirections::Arc { start, end }) = lp.directions()[0]
+                    let profile::ConstructedSegment::Arc {
+                        arc,
+                        radials: Some(radials),
+                    } = lp.segments()[0]
                     else {
-                        panic!("a bulge leg of a definite sign records its radials");
+                        panic!("the first segment is the authored arc, recording its radials");
                     };
                     let (a, e) = (lp.vertices()[0], lp.vertices()[1]);
                     let kind = SegmentKind::Arc {
                         arc,
                         turn: ArcSweep::Cw,
-                        radials: [start, end],
+                        radials,
                     };
                     (a, e, kind)
                 }
@@ -2207,7 +2216,7 @@ mod tests {
                         .expect("the arc authors at f64")
                         .line_to(Start, tol)
                         .expect("the seam closes at f64");
-                    let profile::Segment::Arc(arc) = closed.loop_.segments()[0] else {
+                    let profile::Segment::Arc(arc) = closed.loop_.segments()[0].segment() else {
                         panic!("the first segment is the authored arc");
                     };
                     let (a, e) = (a.map(lit), e.map(lit));

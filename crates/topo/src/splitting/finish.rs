@@ -1541,6 +1541,17 @@ impl SplitFinishError {
             Self::WedgeEscalated { escalation, .. } => {
                 let diag = escalation.diag();
                 let question = match escalation.rung() {
+                    geom_brep::WedgeRung::Normal => {
+                        "whether a spline face along the cut has one normal there"
+                    }
+                    geom_brep::WedgeRung::Image => {
+                        "where along a spline face's chart the cut lies, which the kernel does \
+                         not yet read"
+                    }
+                    geom_brep::WedgeRung::Span => {
+                        "whether a spline face along the cut meets its neighbour the same way \
+                         between the points it is read at, which its normal bound does not carry there"
+                    }
                     geom_brep::WedgeRung::Arm | geom_brep::WedgeRung::Wedge => {
                         "the angle between two faces along the cut"
                     }
@@ -1574,6 +1585,21 @@ impl SplitFinishError {
                 let at_station = escalation
                     .station()
                     .map_or_else(String::new, |i| format!(" at sample {i}"));
+                if escalation.rung().is_chart_limit() {
+                    // A limit of the kernel's chart reading: no lever of
+                    // the cut moves it.
+                    return geom_brep::recourse::undecided_at(
+                        &diag,
+                        format_args!("{question}{at_station}"),
+                        at.map(|at| {
+                            geom_brep::recourse::not_yet(
+                                geom_brep::recourse::RefusedArm::Undecided(&diag),
+                                at,
+                            )
+                        }),
+                    )
+                    .fmt(f);
+                }
                 diag.undecided(
                     format_args!("{question}{at_station}"),
                     diag.lever_ending(super::SPLIT_COINCIDENCE_RECOURSE),
@@ -2635,7 +2661,14 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                     | geom_brep::WedgeClass::Lamina => {}
                 }
                 // What the join stores is what its wedge demands, and
-                // a settled tangency demands a description.
+                // a settled tangency demands a description: only a mixed
+                // or in-band class has none (`WedgeWalk::description`),
+                // and both returned above. Beside a spline face a seam or
+                // a wedge end does not reach here (no span carries its
+                // tangency, so it is in band at `WedgeRung::Span`), and a
+                // lamina there is stored by its bend, the conventional
+                // description outside the tangency certificate's lane
+                // (`Settled::tangency`).
                 let Ok(demanded) = demanded else {
                     unreachable!("{edge:?}'s settled tangency demands a description")
                 };

@@ -375,7 +375,7 @@ impl<T: Decide> Body<T> {
                 (spec.param_start, spec.param_end),
             );
             let reach = reach_read.bounds();
-            let curve = crate::policy_lane::certify_stated(
+            let curve = crate::policy_lane::attach(
                 origin,
                 spec.clone(),
                 p_start,
@@ -386,7 +386,7 @@ impl<T: Decide> Body<T> {
                 None,
                 edge_data
                     .certified()
-                    .and_then(geom_brep::EdgeCurve::locus_certificate)
+                    .map(geom_brep::EdgeCurve::certificate)
                     .as_slice(),
             )
             .map_err(|error| EulerOpError::DescriptionUncertified {
@@ -463,7 +463,8 @@ impl<T: Decide> Body<T> {
         let keys: Vec<SurfaceKey> = charts
             .into_iter()
             .map(|chart| match chart.surface {
-                ChartSurface::New(surface) => self.add_surface(surface),
+                ChartSurface::New(surface) => self.add_slot(crate::euler::plain_resolved(surface)),
+                ChartSurface::Slot(slot) => self.add_slot(slot),
                 ChartSurface::Shared(key) => key,
             })
             .collect();
@@ -617,6 +618,7 @@ impl<T: Decide> Body<T> {
         match slot {
             Slot::Minted(chart) => match charts.get(chart).map(|c| &c.surface) {
                 Some(ChartSurface::New(surface)) => Ok(surface),
+                Some(ChartSurface::Slot(slot)) => slot.described(),
                 Some(ChartSurface::Shared(_)) | None => Err(SurfaceMiss::Stale),
             },
             Slot::Kept(k) => proven(&self.surfaces, k, GeomRef::Surface).described(),
@@ -958,8 +960,8 @@ impl<T: Decide> Body<T> {
             let kept = self
                 .stored_curve_as(edge, Arg("redescriptions"))
                 .ok()
-                .and_then(geom_brep::EdgeCurve::locus_certificate);
-            let curve = crate::policy_lane::certify_stated(
+                .map(geom_brep::EdgeCurve::certificate);
+            let curve = crate::policy_lane::attach(
                 origin,
                 spec,
                 p_start,
@@ -1799,6 +1801,18 @@ impl<T: Real> Rechart<T> {
         }
     }
 
+    /// `face` onto a chart minted as `slot`, which its own door made
+    /// ([`SurfaceSlot`]): the re-chart an approximating surface takes,
+    /// with its certificate. A [`Rechart::new`] on one is refused in the
+    /// plan phase ([`crate::EulerOpError::ApproxUncertified`]).
+    #[must_use]
+    pub fn of_slot(slot: SurfaceSlot<T>, face: FaceKey, sense: bool) -> Self {
+        Self {
+            surface: ChartSurface::Slot(slot),
+            faces: vec![Wearer { face, sense }],
+        }
+    }
+
     /// `face` onto the surface the body already holds at `key`
     /// ([`FaceSurface::Shared`]'s), stating `sense` against its normal.
     #[must_use]
@@ -1823,6 +1837,10 @@ impl<T: Real> Rechart<T> {
                 surface: surface.clone(),
                 sense,
             },
+            ChartSurface::Slot(slot) => FaceSurface::Slot {
+                slot: slot.clone(),
+                sense,
+            },
             ChartSurface::Shared(key) => FaceSurface::Shared { key: *key, sense },
         }
     }
@@ -1831,7 +1849,7 @@ impl<T: Real> Rechart<T> {
     /// chart at `index` in the call's list.
     fn slot(&self, index: usize) -> Slot {
         match self.surface {
-            ChartSurface::New(_) => Slot::Minted(index),
+            ChartSurface::New(_) | ChartSurface::Slot(_) => Slot::Minted(index),
             ChartSurface::Shared(key) => Slot::Kept(key),
         }
     }
@@ -1951,6 +1969,7 @@ fn rekeyed<T: geom_core::Real>(
 #[derive(Clone, Debug)]
 enum ChartSurface<T: Real> {
     New(Surface<T>),
+    Slot(SurfaceSlot<T>),
     Shared(SurfaceKey),
 }
 
@@ -2080,7 +2099,9 @@ impl Slot {
     pub(crate) fn of_spec<T: Real>(spec: &FaceSurface<T>, own: SurfaceKey) -> Self {
         match spec {
             FaceSurface::Inherit => Self::Kept(own),
-            FaceSurface::New { .. } | FaceSurface::Pending { .. } => Self::Minted(0),
+            FaceSurface::New { .. } | FaceSurface::Slot { .. } | FaceSurface::Pending { .. } => {
+                Self::Minted(0)
+            }
             FaceSurface::Shared { key, .. } => Self::Kept(*key),
         }
     }
@@ -2088,7 +2109,7 @@ impl Slot {
 
 /// Where a keys-only door's moving boundary lands ([`Body::vouch_move`]):
 /// the key it leaves, the surface its face wears after the move, and
-/// whether that slot is pending ([`SurfaceSlot::Pending`]), which no
+/// whether that slot is pending ([`SurfaceSlot::pending`]), which no
 /// description names and no certificate vouches on.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Landing {
@@ -2103,7 +2124,7 @@ impl<T: Decide> Body<T> {
     pub(crate) fn landing_of_spec(&self, old: SurfaceKey, spec: &FaceSurface<T>) -> Landing {
         let chartless = match spec {
             FaceSurface::Inherit => self.wears_no_chart(old),
-            FaceSurface::New { .. } => false,
+            FaceSurface::New { .. } | FaceSurface::Slot { .. } => false,
             FaceSurface::Pending { .. } => true,
             FaceSurface::Shared { key, .. } => self.wears_no_chart(*key),
         };

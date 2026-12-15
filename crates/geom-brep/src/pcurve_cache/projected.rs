@@ -349,6 +349,9 @@ impl<T: SpanLocate> FramedCarrier<T> {
     fn piece_span(&self, a: f64, b: f64) -> (T, T) {
         match self {
             Self::Net(net) => (net_param(net, a), net_param(net, b)),
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: a circle image's partition break on its unit piece parameter, a point the
+            //   partition chose
             Self::Conic { origin, span, .. } | Self::Line { origin, span, .. } => (
                 *origin + *span * T::from_f64(a),
                 *origin + *span * T::from_f64(b),
@@ -794,6 +797,10 @@ fn net_param<T: SpanLocate>(net: &NurbsCurve3<T>, v: f64) -> T {
 /// [`net_param`] over a net's held knots, whichever its dimension.
 pub(super) fn held_param<T: SpanLocate>(knots: &geom_core::spline::Knots<T>, v: f64) -> T {
     match knots.value_at(v) {
+        // from_f64: owed(an-edges-parameter-ends-enter-a-carrier-piece-as-constants) — an edge end:
+        //   held_param (net_param over a net's held knots): a parameter that is no net breakpoint:
+        //   an edge enclosure's f64 end (a computed value, laundered), or a partition or halving
+        //   break (a genuine constant)
         Ok(k) => k.unwrap_or_else(|| T::from_f64(v)),
         Err(e) => {
             unreachable!("a carrier's door admits only point knots (`CarrierKnotNotAPoint`): {e}")
@@ -1031,7 +1038,13 @@ impl<T: SpanLocate> ProjectedImage<T> {
                     } => (point, &zero, &zero, dir, origin, span),
                     FramedCarrier::Net(_) => unreachable!("matched above"),
                 };
+                // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+                //   place: a circle image's partition break on its unit piece parameter, a point
+                //   the partition chose
                 let mut ta = *origin + *span * T::from_f64(s0);
+                // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+                //   place: a circle image's partition break on its unit piece parameter, a point
+                //   the partition chose
                 let mut tb = *origin + *span * T::from_f64(s1);
                 if s0 <= knots[0] {
                     ta = ta.min(t0);
@@ -1283,11 +1296,17 @@ impl<T: SpanLocate> ProjectedImage<T> {
         let ta = if first {
             t0
         } else {
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: a projected image's piece break on its unit piece parameter, the clip of a
+            //   span to its piece, a point the partition chose
             (origin + span * T::from_f64(k_lo)).max(t0)
         };
         let tb = if last {
             t1
         } else {
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: a projected image's piece break on its unit piece parameter, the clip of a
+            //   span to its piece, a point the partition chose
             (origin + span * T::from_f64(k_hi)).min(t1)
         };
         (ta, tb)
@@ -1897,9 +1916,9 @@ pub(crate) fn face_locus<T: Decide>(
 /// read by the mint's lane choice (`chart_image`, through [`has_lane`])
 /// and by check 4's gates here. A spline net on any analytic chart; a
 /// circle or an ellipse on a sphere, cylinder, cone or torus, whose
-/// incidence term is the chart's form along the conic, a trigonometric
-/// polynomial, bounded
-/// by its harmonics' sups (`implicit::conic_form_sup`); and a line on a
+/// incidence term is the chart's form along the conic, the polynomial
+/// along it, bounded by its range over the turn
+/// (`implicit::conic_form_sup`); and a line on a
 /// cylinder or a cone, whose incidence term is the chart's form along
 /// the line, a quadratic, bounded by its Bernstein coefficients over the
 /// edge.
@@ -2535,8 +2554,14 @@ pub(super) fn hull_sector<T: Decide>(
 /// `Sym` an unknown.
 fn axial_floor<T: Real>(z: (f64, f64), locus: Locus) -> T {
     match locus {
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — axial_floor: a
+        //   hull bound as a T operand
         Locus::Nappe(Nappe::Opening) => T::from_computed(z.0),
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — axial_floor: a
+        //   hull bound as a T operand
         Locus::Nappe(Nappe::Mirror) => T::zero() - T::from_computed(z.1),
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — axial_floor: a
+        //   hull bound as a T operand
         Locus::Carrier => T::from_computed(abs_z(z).0),
     }
 }
@@ -2721,6 +2746,8 @@ impl<S: Real> Meters<S> {
     /// the apexes.
     fn sheet_apex_reach(major: S, minor: S, rho_hi: S, z: (f64, f64)) -> S {
         let height = geom::sheet_apex(major, minor).height;
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — sheet_apex_reach:
+        //   a hull bound as a T operand
         let (z0, z1) = (S::from_computed(z.0), S::from_computed(z.1));
         let reach = |apex: S| {
             let along = (z0 - apex).abs().max((z1 - apex).abs());
@@ -2745,6 +2772,8 @@ impl<S: Real> Meters<S> {
         positive: impl Fn(S) -> bool,
     ) -> Option<S> {
         let (near, far) = abs_z(z);
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — sheet_at_height:
+        //   a bound as a T operand
         let (near, far) = (S::from_computed(near), S::from_computed(far));
         let h = geom::sheet_apex(major, minor).height;
         let inside = positive(major) && positive(near - h) && positive(minor - far);
@@ -2763,6 +2792,8 @@ impl<S: Real> Meters<S> {
     /// NaN (a part whose composite did not certify).
     pub(crate) fn apex_part(self, f: S, span: &SpanHull) -> Option<S> {
         match self {
+            // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — apex_part:
+            //   a span bound as a T operand
             Self::Spindle { .. } => span
                 .meters
                 .is_finite()
@@ -2845,6 +2876,8 @@ impl<S: Real> Meters<S> {
                 // keeps one sign (every apple), its greatest everywhere,
                 // weighted by the sheet's sign `σ = sgn R` (±1, exact).
                 let (near, far) = abs_z(z);
+                // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — over_at:
+                //   a hull height squared at T
                 let z2 = |at: f64| S::from_computed(at).powi(2);
                 let (lo, hi) = ((rho + major).powi(2), (rho_hi + major).powi(2));
                 let least = lo.min(hi) + z2(near) - minor.powi(2);
@@ -3051,14 +3084,20 @@ pub(super) fn net_incidence<T: Decide>(
                 "a knot span's radial or axial floor is not certified",
             ));
         }
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — net_incidence:
+        //   a span bound as a T operand
         let rho = T::from_computed(span.rho_lo);
         let floor = (rho - d).max(T::zero());
         rho_floor = Some(rho_floor.map_or(floor, |m| m.min(floor)));
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — net_incidence:
+        //   a span bound as a T operand
         let f = T::from_computed(span.f_sup);
         // Not [`Meters::part_bound`]: this reading is at the lane scalar
         // `T`, and decides each lever at the band, escalating where the
         // band cannot tell, where `part_bound` reads interval enclosures
         // and takes a lever positive only where its lower end is.
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — net_incidence:
+        //   a span bound as a T operand
         let over = meters.over(
             f,
             (rho, T::from_computed(span.rho_hi)),
@@ -3103,8 +3142,9 @@ fn net_fidelity<T: Real>(net: &NurbsCurve3<T>, twin_net: &NurbsCurve3<T>) -> T {
 /// of a carrier's distance from a surface.
 #[derive(Debug)]
 pub(crate) enum Offset<T> {
-    /// A certified upper bound on it over the edge's interval.
-    Bound(T),
+    /// A certified upper bound on it over the edge's interval, and the
+    /// stop that ended limb 2's rounds there.
+    Bound(T, crate::HullStop),
     /// A certified lower bound on it at a break of the composite inside
     /// the edge's interval, past the band's zero, and the upper bound
     /// over the interval read on the same parts.
@@ -3121,7 +3161,7 @@ impl<T: geom_core::CertifiedEnclosure> Offset<T> {
     /// stalls the limb rather than passing on its ordinary ends.
     pub(crate) fn upper(&self) -> f64 {
         match self {
-            Self::Bound(b) | Self::Miss { bound: Ok(b), .. } => {
+            Self::Bound(b, _) | Self::Miss { bound: Ok(b), .. } => {
                 b.certified_bracket().map_or(f64::NAN, |(_, hi)| hi)
             }
             Self::Miss { bound: Err(_), .. } => f64::NAN,
@@ -3135,9 +3175,6 @@ impl<T: geom_core::CertifiedEnclosure> Offset<T> {
 pub(crate) struct NetSize {
     /// The widest enclosure among the net's controls.
     pub(crate) width: f64,
-    /// The width no halving removes
-    /// ([`crate::carrier_net::CarrierNet::rounding`]).
-    pub(crate) rounding: f64,
     /// The diagonal of the net's control box.
     pub(crate) extent: f64,
 }
@@ -3165,56 +3202,15 @@ pub(crate) struct OffsetRead<T> {
     pub(crate) uncleared: Vec<crate::ssi::certify::RefusedSpan>,
 }
 
-/// How far above the net's rounding limb 2's bound may lie and still be
-/// at the floor its rounds stop at, and how far above the band's zero
-/// that rounding must itself lie ([`round_floored`]): an order of
-/// magnitude, the composite's arithmetic adding a few roundings at the
-/// net's scale to the net's own. It is the stop's own constant, not
-/// [`crate::KERNEL_LIMIT_ROUNDING_FACTOR`], which reads a stopped bound
-/// against the net's whole width for the kernel limit's story.
-pub(crate) const ROUND_FLOOR_FACTOR: f64 = 16.0;
-
-/// **Limb 2's round stop** ([`offset_rounds`]): a round whose bound
-/// `sup` is within [`ROUND_FLOOR_FACTOR`] of the net's `rounding`, that
-/// rounding itself that factor above the band's zero, and the bound not
-/// halved since the round `before` it, is at its floor — no halving
-/// takes it lower. The first round, with no `before`, never is.
-///
-/// **The rounding is the whole net's, the bound the window's.** The net
-/// reports one rounding, the widest control over every part
-/// ([`NetSize::rounding`]), and a window reading parts whose own
-/// rounding is finer can be stopped while its bound would still fall.
-/// That costs liveness and never soundness: the stop only ends the
-/// rounds, and the limb reads the lowest hull any round reached exactly
-/// as the crate's other stops do (`crate::ssi::certify::subdivide_until`),
-/// so an early stop refuses a bound a later round might have cleared and
-/// passes none it would not. The halving clause keeps a bound still
-/// falling twofold a round going whatever the rounding says. A
-/// per-part rounding would need the net to carry one per part, which it
-/// does not.
-pub(crate) fn round_floored(sup: f64, before: Option<f64>, rounding: f64, band: Band) -> bool {
-    let slowed = before.is_some_and(|b| sup > 0.5 * b);
-    slowed && sup <= ROUND_FLOOR_FACTOR * rounding && rounding >= ROUND_FLOOR_FACTOR * band.zero()
-}
-
 /// Limb 2's rounds over a carrier's composite, read on the parts the
 /// edge's `window` overlaps: `hull` composes the carrier's twin with
 /// its parts cut at a round's breaks and says the size of the net it
 /// read, and the rounds halve as
-/// [`crate::pcurve_cache::limb2_offset_sup`]'s docs say, stopping
-/// ([`round_floored`]) once the bound is within [`ROUND_FLOOR_FACTOR`]
-/// of the net's rounding ([`NetSize::rounding`]), that rounding itself
-/// that factor above the band's zero, and the last round did not halve it: a
-/// bound held up by the carrier's own data (at a family scalar, its
-/// spread over the box) far above the band stops falling there, and
-/// the rounds past it buy nothing. A rounding near the band leaves the
-/// rounds on, since the bound may still fall the little way the band
-/// asks. The rounding alone is no floor — it is
-/// the widest control over every channel, and the distance may read a
-/// channel far sharper, as at a far placement whose length rounds wide
-/// along the carrier — so a bound still falling at least twofold a
-/// round goes on, near the rounding or below it. The bound is decided on [`net_incidence`] over the parts
-/// the rounds stopped on.
+/// [`crate::pcurve_cache::limb2_offset_sup`]'s docs say, until the
+/// bound clears, a break's value lies past the band, or the crate's
+/// stop rule ends them ([`crate::ssi::certify::subdivide`]); the read
+/// says which ([`Offset::Bound`]). The bound is decided on
+/// [`net_incidence`] over the parts the rounds stopped on.
 pub(crate) fn offset_rounds<T: Decide>(
     hull: impl Fn(&[f64]) -> Result<(ProjectedHull, NetSize), PcurveCertifyError>,
     window: (T, T),
@@ -3222,7 +3218,7 @@ pub(crate) fn offset_rounds<T: Decide>(
     twin: &Surface<T>,
     band: Band,
 ) -> Result<OffsetRead<T>, PcurveCertifyError> {
-    use crate::ssi::certify::{Hull, Subdivided, subdivide_until};
+    use crate::ssi::certify::{Subdivided, subdivide};
     let round = |cuts: &[f64]| {
         let (hull, size) = hull(cuts)?;
         read_round(hull, size, window)
@@ -3233,22 +3229,12 @@ pub(crate) fn offset_rounds<T: Decide>(
         net_incidence(hull, window, locus, twin, T::zero(), band, true)
             .map(|(incidence, _)| incidence)
     };
-    // The last round's bound, replaced on every call before the stop
-    // reads it. `subdivide_until` asks the stop after its other
-    // exhaustions (`||`), so a round it does not ask about is one that
-    // ends the rounds anyway — nothing left to halve, or a NaN bound —
-    // and no later round reads a `before` that skipped one.
-    let last = core::cell::Cell::new(None::<f64>);
-    let floored = |h: &Hull<(ProjectedHull, NetSize)>| {
-        let before = last.replace(Some(h.sup));
-        round_floored(h.sup, before, h.data.1.rounding, band)
-    };
-    Ok(match subdivide_until(round, band, floored)? {
-        Subdivided::Bound(hull) => {
+    Ok(match subdivide(round, band)? {
+        Subdivided::Bound(hull, stop) => {
             let mut uncleared = Vec::new();
             hull.uncleared(band, &mut uncleared);
             OffsetRead {
-                offset: Offset::Bound(bound(&hull.data.0)?),
+                offset: Offset::Bound(bound(&hull.data.0)?, stop),
                 size: hull.data.1,
                 upper: f64::NAN,
                 floor: 0.0,
@@ -3260,6 +3246,8 @@ pub(crate) fn offset_rounds<T: Decide>(
             hull.uncleared(band, &mut uncleared);
             OffsetRead {
                 offset: Offset::Miss {
+                    // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — offset_rounds:
+                    //   Offset::Miss's floor held as T
                     floor: T::from_computed(floor),
                     bound: bound(&hull.data.0),
                 },
@@ -3296,7 +3284,7 @@ pub(crate) fn offset_cleared<T: Decide>(
     let (hull, size) = round.data;
     let (incidence, _) = net_incidence(&hull, window, locus, twin, T::zero(), band, true)?;
     Ok(Some(OffsetRead {
-        offset: Offset::Bound(incidence),
+        offset: Offset::Bound(incidence, crate::HullStop::Cleared),
         size,
         upper: f64::NAN,
         floor: 0.0,
@@ -3717,12 +3705,9 @@ pub(super) fn projected_envelope<T: Decide>(
                 },
             ));
             let rho_floor = (rho_twin - d).max(T::zero());
-            let Some(form_sup) = crate::implicit::conic_form_sup(&twin, conic) else {
+            let Some(f) = crate::implicit::conic_form_sup(&twin, conic) else {
                 return Err(refuse("the conic's chart has no form along it"));
             };
-            let f = form_sup.bound();
-            #[cfg(test)]
-            let f = super::mutants::form_uncharged(form_sup.harmonics).unwrap_or(f);
             // The sphere's conversion reads `|ξ|`, which the axis floor
             // also bounds; it is read at `0`, its whole-turn form.
             let rho = match meters {

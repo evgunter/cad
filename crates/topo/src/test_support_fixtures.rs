@@ -1135,6 +1135,36 @@ pub fn mapped_cube<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body
 }
 
+/// **A brick `size[0] × size[1] × size[2]` turned off the axes**: about
+/// `(37, −21, 13)` by 0.7 rad, its corner moved to `at`, so every
+/// coordinate rounds and no face lies along an axis.
+pub fn turned_brick<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    size: [f64; 3],
+    at: [f64; 3],
+    tol: Tol,
+) -> Body<T> {
+    let (x, y, z) = {
+        let n = (37.0_f64.powi(2) + 21.0_f64.powi(2) + 13.0_f64.powi(2)).sqrt();
+        (37.0 / n, -21.0 / n, 13.0 / n)
+    };
+    let (s, c) = geom_core::Real::sin_cos(0.7_f64);
+    let k = 1.0 - c;
+    let r = [
+        [c + x.powi(2) * k, x * y * k - z * s, x * z * k + y * s],
+        [y * x * k + z * s, c + y.powi(2) * k, y * z * k - x * s],
+        [z * x * k - y * s, z * y * k + x * s, c + z.powi(2) * k],
+    ];
+    mapped_cube::<T>(
+        move |a, b, c| {
+            let p = [a * size[0], b * size[1], c * size[2]];
+            let at = |i: usize| r[i][0] * p[0] + r[i][1] * p[1] + r[i][2] * p[2] + at[i];
+            let f = geom_core::test_support::fixture::<T>;
+            Point3::new(f(at(0)), f(at(1)), f(at(2)))
+        },
+        tol,
+    )
+}
+
 /// **A wedge cornered on a block's top**: the block `[−1, 3] × [−2, 2.5]
 /// × [0, 1]`, and a parallelepiped cornered at `(0.5, 0.2, 1)` by an
 /// `opening_deg` wedge angle, its face in the block's top plane tilted
@@ -1826,6 +1856,8 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
         let u_ref = -(m + frame.axis * tilt) / reach;
         let origin = frame.centre(v0) - frame.axis * (tilt * frame.radius * c);
         let plane = body.add_surface(Surface::Plane {
+            // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — cyl_wall_sheet_tilted:
+            //   test support compiled into the library, f64 data lifted
             frame: geom::Frame::new(
                 origin.map(T::from_computed),
                 normal.map(T::from_computed),
@@ -1840,6 +1872,8 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
         let pi = core::f64::consts::PI;
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::Intersection {
+                // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — cyl_wall_sheet_tilted:
+                //   test support compiled into the library, f64 data lifted
                 pair: SurfacePair::new(cyl, plane),
                 selector: geom_brep::CurveSelector::Witness(ellipse.eval(pi).map(T::from_computed)),
             },
@@ -2077,7 +2111,7 @@ pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> 
         }
     }
     for (_, slot) in &mut body.surfaces {
-        if let crate::SurfaceSlot::Described(surface) = slot {
+        if let Some(surface) = slot.plain_mut_for_tests() {
             *surface = surface.map_scalar(geom_core::lift::Stated(|x| map(Stored::Surface, x)));
         }
     }
@@ -2425,16 +2459,31 @@ pub(crate) fn oblique_rim_wall_from<T: geom_core::Decide + crate::props::AtRestP
 /// start corner at the carrier's start, its end corner at the carrier's
 /// end plus `off` (certified, so `off` lies within the run's zero band).
 /// Returns the body and the cap face.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 pub fn arc_cap<T: geom_core::Decide + crate::props::AtRestPolicy>(
     carrier: Curve3<T>,
     span: (T, T),
     off: Vec3<T>,
     tol: Tol,
 ) -> (Body<T>, FaceKey) {
+    try_arc_cap(carrier, span, off, tol).unwrap()
+}
+
+/// [`arc_cap`], with the operators' refusal (an arc whose certificate
+/// meets the kernel's size limit) handed back.
+///
+/// # Errors
+///
+/// The [`crate::EulerOpError`] of the arc's `mev` or the chord's `mef`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
+pub fn try_arc_cap<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    carrier: Curve3<T>,
+    span: (T, T),
+    off: Vec3<T>,
+    tol: Tol,
+) -> Result<(Body<T>, FaceKey), crate::EulerOpError> {
     let Curve3::Circle(conic_k) = carrier else {
         unreachable!("an arc cap is cut from a circle, and the caller passed another curve")
     };
@@ -2449,41 +2498,37 @@ pub fn arc_cap<T: geom_core::Decide + crate::props::AtRestPolicy>(
         frame: conic_k.frame(),
         radius: geom::Radius::fixture(radius, tol),
     });
-    let arc = body
-        .mev(
-            MevSite::Lone {
-                r#loop: seed.r#loop,
+    let arc = body.mev(
+        MevSite::Lone {
+            r#loop: seed.r#loop,
+        },
+        p1,
+        EdgeCurveSpec {
+            description: EdgeDescriptionSpec::Intersection {
+                pair: SurfacePair::new(wall, plane),
+                selector: geom_brep::CurveSelector::Witness(
+                    carrier.eval(geom::mid_param(span.0, span.1)),
+                ),
             },
-            p1,
-            EdgeCurveSpec {
-                description: EdgeDescriptionSpec::Intersection {
-                    pair: SurfacePair::new(wall, plane),
-                    selector: geom_brep::CurveSelector::Witness(
-                        carrier.eval(geom::mid_param(span.0, span.1)),
-                    ),
-                },
-                carrier,
-                param_start: span.0,
-                param_end: span.1,
-            },
-            tol,
-        )
-        .unwrap();
-    let cap = body
-        .mef(
-            MefSite::Chords {
-                he1: arc.he_minus,
-                he2: arc.he_plus,
-            },
-            EdgeCurveSpec::line_between(p1, p0),
-            FaceSurface::Shared {
-                key: plane,
-                sense: true,
-            },
-            tol,
-        )
-        .unwrap();
-    (body, cap.face)
+            carrier,
+            param_start: span.0,
+            param_end: span.1,
+        },
+        tol,
+    )?;
+    let cap = body.mef(
+        MefSite::Chords {
+            he1: arc.he_minus,
+            he2: arc.he_plus,
+        },
+        EdgeCurveSpec::line_between(p1, p0),
+        FaceSurface::Shared {
+            key: plane,
+            sense: true,
+        },
+        tol,
+    )?;
+    Ok((body, cap.face))
 }
 
 /// **A planar half-disc cap** ([`arc_cap`]): the unit circle's arc from
@@ -2796,6 +2841,57 @@ pub(crate) fn dome() -> geom::NurbsSurface<f64> {
 /// The unit cube with its top on [`dome`], minted, and the top face.
 #[cfg(test)]
 pub(crate) fn domed_cube() -> (crate::Body<f64>, crate::FaceKey) {
+    cube_topped_by(dome())
+}
+
+/// The bicubic-by-biquadratic net over the unit square whose boundary
+/// rows lie on the unit cube's top edges (`x = u`, `y = v`, `z = 1`)
+/// and whose middle row in `v` doubles back along `x`: each iso near
+/// `v = ½` loops in its plane `y = v`, so the patch passes through
+/// itself along a curve, at two points `u` and `1 − u` of each such iso.
+#[cfg(test)]
+pub(crate) fn folded_top() -> geom::NurbsSurface<f64> {
+    fold_net(3.0, -2.0)
+}
+
+/// [`folded_top`]'s net with its middle row's two inner `x` at
+/// `5/3 + 2η` and `−2/3 − 2η` ([`folded_top`] is `η = ⅔`): its iso
+/// `v = ½` has the controls `x = (0, 1 + η, −η, 1)`, `z = (1, 1.3, 1.3,
+/// 1)`, so `x(½ + s) − ½ = −1.5η·s + (4 + 6η)·s³` and the iso passes
+/// through itself at `u = ½ ∓ s₀`, `s₀² = 1.5η / (4 + 6η)`, its loop
+/// standing `0.9·s₀²` above the crossing. `η ≤ 0` does not loop.
+#[cfg(test)]
+pub(crate) fn thin_fold(eta: f64) -> geom::NurbsSurface<f64> {
+    fold_net(5.0 / 3.0 + 2.0 * eta, -2.0 / 3.0 - 2.0 * eta)
+}
+
+/// The net of [`folded_top`] with its middle row's inner `x` at `x1`
+/// and `x2`.
+#[cfg(test)]
+fn fold_net(x1: f64, x2: f64) -> geom::NurbsSurface<f64> {
+    use geom_core::spline::KnotVector;
+    let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let control: Vec<_> = (0..4)
+        .flat_map(|i| {
+            (0..3).map(move |j| {
+                let edge = f64::from(i) / 3.0;
+                let (x, z) = match (i, j) {
+                    (1, 1) => (x1, 1.6),
+                    (2, 1) => (x2, 1.6),
+                    _ => (edge, 1.0),
+                };
+                geom_core::Point3::new(x, f64::from(j) / 2.0, z)
+            })
+        })
+        .collect();
+    geom::NurbsSurface::new(ku, kv, control, vec![1.0; 12]).unwrap()
+}
+
+/// The unit cube with its top on `top`, a net whose boundary rows lie on
+/// the cube's top edges, minted, and the top face.
+#[cfg(test)]
+pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>, crate::FaceKey) {
     let cube = crate::test_support_fixtures::prism::<f64>(
         &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
         1.0,
@@ -2838,7 +2934,7 @@ pub(crate) fn domed_cube() -> (crate::Body<f64>, crate::FaceKey) {
     body.lifting_rechart_refusals_for_tests(|b| {
         b.set_face_surfaces_describing(
             vec![crate::construction::Rechart::new(
-                geom::Surface::Nurbs(std::sync::Arc::new(dome())),
+                geom::Surface::Nurbs(std::sync::Arc::new(top)),
                 cube.top_face,
                 true,
             )],

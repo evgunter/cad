@@ -115,8 +115,8 @@
 use geom::Surface;
 use geom::{Curve3, EllipseInvalid, Frame, SpiricInvalid, SquareFrame, SurfaceKind};
 use geom_core::{
-    Band, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Rounded, Sign, Size,
-    SizeRefusal, UnitVec3, Vec3,
+    Band, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Size, SizeRefusal,
+    UnitVec3, Vec3,
 };
 
 use geom_core::k_stats::{decide_across, decide_across_reported};
@@ -652,6 +652,7 @@ pub fn route_pose<T: Decide>(
         ),
         Err(
             e @ (SectionError::Escalated(_)
+            | SectionError::ApexStandOff(_)
             | SectionError::WrongLane { .. }
             | SectionError::NoMarch { .. }
             | SectionError::NoRegion { .. }),
@@ -686,6 +687,13 @@ pub enum SectionError {
     /// A within-pair degeneracy trilean landed in the ambiguity band
     /// or poisoned (F6): the operand pair is ill-conditioned at this ε.
     Escalated(Indeterminate),
+    /// **How far a plane's section of a cone starts or reaches from the
+    /// apex is in band** (`pn_apex_point_reach`, `pn_apex_pair_reach`,
+    /// `pn_apex_tangent_reach`): the plane through the apex lane stands
+    /// off the apex by a gap whose reach over the section's sine the band
+    /// parts neither from the apex outcome nor from the conic. It ends in
+    /// [`APEX_STAND_OFF`]'s levers.
+    ApexStandOff(Indeterminate),
     /// The configuration routes to the general rung — a documented arm
     /// decision (no runtime fallback exists; C5). The general rung is
     /// implemented; its arms retire one at a time, so a pair reaching
@@ -837,9 +845,9 @@ impl SectionError {
     pub const fn refusal(&self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
         use crate::ladder::{Aborts, Refusal};
         match self {
-            Self::Escalated(diag) | Self::Spiric(SpiricInvalid::Escalated(diag)) => {
-                Ok(Refusal::Margin(*diag))
-            }
+            Self::Escalated(diag)
+            | Self::ApexStandOff(diag)
+            | Self::Spiric(SpiricInvalid::Escalated(diag)) => Ok(Refusal::Margin(*diag)),
             // A constructor's frame whose length the band left undecided
             // is a margin, as the sizes' are ([`Self::escalation`]).
             Self::Carrier(EllipseInvalid::Frame(geom_core::OrthonormalizeError {
@@ -904,6 +912,11 @@ impl SectionError {
             Self::Escalated(diag) => write!(
                 f,
                 "the two surfaces' configuration is ill-conditioned at this tolerance: {diag}"
+            ),
+            Self::ApexStandOff(diag) => write!(
+                f,
+                "{APEX_STAND_OFF_SUBJECT} is undecided: {}",
+                diag.payload()
             ),
             Self::RoutesToGeneralRung { pair, why } => write!(f, "the {pair} section: {why}"),
             Self::NoRegion { pair } => write!(
@@ -980,10 +993,40 @@ impl core::fmt::Display for SectionError {
 
 /// Every arm ends itself, so no door adds an ending.
 impl crate::recourse::Ended for SectionError {
-    fn ended(&self, _door: crate::recourse::ReadAt) -> String {
-        self.to_string()
+    fn ended(&self, door: crate::recourse::ReadAt) -> String {
+        match self {
+            Self::ApexStandOff(diag) => apex_stand_off_ending(diag, door),
+            _ => self.to_string(),
+        }
     }
 }
+
+/// **The apex stand-off decision** ([`SectionError::ApexStandOff`]): a
+/// size the user may intend, passing on any definite reading. Its lever
+/// states the plane through a point at or near the apex, which the apex
+/// lane reads as the apex outcome; on a band-decided arm a smaller
+/// tolerance, where a run admits one, serves the stored plane's conic,
+/// and where none does the ending says so and quotes none.
+pub const APEX_STAND_OFF: crate::recourse::SizedDecision = crate::recourse::SizedDecision {
+    lever: "state the plane through a point at or near the cone's apex",
+    size: "distance of the section from the apex",
+    passes: geom_core::SizedPass::AnySign,
+    side: crate::recourse::RefusedSide::Lever,
+    no_size: None,
+};
+
+/// [`SectionError::ApexStandOff`]'s sentence at `at`.
+fn apex_stand_off_ending(diag: &Indeterminate, at: impl Into<crate::recourse::ReadAt>) -> String {
+    diag.undecided(
+        APEX_STAND_OFF_SUBJECT,
+        APEX_STAND_OFF.recourse(crate::recourse::RefusedArm::Undecided(diag), at),
+    )
+    .to_string()
+}
+
+/// What [`SectionError::ApexStandOff`] leaves undecided.
+const APEX_STAND_OFF_SUBJECT: &str =
+    "how far a plane's section of a cone starts or reaches from its apex";
 
 impl std::error::Error for SectionError {}
 
@@ -1151,7 +1194,7 @@ pub(crate) fn plane_cylinder_classified<T: Decide>(
     let c = a.get().dot(n);
     let sin_vec = a.get().cross(n);
     let sin_norm = sin_vec.norm();
-    let t_star = (q - o).dot(n) / c;
+    let t_star = (T::zero() - geom::plane_offset(q, n, o)) / c;
     let center = o + a.get() * t_star;
     let section = if closed_form_shown(
         "pc_rim_alignment",
@@ -1168,19 +1211,72 @@ pub(crate) fn plane_cylinder_classified<T: Decide>(
         )))
     } else {
         let u_major = tilted_section_major(n, sin_vec);
-        let e = Curve3::ellipse(
-            center,
+        let (anchor, phase) = tilted_section_anchor(&pc, reach, u_major);
+        let e = Curve3::ellipse_anchored_at(
+            anchor,
             n,
-            // `pc_axis_plane_parallel` decided `c` off zero and `|c| ≤ 1`,
-            // so `r/|c| ≥ r`: a size wherever it is bounded.
-            section_size(r_len / c.abs(), "tilted ellipse's major semi-axis")?,
-            // The minor semi-axis is the cylinder's radius witness.
-            r,
             u_major,
+            (
+                // `pc_axis_plane_parallel` decided `c` off zero and
+                // `|c| ≤ 1`, so `r/|c| ≥ r`: a size wherever it is bounded.
+                section_size(r_len / c.abs(), "tilted ellipse's major semi-axis")?,
+                // The minor semi-axis is the cylinder's radius witness.
+                r,
+            ),
+            phase,
         )?;
         PlaneCylinderSection::TiltedEllipse(e)
     };
     Ok((section, parallel, None))
+}
+
+/// **Where a cylinder's tilted section is held on its arc**: its point
+/// on the ruling level with the reach's pivot `f` on the axis
+/// ([`Reach::foot_on`]), held off its major vertices, and that point's
+/// eccentric anomaly from the major direction `u_major` as its
+/// `(cos θ₀, sin θ₀)`.
+///
+/// Level with `f`, the section's anomaly has `cos θ = ξ =
+/// −(f − q)·n / (r·(ŵ·n))` (`v̂ = n × û` the minor direction,
+/// `ŵ = sign(c)·v̂ × a`), read at the pivot's scale: `ξ` divides by
+/// `ŵ·n`, of order one, not by the tilt `c`. `cos θ₀` is `ξ` held to
+/// `±(1 − |c|/2)`, so `sin θ₀ ≥ √(|c|/2)` and no root of a difference
+/// with one widens its enclosure; of the two points, `sin θ₀ ≥ 0`.
+/// Where `ξ` is held the anchor steps along its ruling to the plane by
+/// `r·(ŵ·n)·(ξ − cos θ₀)/c`, which does divide by the tilt (at most
+/// `r/2`, exactly zero unheld; at `Interval` it carries `ξ`'s width
+/// `1/|c|` times along the axis,
+/// `work/conic/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`).
+/// The anchor stands on the wall and the plane to the rounding of `f`,
+/// `r` and the pivot's height, and its pair is its anomaly on the frame
+/// minted from `u_major` by construction.
+fn tilted_section_anchor<T: Decide>(
+    pc: &PlaneCylinder<T>,
+    reach: &Reach<T>,
+    u_major: Vec3<T>,
+) -> (Point3<T>, (T, T)) {
+    let &PlaneCylinder { q, n, o, a, r } = pc;
+    let (a, r) = (a.get(), r.get());
+    let c = a.dot(n);
+    let f = reach.foot_on(geom::Line {
+        origin: o,
+        dir: pc.a,
+    });
+    let v = n.cross(u_major);
+    let w = v.cross(a) * c.unit_sign();
+    let wn = w.dot(n);
+    let one = T::one();
+    let xi = T::zero() - geom::plane_offset(q, n, f) / (r * wn);
+    let held = one - c.abs() * T::from_f64(0.5);
+    // `cos θ₀`: `ξ` itself unheld, the hold's own value held (exact, so
+    // an enclosure of `ξ` does not reach it twice); `ξ − cos θ₀` is zero,
+    // exactly, where `ξ` is not held.
+    let c0 = (xi.abs() - held).select_le_zero(xi, xi.unit_sign() * held);
+    let excess = xi - c0;
+    let s0 = ((one - c0) * (one + c0)).max(T::zero()).sqrt();
+    let rho = w * c0 + v * s0;
+    let s = r * wn * excess / c;
+    (f + rho * r + a * s, (c0, s0))
 }
 
 /// The major direction of the ellipse a plane of unit normal `n` cuts
@@ -1361,7 +1457,7 @@ fn plane_cylinder_data<T: Real>(
     let wrong = || SectionError::WrongLane {
         expected: "plane×cylinder",
     };
-    let Some((q, n)) = plane.site() else {
+    let Some(site) = plane.site() else {
         return Err(wrong());
     };
     let &Surface::Cylinder {
@@ -1374,8 +1470,8 @@ fn plane_cylinder_data<T: Real>(
     let (o, a) = (carrier_frame.origin(), carrier_frame.axis_unit());
     Ok((
         PlaneCylinder {
-            q,
-            n,
+            q: site.origin(),
+            n: site.normal(),
             o,
             a,
             r: r.size(),
@@ -1388,40 +1484,71 @@ fn plane_cylinder_data<T: Real>(
 // the plane a plane×carrier section reads
 // ---------------------------------------------------------------------
 
-/// What a plane×carrier section reads of its plane: a point of it and
-/// its unit normal, and never its chart. A stored [`Surface::Plane`]
-/// serves, and so does a [`PlaneSite`], a plane no output keeps, which
-/// has no `u_ref` to pick.
+/// What a plane×carrier section reads of its plane: its unit normal and
+/// a point's stand-off from it ([`PlaneSite`]), and never its chart. A
+/// stored [`Surface::Plane`] serves, and so does a [`PlaneSite`], a plane
+/// no output keeps, which has no `u_ref` to pick.
 pub trait SectionPlane<T: Real> {
-    /// The plane's `(origin, normal)`, or `None` for a surface that is
+    /// The plane as a section reads it, or `None` for a surface that is
     /// not a plane (the section's wrong-lane refusal).
-    fn site(&self) -> Option<(Point3<T>, Vec3<T>)>;
+    fn site(&self) -> Option<PlaneSite<T>>;
 }
 
 impl<T: Real> SectionPlane<T> for Surface<T> {
-    fn site(&self) -> Option<(Point3<T>, Vec3<T>)> {
+    fn site(&self) -> Option<PlaneSite<T>> {
         match *self {
-            Surface::Plane { frame, .. } => {
-                let (origin, normal) = (frame.origin(), frame.axis());
-                Some((origin, normal))
-            }
+            Surface::Plane { frame, .. } => Some(PlaneSite::new(frame.origin(), frame.axis_unit())),
             _ => None,
         }
     }
 }
 
-/// A plane as a section reads it: a point of it and its unit normal.
+/// **A plane as a section reads it**: its unit normal, and a point's
+/// signed stand-off from it ([`Self::offset`]), the one reading of that
+/// stand-off ([`geom::plane_offset`]). The point the plane was stated
+/// through is held for that reading. Outside the crate it is not
+/// readable; inside it, `origin` is visible to every arm and the fence is
+/// a convention: only the plane×cylinder row's pivot lever reads it.
 #[derive(Clone, Copy, Debug)]
 pub struct PlaneSite<T: Real> {
-    /// A point of the plane.
-    pub origin: Point3<T>,
+    origin: Point3<T>,
+    normal: Vec3<T>,
+}
+
+impl<T: Real> PlaneSite<T> {
+    /// The plane through `origin` with unit normal `normal`.
+    #[must_use]
+    pub fn new(origin: Point3<T>, normal: UnitVec3<T>) -> Self {
+        Self {
+            origin,
+            normal: normal.get(),
+        }
+    }
+
     /// The plane's unit normal.
-    pub normal: Vec3<T>,
+    #[must_use]
+    pub fn normal(&self) -> Vec3<T> {
+        self.normal
+    }
+
+    /// `p`'s signed stand-off from the plane, positive on the normal's
+    /// side ([`geom::plane_offset`]).
+    #[must_use]
+    pub fn offset(&self, p: Point3<T>) -> T {
+        geom::plane_offset(self.origin, self.normal, p)
+    }
+
+    /// The point the plane was stated through, for the plane×cylinder
+    /// row's pivot lever ([`Reach::ruled_pivot_lever`]), which reads the
+    /// pivot's stand-off itself.
+    pub(crate) fn origin(&self) -> Point3<T> {
+        self.origin
+    }
 }
 
 impl<T: Real> SectionPlane<T> for PlaneSite<T> {
-    fn site(&self) -> Option<(Point3<T>, Vec3<T>)> {
-        Some((self.origin, self.normal))
+    fn site(&self) -> Option<PlaneSite<T>> {
+        Some(*self)
     }
 }
 
@@ -1467,8 +1594,7 @@ pub fn plane_plane_section<T: Decide>(
             expected: "plane×plane",
         });
     };
-    let (q1, n1) = (fa.origin(), fa.axis());
-    let (q2, n2) = (fb.origin(), fb.axis());
+    let (n1, n2) = (fa.axis(), fb.axis());
     if crate::carrier_pose::directions_parallel(
         crate::carrier_pose::Directions::PlaneNormals,
         n1,
@@ -1484,7 +1610,7 @@ pub fn plane_plane_section<T: Decide>(
     // Solved for the offset `x` from `at`: the third plane, across the
     // line through `at`, has a zero right-hand side.
     let d = dir.get();
-    let (d1, d2) = (n1.dot(q1 - at), n2.dot(q2 - at));
+    let (d1, d2) = (T::zero() - fa.height(at), T::zero() - fb.height(at));
     let det = n1.dot(n2.cross(d));
     let x = (n2.cross(d) * d1 + d.cross(n1) * d2) / det;
     Ok(PlanePlaneSection::Line(Curve3::line(at + x, dir)))
@@ -1544,11 +1670,12 @@ pub fn plane_sphere_section_read<T: Decide>(
     sphere: &Surface<T>,
     band: Band,
 ) -> Result<(PlaneSphereSection<T>, (&'static str, Decided)), SectionError> {
-    let Some((q, n)) = plane.site() else {
+    let Some(site) = plane.site() else {
         return Err(SectionError::WrongLane {
             expected: "plane×sphere",
         });
     };
+    let n = site.normal();
     let &Surface::Sphere {
         frame: carrier_frame,
         radius: r,
@@ -1563,7 +1690,7 @@ pub fn plane_sphere_section_read<T: Decide>(
         carrier_frame.axis(),
         carrier_frame.u_ref(),
     );
-    let s = (c - q).dot(n);
+    let s = site.offset(c);
     let foot = c - n * s;
     const ROW: &str = "ps_center_gap";
     let gap = decide_reported(ROW, Margin::of(r.get() - s.abs()), band)
@@ -2352,40 +2479,173 @@ pub fn cone_plane_apex_extrema<T: Real>(
     Some([p, -p])
 }
 
+/// **Two cones' axes through one apex, posed apart**: built only by
+/// [`ApartAxes::posed`], which decides `‖a₁ × a₂‖` past the band, so
+/// [`cone_cone_apex_meeting`] divides only on the definite arm.
+#[derive(Clone, Copy, Debug)]
+pub struct ApartAxes<T: Real> {
+    a1: Vec3<T>,
+    a2: Vec3<T>,
+}
+
+/// The pose of two cones' axes through one apex ([`ApartAxes::posed`]).
+#[derive(Clone, Copy, Debug)]
+pub enum AxesPose<T: Real> {
+    /// Definitely apart.
+    Apart(ApartAxes<T>),
+    /// Coaxial at the band, as decided.
+    Coaxial(geom_core::Decided),
+}
+
+impl<T: geom_core::Decide> ApartAxes<T> {
+    /// The pose of the axes `a1` and `a2`, each turned toward its
+    /// nappe: `‖a₁ × a₂‖` levered at `arm`, decided under `name`.
+    ///
+    /// # Errors
+    ///
+    /// The decision's escalation.
+    pub fn posed(
+        name: &'static str,
+        (a1, a2): (Vec3<T>, Vec3<T>),
+        arm: geom_core::Lever<T>,
+        band: geom_core::Band,
+    ) -> Result<AxesPose<T>, geom_core::Indeterminate> {
+        let decided = geom_core::k_stats::decide_reported(
+            name,
+            geom_core::Margin::levered(a1.cross(a2).norm(), arm),
+            band,
+        )?;
+        Ok(if decided.sign == geom_core::Sign::Zero {
+            AxesPose::Coaxial(decided)
+        } else {
+            AxesPose::Apart(Self { a1, a2 })
+        })
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl<T: Real> ApartAxes<T> {
+    /// Two axes taken as apart without a decision: test builds only, for
+    /// a row whose axes are apart by construction.
+    #[must_use]
+    pub fn fixture(a1: Vec3<T>, a2: Vec3<T>) -> Self {
+        Self { a1, a2 }
+    }
+}
+
+/// **How far a ruling `d` misses two cones through one apex**, each an
+/// axis (unit to its rounding) and a half-angle, read with error-free
+/// products and sums so the reading does not degrade as the axes close:
+/// `[‖d‖ − 1, d·s − (cos α₁‖a₁‖ + cos α₂‖a₂‖), (d·δ − (cos α₁‖a₁‖ −
+/// cos α₂‖a₂‖))/‖δ‖]`, `s = a₁ + a₂`, `δ = a₁ − a₂`. The last fixes the
+/// ruling's azimuth about the axes to its own rounding at every tilt,
+/// where each cone's own residual fixes it only to that rounding over
+/// the tilt. Test builds only.
+#[cfg(any(test, feature = "test-support"))]
+#[must_use]
+pub fn apex_ruling_miss(
+    d: Vec3<f64>,
+    (a1, alpha1): (Vec3<f64>, f64),
+    (a2, alpha2): (Vec3<f64>, f64),
+) -> [f64; 3] {
+    fn exact_dot(a: Vec3<f64>, b: Vec3<f64>) -> f64 {
+        let (mut hi, mut lo) = (0.0f64, 0.0f64);
+        for (x, y) in [(a.x, b.x), (a.y, b.y), (a.z, b.z)] {
+            let p = x * y;
+            let e = x.mul_add(y, -p);
+            let t = hi + p;
+            let z = t - hi;
+            lo += (hi - (t - z)) + (p - z) + e;
+            hi = t;
+        }
+        hi + lo
+    }
+    let (sum, diff) = (a1 + a2, a1 - a2);
+    let (n1, n2) = (a1.norm(), a2.norm());
+    let (sin, cos) = (<f64 as Real>::sin, <f64 as Real>::cos);
+    let cos_diff = 2.0 * sin((alpha1 + alpha2) / 2.0) * sin((alpha2 - alpha1) / 2.0);
+    let norms_diff = exact_dot(sum, diff) / (n1 + n2);
+    let on_diff = cos_diff * n1 + cos(alpha2) * norms_diff;
+    [
+        d.norm() - 1.0,
+        exact_dot(d, sum) - (cos(alpha1) * n1 + cos(alpha2) * n2),
+        (exact_dot(d, diff) - on_diff) / diff.norm(),
+    ]
+}
+
+impl<T: Real> ApartAxes<T> {
+    /// The same axes with the second turned toward its other nappe:
+    /// apart as before, their sine unchanged.
+    #[must_use]
+    pub fn second_turned(self) -> Self {
+        Self {
+            a1: self.a1,
+            a2: -self.a2,
+        }
+    }
+
+    /// The two axes.
+    #[must_use]
+    pub fn axes(self) -> (Vec3<T>, Vec3<T>) {
+        (self.a1, self.a2)
+    }
+}
+
 /// **Where two cones' fans of rulings meet at a shared apex**, each fan
-/// its unit axis turned toward the nappe it holds and the cosine of its
-/// half-angle: a ruling of both is a unit `d` with `d·a₁ = c₁` and
-/// `d·a₂ = c₂`, two planes meeting the unit sphere at most twice. The
-/// line of the two planes is `base + t·across`, read in the axes'
-/// bisector frame: `m̂ = (a₁ + a₂)/‖a₁ + a₂‖` and
-/// `n̂ = (a₁ − a₂)/‖a₁ − a₂‖`, orthonormal, with `d·m̂ = (c₁ + c₂)/‖a₁ + a₂‖`
-/// and `d·n̂ = (c₁ − c₂)/‖a₁ − a₂‖`, so `base = (d·m̂)m̂ + (d·n̂)n̂`,
+/// its axis turned toward the nappe it holds ([`ApartAxes`]) and its
+/// half-angle: a
+/// ruling of both is a unit `d` with `d·aᵢ = cos αᵢ·‖aᵢ‖`, the cone
+/// about the direction its stored axis states, two planes meeting the
+/// unit sphere at most twice. The line of the two planes is
+/// `base + t·across`, `base` in the span of `s = a₁ + a₂` and
+/// `δ = a₁ − a₂`, read off the Gram system of the two
+/// (`d·s = cos α₁‖a₁‖ + cos α₂‖a₂‖`, `d·δ = cos α₁‖a₁‖ − cos α₂‖a₂‖`);
 /// `across = (a₁×a₂)/‖a₁×a₂‖`, and it meets the sphere at `t = ±√disc`,
-/// `disc = 1 − ‖base‖²`. Both differences are taken directly, so nothing
-/// cancels as the axes close: the textbook `x = (c₁ − k·c₂)/(1 − k²)`,
-/// `k = a₁·a₂`, loses `1 − k²` to rounding at a tilt of `√u` and returns
-/// rulings off both cones.
+/// `disc = 1 − ‖base‖²`.
 ///
-/// The caller decides, each in its own band: that the axes are not
-/// parallel (`s` positive; parallel axes are one fan or none at the
-/// apex), and `disc`'s sign — negative, the fans meet only at the apex;
-/// zero, they touch along one ruling; positive, they cross along the two
-/// [`ApexFansMeeting::rulings`].
+/// Every quantity that vanishes as the axes close (or open to
+/// opposite) is formed from a difference taken directly, so each is read
+/// to its own size: `δ` (a difference of nearby coordinates); `s·δ`,
+/// which is `‖a₁‖² − ‖a₂‖²`, so the axes' norms enter where the planes
+/// do and the system stays exact for axes a rounding off unit; `a₁ × a₂`
+/// as `δ × a₁` or `a₁ × s`, whichever factor is the shorter, so no
+/// product of unit size cancels; and `cos α₁ − cos α₂` as
+/// `2·sin((α₁ + α₂)/2)·sin((α₂ − α₁)/2)`. So the rulings carry no
+/// quotient of a rounding by `‖a₁ × a₂‖`, and the formula is exact at
+/// `f64` wherever its pose is decided.
+///
+/// The axes come posed apart ([`ApartAxes`]): parallel axes are one fan
+/// or none at the apex, and the system's determinant vanishes with
+/// `‖a₁ × a₂‖²`. The caller decides `disc`'s sign in its own band —
+/// negative, the fans meet only at the apex; zero, they touch along one
+/// ruling; positive, they cross along the two [`ApexFansMeeting::rulings`].
 #[must_use]
 pub fn cone_cone_apex_meeting<T: Real>(
-    (a1, c1): (Vec3<T>, T),
-    (a2, c2): (Vec3<T>, T),
+    ApartAxes { a1, a2 }: ApartAxes<T>,
+    (alpha1, alpha2): (T, T),
 ) -> ApexFansMeeting<T> {
+    let two = T::from_f64(2.0);
     let (sum, diff) = (a1 + a2, a1 - a2);
-    let (sum_n, diff_n) = (sum.norm(), diff.norm());
-    let along_m = (c1 + c2) / sum_n;
-    let along_n = (c1 - c2) / diff_n;
-    let base = sum * (along_m / sum_n) + diff * (along_n / diff_n);
-    let cross = a1.cross(a2);
+    let (sum2, diff2, apart) = (sum.dot(sum), diff.dot(diff), sum.dot(diff));
+    let (n1, n2) = (a1.norm(), a2.norm());
+    let (c1, c2) = (alpha1.cos(), alpha2.cos());
+    let cos_diff = two * ((alpha1 + alpha2) / two).sin() * ((alpha2 - alpha1) / two).sin();
+    let on_sum = c1 * n1 + c2 * n2;
+    let on_diff = cos_diff * n1 + c2 * apart / (n1 + n2);
+    let det = sum2 * diff2 - apart.powi(2);
+    let base = sum * ((diff2 * on_sum - apart * on_diff) / det)
+        + diff * ((sum2 * on_diff - apart * on_sum) / det);
+    let (by_diff, by_sum) = (diff.cross(a1), a1.cross(sum));
+    let shorter = |x: T, y: T| (diff2 - sum2).select_le_zero(x, y);
+    let cross = Vec3::new(
+        shorter(by_diff.x, by_sum.x),
+        shorter(by_diff.y, by_sum.y),
+        shorter(by_diff.z, by_sum.z),
+    );
     ApexFansMeeting {
         base,
         across: cross.normalize(),
-        disc: T::one() - along_m.powi(2) - along_n.powi(2),
+        disc: T::one() - base.dot(base),
     }
 }
 
@@ -2431,7 +2691,8 @@ impl<T: Real> ApexFansMeeting<T> {
 ///    `sin α·‖a×n‖`, the axis-normal lane by `cos α`); either failing
 ///    refuses [`SectionError::DegenerateOperand`] before any pose is
 ///    classified.
-/// 1. `pn_apex_on_plane` — margin `(apex − q)·normal` (meters): Zero ⇒
+/// 1. `pn_apex_on_plane` — margin the apex's stand-off `δ` from the
+///    plane ([`PlaneSite::offset`], meters): Zero ⇒
 ///    the apex lane (step 2); definite ⇒ step 3.
 /// 2. `pn_apex_section` — margin `D = sin α·‖axis×normal‖ −
 ///    cos α·|axis·normal|` metered at `extent` (the conic-type
@@ -2449,14 +2710,9 @@ impl<T: Real> ApexFansMeeting<T> {
 ///    `D > 0` one nappe's section starts `|δ|/M` from the apex and the
 ///    other's `|δ|/D`, with `D ≤ M`; where `D < 0` the section is an
 ///    ellipse on one nappe, whose farthest point stands `|δ|/|D|` off.
-///    Each step below decides one of these distances as a magnitude,
-///    levered by `|δ|` read with its own rounding: the gap `δ̂` is a
-///    rounded dot product of the apex's offset from the plane's origin,
-///    `|δ̂ − δ| ≤ e_δ = 5u·Σ|(apex − origin)ᵢ·nᵢ|` (`u = f64::EPSILON/2`:
-///    `u` for the difference, `γ₃` for the sum), and `|δ̂| + e_δ` is the
-///    lever. A plane built through the apex reads a `δ̂` that is that
-///    rounding alone, and the `1/D` above amplifies it. Zero serves the
-///    apex outcome, Positive leaves the section to steps 3–4.
+///    Each step below decides one of these distances as a magnitude:
+///    Zero serves the apex outcome, Positive leaves the section to
+///    steps 3–4.
 ///
 ///    2a. `pn_apex_point_reach` — margin `|δ|/|D|`, the farthest the
 ///    ellipse reaches: Zero ⇒ [`PlaneConeSection::ApexPoint`].
@@ -2499,11 +2755,12 @@ pub fn plane_cone_section<T: Decide>(
     reach: &Reach<T>,
     band: Band,
 ) -> Result<PlaneConeSection<T>, SectionError> {
-    let Some((q, n)) = plane.site() else {
+    let Some(site) = plane.site() else {
         return Err(SectionError::WrongLane {
             expected: "plane×cone",
         });
     };
+    let n = site.normal();
     let (
         &Surface::Cone {
             frame: carrier_frame,
@@ -2581,7 +2838,7 @@ pub fn plane_cone_section<T: Decide>(
     // apex and the generator count through it.
     let discr = sin_a * s - cos_a * c.abs();
 
-    let apex_gap = (apex - q).dot(n);
+    let apex_gap = site.offset(apex);
     if decide("pn_apex_on_plane", Margin::of(apex_gap), band).map_err(SectionError::Escalated)?
         == Sign::Zero
     {
@@ -2607,16 +2864,7 @@ pub fn plane_cone_section<T: Decide>(
         // (step 2's doc): the apex outcome stands in for it only within
         // the zero band.
         let steep = sin_a * s + cos_a * c.abs();
-        // Each read's rounding off the stored `f64`s (step 2): `u` for
-        // the offset's difference and `γ₃` for each sum.
-        let rounding = |x: Vec3<T>, y: Vec3<T>, per_unit: T| {
-            per_unit * (x.x.abs() * y.x.abs() + x.y.abs() * y.y.abs() + x.z.abs() * y.z.abs())
-        };
-        let gap = Rounded {
-            value: apex_gap,
-            error: rounding(apex - q, n, T::from_f64(2.5 * f64::EPSILON)),
-        };
-        let size = gap.magnitude();
+        let size = apex_gap.abs();
         const PN_APEX_PAIR_REACH: &str = "pn_apex_pair_reach";
         const PN_APEX_TANGENT_REACH: &str = "pn_apex_tangent_reach";
         const PN_APEX_POINT_REACH: &str = "pn_apex_point_reach";
@@ -2627,21 +2875,14 @@ pub fn plane_cone_section<T: Decide>(
                     reach,
                     (apex, a, half_angle.get(), seam_width),
                     (discr, steep, s),
-                    gap,
-                    Rounded {
-                        value: c,
-                        error: rounding(a, n, T::from_f64(2.0 * f64::EPSILON))
-                            + T::from_f64(0.5 * f64::EPSILON) * s,
-                    },
+                    (apex_gap, c),
                 ),
             ),
-            Sign::Zero => (PN_APEX_TANGENT_REACH, Margin::of(apex_start(size, steep))),
-            Sign::Negative => (
-                PN_APEX_POINT_REACH,
-                Margin::of(apex_start(size, discr.abs())),
-            ),
+            Sign::Zero => (PN_APEX_TANGENT_REACH, Margin::of(size / steep)),
+            Sign::Negative => (PN_APEX_POINT_REACH, Margin::of(size / discr.abs())),
         };
-        if decide_magnitude(name, bound, band).map_err(SectionError::Escalated)? == Magnitude::Zero
+        if decide_magnitude(name, bound, band).map_err(SectionError::ApexStandOff)?
+            == Magnitude::Zero
         {
             if verdict == Sign::Negative {
                 return Ok(PlaneConeSection::ApexPoint(apex));
@@ -2714,23 +2955,20 @@ pub fn plane_cone_section<T: Decide>(
         .map_err(SectionError::Escalated)?
     {
         // The cone's own frame at the circle's centre: held, so nothing
-        // is decided or re-squared. The radius is a magnitude times the
-        // aperture rows' decided tangent, zero where the plane holds the
-        // apex exactly (`t = 0`) or the product underflows: the section
-        // is then the apex. The apex gate above passes such a plane on
-        // where the rounding of its stored origin carries the apex
-        // outcome's bound past the band (`pn_apex_reach`'s
-        // `a_plane_through_the_apex_from_afar_is_the_apex`).
-        true => match Size::new(rim_r) {
-            Ok(radius) => Ok(PlaneConeSection::AxisNormalCircle(Curve3::Circle(
-                geom::Circle::new(carrier_frame.with_origin(apex + a * t), radius),
-            ))),
-            Err(SizeRefusal::Zero { .. }) => Ok(PlaneConeSection::ApexPoint(apex)),
-            Err(refusal) => Err(SectionError::Size {
-                what: "axis-normal circle's radius",
-                refusal,
-            }),
-        },
+        // is decided or re-squared. The radius `|δ/c|·tan α` is never
+        // zero here. A gap past the band leaves it at least
+        // `ε·tan α ≥ ε²/extent`, far above underflow. A gap inside the
+        // band (zero included) reaches this row only from the apex lane's
+        // pair arm, which decided `D·extent` past the band; and a Zero
+        // here puts `s·arm ≤` the band with `arm ≥ extent`, so
+        // `D·extent ≤ sin α·s·extent` is under the band: the two cannot
+        // both hold. A zero radius is a size refusal like any other.
+        true => Ok(PlaneConeSection::AxisNormalCircle(Curve3::Circle(
+            geom::Circle::new(
+                carrier_frame.with_origin(apex + a * t),
+                section_size(rim_r, "axis-normal circle's radius")?,
+            ),
+        ))),
         false => {
             let tilt = ConeTilt::new(c, s, (sin_a, cos_a), discr);
             match decide("pn_conic_type", Margin::levered(discr, extent), band)
@@ -2756,23 +2994,22 @@ pub fn plane_cone_section<T: Decide>(
                     let toward = u_major * (T::zero() - delta_sigma.unit_sign());
                     // `pn_conic_type` decided the tilt short of the
                     // generators, so both semi-axes are the apex's gap
-                    // times a positive factor: zero where the plane holds
-                    // the apex exactly, or where the product underflows,
-                    // whose section is the apex. The apex gate passes the
-                    // first on where its origin's rounding is past the
-                    // band, as for the circle above.
-                    let size = |x: T, what| match Size::new(x) {
-                        Ok(size) => Ok(Some(size)),
-                        Err(SizeRefusal::Zero { .. }) => Ok(None),
-                        Err(refusal) => Err(SectionError::Size { what, refusal }),
-                    };
-                    let (Some(major), Some(minor)) = (
-                        size(major, "tilted ellipse's major semi-axis")?,
-                        size(minor, "tilted ellipse's minor semi-axis")?,
-                    ) else {
-                        return Ok(PlaneConeSection::ApexPoint(apex));
-                    };
-                    let e = Curve3::ellipse_anchored(vertex, n, toward, (major, minor))?;
+                    // times a positive factor. Neither is zero: a gap
+                    // inside the band reaches here only past the apex
+                    // lane's point arm, whose bound `|δ|/|D|` then
+                    // passed the band, so `|δ| > ε·|D| > ε²/extent`; the
+                    // minor `|δ|·sin α/√k` is then above
+                    // `ε³/extent²`, far from underflow, and a gap past
+                    // the band is larger still.
+                    let e = Curve3::ellipse_anchored(
+                        vertex,
+                        n,
+                        toward,
+                        (
+                            section_size(major, "tilted ellipse's major semi-axis")?,
+                            section_size(minor, "tilted ellipse's minor semi-axis")?,
+                        ),
+                    )?;
                     Ok(PlaneConeSection::TiltedEllipse(e))
                 }
                 verdict @ (Sign::Zero | Sign::Positive) => {
@@ -2782,7 +3019,7 @@ pub fn plane_cone_section<T: Decide>(
                         } else {
                             OpenConic::Hyperbola
                         },
-                        (q, n),
+                        (n, apex_gap),
                         apex,
                         tilt,
                         tilted_section_major(n, s_vec),
@@ -2793,23 +3030,13 @@ pub fn plane_cone_section<T: Decide>(
     }
 }
 
-/// **Where the real plane's section starts from the apex** along a
-/// direction whose sine against the plane is `sine`: `size`, the
-/// plane's stand-off from the apex read as `|δ̂| + e_δ` (step 2, the
-/// rounded gap's magnitude), over that sine. `sine` is positive on the
-/// arm that asks: the steepest generator's `M`, and the discriminant `D`
-/// or `|D|` on the side of the apex outcome it was decided definite on.
-fn apex_start<T: geom_core::Real>(size: T, sine: T) -> T {
-    size / sine
-}
-
 /// **How far [`PlaneConeSection::ApexLinePair`] stands from the real
 /// plane's section over what `reach` consumes** (step 2b): the lesser of
 /// the far start `|δ|/D`, read at the apex, and the bound over the
 /// consumed span and nappes, `max(t₀ − ρ, 0) + H` per nappe the reach
-/// touches, beside the served lines' own rounding. `|δ|` is read as
-/// `|δ̂| + e_δ` throughout (step 2), and `gap`, `c` arrive with their
-/// rounding `(δ̂, e_δ)`, `(ĉ, e_c)`.
+/// touches, beside the served lines' own rounding. `gap` is the apex's
+/// stand-off `δ` ([`PlaneSite::offset`]) and `c` the axis' normal
+/// component.
 ///
 /// **The derivation.** Write `c = a·n`, `s = |a×n|`, `D = sin α·s −
 /// cos α·|c| > 0` on this lane, `M = sin α·s + cos α·|c|`. A unit
@@ -2847,12 +3074,11 @@ fn apex_start<T: geom_core::Real>(size: T, sine: T) -> T {
 ///    window, and the axial coordinate is linear along a segment, so the
 ///    window is all a served line's consumed points can reach.
 /// 4. *The starts.* The nappe `+a` starts `|δ|/M` from the apex where
-///    `δ·c < 0`, else `|δ|/D`; the nappe `−a` the other. That sign is
-///    read off `δ̂` and `ĉ` only where each clears its rounding
-///    (`|δ̂| > e_δ`, `|ĉ| > e_c`); a plane built through the apex reads a
-///    `δ̂` that is rounding alone, whose sign is noise. Where either is
-///    undecided both nappes take `|δ|/D`, which bounds either start
-///    (`D ≤ M`), and step 3 holds for any `t₀` past the true start.
+///    `δ·c < 0`, else `|δ|/D`; the nappe `−a` the other. `c`'s sign is
+///    read plain: where rounding flips it, it moves a start by a relative
+///    `2·cos α·|c|/M`, at most the `2u/D` this lane already reads `D` to.
+///    No row can pin a charge on it: the move is under `D`'s own
+///    rounding, so a body shows it only on a knife edge built for it.
 /// 5. *The lines' own rounding*, which near tangency amplifies, read
 ///    with `u` per operation on unit vectors. The frame is the stored
 ///    one squared ([`Frame::square`]): its unit axis stands `u` off the
@@ -2893,13 +3119,12 @@ fn pair_bound<T: geom_core::spline::SpanLocate>(
     reach: &Reach<T>,
     (apex, a, half_angle, seam_width): (Point3<T>, Vec3<T>, T, T),
     (d, m, s): (T, T, T),
-    gap: Rounded<T>,
-    c: Rounded<T>,
+    (gap, c): (T, T),
 ) -> Margin<T> {
     let zero = T::zero();
-    let size = gap.magnitude();
-    let far = apex_start(size, d);
-    let near = apex_start(size, m);
+    let size = gap.abs();
+    let far = size / d;
+    let near = size / m;
     let crate::extent::GeneratorReach {
         window: (lo, hi),
         sin_cos: (sin_a, cos_a),
@@ -2913,16 +3138,11 @@ fn pair_bound<T: geom_core::spline::SpanLocate>(
         half_angle,
     );
     let rho = lo.max(zero - hi).max(zero) / cos_a;
-    // `δ·c < 0` puts the near start on `+a`; read only where both signs
-    // clear their rounding (step 4).
-    let undecided = gap.room().min(c.room());
+    // `δ·c < 0` puts the near start on `+a` (step 4).
     let unlike = |when_unlike: T, when_like: T| {
-        undecided.select_le_zero(
-            far,
-            gap.value.select_le_zero(
-                c.value.select_le_zero(when_like, when_unlike),
-                c.value.select_le_zero(when_unlike, when_like),
-            ),
+        gap.select_le_zero(
+            c.select_le_zero(when_like, when_unlike),
+            c.select_le_zero(when_unlike, when_like),
         )
     };
     let (plus, minus) = (unlike(near, far), unlike(far, near));
@@ -3098,7 +3318,7 @@ pub(crate) fn plane_torus_tangent_circle<T: Decide>(
     band: Band,
 ) -> Result<Option<(Curve3<T>, MarginDiag)>, SectionError> {
     let parts = plane_torus_parts(plane, torus)?;
-    let (n, a) = (parts.site.1, parts.frame.axis());
+    let (n, a) = (parts.site.normal(), parts.frame.axis());
     let class = ClassRead::Structural;
     if class
         .shown("pt_axis_in_plane", Margin::levered(a.dot(n), extent), band)
@@ -3140,7 +3360,7 @@ impl ClassRead {
 /// ([`geom::RingTorus`]), and the lever its axis-normal tilt is read
 /// over (the torus's own ball).
 struct PlaneTorus<T: Real> {
-    site: (Point3<T>, Vec3<T>),
+    site: PlaneSite<T>,
     frame: geom::Frame<T>,
     radii: [T; 2],
     ring: geom::RingTorus<T>,
@@ -3177,7 +3397,8 @@ fn plane_torus_read<T: Decide>(
     class: ClassRead,
 ) -> Result<PlaneTorusSection<T>, SectionError> {
     let parts = plane_torus_parts(plane, torus)?;
-    let ((q, n), [big_r, r], ring) = (parts.site, parts.radii, parts.ring);
+    let (site, [big_r, r], ring) = (parts.site, parts.radii, parts.ring);
+    let n = site.normal();
     let (c, a) = (parts.frame.origin(), parts.frame.axis());
 
     // The axis tilt is levered at the extent for the fork alone. Each
@@ -3197,7 +3418,7 @@ fn plane_torus_read<T: Decide>(
             // `r·|a·n|` more, so the two are decided as one sum. An oval
             // is minted in a plane that the tilt moves off the real one
             // by up to the levered tilt, read beside its own gap.
-            let d = n.dot(q - c);
+            let d = T::zero() - site.offset(c);
             match decide_across(
                 ["pt_axis_plane_gap", "pt_axis_plane_gap_floor"],
                 d,
@@ -3293,7 +3514,8 @@ fn axis_normal_reported<T: Decide>(
     band: Band,
     class: ClassRead,
 ) -> Result<Option<ReportedSection<T>>, SectionError> {
-    let ((q, n), [big_r, r], frame) = (parts.site, parts.radii, parts.frame);
+    let (site, [big_r, r], frame) = (parts.site, parts.radii, parts.frame);
+    let n = site.normal();
     let (c, a) = (frame.origin(), frame.axis());
     let tilt = Margin::levered(a.cross(n).norm(), parts.tilt_lever);
     if !class
@@ -3309,7 +3531,7 @@ fn axis_normal_reported<T: Decide>(
     // levered tilt, off the plane, and the plane's depth into the tube
     // moves by at most as much across them: the cap gap is decided
     // beside it.
-    let h = n.dot(q - c) / a.dot(n);
+    let h = (T::zero() - site.offset(c)) / a.dot(n);
     let center = c + a * h;
     let (cap, margin) = decide_across_reported(
         ["pt_cap_gap", "pt_cap_gap_floor"],
@@ -4031,45 +4253,90 @@ mod apex_fan_rows {
         }
     }
 
-    /// **Near-coaxial fans stay on both cones**: axes `δ` apart, `δ` from
-    /// `1e-4` down to `1e-10`. Fans of one aperture cross along two
-    /// rulings square to the tilt plane, each on both cones to the
-    /// inputs' own floor `~u/δ` (where the textbook
-    /// `(c₁ − k·c₂)/(1 − k²)` lost `1 − k²` and missed by `1.7e-4` at
-    /// `1e-6`). Fans of apertures `0.01` rad apart meet only
-    /// at the apex, `disc` negative well past the tilt.
+    /// **Near-coaxial fans place their rulings to their own rounding, in
+    /// azimuth too**: axes `δ` apart, `δ` from `1e-3` down to `1e-12`, one
+    /// axis a rounding off unit. Fans of one aperture cross along two
+    /// rulings square to the tilt plane, and fans whose apertures differ
+    /// by half the tilt cross too. Each ruling is read against both cones
+    /// with error-free arithmetic ([`apex_ruling_miss`]): unit, on the
+    /// axes' sum to `8u`, and on their difference to `8u` of its length,
+    /// which fixes the ruling's azimuth about the axes at every tilt.
+    /// Formed from rounded cosines, `cos α₁ − cos α₂` misses that by
+    /// `~u/δ`; formed as written, `a₁ × a₂` does. Fans of apertures
+    /// `0.01` rad apart meet only at the apex, `disc` negative well past
+    /// the tilt.
     #[test]
     fn near_coaxial_fans_stay_on_both_cones() {
         let a1 = Vec3::new(0.2, 1.0, -0.4).normalize();
         let off = Vec3::new(1.0, 0.0, 0.0);
         let off = (off - a1 * off.dot(a1)).normalize();
-        for k in 4..=10 {
+        let floor = 4.0 * f64::EPSILON;
+        for k in 3..=12 {
             let tilt = 10f64.powi(-k);
             let a2 = (a1 * tilt.cos() + off * tilt.sin()).normalize();
-            let c = 0.6f64.cos();
-            let m = cone_cone_apex_meeting((a1, c), (a2, c));
-            assert!(m.disc > 0.0, "tilt {tilt}: {m:?}");
-            // The inputs fix the tilt's direction only to `u/δ`, and the
-            // rulings' azimuth with it: that is the floor, which the
-            // callers' conditioning rung reads (`bool_fans_meet`'s).
-            let floor = 8.0 * f64::EPSILON / tilt;
-            for d in m.rulings() {
-                assert!((d.norm() - 1.0).abs() <= floor, "tilt {tilt}: {d:?}");
-                assert!(
-                    (d.dot(a1) - c).abs() <= floor,
-                    "tilt {tilt}: {d:?} off the first"
-                );
-                assert!(
-                    (d.dot(a2) - c).abs() <= floor,
-                    "tilt {tilt}: {d:?} off the second"
-                );
-                assert!(
-                    d.dot(off).abs() <= tilt,
-                    "tilt {tilt}: {d:?} not square to the tilt"
-                );
+            let delta = a1.cross(a2).norm();
+            let axes = ApartAxes::fixture(a1, a2);
+            for (h1, h2) in [(0.6, 0.6), (0.6, 0.6 + 0.5 * delta)] {
+                let m = cone_cone_apex_meeting(axes, (h1, h2));
+                assert!(m.disc > 0.0, "tilt {tilt}, {h2}: {m:?}");
+                for d in m.rulings() {
+                    let what = format!("tilt {tilt:e}, apertures {h1} and {h2}: {d:?}");
+                    let [unit, on_sum, on_diff] = apex_ruling_miss(d, (a1, h1), (a2, h2));
+                    assert!(unit.abs() <= floor, "{what}: off unit by {unit:e}");
+                    assert!(
+                        on_sum.abs() <= floor,
+                        "{what}: off the axes' sum by {on_sum:e}"
+                    );
+                    assert!(
+                        on_diff.abs() <= floor,
+                        "{what}: off in azimuth by {on_diff:e}"
+                    );
+                }
             }
-            let wider = cone_cone_apex_meeting((a1, c), (a2, 0.61f64.cos()));
+            let wider = cone_cone_apex_meeting(axes, (0.6, 0.61));
             assert!(wider.disc < -1.0, "tilt {tilt}: {wider:?}");
+        }
+    }
+
+    /// **The meeting encloses its own rulings at the `Interval` lane**:
+    /// the near-coaxial poses of [`near_coaxial_fans_stay_on_both_cones`],
+    /// apertures equal and half the tilt apart, read at `Interval` from
+    /// point inputs, hold each `f64` ruling in their enclosures, and are
+    /// certified, at every tilt from `1e-3` to `1e-12`.
+    #[test]
+    fn the_meeting_at_interval_encloses_its_rulings() {
+        use geom_core::{Bounds, Interval};
+        let lift = |v: Vec3<f64>| {
+            Vec3::new(
+                Interval::from_f64(v.x),
+                Interval::from_f64(v.y),
+                Interval::from_f64(v.z),
+            )
+        };
+        let a1 = Vec3::new(0.2, 1.0, -0.4).normalize();
+        let off = Vec3::new(1.0, 0.0, 0.0);
+        let off = (off - a1 * off.dot(a1)).normalize();
+        for k in 3..=12 {
+            let tilt = 10f64.powi(-k);
+            let a2 = (a1 * tilt.cos() + off * tilt.sin()).normalize();
+            let delta = a1.cross(a2).norm();
+            for (h1, h2) in [(0.6, 0.6), (0.6, 0.6 + 0.5 * delta)] {
+                let point = cone_cone_apex_meeting(ApartAxes::fixture(a1, a2), (h1, h2));
+                let lane = cone_cone_apex_meeting(
+                    ApartAxes::fixture(lift(a1), lift(a2)),
+                    (Interval::from_f64(h1), Interval::from_f64(h2)),
+                );
+                for (d, e) in point.rulings().into_iter().zip(lane.rulings()) {
+                    for (x, y) in [(d.x, e.x), (d.y, e.y), (d.z, e.z)] {
+                        assert!(
+                            y.is_certified() && y.lo() <= x && x <= y.hi(),
+                            "tilt {tilt:e}, {h2}: {x} outside [{}, {}]",
+                            y.lo(),
+                            y.hi()
+                        );
+                    }
+                }
+            }
         }
     }
 
@@ -4082,7 +4349,7 @@ mod apex_fan_rows {
         let tilt = |t: f64| Vec3::new(t.sin(), -t.cos(), 0.0);
         let (h1, h2) = (0.5f64, 0.3f64);
         // Crossing: axes 0.6 apart, under h1 + h2 = 0.8.
-        let m = cone_cone_apex_meeting((a1, h1.cos()), (tilt(0.6), h2.cos()));
+        let m = cone_cone_apex_meeting(ApartAxes::fixture(a1, tilt(0.6)), (h1, h2));
         assert!(m.disc > 0.0, "{m:?}");
         for d in m.rulings() {
             assert!((d.norm() - 1.0).abs() < 1e-14, "{d:?}");
@@ -4093,9 +4360,9 @@ mod apex_fan_rows {
             );
         }
         // Apart: axes 1.0 apart, past 0.8.
-        assert!(cone_cone_apex_meeting((a1, h1.cos()), (tilt(1.0), h2.cos())).disc < 0.0);
+        assert!(cone_cone_apex_meeting(ApartAxes::fixture(a1, tilt(1.0)), (h1, h2)).disc < 0.0);
         // Touching: axes exactly 0.8 apart.
-        let touch = cone_cone_apex_meeting((a1, h1.cos()), (tilt(0.8), h2.cos()));
+        let touch = cone_cone_apex_meeting(ApartAxes::fixture(a1, tilt(0.8)), (h1, h2));
         assert!(touch.disc.abs() < 1e-14, "{touch:?}");
     }
 }
