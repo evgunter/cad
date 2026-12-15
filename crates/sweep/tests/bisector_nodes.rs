@@ -1995,23 +1995,6 @@ fn mesh_agrees(body: &topo::AtRestBody<f64>, tol: Tol, what: &str) {
 /// both, an edge four triangles hold that the body has no counterpart of.
 #[test]
 fn slanted_bores_build_every_operation_one_difference_pinched_to_itself() {
-    // Pinned red: every cell of the 3° pose escalates its volume in band
-    // (`work/nearpoint/a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[1e-12],
-        "the slanted bores",
-        &[
-            "3° (A, B), ∩: the node builds",
-            "VolumeUncomputable",
-            "props_chart_junction_closed",
-        ],
-        slanted_bores_build_every_operation_one_difference_pinched_to_itself_row,
-    );
-}
-
-/// The row [`slanted_bores_build_every_operation_one_difference_pinched_to_itself`] runs, under its pin.
-fn slanted_bores_build_every_operation_one_difference_pinched_to_itself_row() {
     let tol = Tol::witness();
     let measure = |b: &topo::AtRestBody<f64>| {
         let m = topo::mass_properties(b, tol, topo::test_support::pinned_resolution(tol)).unwrap();
@@ -2395,34 +2378,23 @@ fn a_seam_builds_from_twice_root_band_off_a_node() {
     }
 }
 
-/// **At ε 1e-12 the 3° slanted bores refuse their volume in every cell,
-/// and the glued rod escalates its section straddle in both orders.**
-/// What stands behind the two rows' pins
-/// ([`slanted_bores_build_every_operation_one_difference_pinched_to_itself`],
-/// [`a_rod_glued_in_its_bore_answers_alike_in_either_order`]), each of
-/// which stops at its row's first cell:
-///
-/// - all six cells of the 3° pose (∩, ∪, ∖, both orders) return
-///   `ResultInvalid { NotFinished { VolumeUncomputable } }` on
-///   `props_chart_junction_closed`; none stops in the pieces probe or
-///   reaches tier 3′'s census;
-/// - the rod along `y` at `1e-8°`, ∩ and ∪, escalates
-///   `Coincidence(Section, Moot)` on `curve_carrier_straddle` in both
-///   operand orders, its margin an enclosure.
-///
-/// Pinned red at what main produces, waiting on
-/// `work/nearpoint/a-cylinder-circle-and-a-chart-junction-escalate-in-band-at-1e-12`
-/// and
+/// **At ε 1e-12 the glued rod escalates its section straddle in both
+/// orders**, what stands behind
+/// [`a_rod_glued_in_its_bore_answers_alike_in_either_order`]'s 1e-12 pin,
+/// which stops at its row's first cell: the rod along `y` at `1e-8°`, ∩
+/// and ∪, escalates `Coincidence(Section, Moot)` on
+/// `curve_carrier_straddle` in both operand orders, its margin an
+/// enclosure. Pinned red at what main produces, waiting on
 /// `work/sectarms/a-glued-rod-escalates-a-section-straddle-at-1e-12-since-the-cylinder-node-listing`:
-/// red when either moves, which is the day those rows owe a re-measure.
+/// red when it moves, which is the day that row owes a re-measure.
 /// Stands down off ε 1e-12.
 #[test]
-fn at_1e_12_the_slanted_bores_refuse_every_cell_and_the_glued_rod_escalates_in_both_orders() {
+fn at_1e_12_the_glued_rod_escalates_its_section_straddle_in_both_orders() {
     let tol = Tol::witness();
     if tol.eps() != 1e-12 {
         test_utils::vacuity::stood_down(
             "ε 1e-12 only",
-            "what stands behind the two rows' 1e-12 pins; the rows hold every other ε",
+            "what stands behind the glued rod's 1e-12 pin; the row holds every other ε",
         );
         return;
     }
@@ -2434,33 +2406,6 @@ fn at_1e_12_the_slanted_bores_refuse_every_cell_and_the_glued_rod_escalates_in_b
         ),
         tol,
     );
-    let b = finished(
-        "B",
-        bored(
-            [(-1.5, 1.5), (-3.0, 3.0), (-1.5, 1.5)],
-            spin(
-                &rod_y(8.0),
-                Vec3::new(1.0, 0.0, 0.0),
-                PI / 2.0 - 3.0_f64.to_radians(),
-            ),
-        ),
-        tol,
-    );
-    for (order, x, y) in [("A, B", &a, &b), ("B, A", &b, &a)] {
-        for (op, r) in [
-            ("∩", topo::intersect(x, y, tol)),
-            ("∪", topo::union(x, y, tol)),
-            ("∖", topo::subtract(x, y, tol)),
-        ] {
-            let text = format!("{:?}", r.map(|_| ()));
-            assert!(
-                text.contains("ResultInvalid")
-                    && text.contains("VolumeUncomputable")
-                    && text.contains("props_chart_junction_closed"),
-                "3° ({order}), {op}: refuses its volume at the chart junction, got {text}"
-            );
-        }
-    }
     let rod = finished(
         "the rod",
         spin(

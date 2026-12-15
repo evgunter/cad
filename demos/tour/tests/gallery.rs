@@ -133,6 +133,24 @@ mod tests {
                       the union fuses the blade family, so its six blades are one body",
             },
             Shape {
+                name: "clevis",
+                doc: demo_tour::clevis::gallery_document(tol),
+                placements: 1,
+                at_rest: 0,
+                // The foot's six, each merged across the mirror plane;
+                // on each side the ear's five planes (its two faces,
+                // its two flanks, the hub's end) and its arc top, and
+                // the hub's wall and the bore's each in two seam halves
+                // (a `Circle` loop is two arcs).
+                product: Some(Product {
+                    solids: 1,
+                    faces: 6 + 2 * (5 + 1 + 2 + 2),
+                }),
+                why: "one placement, the bored part: the ear, the hub and the bore are placed \
+                      in the foot's space, not the world, and the mirror image is unioned \
+                      into the half before the bore",
+            },
+            Shape {
                 name: "plate",
                 doc: demo_tour::plate::gallery_document(tol),
                 placements: 1,
@@ -147,8 +165,9 @@ mod tests {
                     "measure's references and nothing places them, so the document ",
                     "denotes the study's numbers and not the two-hole plate it is ",
                     "about. The cut spelling places the cut part and that is its ",
-                    "product (the_cut_plate_is_its_product); its wall is the certified ",
-                    "drive, which certifies no box of it (work/tally/a-hole-wholly-",
+                    "product (the_cut_plate_is_its_product); the certified drive ",
+                    "certifies a box of it at 1e-9 of the study but no leaf of the real ",
+                    "study (work/tally/a-hole-wholly-",
                     "inside-its-target-ties-the-subtract-volume-bound.md)",
                 ),
             },

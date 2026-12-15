@@ -54,6 +54,8 @@
 mod common;
 mod euler_cube_support;
 
+#[path = "a_certified_mesh_is_within_delta_far_from_the_origin.rs"]
+mod a_certified_mesh_is_within_delta_far_from_the_origin;
 #[path = "a_cut_sphere_wedge_meshes.rs"]
 mod a_cut_sphere_wedge_meshes;
 #[path = "a_fraction_of_a_turn_counts_alike.rs"]
@@ -62,6 +64,10 @@ mod a_fraction_of_a_turn_counts_alike;
 mod a_remnant_keeps_its_seam;
 #[path = "a_ring_outside_its_face_refuses.rs"]
 mod a_ring_outside_its_face_refuses;
+#[path = "a_solid_mesh_bounds_a_region.rs"]
+mod a_solid_mesh_bounds_a_region;
+#[path = "a_solid_mesh_bounds_a_region_fuzz.rs"]
+mod a_solid_mesh_bounds_a_region_fuzz;
 #[path = "budget_meter.rs"]
 mod budget_meter;
 #[path = "cert10r1_assembly_accounting.rs"]
@@ -72,8 +78,6 @@ mod d9_mesh_goldens;
 mod errors;
 #[path = "exact_vs_mesh.rs"]
 mod exact_vs_mesh;
-#[path = "faces_that_bound_no_region.rs"]
-mod faces_that_bound_no_region;
 #[path = "fitted_refusals.rs"]
 mod fitted_refusals;
 #[path = "genus.rs"]
@@ -182,8 +186,6 @@ mod review_m2_pr6_determinism;
 mod review_m2_pr6_errors;
 #[path = "review_m2_pr6_walk_shapes.rs"]
 mod review_m2_pr6_walk_shapes;
-#[path = "review_m3_pr1_mesh.rs"]
-mod review_m3_pr1_mesh;
 #[path = "revolves.rs"]
 mod revolves;
 #[path = "rowless_cylinders.rs"]
@@ -192,8 +194,6 @@ mod rowless_cylinders;
 mod sizing_theorem_rows;
 #[path = "spline_section_trims.rs"]
 mod spline_section_trims;
-#[path = "split_rulings.rs"]
-mod split_rulings;
 #[path = "swept_faces_split_and_placed.rs"]
 mod swept_faces_split_and_placed;
 #[path = "the_one_face_ball.rs"]
@@ -229,10 +229,13 @@ test_utils::every_suite_file_is_aggregated!();
 /// is one of `Eps`'s two operations, and the operation column is
 /// the inventory.
 ///
-/// - **`tessellate.rs` — 3 carriers, no reads.** ε ENTERS the crate
-///   here and nowhere else: `Eps::at(tol)` bound to a local, the
-///   `SizingTols` field initialiser, and the hand-off to `join::Run`.
-///   1 + 1 + 1 = 3.
+/// - **`tessellate.rs` — 8 carriers, 1 `dominates`.** ε ENTERS the
+///   crate here and nowhere else: `Eps::at(tol)` bound to a local, and
+///   the `SizingTols` field initialiser. The join's census takes it too:
+///   the hand-off to `joined`, its `eps` parameter and its two hand-offs
+///   to `tie_chains_apart`, whose `eps` parameter and one read,
+///   `dominates(gap)`, ask whether two chains lie on each other to the
+///   band, a tie and not two arcs of one circle. 2 + 1 + 1 + 2 + 1 + 1 = 8.
 /// - **`sizing.rs` — 2 carriers, no reads.** The `SizingTols::eps`
 ///   field declaration and the `tol.eps()` inside `Eps::at` — the
 ///   crate's ONE raw read of `Tol::eps()`, which is the seam and is
@@ -248,21 +251,15 @@ test_utils::every_suite_file_is_aggregated!();
 ///   what makes an ε change miss every face, so the memo can never
 ///   serve a patch meshed under another band. 1 + 2 + 1 = 4, and no
 ///   operation.
-/// - **`trimmed.rs` — 3 carriers, 1 `pad`.** Two hand-offs to
-///   `cert::verdict` (the emit pass's and `walk_face`'s), and
+/// - **`trimmed.rs` — 1 carrier, 1 `pad`.**
 ///   `d / tol.eps.pad(bound)` in the deviation probe. **Not a bar**: ε is a continuous addend
 ///   in a denominator, so it scales `worst_ratio` — a `pub`
 ///   measurement field — at every call, monotonically. The block is
 ///   absent from a default build (`budget` feature). The one token and
 ///   the one call are the same expression.
-/// - **`cert.rs` — 4 carriers, 1 `dominates`.** `verdict`'s `eps`
-///   parameter and its one read, `dominates(measured)`; `read`'s `eps`
-///   parameter and its hand-off to `verdict`. 1 + 1 + 1 + 1 = 4.
-/// - **`join.rs` — 2 carriers, no reads.** `Run::eps`, the field, and
-///   its hand-off to `cert::FaceVerdict::read`. 1 + 1 = 2.
 ///
-/// **Two terminal reads across the crate** — `cert.rs`'s `dominates` and
-/// `trimmed.rs`'s `pad`, the whole of the read column.
+/// **Two terminal reads across the crate** — `tessellate.rs`'s `dominates`
+/// and `trimmed.rs`'s `pad`, the whole of the read column.
 ///
 /// # Why the operation column is the pin that matters
 ///
@@ -298,8 +295,8 @@ test_utils::every_suite_file_is_aggregated!();
 ///    is dead code and reds the lint gate, and USED it must name the
 ///    band at its call site, which moves that file's carrier count —
 ///    while a raw comparison put where an operation stood moves the
-///    read count down: a raw comparison put over `cert::verdict`'s
-///    `dominates` call reds this row on `cert.rs`'s read column. The
+///    read count down: a raw comparison put over `tie_chains_apart`'s
+///    `dominates` call reds this row on `tessellate.rs`'s read column. The
 ///    CARRIER column does not see the accessor's own body — `fn raw(self) ->
 ///    f64` in `sizing.rs` spells no `eps` — which is why the READ
 ///    column, not the carrier column, is this row's load-bearing half.
@@ -389,21 +386,14 @@ fn the_eps_inventory_is_pinned() {
     // The two operations, in the order the read column reports them.
     const OPS: [&str; 2] = ["dominates", "pad"];
     // (file, ε CARRIER tokens, one READ count per op above).
-    // `cert.rs`'s one read is the certificate verdict's
-    // (`cert::verdict`): whether the rounding allowance is small beside
-    // ε, so that it may be applied. `cert.rs` carries the band two steps
-    // more (`cert::FaceVerdict::read`, the one reading of a face's
-    // triangles, takes it and hands it to that verdict), and `trimmed.rs`
-    // two (its emit pass's and its walk's, `walk_face`). `join.rs` carries
-    // it to `read` for the pieces of a side split where the patches join
-    // (`join::split`), which `tessellate.rs` hands it.
-    const PINNED: [(&str, usize, [usize; 2]); 6] = [
-        ("cert.rs", 4, [1, 0]),
-        ("join.rs", 2, [0, 0]),
+    // `tessellate.rs`'s one read is the join census's
+    // (`tessellate::tie_chains_apart`): whether a tie's two chains lie on
+    // each other to the band; `trimmed.rs`'s is the deviation probe's pad.
+    const PINNED: [(&str, usize, [usize; 2]); 4] = [
         ("memo.rs", 4, [0, 0]),
         ("sizing.rs", 2, [0, 0]),
-        ("tessellate.rs", 3, [0, 0]),
-        ("trimmed.rs", 3, [0, 1]),
+        ("tessellate.rs", 8, [1, 0]),
+        ("trimmed.rs", 1, [0, 1]),
     ];
     let src = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("src");
     let needle = concat!("e", "ps");
@@ -482,10 +472,10 @@ mod r2_mesh7_probes;
 #[path = "r2_sense_e2e.rs"]
 mod r2_sense_e2e;
 
-#[path = "a_pending_face_is_refused_before_meshing.rs"]
-mod a_pending_face_is_refused_before_meshing;
 #[path = "a_rim_corner_is_the_lifts.rs"]
 mod a_rim_corner_is_the_lifts;
+#[path = "a_seamless_band_refuses_its_outer_loop.rs"]
+mod a_seamless_band_refuses_its_outer_loop;
 #[path = "a_thin_lemons_poles_are_its_rows.rs"]
 mod a_thin_lemons_poles_are_its_rows;
 #[path = "route_rows.rs"]

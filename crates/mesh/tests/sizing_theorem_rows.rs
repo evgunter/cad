@@ -18,11 +18,10 @@ use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop};
 use sweep::Revolution;
-use topo::Body;
 
 /// Worst sampled deviation over δ (order-`order` barycentric samples
 /// per triangle), or the refusal.
-fn probe(body: &Body<f64>, delta: f64, order: u32) -> Result<(f64, usize), String> {
+fn probe(body: &topo::AtRestBody<f64>, delta: f64, order: u32) -> Result<(f64, usize), String> {
     let mesh = mesh::tessellate(body, delta, Tol::witness()).map_err(|e| format!("{e:?}"))?;
     mesh::validate::check_mesh(&mesh).map_err(|e| format!("check_mesh {e:?}"))?;
     let mut worst = 0.0_f64;
@@ -45,14 +44,14 @@ fn probe(body: &Body<f64>, delta: f64, order: u32) -> Result<(f64, usize), Strin
     Ok((worst / delta, tris))
 }
 
-fn revolve(lp: ProfileLoop<f64>, rev: Revolution<f64>) -> Option<Body<f64>> {
+fn revolve(lp: ProfileLoop<f64>, rev: Revolution<f64>) -> Option<topo::AtRestBody<f64>> {
     sweep::revolve(&validated(vec![lp]), axis_y(), rev, Tol::witness())
         .ok()
-        .map(|r| r.body.into_body())
+        .map(|r| r.body)
 }
 
 /// A unit-sphere zone between latitudes `a < b` (radians).
-fn zone(r: f64, a: f64, b: f64, rev: Revolution<f64>) -> Option<Body<f64>> {
+fn zone(r: f64, a: f64, b: f64, rev: Revolution<f64>) -> Option<topo::AtRestBody<f64>> {
     let p = |t: f64| Point2::new(r * t.cos(), r * t.sin());
     let bulge = ((b - a) / 4.0).tan();
     let mut chain = Vec::new();
@@ -68,7 +67,7 @@ fn zone(r: f64, a: f64, b: f64, rev: Revolution<f64>) -> Option<Body<f64>> {
 }
 
 /// A frustum between radii `r0` (y = 0) and `r1` (y = h).
-fn frustum(r0: f64, r1: f64, h: f64, rev: Revolution<f64>) -> Option<Body<f64>> {
+fn frustum(r0: f64, r1: f64, h: f64, rev: Revolution<f64>) -> Option<topo::AtRestBody<f64>> {
     let mut pts = vec![Point2::new(0.0, 0.0)];
     if r0 > 0.0 {
         pts.push(Point2::new(r0, 0.0));
@@ -83,7 +82,7 @@ fn frustum(r0: f64, r1: f64, h: f64, rev: Revolution<f64>) -> Option<Body<f64>> 
 /// A cylinder r = 1, height 1, capped at the top by a dome of sphere
 /// radius `big` (uneven rims: the dome's grid step tightens the top
 /// rim, the planar bottom leaves the cylinder's own).
-fn domed_cylinder(big: f64, rev: Revolution<f64>) -> Option<Body<f64>> {
+fn domed_cylinder(big: f64, rev: Revolution<f64>) -> Option<topo::AtRestBody<f64>> {
     let rise = big - (big * big - 1.0).sqrt();
     let half = (1.0 / big).asin(); // half the dome's arc angle
     let bulge = (half / 4.0).tan();
@@ -115,7 +114,7 @@ impl Tally {
             worst: 0.0,
         }
     }
-    fn row(&mut self, name: &str, body: Option<Body<f64>>, delta: f64) {
+    fn row(&mut self, name: &str, body: Option<topo::AtRestBody<f64>>, delta: f64) {
         let Some(body) = body else {
             println!("{name} δ {delta:e}: NO BODY");
             return;
@@ -263,14 +262,14 @@ fn uneven_cylinder_rims_mesh_within_delta() {
     t.report("uneven cylinder");
 }
 
-/// **The rounding edge** (`mesh::cert::admits`): δ chosen so a full
+/// **The rounding edge**: δ chosen so a full
 /// rim's chord count is exactly `n` — a user asking for an n-gon,
 /// `δ = r·(1 − cos(π/n))` — so the cylinder's worst triangle certifies
 /// at δ up to the last bit; the cone's analogue; and the torus's, at the
 /// δ whose rim step is exactly `2π/n`, where the torus's sizing and its
-/// certificate are an inverse pair. Before the verdict charged a
-/// certificate's own rounding to the promise rather than to δ, 463 of
-/// the 1 960 cylinder rows refused by about 1e-16.
+/// certificate are an inverse pair. None refuses: a face whose worst
+/// triangle reads past δ by the last bit is read again with one chord
+/// more (`mesh::tessellate`).
 #[test]
 fn a_worst_triangle_at_delta_to_the_last_bit_certifies() {
     let mut t = Tally::new(6);
@@ -341,7 +340,7 @@ fn round_inputs_never_refuse() {
     ];
     for &r in &radii {
         for rev in revs {
-            let bodies: Vec<(&str, Option<Body<f64>>)> = vec![
+            let bodies: Vec<(&str, Option<topo::AtRestBody<f64>>)> = vec![
                 ("cyl", frustum(r, r, r, rev)),
                 ("cone", frustum(r, 0.5 * r, r, rev)),
                 ("apexcone", frustum(r, 0.0, r, rev)),
@@ -384,7 +383,7 @@ fn round_inputs_never_refuse() {
 
 /// A unit cylinder (height 1) revolved about an axis `x0` metres from
 /// the origin: the revolve's own result.
-fn try_far_cylinder(x0: f64) -> Result<Body<f64>, sweep::RevolveError> {
+fn try_far_cylinder(x0: f64) -> Result<topo::AtRestBody<f64>, sweep::RevolveError> {
     let lp = ProfileLoop::polygon([
         Point2::new(x0, 0.0),
         Point2::new(x0 + 1.0, 0.0),
@@ -396,49 +395,122 @@ fn try_far_cylinder(x0: f64) -> Result<Body<f64>, sweep::RevolveError> {
         dir: geom_core::Vec2::new(0.0, 1.0),
     };
     sweep::revolve(&validated(vec![lp]), axis, Revolution::Full, Tol::witness())
-        .map(|built| built.body.into_body())
+        .map(|built| built.body)
 }
 
 /// [`try_far_cylinder`], which builds.
-fn far_cylinder(x0: f64) -> Body<f64> {
+fn far_cylinder(x0: f64) -> topo::AtRestBody<f64> {
     try_far_cylinder(x0).expect("the far cylinder revolves")
 }
 
-/// **The rounding allowance is applied only while it is small**
-/// (`mesh::cert::verdict`, `cert::ALLOWANCE_SHARE`). The n-gon cylinder —
-/// δ = 1 − cos(π/n), its worst triangle on δ to the last bit — certifies
-/// at every `n` 900 m from the origin, where the allowance (8 epsilons of
-/// the coordinates) is far under a quarter of ε. The allowance is large
-/// against ε at the default ε only past the 1 km session box — the row
-/// once read it `RoundingUnresolved` at 1e6 m, `n = 10` — and a body
-/// there is refused by the box at its revolve (D4 ¶4), so that arm is not
-/// reached through a door at this ε;
-/// `cert::tests::the_verdict_admits_its_own_rounding_only_while_it_is_small`
-/// holds the verdict's edges at every ε. At the default ε only; it says
-/// so loudly at any other.
+/// **A face its certificate reads past δ in the last bit is read again
+/// with one chord more**: the unit cylinder at δ = 1 − cos(π/11), whose
+/// eleven-chord rims land the walk's worst triangle on δ and whose
+/// certificate reads it 1e-16 past, meshes with twelve chords on each
+/// rim (`mesh::tessellate`'s re-read), every wall triangle within δ.
+///
+/// *Breaks if* the re-read goes: the face refuses `CertificateExceeded`.
 #[test]
-fn a_large_rounding_allowance_is_flagged_not_absorbed() {
-    if common::eps().to_bits() != 1e-9_f64.to_bits() {
-        println!(
-            "SKIPPED (ε = {}): this row's witness is pinned at the default ε = 1e-9 and \
-             asserts NOTHING at this one",
-            common::eps()
-        );
-        return;
+fn a_face_read_past_delta_in_the_last_bit_takes_one_chord_more() {
+    let d = 1.0 - (PI / 11.0).cos();
+    let body = frustum(1.0, 1.0, 1.0, Revolution::Full).unwrap();
+    let mesh = mesh::tessellate(&body, d, Tol::witness()).expect("the eleven-gon meshes");
+    let mut wall = 0;
+    for patch in &mesh.patches {
+        let surface = body.face_surface(patch.face).unwrap();
+        if matches!(surface, geom::Surface::Cylinder { .. }) {
+            wall += patch.triangles.len();
+            for t in &patch.triangles {
+                let tri = t.map(|i| mesh.positions[i as usize]);
+                let worst = sampled_deviation(surface, tri, 6);
+                assert!(worst <= d, "a wall point {worst:e} from the wall, δ {d:e}");
+            }
+        }
     }
+    assert_eq!(
+        wall,
+        2 * 12,
+        "twelve chords on each rim, two triangles each"
+    );
+}
+
+/// **Every tied face is raised, not only the first**: a shaft of four
+/// unit-radius bands at δ = 1 − cos(π/11) meshes, every triangle within
+/// δ. Breaks if the re-read raises one face per body.
+#[test]
+fn a_body_with_several_tied_faces_raises_each() {
+    let d = 1.0 - (PI / 11.0).cos();
+    let mut pts = vec![Point2::new(0.0, 0.0)];
+    let mut y = 0.0;
+    for i in 0..4 {
+        pts.push(Point2::new(1.0, y));
+        pts.push(Point2::new(1.0, y + 1.0));
+        y += 1.0;
+        if i < 3 {
+            pts.push(Point2::new(1.5, y));
+            pts.push(Point2::new(1.5, y + 1.0));
+            y += 1.0;
+        }
+    }
+    pts.push(Point2::new(0.0, y));
+    let body = revolve(ProfileLoop::polygon(pts), Revolution::Full).unwrap();
+    let mesh = mesh::tessellate(&body, d, Tol::witness()).expect("four tied bands mesh");
+    for patch in &mesh.patches {
+        let surface = body.face_surface(patch.face).unwrap();
+        for t in &patch.triangles {
+            let tri = t.map(|i| mesh.positions[i as usize]);
+            let worst = sampled_deviation(surface, tri, 6);
+            assert!(
+                worst <= d + Tol::witness().eps(),
+                "a point {worst:e} from its face, δ {d:e}"
+            );
+        }
+    }
+}
+
+/// **The n-gon 900 m from the origin meshes, certified**: the cylinder
+/// at δ = 1 − cos(π/n), its worst triangle on δ to the last bit, takes
+/// `n` chords on its rims or, where the certificate reads that triangle
+/// past δ, one more (`mesh::tessellate`'s re-read), and every one of its
+/// wall's triangles lies within δ of the wall. Nothing here reads ε. A
+/// body past the 1 km session box is refused at its revolve.
+#[test]
+fn the_n_gon_far_from_the_origin_meshes_at_n_or_one_more_chords() {
     let near = far_cylinder(9e2);
-    for n in 9..=200 {
+    for n in 9..=200_usize {
         #[allow(clippy::cast_precision_loss)]
         let d = 1.0 - (PI / n as f64).cos();
+        let mesh = mesh::tessellate(&near, d, Tol::witness())
+            .unwrap_or_else(|e| panic!("900 m out, n {n}: the n-gon refuses: {e:?}"));
+        let mut wall = 0;
+        for patch in &mesh.patches {
+            let surface = near.face_surface(patch.face).unwrap();
+            if !matches!(surface, geom::Surface::Cylinder { .. }) {
+                continue;
+            }
+            for t in &patch.triangles {
+                wall += 1;
+                let tri = t.map(|i| mesh.positions[i as usize]);
+                let worst = sampled_deviation(surface, tri, 6);
+                assert!(
+                    worst <= d + Tol::witness().eps() + 16.0 * f64::EPSILON * 1e3,
+                    "900 m out, n {n}: a wall point {worst:e} from the wall, δ {d:e}"
+                );
+            }
+        }
+        // The walk's two triangles per chord.
         assert!(
-            mesh::tessellate(&near, d, Tol::witness()).is_ok(),
-            "900 m out, n {n}: the n-gon refuses"
+            wall == 2 * n || wall == 2 * (n + 1),
+            "900 m out, n {n}: {wall} wall triangles, not 2n or 2(n + 1)"
         );
     }
-    let far = try_far_cylinder(1e6);
+    // Past the box at ε 1e-12 its edge certification refuses it first
+    // (`work/oneround/a-body-past-the-session-box-refuses-at-certifications-residual-first-by-its-spelling.md`).
+    let far = try_far_cylinder(1e6).map(|_| "a body");
+    let refused = format!("{far:?}");
     assert!(
-        matches!(&far, Err(e) if format!("{e:?}").contains("OutsideSessionBox")),
-        "1e6 m out: the session box refuses it: {:?}",
-        far.as_ref().err()
+        refused.contains("OutsideSessionBox") || refused.contains("DescriptionUncertified"),
+        "1e6 m out, past the session box: refused at its revolve by the box or by its \
+         edge's certification, got {refused}"
     );
 }

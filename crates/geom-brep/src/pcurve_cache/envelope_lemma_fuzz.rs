@@ -38,6 +38,7 @@ use super::{
 use geom::{Curve3, Surface};
 use geom_core::k_stats::decide;
 use geom_core::predicate::Band;
+use geom_core::running::SHORT_CHAIN_ULPS;
 use geom_core::tolerance::Tol;
 use geom_core::{Bounds, Interval, Margin, Point3, Real, Sign, Vec3};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
@@ -751,6 +752,7 @@ fn lift_harmonic(p: &Pcurve<f64>) -> Pcurve<Interval> {
             b: f(b),
             l: f(l),
         },
+        Channel::Along(f) => Channel::Along(f.map_scalar(&geom_core::lift::Embed)),
     };
     Pcurve::Harmonic {
         u: lift(u),
@@ -776,6 +778,7 @@ fn jittered(image: &Pcurve<f64>, mut jitter: impl FnMut(f64) -> f64) -> Pcurve<f
             b: jitter(b),
             l: jitter(l),
         },
+        Channel::Along(f) => Channel::Along(f.shifted(jitter(0.0))),
     };
     let u = channel(u);
     let v = channel(v);
@@ -797,6 +800,8 @@ fn restated(image: &Pcurve<f64>, du: f64, dv: f64, flip: [bool; 2]) -> Pcurve<f6
             .mapped(AxisMap::reflect_about(2.0 * phase))
             .expect("a derived winding has a negation"),
         Channel::Free { c, a, b, l } => Channel::Free { c, a, b, l: -l },
+        // A conic's height carries no slope to negate.
+        Channel::Along(_) => c,
     };
     Pcurve::Harmonic {
         u: mv(u, flip[0]),
@@ -1904,6 +1909,7 @@ fn a_corrupted_stored_image_refuses_at_interval_as_at_f64() {
             let still = match c {
                 Channel::Angle { winding, .. } => winding == 0,
                 Channel::Free { l, .. } => l == 0.0,
+                Channel::Along(_) => true,
             };
             match (still, structural) {
                 (true, _) => Ok(()),
@@ -2070,6 +2076,82 @@ fn the_closed_form_tables_compose_back_to_the_carrier() {
 }
 
 /// A random tilted plane section of a random cone, and the cone.
+/// [`cone_section`] drawn wider for the focal lemma: a third of the
+/// sections near a parabola (the tilt within `1e-9` to `1e-2` of the
+/// generator's, `e → 1`), and a quarter of the apexes `1e2` to `1e3`
+/// off the origin.
+fn cone_section_wide(s: &mut fuzz::Rng) -> Option<(Surface<f64>, Curve3<f64>)> {
+    let (axis, u_ref) = frame(s);
+    let reach = if s.below(4) == 0 {
+        s.log_uniform(1e2, 1e3)
+    } else {
+        3.0
+    };
+    let apex = Point3::new(
+        s.range(-reach, reach),
+        s.range(-reach, reach),
+        s.range(-reach, reach),
+    );
+    let half_angle = s.range(0.15, 1.3);
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(apex, axis, u_ref),
+        half_angle: geom::HalfAngle::fixture(half_angle),
+    };
+    let room = FRAC_PI_2 - half_angle;
+    let tilt = if s.below(3) == 0 {
+        (1.0 - s.log_uniform(1e-9, 1e-2)) * room
+    } else {
+        s.range(0.02, 0.8) * room
+    };
+    let side = axis.cross(u_ref);
+    let normal = axis * tilt.cos() + (u_ref * s.range(-1.0, 1.0) + side).normalize() * tilt.sin();
+    let normal = normal.normalize();
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(
+            apex + axis * (s.range(0.5, 3.0) * sign(s)),
+            normal,
+            unit(s).cross(normal).normalize(),
+        ),
+    };
+    let fixture_reach = crate::Reach::fixture(apex, 4.0);
+    match crate::intersect::plane_cone_section(&plane, &cone, &fixture_reach, band()) {
+        Ok(crate::intersect::PlaneConeSection::TiltedEllipse(e)) => Some((cone, e)),
+        _ => None,
+    }
+}
+
+/// [`span`] drawn wider for the focal lemma: a third of the spans
+/// under `0.1` rad, about the vertex or anywhere.
+fn focal_span(s: &mut fuzz::Rng) -> (f64, f64) {
+    if s.below(3) == 0 {
+        let t0 = if s.below(2) == 0 {
+            0.0
+        } else {
+            s.range(-PI, PI)
+        };
+        let w = s.log_uniform(1e-6, 0.05);
+        (t0 - w * s.unit(), t0 + w)
+    } else {
+        span(s)
+    }
+}
+
+/// **The arc's own scale** over `span`: the largest distance of the
+/// carrier from the chart's origin (a cone's apex, a torus's centre)
+/// and from the world's, at least `1`, over 65 stations. A tolerance
+/// stated at it does not grow with a section centre that lies far off
+/// the arc.
+fn arc_scale(surface: &Surface<f64>, carrier: &Curve3<f64>, (t0, t1): (f64, f64)) -> f64 {
+    let origin = match *surface {
+        Surface::Cone { frame, .. } | Surface::Torus { frame, .. } => frame.origin(),
+        _ => Point3::origin(),
+    };
+    (0..=64)
+        .map(|i| carrier.eval(t0 + (t1 - t0) * f64::from(i) / 64.0))
+        .map(|p| p.distance(origin).max(p.distance(Point3::origin())))
+        .fold(1.0, f64::max)
+}
+
 pub(super) fn cone_section(s: &mut fuzz::Rng) -> Option<(Surface<f64>, Curve3<f64>)> {
     let (axis, u_ref) = frame(s);
     let apex = Point3::new(s.range(-3.0, 3.0), s.range(-3.0, 3.0), s.range(-3.0, 3.0));
@@ -2125,11 +2207,17 @@ pub(super) fn villarceau(s: &mut fuzz::Rng) -> (Surface<f64>, Curve3<f64>) {
 
 /// **The focal-section lemma, swept** (a counterexample search: the
 /// seed varies). On a cone section and a Villarceau circle alike, for a
-/// carrier moved off its chart, a stored image with any of its eight
-/// numbers moved, and a chart whose frame is off its convention, the
-/// envelope `focal_section_envelope` states is never below the sampled
-/// sup of the stored image's residual, at `f64` or at `Interval`; and
-/// an exact row's envelope is rounding-scale.
+/// carrier moved off its chart, a stored image with any of its numbers
+/// moved (a cone's slant held as the section is), and a chart whose
+/// frame is off its convention, the envelope `focal_section_envelope`
+/// states is never below the stored image's true miss (a cone's read by
+/// [`cone_truth_floor`], a torus's by the sampled sup), at `f64` or at
+/// `Interval` (at `f64` less its own rounding, [`ROUNDING_ULPS`] of the
+/// arc's scale: the lemma is computed as if exact); and an exact row's
+/// envelope is its carrier's heights' bounds and a few times its own
+/// miss. Cone sections are drawn wide
+/// ([`cone_section_wide`]: near parabolas, far apexes) over wide spans
+/// ([`focal_span`]: a third under `0.1` rad).
 #[test]
 fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
     let mut s = fuzz::start("pcurve_cache::envelope_lemma::focal_section");
@@ -2139,7 +2227,7 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
         let Some((chart, exact)) = (if torus {
             Some(villarceau(&mut s))
         } else {
-            cone_section(&mut s)
+            cone_section_wide(&mut s)
         }) else {
             continue;
         };
@@ -2184,24 +2272,53 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
                 v
             }
         };
+        let (u0, t0_image) = (jitter(image.u0), jitter(image.t0));
+        // A cone's slant moves held as the section is; a Villarceau
+        // circle's tube angle, coefficient by coefficient.
+        let mut second = image.second;
+        if torus {
+            second.with_coefficients(|k| k.iter_mut().for_each(|x| *x = jitter(*x)));
+        } else {
+            let (dc, da, db) = (jitter(0.0), jitter(0.0), jitter(0.0));
+            let _ = jitter(0.0);
+            second.moved_along(&exact, (dc, da, db));
+        }
         let stored_image = FocalImage {
-            u0: jitter(image.u0),
-            t0: jitter(image.t0),
-            v0: jitter(image.v0),
-            va: jitter(image.va),
-            vb: jitter(image.vb),
-            vl: jitter(image.vl),
+            u0,
+            t0: t0_image,
+            second,
             beta: jitter(image.beta),
             sense: jitter(image.sense),
         };
         let stored = Pcurve::FocalSection(stored_image);
-        let (t0, t1) = span(&mut s);
-        let reach = t0.abs().max(t1.abs());
+        let (t0, t1) = focal_span(&mut s);
         let v_sup = stored.chart_box(t0, t1).v_reach();
-        let form = carrier_harmonic(&carrier).unwrap();
-        let envelope = focal_section_envelope(&stored_image, form, &surface, v_sup, reach);
-        let sup = sampled_sup(&stored, &surface, &carrier, t0, t1);
-        let noise = 64.0 * f64::EPSILON * scale(&surface, &carrier, reach);
+        let envelope = focal_section_envelope(&stored_image, &carrier, &surface, v_sup, (t0, t1));
+        // A cone's truth is read by the rigorous floor (the azimuth's
+        // `f64` sample is off near a parabola); a torus's by the sample.
+        let (sup, floor) = if torus {
+            (sampled_sup(&stored, &surface, &carrier, t0, t1), false)
+        } else {
+            (
+                super::test_support_focal_oracle::cone_truth_floor(
+                    &stored_image,
+                    &carrier,
+                    &surface,
+                    (t0, t1),
+                ),
+                true,
+            )
+        };
+        // At the arc's own scale (`arc_scale`): the `f64` envelope is
+        // computed as if exact, so it is forgiven its own rounding
+        // ([`ROUNDING_ULPS`]), and a torus's sampled sup its own, `64 u`;
+        // the `Interval` envelope under a cone's floor is forgiven
+        // nothing. An exact row's envelope is the carrier's heights'
+        // bounds read through the window, measured within `1024 u`.
+        let at_arc = arc_scale(&surface, &carrier, (t0, t1));
+        let noise = 64.0 * f64::EPSILON * at_arc;
+        let rounding = ROUNDING_ULPS * 0.5 * f64::EPSILON * at_arc;
+        let exact_ceiling = 1024.0 * f64::EPSILON * at_arc;
         let context = || {
             format!(
                 "trial {trial} (torus {torus}, mode {mode}, δ = {delta:e}, pick {pick}, \
@@ -2209,41 +2326,50 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
             )
         };
         assert!(
-            envelope >= sup - noise,
-            "{}: envelope {envelope:e} under the sampled sup {sup:e} — {}",
+            envelope >= sup - if floor { rounding } else { noise + rounding },
+            "{}: envelope {envelope:e} under the sampled sup {sup:e} — {}\n{}",
             context(),
-            fuzz::replay()
+            fuzz::replay(),
+            if floor {
+                format!(
+                    "{}\nexact={:?}",
+                    case_bits(&surface, &carrier, &stored_image, (t0, t1)),
+                    exact.data()
+                )
+            } else {
+                String::new()
+            }
         );
+        // An exact row's envelope is the heights' bounds (twice the
+        // ceiling, for a station floor that sits under a long arc's
+        // turn) and a few times the minted image's own miss: near a
+        // parabola the image's `β`, a double, misses its arc by itself
+        // (the ladder's `a = 4.2e9`). Measured: at most 2.7 times the
+        // floor past one charge over five seeds at effort 40.
         if mode == 3 {
             assert!(
-                envelope <= noise,
+                envelope <= 2.0 * exact_ceiling + 4.0 * sup,
                 "{}: an exact row costs {envelope:e} — {}",
                 context(),
                 fuzz::replay()
             );
         }
         let lift = Interval::from_f64;
-        let lifted_image = FocalImage {
-            u0: lift(stored_image.u0),
-            t0: lift(stored_image.t0),
-            v0: lift(stored_image.v0),
-            va: lift(stored_image.va),
-            vb: lift(stored_image.vb),
-            vl: lift(stored_image.vl),
-            beta: lift(stored_image.beta),
-            sense: lift(stored_image.sense),
+        let lifted: Pcurve<Interval> = stored.map_scalar(geom_core::lift::Embed);
+        let Pcurve::FocalSection(lifted_image) = lifted else {
+            unreachable!("a lift keeps the image's kind")
         };
-        let lifted = Pcurve::FocalSection(lifted_image);
+        let lifted_carrier = carrier.map_scalar(geom_core::lift::Stated(lift));
         let at_iv = focal_section_envelope(
             &lifted_image,
-            carrier_harmonic(&carrier.map_scalar(geom_core::lift::Stated(lift))).unwrap(),
+            &lifted_carrier,
             &surface.map_scalar(geom_core::lift::Stated(&lift)),
             lifted.chart_box(lift(t0), lift(t1)).v_reach(),
-            lift(reach),
+            (lift(t0), lift(t1)),
         )
         .hi();
         assert!(
-            envelope.is_finite() && at_iv >= sup - noise,
+            envelope.is_finite() && at_iv >= sup - if floor { 0.0 } else { noise },
             "{}: the Interval envelope {at_iv:e} is under the sampled sup {sup:e} — {}",
             context(),
             fuzz::replay()
@@ -2292,7 +2418,10 @@ fn the_phase_remainder_carries_a_carrier_that_is_the_harmonic_part() {
     let (e, q) = (2.0 * beta / (1.0 + bb), (1.0 - bb) / (1.0 + bb));
     let d0 = rad(axis, u_ref, image.u0);
     let d1 = axis.cross(d0) * image.sense;
-    let (x, y) = (d0 * big, d1 * (big * q) + axis * (image.vl * minor));
+    let (x, y) = (
+        d0 * big,
+        d1 * (big * q) + axis * (image.second.coefficients()[3] * minor),
+    );
     let carrier = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(
             Point3::origin() - d0 * (big * e),
@@ -2305,10 +2434,10 @@ fn the_phase_remainder_carries_a_carrier_that_is_the_harmonic_part() {
     let (t0, t1) = (-0.5, 0.5);
     let envelope = focal_section_envelope(
         &stored_image,
-        carrier_harmonic(&carrier).unwrap(),
+        &carrier,
         &surface,
         stored.chart_box(t0, t1).v_reach(),
-        0.5,
+        (t0, t1),
     );
     let sup = sampled_sup(&stored, &surface, &carrier, t0, t1);
     let phase = (minor + big * e).abs();
@@ -2467,12 +2596,21 @@ mod focal_section_term_rows {
             .fold(0.0, f64::max)
     }
 
-    fn check(name: &str, p: &Pcurve<f64>, s: &Surface<f64>, h: Harmonic3<f64>, t0: f64, t1: f64) {
+    /// `curve` is the carrier the cone arm reads from the point it
+    /// stores; the torus arm reads the harmonic `h` alone.
+    fn check(
+        name: &str,
+        p: &Pcurve<f64>,
+        s: &Surface<f64>,
+        (curve, h): (&Curve3<f64>, Harmonic3<f64>),
+        t0: f64,
+        t1: f64,
+    ) {
         let Pcurve::FocalSection(image) = *p else {
             unreachable!("the rows store focal sections")
         };
         let v_sup = p.chart_box(t0, t1).v_reach();
-        let env = focal_section_envelope(&image, h, s, v_sup, t0.abs().max(t1.abs()));
+        let env = focal_section_envelope(&image, curve, s, v_sup, (t0, t1));
         let sup = sup_against(p, s, h, t0, t1);
         assert!(
             env >= sup - 1e-13,
@@ -2494,9 +2632,9 @@ mod focal_section_term_rows {
         let d1 = n.cross(d0) * i.sense;
         let bb = i.beta * i.beta;
         let (e, q) = (2.0 * i.beta / (1.0 + bb), (1.0 - bb) / (1.0 + bb));
-        let v_r = i.v0 + i.vl * i.t0;
+        let v_r = i.second.coefficients()[0] + i.second.coefficients()[3] * i.t0;
         let x = d0 * big + n * (r * v_r.sin());
-        let y = d1 * (big * q) + n * (r * i.vl * v_r.cos());
+        let y = d1 * (big * q) + n * (r * i.second.coefficients()[3] * v_r.cos());
         let (st, ct) = i.t0.sin_cos();
         Harmonic3 {
             c: Point3::origin() - d0 * (big * e),
@@ -2517,10 +2655,12 @@ mod focal_section_term_rows {
         Pcurve::FocalSection(FocalImage {
             u0: 0.0,
             t0,
-            v0: -t0,
-            va: 0.0,
-            vb: 0.0,
-            vl: 1.0,
+            second: crate::Channel::Free {
+                c: -t0,
+                a: 0.0,
+                b: 0.0,
+                l: 1.0,
+            },
             beta: -r / (big + (big * big - r * r).sqrt()),
             sense: 1.0,
         })
@@ -2552,9 +2692,18 @@ mod focal_section_term_rows {
     fn phase_sine_half() {
         let (big, r) = (2.0, 0.7);
         let s = torus(big, r);
-        let p = with(&villarceau_fields(big, r, 0.0), |i| i.v0 += 0.05);
+        let p = with(&villarceau_fields(big, r, 0.0), |i| {
+            i.second.with_coefficients(|k| k[0] += 0.05)
+        });
         let h = torus_h(&image_of(&p), big, r);
-        check("phase_sine_half", &p, &s, h, -1.5, 1.5);
+        check(
+            "phase_sine_half",
+            &p,
+            &s,
+            (&villarceau_carrier(big, r, 0.0), h),
+            -1.5,
+            1.5,
+        );
     }
 
     /// The `+1` on the tube drift (H reads `vl` for its sign).
@@ -2562,13 +2711,15 @@ mod focal_section_term_rows {
     fn tube_drift_plus_one() {
         let (big, r) = (2.0, 0.7);
         let s = torus(big, r);
-        let p = with(&villarceau_fields(big, r, 0.0), |i| i.vl = 1.0 + 1e-3);
+        let p = with(&villarceau_fields(big, r, 0.0), |i| {
+            i.second.with_coefficients(|k| k[3] = 1.0 + 1e-3)
+        });
         let h = torus_h(&image_of(&p), big, r);
         check(
             "tube_drift_plus_one",
             &p,
             &s,
-            h,
+            (&villarceau_carrier(big, r, 0.0), h),
             FRAC_PI_2 - 0.01,
             FRAC_PI_2 + 0.01,
         );
@@ -2584,14 +2735,17 @@ mod focal_section_term_rows {
         let t0 = image_of(&derived).t0;
         assert!((t0 - 3.0).abs() < 1e-12, "vertex at {t0}");
         let p = with(&derived, |i| {
-            i.vl *= 1.0 + 1e-3;
-            i.v0 = -i.vl * i.t0;
+            let t0 = i.t0;
+            i.second.with_coefficients(|k| {
+                k[3] *= 1.0 + 1e-3;
+                k[0] = -k[3] * t0;
+            });
         });
         check(
             "e_max_reads_t0",
             &p,
             &s,
-            carrier_harmonic(&carrier).unwrap(),
+            (&carrier, carrier_harmonic(&carrier).unwrap()),
             -0.05,
             0.05,
         );
@@ -2610,48 +2764,78 @@ mod focal_section_term_rows {
             "torus_sense_lever_is_outer_radius",
             &p,
             &s,
-            carrier_harmonic(&carrier).unwrap(),
+            (&carrier, carrier_harmonic(&carrier).unwrap()),
             k - 0.1,
             k + 0.1,
         );
     }
 
-    /// The cone remainder's `e·v0·sin t0` (a stored `t0 ≠ 0`).
-    #[test]
-    fn cone_remainder_reads_sin_t0() {
-        let (alpha, t0) = (0.5_f64, 0.5_f64);
-        let (sin_a, cos_a) = alpha.sin_cos();
+    /// The exact focal image of a cone section of half-angle `0.5`
+    /// (`β`, slant `v0` at the centre, vertex at `t = 0`), and the
+    /// section itself, read off three of the image's points.
+    fn cone_exact(beta: f64, v0: f64) -> (Surface<f64>, Pcurve<f64>, Curve3<f64>) {
         let n = Vec3::unit_z();
         let s = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), n, Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(alpha),
+            half_angle: geom::HalfAngle::fixture(0.5),
         };
-        let (beta, v0) = (0.3_f64, 2.0_f64);
-        let bb = beta * beta;
-        let (e, q) = (2.0 * beta / (1.0 + bb), (1.0 - bb) / (1.0 + bb));
-        let (st, ct) = t0.sin_cos();
-        let (va, vb) = (-e * v0 * ct, 0.0);
-        let p = Pcurve::FocalSection(FocalImage {
+        let e = 2.0 * beta / (1.0 + beta * beta);
+        let exact = Pcurve::FocalSection(FocalImage {
             u0: 0.0,
-            t0,
-            v0,
-            va,
-            vb,
-            vl: 0.0,
+            t0: 0.0,
+            second: crate::Channel::Free {
+                c: v0,
+                a: -e * v0,
+                b: 0.0,
+                l: 0.0,
+            },
             beta,
             sense: 1.0,
         });
-        let d0 = Vec3::unit_x();
-        let d1 = n.cross(d0);
-        let lever = sin_a * v0;
-        let (x, y) = (d0 * lever, d1 * (lever * q));
-        let h = Harmonic3 {
-            c: Point3::origin() + n * (cos_a * v0) - d0 * (lever * e),
-            a: n * (cos_a * va) + x * ct - y * st,
-            b: n * (cos_a * vb) + x * st + y * ct,
-            l: Vec3::new(0.0, 0.0, 0.0),
+        let at = |t: f64| {
+            let q = exact.eval(t);
+            s.eval(q.x, q.y)
         };
-        check("cone_remainder_reads_sin_t0", &p, &s, h, 1.0, 2.0);
+        let (p0, p1, p2) = (at(0.0), at(FRAC_PI_2), at(PI));
+        let c = Point3::origin() + ((p0 - Point3::origin()) + (p2 - Point3::origin())) * 0.5;
+        let (a, b) = ((p0 - p2) * 0.5, p1 - c);
+        let carrier = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(c, a.cross(b), a),
+            geom_core::Size::fixture(a.norm()),
+            geom_core::Size::fixture(b.norm()),
+        ));
+        // The carrier read off the exact image's three points; its image
+        // is the mint's, the slant held as the section is.
+        let minted = chart_pcurve(&carrier, &s, band()).unwrap();
+        let Pcurve::FocalSection(f) = minted else {
+            unreachable!("a cone section mints a focal-section image")
+        };
+        let Pcurve::FocalSection(e) = exact else {
+            unreachable!()
+        };
+        assert!(
+            (f.beta - e.beta).abs() < 1e-12 && (f.u0 - e.u0).abs() < 1e-12,
+            "the mint reads the fixture's own β and u0"
+        );
+        (s, minted, carrier)
+    }
+
+    /// The cone remainder `R`: a slant off the section by `δ·sin t`
+    /// moves the point by `δ` along the generator, `sin α·δ` of it
+    /// across the axis, which only `R` holds.
+    #[test]
+    fn the_cone_remainder_holds_a_slant_off_the_section() {
+        let (s, exact, carrier) = cone_exact(0.3, 2.0);
+        let p = with(&exact, |i| i.second.moved_along(&carrier, (0.0, 0.0, 1e-3)));
+        let h = carrier_harmonic(&carrier).unwrap();
+        check(
+            "the_cone_remainder_holds_a_slant_off_the_section",
+            &p,
+            &s,
+            (&carrier, h),
+            1.0,
+            2.0,
+        );
     }
 
     /// The sense drift's `π` on a cone: a near-parabolic section
@@ -2660,47 +2844,430 @@ mod focal_section_term_rows {
     /// There the azimuth's drift is `|ν|`, well past `E_max + 1`.
     #[test]
     fn the_sense_drift_reads_pi_on_a_cone() {
-        let alpha = 0.5_f64;
-        let n = Vec3::unit_z();
-        let s = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), n, Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(alpha),
-        };
-        let (beta, v0) = (0.95_f64, 2.0_f64);
-        let bb = beta * beta;
-        let e = 2.0 * beta / (1.0 + bb);
-        let exact = Pcurve::FocalSection(FocalImage {
-            u0: 0.0,
-            t0: 0.0,
-            v0,
-            va: -e * v0,
-            vb: 0.0,
-            vl: 0.0,
-            beta,
-            sense: 1.0,
-        });
-        // The carrier is the exact image's own map, an ellipse: its
-        // harmonic form read off three of its points.
-        let at = |t: f64| {
-            let q = exact.eval(t);
-            s.eval(q.x, q.y)
-        };
-        let (p0, p1, p2) = (at(0.0), at(FRAC_PI_2), at(PI));
-        let c = Point3::origin() + ((p0 - Point3::origin()) + (p2 - Point3::origin())) * 0.5;
-        let h = Harmonic3 {
-            c,
-            a: (p0 - p2) * 0.5,
-            b: p1 - c,
-            l: Vec3::new(0.0, 0.0, 0.0),
-        };
+        let (s, exact, carrier) = cone_exact(0.95, 2.0);
         let p = with(&exact, |i| i.sense = 1.0 + 1e-6);
+        let h = carrier_harmonic(&carrier).unwrap();
         check(
             "the_sense_drift_reads_pi_on_a_cone",
             &p,
             &s,
-            h,
+            (&carrier, h),
             -1.57,
             -1.56,
         );
     }
+}
+
+/// One near-parabolic section's focal image judged against the rigorous
+/// floor under its true miss ([`cone_truth_floor`](super::test_support_focal_oracle::cone_truth_floor)).
+///
+/// - The `f64` envelope is computed as if exact (geom-core's README,
+///   "Float rounding"), so it may stand under the floor by its own
+///   rounding, and by no more than [`SHORT_CHAIN_ULPS`] of the arc's
+///   scale ([`arc_scale`]) per jet order and window factor: the
+///   cancelling form of `q` read `1100 u` under it.
+/// - A certificate's true miss may pass ε by the admission headroom, so
+///   the lane certifies nothing whose floor stands past `Kε`.
+///
+/// Returns the floor over ε where the lane certifies, and the envelope's
+/// shortfall under the floor in `u` of the arc's scale.
+fn judge_near_parabola(
+    what: &str,
+    cone: &Surface<f64>,
+    carrier: &Curve3<f64>,
+    image: FocalImage<f64>,
+    span: (f64, f64),
+) -> (Option<f64>, f64) {
+    let floor = super::test_support_focal_oracle::cone_truth_floor(&image, carrier, cone, span);
+    let stored = Pcurve::FocalSection(image);
+    let v_sup = stored.chart_box(span.0, span.1).v_reach();
+    let envelope = focal_section_envelope(&image, carrier, cone, v_sup, span);
+    let at_arc = arc_scale(cone, carrier, span) * f64::EPSILON * 0.5;
+    let short = ((floor - envelope) / at_arc).max(0.0);
+    assert!(
+        short <= ROUNDING_ULPS,
+        "{what}: the envelope {envelope:e} reads {short:.1} u of the arc's scale under the true \
+         miss's floor {floor:e} — {}\n{}",
+        fuzz::replay(),
+        case_bits(cone, carrier, &image, span)
+    );
+    let certified = PcurveCache::certify(stored, span.0, span.1, carrier, cone, band()).ok();
+    if let Some(cache) = &certified {
+        assert!(
+            floor <= band().escalate(),
+            "{what}: certified with a true miss of at least {floor:e} past Kε {:e} (envelope \
+             {:e}) — {}",
+            band().escalate(),
+            cache.certificate().envelope,
+            fuzz::replay()
+        );
+    }
+    (certified.map(|_| floor / band().zero()), short)
+}
+
+/// The `f64` envelope's own rounding, in `u` of the arc's scale, that a
+/// row forgives it under a truth floor: the admission rule's short chain
+/// ([`SHORT_CHAIN_ULPS`]), the one statement about rounding (geom-core's
+/// README, "Float rounding"). The lemma is computed as if exact, and the
+/// draws read it `0 u` under the floor, so this guards a regression of
+/// the cancelling kind (that form reads about `1,100 u` under) and
+/// forgives no more than the run's admission already does.
+const ROUNDING_ULPS: f64 = SHORT_CHAIN_ULPS;
+
+/// A near-parabolic case's stored doubles, as bits, for a named row.
+fn case_bits(
+    cone: &Surface<f64>,
+    carrier: &Curve3<f64>,
+    image: &FocalImage<f64>,
+    (t0, t1): (f64, f64),
+) -> String {
+    let h = |x: f64| format!("{:016x}", x.to_bits());
+    let v = |p: Vec3<f64>| format!("{},{},{}", h(p.x), h(p.y), h(p.z));
+    let Surface::Cone { frame, half_angle } = *cone else {
+        unreachable!("a cone section")
+    };
+    let Curve3::Ellipse(e) = carrier else {
+        unreachable!("a cone section")
+    };
+    let (a, b) = e.semi_axes();
+    let data = format!("{:?}", carrier.data());
+    format!(
+        "apex={} cone_axis={} cone_u={} alpha={} beta={} span={},{} a,b={},{} data={data}",
+        v(frame.origin() - Point3::origin()),
+        v(frame.axis()),
+        v(frame.u_ref()),
+        h(half_angle.get()),
+        h(image.beta),
+        h(t0),
+        h(t1),
+        h(a),
+        h(b)
+    )
+}
+
+/// The same ellipse stored about its centre: a centre held far off the
+/// arc, whose heights carry its own scale's rounding (the lemma charges
+/// the carrier's heights' bounds for it).
+#[allow(clippy::disallowed_methods)]
+fn centre_held(carrier: &Curve3<f64>) -> Curve3<f64> {
+    let Curve3::Ellipse(e) = carrier else {
+        unreachable!("a cone section")
+    };
+    let (a, b) = e.semi_axes();
+    Curve3::Ellipse(geom::Ellipse::new(
+        geom::Conic::frame(e),
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
+    ))
+}
+
+/// The review's near-parabolic section: the cone of half-angle `alpha`
+/// about `z` from `apex`, cut by the plane through the generator point
+/// `slant` along azimuth `phi`, tilted `delta` past the generator.
+fn review_section(
+    apex: Point3<f64>,
+    alpha: f64,
+    delta: f64,
+    phi: f64,
+    slant: f64,
+) -> Option<(Surface<f64>, Curve3<f64>, Point3<f64>)> {
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
+        half_angle: geom::HalfAngle::fixture(alpha),
+    };
+    let rho = Vec3::new(phi.cos(), phi.sin(), 0.0);
+    let tan = Vec3::new(-phi.sin(), phi.cos(), 0.0);
+    let q = apex + (rho * alpha.sin() + Vec3::unit_z() * alpha.cos()) * slant;
+    let n = rho * (alpha + delta).cos() + Vec3::unit_z() * (alpha + delta).sin();
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(q, n, tan),
+    };
+    let reach = crate::Reach::fixture(q, 4.0);
+    match crate::intersect::plane_cone_section(&plane, &cone, &reach, band()) {
+        Ok(crate::intersect::PlaneConeSection::TiltedEllipse(e)) => Some((cone, e, q)),
+        _ => None,
+    }
+}
+
+/// **Near a parabola, the focal image's envelope holds its own true
+/// miss, and nothing past the band certifies** (review of PR 9238, M1).
+/// The `q` of the cancelling form `(1 − β²)/(1 + β²)` carries
+/// `u/(1 − β²)` of itself, and near a parabola that read envelopes under
+/// the truth by up to 1,100 `u` of the arc's scale and certified images
+/// a band and a half off. Re-posed (`kepler`), the lemma is computed as
+/// if exact, its rounding a few `u` of the arc's scale.
+///
+/// - The review's named trials (seed `0x9238`, 300,000 sections),
+///   rebuilt from the bits it dumped: each certified, at ε 1e-12, an
+///   image whose true miss stands past the band (N104579: true
+///   1.576e-12, certified 4.41e-13).
+/// - The review's near-parabolic draw: the tilt `1e-10` to `1e-5` past
+///   the generator, the apex at the origin or `1`, `30`, `1e3` off,
+///   spans of `0.05` to `5` over the smaller semi-axis.
+///
+/// Each judged by [`cone_truth_floor`](super::test_support_focal_oracle::cone_truth_floor) (`Interval` on the stored
+/// doubles, so its doubles are read exactly; [`judge_near_parabola`]):
+/// the envelope at or above it less [`ROUNDING_ULPS`] of the arc's
+/// scale, which the cancelling form fails, and no certificate past
+/// `Kε`. A true miss between ε and `Kε` is inside the run's admission
+/// headroom (geom-core's README, "Float rounding"), not a wrong
+/// certificate; the row prints the worst it certifies.
+#[test]
+fn a_near_parabolas_focal_image_reads_its_own_miss() {
+    let bits = |h: &str| f64::from_bits(u64::from_str_radix(h, 16).unwrap());
+    let v3 = |s: &str| {
+        let p: Vec<f64> = s.split(',').map(bits).collect();
+        Vec3::new(p[0], p[1], p[2])
+    };
+    // (id, apex, alpha, S, U, V, (a, b), beta, span)
+    let named = [
+        (
+            "N104579",
+            "bfd4da80a6c20158,bfdb147c6d553184,3fa52d87d3419ee0",
+            "3fe0000000000000",
+            "bf9586d7f8e3ff28,bfdb147c6d553184,3fe32da4589fe4a8",
+            "3fdeaee875139acb,0000000000000000,bfec15280624b34f",
+            "8000000000000000,3ff0000000000001,0000000000000000",
+            ("41b32cdac287c7c7", "40c2f0575edcaaf2"),
+            "3fefff7c281b3aa7",
+            ("bf3c4ed80669e48e", "3f4097258e328058"),
+        ),
+        (
+            "N23359",
+            "bfe5d3217ba1ed9c,3fe5ce4a813f28de,3ff3b3575fc21b60",
+            "3fe0000000000000",
+            "bfe13561da1e6073,3fe5ce4a813f28de,3ff7ecedee5544ee",
+            "3fdeaee8747cd34e,0000000000000000,bfec1528064de2ce",
+            "8000000000000000,3ff0000000000000,0000000000000000",
+            ("41c246587b0ab467", "40c1fcd64a1901c6"),
+            "3fefffbe4da0e66e",
+            ("bf292530e19e15d0", "3f292530e19e15d0"),
+        ),
+        (
+            "N288600",
+            "8000000000000000,0000000000000000,3ff0000000000000",
+            "3fdf59b7ab082ff6",
+            "3fd31a087165405f,0000000000000000,3ff8f4ca5d5ff170",
+            "3fde1c9451effc4e,0000000000000000,bfec3ca53c09f80c",
+            "8000000000000000,3ff0000000000001,0000000000000000",
+            ("4192d645d8126265", "40b266935f154cb2"),
+            "3feffef6439b2639",
+            ("bf4f890ea49d4236", "3f4f890ea49d4236"),
+        ),
+        (
+            "N158952",
+            "0000000000000000,0000000000000000,3ff0000000000000",
+            "3fe0000000000000",
+            "3fcebbe09a15fd65,0000000000000000,3ff70841b14097c4",
+            "3fdeaee8754711c1,0000000000000000,bfec15280616a48e",
+            "8000000000000000,3ff0000000000001,0000000000000000",
+            ("41a80a827e35d3cc", "40ba9dfbe06735f8"),
+            "3fefff6c353a9bd7",
+            ("bf3f07c288835545", "3f3f07c288835545"),
+        ),
+    ];
+    // The worst certified floor over ε, and the worst shortfall in `u`
+    // of the arc's scale, printed for the body.
+    let mut worst = (0.0f64, 0.0f64);
+    let mut note = |(ratio, short): (Option<f64>, f64)| {
+        worst = (worst.0.max(ratio.unwrap_or(0.0)), worst.1.max(short));
+    };
+    for (id, apex, alpha, anchor, u, v, (a, b), beta, (t0, t1)) in named {
+        let apex = Point3::origin() + v3(apex);
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(bits(alpha)),
+        };
+        let (u, v) = (v3(u), v3(v));
+        let carrier = Curve3::Ellipse(geom::Ellipse::anchored(
+            Point3::origin() + v3(anchor),
+            u.cross(v),
+            u,
+            geom_core::Size::fixture(bits(a)),
+            geom_core::Size::fixture(bits(b)),
+        ));
+        let Ok(Pcurve::FocalSection(image)) = chart_pcurve(&carrier, &cone, band()) else {
+            panic!("{id}: the rebuilt section mints its focal image")
+        };
+        assert_eq!(
+            image.beta.to_bits(),
+            bits(beta).to_bits(),
+            "{id}: the rebuilt section is the review's, its β bit for bit"
+        );
+        note(judge_near_parabola(
+            id,
+            &cone,
+            &carrier,
+            image,
+            (bits(t0), bits(t1)),
+        ));
+        let held = centre_held(&carrier);
+        note(judge_near_parabola(
+            &format!("{id}, its carrier stored about its centre"),
+            &cone,
+            &held,
+            image,
+            (bits(t0), bits(t1)),
+        ));
+        // Stored about a centre `a` off, and moved `1e-7` off the
+        // image: a true miss its heights' rounding at the centre's
+        // scale can cut into, read only through their bounds.
+        for by in [
+            Vec3::new(1e-7, 0.0, 0.0),
+            Vec3::new(0.0, 1e-7, 0.0),
+            Vec3::new(0.0, 0.0, 1e-7),
+        ] {
+            note(judge_near_parabola(
+                &format!("{id}, its carrier about its centre, moved {by:?}"),
+                &cone,
+                &held.translated(by).expect("a moved ellipse"),
+                image,
+                (bits(t0), bits(t1)),
+            ));
+        }
+    }
+    let mut s = fuzz::start("pcurve_cache::envelope_lemma::near_parabola");
+    let mut made = 0;
+    for trial in 0..fuzz::scaled(2000) {
+        if made >= fuzz::scaled(150) {
+            break;
+        }
+        let alpha = if s.below(2) == 0 {
+            0.5
+        } else {
+            s.range(0.1, 1.4)
+        };
+        let far = [0.0, 1.0, 30.0, 1e3][s.below(4)];
+        let dir = Vec3::new(s.range(-1.0, 1.0), s.range(-1.0, 1.0), s.range(-1.0, 1.0));
+        let apex = Point3::new(dir.x * far, dir.y * far, 1.0 + dir.z * far);
+        let delta = s.log_uniform(1e-10, 1e-5);
+        let phi = if s.below(2) == 0 {
+            0.0
+        } else {
+            s.range(-PI, PI)
+        };
+        let slant = s.log_uniform(0.3, 3.0);
+        let Some((cone, carrier, q)) = review_section(apex, alpha, delta, phi, slant) else {
+            continue;
+        };
+        let Curve3::Ellipse(e) = &carrier else {
+            unreachable!("a tilted section is an ellipse")
+        };
+        let (a, b) = e.semi_axes();
+        let t = geom::Conic::param_in(e, q, (-3.0, 3.0));
+        let Ok(Pcurve::FocalSection(image)) = chart_pcurve(&carrier, &cone, band()) else {
+            continue;
+        };
+        made += 1;
+        let r = s.log_uniform(0.05, 5.0) / b.min(a);
+        let span = if s.below(2) == 0 {
+            (t - r, t + r)
+        } else {
+            (t - r * s.unit(), t + r)
+        };
+        note(judge_near_parabola(
+            &format!("trial {trial} (a = {a:e})"),
+            &cone,
+            &carrier,
+            image,
+            span,
+        ));
+    }
+    assert!(
+        made >= fuzz::scaled(150) / 2,
+        "the draw mints {made} sections"
+    );
+    println!(
+        "[fuzz] near_parabola: worst certified true miss {:.3} ε, worst shortfall {:.2} u of \
+         the arc's scale",
+        worst.0, worst.1
+    );
+}
+
+/// **The first-degree sup holds past a quarter and a half turn**, the
+/// vector form and its one-dimensional case alike: `D″·(1 − cos s)`
+/// over `|s| ≤ 3π/2` reaches `2·|D″|` (at `s = π`; the window's `1 − cos`
+/// is clamped at `π`), and `D′·sin s` over `|s| ≤ 3π/4` reaches `|D′|`
+/// (at `s = π/2`; the window's `sin` is clamped at `π/2`). Read at the
+/// window's own `|s|` unclamped, each would read short.
+#[test]
+fn the_first_degree_sup_holds_past_a_quarter_and_a_half_turn() {
+    let zero = Vec3::new(0.0, 0.0, 0.0);
+    let x = Vec3::new(1.0, 0.0, 0.0);
+    let bend = super::first_degree_sup_vec([zero, zero, x], 1.5 * PI);
+    let turn = super::first_degree_sup_vec([zero, x, zero], 0.75 * PI);
+    assert!(bend >= 2.0 - 1e-12, "1 − cos s over 3π/2 reads {bend}");
+    assert!(turn >= 1.0 - 1e-12, "sin s over 3π/4 reads {turn}");
+    let scalar_bend = super::first_degree_sup([0.0, 0.0, 1.0], 1.5 * PI);
+    let scalar_turn = super::first_degree_sup([0.0, 1.0, 0.0], 0.75 * PI);
+    assert!(
+        scalar_bend >= 2.0 - 1e-12 && scalar_turn >= 1.0 - 1e-12,
+        "the scalar case: {scalar_bend}, {scalar_turn}"
+    );
+}
+
+/// **A carrier stored about a far centre is read through its heights'
+/// bounds** (the lemma's charge for the carrier's own formation): the
+/// focal sweep's trial 6038 at seed `0x2` (effort 30), pinned from its
+/// stored doubles. A near-parabolic section of a cone (`a = 7.1e4`,
+/// the apex `1e2` off), its image minted, against the same section moved
+/// and stored about its centre `6.1e4` m off the arc: the true miss is
+/// 2.36541e-7 and the image's heights about the apex carry that centre's
+/// rounding. Read from the heights' values alone the envelope stood at
+/// 2.36539e-7, under the truth.
+#[test]
+fn a_moved_carrier_stored_about_a_far_centre_reads_its_heights_bounds() {
+    let bits = |h: &str| f64::from_bits(u64::from_str_radix(h, 16).unwrap());
+    let hex3 = |s: &str| {
+        let p: Vec<f64> = s.split(',').map(bits).collect();
+        Vec3::new(p[0], p[1], p[2])
+    };
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(
+            Point3::origin() + hex3("c06835d02cb3c199,c064f046d8aebfdb,4066665099ef1aac"),
+            hex3("3fecac88aa40cc67,bfdc4b44e3d2ca8c,3fa4a7069f71bc77"),
+            hex3("bfcb21715a901842,bfe03052dd3e983b,bfeac1b5312f4f70"),
+        ),
+        half_angle: geom::HalfAngle::fixture(bits("3fc6682515411020")),
+    };
+    let axis = Vec3::new(
+        0.29300814247665624,
+        0.11331588887278475,
+        -0.9493712328543299,
+    );
+    let u_ref = Vec3::new(0.8581453490095916, -0.468997130513859, 0.2088737693990625);
+    let exact = Curve3::Ellipse(geom::Ellipse::anchored(
+        Point3::new(-194.36499644752269, -167.20588594317465, 179.29489700731241),
+        axis,
+        u_ref,
+        geom_core::Size::fixture(71203.08223137348),
+        geom_core::Size::fixture(57.05937173972051),
+    ));
+    let Ok(Pcurve::FocalSection(image)) = chart_pcurve(&exact, &cone, band()) else {
+        panic!("the pinned section mints its focal image")
+    };
+    assert_eq!(
+        image.beta.to_bits(),
+        bits("3fefda649ed400f6").to_bits(),
+        "the rebuilt section is the sweep's, its β bit for bit"
+    );
+    let moved = Curve3::Ellipse(geom::Ellipse::new(
+        geom::Frame::new(
+            Point3::new(-61296.95884844817, 33226.83536431332, -14693.161281491077),
+            axis,
+            u_ref,
+        ),
+        geom_core::Size::fixture(71203.08223113693),
+        geom_core::Size::fixture(57.0593717395887),
+    ));
+    let (_, short) = judge_near_parabola(
+        "trial 6038 at seed 0x2",
+        &cone,
+        &moved,
+        image,
+        (bits("beb6a5ea182d3515"), bits("3ecd80560c131516")),
+    );
+    // The heights' bounds are at the far centre's scale, past any of
+    // the arc's own rounding: the envelope stands over the floor itself.
+    assert!(short == 0.0, "trial 6038 reads {short} u under its floor");
 }

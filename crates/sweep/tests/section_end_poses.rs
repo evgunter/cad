@@ -51,29 +51,43 @@ fn cylinder(tol: Tol) -> AtRestBody<f64> {
     )
 }
 
-/// `(ε, t, d, reading)`: the cylinder by the plane through `(1, 0, d)`
-/// with normal `(t, 0, 1)` refuses at its row: its seam vertex at the
-/// zero band's edge (`OnPlane`), or the plane read square, `t·r = ε`,
-/// far from any vertex (`SquareToAxis`).
-const SPLITS: [(f64, f64, f64, SectionEndReading); 14] = {
-    use SectionEndReading::{OnPlane as V, SquareToAxis as S};
-    [
-        (1e-9, 1e-3, 1e-9, V),
-        (1e-9, 1e-3, -1e-9, V),
-        (1e-9, 1e-9, 5e-8, S),
-        (1e-9, 1e-9, 1e-6, S),
-        (1e-9, 1e-9, 1e-4, S),
-        (1e-6, 1e-1, 1e-6, V),
-        (1e-6, 1e-1, -1e-6, V),
-        (1e-6, 1e-6, 5e-5, S),
-        (1e-6, 1e-6, 1e-1, S),
-        (1e-12, 1e-2, 1e-12, V),
-        (1e-12, 1e-2, -1e-12, V),
-        (1e-12, 1e-1, -1e-12, V),
-        (1e-12, 1e-12, 5e-11, S),
-        (1e-12, 1e-12, 1e-9, S),
-    ]
-};
+/// `(ε, t, d)`: the cylinder by the plane through `(1, 0, d)` with
+/// normal `(t, 0, 1)`, read square, `t·r = ε`, far from any vertex,
+/// refuses at its row as a section read square to the axis. (Its seam
+/// vertex on the zero band's edge is [`BAND_EDGE`]; inside the
+/// escalation band clear of both edges, at `3ε`, the split refuses the
+/// vertex itself as a sliver before any section is minted.)
+const SPLITS: [(f64, f64, f64); 7] = [
+    (1e-9, 1e-9, 5e-8),
+    (1e-9, 1e-9, 1e-6),
+    (1e-9, 1e-9, 1e-4),
+    (1e-6, 1e-6, 5e-5),
+    (1e-6, 1e-6, 1e-1),
+    (1e-12, 1e-12, 5e-11),
+    (1e-12, 1e-12, 1e-9),
+];
+
+/// `(ε, t, d)`: splits whose seam vertex stands on the zero band's edge.
+/// The decided quantity is the vertex's distance from the section's
+/// point on its own ruling, which the plane through `(1, 0, d)` puts at
+/// height `d`: `|d| = ε` exactly, the band's edge, so the verdict rides
+/// on the last bits of the end's parameter and point (a relative `1e-6`
+/// of `t` flips it, either way for either sign of `d`). (The vertex's
+/// distance from the plane, `|d|/√(1 + t²)`, is not what the pin reads.)
+/// Each is pinned either way: it builds, or it refuses as the vertex on
+/// the plane with its lever; and its lever builds.
+const BAND_EDGE: [(f64, f64, f64); 10] = [
+    (1e-9, 1e-3, 1e-9),
+    (1e-9, 1e-3, -1e-9),
+    (1e-6, 1e-1, 1e-6),
+    (1e-6, 1e-1, -1e-6),
+    (1e-12, 1e-2, 1e-12),
+    (1e-12, 1e-2, -1e-12),
+    (1e-12, 1e-1, 1e-12),
+    (1e-12, 1e-1, -1e-12),
+    (1e-9, 1e-2, 1e-9),
+    (1e-9, 1e-2, -1e-9),
+];
 
 const ON_PLANE: &str = "whether an edge along the cut lies on both faces it bounds is undecided";
 
@@ -126,19 +140,15 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lev
         split(&cyl, &plane, tol)
     };
     let mut wrong = Vec::new();
-    for (_, t, d, want) in rows(&SPLITS, |r| r.0, eps) {
+    for (_, t, d) in rows(&SPLITS, |r| r.0, eps) {
         let tag = format!("t{t:e} d{d:e}");
         match cut(t, d) {
-            Err(SplitError::Join(e))
-                if matches!(
-                    e,
-                    JoinError::SectionEndEscalated { reading, .. } if reading == want
-                ) =>
-            {
-                let (question, lever) = match want {
-                    SectionEndReading::OnPlane => (ON_PLANE, ON_PLANE_LEVER),
-                    SectionEndReading::SquareToAxis => (SQUARE, SQUARE_LEVER),
-                };
+            Err(SplitError::Join(
+                e @ JoinError::SectionEndEscalated {
+                    reading: SectionEndReading::SquareToAxis,
+                    ..
+                },
+            )) => {
                 let text = e.render(geom_brep::recourse::Reading::Build);
                 let pin = matches!(
                     e,
@@ -148,24 +158,39 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lev
                             Some("carrier_endpoint_start" | "carrier_endpoint_end")
                         )
                 );
-                if !text.starts_with(question) || !text.ends_with(lever) || !pin {
+                if !text.starts_with(SQUARE) || !text.ends_with(SQUARE_LEVER) || !pin {
                     wrong.push(format!("{tag}: reads otherwise: {e:?}: {text}"));
                 }
             }
-            other => wrong.push(format!("{tag}: want {want:?}, got {:?}", other.err())),
+            other => wrong.push(format!("{tag}: want SquareToAxis, got {:?}", other.err())),
         }
-        let moves: Vec<(f64, f64)> = match want {
-            SectionEndReading::OnPlane => [0.0, CLEARLY_OFF * eps, -CLEARLY_OFF * eps]
-                .map(|moved| (t, moved))
-                .to_vec(),
-            SectionEndReading::SquareToAxis => [0.0, CLEARLY_TILTED, -CLEARLY_TILTED]
-                .map(|moved| (moved, d))
-                .to_vec(),
-        };
-        for (t, d) in moves {
-            match cut(t, d) {
-                Ok(_) => {}
-                Err(e) => wrong.push(format!("{tag} moved to t{t:e} d{d:e}: {e:?}")),
+        for moved in [0.0, CLEARLY_TILTED, -CLEARLY_TILTED] {
+            if let Err(e) = cut(moved, d) {
+                wrong.push(format!("{tag} moved to t{moved:e}: {e:?}"));
+            }
+        }
+    }
+    for (_, t, d) in rows(&BAND_EDGE, |r| r.0, eps) {
+        match cut(t, d) {
+            Ok(_) => {}
+            Err(SplitError::Join(
+                e @ JoinError::SectionEndEscalated {
+                    reading: SectionEndReading::OnPlane,
+                    ..
+                },
+            )) if {
+                let text = e.render(geom_brep::recourse::Reading::Build);
+                text.starts_with(ON_PLANE) && text.ends_with(ON_PLANE_LEVER)
+            } => {}
+            other => wrong.push(format!(
+                "t{t:e} d{d:e}: on the band's edge, want a build or the vertex on the plane, got \
+                 {:?}",
+                other.err()
+            )),
+        }
+        for moved in [0.0, CLEARLY_OFF * eps, -CLEARLY_OFF * eps] {
+            if let Err(e) = cut(t, moved) {
+                wrong.push(format!("t{t:e} d{d:e} moved to d{moved:e}: {e:?}"));
             }
         }
     }
@@ -385,15 +410,16 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_l
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// Planes nearly along the cylinder's axis, `θ` off it, through
-/// `(w·cos φ, w·sin φ, z)` with normal `(cos φ, sin φ, θ)`, `φ = 0.4 +
-/// 0.7·k` as the census spells it: no vertex lies near any of them, and
-/// at ε = 1e-12 each escalates a chord's end pin on its own rounding.
-/// Which check meets that rounding first rides on the end parameter's
-/// last bits; a pose whose ends pin meets it downstream instead, a
-/// refusal not typed as the kernel's
+/// Planes nearly along the cylinder's axis, `θ` = 1e-6 … 3e-4 off it,
+/// through `(w·cos φ, w·sin φ, z)` with normal `(cos φ, sin φ, θ)`,
+/// `φ = 0.4 + 0.7·k` as the census spells it: no vertex lies near any of
+/// them, and at ε = 1e-12 each escalates a chord's end pin on its own
+/// rounding, in band or definitely past it, whichever its end's last
+/// bits give, save the [`JUNCTION_IN_BAND`] and [`MAP_RESIDUAL`] poses,
+/// whose ends join. A pose whose ends pin meets that rounding
+/// downstream instead refuses untyped
 /// (`an-unresolved-section-carrier-refuses-downstream-untyped-at-1e-12`).
-const AXIAL: [(f64, u8, f64, f64); 8] = [
+const AXIAL: [(f64, u8, f64, f64); 16] = [
     (0.3, 0, 1e-5, 0.5),
     (0.3, 4, 3e-5, 0.3),
     (0.7, 2, 3e-5, 0.3),
@@ -402,7 +428,23 @@ const AXIAL: [(f64, u8, f64, f64); 8] = [
     (0.95, 2, 1e-4, 0.5),
     (0.7, 3, 3e-4, 0.3),
     (0.95, 3, 3e-4, 0.5),
+    (0.3, 0, 3e-6, 0.5),
+    (0.3, 3, 1e-6, 0.5),
+    (0.3, 7, 3e-6, 0.5),
+    (0.7, 1, 1e-6, 0.3),
+    (0.7, 4, 3e-6, 0.3),
+    (0.7, 7, 1e-5, 0.3),
+    (0.95, 1, 1e-6, 0.3),
+    (0.95, 4, 1e-6, 0.3),
 ];
+
+/// The [`AXIAL`] pose whose ends join at ε = 1e-12, its section held on
+/// its arc reading its end vertices at the foot of their perpendicular,
+/// and whose result then escalates the section's pcurve's map residual
+/// (`1.168e-12`, pinned in `(1.1e-12, 1.3e-12)`): the residual of the
+/// map's frame read through the section's `1/θ = 1e4` elongation, a
+/// cost of the chart and not of its end.
+const MAP_RESIDUAL: [PinnedMargin; 1] = [((0.95, 2, 1e-4, 0.5), (1.1e-12, 1.3e-12))];
 
 fn axial_split(
     cyl: &AtRestBody<f64>,
@@ -417,55 +459,29 @@ fn axial_split(
     split(cyl, &plane, tol)
 }
 
-/// Planes `θ` = 1e-6 … 1e-5 off the axis, spelled as [`AXIAL`]: at
-/// ε = 1e-12 each misses a chord's end past the band, by less than the
-/// carrier resolves it to.
-const AXIAL_PAST: [(f64, u8, f64, f64); 8] = [
-    (0.3, 0, 3e-6, 0.5),
-    (0.3, 3, 1e-6, 0.5),
-    (0.3, 7, 3e-6, 0.5),
-    (0.7, 1, 1e-6, 0.3),
-    (0.7, 4, 3e-6, 0.3),
-    (0.7, 7, 1e-5, 0.3),
-    (0.95, 1, 1e-6, 0.3),
-    (0.95, 4, 1e-6, 0.3),
+/// The two [`AXIAL`] poses whose ends join at ε = 1e-12, so the cut is
+/// made and its result is read instead, each beside the margin range
+/// its escalation is pinned in. That the cut is made is fork 274's
+/// doing: the section pieces' frames are squared at `f64` from stated
+/// directions, where main stored them raw. Mutant F1F (squaring at
+/// `f64` stores the stated vectors raw) refuses them at their ends as
+/// the other [`AXIAL`] poses do.
+///
+/// The result's face then escalates `props_chart_junction_closed` where
+/// the rim (`v` = 0 or 1) meets the section ellipse. That ellipse's
+/// height channel has amplitude `1/θ ≈ 3333`, so its end's `v` is a
+/// cancellation of terms of `3e3`: an enclosure `7.7e-12` wide that
+/// holds the rim's `v`. The closure decision charges that width as gap,
+/// against the `3ε` slack (measured margins 1.0923e-12 and 2.1161e-12,
+/// each section held on its arc). The points agree; the decision cannot see
+/// it (`work/nearpoint/a-junction-closure-charges-a-harmonic-ends-width-times-its-amplitude.md`).
+const JUNCTION_IN_BAND: [PinnedMargin; 2] = [
+    ((0.7, 3, 3e-4, 0.3), (1.0e-12, 1.2e-12)),
+    ((0.95, 3, 3e-4, 0.5), (2.0e-12, 2.3e-12)),
 ];
 
-/// The three [`AXIAL`] poses whose ends join at ε = 1e-12, so the cut is
-/// made and its result is read instead: the result's face escalates
-/// `props_chart_junction_open` at margin exactly 0 (a junction the band
-/// can call neither closed nor open). Cause: a frame squared at `f64`
-/// from stated directions, a rigid-motion claim (fork 274): the section
-/// pieces' frames are squared at `f64`, where main stored them raw.
-/// Mutant F1F (squaring at `f64` stores the stated vectors raw) refuses
-/// them at their ends as the other [`AXIAL`] poses do, and turns this
-/// pin red; mutants A and F1X do not.
-const JUNCTION_OPEN: [(f64, u8, f64, f64); 3] = [
-    (0.7, 7, 1e-4, 0.5),
-    (0.7, 3, 3e-4, 0.3),
-    (0.95, 3, 3e-4, 0.5),
-];
-
-/// The [`AXIAL`] poses whose cut is made at ε = 1e-12 and whose section
-/// pcurve then escalates `pcurve_map_residual`, each margin in its own
-/// range: `(0.7, 2, 3e-5, 0.3)` and `(0.95, 1, 3e-5, 0.3)` each in
-/// `(3.5e-12, 3.8e-12]` (measured 3.638e-12). Which [`AXIAL`] poses
-/// reach this rung, [`JUNCTION_OPEN`]'s or their ends' moves with the
-/// last bits of the section's frame (the seam squared as `a × (u × a)`
-/// moved `(0.95, 1, 3e-5, 0.3)` here, `(0.7, 7, 1e-4, 0.5)` to
-/// [`JUNCTION_OPEN`] and `(0.95, 2, 1e-4, 0.5)` back to its ends): each
-/// a refusal, at another rung. Cause, as [`JUNCTION_OPEN`]'s: a frame
-/// squared at `f64` from stated directions (fork 274); mutant F1F turns
-/// the first pin red, and A and F1X do not. The first shows with the
-/// section ellipse's quarter turn on the merge base's bits
-/// (`quarter_turned_where`).
 /// A pose of [`AXIAL`] beside the margin range its escalation is pinned in.
 type PinnedMargin = ((f64, u8, f64, f64), (f64, f64));
-
-const MAP_RESIDUAL: [PinnedMargin; 2] = [
-    ((0.7, 2, 3e-5, 0.3), (3.5e-12, 3.8e-12)),
-    ((0.95, 1, 3e-5, 0.3), (3.5e-12, 3.8e-12)),
-];
 
 /// The cause an in-band end pin on an unresolved carrier states, then
 /// D4 ¶1 (i)'s last resort, and no lever.
@@ -477,19 +493,20 @@ const WITHIN: &str = "The section curve's own rounding over this edge can accoun
 /// **The section's own rounding is never offered as the input's, nor
 /// called a defect.** At every ε row, no plane nearly along the axis
 /// refuses as a reading of the input. At ε = 1e-12 each [`AXIAL`] pose
-/// refuses with an in-band end pin on a carrier that cannot resolve it,
-/// and each [`AXIAL_PAST`] pose with a definite end miss the carrier's
-/// rounding covers: each a kernel limitation, in exactly its words. The
-/// two [`JUNCTION_OPEN`] poses are cut there instead, and their result
-/// refuses on its junction, and the [`MAP_RESIDUAL`] poses' section
-/// pcurves escalate (the frame cost, PR 7131).
+/// refuses with an end pin the carrier's rounding
+/// covers, in band or definitely past it (which of the two rides on the
+/// end parameter's last bits: a section held on its arc misses its end
+/// vertex by its coordinates' rounding read back along the arc,
+/// `speed_hi/speed_lo` times over): each a kernel limitation, in exactly
+/// its words. The two [`JUNCTION_IN_BAND`] poses are cut there instead,
+/// and their result refuses on its junction.
 #[test]
 fn a_section_ends_own_rounding_is_a_kernel_limitation() {
     let tol = Tol::witness();
     let cyl = cylinder(tol);
     let mut wrong = Vec::new();
     let limit = geom_core::KERNEL_LIMIT_RECOURSE;
-    for pose in AXIAL.into_iter().chain(AXIAL_PAST) {
+    for pose in AXIAL {
         let got = axial_split(&cyl, pose, tol);
         if (tol.eps() - 1e-12).abs() > 1e-15 {
             if let Err(SplitError::Join(e @ JoinError::SectionEndEscalated { .. })) = got {
@@ -497,33 +514,33 @@ fn a_section_ends_own_rounding_is_a_kernel_limitation() {
             }
             continue;
         }
-        let past = AXIAL_PAST.contains(&pose);
         if let Some(&(_, margin)) = MAP_RESIDUAL.iter().find(|(p, _)| *p == pose) {
-            // A frame squared at f64 from stated directions (fork 274).
             let pinned = matches!(
                 &got,
-                Err(SplitError::Finish(topo::SplitFinishError::ResultNotAtRest { findings, .. }))
-                    if findings.as_slice().iter().any(|f| matches!(
+                Err(SplitError::Finish(topo::splitting::SplitFinishError::ResultNotAtRest {
+                    findings,
+                    ..
+                })) if !findings.as_slice().is_empty()
+                    && findings.as_slice().iter().all(|f| matches!(
                         f,
-                        topo::ValidationError::Pcurve {
-                            finding: topo::PcurveMintError::Certify {
-                                error: geom_brep::PcurveCertifyError::Escalated { check: geom_brep::PcurveCheck::MapResidual, cause, .. },
-                                ..
-                            },
-                        } if crate::common::frame_cost::escalated(cause, "pcurve_map_residual", margin)
+                        topo::ValidationError::Pcurve { finding }
+                            if crate::common::frame_cost::pcurve_escalates(
+                                finding,
+                                "pcurve_map_residual",
+                                margin,
+                            )
                     ))
             );
             if !pinned {
                 wrong.push(format!(
-                    "{pose:?}: pinned to escalate pcurve_map_residual in {margin:?} where the \
-                     finish completes the rows: {:?}",
+                    "{pose:?}: pinned to cut, then escalate its pcurve's map residual in \
+                     {margin:?}: {:?}",
                     got.as_ref().err()
                 ));
             }
             continue;
         }
-        if JUNCTION_OPEN.contains(&pose) {
-            // A frame squared at f64 from stated directions (fork 274).
+        if let Some(&(_, margin)) = JUNCTION_IN_BAND.iter().find(|(p, _)| *p == pose) {
             let pinned = matches!(
                 &got,
                 Err(SplitError::Finish(topo::splitting::SplitFinishError::ResultNotAtRest {
@@ -531,14 +548,14 @@ fn a_section_ends_own_rounding_is_a_kernel_limitation() {
                     ..
                 })) if crate::common::frame_cost::volume_escalates(
                     findings.as_slice(),
-                    "props_chart_junction_open",
-                    (-f64::MIN_POSITIVE, 0.0),
+                    "props_chart_junction_closed",
+                    margin,
                 )
             );
             if !pinned {
                 wrong.push(format!(
-                    "{pose:?}: pinned to cut, then escalate props_chart_junction_open at margin 0 \
-                     in the result: {:?}",
+                    "{pose:?}: pinned to cut, then escalate props_chart_junction_closed in \
+                     {margin:?} in the result: {:?}",
                     got.as_ref().err()
                 ));
             }
@@ -553,7 +570,7 @@ fn a_section_ends_own_rounding_is_a_kernel_limitation() {
                         ..
                     },
                 ..
-            })) if !past => Some(
+            })) => Some(
                 diag.undecided(
                     "whether a section curve's end meets its vertex",
                     format!("{UNRESOLVED} {limit}"),
@@ -568,7 +585,7 @@ fn a_section_ends_own_rounding_is_a_kernel_limitation() {
                         margin,
                     },
                 ..
-            })) if past => Some(format!(
+            })) => Some(format!(
                 "a section curve's end misses its vertex: {check} at sample {sample} is \
                  {margin:e}, definitely past the tolerance. {WITHIN} {limit}"
             )),
@@ -627,11 +644,17 @@ fn translation_tilt(eps: f64) -> Option<f64> {
 }
 
 /// **Where the part sits across the miss does not move the reading.**
-/// The seam vertex `ε` off a plane tilted `t` off square (`1e-2` at
-/// ε = 1e-12, `1e-3` at 1e-9), on the unit cylinder moved `x0` across
-/// the miss (0, 30 m and 900 m at 1e-12, 900 m at 1e-9, inside the
-/// session box): each refuses as
-/// the vertex on the plane, with its lever, and the lever builds.
+/// The seam vertex off a plane tilted `t` off square (`1e-2` at
+/// ε = 1e-12, `1e-3` at 1e-9), on the unit cylinder moved `x0` across the
+/// miss (0, 30, 123, 900 and −500 m, shifts most of which round), both
+/// signs of the offset. At `3ε` along its ruling, inside the escalation
+/// band clear of both its edges, every `x0` and both signs refuse alike,
+/// the split's vertex read a sliver of the plane, before any section is
+/// minted. At `ε`, the band's edge, each builds or refuses as the vertex
+/// on the plane with its lever ([`BAND_EDGE`]), whichever its last bits
+/// give, and never as the kernel's, which a resolution read from the
+/// world origin once made the far poses (`SectionUnresolved` at 900 and
+/// −500 m). Every lever builds.
 #[test]
 fn a_section_end_reads_the_same_wherever_the_part_sits() {
     let tol = Tol::witness();
@@ -639,20 +662,26 @@ fn a_section_end_reads_the_same_wherever_the_part_sits() {
     let Some(t) = translation_tilt(eps) else {
         return;
     };
-    let at: &[f64] = if t == 1e-2 { &[0.0, 30.0, 9e2] } else { &[9e2] };
     let mut wrong = Vec::new();
-    for &x0 in at {
+    for x0 in [0.0, 30.0, 123.0, 9e2, -5e2] {
         let cut = moved_cut((x0, 0.0), t, tol);
-        match cut(eps) {
-            Err(SplitError::Join(
-                e @ JoinError::SectionEndEscalated {
-                    reading: SectionEndReading::OnPlane,
+        for (d, edge) in [(3.0, false), (-3.0, false), (1.0, true), (-1.0, true)] {
+            let d = d * eps;
+            match cut(d) {
+                Ok(_) if edge => {}
+                Err(SplitError::Reduce(topo::splitting::SplitReduceError::SliverVertex {
                     ..
-                },
-            )) if e
-                .render(geom_brep::recourse::Reading::Build)
-                .ends_with(ON_PLANE_LEVER) => {}
-            other => wrong.push(format!("x0 {x0}: {:?}", other.err())),
+                })) if !edge => {}
+                Err(SplitError::Join(
+                    e @ JoinError::SectionEndEscalated {
+                        reading: SectionEndReading::OnPlane,
+                        ..
+                    },
+                )) if edge
+                    && e.render(geom_brep::recourse::Reading::Build)
+                        .ends_with(ON_PLANE_LEVER) => {}
+                other => wrong.push(format!("x0 {x0} d {d:e}: {:?}", other.err())),
+            }
         }
         for d in [0.0, CLEARLY_OFF * eps, -CLEARLY_OFF * eps] {
             if let Err(e) = cut(d) {

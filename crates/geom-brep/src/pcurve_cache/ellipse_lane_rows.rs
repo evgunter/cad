@@ -10,10 +10,7 @@
 //!
 //! Mutants (`PCERT_RADIAL_PAIR_MUTANT`): `circle-incidence` reds the
 //! rows standing a measured distance off a cylinder, cone or torus and
-//! the search; `charge-circular` (the cone's charge read at the first
-//! semi-axis for both) reds the coefficient rows; `ellipse-term-dropped`
-//! (the second harmonic's `a² − b²` part dropped) reds the coefficient
-//! rows and the search.
+//! the search.
 
 use core::f64::consts::{FRAC_PI_2, TAU};
 
@@ -21,7 +18,7 @@ use geom_core::{Bounds, Interval};
 use test_utils::fuzz;
 
 use super::circle_lane_rows::{
-    certifies_projected, cone, cone_coefficient_excess, cylinder, derived, lemma_envelopes,
+    certifies_projected, cone, cone_form_within, cylinder, derived, lemma_envelopes,
     other_charts_within, torus, world, world_dir,
 };
 use super::harmonic_sup_rows::{band, sampled_residual, zero};
@@ -211,10 +208,7 @@ fn takes_the_general_lane(
 /// `b − zero` of the escalation band. A minor semi-axis inside the band
 /// takes the lane too, and ends at the meter, as on every lane.
 ///
-/// It certifies at every ε row, at `f64` and at `Interval`: at ε 1e-12
-/// its `Interval` certificate escalated `pcurve_envelope` (1.023e-12 and
-/// 1.029e-12) while the chart was read on its frame squared again at the
-/// scalar, with that frame's distance charged.
+/// It certifies at every ε, at `f64` and at `Interval`, on both nappes.
 #[test]
 fn an_in_band_cone_section_certifies_through_the_projected_lane() {
     let cone = cone(0.5);
@@ -411,17 +405,16 @@ fn drawn_ellipse(s: &mut fuzz::Rng, centre: Point3<f64>, n: Vec3<f64>, big: f64)
 /// ellipse, and the charts' centre, axis, radius and tube radius.
 type OtherChartsRow = (String, Curve3<f64>, Point3<f64>, Vec3<f64>, f64, f64);
 
-/// **An ellipse's form coefficients stay within their charge on every
-/// chart**, exactly ([`cone_coefficient_excess`] on the cone,
+/// **An ellipse's form stays within its bound on every chart**, exactly ([`cone_form_within`] on the cone,
 /// [`other_charts_within`] on the sphere, wall and torus): the extremes
 /// written down (a needle cone of half-angle `1e-4` and a flat one of
 /// `π/2 − 1e-4`, `1e5` off the origin, a torus of tube ratio `1e-4`, and
 /// a cone's exact section near the parabola, each with an ellipse of
 /// ratio `1e-6` stored larger-second), and draws of the circle rows'
 /// search widened to ellipses of ratio down to `1e-6`, stored either
-/// way round. Red under `charge-circular` and `ellipse-term-dropped`.
+/// way round.
 #[test]
-fn an_ellipses_coefficients_stay_within_their_charge_on_every_chart() {
+fn an_ellipses_form_stays_within_its_bound_on_every_chart() {
     let far = 1e5;
     let at = Point3::new(0.3 + far, -0.7 - 0.6 * far, 0.2 + 0.5 * far);
     let axis = Vec3::new(0.2, -0.4, 1.0).normalize();
@@ -495,7 +488,7 @@ fn an_ellipses_coefficients_stay_within_their_charge_on_every_chart() {
         others.push((what, carrier, at, axis, r, small));
     }
     for (what, surface, carrier) in cones {
-        let (within, charge) = cone_coefficient_excess(&surface, &carrier);
+        let (within, charge) = cone_form_within(&surface, &carrier);
         assert!(
             within,
             "{what}: the cone's coefficients' exact excess is over their charge {charge:e} — {}",
@@ -503,10 +496,7 @@ fn an_ellipses_coefficients_stay_within_their_charge_on_every_chart() {
         );
     }
     for (what, carrier, at, axis, r, small) in others {
-        let Some(conic) = carrier.conic() else {
-            unreachable!("an ellipse")
-        };
-        let held = other_charts_within(conic, at, axis, r, small);
+        let held = other_charts_within(&carrier, at, axis, r, small);
         for (chart, within) in ["sphere", "cylinder", "torus"].into_iter().zip(held) {
             assert!(
                 within,
@@ -717,7 +707,7 @@ fn draw(s: &mut fuzz::Rng) -> Draw {
 /// a random arc that may cross the azimuth window's cut or make a whole
 /// turn. Wherever check 4 reads the envelope, its `f64` and `Interval`
 /// envelopes cover the densely sampled residual. Red under
-/// `circle-incidence` and `ellipse-term-dropped`.
+/// `circle-incidence`.
 #[test]
 fn an_ellipses_projected_envelope_covers_its_residual() {
     let mut s = fuzz::start("pcurve_cache::ellipse_lane_rows::search");

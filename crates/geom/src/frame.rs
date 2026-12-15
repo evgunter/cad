@@ -235,6 +235,20 @@ impl<T: Real> Frame<T> {
         self.with_origin(self.origin() + by)
     }
 
+    /// **The same origin and axis, turned about the axis onto the seam
+    /// `u_ref`**: `u_ref` a direction square to the axis, read as the
+    /// frame door reads stated inputs
+    /// ([`RigidMotion::squared_about_stated`]). The one spelling of a turn
+    /// of a frame about its own axis.
+    #[must_use]
+    pub fn turned_onto(&self, u_ref: Vec3<T>) -> Self {
+        Self::of_motion(&RigidMotion::squared_about_stated(
+            self.origin(),
+            self.axis_unit(),
+            u_ref,
+        ))
+    }
+
     /// **The image under an improper isometry `map`**, kept right-handed
     /// by reversing its `negated` axis ([`RigidMotion::reflected_by`]):
     /// which one is the carrier kind's rule for its image (module docs),
@@ -308,20 +322,6 @@ pub fn plane_offset<T: Real>(origin: Point3<T>, normal: Vec3<T>, q: Point3<T>) -
         [origin.x, origin.y, origin.z],
         [normal.x, normal.y, normal.z],
     )
-}
-
-/// The plain formula `(q − origin)·normal` with a first-order bound on
-/// its own rounding, its inputs exact ([`geom_core::running`]).
-#[must_use]
-pub fn plane_offset_rounded<T: Real>(
-    origin: Point3<T>,
-    normal: Vec3<T>,
-    q: Point3<T>,
-) -> geom_core::running::Rounded<T> {
-    use geom_core::running::{self, Rounded};
-    let d = [(q.x, origin.x), (q.y, origin.y), (q.z, origin.z)]
-        .map(|(a, b)| Rounded::exact(a) - Rounded::exact(b));
-    running::dot(d, running::exact_vec(normal))
 }
 
 #[cfg(test)]

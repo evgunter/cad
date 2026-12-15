@@ -356,15 +356,14 @@ fn framed(c: [f64; 3], n: [f64; 3], u: [f64; 3], rho: f64) -> geom::Curve3<f64> 
 
 /// The root slack's terms as the door charges them (module docs of
 /// `circle_roots`, "root slack"), each in metres of arc: the near
-/// extreme's error over the slope, the far extreme's share, the
-/// phase's error, the angle arithmetic's. Restated here only to pose
+/// extreme's error over the slope, the far extreme's share and the
+/// phase's error. Restated here only to pose
 /// the pin rows below, each of which sets its band between the slack
 /// with and without one term.
 struct SlackTerms {
     near: f64,
     far_share: f64,
     phase: f64,
-    angle: f64,
     noise: f64,
     lo: f64,
     hi: f64,
@@ -396,7 +395,6 @@ impl SlackTerms {
             near: rho * near / swing / slope,
             far_share: rho * far / swing / slope,
             phase: rho * h.phase_error / h.e_u.hypot(h.e_v),
-            angle: rho * geom_core::rounding_charge(core::f64::consts::TAU),
             noise: lo_n.max(hi_n),
             lo: lo.value,
             hi: hi.value,
@@ -404,20 +402,19 @@ impl SlackTerms {
     }
 
     fn full(&self) -> f64 {
-        self.near + self.far_share + self.phase + self.angle
+        self.near + self.far_share + self.phase
     }
 }
 
 /// **Each term of the root slack decides a pose.** For each term,
 /// a pose where it is a real share of the slack, and a band whose
-/// zero sits just above the slack WITHOUT it: the full slack then
+/// zero sits just above the slack WITHOUT it, and above the noise the
+/// meter reads first: the full slack then
 /// lies in the band's gap and the door refuses, where a slack that
 /// dropped the term would read zero and certify. Each term is a
 /// first-order error the root really carries (`circle_roots` module
 /// docs): the far extreme's share of the residual's error at the
-/// root, the phase's error, and the angle arithmetic's own rounding,
-/// which a review measured exceeding the rest of the slack on one
-/// generic pose in three thousand. The premises are asserted, so a
+/// root and the phase's error. The premises are asserted, so a
 /// pose that stops isolating its term fails as itself.
 #[test]
 fn each_term_of_the_root_slack_decides_a_pose() {
@@ -434,19 +431,7 @@ fn each_term_of_the_root_slack_decides_a_pose() {
     let tv = [v.x, v.y, v.z];
     type Pose = ([f64; 3], [f64; 3], [f64; 3], f64, [f64; 3], f64);
     type Term = fn(&SlackTerms) -> f64;
-    let poses: [(&str, Pose, Term); 3] = [
-        (
-            "the angle arithmetic",
-            (
-                [0.0; 3],
-                [0.0, 0.0, 1.0],
-                [1.0, 0.0, 0.0],
-                1.0,
-                [1.0 + R - 2f64.powi(-10), 0.0, 0.0],
-                R,
-            ),
-            |t| t.angle,
-        ),
+    let poses: [(&str, Pose, Term); 2] = [
         (
             "the far extreme's share",
             (
@@ -475,9 +460,9 @@ fn each_term_of_the_root_slack_decides_a_pose() {
     for (label, (c, n, u, rho, sc, r), term) in poses {
         let t = SlackTerms::of(c, n, u, rho, sc, r);
         let (full, share) = (t.full(), term(&t));
-        let zero = (full - share) * (1.0 + 1e-9);
+        let zero = (full - share).max(t.noise) * (1.0 + 1e-9);
         assert!(
-            share > 1e-3 * full && full <= 10.0 * zero,
+            share > 1e-3 * full && zero < full && full <= 10.0 * zero,
             "{label}: the term is a share of the slack: {share:e} of {full:e}"
         );
         assert!(
@@ -609,4 +594,103 @@ fn a_line_through_a_sphere_has_two_roots_on_it_and_a_clear_one_misses() {
             WallRoots::Tangent
         ));
     }
+}
+
+/// **A round ellipse grazing a sphere is answered, its roots the
+/// truth's.** A centre-held ellipse of equal semi-axes `8.58` m whose
+/// arc dips `6.8e-8` m into a unit sphere (a review's witness, at
+/// ε 1e-9): its second harmonic is zero to rounding, so the door reads
+/// the first-harmonic lane, whose meter reads the first degree's
+/// extremes with their own propagated bounds and the remainder. Red
+/// where the extremes are charged a flat chain beside the coefficients'
+/// bounds that already hold it (the meter then refuses): two roots, each
+/// within the zero band of the exact oracle's.
+#[test]
+fn a_round_ellipse_grazing_a_sphere_is_answered_at_the_truths_roots() {
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let (rho, depth) = (8.579_311_315_937_524, -6.848_492_762_902_455e-8);
+    let (g, b) = (5.903_539_080_508_739_5_f64, 4.437_973_931_556_781_f64);
+    let (on, normal) = (Point3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
+    let ((gs, gc), (bs, bc)) = (Real::sin_cos(g), Real::sin_cos(b));
+    let tangent = Vec3::new(0.0, gc, gs);
+    let toward = (normal * bc + normal.cross(tangent) * bs).normalize();
+    let (at, axis) = (on + normal * depth, toward.cross(tangent).normalize());
+    let size = geom_core::Size::fixture(rho);
+    let c = geom::Curve3::Ellipse(geom::Ellipse::new(
+        geom::Frame::new(at - toward * rho, axis, toward),
+        size,
+        size,
+    ));
+    let s = sphere([0.0; 3], 1.0);
+    let truth = crate::curve_face::conic_oracle::exact::truth(&c, &s);
+    let got = conic_quadric_roots(&c, -1.0, 1.0, &s, band);
+    let Ok(Ok(CircleRoots::Certified(found))) = got else {
+        panic!("the graze is answered: {got:?}");
+    };
+    assert_eq!(found.count(), 2, "two roots: {:?}", found.roots());
+    for &t in found.roots() {
+        let near = truth
+            .roots
+            .iter()
+            .map(|&r| geom::separation(r, t) * rho)
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            near <= band.zero(),
+            "root {t} stands {near:e} m from the truth's {:?}",
+            truth.roots
+        );
+    }
+}
+
+/// **A round ellipse held at its arc places its zero-lane roots at the
+/// truth's to the arc's own scale.** Held at its seam vertex on an
+/// axis-aligned frame, `a = 30` and `1e3`, against spheres beside the
+/// anchor (five depths and radii, ε 1e-9, 1e-12): every certified root
+/// lies within `1e-14 m` of the exact oracle's, which reads its roots
+/// about the derived centre and so to about `7e-15 m` at `a = 30` (a
+/// 70-digit oracle puts them `1e-17` to `1e-15 m` from the truth). Red
+/// where the zero lane's first degree is re-based through the semi-axes'
+/// squares (the roots then land `2.6e-14` to `1.1e-13 m` off at `a = 30`).
+#[test]
+fn an_arc_held_round_ellipses_roots_land_at_the_truths() {
+    let s0 = Point3::new(0.5, -0.25, 0.125);
+    let (xh, zh) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+    let mut certified = 0;
+    for a in [30.0, 1e3] {
+        let size = geom_core::Size::fixture(a);
+        let c = geom::Curve3::Ellipse(geom::Ellipse::anchored(s0, zh, xh, size, size));
+        for (delta, r) in [
+            (0.3, 1.0),
+            (1e-3, 1.0),
+            (0.05, 0.25),
+            (1e-6, 1.0),
+            (0.7, 2.0),
+        ] {
+            let o = s0 + Vec3::new(-(r - delta), 0.2 * r, 0.1 * r);
+            let s = sphere([o.x, o.y, o.z], r);
+            let truth = crate::curve_face::conic_oracle::exact::truth(&c, &s);
+            let w = (4.0 * r / a).min(1.0);
+            for eps in [1e-9, 1e-12] {
+                let band = Band::new(eps, 10.0 * eps).unwrap();
+                let Ok(Ok(CircleRoots::Certified(found))) =
+                    conic_quadric_roots(&c, -w, w, &s, band)
+                else {
+                    continue;
+                };
+                for &t in found.roots() {
+                    let near = truth
+                        .roots
+                        .iter()
+                        .map(|&q| geom::separation(q, t) * a)
+                        .fold(f64::INFINITY, f64::min);
+                    assert!(
+                        near <= 1e-14,
+                        "a {a}, δ {delta}, r {r}, ε {eps}: root {t} stands {near:e} m off the truth's"
+                    );
+                    certified += 1;
+                }
+            }
+        }
+    }
+    assert!(certified >= 4, "the poses certify ({certified} roots)");
 }

@@ -2,12 +2,15 @@
 id: a-conic-made-from-a-conic-is-rebuilt-from-its-centre-and-frame
 kind: issue
 title: A conic made from a conic is rebuilt from its centre and frame, and loses its placement
-status: open
+status: closed
+closed: 2026-12-13
 opened: 2026-11-23
 priority: P1
 cost: M
 parent: one-stored-form-waits-on-the-readers-of-a-conics-centre
 refs: [7510, 7258]
+branch: conic/maps
+pr: 9139
 ---
 
 

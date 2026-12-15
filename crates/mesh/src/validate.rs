@@ -4,11 +4,52 @@
 
 use std::collections::BTreeMap;
 
-use crate::cert;
 use crate::types::Mesh;
 use geom::Surface;
 use geom_core::{Point3, Vec3};
 use topo::FaceKey;
+
+/// **What an edge's triangle uses say about it**: the one verdict
+/// [`check_mesh`] reads of every edge and the cross-face census where
+/// the patches join (`tessellate::joined`, and `join::census`'s trigger)
+/// reads of every side between two shared ids. `uses` counts the
+/// triangles with the edge as a side; `balance` is `+1` for each that
+/// traverses it from its lesser end to its greater and `−1` for each the
+/// other way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EdgeUses {
+    /// Two triangles, traversing it in opposite directions: an edge of
+    /// the mesh of a solid.
+    Paired,
+    /// Fewer than two: a boundary edge, or an edge no triangle has.
+    Short,
+    /// More than two: an edge that is not manifold.
+    Past,
+    /// Two, the same way: their windings disagree.
+    OneWay,
+}
+
+impl EdgeUses {
+    /// The verdict on `uses` triangles with direction balance `balance`.
+    pub(crate) const fn of(uses: usize, balance: i64) -> Self {
+        if Self::past(uses) {
+            Self::Past
+        } else if uses < 2 {
+            Self::Short
+        } else if balance != 0 {
+            Self::OneWay
+        } else {
+            Self::Paired
+        }
+    }
+
+    /// Whether `uses` is more than an edge of the mesh of a solid has,
+    /// whatever its directions: what `join::census` asks before any
+    /// direction is read.
+    pub(crate) const fn past(uses: usize) -> bool {
+        uses > 2
+    }
+}
 
 /// Typed mesh-validity failure (closed enum).
 #[derive(Clone, Debug, PartialEq)]
@@ -59,9 +100,7 @@ pub enum MeshError {
     /// way. This is the other thing: a property RE-DERIVED from the
     /// emitted mesh, where the count is the only evidence there is.
     /// `tessellate` re-derives it too, in the cross-face census, which
-    /// is `debug_assertions`-only; in release this arm is the whole of
-    /// what sees a hole whose structural fact no guard in front of the
-    /// walk has found yet.
+    /// panics on a side used fewer than twice in every profile.
     ///
     /// The state is not otherwise unnamed — an empty patch leaves its
     /// face's chord segments used once by each neighbour, so the edge
@@ -105,16 +144,17 @@ pub enum MeshError {
     },
 }
 
-/// Checks that the mesh is **the mesh of a solid**: a closed,
-/// consistently wound 2-manifold with surface — every patch carrying
+/// Checks that the mesh is **the mesh of a solid**: closed and
+/// consistently wound at every edge, with surface — every patch carrying
 /// triangles, every triangle index valid and non-degenerate, every
 /// undirected edge shared by exactly two triangles traversing it in
-/// opposite directions.
+/// opposite directions. Vertices are not checked: an id whose triangles
+/// make more than one fan passes.
 ///
 /// **Surface is part of the contract, not a consequence of it.** The
-/// 2-manifold conditions are all universal over edges, so a mesh of no
-/// triangles satisfies every one of them vacuously; read as "closed
-/// 2-manifold" this function would therefore accept a mesh of nothing,
+/// edge conditions are all universal over edges, so a mesh of no
+/// triangles satisfies every one of them vacuously; read as "closed at
+/// every edge" this function would therefore accept a mesh of nothing,
 /// and so would every caller, each of which asks it whether it is
 /// holding a solid's boundary ([`MeshError::NoTriangles`] lists the
 /// producers). An empty patch beside filled ones is the same state per
@@ -125,8 +165,9 @@ pub enum MeshError {
 ///
 /// The check is **combinatorial only** — it inspects indices and
 /// counts, never positions: geometrically-zero-area slivers (distinct
-/// indices, coincident points) and globally-inverted shells both pass;
-/// [`signed_volume`] is the orientation backstop.
+/// indices, coincident points), globally-inverted shells and sheets that
+/// cross all pass. Whether each solid's mesh bounds a region is
+/// [`crate::read_bounds`]'s question.
 ///
 /// # Errors
 ///
@@ -154,24 +195,21 @@ pub fn check_mesh(mesh: &Mesh) -> Result<(), MeshError> {
             if tri[0] == tri[1] || tri[1] == tri[2] || tri[0] == tri[2] {
                 return Err(MeshError::DegenerateTriangle { triangle: *tri });
             }
-            for k in 0..3 {
-                let (a, b) = (tri[k], tri[(k + 1) % 3]);
-                let key = crate::boundary::edge_key(a, b);
-                let entry = edges.entry(key).or_insert((0, 0));
+            for (a, b) in crate::boundary::directed_sides(*tri) {
+                let entry = edges
+                    .entry(crate::boundary::edge_key(a, b))
+                    .or_insert((0, 0));
                 entry.0 += 1;
                 entry.1 += if a < b { 1 } else { -1 };
             }
         }
     }
     for (edge, (count, balance)) in edges {
-        match count {
-            1 => return Err(MeshError::BoundaryEdge { edge }),
-            2 => {
-                if balance != 0 {
-                    return Err(MeshError::MismatchedWinding { edge });
-                }
-            }
-            _ => return Err(MeshError::NonManifoldEdge { edge, count }),
+        match EdgeUses::of(count as usize, balance) {
+            EdgeUses::Paired => {}
+            EdgeUses::Short => return Err(MeshError::BoundaryEdge { edge }),
+            EdgeUses::OneWay => return Err(MeshError::MismatchedWinding { edge }),
+            EdgeUses::Past => return Err(MeshError::NonManifoldEdge { edge, count }),
         }
     }
     Ok(())
@@ -179,8 +217,11 @@ pub fn check_mesh(mesh: &Mesh) -> Result<(), MeshError> {
 
 /// The mesh's signed volume by the divergence theorem,
 /// `V = (1/6)·Σ det[a−o, b−o, c−o]` over all triangles, with `o` the
-/// positions' bbox centre — positive for outward-wound closed meshes
-/// (the global orientation invariant).
+/// positions' bbox centre: the volume of the region a closed mesh bounds
+/// where it bounds one ([`crate::read_bounds`]). Its sign is no reading of
+/// that: a mesh within δ of a body thinner than δ can cross itself and
+/// sum to either sign, and two sheets can cross while the sum stays
+/// positive (`crates/mesh/README.md` `[mesh.boundary]`).
 ///
 /// Two distinct properties, with distinct premises:
 ///
@@ -264,6 +305,12 @@ pub struct VolumeMismatch {
 /// What this sees that [`check_mesh`] cannot is GEOMETRY: a face meshed
 /// as its complement, or wound inward, is a closed manifold mesh whose
 /// volume misses by a face's worth.
+///
+/// **What it admits widens as `delta · area` nears `volume`**, a body
+/// thinner than δ. The band is two-sided, `|got − volume| ≤ delta · area`:
+/// once `delta · area` reaches `volume` it admits a mesh that encloses
+/// nothing, and once it reaches `2 · volume` one turned inside out. Whether
+/// a mesh bounds a region is [`crate::read_bounds`]'s question.
 pub fn check_volume(mesh: &Mesh, volume: f64, area: f64, delta: f64) -> Result<(), VolumeMismatch> {
     let got = signed_volume(mesh);
     let bound = delta * area;
@@ -278,6 +325,25 @@ pub fn check_volume(mesh: &Mesh, volume: f64, area: f64, delta: f64) -> Result<(
     }
 }
 
+/// How far a winding's normal is held above the rounding of its own
+/// corners ([`resolved_normal`]), in f64 epsilons of their largest norm.
+/// A charge owed a re-posing
+/// (`work/oneround/the-winding-read-charges-its-normal-at-the-corners-distance-from-the-origin.md`).
+pub const ROUNDING_ULPS: f64 = 8.0;
+
+/// [`ROUNDING_ULPS`] epsilons of `scale`.
+pub(crate) fn rounding_allowance(scale: f64) -> f64 {
+    ROUNDING_ULPS * f64::EPSILON * scale
+}
+
+/// **A triangle's coordinate scale**: the largest of its three corners'
+/// norms (each corner's distance from the origin, not its largest
+/// coordinate), the magnitude a stored corner rounds at.
+pub(crate) fn coordinate_scale(tri: [Point3<f64>; 3]) -> f64 {
+    let norm = |p: Point3<f64>| (p - Point3::origin()).norm();
+    norm(tri[0]).max(norm(tri[1])).max(norm(tri[2]))
+}
+
 /// **A triangle whose winding is inside the rounding of its own
 /// positions** ([`resolved_normal`]): what it is, in the numbers the one
 /// definition reads.
@@ -288,7 +354,7 @@ pub struct Unresolved {
     /// Its height over its longest side: its cross product over that
     /// side's length.
     pub height: f64,
-    /// The height it would have to exceed: [`cert::ROUNDING_ULPS`] f64
+    /// The height it would have to exceed: [`ROUNDING_ULPS`] f64
     /// epsilons of the largest of its corners' norms.
     pub allowance: f64,
 }
@@ -296,8 +362,8 @@ pub struct Unresolved {
 /// **A triangle's normal as wound, `(b − a) × (c − a)`, where its
 /// winding is resolved above the rounding of its own positions**
 /// (`crates/mesh/README.md` `[mesh.winding]`, the one definition): its
-/// cross product exceeds [`cert::rounding_allowance`] at its coordinate
-/// scale ([`cert::coordinate_scale`]) times its longest side. The cross
+/// cross product exceeds [`rounding_allowance`] at its coordinate
+/// scale ([`coordinate_scale`]) times its longest side. The cross
 /// product is the longest side times the height over it, so this holds
 /// the height against the allowance.
 ///
@@ -324,18 +390,15 @@ pub(crate) fn resolved_normal(tri: [Point3<f64>; 3]) -> Result<Vec3<f64>, Unreso
 }
 
 /// **The rounding of a triangle's normal**, as its two factors:
-/// [`cert::rounding_allowance`] at its coordinate scale
-/// ([`cert::coordinate_scale`]), and its longest side. Their product
+/// [`rounding_allowance`] at its coordinate scale
+/// ([`coordinate_scale`]), and its longest side. Their product
 /// bounds how far the cross product of its stored corners moves when each
 /// coordinate moves by its rounding: [`resolved_normal`] holds the normal's
 /// length above it, and [`folded`] each dot with its face's normal.
 fn normal_rounding(tri: [Point3<f64>; 3]) -> (f64, f64) {
     let [a, b, c] = tri;
     let longest = (b - a).norm().max((c - b).norm()).max((a - c).norm());
-    (
-        cert::rounding_allowance(cert::coordinate_scale(tri)),
-        longest,
-    )
+    (rounding_allowance(coordinate_scale(tri)), longest)
 }
 
 /// [`normal_rounding`]'s bound: its two factors' product.
@@ -414,7 +477,7 @@ pub struct UnresolvedWinding {
 
 /// Whether **every triangle's winding is resolved above the rounding of
 /// its own positions** (`crates/mesh/README.md` `[mesh.winding]`): its
-/// height over its longest side exceeds [`cert::ROUNDING_ULPS`] f64
+/// height over its longest side exceeds [`ROUNDING_ULPS`] f64
 /// epsilons of the largest of its corners' norms (its cross product
 /// exceeds that allowance times the side). Shape is not otherwise read:
 /// a thin triangle passes, and so does one small beside the kernel's ε.
@@ -515,6 +578,7 @@ mod tests {
             .chain([Point3::new(0.875, 1e-9, 0.0)])
             .collect();
         let patch = |triangles: Vec<[u32; 3]>| FacePatch {
+            solid: Default::default(),
             face: FaceKey::default(),
             triangles,
         };
@@ -522,6 +586,7 @@ mod tests {
             positions,
             patches: vec![patch(vec![[0, 1, 2]]), patch(vec![[0, 1, 4]])],
             boundaries: Vec::new(),
+            chordal: 1.0,
         };
         assert_eq!(check_winding(&mesh), Ok(()), "thin, and resolved");
         mesh.patches[1].triangles.push([0, 1, 3]);

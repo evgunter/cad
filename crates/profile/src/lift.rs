@@ -75,7 +75,7 @@
 use crate::path::PathError;
 use crate::path::program::{ArcData, ReplayError, ReplayErrorKind, Step, Target, replay};
 use crate::{ArcSweep, ProfileLoop, Segment};
-use geom_core::Tol;
+use geom_core::{Point2, Tol};
 
 /// How faithfully a lifted program reproduces its source loop, up to
 /// the reported seam rotation.
@@ -596,21 +596,19 @@ fn is_carrier_continuation(kind: &ReplayErrorKind<f64>) -> bool {
 // ------------------------------------------------------------------
 
 /// The source loop re-seamed at `rotation`, with its tangent junctions:
-/// its (vertex, segment, recorded directions) chain reindexed, every
-/// stored bit carried verbatim (a re-seam turns nothing, so a director
-/// and a radial are carried as they are), and each junction carried to
-/// its new index.
+/// its (vertex, segment) chain reindexed, every stored bit carried
+/// verbatim, and each junction carried to its new index.
 fn rotated(loop_: &ProfileLoop<f64>, tangent: &[usize], rotation: usize) -> Source {
     let n = loop_.vertices.len();
     let r = if n == 0 { 0 } else { rotation % n };
     let chain = (0..n).map(|k| {
         let i = (r + k) % n;
-        (loop_.vertices[i], loop_.segments[i], loop_.directions[i])
+        (loop_.vertices[i], loop_.segments[i])
     });
     let mut tangent: Vec<usize> = tangent.iter().map(|&j| (j % n + n - r) % n).collect();
     tangent.sort_unstable();
     Source {
-        loop_: ProfileLoop::from_directed_chain(chain),
+        loop_: ProfileLoop::from_chain(chain),
         tangent,
     }
 }
@@ -650,9 +648,8 @@ impl Verdict {
 /// exactly the source's tangent junctions, and its table holds the
 /// source's geometry.
 fn compare(want: &Source, got: &crate::ConstructedLoop<f64>) -> Verdict {
-    let (want_table, got_table) = (&want.loop_, got.as_loop());
-    if want_table.vertices.len() != got_table.vertices.len()
-        || want.tangent != got.constructed_joints()
+    let want_table = &want.loop_;
+    if want_table.vertices.len() != got.vertices().len() || want.tangent != got.constructed_joints()
     {
         return Verdict::incomparable();
     }
@@ -665,10 +662,10 @@ fn compare(want: &Source, got: &crate::ConstructedLoop<f64>) -> Verdict {
     // Each vertex with its leaving segment's stored fields: a line
     // stores none, an arc its centre, radius and sweep. Two loops whose
     // segments differ in kind do not correspond.
-    let rows = |l: &ProfileLoop<f64>| {
-        l.vertices
+    let rows = |vertices: &[Point2<f64>], segments: &mut dyn Iterator<Item = Segment<f64>>| {
+        vertices
             .iter()
-            .zip(&l.segments)
+            .zip(segments)
             .map(|(p, segment)| match segment {
                 Segment::Line => vec![p.x, p.y],
                 Segment::Arc(arc) => {
@@ -677,7 +674,16 @@ fn compare(want: &Source, got: &crate::ConstructedLoop<f64>) -> Verdict {
             })
             .collect::<Vec<_>>()
     };
-    let (want_rows, got_rows) = (rows(want_table), rows(got_table));
+    let (want_rows, got_rows) = (
+        rows(
+            &want_table.vertices,
+            &mut want_table.segments.iter().copied(),
+        ),
+        rows(
+            got.vertices(),
+            &mut got.segments().iter().map(|s| s.segment()),
+        ),
+    );
     if want_rows
         .iter()
         .zip(&got_rows)

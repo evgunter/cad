@@ -24,7 +24,7 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 57] = [
+pub(super) const SITES: [&str; 56] = [
     "class-circle",
     "zero-winding",
     "torus-parallel",
@@ -43,11 +43,7 @@ pub(super) const SITES: [&str; 57] = [
     "radial-fold",
     "segment-form-ends",
     "circle-incidence",
-    "form-uncharged",
     "lane-envelope-bound",
-    "cone-terms-unprojected",
-    "charge-circular",
-    "ellipse-term-dropped",
     "ruling-per-parameter",
     "cone-ruling-gate",
     "ruling-unplaced",
@@ -82,6 +78,9 @@ pub(super) const SITES: [&str; 57] = [
     "sphere-meridian-unprojected",
     "distance-raw-norm",
     "ruling-azimuth-unscaled",
+    "net-entry-unchecked",
+    "pair-enters-one-image",
+    "exact-tube-unrefused",
 ];
 
 fn on(site: &str) -> bool {
@@ -334,13 +333,6 @@ pub(super) fn circle_incidence<T: Real>(surface: &Surface<T>) -> Option<T> {
     (on("circle-incidence") && !matches!(surface, Surface::Sphere { .. })).then(T::zero)
 }
 
-/// A circle's chart form read at its computed harmonics alone, its
-/// coefficients' rounding uncharged: the bound misses a thin torus's
-/// cancellation at `f64` (its rows are `circle_lane_rows`).
-pub(super) fn form_uncharged<T: Real>(harmonics: T) -> Option<T> {
-    on("form-uncharged").then_some(harmonics)
-}
-
 /// The edge certificate's stated chart image metered at its schedule's
 /// samples again rather than bounded over the span through its pcurve
 /// certificate (its rows are `pcurve_cache::stated_image_rows`).
@@ -424,29 +416,6 @@ pub(crate) fn lane_envelope_bound() -> bool {
     on("lane-envelope-bound")
 }
 
-/// A cone section's form coefficients charged at their parts' reaches
-/// alone, the projection's `|d|`-scale rounding uncharged: the charge
-/// misses a needle cone's section far from its apex (its rows are
-/// `circle_lane_rows`).
-pub(crate) fn cone_terms_unprojected() -> bool {
-    on("cone-terms-unprojected")
-}
-
-/// A conic's charge read as a circle's, `|a| = |b|`: the reach and the
-/// cone's levers read the first semi-axis for both, so an ellipse whose
-/// second is the larger is under-charged (its rows are
-/// `ellipse_lane_rows`).
-pub(crate) fn charge_circular() -> bool {
-    on("charge-circular")
-}
-
-/// The second harmonic's cosine coefficient read as a circle's, the
-/// ellipse's `(a² − b²)` part dropped: the form's bound misses an
-/// eccentric ellipse's (its rows are `ellipse_lane_rows`).
-pub(crate) fn ellipse_term_dropped() -> bool {
-    on("ellipse-term-dropped")
-}
-
 /// An arc rim's decided weight margins left out of its envelope: the
 /// envelope misses a column whose weight is off `cos(h/2)` inside the
 /// band (its rows are `iso_arc_weight_miss` and its search).
@@ -507,4 +476,27 @@ pub(super) fn first_reading_kept(kept: bool) -> Option<bool> {
 /// (`first-reading-sym-discarded-on-pass`) where it keeps them.
 pub(super) fn first_reading_sym_discarded_on_pass() -> bool {
     on("first-reading-sym-discarded-on-pass")
+}
+
+/// The plane × NURBS incidence lane admits its fitted chart image with
+/// the certificate's limbs read as zero, its check not run
+/// (`edge_nurbs::plane_nurbs_incidence`; its rows are `edge_nurbs`'s
+/// `net_entry_rows`).
+pub(crate) fn net_entry_unchecked() -> bool {
+    on("net-entry-unchecked")
+}
+
+/// The NURBS pair lane enters chart A's fitted image for both charts
+/// (`edge_nurbs::nurbs_pair_limbs`; its rows are `edge_nurbs`'s
+/// `net_entry_rows`).
+pub(crate) fn pair_enters_one_image() -> bool {
+    on("pair-enters-one-image")
+}
+
+/// The NURBS pair lane returns a tube proved about an exact chart's
+/// polyline as its bound, the refusal dropped (`edge_nurbs`'s
+/// `tube_about_admitted`; its row is `net_entry_rows`'
+/// `a_tube_about_an_exact_charts_polyline_is_refused_by_name`).
+pub(crate) fn exact_tube_unrefused() -> bool {
+    on("exact-tube-unrefused")
 }

@@ -723,3 +723,56 @@ mod offer_tests {
         );
     }
 }
+
+/// **An enclosure a test states** ([`crate::solved::Encloses`]): the
+/// parameters `over` and the carrier's length `length` over them, as a
+/// search would have proved them. The test door for an enclosure, as
+/// [`fixture`] is for a number: a test is the author of the root it
+/// encloses, and it stands behind the `test-support` feature, which no
+/// non-dev dependency edge enables.
+#[must_use]
+pub const fn enclosure(over: (f64, f64), length: f64) -> Stated {
+    Stated { over, length }
+}
+
+/// What [`enclosure`] states.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stated {
+    over: (f64, f64),
+    length: f64,
+}
+
+impl crate::solved::Encloses for Stated {
+    fn over(&self) -> (f64, f64) {
+        self.over
+    }
+
+    fn length(&self) -> f64 {
+        self.length
+    }
+}
+
+/// **A test's certificate for [`crate::solved::admit_net`]**: a bound a
+/// row states, standing for what a certificate would have measured. Only
+/// test builds compile it, so a production caller of the entry still has
+/// to return a certificate's own result.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TestCertificate {
+    bound: f64,
+}
+
+impl TestCertificate {
+    /// A certificate that bounded `bound`, as the row states it.
+    #[must_use]
+    pub const fn bounding(bound: f64) -> Self {
+        Self { bound }
+    }
+
+    /// The bound the row stated.
+    #[must_use]
+    pub const fn bound(self) -> f64 {
+        self.bound
+    }
+}
+
+impl crate::solved::net_certificate_roster::Listed for TestCertificate {}

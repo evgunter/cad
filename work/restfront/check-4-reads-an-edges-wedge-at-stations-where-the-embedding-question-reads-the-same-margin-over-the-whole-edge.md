@@ -68,3 +68,21 @@ takes:
   there (the EMBED row above).
 
 `embed/remeter` changed nothing in `validate.rs` or in check 4.
+
+## Beside a spline face, 2026-12-15
+
+From EMBEDSMOOTH's `a-spline-faces-smooth-edge-walk-carries-no-drift-bound`
+(branch `embedsmooth/drift-bound`). Beside a spline face check 4 no
+longer reads its stations alone: the fold carries what they agree on
+across each span between them by how far the faces' normals turn
+(`WedgeWalk::covers`, `"wedge_chart_span"`), the dihedral's sine for a
+crease, so a crease beside a spline face that pinches between stations
+past the bound's room escalates at `WedgeRung::Span` and is left
+unmarked. A seam or a wedge end beside a spline face is not carried at
+all and is left unmarked
+(`a-tangency-beside-a-spline-face-is-not-carried-across-its-spans`). That is a span bound on the class, not the enclosure fold
+this row asks for: the margin it decides is the station's less the
+span's turn, levered at the stations' arm, and an edge between two
+analytic faces still reads its stations alone
+(`embedsmooth/an-analytic-pairs-stations-stand-for-the-whole-edge-with-no-span-argument`).
+

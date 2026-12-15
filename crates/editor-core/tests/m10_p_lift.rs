@@ -240,7 +240,6 @@ fn a_dual_seed_on_a_profile_parameter_now_carries_a_tangent() {
         let lp = profile::replay_guided(steps, &records[li], Tol::witness())
             .expect("the seeded elaboration keeps the nominal structure");
         seen_tangent |= lp
-            .as_loop()
             .vertices()
             .iter()
             .any(|v| v.x.deriv != 0.0 || v.y.deriv != 0.0);
@@ -361,7 +360,7 @@ fn a_wide_interval_binding_aborts_typed_rather_than_certifying() {
 ///
 /// What this row does NOT show is a seeded tangent: an unseeded
 /// document evaluation has none to carry, and the seed is
-/// `EvalOptions::seed`'s door (`m10_4_seed`). The seam this unit opened
+/// `EvalOptions::seeding`'s door (`m10_4_seed`). The seam this unit opened
 /// is that a seed PRESENT in the environment reaches the vertices, and
 /// that is asserted one door down, at
 /// [`a_dual_seed_on_a_profile_parameter_now_carries_a_tangent`], on the

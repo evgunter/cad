@@ -130,6 +130,7 @@ impl<T: Decide> PlaneTorusPose<T> {
                 Ok(_) | Err(SectionError::Spiric(_) | SectionError::Size { .. }) => true,
                 Err(
                     e @ (SectionError::WrongLane { .. }
+                    | SectionError::ApexStandOff(_)
                     | SectionError::NoRegion { .. }
                     | SectionError::DegenerateOperand { .. }
                     | SectionError::ConeAtTheBand { .. }
@@ -302,21 +303,20 @@ pub enum PtPinch {
 
 impl<T: Decide> PlaneTorusMeridian<T> {
     /// The torus about the unit `axis` through `center` with radii
-    /// `[R, r]`, against the plane through `q` with normal `n` (any
-    /// length).
+    /// `[R, r]`, against `site`.
     #[must_use]
     pub fn new(
         (center, axis, radii): (Point3<T>, geom_core::Vec3<T>, [T; 2]),
-        (q, n): (Point3<T>, geom_core::Vec3<T>),
+        site: crate::PlaneSite<T>,
     ) -> Self {
-        let n = n.normalize();
+        let n = site.normal();
         let (perp, s) = square_part(n, axis);
         Self {
             center,
             axis,
             across: perp / s,
             radii,
-            h: n.dot(q - center),
+            h: T::zero() - site.offset(center),
             s,
             na: n.dot(axis),
         }
@@ -407,11 +407,10 @@ impl<T: Decide> PlaneTorusMeridian<T> {
     }
 }
 
-/// The tilted pose's gap and count (module docs), the plane through `q`
-/// with normal `n`.
+/// The tilted pose's gap and count (module docs) against `site`.
 fn tilted<T: Decide>(
     ring: Ring<T>,
-    site: (Point3<T>, geom_core::Vec3<T>),
+    site: crate::PlaneSite<T>,
     band: Band,
 ) -> Result<(PtStance, TorusGap<T>), TorusPoseRefusal> {
     let meridian = PlaneTorusMeridian::new((ring.center(), ring.axis(), ring.radii()), site);

@@ -208,6 +208,7 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
         let (tb, _) = m.trace(b, side_b).expect("a coaxial support traces");
         let blend = minted_arm(
             Ok::<_, ()>(m.blend(ta, tb, geom_core::Size::fixture(RADIUS), Branch::Rim)),
+            sweep::blend::BlendKind::Fillet,
             geom_core::Tol::witness(),
         );
         let Surface::Torus { frame, ring, .. } = blend.surface else {
@@ -235,6 +236,7 @@ fn the_coaxial_arm_answers_each_ball_side_pair_as_pinned() {
             let (tb, _) = m.trace(b, side).expect("traces");
             minted_arm(
                 Ok::<_, ()>(m.blend(ta, tb, geom_core::Size::fixture(RADIUS), Branch::Rim)),
+                sweep::blend::BlendKind::Fillet,
                 geom_core::Tol::witness(),
             )
         };
@@ -366,7 +368,7 @@ fn the_ruled_arm_answers_each_ball_side_pair_as_pinned() {
                 Branch::Rim,
                 geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
             )
-            .minted(geom_core::Tol::witness());
+            .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
         let Surface::Cylinder {
             frame: carrier_frame,
             ..
@@ -415,7 +417,7 @@ fn the_plane_plane_bands_u_ref_is_its_first_supports_foot_direction() {
             convexity,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
-        .minted(geom_core::Tol::witness());
+        .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
         let Surface::Cylinder {
             frame: carrier_frame,
             ..
@@ -446,10 +448,9 @@ fn the_plane_plane_bands_u_ref_is_its_first_supports_foot_direction() {
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
         .expect("the arm records")
-        .mint(
-            None,
-            geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
-        )
+        .regulated(geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"))
+        .expect("a cylinder's band regulates")
+        .mint()
         .expect("a cylinder needs no token");
         let Surface::Cylinder { frame, .. } = blend.surface else {
             panic!("{convexity}: the plane–plane arm mints a cylinder at Interval");

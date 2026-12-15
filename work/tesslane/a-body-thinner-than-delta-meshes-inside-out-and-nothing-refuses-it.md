@@ -2,10 +2,13 @@
 id: a-body-thinner-than-delta-meshes-inside-out-and-nothing-refuses-it
 kind: issue
 title: A body thinner than δ meshes as one sheet counted twice: tessellate returns Ok with a mesh of zero or negative signed volume, check_volume's bound is vacuous there, and the export gate reverses every facet
-status: open
+status: closed
 opened: 2026-11-23
 priority: P1
-cost: M
+cost: H
+branch: tesslane/mesh-boundary-read
+closed: 2026-12-15
+pr: 9299
 ---
 
 
@@ -94,3 +97,29 @@ It bears on what says a mesh has an inside (PR 8244) as the bored ball above doe
 ## Two volume rows that assert a measurement (2026-12-08)
 
 Found weighing `how-few-pieces-a-turn-the-angular-cap-can-allow`. `split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit` bounds the mesh's volume above by the body's (`1 + 1e-9`), which is not a relation a body with a bore has: at 6 pieces a turn the bored ball at δ 3 encloses 1.105 of it (run 47922529184). `snowman::a_cap_thinner_than_delta_encloses_its_volume` asks for at least half, by its own doc a relation measured on its cells, and a cap of height 0.05 at δ 1 encloses 0.236 at 6. Both rows are rewritten to what this row's answer promises when it closes; until then each is a pin on one sizing.
+
+## Ev's answer (PR 8244, 2026-12-09), and what this row builds now
+
+The shell-sign check PR 7592 decided is replaced. Ev, on the three rulings of `[ev]` PR 8244: "1. great! 2. (a) sounds good. i don't want (b) (except incidentally, if there's some "export part of this" thing; it's very weird for it to be conditional on overlap) 3. cool".
+
+So this row builds `crates/mesh/README.md` `[mesh.boundary]` as it now stands on main:
+
+- the read: per solid, every edge used as often one way as the other, every point off the mesh winding 0 or 1, and along each triangle 1 just behind and 0 just in front; exact, on the f32 coordinates a file holds, corners matched by coordinate; no ε, no body, no shell's role, no volume's sign;
+- each patch names its solid and the mesh its δ;
+- the STL writers take only a mesh that passed, by type, and refuse typed, naming δ and what failed; `tessellate` does not read it;
+- a file of several solids that touch or overlap is written as it is. One file per solid is not built as a stricter form of that (Ev does not want an export that depends on overlap); it would only ever arrive as part of some general "export part of this";
+- that the read refuses meshes admesh passes is accepted.
+
+PR 8233 (`tesslane/shell-sign-at-export`) built the sign check and is not merged; its check and its door are what this replaces. The counts the read was measured against (14,131 meshes, by a prototype of an earlier wording that is in no tree) are in PR 8244's body and in `work/tesslane/log.md`'s 2026-12-04 entry; the unit re-counts on its own read.
+
+## Closed (2026-12-15, PR 9299, `tesslane/mesh-boundary-read`)
+
+`[mesh.boundary]` is built as Ev answered on PR 8244:
+- **The read.** `mesh::read_bounds(&Mesh) -> Result<Bounds<'_>, Unbounded>` decides, in exact arithmetic on the positions as an STL file holds them (f32), whether each solid's triangles bound a region as the clause states it: every edge used as often one way as the other, every point off the mesh winding 0 or 1, and along each triangle 1 just behind and 0 just in front. It reads no ε, no body and no volume sign. `tessellate` does not call it.
+- **The door.** `stl::write_binary` and `stl::write_ascii` take `&mesh::Bounds`, so a mesh that has not passed the read cannot be written, by type. A refusal is typed (`Unbounded`), names δ and what failed, and says a finer δ may separate the faces where that is true.
+- **This row's bodies.** The bored ball and the thin ring at a δ coarser than their walls are refused by the read with winding −1 (`stl`'s families), and written at a δ that parts their faces.
+- **The old understanding.** "Positive signed volume means outward" is gone from `validate`, the guide, the demos and the rows that held it; `check_volume` says where it is vacuous.
+
+The `sweep` row `snowman::a_cap_thinner_than_delta_encloses_its_volume`, which older items cite, is now `snowman::a_cap_thinner_than_delta_bounds_a_region`: it asserts the read's verdict on each cell and no share of the volume.
+
+Left open, each with its own item: the read's cost where many triangles meet one point or line (`the-boundary-read-is-quadratic-in-the-triangles-through-one-point-or-line`); exact arithmetic's several homes (`the-exact-arithmetic-has-two-homes-in-five-copies`); a touch that f32 narrowing turns into a crossing (`f32-narrowing-can-turn-a-touch-into-a-crossing`); an empty mesh passing (`work/export/stl-writes-a-solid-for-a-mesh-with-no-triangles.md`).
