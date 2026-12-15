@@ -365,22 +365,27 @@ impl<T: SpanLocate> Carry<T> for T {
 
 impl<T: SpanLocate> Carry<T> for Tracked<T> {
     fn exact(value: T) -> Self {
+        // bare-rounding: re-pose — a door read in a computation owed a re-posing.
         Tracked::exact(value)
     }
 
     fn ratio(value: T) -> Self {
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         Tracked::ratio(value)
     }
 
     fn placed(value: T, rounding: Rounded<f64>) -> Self {
+        // bare-rounding: re-pose — a door read in a computation owed a re-posing.
         Tracked::placed(value, rounding)
     }
 
     fn step(self, y: Self, t: Self) -> Self {
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         Tracked::step(self, y, t)
     }
 
     fn value(self) -> T {
+        // bare-rounding: re-pose — a door read in a computation owed a re-posing.
         Tracked::value(self)
     }
 }
@@ -702,6 +707,7 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
             .iter()
             .map(|p| (*p - Point3::origin()).norm())
             .fold(T::zero(), T::max);
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let read = rounding_charge(
             T::from_f64(2.0) * (reach + (q - Point3::origin()).norm() + self.centre.norm()),
         );
@@ -739,6 +745,7 @@ fn cut_rounding<T: SpanLocate>(cell: &Cell<T>) -> f64 {
     if super::mutants::spline_cut_uncharged() {
         return 0.0;
     }
+    // bare-rounding: re-pose — a door read in a computation owed a re-posing.
     Tracked::net_drift(cell.net.iter().copied(), WEIGHT).unwrap_or(f64::INFINITY)
 }
 
@@ -935,6 +942,7 @@ impl<T: Decide, C: Carry<T>> Cell<T, C> {
             let (r0, r1) = (cell.rect[at], cell.rect[at + 1]);
             let (w0, w1) = (rect[at], rect[at + 1]);
             if w0 > r0 {
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 cell = cell
                     .split_at(
                         pu,
@@ -946,6 +954,7 @@ impl<T: Decide, C: Carry<T>> Cell<T, C> {
             }
             let (r0, r1) = (cell.rect[at], cell.rect[at + 1]);
             if w1 < r1 {
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 cell = cell
                     .split_at(
                         pu,

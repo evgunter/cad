@@ -1202,15 +1202,18 @@ fn section_reach<T: geom_brep::ScalarLanes>(
     Ok(match wall {
         geom::Surface::Cylinder { frame, .. } => {
             let axis = frame.axis();
+            // cover-reader: two-sided — the section table's plane-cylinder, plane-cone and plane-torus arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
             let (below, above) =
                 crate::cover::face_axial_range(body, face, p, axis, band).map_err(uncovered)?;
             SectionReach::Cylinder(WallReach {
+                // cover-reader: two-sided — the section table's plane-cylinder and plane-cone arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
                 at: p,
                 below,
                 above,
                 across: crate::cover::face_reach_from(body, face, p, band).map_err(uncovered)?,
             })
         }
+        // cover-reader: two-sided — the section table's plane-cylinder, plane-cone and plane-torus arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
         geom::Surface::Cone { .. } => SectionReach::Cone(
             crate::cover::cone_face_reach(body, face, p, (wall, within), band)
                 .map_err(uncovered)?,
@@ -2441,6 +2444,7 @@ fn section_pin_refusal<T: Decide>(
     let EulerOpError::DescriptionUncertified { error, .. } = &refusal else {
         return refusal.into();
     };
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     let Some(rho) =
         geom_brep::carrier_resolution::resolution(&spec.carrier, spec.param_start, spec.param_end)
     else {

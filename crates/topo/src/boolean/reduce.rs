@@ -646,10 +646,12 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
             .face_views()
             .map(|f| {
                 let (key, kind) = (f.key(), f.expect_described().kind());
+                // cover-reader: refuses — the operand gate grants on non-overlap of an unsupported face's box: a bigger box refuses an operation unless the narrow phase parts the pair
                 Ok((key, kind, crate::boxes::face_box(other, key, pad, band)))
             })
             .collect::<Result<_, BooleanError>>()?;
         for (face, kind) in offenders {
+            // cover-reader: refuses — the operand gate grants on non-overlap of an unsupported face's box: a bigger box refuses an operation unless the narrow phase parts the pair
             let boxed = crate::boxes::face_box(body, face, pad, band);
             for &(other_face, other_kind, ref other_box) in &others {
                 if boxed.overlaps(other_box)
@@ -761,6 +763,7 @@ fn vertex_face_side<T: geom_brep::ScalarLanes>(
         // The normal is levered by the face's extent from below, its
         // certified boundary edges': a face with none has no extent to
         // read it over, which is what failed, not the normal.
+        // cover-reader: refuses — the face's extent from below is read only to name a face with no certified boundary edge before its normal is read over that extent (planar_axis): a face with none refuses, and the extent's size decides nothing here
         crate::cover::face_extent_below(y, face).ok_or(VertexRefusal::Plane(
             "the face has no certified boundary edge to read its normal over",
         ))?;
@@ -926,6 +929,7 @@ fn face_tree<T: geom_brep::ScalarLanes + Bounds>(
                 max_z: f64::NEG_INFINITY,
             }
         } else {
+            // cover-reader: prunes — the C10 candidate tree over face boxes: loose is slower work, never a different answer
             boxes::face_box(y, f, pad, band)
         });
     }
@@ -1016,6 +1020,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // preserved pair-for-pair.
         #[cfg(feature = "sweep-testing")]
         let candidates: Vec<usize> = match &tree {
+            // cover-reader: prunes — edge boxes in the C10 tree's edge pass: loose is slower work, never a different answer
             Some(t) => t.overlapping(REDUCE_EDGE_FACES, &boxes::edge_box(x, edge_key, pad)),
             // The idealized reference's candidate set: every face, in
             // arena order. Reachable only through the gated
@@ -1023,6 +1028,7 @@ pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
             None => (0..faces.len()).collect(),
         };
         #[cfg(not(feature = "sweep-testing"))]
+        // cover-reader: prunes — edge boxes in the C10 tree's edge pass: loose is slower work, never a different answer
         let candidates: Vec<usize> =
             tree.overlapping(REDUCE_EDGE_FACES, &boxes::edge_box(x, edge_key, pad));
         let mut ci = 0;
@@ -2081,6 +2087,7 @@ fn held_at_corners<T: Decide>(
         };
         let line = matches!(certified(edge)?.carrier(), geom::Curve3::Line(_));
         let base = point(from);
+        // cover-reader: two-sided — a line edge's reach from a face's corner is the arm of the corner's convexity (geom_brep::sector_shape), read once on a line, where the cover is the reach itself: a looser cover lengthens the arm and reads the corner's turn definite sooner
         Ok(line
             .then(|| crate::cover::departure_reach(y, edge, base))
             .flatten()
@@ -2438,6 +2445,7 @@ fn locus_window<T: Decide>(
     }
     let line = locus.as_line()?;
     let dir = line.dir.get();
+    // cover-reader: examines — an edge cover's range along a glued tangent line, widened by its ball's radius, bounds the stretch of the line its meetings with the edge are read over: a bigger cover reads more of the line, where the edge has no point, and finds the same meetings
     let cover = crate::cover::edge_cover_linked(x, view).ok()?;
     let (lo, hi) = cover.range_along(dir);
     let (_, radius) = cover.ball();
@@ -4340,8 +4348,9 @@ fn meeting_on_rim<T: geom::StoresFoot>(
 ///   [`CurvedEvent::Pierce`]: the first, the sweep reading the fragments
 ///   again. A meeting outside the trim is no event of this face.
 /// - With no meeting on the face, each end is placed on it
-///   ([`crate::contain::placement_on_carrier`]) and recorded
-///   where it lies: on a vertex, on an edge (split there), or inside.
+///   ([`crate::contain::placement_unheld`]) and recorded where it lies:
+///   on a vertex, on an edge (split there), or inside, citing the
+///   in-trim foot its distance was decided Zero from.
 ///
 /// # Errors
 ///
@@ -4443,7 +4452,7 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
     }
     let mut recorded = false;
     for (w, pw) in ends {
-        let (placement, on, chart) = crate::contain::placement_unheld(y, face, pw, band)
+        let (placement, on, foot) = crate::contain::placement_unheld(y, face, pw, band)
             .map_err(|e| esc(e, x_is.other(), face))?;
         match placement {
             CurvedPlacement::Trim(Some(FaceContainment::OnVertex(vy))) => {
@@ -4463,10 +4472,13 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
                 push_vv(contacts, x_is, w, wy, on);
             }
             CurvedPlacement::Trim(Some(FaceContainment::In)) => {
-                push_vf(contacts, x_is, w, face, on);
-                if let Some(uv) = chart {
-                    contacts.chart_point(x_is, w, face, uv);
-                }
+                let Some(foot) = foot else {
+                    return Err(BooleanError::ClassificationInvariant {
+                        what: "spline face: an end placed in the trim names no foot",
+                    });
+                };
+                push_vf(contacts, x_is, w, face, Some(foot.margin));
+                contacts.chart_point(x_is, w, face, foot.uv);
             }
             // OffCarrier → Out (a reading: an edge's end is not held on the
             // face's carrier, and one off it is not on the face).
@@ -7181,8 +7193,8 @@ fn vertex_on_curved_face_at<T: Decide + crate::props::AtRestPolicy>(
         // planar sweep writes ([`vertex_on_face`]).
         Some(FaceContainment::In) => {
             push_vf(contacts, x_is, vx, face, on_carrier);
-            if let Some(uv) = chart {
-                contacts.chart_point(x_is, vx, face, uv);
+            if let Some(foot) = chart {
+                contacts.chart_point(x_is, vx, face, foot.uv);
             }
             return Ok((Placement::Recorded, None));
         }
