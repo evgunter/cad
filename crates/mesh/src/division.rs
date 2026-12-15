@@ -278,7 +278,9 @@ impl Division {
 /// rim's ends are, so the division is laid again with it and the cut
 /// read again on the new chains; a round that adds none ends it, and
 /// past [`crate::lens::MAX_LENS_ROUNDS`] the first face still cut
-/// refuses as the cut refuses.
+/// refuses as the cut refuses. The bound is the cut's own budget, and no
+/// row reaches it: each round lays every earlier point a line, so a lens
+/// a cut point leaves is the cut's to clear in that round.
 ///
 /// # Errors
 ///

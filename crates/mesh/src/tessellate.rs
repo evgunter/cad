@@ -611,7 +611,9 @@ fn mesh_faces<'m>(
 
 /// **The faces a decline moves**: each face holding an edge whose chord
 /// parameters the second chord pass changed, and each face whose reading
-/// of its run's division changed.
+/// of its run's division changed. Meshing every face again would give the
+/// same bytes, so no row tells the two apart; the faces it leaves are
+/// renamed ([`renaming`]) for the time it saves.
 fn touched(
     body: &Body<f64>,
     first: &crate::chords::ChordPass,
