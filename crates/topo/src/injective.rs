@@ -54969,7 +54969,8 @@ mod contact_depth_rows {
     /// knot domain, the jet reads the whole space and the point refuses.
     #[test]
     fn a_spline_corner_on_its_charts_own_corner_is_read_inside_the_chart() {
-        let cases: [(&str, [f64; 3], f64, (Side, Side)); 3] = [
+        type Case = (&'static str, [f64; 3], f64, (Side, Side));
+        let cases: [Case; 3] = [
             (
                 "inside, (½, ½)",
                 [0.125, -0.125, 0.125],
