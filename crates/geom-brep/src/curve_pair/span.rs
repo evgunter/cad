@@ -417,7 +417,7 @@ pub enum RootPlace {
 
 /// PROBE: variant B of the antipode fork.
 fn probe_gap_both() -> bool {
-    std::env::var_os("MC_GAP_BOTH").is_some()
+    std::env::var_os("MC_GAP_BOTH").is_none()
 }
 
 /// A reader's certificate of the end rule's run ([`Span::place_root`]):
