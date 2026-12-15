@@ -62,7 +62,7 @@ pub struct Unbounded {
 /// [`Self::Edge`], [`Self::Winding`] and [`Self::Side`] are the clause's
 /// refusals, which name δ and say a finer δ may separate the faces
 /// (`crates/mesh/README.md` `[mesh.boundary]`). [`Self::IndexOutOfRange`]
-/// and [`Self::NotFinite`] are a mesh no file can hold, which no δ
+/// and [`Self::NotFinite`] are a triangle no file can hold, which no δ
 /// changes, so they say neither.
 #[derive(Clone, Debug, PartialEq)]
 pub enum BoundaryFailure {
@@ -72,8 +72,10 @@ pub enum BoundaryFailure {
         /// The index.
         index: u32,
     },
-    /// A position a triangle names has no finite `f32` coordinate, so no
-    /// file can hold it.
+    /// A position some triangle names has a coordinate that is not finite
+    /// once narrowed to `f32`, a finite `f64` beyond `f32`'s range
+    /// included, so no file, which holds `f32`, can hold it. A position
+    /// no triangle names is not read, and reaches no file.
     NotFinite {
         /// The position's index.
         index: u32,
@@ -89,7 +91,8 @@ pub enum BoundaryFailure {
         forward: u32,
         /// How many traverse it from `to` to `from`.
         backward: u32,
-        /// The faces of the triangles that use it.
+        /// The faces of the triangles that use it, each once, in the order
+        /// of its first triangle in the mesh.
         faces: Vec<FaceKey>,
     },
     /// Points off the mesh as near `at` as one likes wind `winding`
@@ -99,7 +102,11 @@ pub enum BoundaryFailure {
         at: [f64; 3],
         /// The winding.
         winding: i64,
-        /// The faces of the triangles through `at`.
+        /// The faces of the triangles through the exact point `at` reads,
+        /// each once, in the order of its first triangle in the mesh: the faces around
+        /// it. Where the winding is a class's, read in front of a point the
+        /// read chose on one triangle alone, that is the one triangle's
+        /// face.
         faces: Vec<FaceKey>,
     },
     /// Just behind and just in front of a triangle of `face` near `at`,
@@ -114,7 +121,8 @@ pub enum BoundaryFailure {
         behind: i64,
         /// The winding just in front of it.
         front: i64,
-        /// The faces of the triangles through `at`.
+        /// The faces of the triangles through the exact point `at` reads,
+        /// each once, in the order of its first triangle in the mesh.
         faces: Vec<FaceKey>,
     },
 }
@@ -180,7 +188,8 @@ impl std::error::Error for Unbounded {}
 ///
 /// [`Unbounded`]. First, over every patch in order before any solid is
 /// read, the first triangle corner naming a position the mesh does not
-/// hold or one with no finite `f32` coordinates. Then the solids, in the
+/// hold, or a position whose `f32` narrowing is not finite (a position
+/// no triangle names is not read). Then the solids, in the
 /// order their first patches come, each refused at its first failure: of
 /// its unbalanced edges, the one whose two corner ids (numbered in
 /// triangle order) are least; else two triangles overlapping in a plane,
@@ -250,7 +259,8 @@ pub fn read_bounds(mesh: &Mesh) -> Result<Bounds<'_>, Unbounded> {
         }
         solid::read(&tris, &coords).map_err(|found| {
             let face = |t: usize| mesh.patches[tris[t].patch].face;
-            let faces = |ts: Vec<usize>| {
+            let faces = |mut ts: Vec<usize>| {
+                ts.sort_unstable();
                 let mut seen = HashSet::new();
                 ts.into_iter()
                     .map(face)

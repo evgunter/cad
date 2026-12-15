@@ -29,7 +29,9 @@ Release builds; one solid each.
 
 The cubes were the class ray walking every live triangle once per class; the fix pass reads an axis ray by box query, and the shape is gone. The fans and books are the pairs and contacts above, and remain. They became about twice as slow in the fix pass: its interval filter is now `interval_transcendentals::DInterval` (one home with `geom_core::Interval`), heavier per operation than the read's own interval was.
 
-The first review measured an ordinary ball (80 to 986,048 triangles) at 5.5–9.2 µs a triangle, about four times `tessellate`, linear; the second a hand sphere linear to 2.56M triangles (22.7 s), and a ball at δ 1e-6 (about 10M triangles) killed for memory, not attributed to the read or to `tessellate`.
+The first review measured an ordinary ball (80 to 986,048 triangles) at 5.5–9.2 µs a triangle, about four times `tessellate`, linear; the second a hand sphere linear to 2.56M triangles (22.7 s).
+
+A probe of a ball at δ 1e-6 (about 10M triangles) was killed for memory; the kill was not traced to `tessellate` or to the read.
 
 ## What closing it takes
 
