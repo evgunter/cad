@@ -489,3 +489,6 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - Every one is in the landing census's known classes: pinned_corners ×8 (A), face_face_touch ×3 (E1/F), the grazing and slab rows, bool3 (G), curved_notch and m5 f4 (D), and the late-alphabet tests.
   - That agrees with the lane's workspace census: all 86 reds after the change were red on the gate already, with nothing moving from built to refused.
   - Closure is still running.
+- 2026-12-15 14:00Z (orchestrator): merged PR 9376 into embedgate/gate; the gate is at 0d02075ee8.
+  - Closure CI on a9e81129c0 has 12 reds, all red on 9341's base run: editor-core pinned corners, union_pinch ×2, split_and_shell carry ×2, mesh collapsed_rows and needle funnel, and step-import poles ×5.
+  - Kernel: only known sweep landing-census reds. Lint is green.
