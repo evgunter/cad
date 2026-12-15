@@ -191,7 +191,8 @@ impl Dyadic {
     /// the range `|v|` lies in:
     ///
     /// - a double: the value itself, `lo = hi`;
-    /// - `f64`'s normal range: at most two steps wide;
+    /// - `f64`'s normal range: one step wide, the floor and the ceiling of
+    ///   its top 64 bits on the double grid;
     /// - the subnormal range, `[2⁻¹⁰⁷⁴, 2⁻¹⁰²²)`: at most three steps,
     ///   the scaled value rounded to the nearest subnormal before the step;
     /// - `(2⁻¹⁰⁷⁵, 2⁻¹⁰⁷⁴)`: zero on the near side and at most two steps on
@@ -470,7 +471,7 @@ mod tests {
     /// **Bounds enclose the exact value at every magnitude**, from the
     /// least subnormal squared to past `f64`'s range, exactly checked,
     /// and keep each range's width ([`Dyadic::bounds`]): the value itself
-    /// where it is a double, two steps in the normal range, three in the
+    /// where it is a double, one step in the normal range, three in the
     /// subnormal range, two between `2⁻¹⁰⁷⁵` and `2⁻¹⁰⁷⁴` and one below.
     /// Red with `scaled_toward` stepping outward on an exact subnormal, or
     /// not stepping on an inexact one.
@@ -500,7 +501,7 @@ mod tests {
                 let at = |k: i64| Dyadic::from_parts(BigInt::from(1), k);
                 let size = v.abs();
                 let steps = if size >= at(-1022) {
-                    2
+                    1
                 } else if size >= at(-1074) {
                     3
                 } else if size > at(-1075) {

@@ -578,11 +578,17 @@ pub fn triple_product(p: [f64; 3], q: [f64; 3], r: [f64; 3]) -> Expansion {
 /// the sign is the exact expansion's, `[dir, p, q] − [dir, p, o] − [dir, o, q]`
 /// ([`triple_product`]).
 ///
-/// The filter's bound and the expansion's exactness hold while no
-/// product leaves the normal range, which every nonzero coordinate
-/// within `2^±300` ensures (below it a residual is lost; above it the
-/// expansion can overflow). Past that range the sign is the exact
-/// dyadic value's ([`det3`] at [`Dyadic`]).
+/// Both tiers are trusted only where every nonzero coordinate is within
+/// `2^±300`. There the expansion's products neither overflow nor lose a
+/// residual below the normal range, and the filter's determinant has no
+/// product under `2^−1004` (a difference is zero or at least `2^−352`).
+/// Its bound can itself be subnormal, where the permanent is under
+/// `2^−969`, and then rounds down by up to `2^−18` of itself. That is
+/// still sound: every term of so small a permanent has a factor under
+/// `2^−334`, and a difference of two coordinates that small is exact
+/// (they are within a factor of two or one is zero), so the real error
+/// is at most `6u` of the permanent against a bound of `7u`. Past that
+/// range the sign is the exact dyadic value's ([`det3`] at [`Dyadic`]).
 ///
 /// Swapping `p` and `q` negates the value exactly, so the answer is
 /// [`Ordering::reverse`](core::cmp::Ordering::reverse)d. `None` only
@@ -599,9 +605,8 @@ pub fn line_side(
     if !all().all(|c| c.is_finite()) {
         return None;
     }
-    // The filter's bound and the expansion's exactness both hold while no
-    // product leaves the normal range: within `2^±300` each of the
-    // expansion's products is at most `2^900`, so it is finite too.
+    // Within `2^±300` the filter is sound and each of the expansion's
+    // products is at most `2^900`, so it is finite (the doc above).
     let (least, most) = (0.5_f64.powi(300), 2.0_f64.powi(300));
     if !all().all(|c| *c == 0.0 || (least..=most).contains(&c.abs())) {
         let at = |v: [f64; 3]| v.map(<Dyadic as ExactRing>::coord);
