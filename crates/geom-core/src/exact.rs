@@ -14,8 +14,10 @@
 //! arithmetic type.
 
 mod dyadic;
+mod ring;
 
 pub use dyadic::{Dyadic, decompose, exponent};
+pub use ring::{ExactRing, decide, det3, enclosed_sign, enclosure};
 
 /// Knuth's 2Sum: the exact sum of two `f64`s as the unevaluated pair
 /// `(s, e)` with `s = fl(a + b)` and `s + e = a + b` **in ℝ**.
@@ -538,15 +540,11 @@ pub fn harmonic_belly(
 
 /// **The exact determinant `p · (q × r)`** of three points' coordinates,
 /// six times the signed volume of the tetrahedron they span with the
-/// world origin.
+/// world origin: [`det3`] at [`Expansion`].
 #[must_use]
 pub fn triple_product(p: [f64; 3], q: [f64; 3], r: [f64; 3]) -> Expansion {
-    let mut out = Expansion::default();
-    for (i, j, k) in [(0, 1, 2), (1, 2, 0), (2, 0, 1)] {
-        out.add_expansion(&Expansion::product(q[j], r[k]).scaled(p[i]));
-        out.add_expansion(&Expansion::product(q[k], r[j]).scaled(p[i]).negated());
-    }
-    out
+    let at = |v: [f64; 3]| v.map(<Expansion as ExactRing>::coord);
+    det3(&at(p), &at(q), &at(r))
 }
 
 /// **Which side of the segment `p → q` the line `o + t·dir` passes**:
@@ -621,6 +619,94 @@ pub fn line_side(
 #[cfg(test)]
 mod tests {
     use super::{Expansion, two_sum};
+
+    /// `triple_product` as it summed before it read [`super::det3`].
+    fn six_products(p: [f64; 3], q: [f64; 3], r: [f64; 3]) -> super::Expansion {
+        let mut out = super::Expansion::default();
+        for (i, j, k) in [(0, 1, 2), (1, 2, 0), (2, 0, 1)] {
+            out.add_expansion(&super::Expansion::product(q[j], r[k]).scaled(p[i]));
+            out.add_expansion(&super::Expansion::product(q[k], r[j]).scaled(p[i]).negated());
+        }
+        out
+    }
+
+    /// `line_side` as it was before its expansion read [`super::det3`],
+    /// verbatim but for that.
+    fn old_line_side(
+        dir: [f64; 3],
+        o: [f64; 3],
+        p: [f64; 3],
+        q: [f64; 3],
+    ) -> Option<core::cmp::Ordering> {
+        use core::cmp::Ordering;
+        let u = [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
+        let v = [q[0] - o[0], q[1] - o[1], q[2] - o[2]];
+        let det = dir[0] * (u[1] * v[2] - u[2] * v[1])
+            + dir[1] * (u[2] * v[0] - u[0] * v[2])
+            + dir[2] * (u[0] * v[1] - u[1] * v[0]);
+        let permanent = dir[0].abs() * ((u[1] * v[2]).abs() + (u[2] * v[1]).abs())
+            + dir[1].abs() * ((u[2] * v[0]).abs() + (u[0] * v[2]).abs())
+            + dir[2].abs() * ((u[0] * v[1]).abs() + (u[1] * v[0]).abs());
+        let half_ulp = f64::EPSILON / 2.0;
+        let bound = permanent * half_ulp * (7.0 + 56.0 * half_ulp);
+        if det.is_finite() && bound.is_finite() {
+            if det > bound {
+                return Some(Ordering::Greater);
+            }
+            if det < -bound {
+                return Some(Ordering::Less);
+            }
+        }
+        // Exactly zero where every term has a zero factor: a difference
+        // rounds to zero only where it is zero, so this reads the real
+        // terms, and it is the common case of a ray along an axis or in an
+        // axis plane, which would otherwise escalate every time.
+        let zero = [(0, 1, 2), (1, 2, 0), (2, 0, 1)].iter().all(|&(i, j, k)| {
+            dir[i] == 0.0 || ((u[j] == 0.0 || v[k] == 0.0) && (u[k] == 0.0 || v[j] == 0.0))
+        });
+        if zero {
+            return Some(Ordering::Equal);
+        }
+        let mut exact = six_products(dir, p, q);
+        exact.add_expansion(&six_products(dir, p, o).negated());
+        exact.add_expansion(&six_products(dir, o, q).negated());
+        if !exact.is_finite() {
+            return None;
+        }
+        Some(
+            exact
+                .components()
+                .last()
+                .map_or(Ordering::Equal, |top| top.total_cmp(&0.0)),
+        )
+    }
+
+    /// **`line_side` answers what it did**, `None` included: against its
+    /// earlier body over draws of every class, zeros, axis directions,
+    /// subnormals, values near overflow and non-finite ones. Red with a zero
+    /// coordinate held as no component.
+    #[test]
+    fn line_side_answers_what_it_did() {
+        let mut rng = test_utils::fuzz::start("line-side-differential");
+        let draw = |rng: &mut test_utils::fuzz::Rng| match rng.below(10) {
+            0 | 1 => 0.0,
+            2 => f64::from_bits(rng.next_u64() >> 12),
+            3 => f64::from_bits(rng.next_u64() & !(1 << 63) | (0x7fd << 52)),
+            4 => [f64::INFINITY, f64::NEG_INFINITY, f64::NAN][rng.below(3)],
+            5 => rng.range(-2.0, 2.0).round(),
+            _ => rng.range(-4.0, 4.0) * 2f64.powi(i32::try_from(rng.below(80)).unwrap_or(0) - 40),
+        };
+        for _ in 0..test_utils::fuzz::scaled(20_000) {
+            let mut v = || [draw(&mut rng), draw(&mut rng), draw(&mut rng)];
+            let (dir, o, p, q) = (v(), v(), v(), v());
+            assert_eq!(
+                super::line_side(dir, o, p, q),
+                old_line_side(dir, o, p, q),
+                "{dir:?} {o:?} {p:?} {q:?}; {}",
+                test_utils::fuzz::replay()
+            );
+        }
+    }
 
     /// **The lowest set bit**: of a normal, a subnormal and the largest
     /// value, and none for a zero of either sign, a NaN or an infinity.
