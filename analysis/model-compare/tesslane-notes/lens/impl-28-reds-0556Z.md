@@ -1,0 +1,40 @@
+chord-lens-cut, item 2: over 15 min here, so here are the 28 names for you to file. I deleted the release builds when the disk filled, and I hold only three first-panic lines. No tracker commit from me.
+
+Measured context: `cargo nextest run -p sweep --release` (default profile, slow set included), this container, at 4a25ca9160: 4,465 run, 28 failed. The same 28 run at base 671265c43b in release: all 28 fail. Of them, pinch_faces_tessellate also fails in DEBUG, with the lens cut switched off, and is already named in work/green/platform-dependent-test-pins-from-std-transcendentals-in-fixtures.md. The other 27 I did not run in debug.
+
+First panic lines I have:
+- a_cone_apex_meets_a_vertex::an_hourglass_touches_at_the_apex_alone (tests/a_cone_apex_meets_a_vertex.rs:160): "30° against 30° turned over, tilted 0, tipped, a ∪ b: ClassUnheld { refusal: ClassUnheld { kept: FaceKey(2v1), cell: Face(FaceKey(1v3)), reading: Unread(NoBound(Cone)) } }"
+- pinch_faces_tessellate::a_face_through_two_vertices_on_one_point_tessellates (tests/pinch_faces_tessellate.rs:362): "Lbot cyl fib4 psi=0.9 seam cp S: tessellate refuses: Triangulation { face: FaceKey(7v5) }"
+- offer_rows::every_sphere_offer_passes_just_below_it (src/offer_rows.rs:336): "false offers: offer_rows::apart_in_the_zero_band: the first raise is not Sphere(Apart)'s refusal: Pass"
+
+The 28 (sweep::all unless marked):
+sweep offer_rows::every_sphere_offer_passes_just_below_it
+a_cone_apex_meets_a_vertex::an_hourglass_touches_at_the_apex_alone
+a_cone_apex_meets_a_vertex::the_body_two_tipped_cones_share_is_refused_within_a_few_splits
+a_lofted_lens_blade_certifies_its_sign::a_lofted_lens_blade_certifies_its_sign_and_its_number
+a_pierce_held_in_a_curved_face::a_tool_face_grazing_the_holding_face_decides_or_refuses_and_never_ships_a_wrong_body
+a_plane_moved_to_a_cone_apex::a_cap_moved_off_a_frustum_wedge_apex_plans_its_wall_edge
+a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size::a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size
+a_rim_arc_on_a_cylinder_beside_a_spline_wall::a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder
+a_spiric_cut_far_off_and_turned_reads_as_at_home::a_region_near_its_shells_point_is_read_about_it_bit_for_bit
+a_spiric_cut_far_off_and_turned_reads_as_at_home::a_shell_joined_along_a_long_face_reads_alike_whichever_face_it_stores_first
+a_spiric_cut_far_off_and_turned_reads_as_at_home::a_shell_whose_regions_all_lie_near_its_point_reads_as_about_one_point_bit_for_bit
+a_spiric_cut_far_off_and_turned_reads_as_at_home::a_shell_whose_tori_meet_along_circles_keeps_each_torus_a_region
+a_spiric_cut_far_off_and_turned_reads_as_at_home::a_shells_pad_reads_alike_whichever_quadrature_face_it_stores_first
+a_spiric_cut_far_off_and_turned_reads_as_at_home::one_solid_in_two_face_orders_carries_nearly_one_pad
+a_sweep_keeps_the_frame_it_is_handed::each_arc_verbs_slab_over_a_box_reaches_its_pinned_stage
+a_vertex_on_a_grazing_plane::the_boolean_reads_a_grazing_vertex_against_its_section
+a_wall_against_itself_at_its_collapsed_side::a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval
+an_aimed_ray_from_far_reads_a_split_side_right::a_seam_split_a_hair_off_tangency_reads_no_side_inside_out
+bisector_nodes::the_near_node_poses_at_the_witness_band
+germ_tilted_rod::other_spins_and_steeper_tilts_refuse_at_their_germs
+pinch_faces_tessellate::a_face_through_two_vertices_on_one_point_tessellates
+review_4781_r1_probes::review_4781_touch_pairs_every_op
+review_arm_vs_reach_probes::review_curved_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor
+section_end_poses::a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds
+shell_general_door::a_spline_capped_box_moves_every_chart_onto_its_closed_form
+shell_general_door::shelling_a_spline_capped_box_refuses_past_the_door
+split_cylindrical_feature_box::a_box_with_a_round_standoff_along_z_splits_on_the_cutaway_plane
+verbs_cylsph_opening::a_ball_scraping_the_wall_refuses_at_the_section_pass
+
+Item 1 (M-tip-on-chord10) is re-running now at 24f45829cb; the answer follows in a few minutes.

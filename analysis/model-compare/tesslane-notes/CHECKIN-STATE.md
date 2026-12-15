@@ -1678,3 +1678,12 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - PR 9312: waiting on implementer's tracker commit + hosted run; everything else prepared.
 - Worktrees added: wt-probe-queue (tesslane/probe-queue-finding, merged), wt-lens-sync.
 - Next check-in armed (30 min).
+
+## 2026-12-15 06:00Z PR 9312 MERGED into tesslane/ev-rim-chord-fold (05:59:20Z)
+- chord-lens-cut ends at a3b62ae716 (state-sync: row a-shallow-frustum closed, log entry, issues the-chord-lens-cut-is-unexercised-on-these-shapes P3 M, mesh-refusal-texts-are-not-swept-… P4 M, work/green/a-lofted-lens-blade-row-fails-in-a-release-build-and-no-row-holds-it P3 E). Implementer's 28 names: lens/impl-28-reds-0556Z.md; 27 matched open rows.
+- ev-rim-chord-fold now 94872fec08 = merge of 9312 + merge of main (3f02803949) + strike of the removal paragraph + "(the tables are in PR 8761's body)" dropped + how-few row's blocked_on pruned to thin-torus + log line. README diff vs main = lens rule only.
+- PR 9312 body final (title changed). PR 8761 body rewritten (ev12/pr/8761-body-new-0600Z.md; placeholder HOSTED_8761 patched as "queued; replaced before the merge"). NOTE: in 8761's document "rule 1" = lattice-node removal (struck), "rule 2" = lens cut; my 05:14Z header had them swapped — the new body fixes it.
+- ev-one-division (PR 9335) now 671e5490d2 = merged ev-rim-chord-fold; README conflict took 9335's side; fork log keeps rows 9337 and 9335.
+- DECISION: WAIT for PR 8761's hosted run on 94872fec08 before landing on main (the merged tree with main's 222 commits + F1–F4 has no hosted run; lane did not run sweep or pncad-py at 24f45829cb). Expect two inherited reds: pncad-py prose census (row now under work/pickup/) and sweep football at 1e-12. On landing: fill HOSTED_8761 line, merge 8761 (merge commit), retarget PR 9335 to main, tell lanes, archive reviewer session_01BJC3B4pZKxfjHweoQDEDET and (after its tip answer) implementer session_01BJC3B58fVaSgjzUZ14pg3a? (ask nothing; archive only when done).
+- Lens implementer told: merged; send tip-on-chord10 result; then stop. One-division implementer told: base moved to 671e5490d2.
+- Reviewer usage at 05:48Z: 26.93 USD, 160,463 out tokens. Implementer 40.99 USD / 292,721 (before second fix pass).
