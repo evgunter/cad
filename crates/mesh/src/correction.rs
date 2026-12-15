@@ -89,8 +89,10 @@ pub(crate) fn budget() -> usize {
 ///
 /// **What a forced guess is.** The lattice a natural run lays at the
 /// coarser target, with the angular cap its counts apply
-/// (`sizing::turn_count`), while the rims' own chord counts and every
-/// certificate stay at δ. So the first guess is a lattice some natural
+/// (`sizing::turn_count`), while every edge's chord count (an edge's own,
+/// or a rim's run's division, `crate::division`, which reads δ) and every
+/// certificate stay at δ; on a face of a run the division sets the
+/// columns too, so there a forced guess coarsens the rows alone. So the first guess is a lattice some natural
 /// run makes, on a face no natural run pairs it with: its triangles read
 /// over δ, which is what the rows need.
 pub(crate) fn first_guess_target(delta: f64) -> f64 {

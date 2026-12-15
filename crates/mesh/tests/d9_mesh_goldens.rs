@@ -365,24 +365,24 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
     ("washer", [0x4c2c_5629_bad0_2b45, 0x2965_b1fc_027c_1db5]),
     (
         "tilted_above",
-        [0x469c_91a0_1a6f_ea5a, 0xf2d1_75e8_d465_9804],
+        [0x469c_91a0_1a6f_ea5a, 0x36fe_d5b3_683a_54f8],
     ),
     (
         "tilted_below",
-        [0x8c4a_b323_baac_74d0, 0xd921_23bc_ff4d_c0f7],
+        [0x8c4a_b323_baac_74d0, 0x6772_71a2_b452_0588],
     ),
     (
         "wide_tilted_above",
-        [0x28f3_1f7e_6232_c645, 0x2bd3_f22e_0067_3ba6],
+        [0x9202_4bf5_79cf_0cd2, 0xf7bf_3ffc_3d09_9d94],
     ),
     (
         "notched_wall",
-        [0xcecc_5b66_52f5_773f, 0xe925_41d2_d4fd_1332],
+        [0xd072_1413_02ec_f309, 0x5fb7_9330_1cc4_0a68],
     ),
-    ("holed_wall", [0xe1ff_b951_d586_0e3c, 0xb30d_7e3b_965c_37c6]),
+    ("holed_wall", [0xce37_b122_3a17_51ca, 0x410c_aee0_12bd_c6b6]),
     (
         "wide_barred_wall",
-        [0xc0b6_44b2_9ebf_9abc, 0x3b23_e132_16db_071e],
+        [0xe64a_491b_7fc7_8d4b, 0x152e_9594_3822_6fad],
     ),
     ("loft_prism", [0xd3ce_dece_149d_e356, 0x6d45_152a_ef26_f951]),
     // δ 0.01 re-taken after PR 9006's cross form: positions identical, triangles re-chosen.
@@ -402,11 +402,11 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
     ),
     (
         "filleted_hole_three_arcs",
-        [0xeecb_df7f_62d4_b221, 0x1287_4fd4_e34d_d4eb],
+        [0x6634_e156_aefe_5160, 0xf5f7_08c8_e0f1_be85],
     ),
     (
         "filleted_hole_five_arcs",
-        [0xc46e_ad2d_7d5e_c1ea, 0xc1d1_22d8_0607_e7ad],
+        [0xf78f_e8df_8bc6_ae3d, 0xdbe6_3804_1cab_b6d8],
     ),
 ];
 
