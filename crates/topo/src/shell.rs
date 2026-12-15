@@ -921,10 +921,7 @@ fn cavity_refusal_ending(
 ) -> std::borrow::Cow<'static, str> {
     use crate::clearance::EngineRefusal as R;
     match refusal {
-        R::Sliver { .. }
-        | R::BandGap { .. }
-        | R::Budget { .. }
-        | R::WitnessUnverified { .. } => {
+        R::Sliver { .. } | R::BandGap { .. } | R::Budget { .. } | R::WitnessUnverified { .. } => {
             format!("Recourse: {WALL_OR_GEOMETRY}").into()
         }
         R::Unsupported { .. } | R::Uncertified { .. } | R::CollapsedChart { .. } => {

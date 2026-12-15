@@ -93,11 +93,7 @@ fn rect() -> Vec<(f64, f64)> {
 
 /// Whether `refusal` is the band's finding on the two caps, its bracket
 /// read by `holds`.
-fn caps_at_band(
-    got: &Embedding,
-    caps: [FaceKey; 2],
-    holds: impl Fn((f64, f64)) -> bool,
-) -> bool {
+fn caps_at_band(got: &Embedding, caps: [FaceKey; 2], holds: impl Fn((f64, f64)) -> bool) -> bool {
     matches!(
         got,
         Embedding::Refused(EngineRefusal::BandGap { a, b, separation, .. })

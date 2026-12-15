@@ -172,8 +172,8 @@ use std::rc::Rc;
 use bvh::{Aabb, Bvh};
 use geom::cover::Cover;
 use geom::{NurbsSurface, Surface};
-use geom_brep::{Channel, ChartAxis, Pcurve};
 use geom_brep::descent::Descent;
+use geom_brep::{Channel, ChartAxis, Pcurve};
 use geom_core::interval::Interval;
 use geom_core::k_stats::{self, decide};
 use geom_core::{
@@ -4129,11 +4129,7 @@ fn least_distance<T: geom_brep::ScalarLanes + CertifiedBounds>(
 ) -> Least {
     let read = |lo: f64, hi: f64| {
         // from_f64: concrete — the bracket's two ends, each a certified bound's outer end
-        decide(
-            site,
-            Margin::of(Interval::from_bounds(lo, hi) - c),
-            band,
-        )
+        decide(site, Margin::of(Interval::from_bounds(lo, hi) - c), band)
     };
     let faces = faces_lower(x, y, band);
     let mut level = vec![CellPair {
