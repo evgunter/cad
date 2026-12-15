@@ -648,18 +648,18 @@ fn box_reach_about<T: Real>(cover: &Cover<T>, around: &Around<T>) -> T {
         Around::Line(line) => {
             let (_, (l1, h1), (l2, h2)) = framed(line.dir, line.origin);
             let (a, b) = (far(l1, h1), far(l2, h2));
-            (a * a + b * b).sqrt()
+            (a.powi(2) + b.powi(2)).sqrt()
         }
         Around::Circle(core) => {
             let ((l0, h0), (l1, h1), (l2, h2)) = framed(core.axis.dir, core.axis.origin);
             let radius = core.radius.abs();
             let (a, b) = (far(l1, h1), far(l2, h2));
-            let r_far = (a * a + b * b).sqrt();
+            let r_far = (a.powi(2) + b.powi(2)).sqrt();
             let (n1, n2) = (near(l1, h1), near(l2, h2));
-            let r_near = (n1 * n1 + n2 * n2).sqrt();
+            let r_near = (n1.powi(2) + n2.powi(2)).sqrt();
             let radial = (r_far - radius).max(radius - r_near);
             let axial = far(l0, h0);
-            (radial * radial + axial * axial).sqrt()
+            (radial.powi(2) + axial.powi(2)).sqrt()
         }
         Around::Point(p) => {
             let (lo, hi) = cover.box_in(&BoxAxes::World);
@@ -668,7 +668,7 @@ fn box_reach_about<T: Real>(cover: &Cover<T>, around: &Around<T>) -> T {
                 far(lo.y - p.y, hi.y - p.y),
                 far(lo.z - p.z, hi.z - p.z),
             );
-            (dx * dx + dy * dy + dz * dz).sqrt()
+            (dx.powi(2) + dy.powi(2) + dz.powi(2)).sqrt()
         }
     }
 }
