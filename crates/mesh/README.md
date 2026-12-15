@@ -170,9 +170,9 @@ more than the work of running it.
   point across its curved face. On torus faces, counted at five
   pieces a turn by an earlier read without the sagitta's condition,
   points are found far across faces that mesh right, and no other
-  surface was read (the tables are in PR 8761's body). Every face is read against the same
-  chords and the cuts of a round are applied together, so no order of
-  edges is read.
+  surface was read. Every face is read against the same chords and
+  the cuts of a round are applied together, so no order of edges is
+  read.
 - **The lattice keeps clear of the boundary.** The relation between a
   face's boundary and its lattice runs both ways. A boundary chord
   spans at most one lattice step (the rim-chord rule above). A lattice
@@ -184,16 +184,6 @@ more than the work of running it.
   point already there serves. A triangle that joins the boundary to a
   node then reaches `1 + BOUNDARY_CLEARANCE` steps, and the bound for a
   boundary run is a function of that reach.
-  A lattice node that a triangle wound against its face joins to two
-  boundary points is taken out for good, and the face is triangulated
-  again; no point is added for such a fold. The two boundary points
-  are fixed by the chords both faces share, and a point the fold's
-  cure or the δ correction added comes back when it is taken out, so
-  the lattice node is the one corner the lane can give up. The surface
-  between a chord and its arc, the chord's lens, is inside the chart's
-  polygon and outside the mesh's, so a triangle from the chord to a
-  node there is the plainest such fold. Every other fold, one of
-  boundary points alone included, keeps the cure at its centre.
 
 ## Where a body touches itself
 
