@@ -292,8 +292,8 @@ mod tests {
     /// `z = 0` and one at `z = 1`, kissing along the circle `ρ = 2` at
     /// `z = 0.5`, where the meridian is radial. The lower torus's inner top
     /// patch and the upper's outer bottom patch end on that circle on
-    /// opposite sides, each chart window widened by the band's zero width,
-    /// the allowance a face's torus cover states. Read off their meridian
+    /// opposite sides, each chart window widened by the chord slack a
+    /// face's torus window states (`topo::cover::chord_slack`). Read off their meridian
     /// windows about that allowance their run is Zero: they meet only on
     /// the circle. A patch's radial row reads its whole tube, so the
     /// windows, not the rows, are what reads the kiss.
@@ -304,7 +304,9 @@ mod tests {
         let tol = Tol::witness();
         let band = band();
         let (big, small) = (2.0, 0.5);
-        let allowance = band.zero();
+        // A face's torus window widens by the chord slack, `π·a/r` radians
+        // at the band's zero width `a`: `π·a` metres along the meridian.
+        let allowance = PI * band.zero();
         let widen = allowance / small;
         let torus = |z: f64| geom::Surface::Torus {
             frame: geom::Frame::new(

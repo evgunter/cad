@@ -9204,8 +9204,7 @@ fn meet_ball<T: geom_brep::ScalarLanes>(
 /// at the glue door, at rest and at
 /// [`contact_verify::tangent_pair_relation`], each over the faces' covers
 /// it has read ([`faces_meet`]). The run is decided Zero about the
-/// covers' stated allowance, the band's zero width
-/// ([`crate::cover::face_cover`]).
+/// covers' stated allowance (below).
 ///
 /// # Errors
 ///
@@ -9240,9 +9239,22 @@ pub(in crate::boolean) fn touch_reach_of<T: geom_brep::ScalarLanes>(
             })
         });
     let [ca, cb] = &faces.covers;
+    // The allowance the covers state: the band's zero width, and where a
+    // face's meridian window is read, the chord slack its chart window
+    // widens by, `π·a/r` radians, which is `π·a` metres along the meridian
+    // ([`crate::cover::chord_slack`]).
+    let windowed = matches!(
+        run_locus,
+        Some(geom_brep::RunLocus::Circle { meridians, .. }) if meridians.iter().any(Option::is_some)
+    );
+    let pad = if windowed {
+        core::f64::consts::PI * band.zero()
+    } else {
+        band.zero()
+    };
     let across = run_locus.map_or(
         geom_brep::SharedRun::Unread("the locus is neither a line nor a coaxial circle"),
-        |run_locus| geom_brep::shared_run((ca, cb), &run_locus, whole, band.zero(), band),
+        |run_locus| geom_brep::shared_run((ca, cb), &run_locus, whole, pad, band),
     );
     Ok(contact_verify::TouchReach { whole, across })
 }
@@ -9252,8 +9264,9 @@ pub(in crate::boolean) fn touch_reach_of<T: geom_brep::ScalarLanes>(
 /// chart's `v` window, widened by its cover's stated allowance (the
 /// band's zero width, [`crate::cover::bounded_chart_window`]), from the
 /// circle's `v`, times the meridian's radius, with the chart's `∂/∂v`
-/// there. `None` for a face on any other carrier, and for one whose
-/// window does not read.
+/// there; a window of a whole turn holds the face half a turn either
+/// way. `None` for a face on any other carrier, and for one whose window
+/// does not read or is not decided a whole turn or less.
 fn meridian_window<T: geom_brep::ScalarLanes>(
     (body, face): (&Body<T>, FaceKey),
     at: Point3<T>,
@@ -9281,6 +9294,26 @@ fn meridian_window<T: geom_brep::ScalarLanes>(
     let rho = (px.powi(2) + py.powi(2)).sqrt();
     let (u, v) = (py.atan2(px), d.dot(k).atan2(rho - major));
     let span = window.hi - window.lo;
+    // A window of a whole turn (a tube face seamed on the circle itself,
+    // or anywhere) holds the face half a turn either way.
+    if periodic {
+        let whole = crate::validate::decide(
+            "contact_tangent_meridian_turn",
+            geom_core::Margin::of(meridian_radius * (span - T::tau())),
+            band,
+        );
+        match whole {
+            Ok(geom_core::Sign::Zero | geom_core::Sign::Positive) => {
+                let half = meridian_radius * T::pi();
+                return Some(geom_brep::MeridianWindow {
+                    toward: surface.deriv_v(u, v),
+                    runs: (half, half),
+                });
+            }
+            Ok(geom_core::Sign::Negative) => {}
+            Err(_) => return None,
+        }
+    }
     // The circle's `v` from the window's low end, on the branch nearer
     // the window.
     let from_lo = if periodic {
