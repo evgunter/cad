@@ -355,8 +355,8 @@ fn embedded_in_every_pose<T: Scalar>(
     }
 }
 
-/// **At `Interval` the ops that hold the reflex corner refuse**, in
-/// every pose, on the pair `kinds`. Traced on the coaxial seam, while
+/// **At `Interval` the ops `reflex` names refuse in the poses `posed`
+/// names**, on the pair `kinds`. Traced on the coaxial seam, while
 /// the walk's depth floor was one count per pair: the stored line
 /// through the corner is an enclosure about a hundred ulps wide (some
 /// fifty either side of the cell's side), past the touch, so the cell
