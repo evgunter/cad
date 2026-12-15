@@ -1145,3 +1145,30 @@ angle and the fold read's allowance is a length, so a small rim far
 from the origin can have lines farther apart than the fraction and
 still inside the window. The lane runs three rules as data: (A),
 (A+F), (F).
+
+## Addendum 43 answered: A yes, B no; addendum 44 sent (2026-12-15 00:02Z)
+
+Replies beside this file (`…-add43-A.md`, `…-add43-B.md`).
+
+- **A: yes to the single threshold.** 2⁻²⁰ of the step, derived from
+  two bounds; no sixteenth; the rounding clause kept beside the
+  fraction; a stated residue on a rim whose radius over its distance
+  from the origin is under about 6e-9. A withdrew its cap objection on
+  my fact.
+- **B: no, and it moved again.** M1 refuted its thinness prediction,
+  and my question on units (a fraction of an angle against an
+  allowance that is a length) decided it against its own fraction. Its
+  state: a division point beside a line that cannot be dropped is not
+  laid when within a sixteenth of the step, as a constant 1/(2N) of
+  its own derived from the cap; two lines neither of which can be
+  dropped are one within K rounding allowances in space, K = 2¹⁰.
+- Positions moved and did not meet. What is left is two independent
+  settings of one two-part rule: the nearness in part 1 (2⁻²⁰ or a
+  sixteenth) and the unit in part 2 (a fraction of the step with the
+  rounding beside it, or K allowances).
+
+To the lane (about 00:01Z): two switches for those two settings; both
+designers' states in full, other combinations on the small cells;
+B's tangent cell and two-ends cell, the small far rim, A's stand-off
+measurement. Addendum 44 (problem branch @ 4803cca470) puts each
+designer the questions the other's state raises.
