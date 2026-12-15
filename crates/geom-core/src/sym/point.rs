@@ -144,6 +144,7 @@ fn reading(sess: &mut Session, id: SymId) -> Option<Interval> {
         id,
         &|symbol| {
             let &(lo, hi) = sess.params.get(&indet_param(symbol))?;
+            // from_f64: concrete — the f64 point the session pins a parameter at, exactly
             point_of(symbol, lo, hi).map(Interval::from_f64)
         },
         &select_arms,

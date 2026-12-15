@@ -104,7 +104,7 @@ use geom_core::{
 };
 use profile::{
     CanonicalStructure, ConstructedLoop, ConstructedProfile, Profile, ProfileError, ProfileLoop,
-    SketchPlane, ValidatedProfile,
+    Segment, SketchPlane, ValidatedProfile,
 };
 
 /// η, the slack above a quarter turn one sub-arc may take (C6's
@@ -1409,8 +1409,12 @@ pub trait SectionLoop<T: Decide = f64>: Clone {
     /// enclosure), which validation refuses.
     fn channel(&self) -> Self::Channel;
 
-    /// The loop's vertices and segments, as authored.
-    fn as_profile_loop(&self) -> &ProfileLoop<T>;
+    /// The loop's vertices, as authored.
+    fn vertices(&self) -> &[Point2<T>];
+
+    /// Each segment's kind and carrier, as authored, in order: segment
+    /// `k` leaves vertex `k`.
+    fn stored_segments(&self) -> impl Iterator<Item = Segment<T>> + '_;
 
     /// Validates `loops` as one section on `plane`, by their
     /// provenance, keeping the structure record.
@@ -1446,8 +1450,12 @@ impl<T: Decide> SectionLoop<T> for ProfileLoop<T> {
         self.map_scalar(SpanLocate::value_channel)
     }
 
-    fn as_profile_loop(&self) -> &ProfileLoop<T> {
-        self
+    fn vertices(&self) -> &[Point2<T>] {
+        ProfileLoop::vertices(self)
+    }
+
+    fn stored_segments(&self) -> impl Iterator<Item = Segment<T>> + '_ {
+        self.segments().iter().copied()
     }
 
     fn validate_recording(
@@ -1475,8 +1483,12 @@ impl<T: Decide> SectionLoop<T> for ConstructedLoop<T> {
         self.value_channel()
     }
 
-    fn as_profile_loop(&self) -> &ProfileLoop<T> {
-        self.as_loop()
+    fn vertices(&self) -> &[Point2<T>] {
+        ConstructedLoop::vertices(self)
+    }
+
+    fn stored_segments(&self) -> impl Iterator<Item = Segment<T>> + '_ {
+        self.segments().iter().map(|s| s.segment())
     }
 
     fn validate_recording(
@@ -2449,10 +2461,22 @@ impl PathCarry {
     /// expression; any other is minted.
     fn minted<T: Decide>(&self) -> Result<Vec<Station<T>>, SkinError> {
         let band = self.band;
+        // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at f64:
+        //   a path sweep's path (control net, knots, weights): f64 data, a constant of the model,
+        //   entering each lane its stations are minted at; and each station's roll reference,
+        //   selected at f64 from that path alone (PathCarry::of), so a constant of the model as the
+        //   path is; and stated_knots: the averaged v knots of a path sweep's station shares, a
+        //   function of the station count alone
         let path = self.path.map_scalar(T::from_f64);
         let o = Point3::origin();
         let read = |station: usize, s: f64| read_tangent(&path, station, s, band);
         let frame = |station: usize, t: UnitVec3<T>, r: Vec3<f64>| {
+            // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at
+            //   f64: a path sweep's path (control net, knots, weights): f64 data, a constant of the
+            //   model, entering each lane its stations are minted at; and each station's roll
+            //   reference, selected at f64 from that path alone (PathCarry::of), so a constant of
+            //   the model as the path is; and stated_knots: the averaged v knots of a path sweep's
+            //   station shares, a function of the station count alone
             RigidMotion::from_aim_and_reference(o, t, r.map(T::from_f64), SWEEP_STATION_ROLL, band)
                 .map_err(|e| direction_refusal(e.error, station, PathDirection::Roll))
         };
@@ -2525,6 +2549,9 @@ fn read_tangent<T: Decide>(
     at: f64,
     band: Band,
 ) -> Result<(Point3<T>, UnitVec3<T>), SkinError> {
+    // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: a path
+    //   station's parameter, its uniform share of the path's domain selected at f64: the point the
+    //   carry samples
     let t = T::from_f64(at);
     UnitVec3::new(path.derivative_at(at), SWEEP_PATH_TANGENT, band)
         .map(|d| (path.eval(t), d))

@@ -3,7 +3,7 @@
 //! least band, under its own row, and the chart's circle foot reads its
 //! angle onto the turn at `from`.
 
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::panic)]
 
 use core::f64::consts::TAU;
 
@@ -60,7 +60,8 @@ fn a_phase_on_the_window_cut_records_no_escalation() {
 }
 
 /// The chart's circle foot is the point's angle, on `[from, from + τ]`,
-/// and a point on the axis reads `from`.
+/// and a point on the axis, where every point of the circle is nearest,
+/// reads none.
 #[test]
 fn a_circle_foot_is_its_angle_on_the_turn_at_from() {
     let c = Point3::new(0.3, -0.2, 0.1);
@@ -73,16 +74,22 @@ fn a_circle_foot_is_its_angle_on_the_turn_at_from() {
     for from in [-7.0, -1.0, 0.0, 2.5, 9.0] {
         for ang in [0.2, 1.0, 3.1, 4.0, 6.0] {
             let p = k.eval(ang) + Vec3::new(0.0, 0.0, 0.7);
-            let t = geom_brep::chart_singularity::foot(&k, p, from).unwrap();
+            let geom::Nearest::At(t) = geom_brep::chart_singularity::foot(&k, p, from) else {
+                panic!("{from} {ang}: a foot")
+            };
             assert!(from <= t && t <= from + TAU, "{from} {ang}: {t}");
             let r = (t - ang).rem_euclid(TAU);
             assert!(r < 1e-12 || TAU - r < 1e-12, "{from} {ang}: {t}");
         }
         let on_axis = Point3::new(0.3, -0.2, 5.0);
-        assert_eq!(
-            geom_brep::chart_singularity::foot(&k, on_axis, from),
-            Some(from),
-            "{from}: on the axis"
+        let geom::Nearest::Every { clearance } =
+            geom_brep::chart_singularity::foot(&k, on_axis, from)
+        else {
+            panic!("{from}: every point on the axis")
+        };
+        assert!(
+            (clearance - 2f64.hypot(4.9)).abs() < 1e-14,
+            "{from}: √(r² + h²): {clearance}"
         );
     }
 }

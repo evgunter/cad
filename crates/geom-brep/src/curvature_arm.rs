@@ -49,6 +49,19 @@ pub fn curvature_lever_arm<T: Real>(s: &Surface<T>, p: Point3<T>) -> Lever<T> {
     Lever::curvature_radius(principal_radius(s, p))
 }
 
+/// **A spline chart's curvature arm at a jet of it**, within `extent`:
+/// the radius of its largest principal curvature there
+/// ([`crate::shape_operator::max_principal_curvature`]) folded with the
+/// extent ([`Lever::within_curvature`]), the pointwise counterpart of
+/// [`curvature_lever_arm`]'s per-kind radius, which the two agree with on
+/// a sphere or a cylinder. A flat jet reads the extent; a singular chart
+/// reads poison. The one spelling of a chart's arm at a jet: the station
+/// reader's ([`crate::dihedral`]) at the session box, a placed foot's
+/// ([`crate::dihedral_side::chart_normal_at`]) at the faces' reach.
+pub(crate) fn chart_jet_arm<T: Real>(jet: &geom::SurfaceJet<T>, extent: Lever<T>) -> Lever<T> {
+    extent.within_curvature(crate::shape_operator::max_principal_curvature(jet))
+}
+
 /// **The principal radius [`curvature_lever_arm`] levers at, as a
 /// length**: a cone's parallel radius at `p` ([`parallel_radius`]), any
 /// other surface's uniform radius ([`uniform_radius`]).
@@ -133,6 +146,8 @@ pub fn chart_curvature_arm<T: Real>(
     p: Point3<T>,
     reach: Lever<T>,
 ) -> Lever<T> {
+    // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_curvature_arm:
+    //   the lane's f64 arm entering Lever<T>
     Lever::curvature_radius(
         lane.and_then(|lane| lane.chart_arm(chart, p, reach.length()).ok())
             .map_or_else(poison, T::from_computed),

@@ -726,8 +726,15 @@ mod review_probes {
         let got: Vec<(&str, f64, usize)> = table
             .iter()
             .map(|&(name, delta, _)| {
-                let m = pncad::mesh::tessellate(body(&ps, name), delta, Tol::witness())
-                    .expect("tessellate");
+                let m = pncad::mesh::tessellate(
+                    &demo_tour::booleans::at_rest(
+                        body(&ps, name),
+                        pncad::geom_core::Tol::witness(),
+                    ),
+                    delta,
+                    Tol::witness(),
+                )
+                .expect("tessellate");
                 (name, delta, triangle_count(&m))
             })
             .collect();
@@ -758,8 +765,15 @@ mod review_probes {
         let rels: Vec<(f64, f64)> = [5e-3, 2e-3]
             .into_iter()
             .map(|delta| {
-                let m = pncad::mesh::tessellate(body(&ps, "lily_lantern"), delta, Tol::witness())
-                    .expect("tessellate");
+                let m = pncad::mesh::tessellate(
+                    &demo_tour::booleans::at_rest(
+                        body(&ps, "lily_lantern"),
+                        pncad::geom_core::Tol::witness(),
+                    ),
+                    delta,
+                    Tol::witness(),
+                )
+                .expect("tessellate");
                 (delta, ((signed_volume(&m) - exact) / exact).abs())
             })
             .collect();
@@ -851,7 +865,12 @@ mod review_probes {
                 "{name}: the skin's own V = {skin_v} (± {skin_err:e}) outside the certified \
                  [{lo}, {hi}]"
             );
-            let m = pncad::mesh::tessellate(b, 2e-3, Tol::witness()).expect("tessellate");
+            let m = pncad::mesh::tessellate(
+                &demo_tour::booleans::at_rest(b, pncad::geom_core::Tol::witness()),
+                2e-3,
+                Tol::witness(),
+            )
+            .expect("tessellate");
             let short = (skin_v - signed_volume(&m)) / skin_v;
             assert!(
                 short > 3e-3 && short < 6e-3,

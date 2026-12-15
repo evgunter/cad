@@ -2,11 +2,13 @@
 id: a-plane-face-in-a-torus-meridians-plane-has-no-separator-but-the-torus-carrier
 kind: issue
 title: A plane face lying in a torus meridian's plane is parted from the torus by no separator: every one through the shared meridian vanishes on the torus's line past the edge, and implicit_of has no Torus arm
-status: dispatched
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
 branch: embed/torus-carrier
+closed: 2026-12-13
+pr: 8652
 ---
 
 
@@ -57,3 +59,33 @@ plane's `Curve` piece would cover every one of these cells. But
 no `Surface::Torus` arm: the torus implicit is quartic, and its sign
 reading and its `parts` lever are new (the lever is EMBED's ground).
 Compare `work/nurbs/implicit-surfaces-cone-and-torus-arms-have-no-production-caller.md`.
+
+## Measured and landed (2026-12-06, `embed/torus-carrier`)
+
+`implicit_of` answers for a ring torus, `ψ` the distance to the spine
+circle less the tube, with `Psi`'s arms and `Trig::psi`'s quartic bound
+(`|ψ| ≤ |Q|/(r(R² − r²))`); a spindle sheet answers `None`. The witness
+reads 8/78 → 0/78 through the census doors (`test` profile, f64): both
+pairs certify by the carrier arm, the plane's meridian piece a
+`Zero::Curve` read `Departs::At` and parted at lipschitz 1, with no new
+lever or concession. Pinned: `germ_plane_torus_chord::the_box_edge_piercing_a_one_face_torus_is_embedded_with_its_meridian_pairs`,
+`injective::torus_carrier_rows`. Across the sweep's embedding rows (both
+scalars, default ε, 1e-6, 1e-12) 50 pinned refusals in
+`a_reflex_corner_on_a_cells_side` and `a_torus_wall_corner_against_its_cutting_plane`
+certify at the default ε and 1e-6 (fewer at 1e-12), each a valid
+boolean result, re-pinned per ε; no crossing certifies.
+
+## Re-read on main `c92f4d1355` (2026-12-12)
+
+Main alone now embeds the witness: the row above passes on bare main
+(gate env, default ε, 27.9 s). The two pairs no longer need the torus
+carrier; on the branch the carrier arm runs first and answers them.
+What still moves only with the arm, against main's own pins: the
+coaxial seam at `Interval` (30 poses at the default ε and 1e-6; at
+1e-12 `A ∪ B` as built and on non-dyadic coordinates), the mirrored
+vertex-on-the-face and notched half donut at `Interval` at the default
+ε and 1e-6, the bar less the ring (main had embedded the ring less the
+bar), and the pierced ring in the poses `pierced_holds` names.
+Re-pinned per ε on main's walk. Merging main `8746f5475b` (its
+`corner_cut`) put the bar's mirrored poses at `Interval` back to
+refusing, and its own reading embeds the mirrored `f64` poses.
