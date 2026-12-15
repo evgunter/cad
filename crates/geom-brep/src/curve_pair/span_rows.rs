@@ -1315,14 +1315,18 @@ fn a_foot_held_at_an_end_reads_the_end_rules_chords() {
 #[test]
 fn a_root_at_the_middles_antipode_reads_one_pair_of_runs_at_both_lanes() {
     use geom_core::{Bounds, Interval, Real};
-    fn runs<T: Bounds + geom_core::Decide>(c: &Curve3<T>, ends: (T, T), t: T) -> Vec<String> {
+    fn runs<T: geom_core::Decide>(
+        c: &Curve3<T>,
+        ends: (T, T),
+        t: T,
+        mid: impl Fn(T) -> f64,
+    ) -> Vec<String> {
         let span = Span::new(c, ends);
         let mut asked = Vec::new();
         let got = span.place_root(
             t,
             |end, (a, b): (T, T)| {
-                let (a, b) = (0.5 * (a.lo() + a.hi()), 0.5 * (b.lo() + b.hi()));
-                asked.push(format!("{end:?} ({a:.6}, {b:.6})"));
+                asked.push(format!("{end:?} ({:.6}, {:.6})", mid(a), mid(b)));
                 false
             },
             band(),
@@ -1347,7 +1351,10 @@ fn a_root_at_the_middles_antipode_reads_one_pair_of_runs_at_both_lanes() {
         named.lo() > t1,
         "the enclosure is renamed onto the upper copy: {named:?}"
     );
-    let (f, i) = (runs(&c, (t0, t1), lower), runs(&ci, ends, ti));
+    let (f, i) = (
+        runs(&c, (t0, t1), lower, |x| x),
+        runs(&ci, ends, ti, |x| 0.5 * (x.lo() + x.hi())),
+    );
     assert_eq!(f, i, "the two lanes ask the end rule's runs from one copy");
     assert!(
         f.first()
