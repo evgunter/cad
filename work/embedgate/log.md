@@ -359,3 +359,4 @@
   Part 3 of `the-question-refuses-faces-meeting-at-a-cut-or-span-piece-of-a-flush-line` is done. Parts 1–2 are EMBEDCHART's PR 9317 to main; the row's residue is EMBEDCHART's rounding-corner row.
 - 2026-12-15 (orchestrator): dispatched the implementer lane on `the-gate-has-no-tie-reading-for-two-edges-along-one-curve-inside-a-solid` (P1, closure class F), on branch `embedgate/edge-curve-ties`. The first step is diagnosis and a spec for my approval.
 - 2026-12-15 (orchestrator): the gate is at 4df7ca48bb, with 9341's pin moved to the slow filter (2.1 s at eps 1e-6).
+- 2026-12-15 (orchestrator): correction to my last entry: the gate is still at 399c8a6e88. The lane's direct push was refused, so 4df7ca48bb does not exist. The slow-filter line comes as a one-line PR from embedgate/cusp-slow-set.
