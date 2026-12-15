@@ -26,10 +26,6 @@ The chord pass's lens cut (`crates/mesh/src/lens.rs`, PR 9312) was reviewed over
 - **A chamfer chain chased across faces, twin edges cut unequally (`TieChainsApart`), and a permutation of the face order.** The first review lists all three as not run.
 - **`sweep`'s slow set and `pncad-py`'s tests at the landed head.** The implementer ran `sweep` in a release build at an earlier head (`dc7151ffdb`) and the reds it saw there fail the same way at the PR's base; neither was run at `24f45829cb`.
 
-## One disagreement between two containers, not settled
-
-The implementer reported `UnresolvedWinding` on a hole whose tip lies on a chord at 10° (its probe `M-tip-on-chord10`). The reviewer does not reproduce it: all six tips at four δ mesh right in its container at each of the PR's three heads. If the implementer's re-run still shows it, the body, δ, ε and profile belong here.
-
 ## Taste, recorded and not acted on
 
 `lens::foot_on` passes the session box as the search's rounding reach, because the lens holds only the routes' band; `tessellate` is handed a `Tol` upstream whose `rounding_reach` is the door `one_foot`'s doc names first (the reviewer: unsure).

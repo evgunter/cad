@@ -11,7 +11,7 @@
 //! `F` is a displacement in metres, so a box is read against the band
 //! with no meter: the box is **clear** where `|F|` over it is decided
 //! past the band, its enclosure the meet of the componentwise one
-//! (`C` over the parameter window minus the chart's first-order box,
+//! (`C` over the parameter window minus the chart's box,
 //! [`NurbsBoxes::rect_box`]) and the mean-value one `F(m) + J(X)(X − m)`.
 //! A box that is not clear is read by the **Krawczyk operator**
 //! ([`crate::krawczyk`]), `J = [C′ | −S_u | −S_v]`: where its image lies
@@ -479,7 +479,8 @@ struct Pair<'a, T: CertifiedBounds> {
 }
 
 impl<T: CertifiedBounds> Pair<'_, T> {
-    /// `C` over `t` minus the chart's first-order box over `w`.
+    /// `C` over `t` minus the chart's box over `w`
+    /// ([`NurbsBoxes::rect_box`]).
     fn gap(&self, t: Interval, w: UvWindow) -> [Interval; 3] {
         let s = self.boxes.rect_box(w);
         let c = self.path.at(t);
