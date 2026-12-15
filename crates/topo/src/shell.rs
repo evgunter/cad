@@ -878,6 +878,9 @@ fn cavity_refusal_said(
     use crate::clearance::EngineRefusal as R;
     match refusal {
         R::Sliver { .. } => "a separation sits wholly inside the ambiguity band".into(),
+        R::BandGap { .. } => {
+            "two walls that share nothing stand at the ambiguity band's width apart".into()
+        }
         R::Budget { .. } => {
             "the search spent its budget with pairs of walls still undecided".into()
         }
@@ -918,7 +921,10 @@ fn cavity_refusal_ending(
 ) -> std::borrow::Cow<'static, str> {
     use crate::clearance::EngineRefusal as R;
     match refusal {
-        R::Sliver { .. } | R::Budget { .. } | R::WitnessUnverified { .. } => {
+        R::Sliver { .. }
+        | R::BandGap { .. }
+        | R::Budget { .. }
+        | R::WitnessUnverified { .. } => {
             format!("Recourse: {WALL_OR_GEOMETRY}").into()
         }
         R::Unsupported { .. } | R::Uncertified { .. } | R::CollapsedChart { .. } => {

@@ -6,7 +6,10 @@
 //! ([`crate::offset_fit`]), limb 2's hull subdivision
 //! (`ssi::certify::subdivide`) and limb 3's cover of a carrier at a rung
 //! (`ssi::certify`, its bound the widest box still to halve, the one
-//! of the three whose stall is a backstop no row reaches). The
+//! of the three whose stall is a backstop no row reaches), and, past
+//! this crate, the clearance engine's bracket of two faces that share
+//! nothing (`topo::clearance`'s `least_distance`), which takes the stall
+//! and a pair budget of its own. The
 //! quadrature lanes in `props::quad` take the cumulative budget
 //! ([`Work`]) as their budget stop. None of those lanes takes the stall
 //! today: each splits a round's width into the
@@ -45,13 +48,13 @@
 /// evidence that refinement has stopped paying: stopping on one would
 /// refuse loops that are still converging, and waiting for more pays a
 /// whole round each time for what the lowest bound already reports.
-pub(crate) const PATIENCE: usize = 2;
+pub const PATIENCE: usize = 2;
 
 /// The lowest certified bound a loop's rounds reached, what was
 /// reached on it, and how many rounds in a row have not lowered it.
 /// It exists from the first round on, so it always has a lowest bound.
 #[derive(Debug)]
-pub(crate) struct Descent<T> {
+pub struct Descent<T> {
     lowest: (f64, T),
     idle: usize,
 }
@@ -68,7 +71,7 @@ impl<T> Descent<T> {
     /// first round to reach the minimum). While the lowest bound is not
     /// finite no round is idle, and a round that is not finite either
     /// keeps the older `at`.
-    pub(crate) fn after(before: Option<Self>, bound: f64, at: T) -> Self {
+    pub fn after(before: Option<Self>, bound: f64, at: T) -> Self {
         let Some(mut d) = before else {
             return Self {
                 lowest: (bound, at),
@@ -91,7 +94,7 @@ impl<T> Descent<T> {
 
     /// How many rounds in a row, the last included, have not lowered
     /// the lowest finite bound.
-    pub(crate) fn idle(&self) -> usize {
+    pub fn idle(&self) -> usize {
         self.idle
     }
 
@@ -100,7 +103,7 @@ impl<T> Descent<T> {
     /// to refine, or nothing to steer by), which stops it as the stall
     /// does; `wall` is a work bound the next round would pass. A stall
     /// speaks over a wall.
-    pub(crate) fn stop<W>(&self, exhausted: bool, wall: Option<W>) -> Option<Stop<W>> {
+    pub fn stop<W>(&self, exhausted: bool, wall: Option<W>) -> Option<Stop<W>> {
         if exhausted || self.idle >= PATIENCE {
             Some(Stop::Stall)
         } else {
@@ -124,7 +127,7 @@ impl<T> Descent<T> {
 /// round by round. A round is admitted only if its cost fits in what is
 /// left, so the budget is never passed.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Work {
+pub struct Work {
     budget: usize,
     spent: usize,
 }
@@ -153,7 +156,7 @@ impl Work {
 
 /// Why a loop stopped short of its target.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Stop<W> {
+pub enum Stop<W> {
     /// Refinement stopped paying: [`PATIENCE`] idle rounds in a row,
     /// or the loop's own exhaustion ([`Descent::stop`]).
     Stall,
