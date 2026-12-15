@@ -1499,3 +1499,10 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - 2026-12-15 — **9281 fix pass in** (head 3e0b99e562). The lane fixed the zero band, argued Q7 (not built), and filed MINOR 2 as P1 `a-flat-walls-corner-or-side-in-band-of-a-sphere-answers-the-certified-empty`. The ε runs and topo are still running on the lane. Focused re-review dispatched (Fable, `rerev9281b/`). **9325**: ε rows pass (184/184), CI green; first review dispatched (Fable, `rev9325/`). **9319**: two new slow-set reds (`prose_census` brace payload, `offer_rows::every_withdrawn_tolerance_stays_withdrawn`), relayed to the regate lane.
 
 - 2026-12-15 — **9281 focused re-review: MERGE-WITH-NITS** (Fable, `rerev9281b/`). Across 33 pose families × 6 gaps × 3 ε, no declined in-band pose certifies empty, and the new row goes red without the Zero arm. Q7's mechanism holds but its example in the body was wrong. Nits sent to the lane: widen the P1 item to curved walls; re-argue Q7; restore the `refused_box` doc; add tent/pyramid crease rows. Merge on green after the ε and topo results.
+
+- 2026-12-15 — **9325 review: APPROVE-WITH-FIXES** (Fable, `rev9325/`). 600k-box fuzz per arm found 0 misses, and no verdict moved. Rulings sent to the enc lane, to do after 9281 merges:
+  - one keep-the-certified-side meet on `Certification` in geom-core, read by 9325 and 9281's `Box3`; NaI when neither side is certified; a debug_assert when both are certified but disjoint. The other three copies are listed on the open `work/scalar` meet item, not converted here;
+  - a row for `mean_value_met`'s unbounded-box case;
+  - site 6's reason corrected; the shared-`q` subtraction in `axial_split`/`Axial::apply` filed as a P2 item;
+  - item contradictions fixed;
+  - the cylinder gradient through `Radial` if cheap.
