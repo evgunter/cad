@@ -21685,6 +21685,73 @@ mod presentation_rows {
         );
     }
 
+    /// REVIEW-A PROBES (not for merge).
+    #[test]
+    fn review_a_probe_straddling_hull() {
+        let s = ring_torus();
+        // A band on the tube's inside, v ∈ [2.5, 2π + 0.5], straddling v = 2π.
+        let b = seamed_band((2.5, TURN + 0.5), (2.5, TURN + 0.5));
+        eprintln!("extent ok: {:?}", face_extent(&s, &b, band()).is_ok());
+        eprintln!("cell (0.2,0.4): {:?}", sheet_of(&s, &b, ((1.0, 1.1), (0.2, 0.4))));
+        eprintln!("cell (1,2): {:?}", sheet_of(&s, &b, ((1.0, 1.1), (1.0, 2.0))));
+        eprintln!("cell (3,4): {:?}", sheet_of(&s, &b, ((1.0, 1.1), (3.0, 4.0))));
+        assert_eq!(
+            sheet_of(&s, &b, ((1.0, 1.1), (0.2, 0.4))),
+            Ok(Some([Sheet::Free, Sheet::Copy(2.5 - TURN, 0.5)]))
+        );
+        assert_eq!(sheet_of(&s, &b, ((1.0, 1.1), (1.0, 2.0))), Ok(None));
+        // Stored rims on the other sheet: rim at 0.5 stored as 0.5.
+        let mut c = seamed_band((2.5, 0.5), (2.5, TURN + 0.5));
+        c.edges[2] = rim(3, [2, 2], Axis::V, 0.5, (TURN, 0.5), (0.0, 0.5));
+        eprintln!("rim stored a turn down: {:?}", face_extent(&s, &c, band()).is_ok());
+        assert!(face_extent(&s, &c, band()).is_ok());
+    }
+
+    #[test]
+    fn review_a_probe_near_turn() {
+        let s = ring_torus();
+        for d in [0.0, 1e-15, 4e-15, 1e-14, 1e-12, 1e-9] {
+            let hi = TURN - d;
+            let b = seamed_band((0.0, hi), (0.0, hi));
+            let gap = sheet_of(&s, &b, ((1.0, 1.1), (hi - 1e-3, TURN + 1e-3)));
+            let inside = sheet_of(&s, &b, ((1.0, 1.1), (hi + d * 0.25, hi + d * 0.75)));
+            eprintln!("d={d:e}: straddle {gap:?} inside-gap {inside:?}");
+        }
+    }
+
+    #[test]
+    fn review_a_probe_rounding_overlap() {
+        let s = ring_torus();
+        let q = core::f64::consts::FRAC_PI_2;
+        let b = seamed_band((-q, q), (-q, q));
+        for o in [0.0, 1e-16, 1e-15, 4e-15, 1e-14, 1e-13] {
+            let r = sheet_of(&s, &b, ((1.0, 1.1), (q - o, q + 0.5)));
+            let p = chart(&s, &b, &[2], (1.0, 1.1), (q - o, q + 0.5));
+            eprintln!("overlap {o:e}: {r:?} chart {p:?}");
+        }
+    }
+
+    #[test]
+    fn review_a_probe_reversed_loop() {
+        let s = ring_torus();
+        let q = core::f64::consts::FRAC_PI_2;
+        // The band's rims traversed the other way: the face's sides point
+        // out of the hull [−q, q], i.e. the face is the complement band.
+        let b = closed_torus_face(
+            vec![
+                rim(1, [1, 1], Axis::V, -q, (TURN, -q), (0.0, -q)),
+                torus_seam(2, [1, 2], (-q, q)),
+                rim(3, [2, 2], Axis::V, q, (0.0, q), (TURN, q)),
+            ],
+            (-q, q),
+        );
+        let e = face_extent(&s, &b, band());
+        eprintln!("reversed: {:?}", e.as_ref().map(|_| ()).map_err(|_| ()));
+        let mut r = b.clone();
+        r.sense = false;
+        eprintln!("reversed, sense false: {:?}", face_extent(&s, &r, band()).map(|_| ()).map_err(|_| ()));
+        assert!(e.is_err(), "a loop whose sides contradict its hull refuses");
+    }
     /// **A band's sheet on its axis with no period is its rims', though
     /// its outer loop wraps the other**: a cell wholly below the low rim
     /// holds none of it, and a cell reaching a rounding below the rim (a
