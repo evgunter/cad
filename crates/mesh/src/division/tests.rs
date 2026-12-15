@@ -84,43 +84,6 @@ pub(crate) fn quarter_torus_less(r: f64, c: f64, ylo: f64) -> topo::AtRestBody<f
         .clone()
 }
 
-/// What a mesh says of itself in one line.
-pub(crate) fn outcome(body: &topo::AtRestBody<f64>, delta: f64) -> String {
-    match crate::tessellate(body, delta, Tol::witness()) {
-        Ok(m) => {
-            let tris: usize = m.patches.iter().map(|p| p.triangles.len()).sum();
-            format!(
-                "meshes {tris} check_mesh {:?}",
-                crate::validate::check_mesh(&m)
-            )
-        }
-        Err(e) => format!("{e:?}"),
-    }
-}
-
-/// Scratch: `CELLS="r,c,ylo;..." DELTAS="1e9,..."`.
-#[test]
-#[ignore = "scratch: run by hand"]
-fn scratch_cells() {
-    let cells: Vec<(f64, f64, f64)> = std::env::var("CELLS")
-        .unwrap()
-        .split(';')
-        .map(|p| {
-            let v: Vec<f64> = p.split(',').map(|x| x.parse().unwrap()).collect();
-            (v[0], v[1], v[2])
-        })
-        .collect();
-    let deltas: Vec<f64> = std::env::var("DELTAS")
-        .map(|d| d.split(',').map(|x| x.parse().unwrap()).collect())
-        .unwrap_or_else(|_| vec![1e9]);
-    for (r, c, ylo) in cells {
-        let body = torus_less(r, c, ylo);
-        for &d in &deltas {
-            println!("CELL r {r} c {c} ylo {ylo} δ {d:e}: {}", outcome(&body, d));
-        }
-    }
-}
-
 /// Twelve edge keys and six face keys of one body: names for lines'
 /// owners and sources in the unit rows.
 fn keys() -> (Vec<topo::EdgeKey>, Vec<topo::FaceKey>) {
@@ -166,7 +129,7 @@ fn read(lines: &super::Lines) -> (Vec<f64>, Vec<usize>) {
 #[test]
 fn two_lines_within_line_merge_of_a_step_are_one_and_past_it_two() {
     let (e, f) = keys();
-    let step = super::TAU / 8.0;
+    let step = std::f64::consts::TAU / 8.0;
     let at = super::LINE_MERGE * step;
     let past = at * (1.0 + 1.0 / 64.0);
     let end = 1.0;
@@ -214,7 +177,7 @@ fn two_lines_within_line_merge_of_a_step_are_one_and_past_it_two() {
 fn two_lines_within_line_resolution_allowances_in_space_are_one_and_past_it_two() {
     let (e, f) = keys();
     let resolution = super::resolution(1e6, 1e-3);
-    let step = super::TAU / 8.0;
+    let step = std::f64::consts::TAU / 8.0;
     assert!(
         resolution > 1e3 * super::LINE_MERGE * step,
         "the row reads the resolution, not the fraction: {resolution:e}"
@@ -260,7 +223,7 @@ fn ends_either_side_of_the_turns_start_are_one_line_at_the_lesser_in_the_reading
         8,
         0.0,
         &[
-            fixed(super::TAU - tiny, e[0], f[0]),
+            fixed(std::f64::consts::TAU - tiny, e[0], f[0]),
             fixed(tiny, e[1], f[1]),
             fixed(2.0, e[2], f[2]),
         ],
@@ -269,13 +232,13 @@ fn ends_either_side_of_the_turns_start_are_one_line_at_the_lesser_in_the_reading
     );
     assert_eq!(
         read(&lines).0,
-        [2.0, super::TAU - tiny],
+        [2.0, std::f64::consts::TAU - tiny],
         "two lines, one at 2π − 10⁻⁹"
     );
     let both = lines
         .lines
         .iter()
-        .find(|l| l.theta == super::TAU - tiny)
+        .find(|l| l.theta == std::f64::consts::TAU - tiny)
         .unwrap();
     assert_eq!(both.owners.len(), 2, "owned by both rims");
     assert_eq!(
@@ -299,7 +262,7 @@ fn a_declined_division_point_is_laid_on_no_line() {
 #[test]
 fn the_lines_read_no_order_of_their_points() {
     let (e, f) = keys();
-    let step = super::TAU / 8.0;
+    let step = std::f64::consts::TAU / 8.0;
     let pts: Vec<super::Fixed> = [
         0.3,
         0.3 + 0.5 * super::LINE_MERGE * step,
@@ -587,15 +550,15 @@ fn a_planar_cap_asks_nothing_of_the_division() {
         let row = crate::chart_table::AnalyticRow::of(&body, sphere, surface).unwrap();
         let (hu, _) = crate::trimmed::arm_steps(&row, delta);
         let lattice = row
-            .axis_count(geom_brep::ChartAxis::U, super::TAU, hu)
+            .axis_count(geom_brep::ChartAxis::U, std::f64::consts::TAU, hu)
             .unwrap();
         let rim = crate::sizing::turn_count(
-            super::TAU,
+            std::f64::consts::TAU,
             crate::sizing::sagitta_step(delta, (1.0f64 - 0.09).sqrt()),
         )
         .unwrap();
         #[allow(clippy::cast_precision_loss)]
-        let want = super::TAU / lattice.max(rim) as f64;
+        let want = std::f64::consts::TAU / lattice.max(rim) as f64;
         assert_eq!(
             d.step, want,
             "δ {delta}: the sphere's and the rim's ask alone"
@@ -1094,7 +1057,7 @@ fn a_rims_chord_points_stand_more_than_the_merge_apart() {
     let moved = |m: &mut super::Members<'_>| {
         let rim = &mut m.rims[0];
         let upper = usize::from(rim.at[1] > rim.at[0]);
-        rim.at[upper] -= 0.25 * super::LINE_MERGE * super::TAU / 8.0;
+        rim.at[upper] -= 0.25 * super::LINE_MERGE * std::f64::consts::TAU / 8.0;
     };
     let cases: Vec<(usize, &topo::AtRestBody<f64>, bool)> = bodies
         .iter()
@@ -1194,7 +1157,7 @@ fn a_walked_face_beside_a_rim_asks_the_rims_count() {
         let surface = body.face_surface(fk).unwrap();
         let row = crate::chart_table::AnalyticRow::of(&body, fk, surface).unwrap();
         let (hu, _) = crate::trimmed::arm_steps(&row, delta);
-        row.axis_count(geom_brep::ChartAxis::U, super::TAU, hu)
+        row.axis_count(geom_brep::ChartAxis::U, std::f64::consts::TAU, hu)
             .unwrap()
     };
     let cone = body
@@ -1203,7 +1166,11 @@ fn a_walked_face_beside_a_rim_asks_the_rims_count() {
         .find(|&fk| matches!(body.face_surface(fk), Ok(geom::Surface::Cone { .. })))
         .unwrap();
     let rims = [1.0f64, 0.8].map(|rho| {
-        crate::sizing::turn_count(super::TAU, crate::sizing::sagitta_step(delta, rho)).unwrap()
+        crate::sizing::turn_count(
+            std::f64::consts::TAU,
+            crate::sizing::sagitta_step(delta, rho),
+        )
+        .unwrap()
     });
     let (cone_ask, torus_ask) = (ask(cone), ask(torus));
     assert!(
@@ -1211,7 +1178,7 @@ fn a_walked_face_beside_a_rim_asks_the_rims_count() {
         "the cone asks the most: {cone_ask} against {torus_ask} and {rims:?}"
     );
     #[allow(clippy::cast_precision_loss)]
-    let want = super::TAU / cone_ask as f64;
+    let want = std::f64::consts::TAU / cone_ask as f64;
     assert_eq!(d.step, want, "the torus's run at the cone's count");
 }
 
@@ -1284,9 +1251,9 @@ fn a_span_between_a_vertexs_two_copies_never_holds_one_line_alone() {
     for (fk, _) in body.faces() {
         let Some(d) = division.face(fk) else { continue };
         assert!(
-            d.step < super::TAU / 8.0,
+            d.step < std::f64::consts::TAU / 8.0,
             "the run's count is raised past eight: {}",
-            super::TAU / d.step
+            std::f64::consts::TAU / d.step
         );
         let lift = crate::trimmed::face_domain(&body, fk, routes.band()).unwrap();
         let mut corners: std::collections::BTreeMap<topo::VertexKey, Vec<f64>> =

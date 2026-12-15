@@ -84,7 +84,11 @@ pub(crate) const LINE_MERGE: f64 = 1.0 / 1_048_576.0;
 /// place passes everything measured. Neither constant reads ε.
 pub(crate) const LINE_RESOLUTION: f64 = 1024.0;
 
-const TAU: f64 = std::f64::consts::TAU;
+/// A whole turn of the angle about a face's axis: every chart a run's
+/// faces read is an angle's there (`geom_core::period::Period::angle`).
+fn turn() -> f64 {
+    geom_core::period::Period::<f64>::angle().length()
+}
 
 /// What the division reads of a run: the body, each face's lane and
 /// domain, and δ.
@@ -532,9 +536,8 @@ fn runs(members: &Members<'_>) -> Vec<RunOf> {
 /// **The route check**: a face reached through a second rim reads the
 /// map it has, to a whole turn and the rounding of the two rims' phases.
 fn assert_route(had: Map, again: Map, a: &Rim, b: &Rim) {
-    let off = (had.offset - again.offset).rem_euclid(TAU);
-    let off = off.min(TAU - off);
-    let rounding = 64.0 * f64::EPSILON * (TAU + a.phase.abs() + b.phase.abs());
+    let off = round_turn(had.offset, again.offset);
+    let rounding = crate::cert::rounding_allowance(turn() + a.phase.abs() + b.phase.abs());
     assert!(
         had.sign == again.sign && off <= rounding,
         "face {:?} reached through rim {:?} reads the run's angle as {again:?}, \
@@ -553,8 +556,8 @@ fn resolution(scale: f64, rho: f64) -> f64 {
 
 /// The distance between two angles round the turn.
 fn round_turn(a: f64, b: f64) -> f64 {
-    let d = (a - b).rem_euclid(TAU);
-    d.min(TAU - d)
+    let d = (a - b).rem_euclid(turn());
+    d.min(turn() - d)
 }
 
 /// **One run's division**, laid into `chains`: the count, the fixed
@@ -592,7 +595,7 @@ fn asked(run: &Run<'_>, members: &Members<'_>, r: &RunOf) -> Result<usize, Tesse
     for f in r.maps.keys() {
         let row = &members.rows[f];
         let (hu, _) = crate::trimmed::arm_steps(row, run.delta);
-        n = n.max(row.axis_count(ChartAxis::U, TAU, hu)?);
+        n = n.max(row.axis_count(ChartAxis::U, turn(), hu)?);
     }
     let mut seen = BTreeSet::new();
     for &i in &r.rims {
@@ -601,7 +604,7 @@ fn asked(run: &Run<'_>, members: &Members<'_>, r: &RunOf) -> Result<usize, Tesse
             continue;
         }
         n = n.max(crate::sizing::turn_count(
-            TAU,
+            turn(),
             crate::sizing::sagitta_step(run.delta, rim.radius),
         )?);
         // A face beside the rim that chords its boundary to a lattice
@@ -622,7 +625,7 @@ fn asked(run: &Run<'_>, members: &Members<'_>, r: &RunOf) -> Result<usize, Tesse
                 && row.chorded_to_lattice()
             {
                 let (hu, _) = crate::trimmed::arm_steps(&row, run.delta);
-                n = n.max(row.axis_count(ChartAxis::U, TAU, hu)?);
+                n = n.max(row.axis_count(ChartAxis::U, turn(), hu)?);
             }
         }
     }
@@ -649,7 +652,7 @@ fn lines_at(
     declined: &Declined,
 ) -> Lines {
     #[allow(clippy::cast_precision_loss)]
-    let step = TAU / n as f64;
+    let step = turn() / n as f64;
     let merge = (LINE_MERGE * step).max(resolution);
     let mut ms: Vec<Fixed> = fixed.to_vec();
     ms.sort_by(|a, b| {
@@ -663,8 +666,8 @@ fn lines_at(
     let start = (0..ms.len())
         .map(|k| {
             let next = (k + 1) % ms.len();
-            let gap = (ms[next].theta - ms[k].theta).rem_euclid(TAU);
-            let gap = if ms.len() == 1 { TAU } else { gap };
+            let gap = (ms[next].theta - ms[k].theta).rem_euclid(turn());
+            let gap = if ms.len() == 1 { turn() } else { gap };
             (gap, next)
         })
         .fold(None, |best: Option<(f64, usize)>, (gap, next)| match best {
@@ -680,7 +683,7 @@ fn lines_at(
             if let Some(&prev) = out.last()
                 && t < prev
             {
-                t += TAU;
+                t += turn();
             }
             out.push(t);
         }
@@ -707,7 +710,7 @@ fn lines_at(
     }
     for k in 0..n {
         #[allow(clippy::cast_precision_loss)]
-        let theta = TAU * (k as f64 / n as f64);
+        let theta = turn() * (k as f64 / n as f64);
         let point = DivisionPoint { run: root, k };
         if declined.contains(&point) || ms.iter().any(|m| round_turn(m.theta, theta) <= merge) {
             continue;
@@ -738,7 +741,7 @@ fn fixed_of(
         let map = r.maps[&rim.face];
         for &u in &rim.at {
             out.push(Fixed {
-                theta: map.theta(u).rem_euclid(TAU),
+                theta: map.theta(u).rem_euclid(turn()),
                 source: (rim.face, u),
                 owner: rim.edge,
             });
@@ -750,7 +753,7 @@ fn fixed_of(
         for &t in ts {
             let u = rim.phase + rim.rate * t;
             out.push(Fixed {
-                theta: map.theta(u).rem_euclid(TAU),
+                theta: map.theta(u).rem_euclid(turn()),
                 source: (rim.face, u),
                 owner: edge,
             });
@@ -778,15 +781,15 @@ fn copies(
     for (line, l) in lines.iter().enumerate() {
         #[allow(clippy::cast_possible_truncation)]
         let (m0, m1) = (
-            ((t0 - l.theta) / TAU).floor() as i64,
-            ((t1 - l.theta) / TAU).ceil() as i64,
+            ((t0 - l.theta) / turn()).floor() as i64,
+            ((t1 - l.theta) / turn()).ceil() as i64,
         );
         for m in m0..=m1 {
             #[allow(clippy::cast_precision_loss)]
-            let mut u = map.u(l.theta + TAU * m as f64);
+            let mut u = map.u(l.theta + turn() * m as f64);
             if let Some((f, at)) = l.source
                 && f == face
-                && (u - at).abs() < TAU / 2.0
+                && (u - at).abs() < turn() / 2.0
             {
                 u = at;
             }
@@ -882,15 +885,19 @@ fn lay_run(
         }
         // `repeat_columns`' shape: a vertex seen at two `u` with exactly
         // one line strictly between them raises the run's count where a
-        // count can clear it: where that line is a division point, and the
-        // step is still past half the span (under it, every span holds two
-        // division points but where a fixed line merges them away).
+        // count can clear it: where the two `u` are more than the merge
+        // apart (closer, they are one line), that line is a division point
+        // other than the run's first (which every count lays at the same
+        // angle), and the step is still past half the span (under it,
+        // every span holds two division points but where a fixed line
+        // merges them away).
         let one_between = r.maps.iter().any(|(f, &map)| {
             members.repeated[f].iter().any(|&(lo, hi)| {
-                lines.step > (hi - lo) / 2.0
+                hi - lo > lines.merge
+                    && lines.step > (hi - lo) / 2.0
                     && matches!(
                         inside(&lines.lines, map, *f, (lo, hi))[..],
-                        [(l, _)] if lines.lines[l].point.is_some()
+                        [(l, _)] if lines.lines[l].point.is_some_and(|p| p.k != 0)
                     )
             })
         });
@@ -921,7 +928,7 @@ fn lay_run(
             let map = r.maps[&rim.face];
             for &t in mine {
                 let u = rim.phase + rim.rate * t;
-                let theta = map.theta(u).rem_euclid(TAU);
+                let theta = map.theta(u).rem_euclid(turn());
                 if let Some(l) = lines
                     .iter()
                     .position(|l| l.owners.contains(&edge) && round_turn(l.theta, theta) <= merge)
