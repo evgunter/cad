@@ -1281,6 +1281,9 @@ failure-output = "immediate-final"
 # The cone-apex row whose kernel limit now pins its stop (PR 9029); the
 # hosted probe's full parallel pass read it 0.20 to 0.33 s:
 #    0.33 s  sweep::all a_cone_apex_on_an_edge::an_edge_ending_just_off_the_apex_refuses_box_first_and_builds_cone_first
+# The needle's fillet at 10°, 3° and 1°, built and asked whole at the gate's
+# budgets (local dev, alone):
+#   18.8 s  sweep::all band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds
 default-filter = """
 not (
   (binary_id(sweep::all) & test(=snowman::a_cap_thinner_than_delta_bounds_a_region)) |
@@ -1842,7 +1845,8 @@ not (
   (binary_id(sweep::all) & (test(=coaxial_cylinders_end_to_end_off_axis::coaxial_cylinders_end_to_end_build_within_the_band_and_refuse_past_it))) |
   (binary_id(topo::all) & (test(=two_long_tops_beside_a_wall::a_cut_between_two_long_tops_that_lean_apart_builds_every_op) | test(=two_long_tops_beside_a_wall::a_short_tool_beside_a_leaning_top_builds_turned_or_not))) |
   (binary_id(sweep::all) & (test(=spline_subtract_intersect_census::a_lofted_cylinder_flush_on_a_brick_builds_every_op) | test(=spline_subtract_intersect_census::a_spline_cap_pierced_inside_a_partners_face_refuses_on_the_fallback))) |
-  (binary_id(sweep::all) & test(=m5_s11_concave_sense::a_curved_path_swept_body_faces_out_along_the_whole_turn))
+  (binary_id(sweep::all) & test(=m5_s11_concave_sense::a_curved_path_swept_body_faces_out_along_the_whole_turn)) |
+  (binary_id(sweep::all) & test(=band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds))
 )
 """
 
