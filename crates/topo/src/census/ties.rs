@@ -499,9 +499,14 @@ struct Link {
 ///
 /// # Errors
 ///
-/// [`UnreadTie::EdgeCurve`] where either edge is curved,
-/// [`UnreadTie::EdgeCrossing`] for two lines that cross at a point, and
-/// [`UnreadTie::EdgeSpan`] for two lines not end to end on one segment.
+/// - [`UnreadTie::EdgeCurve`] where either edge is curved and the two run
+///   along one carrier;
+/// - [`UnreadTie::EdgeCrossing`] where the two meet at a point inside
+///   both (lines crossing, or a curved pair crossing or touching there),
+///   which no vertex names;
+/// - [`UnreadTie::EdgeSpan`] for two lines along part of one segment;
+/// - [`UnreadTie::EdgeMeetingUnread`] where the census reads no meeting,
+///   or cannot decide one.
 fn end_to_end<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     (a, b): (EdgeKey, EdgeKey),
@@ -510,7 +515,17 @@ fn end_to_end<T: crate::props::AtRestPolicy>(
 ) -> Result<bool, UnreadTie> {
     let line = |e| edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
     let (Some(ga), Some(gb)) = (line(a), line(b)) else {
-        return Err(UnreadTie::EdgeCurve);
+        // A curved pair, read by the census's own curved meeting: along one
+        // carrier, or meeting at a point inside both edges, which no vertex
+        // names (a crossing, or a touch), or not read.
+        let mut errors = Vec::new();
+        return Err(
+            match super::curved::interiors_meeting(body, a, b, band, &mut errors) {
+                Some(Some(super::curved::Interior { overlap: true, .. })) => UnreadTie::EdgeCurve,
+                Some(Some(_)) => UnreadTie::EdgeCrossing,
+                Some(None) | None => UnreadTie::EdgeMeetingUnread,
+            },
+        );
     };
     let one = |v, w| one_point(body, pairs, v, w);
     if one(ga.v0, gb.v0) && one(ga.v1, gb.v1) {

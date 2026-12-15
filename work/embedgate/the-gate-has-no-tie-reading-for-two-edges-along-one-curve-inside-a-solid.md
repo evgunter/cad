@@ -4,7 +4,7 @@ kind: issue
 title: The at-rest gate has no tie reading for two curved edges of one solid along one curve, and refuses SelfContactUnread (EdgeCurve)
 status: open
 opened: 2026-12-07
-priority: P1
+priority: P3
 cost: M
 refs: [a-planar-slit-keel-or-pinch-inside-one-solid-reads-as-a-crossing-at-the-gate]
 ---
@@ -57,3 +57,17 @@ Dumped at the refusal on `embedgate/gate` `cc4e2bca86`. Both tests refuse on the
 - **Both edges bound one face**, the bridge's bottom `19v1`: the part of `z = 0.6` outside the plate and the rod is two lobes, pinched at that point.
 
 So the kind these bodies need is **a point meeting of two edge interiors that no vertex names**. That is the crossing row's case (`the-gate-has-no-tie-reading-for-two-edges-crossing-inside-a-solid`), here tangent and with one edge curved. They refuse `EdgeCurve` only because `end_to_end` (`census/ties.rs:511`) refuses any pair that is not two lines before it reads how they meet. Two arcs along one carrier, this row's own case, occur in no measured body.
+
+The tie these bodies need is a vertex on each edge at the touch point, so that the meeting becomes a vertex–vertex or vertex–edge tie, which the gate already reads. That vertex is the door's to mint: the one that carries the face–face record into this edge–edge remnant. By the orchestrator's standing ruling, a tie point is named by a record or a key, never by a position the gate reads. So the two tests' weight moves to the door's row (HELDRECORDS). This row's own case, two arcs along one carrier, occurs in no measured body, hence P3.
+
+## Spec: the refusal tells the truth
+
+On `embedgate/edge-curve-ties`; PR into `embedgate/gate`.
+
+- **`end_to_end` reads how a curved pair meets** before it refuses (`census/ties.rs`). It uses the census's own curved reading, `curved::interiors_meeting`, the one the confirm reads:
+  - an overlap along one carrier refuses `EdgeCurve`, as now;
+  - a meeting at a point inside both edges refuses `EdgeCrossing`. Its doc now says "meeting at a point no vertex names, crossing or touching", which fits two lines crossing and a line tangent to an arc alike, so no new kind is needed;
+  - no meeting, or one not decided, refuses `EdgeMeetingUnread`.
+- **Nothing more is read, and nothing new passes.** Every case still refuses typed. Only the kind changes.
+- **Pin:** `face_face_touch::a_bridges_floor_pinched_at_the_rods_touch_refuses_as_an_unnamed_point_meeting` (sweep). It is the bridged rod on the plate, holding its face–face record, and it refuses `SelfContactUnread { kind: EdgeCrossing }` alone. The mutant that keeps the old `EdgeCurve` turns it red. The two tests this row measured stay as they are: they hold valid bodies, red until the door mints the vertex.
+- **Census**, before = `cc4e2bca86`: the ci profile and the named sets with the slow set. No test moves from built to refused; each kind that moves is listed.
