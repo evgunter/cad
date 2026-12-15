@@ -41,3 +41,5 @@ counts? The moved count is decisions, not flips (`flips: []`,
 re-pin and say what moved. If it is not, fix the code that added it.
 
 Filed by the UX orchestrator.
+
+**2026-12-14, seen by a reviewer of PR 9310 (relayed by the SPLICE orchestrator):** the recorded count is stale. `revalue_boss_union_apart_to_its_parting` now reads (2575, 4042), against the (2569, 4042) recorded above.

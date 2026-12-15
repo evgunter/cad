@@ -4671,7 +4671,10 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
 /// **One row a fold step returned**, until the records are recited.
 enum FoldRow {
     /// It restates given pairs' decisions: the judged rows of their
-    /// verdicts, by place ([`topo::NaryStep::restates`]).
+    /// verdicts, by place ([`topo::NaryStep::restates`]), each about
+    /// the members' faces as they stand. A subtract's step reads a
+    /// tool's face turned, so its one-carrier row states the turned
+    /// relation of the judged row it restates.
     Restates(Vec<usize>),
     /// The step decided it, in member space ([`in_member_space`]).
     Decided(crate::coincide::NamedCoincidence),

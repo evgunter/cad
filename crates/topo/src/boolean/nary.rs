@@ -6,7 +6,8 @@
 //!
 //! It judges every member pair whose boxes meet once, as a pair
 //! boolean — a subtract's body kept against each tool as a subtract,
-//! and two tools as a union, for their verdicts alone — then folds the members in list order, `((m0 ∘ m1) ∘ m2) ∘ …`.
+//! and two tools as a union — then folds the members in list order,
+//! `((m0 ∘ m1) ∘ m2) ∘ …`.
 //! Each fold step is given the judgements' verdicts on the member it
 //! joins, read through the face lineage the door advances from its own
 //! steps' naming ([`MemberLineage`]), and decides no carrier pair of its
@@ -1339,8 +1340,7 @@ type Handed<T> = (GluedPair<T>, Vec<JudgedRow>);
 
 /// **The verdicts given to the step joining `member`**: each verdict
 /// one of whose faces is `member`'s, between that face and every
-/// accumulation face whose lineage holds the verdict's other face, its
-/// decision seated in the step's operands ([`GivenDecision::seated`]).
+/// accumulation face whose lineage holds the verdict's other face.
 /// The judgement's operand A may be either member, so either face may be
 /// `member`'s. One accumulation face and one member face are one pair,
 /// under the first verdict's decision, with the judged rows of every
@@ -1375,19 +1375,13 @@ fn given_pairs<T: geom_brep::ScalarLanes>(
             // junction has no reversed reading, so the step that would be
             // given one through a turned face refuses it, typed, rather
             // than glue a junction its own door would not.
-            let was = if v.b == member {
-                Operand::B
-            } else {
-                Operand::A
-            };
-            let seated = v.decision.seated(was);
             let decision = if op.holds_turned(at.0) {
-                seated.reversed().ok_or_else(|| NaryRefusal::Step {
+                v.decision.reversed().ok_or_else(|| NaryRefusal::Step {
                     member,
                     error: Box::new(BooleanError::TangencyUnsupported),
                 })?
             } else {
-                seated
+                v.decision
             };
             let (prior, rows) = given
                 .entry((f, joining))
@@ -1414,7 +1408,11 @@ fn given_pairs<T: geom_brep::ScalarLanes>(
 
 /// **The judged rows each of a step's rows restates**, where it
 /// restates a given pair's decision ([`GluedPair::restated_by`]): the
-/// rows of every verdict on the pair ([`given_pairs`]).
+/// rows of every verdict on the pair ([`given_pairs`]). A judged row is
+/// about the members' faces as they stand; a step reads a face its
+/// accumulation holds turned ([`NaryOp::holds_turned`]) with the
+/// verdict's senses reversed, so its one-carrier row's relation is the
+/// judged row's turned, and the rows it restates keep their own.
 ///
 /// # Panics
 ///
@@ -1532,7 +1530,7 @@ fn tool_parts<T: Decide + AtRestPolicy>(
                 a: i,
                 b: j,
                 faces: (x, y),
-                decision: GivenDecision::Rest { read: None },
+                decision: GivenDecision::Rest { margin: None },
                 row: None,
             }),
         }
@@ -1847,17 +1845,16 @@ mod tests {
             );
         }
         assert!(matches!(
-            GivenDecision::<f64>::Rest { read: None }.reversed(),
-            Some(GivenDecision::Continuation { read: None })
+            GivenDecision::<f64>::Rest { margin: None }.reversed(),
+            Some(GivenDecision::Continuation { margin: None })
         ));
         assert!(matches!(
-            GivenDecision::<f64>::Continuation { read: None }.reversed(),
-            Some(GivenDecision::Rest { read: None })
+            GivenDecision::<f64>::Continuation { margin: None }.reversed(),
+            Some(GivenDecision::Rest { margin: None })
         ));
         assert!(
             GivenDecision::<f64>::Junction {
                 margin: geom_core::MarginDiag::value(0.0),
-                rim: None
             }
             .reversed()
             .is_none(),
