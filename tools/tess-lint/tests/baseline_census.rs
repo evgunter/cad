@@ -515,7 +515,7 @@ fn the_committed_baseline_carries_this_many_indistinguishable_pairs() {
     let sized: Vec<&Row> = rows.iter().filter(|r| r.is_sized()).collect();
 
     // The corpus the census is over.
-    assert_eq!(all.len(), 1685, "rows in the committed baseline");
+    assert_eq!(all.len(), 1711, "rows in the committed baseline");
     assert_eq!(sized.len(), 80, "of them sized");
     let sized_scenes = {
         let mut s: Vec<&str> = sized.iter().map(|r| r.scene.as_str()).collect();
@@ -560,8 +560,8 @@ fn the_committed_baseline_carries_this_many_indistinguishable_pairs() {
     // what it measures is the size of the hole the sized-row census
     // above sits inside.
     let (all_pairs, _, all_scenes) = census(&all);
-    assert_eq!(all_pairs, 26_641, "pairs across every row");
-    assert_eq!(all_scenes.len(), 83, "scenes carrying one, corpus-wide");
+    assert_eq!(all_pairs, 26_806, "pairs across every row");
+    assert_eq!(all_scenes.len(), 84, "scenes carrying one, corpus-wide");
 }
 
 /// The other half of the paragraph: WHICH identity entries actually
@@ -704,12 +704,12 @@ fn the_committed_baseline_gates_a_re_key_in_exactly_these_scenes() {
         .into_iter()
         .collect();
 
-    // 83 twice in this file, and NOT one figure asserted twice: this
-    // is every scene of the corpus, where the pair census's 83 is the
+    // 84 twice in this file, and NOT one figure asserted twice: this
+    // is every scene of the corpus, where the pair census's 84 is the
     // scenes carrying an indistinguishable pair among ALL rows. They
     // agree only because every scene currently carries one, and a
     // re-cut can end that without either assertion being wrong.
-    assert_eq!(scenes.len(), 83, "scenes in the committed baseline");
+    assert_eq!(scenes.len(), 84, "scenes in the committed baseline");
     assert_eq!(
         gating,
         [
@@ -733,7 +733,7 @@ fn the_committed_baseline_gates_a_re_key_in_exactly_these_scenes() {
             "twisted_tube/twisted_tube",
         ],
         "the scenes carrying a sized face, where a re-key is a FINDING; \
-         in every other scene of the 83 it is a NOTE"
+         in every other scene of the 84 it is a NOTE"
     );
 
     // The SCENE-level spelling of "carries a sized face", which cannot
@@ -1025,7 +1025,7 @@ fn the_committed_baseline_sizes_this_much() {
     // `the_committed_baseline_carries_this_many_indistinguishable_pairs`
     // above and is deliberately not restated here; the report prints
     // its two percentages from that pair against this one.
-    assert_eq!(t.triangles, 415_724, "triangles over the whole sweep");
+    assert_eq!(t.triangles, 416_040, "triangles over the whole sweep");
     assert_eq!(
         t.nurbs_triangles, 346_120,
         "triangles the Hessian-sized faces carry"
