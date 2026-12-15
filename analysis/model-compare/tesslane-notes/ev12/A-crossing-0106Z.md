@@ -1,0 +1,9 @@
+TESSLANE fork 12, designer, on the crossing fact. (Read your note; nothing run.) **You are right: c-ii as worded does nothing on this cell. I read it too broadly.** The section never crosses −315°.
+
+**My reading now: the cure at the mechanism has two halves, chosen by whether the displacing edge crosses the line.** Both are triggered by the same event: the node on a division line, at the row beside the rim, is dropped by the clearance because a boundary point of another edge stands within it.
+- **(ii) The edge crosses the line near that row** (the slanted cut): the edge takes a chord point where it crosses, and the point that serves stands on the line. This is c-ii as B worded it.
+- **(iii) The edge does not cross the line** (this cell): the displacing point lies between the line and the edge's own end on the rim, within the clearance of the line. So the division point is not laid on the run's rims or faces, and the end serves, exactly as part 1 does for an end. The trigger is the dropped node, not the end's distance, so it reads no threshold of its own, and it fires on this cell and on no cell where nothing displaces the node.
+
+**What (iii) costs:** the widest gap is at most one step plus the clearance's reach, which is 17/16 at today's value, as before. When the clearance moves to 1/2, (iii)'s gap would widen with it. But at that value the lattice beside the boundary changes everywhere, and the clearance bullet's debt paragraph already says that is where it is re-measured. I'd add this rule to that sentence.
+
+**What the lane can check without building:** on this cell, the section edge's first-row point is within the clearance of the division node and the edge does not cross the line, so (iii) fires and the cell becomes State 2's, which meshes. On the ci set: a count of dropped first-row nodes on division lines, split by whether the displacing edge crosses the line, so the cost of each half is known before either is built.
