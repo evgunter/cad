@@ -1998,8 +1998,9 @@ mod tests {
     /// runs on to `(0.3, 1)`: one arc, and the slice through the shared
     /// knot holds a zero in the overlap. Where `h` rises above zero past
     /// `y = ½` the locus leaves the domain there and comes back through
-    /// the side near `y = 0.8`: the lower window's stretch reads clear
-    /// past `y = ½`, so it holds no side's piece, and the chain refuses.
+    /// the side near `y = 0.8`: the lower window's stretch stands past ε
+    /// of the plane beyond `y = ½`, so it holds no side's piece, and the
+    /// chain refuses.
     #[test]
     fn a_sides_window_and_a_crossing_window_link_through_a_shared_solution() {
         assert_eq!(side_then_crossing([0.0, 0.0, 0.0, -0.01, -0.3]), Ok(()));

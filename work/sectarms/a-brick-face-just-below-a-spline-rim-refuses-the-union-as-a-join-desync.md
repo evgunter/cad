@@ -83,4 +83,8 @@ census). Between ε and Kε the pose still escalates at the join's
 `EdgeOnPlane`. A shallow wall whose exact branch lies within the band
 of the rim but not within ε refuses `SsiError::SideCoincidence`, typed,
 never `JoinDesync`
-(`a_shallow_walls_rim_within_eps_of_a_brick_builds_on_its_far_side_only`).
+(`a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed`). The same wall's
+seam ruling, ending on the rim, escalates at the edge–face lane's end
+stretch once the brick stands `0.1ε` below the rim: the vertex is
+read by where the ruling, continued, meets the face
+([a-vertex-within-eps-of-a-face-is-read-by-where-its-edge-continued-meets-it](a-vertex-within-eps-of-a-face-is-read-by-where-its-edge-continued-meets-it.md)).

@@ -708,31 +708,49 @@ fn flared(r0: f64, r1: f64, h: f64) -> (topo::Body<f64>, f64) {
     (body, PI * h / 3.0 * (r0 * r0 + r0 * r1 + r1 * r1))
 }
 
-/// **A shallow wall's rim within ε of a brick's face builds on its far
-/// side and refuses typed on its near side, never as a broken join**
-/// (C2's structural paragraph). The loft flares from radius 1 at its
-/// rim to 11 a metre up, so its wall rises a tenth across the rim. The
-/// brick's top `1e-10` below the rim stands on the side the wall rises
-/// away from: no branch lies beside the rim, which is the edge, and both
-/// unions build closed at the closed form. Its top `2e-10` above the rim
-/// puts the exact curve about `2ε` inside the rim, within the band of it
-/// but not within ε: the rim and that curve do not read apart, and both
-/// unions refuse typed, never `JoinDesync`.
+/// **A shallow wall's rim within ε of a brick's face builds where no
+/// branch reads apart from it and refuses typed where one lies in band,
+/// never as a broken join** (C2's structural paragraph). The loft flares
+/// from radius 1 at its rim to 11 a metre up, so its wall rises a tenth
+/// across the rim. Its seam ruling ends on the rim, so each pose is also
+/// a vertex within ε of the face, met at a tenth's slope.
+/// - The brick's top `0.05ε` below the rim stands on the side the wall
+///   rises away from: no branch lies beside the rim, which is the edge,
+///   and both unions build closed at the closed form.
+/// - Its top `0.05ε` above the rim puts the exact curve `0.5ε` inside
+///   the rim, within ε of it: one coincidence, and both unions build.
+/// - Its top `0.2ε` above puts the exact curve about `2ε` inside, within
+///   the band of the rim but not within ε: the rim and that curve do not
+///   read apart, and both unions refuse typed as that coincidence
+///   (`ssi_boundary_side_coincidence`), never `JoinDesync`.
+/// - Its top `0.1ε` below builds no row in band either, but the seam
+///   ruling's meeting with the face, continued past the vertex, lies
+///   `1.005ε` along it, in band: the edge–face lane refuses typed
+///   (`spline_composite_end_stretch`), which reads the vertex by where
+///   the continuation meets the face rather than by the vertex's own
+///   distance. Every ε.
 #[test]
-fn a_shallow_walls_rim_within_eps_of_a_brick_builds_on_its_far_side_only() {
+fn a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed() {
     let t = tol();
     let (flare, vf) = flared(1.0, 11.0, 1.0);
     let flare = finished("the flared loft", flare, t);
-    for (dz, builds) in [(-1e-10, true), (2e-10, false)] {
+    let eps = Band::linear(t).unwrap().zero();
+    for (k, refusal) in [
+        (-0.05, None),
+        (0.05, None),
+        (0.2, Some("ssi_boundary_side_coincidence")),
+        (-0.1, Some("spline_composite_end_stretch")),
+    ] {
+        let dz = k * eps;
         let (bk, vb) = brick((-12.0, 12.0), (-12.0, 12.0), (-1.0, dz));
         let bk = finished("the brick", bk, t);
         for (op, got) in [
             ("O∪B", topo::union(&flare, &bk, t)),
             ("B∪O", topo::union(&bk, &flare, t)),
         ] {
-            let what = format!("the brick's top {dz:e} m off the rim / {op}");
-            match got {
-                Ok(r) if builds => {
+            let what = format!("the brick's top {k}ε off the rim / {op}");
+            match (got, refusal) {
+                (Ok(r), None) => {
                     let (v, pad) = result_volume(&format!("{what}: the result"), &r);
                     let BooleanResult::Body(body) = &r else {
                         panic!("{what}: a body, not the empty result");
@@ -749,13 +767,12 @@ fn a_shallow_walls_rim_within_eps_of_a_brick_builds_on_its_far_side_only() {
                         band(vf + vb),
                     );
                 }
-                Err(e) if !builds => assert!(
-                    !kernel_invariant(&e),
-                    "{what}: refuses typed, not a kernel invariant: {e:?}"
-                ),
-                other => panic!(
+                (Err(topo::BooleanError::Escalated { diag, .. }), Some(predicate)) => {
+                    assert_eq!(diag.predicate, Some(predicate), "{what}: {diag:?}");
+                }
+                (other, _) => panic!(
                     "{what}: {}, read {:?}",
-                    if builds { "builds" } else { "refuses typed" },
+                    refusal.map_or("builds".to_string(), |p| format!("escalates at {p}")),
                     other.map(|_| ())
                 ),
             }
