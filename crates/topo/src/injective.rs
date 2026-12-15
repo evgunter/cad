@@ -3959,6 +3959,347 @@ fn pole_boxes(b: &Boundary) -> Option<Vec<ChartRect>> {
     Some(out)
 }
 
+/// **One mark of a sphere face's frontier in its chart**
+/// ([`sphere_frontier`]): a box of one use of an edge, and what it is.
+#[derive(Clone, Debug)]
+pub(crate) struct Mark {
+    u: (f64, f64),
+    v: (f64, f64),
+    edge: EdgeKey,
+    kind: MarkKind,
+}
+
+#[derive(Clone, Debug)]
+enum MarkKind {
+    /// An end of the use's image: the joint's enclosure at the vertex.
+    Joint(VertexKey),
+    /// The use's whole row, a meridian to within [`chart_slack`]: every
+    /// point of it has its `u` in the mark's `u`, and it runs from one
+    /// joint to the other, whose latitudes are `ends`.
+    Meridian { ends: [(f64, f64); 2] },
+    /// A box of a row of any other shape, or a latitude line over every
+    /// `u`.
+    Row,
+}
+
+/// **Every chart box of a sphere face's boundary, as marks**: each use's
+/// two joints ([`Use::image`]'s ends), and its row. A row is read as a
+/// meridian ([`MarkKind::Meridian`]) where it is a line held in `u`
+/// ([`Iso`]) or a closed form whose boxes over [`PIECES`] pieces of its
+/// span ([`ChartCurve::raw`]) lie within [`chart_slack`] of one `u`;
+/// otherwise as those boxes, and a latitude line as that latitude over
+/// every `u`. `None` where a use's image, row or box is not read, as
+/// [`pole_boxes`] refuses it.
+pub(crate) fn sphere_frontier(b: &Boundary) -> Option<Vec<Mark>> {
+    let boxed = |x: Interval| (x.is_certified() && x.lo() <= x.hi()).then(|| (x.lo(), x.hi()));
+    let free = (f64::NEG_INFINITY, f64::INFINITY);
+    let mut out = Vec::new();
+    for e in &b.edges {
+        for us in &e.uses {
+            let ends = us.image?;
+            let mut joints = [(0.0, 0.0); 2];
+            for (i, p) in ends.iter().enumerate() {
+                let (u, v) = (boxed(p.x)?, boxed(p.y)?);
+                joints[i] = v;
+                out.push(Mark {
+                    u,
+                    v,
+                    edge: e.key,
+                    kind: MarkKind::Joint(e.ends[i]),
+                });
+            }
+            let hull_v = (joints[0].0.min(joints[1].0), joints[0].1.max(joints[1].1));
+            let meridian = |u: (f64, f64)| Mark {
+                u,
+                v: hull_v,
+                edge: e.key,
+                kind: MarkKind::Meridian { ends: joints },
+            };
+            match (us.iso, us.curve.as_ref().filter(|c| c.frame.is_none())) {
+                (
+                    Some(Iso {
+                        held: Axis::U,
+                        at,
+                        full: false,
+                    }),
+                    _,
+                ) => out.push(meridian(boxed(at)?)),
+                (_, Some(c)) => {
+                    if !matches!(
+                        c.span.0.partial_cmp(&c.span.1),
+                        Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
+                    ) {
+                        return None;
+                    }
+                    let mut boxes = Vec::new();
+                    for t in pieces_of(c.span, PIECES) {
+                        let [bu, bv] = c.raw(t)?;
+                        boxes.push((boxed(bu)?, boxed(bv)?));
+                    }
+                    let u = boxes
+                        .iter()
+                        .map(|&(bu, _)| bu)
+                        .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))?;
+                    if u.1 - u.0 <= chart_slack(&[u.0, u.1]) {
+                        out.push(meridian(u));
+                    } else {
+                        out.extend(boxes.into_iter().map(|(u, v)| Mark {
+                            u,
+                            v,
+                            edge: e.key,
+                            kind: MarkKind::Row,
+                        }));
+                    }
+                }
+                (
+                    Some(Iso {
+                        held: Axis::V, at, ..
+                    }),
+                    None,
+                ) => out.push(Mark {
+                    u: free,
+                    v: boxed(at)?,
+                    edge: e.key,
+                    kind: MarkKind::Row,
+                }),
+                _ => return None,
+            }
+        }
+    }
+    Some(out)
+}
+
+/// **Two faces of one sphere meet in two cells only on what they share,
+/// or within a few ulps of it**: `a`'s part of the cell `ra` and `b`'s
+/// part of `rb` have no common point but on an edge the two faces share,
+/// within [`chart_slack`] in the chart of that edge's row, or within the
+/// canonical sheet's slack of latitude of a pole that is a vertex of
+/// both. `surface` is the one carrier of both, and `fa`, `fb` are the
+/// faces' frontiers ([`sphere_frontier`]) on it. `off(side_b, p)` is
+/// whether the point door places the station `p` (of `surface`'s chart)
+/// off the face `b` (`side_b`) or `a`. `false`, nothing read, off a
+/// sphere, where a latitude is not on the canonical sheet, and wherever a
+/// step below does not hold.
+///
+/// **Why.** Premise P is [`sphere_pole_slivers`']s, for each face: it is
+/// the image under `S` of a chart region whose frontier lies in its
+/// marks (rows and joints) and its runs along the polar latitudes, and
+/// which lies in `|v| ≤ π/2` widened to its marks' latitudes. The two
+/// faces' charts are one: `S` is one function of `(u, v)`.
+///
+/// 1. *The poles' latitudes.* `south` is at least `−π/2` and at least
+///    `−π − v_lo`, `v_lo` the least latitude of every mark of both faces
+///    and of both cells, and `north` likewise. A chart point past a pole
+///    (`v < −π/2`) is `S(u + π, −π − v)`, whose latitude is at most
+///    `south`; so a point of either cell or either region whose image
+///    has a latitude strictly between `south` and `north` (the BAND) has
+///    its own `v` there. The marks' and cells' latitudes lie within
+///    [`chart_slack`] of the poles' ([`on_canonical_sheet`]), so `south`
+///    lies within about twice that slack of `−π/2`.
+/// 2. *A coincidence off the band is at a shared pole.* Let `p` (of `ra`
+///    and `a`'s region) and `q` (of `rb` and `b`'s) have one image `x`.
+///    If `x`'s latitude is at most `south`, both cells reach `south`, and
+///    `x` lies within `R·(south + π/2)` of the south pole, a few ulps.
+///    That is conceded only where a vertex of both faces (by key) has a
+///    joint at or below `south` in each: that vertex's image lies as close
+///    to the pole, so `x` lies a few ulps of latitude from a vertex the
+///    two faces share. Likewise north. Otherwise the pair is not read.
+/// 3. *In the band, `q` is a whole-turn copy of `p`.* Off the poles `S`
+///    is one to one up to whole turns of `u` (step 2 of
+///    [`sphere_pole_slivers`]), so `q = p − kτ` for a whole `k`, and `p`
+///    lies in `R_k = ra ∩ (rb + kτ)`, enclosed, for one `k` of the
+///    [`turn_ladder`] of `rb`'s `u` against `ra`'s.
+/// 4. *The band of `R_k` is cut only along shared meridians.* Every mark
+///    of either face meeting a whole-turn copy of `R_k`'s band (its
+///    latitudes in `R_k` strictly between `south` and `north`) is the row
+///    of an edge both faces bound, read as a meridian
+///    ([`MarkKind::Meridian`]), with one joint at or below the band's low
+///    latitude and the other at or above its high one. So that row holds,
+///    at every latitude of the band, a point whose `u` is in the mark's.
+///    The copies of those marks' `u` that meet `R_k`'s are merged into
+///    CLUSTERS, each no wider than [`chart_slack`].
+/// 5. *Off the clusters, each column is one side.* `R_k`'s band less the
+///    clusters is a run of COLUMNS, each a `u` range times the band's
+///    latitudes, connected. No mark of either face meets any whole-turn
+///    copy of a column (4), and the polar runs lie at latitudes outside
+///    the band, so by P each copy of a column lies wholly in a face's
+///    region or wholly off it. The column's station maps to one point,
+///    `S(s) = S(s + jτ)`; where the point door places it off a face, no
+///    copy of the column lies in that face's region. Each column has one
+///    face whose door places its station off it, so `p` in a column is
+///    not a point of `a` with `p + kτ` a point of `b`.
+/// 6. *A coincidence in a cluster is beside a shared edge.* `p` in a
+///    cluster lies, at its own latitude, within the cluster's width in
+///    `u` of a point of a shared edge's row (4), so `x` lies within
+///    `R` times that width of the row, a few ulps, and the row lies on
+///    its edge within the body's bound (the joint concession's, module
+///    docs).
+///
+/// So every common point is on, or a few ulps from, an edge or a pole the
+/// two faces share. **What it concedes**: the clusters' widths and the
+/// polar slivers, each a few ulps of the chart, as the module's ε
+/// concessions do; the station's placement, the point door's, decided at
+/// `band` (as [`sphere_pole_slivers`] concedes it); and the rows and
+/// joints, P's.
+pub(crate) fn one_sphere_meets_on_shared(
+    surface: &Surface<Interval>,
+    (fa, fb): (&[Mark], &[Mark]),
+    (ra, rb): (ChartRect, ChartRect),
+    mut off: impl FnMut(bool, (f64, f64)) -> bool,
+) -> bool {
+    let ordered = |(lo, hi): (f64, f64)| lo <= hi;
+    if !matches!(surface, Surface::Sphere { .. })
+        || ![ra.0, ra.1, rb.0, rb.1].into_iter().all(ordered)
+    {
+        return false;
+    }
+    let (s, n) = (pole_latitude(false), pole_latitude(true));
+    if !(s.is_certified() && n.is_certified()) {
+        return false;
+    }
+    // Step 1.
+    let latitudes = fa
+        .iter()
+        .chain(fb)
+        .map(|m| m.v)
+        .chain([ra.1, rb.1])
+        .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)));
+    let Some((vlo, vhi)) = latitudes else {
+        return false;
+    };
+    if !on_canonical_sheet(surface, (vlo, vhi)) {
+        return false;
+    }
+    let pi = Interval::pi();
+    let (south_twin, north_twin) = (-pi - at(vlo), pi - at(vhi));
+    if !(south_twin.is_certified() && north_twin.is_certified()) {
+        return false;
+    }
+    let south = s.hi().max(south_twin.hi());
+    let north = n.lo().min(north_twin.lo());
+    if south.partial_cmp(&north) != Some(core::cmp::Ordering::Less) {
+        return false;
+    }
+    // Step 2: a vertex of both faces with a joint at the pole in each.
+    let keys = |f: &[Mark]| -> BTreeSet<EdgeKey> { f.iter().map(|m| m.edge).collect() };
+    let shared_edges: BTreeSet<EdgeKey> = keys(fa).intersection(&keys(fb)).copied().collect();
+    let at_pole = |f: &[Mark], north_pole: bool| -> BTreeSet<VertexKey> {
+        f.iter()
+            .filter_map(|m| match m.kind {
+                MarkKind::Joint(w) if north_pole && north <= m.v.0 => Some(w),
+                MarkKind::Joint(w) if !north_pole && m.v.1 <= south => Some(w),
+                _ => None,
+            })
+            .collect()
+    };
+    let pole_shared = |north_pole: bool| {
+        at_pole(fa, north_pole)
+            .intersection(&at_pole(fb, north_pole))
+            .next()
+            .is_some()
+    };
+    if (ra.1.0 <= south && rb.1.0 <= south && !pole_shared(false))
+        || (north <= ra.1.1 && north <= rb.1.1 && !pole_shared(true))
+    {
+        return false;
+    }
+    // Step 3.
+    let Some(ladder) = turn_ladder(rb.0, ra.0) else {
+        return false;
+    };
+    let copy = |(lo, hi): (f64, f64), k: f64| {
+        let (lo, hi) = (at(lo) + turns(k), at(hi) + turns(k));
+        (lo.is_certified() && hi.is_certified()).then(|| (lo.lo(), hi.hi()))
+    };
+    let v = (ra.1.0.max(rb.1.0), ra.1.1.min(rb.1.1));
+    if v.0 > v.1 || v.1 <= south || north <= v.0 {
+        // No latitude of the band is in both cells.
+        return true;
+    }
+    let band_v = (v.0.max(south), v.1.min(north));
+    for k in ladder {
+        let Some(moved) = copy(rb.0, k) else {
+            return false;
+        };
+        let u = (ra.0.0.max(moved.0), ra.0.1.min(moved.1));
+        if u.0 > u.1 {
+            continue;
+        }
+        // Step 4.
+        let mut clusters: Vec<(f64, f64)> = Vec::new();
+        for m in fa.iter().chain(fb) {
+            if m.v.1 < v.0 || v.1 < m.v.0 || m.v.1 <= south || north <= m.v.0 {
+                continue;
+            }
+            let Some(copies) = turn_ladder(m.u, u) else {
+                return false;
+            };
+            let mut meeting = Vec::new();
+            for j in copies {
+                let Some(c) = copy(m.u, j) else {
+                    return false;
+                };
+                if c.0 <= u.1 && u.0 <= c.1 {
+                    meeting.push(c);
+                }
+            }
+            if meeting.is_empty() {
+                continue;
+            }
+            let MarkKind::Meridian { ends: [e0, e1] } = m.kind else {
+                return false;
+            };
+            let spans =
+                (e0.1 <= band_v.0 && band_v.1 <= e1.0) || (e1.1 <= band_v.0 && band_v.1 <= e0.0);
+            if !(shared_edges.contains(&m.edge) && spans) {
+                return false;
+            }
+            clusters.extend(meeting);
+        }
+        clusters.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut merged: Vec<(f64, f64)> = Vec::new();
+        for c in clusters {
+            match merged.last_mut() {
+                Some(last) if c.0 <= last.1 => last.1 = last.1.max(c.1),
+                _ => merged.push(c),
+            }
+        }
+        if merged.iter().any(|c| c.1 - c.0 > chart_slack(&[c.0, c.1])) {
+            return false;
+        }
+        // Step 5: the columns between the clusters, each `(lo, hi)` with
+        // whether each end is open.
+        let mut columns = Vec::new();
+        let mut from = (u.0, false);
+        for c in &merged {
+            columns.push((from, (c.0, true)));
+            from = (c.1, true);
+        }
+        columns.push((from, (u.1, false)));
+        let sv = geom::mid_param(band_v.0, band_v.1);
+        if !(south < sv && sv < north && v.0 <= sv && sv <= v.1) {
+            return false;
+        }
+        for ((lo, lo_open), (hi, hi_open)) in columns {
+            let empty = if lo_open || hi_open {
+                lo >= hi
+            } else {
+                lo > hi
+            };
+            if empty {
+                continue;
+            }
+            let su = geom::mid_param(lo, hi);
+            let inside = (if lo_open { lo < su } else { lo <= su })
+                && (if hi_open { su < hi } else { su <= hi });
+            if !inside || !(off(false, (su, sv)) || off(true, (su, sv))) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 /// **A presented rectangle `(x, y)` clipped to `cell`, as quadrilaterals
 /// that each hold the face's part of the cell in it** ([`PlanePart`]):
 /// every point of that part lies in the cell too. On the chart it is
@@ -56335,5 +56676,136 @@ mod crease_rows {
             read(CAP, (0.199, 0.98), 1.0, 1.0, 0.0, 1.0, 1.0, false),
             "opposite sides"
         );
+    }
+}
+
+/// **The one-sphere reading's own steps**
+/// ([`one_sphere_meets_on_shared`]), on frontiers stated by hand: the
+/// unit sphere's two faces `a` west of the meridian `u = 1` and `b` east
+/// of it, the pair the cells `[0.9, 1.1] × [−0.5, −0.4]` of both.
+#[cfg(test)]
+mod one_sphere_rows {
+    use super::{Interval, Mark, MarkKind, Surface, Vec3, one_sphere_meets_on_shared};
+    use crate::entity::{EdgeKey, VertexKey};
+
+    fn iv0(x: f64) -> Interval {
+        Interval::from_bounds(x, x)
+    }
+
+    fn unit_sphere() -> Surface<Interval> {
+        Surface::Sphere {
+            frame: geom::Frame::new(
+                geom_core::Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+            radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
+        }
+    }
+
+    fn edge(n: u64) -> EdgeKey {
+        EdgeKey::from(slotmap::KeyData::from_ffi(n | (1 << 32)))
+    }
+
+    fn vertex(n: u64) -> VertexKey {
+        VertexKey::from(slotmap::KeyData::from_ffi(n | (1 << 32)))
+    }
+
+    /// The meridian `u = at` of edge `e`, from latitude `from` to `to`.
+    fn meridian(e: u64, at: f64, (from, to): (f64, f64)) -> Mark {
+        Mark {
+            u: (at, at),
+            v: (from.min(to), from.max(to)),
+            edge: edge(e),
+            kind: MarkKind::Meridian {
+                ends: [(from, from), (to, to)],
+            },
+        }
+    }
+
+    /// A joint of edge `e` at vertex `w`, at `(u, v)`.
+    fn joint(e: u64, w: u64, (u, v): (f64, f64)) -> Mark {
+        Mark {
+            u: (u, u),
+            v: (v, v),
+            edge: edge(e),
+            kind: MarkKind::Joint(vertex(w)),
+        }
+    }
+
+    const CELL: ((f64, f64), (f64, f64)) = ((0.9, 1.1), (-0.5, -0.4));
+
+    /// The point door's reading: `a` holds `u < 1`, `b` holds `u > 1`.
+    fn apart(side_b: bool, (u, _): (f64, f64)) -> bool {
+        if side_b { u < 1.0 } else { u > 1.0 }
+    }
+
+    fn read(fa: &[Mark], fb: &[Mark], off: impl FnMut(bool, (f64, f64)) -> bool) -> bool {
+        one_sphere_meets_on_shared(&unit_sphere(), (fa, fb), (CELL, CELL), off)
+    }
+
+    /// **Across a shared meridian that crosses the cells, each column
+    /// beside it one face's, the pair is read.** Not where a row of it is
+    /// held wider than the slack, where its edge is not both faces', where it
+    /// stops inside the band, where a joint lies in the band, or where a
+    /// column's station is on both faces.
+    ///
+    /// *Breaks if* a step's check is dropped: the cluster's width, the
+    /// edge shared, the row spanning the band, a joint read as a row, or
+    /// the stations.
+    #[test]
+    fn a_shared_meridian_is_read_and_each_unread_step_refuses() {
+        let span = (-1.2, 0.3);
+        let m = meridian(1, 1.0, span);
+        assert!(
+            read(&[m.clone()], &[m.clone()], apart),
+            "the shared meridian"
+        );
+        let wide = Mark {
+            u: (1.0, 1.0 + 1e-6),
+            ..m.clone()
+        };
+        assert!(
+            !read(&[m.clone()], &[wide], apart),
+            "a row held only to `1e-6` in `u`: a cluster wider than the slack"
+        );
+        assert!(
+            !read(&[m.clone()], &[meridian(2, 1.0, span)], apart),
+            "the edge is not both faces'"
+        );
+        let short = meridian(1, 1.0, (-1.2, -0.45));
+        assert!(
+            !read(&[short.clone()], &[short], apart),
+            "the row stops inside the band"
+        );
+        let j = joint(1, 7, (1.0, -0.45));
+        assert!(
+            !read(&[m.clone(), j.clone()], &[m.clone(), j], apart),
+            "a joint in the band"
+        );
+        assert!(
+            !read(&[m.clone()], &[m.clone()], |_, _| false),
+            "a column on both faces"
+        );
+    }
+
+    /// **At a pole, the pair is read only where the pole is a vertex of
+    /// both faces.** The cells `[0.9, 1.1]` from an ulp past the south
+    /// pole to `−1.4`, no row in them: read where both faces have a joint
+    /// at the pole on one vertex, not where `b`'s joint there is another
+    /// vertex.
+    ///
+    /// *Breaks if* a coincidence in the polar sliver is conceded without
+    /// the pole shared.
+    #[test]
+    fn a_pole_is_conceded_only_where_both_faces_hold_it() {
+        let south = (-core::f64::consts::FRAC_PI_2).next_down();
+        let cell = ((0.9, 1.1), (south, -1.4));
+        let pole = |w| joint(3, w, (2.0, south));
+        let read = |fa: &[Mark], fb: &[Mark]| {
+            one_sphere_meets_on_shared(&unit_sphere(), (fa, fb), (cell, cell), |b, _| b)
+        };
+        assert!(read(&[pole(5)], &[pole(5)]), "the pole shared");
+        assert!(!read(&[pole(5)], &[pole(6)]), "two vertices at the pole");
     }
 }
