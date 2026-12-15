@@ -802,7 +802,7 @@ failure-output = "immediate-final"
 #    0.42 s  geom-brep::all closed_form_limb2::a_thin_torus_circle_certifies_through_its_composite
 # A thin torus's Villarceau arc whose rounds end on the work budget
 # (PR 9029; a local debug run, alone; 0.34 s in a release build):
-#    1.15 s  geom-brep::all closed_form_limb2::a_thin_torus_villarceau_arc_refuses_as_the_kernel_limit_on_the_work
+#    2.22 s  geom-brep::all closed_form_limb2::a_thin_torus_villarceau_arc_refuses_as_the_kernel_limit_on_the_work
 # The vertex-free line kisses and their near and strip poses, every op in
 # both orders, each validated at tier 3 and 3′ (a local debug run, alone):
 #    7.23 s  sweep::all a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_cylinder_through_a_hole_tangent_along_a_ruling_with_no_vertex_there_answers_every_op
