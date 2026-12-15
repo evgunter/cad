@@ -11,9 +11,10 @@ triangle cannot be certified, the face refuses typed.
 δ does not bound volume. Once δ times a body's area reaches its
 volume, a mesh within δ of every face may enclose nothing: two faces
 closer together than δ can be met by one sheet. `tessellate` returns
-that mesh, as it returns any closed mesh that keeps the promise. A
-reader that needs a solid's boundary reads the sign of each shell
-(`[mesh.winding]`).
+that mesh, as it returns any closed mesh that keeps the promise: closed
+is every edge used as often one way as the other. A
+reader that needs a solid's boundary asks whether each solid's mesh
+bounds a region (`[mesh.boundary]`).
 
 ## Every triangle has a winding
 
@@ -44,14 +45,43 @@ the mesh as a whole encloses the body.
 - **Checked from outside** by a public function beside `check_volume`
   that re-derives it over every triangle. `check_mesh` stays
   combinatorial.
-- **The sign of a shell is read where a solid is needed.** A public
-  check beside `check_volume` takes the body and reads, for each of
-  its shells, that the mesh's signed volume has that shell's sign and
-  is resolved above the rounding of its own sum. It reads no ε. The
-  export path calls it and refuses typed, naming δ as the lever.
-  `tessellate` does not call it: the viewer asks for every body at a
-  δ far above its size, and two faces closer than δ that share no
-  point give the join nothing to keep apart.
+
+## A solid's mesh bounds a region
+
+`[mesh.boundary]`
+
+**A solid's mesh bounds a region when every edge is used as often one
+way as the other, every point off the mesh winds 0 or 1 about it, and
+along each triangle the mesh winds 1 just behind and 0 just in
+front.** A point's winding is how many times the oriented mesh wraps
+it: material is 1 and outside is 0. This is what `topo` says of a
+solid, read on its mesh.
+
+- **A crossing fails, and so does a sheet counted twice.** Where two
+  sheets cross, some point winds 2 or −1. A sheet counted twice winds
+  the same on both sides of its triangles.
+- **Triangles may touch, and an edge may carry more than two.**
+  Narrowing to a file's coordinates can bring two triangles to touch
+  along a line or at a point, or two corners of one triangle to one
+  coordinate, and neither is a failure. The read is no stricter than
+  the winding, so it does not change if a solid may one day touch
+  itself (`[open.self-contact]`).
+- **The mesh carries what the read needs.** Each patch names its
+  solid, and the mesh its δ.
+- **The read is exact, on the coordinates a file holds.** It reads no
+  ε, no body and no shell's role. Corners are matched by coordinate,
+  as a reader of the file matches them.
+- **It is asked of each solid apart**, as the kernel asks embedding
+  (`[topology.tiers]`). Solids of one body may touch or overlap, and
+  the read says nothing between them.
+- **No volume's sign is read.** Two sheets can cross while every sum
+  stays positive.
+- **`tessellate` does not read it.** A mesh within δ of a body thinner
+  than δ may cross itself, and the viewer draws it.
+- **The STL writers take only a mesh that passed**, by type, and
+  refuse typed, naming δ and what failed: a point, its winding and the
+  faces around it, or an edge used more often one way than the other.
+  A refusal says that a finer δ may separate the faces, and no more.
 
 ## The sizing rule
 
@@ -116,6 +146,33 @@ more than the work of running it.
   (`schedule.rs`), so a boundary is chorded finely only where its
   image is fast. The image is the face's stored row, whose speed is
   `geom_brep::Pcurve::speed_bound`.
+  On a plane, cylinder or cone face no boundary point stands in the
+  lens of a chord of the same face, between the chord and its arc.
+  Where one does, the chord takes a point at its foot, until none
+  stands in a lens. The read is in space, and today's means is three
+  conditions (`lens`): the triangle of the chord and the point is wound
+  against the face, by the one fold read; the point of the chord's arc
+  nearest it, its foot, is strictly inside the arc; and the point is
+  within the chord's sagitta of its foot, to rounding. Every point of the
+  closed lens meets the last; on a curved face the first two do not
+  imply it, since a triangle long beside the curvature reads folded at
+  its far corner. On a plane such
+  a point lies outside what the face's chords bound, though the face
+  holds it: the chorded boundary crosses itself, or its loops no
+  longer nest as the face's do, and no triangulation of that boundary
+  is the face's. On a cylinder or cone the chord leaves the surface,
+  and its triangle with such a point is wound against the face even
+  where the unrolled boundary does not cross. The rule names these
+  three surfaces on a measurement (`lens::reads` is its one list):
+  `lens::tests::the_lens_finds_no_point_on_faces_that_mesh_right`
+  holds bodies on which a weaker read finds a point and the three
+  conditions find none, among them an oblique rim's chord against a
+  point across its curved face. On torus faces, counted at five
+  pieces a turn by an earlier read without the sagitta's condition,
+  points are found far across faces that mesh right, and no other
+  surface was read. Every face is read against the same chords and
+  the cuts of a round are applied together, so no order of edges is
+  read.
 - **The lattice keeps clear of the boundary.** The relation between a
   face's boundary and its lattice runs both ways. A boundary chord
   spans at most one lattice step (the rim-chord rule above). A lattice
@@ -127,6 +184,36 @@ more than the work of running it.
   point already there serves. A triangle that joins the boundary to a
   node then reaches `1 + BOUNDARY_CLEARANCE` steps, and the bound for a
   boundary run is a function of that reach.
+
+## Where a body touches itself
+
+`[mesh.ties]`
+
+**Mesh ids follow the body's cells, and positions follow its
+geometry.** Every mesh vertex id belongs to exactly one cell of the
+body: a topology vertex, the interior of one edge's chord, or the
+interior of one face. A **tie** is where the body touches itself
+through distinct entities, as tier 3′ admits on a contact record. At
+a tie the mesh holds distinct ids at one position and never one shared
+id. So every mesh edge lies in one cell and is a side of exactly two
+triangles, wound oppositely, and `check_mesh` holds by construction.
+
+- **Two edges never share a chord segment.** Edges that share both end
+  vertices are chorded to distinct ids, whatever their carriers.
+- **The edges of one tie are chorded alike**, so a face that holds both
+  edges reads each triangle's side from incidence, never from where
+  two chains happen to fall. Which edges form a tie is read from the
+  body's edge–edge contact records, never from a shared carrier or
+  vertex pair: a circle cut at two vertices is two arcs on one carrier
+  between one vertex pair, and they are not a tie.
+- **`tessellate` takes the finished body** (`AtRestBody`), whose
+  records name the ties and whose gate has passed. The cross-face
+  census therefore asks what `check_mesh` asks, in every build, and a
+  failure is the mesher's defect.
+- **An exporter writes the mesh.** STL carries positions only, so a
+  reader that welds by position sees a tie as an edge of four
+  triangles. That is the body's own geometry, and no exporter refuses
+  it.
 
 ## The mesher's other constants
 

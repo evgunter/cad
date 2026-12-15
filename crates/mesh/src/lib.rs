@@ -1,6 +1,4 @@
-//! Tessellation: watertight triangle meshes from B-rep bodies (M2 PR 6),
-//! except where two coincident edges join one vertex pair
-//! (`work/tesslie/two-coincident-edges-between-one-vertex-pair-mesh-non-manifold.md`).
+//! Tessellation: watertight triangle meshes from B-rep bodies (M2 PR 6).
 //!
 //! [`fn@tessellate`] triangulates every face of a closed body into a
 //! [`Mesh`] whose triangles are certified to lie within a caller-chosen
@@ -71,11 +69,12 @@
 //! polyline endpoints are the topology vertices' points bitwise. Every
 //! boundary polyline segment is inserted as a CDT constraint in both
 //! adjacent faces, so the two triangulations conform to the same
-//! segments and the mesh is watertight by construction — except
-//! where two coincident edges join one vertex pair: both chord to one
-//! segment and its four faces use it four times, which `check_mesh`
-//! refuses as a non-manifold edge
-//! (`work/tesslie/two-coincident-edges-between-one-vertex-pair-mesh-non-manifold.md`).
+//! segments and the mesh is watertight by construction. Mesh ids follow
+//! the body's cells and positions follow its geometry: where the body
+//! touches itself (two coincident edges between one vertex pair), its
+//! edges chord to distinct ids at one position, never to one shared
+//! segment (`chords`, the coincident-end floor), so every mesh edge lies
+//! in one edge or face of the body.
 //! [`validate::check_mesh`] re-derives that over an emitted mesh and
 //! is what the acceptance suites run — but **[`fn@tessellate`] does
 //! not call it**, so a mesh whose construction argument failed is
@@ -151,16 +150,18 @@
 //! counts the uses of every side between two shared ids across the whole
 //! mesh where it joins the patches (`tessellate::joined`), the
 //! cross-face half no per-patch census can see. A side two patches have
-//! inside is split there (`crate::join`), and one still used past two
-//! triangles per chord carrying it is a lane's or the join's own bug and
-//! panics, in every profile; a chord segment used fewer times, and the
-//! per-patch census, are `#[cfg(debug_assertions)]`, which cargo's
-//! release default would drop — so whether a release build carries more
-//! than the floor is a manifest setting, and the root `Cargo.toml`
-//! currently sets `debug-assertions = true` for `[profile.release]` (a
-//! pre-publish posture, on `DESIGN.md`'s *Before publishing* list), so
-//! today both DO run in release, at a measured +13% to +15% of
-//! `tessellate` on the corpus's largest mesh.
+//! inside is split there (`crate::join`). After it, each such side is
+//! two triangles traversing it in opposite directions, `check_mesh`'s
+//! rule: one used past twice, or twice the same way, is a lane's or the
+//! join's own bug and panics, in every profile; so is one used fewer
+//! times, since the body is finished and so closed. Either, at a tie one
+//! face holds whose two chains are not one chain bitwise, refuses typed
+//! (`TessellateError::TieChainsApart`). The per-patch census is
+//! `#[cfg(debug_assertions)]`, which cargo's
+//! release default would drop — so whether a release build carries it
+//! is a manifest setting, and the root `Cargo.toml` currently sets
+//! `debug-assertions = true` for `[profile.release]` (a pre-publish
+//! posture, on `DESIGN.md`'s *Before publishing* list).
 //!
 //! # Determinism (D9)
 //!
@@ -281,6 +282,7 @@
 // half, so a build without the feature exports the measurement types,
 // a `const fn armed()` answering `false`, and no way to arm anything.
 mod boundary;
+mod bounds;
 pub mod budget;
 mod cdt;
 pub mod cert;
@@ -288,6 +290,7 @@ mod chart_table;
 mod chords;
 mod correction;
 mod join;
+mod lens;
 // The per-face patch memo behind `tessellate_with`: its key, stated
 // per lane, and its eviction rule. Public for the memo type and the
 // digests a caller keeps alive; the key itself is crate-private.
@@ -315,6 +318,7 @@ mod trimmed;
 pub mod types;
 pub mod validate;
 
+pub use bounds::{BoundaryFailure, Bounds, Unbounded, read_bounds};
 pub use memo::{PatchDigest, PatchKeys, PatchMemo, StoredPatchId};
 pub use tessellate::{Tessellation, tessellate, tessellate_with};
 pub use types::{BoundaryPolyline, FacePatch, Mesh, TessellateError};

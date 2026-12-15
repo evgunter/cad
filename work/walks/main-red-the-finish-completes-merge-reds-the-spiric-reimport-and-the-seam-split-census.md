@@ -2,10 +2,13 @@
 id: main-red-the-finish-completes-merge-reds-the-spiric-reimport-and-the-seam-split-census
 kind: issue
 title: main red since PR 7497: spiric_roundtrip's native cavity reads Pcurve Unminted on its spiric faces, and the seam-split census escalates its pcurve envelope
-status: open
+status: closed
 opened: 2026-11-26
 priority: P1
 cost: E
+closed: 2026-12-12
+pr: 9052
+branch: walks/finish-mints-gapped-faces
 ---
 
 
@@ -64,3 +67,18 @@ mints rows for the spiric faces it now leaves gapped, or the rows'
 expectation is re-read and re-pinned with the reason. Do the same for
 the seam-split side's escalated envelope term. P1 because a red slow
 test is a red nightly.
+
+## Closed (2026-12-12, PR 9052)
+
+No finish bug: two stale expectations. The spiric round-trip validated
+an offset door's unfinished body at tier 3; since 7497 those doors
+return construction state, and the test now validates through
+`test_support::validate_completed`. The seam-split census's refusal used
+to arrive as the deleted `SplitError::Pcurves`; it now arrives as
+`ResultNotAtRest { Pcurve Certify .. }`. `carrier_resolution` admits it
+only on the seam ellipse's half-edge, within 4 ulps of the ellipse's
+semi-major axis (and a `ResidualExceeded` only below ε 1e-9), and the
+sibling seam-vertex row keeps its ψ < 1e-3 guard. Left open:
+`work/pcert/a-pcurve-residual-exceeded-carries-no-margin.md`. The seam
+family's answered count at 1e-12 moved from 28 to 18 with the rerouting,
+measured and not explained.

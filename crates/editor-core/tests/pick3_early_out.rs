@@ -32,7 +32,6 @@ use editor_core::{
 use fixture::{insert, len, on_frame};
 use geom_core::{Affine3, Point3, Tol, Tolerance, Vec3};
 use mesh::Mesh;
-use topo::Body;
 
 // ---------------------------------------------------------------
 // The fixture: a cube's evaluation, whose patches lend their face
@@ -67,8 +66,8 @@ fn cube(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
 }
 
 fn mesh_of(ev: &Evaluation<f64>, node: RecipeNodeId) -> Mesh {
-    let body: &Body<f64> = match &ev.value(node).expect("extrude evaluates").payload {
-        ValuePayload::Body(b) => b.body(),
+    let body: &topo::AtRestBody<f64> = match &ev.value(node).expect("extrude evaluates").payload {
+        ValuePayload::Body(b) => b.holding().at_f64(),
         other => panic!("extrude payload is a body, got {}", other.kind_name()),
     };
     mesh::tessellate(body, 0.1, Tol::witness()).expect("box tessellates")
@@ -92,6 +91,7 @@ fn mesh_over(base: &Mesh, tris: &[[Point3<f64>; 3]], first_patch: usize) -> Mesh
         positions,
         patches,
         boundaries: Vec::new(),
+        chordal: base.chordal,
     }
 }
 

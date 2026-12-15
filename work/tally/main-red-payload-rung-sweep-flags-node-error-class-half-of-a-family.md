@@ -2,10 +2,11 @@
 id: main-red-payload-rung-sweep-flags-node-error-class-half-of-a-family
 kind: issue
 title: main red: payload-rung-sweep --check flags NodeErrorClass (HalfOfAFamily) under Unsettled, uncurated
-status: open
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: E
+closed: 2026-12-12
 ---
 
 
@@ -22,3 +23,10 @@ It arrived with `NodeErrorClass::HalfOfAFamily` (commit a9c18332b0, "eval: narro
 What the gate's message says: carry `NodeErrorClass` where `Unsettled`'s carrier is carried, or argue its non-carriage beside that carrier, and add the disposition to `CROSS_LIST_DISPOSITIONS`.
 
 **Seen again** on PR 7408 (`sectcone/certified-foot`, run 45147103119, 2026-11-23). The same merges left a second red, in `test (app)`: `.config/nextest.toml`'s slow-set entry `e6_drive_over_a_loft_at_interval::an_arc_loft_bisects_to_its_budget_under_a_box_elsewhere` matches no test. `85a85f0f54` renamed that test to `an_arc_loft_refuses_the_root_under_a_box_elsewhere` and left the entry behind.
+
+## Closed (2026-12-12, DOCTAIL orchestrator, stale-row sweep)
+
+Both halves are fixed on main. `python3 scripts/payload-rung-sweep.py --check`
+exits 0 on origin/main: `NodeErrorClass` is carried beside `NodeErrorKind`
+(`a6fe272c76`, PR 7580). The `.config/nextest.toml` slow-set entry now names
+the renamed `e6_drive_over_a_loft_at_interval::an_arc_loft_refuses_the_root_under_a_box_elsewhere`.

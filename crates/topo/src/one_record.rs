@@ -794,8 +794,9 @@ pub(crate) type Seated = (usize, Wearer);
 pub(crate) struct Across<T: Real> {
     /// The body that wears the kept record, and the record.
     kept: (usize, SurfaceKey),
-    /// Its description.
-    description: geom::Surface<T>,
+    /// Its slot: the record its other bodies take, carried with any
+    /// certificate it holds.
+    slot: crate::SurfaceSlot<T>,
     /// How the kept record's chart faces ([`Wearer::facing`]).
     facing: bool,
     /// Every other record of the class, by body.
@@ -882,7 +883,10 @@ pub(crate) fn mint_across<T: geom_brep::ScalarLanes>(
     let (kb, kept) = &class[k];
     Ok(Some(Across {
         kept: (*kb, kept.record),
-        description: described(&class[k]).clone(),
+        slot: bodies[*kb]
+            .surface_slot(kept.record)
+            .cloned()
+            .unwrap_or_else(|| unreachable!("the kept record {:?} resolves", kept.record)),
         facing: kept.facing,
         retired: class
             .iter()
@@ -940,7 +944,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Across<T> {
         let kept = if self.kept.0 == member {
             self.kept.1
         } else {
-            body.add_surface(self.description.clone())
+            body.add_slot(self.slot.clone())
         };
         let token = OneRecord::retiring(kept, retired);
         body.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol)
@@ -1058,7 +1062,7 @@ impl<T: Decide> Body<T> {
         band: geom_core::Band,
     ) -> Result<Result<DihedralAcross<T>, geom_brep::WedgeRefusal>, EulerOpError>
     where
-        T: geom_brep::ScalarLanes,
+        T: crate::props::AtRestPolicy,
     {
         self.stored_curve(edge)?;
         let stale = || {
