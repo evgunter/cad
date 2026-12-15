@@ -155,11 +155,18 @@ fn a_refused_carry_renders_as_its_refusal() {
 /// **The spans of a door-ended arm's text a filed row owns**, admitted
 /// the shared way (`test_utils::refusal::problems_admitting`): an
 /// admission whose span the text no longer holds is itself a problem.
-const ADMITTED: &[Admission<'static>] = &[Admission {
-    row: "March",
-    span: "ssi:",
-    filed: "work/ssiarith/ssi-refusals-reach-the-boolean-under-their-stage-prefix.md",
-}];
+const ADMITTED: &[Admission<'static>] = &[
+    Admission {
+        row: "March",
+        span: "ssi:",
+        filed: "work/ssiarith/ssi-refusals-reach-the-boolean-under-their-stage-prefix.md",
+    },
+    Admission {
+        row: "SideRow",
+        span: "ssi:",
+        filed: "work/ssiarith/ssi-refusals-reach-the-boolean-under-their-stage-prefix.md",
+    },
+];
 
 /// **The door-ended arms a filed row owns a missing recourse for.** An
 /// admission masks a span of text, and a missing recourse has none, so
