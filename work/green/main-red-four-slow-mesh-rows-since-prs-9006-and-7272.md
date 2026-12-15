@@ -2,7 +2,8 @@
 id: main-red-four-slow-mesh-rows-since-prs-9006-and-7272
 kind: issue
 title: main red: four slow mesh rows since PRs 9006 and 7272 (three digest pins, one reach probe)
-status: open
+status: closed
+closed: 2026-12-15
 opened: 2026-12-15
 priority: P1
 cost: M
@@ -118,5 +119,11 @@ At ε 1e-12 the same row stops earlier, on "the funnel ×3e2": its split
 refuses at limb 2's kernel limit on the cone (`AnalyticRung3(KernelLimit {
 operand: Cone, stop: Stall, extent: 469.2 })`). That case lies 300 m
 inside the box and the refusal is limb 2's at the split, not the box's;
-seen on this branch's head (main `82b4726a21` plus the pin above), not
-run on main, not filed apart.
+the same on main before PR 7272 (`7a2c72627b`) and on main `932c2ce50a`,
+and the row does not admit it (it admits the kernel limit at the revolve
+only): filed apart,
+`work/green/main-red-the-funnel-x300-split-refuses-at-limb-2s-kernel-limit-at-1e-12.md`.
+
+## Closed
+
+The three digest rows by PR 9404, the reach probe by PR 9407.
