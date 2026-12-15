@@ -80,6 +80,7 @@ dependencies = [
  "geom",
  "geom-core",
  "libm",
+ "num-bigint",
  "slotmap",
  "strum",
 ]
@@ -95,6 +96,7 @@ dependencies = [
  "num-traits",
  "quantity",
  "rayon",
+ "scalar-map-derive",
  "strum",
 ]
 
@@ -132,10 +134,14 @@ checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 name = "mesh"
 version = "0.0.0"
 dependencies = [
+ "bvh",
  "geom",
  "geom-brep",
  "geom-core",
+ "interval-transcendentals",
  "libm",
+ "num-bigint",
+ "num-integer",
  "rayon",
  "spade",
  "topo",
@@ -226,6 +232,15 @@ name = "robust"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e27ee8bb91ca0adcf0ecb116293afa12d393f9c2b9b9cd54d33e8078fe19839"
+
+[[package]]
+name = "scalar-map-derive"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
+]
 
 [[package]]
 name = "slotmap"

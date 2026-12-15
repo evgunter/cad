@@ -2,10 +2,11 @@
 id: a-whole-ball-sunk-into-the-donut-builds-its-union-across-the-faces-crossing-at-1e-6
 kind: issue
 title: Since PR 7414 a whole ball sunk 1e-4 into the donut builds its union across the faces' crossing at ε 1e-6 and 1e-12
-status: open
+status: closed
 opened: 2026-12-02
 priority: P1
 cost: E
+closed: 2026-12-13
 ---
 
 Moved here from GREEN's main-red row

@@ -383,11 +383,6 @@ fn m10_8_ceilings_per_rule_set() {
                 println!("{}", crate::m10_8_harness::render_over_band(&set));
             }
         }
-        let (lo, hi, set) = ceiling(doc_at, SymbolicDials::off(), tol);
-        println!("   {name} tier OFF     certifies x{lo:e}, refuses x{hi:e} of the real study");
-        if let Some(set) = set {
-            println!("{}", crate::m10_8_harness::render_over_band(&set));
-        }
     }
 }
 

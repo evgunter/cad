@@ -2,10 +2,13 @@
 id: a-failure-reads-in-kernel-vocabulary
 kind: issue
 title: a failed feature explains itself in kernel vocabulary, in metres, with nothing in the viewport saying what the colours mean
-status: open
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: M
+branch: ux/failure-at-site
+closed: 2026-12-14
+pr: 9168
 ---
 
 ## Finding
@@ -104,3 +107,19 @@ junction cusp driven above, the callout and caption, told quantities
 and entity mentions in `editor-core`'s `Sentence`, and the unit rule;
 the remaining refusals that format `{} m` or carry their lever as
 prose are filed as a census, one row per crate.
+
+## More cases (exploratory drive 1, 2026-12-11)
+
+- Extrude distance 0: "the extrusion has no definite length across the
+  sketch plane (it is in-plane or sliver-thin). Recourse: move the
+  geometry". The fix is a non-zero distance.
+- Empty profile on a face: "the face's chart's turn cannot be levered
+  over what it carries … Recourse: mate a part that has a body". The fix
+  is to add a loop (PR 8981 takes this one).
+- Width 80 → 40 with holes at ±30: "profile has 5 outer boundaries
+  [0, 1, 2, 3, 4]; one face region per profile". It does not say the
+  holes now lie outside the outline; the plate, extrude and fillet all
+  vanish rather than showing last good (see
+  a-half-typed-value-hides-the-part-and-moves-the-pane).
+
+- 2026-12-13 — (UX orchestrator, filed by a lane) **The empty product's recourse names an act the GUI does not have.** `ProductError::EmptyProduct` says "the product slot reads nothing, so the document has no product. Recourse: set the product to a body in the world" (`crates/editor-core/src/product.rs:305-309`). The GUI's act for this is **Add to the product** (`crates/viewer/src/recourse.rs:249`, `ADD_TO_THE_PRODUCT`), and nothing in the GUI is called "set the product" or "a body in the world". The sentence reaches the screen through a part with no product: an InstantiatePart node's failure reads "the part has no product: the product slot reads nothing … Recourse: set the product to a body in the world" (`crates/editor-core/src/eval/parts.rs:481-486`; driven in `a-part-with-no-product-is-offered-then-fails`). There the act is in the other document, so a one-click offer cannot carry it, and the words have to name the act: "open the part and Add its body to the product". `StrandedProduct`, `ProductOutsideWorld` (`product.rs:315`, `:320`) and `DocEdit`'s `ProductRead` (`crates/editor-core/src/edit.rs:5665`) say the same kind of "set the product to …". `work/borders/a-product-faults-recourse-cannot-be-said-apart-from-its-story.md` covers the same three arms from the other side: the sentence printed beside its own controls. The lever-as-data part of this row's Design is where these arms would name the act.
