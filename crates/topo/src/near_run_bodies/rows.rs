@@ -648,50 +648,20 @@ fn a_wall_whose_foot_passes_under_a_band_beneath_its_shared_edge_is_never_certif
 /// between `P` and a step wall when turned or mirrored
 /// (`work/embedwalk/a-plate-against-a-step-wall-runs-out-of-depth-turned-or-mirrored.md`).
 ///
-/// At an ε under `1e-9` the L and the notch are read as built only, and
-/// the revolved notch not at all, and the row says so when it runs: the
-/// posed plane-faced bodies are not built there ([`poses`]), and the
-/// revolved notch, and the L a hundred units out at `Interval`, are
-/// refused at `1e-12` at the departure across an edge of two step walls,
-/// as they are on main, with the same message.
+/// At every ε, `1e-12` included: each posed body's planes are built
+/// there ([`plane_refusal`] reads none) and each reads `Embedded`.
 #[test]
 fn the_controls_are_embedded_whole() {
     let holds = |what: &str, built: &Built| {
         let (_, body) = read(what, built);
         assert!(matches!(body, Embedding::Embedded), "{what}: {body:?}");
     };
-    let tight = tol().eps() < 1e-9;
-    let named = [POSES[0], POSES[2], POSES[4]];
-    for pose in named {
-        if tight && pose.name != POSES[0].name {
-            for (what, corners, faces) in [
-                ("the L", L_CORNERS(clear()).to_vec(), L_FACES),
-                ("the notch", NOTCH_CORNERS(clear()).to_vec(), NOTCH_FACES),
-            ] {
-                let refused = plane_refusal(&corners, faces, pose);
-                println!("PROBE {what} {} at ε {}: {refused:?}", pose.name, tol().eps());
-            }
-            continue;
-        }
+    for pose in [POSES[0], POSES[2], POSES[4]] {
         holds(&format!("the L, {}", pose.name), &the_l(clear(), pose));
         holds(
             &format!("the notch, {}", pose.name),
             &the_notch(clear(), pose),
         );
-    }
-    if tight {
-        for pose in [0, 2] {
-            let built = the_revolved_notch(clear(), pose);
-            match crate::geometric(&built.body, tol()) {
-                Err(e) => println!("PROBE the revolved notch {pose} at ε {}: tier 3: {e:?}", tol().eps()),
-                Ok(g) => {
-                    let all: Vec<FaceKey> = built.body.faces().map(|(k, _)| k).collect();
-                    let v = crate::clearance::embedded(&g, all, Band::linear(tol()).unwrap(), budgets()).verdict;
-                    println!("PROBE the revolved notch {pose} at ε {}: {v:?}", tol().eps());
-                }
-            }
-        }
-        return;
     }
     holds("the revolved notch", &the_revolved_notch(clear(), 0));
     holds(
