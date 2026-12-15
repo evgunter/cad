@@ -1625,6 +1625,86 @@ mod tests {
             "two minted edges along one line land"
         );
     }
+
+    /// Review probe (not for merge): the carry at both scalars.
+    #[test]
+    fn rv_two_minted_edges_at_both_scalars() {
+        fn run<T: crate::props::AtRestPolicy + geom_core::Decide + geom_brep::ScalarLanes + geom_core::Bounds>(
+            other: (f64, f64),
+            (p, q): ([f64; 3], [f64; 3]),
+        ) -> String {
+            use crate::test_support_fixtures::brick;
+            let tol = Tol::witness();
+            let band = geom_core::Band::linear(tol).unwrap();
+            let mut body = brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+            let second = brick::<T>(other, (p[1].min(q[1]), p[1].min(q[1]) + if p[1] == q[1] { 1.0 } else { (q[1] - p[1]).abs() }), (1.0, 2.0), tol);
+            super::super::combine::graft_solids_minted(&mut body, &second).unwrap();
+            let edge = |body: &crate::Body<T>, p: [f64; 3], q: [f64; 3]| {
+                let at = |v, c: [f64; 3]| {
+                    let d = body.get_vertex(v).unwrap();
+                    let x = *body.get_point(d.point).unwrap();
+                    let m = |t: T| geom_core::Bounds::lo(t);
+                    (m(x.x) - c[0]).abs() + (m(x.y) - c[1]).abs() + (m(x.z) - c[2]).abs() < 1e-12
+                };
+                body.edges()
+                    .map(|(e, _)| e)
+                    .find(|&e| {
+                        body.edge_vertices(e)
+                            .is_some_and(|(a, b)| (at(a, p) && at(b, q)) || (at(a, q) && at(b, p)))
+                    })
+                    .unwrap()
+            };
+            let face_of = |body: &crate::Body<T>, e| {
+                body.face_of_half_edge(body.get_edge(e).unwrap().he_plus)
+                    .unwrap()
+            };
+            let ea = edge(&body, [1.0, 0.0, 1.0], [1.0, 1.0, 1.0]);
+            let eb = edge(&body, p, q);
+            let [fa, fb] = [ea, eb].map(|e| Cell::Face(face_of(&body, e)));
+            let divided = |e| {
+                crate::Fate::Divided(crate::Division {
+                    pieces: vec![],
+                    minted: vec![Cell::Edge(e)],
+                    removed: vec![],
+                })
+            };
+            let lineage = crate::Lineage::new()
+                .with(fa, divided(ea))
+                .unwrap()
+                .with(fb, divided(eb))
+                .unwrap();
+            let records: ContactRecords = core::iter::once(Cited::new(
+                Contact::new(&body, fa, fb).unwrap(),
+                Cites::decided(0),
+            ))
+            .collect();
+            let got = records.carried_onto(0, &lineage, &[&body], band, T::region_lane());
+            match got {
+                Ok(lists) => format!("LANDS{:?}", lists.iter().map(ContactRecords::len).collect::<Vec<_>>()),
+                Err(super::CarryRefusal::MintedMeeting { .. }) => "MintedMeeting".into(),
+                Err(super::CarryRefusal::Unread { .. }) => "Unread".into(),
+                Err(super::CarryRefusal::Stale { .. }) => "Stale".into(),
+                Err(other) => format!("{other:?}"),
+            }
+        }
+        let e = Tol::witness().eps();
+        let mut rows: Vec<(String, (f64, f64), ([f64; 3], [f64; 3]))> = vec![
+            ("crossing".into(), (0.5, 1.5), ([0.5, 0.5, 1.0], [1.5, 0.5, 1.0])),
+            ("along".into(), (1.0, 2.0), ([1.0, 0.5, 1.0], [1.0, 1.5, 1.0])),
+        ];
+        for k in [0.5, 1.0, 3.0, 10.0, 30.0, 1e3] {
+            rows.push((format!("parallel {k} eps apart"), (1.0 + k * e, 2.0), ([1.0 + k * e, 0.5, 1.0], [1.0 + k * e, 1.5, 1.0])));
+            rows.push((format!("crossing {k} eps from the end"), (0.5, 1.5), ([0.5, 1.0 - k * e, 1.0], [1.5, 1.0 - k * e, 1.0])));
+            rows.push((format!("poking {k} eps through"), (1.0 - k * e, 2.0), ([1.0 - k * e, 0.5, 1.0], [2.0, 0.5, 1.0])));
+        }
+        for (what, other, pq) in rows {
+            println!(
+                "CARRY {what:<32} f64={} interval={}",
+                run::<f64>(other, pq),
+                run::<geom_core::Interval>(other, pq)
+            );
+        }
+    }
 }
 
 /// **A moved body's bar is the lower of its own gate's and its
