@@ -1433,3 +1433,35 @@ Both answers crossed addendum 51 (sent before it reached them).
   −315.515° against −315°, the lane's dump), so c-ii as worded has no
   crossing to take there. Asked the lane whether "where it crosses"
   is well defined before it builds c-ii. Next addendum = 53.
+
+## Addendum 52 answered: met again on the cure; addendum 53 (2026-12-15 01:08Z)
+
+- A on 52 (01:06Z, `…-add52-A.md`): reason 1 answered for this cut,
+  not in general; reason 2 is its reason for a cure at the mechanism,
+  not for 1/(2N); a sixteenth, if it is the means, as the clearance's
+  own with a sentence in the clearance's debt paragraph.
+- B on 52 (01:06Z, `…-add52-B.md`): drops the clearance-constant
+  argument on both of A's reasons; a sixteenth is a stopgap if kept.
+  c-ii cannot act on this cell (the section edge never crosses the
+  line, read from the dump independently of the orchestrator's note).
+  Proposes c-iii: a rim takes a division point only where the lattice
+  lays the node beside it on that line; else the point is taken on no
+  rim of the run and the line is not laid. c-ii stays for a rim's end
+  on a slanted cut.
+- A on the crossing note (01:06Z, `…-crossing-A.md`): c-ii read too
+  broadly; the cure has two halves by whether the displacing edge
+  crosses the line: (ii) the edge takes a point at the crossing;
+  (iii) the division point is not laid and the end serves.
+- B on the crossing note (01:06Z, `…-crossing-B.md`): the same as its
+  answer to 52.
+- Lane 01:06Z (`…-item4-lane.md`): the fold needs the rim's point,
+  not the column; both designers had predicted it.
+- So both wrote the same cure for this cell before seeing the
+  other's. Not yet settled, and put to both in addendum 53 (problem
+  branch @ 9e3f2339b8, sent 01:08Z): a division point displaced by an
+  edge that does cross its line (A: the edge takes a point; B: the
+  division point is dropped); which node on which face of a run
+  decides; what the page says.
+- Lane re-ordered at 01:07Z: sweeps, slanted cells, a count with no
+  build, then c-iii built and run; the forced column on main skipped
+  as answered. Next addendum = 54.
