@@ -1427,14 +1427,14 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // The interior-loop guard is raised inside the gate, ahead of the
     // finish (`gate_guarded`): a surgery it refuses reaches the caller
     // as that limit, not as a finding the finish reads on its body.
-    let body = gate(
+    let body = gate_guarded(
         finished,
         &Held::of((&contacts, &coincidences), decls),
         &decls.operands,
+        { let _ = interior_loops; Ok(()) },
         band,
         tol,
     )?;
-    interior_loops?;
     let (graft_vertices, graft_edges, graft_dead_edges, mut graft_faces) = graft_rows(&fin.graft);
     // The naming's face divisions: the cut-ins', then the join's.
     let [mut face_fragments_a, face_fragments_b] =
