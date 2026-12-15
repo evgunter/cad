@@ -1745,13 +1745,12 @@ mod placeholder_rows {
     use super::*;
     use geom_core::Vec3;
 
-    /// **A loop of lone-site placeholders bounds nothing in any plane.**
-    /// `mef`'s lone site certifies its edge as the unit circle about
-    /// `p + x̂` in the plane `z = 0`, so a section plane of normal `±ẑ`
-    /// would read it as `π` of area. The area check refuses the loop as
+    /// **A loop of lone-site self-loops bounds nothing in any plane.**
+    /// The chord sugar at a lone site mints a self-loop with no carrier,
+    /// so whatever the section plane, the area check refuses the loop as
     /// the point it is.
     #[test]
-    fn a_loop_of_placeholders_is_a_degenerate_section_in_every_plane() {
+    fn a_loop_of_carrierless_self_loops_is_a_degenerate_section_in_every_plane() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = Body::<f64>::new();

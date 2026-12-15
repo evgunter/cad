@@ -79,8 +79,8 @@ pub(super) fn section_frame<T: Real>(plane: geom::Frame<T>, side: PlaneSide) -> 
 /// On a loop of one corner whose edge is not a whole section conic,
 /// which is a kernel bug. That edge is a self-loop chord, and
 /// [`crate::chord_join`] mints one only as the whole conic or as a lone
-/// site's placeholder; the join refuses a loop of placeholders alone
-/// (`DegenerateSection`) before any frame is read.
+/// site's self-loop with no carrier; the join refuses a loop of those
+/// alone (`DegenerateSection`) before any frame is read.
 pub(super) fn chord_u_ref<T: Decide>(
     body: &Body<T>,
     l: LoopKey,
@@ -121,7 +121,7 @@ fn chord_direction<T: Real>(body: &Body<T>, l: LoopKey, points: &[Point3<T>]) ->
     let Some(principal) = whole_conic_principal(body, first) else {
         unreachable!(
             "section loop {l:?} has one corner and no whole section conic: the join refuses a \
-             loop of lone-site placeholders before it is charted"
+             loop of lone-site self-loops with no carrier before it is charted"
         )
     };
     principal
