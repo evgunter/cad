@@ -561,14 +561,14 @@ mod tests {
     fn the_circle_route_to_the_pillow_moved_an_edge_off_its_carrier() {
         let mut body = Body::<f64>::new();
         let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
-        let circle = body
-            .mef_chord(
-                MefSite::Lone {
-                    r#loop: seed.r#loop,
-                },
-                Tol::witness(),
-            )
-            .unwrap();
+        let circle = crate::test_support_fixtures::mef_unit_circle(
+            &mut body,
+            MefSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            Point3::new(0.0, 0.0, 0.0),
+            Tol::witness(),
+        );
         assert!(matches!(
             body.mev_line(
                 MevSite::Fan {

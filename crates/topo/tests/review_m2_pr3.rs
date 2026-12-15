@@ -846,7 +846,7 @@ fn fixed_aliased_interval_refused_at_public_setter() {
 /// FIXED (was `finding_self_loop_dihedral_is_vacuous_at_rest`, B2+S3):
 /// tier 3 used to be blind on self-loop edges (chord = 0 ⇒ margin = 0
 /// ⇒ vacuously Smooth, and no boundary containment at all): a circular
-/// scaffolding face claiming a plane a full meter away from its own
+/// face claiming a plane a full meter away from its own
 /// boundary circle — at a genuine 90° wedge to its neighbor — passed
 /// clean. Now the extent arm is the carrier diameter (the 90° wedge
 /// classifies definitely Transverse — real teeth, no sliver report),
@@ -874,17 +874,17 @@ fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
             Tol::witness(),
         )
         .unwrap();
-    // Self-loop circular face at B (scaffolding circle in the z = 0
-    // plane, center (2,0,0), radius 1).
-    let circ = body
-        .mef_chord(
-            MefSite::Chords {
-                he1: seg.he_minus,
-                he2: seg.he_minus,
-            },
-            Tol::witness(),
-        )
-        .unwrap();
+    // Self-loop circular face at B (the unit circle in the z = 0
+    // plane, center (2,0,0)).
+    let circ = topo::test_support::mef_unit_circle(
+        &mut body,
+        MefSite::Chords {
+            he1: seg.he_minus,
+            he2: seg.he_minus,
+        },
+        Point3::new(1.0, 0.0, 0.0),
+        Tol::witness(),
+    );
     let z0 = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     };

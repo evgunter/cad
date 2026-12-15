@@ -465,6 +465,28 @@ pub fn plane<T: geom_core::Decide>(corners: &[Point3<T>], tol: Tol) -> Surface<T
 /// The K funnel name a fixture's split-plane normal is decided under.
 const FIXTURE_SPLIT_NORMAL: &str = "fixture_split_normal";
 
+/// **`mef` of a self-loop at `site` on the unit circle stated from `at`**,
+/// the site's one vertex's point ([`unit_circle_from`]), on the parent's
+/// surface: a circular face whose edge has a carrier.
+///
+/// # Panics
+///
+/// Where the `mef` refuses: a fixture's circle certifies.
+pub fn mef_unit_circle(
+    body: &mut Body<f64>,
+    site: crate::euler::MefSite,
+    at: Point3<f64>,
+    tol: Tol,
+) -> crate::euler::MefCreated {
+    body.mef(
+        site,
+        unit_circle_from(at),
+        crate::euler::FaceSurface::Inherit,
+        tol,
+    )
+    .unwrap_or_else(|e| panic!("a fixture's stated circle certifies: {e:?}"))
+}
+
 /// **The unit circle about `p + x̂` in the plane through `p` normal to
 /// `ẑ`, as a closed edge from `p` round to it**: a whole turn of a
 /// stated circle, for a fixture that wants a closed edge at `p` whose

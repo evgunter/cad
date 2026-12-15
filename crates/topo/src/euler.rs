@@ -828,6 +828,10 @@ pub(crate) enum NewVertexAt<T: Real> {
     Copy,
 }
 
+/// The predicate of the move's decision ([`Body::join_vertices_onto`]):
+/// the distance between two stored points, read in the band.
+pub(crate) const VERTICES_JOIN: &str = "vertices_join";
+
 /// What a make operator's gate made of its [`NewCurve`]: a certified
 /// carrier, or no carrier ([`crate::null`]).
 pub(crate) enum NewEdge<T: Real> {
@@ -2070,7 +2074,7 @@ pub(crate) fn every_euler_op_error_once()
             diag: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap(),
-                predicate: Some("vertices_join"),
+                predicate: Some(VERTICES_JOIN),
                 terminal_sliver: false,
             },
         },
@@ -4355,7 +4359,7 @@ impl<T: Decide> Body<T> {
             }
             let p = self.resolve_vertex_point(vertex, Arg("vertices"))?;
             match geom_core::k_stats::decide_magnitude_reported(
-                "vertices_join",
+                VERTICES_JOIN,
                 geom_core::Margin::norm3(p - p_onto),
                 band,
             ) {
@@ -5696,10 +5700,12 @@ mod tests {
         let mut body = Body::<f64>::new();
         let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
         let circ = body
-            .mef_chord(
+            .mef(
                 MefSite::Lone {
                     r#loop: seed.r#loop,
                 },
+                crate::test_support_fixtures::unit_circle_from(Point3::new(0.0, 0.0, 0.0)),
+                FaceSurface::Inherit,
                 tol,
             )
             .unwrap();

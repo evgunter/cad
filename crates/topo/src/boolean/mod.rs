@@ -344,6 +344,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | crate::vertex_section::VERTEX_SECTION_SINE_STRADDLE => {
             "whether a face of the other solid is tangent at a vertex to a face its plane cuts there"
         }
+        crate::euler::VERTICES_JOIN => "whether two stored points are one point",
         crate::session_box::SESSION_BOX_REACH => "whether a body lies inside the session box",
         crate::session_box::SESSION_BOX_POINT => {
             "whether a point of a body lies past the session box"
