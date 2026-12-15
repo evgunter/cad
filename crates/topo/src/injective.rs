@@ -41297,8 +41297,9 @@ mod presentation_rows {
     ///   [`far_end_of`] admits a shared `O′`, a bound on the reading's
     ///   scope; for soundness it is defence, as the pair's other face,
     ///   across `O′` too, is then not read across the curve alone.
-    /// - Defence, no check alone turning it red: `O` turned out of the
-    ///   circle at `V` (the corner at `V` is reflex): `Local`.
+    /// - `O` turned out of the circle at `V`, a reflex corner there:
+    ///   `Local`. Read from `V′`, `V` is the far end and `O` its other edge,
+    ///   so it is red as the reflex `O′` case is.
     #[test]
     fn a_planes_short_arc_between_two_corners_is_read_from_both_ends() {
         // Every case is read before any is asserted, so a red names each
