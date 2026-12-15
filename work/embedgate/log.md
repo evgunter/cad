@@ -294,3 +294,10 @@
   - mesh 3, as known;
   - the slow set is green, though the every_pose rewrite (868d4e7b56) is not in it yet.
   Waiting on reviewer A.
+- 2026-12-15 (orchestrator): PR 9341 reviewer A: merge, nothing blocking. The fall-through routes only to notch_apart, seamed or a Departure split. A's instrumented run gave 2478 reroutes, all Split Departure, none certified. Span, VE-cut and point-key folds all read Crosses.
+  MINORs, from A and B together:
+  - common_edge lacks class_of's slit check, so cusp still fires at a slit: it fails closed, but it's undisclosed;
+  - pin 3 can't go red;
+  - the census pair claim is false in 4 tests.
+  NOTEs: M5/M6 (a one-sided guard) survive; pin 1 is a Debug-string match; the owns default is duplicated; cusp's doc is planar-only; the pin takes 0.8 s at opt 0.
+  I sent one fix pass of 8 items to the lane, the gate-head merge (868d4e7b56) among them. The reviewer sessions are done.
