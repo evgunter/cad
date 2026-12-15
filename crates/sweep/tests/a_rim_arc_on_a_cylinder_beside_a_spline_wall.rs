@@ -94,9 +94,13 @@ fn tube(end: Point3<f64>) -> AtRestBody<f64> {
 /// seam escalates against the rim (the stop before, `CurvedPierceEscalated`
 /// on the seam `6v1` against the wall `3v1`, `Crossing(OnEdge)`). The
 /// union stops describing the edge `11v3` it minted on the cylinder's top
-/// disc and a tube wall, whose plane × spline certificate reads a tube
-/// straddling zero (`TubeStraddles`,
-/// `work/ssiedge/a-plane-nurbs-description-that-refuses-tube-straddles-spends-ten-minutes.md`).
+/// disc and a tube wall, whose certificate's transversality tube reads
+/// an enclosure holding zero and reaching past the band
+/// (about `[−2.7e-5, 5.1e-7]` at the default ε), which proves no bound
+/// and so escalates as the tube's failure to read the crossing
+/// (`geom_brep::ssi::certify::tube_enclosure_undecided`, PR 8922), not as
+/// a decided sliver (`TubeStraddles`) as it did before that PR. Its cost:
+/// `work/ssiedge/a-plane-nurbs-description-that-refuses-tube-straddles-spends-ten-minutes.md`.
 /// The same holds with every reduction taking its vertex pairs and their
 /// records in reverse (`test_support::with_vertex_pairs_reversed`), where
 /// that edge is minted `9v3`.
@@ -138,16 +142,18 @@ fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
             "{order}: the cap's rim arc is taken, and the seams on the rim read past: {got:?}"
         );
         // The structure, not its text: the minted edge, the intersection
-        // describer, and the plane × spline certificate's straddling tube.
+        // describer, and the certificate's tube whose enclosure holds zero.
         let straddles = |cause: &Option<Box<topo::EulerOpError>>| {
             matches!(
                 cause.as_deref(),
                 Some(topo::EulerOpError::DescriptionUncertified {
-                    error: geom_brep::CertifyError::PlaneNurbs(
-                        geom_brep::edge_nurbs::PlaneNurbsRefusal::TubeStraddles { .. }
-                    ),
+                    error: geom_brep::CertifyError::Escalated {
+                        check: geom_brep::CertCheck::TransversalityTube,
+                        cause,
+                        ..
+                    },
                     ..
-                })
+                }) if geom_brep::ssi::certify::tube_enclosure_undecided(cause)
             )
         };
         assert!(
