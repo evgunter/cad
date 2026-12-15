@@ -54,54 +54,58 @@ editor-core.
 ## 2026-12-15 — built (PR 9314, `heldrecords/at-rest-table-reach`)
 
 The census reads a face pair's tangency at rest with its lever arms over
-the two faces' meet, as the glue door does. The C4 table's
-orientation and first-order arms keep the meet's diameter. Its
-second-order arms (so, the deferred reading, the crescent and the bend)
-are levered at the reach, from the locus, of the region both faces
-occupy, at the door and at rest alike
-(`contact_verify::TouchReach::across`, built once by
-`boolean::touch_reach_of`). Along a line, and round a coaxial circle,
-the carriers do not part, so the meet's length along the locus is no arm.
+the two faces' meet, as the glue door does. The C4 table's orientation
+and first-order arms keep the meet's diameter. Its second order is
+levered at the faces' **shared run** off the locus, at the door and at
+rest alike (`geom_brep::shared_run`; tier 3′ as `[ev]` PR 9384 states it,
+three-arm). On each side of the locus, the run is the lesser of the two
+faces' runs across it in their common tangent plane, and the arm is the
+greater side:
 
-The first pass of this PR levered `across` at the meet's far range from
-the locus. The delta review (MAJOR-1) found that loose: `Cover::meet`
-folds `range_about` to the lesser of the two whole parts' ranges, not the
-reach of what they share. So a bore whose two sheets overlap in a narrow
-offset window read the second order over the wider sheet and decided a
-cusp. `geom_brep::cover_reach_about` now caps that range by the meet's
-box in axes aimed along the locus. Pins:
+- along a line, each face cover's support along ±(dir × n);
+- round a coaxial circle, each torus or sphere face's meridian window,
+  else its cover's axial or radial row.
 
-- topo census
-  `a_near_equal_bore_in_one_solid_reads_its_second_order_across_the_ruling`,
-  offset-window cases, escalate at 1e-3, 1e-2 and 0.1 shared; red with no
-  box cap.
-- topo `the_glue_door_reads_a_near_equal_bores_second_order_where_both_sheets_are`,
-  the same at the door; red under `across = whole` and with no box cap.
+The run is decided as a margin, Zero about the covers' stated allowance.
+A Zero run means the faces meet only on the locus, and no second order
+is read. A run in the sliver band refuses. A definite run levers the
+sagitta. A run that cannot be read refuses `RunUnread`.
 
-`tangent_pair_at_rest` reads the meet once and carries the reach on
-`RestTangent::Locus`, and the door carries its meet once too. The public
-`tangent_pair_relation` refuses where a face has no cover. The callers
-with no reach (the surface-level door, degenerate overlaps, and the rim
-arm's `bend_changes_sign`) lever at the overlap's own extent, as
-`contact_verify::table_extent` lists.
+How this came to be:
 
-The two-rod strip was traced first: the glue door's table refuses it.
-At seam phase (0, 0) the faces meet only on the ruling, and the door
-refuses it in band at every height. At (0, π/2) the sector side reading
-refuses. Both are on the P1 row
-`two-rods-touching-along-a-short-strip-refuse-or-build-by-their-seam-phase`.
+- The first pass levered at the meet's range from the locus. The delta
+  review (MAJOR-1) found that loose for offset windows.
+- The second pass capped it by the meet's box. That refused every kissing
+  pair whose seams lie on the ruling at margin 0 (sweep `a_*` 17 → 33
+  red), and on curved sheets the box held the narrower sheet's whole
+  depth.
+- Two designers weighed the fork. The shared run is what both agreed;
+  the sliver arm is the one point Ev decides.
 
-Other pins: a disc 3e-5 thick on the plate, confirmed at rest, joined
-directly and through a fold step's given verdict (red with the reach
-removed). The same-solid near-equal bore: a bore parting by under a band
-escalates whatever its height or span (red with the second order
-levered at the meet's diameter), and one parting by four bands reads the
-defect.
+Pins:
 
-Measured on the box-capped head (`e5b6f95928`, probe against merge base
-`6c34ee4217`): kissing cylinders whose seams lie on the touching ruling
-refuse at the door with margin 0, because the half-wall pair that meets
-only on the ruling has no arm across it. Sweep reds at the default ε for
-`a_*` went 17 → 33; at 1e-12, `[h-q]` went 6 → 9 and `[r-z]` went 1 → 9. This
-is a design fork (each face's own reach against the meet's), reported to
-the orchestrator. The PR does not land as it stands.
+- the door's bore at δ = 1e4 bands sharing ±1e-3 escalates, the offset
+  windows escalate, and the nested bore glues;
+- the same bore turned 45° reads the same arm;
+- the sliver pose Ev's answer decides refuses in band;
+- an exact torus kiss reads Zero about its windows' allowance;
+- kissing rods build at seam phases (0, 0), (0, π/2) and (π/2, π/2) at
+  h = 1;
+- the census bore row, the disc on the plate confirmed at rest, and the
+  fold-step route are kept.
+
+At h = 3e-5 the rods' (0, 0) and (0, π/2) still refuse at the sector side
+reading, on the P1 row
+`two-rods-touching-along-a-short-strip-refuse-or-build-by-their-seam-phase`,
+whose fix is
+`the-tangent-lump-levers-its-second-order-at-a-bounds-own-reach`.
+
+Measured with hosted probes, slow set, at the default ε and 1e-12: head
+`5598389db7` against its merge base `609bb72ba9`, topo + editor-core and
+sweep in three slices. No verdict moved, and nothing went from built to
+refused; the box cap's reds are gone. The only difference is a base-only
+1e-12 red from the cone-search fuzzer, a random seed.
+
+One refusal moved, refused → refused: the r2 4781 row at 1e-12 (slow, so
+measured locally) now stops at the pierce on the same edge. Its pin and
+SHELL's row say so.
