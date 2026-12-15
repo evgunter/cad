@@ -410,3 +410,8 @@
   2. The cut stays planar this unit. A rim point on a curved face refuses the new kind EdgePointOffPlanes. Widening to circle rims on cylinder faces gets its own P1 row and is the next unit, since the two face_face_touch bodies need it.
   3. The EF point-end at the cap circle gets its own row after a dump.
 - 2026-12-15 (orchestrator): PR 9376's lint reds were its own: two new generic fns (bounds), the cover read moved into gate_guarded, and engine names (rows.rs pin, re-exports). The fix is at a9e81129c0: the guard now travels on Held (Held::guarded), gate_guarded and the notch pin are gone, and the order is pinned in ops by a lamina-fixture test plus the drum pin. The slow-set red (offer_rows every_withdrawn_tolerance) is base, since it fails on cc4e2bca86 alone. It merges on CI.
+- 2026-12-15 (orchestrator): PR 9394 reviewer: merge, nothing blocking. No new pass. The curved EdgeMeetingUnread arm is unreachable at the gate, since the confirm catches the stale record first. The point is never used.
+  - MINORs: the overlap arm has no witness (mutant M3 survives); the pin asserts an outcome meant to retire.
+  - Style: 'yet' in the message text; a third spelling of the fixture.
+  - NOTE: a_coaxial_kiss notch-above-ball is red at head; it may be a census miss.
+  I sent a fix pass and archived the reviewer.
