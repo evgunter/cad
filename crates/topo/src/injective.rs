@@ -8919,6 +8919,11 @@ struct Curved {
     /// The next edge, where the side past the vertex is that edge and
     /// not the curve continued ([`RunOn`]).
     run: Option<RunOn>,
+    /// The next edge's own image over its whole span, where `run` names a
+    /// curved edge the face reads in a form ([`Form::of`]): what the
+    /// carrier arm reads the run's part past the vertex by
+    /// ([`Curved::run_zero`]).
+    next: Option<Box<(Form, (f64, f64))>>,
 }
 
 /// **A corner's other edge a curved side runs on along past the
@@ -9008,6 +9013,18 @@ impl Form {
         chart.enclosed_on(surface).then_some(Self::Row(chart))
     }
 
+    /// `ψ` along the image over `t`, bounded; `None` for a row read by its
+    /// enclosures alone.
+    fn psi(&self, psi: &Psi, t: (f64, f64)) -> Option<Interval> {
+        let t = iv(t);
+        match self {
+            Self::Harmonic { image, .. } => image.psi(psi, t),
+            Self::Wall { image, .. } => image.psi(psi, t),
+            Self::Cap { image, .. } => image.psi(psi, t),
+            Self::Row(_) => None,
+        }
+    }
+
     /// The chart curve.
     fn chart(&self) -> &ChartCurve {
         match self {
@@ -9019,17 +9036,37 @@ impl Form {
     }
 }
 
+/// The pieces [`Curved::run_zero`] reads a next edge's image in: a whole
+/// spiric arc's enclosure is too wide to read zero in one.
+const RUN_PIECES: usize = 16;
+
 impl Curved {
+    /// **Whether `ψ` is zero at the band along the whole zero**: along the
+    /// curve over `t`, and where the side runs on along its next edge, along
+    /// that edge's own image over its whole span ([`Curved::next`]), read
+    /// piece by piece. A run with no such image is not read zero: the
+    /// curve's own image stops at the vertex, and the next edge is a second
+    /// curve the separator need not vanish on.
+    fn run_zero(&self, psi: &Psi, band: Band) -> bool {
+        let zero = |form: &Form, (t0, t1): (f64, f64)| {
+            (0..RUN_PIECES).all(|k| {
+                let at = |k: usize| t0 + (t1 - t0) * k as f64 / RUN_PIECES as f64;
+                let t = if k + 1 == RUN_PIECES {
+                    (at(k), t1)
+                } else {
+                    (at(k), at(k + 1))
+                };
+                form.psi(psi, t).is_some_and(|v| is_zero(v, band))
+            })
+        };
+        self.psi(psi).is_some_and(|v| is_zero(v, band))
+            && (self.run.is_none() || self.next.as_ref().is_some_and(|n| zero(&n.0, n.1)))
+    }
+
     /// `ψ` along the side, bounded ([`Trig::psi`], [`WallImage::psi`]);
     /// `None` for a row read by its enclosures alone.
     fn psi(&self, psi: &Psi) -> Option<Interval> {
-        let t = iv(self.t);
-        match &self.form {
-            Form::Harmonic { image, .. } => image.psi(psi, t),
-            Form::Wall { image, .. } => image.psi(psi, t),
-            Form::Cap { image, .. } => image.psi(psi, t),
-            Form::Row(_) => None,
-        }
+        self.form.psi(psi, self.t)
     }
 
     /// The chart point at the middle of the side's parameters.
@@ -9944,6 +9981,7 @@ fn present_curved_as<'a>(
                         },
                         past: Some(th.corner.vertex),
                         run: None,
+                        next: None,
                     }),
                 ),
                 corner: true,
@@ -9970,7 +10008,7 @@ fn present_curved_as<'a>(
                         GraphRun::Alone | GraphRun::Curve | GraphRun::Notch => None,
                     },
                 );
-                (Some(along), RunOn { edge: e.key, end })
+                (Some(along), RunOn { edge: e.key, end }, None)
             } else {
                 (
                     None,
@@ -9978,15 +10016,16 @@ fn present_curved_as<'a>(
                         edge: o.key,
                         end: th.end,
                     },
+                    next_image(piece.surface, o, band),
                 )
             })
         });
         if runs_on && running.is_none() {
             return Err(Unpresented::Local(None));
         }
-        let (shared, run) = match running {
-            Some((along, run)) => (along, Some(run)),
-            None => (None, None),
+        let (shared, run, next) = match running {
+            Some((along, run, next)) => (along, Some(run), next),
+            None => (None, None, None),
         };
         // The zero runs past the vertex along one conic or one run, unless
         // both arcs are shared, where the run is on the shared cell. At a
@@ -10016,6 +10055,7 @@ fn present_curved_as<'a>(
                     }),
                     past,
                     run,
+                    next,
                 }),
             )
         } else {
@@ -10032,6 +10072,18 @@ fn present_curved_as<'a>(
         })));
     }
     Err(unread.unwrap_or(Unpresented::Local(None)))
+}
+
+/// **A run's next edge's own image** ([`Curved::next`]): its form on
+/// `surface` over its whole span, where it has one use, a curved carrier
+/// and a form [`Form::of`] reads.
+fn next_image(surface: &Surface<Interval>, o: &Rim, band: Band) -> Option<Box<(Form, (f64, f64))>> {
+    let [u] = o.uses.as_slice() else {
+        return None;
+    };
+    let (_, span) = o.arc.as_ref().filter(|(c, _)| c.is_curved())?;
+    let form = chart_curve(surface, o, u, band).and_then(|c| Form::of(surface, c))?;
+    Some(Box::new((form, (span.0.lo(), span.1.hi()))))
 }
 
 // ---------------------------------------------------- the spiric wall
@@ -11037,6 +11089,7 @@ fn present_wall<'a>(
                 },
                 past: None,
                 run: None,
+                next: None,
             }),
         )
     } else {
@@ -11239,6 +11292,7 @@ fn present_walls<'a>(
                     edge: o.key,
                     end: End::of(e, c.vertex).ok_or(Unpresented::Local(None))?,
                 }),
+                next: None,
             }),
         )
     } else {
@@ -12196,11 +12250,11 @@ fn reading_in(
     if c.on == OnShared::Both {
         let run = curved(e)
             && reads_curve(s, e, band)
-            && wall_image(s, e).is_none()
             && curved(o)
             && reads_curve(s, o, band)
             && !lies_back(e, o, c.vertex)
-            && (runs_through(s) || ruled_run(s, e, o))
+            && ((wall_image(s, e).is_none() && (runs_through(s) || ruled_run(s, e, o)))
+                || walls_run(s, e, o))
             && lean() == Some(Lean::Undecided);
         return run.then_some(Reading::Curve);
     }
@@ -18370,10 +18424,12 @@ fn sign_on(
             if c.past.is_some() && !past_read(p, against) {
                 return None;
             }
-            // A side that runs on along the next edge is zero only under
-            // the graph built along that edge too. A plane holding the
-            // curve's whole conic holds the conic continued, which the
-            // next edge is not on; the carrier arm reads no past curve.
+            // A side that runs on along the next edge is zero under the
+            // graph built along that edge too, or under a carrier that
+            // vanishes along the next edge's own image as well
+            // ([`Curved::run_zero`]). A plane holding the curve's whole
+            // conic holds the conic continued, which the next edge is not
+            // on; the carrier arm reads no past curve.
             let run = c.run.map(|r| r.edge);
             let zero = match (on, psi) {
                 (Some(on), Psi::Graph { piece, .. }) => {
@@ -18383,7 +18439,7 @@ fn sign_on(
                         && run.is_none_or(|o| on.run.is_some_and(|r| r.edge == o))
                 }
                 (Some(on), _) => run.is_none() && on.holds(&c.along, true),
-                (None, _) => run.is_none() && c.psi(psi).is_some_and(|v| is_zero(v, band)),
+                (None, _) => c.run_zero(psi, band),
             };
             if !zero {
                 return None;
@@ -62317,6 +62373,7 @@ mod crease_rows {
                     },
                     past: Some(key(1)),
                     run: None,
+                    next: None,
                 }),
             ),
             corner: true,
@@ -63937,6 +63994,7 @@ mod torus_carrier_rows {
                     along: Along::default(),
                     past: None,
                     run: None,
+                    next: None,
                 }),
             ),
             corner: false,
