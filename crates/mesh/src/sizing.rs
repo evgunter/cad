@@ -115,14 +115,19 @@ use geom_core::{Band, Tol};
 ///
 /// **The bound of that claim.** ε also reaches `mesh` as
 /// [`SizingTols::band`] — props' `Band`, ε AND K, minted from the same
-/// `Tol` — and leaves it unread: `mesh` hands it to `topo`'s domain read
-/// (`trimmed::face_domain`) and to
-/// `geom_brep::chart_singularity::vertex_at_singular_point`, and decides
-/// nothing against it. The inventory pin counts `eps` identifier
+/// `Tol` — and every decision against it is a door's, not this crate's
+/// arithmetic: `mesh` hands it to `topo`'s domain read
+/// (`trimmed::face_domain`), to
+/// `geom_brep::chart_singularity::vertex_at_singular_point`, and to
+/// `geom_core::RigidMotion::gram_schmidt` for the planar lane's frame
+/// (`planar::chart_frame`). The inventory pin counts `eps` identifier
 /// carriers and the method reads per file; it does not count `band`,
-/// `Band` or K, so a decision written against the band in this crate
-/// would be a bypass the pin cannot see. None exists; the field's doc
-/// is the obligation.
+/// `Band` or K. What sees the band's decisions is K: each door records
+/// under its funnel name, and `tests/route_rows.rs` pins every corpus
+/// body's K stream, so a decision added, removed or moved changes a
+/// pinned digest. A decision spelled against the band in this crate
+/// without a door would record nothing there; the field's doc is the
+/// obligation.
 ///
 /// **The scalar is not sealed in, and the honest bound is narrower
 /// than "no way back".** [`Display`](core::fmt::Display) emits a
@@ -178,6 +183,23 @@ impl Eps {
     #[cfg(test)]
     pub(crate) fn exactly(band: f64) -> Self {
         Self(band)
+    }
+
+    /// **The band DOMINATES `scaled`**: a quantity already converted
+    /// to metres is small enough beside it to be float noise. Band
+    /// excluded, so a zero band dominates nothing; false on a NaN.
+    ///
+    /// **D2 addendum row 1**, for its caller, `tessellate::tie_chains_apart`,
+    /// which reads the body's
+    /// own coordinates: the gap between two edges' chord points, point for
+    /// point, to ask whether two chains lie on each other (a tie) or apart
+    /// (two arcs of one circle). It reads only after the join's census has
+    /// refused a side, and it chooses between a typed refusal
+    /// (`TieChainsApart`) and a panic, never whether a mesh is returned or
+    /// what it holds. It disposes of no body's state, so this
+    /// operation has no deviation to record.
+    pub(crate) fn dominates(self, scaled: f64) -> bool {
+        scaled < self.0
     }
 
     /// **The band PADS `bound`**: `bound` widened by one band,
@@ -262,15 +284,17 @@ pub(crate) struct SizingTols {
     /// The linear decision band props classifies with, minted from
     /// the same [`Tol`] as `eps` at operation entry (the calling
     /// convention `Band::linear` prescribes). This field is consumed by
-    /// three sites — the chart lane's singular vertices
+    /// four sites — the chart lane's singular vertices
     /// (`crate::chart_table::AnalyticRow::is_singular`) and its walk's
     /// apex read (`trimmed::walkable`), both of which hand it to
-    /// `geom_brep::chart_singularity::vertex_at_singular_point`, and a
+    /// `geom_brep::chart_singularity::vertex_at_singular_point`, a
     /// face's domain read by its route (`tessellate::route_of`, which
-    /// hands it to `topo::Body::face_lift`) — and
-    /// by no rule of this crate's own: `mesh` decides nothing
-    /// against it, it carries the band to geom-brep's predicates. Not an
-    /// ε read of this crate, and the inventory pin does not count it as
+    /// hands it to `topo::Body::face_lift`), and the planar lane's frame
+    /// (`planar::chart_frame`, which hands it to
+    /// `geom_core::RigidMotion::gram_schmidt`) — and by no rule of this
+    /// crate's own: each decision is the door's, recorded under its K
+    /// funnel name (`tests/route_rows.rs` pins the streams). Not an ε
+    /// read of this crate, and the inventory pin does not count it as
     /// one.
     pub band: Band,
 }

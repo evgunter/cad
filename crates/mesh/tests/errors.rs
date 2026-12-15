@@ -4,7 +4,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
-use topo::construction::Construct;
 
 use common::*;
 use geom_core::Tol;
@@ -62,21 +61,6 @@ fn infinite_delta_is_refused() {
 }
 
 #[test]
-fn an_mvfs_seed_face_is_refused() {
-    // The mvfs seed face's surface is still pending (and its outer loop
-    // is one vertex). The pending slot is refused at the one door the
-    // tessellator reads a surface through, before the domain is read.
-    let mut body = topo::Body::<f64>::new();
-    let seed = body
-        .mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
-        .unwrap();
-    match tessellate(&body, 0.1, Tol::witness()) {
-        Err(TessellateError::UnsupportedSurface { face }) => assert_eq!(face, seed.face),
-        other => panic!("expected UnsupportedSurface, got {:?}", other.map(|_| ())),
-    }
-}
-
-#[test]
 fn absurdly_fine_delta_overflows_typed() {
     // A denormal δ is finite and positive but demands ~10^162 chords
     // per circle — refused before allocating.
@@ -97,12 +81,9 @@ test_utils::f6_variants! {
     /// [`test_utils::f6::assert_f6_every_variant`].
     const TESSELLATE_ERROR: TessellateError = [
         InvalidChordalTolerance,
-        UnsupportedSurface,
         UnsupportedNurbsFace,
         UnsupportedCurve,
-        NullScaffoldEdge,
         DomainUnread,
-        EmptyLoop,
         MissingEntity,
         ResolutionOverflow,
         StepNotPositive,
@@ -112,8 +93,10 @@ test_utils::f6_variants! {
         PinchWedge,
         BoundaryBoundsNoRegion,
         ChordedLoopsDoNotBoundFace,
+        OuterLoopEnclosesNoArea,
         Band,
         TrimLoopOrientation,
+        TieChainsApart,
         FoldedTriangle,
         UnresolvedWinding,
         SphereTrimShape,
@@ -150,6 +133,7 @@ const TESSELLATE_ERROR_FIELDS: &[&str] = &[
     "height:",
     "faces:",
     "uses:",
+    "edges:",
 ];
 
 /// The Display contract (#1111): a façade consumer renders a
@@ -170,10 +154,6 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
             vec!["δ", "positive"],
         ),
         (
-            TessellateError::UnsupportedSurface { face },
-            vec!["pending", "surface"],
-        ),
-        (
             TessellateError::UnsupportedNurbsFace {
                 face,
                 note: "a C⁰-creased direction",
@@ -186,10 +166,6 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
                 note: "an illegal-rational carrier",
             },
             vec!["carrier", "illegal-rational carrier"],
-        ),
-        (
-            TessellateError::NullScaffoldEdge { edge },
-            vec!["scaffolding", "at-rest"],
         ),
         (
             TessellateError::DomainUnread {
@@ -208,10 +184,6 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
                 "one sheet of its chart",
                 "does not close in the face's chart",
             ],
-        ),
-        (
-            TessellateError::EmptyLoop { face },
-            vec!["empty loop", "at-rest"],
         ),
         (
             TessellateError::MissingEntity {
@@ -259,6 +231,16 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
             vec!["chorded", "do not", "bound", "finer chordal tolerance"],
         ),
         (
+            TessellateError::OuterLoopEnclosesNoArea {
+                face,
+                error: geom_core::OrthonormalizeError {
+                    axis: geom_core::OrthoAxis::U,
+                    error: geom_core::UnitVec3Error::Degenerate,
+                },
+            },
+            vec!["outer loop", "encloses no area", "first axis", "narrower"],
+        ),
+        (
             TessellateError::Band {
                 error: geom_core::BandError::Empty {
                     zero: 1.0,
@@ -270,6 +252,13 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
         (
             TessellateError::TrimLoopOrientation { face },
             vec!["winds against", "complement", "a ring winds the same way"],
+        ),
+        (
+            TessellateError::TieChainsApart {
+                face,
+                edges: [edge, edge],
+            },
+            vec!["tie", "bitwise", "chorded alike"],
         ),
         (
             TessellateError::FoldedTriangle { face },
@@ -302,131 +291,6 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
         ),
     ];
     assert_f6_every_variant(&cases, &TESSELLATE_ERROR, &[], TESSELLATE_ERROR_FIELDS);
-}
-
-/// **The failure path's order is ARENA order, not the map's.**
-///
-/// `tessellate`'s per-face dispatch is D9 idiom 1, so every face's lane
-/// runs whatever the first one answers, and the refusal a caller sees
-/// is chosen by the fold rather than by whichever worker finished
-/// first. The serial loop got that for free by stopping at the first
-/// refusing face; here it is a property of the fold and so it is
-/// checked.
-///
-/// The body is the washer with TWO faces poisoned into refusing —
-/// differently, so the two refusals are distinguishable — the first of
-/// its ringless faces in arena order, and after it the last ringless face
-/// and, in turn, the last ringed one. The answer must be the first's, at
-/// every thread count.
-#[test]
-fn two_faces_refusing_differently_report_the_first_in_arena_order() {
-    use geom::Surface;
-    use geom_core::{Point3, Vec3};
-    use topo::construction::FaceSurface;
-    use topo::{Body, FaceKey};
-
-    fn poison(body: &mut Body<f64>, which: usize, surface: Surface<f64>) -> FaceKey {
-        let (fk, face) = body.faces().nth(which).expect("a face at that index");
-        let sense = face.sense;
-        // Lifts RechartStrandsDescriptions: the poisoned surface is the mesher's input, edges as they were.
-        body.set_face_surface_unvouched_for_tests(fk, FaceSurface::New { surface, sense })
-            .expect("the surface swap is accepted");
-        fk
-    }
-    // Two surfaces a washer's face cannot be. Both refuse INSIDE a
-    // lane, which is the point: a poison the chord pass refuses (a
-    // pending face, say) never reaches the map and would test the
-    // order of a pass that is still serial. So both poisoned faces are
-    // ringless: a curved face with a ring is the chart lane's, whose
-    // lattice the chord pass reads, and a plane's half-edges store no
-    // chart image for it to read.
-    let sphere = || Surface::Sphere {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
-    };
-    let cone = || Surface::Cone {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 4.0),
-            Vec3::new(0.0, 0.0, -1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        half_angle: geom::HalfAngle::fixture(0.5),
-    };
-
-    let cylinder = || Surface::Cylinder {
-        frame: geom::Frame::new(
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            Vec3::new(1.0, 0.0, 0.0),
-        ),
-        radius: geom::Radius::fixture(3.0, geom_core::Tol::witness()),
-    };
-
-    let clean = washer();
-    let ringed = |want: bool| -> Vec<usize> {
-        clean
-            .faces()
-            .enumerate()
-            .filter(|(_, (_, face))| face.rings.is_empty() != want)
-            .map(|(i, _)| i)
-            .collect()
-    };
-    let (ringless, holed) = (ringed(false), ringed(true));
-    let first = ringless[0];
-    // The tails: the last ringless face poisoned as a cone, and the last
-    // ringed face after the head poisoned as a cylinder, which the
-    // chart lane takes and refuses at its domain inside the map (a
-    // plane's half-edges store no chart image), past the chord pass,
-    // which lays no lattice beside a cylinder.
-    let mut tails = vec![(ringless[ringless.len() - 1], cone())];
-    tails.extend(
-        holed
-            .last()
-            .filter(|&&i| i > first)
-            .map(|&i| (i, cylinder())),
-    );
-    assert!(
-        tails.len() == 2 && tails.iter().all(|&(i, _)| i > first),
-        "the row needs a head face and a ringless and a ringed tail"
-    );
-
-    let mut head_only = clean.clone();
-    poison(&mut head_only, first, sphere());
-    let head =
-        tessellate(&head_only, 0.05, Tol::witness()).expect_err("the poisoned head face refuses");
-
-    for (last, surface) in tails {
-        let mut tail_only = clean.clone();
-        poison(&mut tail_only, last, surface.clone());
-        let tail = tessellate(&tail_only, 0.05, Tol::witness())
-            .expect_err("the poisoned tail face refuses");
-        assert_ne!(
-            format!("{head:?}"),
-            format!("{tail:?}"),
-            "the two poisons must refuse differently, or this row proves nothing"
-        );
-
-        let mut both = clean.clone();
-        poison(&mut both, first, sphere());
-        poison(&mut both, last, surface);
-        for threads in [1usize, 4] {
-            let got = rayon::ThreadPoolBuilder::new()
-                .num_threads(threads)
-                .build()
-                .expect("a rayon pool of the requested width")
-                .install(|| tessellate(&both, 0.05, Tol::witness()).expect_err("both refuse"));
-            assert_eq!(
-                format!("{got:?}"),
-                format!("{head:?}"),
-                "at {threads} thread(s) the reported refusal is the LAST face's, not the \
-                 first in arena order — the fold is taking the map's order"
-            );
-        }
-    }
 }
 
 /// **The open loop's refusal says what was read and prescribes no cure

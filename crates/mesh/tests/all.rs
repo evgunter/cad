@@ -64,6 +64,10 @@ mod a_fraction_of_a_turn_counts_alike;
 mod a_remnant_keeps_its_seam;
 #[path = "a_ring_outside_its_face_refuses.rs"]
 mod a_ring_outside_its_face_refuses;
+#[path = "a_solid_mesh_bounds_a_region.rs"]
+mod a_solid_mesh_bounds_a_region;
+#[path = "a_solid_mesh_bounds_a_region_fuzz.rs"]
+mod a_solid_mesh_bounds_a_region_fuzz;
 #[path = "budget_meter.rs"]
 mod budget_meter;
 #[path = "cert10r1_assembly_accounting.rs"]
@@ -74,8 +78,6 @@ mod d9_mesh_goldens;
 mod errors;
 #[path = "exact_vs_mesh.rs"]
 mod exact_vs_mesh;
-#[path = "faces_that_bound_no_region.rs"]
-mod faces_that_bound_no_region;
 #[path = "fitted_refusals.rs"]
 mod fitted_refusals;
 #[path = "genus.rs"]
@@ -184,8 +186,6 @@ mod review_m2_pr6_determinism;
 mod review_m2_pr6_errors;
 #[path = "review_m2_pr6_walk_shapes.rs"]
 mod review_m2_pr6_walk_shapes;
-#[path = "review_m3_pr1_mesh.rs"]
-mod review_m3_pr1_mesh;
 #[path = "revolves.rs"]
 mod revolves;
 #[path = "rowless_cylinders.rs"]
@@ -194,8 +194,6 @@ mod rowless_cylinders;
 mod sizing_theorem_rows;
 #[path = "spline_section_trims.rs"]
 mod spline_section_trims;
-#[path = "split_rulings.rs"]
-mod split_rulings;
 #[path = "swept_faces_split_and_placed.rs"]
 mod swept_faces_split_and_placed;
 #[path = "the_one_face_ball.rs"]
@@ -228,11 +226,16 @@ test_utils::every_suite_file_is_aggregated!();
 /// Roles, not line numbers: lines move, so every citation in this
 /// crate's ε inventory names a target instead. A **carrier** passes
 /// the band on (a parameter, a field, a hand-off); a **terminal read**
-/// is `Eps`'s operation, and the operation column is the inventory.
+/// is one of `Eps`'s two operations, and the operation column is
+/// the inventory.
 ///
-/// - **`tessellate.rs` — 2 carriers, no reads.** ε ENTERS the crate
-///   here and nowhere else: `Eps::at(tol)` bound to a local, and the
-///   `SizingTols` field initialiser. 1 + 1 = 2.
+/// - **`tessellate.rs` — 8 carriers, 1 `dominates`.** ε ENTERS the
+///   crate here and nowhere else: `Eps::at(tol)` bound to a local, and
+///   the `SizingTols` field initialiser. The join's census takes it too:
+///   the hand-off to `joined`, its `eps` parameter and its two hand-offs
+///   to `tie_chains_apart`, whose `eps` parameter and one read,
+///   `dominates(gap)`, ask whether two chains lie on each other to the
+///   band, a tie and not two arcs of one circle. 2 + 1 + 1 + 2 + 1 + 1 = 8.
 /// - **`sizing.rs` — 2 carriers, no reads.** The `SizingTols::eps`
 ///   field declaration and the `tol.eps()` inside `Eps::at` — the
 ///   crate's ONE raw read of `Tol::eps()`, which is the seam and is
@@ -255,15 +258,15 @@ test_utils::every_suite_file_is_aggregated!();
 ///   absent from a default build (`budget` feature). The one token and
 ///   the one call are the same expression.
 ///
-/// **One terminal read across the crate** — `trimmed.rs`'s `pad`, the
-/// whole of the read column.
+/// **Two terminal reads across the crate** — `tessellate.rs`'s `dominates`
+/// and `trimmed.rs`'s `pad`, the whole of the read column.
 ///
 /// # Why the operation column is the pin that matters
 ///
 /// The carrier column is a token walk and always was. The operation
 /// column is not: `Eps` holds its band in a private field with no
-/// accessor, so **a `mesh` read of ε is this call or it does not
-/// compile**. What that leaves for a textual row is the one
+/// accessor, so **a `mesh` read of ε is one of these two calls or it
+/// does not compile**. What that leaves for a textual row is the one
 /// thing the type cannot forbid — a raw f64 re-extracted through a new
 /// accessor on `Eps` itself, or a second `Tol::eps()`. The second is
 /// the easy half: it spells `eps`, so it moves the carrier count of
@@ -292,14 +295,14 @@ test_utils::every_suite_file_is_aggregated!();
 ///    is dead code and reds the lint gate, and USED it must name the
 ///    band at its call site, which moves that file's carrier count —
 ///    while a raw comparison put where an operation stood moves the
-///    read count down: a raw sum put over the deviation probe's `pad`
-///    call reds this row on `trimmed.rs`'s read column. The
+///    read count down: a raw comparison put over `tie_chains_apart`'s
+///    `dominates` call reds this row on `tessellate.rs`'s read column. The
 ///    CARRIER column does not see the accessor's own body — `fn raw(self) ->
 ///    f64` in `sizing.rs` spells no `eps` — which is why the READ
 ///    column, not the carrier column, is this row's load-bearing half.
-///    **The residue is UFCS**: `Eps::pad(band, x)`, with the
+///    **The residue is UFCS**: `Eps::dominates(band, x)`, with the
 ///    band held under a name that is not `eps`, is a real read that
-///    neither column sees — the read column matches `.pad(`
+///    neither column sees — the read column matches `.dominates(`
 ///    with a leading dot, and the carrier column matches the
 ///    identifier `eps`. Nothing in the crate is written that way and
 ///    nothing checks that it stays so; it is recorded here because a
@@ -307,8 +310,8 @@ test_utils::every_suite_file_is_aggregated!();
 ///    scratch. Widening the read column to the bare method name would
 ///    fire on this row's own prose, which is the trade not taken.
 /// 2. **Which KIND of read it is — no longer the reader's alone.** The
-///    operation column says the read pads, because the caller had to
-///    pick an operation to compile. Whether the band edge is
+///    operation column says whether a read dominates or pads, because
+///    the caller had to pick one to compile. Whether the band edge is
 ///    the one the read wants is the reader's, at the site, and `Eps`'s
 ///    own rows pin the edge it turns on.
 /// 3. **The test half of each file** — deliberately, because a test
@@ -380,18 +383,21 @@ fn mounts_a_module(lines: &[&str], i: usize) -> bool {
 #[test]
 #[allow(clippy::expect_used)]
 fn the_eps_inventory_is_pinned() {
-    // The operation, as the read column reports it.
-    const OPS: [&str; 1] = ["pad"];
+    // The two operations, in the order the read column reports them.
+    const OPS: [&str; 2] = ["dominates", "pad"];
     // (file, ε CARRIER tokens, one READ count per op above).
-    const PINNED: [(&str, usize, [usize; 1]); 4] = [
-        ("memo.rs", 4, [0]),
-        ("sizing.rs", 2, [0]),
-        ("tessellate.rs", 2, [0]),
-        ("trimmed.rs", 1, [1]),
+    // `tessellate.rs`'s one read is the join census's
+    // (`tessellate::tie_chains_apart`): whether a tie's two chains lie on
+    // each other to the band; `trimmed.rs`'s is the deviation probe's pad.
+    const PINNED: [(&str, usize, [usize; 2]); 4] = [
+        ("memo.rs", 4, [0, 0]),
+        ("sizing.rs", 2, [0, 0]),
+        ("tessellate.rs", 8, [1, 0]),
+        ("trimmed.rs", 1, [0, 1]),
     ];
     let src = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("src");
     let needle = concat!("e", "ps");
-    let mut found: Vec<(String, usize, [usize; 1])> = Vec::new();
+    let mut found: Vec<(String, usize, [usize; 2])> = Vec::new();
     for path in test_utils::source::rust_sources(&src) {
         let name = path
             .strip_prefix(&src)
@@ -423,9 +429,11 @@ fn the_eps_inventory_is_pinned() {
             })
             .count();
         // CALLS, not definitions: the leading `.` is what separates
-        // `eps.pad(b)` from `fn pad(` in `sizing.rs`, and it is why the
-        // file that DEFINES the operation reports none of it. Prose
-        // cannot reach this either — the walk is over `code_only`.
+        // `eps.dominates(d)` from `fn dominates(` in `sizing.rs`,
+        // and it is why the file that DEFINES the operations
+        // reports none of them. Prose cannot reach this either — the
+        // walk is over `code_only`, and `dominates` is a word this
+        // crate's comments use.
         let reads = OPS.map(|op| prod.matches(&format!(".{op}(")).count());
         if carriers > 0
             || reads.iter().any(|n| *n > 0)
@@ -435,7 +443,7 @@ fn the_eps_inventory_is_pinned() {
         }
     }
     found.sort();
-    let pinned: Vec<(String, usize, [usize; 1])> = PINNED
+    let pinned: Vec<(String, usize, [usize; 2])> = PINNED
         .iter()
         .map(|(path, carriers, reads)| ((*path).to_string(), *carriers, *reads))
         .collect();
@@ -455,8 +463,8 @@ fn the_eps_inventory_is_pinned() {
     // drift from the sentence in this row's docs.
     let total: usize = found.iter().flat_map(|(_, _, r)| r.iter()).sum();
     assert_eq!(
-        total, 1,
-        "the crate has one terminal ε read; the operation column must sum to it"
+        total, 2,
+        "the crate has two terminal ε reads; the operation columns must sum to them"
     );
 }
 #[path = "r2_mesh7_probes.rs"]
@@ -464,10 +472,10 @@ mod r2_mesh7_probes;
 #[path = "r2_sense_e2e.rs"]
 mod r2_sense_e2e;
 
-#[path = "a_pending_face_is_refused_before_meshing.rs"]
-mod a_pending_face_is_refused_before_meshing;
 #[path = "a_rim_corner_is_the_lifts.rs"]
 mod a_rim_corner_is_the_lifts;
+#[path = "a_seamless_band_refuses_its_outer_loop.rs"]
+mod a_seamless_band_refuses_its_outer_loop;
 #[path = "a_thin_lemons_poles_are_its_rows.rs"]
 mod a_thin_lemons_poles_are_its_rows;
 #[path = "route_rows.rs"]

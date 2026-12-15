@@ -17,12 +17,12 @@ use geom_core::{Point2, Point3, Tol, Vec2};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop};
 use sweep::{Revolution, RevolveAxis};
-use topo::Body;
+use topo::AtRestBody;
 
 /// The body of kind `kind` (0 cylinder, 1 cone, 2 cone to its apex,
 /// 3 ball, 4 torus) of size `r`, revolved about the vertical axis
 /// through `at`.
-fn body(kind: usize, at: Point2<f64>, r: f64) -> Body<f64> {
+fn body(kind: usize, at: Point2<f64>, r: f64) -> AtRestBody<f64> {
     let p = |x: f64, y: f64| Point2::new(at.x + x, at.y + y);
     let lp = match kind {
         0 => ProfileLoop::polygon([p(0.0, 0.0), p(r, 0.0), p(r, r), p(0.0, r)]),
@@ -38,7 +38,6 @@ fn body(kind: usize, at: Point2<f64>, r: f64) -> Body<f64> {
     sweep::revolve(&validated(vec![lp]), axis, Revolution::Full, Tol::witness())
         .expect("the body revolves inside the box")
         .body
-        .into_body()
 }
 
 /// **Every sampled point of a mesh `tessellate` returns lies within δ

@@ -18,11 +18,10 @@ use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop};
 use sweep::Revolution;
-use topo::Body;
 
 /// Worst sampled deviation over δ (order-`order` barycentric samples
 /// per triangle), or the refusal.
-fn probe(body: &Body<f64>, delta: f64, order: u32) -> Result<(f64, usize), String> {
+fn probe(body: &topo::AtRestBody<f64>, delta: f64, order: u32) -> Result<(f64, usize), String> {
     let mesh = mesh::tessellate(body, delta, Tol::witness()).map_err(|e| format!("{e:?}"))?;
     mesh::validate::check_mesh(&mesh).map_err(|e| format!("check_mesh {e:?}"))?;
     let mut worst = 0.0_f64;
@@ -45,14 +44,14 @@ fn probe(body: &Body<f64>, delta: f64, order: u32) -> Result<(f64, usize), Strin
     Ok((worst / delta, tris))
 }
 
-fn revolve(lp: ProfileLoop<f64>, rev: Revolution<f64>) -> Option<Body<f64>> {
+fn revolve(lp: ProfileLoop<f64>, rev: Revolution<f64>) -> Option<topo::AtRestBody<f64>> {
     sweep::revolve(&validated(vec![lp]), axis_y(), rev, Tol::witness())
         .ok()
-        .map(|r| r.body.into_body())
+        .map(|r| r.body)
 }
 
 /// A unit-sphere zone between latitudes `a < b` (radians).
-fn zone(r: f64, a: f64, b: f64, rev: Revolution<f64>) -> Option<Body<f64>> {
+fn zone(r: f64, a: f64, b: f64, rev: Revolution<f64>) -> Option<topo::AtRestBody<f64>> {
     let p = |t: f64| Point2::new(r * t.cos(), r * t.sin());
     let bulge = ((b - a) / 4.0).tan();
     let mut chain = Vec::new();
@@ -68,7 +67,7 @@ fn zone(r: f64, a: f64, b: f64, rev: Revolution<f64>) -> Option<Body<f64>> {
 }
 
 /// A frustum between radii `r0` (y = 0) and `r1` (y = h).
-fn frustum(r0: f64, r1: f64, h: f64, rev: Revolution<f64>) -> Option<Body<f64>> {
+fn frustum(r0: f64, r1: f64, h: f64, rev: Revolution<f64>) -> Option<topo::AtRestBody<f64>> {
     let mut pts = vec![Point2::new(0.0, 0.0)];
     if r0 > 0.0 {
         pts.push(Point2::new(r0, 0.0));
@@ -83,7 +82,7 @@ fn frustum(r0: f64, r1: f64, h: f64, rev: Revolution<f64>) -> Option<Body<f64>> 
 /// A cylinder r = 1, height 1, capped at the top by a dome of sphere
 /// radius `big` (uneven rims: the dome's grid step tightens the top
 /// rim, the planar bottom leaves the cylinder's own).
-fn domed_cylinder(big: f64, rev: Revolution<f64>) -> Option<Body<f64>> {
+fn domed_cylinder(big: f64, rev: Revolution<f64>) -> Option<topo::AtRestBody<f64>> {
     let rise = big - (big * big - 1.0).sqrt();
     let half = (1.0 / big).asin(); // half the dome's arc angle
     let bulge = (half / 4.0).tan();
@@ -115,7 +114,7 @@ impl Tally {
             worst: 0.0,
         }
     }
-    fn row(&mut self, name: &str, body: Option<Body<f64>>, delta: f64) {
+    fn row(&mut self, name: &str, body: Option<topo::AtRestBody<f64>>, delta: f64) {
         let Some(body) = body else {
             println!("{name} δ {delta:e}: NO BODY");
             return;
@@ -341,7 +340,7 @@ fn round_inputs_never_refuse() {
     ];
     for &r in &radii {
         for rev in revs {
-            let bodies: Vec<(&str, Option<Body<f64>>)> = vec![
+            let bodies: Vec<(&str, Option<topo::AtRestBody<f64>>)> = vec![
                 ("cyl", frustum(r, r, r, rev)),
                 ("cone", frustum(r, 0.5 * r, r, rev)),
                 ("apexcone", frustum(r, 0.0, r, rev)),
@@ -384,7 +383,7 @@ fn round_inputs_never_refuse() {
 
 /// A unit cylinder (height 1) revolved about an axis `x0` metres from
 /// the origin: the revolve's own result.
-fn try_far_cylinder(x0: f64) -> Result<Body<f64>, sweep::RevolveError> {
+fn try_far_cylinder(x0: f64) -> Result<topo::AtRestBody<f64>, sweep::RevolveError> {
     let lp = ProfileLoop::polygon([
         Point2::new(x0, 0.0),
         Point2::new(x0 + 1.0, 0.0),
@@ -396,11 +395,11 @@ fn try_far_cylinder(x0: f64) -> Result<Body<f64>, sweep::RevolveError> {
         dir: geom_core::Vec2::new(0.0, 1.0),
     };
     sweep::revolve(&validated(vec![lp]), axis, Revolution::Full, Tol::witness())
-        .map(|built| built.body.into_body())
+        .map(|built| built.body)
 }
 
 /// [`try_far_cylinder`], which builds.
-fn far_cylinder(x0: f64) -> Body<f64> {
+fn far_cylinder(x0: f64) -> topo::AtRestBody<f64> {
     try_far_cylinder(x0).expect("the far cylinder revolves")
 }
 

@@ -7,8 +7,8 @@
 //! combinatorial flood fill, no geometric classification) picks the
 //! interior, which is the outer loop's region less each ring's. A face
 //! whose loops have no reading in one sheet (a loop that winds its chart,
-//! a ring with no one place) refuses with the door's cause, and a face
-//! with no stored row refuses `Gap` ([`TessellateError::DomainUnread`]).
+//! a ring with no one place) refuses with the door's cause
+//! ([`TessellateError::DomainUnread`]).
 //!
 //! **Two emitters.** A cylinder or cone face whose lift is two rows (its
 //! rims, or a rim and the apex) is **walked** ([`walkable`],
@@ -359,7 +359,7 @@ use crate::cert;
 use crate::chart_table::{AnalyticRow, ChartRow, RowEnd, SingularPoint, at_a_singular_point};
 use crate::chords::ChordPass;
 use crate::nurbs_cert::{FaceBounds, NurbsCellGrid};
-use crate::planar::{Pinches, Walk, shoelace2};
+use crate::planar::{Pinches, Walk};
 use crate::region::{Sides, classify_faces};
 use crate::sizing::{SizingTols, ceil_count};
 use crate::tessellate::{Patch, PatchVertex};
@@ -547,18 +547,24 @@ pub(crate) fn arm_steps(row: &AnalyticRow<'_>, target: f64) -> (f64, f64) {
 /// # Errors
 ///
 /// [`TessellateError::DomainUnread`] with the door's cause: the lane's one
-/// refusal of a loop that does not close in the chart, a ring with no
-/// one place, a ring that is one vertex, or a loop with no lift.
+/// refusal of a loop that does not close in the chart or a ring with no
+/// one place. A finished body stores every loop's lift and holds no loop
+/// that is one vertex, so those causes panic.
 pub(crate) fn face_domain(
     body: &Body<f64>,
     fk: FaceKey,
     band: geom_core::Band,
 ) -> Result<FaceLift<f64>, TessellateError> {
-    body.face_lift(fk, band)
-        .map_err(|cause| TessellateError::DomainUnread {
+    use topo::pcurves::RingPlacementError as R;
+    body.face_lift(fk, band).map_err(|cause| {
+        if let R::Gap(_) | R::OuterEmpty | R::RingEmpty { .. } = cause {
+            unreachable!("face {fk:?} of a finished body: {cause:?}, which tier 2 refuses at rest");
+        }
+        TessellateError::DomainUnread {
             face: fk,
             cause: Box::new(cause),
-        })
+        }
+    })
 }
 
 /// Tessellates one trimmed curved face (module docs) over its domain
@@ -2527,8 +2533,7 @@ fn face_polygon(of: &PolygonOf<'_>) -> Result<(HashSet<u32>, TrimPolygon), Tesse
     let spline = matches!(row, ChartRow::Spline { .. });
     let mut polygon = trim_polygon(body, fk, lift, chords, spline, creases, (&singular, &walk))?;
     if let ChartRow::Analytic(a) = row {
-        let pv = surface.angle_periods().and_then(|(_, pv)| pv);
-        on_their_rows(&mut polygon, &singular, a.singular_points(), pv);
+        on_their_rows(&mut polygon, &singular, a.singular_points());
     }
     let polygon = one_location_per_branch(polygon, surface.angle_periods(), &singular);
     Ok((singular, polygon))
@@ -2541,29 +2546,22 @@ fn face_polygon(of: &PolygonOf<'_>) -> Result<(HashSet<u32>, TrimPolygon), Tesse
 /// spindle's meridians) or meets one that holds none is where each image's
 /// map ends (`topo::pcurves::Lift::joint_point`), which a vertex within
 /// the band of the pole but off it puts a hair either side of the row.
-/// Each such point takes the `v` of the nearest row, on the point's own
-/// copy of a periodic `v` (`geom_core::Period::near`): a horn's cusp row
-/// at `π` is the same point as a vertex read at `−π`, and the vertex stays
-/// at `−π`.
+/// Each such point takes the `v` of the nearest row. A horn's cusp has a
+/// row at each copy, `v = ±π` (`topo::chart::Chart::poles`), so the
+/// vertex's own `v`, the lift's, names the copy the face reaches.
 ///
 /// This is a place where the mesh, not the lift, decides a chart point:
 /// `work/tesslane/a-singular-vertexs-chart-point-is-moved-by-the-mesh.md`
 /// is the row for moving it into the lift. Without it a thin lemon's
 /// poles refuse `PastPole` (`tests/a_thin_lemons_poles_are_its_rows.rs`).
-fn on_their_rows(
-    polygon: &mut TrimPolygon,
-    singular: &HashSet<u32>,
-    rows: &[SingularPoint],
-    period: Option<Period<f64>>,
-) {
+fn on_their_rows(polygon: &mut TrimPolygon, singular: &HashSet<u32>, rows: &[SingularPoint]) {
     for p in &mut polygon.points {
         if !singular.contains(&p.2) {
             continue;
         }
-        let copy = |v: f64| period.map_or(v, |pv| pv.near(v, p.1));
         if let Some(v) = rows
             .iter()
-            .map(|r| copy(r.v))
+            .map(|r| r.v)
             .filter(|v| v.is_finite())
             .min_by(|a, b| (a - p.1).abs().total_cmp(&(b - p.1).abs()))
         {
@@ -2969,17 +2967,13 @@ fn sort_nodes(nodes: &mut [Node]) {
 /// and emitting by it would ship that complement as a closed manifold
 /// mesh. The spline arm (`spline`) takes the polygon's unchecked:
 /// its triangles follow the loop's stored traversal whatever the bit
-/// says. Every ring is checked against the outer loop on every arm: a
-/// ring bounds the face from inside and winds the other way
-/// (`geom_brep::PolygonOrientation`'s rule). That is a validity check on
-/// the body's loops: the even-odd fill is blind to a side's direction.
-/// On this lane it runs before the fill, so it is what names such a ring;
-/// without it, a ring wound with its outer loop and filled as a hole would
-/// be refused only at the accept, by the fill's hand
-/// (`region::require_fill_bounds_face`), under words for another cause.
+/// says. Every ring is checked against the outer loop on every arm, by
+/// the ring rule both lanes read before they fill
+/// (`region::require_ring_against_outer`), each loop's orientation read
+/// by [`PolygonOrientation::of_polygon`].
 ///
-/// `None` where a loop's signed area reads neither way (exactly zero,
-/// or poisoned): it has no orientation. Whether such loops bound a
+/// `None` where a loop's area reads no sign (`of_polygon`: an area of
+/// zero, among others): it has no orientation. Whether such loops bound a
 /// region at all is not this area's to say; the constraint pass decides
 /// it on the boundary's parities (`region::require_a_region`), and a face
 /// whose loops do bound one refuses for the orientation it lacks
@@ -2998,7 +2992,7 @@ fn trim_orientation(
 ) -> Result<Option<PolygonOrientation>, TessellateError> {
     let of = |points: &[(f64, f64, u32)]| {
         let poly2: Vec<[f64; 2]> = points.iter().map(|&(u, v, _)| [u, v]).collect();
-        PolygonOrientation::of_signed_area(shoelace2(&poly2))
+        PolygonOrientation::of_polygon(&poly2)
     };
     let Some(orientation) = of(trim.outer()) else {
         return Ok(None);
@@ -3009,10 +3003,7 @@ fn trim_orientation(
     for ring in trim.rings() {
         match of(ring) {
             None => return Ok(None),
-            Some(r) if r == orientation => {
-                return Err(TessellateError::TrimLoopOrientation { face: fk });
-            }
-            Some(_) => {}
+            Some(r) => crate::region::require_ring_against_outer(fk, orientation, r)?,
         }
     }
     Ok(Some(orientation))
@@ -3096,7 +3087,9 @@ fn loop_polygon(
     singular: &HashSet<u32>,
 ) -> Result<LoopPoints, TessellateError> {
     if lift.is_empty() {
-        return Err(TessellateError::EmptyLoop { face: fk });
+        unreachable!(
+            "face {fk:?} of a finished body has an empty loop, which tier 2 refuses at rest"
+        );
     }
     let mut travs: Vec<Vec<(f64, f64, u32)>> = Vec::with_capacity(lift.rows().len());
     let mut trav_edges: Vec<EdgeKey> = Vec::with_capacity(lift.rows().len());
@@ -4597,7 +4590,7 @@ pub(super) mod tests {
     /// Two unit balls 1.4 apart along `x`, poles on `y`, unioned: the
     /// radical circle is tilted against both charts, so each ball keeps
     /// sphere faces the sphere arm meshes.
-    fn tilted_sphere_pair() -> topo::Body<f64> {
+    fn tilted_sphere_pair() -> topo::AtRestBody<f64> {
         use geom_core::{Tol, Vec3};
         let tol = Tol::witness();
         let ball = |c: Vec3<f64>| {
@@ -4617,7 +4610,6 @@ pub(super) mod tests {
         .expect("a body")
         .body
         .clone()
-        .into_body()
     }
 
     /// **The sphere arm's chord-step bound, pinned.** On every boundary
@@ -5232,8 +5224,7 @@ pub(super) mod tests {
             .body()
             .expect("a body")
             .body
-            .clone()
-            .into_body();
+            .clone();
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(1)
             .build()
@@ -5775,8 +5766,9 @@ pub(super) mod tests {
                         a.0 * b.1.sin() - b.0 * a.1.sin()
                     })
                     .sum::<f64>();
+            let equal_area: Vec<[f64; 2]> = polygon.iter().map(|p| [p.0, p.1.sin()]).collect();
             assert_eq!(
-                PolygonOrientation::of_signed_area(area),
+                PolygonOrientation::of_polygon(&equal_area),
                 Some(PolygonOrientation::of_face(face.sense)),
                 "face {fk:?}: the polygon is oriented as its face's sense says ({area})"
             );
@@ -5889,9 +5881,77 @@ pub(super) mod tests {
         }
     }
 
+    /// **Loops that bound a region, one of them with no orientation,
+    /// refuse `TrimLoopOrientation`** on a chart, through the attempt: a
+    /// ring retraced along itself has no area, so [`super::trim_orientation`]
+    /// reads none; its sides are each traversed twice and the outer
+    /// square's once, so the loops bound a region
+    /// (`region::require_a_region`), and the attempt refuses for the
+    /// orientation the polygon lacks rather than wind the face by a
+    /// guess.
+    #[test]
+    fn a_retraced_ring_inside_a_square_refuses_for_its_orientation() {
+        use geom_core::{Band, Point3, Tol, Vec3};
+        let sphere = geom::Surface::Sphere {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        let row = crate::chart_table::ChartRow::Analytic(
+            crate::chart_table::AnalyticRow::new(&sphere, 1.0).unwrap(),
+        );
+        let tol = crate::sizing::SizingTols {
+            delta: 1e-2,
+            eps: crate::sizing::Eps::at(Tol::witness()),
+            band: Band::linear(Tol::witness()).unwrap(),
+        };
+        let outer = [(0.5, 0.2, 0), (1.5, 0.2, 1), (1.5, 0.8, 2), (0.5, 0.8, 3)];
+        let retraced = [(0.8, 0.4, 4), (1.2, 0.4, 5), (1.2, 0.6, 6), (1.2, 0.4, 5)];
+        let polygon = super::TrimPolygon::of_loops(&outer, &[&retraced]);
+        let orientation = super::trim_orientation(FaceKey::default(), true, false, &polygon);
+        assert_eq!(
+            orientation,
+            Ok(None),
+            "the retraced ring has no orientation"
+        );
+        let face = super::TrimmedFace {
+            fk: FaceKey::default(),
+            sense: true,
+            orientation: orientation.unwrap(),
+            metric: 1.0,
+            surface: &sphere,
+            row: &row,
+            singular: &HashSet::new(),
+            polygon: &polygon,
+            creases: None,
+            shared: &[],
+            tol: &tol,
+            runs: &[],
+            clearance: super::BOUNDARY_CLEARANCE,
+        };
+        let refused = face.attempt(
+            &mut super::Rounds::default(),
+            &mut Vec::new(),
+            &mut super::AttemptMeasure::fresh(),
+            &mut super::Falsification {
+                worst_ratio: 0.0,
+                ratio_samples: 0,
+            },
+        );
+        assert!(
+            matches!(refused, Err(TessellateError::TrimLoopOrientation { .. })),
+            "the loops bound a region and the ring has no orientation: {:?}",
+            refused.err()
+        );
+    }
+
     /// The rod sliver (`sweep::test_support::rod_sliver`, its one home).
-    pub(crate) fn a_rod_sliver() -> topo::Body<f64> {
-        sweep::test_support::rod_sliver(geom_core::Tol::witness())
+    pub(crate) fn a_rod_sliver() -> topo::AtRestBody<f64> {
+        let tol = geom_core::Tol::witness();
+        sweep::test_support::finished("the rod sliver", sweep::test_support::rod_sliver(tol), tol)
     }
 
     /// **A side two faces both make is split where the patches join, with
@@ -6433,7 +6493,7 @@ pub(super) mod tests {
     /// of an unconditioned lattice lies `3·10⁻¹⁶` from the loop's vertex
     /// there
     /// (`work/tesslane/a-lattice-point-within-rounding-of-a-trim-chord-point-cuts-a-triangle-of-no-area.md`).
-    fn ball_under_a_box_face() -> topo::Body<f64> {
+    fn ball_under_a_box_face() -> topo::AtRestBody<f64> {
         use geom_core::{Tol, Vec3};
         let tol = Tol::witness();
         let finished = sweep::test_support::finished;
@@ -6449,7 +6509,6 @@ pub(super) mod tests {
         .expect("a body")
         .body
         .clone()
-        .into_body()
     }
 
     /// What the lane answers on each face of `body` it takes, at `delta`
@@ -6710,6 +6769,49 @@ pub(super) mod tests {
             None,
             "a band whose loop walks its seam both ways is the arm's"
         );
+    }
+
+    /// **A horn's rows guard its cusp at both copies**: the rows
+    /// `AnalyticRow::new` builds for a horn are its cusp at `v = π` and at
+    /// `v = −π`, so a point past either refuses `PastPole` and one on
+    /// either row is admitted.
+    #[test]
+    fn a_horns_rows_guard_its_cusp_at_both_copies() {
+        use crate::types::SphereTrimCause;
+        let pi = core::f64::consts::PI;
+        let horn = geom::Surface::Spindle {
+            frame: geom::Frame::new(
+                geom_core::Point3::new(0.0, 0.0, 0.0),
+                geom_core::Vec3::new(0.0, 0.0, 1.0),
+                geom_core::Vec3::new(1.0, 0.0, 0.0),
+            ),
+            sheet: geom::SpindleSheet::fixture(1.0, 1.0, geom_core::Tol::witness()),
+        };
+        let row = crate::chart_table::AnalyticRow::new(&horn, f64::NAN).unwrap();
+        let keys = twelve_edge_keys();
+        let cause = |v: f64| {
+            let poly = [(0.0, 0.0, 1), (1.0, 0.0, 2), (1.0, v, 3), (0.0, v / 2.0, 4)];
+            let trim = super::TrimPolygon::new((poly.to_vec(), keys[..4].to_vec()));
+            match super::singular_row_shape(
+                FaceKey::default(),
+                row.singular_points(),
+                &HashSet::new(),
+                &trim,
+            ) {
+                Err(TessellateError::SphereTrimShape { edge, cause, .. }) => Some((edge, cause)),
+                Ok(()) => None,
+                Err(other) => panic!("not a shape refusal: {other:?}"),
+            }
+        };
+        for v in [pi, -pi] {
+            assert_eq!(cause(v), None, "a point on the cusp's row at {v}");
+            let past = v + v.signum() * 1e-6;
+            assert_eq!(
+                cause(past),
+                Some((keys[2], SphereTrimCause::PastPole)),
+                "a point past the cusp's row at {v}"
+            );
+        }
     }
 
     /// **`cdt_point` floors before it scales, and agrees with
