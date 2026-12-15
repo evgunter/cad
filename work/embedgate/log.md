@@ -314,3 +314,4 @@
   - main adb627477f: still running at the 1,800 s cap.
   So the slowdown came from main, not the gate, and no EMBEDGATE price row is needed; on main the row is over its 414 s pin too. Per branch (2), the row keeps only the as-built 0.3 pose, and the other four plus these times go in its doc as evidence for EMBEDWALK's `a-refusing-departure-ask-spends-minutes-before-it-refuses`.
   (My 00:34 and 04:04 messages reached the lane only at 05:16, which is why 868d4e7b56 was pushed before the ruling.)
+- 2026-12-15 (orchestrator): the gate is at 2cbeae2f3a, with every_pose cut to one 0.3 pose (as built). The other four poses and both times are in the row's doc. The lane is running the pair locally, and the 9341 fix pass will merge this head.
