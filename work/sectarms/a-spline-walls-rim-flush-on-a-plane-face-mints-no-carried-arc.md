@@ -6,7 +6,7 @@ status: review
 opened: 2026-12-14
 priority: P0
 cost: M
-refs: [the-join-reads-a-spline-implicit-section, a-spline-solid-flush-on-a-plane-face-refuses-at-the-fallbacks-nurbs-re-gate]
+refs: [the-join-reads-a-spline-implicit-section, a-spline-solid-flush-on-a-plane-face-refuses-at-the-fallbacks-nurbs-re-gate, a-brick-face-just-below-a-spline-rim-refuses-the-union-as-a-join-desync]
 branch: sectarms/flush-rim-carried
 pr: 9303
 ---
@@ -54,12 +54,15 @@ on is an ordinary operation on ordinary geometry, and bands are absolute
 When this lands it is the first time the plane × spline curved-edge
 route (`germ_branch`, `join.rs`) builds anything: on PR 9283 every input
 that reaches it refuses at `WallRegion`. Its row then holds the flush
-lofted cylinder to its volume in all six operations.
+lofted cylinder to its volume in the 8 of its 18 runs (three placements
+× six operations) that reach the join; the other 10 stop at the
+fallback's re-gate
+(`a-spline-solid-flush-on-a-plane-face-refuses-at-the-fallbacks-nurbs-re-gate`).
 
 ## Carried (`sectarms/flush-rim-carried`)
 
 A `Side` region is read as the branch along the wall's side row
-(`ImplicitSection::side_branch`): the net's row verbatim, its pcurve the
+(`ImplicitSection::region_rows`): the net's row verbatim, its pcurve the
 side's own line, certified on the chart lane, limb 3 holding it by its
 side arm, and carried on its cells as an open branch is. Every run of
 the census that stopped at `Unminted(WallRegion)` now builds at its
@@ -68,3 +71,23 @@ sharing its bottom or both caps (O∪B, B∩O, B∖O), and the loft prism's
 flush placements. The other runs of the same placements stop before the
 join, at the containment fallback's NURBS re-gate, as they did on main:
 `a-spline-solid-flush-on-a-plane-face-refuses-at-the-fallbacks-nurbs-re-gate`.
+
+What stays refused, by pose. Limb 3's side arm holds no stretch of a
+side that the boundary pass reads clear (C2; the clear test is Ev's
+#3862 rule): `φ` along it on one side of the plane and the wall moving
+further that way inward, where the wall meets the plane nowhere. So a
+`Side` region's row certifies only where no stretch of it stands within
+the band on the side of the plane the wall rises away from. A row on
+the plane, or within the band on the wall's side of it, carries. A row
+in the band but partly above it refuses
+`Carry(SideRow(TubeNotOneArc { .. }))`. Examples are a row tilted above
+it at one end, crossing it, or bumped `1e-10` above it, and the brick
+turned `3e-13` rad about `x`. Where the whole row stands above it, the
+pass clears the side, and the join refuses `JoinDesync`, as on main.
+That case is
+`a-brick-face-just-below-a-spline-rim-refuses-the-union-as-a-join-desync`
+(P1), which bounds what "flush" means here. Pinned by
+`a_side_regions_row_certifies_only_where_no_stretch_of_it_clears`
+(`ssi/implicit_chart.rs`) and
+`a_rim_partly_clear_of_the_plane_carries_its_rows_refusal`
+(`carry_rows.rs`).

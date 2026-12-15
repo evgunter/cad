@@ -11,9 +11,9 @@ use geom_core::Tol;
 use topo::{AtRestBody, BooleanError, BooleanResult, Operand};
 
 /// The resolution (mean boundary displacement, m) every body here is
-/// measured at: the width at which a reading's bracket lies within
-/// [`band`] of the volumes the censuses hold, at every ε row. It is no
-/// finer than the coarsest row's ε, 1e-6.
+/// measured at first ([`measure`]): the width at which a reading's
+/// bracket lies within [`band`] of most volumes the censuses hold, at
+/// every ε row. It is no finer than the coarsest row's ε, 1e-6.
 pub const RESOLUTION: f64 = 1e-6;
 
 /// How far a volume `v` may read from its oracle beyond the brackets.
@@ -21,15 +21,31 @@ pub fn band(v: f64) -> f64 {
     1e-6 * v.abs().max(1.0)
 }
 
-/// `body`'s volume at [`RESOLUTION`] and its bracket's half-width, which
-/// is asserted to lie within [`bracket_band`].
+/// `body`'s volume and its bracket's half-width, the bracket asserted
+/// to lie within [`band`] wherever the run's ε lets a measure reach it.
+///
+/// It is measured at [`RESOLUTION`]. A body whose boundary is large
+/// against its volume (a brick under a lofted cylinder: about 64 m² over
+/// 22 m³) can bracket past its band there, and is measured again at a
+/// quarter of it where the run's ε defines a measure that fine. A met
+/// measure brackets within its resolution over the boundary already, so
+/// the assertion reads `ε` over the boundary as its floor, which only
+/// binds at the 1e-6 row, where nothing finer than [`RESOLUTION`] is
+/// defined: there it holds by the measure being met, and at the finer
+/// rows a bracket past [`band`] is red.
 ///
 /// # Panics
 ///
 /// Where the measure refuses, or its bracket is wider than its band.
 pub fn measure(what: &str, body: &AtRestBody<f64>) -> (f64, f64) {
-    let m = topo::test_support::volume_at(what, body, Tol::witness(), RESOLUTION);
-    let most = bracket_band(m.volume, m.surface_area);
+    let tol = Tol::witness();
+    let at = |resolution| topo::test_support::volume_at(what, body, tol, resolution);
+    let mut m = at(RESOLUTION);
+    let fine = RESOLUTION / 4.0;
+    if m.volume_pad > band(m.volume) && fine >= tol.eps() {
+        m = at(fine);
+    }
+    let most = band(m.volume).max(tol.eps() * m.surface_area);
     assert!(
         m.volume_pad <= most,
         "{what}: V = {} ± {:e}, a bracket wider than its band {most:e}",
@@ -37,16 +53,6 @@ pub fn measure(what: &str, body: &AtRestBody<f64>) -> (f64, f64) {
         m.volume_pad,
     );
     (m.volume, m.volume_pad)
-}
-
-/// **How wide a volume `v` bounded by `area` may bracket**: its
-/// [`band`], or [`RESOLUTION`] over the whole boundary where that is
-/// wider. A measure is defined no finer than the run's ε, and
-/// [`RESOLUTION`] is the coarsest row's, so a body whose boundary is
-/// large against its volume brackets wider than its band there: a slab
-/// a metre deep holds less volume than its boundary's area.
-pub fn bracket_band(v: f64, area: f64) -> f64 {
-    band(v).max(RESOLUTION * area)
 }
 
 /// The refusals that name a broken kernel rather than an input or a

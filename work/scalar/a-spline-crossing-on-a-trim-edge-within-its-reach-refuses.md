@@ -87,3 +87,29 @@ So the slope's lever is the magnitude the *composition's* rounding scales with (
 - or it can come from a geometric bound from the frame's origin. For a torus posed about its core, that overstates the terms by orders of magnitude and sends crossings to `Stretch` that are provable.
 
 Which of these to build is a design choice the ruling does not settle. Stopped again, before writing code.
+
+## Ruled (PR 9181, 2026-12-14): the re-posing, for every crossing
+
+Ev approved `[ev]` PR 9181. DL5.2 now says:
+- A decision about where a crossing's root stands against a feature, whether searched or closed form, at every scalar, is asked of the model with none of the crossing's sine in it.
+- For a trim edge that means whether the curve comes within the band of the edge.
+  - **Within the band:** the root and the edge are one meeting, which is the answer and where the body is split.
+  - **Shown apart:** the side is read at the stored number.
+  - **Neither:** it refuses as unresolved at the band.
+
+This is the re-posing this row names, now for every crossing, not only searched ones.
+
+**The unit.**
+- Wire the boundary pass's curve × edge meeting (`geom_brep::curve_pair::meet`, reached from `curve_face::read`/`located`) ahead of `contain::placed_within_reach` at:
+  - `topo::boolean::face_reading::face_crossings` (`crates/topo/src/boolean/face_reading.rs:334`);
+  - `reduce`'s spline-interior arm (`crates/topo/src/boolean/reduce.rs:4314`);
+  - `face_reading::joined_on_face`.
+- A meeting found within the band is the crossing's answer and its split point. That meeting is itself a searched root, claiming which meeting.
+- Re-word `crates/geom-brep/README.md`'s `curve_face::Stored` paragraph with the code ("placed … in a face's trim … for every candidate within the reach").
+
+**Measure before landing.**
+- **The new refusal zone.** Where the curve passes a trim edge between ε and Kε away, the reading refuses. For a curve leaving across the edge, that is a root (K−1)ε ÷ sine wide: 1 to 10 µm from the edge at sine 1e-3 and the default ε. Those read "inside" today. Count the suite and tour rows that fall there, and report the count before landing.
+- **`meet` for a curve nearly parallel to an edge.** It has its own pose there. Check its answer and its cost per crossing per boundary edge.
+- **The 56-band body against the exact oracle.**
+
+PR 9147's guard stays until this unit and its two siblings land (`the-composites-root-pose-and-stretch-are-an-interim-the-9181-ruling-retires`).

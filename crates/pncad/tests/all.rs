@@ -453,6 +453,7 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::BallRoom => "ball_room",
         BlendDecision::RingClearance => "ring_clearance",
         BlendDecision::ContactCapRing => "contact_cap_ring",
+        BlendDecision::ContactCapsOnePlane => "contact_caps_one_plane",
         BlendDecision::SupportCoaxiality => "support_coaxiality",
         BlendDecision::ContactArm => "contact_arm",
         BlendDecision::ContactWedge => "contact_wedge",

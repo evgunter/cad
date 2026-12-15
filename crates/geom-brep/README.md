@@ -1204,7 +1204,11 @@ as the row along its side, the wall's net's row verbatim with the
 side's own line as its pcurve, certified on the chart lane as a branch
 is (C2's limb 3 holds it by its side arm, each box's piece a stretch of
 the side) and carried as a branch is; a `Corner` region carries none
-(`NoCarrier::WallRegion`). Each arc's pad is the farthest
+(`NoCarrier::WallRegion`). A row limb 3 does not hold carries its
+certificate's refusal (`CarryRefusal::SideRow`): the side arm holds no
+stretch the boundary pass reads clear, so a row that stands anywhere
+within the band on the side of the partner the wall rises away from,
+where the wall meets the partner nowhere, is refused. Each arc's pad is the farthest
 from its carrier that the cells of its chart tube's windows stand, cut
 to the knot rectangle, less those the partner's form clears of the
 band, imaged on the wall, refined until the section's arcs read apart.

@@ -456,11 +456,7 @@ fn a_touch_beside_an_arc_is_listed_with_it() {
 
 /// The cross saddle's reading, its decided points and its outcome, read
 /// as the classification reads them.
-fn crossing() -> (
-    SplineImplicitPose<f64>,
-    Vec<sweep::Critical>,
-    (crate::ssi::SsiOutcome, super::Sides),
-) {
+fn crossing() -> (SplineImplicitPose<f64>, Vec<sweep::Critical>, super::Whole) {
     let (p, w) = (level(0.0), cross());
     let pose = SplineImplicitPose::of(&p, &w).unwrap();
     let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band()).unwrap();
@@ -473,8 +469,7 @@ fn crossing() -> (
     ) else {
         panic!("the cross saddle is swept loop-free");
     };
-    let sides = super::sides(&reading).unwrap();
-    let out = (super::read_crossing(reading, &decided).unwrap(), sides);
+    let out = super::Whole::read(reading, |r| super::read_crossing(r, &decided)).unwrap();
     (pose, decided, out)
 }
 
@@ -482,7 +477,7 @@ fn crossing() -> (
 fn listing(
     pose: SplineImplicitPose<f64>,
     decided: &[sweep::Critical],
-    out: (crate::ssi::SsiOutcome, super::Sides),
+    out: super::Whole,
 ) -> Result<PairSection<f64>, SectionError> {
     let pivot = pose.pivot();
     let form = crate::ssi::residual::ImplicitForm::of(&pivot.plane)
@@ -536,11 +531,11 @@ fn a_node_whose_rays_are_not_each_claimed_once_refuses() {
         let (pose, decided, mut out) = crossing();
         match edit {
             "doubled" => {
-                let again = out.0.branches[0].clone();
-                out.0.branches.push(again);
+                let again = out.out.branches[0].clone();
+                out.out.branches.push(again);
             }
             _ => {
-                out.0.branches.pop();
+                out.out.branches.pop();
             }
         }
         let got = listing(pose, &decided, out);
@@ -1020,12 +1015,13 @@ fn carried_to(
 /// hundred units across each list one node and carry their four arcs to
 /// it, at the run's ε. At a hundredth of a unit and ε 1e-6 the node's
 /// settle reach is a quarter of the wall, and its box reaches past the
-/// box the march entered, where one reading of the wall's jet over it
-/// no longer contracts.
+/// box the march entered.
 ///
-/// Red against: the node box read with one reading of the Hessian over
-/// it (`node::NODE_BOX_SPLITS` 1): at a hundredth of a unit the node is
-/// not read at the chain's end, whose tube straddles.
+/// Red against: no mutant measured. The node box read with one reading
+/// of the Hessian over it (`node::NODE_BOX_SPLITS` 1) is green here at
+/// each ε, as is every node, node-end and carry row but the rim-arc
+/// carry row at 1e-12, which runs past 900 s there with eight parts as
+/// well (`work/sectarms/the-node-boxs-hessian-splits-no-longer-earn-their-reads`).
 #[test]
 fn a_node_is_listed_and_carried_to_at_every_scale() {
     for s in [0.01, 1.0, 100.0] {
@@ -1104,8 +1100,9 @@ fn a_node_box_is_its_settle_reach() {
 /// edge reads a node).
 #[test]
 fn the_node_reading_decides_a_node_and_nothing_else() {
+    use crate::ssi::enclose::NurbsBoxes;
     use crate::ssi::exhaust::UvRect;
-    use crate::ssi::node::{Jets, Kind, decide};
+    use crate::ssi::node::{Kind, decide};
     use crate::ssi::residual::ImplicitForm;
     let about = |c: (f64, f64), h: f64| UvRect {
         u: (c.0 - h, c.0 + h),
@@ -1164,7 +1161,7 @@ fn the_node_reading_decides_a_node_and_nothing_else() {
         let Surface::Nurbs(net) = &wall else {
             panic!("a spline wall")
         };
-        let jets = Jets::of(net).expect("the wall lifts");
+        let jets = NurbsBoxes::new(net);
         let form = ImplicitForm::of(&level(h)).expect("a plane");
         let got = decide(&jets, &form, rect, band()).map(|d| d.kind);
         assert_eq!(got, want, "{what}");

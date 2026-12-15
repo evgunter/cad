@@ -1782,6 +1782,7 @@ pub(super) fn of_carried<T: Decide>(
         Err(
             CarryError::Refused(CarryRefusal::Unminted(_))
             | CarryError::Refused(CarryRefusal::March(_))
+            | CarryError::Refused(CarryRefusal::SideRow(_))
             | CarryError::Refused(CarryRefusal::Winds(_))
             | CarryError::Refused(CarryRefusal::PadShort { .. })
             | CarryError::Refused(CarryRefusal::TubeUnread(_))

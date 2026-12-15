@@ -4,8 +4,8 @@ kind: issue
 title: The regularity sweep runs out of cells about a nearly osculating node, deciding its critical points only at the floor
 status: review
 opened: 2026-12-11
-branch: sectarms/sweep-per-cell-decision
-pr: 9266
+branch: sectarms/sweep-hessian-from-nets
+pr: 9282
 priority: P1
 cost: M
 ---
@@ -66,4 +66,5 @@ section, through the unit above) with it.
 2. `φ`'s Hessian read from the cell's Bernstein second-derivative nets
    in place of `ssi::node::Jets`
    (`nurbs-interval-ders-at-a-wide-parameter-grows-with-translation`).
+   PR 9282.
 3. The slope read at second order, with the nearly-osculating row.

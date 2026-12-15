@@ -322,6 +322,15 @@ pub enum BlendDecision {
     /// void it encloses, each read by the turn of its outer loop about
     /// the cap's plane against the source cap's.
     ContactCapRing,
+    /// `fillet3_contact_caps_one_plane`: a line contact's two caps at an
+    /// end are one plane over both their extents. One reading per end,
+    /// of each cap's term: the touch's distance from the cap's plane and
+    /// the sine of the cap's tilt off square, levered at the larger of
+    /// the two caps' reaches from the touch. The reading is the sum of the
+    /// two terms where the caps lie on two stored surfaces, and the larger
+    /// where they lie on one. Zero puts every point of either cap within
+    /// the band of the other's plane. Passes only at zero.
+    ContactCapsOnePlane,
     /// `fillet3_support_coaxiality`: a curved support pair shares the
     /// axis or ruling its arm is derived from. Passes only at zero.
     SupportCoaxiality,
@@ -387,7 +396,7 @@ pub enum BlendDecision {
 impl BlendDecision {
     /// Every decision, for the suites that read the closed set.
     #[cfg(any(test, feature = "test-support"))]
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 27] = [
         Self::Size,
         Self::RadiusHeadroom,
         Self::FaceClearance,
@@ -402,6 +411,7 @@ impl BlendDecision {
         Self::BallRoom,
         Self::RingClearance,
         Self::ContactCapRing,
+        Self::ContactCapsOnePlane,
         Self::SupportCoaxiality,
         Self::ContactArm,
         Self::ContactWedge,
@@ -463,6 +473,7 @@ impl BlendDecision {
             Self::CornerIndependence => "fillet3_corner_independence",
             Self::CapTransverse => "fillet3_cap_transverse",
             Self::ContactCapRing => "fillet3_contact_cap_ring",
+            Self::ContactCapsOnePlane => "fillet3_contact_caps_one_plane",
             Self::CutOffFeet => "fillet3_cut_off_feet",
             Self::TurnFeetGap => "fillet3_turn_feet_gap",
             Self::TurnOverrunChord => "fillet3_turn_overrun_chord",
@@ -519,6 +530,13 @@ impl BlendDecision {
                  the cap and which the loop round the void it encloses (the margin is twice \
                  the signed area a face's outer loop turns about the cap's plane over the \
                  loop's length, in meters)"
+            }
+            Self::ContactCapsOnePlane => {
+                "whether a line contact's two caps at an end are one plane over both their \
+                 extents (each cap's term is the touch's distance from the cap's plane and the \
+                 sine of the cap's tilt off square levered at the farther cap's reach from the \
+                 touch; the margin is the two terms' sum where the caps lie on two stored \
+                 surfaces, and the larger where they lie on one)"
             }
             Self::CapTransverse => {
                 "whether a cylinder band's plane end face is perpendicular to its spine, \
@@ -587,6 +605,7 @@ impl BlendDecision {
             Self::CornerIndependence => FILLET3_CORNER_INDEPENDENCE_RECOURSE,
             Self::CapTransverse => FILLET3_CAP_TILT_RECOURSE,
             Self::ContactCapRing => CONTACT_CAP_RING_RECOURSE,
+            Self::ContactCapsOnePlane => CONTACT_CAPS_ONE_PLANE_RECOURSE,
             Self::CutOffFeet => FILLET3_CORNER_RECOURSE,
             Self::TurnFeetGap | Self::TurnOverrunChord | Self::TurnFeet | Self::MitreSection => {
                 FILLET3_TURN_RECOURSE
@@ -625,6 +644,7 @@ impl BlendDecision {
             | Self::ContactWedge
             | Self::CapTransverse
             | Self::ContactCapRing
+            | Self::ContactCapsOnePlane
             | Self::TurnFeetGap
             | Self::TurnOverrunChord
             | Self::TurnFeet
@@ -1016,9 +1036,10 @@ pub enum ContactUnbuilt {
     /// The body does not record the touch's two ends, one touch of the
     /// two sides' boundary cells at each.
     Ends,
-    /// An end does not run into one plane face per side on one stored
-    /// plane (one surface key; two coplanar caps a union left on two keys
-    /// refuse too), or a cap is decided oblique to the line.
+    /// An end does not run into one plane face per side, a cap is
+    /// decided oblique to the line, or the two caps are decided not one
+    /// plane over their extent (`fillet3_contact_caps_one_plane`). Caps
+    /// that pass are one plane whichever stored planes they wear.
     Caps,
     /// A piece the contact touches is a piece of another meet in the
     /// same request; the contact's carve is planned on the body as it
@@ -1053,8 +1074,8 @@ impl ContactUnbuilt {
             }
             Self::Ends => "has no two recorded ends where its line leaves the two pieces' faces",
             Self::Caps => {
-                "does not end in one plane face on each side, both on one stored plane (one \
-                 surface key, not two coplanar ones) and square to the line"
+                "does not end in one plane face on each side, the two caps one plane square to \
+                 the line through the touch across their whole extent"
             }
             Self::Held => {
                 "would merge a support across an edge another contact's record holds, and that \
@@ -1732,6 +1753,14 @@ pub const CONTACT_UNBUILT_RECOURSE: &str = "fillet a line contact between two sm
      (cylinders on parallel axes, or a cylinder on a plane) that ends in one plane cap on both \
      sides, square to the line, in a request of its own; or join the pieces and fillet the edge \
      between them";
+
+/// **The recourse where a line contact's two caps at an end are not one
+/// plane** (`fillet3_contact_caps_one_plane` in band): a cap's plane
+/// misses the touch, or is tilted off square by an angle its reach from
+/// the touch makes a distance.
+pub const CONTACT_CAPS_ONE_PLANE_RECOURSE: &str = "end both touching pieces flush, in one plane \
+     square to the contact's line across the whole of each end face; or join the pieces and \
+     fillet the edge between them";
 
 /// **The recourse where a self-touching cap's two faces are not told
 /// apart** (`fillet3_contact_cap_ring` in band): the void the touching
@@ -3107,9 +3136,10 @@ impl core::error::Error for BlendError {}
 /// `test-support` for the same reason `test_support` is — a `tests/`
 /// file cannot name a `#[cfg(test)]` item.
 #[cfg(any(test, feature = "test-support"))]
-pub const ALL_RECOURSES: [(&str, &str); 34] = [
+pub const ALL_RECOURSES: [(&str, &str); 35] = [
     ("contact-unbuilt", CONTACT_UNBUILT_RECOURSE),
     ("contact-cap-ring", CONTACT_CAP_RING_RECOURSE),
+    ("contact-caps-one-plane", CONTACT_CAPS_ONE_PLANE_RECOURSE),
     ("size", FILLET3_SIZE_RECOURSE),
     ("radius", FILLET3_RADIUS_RECOURSE),
     ("contact", FILLET3_CONTACT_RECOURSE),
