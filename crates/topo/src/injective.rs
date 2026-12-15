@@ -26328,7 +26328,7 @@ mod presentation_rows {
             ..
         } = pose;
         let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
-        let (n, a, b, t) = (r(normal), r(d1), r(d2), r(toward));
+        let (n, a, b, t) = (pose.normal(normal), r(d1), r(d2), r(toward));
         let (_, mut bd) = straight_at_vertex_1(n, a, b, keys, t);
         let at = origin() + v3(p);
         bd.edges[0].arc = Some(if reverse0 {
@@ -26479,6 +26479,17 @@ mod presentation_rows {
         reversed: bool,
     }
 
+    impl StraightPose {
+        /// A face's normal posed: turned, and reversed by a mirror, so the
+        /// sector round it stays on the posed rims' face side.
+        fn normal(self, n: [f64; 3]) -> [f64; 3] {
+            let r = self.turn;
+            let ([a, b, c], [d, e, f], [g, h, i]) = (r(PX), r(PY), r(PZ));
+            let det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+            r(n).map(|x| x * det)
+        }
+    }
+
     /// **Two straight faces sharing both rims and lying on one side of
     /// the line overlap, and are never parted, in any pose.** The face
     /// `y ≥ 0` of `z = 0` against the same half-plane traversed the other
@@ -26534,23 +26545,7 @@ mod presentation_rows {
                 "{w} {p:?} rev {rev}: the face's reading"
             );
             // Quadrant x ≥ 0, y ≥ 0: rims +x (key 1) and +y (key 3).
-            let q = |d2: [f64; 3]| {
-                let (n, a, b) = (r(PZ), r(PX), r(d2));
-                let (_, mut bd) = sector_at_vertex_1(n, a, b, (1, 3));
-                let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
-                let at = origin() + v3(p);
-                bd.edges[0].arc = Some(chord_segment(at, at + v3(b) * iv0(4.0)));
-                bd.edges[1].arc = Some(chord_segment(at, at + v3(a) * iv0(4.0)));
-                for v in bd.vertices.values_mut() {
-                    *v = *v + v3(p);
-                }
-                (
-                    Surface::Plane {
-                        frame: geom::Frame::new(at, v3(n), v3(a)),
-                    },
-                    bd.with_runs().with_vertex_runs(&[vertex(1)]),
-                )
-            };
+            let q = |d2: [f64; 3]| sector_posed(PZ, PX, d2, (1, 3), pose);
             for (what, d2) in [
                 ("quadrant", PY),
                 ("three quadrants", MY),
@@ -26562,6 +26557,152 @@ mod presentation_rows {
                     "{w} {p:?} rev {rev}: {what} over the straight face parted"
                 );
             }
+        }
+    }
+
+    /// [`sector_at_vertex_1`] posed as [`straight_posed`] poses its face:
+    /// every vector through the pose's signed permutation, the whole moved
+    /// to its offset.
+    fn sector_posed(
+        normal: [f64; 3],
+        d1: [f64; 3],
+        d2: [f64; 3],
+        keys: (u64, u64),
+        pose: StraightPose,
+    ) -> (Surface<Interval>, Boundary) {
+        let (r, p) = (pose.turn, pose.at);
+        let (n, a, b) = (pose.normal(normal), r(d1), r(d2));
+        let (_, mut bd) = sector_at_vertex_1(n, a, b, keys);
+        let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let at = origin() + v3(p);
+        bd.edges[0].arc = Some(chord_segment(at, at + v3(b) * iv0(4.0)));
+        bd.edges[1].arc = Some(chord_segment(at, at + v3(a) * iv0(4.0)));
+        for v in bd.vertices.values_mut() {
+            *v = *v + v3(p);
+        }
+        (
+            Surface::Plane {
+                frame: geom::Frame::new(at, v3(n), v3(a)),
+            },
+            bd.with_runs().with_vertex_runs(&[vertex(1)]),
+        )
+    }
+
+    /// **A straight corner sharing one edge is parted from a real corner
+    /// on that edge, in every pose, straight as values or only to a
+    /// rounding.** The face from `+x` round to `-x`, or to `1e-12°` either
+    /// side of it, in `z = 0`, its `+x` rim shared with the quadrant
+    /// `x ≥ 0, y ≤ 0` beside it, or with the quarter wall `x, z ≥ 0` of
+    /// `y = 0` standing on it. Posed as [`straight_poses`]. A corner a
+    /// rounding off straight is a corner's two pieces, and its piece
+    /// across the unshared rim, its zero the vertex alone, is parted from
+    /// the partner re-presented against the vertex by a plane through it
+    /// ([`parted_at_its_vertex`]); so is a straight corner whose carriers
+    /// are one line only to a rounding (the non-dyadic offset). Then at
+    /// the origin: designer legs `±1e-7°`, `±1e-13°`; two rims parallel a
+    /// millimetre apart; and a corner along `z` whose two stored
+    /// directions are `(3.06e-17, 0, 1)` and `(0, 0, -1)`, a turn's
+    /// rounding against an exact one. Red if the off-edge piece is read
+    /// against the shared cell only: it has no rate along the unshared
+    /// rim.
+    #[test]
+    fn a_straight_corner_sharing_one_edge_is_parted_in_every_pose() {
+        for pose in straight_poses() {
+            let (w, p, rev) = (pose.what, pose.at, pose.reversed);
+            for (end, d2) in [
+                ("straight", MX),
+                ("1e-12° past", heading(180.0 + 1e-12)),
+                ("1e-12° short", heading(180.0 - 1e-12)),
+            ] {
+                let f = straight_posed(PZ, PX, d2, (1, 2), PY, pose);
+                let quadrant = sector_posed(PZ, MY, PX, (3, 1), pose);
+                let wall = sector_posed(MY, PX, PZ, (1, 3), pose);
+                for (what, g, edges) in [("quadrant", quadrant, (1, 0)), ("wall", wall, (1, 1))] {
+                    assert!(
+                        parted_either_way_at(&f, &g, &[edges], p),
+                        "{w} {p:?} rev {rev}, {end}: the {what} on the shared rim"
+                    );
+                }
+            }
+        }
+        for delta in [1e-7, -1e-7, 1e-13, -1e-13] {
+            let f = straight_at_vertex_1(PZ, PX, heading(180.0 + delta), (1, 2), PY);
+            let quadrant = straight_at_vertex_1(PZ, MY, PX, (3, 1), MY);
+            let wall = straight_at_vertex_1(MY, PX, PZ, (1, 3), PZ);
+            assert!(
+                parted_at_vertex_1(&f, &quadrant, &[(1, 0)]),
+                "{delta}° off straight: the quadrant"
+            );
+            assert!(
+                parted_at_vertex_1(&f, &wall, &[(1, 1)]),
+                "{delta}° off straight: the wall"
+            );
+        }
+        // Two rims along `+x` and `-x` a millimetre apart: one direction,
+        // not one line, a corner's two pieces.
+        let (surface, mut boundary) = sector_at_vertex_1(PZ, PX, MX, (1, 2));
+        let off = |x: f64| Point3::new(iv0(x), iv0(1e-3), iv0(0.0));
+        boundary.edges[0].arc = Some(chord_segment(off(0.0), off(-4.0)));
+        let parallel = (surface, boundary.with_runs().with_vertex_runs(&[vertex(1)]));
+        let quadrant = straight_at_vertex_1(PZ, MY, PX, (3, 1), MY);
+        assert!(
+            parted_at_vertex_1(&parallel, &quadrant, &[(1, 0)]),
+            "two rims parallel a millimetre apart: the quadrant"
+        );
+        // A turn's rounding against an exact direction, along `z`.
+        let f = straight_at_vertex_1(PY, PZ, [-3.06e-17, 0.0, -1.0], (1, 2), PX);
+        let quadrant = sector_at_vertex_1(PY, MX, PZ, (3, 1));
+        let wall = sector_at_vertex_1(MX, PZ, PY, (1, 3));
+        assert!(
+            parted_at_vertex_1(&f, &quadrant, &[(1, 0)]),
+            "a turn's rounding: the quadrant"
+        );
+        assert!(
+            parted_at_vertex_1(&f, &wall, &[(1, 1)]),
+            "a turn's rounding: the wall"
+        );
+    }
+
+    /// **A corner past straight is never parted from a coplanar partner
+    /// whose far rim lies in its reflex sliver.** The face from `+x`
+    /// round to `180° + δ` in `z = 0`, its `+x` rim shared with the
+    /// partner from `180° + δ/2` round to `+x`: the two overlap in the
+    /// sliver between `180° + δ/2` and `180° + δ`, off the shared cell.
+    /// `δ` is `1e-6°` (a sliver deeper than ε), `1e-7°`, and a rounding
+    /// (rim directions `(-1, -2e-15, 0)` and `(-1, -1e-15, 0)`); the
+    /// `1e-7°` leg also in every pose. Control: the same face against a
+    /// partner from `190°` round to `+x`, which it does not reach, is
+    /// parted. Red if a straight corner is read to the band (the
+    /// half-plane misses the sliver), or the off-edge piece is parted
+    /// against the partner's presentation through the shared cell.
+    #[test]
+    fn a_corner_a_rounding_past_straight_is_never_parted_from_a_partner_in_its_sliver() {
+        let legs = [
+            ("1e-6°", heading(180.0 + 1e-6), heading(180.0 + 0.5e-6)),
+            ("1e-7°", heading(180.0 + 1e-7), heading(180.0 + 0.5e-7)),
+            ("a rounding", [-1.0, -2e-15, 0.0], [-1.0, -1e-15, 0.0]),
+        ];
+        for (what, end, inside) in legs {
+            let f = straight_at_vertex_1(PZ, PX, end, (1, 2), PY);
+            let g = straight_at_vertex_1(PZ, inside, PX, (3, 1), MY);
+            assert!(
+                !parted_at_vertex_1(&f, &g, &[(1, 0)]),
+                "{what}: a partner in the sliver parted"
+            );
+            let clear = straight_at_vertex_1(PZ, heading(190.0), PX, (3, 1), MY);
+            assert!(
+                parted_at_vertex_1(&f, &clear, &[(1, 0)]),
+                "{what}: the control, clear of the sliver"
+            );
+        }
+        for pose in straight_poses() {
+            let (w, p, rev) = (pose.what, pose.at, pose.reversed);
+            let f = straight_posed(PZ, PX, heading(180.0 + 1e-7), (1, 2), PY, pose);
+            let g = sector_posed(PZ, heading(180.0 + 0.5e-7), PX, (3, 1), pose);
+            assert!(
+                !parted_either_way_at(&f, &g, &[(1, 0)], p),
+                "{w} {p:?} rev {rev}: a partner in the sliver parted"
+            );
         }
     }
 
