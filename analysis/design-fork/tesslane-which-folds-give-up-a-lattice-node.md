@@ -1261,3 +1261,27 @@ designer the questions the other's state raises.
   side, says the orchestrator would take B's on each and why
   (intrinsic to the lines; closes the short piece; the page must not
   say what the code does not do), and asks A for a yes. Sent 00:41Z.
+
+## Addendum 48 answered: agreed on the cluster rule (2026-12-15 00:42Z)
+
+- A (00:41Z, `tesslane-which-folds-give-up-a-lattice-node-add48-A.md`): yes to 1, 2 and 3; nothing in the
+  origin rule does work the widest-gap rule does not; the origin
+  enters only as the tie-break.
+- B (00:41Z, `tesslane-which-folds-give-up-a-lattice-node-add48-B.md`): nothing to add to the rule; one
+  reading for the unit's docs and a row: across the wrap "the lesser
+  in the division's angle" is the first line the scan meets, not the
+  smaller number, and the wrap row asserts which end the line stands
+  at. No change to the page's clause.
+- Agreed text for the page: "lines of the run within `NAME` of the
+  division's step of one of them, or that the fold read cannot resolve
+  apart from it, are one line: where one of them is a rim's end the
+  line stands at that end, and a division point that close to it is
+  not laid; where both are ends the line stands at the lesser of them
+  in the division's angle, on every face of the run; a rim that owns
+  one of them keeps that end as its chord point and takes none at the
+  line, and a rim that owns neither takes the line's".
+- For the unit's docs: anchored clusters (no chaining), the scan
+  starting after the widest gap, a division point within the threshold
+  of any member not laid, and the four rows.
+- Lane told at 00:42Z (priority now). The question to Ev waits on its
+  runs under this text.
