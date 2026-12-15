@@ -20,6 +20,17 @@ Filed by the TESSLANE orchestrator, 2026-12-15, from the Actions run list read b
 
 `probe.yml`'s concurrency group is the workflow and the ref, so one branch holds one probe at a time and a batch of probes on a branch each does not cancel or wait for one another. `docs/prompts/implementer-discipline.md` sends a lane to `probe.yml` in place of a `ci.yml` dispatch because it is one job and not eight of the account's twenty; a batch of fifteen is fifteen.
 
+## A second reading, seventy-five minutes on (2026-12-15 07:16Z)
+
+Read from the runs list by the TESSLANE orchestrator. The same two programs still hold the pool, with new batches.
+
+- Running: eight `probe` runs, six on `heldrecords/*` and two on `embedwalk/*`. Five of them started before 05:49Z and had run for about ninety minutes: `embedwalk/lune-meridian-probe-head-sweep` (05:41:58Z) and `heldrecords/edge-copies-measure-{topo,sweep,ec}-d` (05:48:09Z to 05:48:14Z). Three `heldrecords/antipode-probe-*` started between 06:40Z and 06:54Z and `embedwalk/lune-meridian-probe-final-12` at 06:47Z. Eight more `probe` runs were queued.
+- Beside them: two `CI` runs running and twenty-six queued or part-run, twenty-seven `merge ref` runs queued, and a `nightly` running.
+- `CI` on `tesslane/one-exact-dyadic` at `9490e5fa58` was created at 06:17:26Z. At 07:16Z, an hour on, two of its gate jobs were running and ten were queued, `test (kernel)` and `lint` among them.
+- `CI` on `tesslane/ev-rim-chord-fold` at `94872fec08` was created at 05:59:22Z. Its first gate job started at 06:08Z, `lint` got a runner at 06:54:01Z, and its last job finished at 07:07:14Z: sixty-eight minutes for a run whose longest job ran thirty minutes.
+
+So the first reading was not one bad half hour, and the first of this row's unknowns has part of an answer: the probes that started at 05:41Z and 05:48Z are long by themselves, ninety minutes and still running.
+
 ## Why it matters
 
 `memories/orchestration-model.md` sets the bar at fifteen minutes for a PR's CI and says time queued for a runner is a finding of its own. `work/README.md` makes PR CI slower than the nightly's latency alarm P0; whether the alarm (`ci-latency` in `nightly.yml`) fires on tonight's median is not read here, and if it does this row is that work.

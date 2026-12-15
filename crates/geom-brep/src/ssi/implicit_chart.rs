@@ -156,7 +156,11 @@ impl Lane<'_> {
     /// [`SsiError::UnsupportedCertificate`] where the form over the cell
     /// does not certify.
     fn excluded(&self, cell: UvRect) -> Result<bool, SsiError> {
-        let f = ChartPhi(&self.form).over(self.wall.boxes(), cell.window());
+        let f = ChartPhi(&self.form).over_unless(
+            self.wall.boxes(),
+            cell.window(),
+            exhaust::excludes_zero,
+        );
         if !f.is_certified() {
             return Err(SsiError::UnsupportedCertificate { what: FORM_REFUSED });
         }
