@@ -1261,6 +1261,48 @@ fn a_short_near_edge_refuses_foot_inside_a_face_for_the_fillet_too() {
     }
 }
 
+/// **The needle's fillet is embedded wherever it builds**: at `10°`,
+/// `3°` and `1°` the built body, asked whole at the gate's budgets
+/// (`clearance::embedded`, depth [`topo::clearance::DEFAULT_MAX_CELL_DEPTH`],
+/// 65,536 pairs), is `Embedded`. At `1°` the fillet's cylinder meets the
+/// near band's plane across an ellipse arc `6e-6` long, a corner at each
+/// end in one cell, read on both faces from both ends of the arc
+/// (`topo`'s `injective::far_through`). Red if either face of that pair
+/// reads the arc from one end alone.
+#[test]
+fn the_needles_fillet_is_embedded_wherever_it_builds() {
+    let band = geom_core::Band::linear(tol()).expect("the run's band");
+    let budgets = topo::clearance::Budgets {
+        max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    for eps in [10.0, 3.0, 1.0] {
+        let e = f64::to_radians(eps);
+        let (body, edges) = corner(&Cone::of(
+            [0.0, 0.5, 1.0],
+            [1.0, 0.0, 0.0],
+            [-e.cos(), e.sin(), 0.0],
+        ));
+        let what = format!("the needle at {eps}°");
+        let out = filleted(&body, &edges, D, &what).unwrap_or_else(|e| {
+            panic!(
+                "{what}: builds, got {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
+        let of = topo::geometric(&out.body, tol())
+            .unwrap_or_else(|findings| panic!("{what}: tier 3 refuses the body: {findings:?}"));
+        let faces = out.body.faces().map(|(k, _)| k).collect();
+        let report = topo::clearance::embedded(&of, faces, band, budgets);
+        assert_eq!(
+            report.verdict,
+            topo::clearance::Embedding::Embedded,
+            "{what}: {:?}",
+            report.receipt
+        );
+    }
+}
+
 /// **The needle through the surgery**: two requested edges turning
 /// `180° − ε` on the shared face (`band_turn_overrun_verdict`'s needle,
 /// which never mitres). The fillet builds the overrun at the oracle at
