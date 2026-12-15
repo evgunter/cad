@@ -41298,6 +41298,14 @@ mod presentation_rows {
     ///   corner reading and not from `V` ([`far_read`]).
     #[test]
     fn a_planes_short_arc_between_two_corners_is_read_from_both_ends() {
+        // Every case is read before any is asserted, so a red names each
+        // case it turns.
+        let mut bad = Vec::new();
+        let mut check = |ok: bool, what: String| {
+            if !ok {
+                bad.push(what);
+            }
+        };
         let cell = ((0.995, 1.002), (-0.003, 0.023));
         let inward = (0.5, 0.0);
         let delta: f64 = 0.02;
@@ -41312,7 +41320,10 @@ mod presentation_rows {
             &[0],
             cell,
         );
-        assert!(both(&read), "both edges leaving into the circle: {read:?}");
+        check(
+            both(&read),
+            format!("both edges leaving into the circle: {read:?}"),
+        );
         // The arc's tangent at `V′`, and its inward normal.
         let tangent = (-delta.sin(), delta.cos());
         let inside = (-delta.cos(), -delta.sin());
@@ -41329,9 +41340,9 @@ mod presentation_rows {
         // Leaving inward along the normal and turning clockwise, away from
         // `O` and further into the face.
         let bending_in = on_short_arc(&curved(inside, 0.3, true, 1.0), vec![0, 1, 2], &[0], cell);
-        assert!(
+        check(
             both(&bending_in),
-            "O′ an arc bending into the circle: {bending_in:?}"
+            format!("O′ an arc bending into the circle: {bending_in:?}"),
         );
         let reflex = on_short_arc(
             &short_arc(delta, inward, (1.5, 0.3), Vec::new()),
@@ -41339,14 +41350,16 @@ mod presentation_rows {
             &[0],
             cell,
         );
-        assert_eq!(reflex, Read::Local, "O′ leaving out of the circle");
+        check(
+            reflex == Read::Local,
+            format!("O′ leaving out of the circle: {reflex:?}"),
+        );
         let outward = (-inside.0, -inside.1);
         let reflex_curved =
             on_short_arc(&curved(outward, 0.3, true, 1.0), vec![0, 1, 2], &[0], cell);
-        assert_eq!(
-            reflex_curved,
-            Read::Local,
-            "O′ an arc leaving out of the circle"
+        check(
+            reflex_curved == Read::Local,
+            format!("O′ an arc leaving out of the circle: {reflex_curved:?}"),
         );
         let ten = 10f64.to_radians();
         let (c10, s10) = (ten.cos(), ten.sin());
@@ -41361,10 +41374,9 @@ mod presentation_rows {
             &[0],
             ((0.999, 1.0003), (-0.001, 0.0225)),
         );
-        assert_eq!(
-            curl,
-            Read::Local,
-            "O′ curling out across the continuation inside R"
+        check(
+            curl == Read::Local,
+            format!("O′ curling out across the continuation inside R: {curl:?}"),
         );
         let crossing = on_short_arc(
             &short_arc(
@@ -41377,10 +41389,9 @@ mod presentation_rows {
             &[0],
             cell,
         );
-        assert_eq!(
-            crossing,
-            Read::Local,
-            "a wall across the arc's continuation past V′"
+        check(
+            crossing == Read::Local,
+            format!("a wall across the arc's continuation past V′: {crossing:?}"),
         );
         let sixty = TURN / 6.0;
         let returning = short_arc(sixty, inward, (-1.5, sixty.sin()), Vec::new());
@@ -41390,10 +41401,9 @@ mod presentation_rows {
             &[0],
             ((-0.5, 1.002), (-0.003, 0.9659)),
         );
-        assert_eq!(
-            back_in,
-            Read::Local,
-            "the continuation past V′ back in R as a third run"
+        check(
+            back_in == Read::Local,
+            format!("the continuation past V′ back in R as a third run: {back_in:?}"),
         );
         let short_of_it = on_short_arc(
             &returning,
@@ -41401,9 +41411,11 @@ mod presentation_rows {
             &[0],
             ((0.2, 1.002), (-0.003, 0.9659)),
         );
-        assert!(
+        check(
             matches!(short_of_it, Read::Of(..)),
-            "the 60° arc in a cell its continuation does not come back into: {short_of_it:?}"
+            format!(
+                "the 60° arc in a cell its continuation does not come back into: {short_of_it:?}"
+            ),
         );
         let back = on_short_arc(
             &short_arc(delta, (1.5, 0.0), (0.5, 0.3), Vec::new()),
@@ -41411,14 +41423,21 @@ mod presentation_rows {
             &[0],
             cell,
         );
-        assert_eq!(back, Read::Local, "O leaving out of the circle");
+        check(
+            back == Read::Local,
+            format!("O leaving out of the circle: {back:?}"),
+        );
         let shared = on_short_arc(
             &short_arc(delta, inward, (0.5, 0.3), Vec::new()),
             vec![0, 1, 2],
             &[0, 2],
             cell,
         );
-        assert_eq!(shared, Read::Structural, "O′ shared too");
+        check(
+            shared == Read::Structural,
+            format!("O′ shared too: {shared:?}"),
+        );
+        assert!(bad.is_empty(), "{bad:#?}");
     }
 
     /// A ruling of [`cylinder`] at `u` from `v.0` up to `v.1`, between
