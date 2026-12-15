@@ -19,7 +19,7 @@ with a ring takes the zero-area ring arm instead: the rim's two
 circles bound the one face. On a plane that builds sound: tiers 1, 3
 and 3′, the closed-form volume, one edge–edge record
 (`crates/sweep/tests/a_closed_rider_lying_in_a_face.rs`
-`a_closed_rim_in_a_holed_plane_face_refuses_at_its_rings_ties`, a pin's bore
+`a_closed_rim_in_a_holed_plane_face_keeps_its_ring_recorded`, a pin's bore
 outside the disc and at its centre). On a curved face the ring refuses
 `CurvedFace`.
 
@@ -38,5 +38,17 @@ With main's tier 3 the zero-area ring this row keeps is two coincident
 circles tied at their vertex and curving alike, refused
 `TiedVertexUnread { CurveAlike }`. The block bored outside or inside
 the disc, less the ring, now refuses `ResultInvalid` with those ties
-(`a_closed_rider_lying_in_a_face::a_closed_rim_in_a_holed_plane_face_refuses_at_its_rings_ties`).
+(`a_closed_rider_lying_in_a_face::a_closed_rim_in_a_holed_plane_face_keeps_its_ring_recorded`).
 Moving the rings into the divided disc would make it build again.
+
+## 2026-12-12 — the ring builds again, recorded (EMBEDCORNER `embedcorner/coincident-tie-to-gate`)
+
+Tier 3 now hands two edges that leave a vertex along one curve to the
+at-rest gate as a coincidence (DESIGN `[topology.tiers]` item 3), so the
+zero-area ring's two circles no longer refuse `CurveAlike`. The parting
+records them, and the difference builds again. It passes tier 3, holds
+one edge–edge record, and has the bored block's volume less the ring's.
+The row is re-pinned and renamed
+`a_closed_rim_in_a_holed_plane_face_keeps_its_ring_recorded`; the
+section above cites it under its new name. This row's question (divide a
+ringed face too) stands.

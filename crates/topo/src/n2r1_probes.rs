@@ -47,6 +47,7 @@ fn probe_class9_tier3_stops_refusing_the_poisoned_face() {
             &st.body,
             &mut marks,
             &mut crate::Tier3Facts::default(),
+            &mut crate::rest_facts::Coincidences::default(),
             tol,
             crate::validate::PlusVCheck::NotMade,
             // This probe is concrete at `f64`, so it names the offset
@@ -66,6 +67,7 @@ fn probe_class9_tier3_stops_refusing_the_poisoned_face() {
             &st.body,
             &mut marks,
             &mut crate::Tier3Facts::default(),
+            &mut crate::rest_facts::Coincidences::default(),
             tol,
             crate::validate::PlusVCheck::NotMade,
             Some(geom_brep::OffsetFitLane::fit()),

@@ -376,9 +376,11 @@ impl crate::spoken::Say for SelectRefusal {
                 "select: the comparand of a distance is a distance, and this expression has \
                  dimension {dim}"
             ),
-            Self::BadValue(error) => {
-                write!(f, "select: the stated value did not evaluate: {error}")
-            }
+            Self::BadValue(error) => crate::say!(
+                f,
+                "select: the stated value did not evaluate: ",
+                crate::spoken::Said(error, by)
+            ),
             Self::Band(error) => write!(
                 f,
                 "select: the ambiguity band itself could not be built from the ambient \

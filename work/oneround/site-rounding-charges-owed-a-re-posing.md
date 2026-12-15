@@ -54,8 +54,8 @@ re-posing that empties a file lowers or drops its row in the same change.
   `denom` (a near-grazing ray), the wall roots' `over_root_slope`, and the
   torus roots' slack.
 - `geom_brep::curve_face::conic_quadric`, `ellipse_torus`, `circle_torus`,
-  `reduce` (harmonic rungs): `rounding_charge(h.terms) / h.per`, a
-  harmonic residual's noise over its per-metre rate.
+  `reduce` (harmonic rungs): the form's noise (`geom::ConicPoly::noise`)
+  over its per-metre rate.
 - `geom_brep::curve_face::pose` (the first-harmonic lane, moved there
   from `conic_quadric`): `fn conic_quadric`'s circle × sphere extremes
   charged the frame's defect (`lo`/`hi.with_charge(h.frame_error)`),
@@ -69,7 +69,7 @@ re-posing that empties a file lowers or drops its row in the same change.
 - `geom_brep::implicit`: `sample_rounding`'s squares over `2r` (its
   point's far-centre share is below, under "Not this row"), and the
   harmonic machinery's `noise` (`conic_residual_harmonics`,
-  `conic_torus_harmonics`, `CEILING_PAD`), which the arc enclosure's
+  `conic_torus_form`, `CEILING_PAD`), which the arc enclosure's
   Bernstein bound reads; the residual is the squared form, so a distance
   form changes the enclosure's function.
 - `geom_brep::pair_section::ruling`'s cone side (`RuledCone`: the
@@ -80,6 +80,24 @@ re-posing that empties a file lowers or drops its row in the same change.
   section value (`sectcone`, the section certificate's cone-pair unit).
   The re-posing is the cone sweep's: a distance form for the cone's
   clearance, the ruling's quadratic read in a frame at its foot.
+- `geom::curves::conic::polynomial` (`re-pose,far-centre`; the one
+  polynomial along a conic, PR 9150): the running bounds a coefficient
+  carries from its formation (`Position::height`'s compensated constant
+  and its pair, `Position::squared_distance`'s dots), the evaluation's
+  (`ConicPoly::jet_at`, `half_angle_rounded`), the first degree's
+  (`extremes_rounded`'s swing and sum, and about an anchor a short
+  chain's charge of the swing at the phase's reach), and
+  `split_second`'s amplitude: each a squared or cancelling form's
+  rounding, carried, owed the distance form (a degree-two reading
+  posed as a distance about the point it is decided at). Its
+  whole-turn readings' slack (`ConicPoly::noise`, read by
+  `range_over_turn`, `derivative_bound` and `sup` over harmonics
+  re-expanded about the centre) is a `far-centre` charge, below.
+- `geom::curves::conic` (`far-centre`): beside `running_point` (below),
+  the running offsets and sines (`running_offsets`, `running_sin_cos`,
+  `transcendental`'s ulp per sine), which the polynomial's jets read;
+  `transcendental`'s ulp is the libm's own and owes nothing, the offsets'
+  differences wait with `running_point`.
 - `geom_brep::curve_pair::pose` and `pose::window`
   (`pose`'s sites are the gate's row for it; its line router's two
   world-origin mints are scheduled by
@@ -167,8 +185,12 @@ re-posing that empties a file lowers or drops its row in the same change.
   semi-axes; `pose`'s row is `re-pose,far-centre`),
   `geom_brep::implicit::sample_rounding`'s point term `|C₀| + speed_hi`
   (a conic point summed from its stored centre and semi-axes; the row is
-  `re-pose,far-centre`), and `geom::curves::conic`'s `running_point`
-  (the same evaluation, `Rounded`).
+  `re-pose,far-centre`), `geom::curves::conic`'s `running_point`
+  (the same evaluation, `Rounded`), and `geom::curves::conic::polynomial`'s
+  whole-turn slack (`ConicPoly::noise` over the harmonics `harmonics()`
+  re-expands about the centre, read by `range_over_turn`,
+  `derivative_bound`, `sup` and every whole-turn reader in `geom_brep`;
+  `work/conic/` holds that reading's own row).
 - `geom_brep::ssi::compensated` (`exact-arith`) and
   `editor-core::test_support` (`fixture`): not charges.
 - `geom_core::one_line`'s charge (inside geom-core): its precision arm is
@@ -268,7 +290,7 @@ Correction (2026-12-01, PR 7928's review): the struck pick bullet's
 (a ray meets a face at every slope, at a point of its triangle), and
 the gate rows are gone all the same.
 
-- 2026-12-06 — a re-pose for the torus's own charge (SPLICE, PR 8520's sweep). `geom_brep::implicit::conic_form_sup` charges the torus's degree-four `F` at `R⁴·ε` of its terms ("the torus's degree-four form cancels to `R⁴·ε`", `ConicTorusHarmonics::terms`). PR 8520 poses the curve and piece composites of the same form about a point `k` of the tube's core (`geom_core::spline::compose::TorusPose`). With `q = k + p`, `F = (C + 2k·p + |p|²)² + 4R²(p_z² − r²)`, `C = |k|² − R² − r²`. That is the same polynomial with no `R⁴` term, and on a span near the tube its terms are of size `R²r²`. A conic's harmonics about such a `k` (the conic's centre pushed to the core, where it is near the tube) would carry the charge at `R²r²·ε` instead. Not done there: `implicit.rs` is GERM's, and the charge is this row's.
+- 2026-12-06 — a re-pose for the torus's own charge (SPLICE, PR 8520's sweep). `geom_brep::implicit::conic_form_sup` charges the torus's degree-four `F` at `R⁴·ε` of its terms ("the torus's degree-four form cancels to `R⁴·ε`"; since PR 9167 the range over the turn of `ConicTorusForm`'s polynomial, its coefficients each charged). PR 8520 poses the curve and piece composites of the same form about a point `k` of the tube's core (`geom_core::spline::compose::TorusPose`). With `q = k + p`, `F = (C + 2k·p + |p|²)² + 4R²(p_z² − r²)`, `C = |k|² − R² − r²`. That is the same polynomial with no `R⁴` term, and on a span near the tube its terms are of size `R²r²`. A conic's harmonics about such a `k` (the conic's centre pushed to the core, where it is near the tube) would carry the charge at `R²r²·ε` instead. Not done there: `implicit.rs` is GERM's, and the charge is this row's.
 
 ## The track's main line (2026-12-11)
 

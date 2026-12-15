@@ -566,13 +566,11 @@ pub(crate) fn past_the_chord(dist: f64) -> (f64, f64) {
 /// of radius `0.004` whose far side is `1e-4` short of the fillet's arc,
 /// or the chamfer's chord, crosses the band surface and refuses
 /// `RingClearance` as a measurement at the end wall, as does one centred
-/// on it; one `1e-4` inside is absorbed — but the fillet's at a leaning
-/// wall, which reads as a bound: there the cycle and the arc are
-/// ellipses, and the arc's inside reading charges the cycle its major
-/// semi-axis across the section's minor one, which at lean `s` costs
-/// `a·(√(1 + s²) − 1)`, `1.8e-4` at `0.3`
-/// (`work/band/an-oblique-caps-inside-reading-charges-a-ring-its-major-semi-axis.md`;
-/// the convex bore reads the same).
+/// on it; one `1e-4` inside is absorbed at every lean, at
+/// `ΔV = +(A − π·a²)/2`. At a leaning wall the cycle and the arc are
+/// ellipses, and the cycle is read in the section's scaled frame as the
+/// distance it stands inside (`SectionFrame::outside`), so the hair
+/// inside is read to its own digits there too.
 #[test]
 fn a_bar_a_hair_across_the_fills_boundary_crosses_and_one_inside_is_absorbed() {
     let (a, hair) = (0.004, 1e-4);
@@ -599,21 +597,6 @@ fn a_bar_a_hair_across_the_fills_boundary_crosses_and_one_inside_is_absorbed() {
             }
             let what = format!("a hair inside the band at lean {s}");
             let body = straight::<f64>(1.0, s, at(hair), Section::Round(a));
-            if matches!(verb, Verb::Fillet) && s != 0.0 {
-                let got = refusal(verb, &body);
-                assert!(
-                    matches!(
-                        got,
-                        BlendError::FaceClearance {
-                            bounded: true,
-                            chain: Convexity::Concave,
-                            ..
-                        }
-                    ),
-                    "{verb:?}, {what}: a bound at the bar's wall, got {got:?}"
-                );
-                continue;
-            }
             let walls = bar_walls(&body, Section::Round(a), 1.0);
             let added = (section(verb, D) - PI * a * a) * 0.5;
             assert_absorbed(

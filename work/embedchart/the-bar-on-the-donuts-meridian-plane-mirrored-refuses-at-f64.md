@@ -64,3 +64,14 @@ too. Before, `T ∪ P` refused on two tori in the four unmirrored poses;
 the coaxial seam's `A ∪ B` and `B − A` did as well, swept `π/4`,
 `0.7` and `0.9`. Every pose pinned embedded still reads `Embedded`. PR
 8930 re-pins `crates/sweep/tests/a_reflex_corner_on_a_cells_side.rs`.
+
+## Moved by lane `embedsmooth/iso-mint` (2026-12-10, PR 8898)
+
+`corner_cut` (`crates/topo/src/injective.rs`) cuts a cell at a reflex
+chart corner whose other line lies on the cell's side (up to
+`few_ulps`), across that side at the corner's cut line, where that cut
+line's enclosure is within the touch of the cut (`line_on_side` on the
+face-side half); a wider one halves the cell as before. With it the
+mirrored `T ∪ P` and `T − P` read `Embedded` at `f64`, and
+`the_bar_on_the_meridian_plane_at_f64` pins every op embedded in all
+five poses. Yours to close.

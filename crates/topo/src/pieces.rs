@@ -533,7 +533,7 @@ mod tests {
         let nan = geom_core::Dual64::from_f64(f64::NAN);
         let mut poisoned = brick::<geom_core::Dual64>((6.0, 7.0), (0.0, 1.0), (0.0, 1.0), tol);
         for surface in poisoned.surfaces.values_mut() {
-            if let crate::SurfaceSlot::Described(geom::Surface::Plane { frame, .. }) = surface {
+            if let Some(geom::Surface::Plane { frame, .. }) = surface.plain_mut_for_tests() {
                 *frame = frame.with_origin(geom_core::Point3::new(nan, nan, nan));
             }
         }

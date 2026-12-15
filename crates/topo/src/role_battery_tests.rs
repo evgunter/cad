@@ -493,7 +493,7 @@ fn a_duals_poisoned_sign_refuses_as_poisoned() {
     let nan = <Dual64 as geom_core::Real>::from_f64(f64::NAN);
     let mut cube = brick::<Dual64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
     for surface in cube.surfaces.values_mut() {
-        if let crate::SurfaceSlot::Described(geom::Surface::Plane { frame, .. }) = surface {
+        if let Some(geom::Surface::Plane { frame, .. }) = surface.plain_mut_for_tests() {
             *frame = frame.with_origin(Point3::new(nan, nan, nan));
         }
     }

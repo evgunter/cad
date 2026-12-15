@@ -958,7 +958,17 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
             let (body, band, tol) = (member.body, member.band, member.tol);
             moved |= refine_batch(&mut member.runs, &mut member.spend, |_, run, read| {
                 // Each face about what round 0 read it about.
-                face_flux_read(body, run.face, band, &hook, tol, read, run.about, None)
+                face_flux_read(
+                    body,
+                    run.face,
+                    band,
+                    &hook,
+                    tol,
+                    read,
+                    run.about,
+                    None,
+                    T::anchor_place(),
+                )
             });
         }
         if !moved {
@@ -1518,7 +1528,7 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
                         .map(|r| (SignReading::exact(r.volume, r.area), r.limit()))
                 })
             },
-            || rounding_bound(self.body, self.runs),
+            || rounding_bound(self.body, self.runs, T::anchor_place()),
             names,
             certified,
         )
@@ -1835,7 +1845,7 @@ pub(crate) fn certify_role<T: Decide>(
 /// `b`): `ROUNDING_TERMS · u · Σ_f (n_f + 1) · R_f · D_f²` over the walk's
 /// faces, `u` the unit roundoff and `n_f` a face's edge count. A face's
 /// closed form is taken about its surface's anchor (a plane's or a
-/// cylinder's origin re-anchored at the face, [`face_anchored`]; a
+/// cylinder's origin re-anchored at the face's mean vertex; a
 /// cone's apex; a sphere's or a torus's centre), on
 /// its geometry moved by `−c`, `c` its shell's reference
 /// ([`shell_reference`]): `R_f` is the larger 1-norm of the anchor and of
@@ -1853,13 +1863,25 @@ pub(crate) fn certify_role<T: Decide>(
 /// a stated bound, not a certificate: a dual, whose lane holds no values,
 /// has none to give, and what this read certifies is only that the sums'
 /// sign is not within the rounding the model puts on them.
-fn rounding_bound<T: Decide>(body: &Body<T>, runs: &[FaceRun<T>]) -> Result<T, MassPropsError> {
+fn rounding_bound<T: Decide>(
+    body: &Body<T>,
+    runs: &[FaceRun<T>],
+    place: Option<geom_brep::AnchorPlace<T>>,
+) -> Result<T, MassPropsError> {
     let one_norm = |x: T, y: T, z: T| x.abs() + y.abs() + z.abs();
     let mut bound = T::zero();
     for run in runs {
         let face = body.proven_face(run.face);
         let loops = face_loops(face)?;
-        let surface = face_anchored(face.expect_described(), &loops);
+        let surface = face.expect_described();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "anchor_place: NOT admitted. The lever below reads the slid origin back as a point, a second place read whose number differs with the place (work/boxfinish/the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point.md)"
+        )]
+        let surface = match geom_brep::props::loops_anchor(&loops) {
+            Some(anchor) => geom_brep::surface_anchored_at(surface, anchor.at(), place),
+            None => surface.clone(),
+        };
         let c = run.about.point();
         let about = |p: Point3<T>| one_norm(p.x - c.x, p.y - c.y, p.z - c.z);
         let anchor = match surface {
@@ -2704,6 +2726,45 @@ impl<T: AtRestPolicy> KeptSign<T> {
                 })
                 .collect(),
         }
+    }
+
+    /// **This certificate in the keys of the graft its body was grafted
+    /// into** with `keys` ([`crate::Assembled::graft_finished`]): each run
+    /// re-keyed to the face the graft minted for its face, so
+    /// [`SignCertificate::assembled`] reads the arrivals' runs over the
+    /// aggregate and checks they partition its face arena.
+    ///
+    /// # Panics
+    ///
+    /// Where `keys` has no image of a run's face: the graft maps every
+    /// face of its source, so that is a kernel bug.
+    pub(crate) fn grafted(&self, keys: &crate::GraftKeys) -> Self {
+        Self {
+            runs: self
+                .runs
+                .iter()
+                .map(|run| FaceRun {
+                    face: keys.face(run.face).unwrap_or_else(|| {
+                        unreachable!(
+                            "the graft that minted these keys maps every face of its source, \
+                             {:?} among them",
+                            run.face
+                        )
+                    }),
+                    ..run.clone()
+                })
+                .collect(),
+            band: self.band,
+            tol: self.tol,
+            quad: self.quad,
+        }
+    }
+
+    /// Each run's reference point, in run order: where the face's flux is
+    /// read about, which moves with the body ([`Self::moved`]).
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn reference_points(&self) -> Vec<Point3<T>> {
+        self.runs.iter().map(|run| run.about.point()).collect()
     }
 
     /// **This certificate over `body`**, the one body it was derived
@@ -5093,27 +5154,27 @@ fn closed_form_of<U: Decide>(
     held: &[Point3<U>],
     sense: bool,
     band: Band,
+    place: Option<geom_brep::AnchorPlace<U>>,
 ) -> Result<FaceContribution<U>, PropsError> {
     match *surface {
         // A plane with no loop that bounds area takes the empty rule's
         // dispatch below, which refuses it.
         Surface::Plane { .. } if !loops.is_empty() => planar_face(loops),
         _ => {
-            let surface = face_anchored(surface, loops);
+            // The face's measure reads no datum its kind forgets at a lever
+            // beyond the face (`[tolerance.epsilon]`): a plane's origin or a
+            // cylinder's axis point re-anchored at the face's mean vertex.
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "anchor_place: a plane's origin or an axis point slid along the orbit its kind forgets is the same carrier at every place, and the closed form reads the carrier"
+            )]
+            let surface = match geom_brep::props::loops_anchor(loops) {
+                Some(anchor) => geom_brep::surface_anchored_at(surface, anchor.at(), place),
+                None => surface.clone(),
+            };
             let loops: Vec<&[LoopEdge<U>]> = loops.iter().map(Vec::as_slice).collect();
             curved_face_holding(&surface, &loops, held, sense, band)
         }
-    }
-}
-
-/// **`surface` re-anchored at its face** ([`geom_brep::surface_anchored_at`]),
-/// at its mean vertex ([`geom_brep::props::loops_anchor`]): the face's
-/// measure reads no datum its kind forgets at a lever beyond the face
-/// (`[tolerance.epsilon]`). Unmoved where the face has no loop point.
-fn face_anchored<U: Decide>(surface: &Surface<U>, loops: &[Vec<LoopEdge<U>>]) -> Surface<U> {
-    match geom_brep::props::loops_anchor(loops) {
-        Some(anchor) => geom_brep::surface_anchored_at(surface, anchor.at()),
-        None => surface.clone(),
     }
 }
 
@@ -5129,6 +5190,7 @@ fn closed_form_about<U: Decide>(
     sense: bool,
     band: Band,
     about: Point3<U>,
+    place: Option<geom_brep::AnchorPlace<U>>,
 ) -> Result<FaceContribution<U>, PropsError> {
     let unmoved = || PropsError::QuadratureUnsupported {
         what: "a closed-form face whose carrier has no datum to carry to its shell's reference",
@@ -5138,7 +5200,7 @@ fn closed_form_about<U: Decide>(
         .iter()
         .map(|&p| quad_lane::moved_point(p, about))
         .collect();
-    closed_form_of(&moved, &loops, &held, sense, band)
+    closed_form_of(&moved, &loops, &held, sense, band, place)
 }
 
 /// The stored start vertex of the outer loop of the face `face`, a face
@@ -6104,6 +6166,7 @@ fn face_flux<T: AtRestPolicy>(
         read,
         refs.at(body, face_key)?,
         resolution,
+        T::anchor_place(),
     )
 }
 
@@ -6120,6 +6183,7 @@ fn face_flux_read<T: Decide>(
     read: FaceRead<'_>,
     about: ReadAbout<T>,
     resolution: Option<f64>,
+    place: Option<geom_brep::AnchorPlace<T>>,
 ) -> Result<FaceRun<T>, MassPropsError> {
     let mut run = face_flux_about(
         body,
@@ -6130,6 +6194,7 @@ fn face_flux_read<T: Decide>(
         read,
         about.point(),
         resolution,
+        place,
     )?;
     run.about = about;
     #[cfg(any(test, feature = "test-support"))]
@@ -6157,6 +6222,7 @@ fn face_flux_about<T: Decide>(
     read: FaceRead<'_>,
     about: Point3<T>,
     resolution: Option<f64>,
+    place: Option<geom_brep::AnchorPlace<T>>,
 ) -> Result<FaceRun<T>, MassPropsError> {
     let face = body.proven_face(face_key);
     let wrap = |source| MassPropsError::Face {
@@ -6186,7 +6252,8 @@ fn face_flux_about<T: Decide>(
             geom_brep::props::curved_face_loops(surface, &[], face.sense(), band).map_err(wrap)?
         }
         Some(loops) if !takes_quadrature(surface, loops.iter().flatten().map(|e| &e.carrier)) => {
-            closed_form_about(surface, &loops, &held, face.sense(), band, about).map_err(wrap)?
+            closed_form_about(surface, &loops, &held, face.sense(), band, about, place)
+                .map_err(wrap)?
         }
         _ => {
             // Which lanes read a ring: the cone's closed form (every
@@ -6290,7 +6357,7 @@ fn face_flux_about<T: Decide>(
                 None => {
                     let loops: Vec<Vec<LoopEdge<T>>> =
                         loops.into_iter().map(|(edges, _)| edges).collect();
-                    closed_form_about(surface, &loops, &held, face.sense(), band, about)
+                    closed_form_about(surface, &loops, &held, face.sense(), band, about, place)
                         .map_err(wrap)?
                 }
             }
@@ -8160,9 +8227,10 @@ mod wiring_rows {
 /// each answers `None` for its own reason — a derivation written at
 /// some scalars, certification rights (DL1), or a value only an
 /// enclosure can hold — and the doc on each method says which. The edge door is not one of them: it is
-/// two functions every scalar implements ([`AtRestPolicy::attach_edge`],
-/// [`AtRestPolicy::reattach_edge`]), and the scalar names what its
-/// edges carry ([`geom_core::Real::Carries`]). What a reader gets from the
+/// one door at every scalar ([`geom_brep::EdgeCurve::attach`]), whose
+/// checks the scalar runs or not through its certify bridge, and the
+/// scalar names what its edges carry ([`geom_core::Real::Carries`]).
+/// What a reader gets from the
 /// one trait is every per-scalar answer the at-rest machinery needs,
 /// in one place, rather than a lane trait apiece; the scalar's name,
 /// which the refusals those `None`s produce carry, is not one of them
@@ -8204,10 +8272,13 @@ pub trait AtRestPolicy:
     /// as the per-scalar policy that cut leaves standing): the door
     /// itself is a value the passes take as a parameter, and this is
     /// the one place each scalar's answer is written. The same holds
-    /// of every door beside it: ten doors, one policy. No door is a
+    /// of every door beside it: eleven doors, one policy. No door is a
     /// trait a scalar implements; each door's value is held through a
     /// sealed `…Of` trait whose implementors are the door and
-    /// [`geom_core::NoLane`].
+    /// [`geom_core::NoLane`], except the anchor's place
+    /// ([`AtRestPolicy::anchor_place`]), whose type is well-formed at
+    /// every scalar and is held as itself: only its constructor is
+    /// bounded, so at a dual it has no value.
     fn offset_fit_lane() -> Option<Self::OffsetFitLane>;
 
     /// What this scalar holds [`AtRestPolicy::fitted_lane`]'s lane as: the
@@ -8217,7 +8288,8 @@ pub trait AtRestPolicy:
     /// **This scalar's fitted-pcurve door** (a dual's holder has no
     /// values, so `None` is the only answer its type has) — the ONE seam the `Some` comes from, read by every
     /// consumer: the pcurve mint ([`crate::mint_pcurves`]: its general
-    /// image, its chart-foot rim arms and its `certify_general` call)
+    /// image, fitted and admitted by the lane's one call, its chart-foot
+    /// rim arms and its stated images' door)
     /// and the row carry ([`geom_brep::PcurveCache::restated`]). The
     /// tier-3 pcurve pass ([`crate::pcurves::validate_pcurves`]) reads
     /// it for the rows it derives on a face that is missing some
@@ -8236,68 +8308,6 @@ pub trait AtRestPolicy:
     /// at the mint's rim arms, keeps the refusal the arm already had,
     /// since no foot is measured.
     fn fitted_lane() -> Option<Self::FittedLane>;
-
-    /// **This scalar's edge door** — the ONE seam every operation
-    /// generic over its scalar attaches an edge carrier through, read
-    /// through `crate::policy_lane`: the transform
-    /// ([`crate::transform_rigid`]); the Euler surface's attachment gate,
-    /// which every door that mints or re-describes an edge runs — the
-    /// new-edge mints ([`Body::mev`](crate::construction::Construct::mev), [`Body::mef`](crate::construction::Construct::mef), [`Body::mekr`](crate::construction::Construct::mekr) and
-    /// the ring doors), [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve), [`Body::split_edge`](crate::construction::Construct::split_edge)
-    /// and [`Body::kev_describing`](crate::construction::Construct::kev_describing)'s list; the re-chart
-    /// ([`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing)); the re-basing gate of a
-    /// fan `mev` and of the kill doors' merge; and a graft's bridge.
-    ///
-    /// Certification is a property of the scalar's type (C2): a
-    /// certifying scalar's door mints and certifies in full
-    /// ([`geom_brep::EdgeCurve::certify_stated`] through
-    /// [`geom_brep::NurbsLane::certified`]), and a tangent-transport
-    /// scalar's door only mints ([`geom_brep::EdgeCurve::mint`], held by
-    /// [`geom_brep::EdgeCurve::uncertified`]), so no code path at a dual
-    /// reaches a certifying function (DUAL-DESIGN DL1, DL3). `stated` is
-    /// a chart image the body already holds for the edge
-    /// ([`geom_brep::EdgeCurve::certify_stated`]); `locus` is the locus
-    /// certificate of the edge a door keeps the carrier, interval and
-    /// surfaces of, which check 6 reads where its support is the spec's
-    /// ([`geom_brep::EdgeCurve::certify_carrying`]); `start`, `end` and
-    /// `reach` are the certificate's inputs.
-    ///
-    /// # Errors
-    ///
-    /// The door's refusal, typed.
-    #[allow(clippy::too_many_arguments)] // the door's own inputs
-    fn attach_edge(
-        spec: geom_brep::EdgeCurveSpec<Self>,
-        start: Point3<Self>,
-        end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        stated: Option<&geom_brep::StatedImage<Self>>,
-        locus: &[&geom_brep::LocusCertificate<Self>],
-    ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError>;
-
-    /// **This scalar's edge door at rest**: what
-    /// [`AtRestPolicy::attach_edge`] gives an edge to carry, derived
-    /// again from the edge as it stands — every check at a certifying
-    /// scalar ([`geom_brep::EdgeCurve::recertify_stated`]), the edge's
-    /// locus certificate read where its support is the edge's as it
-    /// stands and derived again where it is not; the mint re-run at a
-    /// tangent-transport scalar.
-    ///
-    /// # Errors
-    ///
-    /// The door's refusal, typed.
-    #[allow(clippy::too_many_arguments)] // the door's own inputs
-    fn reattach_edge(
-        curve: &geom_brep::EdgeCurve<Self>,
-        start: Point3<Self>,
-        end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        stated: Option<&geom_brep::StatedImage<Self>>,
-    ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError>;
 
     /// What this scalar holds [`AtRestPolicy::spline_foot`]'s lane as: the
     /// lane where the scalar certifies, [`geom_core::NoLane`] at a dual.
@@ -8331,13 +8341,17 @@ pub trait AtRestPolicy:
     >;
 
     /// **This scalar's certification lane, or `None` where it does not
-    /// certify**: what a spline chart's certified arm is read through,
-    /// the lower end of the bracket the boolean's seam reading levers a
+    /// certify**: what the boolean's seam reading reads a spline chart's
+    /// certified arm through, the lower end of the bracket it levers a
     /// spline face's normal over ([`geom_brep::classify_seam`],
-    /// [`geom_brep::NurbsLane::chart_arm`]) and a spline pierced face's
-    /// lever. The bound is read from certified curvature bounds, at the
-    /// certifying scalars alone; a dual answers `None`, and the seam
-    /// reads smooth or escalates, never transverse.
+    /// [`geom_brep::NurbsLane::chart_arm`]). The bound is read from
+    /// certified curvature bounds, at the certifying scalars alone; a
+    /// dual answers `None`, and the seam reads smooth or escalates,
+    /// never transverse
+    /// (`work/scalar/a-dual-seam-reads-no-spline-arm-where-its-base-reads-one.md`).
+    /// A pierced spline face's lever and a charge's are read on the
+    /// value channel instead ([`geom_brep::ScalarLanes::chart_arm`]),
+    /// where a dual reads its base's.
     fn nurbs_lane() -> Option<Self::NurbsLane>;
 
     /// What this scalar holds [`AtRestPolicy::nurbs_lane`]'s lane as: the
@@ -8438,6 +8452,20 @@ pub trait AtRestPolicy:
     /// reads its third state naming the certifying lane.
     fn clearance_lane() -> Option<Self::ClearanceLane>;
 
+    /// **This scalar's door to the anchor's place, or `None` where no
+    /// place is read** ([`geom_brep::surface_anchored_at`]): the door at
+    /// the enclosure scalar and wherever the symbolic tier wraps a
+    /// scalar, where a face's anchor is read at a place of itself.
+    /// `None` at `f64` and the recording scalar, whose value is a point,
+    /// and at a dual, which carries a tangent and has no value of the
+    /// door's type: there the anchor is the value itself, read whole, so
+    /// at `Dual<Interval>` the slid datum carries the anchor's whole width
+    /// levered along the orbit. The
+    /// face measure's anchor is its one reader; the `Bounds` ledger's
+    /// `anchor_place` entry and `clippy.toml`'s `disallowed-methods` hold
+    /// it there.
+    fn anchor_place() -> Option<geom_brep::AnchorPlace<Self>>;
+
     /// **This scalar's finished body** (`[topology.tiers]`): what
     /// [`AtRestPolicy::finish`] constructs and every door that returns a
     /// body returns. [`crate::AtRestBody`] at the scalars with
@@ -8477,10 +8505,12 @@ pub trait AtRestPolicy:
     ) -> Result<Self::Finished, crate::NotFinished>;
 
     /// **A `⊔`'s gate** (`[assertions]`, "the census is each `⊔`'s
-    /// door"): tier 3 over the graft, then the census as the deciding
-    /// operation, recording each touch between two arrivals on the
-    /// finished body and handing back what it reports besides. Nothing
-    /// the census finds refuses. At a dual, tier 2 alone and no census.
+    /// door"): tier 3 over the graft, carried from the arrivals where
+    /// every one came finished ([`crate::Assembled::carries_its_arrivals`])
+    /// and derived otherwise, then the census as the deciding operation,
+    /// recording each touch between two arrivals on the finished body and
+    /// handing back what it reports besides. Nothing the census finds
+    /// refuses. At a dual, tier 2 alone and no census.
     ///
     /// # Errors
     ///
@@ -8513,9 +8543,11 @@ pub trait AtRestPolicy:
     /// (`Interval`, `Sym`). See [`AtRestPolicy::leaf`].
     type Leaf: crate::LeafBody<Scalar = Self>;
 
-    /// **Whether [`AtRestPolicy::take`] runs tier 3 on a leaf**, and so
-    /// logs the session box where it takes one: `true` at the box scalars
-    /// (`Interval`, `Sym`), whose leaf is tier 2 alone; `false` at `f64`
+    /// **Whether [`AtRestPolicy::take`] finishes a leaf**, and so logs the
+    /// session box where it takes one: `true` at the box scalars
+    /// (`Interval`, `Sym`), whose leaf is tier 2 alone (a sweep's leaf
+    /// finished at each take, a `⊔`'s gate run once per value and its
+    /// record relogged at each take, [`crate::Replay`]); `false` at `f64`
     /// and `Probe`, whose taker relogs the leaf's held finish, and at a
     /// dual, whose taker runs nothing. A move's session-box ask
     /// ([`crate::Replay::moved_by`]) is held off the moving node's verdict
@@ -8530,16 +8562,23 @@ pub trait AtRestPolicy:
     /// The final state is every door finishing its own result
     /// ([`AtRestPolicy::finish`]). The doors behind the switch end in
     /// this leaf instead: the sweep doors (extrude, revolve, loft, sweep,
-    /// the tube) and, in the evaluator, the `⊔` graft. A move of a leaf
+    /// the tube) and, in the evaluator, the `⊔` graft (whose gate, where it
+    /// runs, carries its arrivals' verdicts where they all came finished,
+    /// [`crate::Assembled::carries_its_arrivals`]). A move of a leaf
     /// is a leaf of the same kind ([`crate::LeafBody::moved`]): at `f64`
-    /// and `Probe` the image is finished again, held off the log, so its
-    /// record is what the box lane's taker decides of the same body, and
-    /// that re-finish goes with this switch. A twisted or mirrored
+    /// and `Probe` the image is finished again as a plain body, held off
+    /// the log, and that re-finish goes with this switch. For a sweep's
+    /// leaf its record is what the box lane's taker decides of the same
+    /// body. For a `⊔`'s leaf it is not: the plain finish runs no census,
+    /// where the box lane's taker runs the `⊔`'s gate, so a moved `⊔`
+    /// leaf's two lanes log different vectors at its taker
+    /// (`work/boxfinish/a-moved-gather-leaf-is-finished-again-at-f64-without-its-census-so-the-lanes-part-at-its-taker.md`). A twisted or mirrored
     /// Boolean result is a finished value and stays finished, with no
     /// finish. At the box
     /// scalars the leaf is tier 2 alone ([`crate::Replay`]): it does not
-    /// run tier 3, and the consumer that takes a finished body runs it
-    /// there, at the one taker door ([`crate::take`]): a Boolean's, a
+    /// run tier 3, and the consumer that takes a finished body has it run
+    /// there, at the one taker door ([`crate::take`]; a `⊔`'s gate once per
+    /// value, its record relogged at each take): a Boolean's, a
     /// split's, a shell's and a blend's operand, the product's
     /// aggregate, an at-rest check, the STEP writer. That is the one
     /// exception to "doors take finished bodies; none re-gates". Every
@@ -8623,7 +8662,9 @@ pub trait AtRestPolicy:
     /// body a door that takes finished bodies takes. At `f64` and `Probe`
     /// the same `Arc`, its held finish record relogged
     /// ([`AtRestPolicy::leaf`]); at a dual the same `Arc`; at the box
-    /// scalars tier 3, run here and logged.
+    /// scalars a sweep's leaf finished here and logged, and a `⊔`'s leaf
+    /// through its gate's one run per value, that run's record relogged
+    /// here at every take ([`crate::Replay`]).
     ///
     /// # Errors
     ///
@@ -8632,6 +8673,20 @@ pub trait AtRestPolicy:
         leaf: &std::sync::Arc<Self::Leaf>,
         tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished>;
+
+    /// **What a `⊔`'s gate decided over `leaf`**, where `leaf` is a
+    /// `⊔`'s replay at a box scalar: the gate's one run
+    /// ([`crate::Replay`]'s), read and not logged, for a reader of the
+    /// `⊔`'s census verdict. Each taker logs that run's record
+    /// ([`AtRestPolicy::take`]); a census verdict is no taker. `None`
+    /// for any other leaf, and at a scalar whose leaf is the finished
+    /// body ([`AtRestPolicy::leaf_as_finished`]).
+    fn leaf_census(
+        _leaf: &std::sync::Arc<Self::Leaf>,
+        _tol: Tol,
+    ) -> Option<Result<crate::LeafCensus<Self>, crate::NotFinished>> {
+        None
+    }
 
     /// **The tier-3′ census over a finished body and its contact
     /// records**: [`crate::AtRestBody::validate_pseudomanifold`]'s
@@ -8661,8 +8716,8 @@ pub trait AtRestPolicy:
 /// those two lanes by their constructors and hands them to passes and
 /// certificates that hold [`AtRestPolicy::QuadLane`] and
 /// [`AtRestPolicy::RegionLane`]; this bound says the two spellings are
-/// one type. It equates two of the ten doors, the two a certified door
-/// constructs; the other eight are read from the policy wherever they
+/// one type. It equates two of the eleven doors, the two a certified door
+/// constructs; the other nine are read from the policy wherever they
 /// are held.
 pub trait CertifiedPolicy:
     geom_core::Certifies + AtRestPolicy<QuadLane = QuadLane<Self>, RegionLane = crate::RegionLane<Self>>
@@ -8690,35 +8745,6 @@ impl AtRestPolicy for f64 {
     /// pcurves.
     fn fitted_lane() -> Option<Self::FittedLane> {
         Some(geom_brep::FittedLane::certified())
-    }
-
-    /// The decide-with-escalation lane certifies, so its door mints and
-    /// certifies.
-    fn attach_edge(
-        spec: geom_brep::EdgeCurveSpec<Self>,
-        start: Point3<Self>,
-        end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        stated: Option<&geom_brep::StatedImage<Self>>,
-        locus: &[&geom_brep::LocusCertificate<Self>],
-    ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
-        crate::policy_lane::certifying_attach(
-            spec, start, end, surfaces, reach, band, stated, locus,
-        )
-    }
-
-    fn reattach_edge(
-        curve: &geom_brep::EdgeCurve<Self>,
-        start: Point3<Self>,
-        end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        stated: Option<&geom_brep::StatedImage<Self>>,
-    ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
-        crate::policy_lane::certifying_reattach(curve, start, end, surfaces, reach, band, stated)
     }
 
     type SplineFoot = geom_brep::SplineFoot<Self>;
@@ -8786,6 +8812,11 @@ impl AtRestPolicy for f64 {
         None
     }
 
+    /// No place is read: a point build's value is its point.
+    fn anchor_place() -> Option<geom_brep::AnchorPlace<Self>> {
+        None
+    }
+
     type Finished = crate::AtRestBody<Self>;
 
     fn finish_completed(
@@ -8837,11 +8868,15 @@ impl AtRestPolicy for f64 {
         let finished = Self::finish_assembled_completed(assembled, tol);
         let record = scope.finish();
         match finished {
-            Ok(censused) => Ok(crate::CensusedLeaf {
-                leaf: censused.body.holding(record),
-                rows: censused.rows,
-                findings: censused.findings,
-            }),
+            Ok(censused) => {
+                let body = std::sync::Arc::new(censused.body.holding(record));
+                Ok(crate::CensusedLeaf::Finished {
+                    leaf: std::sync::Arc::clone(&body),
+                    body,
+                    rows: censused.rows,
+                    findings: censused.findings,
+                })
+            }
             Err(refused) => {
                 geom_core::k_stats::relog(&record);
                 Err(refused)
@@ -8900,35 +8935,6 @@ impl AtRestPolicy for geom_core::Probe {
     /// where the offset fit above, written at `f64` alone, stays out.
     fn fitted_lane() -> Option<Self::FittedLane> {
         Some(geom_brep::FittedLane::certified())
-    }
-
-    /// As the fitted door above: certification rights decide it, and
-    /// the recording scalar holds them.
-    fn attach_edge(
-        spec: geom_brep::EdgeCurveSpec<Self>,
-        start: Point3<Self>,
-        end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        stated: Option<&geom_brep::StatedImage<Self>>,
-        locus: &[&geom_brep::LocusCertificate<Self>],
-    ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
-        crate::policy_lane::certifying_attach(
-            spec, start, end, surfaces, reach, band, stated, locus,
-        )
-    }
-
-    fn reattach_edge(
-        curve: &geom_brep::EdgeCurve<Self>,
-        start: Point3<Self>,
-        end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        stated: Option<&geom_brep::StatedImage<Self>>,
-    ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
-        crate::policy_lane::certifying_reattach(curve, start, end, surfaces, reach, band, stated)
     }
 
     type SplineFoot = geom_brep::SplineFoot<Self>;
@@ -8998,6 +9004,11 @@ impl AtRestPolicy for geom_core::Probe {
         None
     }
 
+    /// No place is read: the recording scalar's value is its point.
+    fn anchor_place() -> Option<geom_brep::AnchorPlace<Self>> {
+        None
+    }
+
     type Finished = crate::AtRestBody<Self>;
 
     fn finish_completed(
@@ -9049,11 +9060,15 @@ impl AtRestPolicy for geom_core::Probe {
         let finished = Self::finish_assembled_completed(assembled, tol);
         let record = scope.finish();
         match finished {
-            Ok(censused) => Ok(crate::CensusedLeaf {
-                leaf: censused.body.holding(record),
-                rows: censused.rows,
-                findings: censused.findings,
-            }),
+            Ok(censused) => {
+                let body = std::sync::Arc::new(censused.body.holding(record));
+                Ok(crate::CensusedLeaf::Finished {
+                    leaf: std::sync::Arc::clone(&body),
+                    body,
+                    rows: censused.rows,
+                    findings: censused.findings,
+                })
+            }
             Err(refused) => {
                 geom_core::k_stats::relog(&record);
                 Err(refused)
@@ -9108,35 +9123,6 @@ impl AtRestPolicy for geom_core::interval::Interval {
     /// brackets are what the C2 certificate's hull bound is made of.
     fn fitted_lane() -> Option<Self::FittedLane> {
         Some(geom_brep::FittedLane::certified())
-    }
-
-    /// The certified interval scalar certifies: its brackets are what
-    /// the limbs' hull bounds are made of.
-    fn attach_edge(
-        spec: geom_brep::EdgeCurveSpec<Self>,
-        start: Point3<Self>,
-        end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        stated: Option<&geom_brep::StatedImage<Self>>,
-        locus: &[&geom_brep::LocusCertificate<Self>],
-    ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
-        crate::policy_lane::certifying_attach(
-            spec, start, end, surfaces, reach, band, stated, locus,
-        )
-    }
-
-    fn reattach_edge(
-        curve: &geom_brep::EdgeCurve<Self>,
-        start: Point3<Self>,
-        end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        stated: Option<&geom_brep::StatedImage<Self>>,
-    ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
-        crate::policy_lane::certifying_reattach(curve, start, end, surfaces, reach, band, stated)
     }
 
     type SplineFoot = geom_brep::SplineFoot<Self>;
@@ -9205,6 +9191,15 @@ impl AtRestPolicy for geom_core::interval::Interval {
         Some(crate::ClearanceLane::certified())
     }
 
+    /// The door: an enclosure's anchor is read at a place of itself.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "anchor_place: the door is spent only by the slide, whose carrier is the stored carrier's set at every place of the anchor"
+    )]
+    fn anchor_place() -> Option<geom_brep::AnchorPlace<Self>> {
+        Some(geom_brep::AnchorPlace::new())
+    }
+
     type Finished = crate::AtRestBody<Self>;
 
     fn finish_completed(
@@ -9239,11 +9234,7 @@ impl AtRestPolicy for geom_core::interval::Interval {
         assembled: crate::CompletedAssembled<Self>,
         _tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        Ok(crate::CensusedLeaf {
-            leaf: crate::Replay::of_assembled(assembled.into_assembled())?,
-            rows: Vec::new(),
-            findings: Vec::new(),
-        })
+        crate::finish::box_leaf::assembled(assembled)
     }
 
     fn leaf_as_finished(_leaf: &Self::Leaf) -> Option<&Self::Finished> {
@@ -9254,11 +9245,14 @@ impl AtRestPolicy for geom_core::interval::Interval {
         leaf: &std::sync::Arc<Self::Leaf>,
         tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
-        match leaf.assembled() {
-            Some(assembled) => Self::finish_assembled(assembled, tol).map(|censused| censused.body),
-            None => Self::finish(leaf.built(), tol),
-        }
-        .map(std::sync::Arc::new)
+        crate::finish::box_leaf::take(leaf, tol)
+    }
+
+    fn leaf_census(
+        leaf: &std::sync::Arc<Self::Leaf>,
+        tol: Tol,
+    ) -> Option<Result<crate::LeafCensus<Self>, crate::NotFinished>> {
+        crate::finish::box_leaf::census(leaf, tol)
     }
 
     fn census_at_rest(
@@ -9307,35 +9301,6 @@ where
     /// certifying scalar still mints and re-derives fitted caches.
     fn fitted_lane() -> Option<Self::FittedLane> {
         Some(geom_brep::FittedLane::certified())
-    }
-
-    /// The base scalar's door, run at `Sym<T>`, for the reason the
-    /// fitted door above gives.
-    fn attach_edge(
-        spec: geom_brep::EdgeCurveSpec<Self>,
-        start: Point3<Self>,
-        end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        stated: Option<&geom_brep::StatedImage<Self>>,
-        locus: &[&geom_brep::LocusCertificate<Self>],
-    ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
-        crate::policy_lane::certifying_attach(
-            spec, start, end, surfaces, reach, band, stated, locus,
-        )
-    }
-
-    fn reattach_edge(
-        curve: &geom_brep::EdgeCurve<Self>,
-        start: Point3<Self>,
-        end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        stated: Option<&geom_brep::StatedImage<Self>>,
-    ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
-        crate::policy_lane::certifying_reattach(curve, start, end, surfaces, reach, band, stated)
     }
 
     type SplineFoot = geom_brep::SplineFoot<Self>;
@@ -9410,6 +9375,15 @@ where
         T::clearance_lane().map(|_| crate::ClearanceLane::certified())
     }
 
+    /// The door, reading the value channel's bracket.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "anchor_place: the door is spent only by the slide, whose carrier is the stored carrier's set at every place of the anchor"
+    )]
+    fn anchor_place() -> Option<geom_brep::AnchorPlace<Self>> {
+        Some(geom_brep::AnchorPlace::new())
+    }
+
     type Finished = crate::AtRestBody<Self>;
 
     fn finish_completed(
@@ -9444,11 +9418,7 @@ where
         assembled: crate::CompletedAssembled<Self>,
         _tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        Ok(crate::CensusedLeaf {
-            leaf: crate::Replay::of_assembled(assembled.into_assembled())?,
-            rows: Vec::new(),
-            findings: Vec::new(),
-        })
+        crate::finish::box_leaf::assembled(assembled)
     }
 
     fn leaf_as_finished(_leaf: &Self::Leaf) -> Option<&Self::Finished> {
@@ -9459,11 +9429,14 @@ where
         leaf: &std::sync::Arc<Self::Leaf>,
         tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
-        match leaf.assembled() {
-            Some(assembled) => Self::finish_assembled(assembled, tol).map(|censused| censused.body),
-            None => Self::finish(leaf.built(), tol),
-        }
-        .map(std::sync::Arc::new)
+        crate::finish::box_leaf::take(leaf, tol)
+    }
+
+    fn leaf_census(
+        leaf: &std::sync::Arc<Self::Leaf>,
+        tol: Tol,
+    ) -> Option<Result<crate::LeafCensus<Self>, crate::NotFinished>> {
+        crate::finish::box_leaf::census(leaf, tol)
     }
 
     fn census_at_rest(
@@ -9491,9 +9464,9 @@ where
 /// geometry beyond it (trait docs). The base-scalar evaluation
 /// of the same recipe is where these bits are validated — the DL3
 /// pairing obligation.
-impl<T> AtRestPolicy for geom_core::Dual<T>
+impl<T, D> AtRestPolicy for geom_core::Dual<T, D>
 where
-    geom_core::Dual<T>: Decide
+    geom_core::Dual<T, D>: Decide
         + geom_core::TangentTransport
         + geom_brep::ScalarLanes
         + geom_brep::curve_face::StoresCrossing,
@@ -9521,36 +9494,6 @@ where
     /// scalar.
     fn fitted_lane() -> Option<Self::FittedLane> {
         None
-    }
-
-    /// **A dual's door only mints** (DL1, DL3): it constructs the
-    /// canonical description, carrier and interval, and the edge
-    /// carries no certificate. What the dual measures is read against
-    /// the input-identical certifying evaluation, which holds it.
-    fn attach_edge(
-        spec: geom_brep::EdgeCurveSpec<Self>,
-        _start: Point3<Self>,
-        _end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        _reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        _stated: Option<&geom_brep::StatedImage<Self>>,
-        _locus: &[&geom_brep::LocusCertificate<Self>],
-    ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
-        crate::policy_lane::minting_attach(spec, surfaces, band)
-    }
-
-    /// The mint, run again on the edge as it stands.
-    fn reattach_edge(
-        curve: &geom_brep::EdgeCurve<Self>,
-        _start: Point3<Self>,
-        _end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        _reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        _stated: Option<&geom_brep::StatedImage<Self>>,
-    ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
-        crate::policy_lane::minting_reattach(curve, surfaces, band)
     }
 
     type SplineFoot = geom_core::NoLane;
@@ -9627,6 +9570,12 @@ where
         None
     }
 
+    /// No place is read: a dual carries its tangent, and the door has
+    /// no value at a scalar that carries one.
+    fn anchor_place() -> Option<geom_brep::AnchorPlace<Self>> {
+        None
+    }
+
     type Finished = crate::Replay<Self>;
 
     /// Tier 2 alone: a dual certifies nothing (DL1), so its finished
@@ -9669,10 +9618,14 @@ where
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        Self::finish_assembled_completed(assembled, tol).map(|censused| crate::CensusedLeaf {
-            leaf: censused.body,
-            rows: censused.rows,
-            findings: censused.findings,
+        Self::finish_assembled_completed(assembled, tol).map(|censused| {
+            let body = std::sync::Arc::new(censused.body);
+            crate::CensusedLeaf::Finished {
+                leaf: std::sync::Arc::clone(&body),
+                body,
+                rows: censused.rows,
+                findings: censused.findings,
+            }
         })
     }
 
@@ -10235,12 +10188,12 @@ mod face_list_door_tests {
                     .volume
             };
             let before = read(&body);
-            for (_, surface) in body.surfaces.iter_mut() {
-                match surface {
-                    crate::SurfaceSlot::Described(Surface::Plane { frame, .. }) => {
+            for (_, slot) in body.surfaces.iter_mut() {
+                match slot.plain_mut_for_tests() {
+                    Some(Surface::Plane { frame, .. }) => {
                         *frame = frame.translated(frame.u_ref() * slide)
                     }
-                    crate::SurfaceSlot::Described(Surface::Cylinder { frame, .. }) => {
+                    Some(Surface::Cylinder { frame, .. }) => {
                         *frame = frame.translated(frame.axis() * slide)
                     }
                     _ => {}
@@ -10815,6 +10768,7 @@ mod shell_reference_rows {
                 )),
                 about,
                 Some(crate::test_support::pinned_len(tol)),
+                <f64 as AtRestPolicy>::anchor_place(),
             )
         })
         .unwrap();
@@ -10929,6 +10883,7 @@ mod shell_reference_rows {
                     )),
                     first_start(f),
                     Some(crate::test_support::pinned_len(tol)),
+                    <f64 as AtRestPolicy>::anchor_place(),
                 )
             })
             .unwrap();
