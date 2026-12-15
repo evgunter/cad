@@ -358,6 +358,7 @@ use topo::{Body, EdgeKey, FaceKey};
 use crate::cert;
 use crate::chart_table::{AnalyticRow, ChartRow, RowEnd, SingularPoint, at_a_singular_point};
 use crate::chords::ChordPass;
+use crate::division::FaceDivision;
 use crate::nurbs_cert::{FaceBounds, NurbsCellGrid};
 use crate::planar::{Pinches, Walk, shoelace2};
 use crate::region::{Sides, classify_faces};
@@ -457,7 +458,7 @@ pub(crate) const BOUNDARY_CLEARANCE: f64 = 1.0 / 16.0;
 /// nappe holds the apex inside an edge, which no finished body has:
 /// finish refuses a chart singularity in a face's closure that is not a
 /// vertex (`topo::ValidationError::ChartSingularityNotAVertex`).
-fn walkable(surface: &Surface<f64>, lift: &FaceLift<f64>, singular: &HashSet<u32>) -> bool {
+fn walkable(surface: &Surface<f64>, lift: &FaceLift<f64>, apex: bool) -> bool {
     if !matches!(surface, Surface::Cylinder { .. } | Surface::Cone { .. })
         || !lift.rings().is_empty()
     {
@@ -472,10 +473,48 @@ fn walkable(surface: &Surface<f64>, lift: &FaceLift<f64>, singular: &HashSet<u32
         return false;
     };
     match crate::ruled_walk::rim_runs(&line) {
-        1 => !singular.is_empty(),
-        2 => singular.is_empty(),
+        1 => apex,
+        2 => !apex,
         _ => false,
     }
+}
+
+/// **The analytic row of a face the chart lane lays a lattice on**, or
+/// `None` where it lays none: a face off an analytic chart, or one the
+/// walk takes ([`walkable`]). `lift` is the face's domain
+/// ([`face_domain`]), and the apex the walk reads is a loop vertex on a
+/// singular point of the row at `band`, as [`singular_vertices`] reads
+/// it. A vertex whose place there the band does not decide answers
+/// `None`: the lane refuses that face at its own turn. The division of
+/// the turn reads its runs here (`crate::division`).
+pub(crate) fn lattice_row<'s>(
+    body: &Body<f64>,
+    fk: FaceKey,
+    surface: &'s Surface<f64>,
+    lift: &FaceLift<f64>,
+    band: geom_core::Band,
+) -> Option<AnalyticRow<'s>> {
+    let row = AnalyticRow::of(body, fk, surface).ok()?;
+    let mut apex = false;
+    for lifted in every_loop(lift).flat_map(Lift::rows) {
+        let edge = body.get_half_edge(lifted.half_edge)?.edge;
+        let (a, b) = body.edge_vertices(edge)?;
+        for vk in [a, b] {
+            let p = topo::readback::vertex_point(body, vk).ok()?;
+            apex |= row.is_singular(p, band).ok()?;
+        }
+    }
+    (!walkable(surface, lift, apex)).then_some(row)
+}
+
+/// **The chart points row `i` of `lift` runs between**, its entry and its
+/// exit: the trim polygon's corners there ([`loop_polygon`]), and what the
+/// division reads a rim's ends as (`crate::division`).
+pub(crate) fn row_ends(
+    lift: &Lift<f64>,
+    i: usize,
+) -> (geom_core::Point2<f64>, geom_core::Point2<f64>) {
+    (lift.joint_point(i), lift.exit_point(i))
 }
 
 /// Whether a lifted row is a straight side of a ruled chart: `Some(true)`
@@ -582,7 +621,8 @@ pub(crate) fn tessellate_trimmed(
     bounds: &FaceBounds,
     lift: &FaceLift<f64>,
     clearance: f64,
-) -> Result<Patch, TessellateError> {
+    division: Option<(&FaceDivision, Means)>,
+) -> Result<Laid, TessellateError> {
     let face = body
         .get_face(fk)
         .ok_or(TessellateError::MissingEntity { what: "face" })?;
@@ -617,9 +657,14 @@ pub(crate) fn tessellate_trimmed(
     // walked, and every other face takes the lattice.
     let straight = straight_sides(body, lift)?;
     if let ChartRow::Analytic(ref a) = row
-        && walkable(surface, lift, &singular)
+        && walkable(surface, lift, !singular.is_empty())
     {
-        return walk_face(body, fk, a, &straight, &polygon, &singular, shared, tol);
+        assert!(
+            division.is_none(),
+            "face {fk:?}: the walk takes it, so it lays no lattice and is in no run"
+        );
+        return walk_face(body, fk, a, &straight, &polygon, &singular, shared, tol)
+            .map(Laid::Patch);
     }
     // A CHART WITH SINGULAR POINTS keeps its polygon to the shapes
     // `singular_row_shape` admits: no point past a row that ends the
@@ -653,11 +698,30 @@ pub(crate) fn tessellate_trimmed(
             // and the lattice the row lays from them: its columns counted at
             // the angular width, its rows from that width.
             let (hu, hv) = arm_steps(a, tol.delta);
-            let nu = repeat_columns(
-                &polygon,
-                (u0, u1),
-                a.axis_count(geom_brep::ChartAxis::U, u1 - u0, hu)?,
-            )?;
+            // The columns: on a face of a run, the run's division read in
+            // this chart (`crate::division`), whose step is the one its
+            // clearance box reads; elsewhere the window counted at the
+            // angular width, kept off #678's shape (`repeat_columns`).
+            let (columns, column_step) = match division {
+                Some((d, _)) => (
+                    d.columns((u0, u1), fk).into_iter().map(|c| c.u).collect(),
+                    d.step,
+                ),
+                None => {
+                    let nu = repeat_columns(
+                        &polygon,
+                        (u0, u1),
+                        a.axis_count(geom_brep::ChartAxis::U, u1 - u0, hu)?,
+                    )?;
+                    #[allow(clippy::cast_precision_loss)]
+                    let columns: Vec<f64> = (1..nu)
+                        .map(|i| u0 + (u1 - u0) * (i as f64 / nu as f64))
+                        .collect();
+                    #[allow(clippy::cast_precision_loss)]
+                    (columns, (u1 - u0) / nu as f64)
+                }
+            };
+            let nu = columns.len() + 1;
             let width = a.width(geom_brep::ChartAxis::U, hu);
             let rows =
                 a.lattice_rows((v0, v1), (width, hv), on_one_meridian(&polygon, (u0, u1)))?;
@@ -668,7 +732,7 @@ pub(crate) fn tessellate_trimmed(
                 None => rows,
             };
             (
-                lattice_candidates((u0, u1), (v0, v1), nu, &rows),
+                lattice_candidates(&columns, column_step, (v0, v1), &rows),
                 None,
                 // The cone's CDT runs in its development and reads no
                 // metric; every other arm's rows are uniform, one fewer
@@ -723,7 +787,7 @@ pub(crate) fn tessellate_trimmed(
     // falsification accumulator above exists for. It is never `None`
     // after the loop: an attempt asks for a rebuild only within its
     // cause's budget (`Rounds`), so the loop ends accepting or refusing.
-    let mut outcome: Option<Result<Patch, TessellateError>> = None;
+    let mut outcome: Option<Result<Laid, TessellateError>> = None;
     let plane = CdtPlane::of(&row, metric, &polygon, &singular);
     let runs = developed_runs(plane, &polygon, &singular, &|i| {
         is_straight(&straight, &polygon, i)
@@ -752,9 +816,9 @@ pub(crate) fn tessellate_trimmed(
     // (`TrimmedFace::lay`), decided once, here. The retry loop appends
     // fold points, each strictly inside a kept triangle, and correction
     // points, each on a kept triangle's free side.
-    let mut candidates = trimmed.lay(&lattice);
+    let (mut candidates, met) = trimmed.lay(&lattice, division.is_some());
     let mut rounds = Rounds::default();
-    for _ in 0..=budget(MAX_FOLD_ROUNDS) + crate::correction::budget() {
+    for attempt in 0..=budget(MAX_FOLD_ROUNDS) + crate::correction::budget() {
         // THIS ATTEMPT's columns, cleared at its FIRST line: a
         // discarded attempt's triangles must not contribute to numbers
         // that describe the mesh the face exits on, and every path out
@@ -768,9 +832,27 @@ pub(crate) fn tessellate_trimmed(
             &mut measure,
             &mut falsification,
         ) {
-            Ok(Next::Rebuild) => {}
+            Ok(Next::Rebuild) => {
+                if attempt == 0
+                    && let Some((d, Means::Read)) = division
+                {
+                    let points = declines(&DeclineRead {
+                        body,
+                        fk,
+                        division: d,
+                        window: (u0, u1),
+                        polygon: &polygon,
+                        lattice: &lattice,
+                        met: &met,
+                        folded: &measure.folded,
+                    })?;
+                    if !points.is_empty() {
+                        return Ok(Laid::Declines(points));
+                    }
+                }
+            }
             Ok(Next::Accept(patch)) => {
-                outcome = Some(Ok(patch));
+                outcome = Some(Ok(Laid::Patch(patch)));
                 break;
             }
             Err(e) => {
@@ -868,6 +950,9 @@ struct AttemptMeasure {
     worst_dev: f64,
     worst_dev_cert: f64,
     dev_samples: u64,
+    /// The attempt's triangles read folded, by their corners: what the
+    /// clearance's means reads of a first attempt ([`declines`]).
+    folded: Vec<[Corner; 3]>,
 }
 
 impl AttemptMeasure {
@@ -877,8 +962,18 @@ impl AttemptMeasure {
             worst_dev: f64::NAN,
             worst_dev_cert: f64::NAN,
             dev_samples: 0,
+            folded: Vec::new(),
         }
     }
+}
+
+/// **What the chart lane makes of a face**: its patch, or the division
+/// points the clearance's means does not lay, in which case the face is
+/// meshed again with its run's division laid without them
+/// (`crates/mesh/README.md` `[mesh.sizing]`, the clearance bullet).
+pub(crate) enum Laid {
+    Patch(Patch),
+    Declines(Vec<crate::division::DivisionPoint>),
 }
 
 /// What an attempt that did not refuse asks of the retry loop.
@@ -1059,7 +1154,7 @@ impl TrimmedFace<'_> {
     }
 
     /// The lattice the face lays ([`lay`]) at its clearance.
-    fn lay(&self, nodes: &[Node]) -> Vec<(f64, f64)> {
+    fn lay(&self, nodes: &[Node], note: bool) -> (Vec<(f64, f64)>, Vec<(usize, usize)>) {
         lay(
             nodes,
             self.clearance,
@@ -1067,6 +1162,7 @@ impl TrimmedFace<'_> {
             self.polygon,
             self.singular,
             self.creases,
+            note,
         )
     }
 
@@ -1593,6 +1689,7 @@ impl TrimmedFace<'_> {
                 })?;
                 if self.folded(normal, tri, singular) {
                     a_fold = true;
+                    measure.folded.push(corners);
                 }
                 let (bound, scale) = self.row.cert(tri, uv, singular);
                 // The attempt's verdict takes the triangle in, its worst bound
@@ -1839,7 +1936,10 @@ fn cdt_key(p: SpadePoint<f64>) -> (u64, u64) {
 /// each copy clears ([`Node`], "its own step").
 ///
 /// Nothing is merged or moved: a node is laid or it is not, and the
-/// decision is made before the first attempt.
+/// decision is made before the first attempt. Where `note`, beside them
+/// every (node, side) whose box and side meet, by index: what the
+/// clearance's means reads ([`declines`]).
+#[allow(clippy::too_many_arguments)] // the nodes, the clearance and what it reads
 fn lay(
     nodes: &[Node],
     c: f64,
@@ -1847,7 +1947,9 @@ fn lay(
     polygon: &TrimPolygon,
     singular: &HashSet<u32>,
     creases: Option<&Creases>,
-) -> Vec<(f64, f64)> {
+    note: bool,
+) -> (Vec<(f64, f64)>, Vec<(usize, usize)>) {
+    let mut met = Vec::new();
     let mut near = vec![false; nodes.len()];
     // Each row's run of `nodes`, and the widest window a side's
     // search has to open either way.
@@ -1875,7 +1977,14 @@ fn lay(
                 if nodes[k].u > u_hi + reach_u {
                     break;
                 }
-                near[k] = near[k] || side.meets(&nodes[k], c);
+                if note {
+                    if side.meets(&nodes[k], c) {
+                        near[k] = true;
+                        met.push((k, i));
+                    }
+                } else {
+                    near[k] = near[k] || side.meets(&nodes[k], c);
+                }
             }
         }
     }
@@ -1907,7 +2016,101 @@ fn lay(
         }
         start = end;
     }
-    laid
+    (laid, met)
+}
+
+/// **Whether a face reads the clearance's means**: on a first meshing
+/// of its run, with every division point laid, it does; on the meshing
+/// after a decline it does not, so a run is meshed again at most once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Means {
+    Read,
+    Unread,
+}
+
+/// What [`declines`] reads of a face's first attempt.
+struct DeclineRead<'r> {
+    body: &'r Body<f64>,
+    fk: FaceKey,
+    division: &'r FaceDivision,
+    window: (f64, f64),
+    polygon: &'r TrimPolygon,
+    lattice: &'r [Node],
+    /// Every (node, side) whose box and side met ([`lay`]).
+    met: &'r [(usize, usize)],
+    folded: &'r [[Corner; 3]],
+}
+
+/// **The clearance's means** (`crates/mesh/README.md` `[mesh.sizing]`,
+/// the clearance bullet): the division points a face's first attempt,
+/// with every one laid, says are not to be laid. A division point is
+/// declined where all of these hold:
+///
+/// - a lattice node on its line is not laid, because a side of the trim
+///   polygon meets the node's box;
+/// - that side's edge meets a rim of this face that takes a chord point
+///   on the line, at a vertex, and does not cross the line;
+/// - the first attempt holds a fold with a corner at one of that side's
+///   points and another on the line;
+/// - and the run can do without it: every rim that takes a chord point
+///   there keeps its pieces within the sizing's bound on a rim piece
+///   ([`crate::division::Line::declinable`]).
+///
+/// Where one fails the line stands, and a fold there is corrected or
+/// refused as any other.
+fn declines(r: &DeclineRead<'_>) -> Result<Vec<crate::division::DivisionPoint>, TessellateError> {
+    let d = r.division;
+    let columns = d.columns(r.window, r.fk);
+    let mut out = Vec::new();
+    for &(k, i) in r.met {
+        let node = &r.lattice[k];
+        let Some(column) = columns.iter().find(|c| c.u == node.u) else {
+            continue;
+        };
+        let line = &d.lines[column.line];
+        let Some(point) = line.point.filter(|_| line.declinable) else {
+            continue;
+        };
+        if out.contains(&point) {
+            continue;
+        }
+        let edge = r.polygon.edges[i];
+        let ids = [r.polygon.points[i].2, r.polygon.points[r.polygon.next(i)].2];
+        // The side's edge, across this face's chart: whether it crosses
+        // the line.
+        let (lo, hi) = (0..r.polygon.points.len())
+            .filter(|&j| r.polygon.edges[j] == edge)
+            .flat_map(|j| [r.polygon.points[j].0, r.polygon.points[r.polygon.next(j)].0])
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), u| {
+                (lo.min(u), hi.max(u))
+            });
+        if lo < column.u - d.merge && hi > column.u + d.merge {
+            continue;
+        }
+        let (a, b) = crate::chords::edge_ends(r.body, edge)?;
+        let mut meets = false;
+        for (&rim, lines) in &d.carried {
+            if rim == edge || !lines.contains(&column.line) {
+                continue;
+            }
+            let (c0, c1) = crate::chords::edge_ends(r.body, rim)?;
+            meets |= [c0, c1].iter().any(|v| *v == a || *v == b);
+        }
+        if !meets {
+            continue;
+        }
+        let folds_here = r.folded.iter().any(|tri| {
+            (0..3).any(|x| {
+                matches!(tri[x].id, PatchVertex::Shared(id) if ids.contains(&id))
+                    && (0..3).any(|y| y != x && d.on(tri[y].uv[0], column.u))
+            })
+        });
+        if folds_here {
+            out.push(point);
+        }
+    }
+    out.sort();
+    Ok(out)
 }
 
 /// **One side of the trim polygon, where the triangulation holds it
@@ -2768,19 +2971,17 @@ fn repeat_columns(
     Ok(nu)
 }
 
-/// The interior grid candidates of every analytic arm: the trim box's
-/// `u` window divided into `nu` columns, at each of `rows`
+/// The interior grid candidates of every analytic arm: each of
+/// `columns`, interior to the trim box's `u` window, at each of `rows`
 /// ([`AnalyticRow::lattice_rows`]), interior points only (the box
-/// boundary is at or outside the trim polygon). Generated in (v, u)
-/// row-major order; sorted anyway so every arm hands the retry loop the
-/// same invariant.
+/// boundary is at or outside the trim polygon), each node's column step
+/// `hu`. Generated in (v, u) row-major order; sorted anyway so every arm
+/// hands the retry loop the same invariant.
 ///
-/// At `nu == 1` (or no row) a range below is empty and the other axis'
-/// computed count is dropped (issue 685): the candidates are seeds, and
-/// the per-triangle certificate is the stated guarantee.
-fn lattice_candidates(u: (f64, f64), v: (f64, f64), nu: usize, rows: &[f64]) -> Vec<Node> {
-    #[allow(clippy::cast_precision_loss)]
-    let hu = (u.1 - u.0) / nu as f64;
+/// With no column (or no row) the other axis' computed count is dropped
+/// (issue 685): the candidates are seeds, and the per-triangle
+/// certificate is the stated guarantee.
+fn lattice_candidates(columns: &[f64], hu: f64, v: (f64, f64), rows: &[f64]) -> Vec<Node> {
     let mut cand = Vec::new();
     for (k, &vv) in rows.iter().enumerate() {
         // A row's own step: the smaller of its gaps to the lines beside
@@ -2792,9 +2993,7 @@ fn lattice_candidates(u: (f64, f64), v: (f64, f64), nu: usize, rows: &[f64]) -> 
         let below = if k == 0 { v.0 } else { rows[k - 1] };
         let above = rows.get(k + 1).copied().unwrap_or(v.1);
         let step = (hu, (vv - below).abs().min((above - vv).abs()));
-        for i in 1..nu {
-            #[allow(clippy::cast_precision_loss)]
-            let uu = u.0 + (u.1 - u.0) * (i as f64 / nu as f64);
+        for &uu in columns {
             cand.push(Node {
                 u: uu,
                 v: vv,
@@ -3222,9 +3421,9 @@ fn loop_polygon(
         let points: Vec<(f64, f64)> = (0..n)
             .map(|k| {
                 let uv = if k == 0 {
-                    lift.joint_point(row_index)
+                    row_ends(lift, row_index).0
                 } else if k == n - 1 {
-                    lift.exit_point(row_index)
+                    row_ends(lift, row_index).1
                 } else {
                     image.eval(ts[if forward { k } else { n - 1 - k }])
                 };
@@ -4222,7 +4421,9 @@ pub(super) mod tests {
             &super::TrimPolygon::of_loops(&outer, &[]),
             &HashSet::new(),
             Some(c),
+            false,
         )
+        .0
     }
 
     /// The step the crease rows give their nodes: finer than any grid
@@ -4408,7 +4609,7 @@ pub(super) mod tests {
         }
         let mut bounds = crate::nurbs_cert::FaceBounds::new();
         let routes = crate::tessellate::Routes::witness(&body);
-        crate::chords::compute_chords(&body, 5e-3, &routes, &vids, &mut positions, &mut bounds)
+        crate::chords::witness_chords(&body, 5e-3, &routes, &vids, &mut positions, &mut bounds)
             .unwrap();
         let rims = body
             .edges()
@@ -4636,7 +4837,7 @@ pub(super) mod tests {
         }
         let mut bounds = crate::nurbs_cert::FaceBounds::new();
         let routes = crate::tessellate::Routes::witness(&body);
-        let chords: ChordPass = crate::chords::compute_chords(
+        let (chords, _): (ChordPass, _) = crate::chords::witness_chords(
             &body,
             delta,
             &routes,
@@ -4870,7 +5071,7 @@ pub(super) mod tests {
                 }
                 let mut bounds = crate::nurbs_cert::FaceBounds::new();
                 let routes = crate::tessellate::Routes::witness(&body);
-                let chords: ChordPass = crate::chords::compute_chords(
+                let (chords, _): (ChordPass, _) = crate::chords::witness_chords(
                     &body,
                     delta,
                     &routes,
@@ -5713,8 +5914,8 @@ pub(super) mod tests {
         }
         let mut bounds = crate::nurbs_cert::FaceBounds::new();
         let routes = crate::tessellate::Routes::witness(&body);
-        let chords: ChordPass =
-            crate::chords::compute_chords(&body, 1e-2, &routes, &vids, &mut positions, &mut bounds)
+        let (chords, _): (ChordPass, _) =
+            crate::chords::witness_chords(&body, 1e-2, &routes, &vids, &mut positions, &mut bounds)
                 .unwrap();
         let mut with_poles = 0;
         for (fk, face) in body.faces() {
@@ -5949,12 +6150,14 @@ pub(super) mod tests {
             .collect();
         #[allow(clippy::cast_precision_loss)]
         let rows: Vec<f64> = (1..23).map(|j| 3.0 * (j as f64 / 23.0)).collect();
-        let nodes = super::lattice_candidates((0.0, 4.0), (0.0, 3.0), 37, &rows);
+        #[allow(clippy::cast_precision_loss)]
+        let columns: Vec<f64> = (1..37).map(|i| 4.0 * (i as f64 / 37.0)).collect();
+        let nodes = super::lattice_candidates(&columns, 4.0 / 37.0, (0.0, 3.0), &rows);
         let plane = super::CdtPlane::Lattice { metric: 1.0 };
         let mut before: Option<Vec<(f64, f64)>> = None;
         let shipped = super::BOUNDARY_CLEARANCE;
         for c in [4.0 * shipped, 2.0 * shipped, shipped] {
-            let laid = super::lay(&nodes, c, plane, &trim, &HashSet::new(), None);
+            let laid = super::lay(&nodes, c, plane, &trim, &HashSet::new(), None, false).0;
             let (mut near_outer, mut near_ring) = (0, 0);
             for n in &nodes {
                 let half = (c * n.step.0, c * n.step.1);
@@ -6028,7 +6231,9 @@ pub(super) mod tests {
                 &super::TrimPolygon::of_loops(&outer, &[]),
                 &HashSet::new(),
                 Some(&creases),
-            );
+                false,
+            )
+            .0;
             let across = |p: &(f64, f64)| if axis == 0 { p.0 } else { p.1 };
             let mut got: Vec<f64> = laid.iter().map(|p| (across(p) - x) / (c * h)).collect();
             got.sort_by(f64::total_cmp);
@@ -6078,7 +6283,9 @@ pub(super) mod tests {
                 &polygon(d),
                 &HashSet::new(),
                 None,
+                false,
             )
+            .0
         };
         for crease in [false, true] {
             let nodes = copies(crease);
@@ -6141,7 +6348,7 @@ pub(super) mod tests {
             .collect();
         super::sort_nodes(&mut nodes);
         let c = 0.25;
-        let laid = super::lay(&nodes, c, plane, &trim, &singular, None);
+        let laid = super::lay(&nodes, c, plane, &trim, &singular, None, false).0;
         let mut beside_the_apex = 0;
         for n in &nodes {
             let meets = (0..3).any(|i| {
@@ -6477,8 +6684,8 @@ pub(super) mod tests {
             positions.push(p);
         }
         let mut bounds = crate::nurbs_cert::FaceBounds::new();
-        let chords: ChordPass =
-            crate::chords::compute_chords(body, delta, &routes, &vids, &mut positions, &mut bounds)
+        let (chords, division): (ChordPass, _) =
+            crate::chords::witness_chords(body, delta, &routes, &vids, &mut positions, &mut bounds)
                 .unwrap();
         let tol = crate::sizing::SizingTols {
             delta,
@@ -6491,11 +6698,23 @@ pub(super) mod tests {
                 (routes.lane(fk).unwrap() == Some(crate::tessellate::Lane::Trimmed)).then(|| {
                     let lift = super::face_domain(body, fk, tol.band).unwrap();
                     let answer = super::tessellate_trimmed(
-                        body, fk, surface, &chords, &positions, &tol, &bounds, &lift, clearance,
+                        body,
+                        fk,
+                        surface,
+                        &chords,
+                        &positions,
+                        &tol,
+                        &bounds,
+                        &lift,
+                        clearance,
+                        division.face(fk).map(|d| (d, super::Means::Unread)),
                     );
                     (
                         fk,
-                        answer.map(|patch| {
+                        answer.map(|laid| {
+                            let super::Laid::Patch(patch) = laid else {
+                                unreachable!("a face that reads no means declines nothing")
+                            };
                             patch
                                 .triangles
                                 .iter()
@@ -6939,7 +7158,7 @@ pub(super) mod tests {
                 on_crease: false,
             });
             assert_eq!(
-                wedge.lay(&nodes),
+                wedge.lay(&nodes, false).0,
                 [(0.5, 0.5)],
                 "a node on the apex row is not laid: its sector holds the apex"
             );
@@ -7349,7 +7568,7 @@ pub(super) mod tests {
                 }
                 let mut bounds = crate::nurbs_cert::FaceBounds::new();
                 let routes = crate::tessellate::Routes::witness(&body);
-                let chords = crate::chords::compute_chords(
+                let (chords, _) = crate::chords::witness_chords(
                     &body,
                     1e-2,
                     &routes,

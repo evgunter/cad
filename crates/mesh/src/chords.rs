@@ -125,18 +125,32 @@ impl ChordPass {
 /// Computes every edge's chord-point ids (minting interior points into
 /// `positions`), in edge-arena order. `vids` maps topology vertices to
 /// their already-minted mesh ids.
+#[allow(clippy::too_many_arguments)] // the run's inputs, and the division's
 pub(crate) fn compute_chords(
     body: &Body<f64>,
     delta: f64,
     routes: &crate::tessellate::Routes,
+    lifts: &crate::division::Lifts<'_>,
     vids: &HashMap<topo::VertexKey, u32>,
     positions: &mut Vec<geom_core::Point3<f64>>,
     bounds: &mut FaceBounds,
-) -> Result<ChordPass, TessellateError> {
-    let mut chains = chains(body, delta, routes, vids, positions, bounds)?;
-    // The chord's lens (`crate::lens`), after every floor: a cut only adds
-    // points.
-    crate::lens::cut(body, routes, &mut chains, crate::lens::MAX_LENS_ROUNDS)?;
+    declined: &crate::division::Declined,
+) -> Result<(ChordPass, crate::division::Division), TessellateError> {
+    let (chains, floors) = chains(body, delta, routes, vids, positions, bounds)?;
+    // The run's one division of the turn, then the chord's lens
+    // (`crate::lens`), after every floor: a cut only adds points
+    // (`crate::division::lay`).
+    let (chains, division) = crate::division::lay(
+        &crate::division::Run {
+            body,
+            routes,
+            lifts,
+            delta,
+        },
+        &chains,
+        &floors,
+        declined,
+    )?;
     let mut chords = HashMap::new();
     // Chord PARAMETERS per edge (`he_plus`-forward, endpoints
     // included) — the trimmed-face lane evaluates pcurves at exactly
@@ -163,11 +177,48 @@ pub(crate) fn compute_chords(
         params.insert(ek, ts);
         holders.insert(ek, edge_holders(body, ek)?);
     }
-    Ok(ChordPass {
-        ids: chords,
-        params,
-        holders,
-    })
+    Ok((
+        ChordPass {
+            ids: chords,
+            params,
+            holders,
+        },
+        division,
+    ))
+}
+
+/// [`compute_chords`] as a unit row of one pass calls it: every chart
+/// face's domain read at the routes' band, and nothing declined.
+#[cfg(test)]
+pub(crate) fn witness_chords(
+    body: &Body<f64>,
+    delta: f64,
+    routes: &crate::tessellate::Routes,
+    vids: &HashMap<topo::VertexKey, u32>,
+    positions: &mut Vec<geom_core::Point3<f64>>,
+    bounds: &mut FaceBounds,
+) -> Result<(ChordPass, crate::division::Division), TessellateError> {
+    let domains: Vec<(FaceKey, topo::pcurves::FaceLift<f64>)> = body
+        .faces()
+        .filter(|&(fk, _)| routes.lane(fk) == Ok(Some(crate::tessellate::Lane::Trimmed)))
+        .filter_map(|(fk, _)| {
+            Some((
+                fk,
+                crate::trimmed::face_domain(body, fk, routes.band()).ok()?,
+            ))
+        })
+        .collect();
+    let lifts = domains.iter().map(|(fk, lift)| (*fk, lift)).collect();
+    compute_chords(
+        body,
+        delta,
+        routes,
+        &lifts,
+        vids,
+        positions,
+        bounds,
+        &crate::division::Declined::new(),
+    )
 }
 
 /// Topology vertex `vk`'s mesh id, its miss named `what`.
@@ -181,10 +232,11 @@ fn vertex_id(
         .ok_or(TessellateError::MissingEntity { what })
 }
 
-/// **Every edge's chain before the lens is read** (`crate::lens::Chain`):
-/// its schedule ([`tighten`]) raised by the short-loop and the
-/// coincident-end floors, its ends the topology vertices' points at their
-/// mesh ids in `positions`.
+/// **Every edge's chain before the division and the lens are read**
+/// (`crate::lens::Chain`): its schedule ([`tighten`]) raised by the
+/// short-loop and the coincident-end floors, its ends the topology
+/// vertices' points at their mesh ids in `positions`; and beside them
+/// each edge a floor raised, with the count the floor holds it to.
 pub(crate) fn chains<'a>(
     body: &'a Body<f64>,
     delta: f64,
@@ -192,7 +244,13 @@ pub(crate) fn chains<'a>(
     vids: &HashMap<topo::VertexKey, u32>,
     positions: &[geom_core::Point3<f64>],
     bounds: &mut FaceBounds,
-) -> Result<HashMap<EdgeKey, crate::lens::Chain<'a>>, TessellateError> {
+) -> Result<
+    (
+        HashMap<EdgeKey, crate::lens::Chain<'a>>,
+        HashMap<EdgeKey, usize>,
+    ),
+    TessellateError,
+> {
     // Each face's lattice, read once for the whole pass.
     let mut lattices = HashMap::new();
     let mut counts: HashMap<EdgeKey, usize> = HashMap::new();
@@ -209,11 +267,13 @@ pub(crate) fn chains<'a>(
     }
     // The short-loop floor (module docs): raised through `tighten`, so a
     // raised count still lands on every crease joint.
+    let mut floors = HashMap::new();
     for (ek, floor) in short_loop_floors(body, &counts) {
         let curve = crate::boundary::edge_curve(body, ek)?;
         let schedule = tighten(body, routes, curve, ek, delta, bounds, &mut lattices, floor)?;
         counts.insert(ek, schedule.count());
         schedules.insert(ek, schedule);
+        floors.insert(ek, floor);
     }
     // The coincident-end floor (module docs), after the short-loop floor,
     // whose raised counts it reads.
@@ -222,6 +282,8 @@ pub(crate) fn chains<'a>(
         let schedule = tighten(body, routes, curve, ek, delta, bounds, &mut lattices, 2)?;
         counts.insert(ek, schedule.count());
         schedules.insert(ek, schedule);
+        let floor = floors.entry(ek).or_insert(2);
+        *floor = (*floor).max(2);
     }
     let mut chains = HashMap::new();
     for (ek, _) in body.edges() {
@@ -239,7 +301,7 @@ pub(crate) fn chains<'a>(
             crate::lens::Chain::new(curve.carrier(), (vs, ve), ts, ends),
         );
     }
-    Ok(chains)
+    Ok((chains, floors))
 }
 
 /// The faces edge `ek`'s two halves bound, `he_plus`'s first
@@ -1013,7 +1075,7 @@ fn lcm(a: usize, b: usize) -> usize {
 }
 
 /// The radius of a circle carrier (caller guarantees the variant).
-fn circle_radius(carrier: &Curve3<f64>) -> f64 {
+pub(crate) fn circle_radius(carrier: &Curve3<f64>) -> f64 {
     match *carrier {
         Curve3::Circle(circle) => circle.radius(),
         _ => f64::NAN,
@@ -1356,8 +1418,8 @@ pub(crate) mod tests {
         }
         let mut bounds = FaceBounds::new();
         let routes = crate::tessellate::Routes::witness(body);
-        let pass =
-            compute_chords(body, delta, &routes, &vids, &mut positions, &mut bounds).unwrap();
+        let (pass, _) =
+            witness_chords(body, delta, &routes, &vids, &mut positions, &mut bounds).unwrap();
         (pass, positions, bounds)
     }
 
