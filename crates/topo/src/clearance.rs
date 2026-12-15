@@ -4087,9 +4087,8 @@ enum Least {
 /// The bracket is the two faces' own, read in a subdivision of its own
 /// rather than off the cells a walk holds. Its lower end is the least,
 /// over the cell pairs that may hold the faces' least distance, of each
-/// pair's lower bound ([`lower_end`]), and never under the faces' depth
-/// gap ([`faces_lower`]); a cell decided outside its face holds none of
-/// it. Its upper end is the least separation of two centre stations each
+/// pair's lower bound ([`lower_end`]); a cell decided outside its face
+/// holds none of it. Its upper end is the least separation of two centre stations each
 /// placed on its face ([`bracket_witness`]), as [`min_separation`]'s is.
 /// A pair whose lower bound is decided past the band is a leaf, and so
 /// is one whose lower bound reaches the upper end already witnessed:
@@ -4139,7 +4138,6 @@ fn least_distance<T: geom_brep::ScalarLanes + CertifiedBounds>(
             band,
         )
     };
-    let faces = faces_lower(x, y, band);
     let mut level = vec![CellPair {
         a: Cell::of(x),
         b: Cell::of(y),
@@ -4185,7 +4183,7 @@ fn least_distance<T: geom_brep::ScalarLanes + CertifiedBounds>(
         if !cells.is_finite() {
             return Least::Open;
         }
-        lower = lower.max(cells).max(faces);
+        lower = lower.max(cells);
         let Some(hi) = upper else {
             if matches!(read(lower, lower), Ok(Sign::Positive)) {
                 return Least::Apart;
@@ -4231,25 +4229,6 @@ fn lower_end(x: &Surface<Interval>, a: Cell, y: &Surface<Interval>, b: Cell) -> 
         .map(|(_, gap)| gap)
         .filter(|gap| gap.is_certified() && gap.lo().is_finite());
     Some(along.map_or(boxed.lo(), |gap| gap.lo().max(boxed.lo())))
-}
-
-/// **The two faces' depth gap as a lower bound on their separation**:
-/// the best of the gaps [`depth_gap::gaps_in_depth`] reads off the two
-/// faces' covers, a fact of the faces whatever cells are read, or
-/// `−∞` where no gap is read or none certifies.
-fn faces_lower<T: geom_brep::ScalarLanes + CertifiedBounds>(
-    x: &Window<'_, T>,
-    y: &Window<'_, T>,
-    band: Band,
-) -> f64 {
-    let (Some(rx), Some(ry)) = (depth_read(x, band), depth_read(y, band)) else {
-        return f64::NEG_INFINITY;
-    };
-    depth_gap::gaps_in_depth((x.seat(), x.face, &rx), (y.seat(), y.face, &ry), band)
-        .map(Interval::from_certified)
-        .filter(|gap| gap.is_certified() && gap.lo().is_finite())
-        .map(Interval::lo)
-        .fold(f64::NEG_INFINITY, f64::max)
 }
 
 /// **What a cell pair witnesses of two faces' least distance from
