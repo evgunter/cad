@@ -3432,10 +3432,9 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
         _ => return Err(desync("a closed edge's ring is no one half-edge")),
     };
     let half = proven(&body.half_edges, he, EntityId::HalfEdge);
-    let edge = proven(&body.edges, half.edge, EntityId::Edge);
-    let curve = body
-        .get_curve_geom(edge.curve)
-        .and_then(|c| c.certified())
+    let edge = body.proven_edge(half.edge);
+    let curve = edge
+        .certified()
         .ok_or_else(|| desync("a closed edge's ring has no carrier"))?;
     let conic = match curve.carrier() {
         c @ (geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_)) => c.conic(),
@@ -3450,7 +3449,7 @@ fn disc_loop<T: geom_brep::ScalarLanes>(
     let (t0, t1) = curve.params();
     let mid = geom::mid_param(t0, t1);
     let p = curve.carrier().eval(mid);
-    let heading = if he == edge.he_plus {
+    let heading = if he == edge.record().he_plus {
         curve.carrier().deriv(mid)
     } else {
         -curve.carrier().deriv(mid)
