@@ -175,20 +175,21 @@ pub use chart_point::{
     ChannelRead, ChartAngle, ChartArm, ChartChannels, ChartInverse, ChartPoint, NoClosedInverse,
 };
 pub use convention::SquareFrame;
+pub use curves::one_foot::{self, StoresFoot};
 pub use curves::second_derivative::{SecondDerivativeUnbounded, nonrational_second_derivative_sup};
 #[cfg(any(test, feature = "test-support"))]
 pub use curves::stated_direction;
 pub use curves::{
-    CarrierEscalation, CarrierRefusal, Circle, Clearance, Collocation, ComposeError, Conic, Curve3,
-    CurveData, CurveDatum, CurveKind, CurveWindow2, CurveWindow3, Ellipse, EllipseInvalid,
-    FIT_REMOVAL_BUDGET, FitError, FitOutcome, Foot, Height, Line, LinePair, MajorFrame,
-    NurbsCurve2, NurbsCurve3, OnCarrier, PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, ParamSide,
+    CarrierEscalation, CarrierRefusal, Centre, Circle, Clearance, Collocation, ComposeError, Conic,
+    ConicPoly, Curve3, CurveData, CurveDatum, CurveKind, CurveWindow2, CurveWindow3, Ellipse,
+    EllipseInvalid, FIT_REMOVAL_BUDGET, FitError, FitOutcome, Foot, Line, LinePair, MajorFrame,
+    Nearest, NurbsCurve2, NurbsCurve3, OnCarrier, PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, ParamSide,
     PeriodicError, PeriodicNurbs3, PeriodicViewError, PieceRead, PieceStep, PieceWalkRefusal,
-    Projection2, Projection3, ProjectionInconclusive, Ray, RefitSkip, SeamSide, SpiricInvalid,
-    SpiricRegime, SpiricWindow, arc_past, compose_chain, conic_period, crest_roots,
-    ellipse_level_clearance, level_clearance, spiric_curvature_sup, spiric_f_range, spiric_period,
-    spiric_period_rate_bounds, spiric_radial, spiric_rate_bounds, spiric_regime, spiric_window,
-    spiric_window_rate_bounds,
+    Position, Projection2, Projection3, ProjectionInconclusive, Ray, RefitSkip, SeamSide,
+    SpiricInvalid, SpiricRegime, SpiricWindow, arc_past, compose_chain, conic_period, crest_roots,
+    ellipse_level_clearance, jet_product, level_clearance, spiric_curvature_sup, spiric_f_range,
+    spiric_period, spiric_period_rate_bounds, spiric_radial, spiric_rate_bounds, spiric_regime,
+    spiric_window, spiric_window_rate_bounds, transcendental,
 };
 pub use datum::{AnalyticData, DatumValue};
 pub use frame::{Frame, plane_offset, plane_offset_rounded};
@@ -201,10 +202,10 @@ pub use rows::{RING_ROW, RadiusMint, RadiusSite, SpiricReader, SpiricRegimeSites
 pub use projection_policy::{PROJECT_EPS_COSINE, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN};
 pub use surfaces::{
     AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, HalfAngle, HalfAngleRefusal,
-    NotARadius, NotARing, NotARingTorus, NotASheet, NurbsSurface, OffsetCertificate, Radius,
-    RadiusNotPositive, RadiusRefusal, RingTorus, RunSide, SheetApex, SheetSide, SpanBeside,
-    SpindleEnd, SpindleMiss, SpindleSheet, SpineMiss, SpineRegular, Surface, SurfaceData,
-    SurfaceDatum, SurfaceDescription, SurfaceJet, SurfaceJet3, SurfaceKind, SurfacePairing,
-    SurfaceProjection, SurfaceProjectionInconclusive, SurfaceSpec, SurfaceWindow, meridian_side,
-    sheet_apex, sheet_distance,
+    NotARadius, NotARing, NotARingTorus, NotASheet, NurbsSurface, OffsetCertificate,
+    OffsetClassification, Radius, RadiusNotPositive, RadiusRefusal, RingTorus, RunSide, SheetApex,
+    SheetSide, SpanBeside, SpindleEnd, SpindleMiss, SpindleSheet, SpineMiss, SpineRegular, Surface,
+    SurfaceData, SurfaceDatum, SurfaceDescription, SurfaceJet, SurfaceJet3, SurfaceKind,
+    SurfacePairing, SurfaceProjection, SurfaceProjectionInconclusive, SurfaceSpec, SurfaceWindow,
+    meridian_side, sheet_apex, sheet_distance,
 };

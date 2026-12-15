@@ -322,8 +322,11 @@ drive(doc, box) -> ParamBoxVerdict {
   certified: [ Leaf { box, verdict_vector_key, results } ],
   refused:   [ Leaf { box, reason: SliverTerminal { predicate }
                | FlipCrossing { flipped predicates, never none }  // no-flips v1
-               | Parted { node, step }  // the vectors differ, no decision turned:
-                 // a kernel defect whose known cause is still open
+               | Parted { node, at }  // the vectors differ, no decision turned:
+                 // a kernel defect whose known cause is still open. `at` says
+                 // where the two built records part: in the choices or the
+                 // checks, at a query's mark, another step, or one's end;
+                 // or, both walks agreeing, at a check moved against the choices
                | Bifurcation(WitnessBifurcation) | Infeasible  // E8
                | Budget { depth/work bound hit }
                | ReadsNoVariable { node, undecided | failed } } ],
@@ -348,12 +351,15 @@ verbatim per E8); no leaf is certified at `Interval` alone.
   answered by a reading definite over the leaf. A reader that tries
   sufficient readings in turn owns its attempts: an attempt, abandoned
   or answering, leaves no step and no escalation on the node, and the
-  reader records its answer once. That is sound on two conditions,
-  each held by the reader's door: an attempt answers only from signs
-  definite over the leaf, so it is by itself a proof of the answer at
-  every member; and the recorded answer is all the reader hands its
-  caller, so what the build does next depends on nothing an attempt
-  read. An escalation on a node's log means
+  reader records its answer once. That is sound on two conditions: an
+  attempt answers only from readings definite over the leaf, each
+  asked as the question it is (DESIGN [verdicts]), so it is by itself
+  a proof of the answer at every member; and the recorded answer is
+  all the reader hands its caller, so what the build does next depends
+  on nothing an attempt read. The readings hold the first, and the
+  door checks it: an answering attempt's frame holds no escalation,
+  and one there is a kernel defect. The door's signature holds the
+  second. An escalation on a node's log means
   a question ended unanswered, and the leaf bisects; an assertion's
   undecided bound is the assertion's report (E10).
 - **No-flips v1 (adopted round 3; Ev's proposal)**: a leaf
@@ -362,8 +368,8 @@ verbatim per E8); no leaf is certified at `Interval` alone.
   `FlipCrossing`, that decision named, a node that fails on a decided
   answer where the witness builds included. Where the vectors differ
   and no decision turned, the kernel has a defect, found by a
-  load-bearing check: `unreachable!`, naming the node and step (DESIGN
-  [failure.taxonomy]). While a known cause of a parting is open the
+  load-bearing check: `unreachable!`, naming the node and what parted
+  (DESIGN [failure.taxonomy]). While a known cause of a parting is open the
   leaf is refused at once as `Parted`, naming them: never a flip, not
   bisected. No branch
   enumeration, no analysis of the far side. Topology change under
@@ -445,8 +451,8 @@ non-touching pair has images at strictly positive distance. (2) is
 the interval distance test. (1) is a local certificate:
 - a strongly monotone projection within one face;
 - departure to opposite sides across a shared edge or vertex;
-- second order where two faces, or a face's two edges, leave a shared
-  edge or vertex along one tangent ray.
+- second order where two cells, faces or edges, leave a shared edge or
+  vertex along a common tangent direction (the body's tangency).
 
 A face on an analytic carrier is injective by its kind; a torus needs
 R > r decided first. A pair that is neither certified nor separated

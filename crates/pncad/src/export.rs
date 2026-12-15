@@ -18,10 +18,10 @@
 //!
 //! # Scope
 //!
-//! STEP only. The STL writers consume a [`mesh::Mesh`], not a body, so
-//! an STL door needs the tessellation layer threaded through the
-//! document surface — a further curation step, recorded rather than
-//! rushed. Single-body values only (`Body`, or a non-empty `Boolean`):
+//! STEP only. The STL writers take a mesh that passed
+//! [`mesh::read_bounds`], not a body, so an STL door needs the
+//! tessellation layer threaded through the document surface — a further
+//! curation step, recorded rather than rushed. Single-body values only (`Body`, or a non-empty `Boolean`):
 //! a `Split` value or a family denotes SEVERAL bodies and gets a
 //! typed refusal naming its kind, not a silent first-element pick.
 //!
@@ -42,13 +42,13 @@ use step_export::{StepExportError, StepOptions, step_string};
 use topo::AtRestBody;
 
 /// **Why a body could not be read as it stands in its space's
-/// coordinates** ([`body_in_space`]): moved there, it reaches past the
-/// session box.
+/// coordinates** ([`body_in_space`]): its move there refused.
 #[derive(Debug)]
 pub enum ComposeError {
-    /// The body moved into its space reaches past the session box: a
-    /// finished body moved by an isometry asks the box again
-    /// ([`topo::FinishedBody::moved`]).
+    /// The body's move into its space refused
+    /// ([`topo::FinishedBody::moved`]): a finished body moved by an
+    /// isometry asks the session box again, derives again the rows its
+    /// map does not carry, and refuses a state its map cannot move.
     NotFinished(topo::NotFinished),
 }
 
@@ -230,8 +230,10 @@ pub fn step_for_node(
 ///
 /// # Errors
 ///
-/// [`ComposeError::NotFinished`] when the moved body reaches past the
-/// session box.
+/// [`ComposeError::NotFinished`] when the move refuses
+/// ([`topo::MoveError::under_a_motion`]): the moved body reaches past the
+/// session box, a row the move derives again refuses, or the map cannot
+/// move or restate the body.
 pub fn body_in_space<T: geom_core::Decide + topo::AtRestPolicy>(
     body: &editor_core::Framed<T>,
     tol: Tol,
@@ -254,9 +256,9 @@ pub fn body_in_space<T: geom_core::Decide + topo::AtRestPolicy>(
 ///
 /// # Errors
 ///
-/// [`ProductError::ProductInvalid`] when the moved aggregate reaches
-/// past the session box: the one place a composed product's refusal is
-/// built.
+/// [`ProductError::ProductInvalid`] when the aggregate's move refuses
+/// ([`topo::FinishedBody::moved`]): the one place a composed product's
+/// refusal is built.
 pub fn product_body_in_space(
     product: &editor_core::Product<f64>,
     tol: Tol,
