@@ -46,4 +46,5 @@
 
 ## Round 5
 
-- Dispatched 01:08Z: both resumed with one message, identical but for the path; each handed the other's round-4 report whole (`other-round-4.md`), told that each has now held both definitions and signed both texts and that the other is told the same; asked to name what differs in the final state between the two texts and to choose on that, not on the other's latest position.
+- **Correction (2026-12-15T05:58Z): not dispatched.** The line below was written at 01:08Z on 2026-12-12 before the two messages were sent, and they never were: Fable's usage limit was hit at about 01:10Z. The copies `other-round-4.md` are in both private directories. Round 5 is sent as written below once Fable usage resets (Ev, 2026-12-15: tough design questions wait until Friday 2026-12-18 17:00Z), and the real dispatch time replaces this note's.
+- Planned: both resumed with one message, identical but for the path; each handed the other's round-4 report whole (`other-round-4.md`), told that each has now held both definitions and signed both texts and that the other is told the same; asked to name what differs in the final state between the two texts and to choose on that, not on the other's latest position.
