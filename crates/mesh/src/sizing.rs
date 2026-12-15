@@ -374,6 +374,13 @@ pub(crate) fn sagitta_step(target: f64, rho: f64) -> f64 {
     }
 }
 
+/// **A circular arc's sagitta**: the greatest distance of an arc of radius
+/// `rho` spanning `span` (at most half a turn) from its chord,
+/// `ρ·(1 − cos(span/2))`, the bound [`sagitta_step`] solves for its span.
+pub(crate) fn circle_sagitta(rho: f64, span: f64) -> f64 {
+    rho * (1.0 - geom_core::Real::cos(0.5 * span))
+}
+
 /// The parameter step for chord deviation ≤ `target` against a
 /// second-derivative bound `m = sup‖C″‖` over the step: the standard
 /// C² secant bound `deviation ≤ h²·m/8` inverted.
