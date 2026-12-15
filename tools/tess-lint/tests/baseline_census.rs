@@ -515,8 +515,8 @@ fn the_committed_baseline_carries_this_many_indistinguishable_pairs() {
     let sized: Vec<&Row> = rows.iter().filter(|r| r.is_sized()).collect();
 
     // The corpus the census is over.
-    assert_eq!(all.len(), 1681, "rows in the committed baseline");
-    assert_eq!(sized.len(), 76, "of them sized");
+    assert_eq!(all.len(), 1685, "rows in the committed baseline");
+    assert_eq!(sized.len(), 80, "of them sized");
     let sized_scenes = {
         let mut s: Vec<&str> = sized.iter().map(|r| r.scene.as_str()).collect();
         s.sort_unstable();
@@ -528,8 +528,8 @@ fn the_committed_baseline_carries_this_many_indistinguishable_pairs() {
     // The census over the SIZED rows — the one that matters, because
     // an unsized swap costs rule 2 nothing.
     let (pairs, in_pairs, scenes) = census(&sized);
-    assert_eq!(pairs, 9, "indistinguishable pairs among the sized rows");
-    assert_eq!(in_pairs, 18, "sized rows sitting in such a pair");
+    assert_eq!(pairs, 15, "indistinguishable pairs among the sized rows");
+    assert_eq!(in_pairs, 22, "sized rows sitting in such a pair");
     assert_eq!(
         scenes,
         [
@@ -560,7 +560,7 @@ fn the_committed_baseline_carries_this_many_indistinguishable_pairs() {
     // what it measures is the size of the hole the sized-row census
     // above sits inside.
     let (all_pairs, _, all_scenes) = census(&all);
-    assert_eq!(all_pairs, 26_635, "pairs across every row");
+    assert_eq!(all_pairs, 26_641, "pairs across every row");
     assert_eq!(all_scenes.len(), 83, "scenes carrying one, corpus-wide");
 }
 
@@ -856,9 +856,23 @@ fn an_undetected_swap_costs_the_gate_nothing_on_the_committed_baseline() {
     // divisions agree (`nu` 1, `nv` 1348) while their per-cell grids
     // do not (1048 cells against 1052). The two slacks are 1.478 and
     // 1.484, 0.4% apart and far inside `GROWTH_TOLERANCE`, which is why
-    // the assertion above holds. A pair arriving reds here and is read
+    // the assertion above holds.
+    //
+    // It reads four pairs of `klein_loop`'s outer quarter walls: faces
+    // 2 and 5, the quarters that lie toward the inside of the loop's
+    // U-turn, against faces 3 and 4, the quarters toward its outside.
+    // All four take `nu` 22 and `nv` 208, but the two sides of the
+    // turn bend differently, so their per-cell grids and span optima
+    // differ (4914/5100 against 4912/5283). The two slacks are 0.964 and
+    // 0.930, 3.6% apart and inside `GROWTH_TOLERANCE`. The inner
+    // circle's quarters part along `nv` instead (202 against 201), so
+    // they carry no such pair. A pair arriving reds here and is read
     // before it is pinned by name.
     let read = [
+        "klein/klein_loop faces 2/3: grid_cells/span_opt_cells 4914/5100 against 4912/5283",
+        "klein/klein_loop faces 2/4: grid_cells/span_opt_cells 4914/5100 against 4912/5283",
+        "klein/klein_loop faces 3/5: grid_cells/span_opt_cells 4912/5283 against 4914/5100",
+        "klein/klein_loop faces 4/5: grid_cells/span_opt_cells 4912/5283 against 4914/5100",
         "projectbox/cutaway_spring faces 3/5: grid_cells/span_opt_cells 1048/709 against 1052/709",
         "projectbox/spring faces 3/5: grid_cells/span_opt_cells 1048/709 against 1052/709",
     ];
@@ -1011,9 +1025,9 @@ fn the_committed_baseline_sizes_this_much() {
     // `the_committed_baseline_carries_this_many_indistinguishable_pairs`
     // above and is deliberately not restated here; the report prints
     // its two percentages from that pair against this one.
-    assert_eq!(t.triangles, 424_002, "triangles over the whole sweep");
+    assert_eq!(t.triangles, 415_724, "triangles over the whole sweep");
     assert_eq!(
-        t.nurbs_triangles, 354_398,
+        t.nurbs_triangles, 346_120,
         "triangles the Hessian-sized faces carry"
     );
 
@@ -1023,14 +1037,14 @@ fn the_committed_baseline_sizes_this_much() {
     // retired schedule's own (`NurbsColumns::nu` says so); the other
     // two are the optima the same certificates still admit
     // (whole-patch bound / per cell).
-    assert_eq!(t.grid_cells, 165_459.0, "grid cells the lane built");
-    assert_eq!(t.patch_cells, 152_131.0, "the whole-patch counterfactual");
+    assert_eq!(t.grid_cells, 163_671.0, "grid cells the lane built");
+    assert_eq!(t.patch_cells, 152_091.0, "the whole-patch counterfactual");
     assert_eq!(
-        t.opt_cells, 141_266.0,
+        t.opt_cells, 141_462.0,
         "cheapest split under the whole-patch bound"
     );
     assert_eq!(
-        t.span_opt_cells, 150_660.0,
+        t.span_opt_cells, 151_064.0,
         "per-cell sizing at the cheapest split in each cell"
     );
 
@@ -1038,11 +1052,11 @@ fn the_committed_baseline_sizes_this_much() {
     let held = t.span_held().expect("the sweep has Hessian-sized faces");
     let recoverable = t.recoverable().expect("the sweep has Hessian-sized faces");
     assert!(
-        (held - 0.9194).abs() < 5e-4,
+        (held - 0.9292).abs() < 5e-4,
         "the held span gain, patch_cells / grid_cells; got {held}"
     );
     assert!(
-        (recoverable - 1.0982).abs() < 5e-4,
+        (recoverable - 1.0835).abs() < 5e-4,
         "slack still recoverable, grid_cells / span_opt_cells; got {recoverable}"
     );
 }
@@ -1083,7 +1097,7 @@ fn the_committed_baseline_meets_the_split_bound_on_this_many_rows() {
         .collect();
     assert_eq!(
         at_bound.len(),
-        11,
+        13,
         "sized rows whose whole-patch schedule already is the cheapest split. \
          A row arriving or leaving is a face whose bound or divisions moved; \
          read which, then re-pin: {at_bound:#?}"
