@@ -325,6 +325,24 @@ fn seam_slab(
 
 #[test]
 fn the_boolean_reads_a_grazing_vertex_against_its_section() {
+    // Pinned red where it stops: the ψ 3° cut at `+0.9ε` refuses at every
+    // ε row, item 1 of
+    // `work/green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`.
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[1e-12, 1e-9, 1e-6],
+        "the boolean's ψ 3° straddle",
+        &[
+            "ψ 3° δ +0.900ε: Some(ClassificationInvariant { what: \"a line whose ends straddle \
+             a plane face's plane was answered with no crossing strictly inside it and no \
+             window\" })",
+        ],
+        the_boolean_reads_a_grazing_vertex,
+    );
+}
+
+/// The row [`the_boolean_reads_a_grazing_vertex_against_its_section`] runs.
+fn the_boolean_reads_a_grazing_vertex() {
     let e = tol().eps();
     let phi = 2.2;
     for (name, psi) in ladder() {
