@@ -61,7 +61,7 @@ impl<T: Decide> Departure<T> {
     ///
     /// # Errors
     ///
-    /// [`StarFault::NullEdge`]: the edge has no certified curve.
+    /// [`StarFault::NoCarrier`]: the edge has no certified curve.
     pub(crate) fn of(
         body: &Body<T>,
         vertex: VertexKey,
@@ -72,7 +72,7 @@ impl<T: Decide> Departure<T> {
         let p_far = body.resolve_vertex_point(far, Proven);
         let he_data = proven(&body.half_edges, he, EntityId::HalfEdge);
         let edge = body.linked_edge(he_data.edge, EntityId::HalfEdge(he), "edge");
-        let curve = edge.certified().ok_or(StarFault::NullEdge(he_data.edge))?;
+        let curve = edge.certified().ok_or(StarFault::NoCarrier(he_data.edge))?;
         let reach = crate::cover::departure_reach(body, edge, base)
             .unwrap_or_else(|| unreachable!("{he:?}'s edge is certified, so its reach is read"));
         let (dir, behind) = if curve.carrier().as_line().is_some() {

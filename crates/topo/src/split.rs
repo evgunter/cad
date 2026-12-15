@@ -801,7 +801,7 @@ mod tests {
             )
             .unwrap();
         let err = body.split_edge(null.edge, 0.5, Tol::witness()).unwrap_err();
-        assert_eq!(err, EulerOpError::NullScaffoldCurve { curve: null.curve });
+        assert_eq!(err, EulerOpError::NoCarrierCurve { curve: null.curve });
     }
 
     /// Determinism (D9): identical histories (including the split) are

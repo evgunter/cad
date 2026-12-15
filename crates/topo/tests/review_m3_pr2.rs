@@ -449,7 +449,7 @@ fn r5_crossing_vertex_on_is_declared_not_measured() {
                 !errors.is_empty()
                     && errors
                         .iter()
-                        .all(|e| matches!(e, ValidationError::NullEdgeAtRest { .. })),
+                        .all(|e| matches!(e, ValidationError::NoCarrierAtRest { .. })),
                 "the at-rest gate names the reduced body's null edges: {errors:?}"
             );
         },

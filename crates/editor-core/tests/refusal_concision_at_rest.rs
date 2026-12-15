@@ -85,11 +85,11 @@ const KERNEL_KEYED: &[&str] = &[
     "ScaffoldingEmptyLoop",
     "ScaffoldingStrutVertex",
     "ShellDisconnected",
-    "NullScaffoldShared",
+    "NoCarrierShared",
     "LeakedNullFaceRecord",
     "StaleNullFaceLoop",
     "StaleNullFaceOwnership",
-    "NullEdgeAtRest",
+    "NoCarrierAtRest",
     "NullFaceAtRest",
 ];
 

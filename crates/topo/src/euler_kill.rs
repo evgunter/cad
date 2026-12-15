@@ -130,7 +130,7 @@
 //! every merge with a certified member, one at a single point included
 //! ([`EulerOpError::MergeRebasesCarriers`], naming every one), or one
 //! that moves one end of a null edge
-//! ([`EulerOpError::RebasedNullEdge`]). [`Body::kev_describing`](crate::construction::Construct::kev_describing) is the
+//! ([`EulerOpError::RebasedNoCarrier`]). [`Body::kev_describing`](crate::construction::Construct::kev_describing) is the
 //! same kill with a band and the members' re-descriptions: a listed
 //! member is certified with its spec at the merged endpoints, an
 //! unlisted one passes the re-basing gate `mev`'s fan site passes, so
@@ -2377,7 +2377,7 @@ mod tests {
         // to (`euler`'s re-basing gate). So the split runs through the
         // coincident door, and the body this row kills on carries a
         // NULL edge — tier-1 valid, and tier 2 refuses it at rest
-        // ([`crate::ValidationError::NullEdgeAtRest`]). The merge back
+        // ([`crate::ValidationError::NoCarrierAtRest`]). The merge back
         // is this test's subject, not the split.
         assert!(matches!(
             body.clone().mev_line(site, p(5.0), Tol::witness()),
@@ -2619,7 +2619,7 @@ mod tests {
                 assert_eq!(others, [null.edge], "{pose}: the edges the tip meets");
                 assert_eq!(
                     killed,
-                    Err(EulerOpError::RebasedNullEdge { edge: null.edge }),
+                    Err(EulerOpError::RebasedNoCarrier { edge: null.edge }),
                     "{pose}: the lever's condition fails, and so does the kill"
                 );
             }

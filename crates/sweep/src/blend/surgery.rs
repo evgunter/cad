@@ -2673,7 +2673,7 @@ pub(super) fn certified_curve<T: Real>(
 ) -> Result<&topo::EdgeCurve<T>, BlendError> {
     let at = EntityId::Edge(edge);
     body.stored_curve(edge).map_err(|e| match e {
-        topo::EulerOpError::NullScaffoldCurve { .. } => {
+        topo::EulerOpError::NoCarrierCurve { .. } => {
             scaffolding(at, "an edge carries no certified carrier")
         }
         topo::EulerOpError::Argument(topo::BadArgument::Stale { .. }) => {

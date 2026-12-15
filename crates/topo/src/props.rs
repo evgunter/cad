@@ -207,9 +207,9 @@ pub enum LoopEdgesError {
         /// What failed to resolve (static description).
         what: &'static str,
     },
-    /// An edge is M3 null-edge scaffolding (no carrier by type): the
+    /// An edge has no carrier (by type, [`crate::NoCarrier`]): the
     /// body is mid-surgery.
-    NullScaffoldEdge {
+    NoCarrierEdge {
         /// The scaffolding edge.
         edge: crate::entity::EdgeKey,
     },
@@ -219,7 +219,7 @@ impl From<LoopEdgesError> for MassPropsError {
     fn from(e: LoopEdgesError) -> Self {
         match e {
             LoopEdgesError::Corrupt { what } => MassPropsError::Corrupt { what },
-            LoopEdgesError::NullScaffoldEdge { edge } => MassPropsError::NullScaffoldEdge { edge },
+            LoopEdgesError::NoCarrierEdge { edge } => MassPropsError::NoCarrierEdge { edge },
         }
     }
 }
@@ -269,10 +269,10 @@ pub enum MassPropsError {
     /// A face's outer loop is a lone vertex: the face has no outline,
     /// so no region to measure ([`crate::NoOutline`]).
     NoOutline(crate::NoOutline),
-    /// An edge is M3 null-edge scaffolding (no carrier by type — see
+    /// An edge has no carrier (by type — see
     /// `crate::null`): the body is mid-surgery, and mass properties are
     /// defined on at-rest bodies only (tier 2 refuses null entities).
-    NullScaffoldEdge {
+    NoCarrierEdge {
         /// The scaffolding edge.
         edge: crate::entity::EdgeKey,
     },
@@ -363,7 +363,7 @@ impl MassPropsError {
                  measure. {}",
                 geom_core::KERNEL_OR_FILE_DEFECT_ENDING
             ),
-            Self::NullScaffoldEdge { .. } => write!(
+            Self::NoCarrierEdge { .. } => write!(
                 f,
                 "an edge is a placeholder a construction leaves while it is under way, which a \
                  body at rest never carries. {}",
@@ -6448,7 +6448,7 @@ fn quadrature_contribution<T: Real>(
 /// # Errors
 ///
 /// [`LoopEdgesError::Corrupt`] where an edge's curve or a half-edge's
-/// mate does not resolve; [`LoopEdgesError::NullScaffoldEdge`] for a
+/// mate does not resolve; [`LoopEdgesError::NoCarrierEdge`] for a
 /// null scaffolding edge.
 #[allow(clippy::type_complexity)]
 pub fn loop_edges<T: Decide>(
@@ -6598,7 +6598,7 @@ pub(crate) fn run_edges<T: Decide>(
             return Err(corrupt("curve key does not resolve"));
         };
         let Some(curve) = entry.certified() else {
-            return Err(LoopEdgesError::NullScaffoldEdge { edge: he.edge });
+            return Err(LoopEdgesError::NoCarrierEdge { edge: he.edge });
         };
         let Some(end) = body.half_edge_end(he_key) else {
             return Err(corrupt("half-edge next does not resolve"));
@@ -10040,7 +10040,7 @@ mod recourse_tests {
     /// prose of its own, so whatever this enum fails to say is simply
     /// absent from the message a user reads. Three arms said nothing
     /// past the condition (`RingOnCurvedFace`, `Corrupt`,
-    /// `NullScaffoldEdge`); the other two delegate, and this row is
+    /// `NoCarrierEdge`); the other two delegate, and this row is
     /// **transitive over them** — `Band` passes only while
     /// `geom_core::BandError` names a recourse and `Face` only while
     /// `geom_brep::PropsError` does, which is the assumption the
@@ -10073,7 +10073,7 @@ mod recourse_tests {
             MassPropsError::Corrupt {
                 what: "a loop of the face",
             },
-            MassPropsError::NullScaffoldEdge {
+            MassPropsError::NoCarrierEdge {
                 edge: crate::entity::EdgeKey::default(),
             },
         ];

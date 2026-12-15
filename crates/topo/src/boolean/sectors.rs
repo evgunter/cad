@@ -515,7 +515,7 @@ pub(super) fn star_fault(
             "{operand:?}'s vertex {vertex:?}, met through a contact, is a lone vertex: a gated \
              operand holds none"
         ),
-        StarFault::NullEdge(edge) => unreachable!(
+        StarFault::NoCarrier(edge) => unreachable!(
             "{operand:?}'s vertex {vertex:?} has the null edge {edge:?} in its orbit: a gated \
              operand holds none, and the boolean reads a vertex's sectors once, before it hangs \
              one there (`vtxfac::pierced_and_paired` refuses a vertex that pierces two faces, \

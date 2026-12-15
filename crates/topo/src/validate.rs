@@ -40,7 +40,7 @@
 //! edge's tip ([`wrap_tips`]), every
 //! shell's incidence complex connected (c = 1,
 //! [`ValidationError::ShellDisconnected`]), and — since M3 PR 1 — no
-//! null entities ([`ValidationError::NullEdgeAtRest`] /
+//! null entities ([`ValidationError::NoCarrierAtRest`] /
 //! [`ValidationError::NullFaceAtRest`]; see `crate::null`). A solid
 //! may hold **multiple shells** (M3 multi-shell results — voids,
 //! disjoint unions); tier 2 constrains each shell, never the count.
@@ -148,7 +148,7 @@
 //!     its record).
 //! 13. **Null-entity referential coherence (M3 PR 1).** A null-scaffold
 //!     curve entry is referenced by at most one edge
-//!     ([`ValidationError::NullScaffoldShared`]), a null-face record
+//!     ([`ValidationError::NoCarrierShared`]), a null-face record
 //!     never outlives its face
 //!     ([`ValidationError::LeakedNullFaceRecord`]), and every loop key
 //!     a record names resolves
@@ -1824,7 +1824,7 @@ pub enum ValidationError {
     ///   torus wall, a torus wall whose loops carry a spiric, or a sphere
     ///   face bounded by circles, which a boolean pierce leaves in the
     ///   face it pierces.
-    /// * `Corrupt`, `NullScaffoldEdge` — **row 1** by their own docs:
+    /// * `Corrupt`, `NoCarrierEdge` — **row 1** by their own docs:
     ///   unresolvable structure and a mid-surgery body carrying M3
     ///   null-edge scaffolding.
     /// * `Band` — neither: a misconfigured ambient tolerance, a
@@ -2733,12 +2733,12 @@ pub enum ValidationError {
         /// How many components its complex has (≥ 2).
         components: usize,
     },
-    /// **Tier 1, pass 13 (M3 PR 1).** A null-scaffold curve entry
+    /// **Tier 1, pass 13 (M3 PR 1).** A curve entry with no carrier
     /// (`crate::CurveGeom::NoCarrier`) is referenced by more than
-    /// one edge: the F9 attribute is per-edge data, so sharing is a
-    /// corrupt state (each null edge mints its own entry; zero
+    /// one edge: it is per-edge data (a null edge's F9 attribute), so
+    /// sharing is a corrupt state (each such edge mints its own entry; zero
     /// references is pass 8's `OrphanGeometry` report).
-    NullScaffoldShared {
+    NoCarrierShared {
         /// The multiply-referenced scaffolding entry.
         curve: CurveKey,
         /// How many edges reference it (≥ 2).
@@ -2775,11 +2775,11 @@ pub enum ValidationError {
         /// The named loop, live but not the face's own.
         named_loop: LoopKey,
     },
-    /// **Tier 2 (M3 PR 1).** A null edge at rest: the edge's curve
-    /// entry is `crate::CurveGeom::NoCarrier` — mid-surgery
+    /// **Tier 2 (M3 PR 1).** An edge with no carrier at rest: the edge's
+    /// curve entry is `crate::CurveGeom::NoCarrier` — mid-surgery
     /// scaffolding (ch. 14/15 splitting/boolean transients) that must
     /// be consumed before a body rests.
-    NullEdgeAtRest {
+    NoCarrierAtRest {
         /// The scaffolding edge.
         edge: EdgeKey,
     },
@@ -4366,7 +4366,7 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
             NOT_YET_ENDING.into(),
             Ok(Refusal::Limit),
         ),
-        M::Corrupt { .. } | M::NullScaffoldEdge { .. } => {
+        M::Corrupt { .. } | M::NoCarrierEdge { .. } => {
             reading("its structure is incomplete", DEFECT.into(), Err(Aborts))
         }
         M::PendingFace { .. } => reading(
@@ -5979,7 +5979,7 @@ impl ValidationError {
                 f,
                 "shell {shell:?} falls into {components} separate pieces, not one"
             ),
-            Self::NullScaffoldShared { curve, edges } => write!(
+            Self::NoCarrierShared { curve, edges } => write!(
                 f,
                 "construction curve {curve:?} is shared by {edges} edges, not one"
             ),
@@ -5996,7 +5996,7 @@ impl ValidationError {
                 "a construction record on face {face:?} names loop {named_loop:?}, which \
                  that face no longer holds"
             ),
-            Self::NullEdgeAtRest { edge } => write!(
+            Self::NoCarrierAtRest { edge } => write!(
                 f,
                 "edge {edge:?} is a construction edge left in a finished body"
             ),
@@ -6261,11 +6261,11 @@ impl ValidationError {
             | Self::ScaffoldingEmptyLoop { .. }
             | Self::ScaffoldingStrutVertex { .. }
             | Self::ShellDisconnected { .. }
-            | Self::NullScaffoldShared { .. }
+            | Self::NoCarrierShared { .. }
             | Self::LeakedNullFaceRecord { .. }
             | Self::StaleNullFaceLoop { .. }
             | Self::StaleNullFaceOwnership { .. }
-            | Self::NullEdgeAtRest { .. }
+            | Self::NoCarrierAtRest { .. }
             | Self::NullFaceAtRest { .. } => Err(Aborts),
         }
     }
@@ -6783,7 +6783,7 @@ pub(crate) fn closed_by_tier<T: Real>(
     // other scaffolding shapes (see `crate::null`).
     for (edge_key, edge) in body.edges.iter() {
         if matches!(body.curves.get(edge.curve), Some(CurveGeom::NoCarrier(_))) {
-            errors.push(ValidationError::NullEdgeAtRest { edge: edge_key });
+            errors.push(ValidationError::NoCarrierAtRest { edge: edge_key });
         }
     }
     for (face_key, _) in body.null_faces.iter() {
@@ -13315,7 +13315,7 @@ fn tier1<T: Real>(body: &Body<T>) -> Tier1Report {
     // A secondary map iterates in slot order: curve-arena order.
     for (curve_key, &edges) in &referers {
         if edges >= 2 {
-            errors.push(ValidationError::NullScaffoldShared {
+            errors.push(ValidationError::NoCarrierShared {
                 curve: curve_key,
                 edges,
             });

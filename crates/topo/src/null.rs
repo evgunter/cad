@@ -49,7 +49,7 @@
 //!   every other scaffolding shape — empty loops, struts), checking
 //!   only that a null-face record's loops are live and its face's own.
 //! - **Tier 2 refuses** them at rest, by name
-//!   ([`crate::ValidationError::NullEdgeAtRest`] /
+//!   ([`crate::ValidationError::NoCarrierAtRest`] /
 //!   [`crate::ValidationError::NullFaceAtRest`]): a body carrying null
 //!   entities is mid-surgery and never crosses an API boundary at rest.
 //! - Every consumer that needs a real carrier meets the sum type
@@ -405,7 +405,7 @@ mod tests {
         // Tier 1 accepts; tier 2 refuses by name (strut + null edge).
         assert_eq!(validate(&body), Ok(()));
         let errs = validate_closed(&body).unwrap_err();
-        assert!(errs.contains(&ValidationError::NullEdgeAtRest { edge: created.edge }));
+        assert!(errs.contains(&ValidationError::NoCarrierAtRest { edge: created.edge }));
         assert!(errs.contains(&ValidationError::ScaffoldingStrutVertex {
             vertex: created.vertex
         }));

@@ -391,7 +391,7 @@ fn null_scaffold_fail_loud_audit() {
     let errs = validate_closed(&cube.body).unwrap_err();
     assert!(
         errs.iter().any(
-            |e| matches!(e, ValidationError::NullEdgeAtRest { edge } if *edge == created.edge)
+            |e| matches!(e, ValidationError::NoCarrierAtRest { edge } if *edge == created.edge)
         )
     );
     // Door 2: mass properties refuse, typed.
@@ -403,7 +403,7 @@ fn null_scaffold_fail_loud_audit() {
     )
     .unwrap_err();
     assert!(
-        matches!(err, topo::MassPropsError::NullScaffoldEdge { edge } if edge == created.edge),
+        matches!(err, topo::MassPropsError::NoCarrierEdge { edge } if edge == created.edge),
         "mass props must not skip or launder a null edge: {err:?}"
     );
     // Door 3: tier 3 refuses (volume is uncomputable, reported typed).
@@ -415,7 +415,7 @@ fn null_scaffold_fail_loud_audit() {
         .body
         .split_edge(created.edge, 0.5, Tol::witness())
         .unwrap_err();
-    assert!(matches!(err, EulerOpError::NullScaffoldCurve { curve } if curve == created.curve));
+    assert!(matches!(err, EulerOpError::NoCarrierCurve { curve } if curve == created.curve));
     assert_eq!(dump(&cube.body), before, "failed split mutated the body");
     // Door 5: merge_coplanar_faces refuses non-tier-2 input whole.
     let err = cube.body.merge_coplanar_faces(Tol::witness()).unwrap_err();
@@ -425,7 +425,7 @@ fn null_scaffold_fail_loud_audit() {
     assert!(
         errors
             .iter()
-            .any(|e| matches!(e, ValidationError::NullEdgeAtRest { .. }))
+            .any(|e| matches!(e, ValidationError::NoCarrierAtRest { .. }))
     );
     assert_eq!(dump(&cube.body), before);
     // Door 6: revert carries the scaffold through UNCHANGED (still

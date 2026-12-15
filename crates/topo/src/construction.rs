@@ -117,7 +117,7 @@ pub trait Construct<T: geom_core::Real> {
     /// spec; the gate's own docs carry the argument for why an
     /// operator re-certifies exactly rather than re-fitting. A **null
     /// edge** the run moves one end of (one of its halves in the run,
-    /// the other not) is refused [`EulerOpError::RebasedNullEdge`]; one
+    /// the other not) is refused [`EulerOpError::RebasedNoCarrier`]; one
     /// whose two halves are both in the run moves whole and is carried.
     /// The one-half refusal stands even where `point` is the old
     /// vertex's own: the gate does not ask whether `point` is
@@ -181,7 +181,7 @@ pub trait Construct<T: geom_core::Real> {
     /// is the caller's, [`geom_brep::CertifyError::StatedInterval`]);
     /// and at a `Fan` site, per edge of the moved run in run order: the
     /// edge is not a null edge the run moves one end of
-    /// ([`EulerOpError::RebasedNullEdge`]), and its carrier re-certifies
+    /// ([`EulerOpError::RebasedNoCarrier`]), and its carrier re-certifies
     /// against the endpoints the move gives it
     /// ([`EulerOpError::RebasedCarrier`]). The first edge of the run to
     /// fail names the refusal. Last, the pcurve rows, for both sites:
@@ -319,7 +319,7 @@ pub trait Construct<T: geom_core::Real> {
     ///   door needs no `Tol`.
     ///
     /// Tier 1 accepts the result; tier 2 refuses it at rest
-    /// ([`crate::ValidationError::NullEdgeAtRest`]).
+    /// ([`crate::ValidationError::NoCarrierAtRest`]).
     ///
     /// **Pcurve rows** ([`crate::pcurves`]): the null edge has no
     /// carrier to derive its halves' rows from, so the loop it joins is
@@ -811,7 +811,7 @@ pub trait Construct<T: geom_core::Real> {
     /// `Body::certify_rebased_run`'s docs). It carries what structure
     /// answers: an empty merged fan, a killed null edge, and a null
     /// member with both halves in the fan; a null member with one half
-    /// in it refuses [`EulerOpError::RebasedNullEdge`].
+    /// in it refuses [`EulerOpError::RebasedNoCarrier`].
     ///
     /// A killed edge with no carrier ([`crate::null`]) moves nothing
     /// because its two vertices hold one stored point, which its mint
@@ -836,7 +836,7 @@ pub trait Construct<T: geom_core::Real> {
     /// where the merged fan is not empty and the killed edge is not a
     /// null edge, per merged member in orbit order, it is not a null
     /// edge the merge moves one end of
-    /// ([`EulerOpError::RebasedNullEdge`]); last, no member is certified
+    /// ([`EulerOpError::RebasedNoCarrier`]); last, no member is certified
     /// ([`EulerOpError::MergeRebasesCarriers`], naming all of them).
     /// Before the merged fan, where the unsplice crosses each killed half
     /// whole and the killed edge is not a null edge, no side stores the
@@ -936,7 +936,7 @@ pub trait Construct<T: geom_core::Real> {
     /// naming the edge). Then,
     /// where the merged fan is not empty, the killed edge is not a null
     /// edge and a member is left unlisted, the unlisted members pass the
-    /// re-basing gate in orbit order ([`EulerOpError::RebasedNullEdge`]
+    /// re-basing gate in orbit order ([`EulerOpError::RebasedNoCarrier`]
     /// / [`EulerOpError::RebasedCarrier`] naming the first that fails).
     /// So an empty merged fan with an empty list asks nothing past the
     /// structural list but the released loops' rows (last), where the
@@ -1119,7 +1119,7 @@ pub trait Construct<T: geom_core::Real> {
     /// ([`BadArgument::Stale`](crate::BadArgument::Stale)), was not
     /// listed before ([`EulerOpError::DuplicateRedescription`]), has a
     /// half in the remnant ([`EulerOpError::NotMovedEdge`]), is not a
-    /// null edge ([`EulerOpError::NullScaffoldCurve`]), is
+    /// null edge ([`EulerOpError::NoCarrierCurve`]), is
     /// adjacency-coherent after the kill
     /// ([`EulerOpError::DescriptionNotAdjacent`]) and certifies
     /// ([`EulerOpError::DescriptionUncertified`]; `tol` builds the band,
@@ -1647,7 +1647,7 @@ pub trait Construct<T: geom_core::Real> {
     /// # Precondition check order
     ///
     /// `edge` resolves ([`crate::BadArgument::Stale`]); its curve entry
-    /// is certified ([`EulerOpError::NullScaffoldCurve`] — null
+    /// is certified ([`EulerOpError::NoCarrierCurve`] — null
     /// scaffolding has nothing to split); the interiority trilean
     /// (above); a tangent child's description by the must-carry rule
     /// over the child ([`EulerOpError::SplitSmoothEscalated`],
@@ -2133,7 +2133,7 @@ pub trait Construct<T: geom_core::Real> {
     /// ([`EulerOpError::SenseContradictsChart`]). Per listed edge in
     /// order: it resolves (`BadArgument::Stale`), was not listed
     /// before ([`EulerOpError::DuplicateRedescription`]), is not a null
-    /// edge ([`EulerOpError::NullScaffoldCurve`]), its spec is
+    /// edge ([`EulerOpError::NoCarrierCurve`]), its spec is
     /// adjacency-coherent on the moved charts
     /// ([`EulerOpError::DescriptionNotAdjacent`]) and certifies at its
     /// endpoints through the scalar's edge door
@@ -2208,7 +2208,7 @@ pub trait Construct<T: geom_core::Real> {
     /// # Errors
     ///
     /// [`BadArgument::Stale`](crate::euler::BadArgument::Stale) if `edge`
-    /// does not resolve; [`EulerOpError::NullScaffoldCurve`] on an edge
+    /// does not resolve; [`EulerOpError::NoCarrierCurve`] on an edge
     /// with no certified curve; then [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)'s.
     ///
     /// # Panics
@@ -2266,7 +2266,7 @@ pub trait Construct<T: geom_core::Real> {
     /// # Errors
     ///
     /// [`BadArgument::Stale`](crate::euler::BadArgument::Stale) if `edge` does not
-    /// resolve; [`EulerOpError::NullScaffoldCurve`] on an edge whose curve
+    /// resolve; [`EulerOpError::NoCarrierCurve`] on an edge whose curve
     /// carries no certified geometry to re-state;
     /// [`EulerOpError::RestJoinUndecided`] and
     /// [`EulerOpError::RestJoinMixed`] where the rule over a pair is in

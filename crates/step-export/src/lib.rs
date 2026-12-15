@@ -286,7 +286,7 @@ pub enum StepExportError {
     /// An edge is M3 null-edge scaffolding (no carrier by type): the
     /// body is mid-surgery — tier 2 refuses such bodies at rest, and
     /// so does export.
-    NullScaffoldEdge {
+    NoCarrierEdge {
         /// The scaffolding edge.
         edge: EdgeKey,
     },
@@ -360,7 +360,7 @@ impl StepExportError {
                 "step export: edge {edge:?}'s carrier ({kind}) cannot be printed in the \
                  analytic subset"
             ),
-            Self::NullScaffoldEdge { edge } => write!(
+            Self::NoCarrierEdge { edge } => write!(
                 f,
                 "step export: edge {edge:?} is null-edge scaffolding — the body is \
                  mid-surgery (tier 2 refuses null entities at rest)"

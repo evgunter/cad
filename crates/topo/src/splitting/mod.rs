@@ -766,11 +766,11 @@ pub enum SplitReduceError {
         vertex: VertexKey,
     },
     /// An edge leaving the vertex [`classify_neighborhood`] was asked
-    /// about is a null edge: a sector is read off its edge's carrier, and
-    /// a null edge has none. The pipeline never hands it one (the
+    /// about has no carrier: a sector is read off its edge's carrier, and
+    /// this edge has none. The pipeline never hands it one (the
     /// finished-body gate runs tier 2 first); a caller of the public read
     /// over a mid-surgery body can.
-    NullEdgeAtVertex {
+    NoCarrierAtVertex {
         /// The caller's vertex.
         vertex: VertexKey,
         /// The null edge leaving it.
@@ -1109,7 +1109,7 @@ impl SplitReduceError {
                 f,
                 "vertex {vertex:?} is a lone vertex, with no neighborhood to classify"
             ),
-            Self::NullEdgeAtVertex { vertex, edge } => write!(
+            Self::NoCarrierAtVertex { vertex, edge } => write!(
                 f,
                 "null edge {edge:?} leaves vertex {vertex:?}, and a neighborhood is read off \
                  carriers a null edge does not have"

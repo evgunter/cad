@@ -1177,7 +1177,7 @@ impl<T: Real> Body<T> {
     /// # Errors
     ///
     /// [`BadArgument::Stale`] (role `"edge"`) when `edge` does not
-    /// resolve; [`EulerOpError::NullScaffoldCurve`] when it is a null
+    /// resolve; [`EulerOpError::NoCarrierCurve`] when it is a null
     /// edge, which has no carrier by type ([`CurveGeom::NoCarrier`]).
     ///
     /// # Panics
@@ -1201,7 +1201,7 @@ impl<T: Real> Body<T> {
         let view = self
             .edge(edge)
             .ok_or_else(|| from.miss(EntityId::Edge(edge)))?;
-        view.certified().ok_or(EulerOpError::NullScaffoldCurve {
+        view.certified().ok_or(EulerOpError::NoCarrierCurve {
             curve: view.record().curve,
         })
     }
@@ -2026,7 +2026,7 @@ mod tests {
 
     /// **The stored-curve read borrows the arena's carrier and answers
     /// each way of having none as itself**: a null edge is
-    /// `NullScaffoldCurve` naming its curve row, a stale key the
+    /// `NoCarrierCurve` naming its curve row, a stale key the
     /// caller's `Stale` edge under the role it was asked as.
     #[test]
     fn the_stored_curve_read_borrows_and_types_each_miss() {
@@ -2053,7 +2053,7 @@ mod tests {
         let curve = body.get_edge(null_edge).unwrap().curve;
         assert_eq!(
             body.stored_curve(null_edge).unwrap_err(),
-            EulerOpError::NullScaffoldCurve { curve },
+            EulerOpError::NoCarrierCurve { curve },
             "a null edge"
         );
         let stale = |role| {

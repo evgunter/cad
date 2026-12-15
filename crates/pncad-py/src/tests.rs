@@ -2414,10 +2414,10 @@ fn inner_arm_tags_are_stable() {
         ("extrude", Some("oblique_extrusion"))
     );
     assert_eq!(
-        pair(&NodeErrorKind::Transform(TransformError::NullScaffold {
+        pair(&NodeErrorKind::Transform(TransformError::NoCarrier {
             edge: pncad::prelude::EdgeKey::default()
         })),
-        ("transform", Some("null_scaffold"))
+        ("transform", Some("no_carrier"))
     );
     assert_eq!(
         pair(&NodeErrorKind::Shell(Box::new(ShellError::Thickness {
@@ -5463,7 +5463,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "empty_contains",
             "face",
             "no_outline",
-            "null_scaffold_edge",
+            "no_carrier_edge",
             "pending_face",
             "poisoned",
             "resolution_finer_than_eps",
@@ -6612,7 +6612,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "transform_error_tag",
-        values: &["corrupt", "null_scaffold", "unrestated"],
+        values: &["corrupt", "no_carrier", "unrestated"],
         delegates: &[],
     },
     TagEntry {
@@ -6730,9 +6730,9 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "negative_volume",
             "next_prev_mismatch",
             "no_dihedral_arm",
-            "null_edge_at_rest",
+            "no_carrier_at_rest",
             "null_face_at_rest",
-            "null_scaffold_shared",
+            "no_carrier_shared",
             "orbit_foreign_member",
             "orientation_undecided",
             "orphan_entity",

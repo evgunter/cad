@@ -758,7 +758,7 @@ impl MoveError {
         use crate::transform::TransformError as E;
         let found = match self {
             Self::NotFinished(findings) => return findings,
-            Self::Map(E::NullScaffold { .. }) => "a null-scaffold edge",
+            Self::Map(E::NoCarrier { .. }) => "a null-scaffold edge",
             Self::Map(E::Corrupt { found } | E::Unrestated { found }) => found,
         };
         NotFinished::new(vec![ValidationError::Unmovable { found }])
@@ -2393,14 +2393,14 @@ impl ValidationError {
             | Self::EdgeAcrossShells { .. }
             | Self::MissingProvenance { .. }
             | Self::LeakedProvenance { .. }
-            | Self::NullScaffoldShared { .. }
+            | Self::NoCarrierShared { .. }
             | Self::LeakedNullFaceRecord { .. }
             | Self::StaleNullFaceLoop { .. }
             | Self::StaleNullFaceOwnership { .. } => F::Structure,
             Self::ScaffoldingEmptyLoop { .. }
             | Self::ScaffoldingStrutVertex { .. }
             | Self::ShellDisconnected { .. }
-            | Self::NullEdgeAtRest { .. }
+            | Self::NoCarrierAtRest { .. }
             | Self::NullFaceAtRest { .. }
             | Self::ScaffoldAtRest { .. } => F::Scaffolding,
             Self::DanglingDescription { .. }

@@ -1131,7 +1131,7 @@ fn mass_props_errors() -> Vec<MassPropsError> {
         MassPropsError::Corrupt {
             what: "a face's loop does not close",
         },
-        MassPropsError::NullScaffoldEdge {
+        MassPropsError::NoCarrierEdge {
             edge: EdgeKey::default(),
         },
         MassPropsError::PendingFace {
@@ -1583,7 +1583,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             shell,
             components: 2,
         },
-        ValidationError::NullScaffoldShared {
+        ValidationError::NoCarrierShared {
             curve: CurveKey::default(),
             edges: 2,
         },
@@ -1596,7 +1596,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             face,
             named_loop: loop_,
         },
-        ValidationError::NullEdgeAtRest { edge },
+        ValidationError::NoCarrierAtRest { edge },
         ValidationError::NullFaceAtRest { face },
         // Tier 3 arms that carry nothing nested.
         ValidationError::UncertifiableSurface { face },

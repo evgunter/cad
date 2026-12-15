@@ -987,12 +987,12 @@ pub enum EulerOpError {
     /// moves nothing is [`Body::mev_null`](crate::construction::Construct::mev_null), and a merge that moves
     /// nothing is a kill of a null edge.
     ///
-    /// Not [`EulerOpError::NullScaffoldCurve`], which is an operation
+    /// Not [`EulerOpError::NoCarrierCurve`], which is an operation
     /// that needs a carrier meeting an edge that has none: this arm is
     /// about the run's shape, one half of a null edge in it and the
     /// other not, and no operation here asks the null edge for a
     /// carrier.
-    RebasedNullEdge {
+    RebasedNoCarrier {
         /// The null edge the run would re-base.
         edge: EdgeKey,
     },
@@ -1332,7 +1332,7 @@ pub enum EulerOpError {
     /// [`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing) on a listed null edge (a
     /// null edge's first description mints its rows, which is
     /// [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)'s).
-    NullScaffoldCurve {
+    NoCarrierCurve {
         /// The scaffolding curve entry.
         curve: CurveKey,
     },
@@ -1585,7 +1585,7 @@ impl EulerOpError {
                 "re-based edge {edge:?} would keep a carrier its endpoint left: {}",
                 read_at(error, at)
             ),
-            Self::RebasedNullEdge { edge } => format!(
+            Self::RebasedNoCarrier { edge } => format!(
                 "the moved run re-bases one end of null edge {edge:?} and not the other, \
                  and the re-basing gate cannot ask whether the moved end lands on the \
                  other's point (the split that moves nothing is mev_null; the merge that \
@@ -1730,7 +1730,7 @@ impl EulerOpError {
                 "kvfs: shell {shell:?} has {faces} faces, not the skeletal \
                  single face"
             ),
-            Self::NullScaffoldCurve { curve } => format!(
+            Self::NoCarrierCurve { curve } => format!(
                 "curve {curve:?} is null-edge scaffolding (no carrier by \
                  type); the operation requires a certified carrier"
             ),
@@ -1997,7 +1997,7 @@ pub(crate) fn every_euler_op_error_once()
             edge: ek,
             error: CertifyError::Unimplemented,
         },
-        EulerOpError::RebasedNullEdge { edge: ek },
+        EulerOpError::RebasedNoCarrier { edge: ek },
         EulerOpError::MergeRebasesCarriers { edges: vec![ek] },
         EulerOpError::NotMergedMember { edge: ek },
         EulerOpError::DuplicateRedescription { edge: ek },
@@ -2100,7 +2100,7 @@ pub(crate) fn every_euler_op_error_once()
             shell: ShellKey::default(),
             faces: 2,
         },
-        EulerOpError::NullScaffoldCurve {
+        EulerOpError::NoCarrierCurve {
             curve: CurveKey::default(),
         },
         EulerOpError::SplitParamNotInterior {
@@ -4151,7 +4151,7 @@ impl<T: Decide> Body<T> {
     /// What moving `run` makes of `edge` before any band is asked: its
     /// certified carrier, which the move re-bases; `None` for a null
     /// edge with BOTH halves in the run, which moves whole and stays
-    /// one vertex by structure; and [`EulerOpError::RebasedNullEdge`]
+    /// one vertex by structure; and [`EulerOpError::RebasedNoCarrier`]
     /// for a null edge with one half in it
     /// ([`Body::certify_rebased_run`] says why). The null arm of both
     /// re-basing gates and of [`Body::kev`](crate::construction::Construct::kev)'s keys-only one. Pure.
@@ -4169,7 +4169,7 @@ impl<T: Decide> Body<T> {
             {
                 Ok(None)
             }
-            crate::null::CurveGeom::NoCarrier(_) => Err(EulerOpError::RebasedNullEdge { edge }),
+            crate::null::CurveGeom::NoCarrier(_) => Err(EulerOpError::RebasedNoCarrier { edge }),
         }
     }
 
@@ -4217,7 +4217,7 @@ impl<T: Decide> Body<T> {
     /// one.) Every other refusal is unconditional.
     ///
     /// **A null edge is refused where the run moves one of its ends and
-    /// not the other** ([`EulerOpError::RebasedNullEdge`]). It carries
+    /// not the other** ([`EulerOpError::RebasedNoCarrier`]). It carries
     /// no certificate ([`crate::CurveGeom::NoCarrier`]); what it has
     /// instead is the F9 shape [`Body::mev_null`](crate::construction::Construct::mev_null) minted, a zero-length
     /// edge at ONE point. Where the run holds BOTH its halves (a null
@@ -5770,7 +5770,7 @@ mod tests {
         for p_new in [Point3::new(99.0, 99.0, 99.0), Point3::new(1.0, 0.0, 0.0)] {
             assert_eq!(
                 body.certify_rebased_run(&[nul.he_plus], p_new, tol),
-                Err(EulerOpError::RebasedNullEdge { edge: nul.edge }),
+                Err(EulerOpError::RebasedNoCarrier { edge: nul.edge }),
                 "one half of a null edge in the run at {p_new:?}"
             );
         }
@@ -5801,7 +5801,7 @@ mod tests {
             };
             assert_eq!(
                 body.mev(site, point, spec, tol).map(|_| ()),
-                Err(EulerOpError::RebasedNullEdge { edge: nul.edge }),
+                Err(EulerOpError::RebasedNoCarrier { edge: nul.edge }),
                 "mev to {point:?}"
             );
             assert_eq!(deep_snapshot(&body), before, "mev to {point:?}");
@@ -5816,7 +5816,7 @@ mod tests {
     /// body, the null edge and the strut's half at `v`.
     ///
     /// **No door builds this.** The kill moves ONE end of the null
-    /// edge, which both kill doors refuse (`RebasedNullEdge`, the
+    /// edge, which both kill doors refuse (`RebasedNoCarrier`, the
     /// re-basing gate's null arm) — and a null edge only ever joins its
     /// minting vertex to a fresh one, so there is no other way to close
     /// one onto a single vertex. The fixture takes the kill's ungated
@@ -5916,7 +5916,7 @@ mod tests {
     fn a_fan_mev_refuses_in_run_order_between_a_null_edge_and_a_moved_carrier() {
         // `mev`'s precondition list is per edge of the moved run IN RUN
         // ORDER: a run whose first member is one half of a null edge
-        // refuses `RebasedNullEdge`, and a run whose first member is a
+        // refuses `RebasedNoCarrier`, and a run whose first member is a
         // chord the move breaks refuses `RebasedCarrier`, though each
         // run holds both. `v1` carries the segment's far end, the null
         // strut and a second chord strut.
@@ -5949,7 +5949,7 @@ mod tests {
                 tol,
             )
             .map(|_| ()),
-            Err(EulerOpError::RebasedNullEdge { edge: nul.edge })
+            Err(EulerOpError::RebasedNoCarrier { edge: nul.edge })
         );
         assert_eq!(deep_snapshot(&body), before);
         // Run [o2, o0]: a chord first, the null half second.
@@ -6048,12 +6048,12 @@ mod tests {
         let before = deep_snapshot(&body);
         assert_eq!(
             body.kev(seg.he_plus).map(|_| ()),
-            Err(EulerOpError::RebasedNullEdge { edge: nul.edge })
+            Err(EulerOpError::RebasedNoCarrier { edge: nul.edge })
         );
         assert_eq!(deep_snapshot(&body), before);
         assert_eq!(
             body.kev_describing(seg.he_plus, &[], tol).map(|_| ()),
-            Err(EulerOpError::RebasedNullEdge { edge: nul.edge })
+            Err(EulerOpError::RebasedNoCarrier { edge: nul.edge })
         );
         assert_eq!(deep_snapshot(&body), before);
         assert_eq!(end_point_bits(&body, nul.edge), ends);
@@ -6344,7 +6344,7 @@ mod tests {
         );
         assert_eq!(
             crate::validate::validate_closed(&body),
-            Err(vec![crate::ValidationError::NullEdgeAtRest {
+            Err(vec![crate::ValidationError::NoCarrierAtRest {
                 edge: created.edge
             }])
         );

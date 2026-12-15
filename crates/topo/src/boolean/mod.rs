@@ -10048,9 +10048,9 @@ const STATION_OFF_CARRIER: &str = "a station of a tangent locus is off a face's 
 
 /// [`FaceUnread::Fault`]'s invariant where a face's boundary holds an edge
 /// with no certified curve: the op's operand gate and tier 2 at rest
-/// (`NullEdgeAtRest`) admit none.
+/// (`NoCarrierAtRest`) admit none.
 const UNCERTIFIED_BOUNDARY: &str = "a face's boundary holds an edge with no certified \
-     curve, which the operand gate and tier 2 (`NullEdgeAtRest`) refuse";
+     curve, which the operand gate and tier 2 (`NoCarrierAtRest`) refuse";
 
 /// Why one face left a point of a tangent line unread
 /// ([`line_through_both_faces`]).
