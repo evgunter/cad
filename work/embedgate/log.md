@@ -477,3 +477,8 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - that `sweep_self_touch_points` reads the link where a touch line arrives.
 - **To check:**
   - `keeping(&u.body, ff_only)` finishes Ok on the two-solid union `u` without either cap-circle edge–face record. If the census's search for touches between solids lets an unrecorded curved point touch through, that is a row of its own.
+
+## 2026-12-15 13:45Z: wedge_end_doors re-pinned, (a)+(c)
+- The gate lane pushed directly to embedgate/gate at db09e30ddb. It first reported 59b1d7c4dd and corrected that itself.
+- (a) The slow-set pin: `fat ∖ thin` refuses exactly one EmbeddingUncertified on {3v1, 8v3}, kind open. It takes 262 s.
+- (c) A new P2 row, the-nested-kiss-pair-spends-the-pair-budget-where-it-refused-second-order-at-once. 8v3 does not own 3v1; edges 3v1 and 7v7 are tied by an edge–edge record, so since 9341 the cusp is not read across the tie. The ask: across a tie, if both faces leave on one side, refuse SecondOrder at once.
