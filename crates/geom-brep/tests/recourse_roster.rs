@@ -136,6 +136,8 @@ const CARRIERS: &[NameCarrier] = &[
     // The forwarders that hand on their callers' names, declared so
     // those names are read.
     NameCarrier::Call("frame_seam"),
+    NameCarrier::Call("posed"),
+    NameCarrier::Call("unread"),
     NameCarrier::Call("apart_in_order_as"),
     NameCarrier::Call("past_the_box_as"),
     NameCarrier::Call("past_the_box"),
