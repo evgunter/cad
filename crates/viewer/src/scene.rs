@@ -1982,10 +1982,12 @@ mod tests {
                 Point3::new(0.0, 1.0, 0.0),
             ],
             patches: vec![FacePatch {
+                solid: Default::default(),
                 face: FaceKey::default(),
                 triangles: vec![[0, 1, 2]],
             }],
             boundaries: Vec::new(),
+            chordal: 1.0,
         }
     }
 

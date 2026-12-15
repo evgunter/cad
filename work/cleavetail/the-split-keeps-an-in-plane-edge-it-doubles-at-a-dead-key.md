@@ -4,7 +4,7 @@ kind: issue
 title: The split's lineage states an in-plane edge it turns into two coincident edges as kept under its own key, which neither side holds
 status: open
 opened: 2026-10-19
-priority: P3
+priority: P1
 cost: M
 design: true
 ---
@@ -64,3 +64,32 @@ refuses `UnrecordedContact { EdgeEdgeOverlap }` at `(0, 0, 0.5)` on the
 two copies, at every ε. `Kept { at: edge, copies: [the other side's
 chord] }`, as a copied vertex is kept, would carry it. Pinned red on
 this row: `the_census_passes_on_each_split_sides_records`.
+
+## 2026-12-15 — raised to P1 and weighed by three designers (HELDRECORDS)
+
+Raised from P3 to P1: `work/heldrecords/the-figure-eight-plate-fixture-touches-itself-along-its-pinch-and-is-finished-with-no-record.md`
+(P1) waits on it, and a blocker takes the band of the row that waits on
+it. The split's tier 3′ gate waits on that row in turn.
+
+The general case is wider than the title: any operand edge lying in the
+plane whose two faces leave to opposite sides (a box cut along a
+diagonal plane through two of its vertical edges) is kept on one side
+and copied by the join onto the other, and the lineage names no edge
+copy. The keel here is the doubled form: two copies on one side and none
+on the other, which is solid under it. The figure-eight's pinch edges are
+each the plain case; its pinch supplies a record that cites them. The
+`edge_pairs` pinch branch does not fire there, because the plate's two
+pinch edges sit on distinct point keys (probed by the designers).
+
+The three designers agree on one final state, put to Ev on the `[ev]`
+PR that adds this section:
+- the join states each edge copy where it mints it, beside the vertex
+  copies, in two checked lists of one shape;
+- the lineage states each copied cell held by its copies;
+- `Kept` and `Substituted` become one fate, `Held`, a non-empty list
+  with no privileged member;
+- the split's own coincident-pair records are read off the copy rows,
+  retiring the point-key readers;
+- the split checks that every cell a side holds is accounted for by its
+  lineage;
+- the carry is unchanged.
