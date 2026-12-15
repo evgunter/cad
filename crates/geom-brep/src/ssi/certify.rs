@@ -1318,7 +1318,20 @@ pub(crate) fn chart_domain_limb<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
     at: &mut Refused,
 ) -> Result<f64, SsiError> {
-    let ((over_u, over_v), escaped) = image_escape(image, span, knots_u.domain(), knots_v.domain())
+    let at_up = |x: f64| Interval::from_bounds(x, x);
+    // The chart's sup arms, read once and only where the image escapes.
+    let arms = core::cell::OnceCell::new();
+    let metered = |(over_u, over_v): (f64, f64)| {
+        let &(arm_u, arm_v) = arms.get_or_init(|| {
+            let (arm_u, arm_v) = chart.stretch_sup();
+            (arm_u.get().hi(), arm_v.get().hi())
+        });
+        (at_up(arm_u) * at_up(over_u) + at_up(arm_v) * at_up(over_v)).hi()
+    };
+    let ((over_u, over_v), escaped) =
+        image_escape(image, span, knots_u.domain(), knots_v.domain(), |past| {
+            clears(metered(past), band)
+        })
         .ok_or(SsiError::UnsupportedCertificate {
             what: "the image's coordinates have no certified enclosure over the edge's \
                    interval, so nothing holds it to its chart's knot rectangle",
@@ -1343,10 +1356,7 @@ pub(crate) fn chart_domain_limb<T: Decide + Bounds + CertifiedEnclosure>(
     if over_u == 0.0 && over_v == 0.0 {
         return Ok(0.0);
     }
-    let at_up = |x: f64| Interval::from_bounds(x, x);
-    let (arm_u, arm_v) = chart.stretch_sup();
-    let reach =
-        (at_up(arm_u.get().hi()) * at_up(over_u) + at_up(arm_v.get().hi()) * at_up(over_v)).hi();
+    let reach = metered((over_u, over_v));
     let decided = decide_reported("ssi_chart_domain", Margin::<T>::bound(reach), band);
     if locatable(&decided) {
         let held = |past: f64, over: f64| past > 0.0 && over > 0.0;
@@ -1369,12 +1379,6 @@ pub(crate) fn chart_domain_limb<T: Decide + Bounds + CertifiedEnclosure>(
 /// leaves the rectangle.
 const ESCAPE_ROUNDS: usize = 16;
 
-/// An escape at most this many ulps of the rectangle's bounds is read
-/// by [`image_escape`] as a rounding, not as a true escape: the
-/// composite's enclosure of a coordinate on the edge rounds outward by a
-/// few, and no band decides anything at that scale.
-const ESCAPE_ROUNDING: f64 = 16.0 * f64::EPSILON;
-
 /// A piece of an image whose enclosure leaves the rectangle: its
 /// parameter interval and its escape past each channel.
 struct Escaped {
@@ -1391,15 +1395,15 @@ struct Escaped {
 /// [`ESCAPE_ROUNDS`] rounds. The control hull alone over-states an
 /// escape by the curve's sag, which halving shrinks quadratically.
 /// The rounds also locate a true escape, so a refusal is placed on the
-/// pieces over it. An escape within [`ESCAPE_ROUNDING`] of the
-/// rectangle's bounds is no true escape but a rounding, and halving
-/// does not shrink it. An image that runs along the rectangle's edge
-/// leaves it by a rounding in every enclosure, and cutting every such
-/// piece every round multiplied the pieces by `2^ESCAPE_ROUNDS` for a
-/// bound no lower. So a piece at that level is cut again only while its
-/// last halving shrank it below its parent's escape. A piece that
-/// escapes where its parent did not escapes by a rounding of its own
-/// restriction, and is not cut either.
+/// pieces over it. A piece whose escape `clears` (metered, within the
+/// band's zero) is cut again only while its last halving shrank it
+/// below its parent's escape, as [`subdivide`] halves no span that
+/// clears: an image that runs along the rectangle's edge leaves it in
+/// every enclosure by no more than the composite's outward rounding,
+/// which halving does not shrink, and cutting every such piece every
+/// round multiplied the pieces by `2^ESCAPE_ROUNDS` for a bound no
+/// lower. A piece that escapes where its parent did not is not cut
+/// either.
 /// Beside the bounds, the last round's pieces that leave it. `None`
 /// where an enclosure refuses.
 fn image_escape(
@@ -1407,6 +1411,7 @@ fn image_escape(
     (lo, hi): (f64, f64),
     u: (f64, f64),
     v: (f64, f64),
+    clears: impl Fn((f64, f64)) -> bool,
 ) -> Option<((f64, f64), Vec<Escaped>)> {
     let at = |x: f64| Interval::from_bounds(x, x);
     let past = |(d0, d1): (f64, f64), x: Interval| {
@@ -1451,13 +1456,12 @@ fn image_escape(
         if escaped.is_empty() || round == ESCAPE_ROUNDS {
             break;
         }
-        // A rounding is cut again only while it shrank. A round's pieces
+        // A piece that clears is cut again only while it shrank. A round's pieces
         // each lie inside one of the last round's, and
         // both lists run in parameter order: the parent is the last of
         // the previous round's escaped pieces starting at or before it.
-        let rounding = |(d0, d1): (f64, f64)| ESCAPE_ROUNDING * d0.abs().max(d1.abs());
         let shrank = |e: &Escaped| {
-            if round == 0 || e.past.0 > rounding(u) || e.past.1 > rounding(v) {
+            if round == 0 || !clears(e.past) {
                 return true;
             }
             let at = parents.partition_point(|p| p.lo <= e.lo);
@@ -6204,6 +6208,12 @@ mod tests {
         );
     }
 
+    /// The band the escape rows meter against.
+    #[allow(clippy::expect_used)]
+    fn band() -> geom_core::Band {
+        geom_core::Band::new(1e-10, 1e-8).expect("a band")
+    }
+
     /// A Bézier image over `[0, 1]`, unit weights: `u` and `v` its two
     /// channels' control enclosures.
     #[allow(clippy::expect_used)]
@@ -6232,9 +6242,14 @@ mod tests {
         let x = |a: f64, b: f64| geom_core::Interval::from_bounds(a, b);
         let edge = x(-1e-16, 1e-16);
         let (kv, w, coords) = bezier_image(&[x(0.1, 0.1), x(0.9, 0.9)], &[edge, edge]);
-        let ((over_u, over_v), escaped) =
-            super::image_escape((&kv, &w, &coords), (0.0, 1.0), (0.0, 1.0), (0.0, 1.0))
-                .expect("the image's enclosures certify");
+        let ((over_u, over_v), escaped) = super::image_escape(
+            (&kv, &w, &coords),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            |(pu, pv)| super::clears(pu + pv, band()),
+        )
+        .expect("the image's enclosures certify");
         assert_eq!(over_u, 0.0);
         assert!(
             over_v >= 1e-16,
@@ -6255,9 +6270,14 @@ mod tests {
         let x = |a: f64| geom_core::Interval::from_bounds(a, a);
         let (kv, w, coords) =
             bezier_image(&[x(0.1), x(0.5), x(0.9)], &[x(0.01), x(-0.005), x(0.01)]);
-        let (over, escaped) =
-            super::image_escape((&kv, &w, &coords), (0.0, 1.0), (0.0, 1.0), (0.0, 1.0))
-                .expect("the image's enclosures certify");
+        let (over, escaped) = super::image_escape(
+            (&kv, &w, &coords),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            |(pu, pv)| super::clears(pu + pv, band()),
+        )
+        .expect("the image's enclosures certify");
         assert_eq!(over, (0.0, 0.0), "the parabola's least height is 0.0025");
         assert!(escaped.is_empty());
     }
