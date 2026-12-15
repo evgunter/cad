@@ -315,3 +315,11 @@
   So the slowdown came from main, not the gate, and no EMBEDGATE price row is needed; on main the row is over its 414 s pin too. Per branch (2), the row keeps only the as-built 0.3 pose, and the other four plus these times go in its doc as evidence for EMBEDWALK's `a-refusing-departure-ask-spends-minutes-before-it-refuses`.
   (My 00:34 and 04:04 messages reached the lane only at 05:16, which is why 868d4e7b56 was pushed before the ruling.)
 - 2026-12-15 (orchestrator): the gate is at 2cbeae2f3a, with every_pose cut to one 0.3 pose (as built). The other four poses and both times are in the row's doc. The lane is running the pair locally, and the 9341 fix pass will merge this head.
+- 2026-12-15 (orchestrator): the PR 9341 fix pass is in (a511cc89b6, on 868d4e7b56).
+  - The slit check moved into common_edge, and a fold-across-a-slit pin was added; the cusp side can't go red, which is disclosed.
+  - Pin 1 is typed.
+  - Pin 3's doc and the PR body now credit the crossing finder.
+  - The M5/M6 gap is disclosed: no cheap fixture.
+  - The census is re-listed.
+  - own_edges is a single copy, and the cusp doc is narrowed.
+  Since the slit move is a behaviour change, I asked for a gate merge of 2cbeae2f3a and a fresh census before the merge.
