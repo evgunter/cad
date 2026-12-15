@@ -851,10 +851,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/clearance.rs",
-        63,
-        20,
-        "the 20 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
-         joins and winding (8) and `extent_of` (6: the hull's 2, each end asked, and a joint's \
+        57,
+        14,
+        "the 14 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
+         winding (2) and `extent_of` (6: the hull's 2, each end asked, and a joint's \
          met reading compared with the row's stored one, 4, both of values `certified_lift` \
          crossed, the test whether the meet moved it). Of the other 43, `mid_of`'s 2 read an \
          enclosure's midpoint, the walk's one spelling of a selection: the `coincidence` and \
@@ -882,9 +882,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        372,
-        142,
-        "the reads that ask are each read behind their own `is_certified()`: the side \
+        417,
+        176,
+        "Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
+         c460cd0d68): 11 new reads are not yet dispositioned \
+         (`work/green/main-red-the-endpoint-census-reads-382-in-topo-injective-against-a-pin-of-372`). \
+         the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
          (`present_plane`, `lines_within`, `along`, `forward`; a strip middle's cap height \
          read behind its rise, decided at the funnel, and the cell's far side beside it, \
@@ -908,7 +911,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          whose refusal reads the cell whole, and the pieces' two ends are parameter reads, \
          as in (2)), and a spline edge's chosen plane (`spline_plane`'s normal norm, its \
          low end read behind its own ask, so a normal whose enclosure may hold zero is \
-         no plane). The others are \
+         no plane), a strip's rectangle (`strip_rect`, an edge end's place in the chart, no \
+         rectangle where it does not certify), and the change of side's readings (`passes`' \
+         stations and `where_it_meets`' pieces, a value that does not certify read as no \
+         side and no meeting, and `chart_placement`'s place in the other chart, none where \
+         it does not certify, and the box in space it places, read only where its three \
+         coordinates certify). The others are \
          safe at their sites by four classes. \
          (1) BEHIND AN ASK WHERE THE VALUE WAS MADE: `present_chart_in` reads only lines \
          `placed_line` admits (`Unplaced::Uncertified` refuses the cell), and a singular \
@@ -990,6 +998,16 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          NaN pad is refused and a wider bound only meters the surface coarser",
     ),
     ("crates/topo/src/props/quad_lane.rs", 27, 27, ""),
+    (
+        "crates/topo/src/separation.rs",
+        4,
+        4,
+        "all 4 are `image`'s, which asks `is_certified()` by name and returns the poison box \
+         where any corner's image does not certify: the bracket of each motion coefficient \
+         (`br`, 2), a coefficient's `[lo, hi]` read into an `Interval`, and the hull of the \
+         corners' images (2), each image's low end into the box's low and its high end into \
+         the box's high, outward",
+    ),
     ("crates/topo/src/test_support_fixtures.rs", 2, 2, ""),
 ];
 

@@ -423,6 +423,7 @@ fn edge_cover_where<T: Decide>(
     curve: &geom_brep::EdgeCurve<T>,
     ends: (Point3<T>, Point3<T>),
 ) -> Result<Cover<T>, EdgeUncovered> {
+    // cover-reader: refuses — each edge's cover with its ends as they stand (as stored, or as the image holds them under a motion): read from below on lines and conic arcs, where its box is the edge's own coordinate range, so a point past the box is a true point; elsewhere the edge's samples are read and the cover only bounds its faces' hulls from above, where a looser one refuses a body in the box as a limit, never as past it
     crate::cover::edge_cover_over(curve.carrier(), curve.params(), ends)
 }
 
@@ -470,11 +471,14 @@ fn reach_of<T: geom_brep::ScalarLanes, E>(
         };
         let moved = surface_of(stored)?;
         let surface = moved.as_ref().unwrap_or(stored);
+        // cover-reader: refuses — a face's region bounded by its carrier and boundary alone, read first at every finish, move and placement: where it reaches past the box the face's own cover is read, so looseness here costs that read and never a verdict
         Ok(crate::cover::face_cover_unproven(
             surface,
+            // cover-reader: examines — whether a face's outer loop is a cycle, read only to pass to face_cover_unproven as face_cover reads it, so the stage-1 bound and the face's own cover read one boundary rule; it bounds nothing itself
             crate::cover::outer_bounds(f),
             geom::cover::Apex::MayHold,
             || {
+                // cover-reader: refuses — a ruled face's boundary hull where it stands, the base of its region's bound from above: looser refuses more as a limit, after the face's own cover is read
                 crate::cover::boundary_cover_by(body, f, &place, |edge| {
                     covers
                         .get(edge.key())
@@ -644,6 +648,7 @@ fn past_its_carriers<T: geom_brep::ScalarLanes>(
     let mut cover = vertex_walls(body, |p| p);
     let mut uncovered = Vec::new();
     for (face, _) in body.faces() {
+        // cover-reader: refuses — each face's own cover, read only where the carrier and boundary bound reaches past the box: a looser one refuses as a limit (SessionBoxUnshown) a body that lies in the box, never as past it, since past the box is read off points on the body
         match crate::cover::face_cover(body, face, band) {
             Ok(c) => cover = cover.max(Walls::of_box(c.box_in(&BoxAxes::World))),
             Err(why) => uncovered.push((face, why)),
@@ -655,6 +660,7 @@ fn past_its_carriers<T: geom_brep::ScalarLanes>(
         Err(uncovered)
     };
     let inside = || {
+        // cover-reader: refuses — points placed on the face, read from below: a point not placed on the face is dropped, so fewer points turn a past-the-box refusal into a limit and never admit
         body.faces()
             .flat_map(|(face, _)| crate::cover::face_extreme_points(body, face, band))
             .map(Walls::of_point)
