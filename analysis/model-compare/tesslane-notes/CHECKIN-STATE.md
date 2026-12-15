@@ -1576,3 +1576,8 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - PR 9329 head still 6a6b14fe48 (no run; conflicts with main); implementer told twice to merge main (03:11Z, 03:23Z).
 - PR 9312 head dc7151ffdb: full hosted run in, only the two inherited reds. Asked implementer at 03:33Z whether frozen; no answer yet (session connected, working; its usage figures update only at turn end, so they say nothing about liveness).
 - PR 9335 clean, waits on Ev. PR 9304 merged.
+
+## 2026-12-15 04:15Z — check-in, acted without waiting for the lanes
+- No comment from Ev since 03:17Z. Main 79fbd73d9e, no drift vs acf0db7e0a, no incoming.
+- PR 9312: implementer silent since 02:55Z push (mid-turn, reading the inherited football red). STARTED the reviewer's DELTA READ on dc7151ffdb (reviewed head was 2eaba27a07; delta = 199b9c120d cull, 4a25ca9160 fixes, dc7151ffdb comment); 7 claims sent. Implementer told; fix-pass report still owed, relay it to the reviewer when it comes.
+- PR 9329: implementer pushed d6e1941681, 85d7457df9, 9528aa2f3e without merging main (messages queued behind its turn). Conflict was only work/tesslane/log.md (union locally; GitHub cannot). I MERGED main myself in wt-9329-merge and pushed d523557f25 (fast-forward push). Implementer told to pull before its next commit.
