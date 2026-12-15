@@ -498,3 +498,7 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - topo in CI's config shows the 13 known reds and no new ones.
   - Review tier: one Opus reviewer. The change only moves a refusal and adds no Ok path.
 - 2026-12-15 14:40Z (orchestrator): PR 9405 merged the gate's 0d02075ee8 in cleanly, so its head is now ee53519844. The review stays on 474d7b6d7e: the merge adds only 9376, which touches different files.
+- 2026-12-15 14:43Z (orchestrator): the PR 9394 fix pass is at 54c4ecc0d3, with the gate 0d02075ee8 merged in.
+  - All six items are done. The bridged_rod split reuses the gate's `bridge_posed`.
+  - face_face_touch still has 3 reds: the two blockers, plus the unrecorded tangent line. the_void_and_material_pinches went green with 9376.
+- New landing-census miss: sweep a_coaxial_kiss_along_a_circle::a_notch_above_the_ball_on_a_torus_answers_typed_or_at_its_closed_form. It is red on the gate at 02521bcdfc (EmbeddingUncertified 1v9/3v1, Edge 7v7, Departure) and green on main adb627477f. Owner not yet traced; the gate lane traces it after 9405. Landing-census total: 52.
