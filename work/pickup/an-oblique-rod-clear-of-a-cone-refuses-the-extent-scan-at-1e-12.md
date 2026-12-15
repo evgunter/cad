@@ -67,3 +67,11 @@ at both on `a rod clear, ∪: wanted Body`; it goes red the day the row
 passes.
 
 Un-pinning owes a re-measure: each pin stops its row at main's first stop, so whatever runs after it in the row is unmeasured.
+
+## Green on main (PICKUP, 2026-12-15)
+
+The pin fired the other way: nightly 49471364971 (main `659e1a5898`) reads "pinned to stop on [...] at ε = 1e-12, and it passed". Unpinned, the row passes locally at the default ε, 1e-6 and 1e-12 on main `8b86c811aa`. Which merge turned it is not bisected; the row closes on the reading.
+
+## Closed
+
+The pin is dropped and the row runs plain at every ε.
