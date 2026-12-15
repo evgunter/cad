@@ -33,9 +33,21 @@ No witness reaches either: no measured body holds a cell with both ends of
 a short wall image, or of a short curve whose corner is a run. A fix is
 owed only when one does.
 
-No row pins the run arm's refusal either. With `run.is_some()` dropped
-from the far end's refusal in `graph_read`, every `topo` `injective::`
-row stays green, and so do the needle and oblique-cut rows (hosted
-probes 49629494127 and 49630686631, mutant MF2 of PR 9420). A
-run's far reading, if one is written, owes a row where `O` reads as a
-run and `O′` leaves `V′`. That row would also pin this refusal.
+The far reading's refusal where `O` is a run (`run.is_some()` in
+`graph_read`) is defence, not a missing pin. Both reviews of PR 9420
+found it reached, by the needle's planes and by a reflex corner read from
+`V′`. With it dropped, every such case stays `Local`: the run arm
+re-clears its grown `R` admitting no far end (`clear(.., None, None)`),
+so `O′` is a wall beside that does not end at `V`, and the run arm
+refuses it. A run's own far reading would have to admit `O′` in that
+re-clear, and that is the change a row for it would pin.
+
+**`far_read`'s cost, unmeasured.** `far_read` keeps a corner at the end of
+a shared curve from being typed `Structural` wherever a reading from the
+curve's other end might hold. It does not ask whether any cell holding
+both ends reads it. Where none does (`O` decided a run at `V`, the far
+corner decided reflex, a curve too long for one graph), the corner is
+`Local` at every depth and the walk splits to its depth floor there,
+where before it was refused `Structural` at once. In the needle every
+corner `far_read` kept from `Structural` was in a cell holding the far
+end (PR 9420's first review). The tour walk was not re-measured.

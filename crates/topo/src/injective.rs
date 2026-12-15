@@ -12722,8 +12722,11 @@ fn leaves_curve(
     // a straight angle no curve reading, and on a cylinder's
     // `OnShared::Alone` path [`graph_read`] reads the run
     // ([`curve_onward`]) instead. At a curve's far end read from both ends
-    // ([`far_through`]) any chart may reach it: that corner needs no
-    // reading of its own.
+    // ([`far_through`]) that corner needs no reading of its own, and a
+    // cylinder's chart reaches it: the needle's fillet at `1°` reads its
+    // curved far edges onto the face at order two there, and is refused
+    // with that withheld off a plane (`sweep`'s
+    // `band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds`).
     let graph = (th.corner.on != OnShared::Both)
         .then(|| {
             let [su, sv] = shifted(start, k);
@@ -40361,8 +40364,9 @@ mod presentation_rows {
     ///   `(0.2, 1.002) × (−0.003, 0.9659)`, which that run does not reach:
     ///   read.
     /// - Defence, no check alone turning them red: `O` turned out of the
-    ///   circle at `V` (the corner at `V` is reflex), and `O′` shared too
-    ///   ([`far_end_of`]): `Local`.
+    ///   circle at `V` (the corner at `V` is reflex): `Local`. `O′` shared
+    ///   too ([`far_end_of`]): `Structural`, the corner at `V′` read by no
+    ///   corner reading and not from `V` ([`far_read`]).
     #[test]
     fn a_planes_short_arc_between_two_corners_is_read_from_both_ends() {
         let cell = ((0.995, 1.002), (-0.003, 0.023));
@@ -40485,7 +40489,7 @@ mod presentation_rows {
             &[0, 2],
             cell,
         );
-        assert_eq!(shared, Read::Local, "O′ shared too");
+        assert_eq!(shared, Read::Structural, "O′ shared too");
     }
 
     /// A ruling of [`cylinder`] at `u` from `v.0` up to `v.1`, between
