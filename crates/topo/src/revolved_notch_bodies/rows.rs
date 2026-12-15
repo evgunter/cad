@@ -18,7 +18,7 @@
 //! (`work/embed/log.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::clearance::{Budgets, CellBudget, Embedding, EngineRefusal};
+use crate::clearance::{Budgets, Embedding, EngineRefusal};
 use crate::construction::FaceSurface;
 use crate::polyhedron_by_euler_ops::P;
 use crate::test_support_fixtures::line;
@@ -383,9 +383,10 @@ fn the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose() 
 enum Reads {
     Embedded,
     Crosses([&'static str; 2]),
-    /// The pair budget spent, the first pair still open on the named
-    /// face.
-    Pairs(&'static str),
+    /// Two faces that share nothing, one of them the named face, refused
+    /// by their bracket ([`EngineRefusal::BandGap`]), its lower end in
+    /// the band.
+    InBand(&'static str),
 }
 
 impl Reads {
@@ -397,13 +398,18 @@ impl Reads {
             (Self::Embedded, Embedding::Embedded) => true,
             (Self::Crosses(f), Embedding::Crosses(c)) => names(f, c.faces().0, c.faces().1),
             (
-                Self::Pairs(f),
-                Embedding::Refused(EngineRefusal::Budget {
-                    stop: CellBudget::Pairs { .. },
+                Self::InBand(f),
+                Embedding::Refused(EngineRefusal::BandGap {
                     a,
                     b,
+                    separation: (lo, _),
+                    ..
                 }),
-            ) => [*a, *b].contains(&faces[f]),
+            ) => {
+                [*a, *b].contains(&faces[f])
+                    && Band::linear(tol())
+                        .is_ok_and(|band| band.zero() < *lo && *lo <= band.escalate())
+            }
             _ => false,
         }
     }
@@ -449,8 +455,10 @@ fn every_pose(bands: f64) -> Vec<Asked> {
 /// against `T` alone and every face, at every ε. The 0.03 band's `P`,
 /// `T` crosses, and its whole body crosses at `P` against `stepR`, whose
 /// corner `N1` stands the same gap over `P`, or under an ε of `1e-10` at
-/// `P` against `T` first; the 0.3 band's spends the pair budget on both,
-/// the whole body's first open pair on `P`; the control is `Embedded`.
+/// `P` against `T` first; the 0.3 band's refuses on both by a bracket of
+/// two faces that share nothing, one of them `P`, whose lower end is in
+/// the band (`crate::clearance`'s `least_distance`); the control is
+/// `Embedded`.
 /// The walk's depth floor is each cell's own (`crate::clearance`'s
 /// `at_floor`), so the pairs no depth decides run on to the pair
 /// budget, and a pair split as deep in all as one cell may go is probed
@@ -473,7 +481,7 @@ fn a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_p
                         Reads::Crosses(["P", "stepR"])
                     },
                 ),
-                1 => (Reads::Pairs("P"), Reads::Pairs("P")),
+                1 => (Reads::InBand("P"), Reads::InBand("P")),
                 _ => (Reads::Embedded, Reads::Embedded),
             };
             let verdict = ask(&body, &faces, &["P", "T"]);

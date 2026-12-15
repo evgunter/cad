@@ -3051,11 +3051,11 @@ where
             let shares_nothing = self.injective && root && x.face != y.face && sh.is_empty();
             let refusal = match (Self::terminal(source, x.face, y.face), bound.lower()) {
                 (Some(refusal), _) => Some(refusal),
-                (None, Some(c)) if shares_nothing => match least_distance(
+                (None, Some(_)) if shares_nothing => match least_distance(
                     (task.i, x),
                     (task.j, y),
                     &mut self.region,
-                    (bound.predicate(), c, band),
+                    (bound, band),
                     walk.budgets.max_cell_depth,
                 ) {
                     Least::Apart => None,
@@ -4098,7 +4098,8 @@ enum Least {
 /// and each level's bracket is kept only where it narrows the one
 /// before (each end a true bound, so the narrower of two is).
 ///
-/// After each level the bracket is decided at `site` against the band:
+/// After each level the bracket is decided at `bound`'s site, against
+/// its lower end and the band:
 /// - **past it** ([`Sign::Positive`]): [`Least::Apart`];
 /// - **wholly in it** (a terminal sliver): [`Least::AtBand`];
 /// - **within ε of zero at its upper end**: [`Least::Open`], since a
@@ -4124,12 +4125,19 @@ fn least_distance<T: geom_brep::ScalarLanes + CertifiedBounds>(
     (i, x): (usize, &Window<'_, T>),
     (j, y): (usize, &Window<'_, T>),
     region: &mut RegionMemo,
-    (site, c, band): (&'static str, Interval, Band),
+    (bound, band): (ClearanceBound, Band),
     max_cell_depth: u32,
 ) -> Least {
+    let Some(c) = bound.lower() else {
+        return Least::Open;
+    };
     let read = |lo: f64, hi: f64| {
         // from_f64: concrete — the bracket's two ends, each a certified bound's outer end
-        decide(site, Margin::of(Interval::from_bounds(lo, hi) - c), band)
+        decide(
+            bound.predicate(),
+            Margin::of(Interval::from_bounds(lo, hi) - c),
+            band,
+        )
     };
     let faces = faces_lower(x, y, band);
     let mut level = vec![CellPair {

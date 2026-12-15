@@ -814,6 +814,10 @@ const INDIRECT: &[(&str, &str)] = &[
         "chord_join/torus_chord_rows.rs: a_chord_on_an_oval_is_an_arc_on_its_own_parameter: FaceKey::default()",
         CARRIER_CALL,
     ),
+    (
+        "clearance.rs: least_distance: bound.predicate()",
+        CLOSED_TYPE,
+    ),
     ("clearance.rs: pair: bound.predicate()", CLOSED_TYPE),
     (
         "clearance.rs: reading: self.as_bound().predicate()",
