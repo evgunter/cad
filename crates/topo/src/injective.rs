@@ -18020,17 +18020,37 @@ fn first_order(
     {
         return Outcome::Cusp { shared };
     }
+    let rerouted = classes.iter().all(|(_, class)| class.is_none())
+        && qxs.iter().any(|qx| qys.iter().any(|qy| reva_old_cusp(x, y, near, qx, qy, band)));
     if notched() {
+        if rerouted { reva_log(format!("REVA-REROUTE notched CERTIFIED {:?} {:?}", x.face, y.face)); }
         return Outcome::Certified { corner: true };
     }
     if let Some(corner) = seamed() {
+        if rerouted { reva_log(format!("REVA-REROUTE seamed CERTIFIED {:?} {:?}", x.face, y.face)); }
         return Outcome::Certified { corner };
     }
+    if rerouted { reva_log(format!("REVA-REROUTE split departure {:?} {:?}", x.face, y.face)); }
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
         refine,
     }
+}
+
+fn reva_log(m: String) {
+    use std::io::Write;
+    let name = std::thread::current().name().unwrap_or("").to_string();
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open("/home/user/revA-reroute.log") {
+        let _ = writeln!(f, "{m} @ {name}");
+    }
+}
+
+fn reva_old_cusp(x: &Piece<'_>, y: &Piece<'_>, near: &Near, px: &Presented<'_>, py: &Presented<'_>, band: Band) -> bool {
+    let [(_i, _)] = near.edges.as_slice() else { return false; };
+    let (Some(nx), Some(ny)) = (px.shared_normal(x.boundary.sense), py.shared_normal(y.boundary.sense)) else { return false; };
+    let gap = lift(nx + ny).norm() * x.ball.reach();
+    matches!(decide(SELF_INTERSECTION_CUSP, Margin::of(gap), band), Ok(Sign::Zero))
 }
 
 /// **A seam read at second order** ([`first_order`], where no
