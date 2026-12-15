@@ -592,7 +592,7 @@ fn piece_of(
 /// search for a point away from the face's boundary, spent one cell's
 /// region at a time ([`a_point_clear_of`]). Spent with no point found,
 /// the ask refuses as [`CellBudget::WitnessCells`].
-const WITNESS_CELLS: u32 = RUN_CUTS;
+pub(crate) const WITNESS_CELLS: u32 = RUN_CUTS;
 
 /// **How far the part `at` stands from the face of window `face`**,
 /// bounded from below over the face's kept cells and from above by
@@ -859,42 +859,171 @@ fn a_point_clear_of(
     // width, the cell)
     let mut live = vec![(0.0_f64, f64::MAX, width(&mine_w.root.enc), mine_w.root)];
     let mut read = 0;
+    #[cfg(test)]
+    let mut st = witness_stats::Search::default();
+    #[cfg(test)]
+    macro_rules! count {
+        ($f:ident) => {{
+            st.$f += 1;
+        }};
+    }
+    #[cfg(not(test))]
+    macro_rules! count {
+        ($f:ident) => {{}};
+    }
+    #[cfg(test)]
+    macro_rules! stop {
+        ($why:expr, $live:expr) => {{
+            st.read = read;
+            st.stop = $why;
+            st.live_at_stop = $live;
+            witness_stats::push(st);
+        }};
+    }
+    #[cfg(not(test))]
+    macro_rules! stop {
+        ($why:expr, $live:expr) => {{
+            let _ = $live;
+        }};
+    }
     while let Some(k) = live
         .iter()
         .enumerate()
         .max_by(|(_, a), (_, b)| a.0.total_cmp(&b.0).then(a.2.total_cmp(&b.2)))
         .map(|(k, _)| k)
     {
-        if read >= WITNESS_CELLS {
+        #[cfg(test)]
+        {
+            st.most_live = st.most_live.max(live.len());
+        }
+        #[cfg(test)]
+        let budget = witness_stats::budget();
+        #[cfg(not(test))]
+        let budget = WITNESS_CELLS;
+        if read >= budget {
+            stop!("budget", live.len());
             return false;
         }
         read += 1;
         let (far, bound, w, cell) = live.swap_remove(k);
         let placed = region.ask(mine_w, cell);
         if placed == CellRegion::Outside {
+            count!(outside);
             continue;
         }
         let uv = centre(cell.u, cell.v);
         let station = mine_w.surface.point_jet(uv.0, uv.1).point;
-        let on = placed == CellRegion::Inside
-            || matches!(region.station(mine_w, uv), Some(FaceContainment::In));
-        let (far, bound) = match clears(station, region) {
-            Read::Clear if on => return true,
-            Read::InBand(length) => (if on { hi(length) } else { far }, bound.min(hi(length) + w)),
-            Read::Clear | Read::Undecided => (far, bound),
+        let at_station = if placed == CellRegion::Inside {
+            Some(FaceContainment::In)
+        } else {
+            region.station(mine_w, uv)
         };
-        if !past_the_band(bound, band) || !past_the_band(w, band) {
+        let on = matches!(at_station, Some(FaceContainment::In));
+        if !on {
+            match at_station {
+                None => count!(station_unplaced),
+                Some(_) => count!(station_out),
+            }
+        }
+        let (far, bound) = match clears(station, region) {
+            Read::Clear if on => {
+                stop!("found", live.len());
+                return true;
+            }
+            Read::InBand(length) => {
+                if on {
+                    count!(in_band_on);
+                } else {
+                    count!(in_band_off);
+                }
+                (if on { hi(length) } else { far }, bound.min(hi(length) + w))
+            }
+            Read::Clear => {
+                count!(clear_off);
+                (far, bound)
+            }
+            Read::Undecided => {
+                count!(undecided);
+                (far, bound)
+            }
+        };
+        if !past_the_band(bound, band) {
+            count!(dropped_bound);
             continue;
         }
-        for (u, v) in across_its_longer_side(mine_w.surface, cell.u, cell.v)
-            .into_iter()
-            .flatten()
-        {
+        if !past_the_band(w, band) {
+            count!(dropped_narrow);
+            continue;
+        }
+        let halves = across_its_longer_side(mine_w.surface, cell.u, cell.v);
+        if halves.is_some() {
+            count!(halved);
+        } else {
+            count!(unhalvable);
+        }
+        for (u, v) in halves.into_iter().flatten() {
             let cell = (mine_w.cell_on)(u, v);
             live.push((far, bound, width(&cell.enc), cell));
         }
     }
+    stop!("exhausted", 0);
     false
+}
+
+/// **What the wholeness search met, counted** (test support): per
+/// search, the cells read and how each was left, and why the search
+/// stopped, so a row can name what decided a refusal.
+#[cfg(test)]
+pub(crate) mod witness_stats {
+    use std::cell::RefCell;
+
+    /// One search's counts.
+    #[derive(Clone, Debug, Default)]
+    pub(crate) struct Search {
+        pub read: u32,
+        pub outside: u32,
+        pub clear_off: u32,
+        pub station_out: u32,
+        pub station_unplaced: u32,
+        pub undecided: u32,
+        pub in_band_on: u32,
+        pub in_band_off: u32,
+        pub dropped_bound: u32,
+        pub dropped_narrow: u32,
+        pub halved: u32,
+        pub unhalvable: u32,
+        pub most_live: usize,
+        pub stop: &'static str,
+        pub live_at_stop: usize,
+    }
+
+    thread_local! {
+        static SEARCHES: RefCell<Vec<Search>> = const { RefCell::new(Vec::new()) };
+        static BUDGET: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+    }
+
+    /// The search's budget on this thread: `WITNESS_CELLS`, or the
+    /// count a row set with [`with_budget`].
+    pub(crate) fn budget() -> u32 {
+        BUDGET.with(|b| b.get()).unwrap_or(super::WITNESS_CELLS)
+    }
+
+    /// Runs `f` with the search's budget at `cells`.
+    pub(crate) fn with_budget<R>(cells: u32, f: impl FnOnce() -> R) -> R {
+        let was = BUDGET.with(|b| b.replace(Some(cells)));
+        let out = f();
+        BUDGET.with(|b| b.set(was));
+        out
+    }
+
+    pub(crate) fn push(s: Search) {
+        SEARCHES.with(|v| v.borrow_mut().push(s));
+    }
+
+    /// The searches since the last take, in order.
+    pub(crate) fn take() -> Vec<Search> {
+        SEARCHES.with(|v| std::mem::take(&mut *v.borrow_mut()))
+    }
 }
 
 /// A cell's `u` and `v` spans.
