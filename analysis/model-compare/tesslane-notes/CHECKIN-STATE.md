@@ -1912,3 +1912,7 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 ## 2026-12-15 17:04Z — hosted slow set on the fix pass's head f360d6043b
 - Job 152709918713 (run 49591066636): 67 run, 64 passed, 3 failed: trimmed::collapsed_rows::the_class_meshes_to_one_digest_at_every_eps, d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest, d9_mesh_goldens::the_corpus_digests_the_same_bytes_at_one_and_four_threads. The d9 row names the same two pairs with the same digests as main (pinned_wedge δ0.01 fba5609fdc2b9c4a, corner_pinned_through_three δ0.03 ac62579558e13fb5): main's, item work/green/main-red-four-slow-mesh-rows-since-prs-9006-and-7272.md, already annotated on the PR (comment 7736651682) — no second comment. The pass's new slow rows passed (incl. the reviewers' two and a_face_whose_division_moved_is_touched_though_no_chord_did).
 - At 17:04Z: test (app), merge ref, closure, change filter green; lint and mesh budget in progress.
+
+## 2026-12-15 17:10Z — check-in (the 17:09Z trigger)
+- No Ev comment since 14:02Z. Main 256183aaf2: no drift, nothing incoming. PR 9351 head f360d6043b; PR 9335 c717fb3e60.
+- Hosted on f360d6043b: test (app), mesh budget, merge ref, closure, change filter green; slow set 64/67 (main's three); lint in progress. Lane RUNNING, polling the run. Re-armed ~17:40Z.
