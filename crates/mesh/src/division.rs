@@ -546,7 +546,8 @@ fn runs(members: &Members<'_>) -> Vec<RunOf> {
             .keys()
             .flat_map(|f| by_face[f].iter().copied())
             .collect();
-        rims.sort_by_key(|&i| (members.rims[i].edge, members.rims[i].face));
+        // Faces ascending, each face's rims by (edge, face): each edge's
+        // first entry is its least face's, its home (`lay_run`).
         for (&f, &m) in &maps {
             met.insert(f, m);
         }
@@ -557,6 +558,10 @@ fn runs(members: &Members<'_>) -> Vec<RunOf> {
 
 /// **The route check**: a face reached through a second rim reads the
 /// map it has, to a whole turn and the rounding of the two rims' phases.
+/// Valid input reaching it was probed with two faces of a run coaxial only
+/// within ε (the torus ∪ ball less a box, the ball moved or the torus
+/// tilted 0.3 and 0.9 of ε, at three ε): every body built meshes
+/// (`one_division::a_run_whose_faces_are_coaxial_only_within_eps_reaches_no_route_panic`).
 fn assert_route(had: Map, again: Map, a: &Rim, b: &Rim) {
     let off = round_turn(had.offset, again.offset);
     let rounding = crate::validate::rounding_allowance(turn() + a.phase.abs() + b.phase.abs());
@@ -1490,6 +1495,16 @@ pub(crate) mod tests {
         laid_declining(body, delta, turn, cut, &super::Declined::new())
     }
 
+    /// The division of `body` at `delta` with the points `declined` not
+    /// laid, for rows outside this module.
+    pub(crate) fn declining(
+        body: &topo::Body<f64>,
+        delta: f64,
+        declined: &super::Declined,
+    ) -> super::Division {
+        laid_declining(body, delta, |_| {}, &[], declined).1
+    }
+
     /// [`laid_with_cut`], the division points `declined` not laid.
     fn laid_declining(
         body: &topo::Body<f64>,
@@ -1611,6 +1626,42 @@ pub(crate) mod tests {
                 assert!(
                     body.faces().any(|(fk, _)| forward.face(fk).is_some()),
                     "body {i}: a run"
+                );
+            }
+        }
+        // And the two-rim cell with one face's reading of a shared rim's
+        // phase moved one ulp, inside the route check's rounding: the face's
+        // two routes then read its map apart in the last bit, and the
+        // division still reads the same from the rims met either way.
+        let nudged = |m: &mut super::Members<'_>| {
+            let last = m.rims.iter().map(|r| r.face).max().unwrap();
+            let shared = |e: topo::EdgeKey| m.rims.iter().filter(|r| r.edge == e).count() == 2;
+            let edge = m
+                .rims
+                .iter()
+                .filter(|r| r.face == last && shared(r.edge))
+                .map(|r| r.edge)
+                .min()
+                .unwrap();
+            let rim = m
+                .rims
+                .iter_mut()
+                .find(|r| r.face == last && r.edge == edge)
+                .unwrap();
+            rim.phase = f64::from_bits(rim.phase.to_bits() + 1);
+        };
+        for delta in [1e9, 0.1] {
+            let (ts, forward) = laid_with(&bodies[1], delta, nudged);
+            let (ts_back, back) = laid_with(&bodies[1], delta, |m| {
+                nudged(m);
+                m.rims.reverse();
+            });
+            assert_eq!(ts, ts_back, "nudged, δ {delta}: the chords");
+            for (fk, _) in bodies[1].faces() {
+                assert_eq!(
+                    forward.face(fk),
+                    back.face(fk),
+                    "nudged, δ {delta}: face {fk:?}"
                 );
             }
         }

@@ -501,3 +501,72 @@ fn a_run_whose_charts_start_or_wind_differently_reads_one_division() {
         }
     }
 }
+
+/// **Two faces of a run coaxial only within ε** (the route check's
+/// reach): the torus of tube 0.3 united with the unit ball poled on `y`,
+/// less a box, with the ball moved off the torus's axis, or the torus
+/// tilted off the ball's, by 0.3 and 0.9 of ε. The union refuses the
+/// torus tilted 0.9 of ε, at ε 1e-6, 1e-9 and 1e-12; the three bodies it
+/// builds each mesh at δ 1e9 and 0.05, and none reaches the route check's
+/// panic or the rate assertion (a face winding a shared rim at a rate other
+/// than ±1).
+#[test]
+fn a_run_whose_faces_are_coaxial_only_within_eps_reaches_no_route_panic() {
+    use sweep::test_support::turn_about;
+    let tol = Tol::witness();
+    let eps = common::eps();
+    let fin = |what: &str, b: topo::Body<f64>| sweep::test_support::finished(what, b, tol);
+    let mut read = 0;
+    for share in [0.3, 0.9] {
+        for tilt in [false, true] {
+            let what = format!("{} {share} ε", if tilt { "tilted" } else { "moved" });
+            let torus = fin(
+                "the torus",
+                sweep::test_support::revolved_about_y(
+                    vec![(Point2::new(1.0, -0.3), 1.0), (Point2::new(1.0, 0.3), 1.0)],
+                    sweep::Revolution::Full,
+                    tol,
+                ),
+            );
+            let torus = if tilt {
+                let pose = turn_about([0.0; 3], [1.0, 0.0, 0.0], share * eps);
+                fin(
+                    "the torus, tilted",
+                    topo::transform_rigid(&torus, &geom_core::test_support::rigid(&pose, tol))
+                        .unwrap(),
+                )
+            } else {
+                torus
+            };
+            let centre = if tilt { 0.0 } else { share * eps };
+            let ball = fin(
+                "the ball",
+                sweep::test_support::ball_poled_y(1.0, geom_core::Vec3::new(centre, 0.0, 0.0), tol),
+            );
+            let Ok(both) = topo::union(&torus, &ball, tol) else {
+                assert!(tilt && share == 0.9, "{what}: the union builds");
+                continue;
+            };
+            let Some(both) = both.body() else { continue };
+            let notch = fin(
+                "the box",
+                sweep::test_support::brick::<f64>((0.55, 3.0), (-3.0, 3.0), (-3.0, 3.0), tol),
+            );
+            let Ok(cut) = topo::boolean::subtract(&both.body, &notch, tol) else {
+                panic!("{what}: the cut refuses");
+            };
+            let Some(cut) = cut.body() else { continue };
+            for delta in [1e9, 0.05] {
+                match mesh::tessellate(&cut.body, delta, tol) {
+                    Ok(mesh) => {
+                        mesh::validate::check_mesh(&mesh)
+                            .unwrap_or_else(|e| panic!("{what} at δ {delta}: {e:?}"));
+                    }
+                    Err(e) => eprintln!("{what} at δ {delta}: refuses {e:?}"),
+                }
+                read += 1;
+            }
+        }
+    }
+    assert_eq!(read, 6, "three bodies built, at both δ");
+}

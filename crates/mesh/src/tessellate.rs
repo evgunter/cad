@@ -611,17 +611,21 @@ fn mesh_faces<'m>(
 
 /// **The faces a decline moves**: each face holding an edge whose chord
 /// parameters the second chord pass changed, and each face whose reading
-/// of its run's division changed. Meshing every face again would give the
-/// same bytes, so no row tells the two apart; the faces it leaves are
-/// renamed ([`renaming`]) for the time it saves.
+/// of its run's division changed, its chords or not: a declined point is
+/// laid on no rim and no face of its run (`crates/mesh/README.md`
+/// `[mesh.sizing]`), so a face whose rims do not span it still loses its
+/// column (`patch_tests::a_face_whose_division_moved_is_touched_though_no_chord_did`).
+/// Meshing every face again would give the same bytes as renaming the
+/// faces it leaves ([`renaming`]); they are renamed for the time it saves.
 fn touched(
     body: &Body<f64>,
     first: &crate::chords::ChordPass,
     again: &crate::chords::ChordPass,
     divided: &crate::division::Division,
     redivided: &crate::division::Division,
+    declining: &std::collections::BTreeSet<FaceKey>,
 ) -> Result<std::collections::BTreeSet<FaceKey>, TessellateError> {
-    let mut out = std::collections::BTreeSet::new();
+    let mut out = declining.clone();
     for (ek, _) in body.edges() {
         if first.params.get(&ek) != again.params.get(&ek) {
             let holders = again.holders(ek).ok_or(TessellateError::MissingEntity {
@@ -880,6 +884,11 @@ fn read_once(
         })
         .collect();
     if !declined.is_empty() {
+        let declining: std::collections::BTreeSet<FaceKey> = work
+            .iter()
+            .filter(|w| matches!(w.answer, Answer::Declines(_)))
+            .map(|w| w.face)
+            .collect();
         positions.truncate(vertices);
         let (again, divided) = compute_chords(
             body,
@@ -892,7 +901,7 @@ fn read_once(
             &scheduled,
             &declined,
         )?;
-        let touched = touched(body, &chords, &again, &division, &divided)?;
+        let touched = touched(body, &chords, &again, &division, &divided, &declining)?;
         let renamed = renaming(body, &chords, &again, shared_below)?;
         shared_below = positions.len();
         let redone = mesh_faces(
@@ -1851,6 +1860,62 @@ pub(crate) mod patch_tests {
             );
             let _ = joined(&body, overused, shared_below, Eps::at(tol));
         }
+    }
+
+    /// **A face whose reading of the division moved is touched, though no
+    /// chord of it did** (`touched`'s second loop): the one-rim cell's
+    /// division with the points beside its rims' ends declined, against the
+    /// same chord pass, touches every face of the run; and a face that
+    /// declined is touched where nothing it reads moved.
+    ///
+    /// *Breaks if* `touched` reads the chords alone, or leaves out a face
+    /// whose first answer placed no patch (the fold then meets a decline).
+    #[test]
+    fn a_face_whose_division_moved_is_touched_though_no_chord_did() {
+        use std::f64::consts::FRAC_PI_4;
+        let body =
+            crate::division::tests::torus_less(0.1, (FRAC_PI_4 - 0.0127 * FRAC_PI_4).cos(), -2.0);
+        let plain =
+            crate::division::tests::declining(&body, 1e9, &crate::division::Declined::new());
+        let run: Vec<topo::FaceKey> = body
+            .faces()
+            .map(|(fk, _)| fk)
+            .filter(|&fk| plain.face(fk).is_some())
+            .collect();
+        let root = *run.iter().min().expect("a run");
+        let declined: crate::division::Declined = [1, 7]
+            .into_iter()
+            .map(|k| crate::division::DivisionPoint { run: root, n: 8, k })
+            .collect();
+        let moved = crate::division::tests::declining(&body, 1e9, &declined);
+        let mut positions = Vec::new();
+        let mut vids = std::collections::HashMap::new();
+        for (vk, p) in body.vertex_points() {
+            #[allow(clippy::cast_possible_truncation)]
+            vids.insert(vk, positions.len() as u32);
+            positions.push(p);
+        }
+        let mut bounds = crate::nurbs_cert::FaceBounds::new();
+        let routes = super::Routes::witness(&body);
+        let (chords, _) = crate::chords::tests::witness_chords(
+            &body,
+            1e9,
+            &routes,
+            &vids,
+            &mut positions,
+            &mut bounds,
+        )
+        .unwrap();
+        let none = std::collections::BTreeSet::new();
+        let touched = super::touched(&body, &chords, &chords, &plain, &moved, &none).unwrap();
+        for fk in &run {
+            assert!(touched.contains(fk), "{fk:?}: its division moved");
+        }
+        // And a face that declined is touched though its points all stood
+        // again and nothing it reads moved.
+        let declining = std::collections::BTreeSet::from([root]);
+        let still = super::touched(&body, &chords, &chords, &plain, &plain, &declining).unwrap();
+        assert_eq!(still, declining, "the declining face, and no other");
     }
 
     std::thread_local! {
