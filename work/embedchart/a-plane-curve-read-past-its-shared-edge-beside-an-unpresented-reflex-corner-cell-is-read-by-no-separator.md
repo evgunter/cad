@@ -2,7 +2,8 @@
 id: a-plane-curve-read-past-its-shared-edge-beside-an-unpresented-reflex-corner-cell-is-read-by-no-separator
 kind: issue
 title: A torus band's v extent is not read where its face wraps u, so a cell past the band's parallel on the shared meridian's non-face side is read by nothing: the bar's Interval ops refuse at every depth
-status: open
+status: dispatched
+branch: embedchart/band-extent
 opened: 2026-12-14
 priority: P2
 cost: M

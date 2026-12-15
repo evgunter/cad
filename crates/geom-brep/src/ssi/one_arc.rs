@@ -224,7 +224,11 @@ fn edge_runs<'p, T: CertifiedBounds>(
         let m = geom::mid_param(s, t);
         let h = (m - s).max(t - m).next_up();
         let mean = phi_over(boxes, partner, piece(m, m)) + slope * Interval::from_bounds(-h, h);
-        if let Some(s) = sign(mean).or_else(|| sign(phi_over(boxes, partner, piece(s, t)))) {
+        let whole = || {
+            let (u0, u1, v0, v1) = piece(s, t);
+            sign(partner.over_unless(boxes, UvWindow::new(u0, u1, v0, v1), |f| sign(f).is_some()))
+        };
+        if let Some(s) = sign(mean).or_else(whole) {
             out.push(Run::Constant(s));
             return Step::Settled;
         }
