@@ -361,3 +361,7 @@
 - 2026-12-15 (orchestrator): the gate is at 4df7ca48bb, with 9341's pin moved to the slow filter (2.1 s at eps 1e-6).
 - 2026-12-15 (orchestrator): correction to my last entry: the gate is still at 399c8a6e88. The lane's direct push was refused, so 4df7ca48bb does not exist. The slow-filter line comes as a one-line PR from embedgate/cusp-slow-set.
 - 2026-12-15 (orchestrator): merged PR 9370 (9341's pin moved to the slow filter, one config line; the lane checked it with nextest list locally). The gate is at the merge.
+- 2026-12-15 (orchestrator): edge-curve diagnosis (a8adddcf0c). The two face_face_touch bodies aren't two edges along one curve. The carried EE(31v3 line, 42v1 half circle) record meets tangentially at an interior point no vertex names, where the plate/rod touch line ends under the bridge. end_to_end (census/ties.rs:511) mislabels it EdgeCurve.
+  - Ruling: (B), applying the standing rule that tie points are named by records or keys, never by a position the gate reads; a missing name on a valid body is the door's fault. Option (A), cutting at a certified meeting point, is declined, and a tangent double root would make it fragile in band anyway.
+  - Gate side: retype the refusal truthfully, as a point meeting no vertex names, and pin both tests to it. The row drops to P3, since its own case occurs in no measured body.
+  - Door side: I asked HELDRECORDS to own minting the vertex in the carry.
