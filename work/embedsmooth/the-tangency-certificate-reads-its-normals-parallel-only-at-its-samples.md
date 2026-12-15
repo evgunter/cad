@@ -2,10 +2,11 @@
 id: the-tangency-certificate-reads-its-normals-parallel-only-at-its-samples
 kind: issue
 title: The TangentIntersection certificate reads the faces' normals parallel only at its samples, so a small-angle crossing between them passes
-status: open
+status: parked
 opened: 2026-12-15
 priority: P1
 cost: M
+blocked_on: [9374]
 ---
 
 

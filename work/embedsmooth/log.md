@@ -417,3 +417,17 @@ PR 9344 merged at 6e98c33184 (merge ea2412c2ca). Beside a spline face, `WedgeWal
 ## 2026-12-15 — the span question goes to two designers
 
 The two P1s PR 9344 filed (`a-tangency-beside-a-spline-face-is-not-carried-across-its-spans`, `an-analytic-pairs-stations-stand-for-the-whole-edge-with-no-span-argument`) share one design question: what a whole-edge wedge verdict rests on between stations, for a tangency anywhere and for every reading beside analytic faces, and where that responsibility belongs. Treated as one fork; two Opus designers (A, B) dispatched concurrently on the same problem statement (Fable out, so no fork-log row, protocol rule 8). Reports under the fork's scratch dir; reconciled before any `[ev]` PR.
+
+## 2026-12-15 — the span fork goes to Ev (`[ev]` PR 9374)
+
+The two designers (A, B; reports in `~/.local/share/cad-work/span-fork/report-{A,B}.md`) converged after one round. An edge's contact class is decided over the whole edge by one reader that every consumer consults, and stations only refute. A crease, an open condition, may be carried by PR 9344's turn bound, made adaptive. A tangency, a closed condition, is proven only by an identity at points both faces hold exactly: a closed form for analytic faces on a line or conic, and `det(B′,D₊,D₋)` on a shared chart row. An edge no method reads refuses at rest, typed (`SliverDihedral { check: Span }`). C2 lets shared-row spline walls touch.
+
+Round 1 moved A twice. It accepted B's method table as the arms of the one reader, with `covers` surviving for creases. On an off-row spline tangency it moved to Unargued: a fitted carrier may sit within the √(2ε/κ) strip, where the normals differ by √(2εκ) ≫ the band. B clarified that it too means a typed refusal.
+
+Put to Ev as three questions: the principle, the refusal at rest, and C2. Nothing in Ev's own words changes.
+
+The three span rows wait on it: the two P1s and the tangency-certificate gap both designers found, filed P1 today. The EMBEDSMOOTH track has no other P0/P1 row.
+
+## 2026-12-15 — the sitting stands
+
+Every P1 in EMBEDSMOOTH is either parked on `[ev]` PR 9374 or waiting on EMBED's 8634 (the second-order arm, P2). The rest is P2 to P4. Per the sitting rule the track is handed back `ready`. The orchestrator stays subscribed to 9374 for Ev's answer, and once Ev rules it dispatches the reader: the shared-row method first, then the refusal with its census.
