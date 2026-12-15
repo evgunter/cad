@@ -1,0 +1,90 @@
+warning: unused variable: `lever`
+   --> crates/geom-brep/src/conic_distance.rs:640:9
+    |
+640 |     let lever = distance.lever();
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_lever`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `geom-brep` (lib) generated 1 warning (run `cargo fix --lib -p geom-brep` to apply 1 suggestion)
+warning: unused import: `std::time::Instant`
+ --> crates/geom-brep/examples/cdw_edge_pos.rs:4:5
+  |
+4 | use std::time::Instant;
+  |     ^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `verdict` is never used
+  --> crates/geom-brep/examples/cdw_edge_pos.rs:38:4
+   |
+38 | fn verdict(c: &geom::Curve3<f64>, s: &geom::Surface<f64>, band: Band) -> String {
+   |    ^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `geom-brep` (example "cdw_edge_pos") generated 2 warnings (run `cargo fix --example "cdw_edge_pos" -p geom-brep` to apply 1 suggestion)
+   Compiling geom-brep v0.0.0 (/home/user/cdw-meas/crates/geom-brep)
+warning: `geom-brep` (lib test) generated 1 warning (1 duplicate)
+warning: missing documentation for the crate
+  --> crates/geom-brep/examples/cdw_pt0.rs:1:1
+   |
+ 1 | / #![allow(clippy::all, clippy::disallowed_methods)]
+ 2 | | use geom::Conic;
+ 3 | | use geom_core::{Point3, Vec3};
+ 4 | | fn main() {
+...  |
+16 | |     for t in [0.3f64, -2.88] { let (s, co) = (t.sin(), t.cos()); println!("t {t}: point_at - (cen + a cos + b sin) = {:?}", c.poin...
+17 | | }
+   | |_^
+   |
+   = note: requested on the command line with `-W missing-docs`
+
+warning: `geom-brep` (example "cdw_pt0") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.44s
+────────────
+ Nextest run ID 5c97793a-3900-42f8-b3ec-4cf7aa455b69 with nextest profile: default
+    Starting 4 tests across 2 binaries (3395 tests skipped)
+       START [         ] (1/4) geom-brep curve_face::conic_quadric::in_band_sweep::the_near_gap_families_certify_by_their_stored_form
+
+running 1 test
+NEARGAP Circle: 10 of 40
+NEARGAP EllipseAtCentre(1.25): 6 of 40
+NEARGAP EllipseOnArc(1.25): 40 of 40
+NEARGAP EllipseAtCentre(0.999): 10 of 40
+NEARGAP EllipseOnArc(0.999): 40 of 40
+NEARGAP EllipseAtCentre(1.001): 10 of 40
+NEARGAP EllipseOnArc(1.001): 40 of 40
+NEARGAP EllipseAtCentre(0.8): 10 of 40
+NEARGAP EllipseOnArc(0.8): 40 of 40
+test curve_face::conic_quadric::in_band_sweep::the_near_gap_families_certify_by_their_stored_form ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2106 filtered out; finished in 0.33s
+
+        PASS [   0.340s] (1/4) geom-brep curve_face::conic_quadric::in_band_sweep::the_near_gap_families_certify_by_their_stored_form
+       START [         ] (2/4) geom-brep curve_face::door_reach_rows::a_bisected_conic_root_is_stored_only_inside_its_bracket
+
+running 1 test
+test curve_face::door_reach_rows::a_bisected_conic_root_is_stored_only_inside_its_bracket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2106 filtered out; finished in 0.00s
+
+        PASS [   0.013s] (2/4) geom-brep curve_face::door_reach_rows::a_bisected_conic_root_is_stored_only_inside_its_bracket
+       START [         ] (3/4) geom-brep curve_face::door_reach_rows::a_root_in_the_walks_tail_is_stored_inside_two_adjacent_scalars
+
+running 1 test
+test curve_face::door_reach_rows::a_root_in_the_walks_tail_is_stored_inside_two_adjacent_scalars ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2106 filtered out; finished in 0.00s
+
+        PASS [   0.016s] (3/4) geom-brep curve_face::door_reach_rows::a_root_in_the_walks_tail_is_stored_inside_two_adjacent_scalars
+       START [         ] (4/4) geom-brep curve_face::store_rows::a_circles_bisected_crossing_of_a_cylinder_is_stored_with_its_own_tangent
+
+running 1 test
+test curve_face::store_rows::a_circles_bisected_crossing_of_a_cylinder_is_stored_with_its_own_tangent ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2106 filtered out; finished in 0.00s
+
+        PASS [   0.013s] (4/4) geom-brep curve_face::store_rows::a_circles_bisected_crossing_of_a_cylinder_is_stored_with_its_own_tangent
+────────────
+     Summary [   0.392s] 4 tests run: 4 passed, 3395 skipped

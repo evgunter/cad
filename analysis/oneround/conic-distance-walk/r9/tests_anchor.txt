@@ -1,0 +1,97 @@
+   Compiling interval-transcendentals v0.1.0 (/home/user/cdw-meas/interval-transcendentals)
+   Compiling quantity v0.0.0 (/home/user/cdw-meas/crates/quantity)
+   Compiling test-utils v0.0.0 (/home/user/cdw-meas/crates/test-utils)
+   Compiling geom-core v0.0.0 (/home/user/cdw-meas/crates/geom-core)
+   Compiling bvh v0.0.0 (/home/user/cdw-meas/crates/bvh)
+   Compiling geom v0.0.0 (/home/user/cdw-meas/crates/geom)
+   Compiling geom-brep v0.0.0 (/home/user/cdw-meas/crates/geom-brep)
+warning: unused variable: `lever`
+   --> crates/geom-brep/src/conic_distance.rs:640:9
+    |
+640 |     let lever = distance.lever();
+    |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_lever`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `geom-brep` (lib) generated 1 warning (run `cargo fix --lib -p geom-brep` to apply 1 suggestion)
+warning: unused import: `std::time::Instant`
+ --> crates/geom-brep/examples/cdw_edge_pos.rs:4:5
+  |
+4 | use std::time::Instant;
+  |     ^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `verdict` is never used
+  --> crates/geom-brep/examples/cdw_edge_pos.rs:38:4
+   |
+38 | fn verdict(c: &geom::Curve3<f64>, s: &geom::Surface<f64>, band: Band) -> String {
+   |    ^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `geom-brep` (example "cdw_edge_pos") generated 2 warnings (run `cargo fix --example "cdw_edge_pos" -p geom-brep` to apply 1 suggestion)
+warning: `geom-brep` (lib test) generated 1 warning (1 duplicate)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 56s
+────────────
+ Nextest run ID c4ef4018-9754-4b4b-8b60-dee049f2d1ae with nextest profile: default
+    Starting 4 tests across 2 binaries (3395 tests skipped)
+       START [         ] (1/4) geom-brep curve_face::conic_quadric::in_band_sweep::the_near_gap_families_certify_by_their_stored_form
+
+running 1 test
+NEARGAP Circle: 10 of 40
+NEARGAP EllipseAtCentre(1.25): 6 of 40
+NEARGAP EllipseOnArc(1.25): 6 of 40
+NEARGAP EllipseAtCentre(0.999): 10 of 40
+NEARGAP EllipseOnArc(0.999): 10 of 40
+NEARGAP EllipseAtCentre(1.001): 10 of 40
+NEARGAP EllipseOnArc(1.001): 10 of 40
+NEARGAP EllipseAtCentre(0.8): 10 of 40
+NEARGAP EllipseOnArc(0.8): 10 of 40
+test curve_face::conic_quadric::in_band_sweep::the_near_gap_families_certify_by_their_stored_form ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2106 filtered out; finished in 0.29s
+
+        PASS [   0.300s] (1/4) geom-brep curve_face::conic_quadric::in_band_sweep::the_near_gap_families_certify_by_their_stored_form
+       START [         ] (2/4) geom-brep curve_face::door_reach_rows::a_bisected_conic_root_is_stored_only_inside_its_bracket
+
+running 1 test
+
+thread 'curve_face::door_reach_rows::a_bisected_conic_root_is_stored_only_inside_its_bracket' (26272) panicked at crates/geom-brep/src/curve_face/door_reach_rows.rs:160:10:
+the door: Unbracketed(None)
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/panicking.rs:80:14
+   2: core::result::unwrap_failed
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1867:5
+   3: <core::result::Result<geom_brep::curve_face::store::Stored<f64>, geom_brep::curve_face::store::StoreRefusal>>::expect
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/result.rs:1185:23
+   4: geom_brep::curve_face::door_reach_rows::a_parameter_outside_the_bracket_is_no_candidate::<geom_brep::curve_face::door_reach_rows::a_bisected_conic_root_is_stored_only_inside_its_bracket::{closure#0}>
+             at ./src/curve_face/door_reach_rows.rs:160:10
+   5: geom_brep::curve_face::door_reach_rows::a_bisected_conic_root_is_stored_only_inside_its_bracket
+             at ./src/curve_face/door_reach_rows.rs:188:5
+   6: geom_brep::curve_face::door_reach_rows::a_bisected_conic_root_is_stored_only_inside_its_bracket::{closure#0}
+             at ./src/curve_face/door_reach_rows.rs:180:61
+   7: <geom_brep::curve_face::door_reach_rows::a_bisected_conic_root_is_stored_only_inside_its_bracket::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+   8: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /rustc/2d8144b7880597b6e6d3dfd63a9a9efae3f533d3/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+test curve_face::door_reach_rows::a_bisected_conic_root_is_stored_only_inside_its_bracket ... FAILED
+
+failures:
+
+failures:
+    curve_face::door_reach_rows::a_bisected_conic_root_is_stored_only_inside_its_bracket
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2106 filtered out; finished in 0.10s
+
+        FAIL [   0.116s] (2/4) geom-brep curve_face::door_reach_rows::a_bisected_conic_root_is_stored_only_inside_its_bracket
+  Cancelling due to test failure: 
+────────────
+     Summary [   0.420s] 2/4 tests run: 1 passed, 1 failed, 3395 skipped
+        FAIL [   0.116s] (2/4) geom-brep curve_face::door_reach_rows::a_bisected_conic_root_is_stored_only_inside_its_bracket
+warning: 2/4 tests were not run due to test failure (run with --no-fail-fast to run all tests, or run with --max-fail)
+error: test run failed
