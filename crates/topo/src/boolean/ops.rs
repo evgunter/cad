@@ -1622,6 +1622,7 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
     for l in landed {
         // A merge's lineage mints nothing, so no landing reads as a
         // minted meeting: a guard, failing loud.
+        if l.minted { crate::rv_probe::note(format_args!("guard merge-after-parting {:?}", l.at)); }
         if l.minted {
             return Err(BooleanError::JoinDesync {
                 what: "a record carried onto the faces merged after the parting landed on two \
@@ -6713,6 +6714,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
     landed
         .into_iter()
         .map(|l| {
+            if l.minted { crate::rv_probe::note(format_args!("guard ring-tie {:?}", l.at)); }
             if l.minted {
                 return Err(BooleanError::JoinDesync {
                     what: "a row the reduction found lands on two cells the join minted",
@@ -6867,6 +6869,7 @@ fn minted_meeting<T: geom::StoresFoot>(
             }
         }
         [Cell::Edge(a), Cell::Edge(b)] => {
+            crate::rv_probe::note(format_args!("minted_meeting EE arm {a:?} {b:?}"));
             match crate::census::edges_meet_at_a_point(body, (a, b), band) {
                 Ok(Some(margin)) => Ok(margin),
                 Ok(None) => Err(desync(

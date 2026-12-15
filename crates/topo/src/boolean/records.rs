@@ -727,6 +727,13 @@ impl ContactRecords {
         let mut out: Vec<Self> = sides.iter().map(|_| Self::default()).collect();
         for landing in landed {
             let record = super::reduce::index(landing.row);
+            if landing.minted {
+                crate::rv_probe::note(format_args!(
+                    "placed minted {:?} cut={}",
+                    landing.at,
+                    lineage.on_the_cut().is_some()
+                ));
+            }
             if landing.minted && lineage.on_the_cut().is_none() {
                 return Err(CarryRefusal::MintedMeeting {
                     record,
@@ -1063,6 +1070,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                         }
                         if let (Cell::Edge(x), Cell::Edge(y), false, true, true) =
                             (a, b, at_a_point, a_minted, b_minted)
+                            && crate::rv_probe::mutant() != "revert"
                         {
                             at_a_point = confirm
                                 .edges_meet_at_a_point(x, y)
@@ -1580,6 +1588,79 @@ mod tests {
             Ok(vec![1]),
             "two minted edges along one line land"
         );
+    }
+
+    /// Review probe (not for merge): the pin at both scalars, and a
+    /// turned crossing.
+    #[test]
+    fn rv_two_minted_edges_at_both_scalars() {
+        fn run<T: crate::props::AtRestPolicy + geom_core::Decide + geom_brep::ScalarLanes + geom_core::Bounds>(
+            other: (f64, f64),
+            (p, q): ([f64; 3], [f64; 3]),
+        ) -> String {
+            use crate::test_support_fixtures::brick;
+            let tol = Tol::witness();
+            let band = geom_core::Band::linear(tol).unwrap();
+            let mut body = brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+            let second = brick::<T>(other, (0.5, 1.5), (1.0, 2.0), tol);
+            super::super::combine::graft_solids_minted(&mut body, &second).unwrap();
+            let edge = |body: &crate::Body<T>, p: [f64; 3], q: [f64; 3]| {
+                let at = |v, c: [f64; 3]| {
+                    let d = body.get_vertex(v).unwrap();
+                    let x = *body.get_point(d.point).unwrap();
+                    let m = |t: T| geom_core::Bounds::lo(t);
+                    (m(x.x) - c[0]).abs() + (m(x.y) - c[1]).abs() + (m(x.z) - c[2]).abs() < 1e-12
+                };
+                body.edges()
+                    .map(|(e, _)| e)
+                    .find(|&e| {
+                        body.edge_vertices(e)
+                            .is_some_and(|(a, b)| (at(a, p) && at(b, q)) || (at(a, q) && at(b, p)))
+                    })
+                    .unwrap()
+            };
+            let face_of = |body: &crate::Body<T>, e| {
+                body.face_of_half_edge(body.get_edge(e).unwrap().he_plus)
+                    .unwrap()
+            };
+            let ea = edge(&body, [1.0, 0.0, 1.0], [1.0, 1.0, 1.0]);
+            let eb = edge(&body, p, q);
+            let [fa, fb] = [ea, eb].map(|e| Cell::Face(face_of(&body, e)));
+            let divided = |e| {
+                crate::Fate::Divided(crate::Division {
+                    pieces: vec![],
+                    minted: vec![Cell::Edge(e)],
+                    removed: vec![],
+                })
+            };
+            let lineage = crate::Lineage::new()
+                .with(fa, divided(ea))
+                .unwrap()
+                .with(fb, divided(eb))
+                .unwrap();
+            let records: ContactRecords = core::iter::once(Cited::new(
+                Contact::new(&body, fa, fb).unwrap(),
+                Cites::decided(0),
+            ))
+            .collect();
+            let got = records.carried_onto(0, &lineage, &[&body], band, T::region_lane());
+            match got {
+                Ok(lists) => format!("LANDS{:?}", lists.iter().map(ContactRecords::len).collect::<Vec<_>>()),
+                Err(super::CarryRefusal::MintedMeeting { .. }) => "MintedMeeting".into(),
+                Err(super::CarryRefusal::Unread { .. }) => "Unread".into(),
+                Err(other) => format!("{other:?}"),
+            }
+        }
+        for (what, other, pq) in [
+            ("crossing", (0.5, 1.5), ([0.5, 0.5, 1.0], [1.5, 0.5, 1.0])),
+            ("along", (1.0, 2.0), ([1.0, 0.5, 1.0], [1.0, 1.5, 1.0])),
+        ] {
+            println!(
+                "LANES {what}: f64={} interval={}",
+                run::<f64>(other, pq),
+                run::<geom_core::Interval>(other, pq)
+            );
+        }
     }
 }
 

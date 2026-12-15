@@ -12416,14 +12416,26 @@ fn edge_point_meeting<T: geom::StoresFoot>(
     band: Band,
 ) -> Result<Option<MarginDiag>, ValidationError> {
     let mut errors = Vec::new();
+    let mutant = crate::rv_probe::mutant();
     let met = match (geo.line_edge(a), geo.line_edge(b)) {
         (Some(ea), Some(eb)) => ee_meeting(ea, eb, band, &mut errors).map(|m| match m {
-            Some(Meeting::Cross(margin)) => Some(margin),
-            Some(Meeting::Overlap(..)) | None => None,
+            Some(Meeting::Cross(margin)) => (mutant != "span").then_some(margin),
+            Some(Meeting::Overlap(_, margin)) => (mutant == "point").then_some(margin),
+            None => None,
         }),
-        _ => curved::interiors_meeting(body, a, b, band, &mut errors)
-            .map(|m| m.and_then(|m| (!m.overlap).then_some(m.margin))),
+        _ => curved::interiors_meeting(body, a, b, band, &mut errors).map(|m| {
+            m.and_then(|m| match mutant {
+                "span" => None,
+                "point" => Some(m.margin),
+                _ => (!m.overlap).then_some(m.margin),
+            })
+        }),
     };
+    crate::rv_probe::note(format_args!(
+        "edge_point_meeting {a:?} {b:?} lines={} -> {:?}",
+        geo.line_edge(a).is_some() && geo.line_edge(b).is_some(),
+        met.as_ref().map(|m| m.is_some())
+    ));
     match met {
         Some(met) => Ok(met),
         None => Err(errors
@@ -24763,3 +24775,6 @@ mod edge_halves_rows {
         assert!(read(to_t1).is_err(), "three quarters: 1.8e-9, in band");
     }
 }
+
+#[cfg(test)]
+mod rv_rows;

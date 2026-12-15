@@ -1042,6 +1042,7 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
     landed
         .into_iter()
         .map(|l| {
+            if l.minted { crate::rv_probe::note(format_args!("guard slit {:?}", l.at)); }
             if l.minted {
                 return Err(BooleanError::JoinDesync {
                     what: "a record read on a parted face landed on two of the parting's cells",

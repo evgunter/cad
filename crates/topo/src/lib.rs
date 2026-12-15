@@ -2075,3 +2075,5 @@ mod narrow_faces_rows;
 mod pending_face_rows;
 #[cfg(test)]
 mod revolved_notch_bodies;
+
+mod rv_probe;
