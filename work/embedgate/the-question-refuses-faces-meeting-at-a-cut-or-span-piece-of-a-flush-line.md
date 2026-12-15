@@ -63,4 +63,28 @@ The fix is the departure arm's (`injective.rs`), in three parts. Each part is st
 
 Parts 1 and 2 are EMBEDCHART's engine. Part 3 rests on this program's tie reading, since `class_of` is `None` across a span tie by PR 8650, but its site is the same arm.
 
+### Spec: part 3, `cusp` across a tie
+
+Parts 1 and 2 went to EMBEDCHART. Part 3 is this program's, on `embedgate/cusp-across-a-tie`.
+
+**What.** `first_order`'s cusp branch (`injective.rs:18009`) reads `cusp` (`injective.rs:20098`) only where the pair's shared edge is one edge of both faces, meaning both faces own a common edge under its name.
+- Factor `class_of`'s owned-edge intersection (`injective.rs:18309`) into one helper, `common_edge(x, y, edge) -> Option<EdgeKey>`. `class_of` reads the class of the edge it returns, and the cusp branch requires it to be `Some`.
+- Across a tie whose faces own different edges, `cusp` does not fire: a span, a whole-edge class of two edges, or a slit once PR 8781 lands. There the pair goes on to the notch and seam readings and then splits `Departure`, like any pair nothing parts.
+
+**Why it is sound.**
+- `cusp` certifies nothing. It only routes a pair to the second-order refusal at `CUSP_DEPTH` (`clearance.rs:2722`). Not firing can only send the pair to the separators, and each of them certifies only on strict signs.
+- Across a tie, opposed normals with the faces leaving the line on one side would be two faces overlapping in area, which is a face–face contact. The gate refuses that as `FaceFace` before the question, and no separator signs it apart at any depth.
+- On a manifold edge, where `cusp`'s premise holds, nothing changes: both faces own the edge.
+
+**Why structural, not headings.** The tie is a fact the question already reads (`Facts::owns`). A headings test (the faces leave the edge on one side) would need one more decided reading in the band, and decides the same pairs.
+
+**Pins.**
+1. A checkerboard: wedges over 0°–90° and 180°–270° at one corner, joined into one solid by a block, their vertical edges tied end to end. Their faces on `y = 0` and `x = 0` are coplanar across the line with opposed normals.
+   - Today it is expected to refuse `Uncertified { arm: SecondOrder }`; check that first.
+   - After the fix it is expected to be embedded, since no cut is in reach and the bisector plane parts them.
+   - The mutant that drops the guard turns it red.
+2. `three_solids_on_one_line::four_prisms_touching_along_one_line…` (the SecondOrder witness above): its refusal moves from `SecondOrder` to `Departure` at the cut, and it builds when parts 1–2 land.
+
+**Census.** The 12 SecondOrder piece-key refusals should each move to `Departure` (the cut separators, parts 1–2) or build where no cut is in reach. No test should move from built to refused, and `CUSP_DEPTH` refusals on manifold edges should not change.
+
 The pin for each part is one witness above, refused today and built after. The census check is the 15 piece-key refusals, which should all build. The 12 SecondOrder ones are expected to be the cusp, and the 3 Departure ones the cut separator. That split is inferred from one dump of each.
