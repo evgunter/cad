@@ -1122,6 +1122,15 @@ failure-output = "immediate-final"
 # only where a crossing of one spline patch would be confirmed, which
 # this row never reads:
 #   topo clearance::lens_pencil_rows::a_lens_with_a_carrier_moved_is_read_within_the_band_and_refuses_past_it
+# The contact-depth unit's (PR 8634), each alone, gate env. The lens at
+# two angles and radii, each built and its whole body asked, which is
+# what the pencil's curvature read too low turns red: 1.19 to 1.76 s
+# alone here, 0.746 s on the hosted run 49257114076. The brick on a
+# tangent cylinder, its whole body walked to its horn's refusal in four
+# poses and its tie pair asked alone, which is what the row pins: 3.43
+# to 4.24 s alone here, 2.19 s on the hosted run, over the 1 s ceiling:
+#   topo clearance::lens_pencil_rows::the_lens_is_read_with_no_length_at_any_angle_and_radius
+#   sweep::all a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn::the_tie_pair_is_parted_and_the_body_refuses_at_its_horn
 # Two long tops beside a wall and two coaxial cylinders end to end, ported
 # from ONEROUND's retired unit as pins of main's answers (this box, dev
 # profile, each alone):
@@ -1271,8 +1280,9 @@ not (
   (binary_id(sweep::all) & test(=review_approx_through_a_motion::an_approximated_cap_read_through_its_motion_sweeps_as_the_moved_cap)) |
   (binary_id(topo) & test(=solid_contain::volume_read_key_rows::a_second_band_racing_the_first_is_read_afresh)) |
   (binary_id(topo) & test(=injective::presentation_rows::corners_of_two_conics_are_read_as_their_loops_at_random)) |
-  (binary_id(topo) & (test(=clearance::lens_pencil_rows::the_curvature_is_read_from_below_at_any_angle_and_radius) | test(=clearance::lens_pencil_rows::a_lens_with_a_carrier_moved_is_read_within_the_band_and_refuses_past_it))) |
+  (binary_id(topo) & (test(=clearance::lens_pencil_rows::the_lens_is_read_with_no_length_at_any_angle_and_radius) | test(=clearance::lens_pencil_rows::a_lens_with_a_carrier_moved_is_read_within_the_band_and_refuses_past_it))) |
   (binary_id(topo) & test(=boolean::join::holding_rows::the_reverted_dome_holds_its_chords_with_the_normal_flipped)) |
+  (binary_id(sweep::all) & test(=a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn::the_tie_pair_is_parted_and_the_body_refuses_at_its_horn)) |
   (binary_id(topo) & (test(=revolved_notch_bodies::at_f64::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose) | test(=revolved_notch_bodies::at_interval::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose))) |
   (binary_id(topo) & (test(=revolved_notch_bodies::at_f64::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose) | test(=revolved_notch_bodies::at_interval::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose))) |
   (binary_id(topo) & (test(=boolean::carrier_touch::carrier_touch_rows::a_span_leaving_a_straight_edge_at_a_grazing_slope) | test(=boolean::carrier_touch::carrier_touch_rows::a_span_leaving_the_rim_is_off_the_face_at_interval))) |

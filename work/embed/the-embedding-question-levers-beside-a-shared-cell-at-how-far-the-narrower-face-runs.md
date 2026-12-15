@@ -254,3 +254,12 @@ gate, tier 3's kept far run, is unchanged on this head):
 - **Where**: `Engine::run` asks both of each pair of distinct faces that
   share a cell, under the injectivity question, before the pair's first
   task.
+
+## 2026-12-14: the extent's rows are gone (`embed/contact-depth`, PR 8634)
+
+The question reads no extent (PRs 8533, 8537, 8634): `extent_of`, the
+test-only `parts` it fed and the question's kept runs are removed, and
+with them the rows that read only them, among them
+`the_pairs_sines_are_summed_and_each_side_is_its_enclosures_sign` and
+`an_eared_strip_in_band_reads_its_ears_run`. The fold and the flat strip
+rows are kept, ported to read no run.

@@ -247,9 +247,11 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     /// at. The corners about a vertex of a closed two-manifold form one
     /// cycle, each next to the two it shares an edge with, so two faces
     /// that share the vertex and no edge at it are not neighbours in a
-    /// cycle of at least four. A vertex the rule misses keeps no run,
-    /// and a pair near it alone then reads no extent and is not
-    /// certified: the miss refuses, it does not permit.
+    /// cycle of at least four. A vertex the rule misses keeps no run.
+    /// No production reading reads these runs: the embedding question
+    /// levers nothing at a run (PR 8634), and only the test meters
+    /// beside the facts read them
+    /// (`work/embed/tier-3-computes-face-runs-no-production-code-reads.md`).
     pub(crate) fn keep_fan_runs(&mut self, body: &Body<T>, wedges: &crate::WedgeReach<'_, T>)
     where
         T: geom_core::Decide,
