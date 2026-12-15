@@ -113,4 +113,5 @@ SHELL's row say so.
 After the measurement, main was merged, and the meridian window reads the
 circle's chart point through `geom::Azimuth::near`, as the atan2-sites
 gate requires. The PR's pins, the coaxial kisses and
-`torus_touch_off_faces` pass on the final head.
+`torus_touch_off_faces` pass on the final head, as do
+`scripts/run-gates.sh` and `scripts/doc-gate.sh --workspace-pass`.
