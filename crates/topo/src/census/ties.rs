@@ -159,6 +159,12 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                         }
                         Err(kind) => unread(kind),
                     },
+                    // A point meeting is named only by the record and the
+                    // door's meeting decision it cites (`Backing::Decided`):
+                    // a record citing none names no point the gate reads.
+                    Err(UnreadTie::EdgeCrossing) if !cites_a_decision(&row.cites) => {
+                        unread(UnreadTie::EdgeMeetingUndecided)
+                    }
                     Err(kind) => unread(kind),
                 },
                 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
@@ -470,6 +476,17 @@ fn slit_ends<T: crate::props::AtRestPolicy>(
     }
 }
 
+/// **Whether a record cites a decision of the operation that carries it**
+/// (`Backing::Decided`), beside or in place of a record it carried in: a
+/// door's own decision of the meeting the record states. A record that
+/// cites only carried records states its meeting from an earlier body,
+/// where its cells were others.
+fn cites_a_decision(cites: &crate::coincidence::Cites) -> bool {
+    cites
+        .iter()
+        .any(|b| matches!(b, crate::coincidence::Backing::Decided(_)))
+}
+
 /// **Whether two vertices are one point to the question**: one vertex,
 /// one point key, or two vertices a vertex–vertex record ties (`pairs`).
 fn one_point<T: geom_core::Real>(
@@ -622,7 +639,8 @@ mod kind_rows {
     /// vertex tie, one of a corner and a line edge a tie inside the edge,
     /// and one of a corner and a face a tie inside the face; one of two
     /// edges that do not meet refuses `EdgeMeetingUnread`, and two
-    /// crossing at a point `EdgeCrossing`; two faces refuse
+    /// crossing at a point `EdgeCrossing`, or `EdgeMeetingUndecided` where
+    /// the record cites no decision of its own; two faces refuse
     /// naming their kind; on a drum, a vertex on its other rim, a
     /// circle, refuses `VertexEdgeOffPlanes`; two lines bounding a
     /// cylinder sheet refuse `EdgeSpanOffPlanes`, and a line on it as a
@@ -905,6 +923,25 @@ mod kind_rows {
             read.unread.first().map(|&(_, _, kind)| kind),
             Some(UnreadTie::EdgeCrossing),
             "two edges crossing at a point: {read:?}"
+        );
+        // The same crossing carried in from an earlier body, citing no
+        // decision of its own: nothing names the point.
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        let mut carried = ContactRecords::default();
+        carried.push(Cited::new(
+            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+            Contact::new(&twisted, Cell::Edge(diagonal), Cell::Edge(anti))
+                .expect("two edges apart"),
+            Cites::one(Backing::Carried {
+                input: 0,
+                record: 0,
+            }),
+        ));
+        let read = self_ties(&twisted, &carried, false, band);
+        assert_eq!(
+            read.unread.first().map(|&(_, _, kind)| kind),
+            Some(UnreadTie::EdgeMeetingUndecided),
+            "a crossing citing no decision: {read:?}"
         );
         let held = self_ties(
             &body,

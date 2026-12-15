@@ -3025,6 +3025,10 @@ pub enum UnreadTie {
     /// line tangent to an arc, say) whose record cites no meeting decision
     /// the gate reads.
     EdgeCrossing,
+    /// A point meeting of two edge interiors whose record cites no
+    /// decision of the operation that carries it, only records carried in:
+    /// nothing names the point.
+    EdgeMeetingUndecided,
     /// Two line edges along part of one line whose records name more than
     /// two ends of the span they share: no reading of one span. Two
     /// segments' overlap has two ends, so only records that contradict
@@ -3086,6 +3090,10 @@ impl UnreadTie {
             Self::VertexEdgeOffPlanes => "a vertex on an edge that is no line between planar faces",
             Self::VertexCurvedFace => "a vertex on a curved face",
             Self::VertexTiedEdge => "a vertex on an edge tied end to end to another",
+            Self::EdgeMeetingUndecided => {
+                "a point meeting of two edge interiors whose record cites no decision of the \
+                 operation that carries it"
+            }
             Self::EdgeCrossing => {
                 "a point meeting of two edge interiors whose record cites no meeting decision the \
                  gate reads"
