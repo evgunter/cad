@@ -93,6 +93,8 @@
 //!
 //! - `bool_torus_frame_radius`: `p`'s distance from the axis, on which
 //!   every azimuth names a foot, and on a sheet an aimed path's corner's.
+//!   A ring torus's station is not asked it: its ring holds it off the
+//!   axis ([`TorusFaceRegion::contains_at_chart`]).
 //! - `bool_torus_region_at`: a crossing's place along its leg, from the
 //!   leg's start, at the leg's radius.
 //! - `bool_torus_region_corner`: a first leg's crossing, or an end of an
@@ -289,65 +291,8 @@ impl<T: Decide> TorusFaceRegion<T> {
     where
         T: geom_brep::ScalarLanes,
     {
-        self.contains_from(p, None, band)
-    }
-
-    /// [`Self::contains`] for `p`, the point at `uv` of the face's own
-    /// stored chart (a station a reader built from its chart, as
-    /// [`crate::held::Held::constructed`] states it). On a ring torus the
-    /// axis is not asked and the chart is not read again:
-    ///
-    /// - **Off the axis by the ring's decision.** The surface holds a
-    ///   [`geom::RingTorus`], whose convention was decided where it was
-    ///   minted: `R > r`, so every point of its chart lies
-    ///   `ρ = R + r·cos v ≥ R − r > 0` from the axis. Asking `ρ` again
-    ///   would decide the ring's half once more (at the inner equator,
-    ///   `ρ` is `R − r` itself).
-    /// - **The foot is the station's own** ([`QueryFoot::of_chart`]): its
-    ///   coordinates are `uv`, so no chart inversion reads them back.
-    ///
-    /// A spindle sheet (a horn's or a spindle's, holding an apex) holds
-    /// no such decision: its station is read as any point is, the axis
-    /// asked, its foot read ([`Self::contains`]).
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::contains`].
-    pub(crate) fn contains_at_chart(
-        &self,
-        uv: Point2<T>,
-        p: Point3<T>,
-        band: Band,
-    ) -> Result<Option<bool>, RegionRefusal>
-    where
-        T: geom_brep::ScalarLanes,
-    {
-        self.contains_from(p, Some(uv), band)
-    }
-
-    /// [`Self::contains`] and [`Self::contains_at_chart`]'s one reading:
-    /// `chart` is `p`'s own coordinates where a station states them.
-    fn contains_from(
-        &self,
-        p: Point3<T>,
-        chart: Option<Point2<T>>,
-        band: Band,
-    ) -> Result<Option<bool>, RegionRefusal>
-    where
-        T: geom_brep::ScalarLanes,
-    {
         if self.edges.is_empty() {
             return Ok(Some(true));
-        }
-        // A station of a ring torus's own chart: off the axis by the
-        // ring's decision, its foot its own coordinates (above).
-        let ring_station = match (chart, self.charted.surface()) {
-            (Some(uv), geom::Surface::Torus { .. }) => Some(uv),
-            _ => None,
-        };
-        if let Some(uv) = ring_station {
-            let foot = QueryFoot::of_chart(self.charted.surface(), uv);
-            return self.contains_at_foot(foot, band);
         }
         // A point on the axis has no foot of its own: every azimuth names
         // one. A ring torus's point there refuses. A sheet's point on or
@@ -369,6 +314,50 @@ impl<T: Decide> TorusFaceRegion<T> {
         }
         let foot = QueryFoot::read(self.charted.surface(), p, band);
         self.contains_at_foot(foot, band)
+    }
+
+    /// [`Self::contains`] for the station at `uv` of the face's own stored
+    /// chart, its point the surface's evaluation there
+    /// ([`QueryFoot::of_chart`]): a station a reader built from its chart,
+    /// as [`crate::contain::Station`] holds it, one argument so the point
+    /// cannot be handed apart from its coordinates. On a ring torus the
+    /// axis is not asked and the chart is not read again:
+    ///
+    /// - **Off the axis by the ring's decision.** The surface holds a
+    ///   [`geom::RingTorus`], whose convention was decided where it was
+    ///   minted: `R > r`, so every point of its chart lies
+    ///   `ρ = R + r·cos v ≥ R − r > 0` from the axis. Asking `ρ` again
+    ///   would decide the ring's half once more (at the inner equator,
+    ///   `ρ` is `R − r` itself), at the query's band rather than the
+    ///   mint's: where `R − r` is in that band's zero the point's reading
+    ///   refuses `Escalated` on a ring the mint decided, and the station
+    ///   takes the mint's decision.
+    /// - **The foot is the station's own**: its coordinates are `uv`, so
+    ///   no chart inversion reads them back (`chart_point_on_axis`), and
+    ///   a `u` past the chart's principal window is read where it stands.
+    ///
+    /// A spindle sheet (a horn's or a spindle's, holding an apex) holds
+    /// no such decision: its station is read as any point is, the axis
+    /// asked, its foot read ([`Self::contains`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::contains`].
+    pub(crate) fn contains_at_chart(
+        &self,
+        uv: Point2<T>,
+        band: Band,
+    ) -> Result<Option<bool>, RegionRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
+        let station = QueryFoot::of_chart(self.charted.surface(), uv);
+        match self.charted.surface() {
+            geom::Surface::Torus { .. } if !self.edges.is_empty() => {
+                self.contains_at_foot(station, band)
+            }
+            _ => self.contains(station.at(), band),
+        }
     }
 
     /// The region read from `foot`, a point of the surface off its axis:
@@ -943,7 +932,7 @@ mod tests {
             let mut at_point = None;
             let mut asked = |row| {
                 decided_under(row, || {
-                    at_chart = Some(region.contains_at_chart(uv, p, b));
+                    at_chart = Some(region.contains_at_chart(uv, b));
                 })
             };
             assert_eq!(asked(FRAME_RADIUS), 0, "({u}, {v}): the axis asked again");
@@ -972,11 +961,9 @@ mod tests {
         for big in [0.5, -0.5] {
             let sheet = Sheet::plain(big);
             let cap = sheet.region(vec![sheet.parallel(0.2, (0.0, TAU), true, 1)]);
-            let surface = Legs::charted(&cap).surface().clone();
             let (u, v) = (2.0, 0.6);
-            let p = surface.eval(u, v);
             let asked = decided_under(FRAME_RADIUS, || {
-                let _ = cap.contains_at_chart(geom_core::Point2::new(u, v), p, b);
+                let _ = cap.contains_at_chart(geom_core::Point2::new(u, v), b);
             });
             assert!(asked > 0, "R = {big}: the sheet's station asks its axis");
         }

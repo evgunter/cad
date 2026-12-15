@@ -229,7 +229,7 @@ FROM_COMPUTED_PLACE_STEPS=(
   crates/topo/src/spline_trim.rs:split
   crates/topo/src/spline_trim.rs:refined
   crates/topo/src/ring_path/spline_wall.rs:at_place
-  crates/topo/src/cell_region.rs:chart_place
+  crates/topo/src/contain.rs:station_step
 )
 
 # The net entry's callers, `path:fn`, and its certificates, `path:Type`.
