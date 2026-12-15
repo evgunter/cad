@@ -237,6 +237,10 @@ pub(crate) fn nurbs_point(cell: &PointCell<'_>, (u, v): (f64, f64)) -> Option<[I
     clippy::cast_precision_loss
 )]
 mod tests {
+    use core::cmp::Ordering;
+
+    use geom_core::exact::Dyadic;
+
     use super::{Dd, PointCell, nurbs_point};
     use geom_core::Bounds as _;
 
@@ -280,22 +284,12 @@ mod tests {
                 // Arbitrary precision: an end of `0/b`'s enclosure is a
                 // subnormal pad, `e` near −1074, past any fixed width.
                 let check = |end: f64, below: bool| {
-                    use num_bigint::BigInt;
-                    let (m, e) = split(end);
-                    let (bi, ai) = (BigInt::from(b as i128), BigInt::from(a as i128));
-                    let lhs = BigInt::from(m) * bi;
-                    let shift = e.unsigned_abs() as usize;
-                    let (lhs, rhs) = if e < 0 {
-                        (lhs, ai << shift)
-                    } else {
-                        (lhs << shift, ai)
-                    };
-                    let diff = lhs - rhs;
-                    let sign = if b > 0.0 { diff } else { -diff };
+                    let diff = dy(end).times(&dy(b)).minus(&dy(a));
+                    let sign = if b > 0.0 { diff } else { diff.negated() };
                     if below {
-                        sign <= BigInt::from(0)
+                        sign.sign() != Ordering::Greater
                     } else {
-                        sign >= BigInt::from(0)
+                        sign.sign() != Ordering::Less
                     }
                 };
                 assert!(
@@ -311,31 +305,11 @@ mod tests {
         }
     }
 
-    /// `x` as an exact big rational `m·2^e`.
-    fn big(x: f64) -> (num_bigint::BigInt, i32) {
-        let (m, e) = split(x);
-        (num_bigint::BigInt::from(m), e)
-    }
+    use geom_core::test_support::exact as dy;
 
-    /// `Σ cᵢ` over terms `mᵢ·2^{eᵢ}` as one `m·2^e` at the least exponent.
-    fn sum(terms: &[(num_bigint::BigInt, i32)]) -> (num_bigint::BigInt, i32) {
-        let e = terms.iter().map(|t| t.1).min().unwrap_or(0);
-        let m = terms
-            .iter()
-            .map(|(m, te)| m.clone() << (te - e) as usize)
-            .sum();
-        (m, e)
-    }
-
-    /// Whether `x ≤ m·2^e` (`below`) or `x ≥ m·2^e`, exactly.
-    fn bounds(x: f64, (m, e): &(num_bigint::BigInt, i32), below: bool) -> bool {
-        let (xm, xe) = big(x);
-        let (d, _) = sum(&[(xm, xe), (-m.clone(), *e)]);
-        if below {
-            d.sign() != num_bigint::Sign::Plus
-        } else {
-            d.sign() != num_bigint::Sign::Minus
-        }
+    /// `Σ terms`, exactly.
+    fn sum(terms: &[Dyadic]) -> Dyadic {
+        terms.iter().fold(Dyadic::zero(), |acc, t| acc.plus(t))
     }
 
     /// **A sum of double-words keeps its own rounding bound.** Two exact
@@ -358,24 +332,19 @@ mod tests {
             };
             let ((a1, b1), (a2, b2)) = (draw(&mut rng), draw(&mut rng));
             let s = Dd::difference(a1, b1).add(Dd::difference(a2, b2));
-            let exact = sum(&[big(a1), neg(big(b1)), big(a2), neg(big(b2))]);
+            let exact = sum(&[dy(a1), dy(b1).negated(), dy(a2), dy(b2).negated()]);
             // `|exact − (hi + lo)| ≤ err`, exactly: the bound itself, which
             // the enclosure's `|lo|` widening would otherwise swamp.
-            let (d, de) = sum(&[exact, neg(big(s.hi)), neg(big(s.lo))]);
-            let (em, ee) = big(s.err);
-            let (gap, _) = sum(&[(d.magnitude().clone().into(), de), neg((em, ee))]);
+            let gap = sum(&[exact, dy(s.hi).negated(), dy(s.lo).negated()])
+                .abs()
+                .minus(&dy(s.err));
             assert!(
-                gap.sign() != num_bigint::Sign::Plus,
+                gap.sign() != Ordering::Greater,
                 "{a1}, {b1}, {a2}, {b2}: the sum is off by more than its bound {:e}; {}",
                 s.err,
                 test_utils::fuzz::replay()
             );
         }
-    }
-
-    /// `−x`, exactly.
-    fn neg((m, e): (num_bigint::BigInt, i32)) -> (num_bigint::BigInt, i32) {
-        (-m, e)
     }
 
     /// **A cancelled sum of products keeps its rounding bound.**
@@ -400,35 +369,18 @@ mod tests {
                 .sub(Dd::exact(near))
                 .enclosure()
                 .expect("trusted");
-            let [(am, ae), (bm, be), (cm, ce), (dm, de), (em, ee), (fm, fe)] =
-                [a, b, c, d, e, f].map(big);
+            let [xa, xb, xc, xd, xe, xf] = [a, b, c, d, e, f].map(dy);
             let exact = sum(&[
-                (am * bm * cm, ae + be + ce),
-                (dm * em * fm, de + ee + fe),
-                (-big(near).0, big(near).1),
+                xa.times(&xb).times(&xc),
+                xd.times(&xe).times(&xf),
+                dy(near).negated(),
             ]);
             assert!(
-                bounds(got.lo(), &exact, true) && bounds(got.hi(), &exact, false),
+                dy(got.lo()) <= exact && exact <= dy(got.hi()),
                 "{a}, {b}, {c}, {d}, {e}, {f}: {got:?} misses the exact value; {}",
                 test_utils::fuzz::replay()
             );
         }
-    }
-
-    /// `x = m·2^e` exactly, `m` an integer.
-    fn split(x: f64) -> (i128, i32) {
-        if x == 0.0 {
-            return (0, 0);
-        }
-        let bits = x.to_bits();
-        let exp = ((bits >> 52) & 0x7ff) as i32;
-        let frac = (bits & ((1 << 52) - 1)) as i128;
-        let (m, e) = if exp == 0 {
-            (frac, -1074)
-        } else {
-            (frac | (1 << 52), exp - 1075)
-        };
-        (if x < 0.0 { -m } else { m }, e)
     }
 
     /// The double-word bounds' absolute floor on these rows: `16u²` of

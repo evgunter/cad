@@ -460,8 +460,14 @@ fn a_zone_whose_pole_alone_is_past_the_box_is_admitted() {
 /// four quarter arcs whose ends sit on the diagonals, extruded 1 m: at
 /// `cx = 905` its `+x` arc reaches 1005 m at its middle, on no vertex (the
 /// vertices reach 975.7 m) and on no face extreme (a cylinder has none).
-/// Refused past the box by 5 m; at `cx = 895` it is admitted. *Breaks if*
-/// stage 3 drops the edges' own points.
+/// Refused past the box by 5 m, at the arc's certification, which asks
+/// the box of the edge with its own points (`OutsideSessionBox`, one
+/// margin); at `cx = 895` it is admitted. *Breaks if* certification's ask
+/// drops the edge's own points (it would then read the arc's cover alone,
+/// a limit, or pass the edge to the finished body). The finished-body
+/// fold's own read of an edge's points, which this row held before the
+/// ask, is topo's
+/// `session_box::tests::a_rim_whose_middle_alone_is_past_the_box_is_refused_past_it`.
 #[test]
 fn an_arc_whose_middle_alone_is_past_the_box_refuses_past_it() {
     let tol = Tol::witness();
@@ -490,10 +496,9 @@ fn an_arc_whose_middle_alone_is_past_the_box_refuses_past_it() {
         Err(e) => {
             let said = format!("{e:?}");
             assert!(
-                said.contains(
-                    "OutsideSessionBox { walls: PastWalls([PastWall { wall: BoxWall { axis: X, \
-                     positive: true }, margin: MarginDiag(Value(-5"
-                ),
+                // The arc's certification asks the box first, so the door
+                // refuses at the edge, by one margin.
+                said.contains("OutsideSessionBox { margin: MarginDiag(Value(-5"),
                 "{said}"
             );
         }
@@ -925,4 +930,57 @@ fn a_free_move_of_a_body_in_the_box_refuses_by_its_faces_region() {
             "{what} moved {dx} m: read {class} {margin}, want {want:?}"
         );
     }
+}
+
+/// **A full revolve's seam placeholder past the box refuses a body
+/// inside it**: the cone `(0, 0)`, `(1000·tan 45°, 0)`, `(0, 1000)`
+/// revolved whole about `y` lies wholly inside the session box, its rim
+/// vertex at `(1000, 0, 0)`. The revolve joins its seam with a
+/// construction placeholder, a unit circle through that vertex centred
+/// one metre further along `x` (`geom_brep::EdgeCurveSpec::self_loop_circle_at`),
+/// which certification asks the box of like any edge and refuses 2 m past
+/// it (`OutsideSessionBox`). That refusal is pinned here at ε 1e-9 and
+/// 1e-6. At 1e-12 the cone stops earlier, on limb 2's kernel limit at
+/// another edge
+/// (`work/tesslane/a-large-right-cone-does-not-revolve-at-fine-eps-and-its-volume-is-unread-at-the-default.md`),
+/// and the row stands down there.
+/// `work/oneround/an-edge-with-no-locus-of-its-own-has-no-carrier.md`
+/// retires the placeholder and turns this row into the cone's build.
+/// (Mesh's `split_rulings::a_split_beside_a_large_cones_rim_end_meshes`
+/// held this witness until main retired that file, `15e7532cb0`.)
+#[test]
+fn a_full_revolves_seam_placeholder_past_the_box_refuses_a_cone_inside_it() {
+    if Tol::witness().eps() < 1e-10 {
+        test_utils::vacuity::stood_down(
+            "a_full_revolves_seam_placeholder_past_the_box_refuses_a_cone_inside_it",
+            "at ε 1e-12 the 1000 cone stops on limb 2's kernel limit before its seam",
+        );
+        return;
+    }
+    let rim = 1000.0 * 45f64.to_radians().tan();
+    let got = sweep::test_support::try_revolved_about_y_at::<f64>(
+        vec![
+            (Point2::new(0.0, 0.0), 0.0),
+            (Point2::new(rim, 0.0), 0.0),
+            (Point2::new(0.0, 1000.0), 0.0),
+        ],
+        Revolution::Full,
+        Tol::witness(),
+    )
+    .map(|_| ());
+    let Err(sweep::RevolveError::Op {
+        source:
+            topo::EulerOpError::DescriptionUncertified {
+                error: geom_brep::CertifyError::OutsideSessionBox { margin },
+                ..
+            },
+    }) = got
+    else {
+        panic!("the seam's placeholder circle is refused by the box: {got:?}");
+    };
+    let past: f64 = margin.readable_below_zero().to_string().parse().unwrap();
+    assert!(
+        (past - 2.0).abs() < 1e-6,
+        "the placeholder circle, 2 m past the box: {past}"
+    );
 }

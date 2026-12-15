@@ -255,8 +255,6 @@ dependencies = [
  "geom-core",
  "interval-transcendentals",
  "libm",
- "num-bigint",
- "num-integer",
  "rayon",
  "spade",
  "topo",

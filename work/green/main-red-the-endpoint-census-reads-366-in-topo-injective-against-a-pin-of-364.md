@@ -29,3 +29,12 @@ merge that set the pin (d9484560ad). The reads are not bisected or
 dispositioned. `spline_face.rs` (42, 41 against 36, 35) is still red as
 the note above says. QUAD's three `props/quad` lines are now
 dispositioned (PR 9364), so these two are the census's only red lines.
+
+## 2026-12-15 — three topo files moved since (PICKUP)
+
+PICKUP ran the census on main `6adabc2cd44` while it fixed `spline_face.rs` (SECTARMS' P0, now on PICKUP's PR). Apart from that file, three topo files read off their pins:
+- `crates/topo/src/injective.rs`: (393, 152) against (372, 142), 21 new reads, of which 11 are unasked. Its last change on main is PR 9356 (`embedchart/band-extent`, `4ddbb49d0b`), after QUAD's (382, 152).
+- `crates/topo/src/clearance.rs`: (57, 14) against (63, 20), six asking reads gone. Its last change on main is PR 9030 (`oneround/chart-turns`, `c460cd0d68`).
+- `crates/topo/src/separation.rs`: (4, 4), a file new to the population with no roster row. Its last change on main is PR 9030 too.
+
+None of these is bisected or dispositioned. A removal needs only its re-pin and note, but `injective.rs`'s 11 unasked reads each need a site argument.
