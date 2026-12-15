@@ -1328,3 +1328,8 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 
 ## 2026-12-14 23:59Z
 - Fork 12: designers crossed on 42 (A -> fraction with line-at-end clause; B -> sixteenth + fraction for undroppables). M1: window does not widen with thinness. Addendum 43 sent (problem @ c036763c9b): one assembled single-threshold rule + 5 questions. Record @ ba63488820. Lane runs (A), (A+F), (F) + two-ends cell + small far rim.
+- 2026-12-15 00:00Z A answered 43: yes to the single-threshold rule, lesser coordinate on faces owning neither end; no sixteenth; 2^-20 derived from two bounds; keep the rounding clause beside the fraction; lane asked for the stand-off dot at the largest merged gap (tubes 0.005, 0.001). Waiting for B on 43.
+
+## 2026-12-15 00:01Z
+- Fork 12: 43 answered. A yes (single threshold 2^-20 + rounding clause, residue stated). B no: part 1 sixteenth as own constant 1/(2N); part 2 K allowances (2^10); withdraws fraction. Addendum 44 sent (problem @ 4803cca470). Record @ c94f112275. Lane: switches TAU {2^-20,1/16,1/8} x R2 {K1,K16,K1024,FRAC}; State 1 = (2^-20, FRAC), State 2 = (1/16, K1024); tangent cell, two-ends cell, small far rim, stand-off.
+- I keep writing send times a minute ahead of the clock: read date -u BEFORE writing a time, in the same command that writes it.
