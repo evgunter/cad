@@ -1334,8 +1334,9 @@ tiers".
 message naming its own blocker, and its standing is `Refusal::Unbuilt`
 ([failure.taxonomy], row 2). Its prose inventory is
 `docs/KERNEL-VERBS.md` — the "present today" paragraph, the crate
-READMEs, and the standing frontier entries (c)–(f) older citations
-name — and its schedule is the tracker.
+READMEs, and the standing frontier entries (c), (d) and (f) older
+citations name ((e), the NURBS extent test, is discharged) — and its
+schedule is the tracker.
 
 
 ### Edges `[edges]`
@@ -3156,7 +3157,7 @@ Where the clauses of this document at commit `95c77e152a` now live.
 | Old | Now |
 |---|---|
 | The central commitment | [pure-model] |
-| D1 | [topology]; D1's frontier (c)–(f) moved to `docs/KERNEL-VERBS.md` |
+| D1 | [topology]; D1's frontier (c)–(f) moved to `docs/KERNEL-VERBS.md`, where (c), (d) and (f) stand and (e) is discharged |
 | D2 | [edges] |
 | D3 | [surfaces]; "One reading per question" is [one-way.readings]; "What a consumer does with the answer" is [verdicts.consumers] |
 | D4 | [tolerance]; ¶1 is [tolerance.epsilon] with [tolerance.recourse] (the two-tolerance principle and its (i)–(iv)), [tolerance.chordal], [tolerance.measure] and [tolerance.margins]; ¶2 [tolerance.residuals]; ¶3 [tolerance.typed-failure]; ¶4 [tolerance.units]; ¶5 [tolerance.boundary] |

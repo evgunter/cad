@@ -196,6 +196,8 @@ mod a_pole_and_an_apex_join_nothing;
 mod a_profile_swept_along_a_chain_is_one_body;
 #[path = "a_profile_touching_its_axis_twice_revolves.rs"]
 mod a_profile_touching_its_axis_twice_revolves;
+#[path = "a_pyramid_apex_touching_a_spline_wall.rs"]
+mod a_pyramid_apex_touching_a_spline_wall;
 #[path = "a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk.rs"]
 mod a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk;
 #[path = "a_ray_meets_a_curved_edge_once_for_both_faces.rs"]
@@ -536,6 +538,8 @@ mod sheets_part_on_slanted_rims;
 mod shellfix1_bitdump;
 #[path = "shellfix1_r1_probes.rs"]
 mod shellfix1_r1_probes;
+#[path = "sine_pose_battery.rs"]
+mod sine_pose_battery;
 #[path = "spheres_crossing_off_every_edge.rs"]
 mod spheres_crossing_off_every_edge;
 #[path = "spiric_faces_fuzz.rs"]
@@ -1630,3 +1634,5 @@ mod completion_keeps_what_a_face_stores;
 mod completion_refuses_a_stale_row;
 #[path = "separation_reads_turned_directions.rs"]
 mod separation_reads_turned_directions;
+#[path = "the_walk_cuts_where_its_cells_read.rs"]
+mod the_walk_cuts_where_its_cells_read;

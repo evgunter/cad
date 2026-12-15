@@ -191,11 +191,10 @@ const EXACT_FLOOR: i32 = -485;
 /// `n·2⁻¹⁵⁴⁴` of it.
 const LOSS_PER_POINT: f64 = geom_core::pow2(SCALED_TOP - 1071);
 
-/// The exponent `e` of a positive finite `x`: `2^e ≤ x < 2^(e+1)`,
-/// subnormals included (`frexp` answers `x = m·2^(e+1)` with `m` in
-/// `[½, 1)`).
+/// The exponent of a positive finite magnitude
+/// ([`geom_core::exact::exponent`]).
 fn exponent(x: f64) -> i32 {
-    libm::frexp(x).1 - 1
+    geom_core::exact::exponent(x).unwrap_or_else(|| unreachable!("a positive finite magnitude"))
 }
 
 #[cfg(test)]
