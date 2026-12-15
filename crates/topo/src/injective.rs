@@ -8305,7 +8305,7 @@ const CONIC_HALF_SPAN: f64 = TURN * (0.5 + 1.0 / 64.0);
 /// read only up to it, where the `stops` guard refuses it `Local`, to
 /// be split to the depth budget.
 ///
-/// The half-turn cap ([`span_width`]) keeps the continued span short of a turn, which
+/// The half-turn cap keeps the continued span short of a turn, which
 /// [`present_curved`]'s and [`present_wall`]'s step 1 rest on: a span a
 /// turn long or more would carry its continuation round to its own far
 /// end, so the columns could hold the edge and its continuation both.
@@ -9843,13 +9843,16 @@ fn conic_arc(r: &Rim) -> bool {
     )
 }
 
-/// **An edge's span is less than a turn of its parameter**
-/// ([`span_width`]): what [`alone_run`], [`walls_run`] and
+/// **An edge's span is less than a turn of its parameter**: no whole
+/// turn from its stored ends ([`whole_turn`]), so a closed edge stored
+/// over a turn is not under one, and a span that is no number is not
+/// either. What [`alone_run`], [`walls_run`] and
 /// [`ruled_run`] ask of a run's other edge.
 fn under_a_turn(r: &Rim) -> bool {
-    r.arc
-        .as_ref()
-        .is_some_and(|(_, span)| span_width(*span) < TURN)
+    r.arc.as_ref().is_some_and(|(_, (t0, t1))| {
+        let (lo, hi) = (t0.lo(), t1.hi());
+        lo.is_finite() && hi.is_finite() && !whole_turn(lo, hi)
+    })
 }
 
 /// **Both arcs of a wedge advance along `u` on their pieces at the
@@ -10676,7 +10679,7 @@ fn lens_reading(
 /// other ([`curves_lean`]) that is not decided, which no quadrant reads
 /// ([`curves_corner`]): together, a straight angle to within the
 /// corner band, and nothing a quadrant would read. Their carriers are
-/// conics, and the other arc spans less than a turn ([`span_width`]).
+/// conics, and the other arc spans less than a turn ([`under_a_turn`]).
 /// Two arcs of one conic as one value are [`Reading::Conic`]'s, read
 /// before this; two leaving along one ray, a cusp, are not read here.
 ///
@@ -10711,17 +10714,6 @@ fn alone_run(
     };
     let opposed = away_product(e, o, v).is_some_and(|p| p.hi() < 0.0);
     charted && conic(e) && conic(o) && under_a_turn(o) && opposed && undecided()
-}
-
-/// **An arc's span by its parameter**, `t₁ − t₀` over its enclosures'
-/// outer ends: the one reading of how far round its conic an arc runs,
-/// and the one home of the turn bounds on it. [`continues`] holds two
-/// arcs of one conic to a turn together. A run at a vertex alone
-/// ([`alone_run`]) holds its other arc under a turn here, and its read
-/// arc's span read under one by [`through_of`]'s cap. NaN reads as more
-/// than any bound.
-fn span_width((t0, t1): (Interval, Interval)) -> f64 {
-    t1.hi() - t0.lo()
 }
 
 /// **Whether two edges' carriers are one conic, as one value**: a
@@ -19388,12 +19380,70 @@ mod presentation_rows {
     /// alone.
     #[test]
     fn a_span_a_turn_on_from_its_stored_end_is_a_whole_turn() {
-        for x in (1..10_000).flat_map(|i| [f64::from(i) * 0.1, -f64::from(i) * 0.1]) {
+        let ends = (1..100)
+            .map(|i| f64::from(i) * 0.1)
+            .chain((10..1000).map(f64::from));
+        for x in ends.flat_map(|x| [x, -x]) {
             let on = x + TURN;
             assert!(whole_turn(x, on), "[{x}, {on}] is a whole turn");
             let back = x - TURN;
             assert!(whole_turn(back, x), "[{back}, {x}] is a whole turn");
         }
+    }
+
+    /// **An extent an ulp short of a turn from its stored end is known,
+    /// not wrapping**: `[x, fl(x + τ)⁻]` at ends where the backward
+    /// reading does not round onto `x`. Red where `whole_turn` grants an
+    /// ulp of slack in either direction.
+    #[test]
+    fn an_extent_an_ulp_short_of_a_turn_is_known_not_wrapping() {
+        assert!(!whole_turn(0.0, TURN.next_down()));
+        assert!(!whole_turn(-TURN.next_down(), 0.0));
+        for x in [0.0, 0.5, -0.3, 1.0, -2.0] {
+            let hi = (x + TURN).next_down();
+            if x <= hi - TURN {
+                continue;
+            }
+            let b = Boundary {
+                extent: Some([(x, hi), (0.0, 1.0)]),
+                ..Boundary::default()
+            };
+            assert!(
+                matches!(face_extent(&cylinder(), &b, band()), Ok(Extent::Known(_))),
+                "[{x}, {hi}] is known, not wrapping"
+            );
+        }
+    }
+
+    /// **A closed edge stored over a whole turn is not under a turn**
+    /// ([`under_a_turn`]), from starts `±0.1` to `±1000`, its end stored
+    /// as the start moved a turn on; one an ulp short is. Where
+    /// `t₀ + TURN` rounds, `t₁ − t₀` falls short of `TURN` (at `2.2`, and
+    /// at most starts past it): red if the span is read off that
+    /// difference.
+    #[test]
+    fn a_closed_edge_stored_over_a_whole_turn_is_not_under_a_turn() {
+        let circle = |t0: f64, t1: f64| Rim {
+            stated: None,
+            key: edge(1),
+            arc: Some((
+                Curve3::circle(origin(), ez(), geom_core::Size::fixture(iv0(1.0)), ex()),
+                (iv0(t0), iv0(t1)),
+            )),
+            ends: [vertex(1), vertex(1)],
+            uses: Vec::new(),
+        };
+        let starts = (1..100)
+            .map(|i| f64::from(i) * 0.1)
+            .chain((10..1000).map(f64::from));
+        for t0 in starts.flat_map(|x| [x, -x]) {
+            let t1 = t0 + TURN;
+            assert!(
+                !under_a_turn(&circle(t0, t1)),
+                "[{t0}, {t1}] is a whole turn"
+            );
+        }
+        assert!(under_a_turn(&circle(0.0, TURN.next_down())), "an ulp short");
     }
 
     /// **A cell that touches a face's line from outside misses the copy
@@ -32021,7 +32071,7 @@ mod presentation_rows {
     /// run meets the vertex once. The disc of the upper unit semicircle
     /// and the lower half-ellipse is a run. The same lower arc stated
     /// over a turn and a half of its parameter, ending where it did, is
-    /// not: red if [`span_width`]'s bound is dropped. A cubic spline
+    /// not: red if [`under_a_turn`]'s bound is dropped. A cubic spline
     /// leaving `(1, 0)` straight down to `(-1, 0)`, at the same straight
     /// angle, is not: red if the conic carriers are not asked. A lens's
     /// tip of the semicircle and an arc of the circle through both ends
@@ -39803,6 +39853,33 @@ mod presentation_rows {
             assert!(continues(&first, &on, vertex(2)), "{what}: runs on");
             assert!(!continues(&first, &back, vertex(2)), "{what}: lies back");
         }
+    }
+
+    /// **Two arcs whose total holds a turn within its enclosure continue
+    /// one another only where their far ends are one vertex**
+    /// ([`continues`]): an arc of an ellipse over `[0, 1]` and one from `1`
+    /// to an end enclosing `τ`, so the total encloses a turn. Ending at
+    /// the first arc's far vertex they close the conic and continue;
+    /// ending at a vertex of their own they would run on past it and do
+    /// not. Red if the far vertex is not asked.
+    #[test]
+    fn a_total_holding_a_turn_continues_only_where_the_far_ends_are_one_vertex() {
+        let e = generic_arc_held();
+        let first = ellipse_rim(e, (0.0, 1.0), [1, 2]);
+        let round = |far: u64| {
+            let mut r = ellipse_rim(e, (1.0, 2.0), [2, far]);
+            let (_, span) = r.arc.as_mut().expect("an arc");
+            span.1 = Interval::from_bounds(TURN.next_down(), TURN.next_up().next_up());
+            r
+        };
+        assert!(
+            continues(&first, &round(1), vertex(2)),
+            "the far ends one vertex: closes the conic"
+        );
+        assert!(
+            !continues(&first, &round(3), vertex(2)),
+            "a far vertex of its own: past a turn"
+        );
     }
 
     /// **The directions' product is read only where it certifies, and

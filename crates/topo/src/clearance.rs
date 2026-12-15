@@ -4499,9 +4499,15 @@ fn iso_bounded_domain<T: Decide + CertifiedBounds>(
     if !f.rings.is_empty() {
         return false;
     }
-    let Ok(rows) = crate::pcurves::Lift::read(body, f.outer) else {
-        return false;
-    };
+    crate::pcurves::Lift::read(body, f.outer).is_ok_and(|rows| bounds_the_patch(&rows, (u, v)))
+}
+
+/// **Whether a loop's lift bounds the whole patch `(u, v)`**
+/// ([`iso_bounded_domain`]'s reading of the outer loop).
+fn bounds_the_patch<T: Decide + CertifiedBounds>(
+    rows: &crate::pcurves::Lift<T>,
+    (u, v): ParamRect,
+) -> bool {
     if !rows.closes_in_chart() {
         return false;
     }
@@ -7916,6 +7922,55 @@ mod extent_rows {
             ..Deck::IDENTITY
         };
         assert!(lo(turn) < 0.0, "winding: the entry keeps its own end");
+    }
+}
+
+#[cfg(test)]
+mod patch_bound_rows {
+    use crate::joint::{Deck, Winding};
+    use crate::pcurves::{Lift as Chain, LiftedRow};
+    use geom_brep::Pcurve;
+
+    /// **A loop that winds a period bounds no whole patch**
+    /// ([`super::bounds_the_patch`]): the unit square's chain of iso rows,
+    /// each joint the meet of its two held values, bounds `[0, 1]²` when
+    /// the lift closes in the chart, and not when it is stated winding a
+    /// turn of `u`, though its rows and joints are the same. Red if the
+    /// winding is not asked: the polygon through the joints is then the
+    /// square either way.
+    #[test]
+    fn a_loop_that_winds_a_period_bounds_no_whole_patch() {
+        let span = (0.0, 1.0);
+        let row = |v: f64, u: (f64, f64)| {
+            LiftedRow::stated_for_tests(Pcurve::iso_row(v, u, span), span, true)
+        };
+        let column = |u: f64, v: (f64, f64)| {
+            LiftedRow::stated_for_tests(Pcurve::iso_column(u, v, span), span, true)
+        };
+        let square = |deck: Deck| {
+            Chain::stated_for_tests(
+                vec![
+                    row(0.0, (0.0, 1.0)),
+                    column(1.0, (0.0, 1.0)),
+                    row(1.0, (1.0, 0.0)),
+                    column(0.0, (1.0, 0.0)),
+                ],
+                Some(Winding { deck }),
+            )
+        };
+        let patch = ((0.0, 1.0), (0.0, 1.0));
+        assert!(
+            super::bounds_the_patch(&square(Deck::IDENTITY), patch),
+            "closed: the whole patch"
+        );
+        let turn = Deck {
+            u: 1,
+            ..Deck::IDENTITY
+        };
+        assert!(
+            !super::bounds_the_patch(&square(turn), patch),
+            "winding a turn: no whole patch"
+        );
     }
 }
 

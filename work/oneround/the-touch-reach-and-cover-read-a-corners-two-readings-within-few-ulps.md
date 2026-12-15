@@ -48,20 +48,18 @@ corner the reach reads an edge's end as its joint's enclosure, the hull
 of the meet and both images' own evaluated ends
 (`clearance::image_ends`, `pcurves::Lift::joint_reading`), so the end
 passes the other line by a rounding; the touch reads that line's held
-value (`Iso::at`). These are two readings of one vertex, and the datum
-that joins them is the meet, the other line's held value. A re-posing
-that reads a corner's end as the meet alone is a change to what the
-reach reads, which
-`work/embedsmooth/the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again.md`
-weighs; it is not made here.
+value (`Iso::at`). These are two readings of one vertex.
 
-## What is needed
+## What is open
 
-A design read of which reading of a corner's end the reach, the cover and
-the touch share, then these three slacks deleted with it, measured on the
-four bodies above at both scalars.
+Which reading of a corner's end the reach, the cover and the touch
+share. Any answer is measured on the four bodies above, at both
+scalars, with these slacks deleted.
 
 ## The sheet's overlap on a periodic axis (a second class)
+
+The measurements in this section and the one above were taken on an
+experimental tree with the slacks deleted, not on the tree as merged.
 
 U13 also had to keep `chart_slack` at `sheets`' overlap of a cell with a
 copy of the face's extent on a periodic axis (the copies themselves are
@@ -80,7 +78,7 @@ extent by an ulp-wide sliver that is the window's own start again, and
 read exactly the cell meets two copies, `Local` at every depth. The
 slack stands between the window's sizing and the overlap read forward.
 
-What is needed: the window's overhang past a turn read as its start, not
-as a second copy, or the window cut at its turn, a choice that binds the
-walk's grid; then this slack deleted, measured on the four rows above.
+What is open: how the overlap reads a whole-turn window's overhang past
+a turn. The walk's grid is cut on that window, so the answer binds it.
+Any answer is measured on the four rows above with this slack deleted.
 
