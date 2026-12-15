@@ -117,3 +117,57 @@ on `work/embedsmooth/log.md`). The cone waits on
 ## Released (2026-12-08, PR 8747)
 
 The cylinder half landed in PR 8747 (`cylinder_run`, dual review). The torus residue above stays open, and needs a graph separator over two spiric runs (EMBEDSMOOTH's ground).
+
+## 2026-12-15: re-measured after `Form::Cap` (`embedchart/fat-bar`)
+
+Measured on main `ce76702ed2` (after PR 9422) through the census door on
+`origin/embedchart/fat-bar-measure` `066183b0de` (dev profile at
+opt-level 1, about 7 min a run). The witness is
+`germ_plane_torus_spiric::the_fat_corner_bars_lens_is_the_true_body`:
+265 solids at the door, all `f64`.
+
+| tree | Embedded | Refused | plane × torus corner | torus × torus seam |
+|---|---|---|---|---|
+| main | 241 | 24 | 12, depth 0, both-stuck return | 12 |
+| `TMP_WALLS` (the guard lifted, `walls_run`) | 241 | 24 | 12, at the depth floor (depth 68 to 74) | 12 |
+| `TMP_RUNCAR` (the carrier arm reads a run) | 241 | 24 | 12, depth 0 | 12 |
+| both | **253** | **12** | **0** | 12 |
+
+No `Crosses` in any tree. Seen at the door, the 12-07 count of 68 refused
+asks is 24 refused solids today.
+
+**Trace (main, the guard lifted).** The stamp on the both-shared arm
+reads the torus corner as two spiric wall images. Both are read
+(`reads_curve`), the lean is undecided, `lies_back` is false and
+`walls_run` is true. Only `wall_image(s, e).is_none()` fails. With the
+guard lifted, the torus presents at depth 0 (`Of(Curve)`), and
+`graphs_of` now offers separators (`n = 1` or `2`; on 12-07 it offered
+`sep=[]`). Each separator signs one face and leaves the other unsigned,
+`[None / At(..)]`, so none parts the pair. In the refusing cells at the
+floor (pair `4v7`/`5v5` at `10v1` and `13v1`, and `6v1`/`7v5` against
+`16v5` at `24v1` and `30v1`), the plane is `Of(Curve)`, and its curve is
+a run through the vertex (`run=true`): the plane's own both-shared
+reading takes its two spiric arcs as one run. The torus is
+`Local(None)`: `present_curved` fails on both column axes (one `Local`,
+one `Structural`), and so does every corner pair of 3 or 4 walls. The
+torus carrier reads the plane's `Form::Cap` as zero along the run's
+first arc (`is_zero` true). But `sign_on`'s carrier arm reads no run
+(`(None, _) => run.is_none() && ..`), so it signs nothing. The plane's
+carrier has no torus presentation to sign.
+
+**What would read it.** The plane's run is two shared spiric arcs, and
+both lie on the torus. A carrier arm that signs a curve's run where the
+next edge's image is zero under the carrier too turns every plane ×
+torus solid. The probe (`TMP_RUNCAR`) skips that next-edge check, so it
+is not a fix. A sound version reads the next edge's own image (its
+`Form::Cap` or `Wall`) against `ψ` and asks it to be zero at the band.
+That changes what separator 1 reads, but it needs no graph separator.
+Neither half alone turns anything.
+
+`a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold` holds on main at
+both scalars in all 10 poses: 40 / 40 `Embedded` at the door, 22 `f64`
+and 18 `Interval`. Its parked reading has landed (PR 8776), and nothing
+here waits on it.
+
+The other 12 refusals are filed:
+`two-torus-faces-across-a-seam-in-the-seamed-fat-torus-are-both-unpresented-at-the-seam`.
