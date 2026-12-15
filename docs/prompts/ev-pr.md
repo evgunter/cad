@@ -1,8 +1,6 @@
 # Writing an `[ev]` PR
 
-Read this in full before you open or rewrite an `[ev]` PR. A designer
-reads it too and keeps it in mind, since the orchestrator writes the PR
-from the designers' reports (`designer.md`, "The report"). When to open
+Read this in full before you open or rewrite an `[ev]` PR. When to open
 one is "Asking Ev" in `CLAUDE.md`; this is how it reads (Ev, PR 9304,
 2026-12-14).
 

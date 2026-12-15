@@ -127,8 +127,7 @@ Ev's standing instructions for implementation work:
   recommendation or a split stated so Ev can rule on it. Only then
   open the `[ev]` PR. Its body is one decision document that you
   write from the reconciled recommendation
-  (`docs/prompts/ev-pr.md`); the designers' reports are not pasted
-  into it (Ev, PR 9304, 2026-12-15). A split is stated by label, A,
+  (`docs/prompts/ev-pr.md`). A split is stated by label, A,
   B (and C), with each side's argument, **never saying which model
   wrote which** (Ev, 2026-09-25: so Ev's judgement is not biased).
   The reports stay with the fork's record on its analysis branch.
