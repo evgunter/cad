@@ -1747,3 +1747,5 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - PR 9329: head still 9490e5fa58 (fix pass F1-F17 in progress; lane status "mutation checks all red; full CI battery running detached"; 63.41 USD / 557,124 output tokens so far).
 - PR 9351: head 28a0138d10, mergeable; hosted run on it: change filter done, closure tests running, lint / app / slow set / mesh budget / merge ref QUEUED. Lane status "mesh full suite running; drafting report; cone row fixed". No frozen report yet.
 - Post-compaction re-read of the orchestrator's reading list: TO DO before the next dispatch or adjudication.
+- 09:48Z: post-compaction re-read done from origin/main 165d9faf6a (orchestration-model, implementer-discipline, reviewer-style-lane, designer, REVIEW-STYLE-DISPATCH, work/README, agent-lane-operations, experiments, SECOND-REVIEWER-PROTOCOL, DUAL-REVIEW-PROTOCOL). Next check-in armed for 10:19Z (trig_01MroKVR6A9NGSRxjw2P9BGV).
+- 09:49Z: drafted PR 9329's state-sync log entry at twohomes/statesync-log-draft.md (rulings A-E, behaviour changes, class findings; FILL marks for fix pass, delta read, CI, costs).
