@@ -4339,7 +4339,14 @@ fn face_extent(
         };
         let within = [0, 1].map(|k| {
             if periodic[k] {
-                (b.closes && !whole_turn(extent[k].0, extent[k].1)).then_some(extent[k])
+                let r = (b.closes && !whole_turn(extent[k].0, extent[k].1) && std::env::var_os("TMP_NOF1").is_none()).then_some(extent[k]);
+                if r.is_some() && std::env::var_os("TMP_F1").is_some() {
+                    eprintln!(
+                        "TMP_F1 test={} extent={extent:?}",
+                        std::thread::current().name().unwrap_or("?")
+                    );
+                }
+                r
             } else if regular {
                 b.loops[k]
             } else {

@@ -12010,6 +12010,10 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // on is backed by a record, whose confirmation reads its sides,
         // or refuses. The confirm is a check like tier 3's.
         let band = linear_band(tol)?;
+        if std::env::var_os("TMP_GATE").is_some() {
+            let facts = std::sync::Arc::new(facts.clone());
+            crate::clearance::tmp_gate(&crate::Geometric::new(&body, facts), band, "validate");
+        }
         let mut read = geom_core::k_stats::checking(|| {
             crate::census::confirm_only(
                 &body,
@@ -12118,6 +12122,10 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 (sign, facts)
             }
         };
+        if std::env::var_os("TMP_GATE").is_some() {
+            let facts = std::sync::Arc::new(facts.clone());
+            crate::clearance::tmp_gate(&crate::Geometric::new(&body, facts), band, "assembled");
+        }
         let region = CertifiedLanes::<T>::held().region;
         // What the arrivals carried in, confirmed where the graft put it
         // as a deciding door's gate confirms its own: a record that does
