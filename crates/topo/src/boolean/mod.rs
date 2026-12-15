@@ -1569,6 +1569,10 @@ pub struct GlueVerdict<T: Real = f64> {
     locus: Option<crate::rim_wedge::Locus<T>>,
     /// A tangency at one point ([`point_touch`]), with no locus.
     point: bool,
+    /// The radius a coaxial circle's carriers part at, as the deciding
+    /// reading read it ([`Tangency::parting`]); none for every other
+    /// verdict.
+    parting: Option<T>,
 }
 
 impl<T: Real> GlueVerdict<T> {
@@ -1587,34 +1591,40 @@ impl<T: Real> GlueVerdict<T> {
         self.class.relation()
     }
 
-    /// **This verdict as the decision a fold step is given**: a
-    /// one-carrier verdict's class, a tangency's margin and locus. The
+    /// **This verdict as the decision a fold step is given**: its class
+    /// and margin, a tangency's locus and parting radius with them. The
     /// n-ary door ([`nary`]) gives it on each accumulation face whose
     /// lineage holds the judged face, read through the lineage it
     /// advances itself.
-    pub(crate) fn decision(&self) -> GivenDecision<T> {
+    pub(in crate::boolean) fn decision(&self) -> GivenDecision<T> {
+        let margin = Some(self.margin);
         match self.class {
-            GlueClass::Rest => GivenDecision::Rest,
-            GlueClass::Continuation => GivenDecision::Continuation,
+            GlueClass::Rest => GivenDecision::Rest { margin },
+            GlueClass::Continuation => GivenDecision::Continuation { margin },
             GlueClass::Tangent if self.point => GivenDecision::PointTouch {
                 margin: self.margin,
             },
             GlueClass::Tangent => GivenDecision::Tangent {
                 margin: self.margin,
                 locus: self.locus,
+                parting: self.parting,
             },
-            GlueClass::Junction => GivenDecision::Junction { rim: None },
+            GlueClass::Junction => GivenDecision::Junction {
+                margin: self.margin,
+            },
         }
     }
 
     /// The verdicts `rows` record: each row relating an A-operand face
     /// and a B-operand face under a relation that glues, in row order,
     /// a tangency with the locus `loci` holds for its pair, or at one
-    /// point where `points` holds the pair.
-    pub(crate) fn of_rows(
+    /// point where `points` holds the pair, a coaxial circle with the
+    /// parting radius `partings` holds for its pair.
+    pub(in crate::boolean) fn of_rows(
         rows: &[crate::Coincidence],
         loci: &std::collections::BTreeMap<(FaceKey, FaceKey), crate::rim_wedge::Locus<T>>,
         points: &[(FaceKey, FaceKey)],
+        partings: &std::collections::BTreeMap<(FaceKey, FaceKey), T>,
     ) -> Vec<Self> {
         rows.iter()
             .filter_map(|row| {
@@ -1630,6 +1640,10 @@ impl<T: Real> GlueVerdict<T> {
                         GlueClass::Rest | GlueClass::Continuation | GlueClass::Junction => None,
                     },
                     point: class == GlueClass::Tangent && points.contains(&(a, b)),
+                    parting: match class {
+                        GlueClass::Tangent => partings.get(&(a, b)).copied(),
+                        GlueClass::Rest | GlueClass::Continuation | GlueClass::Junction => None,
+                    },
                 })
             })
             .collect()
@@ -1637,23 +1651,36 @@ impl<T: Real> GlueVerdict<T> {
 }
 
 /// **The decision a given pair carries** ([`GlueVerdict::decision`],
-/// or a face–face record's meaning, [`nary`]): a one-carrier pair's is
-/// its class alone, since a step that glues one carrier reads nothing
-/// of the carriers; a tangency's is the margin the deciding operation
-/// read and its line as it derived and placed it, which a fold step
-/// places against its pieces' faces, deciding nothing of the carriers.
+/// or a face–face record's meaning, [`nary`]): the margin the deciding
+/// operation decided it on, so a fold step handed it records the row
+/// deciding it records. A one-carrier pair's use is its orientation
+/// restated on the step's faces with no reading in the step
+/// (`OneCarrierGlue::given`); a record's meaning carries no margin. A
+/// tangency carries its line as derived and placed, which a fold step
+/// places against its pieces' faces, and the radius a coaxial circle's
+/// carriers part at, deciding nothing of the carriers.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum GivenDecision<T: Real> {
+pub(in crate::boolean) enum GivenDecision<T: Real> {
     /// One carrier, senses opposed.
-    Rest,
+    Rest {
+        /// The margin the face-pair door decided it on; none for a
+        /// record's meaning.
+        margin: Option<MarginDiag>,
+    },
     /// One carrier, senses aligned.
-    Continuation,
+    Continuation {
+        /// The margin the face-pair door decided it on; none for a
+        /// record's meaning.
+        margin: Option<MarginDiag>,
+    },
     /// Distinct carriers tangent along a locus.
     Tangent {
         /// The margin the deciding operation read.
         margin: MarginDiag,
         /// The locus as it derived and placed it, or none for a rim.
         locus: Option<crate::rim_wedge::Locus<T>>,
+        /// The radius a coaxial circle's carriers part at, as read.
+        parting: Option<T>,
     },
     /// Distinct carriers tangent at one point ([`point_touch`]): the
     /// margin the deciding operation read. A fold step places the
@@ -1663,12 +1690,9 @@ pub(crate) enum GivenDecision<T: Real> {
         margin: MarginDiag,
     },
     /// Two faces joined on a rim both end on ([`GluedJunction`]).
-    /// Its margin is not handed on: a given junction records no row
-    /// ([`given_verdicts`]).
     Junction {
-        /// The rim as the deciding operation read it, or none where the
-        /// record it was given carries no circle.
-        rim: Option<crate::rim_wedge::Rim<T>>,
+        /// The rim's identity margin the deciding operation read.
+        margin: MarginDiag,
     },
 }
 
@@ -1679,8 +1703,8 @@ impl<T: Real> GivenDecision<T> {
     /// normals are aligned on the rim, which one face turned is not.
     pub(in crate::boolean) fn reversed(self) -> Option<Self> {
         match self {
-            Self::Rest => Some(Self::Continuation),
-            Self::Continuation => Some(Self::Rest),
+            Self::Rest { margin } => Some(Self::Continuation { margin }),
+            Self::Continuation { margin } => Some(Self::Rest { margin }),
             tangent @ Self::Tangent { .. } => Some(tangent),
             // A point touch is two opposed faces; one turned is not one.
             Self::PointTouch { .. } | Self::Junction { .. } => None,
@@ -1690,10 +1714,20 @@ impl<T: Real> GivenDecision<T> {
     /// The class the decision glues under.
     pub(crate) fn class(&self) -> GlueClass {
         match self {
-            Self::Rest => GlueClass::Rest,
-            Self::Continuation => GlueClass::Continuation,
+            Self::Rest { .. } => GlueClass::Rest,
+            Self::Continuation { .. } => GlueClass::Continuation,
             Self::Tangent { .. } | Self::PointTouch { .. } => GlueClass::Tangent,
             Self::Junction { .. } => GlueClass::Junction,
+        }
+    }
+
+    /// The margin the decision was made on; none for a record's meaning.
+    pub(in crate::boolean) fn margin(&self) -> Option<MarginDiag> {
+        match self {
+            Self::Rest { margin } | Self::Continuation { margin } => *margin,
+            Self::Tangent { margin, .. }
+            | Self::PointTouch { margin }
+            | Self::Junction { margin, .. } => Some(*margin),
         }
     }
 }
@@ -1894,7 +1928,7 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
 
     /// The decision a given pair carries; none for a pair the operation
     /// decided.
-    pub(crate) fn given(&self) -> Option<GivenDecision<T>> {
+    pub(in crate::boolean) fn given(&self) -> Option<GivenDecision<T>> {
         match self.origin {
             Origin::Given(decision) => Some(decision),
             _ => None,
@@ -1922,7 +1956,7 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
     }
 
     /// A pair a fold step was given on `decision`.
-    pub(crate) fn given_as(a: FaceKey, b: FaceKey, decision: GivenDecision<T>) -> Self {
+    pub(in crate::boolean) fn given_as(a: FaceKey, b: FaceKey, decision: GivenDecision<T>) -> Self {
         Self {
             a,
             b,
@@ -2008,16 +2042,13 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
     }
 
     /// Whether `row` restates this given pair's decision, as a fold step
-    /// records it for a face–face record to cite: its two faces, its
-    /// class's relation, its margin.
+    /// records it: its two faces, its class's relation, its margin.
     pub(crate) fn restated_by(&self, row: &crate::Coincidence) -> bool {
-        matches!(
-            self.given(),
-            Some(GivenDecision::Tangent { margin, .. } | GivenDecision::PointTouch { margin })
-            if row.face_pair() == Some((self.a, self.b))
-                && row.relation.glued_class() == Some(GlueClass::Tangent)
-                && row.margin == margin
-        )
+        self.given().is_some_and(|decision| {
+            row.face_pair() == Some((self.a, self.b))
+                && row.relation == decision.class().relation()
+                && decision.margin() == Some(row.margin)
+        })
     }
 }
 
@@ -2334,6 +2365,9 @@ pub(crate) struct VerifiedGlue<T: geom_brep::ScalarLanes> {
     /// The curve each tangency verified along a line or a coaxial circle
     /// was decided along ([`GlueVerdict`]).
     pub(crate) loci: std::collections::BTreeMap<(FaceKey, FaceKey), crate::rim_wedge::Locus<T>>,
+    /// The radius each glued coaxial circle's carriers part at, as read
+    /// ([`GlueVerdict`]).
+    pub(in crate::boolean) partings: std::collections::BTreeMap<(FaceKey, FaceKey), T>,
     /// The one-carrier pairs a margin decided, one row each in
     /// declaration order: a declaration's verification is a value
     /// decision, so its glue is recorded like any other
@@ -2350,6 +2384,7 @@ impl<T: geom_brep::ScalarLanes> Default for VerifiedGlue<T> {
             touches: Vec::new(),
             point_touches: std::collections::BTreeMap::new(),
             loci: std::collections::BTreeMap::new(),
+            partings: std::collections::BTreeMap::new(),
             coincidences: Vec::new(),
         }
     }
@@ -3047,6 +3082,9 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// along, by its pair in operand keys ([`GlueVerdict::of_rows`]).
     pub(crate) tangent_loci:
         std::collections::BTreeMap<(FaceKey, FaceKey), crate::rim_wedge::Locus<T>>,
+    /// The radius each glued coaxial circle's carriers part at, by its
+    /// pair in operand keys ([`GlueVerdict::of_rows`]).
+    pub(in crate::boolean) tangent_partings: std::collections::BTreeMap<(FaceKey, FaceKey), T>,
     /// Each pair of pierces one ring serves, decided one point
     /// ([`RingTie`]).
     pub(crate) ring_ties: Vec<RingTie>,
@@ -7464,10 +7502,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
 ) -> Result<BooleanReduction<T>, BooleanError> {
     let band = Band::linear(tol)?;
     validate_declarations(a_operand, b_operand, decls)?;
-    let mut verified = match decls.verdicts {
-        Verdicts::Decided => verify_glued_contacts(a_operand, b_operand, decls, band)?,
-        Verdicts::Given => given_verdicts(a_operand, b_operand, decls, band)?,
-    };
+    let mut verified = verify_glued_contacts(a_operand, b_operand, decls, band)?;
     // The point touches ([`point_touch`]): decided over the pairs whose
     // boxes meet, or a given one placed against this step's faces. The
     // near band's reach is sized from the sphere's radius as its box
@@ -8250,6 +8285,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         coincidences,
         glued,
         tangent_loci: declared.verified.loci.clone(),
+        tangent_partings: declared.verified.partings.clone(),
         pending,
         sections: declared.sections,
     })
@@ -8505,52 +8541,78 @@ fn piece_classes<T: Real>(
 }
 
 /// **The declaration door**: EVERY glued pair's decision recorded
-/// before the op runs, per class, as the glue door decided it
-/// ([`Glued`]): a `Rest` or continuation pair on the margin it was
-/// decided one on ([`one_carrier_row`]), a tangency on the touch's
-/// margin along the locus the witness lane certified
-/// ([`verify_distinct`], routed along a rim by [`route_rim`]). No pair is
-/// read again. Where a tangent line runs through both faces' interiors
-/// ([`locus_through_both_faces`]) the touch is a face–face row too.
+/// before the op runs, per class, on the margin that decided it, whether
+/// this operation decided it ([`Glued`]) or a fold step was handed it
+/// ([`GivenDecision`]): a `Rest` or continuation pair on the margin it
+/// was decided one on ([`one_carrier_row`]), a tangency on the touch's
+/// margin along its locus ([`verify_distinct`], routed along a rim by
+/// [`route_rim`]), a junction on its rim's. No pair is read again: a
+/// handed tangency's line is the deciding operation's, placed against
+/// this step's faces ([`witness_span`]), and a handed one-carrier pair's
+/// use is its orientation restated on the step's faces. Where a tangent
+/// line runs through both faces' interiors ([`locus_through_both_faces`])
+/// the touch is a face–face row too. A record's meaning, handed with no
+/// deciding reading, records no row.
 ///
 /// # Errors
 ///
-/// [`BooleanError::ClassificationInvariant`] for a pair the glue door
-/// glued on no decision; the placement's own refusal.
+/// [`BooleanError::ClassificationInvariant`] for a pair glued on no
+/// decision; the placement's own refusal.
+///
+/// # Panics
+///
+/// Where a handed pair's face does not resolve: the operand gate
+/// (`validate_declarations`) resolved every one.
 fn verify_glued_contacts<T: geom_brep::ScalarLanes>(
     a: &Body<T>,
     b: &Body<T>,
     decls: &Glue<T>,
     band: Band,
 ) -> Result<VerifiedGlue<T>, BooleanError> {
+    let invariant = |what| BooleanError::ClassificationInvariant { what };
+    let kind = |body: &Body<T>, f| body.proven_face(f).expect_described().kind();
     let mut verified = VerifiedGlue::default();
     for pair in &decls.pairs {
         let (fa, fb) = (pair.a, pair.b);
-        match pair.decided() {
-            Some(Glued::Tangent(tangency)) => {
-                if let (Some(locus), Some(both)) = (tangency.curve, tangency.overlap) {
-                    record_touch(
-                        &mut verified,
-                        [(a, fa), (b, fb)],
-                        tangency.kinds,
-                        (locus, both),
-                        tangency.margin,
-                        band,
-                    )?;
-                    verified.loci.insert((fa, fb), locus);
-                }
-                verified
-                    .coincidences
-                    .push(tangent_row(fa, fb, tangency.margin));
-                verified.tangent.insert(
-                    (fa, fb),
-                    TangentCert {
-                        kinds: tangency.kinds,
-                        curve: tangency.curve.is_some(),
-                    },
-                );
+        match (pair.decided(), pair.given()) {
+            (Some(Glued::Tangent(tangency)), _) => verified.record_tangency(
+                [(a, fa), (b, fb)],
+                tangency.kinds,
+                (tangency.curve, tangency.overlap),
+                tangency.margin,
+                tangency.parting,
+                band,
+            )?,
+            // A handed line is placed against the step's own faces
+            // ([`witness_span`]); a handed circle is read over its whole
+            // turn.
+            (
+                None,
+                Some(GivenDecision::Tangent {
+                    margin,
+                    locus,
+                    parting,
+                }),
+            ) => {
+                let overlap = match locus {
+                    Some(crate::rim_wedge::Locus::Line(line)) => {
+                        Some(witness_span(a, fa, b, fb, &line, band)?.1)
+                    }
+                    Some(crate::rim_wedge::Locus::Rim(_)) => {
+                        Some(crate::rim_wedge::Locus::<T>::period())
+                    }
+                    None => None,
+                };
+                verified.record_tangency(
+                    [(a, fa), (b, fb)],
+                    (kind(a, fa), kind(b, fb)),
+                    (locus, overlap),
+                    margin,
+                    parting,
+                    band,
+                )?;
             }
-            Some(Glued::Junction(junction)) => {
+            (Some(Glued::Junction(junction)), _) => {
                 verified
                     .coincidences
                     .push(junction_row(fa, fb, junction.margin));
@@ -8563,7 +8625,20 @@ fn verify_glued_contacts<T: geom_brep::ScalarLanes>(
                     },
                 );
             }
-            Some(Glued::OneCarrier { verdict, .. }) => {
+            // A handed junction carries no rim and no touch: the rim's
+            // placement is the deciding operation's own.
+            (None, Some(GivenDecision::Junction { margin })) => {
+                verified.coincidences.push(junction_row(fa, fb, margin));
+                verified.junction.insert(
+                    (fa, fb),
+                    JunctionCert {
+                        kinds: (kind(a, fa), kind(b, fb)),
+                        rim: None,
+                        touch: crate::rim_wedge::Touch::default(),
+                    },
+                );
+            }
+            (Some(Glued::OneCarrier { verdict, .. }), _) => {
                 let margin = verdict.margin();
                 verified
                     .one_carrier
@@ -8572,10 +8647,27 @@ fn verify_glued_contacts<T: geom_brep::ScalarLanes>(
                     .coincidences
                     .push(one_carrier_row(a, fa, b, fb, pair.class(), margin));
             }
-            None => {
-                return Err(BooleanError::ClassificationInvariant {
-                    what: "the declaration door: a glued pair carries no decision of the glue door",
-                });
+            (
+                None,
+                Some(GivenDecision::Rest { margin } | GivenDecision::Continuation { margin }),
+            ) => {
+                let glue = pair
+                    .one_carrier_glue()
+                    .ok_or(invariant("a given one-carrier pair carries no verdict"))?;
+                verified.one_carrier.insert((fa, fb), glue);
+                if let Some(margin) = margin {
+                    verified
+                        .coincidences
+                        .push(one_carrier_row(a, fa, b, fb, pair.class(), margin));
+                }
+            }
+            // Placed by the declaration door against the step's own
+            // faces ([`point_touch::given`]).
+            (None, Some(GivenDecision::PointTouch { .. })) => {}
+            (None, None) => {
+                return Err(invariant(
+                    "the declaration door: a glued pair carries no decision",
+                ));
             }
         }
     }
@@ -8583,6 +8675,43 @@ fn verify_glued_contacts<T: geom_brep::ScalarLanes>(
 }
 
 impl<T: geom_brep::ScalarLanes> VerifiedGlue<T> {
+    /// **A glued tangency as the declaration door records it**, decided
+    /// here or handed: where its locus and the faces' extents along it
+    /// (`overlap`) are both known, the touch through both faces'
+    /// interiors ([`record_touch`]) and the locus; its row on `margin`;
+    /// what the cover reads of it; a coaxial circle's parting radius.
+    ///
+    /// # Errors
+    ///
+    /// The placement's own refusal.
+    fn record_tangency(
+        &mut self,
+        faces: [(&Body<T>, FaceKey); 2],
+        kinds: (geom::SurfaceKind, geom::SurfaceKind),
+        (curve, overlap): (Option<crate::rim_wedge::Locus<T>>, Option<(T, T)>),
+        margin: MarginDiag,
+        parting: Option<T>,
+        band: Band,
+    ) -> Result<(), BooleanError> {
+        let pair = (faces[0].1, faces[1].1);
+        if let (Some(locus), Some(both)) = (curve, overlap) {
+            record_touch(self, faces, kinds, (locus, both), margin, band)?;
+            self.loci.insert(pair, locus);
+        }
+        self.coincidences.push(tangent_row(pair.0, pair.1, margin));
+        self.tangent.insert(
+            pair,
+            TangentCert {
+                kinds,
+                curve: curve.is_some(),
+            },
+        );
+        if let Some(parting) = parting {
+            self.partings.insert(pair, parting);
+        }
+        Ok(())
+    }
+
     /// A point touch as the declaration door records it: its row, on
     /// the margin that decided it, the pair the certificates answer
     /// without its section, and the face–face touch that cites the row
@@ -8630,102 +8759,6 @@ fn record_touch<T: geom_brep::ScalarLanes>(
         });
     }
     Ok(through)
-}
-
-/// **The given pairs as verified** (DM4: a union's fold step decides no
-/// carrier pair again, so a piece is never judged at its own extent).
-/// Each pair enters the set its class names. A given tangency's locus
-/// is the line the deciding operation derived and placed, handed on
-/// whole ([`GivenDecision`]), or a rim where it decided none. Where that
-/// line runs through both of the step's faces' interiors
-/// ([`locus_through_both_faces`], over where the faces' extents along it
-/// meet, a placement), the touch is a face–face row
-/// ([`VerifiedGlue::touches`]), and the step records the given decision
-/// as its row, restated on its margin, for the record to cite. It
-/// records no other row for a given pair.
-///
-/// # Errors
-///
-/// [`BooleanError::ClassificationInvariant`] where a given pair carries
-/// no decision; the placement's own refusal.
-///
-/// # Panics
-///
-/// Where a declared face does not resolve: the operand gate
-/// (`validate_declarations`) resolved every one.
-fn given_verdicts<T: geom_brep::ScalarLanes>(
-    a: &Body<T>,
-    b: &Body<T>,
-    decls: &Glue<T>,
-    band: Band,
-) -> Result<VerifiedGlue<T>, BooleanError> {
-    let invariant = |what| BooleanError::ClassificationInvariant { what };
-    let kind = |body: &Body<T>, f| body.proven_face(f).expect_described().kind();
-    let mut verified = VerifiedGlue::default();
-    for pair in &decls.pairs {
-        let (fa, fb) = (pair.a, pair.b);
-        match pair
-            .given()
-            .ok_or(invariant("a given pair carries no decision"))?
-        {
-            GivenDecision::Tangent { margin, locus } => {
-                let kinds = (kind(a, fa), kind(b, fb));
-                // The step's own faces' extents along the given locus, and a
-                // row only beside the touch: the locus is the deciding
-                // operation's, and the step decides nothing of the carriers.
-                if let Some(locus) = locus {
-                    let overlap = match locus {
-                        crate::rim_wedge::Locus::Line(line) => {
-                            witness_span(a, fa, b, fb, &line, band)?.1
-                        }
-                        crate::rim_wedge::Locus::Rim(_) => crate::rim_wedge::Locus::<T>::period(),
-                    };
-                    let touch = (locus, overlap);
-                    if record_touch(
-                        &mut verified,
-                        [(a, fa), (b, fb)],
-                        kinds,
-                        touch,
-                        margin,
-                        band,
-                    )? {
-                        verified.coincidences.push(tangent_row(fa, fb, margin));
-                        verified.loci.insert((fa, fb), locus);
-                    }
-                }
-                verified.tangent.insert(
-                    (fa, fb),
-                    TangentCert {
-                        kinds,
-                        curve: locus.is_some(),
-                    },
-                );
-            }
-            // Placed by the declaration door against the step's own
-            // faces ([`point_touch::given`]).
-            GivenDecision::PointTouch { .. } => {}
-            // A given junction records no row of its own, as a given
-            // tangency off its touch records none: the decision was the
-            // deciding operation's.
-            GivenDecision::Junction { rim, .. } => {
-                verified.junction.insert(
-                    (fa, fb),
-                    JunctionCert {
-                        kinds: (kind(a, fa), kind(b, fb)),
-                        rim,
-                        touch: crate::rim_wedge::Touch::default(),
-                    },
-                );
-            }
-            GivenDecision::Rest | GivenDecision::Continuation => {
-                let glue = pair
-                    .one_carrier_glue()
-                    .ok_or(invariant("a given one-carrier pair carries no verdict"))?;
-                verified.one_carrier.insert((fa, fb), glue);
-            }
-        }
-    }
-    Ok(verified)
 }
 
 /// The row a glued tangency records: the tangency the witness lane
