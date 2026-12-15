@@ -34096,8 +34096,8 @@ mod presentation_rows {
         );
         assert_eq!(
             floor_zero(&alone, vec![0, 1], cell.0, cell.1),
-            Some((vec![edge(10)], Some(edge(20)), None)),
-            "the arc run on along the line"
+            Some((vec![edge(10)], Some(edge(20)), Some(vertex(1)))),
+            "the arc run on along the line past the vertex"
         );
         let crossed = quarter(other(end), vec![across]);
         let got = on_floor(&crossed, vec![0, 1], vec![vertex(1)], cell.0, cell.1);
