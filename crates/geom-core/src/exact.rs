@@ -561,11 +561,16 @@ pub fn triple_product(p: [f64; 3], q: [f64; 3], r: [f64; 3]) -> Expansion {
 /// the sign is the exact expansion's, `[dir, p, q] − [dir, p, o] − [dir, o, q]`
 /// ([`triple_product`]).
 ///
+/// The filter's bound and the expansion's exactness hold while no
+/// product leaves the normal range, which every nonzero coordinate
+/// within `2^±300` ensures (below it a residual is lost; above it the
+/// expansion can overflow). Past that range, or where the expansion is
+/// not finite, the sign is the exact dyadic value's ([`det3`] at
+/// [`Dyadic`]).
+///
 /// Swapping `p` and `q` negates the value exactly, so the answer is
-/// [`Ordering::reverse`](core::cmp::Ordering::reverse)d. `None` where
-/// the expansion is not finite (a product overflowed); the one loss
-/// inside the range is a product's residual below the normal range,
-/// which no coordinate within `2^±300` reaches.
+/// [`Ordering::reverse`](core::cmp::Ordering::reverse)d. `None` only
+/// where a coordinate is not finite: no real value is then asked about.
 #[must_use]
 pub fn line_side(
     dir: [f64; 3],
@@ -574,6 +579,25 @@ pub fn line_side(
     q: [f64; 3],
 ) -> Option<core::cmp::Ordering> {
     use core::cmp::Ordering;
+    let all = || dir.iter().chain(&o).chain(&p).chain(&q);
+    if !all().all(|c| c.is_finite()) {
+        return None;
+    }
+    let exactly = || {
+        let at = |v: [f64; 3]| v.map(<Dyadic as ExactRing>::coord);
+        let (o, dir) = (at(o), at(dir));
+        let less = |v: [f64; 3]| {
+            let v = at(v);
+            [v[0].minus(&o[0]), v[1].minus(&o[1]), v[2].minus(&o[2])]
+        };
+        Some(det3(&dir, &less(p), &less(q)).sign())
+    };
+    // The filter's bound and the expansion's exactness both hold while no
+    // product leaves the normal range.
+    let (least, most) = (0.5_f64.powi(300), 2.0_f64.powi(300));
+    if !all().all(|c| *c == 0.0 || (least..=most).contains(&c.abs())) {
+        return exactly();
+    }
     let u = [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
     let v = [q[0] - o[0], q[1] - o[1], q[2] - o[2]];
     let det = dir[0] * (u[1] * v[2] - u[2] * v[1])
@@ -606,7 +630,7 @@ pub fn line_side(
     exact.add_expansion(&triple_product(dir, p, o).negated());
     exact.add_expansion(&triple_product(dir, o, q).negated());
     if !exact.is_finite() {
-        return None;
+        return exactly();
     }
     Some(
         exact
@@ -681,12 +705,28 @@ mod tests {
         )
     }
 
-    /// **`line_side` answers what it did**, `None` included: against its
-    /// earlier body over draws of every class, zeros, axis directions,
-    /// subnormals, values near overflow and non-finite ones. Red with a zero
-    /// coordinate held as no component.
+    /// The exact sign of `dir · ((p − o) × (q − o))`, independently.
+    fn exact_side(dir: [f64; 3], o: [f64; 3], p: [f64; 3], q: [f64; 3]) -> core::cmp::Ordering {
+        use super::Dyadic;
+        let d = |x: f64| Dyadic::of(x).unwrap_or_else(|| unreachable!("finite"));
+        let u = [0, 1, 2].map(|i| d(p[i]).minus(&d(o[i])));
+        let v = [0, 1, 2].map(|i| d(q[i]).minus(&d(o[i])));
+        let c = |j: usize, k: usize| u[j].times(&v[k]).minus(&u[k].times(&v[j]));
+        d(dir[0])
+            .times(&c(1, 2))
+            .plus(&d(dir[1]).times(&c(2, 0)))
+            .plus(&d(dir[2]).times(&c(0, 1)))
+            .sign()
+    }
+
+    /// **`line_side` answers as it did where its earlier body answered on
+    /// finite points, decides exactly where that body overflowed, and
+    /// refuses every non-finite point**: against its earlier body and an
+    /// independent exact sign, over draws of every class (zeros, axis
+    /// directions, subnormals, values near overflow, non-finite ones).
+    /// Red with the dyadic fallback removed.
     #[test]
-    fn line_side_answers_what_it_did() {
+    fn line_side_answers_as_it_did_on_finite_points_and_decides_past_overflow() {
         let mut rng = test_utils::fuzz::start("line-side-differential");
         let draw = |rng: &mut test_utils::fuzz::Rng| match rng.below(10) {
             0 | 1 => 0.0,
@@ -699,13 +739,112 @@ mod tests {
         for _ in 0..test_utils::fuzz::scaled(20_000) {
             let mut v = || [draw(&mut rng), draw(&mut rng), draw(&mut rng)];
             let (dir, o, p, q) = (v(), v(), v(), v());
+            let got = super::line_side(dir, o, p, q);
+            let why = test_utils::fuzz::replay();
+            if ![dir, o, p, q].iter().flatten().all(|c| c.is_finite()) {
+                assert_eq!(
+                    got, None,
+                    "{dir:?} {o:?} {p:?} {q:?}: a non-finite point; {why}"
+                );
+                continue;
+            }
+            let exact = exact_side(dir, o, p, q);
             assert_eq!(
-                super::line_side(dir, o, p, q),
-                old_line_side(dir, o, p, q),
-                "{dir:?} {o:?} {p:?} {q:?}; {}",
-                test_utils::fuzz::replay()
+                got,
+                Some(exact),
+                "{dir:?} {o:?} {p:?} {q:?}: the exact sign; {why}"
             );
+            if let Some(was) = old_line_side(dir, o, p, q) {
+                // Where the earlier body answered on points the expansion
+                // holds exactly, it answered the exact sign.
+                let held = [dir, o, p, q].iter().flatten().all(|c| {
+                    *c == 0.0 || (0.5_f64.powi(300)..=2.0_f64.powi(300)).contains(&c.abs())
+                });
+                if held {
+                    assert_eq!(
+                        got,
+                        Some(was),
+                        "{dir:?} {o:?} {p:?} {q:?}: as it did; {why}"
+                    );
+                }
+            }
         }
+    }
+
+    /// **`line_side` decides a ray whose products overflow**, positive,
+    /// negative and zero, every coordinate finite, where its earlier body
+    /// answered `None`; and refuses a NaN or an infinity in any point.
+    #[test]
+    fn line_side_decides_past_overflow_and_refuses_what_is_not_a_point() {
+        use core::cmp::Ordering;
+        let big = 1e300;
+        let x = [1.0, 0.0, 0.0];
+        let (o, p, q) = ([0.0; 3], [0.0, big, 0.0], [0.0, 0.0, big]);
+        assert_eq!(
+            old_line_side(x, o, p, q),
+            None,
+            "the earlier body overflowed"
+        );
+        assert_eq!(super::line_side(x, o, p, q), Some(Ordering::Greater));
+        assert_eq!(super::line_side(x, o, q, p), Some(Ordering::Less));
+        let (p, q) = ([0.0, big, big], [0.0, 1.5 * big, 1.5 * big]);
+        assert_eq!(
+            old_line_side(x, o, p, q),
+            None,
+            "the earlier body overflowed"
+        );
+        assert_eq!(
+            super::line_side(x, o, p, q),
+            Some(Ordering::Equal),
+            "collinear with o"
+        );
+        let (p, q) = ([0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            for at in 0..4 {
+                let mut pts = [x, o, p, q];
+                pts[at][1] = bad;
+                let [d, o, p, q] = pts;
+                assert_eq!(super::line_side(d, o, p, q), None, "{bad} in point {at}");
+            }
+        }
+    }
+
+    /// **`line_side` is exact where products fall below the normal
+    /// range**: a ray at about `2⁻³⁸⁵` scale, where its earlier body's
+    /// products underflowed to zero and it answered `Equal`, answers the
+    /// exact sign (drawn at that scale, the earlier body was wrong in
+    /// nearly every draw).
+    #[test]
+    fn line_side_is_exact_below_the_normal_range() {
+        use core::cmp::Ordering;
+        let dir = [
+            -6.349046701395456e-116,
+            -6.346495177786502e-116,
+            3.8078689664412215e-116,
+        ];
+        let o = [
+            2.5384348779189046e-116,
+            -8.887037196844757e-116,
+            -5.080217992570346e-116,
+        ];
+        let p = [
+            -5.080048811921655e-116,
+            8.890380397484478e-116,
+            3.8093625624187457e-116,
+        ];
+        let q = [
+            2.537988934455852e-116,
+            -8.886852906482167e-116,
+            1.2691938363023567e-116,
+        ];
+        assert_eq!(
+            old_line_side(dir, o, p, q),
+            Some(Ordering::Equal),
+            "the earlier body"
+        );
+        assert_eq!(exact_side(dir, o, p, q), Ordering::Less);
+        assert_eq!(super::line_side(dir, o, p, q), Some(Ordering::Less));
+        assert_eq!(super::line_side(dir, o, q, p), Some(Ordering::Greater));
     }
 
     /// **The lowest set bit**: of a normal, a subnormal and the largest

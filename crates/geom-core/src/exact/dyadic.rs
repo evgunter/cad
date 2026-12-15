@@ -184,10 +184,13 @@ impl Dyadic {
         }
     }
 
-    /// **`f64` bounds on the value**, `lo ≤ v ≤ hi`, at every magnitude:
-    /// both the value's own `f64` where it has one, the least subnormal
-    /// step on the value's side below the subnormal range, and `f64::MAX`
-    /// and `∞` past the range.
+    /// **`f64` bounds on the value**: `lo ≤ v ≤ hi` at every magnitude,
+    /// and as tight as one rounding and one outward step allow. Today that
+    /// is the value itself where it is a double; otherwise at most two
+    /// steps wide in `f64`'s normal range and three below it, where the
+    /// scaled value is rounded to the nearest subnormal before the step;
+    /// `(0, least subnormal]` on the value's side below the subnormal
+    /// range; and `[f64::MAX, ∞)` past the range.
     #[must_use]
     pub fn bounds(&self) -> (f64, f64) {
         let (sign, a) = self.m.clone().into_parts();
