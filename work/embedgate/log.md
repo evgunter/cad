@@ -492,3 +492,8 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-15 14:00Z (orchestrator): merged PR 9376 into embedgate/gate; the gate is at 0d02075ee8.
   - Closure CI on a9e81129c0 has 12 reds, all red on 9341's base run: editor-core pinned corners, union_pinch ×2, split_and_shell carry ×2, mesh collapsed_rows and needle funnel, and step-import poles ×5.
   - Kernel: only known sweep landing-census reds. Lint is green.
+- 2026-12-15 14:33Z (orchestrator): PR 9405 (the cusp across a tie, refusing SecondOrder at once when both faces leave on one side) is open, head 474d7b6d7e.
+  - wedge_end_doors refuses at once again (0.26 s) and leaves the slow set.
+  - The checkerboard corner-to-corner case still reaches Departure, and the mutant goes red.
+  - topo in CI's config shows the 13 known reds and no new ones.
+  - Review tier: one Opus reviewer. The change only moves a refusal and adds no Ok path.
