@@ -35,7 +35,11 @@ pub(crate) struct Unlaid {
     pub(crate) edge: EdgeKey,
     pub(crate) edge_u: (f64, f64),
     pub(crate) du: f64,
+    /// The clearance met this node's box with a side of the edge only, no point of it inside.
+    pub(crate) side_only: bool,
 }
+thread_local! { static NO_CULPRIT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+pub(crate) fn note_no_culprit() { NO_CULPRIT.with(|c| c.set(c.get() + 1)); }
 thread_local! {
     static RECORD: std::cell::RefCell<Option<Vec<Unlaid>>> = const { std::cell::RefCell::new(None) };
     static DECLINE_FROM: std::cell::RefCell<Option<Vec<Unlaid>>> = const { std::cell::RefCell::new(None) };
@@ -336,14 +340,14 @@ pub(crate) fn divide(
                 (rec.u - a).abs().min((rec.u - b).abs()) / step
             }).fold(f64::INFINITY, f64::min);
             let minor = match body.face_surface(rec.fk) { Ok(Surface::Torus { ring, .. }) => ring.minor_radius(), _ => f64::NAN };
-            log(&format!("DIV2C2\tpass={}\tcase={case}\t{:?}\tline_deg={:.4}\tv_deg={:.3}\trow_from_rim={row_idx}\trow_gap_deg={:.3}\tedge={:?}\toffset_deg={:.4}\toffset_over_minor={:.4e}\tend_dist_steps={end_d:.4}\tminor={minor:e}",
-                PASS.with(std::cell::Cell::get), rec.fk, rec.u.to_degrees(), rec.v.to_degrees(), gap.to_degrees(), rec.edge, rec.du.to_degrees(), rec.du.abs() / minor));
+            log(&format!("DIV2C2\tpass={}\tcase={case}\t{:?}\tline_deg={:.4}\tv_deg={:.3}\trow_from_rim={row_idx}\trow_gap_deg={:.3}\tedge={:?}\toffset_deg={:.4}\toffset_over_minor={:.4e}\tend_dist_steps={end_d:.4}\tminor={minor:e}\tside_only={}",
+                PASS.with(std::cell::Cell::get), rec.fk, rec.u.to_degrees(), rec.v.to_degrees(), gap.to_degrees(), rec.edge, rec.du.to_degrees(), rec.du.abs() / minor, rec.side_only));
             if case == 2 {
                 let th = (rec.u - o).rem_euclid(TAU);
                 if !declined.iter().any(|&(r, t)| r == root && ((t - th).abs() < 1e-12 || ((t - th).abs() - TAU).abs() < 1e-12)) { declined.push((root, th)); }
             }
         }
-        log(&format!("DIV2C2BODY\tpass={}\tdeclined={}\tthetas={:?}", PASS.with(std::cell::Cell::get), declined.len(), declined.iter().map(|d| format!("{:.6}", d.1.to_degrees())).collect::<Vec<_>>()));
+        log(&format!("DIV2C2BODY\tpass={}\tno_culprit_unlaid={}\tdeclined={}\tthetas={:?}", PASS.with(std::cell::Cell::get), NO_CULPRIT.with(|c| c.replace(0)), declined.len(), declined.iter().map(|d| format!("{:.6}", d.1.to_degrees())).collect::<Vec<_>>()));
     }
     // Each face's columns: the division and its extras, laid once.
     let mut cols: HashMap<FaceKey, Vec<f64>> = HashMap::new();
