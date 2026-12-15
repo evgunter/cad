@@ -53,30 +53,28 @@ editor-core.
 
 ## 2026-12-15 — built (PR 9314, `heldrecords/at-rest-table-reach`)
 
-`tangent_table_at_rest` reads the C4 table through
-`contact_verify::tangent_locus_relation_within` with the two faces' meet
-(`common_reach`) for a line locus, so its arms reach as the glue door's
-do; the public `tangent_pair_relation` door does the same.
+The census reads a face pair's tangency at rest with its lever arms over
+the two faces' meet, as the glue door does, and through the review's
+MAJOR-1 the C4 table's second order is levered across the locus, not
+along it, at the door and at rest alike. Along a line, and round a
+coaxial circle, the two carriers do not part, so the sagitta's arm is
+the meet's farthest distance from the locus
+(`contact_verify::TouchReach`, built once by `boolean::touch_reach`);
+every other arm keeps the meet's diameter. `tangent_pair_at_rest` reads
+the meet once and carries the reach on `RestTangent::Locus`, so the
+table at rest has no recompute and no fallback; the public
+`tangent_pair_relation` refuses where a face has no cover.
 
-The two-rod strip was traced first. It is the glue door's table (the
-only raiser of `Coincide::Contact`), not the gate at rest. Both rods'
-seams lie on the touching ruling, so the pair meets only along a seam:
-its meet is the strip itself by construction, and in band is the honest
-reading. Main before PR 8724 refused the pose the same way (at the
-sector side reading), so nothing moved and no new reading of the
-consumed extent was needed.
+The two-rod strip was traced first: it is the glue door's table, the
+pair meeting only along a seam, and main refused it before PR 8724 too.
+With the transverse lever the door's table passes it, and the refusal
+moves to the sector side reading at the seam phases (0, 0) and (0, π/2),
+filed P1 as `two-rods-touching-along-a-short-strip-refuse-or-build-by-their-seam-phase`.
 
-The witness that moved is a disc 3e-5 thick on the plate's face, inside
-one half-wall: the door glued it over the meet, and the census re-read
-it at the ruling and refused `Census(Touch)`, joined directly or through
-a fold step's given verdict. Pin:
-`editor-core union_fold_face_face_touch::a_disc_on_the_plate_is_confirmed_at_rest_over_the_faces_meet`,
-red with the reach removed.
-
-Measured over topo, editor-core and sweep at the default ε and 1e-12
-(slow set): one verdict moved, the same-solid census row of a
-near-equal bore (δ three bands), whose second order now reads definite
-over the walls' meet and finds the touch's cusp edges missing, a defect
-in one solid. It is re-pinned as
-`census::same_solid_tangent_lines::a_near_equal_bore_in_one_solid_reads_its_second_order_over_the_walls_meet`,
-with δ one band still escalating. No Boolean verdict moved.
+Pins: a disc 3e-5 thick on the plate confirmed at rest, joined directly
+and through a fold step's given verdict (red with the reach removed),
+and the same-solid near-equal bore re-derived: a bore parting by under a
+band escalates whatever its height or span (red with the second order
+levered at the meet's diameter), and one parting by four bands reads
+the defect. Measured over topo, editor-core and sweep at the default ε
+and 1e-12 (slow set): no verdict moved on the suite.
