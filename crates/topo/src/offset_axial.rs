@@ -665,6 +665,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 what: "it has no curve to move",
             });
         }
+        // cover-reader: two-sided — the old edge's cover is the region the moved pair's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edge reads in band; no cover refuses the edge typed
         let region =
             crate::replace_face::region_reach(edge, crate::cover::edge_cover_linked(body, view))?;
         let section = cone_cap_section(edge, cone, cap, &region, band)?;
@@ -1406,6 +1407,7 @@ fn supports_scope<T: geom_brep::ScalarLanes>(
     (n, c): (Vec3<T>, T),
     band: Band,
 ) -> bool {
+    // cover-reader: refuses — each scope face's support along a third plane's outward normal, from its boundary's edge covers and its carrier's critical points not placed Out, is an upper bound the plane's offset must meet at Zero or Negative to prove it supports the scope: a looser bound proves fewer planes, so the meeting line is read and the door refuses typed, never cuts away a line it should read
     let read: Option<Vec<T>> = faces
         .into_iter()
         .map(|face| crate::cover::face_support_along(body, face, n, band))
@@ -1498,10 +1500,12 @@ fn axial_frame<T: geom_brep::ScalarLanes>(
     // and a whole-body walk leaves every suite verdict as it is. What
     // pins it is `frame_extent_rows`, which reads the region itself on a
     // body holding a solid outside the scope.
+    // cover-reader: two-sided — the scope's faces' covers' hull is the frame's region from above, which the alignment sines and the latitude tilt read beside the vertices from each datum's pivot, acting only where the two agree, and which the torus section reads alone: a looser hull widens a straddle, which escalates, or leaves Zero sooner, which refuses an alignment; a hull short of a face's own reach would read a misaligned chart aligned
     let covers = scope
         .faces_in_scope()
         .into_iter()
         .map(|face| crate::cover::face_cover(body, face, band));
+    // cover-reader: two-sided — the scope's faces' covers' hull is the frame's region from above, which the alignment sines and the latitude tilt read beside the vertices from each datum's pivot, acting only where the two agree, and which the torus section reads alone: a looser hull widens a straddle, which escalates, or leaves Zero sooner, which refuses an alignment; a hull short of a face's own reach would read a misaligned chart aligned
     let cover = crate::cover::hull_of_covers(covers)
         .unwrap_or_else(|| unreachable!("the scope holds {first:?}"))
         .ok();
@@ -1679,6 +1683,7 @@ fn corner_arms<T: Decide>(
                 what: "it has no curve to move",
             });
         }
+        // cover-reader: two-sided — each edge's reach from the corner levers its transversality, which serves the branch root on a definite sign and the tangent foot on Zero: the bounds are decided at both where they differ (decide_levered) and act only where they agree, and on a line or circle edge the bound is the cover's own and exact, so a looser cover there lengthens the arm and reads a definite sign sooner
         let Some(reach) = crate::cover::edge_reach_bounds(body, edge, corner) else {
             unreachable!("{key:?}: a certified curve is no null scaffolding")
         };

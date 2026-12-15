@@ -2,10 +2,12 @@
 id: main-red-the-folded-oblique-cut-spends-its-f64-budget-at-1e-12-since-the-posed-belly
 kind: issue
 title: Since PR 7553's posed belly, the folded oblique cut's f64 body spends its budget at ε 1e-12 where its Interval twin reads the fold
-status: open
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: M
+closed: 2026-12-15
+pr: 9432
 ---
 
 
@@ -58,3 +60,16 @@ At ε 1e-12 the row is held with `test_utils::pinned_red::row`, which
 names this file. It must stop on the class assertion with
 `left: "Violated"` and `right: "Budget"`. **Done when** the `f64`
 body reads `Violated` at 1e-12. Then drop the pin.
+
+## Green on main (PICKUP, 2026-12-15)
+
+The pin fired the other way: nightly 49471364971 (main `659e1a5898`,
+ε 1e-12 shard) reads "pinned to stop on [...] at ε = 1e-12, and it
+passed". The `f64` body now reads `Violated` at 1e-12, which is this
+row's "Done when". Which merge turned it is not bisected; the row closes
+on the reading, not on a cause.
+
+## Closed
+
+The pin is dropped: the row runs plain at every ε, and passes locally
+at the default ε, 1e-6 and 1e-12 on main `8b86c811aa`.

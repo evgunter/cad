@@ -325,3 +325,16 @@ evidence. (EMBEDCONE orchestrator)
   - two module docs are stale.
 
   Waiting on R2.
+- 2026-12-15 — PR 9355 fix pass at `764e44a11e`:
+  - all 26 mutants red on named rows; rows green at three ε;
+  - main merged twice;
+  - `topo` slow set matches main;
+  - `sweep` slow-set pair still running;
+  - new P1 `a-column-beside-a-shared-meridian-near-a-pole-is-placed-only-by-the-point-door`.
+
+  Main's census is red in a new way: ONEROUND's PR 9030 merged without re-pinning `clearance.rs`, `injective.rs` and `separation.rs`. Its cause is traced on GREEN's open row `main-red-the-endpoint-census-reads-366-in-topo-injective-against-a-pin-of-364` (PICKUP noted the three files there). SECTARMS' spline_face row was picked up and closed by PICKUP in PR 9403.
+- 2026-12-15 — Ev OK'd taking EMBEDCORNER's needle row (EMBEDCORNER has no orchestrator). `curved-far-corner` was dispatched, H/DUAL, and logged on EMBEDCORNER's log.
+- 2026-12-15 — PR 9355's two `sweep` slow sets (head 49561386454, main 49561411974) fail the same 26 tests line for line. The second-reviewer row is committed (`8c67c986e5`). The merge was then refused on conflicts with main: `clearance.rs`, where main's routed arm and `shown_to_cross` now sit beside the one-sphere rescue, and the census roster note. I resolved them at `89ec7f3746`: the rescue runs in the plain arm, before `shown_to_cross`. Main has re-pinned `injective.rs` to 417/176, so the census is being re-read on the merge (probe 49646641242). (An orchestrator slip deleted the PR branch for a minute after the refused merge. It was restored at the same head and the PR reopened.)
+- 2026-12-15 — `slab-caps` dispatched (implementer, Opus) on P1 `a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the-distance-walk`. The work is to follow EMBEDCORNER's decided fix (`analysis/design-fork/a-strip-in-the-band`): a share-nothing face pair's least distance becomes one bracket per pair, refined against the band, refusing typed in band. **Letter H, tier DUAL.** A bracket that clears the band parts the pair with no cell walk, a new certifying reading on the distance path.
+- 2026-12-15 — (PICKUP orchestrator) PR 8948 (`embedwalk/radial-depth`) moved editor-core's `m10_5_clearance_interval::a_band_costs_the_larger_of_its_bounds_not_their_sum`: its radial reading holds the tube's true lower bound `≥ 0.5 − 2·escalate` at the root. A gain; PICKUP moved the row's bounds inside the band. Nothing is owed here.
+- 2026-12-15 — **PR 9355 merged** at `6c8e8d5736` (H/DUAL, arm FF). The sweep slow sets matched line for line. The merge of main reddened the distance-path one-chart row: main's new `distance_clears` did not list `one_sphere`, so the routed arm sent the lune pair to the certificate. A fix lane added it (`c6b2915bfa`). The rows were green at three ε, and both `one_sphere` terms are mutant-pinned. The census red at merge (`injective.rs` 421/176 against 417/176) is main's (probe 49657666264), from EMBEDCHART's PR 9422. Filed EMBEDCHART P0 `main-red-the-endpoint-census-reads-421-in-injective-against-a-pin-of-417-after-pr-9422`. The second-reviewer row carries an "At merge" section. The lunes row stays open, and P1 `a-column-beside-a-shared-meridian-near-a-pole-is-placed-only-by-the-point-door` lands with it.

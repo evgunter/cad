@@ -33,6 +33,7 @@ pub(crate) fn face_extent<T: geom_brep::ScalarLanes>(
     face: FaceKey,
     band: Band,
 ) -> Result<Lever<T>, UncoveredFace> {
+    // cover-reader: two-sided — a face's reach from a vertex levers the split's coplanarity and sense residuals: Zero grants parallel to the split plane and nonzero a side, so an under-claim decides Zero wrongly (the docs' named risk) and an over-claim decides a side for a face the true extent holds in band
     crate::cover::face_reach_from(body, face, body.resolve_vertex_point(vertex, Proven), band)
         .map_err(|why| UncoveredFace { face, why })
 }
