@@ -1229,3 +1229,21 @@ designer the questions the other's state raises.
   body with this topology built).
 - Addendum 46 (problem branch @ 68db30ba6c) sent to both at 00:38Z
   with the runs and that one question.
+
+## Addendum 46 answered: the same clause from both; addendum 47 sent (2026-12-15 00:40Z)
+
+- A and B (both 00:39Z, `tesslane-which-folds-give-up-a-lattice-node-add46-A.md`, `tesslane-which-folds-give-up-a-lattice-node-add46-B.md`), each
+  without the other's: the probe read the text correctly; the fault is
+  that a face chose the line's position. Same cure: one line for the
+  run at the lesser end, on every face; an owning rim keeps its own
+  end and takes none at the line; a rim that owns neither takes the
+  line's.
+- B adds: clusters of more than two and chaining (width not bounded by
+  the threshold as written); the unit owes a physical body.
+- A adds: "no line inside a rim chord's span" then holds to within the
+  merge; say so in the PR body's residue line.
+- Addendum 47 (problem branch @ f74dbfdff0): the one clause for a yes,
+  and the cluster question to both. Sent 00:40Z.
+- Lane re-pointed at 00:41Z (priority now): build the corrected
+  clause; forced cell again; say how the probe forms clusters today;
+  try a physical body; then the controls and the long sets again.
