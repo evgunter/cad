@@ -144,8 +144,9 @@ pub(crate) enum RimRouting {
     /// no image of it on the face's chart ([`rim_image`]), a station off
     /// a regular chart point ([`geom_brep::WedgeRung::Image`],
     /// [`geom_brep::WedgeRung::Normal`]), or a reading its stations agree
-    /// on that the faces' curvature bound does not carry across some span
-    /// between them ([`geom_brep::WedgeRung::Span`]). A gap of the
+    /// on that the faces' normal bound does not carry across some span
+    /// between them, or a tangency, which no span carries
+    /// ([`geom_brep::WedgeRung::Span`]). A gap of the
     /// kernel's, not a contact in band.
     ChartUnread,
 }
@@ -1486,7 +1487,7 @@ pub(crate) fn rim_image<T: crate::props::AtRestPolicy>(
     let (t0, t1) = curve.params();
     Some(geom_brep::SideImage::along(
         curve.carrier().clone(),
-        geom::mid_param(t0, t1),
+        (t0, t1),
         crate::edge_wedge::spline_image(body, he, band)?,
     ))
 }

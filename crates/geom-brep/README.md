@@ -1876,22 +1876,25 @@ test is applied there, and an in-band κ_rel, a lamina or a mixed edge
 beside a spline face refuses at rest as it does beside an analytic
 one. The shared-rim routing reads a spline face the same way. What
 lets a spline face's stations stand for the spans between them is a
-certified bound on its chart's curvature over each span's image, its
-cells' principal curvatures (today's means: the quotient statement's
-cells on each span cell the image's box meets, cut coarsest first and
-finer only where the coarser do not carry the span,
-`NurbsLane::window_curvatures` and `CellResolution::LADDER`): along a
-curve on both faces
-the dihedral turns at no more than the sum of the faces' geodesic
-torsions, each at most half the face's principal spread, so a crease's
-sine and a tangency's cosine carry from a station across a span its
-turn does not exhaust; and along a tangency the faces' normal
-curvatures along the edge agree, so `κ_rel` is the difference of their
-principal sums (twice their mean curvatures), which over a span lies in
-the difference of the faces' ranges and certifies the bend where that
-clears zero. A span the bound does not carry leaves what the
-stations agree on unclassed (`WedgeRung::Span`): the edge earns no
-class and no mark, and the routing reads its rim unread. Curved
+certified bound on how far the faces' normals can turn across each
+span. Today's means carries a crease's sign: each face's unit normal
+turns over a span by at most the largest principal curvature it meets
+times the length of the path its points there take (a spline chart's
+cells' principal ranges and speeds over the image's boxes of the span,
+cut coarsest first and finer only where the coarser do not carry it,
+`NurbsLane::window_normal_turn` and `CellResolution::LADDER`; an
+analytic face's least principal radius along the carrier), the
+carrier's tangent turns by at most its curvature bound times its
+length, and a station's sine carries across a span those turns do not
+exhaust. A tangency is not yet carried: a bound on how far the normals
+turn from a station read smooth does not hold the dihedral within D1's
+band between stations, so a seam or a wedge end beside a spline face
+earns no class and no mark, is never marked `Tangent`, and D1's
+jet-determinate test is not yet applied there
+(`work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`).
+A span the bound does not carry leaves what the stations agree on
+unclassed (`WedgeRung::Span`): the edge earns no class and no mark, and
+the routing reads its rim unread. Curved
 contact census is CONTACT-DESIGN's, at `crates/topo/README.md`.
 
 ### Fillets

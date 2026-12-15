@@ -442,11 +442,13 @@ fn a_tilted_d_whose_arc_rows_step_back_builds_unless_its_wall_turns_through_its_
 /// quarter of its base arc leaving the D's corner at `(0, −1)` reads one
 /// crease at every one of its stations and the other turn at the
 /// corner, so the edge is mixed between its vertex and its first
-/// station, where no station sees it. The wall's curvature bound over
+/// station, where no station sees it. The wall's normal bound over
 /// that span does not carry the first station's reading back to the
 /// vertex, so the edge escalates there (`WedgeRung::Span`, at its first
 /// station) and the body builds with it `Unmarked`: no false `Crease`,
-/// though tier 3 does not see the mix either. The straight base edge,
+/// though tier 3 does not see the mix either. The other quarter, from
+/// the crown to `(0, 1)`, hides the turn by the D's other corner, and
+/// escalates at a span the same way. The straight base edge,
 /// between the base and the flat wall the D's straight side lofts, has
 /// one dihedral all along it, and the bound carries its stations' convex
 /// crease over every span.
@@ -512,6 +514,23 @@ fn a_tilted_d_with_a_crease_hidden_between_stations_leaves_that_edge_unmarked() 
         None,
         "{hiding:?} certifies no class"
     );
+    let other = arc
+        .iter()
+        .copied()
+        .find(|&edge| edge != hiding)
+        .expect("the other arc quarter");
+    match topo::edge_wedge(&built.body, other, band) {
+        Some(geom_brep::WedgeVerdict::InBand(stop)) => {
+            assert_eq!(stop.rung(), geom_brep::WedgeRung::Span, "{stop:?}");
+        }
+        verdict => panic!("the other quarter escalates at a span: {verdict:?}"),
+    }
+    assert_eq!(marks.get(other), Some(&topo::ContactMark::Unmarked));
+    assert_eq!(
+        rest.facts().class(other),
+        None,
+        "{other:?} certifies no class"
+    );
     let straight = straight[0];
     assert_eq!(
         marks.get(straight),
@@ -522,6 +541,62 @@ fn a_tilted_d_with_a_crease_hidden_between_stations_leaves_that_edge_unmarked() 
         rest.facts().class(straight),
         Some(topo::EdgeClass::Crease(geom_brep::Convexity::Convex)),
         "{straight:?} is a convex crease"
+    );
+}
+
+/// **A blend reads a spline-beside crease the walls' bound classes.**
+/// The tilted D's straight base edge, between the base and the flat
+/// lofted wall, earns its convex crease from the walls' normal bound
+/// (the row above), so a fillet of it no longer stops at the wedge
+/// (`BlendError::WedgeUnsettled`) and goes on into the blend's arms,
+/// where it refuses on kind: no arm pairs a plane with a spline wall,
+/// so the refusal names the edge and measures nothing. Should a
+/// plane–spline arm land, this row is where its first edge reads.
+#[test]
+fn a_fillet_of_a_spline_beside_crease_reads_its_class() {
+    let tol = Tol::witness();
+    let d = vec![bulge_loop(vec![
+        (Point2::new(0.0, -1.0), 0.0),
+        (Point2::new(0.0, 1.0), -1.0),
+    ])];
+    let ps = places(
+        &[
+            Affine3::identity(),
+            Affine3::translation(Vec3::new(1.2, 0.0, 0.1)) * turn([0.0; 3], [0.0, 1.0, 0.0], 0.7),
+        ],
+        tol,
+    );
+    let built = loft_body::<f64>(&vec![d; 2], &ps, 1, tol).expect("the tilted D builds");
+    let straight = built
+        .body
+        .edges()
+        .map(|(edge, _)| edge)
+        .find(|&edge| {
+            topo::edge_faces(&built.body, edge).contains(&built.bottom)
+                && built
+                    .body
+                    .edge(edge)
+                    .and_then(|e| e.certified())
+                    .is_some_and(|c| matches!(c.carrier(), geom::Curve3::Line(_)))
+        })
+        .expect("the straight base edge");
+    let operand = sweep::test_support::at_rest(&built.body, tol);
+    let filleted = sweep::blend::fillet_edges(&operand, &[straight], 0.05, tol);
+    let err = filleted
+        .map(|_| ())
+        .expect_err("no arm pairs a plane with a spline wall");
+    let sweep::blend::BlendError::SpineUnsupported { meet, miss, .. } = err.error else {
+        panic!("refused at the arms, not the wedge: got {:?}", err.error)
+    };
+    assert_eq!(
+        meet,
+        sweep::blend::Meet::Edge(straight),
+        "the refusal names the base edge"
+    );
+    assert_eq!(
+        miss,
+        sweep::blend::PairMiss::Kinds,
+        "refused on kind, nothing measured"
     );
 }
 

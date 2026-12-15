@@ -36,14 +36,19 @@ wall; reversed, `SplineCrossingUnsettled`). `rim_image`'s `Some` path
 has no test.
 
 Where the image is read, the routing now routes an agreeing spline rim
-by its class wherever the charts' curvature bound carries the stations'
-reading across every phase-to-phase span
+by its class wherever the faces' normal bound carries the stations'
+crease across every phase-to-phase span
 (`a-spline-faces-smooth-edge-walk-carries-no-drift-bound`, 2026-12-15,
-`WedgeWalk::bounded_by` with the scalar's lane): a crease, a seam or a
-wedge end. A span the bound does not carry still escalates at
-`WedgeRung::Span` and lands on `RimRouting::ChartUnread` with `Image`
-and `Normal`. Unexercised as before: no built body reaches the read
-image.
+`WedgeWalk::bounded_by` with the scalar's lane). A seam or a wedge end
+is not carried (`a-tangency-beside-a-spline-face-is-not-carried-across-its-spans`),
+and a span the bound does not carry escalates at `WedgeRung::Span`;
+both land on `RimRouting::ChartUnread` with `Image` and `Normal`. The
+span that runs across the face's own closed edge's ends is boxed as two
+arcs and the box joining the image's points there (Review A F2 / Review
+B M2 on PR 9344: it was boxed over the rest of the turn), pinned in
+geom-brep by `a_rim_span_across_the_faces_own_seam_is_bounded_over_its_own_arc`
+with the real lane. Unexercised in topo as before: no built body reaches
+the read image.
 
 How often the narrower reading refuses on real booleans is unmeasured:
 the census that landed it logged check 4's readings, not the rim

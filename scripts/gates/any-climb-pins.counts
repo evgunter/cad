@@ -8,7 +8,6 @@
 #                                       its pin needs.
 # A new Any ladder reds until it is named here.
 crates/geom-brep/src/chart_singularity.rs holds 1 row t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-crates/geom-brep/src/dihedral.rs second_order_walk 1 pin a_bend_the_span_cell_cannot_read_is_read_on_finer_cells
 crates/geom-brep/src/edge_nurbs.rs measured_ends 1 row t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
 crates/geom-brep/src/edge_wedge.rs covers 1 pin a_spline_cylinder_bounds_its_rim_as_its_analytic_twin
 crates/geom-brep/src/props/curved.rs pole_side 1 pin an_arc_holding_the_pole_answers_past_an_arc_in_band

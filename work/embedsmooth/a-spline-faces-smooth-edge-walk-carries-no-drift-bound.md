@@ -76,44 +76,50 @@ analytic one.
 
 ## Built (branch `embedsmooth/drift-bound`)
 
-- **The bound.** Each spline face's chart is bounded over each span of
-  the walk (an edge's run from its start through its stations to its
-  end; a rim's from phase to phase all the way round) on the image's
-  box of the span (`Pcurve::chart_box`): its cells' principal
-  curvatures there (`NurbsLane::window_curvatures`, the quotient
-  statement's cells on each span cell the box meets, memoized per span
-  cell), as the sum `κ₁ + κ₂` and half the spread `|κ₁ − κ₂|/2`. Each
-  span climbs a ladder of resolutions (`CellResolution::LADDER`: one,
-  four, then eight pieces per span direction), finer only where the
-  coarser cells do not carry it. The ladder stops short of the sixteen
-  pieces `chart_arm` reads: those cost a sweep wall's validation
-  seconds at opt 0 for spans the eighths do not already carry. An analytic face's are its kind's (`SpanBend::of_implicit`;
-  a cone, spindle or face with no implicit form has none). A window
-  past the chart's domain beyond its rounding, across a crease value, or
-  on a cell the bound refuses has none.
-- **The class and sign.** Along a curve on both faces the dihedral turns
-  at the difference of the faces' geodesic torsions, each at most half
-  its principal spread, so over a span of length at most `L` it turns
-  at most `L·(τ₊ + τ₋)`. A crease carries its sine `|(n̂₊ × n̂₋)·τ̂|`, a
-  tangency its cosine `|n̂₊·n̂₋|`, from the span's station (or the
-  better of `(|a| + |b| − L·τ)/2` and `max(|a|, |b|) − L·τ` between two),
-  decided positive at the stations' least arm under `wedge_chart_span`
-  (`WedgeWalk::covers`). The stations' reading stands only where every
-  span is carried; otherwise the fold escalates at `WedgeRung::Span`
-  with the first uncarried span's margin (unread where a face has no
-  bound), and check 4 leaves the edge `Unmarked` with no class, as
+- **The bound.** How far each face's unit normal turns over each span
+  of the walk (an edge's run from its start through its stations to its
+  end; a rim's from phase to phase all the way round). A spline face's
+  is read on its image's boxes of the span (`SideImage::windows`: one box
+  on the edge's own carrier; on a rim, a chain of boxes split where the
+  span runs across the face's own closed edge's ends, with the box
+  joining the image's points there): each box's largest principal
+  curvature magnitude times the longest path its box carries
+  (`sup‖S_u‖·Δu + sup‖S_v‖·Δv`), off the quotient statement's cells on
+  each span cell the box meets, memoized per span cell
+  (`NurbsLane::window_normal_turn`). Each span climbs a ladder of
+  resolutions (`CellResolution::LADDER`: one, four, then eight pieces
+  per span direction), finer only where the coarser do not carry it,
+  and past the second only where the rung before bounded the turn. An
+  analytic face's normal, read at the carrier's points, turns at most
+  `L/(ρ − ε)` (`implicit_turn`: its least principal radius `ρ`, the
+  carrier within ε of it); a cone, spindle or face with no implicit form
+  has none (`a-cone-or-spindle-beside-a-spline-face-earns-no-span-bound`).
+  A box past the chart's domain beyond its rounding, across a crease
+  value, or on a cell the bound refuses has none.
+- **The class and sign.** The stations read the sine
+  `x = (n̂₊ × n̂₋)·τ̂`; from a station `s` to any point of the span
+  `x ≥ x_s·(1 − Θ²/2) − |w⊥_s|·Θ − (Δn₊ + Δn₋)`, with `w⊥_s` the part of
+  `n̂₊ × n̂₋` square to the tangent at the station, `Θ` the carrier's
+  curvature bound times its length bound over the span, and `Δn` each
+  face's turn. Nothing assumes the faces' images run along the carrier
+  (Review A F3 on PR 9344). The span keeps the larger of its stations'
+  bounds, decided positive at the stations' least arm under
+  `wedge_chart_span` (`WedgeWalk::covers`). The crease stands only where
+  every span is carried; otherwise the fold escalates at
+  `WedgeRung::Span` with the first uncarried span's margin (unread where
+  a face has no bound), and check 4 leaves the edge `Unmarked`, as
   before. The walk takes the scalar's lane (`WedgeWalk::bounded_by`,
-  `T::nurbs_lane()` in check 4 and the rim routing); a walk with none,
-  a dual's, carries nothing.
-- **The bend.** Along a tangency the faces' normal curvatures along the
-  edge agree, so `κ_rel` is the difference of their principal sums,
-  turned into the plus face's normal sense; over each span it lies in
-  the difference of their ranges (`WalkSpan::enclosed`), and the least
-  distance from zero is decided as the tube is (`tube_separation`).
-- **Witness re-pinned.** The tilted D's flip is on the quarter of its
-  base arc leaving the D's corner at `(0, −1)` (the edge the old pin
-  did not read: it filtered the straight base edge, whose dihedral is
-  one value all along it). That quarter escalates at the span of its
-  first station, `Unmarked`; the straight base edge earns its convex
-  crease.
-
+  `T::nurbs_lane()` in check 4 and the rim routing); a walk with none, a
+  dual's, carries nothing.
+- **Tangency is not carried.** A seam or a wedge end beside a spline face
+  escalates at `WedgeRung::Span`, unread, whatever the bound: a rate
+  bound from a station read smooth does not hold the dihedral within the
+  band across the span (Review A F1 on PR 9344 built a crease of up to
+  `0.57°` that changes sign between every pair of stations and that a
+  cosine carry read `Tangent`). Owed by
+  `a-tangency-beside-a-spline-face-is-not-carried-across-its-spans`.
+- **Witness re-pinned.** The tilted D's flips are on the two quarters of
+  its base arc, each leaving a corner of the D; the old pin read the
+  straight base edge, whose dihedral is one value all along it. Both
+  quarters escalate at a span and stay `Unmarked`; the straight base
+  edge earns its convex crease.

@@ -136,7 +136,7 @@
 use geom_core::Bounds;
 use geom_core::interval::Interval;
 use geom_core::interval::certification::Certification;
-use geom_core::interval::{add_up, cross, div_down, max_bound, min_bound};
+use geom_core::interval::{add_up, certified_hi, cross, div_down, max_bound, min_bound};
 use geom_core::{Band, Indeterminate, Margin, Readable, SupSpeed};
 
 use crate::dihedral::decide_reported;
@@ -905,23 +905,7 @@ fn cell_distance(
     if d.is_nan() { 0.0 } else { d }
 }
 
-/// **A spline chart's certified curvature over a window of its
-/// parameters**, in the chart-normal sign convention (meter 2): at every
-/// point of the window the principal curvatures' sum, twice the mean
-/// curvature, lies in `[sum_lo, sum_hi]`, and half their difference is at
-/// most `torsion`, the bound on the geodesic torsion of every curve on
-/// the chart there, `|τ_g| = |κ₁ − κ₂|·|sin φ cos φ| ≤ |κ₁ − κ₂|/2`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct WindowCurvature {
-    /// Certified lower bound on `κ₁ + κ₂` (1/m).
-    pub sum_lo: f64,
-    /// Certified upper bound on `κ₁ + κ₂` (1/m).
-    pub sum_hi: f64,
-    /// Certified upper bound on `|κ₁ − κ₂|/2` at a point (1/m).
-    pub torsion: f64,
-}
-
-/// **How finely [`window_curvatures`] cuts a chart's span cells into
+/// **How finely [`window_normal_turn`] cuts a chart's span cells into
 /// pieces**, the quotient statement's on each
 /// ([`crate::patch_bound::span_cell_quotients_of`]). Each resolution's
 /// cells enclose the chart; a finer one encloses it more tightly, at more
@@ -1003,30 +987,37 @@ fn span_cell_cells(
     })
 }
 
-/// **[`WindowCurvature`] over each of `windows`** (`[u_lo, u_hi, v_lo,
-/// v_hi]`), read off the chart's cells once for every window: the union
-/// of the cells' `2H` enclosures over the cells that meet the window
-/// ([`cell_forms`]), and the largest half-spread of their principal
-/// ranges ([`cell_curvature`]). A cell's enclosure holds every value on
-/// the cell, so the union holds every one on the window.
+/// **How far the chart's unit normal turns over a chain of `windows`**
+/// (`[u_lo, u_hi, v_lo, v_hi]`, each meeting the next), in radians: a
+/// certified upper bound on the angle between the chart's normals at any
+/// two points of the windows, the sum of each window's, read off the
+/// chart's cells.
+///
+/// A window is a box, so the chart's straight segment between any two
+/// of its points stays in it, and the chart carries that segment to a
+/// path on the surface no longer than `sup‖S_u‖·Δu + sup‖S_v‖·Δv` over
+/// the box's widths (each cell's [`PatchCell::s_u_sup`] and
+/// [`PatchCell::s_v_sup`]). Along the path the unit normal turns at most
+/// at the largest principal curvature's magnitude per metre (the shape
+/// operator's norm, each cell's principal range, [`cell_curvature`]), so
+/// the turn is at most their product, the largest over the cells that
+/// meet the window, rounded up.
 ///
 /// The cells are the quotient statement's on each span cell the window
-/// meets, cut at `resolution` ([`CellResolution`]).
+/// meets, cut at `resolution` ([`CellResolution`]), each span cell's
+/// through a memo ([`span_cell_cells`]).
 ///
-/// `None` for a window no bound covers: one that does not meet the
-/// cells' domain,
-/// one a crease value of the chart's knots lies in (the normal is not
-/// continuous across it), one meeting a cell whose forms the bound
-/// refuses, or one not finite. Every window is `None` where the patch
-/// bound refuses the chart.
-pub(crate) fn window_curvatures(
+/// `None` where a window has no bound: one that does not meet the cells'
+/// domain, one a crease value of the chart's knots lies in (the normal is
+/// not continuous across it), one meeting a cell whose curvature or
+/// speed the bound refuses, or one not finite; and where the patch bound
+/// refuses the chart.
+pub(crate) fn window_normal_turn(
     net: &geom::surfaces::NurbsSurface<f64>,
     windows: &[[f64; 4]],
     resolution: CellResolution,
-) -> Vec<Option<WindowCurvature>> {
-    let Ok(span_cells) = crate::patch_bound::quotient_span_cells(net) else {
-        return vec![None; windows.len()];
-    };
+) -> Option<f64> {
+    let span_cells = crate::patch_bound::quotient_span_cells(net).ok()?;
     let chart = chart_key(net);
     let (crease_u, crease_v) = (
         net.knot_values_u().crease_values(),
@@ -1041,6 +1032,8 @@ pub(crate) fn window_curvatures(
         ],
         |[u0, u1, v0, v1], &(_, u, v)| [u0.min(u.0), u1.max(u.1), v0.min(v.0), v1.max(v.1)],
     );
+    let up = certified_hi;
+    let point = |x: f64| Interval::from_bounds(x, x);
     windows
         .iter()
         .map(|&[u_lo, u_hi, v_lo, v_hi]| {
@@ -1061,11 +1054,6 @@ pub(crate) fn window_curvatures(
             if empty || creased(&crease_u, u_lo, u_hi) || creased(&crease_v, v_lo, v_hi) {
                 return None;
             }
-            let mut read = WindowCurvature {
-                sum_lo: f64::INFINITY,
-                sum_hi: f64::NEG_INFINITY,
-                torsion: 0.0,
-            };
             let meets = |u: (f64, f64), v: (f64, f64)| {
                 u.0 <= u_hi && u.1 >= u_lo && v.0 <= v_hi && v.1 >= v_lo
             };
@@ -1073,27 +1061,25 @@ pub(crate) fn window_curvatures(
             for &(at, ..) in span_cells.iter().filter(|&&(_, u, v)| meets(u, v)) {
                 cells.push(span_cell_cells(net, &chart, resolution, at)?);
             }
+            // The largest principal curvature's magnitude, and the
+            // largest speeds along each chart direction, over the cells.
+            let (mut bend, mut s_u, mut s_v) = (0.0, 0.0, 0.0);
             for cell in cells
                 .iter()
                 .flat_map(|c| c.iter())
                 .filter(|c| meets(c.u, c.v))
             {
                 let (lo, hi) = cell_curvature(cell)?;
-                let h = cell_forms(cell)?.mean();
-                if !h.is_certified() {
-                    return None;
-                }
-                // `2H`'s ends, doubled exactly.
-                read = WindowCurvature {
-                    sum_lo: read.sum_lo.min(2.0 * h.lo()),
-                    sum_hi: read.sum_hi.max(2.0 * h.hi()),
-                    torsion: max_bound(read.torsion, add_up(hi, -lo) / 2.0),
-                };
+                bend = max_bound(bend, max_bound(-lo, hi));
+                s_u = max_bound(s_u, cell.s_u_sup);
+                s_v = max_bound(s_v, cell.s_v_sup);
             }
-            (read.sum_lo.is_finite() && read.sum_hi.is_finite() && read.torsion.is_finite())
-                .then_some(read)
+            let widths = [up(point(u_hi) - point(u_lo)), up(point(v_hi) - point(v_lo))];
+            let path = up(point(s_u) * point(widths[0]) + point(s_v) * point(widths[1]));
+            let turn = up(point(bend) * point(path));
+            turn.is_finite().then_some(turn)
         })
-        .collect()
+        .try_fold(0.0, |sum, turn| Some(add_up(sum, turn?)))
 }
 
 /// Meter 2, whole patch: the certified curvature range and the

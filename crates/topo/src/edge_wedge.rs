@@ -19,8 +19,8 @@ use crate::{Body, EdgeKey};
 /// `he_plus` walks it (`crate::entity`'s orientation section), with each
 /// spline face's stored image of that curve on its chart
 /// ([`geom_brep::WedgeWalk::on_charts`], [`Body::pcurve`]), where its
-/// jet is read, and its chart's curvature bounded over each span through
-/// the scalar's lane ([`geom_brep::WedgeWalk::bounded_by`]). The one door from an edge to its wedge's faces
+/// jet is read, and how far its chart's normal turns bounded over each
+/// span through the scalar's lane ([`geom_brep::WedgeWalk::bounded_by`]). The one door from an edge to its wedge's faces
 /// and walk, so no reader pairs a face order with a direction by hand
 /// (`geom_brep::Convexity`'s convention). `None` where a record on the
 /// way does not resolve, which tier 1 rules out. A spline face that
@@ -103,8 +103,8 @@ fn walk_of<T: crate::props::AtRestPolicy>(
 /// chart closes G1 there, which neither tier 3 nor a wrap edge's
 /// definition requires, so the fold reads that edge's two sides on the
 /// chart ([`geom_brep::WedgeWalk::on_charts`]) like any other spline
-/// edge, and what they agree on is a class only where the chart's
-/// curvature bound carries it across the spans
+/// edge, and a crease they agree on is a class only where the chart's
+/// normal bound carries it across the spans
 /// ([`geom_brep::WedgeWalk::bounded_by`]).
 fn one_surface_seam<T: geom_core::Real>(
     body: &Body<T>,
@@ -231,7 +231,7 @@ mod tests {
     /// up its closing column, both halves on the one face: one surface
     /// record, one sense. The identity seam would read it a smooth
     /// `Seam`; the fold reads its two sides on the chart, where they meet
-    /// at the corner the chart closes at, and the chart's curvature bound
+    /// at the corner the chart closes at, and the chart's normal bound
     /// carries that crease over every span.
     #[test]
     fn a_spline_wrap_edge_reaches_the_fold() {

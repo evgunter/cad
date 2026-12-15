@@ -136,24 +136,22 @@
 //! the first-order wedge are one reading at a station whichever kinds
 //! meet.
 //!
-//! What the stations read stands for the spans between them only under a
-//! bound on each spline face's curvature over each span's image: the
-//! chart's principal curvatures there, read off its cells
-//! ([`crate::NurbsLane::window_curvatures`]), an analytic face's its
-//! kind's (`SpanBend`). Along a curve on both faces the dihedral turns at
-//! the difference of the faces' geodesic torsions, each at most half the
-//! face's principal spread, so a crease's sine, or a tangency's cosine,
-//! carries from a station across a span whose length times the two
-//! torsions it exceeds, decided at the station's arm
-//! (`"wedge_chart_span"`); where some span is not carried the fold
-//! escalates at [`WedgeRung::Span`]. The bend is certified by enclosure
-//! where the tangency certificate's drift bound does not reach: along a
-//! tangency the faces' normal curvatures along the edge agree, so
-//! `κ_rel` is the plus face's principal sum less the minus face's, turned
-//! into the plus face's normal sense; over each span it lies in the
-//! difference of the two faces' ranges, and the least distance of those
-//! from zero is decided as the tube is ([`tube_separation`]); a range
-//! reaching zero leaves the bend under-determined.
+//! What the stations read stands for the spans between them beside a
+//! spline face only under a bound on how far the faces' normals turn
+//! across each span: a spline chart's over its image's boxes of the span,
+//! off its cells ([`crate::NurbsLane::window_normal_turn`]), an analytic
+//! face's along the carrier by its least principal radius. The sine of a
+//! crease the stations agree on keeps its sign across a span the faces'
+//! turns and the carrier's own do not exhaust, decided at the stations'
+//! arm (`"wedge_chart_span"`, `crate::WedgeWalk`'s `covers`); where some
+//! span is not carried the fold escalates at [`WedgeRung::Span`]. A
+//! tangency is not carried: a seam or an end beside a spline face
+//! escalates at [`WedgeRung::Span`] whatever the bound, since a bound on
+//! how far the normals turn from a station read smooth does not hold the
+//! dihedral within the band between stations
+//! (`work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`).
+//! No drift bound covers a walk beside a spline face either, so its
+//! second-order walk never reads `Determinate`.
 //!
 //! The chart's normal is read only where the chart has one. A station
 //! escalates at [`WedgeRung::Normal`] where its chart point is within the
@@ -844,11 +842,14 @@ pub enum WedgeRung {
     /// its normal at, which no band decides.
     Image,
     /// What a spline face's stations agree on, carried across the spans
-    /// between them (`"wedge_chart_span"`): a crease's class and sign, or
-    /// a tangency's pairing, read at every station beside a spline face,
-    /// where the faces' curvature bound does not carry it over some span
-    /// (`crate::WedgeWalk`'s `covers`): its margin, or unread where a face
-    /// has no bound there. The kernel certifies no class there.
+    /// between them (`"wedge_chart_span"`): a crease's class and sign,
+    /// read at every station beside a spline face, where the faces'
+    /// normal bound does not carry it over some span (`crate::WedgeWalk`'s
+    /// `covers`), with its margin, or unread where a face has no bound
+    /// there; and a seam or a wedge end there, unread, which no span
+    /// carries
+    /// (`work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`).
+    /// The kernel certifies no class there.
     Span,
     /// The folded lever arm the wedge is metered over
     /// ([`DIHEDRAL_ARM`], `"dihedral_arm"`).
@@ -1564,84 +1565,13 @@ pub(crate) enum SecondOrderWalk<B> {
 /// **The span a [`second_order_walk`] certifies its bend over**: how far
 /// `κ_rel` can drift between a station and the points it stands for, and
 /// the span's end samples, which no station reads.
-#[derive(Clone)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct WalkSpan<'f, T: Real> {
     /// [`crate::TangentSpanBounds::kappa_drift`] at the walk's step;
     /// `None` outside the tangency certificate's lane.
     drift: Option<T>,
     /// The span's two ends with the faces read there, where it has ends.
     ends: Option<[ReadStation<'f, T>; 2]>,
-    /// Where a face is a spline face, the walk's own bound on `κ_rel`
-    /// ([`Self::enclosed`]): its faces' bends over each span between
-    /// neighbouring points of the walk, read at a resolution.
-    bends: Option<&'f dyn SpanBends<T>>,
-}
-
-/// **A walk's faces' bends over each of its spans**, the walk's two faces
-/// in order, their spline charts cut into cells at `resolution`; `None`
-/// where a face has no bound over some span.
-pub(crate) trait SpanBends<T: Real> {
-    /// The bends.
-    fn span_bends(&self, resolution: crate::CellResolution) -> Option<Vec<[SpanBend<T>; 2]>>;
-}
-
-/// **A face's bend over one span of a walk**, in the face's own normal's
-/// sense ([`FaceJet::bend`]'s): at every point of the span the sum of its
-/// principal curvatures, twice its mean curvature, lies in
-/// `[sum_lo, sum_hi]`, and the geodesic torsion of any curve on the face
-/// there is at most `torsion`, half the principal curvatures' spread.
-/// An analytic face's is its kind's ([`SpanBend::of_implicit`]); a
-/// spline face's is its chart's cells' over the span's image
-/// ([`crate::NurbsLane::window_curvatures`]).
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct SpanBend<T: Real> {
-    /// The least principal-curvature sum.
-    pub(crate) sum_lo: T,
-    /// The greatest principal-curvature sum.
-    pub(crate) sum_hi: T,
-    /// The greatest geodesic torsion.
-    pub(crate) torsion: T,
-}
-
-impl<T: Real> SpanBend<T> {
-    /// An analytic face's bend in its implicit gradient's sense, which
-    /// points out of the solid side: a plane's none; a sphere's `1/r`
-    /// along every direction; a cylinder's `1/r` round it and none along
-    /// its rulings; a torus's `1/r` round its tube and, round its axis,
-    /// `cos φ/(R + r·cos φ)`, from `−1/(R − r)` on the inner equator to
-    /// `1/(R + r)` on the outer, its sum's top held at `1/r + 1/R`. `None` for a cone, whose curvature has no
-    /// bound near its apex, a spindle, and a face with no implicit form.
-    pub(crate) fn of_implicit(s: &Surface<T>) -> Option<Self> {
-        let half = |x: T| x / T::integer(2);
-        let span = |sum_lo: T, sum_hi: T, torsion: T| Self {
-            sum_lo,
-            sum_hi,
-            torsion,
-        };
-        match *s {
-            Surface::Plane { .. } => Some(span(T::zero(), T::zero(), T::zero())),
-            Surface::Sphere { radius, .. } => {
-                let k = T::integer(2) / radius.get();
-                Some(span(k, k, T::zero()))
-            }
-            Surface::Cylinder { radius, .. } => {
-                let k = T::one() / radius.get();
-                Some(span(k, k, half(k)))
-            }
-            Surface::Torus { .. } => {
-                let (major, minor) = s.revolved_radii();
-                let tube = T::one() / minor;
-                // Round the axis the bend is at most `1/(R + r)`, held here
-                // at the looser `1/R`.
-                let (inner, outer) = (T::one() / (major - minor), T::one() / major);
-                Some(span(tube - inner, tube + outer, half(tube + inner)))
-            }
-            Surface::Cone { .. }
-            | Surface::Spindle { .. }
-            | Surface::Nurbs(_)
-            | Surface::Approx(_) => None,
-        }
-    }
 }
 
 /// A station with the two faces read at it.
@@ -1664,7 +1594,6 @@ impl<'f, T: Decide> WalkSpan<'f, T> {
                 (Station::on(carrier, t0), faces),
                 (Station::on(carrier, t1), faces),
             ]),
-            bends: None,
         }
     }
 
@@ -1679,47 +1608,19 @@ impl<'f, T: Decide> WalkSpan<'f, T> {
             drift: crate::tangent::tangent_step_bounds(s1, s2, carrier, step)
                 .map(|b| b.kappa_drift),
             ends: None,
-            bends: None,
         }
     }
 
-    /// **A walk beside a spline face**, which the tangency certificate's
-    /// lane declines ([`crate::tangent_span_bounds`]): its bend is
-    /// certified by enclosure instead, each span's `κ_rel` held in the
-    /// difference of its two faces' bends there ([`enclosed_floor`]), read
-    /// on the charts' coarsest cells first and on finer ones where those
-    /// do not certify it ([`crate::CellResolution::LADDER`]). A walk none of whose resolutions bounds every span
-    /// never certifies its bend.
-    pub(crate) const fn enclosed(bends: &'f dyn SpanBends<T>) -> Self {
+    /// A span no drift bound covers: a pair with a spline face, which
+    /// the tangency certificate's lane declines
+    /// ([`crate::tangent_span_bounds`]), so its bend is never certified
+    /// along the span.
+    pub(crate) const fn undrifted() -> Self {
         Self {
             drift: None,
             ends: None,
-            bends: Some(bends),
         }
     }
-}
-
-/// **The least `|κ_rel|` a walk's spans enclose** (or a reading at or
-/// below zero where an enclosure reaches zero). Along a curve on two
-/// faces tangent along it, their normal curvatures along the curve agree
-/// (Meusnier's, about the one normal), and each face's normal curvature
-/// across it is its principal sum less that along it, so
-/// `κ_rel = Σ₊ − σ₂·Σ₋`: the plus face's principal sum less the minus
-/// face's turned into the plus face's normal sense (`σ₂`, the sign of
-/// their normals' dot, the walk's [`crate::tangent::jet_of`] convention).
-/// Over each span it lies in `[lo, hi]` from the two faces' sums, and its
-/// distance from zero is `max(lo, −hi)`, at or below zero exactly where
-/// the enclosure reaches zero.
-fn enclosed_floor<T: Real>(bends: &[[SpanBend<T>; 2]], sigma: T) -> Option<T> {
-    bends
-        .iter()
-        .map(|[plus, minus]| {
-            let (a, b) = (sigma * minus.sum_lo, sigma * minus.sum_hi);
-            let lo = plus.sum_lo - a.max(b);
-            let hi = plus.sum_hi - a.min(b);
-            lo.max(-hi)
-        })
-        .reduce(T::min)
 }
 
 /// The name the tangency's uniqueness tube is decided under: the least
@@ -1811,18 +1712,10 @@ pub(crate) fn second_order_walk<'f, T: Decide, H: StationHook<T>>(
     };
     // The least `|κ_rel|` and the least arm read so far.
     let mut least = None;
-    // The sense the minus face's bend turns into, read at the first
-    // station: an enclosed span's `κ_rel` is read in it.
-    let mut sigma = None;
     // The first station whose bend read in band: the walk reads on past
     // it, so the stations after it are read too.
     let mut in_band = None;
     for (station, faces, item) in stations {
-        sigma.get_or_insert_with(|| {
-            let [f1, f2] = faces;
-            let n_hat = f1.normal(station.p).normalize();
-            f2.normal(station.p).dot(n_hat).unit_sign()
-        });
         let read_at = read(&station, faces);
         let station = &read_at.0;
         if let ControlFlow::Break(b) = hook.before_decision(station, &item) {
@@ -1851,35 +1744,6 @@ pub(crate) fn second_order_walk<'f, T: Decide, H: StationHook<T>>(
     // empty walk has always answered.
     if least.is_none() {
         return SecondOrderWalk::Determinate;
-    }
-    // Beside a spline face the spans' enclosure certifies the bend, on the
-    // ladder of the charts' cells, coarsest first.
-    if let (Some(bends), Some(sigma), Some((_, arm))) = (span.bends, sigma, least) {
-        use geom_core::ladder::{Answering, Climb, Rung, climb};
-        let climbed = climb(
-            Answering::Any,
-            crate::CellResolution::LADDER,
-            |resolution| {
-                let floor = bends
-                    .span_bends(resolution)
-                    .and_then(|bends| enclosed_floor(&bends, sigma));
-                match floor.map(|floor| tube_separation(floor, T::zero(), arm, band)) {
-                    Some(Ok(Decided {
-                        sign: Sign::Positive,
-                        ..
-                    })) => Rung::Answers(()),
-                    Some(Ok(_)) => Rung::Passes,
-                    Some(Err(cause)) => Rung::kept(cause),
-                    // A resolution whose cells bound no span reads
-                    // nothing; a finer one may.
-                    None => Rung::kept(crate::dihedral_side::unread(TANGENT_TUBE_MARGIN, band)),
-                }
-            },
-        );
-        return match climbed {
-            Climb::Answered { .. } => SecondOrderWalk::Determinate,
-            Climb::Passed | Climb::Undecided(_) => SecondOrderWalk::Separated,
-        };
     }
     // Only a drift bound certifies the span, so the ends are read only
     // under one.
