@@ -25980,6 +25980,241 @@ mod presentation_rows {
         assert_eq!(on.banded.edges, [edge(2)], "the moved rim held to the band");
     }
 
+
+    // ---- review A probes (PR 9317) ----
+
+    /// [`straight_at_vertex_1`] posed: every vector through the signed
+    /// permutation `r`, the whole moved to `p`, and rim 0's carrier
+    /// optionally stated from its far end (a second origin on the line).
+    fn ra_posed(
+        normal: [f64; 3],
+        d1: [f64; 3],
+        d2: [f64; 3],
+        keys: (u64, u64),
+        toward: [f64; 3],
+        r: fn([f64; 3]) -> [f64; 3],
+        p: [f64; 3],
+        reverse0: bool,
+    ) -> (Surface<Interval>, Boundary) {
+        let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let (n, a, b, t) = (r(normal), r(d1), r(d2), r(toward));
+        let (_, mut bd) = straight_at_vertex_1(n, a, b, keys, t);
+        let at = origin() + v3(p);
+        bd.edges[0].arc = Some(if reverse0 {
+            chord_segment(at + v3(b) * iv0(4.0), at)
+        } else {
+            chord_segment(at, at + v3(b) * iv0(4.0))
+        });
+        if reverse0 {
+            bd.edges[0].ends.swap(0, 1);
+            bd.edges[0].uses[0].plus = !bd.edges[0].uses[0].plus;
+        }
+        bd.edges[1].arc = Some(chord_segment(at, at + v3(a) * iv0(4.0)));
+        for q in bd.vertices.values_mut() {
+            *q = *q + v3(p);
+        }
+        (
+            Surface::Plane {
+                frame: geom::Frame::new(at, v3(n), v3(a)),
+            },
+            bd.with_runs().with_vertex_runs(&[vertex(1)]),
+        )
+    }
+
+    fn ra_parted(
+        f: &(Surface<Interval>, Boundary),
+        g: &(Surface<Interval>, Boundary),
+        edges: &[(usize, usize)],
+        p: [f64; 3],
+    ) -> bool {
+        let local = both_rims_and_vertex_1();
+        let about = (-0.5, 0.5);
+        let at = Point3::new(iv0(p[0]), iv0(p[1]), iv0(p[2]));
+        let (mut x, mut y) = (
+            cell_keyed(1, f, &local, about, about),
+            cell_keyed(2, g, &local, about, about),
+        );
+        x.ball = Ball::holding(at, at);
+        y.ball = Ball::holding(at, at);
+        let near = |edges: Vec<(usize, usize)>| Near {
+            edges,
+            vertices: vec![vertex(1)],
+        };
+        let one = |o: Outcome| match o {
+            Outcome::Certified { .. } => true,
+            Outcome::Split { .. } | Outcome::Cusp { .. } => false,
+            other => panic!("certified, split or cusp: {other:?}"),
+        };
+        let none = FacePoses::default();
+        let a = one(departure(&x, &y, &near(edges.to_vec()), band(), true, (&none, &none)));
+        let b = one(departure(
+            &y,
+            &x,
+            &near(edges.iter().map(|&(i, j)| (j, i)).collect()),
+            band(),
+            true,
+            (&none, &none),
+        ));
+        a || b
+    }
+
+    fn ra_id(v: [f64; 3]) -> [f64; 3] {
+        v
+    }
+    /// Turned: x→y→z→x.
+    fn ra_cyc(v: [f64; 3]) -> [f64; 3] {
+        [v[2], v[0], v[1]]
+    }
+    /// Mirrored in x.
+    fn ra_mir(v: [f64; 3]) -> [f64; 3] {
+        [-v[0], v[1], v[2]]
+    }
+    /// Turned and mirrored.
+    fn ra_cm(v: [f64; 3]) -> [f64; 3] {
+        [-v[2], v[0], -v[1]]
+    }
+
+    fn ra_poses() -> Vec<(&'static str, fn([f64; 3]) -> [f64; 3], [f64; 3], bool)> {
+        let mut out = Vec::new();
+        for (w, r) in [
+            ("id", ra_id as fn([f64; 3]) -> [f64; 3]),
+            ("cyc", ra_cyc),
+            ("mir", ra_mir),
+            ("cm", ra_cm),
+        ] {
+            for (pw, p) in [("at0", [0.0, 0.0, 0.0]), ("off", [0.1, 0.3, -0.7]), ("dyadic", [0.5, 0.25, -0.75]), ("far", [1024.0, -3.0, 7.0])] {
+                for rev in [false, true] {
+                    let _ = pw;
+                    out.push((w, r, p, rev));
+                }
+            }
+        }
+        out
+    }
+
+    /// Both shared, coplanar on one side: overlap. Never parted, any pose.
+    /// And the flush continuation and a fold, recorded (liveness only).
+    #[test]
+    fn ra_both_shared_coplanar_overlap_is_never_parted_in_any_pose() {
+        let mut live = Vec::new();
+        for (w, r, p, rev) in ra_poses() {
+            let f = ra_posed(PZ, PX, MX, (1, 2), PY, r, p, rev);
+            // Same half-plane, the partner's traversal the other way.
+            let g = ra_posed(MZ, MX, PX, (2, 1), PY, r, p, !rev);
+            assert!(
+                !ra_parted(&f, &g, &[(0, 1), (1, 0)], p),
+                "{w} {p:?} rev {rev}: coplanar overlap parted"
+            );
+            // Nearly overlapping: the partner folded down by a hair (a fold
+            // meeting the line only): true to part, recorded.
+            let flush = ra_posed(PZ, MX, PX, (2, 1), MY, r, p, !rev);
+            live.push((w, p, rev, ra_parted(&f, &flush, &[(0, 1), (1, 0)], p)));
+            // The straight arm reached on f, in this pose.
+            let local = both_rims_and_vertex_1();
+            let about = (-0.5, 0.5);
+            let read = present_plane(&cell_of(&f, &local, about, about), &[0, 1], &[vertex(1)], band());
+            let kind = match &read {
+                Ok(Presentation::Of(q)) => format!("of {:?}", std::mem::discriminant(&q.zero)),
+                Ok(Presentation::Pair(..)) => "pair".into(),
+                Ok(_) => "other".into(),
+                Err(e) => format!("err {e:?}"),
+            };
+            eprintln!("POSE {w} {p:?} rev {rev}: f reads {kind}");
+        }
+        eprintln!("FLUSH LIVENESS {live:?}");
+    }
+
+    /// One shared (+x), the partner overlapping the straight face: a
+    /// quadrant inside it, three quadrants over it. Never parted.
+    #[test]
+    fn ra_one_shared_overlapping_partner_is_never_parted() {
+        for (w, r, p, rev) in ra_poses() {
+            let f = ra_posed(PZ, PX, MX, (1, 2), PY, r, p, rev);
+            // Quadrant x ≥ 0, y ≥ 0: rims +x (key 1) and +y (key 3).
+            let q = |d2: [f64; 3]| {
+                let (n, a, b) = (r(PZ), r(PX), r(d2));
+                let (_, mut bd) = sector_at_vertex_1(n, a, b, (1, 3));
+                let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
+                let at = origin() + v3(p);
+                bd.edges[0].arc = Some(chord_segment(at, at + v3(b) * iv0(4.0)));
+                bd.edges[1].arc = Some(chord_segment(at, at + v3(a) * iv0(4.0)));
+                for v in bd.vertices.values_mut() {
+                    *v = *v + v3(p);
+                }
+                (
+                    Surface::Plane {
+                        frame: geom::Frame::new(at, v3(n), v3(a)),
+                    },
+                    bd.with_runs().with_vertex_runs(&[vertex(1)]),
+                )
+            };
+            for (what, d2) in [("quadrant", PY), ("three quadrants", MY), ("near straight in", heading(180.0 - 1e-3))] {
+                let g = q(d2);
+                assert!(
+                    !ra_parted(&f, &g, &[(1, 1)], p),
+                    "{w} {p:?} rev {rev}: {what} over the straight face parted"
+                );
+            }
+        }
+    }
+
+    /// One shared (+x): a standing face in `y = 0` from `+x` up past
+    /// `-x`, a hair beyond straight, so its interior holds the `-x` ray,
+    /// which is the straight face's unshared rim: they meet off the
+    /// shared cell. Never parted. Its mirror a hair short of straight is
+    /// clear (recorded).
+    #[test]
+    fn ra_one_shared_standing_face_holding_the_unshared_rim_is_never_parted() {
+        let f = straight_at_vertex_1(PZ, PX, MX, (1, 2), PY);
+        for eps in [1e-3, 1e-7, 1e-12] {
+            let past = |s: f64| {
+                let a = std::f64::consts::PI + s * eps;
+                [a.cos(), 0.0, a.sin()]
+            };
+            // About -y, CCW from +x is toward +z: the sector from +x
+            // through +z to the heading at angle π+eps holds the -x ray.
+            // Angle α about -y is `cos α x̂ + sin α ẑ`: π+eps is beyond.
+            for (what, d2, must_not) in [("beyond", past(1.0), true), ("short", past(-1.0), false)] {
+                let g = sector_at_vertex_1(MY, PX, d2, (1, 80));
+                let got = parted_at_vertex_1(&f, &g, &[(1, 1)]);
+                eprintln!("STANDING eps {eps} {what}: parted {got}");
+                if must_not {
+                    assert!(!got, "eps {eps}: a face holding the unshared rim parted");
+                }
+            }
+        }
+    }
+
+    /// A spike read: both rims along +x, rim 0 stated from a point a
+    /// little past the vertex (its vertex end moved out along the line)
+    /// and much shorter than that move. The far ends' dot product then
+    /// reads opposed. Recorded: how the face presents.
+    #[test]
+    fn ra_short_spike_rim_against_a_moved_vertex_end() {
+        let (surface, mut boundary) = sector_at_vertex_1(PZ, PX, PX, (1, 2));
+        let pt = |x: f64| Point3::new(iv0(x), iv0(0.0), iv0(0.0));
+        // rim 1 (+x out of vertex 1): starts 1e-3 out.
+        boundary.edges[1].arc = Some(chord_segment(pt(1e-3), pt(4.0)));
+        // rim 0 (into vertex 1 along -d2): from 0 to 5e-4.
+        boundary.edges[0].arc = Some(chord_segment(pt(0.0), pt(5e-4)));
+        boundary.vertices.insert(vertex(102), pt(5e-4));
+        let f = (surface, boundary.with_runs().with_vertex_runs(&[vertex(1)]));
+        let local = both_rims_and_vertex_1();
+        for half in [0.5, 1e-4] {
+            let about = (-half, half);
+            for shared in [&[1usize][..], &[0], &[0, 1]] {
+                let read = present_plane(&cell_of(&f, &local, about, about), shared, &[vertex(1)], band());
+                let kind = match &read {
+                    Ok(Presentation::Of(q)) => format!("ONE SIDE {:?} x {:?} y {:?}", std::mem::discriminant(&q.zero), q.x, q.y),
+                    Ok(Presentation::Pair(..)) => "pair".into(),
+                    Ok(_) => "other".into(),
+                    Err(e) => format!("err {e:?}"),
+                };
+                eprintln!("SPIKE half {half} shared {shared:?}: {kind}");
+            }
+        }
+    }
+
     /// **The least dihedral certified across a shared edge of a convex
     /// corner, pinned as measured.** A quadrant of `z = 0` and a quadrant
     /// tilted up from it by `δ` about their common `+x` edge: a wedge
