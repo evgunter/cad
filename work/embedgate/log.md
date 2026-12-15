@@ -275,3 +275,4 @@
   - Dual Opus review: A session_01BJC3B4C8KoNM8pqTes8AZC, B session_01BJC3B3q3ZW9AQqyoUF321J (brief: soundness of the fall-through across each tie kind, common_edge, None callers, census spot-check, own mutants).
   - EMBEDCHART is told.
 - 2026-12-15 (orchestrator): EMBEDCHART reports on its collinear-chain lane, PR 9317. Both reviews approve with fixes, and the fixes are in progress. With the gate merged and cusp on it already takes topo 4→2 and union_pinch 7→1; with no cusp, 1 and 0. Next it measures our 13 on 9341's head 8ea9f752e8 merged with its branch.
+- 2026-12-15 (orchestrator): PR 9317 (EMBEDCHART's collinear chain) had written a Step 2 line into work/embedgate/log.md. I asked for it to come out of that diff, to avoid an append conflict with this branch. Its content, the topo and union_pinch counts, is logged in the entry above.
