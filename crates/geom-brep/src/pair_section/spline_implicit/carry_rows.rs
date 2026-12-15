@@ -766,9 +766,9 @@ fn a_side_regions_refused_row_is_listed_as_the_side_rows_refusal() {
     let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band())
         .expect("the pair is read");
     let form = reading.form().clone();
-    let mut whole = super::Whole::read(reading, |r| Ok(r.all().expect("the pair reads whole")))
+    let mut read = super::Whole::read(reading, |r| Ok(r.all().expect("the pair reads whole")))
         .expect("the pass reads");
-    let [region] = whole.regions.as_mut_slice() else {
+    let [region] = read.regions.as_mut_slice() else {
         panic!("the rim is one side region");
     };
     region.row = Some(Err(SsiError::InvalidMarchTol { value: -1.0 }));
@@ -776,7 +776,7 @@ fn a_side_regions_refused_row_is_listed_as_the_side_rows_refusal() {
         surface: &p,
         form: &form,
     };
-    let section = super::listed(pose.clone(), partner, whole, None, band()).expect("it lists");
+    let section = super::listed(pose.clone(), partner, read, None, band()).expect("it lists");
     let carrier = one_listed(&section);
     assert!(
         matches!(
