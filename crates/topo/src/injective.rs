@@ -4117,7 +4117,10 @@ pub(crate) fn sphere_frontier(b: &Boundary) -> Option<Vec<Mark>> {
 ///    latitude and the other at or above its high one. So that row holds,
 ///    at every latitude of the band, a point whose `u` is in the mark's.
 ///    The copies of those marks' `u` that meet `R_k`'s are merged into
-///    CLUSTERS, each no wider than [`chart_slack`].
+///    CLUSTERS, a copy joining one it overlaps or lies within
+///    [`chart_slack`] of, and each cluster is no wider than
+///    [`chart_slack`]. Each holds a whole row's `u` at every latitude of
+///    the band.
 /// 5. *Off the clusters, each column is one side.* `R_k`'s band less the
 ///    clusters is a run of COLUMNS, each a `u` range times the band's
 ///    latitudes, connected. No mark of either face meets any whole-turn
@@ -4260,7 +4263,12 @@ pub(crate) fn one_sphere_meets_on_shared(
         let mut merged: Vec<(f64, f64)> = Vec::new();
         for c in clusters {
             match merged.last_mut() {
-                Some(last) if c.0 <= last.1 => last.1 = last.1.max(c.1),
+                // Copies a few ulps apart (two lifts of one meridian a
+                // turn apart, rounded apart) are one cluster: the gap
+                // between them is conceded with it (step 6).
+                Some(last) if c.0 <= last.1 + chart_slack(&[last.1, c.0]) => {
+                    last.1 = last.1.max(c.1);
+                }
                 _ => merged.push(c),
             }
         }
