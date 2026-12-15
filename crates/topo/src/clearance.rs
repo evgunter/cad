@@ -143,7 +143,8 @@
 //! about a curved carrier's axis, centre or core circle
 //! (`parted_about_loci`). Under the injectivity question a TOUCHING pair is
 //! decided instead by a local certificate ([`crate::injective`]), at
-//! that module's own sites. The
+//! that module's own sites, and so is any pair of two faces that share
+//! an edge which distance does not clear. The
 //! cell and station verdicts the sweep asks for decide on
 //! [`crate::cell_region`]'s rows, inside those doors. All carry a row
 //! in `docs/predicate-dimension-audit.md`. No DECISION here compares a
@@ -1494,6 +1495,9 @@ pub enum BoundVerdict<W> {
     /// A definite violation of the lower bound, confirmed by the
     /// verifier.
     Violated(W),
+    /// The injectivity question's own conviction: two cells shown to
+    /// cross ([`SideChange`]), which no verifier reads.
+    Crossed(SideChange),
     /// The upper bound is violated: every cell pair is certified clear
     /// of it, so no pair of the two scopes lies within it.
     Exceeded,
@@ -1805,11 +1809,13 @@ impl Sweep {
     /// - **Strictly positive, one body: injectivity** (ERROR-DESIGN's
     ///   *Self-intersection scope*). A face on an analytic carrier is
     ///   discharged against itself by kind. A cell pair is decided by
-    ///   distance only where it does not touch: where neither cell's
-    ///   ball is clear of a cell of M the two faces share, or the two
-    ///   cells of one face meet, a local certificate
-    ///   ([`crate::injective`]) discharges it or it splits, and at the
-    ///   depth floor it refuses [`EngineRefusal::Uncertified`].
+    ///   distance only where it does not touch and its faces share no
+    ///   edge: where neither cell's ball is clear of a cell of M the two
+    ///   faces share, or the two cells of one face meet, or the faces
+    ///   share an edge and distance does not clear the pair, a local
+    ///   certificate ([`crate::injective`]) discharges it or it splits,
+    ///   and at the depth floor it refuses
+    ///   [`EngineRefusal::Uncertified`].
     /// - **Every other question is metric.** Two faces that share a cell
     ///   of M, or one face in both scopes, are at distance 0, read off
     ///   topology: `0 ≥ c` decides the whole pair, a violation offered
@@ -1840,7 +1846,9 @@ impl Sweep {
     /// the verdict. An `Err` on a pair classified violating is
     /// [`EngineRefusal::WitnessUnverified`] carrying its prose. A
     /// touching pair is never offered: its two cells share a point of M,
-    /// and a pair of coincident stations there is no violation.
+    /// and a pair of coincident stations there is no violation. Under
+    /// the injectivity question neither is a pair of two faces that
+    /// share an edge, whose cells distance only clears.
     ///
     /// **The order that makes a finding the first** is the same for a
     /// refusal as for a violation: the faces injective by kind, each
@@ -1949,6 +1957,7 @@ impl Sweep {
                 lower_refusal: None,
                 upper_refusal: None,
                 violation: None,
+                side_change: None,
                 within: None,
                 box_dependent: core::cell::Cell::new(None),
                 verify,
@@ -2081,6 +2090,7 @@ impl Sweep {
                 lower_refusal,
                 upper_refusal,
                 violation,
+                side_change,
                 within,
                 ..
             } = q;
@@ -2090,12 +2100,19 @@ impl Sweep {
             // each face twice, which is what "per window" means here.
             let decided = region.decided();
 
-            let verdict = match (violation, lower_refusal, self.bound.upper(), within) {
-                (Some(w), ..) => BoundVerdict::Violated(w),
-                (None, Some(refusal), ..) => BoundVerdict::Refused(refusal),
-                (None, None, None, _) => BoundVerdict::Holds,
-                (None, None, Some(_), Some(w)) => BoundVerdict::Within(w),
-                (None, None, Some(_), None) => {
+            let verdict = match (
+                side_change,
+                violation,
+                lower_refusal,
+                self.bound.upper(),
+                within,
+            ) {
+                (Some(p), ..) => BoundVerdict::Crossed(p),
+                (None, Some(w), ..) => BoundVerdict::Violated(w),
+                (None, None, Some(refusal), ..) => BoundVerdict::Refused(refusal),
+                (None, None, None, None, _) => BoundVerdict::Holds,
+                (None, None, None, Some(_), Some(w)) => BoundVerdict::Within(w),
+                (None, None, None, Some(_), None) => {
                     upper_refusal.map_or(BoundVerdict::Exceeded, BoundVerdict::Refused)
                 }
             };
@@ -2301,6 +2318,8 @@ struct Bound<'q, W, F> {
     upper_refusal: Option<EngineRefusal>,
     /// The lower bound's verified violation, which ends the sweep.
     violation: Option<W>,
+    /// Two cells shown to cross, which ends the sweep.
+    side_change: Option<SideChange>,
     /// The upper bound's verified proof, which closes its question.
     within: Option<W>,
     /// The verifier's word on the last offer ([`Enclosure::box_dependent`]).
@@ -2385,7 +2404,9 @@ impl<W, F> Bound<'_, W, F> {
     /// Whether every question the bound asks has its answer: a lower
     /// violation, or an upper bound's proof where there is no lower one.
     fn answered(&self) -> bool {
-        self.violation.is_some() || (self.sweep.bound.lower().is_none() && self.within.is_some())
+        self.violation.is_some()
+            || self.side_change.is_some()
+            || (self.sweep.bound.lower().is_none() && self.within.is_some())
     }
 
     /// The refusal an undecided reading is, where refinement cannot
@@ -2621,13 +2642,55 @@ where
                     s
                 }
             };
+            // **Distance only clears beside a shared edge.** Two faces
+            // that share an edge part within the band of each other out
+            // to about K·ε over the sine of their opening, far past the
+            // cells that touch the edge. A pair of them that distance
+            // has not cleared is the certificate's, near every shared
+            // edge, asked first on the strip to the edge
+            // ([`injective::strip`]); it never reaches distance, which
+            // could neither clear it nor tell a parting in the band from
+            // a coincidence.
+            // The pair the certificate reads, with its two locals and
+            // whether it is routed: its cells touch through a shared
+            // cell, or it is routed as above. A pair is routed only where
+            // none of the distance path's clears (`parted_in_depth` at the
+            // root, `parted_on_faces`, `parted_about_loci`) clears it: what
+            // distance clears is no crossing.
             let near = if meet || sh.is_empty() || apart {
                 None
             } else {
                 let la = self.locals.get(false, task.i, x, pair.a, band);
                 let lb = self.locals.get(true, task.j, y, pair.b, band);
                 let near = Near::of(sh, &la, &lb);
-                (!near.is_empty()).then_some((near, la, lb))
+                if !near.is_empty() {
+                    Some((near, la, lb, false))
+                } else if !same
+                    && sh.shares_edge()
+                    && !{
+                        let region = &mut self.region;
+                        let mut off = |side_b: bool, p: (f64, f64)| {
+                            let (index, w) = if side_b { (task.j, y) } else { (task.i, x) };
+                            matches!(
+                                region.station(side_b, index, w, p),
+                                Some(FaceContainment::Out)
+                            )
+                        };
+                        distance_clears(
+                            &mut self.locals,
+                            &task,
+                            (x, y),
+                            (c, band),
+                            floor,
+                            Interval::from_certified,
+                            &mut off,
+                        )
+                    }
+                {
+                    Some((sh.as_near(), la, lb, true))
+                } else {
+                    None
+                }
             };
             if meet || near.is_some() {
                 let outcome = if meet {
@@ -2644,15 +2707,39 @@ where
                             refine: None,
                         }
                     }
-                } else if let Some((near, la, lb)) = &near {
+                } else if let Some((near, la, lb, routed)) = &near {
                     let (px, py) = (piece_of(x, pair.a, la), piece_of(y, pair.b, lb));
-                    if same {
+                    let faces = (&x.poses, &y.poses);
+                    let read = if same {
                         injective::certify_self(&px, &py, near, band, &x.poses)
+                    } else if *routed {
+                        // A routed pair is asked twice: on the strip, the
+                        // two pieces grown to a shared edge, which holds
+                        // the edge their faces part along; where that does
+                        // not certify, on its own cells. Its `near` is the
+                        // faces' shared edges.
+                        injective::strip(&px, &py, sh, band, faces).unwrap_or_else(|| {
+                            injective::certify_pair_in(&px, &py, near, band, faces)
+                        })
                     } else {
-                        injective::certify_pair_in(&px, &py, near, band, (&x.poses, &y.poses))
+                        injective::certify_pair_in(&px, &py, near, band, faces)
+                    };
+                    // A pair of two faces the certificate splits may be
+                    // shown to cross instead; no pair the certificate
+                    // certifies or refuses is asked.
+                    if !same && matches!(read, Outcome::Split { .. }) {
+                        let region = &mut self.region;
+                        let mut inside = |side_b: bool, u: (f64, f64), v: (f64, f64)| {
+                            let (index, w) = if side_b { (task.j, y) } else { (task.i, x) };
+                            region.ask(side_b, index, w, Cell::on(w, u, v)) == CellRegion::Inside
+                        };
+                        injective::shown_to_cross(&px, &py, band, &mut inside)
+                            .map_or(read, Outcome::Crosses)
+                    } else {
+                        read
                     }
                 } else {
-                    unreachable!("a touching pair meets or is near")
+                    unreachable!("a pair the certificate reads meets, is near or is routed")
                 };
                 // `CUSP_DEPTH` is read against the pair's split count, not
                 // a cell's area: the dial counts the pair's halvings
@@ -2689,6 +2776,11 @@ where
                         walk.receipt.refused += 1;
                         return self.refuse_below(r);
                     }
+                    Outcome::Crosses(p) => {
+                        walk.receipt.violated += 1;
+                        self.side_change = Some(p);
+                        return ControlFlow::Break(());
+                    }
                     Outcome::Cusp { .. } => {
                         unreachable!("read as a split or a refusal above")
                     }
@@ -2713,7 +2805,13 @@ where
                             })
                         } else {
                             walk.split(task, |floor| {
-                                let near = near.as_ref().map(|(near, _, _)| near);
+                                // A routed pair's near set is its faces' shared
+                                // edges, read to route it; it is cut as any
+                                // other pair, never off a shared line's side.
+                                let near = near
+                                    .as_ref()
+                                    .filter(|(_, _, _, routed)| !routed)
+                                    .map(|(near, _, _, _)| near);
                                 split_by(
                                     pair,
                                     x,
@@ -5498,6 +5596,26 @@ fn apart_by_support(
     })
 }
 
+/// Whether one of the distance path's clears past the box and the
+/// support clears the pair of `task` against `c`: the two faces' depths at
+/// the root ([`parted_in_depth`]), the injectivity question's part of each
+/// cell ([`parted_on_faces`]), and the cells' depths about a curved
+/// carrier's locus ([`parted_about_loci`]). `search` is the walk's floor,
+/// `lift` the scalar's enclosure and `off` the station test, as there.
+fn distance_clears<T: geom_brep::ScalarLanes>(
+    locals: &mut LocalMemo,
+    task: &Task,
+    (x, y): (&Window<'_, T>, &Window<'_, T>),
+    (c, band): (Interval, Band),
+    search: bool,
+    lift: impl Fn(T) -> Interval,
+    off: Off<'_>,
+) -> bool {
+    (task.pair.depth == 0 && parted_in_depth(x, y, c, band, lift))
+        || parted_on_faces(locals, task, (x, y), c, band, search, off)
+        || parted_about_loci(locals, task, (x, y), c, band, true, off)
+}
+
 /// **Whether two cells are apart by more than `c` along a direction,
 /// each side's cell read as the face's part of it**:
 /// [`apart_by_support`] over each side's part as [`cell_hulls`] reads
@@ -6822,6 +6940,7 @@ impl<T: geom_core::Certifies> ClearanceLaneOf<T> for ClearanceLane<T> {
             BoundVerdict::Holds => BoundVerdict::Holds,
             BoundVerdict::Exceeded => BoundVerdict::Exceeded,
             BoundVerdict::Refused(r) => BoundVerdict::Refused(r),
+            BoundVerdict::Crossed(p) => BoundVerdict::Crossed(p),
             BoundVerdict::Violated(()) => BoundVerdict::Violated(
                 violation.unwrap_or_else(|| unreachable!("the sweep stops at the verifier's `Ok`")),
             ),
@@ -6916,8 +7035,12 @@ pub enum Embedding {
     /// Every pair of the scope's faces, each face against itself
     /// included, is certified apart off the cells of M it shares.
     Embedded,
-    /// Two points of the boundary that are not one point of it, which
-    /// the verifier decided coincide.
+    /// The boundary is not injective, with a witness ([`Crossing`]): two
+    /// points of pieces that do not meet, decided within ε of each other
+    /// (a coincidence; a separation in the band is declined, and two faces
+    /// that share an edge are never told one, since distance only clears
+    /// their pairs), or a pair of cells shown to cross by a change of side
+    /// ([`SideChange`]).
     Crosses(Crossing),
     /// The engine could not certify the scope embedded: never read as
     /// [`Self::Embedded`].
@@ -6925,17 +7048,60 @@ pub enum Embedding {
 }
 
 /// **A verified self-intersection**: the verdict door's witness.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Crossing {
+    /// Two points of pieces that do not meet, decided within ε of each
+    /// other: the verifier's.
+    Coincidence {
+        /// The face holding the first point, then the face holding the
+        /// second: the same face when one face folds through itself.
+        faces: (FaceKey, FaceKey),
+        /// The two points, each as a `(u, v)` of its face's stored chart.
+        stations: [(f64, f64); 2],
+        /// How far apart the two points are at most, in metres: the
+        /// upper end of the separation decided not strictly positive at
+        /// [`SELF_INTERSECTION_GAP`].
+        distance: f64,
+    },
+    /// A path of one face through another, shown by a change of side:
+    /// the walk's ([`SideChange`]).
+    SideChange(Box<SideChange>),
+}
+
+impl Crossing {
+    /// The two faces the witness names: the coincidence's, or the face
+    /// whose path crosses and the face it crosses.
+    #[must_use]
+    pub fn faces(&self) -> (FaceKey, FaceKey) {
+        match self {
+            Self::Coincidence { faces, .. } => *faces,
+            Self::SideChange(p) => p.faces,
+        }
+    }
+}
+
+/// **Two cells shown to cross** (`[topology.tiers]`): a path in one
+/// face's cell from one side of the other face's carrier to the other,
+/// each side decided past the band, the path's cell inside its face, and
+/// every point where the path can meet that carrier inside the other
+/// face.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Crossing {
-    /// The face holding the first point, then the face holding the
-    /// second: the same face when one face folds through itself.
+pub struct SideChange {
+    /// The face whose path crosses, then the face it crosses.
     pub faces: (FaceKey, FaceKey),
-    /// The two points, each as a `(u, v)` of its face's stored chart.
-    pub stations: [(f64, f64); 2],
-    /// How far apart the two points are at most, in metres: the upper
-    /// end of the separation decided not strictly positive at
-    /// [`SELF_INTERSECTION_GAP`].
-    pub distance: f64,
+    /// The path's two ends, each a `(u, v)` of the first face's chart.
+    pub path: [(f64, f64); 2],
+    /// The other face's carrier's signed distance at each end, metres:
+    /// its end nearest zero, past the band, the first positive and the
+    /// second negative.
+    pub distances: [f64; 2],
+    /// Where it crosses: a rectangle of the second face's chart holding
+    /// every point where the path can meet its carrier, decided inside
+    /// the face.
+    pub at: ((f64, f64), (f64, f64)),
+    /// The same points in space: a box, its low corner then its high
+    /// one, holding every point of the path that can meet the carrier.
+    pub place: [[f64; 3]; 2],
 }
 
 /// [`embedded`]'s answer and the cells it rests on.
@@ -6972,10 +7138,15 @@ pub struct EmbeddingReport {
 /// **The witness is the verifier's own**: of the stations the engine
 /// places on the two faces, the pair whose separation, read on the
 /// candidate's carriers ([`Candidate::enclosure`]), is least at its
-/// upper end, decided at the strict site, where a separation in the band
-/// is a coincidence. A pair of one face that the face itself joins
+/// upper end, decided `Zero` at the strict site: at most ε apart. A
+/// separation in the band is neither a coincidence nor a gap, and the
+/// pair is declined. A pair of one face that the face itself joins
 /// within the band (`Enclosure::joins`) is one point of the boundary
-/// there, so it is passed over for the next.
+/// there, so it is passed over for the next. Between two faces that
+/// share an edge, distance only clears a pair of cells: what it does not
+/// clear is the certificate's (`injective::strip`), which certifies it,
+/// or splits it unless the pair is shown to cross by a change of side
+/// (`injective::shown_to_cross`), the other witness, a [`SideChange`].
 ///
 /// **`band` beside a verdict decided at a tolerance.** Nothing ties the
 /// two: `of`'s facts carry no tolerance. Its runs are lengths, but an
@@ -7028,7 +7199,7 @@ pub fn embedded<
         for (stations, distance) in pairs {
             ask.confirms(distance, band)?;
             if !over.joins(stations[0], stations[1], band) {
-                return Ok(Crossing {
+                return Ok(Crossing::Coincidence {
                     faces,
                     stations,
                     distance: distance.hi(),
@@ -7043,6 +7214,7 @@ pub fn embedded<
     let verdict = match report.verdict {
         BoundVerdict::Holds => Embedding::Embedded,
         BoundVerdict::Violated(crossing) => Embedding::Crosses(crossing),
+        BoundVerdict::Crossed(c) => Embedding::Crosses(Crossing::SideChange(Box::new(c))),
         BoundVerdict::Refused(refusal) => Embedding::Refused(refusal),
         BoundVerdict::Within(_) | BoundVerdict::Exceeded => {
             unreachable!("the strict question has no upper bound")
@@ -10910,6 +11082,7 @@ mod first_finding_rows {
                 lower_refusal: None,
                 upper_refusal: None,
                 violation: None,
+                side_change: None,
                 within: None,
                 box_dependent: core::cell::Cell::new(None),
                 verify: |_: Candidate<'_, '_, Interval>| Err::<(), _>("declined".to_owned()),
@@ -10977,6 +11150,7 @@ mod first_finding_rows {
             lower_refusal: None,
             upper_refusal: None,
             violation: None,
+            side_change: None,
             within: None,
             box_dependent: core::cell::Cell::new(None),
             verify: |_: Candidate<'_, '_, Interval>| Err::<(), _>("declined".to_owned()),
@@ -12233,6 +12407,7 @@ mod pole_part_rows {
             lower_refusal: None,
             upper_refusal: None,
             violation: None,
+            side_change: None,
             within: None,
             box_dependent: core::cell::Cell::new(None),
             verify: |_: Candidate<'_, '_, f64>| Err::<(), _>("unasked".to_owned()),
@@ -12827,9 +13002,15 @@ mod self_join_rows {
                 report.verdict, report.receipt
             )
         };
-        assert_eq!(c.faces, (top, top), "the crossing is the top's own: {c:?}");
+        let super::Crossing::Coincidence {
+            faces, stations, ..
+        } = c
+        else {
+            panic!("the folded top crosses itself at a coincidence: {c:?}")
+        };
+        assert_eq!(faces, (top, top), "the crossing is the top's own: {c:?}");
         assert!(
-            (c.stations[0].0 - c.stations[1].0).abs() > 0.2,
+            (stations[0].0 - stations[1].0).abs() > 0.2,
             "the stations are far apart along the face: {c:?}"
         );
     }

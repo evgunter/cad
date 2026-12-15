@@ -1086,6 +1086,21 @@ impl Shared {
         self.edges.is_empty() && self.vertices.is_empty()
     }
 
+    /// Whether the two faces share an edge.
+    pub(crate) fn shares_edge(&self) -> bool {
+        !self.edges.is_empty()
+    }
+
+    /// The shared edges, and no shared vertex, as the [`Near`] of a pair
+    /// whose cells may hold none of them in common: the edges the pair
+    /// may part along.
+    pub(crate) fn as_near(&self) -> Near {
+        Near {
+            edges: self.edges.clone(),
+            vertices: Vec::new(),
+        }
+    }
+
     /// The cell the two scopes meet on: an edge where they share one,
     /// else a vertex.
     pub(crate) fn cell(&self, x: &Boundary) -> Option<SharedCell> {
@@ -1173,9 +1188,14 @@ impl Local {
     }
 }
 
-/// **The shared features a cell pair touches through**: those neither
-/// cell's ball is clear of. Empty means the two cells hold no common
-/// point of M.
+/// **The shared features a cell pair is read against**: the cells of M
+/// the two faces share that the certificate takes as where the pair's
+/// images may meet, each separator vanishing on them. Two readings make
+/// one: [`Near::of`], the features neither cell's ball is clear of (a
+/// pair that touches; empty means the two cells hold no common point of
+/// M), and [`Shared::as_near`], every edge the faces share, for a pair
+/// of two faces that share an edge that distance did not clear, whose
+/// cells may hold none of them in common.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Near {
     /// `(index in the first face's boundary, index in the second's)`.
@@ -1236,7 +1256,25 @@ pub(crate) struct Piece<'a> {
     pub(crate) ball: Ball,
 }
 
-impl Piece<'_> {
+impl<'a> Piece<'a> {
+    /// This piece's face over the rectangle `u × v`, with that
+    /// rectangle's `local` boundary and `ball`.
+    fn grown<'b>(&self, (u, v): ((f64, f64), (f64, f64)), local: &'b Local, ball: Ball) -> Piece<'b>
+    where
+        'a: 'b,
+    {
+        Piece {
+            face: self.face,
+            surface: self.surface,
+            whole: self.whole,
+            boundary: self.boundary,
+            u,
+            v,
+            local,
+            ball,
+        }
+    }
+
     /// Whether the cell holds the face's vertex `v`: its ball is not
     /// decided clear of it ([`Local`]).
     fn holds(&self, v: VertexKey) -> bool {
@@ -1260,6 +1298,9 @@ pub(crate) enum Outcome {
         /// smaller cell of that side changes.
         refine: Option<Refine>,
     },
+    /// The two cells are shown to cross ([`shown_to_cross`]): the walk's
+    /// conviction, where `Refuse` is its "cannot".
+    Crosses(crate::clearance::SideChange),
     /// No arm can hold at any depth: refused now, typed.
     Refuse(EngineRefusal),
     /// The two faces meet at wedge 0 or 2π on the shared edge, which
@@ -1431,6 +1472,107 @@ pub(crate) fn certify_pair_in(
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
     departure(x, y, near, band, true, faces)
+}
+
+/// **The strip**: a pair of two faces that share an edge, whose two
+/// cells hold no shared feature in common (`Near::of` of their locals is
+/// empty: one piece may hold the edge and the other not), certified on
+/// the two pieces grown to hold it.
+///
+/// **What a certificate claims.** [`certify_pair_in`] answering
+/// `Certified` on pieces `X` and `Y` says: for `p` a point of `X`'s face
+/// in `X`'s rectangle and `q` one of `Y`'s face in `Y`'s, `S(p) = S(q)`
+/// only on a shared cell the pair is near, where `f` is injective, but
+/// for the points the presentations drop (the module's ε concessions).
+/// Every separator signs `ψ` over the whole presented rectangle (its
+/// jet and image are the rectangle's, [`sign_on`]), whose pieces cover
+/// the face's part of the piece's rectangle ([`Presented`], and
+/// [`departure`] on a face presented in two pieces), so the claim
+/// is of point sets and is monotone in them: certified on `X' ⊇ X` and
+/// `Y' ⊇ Y` it holds on `X` and `Y`.
+///
+/// **The hull.** For each shared edge, each piece's rectangle is grown
+/// to hold that edge's chart image on its own face ([`strip_rect`]),
+/// the grown piece's ball ([`chart_ball`], read as a cell's is) and
+/// [`Local`] are read afresh, and the pair is asked as any pair near a
+/// shared cell is: near the features
+/// [`Near::of`] reads on the two grown locals, and levered by
+/// [`extent_of`] at the least run over every shared edge the grown
+/// balls take in. Both pieces are grown: a piece that holds
+/// no shared cell is presented with no zero, read by the separator's
+/// value against the band, which is what a pair parting within the band
+/// beside a shallow wedge cannot pass.
+///
+/// **Chart the grown rectangle holds off the face.** No separator's
+/// claim needs a piece inside its face's boundary. The presentation
+/// clips the grown rectangle by the grown piece's own `Local`; chart
+/// points it keeps off the face only widen what is signed. A side read
+/// past the shared cell ([`Zero::Past`]) rests on the carrier's own
+/// injectivity over its chart ([`by_kind`]), not on the trim. The
+/// carrier arm holds a piece lying along a crease to tier 3's turn of
+/// that edge ([`held_to_turns`]): the grown piece lies along it by
+/// construction. Of `X`, the grown reading drops only points near a
+/// line of the face or near a side of the grown rectangle that is a side
+/// of `X`'s rectangle too, which `X`'s own reading drops.
+///
+/// `None` where no hull certifies, a grown pair's refusal included: it
+/// is the grown rectangle's, not the pair's, and the pair goes on as a
+/// pair near every shared edge. Only a line edge on a plane is grown
+/// to; any other shared edge is skipped.
+pub(crate) fn strip(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    shared: &Shared,
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+) -> Option<Outcome> {
+    shared.edges.iter().find_map(|&(i, j)| {
+        let ((ux, vx), (uy, vy)) = (strip_rect(x, i)?, strip_rect(y, j)?);
+        let (bx, by) = (chart_ball(x.surface, ux, vx), chart_ball(y.surface, uy, vy));
+        let (lx, ly) = (
+            Local::of(x.boundary, bx, band),
+            Local::of(y.boundary, by, band),
+        );
+        let near = Near::of(shared, &lx, &ly);
+        if near.is_empty() {
+            return None;
+        }
+        let (hx, hy) = (x.grown((ux, vx), &lx, bx), y.grown((uy, vy), &ly, by));
+        match certify_pair_in(&hx, &hy, &near, band, faces) {
+            certified @ Outcome::Certified { .. } => Some(certified),
+            _ => None,
+        }
+    })
+}
+
+/// **A piece's rectangle grown to hold the shared edge `i`**: the hull
+/// of the rectangle and the edge's two ends in the chart, on a plane
+/// whose edge is a line. `None` on any other face or edge, or where an
+/// end's place does not certify or read finite.
+fn strip_rect(p: &Piece<'_>, i: usize) -> Option<((f64, f64), (f64, f64))> {
+    let Surface::Plane { frame } = p.surface else {
+        return None;
+    };
+    let (carrier, (t0, t1)) = p.boundary.edges.get(i)?.arc.as_ref()?;
+    if carrier.is_curved() {
+        return None;
+    }
+    let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
+    let (mut u, mut v) = (p.u, p.v);
+    for t in [*t0, *t1] {
+        let d = carrier.eval(t) - origin;
+        let (cu, cv) = (d.dot(u_ref), d.dot(v_ref));
+        if !(cu.is_certified() && cv.is_certified())
+            || ![cu.lo(), cu.hi(), cv.lo(), cv.hi()]
+                .iter()
+                .all(|c| c.is_finite())
+        {
+            return None;
+        }
+        u = (u.0.min(cu.lo()), u.1.max(cu.hi()));
+        v = (v.0.min(cv.lo()), v.1.max(cv.hi()));
+    }
+    Some((u, v))
 }
 
 // ------------------------------------------------------------ helpers
@@ -17889,6 +18031,194 @@ fn through_read(v: VertexKey, against: Option<&Presented<'_>>) -> bool {
     })
 }
 
+/// **Two cells shown to cross** (`[topology.tiers]`, "A pair of cells
+/// shown to cross"). One cell holds two stations whose points stand past
+/// the band on opposite sides of the other face's carrier, its signed
+/// distance read in closed form ([`implicit_of`]); the straight path
+/// between them in the cell's chart lies in the cell, which is placed
+/// inside its own face; the path's pieces not decided past the band,
+/// which hold every point where it can meet that carrier, are placed in
+/// the other face's chart and inside the other face, so off what the two
+/// cells share ([`where_it_meets`]). `inside(side_b, u, v)` places a
+/// rectangle of `a`'s chart (`false`) or `b`'s (`true`) in its face. Read
+/// each way round; `None` where neither shows it: the crossed face not a
+/// plane or a cylinder ([`chart_placement`]), no two stations past the
+/// band on opposite sides, or a placement not decided inside. Only the
+/// shortest path between opposite stations is read.
+pub(crate) fn shown_to_cross(
+    a: &Piece<'_>,
+    b: &Piece<'_>,
+    band: Band,
+    inside: &mut dyn FnMut(bool, (f64, f64), (f64, f64)) -> bool,
+) -> Option<crate::clearance::SideChange> {
+    passes(a, b, false, band, inside).or_else(|| passes(b, a, true, band, inside))
+}
+
+/// [`shown_to_cross`] with `x`'s cell holding the path and `y`'s face
+/// crossed; `x_is_b` is which side of the pair `x` is. `x`'s cell is
+/// placed inside its face, so every path in it is; the path read is the
+/// shortest between two stations decided on opposite sides.
+///
+/// The crossed face is a plane or a cylinder: [`chart_placement`] places
+/// a box in no other chart, so no side is read for any other carrier.
+/// Such a face's window holds more than the face (never
+/// `Region::Whole`, which reads every cell inside, its boundary's
+/// included), so `inside` decides the meeting set's placement against
+/// the face's trim. A carrier admitted here whose window is the face
+/// would place a meeting set on its boundary.
+fn passes(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    x_is_b: bool,
+    band: Band,
+    inside: &mut dyn FnMut(bool, (f64, f64), (f64, f64)) -> bool,
+) -> Option<crate::clearance::SideChange> {
+    if !matches!(y.surface, Surface::Plane { .. } | Surface::Cylinder { .. }) {
+        return None;
+    }
+    debug_assert!(
+        !y.whole,
+        "a plane's or a cylinder's window holds more than its face"
+    );
+    let psi = Psi::Carrier(implicit_of(y, band)?);
+    let (u, v) = (x.u, x.v);
+    let m = |(l, h): (f64, f64)| geom::mid_param(l, h);
+    let stations = [
+        (u.0, v.0),
+        (u.1, v.0),
+        (u.1, v.1),
+        (u.0, v.1),
+        (m(u), v.0),
+        (u.1, m(v)),
+        (m(u), v.1),
+        (u.0, m(v)),
+        (m(u), m(v)),
+    ];
+    let side = |(su, sv): (f64, f64)| {
+        let s = psi
+            .value(x.surface.point_eval(su, sv))
+            .filter(|s| s.is_certified())?;
+        match decide(SELF_INTERSECTION_DEPARTURE, Margin::of(s), band) {
+            Ok(Sign::Positive) => Some((true, s.lo())),
+            Ok(Sign::Negative) => Some((false, s.hi())),
+            _ => None,
+        }
+    };
+    let read: Vec<((f64, f64), bool, f64)> = stations
+        .iter()
+        .filter_map(|&st| side(st).map(|(up, d)| (st, up, d)))
+        .collect();
+    let about_u = geom::mid_param(y.u.0, y.u.1);
+    let length = |p: (f64, f64), q: (f64, f64)| (q.0 - p.0).abs() + (q.1 - p.1).abs();
+    let ((p, dp), (q, dq)) = read
+        .iter()
+        .filter(|r| r.1)
+        .flat_map(|&(p, _, dp)| {
+            read.iter()
+                .filter(|r| !r.1)
+                .map(move |&(q, _, dq)| ((p, dp), (q, dq)))
+        })
+        .min_by(|l, r| length(l.0.0, l.1.0).total_cmp(&length(r.0.0, r.1.0)))?;
+    if !inside(x_is_b, u, v) {
+        return None;
+    }
+    let along = |t: f64| (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
+    let (s0, s1) = where_it_meets(x, &psi, (p, q), (0.0, 1.0), band)
+        .ok()
+        .flatten()?;
+    let (a, b) = (along(s0), along(s1));
+    let enc = x
+        .surface
+        .rect_enclosure((a.0.min(b.0), a.0.max(b.0)), (a.1.min(b.1), a.1.max(b.1)));
+    if ![enc.x, enc.y, enc.z].iter().all(|c| c.is_certified()) {
+        return None;
+    }
+    let place = [
+        [enc.x.lo(), enc.y.lo(), enc.z.lo()],
+        [enc.x.hi(), enc.y.hi(), enc.z.hi()],
+    ];
+    let at = chart_placement(y.surface, enc, about_u)?;
+    inside(!x_is_b, at.0, at.1).then_some(crate::clearance::SideChange {
+        faces: (x.face, y.face),
+        path: [p, q],
+        distances: [dp, dq],
+        at,
+        place,
+    })
+}
+
+/// **Where the path `ends.0 → ends.1` of `x`'s chart can meet `psi`'s
+/// carrier**: the hull, in the path's parameter over its part `s`, of its
+/// pieces not decided past the band: `Ok(None)` where every piece is
+/// decided past it, `Err(())` where a value does not certify. A piece
+/// not decided is kept whole where its value lies within the band (all
+/// of it can meet the carrier) or spans no more than the band, and is
+/// halved otherwise, until its parameters no longer halve.
+fn where_it_meets(
+    x: &Piece<'_>,
+    psi: &Psi,
+    ends: ((f64, f64), (f64, f64)),
+    s: (f64, f64),
+    band: Band,
+) -> Result<Option<(f64, f64)>, ()> {
+    let (p, q) = ends;
+    let at = |t: f64| (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
+    let (a, b) = (at(s.0), at(s.1));
+    let enc = x
+        .surface
+        .rect_enclosure((a.0.min(b.0), a.0.max(b.0)), (a.1.min(b.1), a.1.max(b.1)));
+    let value = psi.value(enc).filter(|v| v.is_certified()).ok_or(())?;
+    if matches!(
+        decide(SELF_INTERSECTION_DEPARTURE, Margin::of(value), band),
+        Ok(Sign::Positive | Sign::Negative)
+    ) {
+        return Ok(None);
+    }
+    // These read the band only to stop halving: a piece kept whole
+    // widens the hull, and decides no side.
+    let within = value.lo() > -band.escalate() && value.hi() < band.escalate();
+    let mid = geom::mid_param(s.0, s.1);
+    if within || value.hi() - value.lo() <= band.escalate() || !(s.0 < mid && mid < s.1) {
+        return Ok(Some(s));
+    }
+    let lo = where_it_meets(x, psi, ends, (s.0, mid), band)?;
+    let hi = where_it_meets(x, psi, ends, (mid, s.1), band)?;
+    Ok(match (lo, hi) {
+        (Some(l), Some(h)) => Some((l.0, h.1)),
+        (l, h) => l.or(h),
+    })
+}
+
+/// **Where the points of a box lie in a carrier's chart**, as a rectangle
+/// holding the place of every point of the box that is on the carrier: a
+/// plane's affine chart, or a cylinder's height and its angle within half
+/// a turn of `about_u`. `None` for a carrier with no such placement here,
+/// or where the enclosure does not certify.
+fn chart_placement(
+    surface: &Surface<Interval>,
+    p: Point3<Interval>,
+    about_u: f64,
+) -> Option<ChartRect> {
+    let (cu, cv) = match surface {
+        Surface::Plane { frame } => {
+            let d = p - frame.origin();
+            (d.dot(frame.u_ref()), d.dot(frame.v_ref()))
+        }
+        Surface::Cylinder { frame, .. } => {
+            let d = p - frame.origin();
+            let angle = turned_about(d.dot(frame.v_ref()), d.dot(frame.u_ref()), about_u);
+            (angle, d.dot(frame.axis()))
+        }
+        _ => return None,
+    };
+    (cu.is_certified() && cv.is_certified()).then(|| ((cu.lo(), cu.hi()), (cv.lo(), cv.hi())))
+}
+
+/// The angle of `(x, y)` within half a turn of `about`.
+fn turned_about(y: Interval, x: Interval, about: f64) -> Interval {
+    geom::Azimuth::of(y, x).near(Interval::from_bounds(about, about))
+}
+
 /// The carrier of a face as a separator.
 fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
     Some(match *piece.surface {
@@ -27643,6 +27973,112 @@ mod presentation_rows {
             (3, (l, w), (0.0, w), [3, 4]),
             (4, (0.0, w), (0.0, 0.0), [4, 1]),
         ])
+    }
+
+    /// **The strip drops no point of the face in the cell**
+    /// ([`strip`]'s concession sentence): on the sector sliver's face (a
+    /// parallelogram on `(10, 1)` and `(2e-4, 1e-3)`, as the walk reads
+    /// it), sharing its left side, a cell clear of that side is grown to
+    /// it ([`strip_rect`]) and presented against
+    /// it with the grown rectangle's own ball and [`Local`]. Every point of
+    /// the face in the cell, on a grid of the face's own coordinates
+    /// held off its sides, lies in a rectangle of the grown presentation.
+    /// Red if the grown rectangle does not hold the cell, or the grown
+    /// reading clips by a boundary it did not read.
+    #[test]
+    fn the_strip_drops_no_point_of_the_face_in_the_cell() {
+        let corners = |b: &mut Boundary, pts: [(f64, f64); 4]| {
+            for (n, (x, y)) in (1..).zip(pts) {
+                b.vertices
+                    .insert(vertex(n), Point3::new(iv0(x), iv0(y), iv0(0.0)));
+            }
+        };
+        // A face on the vectors `a` and `b` from the origin, its left side
+        // (edge index 3) from `b` back to the origin.
+        let face = |a: (f64, f64), b: (f64, f64)| {
+            let far = (a.0 + b.0, a.1 + b.1);
+            let (plane, mut face) = segments(&[
+                (1, (0.0, 0.0), a, [1, 2]),
+                (2, a, far, [2, 3]),
+                (3, far, b, [3, 4]),
+                (4, b, (0.0, 0.0), [4, 1]),
+            ]);
+            corners(&mut face, [(0.0, 0.0), a, far, b]);
+            (plane, face, move |s: f64, t: f64| {
+                (s * a.0 + t * b.0, s * a.1 + t * b.1)
+            })
+        };
+        let (plane, sliver, on_sliver) = face((10.0, 1.0), (2e-4, 1e-3));
+        let cases = [
+            ("a sliver cell beside its middle", ((2.5, 5.0), (0.2, 0.55))),
+            (
+                "a sliver cell short of its far end",
+                ((5.0, 7.5), (0.45, 0.8)),
+            ),
+            ("a sliver cell past one long side", ((4.0, 6.0), (0.5, 0.7))),
+        ];
+        let holds = |p: &Presented<'_>, (cu, cv): (f64, f64)| {
+            let (x, y) = match p.map {
+                Map::Chart => (cu, cv),
+                Map::Affine { o, a, b } => {
+                    let m = |i: Interval| geom::mid_param(i.lo(), i.hi());
+                    let (du, dv) = (cu - m(o[0]), cv - m(o[1]));
+                    let det = m(a[0]) * m(b[1]) - m(a[1]) * m(b[0]);
+                    (
+                        (du * m(b[1]) - dv * m(b[0])) / det,
+                        (m(a[0]) * dv - m(a[1]) * du) / det,
+                    )
+                }
+            };
+            let slack = |(lo, hi): (f64, f64)| 1e-12 * (1.0 + lo.abs().max(hi.abs()));
+            let within = |t: f64, r: (f64, f64)| r.0 - slack(r) <= t && t <= r.1 + slack(r);
+            within(x, p.x) && within(y, p.y)
+        };
+        let (b, on_face) = (&sliver, &on_sliver);
+        for (what, (u, v)) in cases {
+            let ball = chart_ball(&plane, u, v);
+            let local = Local::of(b, ball, band());
+            let cell = Piece {
+                face: FaceKey::default(),
+                surface: &plane,
+                whole: false,
+                boundary: b,
+                u,
+                v,
+                local: &local,
+                ball,
+            };
+            assert!(
+                !local.edges.contains(&3),
+                "{what}: the cell is clear of the shared side"
+            );
+            let (gu, gv) = strip_rect(&cell, 3).expect("a plane's line side grows the cell");
+            let grown_ball = chart_ball(&plane, gu, gv);
+            let grown_local = Local::of(b, grown_ball, band());
+            let grown = cell.grown((gu, gv), &grown_local, grown_ball);
+            let read = match present_plane(&grown, &[3], &[], band()) {
+                Ok(read) => read,
+                Err(e) => panic!("{what}: the grown cell is presented against the side: {e:?}"),
+            };
+            let pieces = read.pieces();
+            let inside = |c: (f64, f64)| u.0 <= c.0 && c.0 <= u.1 && v.0 <= c.1 && c.1 <= v.1;
+            let mut read_points = 0;
+            for i in 1..400 {
+                for j in 1..20 {
+                    let c = on_face(f64::from(i) / 400.0, f64::from(j) / 20.0);
+                    if !inside(c) {
+                        continue;
+                    }
+                    read_points += 1;
+                    assert!(
+                        pieces.iter().any(|q| holds(q, c)),
+                        "{what}: the face's point {c:?} is in the grown reading {:?}",
+                        pieces.iter().map(|q| (q.x, q.y)).collect::<Vec<_>>()
+                    );
+                }
+            }
+            assert!(read_points > 0, "{what}: the cell holds points of the face");
+        }
     }
 
     /// **`present_plane`, a strip's middle**: a cell across a thin face,

@@ -780,6 +780,8 @@ BOUND_AS = {
     "ClearanceRefusal": "Verdict.refusal",
     "Witness": "Verdict.pair",
     "GeometryWitness": "ClearancePair",
+    # A crossing told by a change of side reads on `Verdict.side_change`.
+    "SideChangeWitness": "Verdict.side_change",
     "DocumentId": "Doc.id",
     "IN": "inch",
     # THE SECOND SAME-SPELLED PAIR was here, and this roster is where
