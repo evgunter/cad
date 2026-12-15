@@ -1635,3 +1635,11 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 ## 2026-12-15 05:14Z — Ev on PR 8761 (7724375747, 05:13:59Z): "is anything more needed from me? if not, can you remove the [ev] marker?"
 - Done: [ev] off 8761's title (retitled without the struck removal); body has a Decided header (old body saved ev12/pr/8761-body-before-0514Z.md); replied. Told Ev PR 8752 is the one other [ev] of mine: its only open point is whether Ev wants a per-lane N weighed; if not, settled with one N and marker comes off.
 - LESSON: when Ev has answered and nothing more is needed, take [ev] off at once (Ev had to ask).
+
+## 2026-12-15 05:20Z check-in (after compaction)
+- Re-read from origin/main 8e7ac6897f: orchestration-model, implementer-discipline, reviewer-style-lane, REVIEW-STYLE-DISPATCH, ev-pr, MEMORY index, work/README. No rule drift vs acf0db7e0a. SECOND-REVIEWER-PROTOCOL to read at the dual dispatch.
+- No comment from Ev since 05:14Z on 8752, 8761, 9308, 9312, 9329, 9335.
+- PR 9329 head 053ba15ac6 (05:01Z, D1: line_side decides past f64's range); hosted run in progress; implementer mid-turn ("D1 committed; probing inputs, filing item per ruling E"). Not frozen.
+- PR 9312 head 24f45829cb (04:55Z: F-fixes 2d4d7a7cb6, merge of main, one bvh dependency); hosted run still QUEUED at 05:20Z (runner queue, a finding); implementer mid-turn ("merged main, running gates and suite"). Not frozen.
+- One-division implementer running; branch tesslane/one-division exists at 22ad073675; no report yet.
+- 8761: [ev] off (05:14Z). 8752 the one [ev] left.
