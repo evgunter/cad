@@ -29,8 +29,9 @@ The at-rest gate names tie points only by records or keys (the tie rule, `[ev]` 
 
 ## Owed
 
-- Decide where the vertex is minted: the union that builds the pinched face, or the carry that lands the record on the two edges. Either way, both edges are split at the touch's end and the record lands as a VV/VE tie the gate already reads.
-- Pin both rows on main's gate, and on `embedgate/gate` once it merges.
+- No vertex is minted (the ruling below). The meeting stays a point meeting of two edge interiors, backed by its edge–edge record and the boolean's door decision.
+- The carry reads the pair through the census's one reading, which names the point and each edge's parameter, and the door cites its decision. EMBEDGATE's gate re-derives the point through that same reading.
+- Pin both rows on main, and on `embedgate/gate` once its crossing reading lands.
 - Related: `a-union-bridging-rods-or-a-slab-across-their-touch-line-leaves-the-tangent-line-unrecorded.md` (the same bodies' tangent line, under the flipped gate).
 
 P1: EMBEDGATE's gate landing waits on it (its P1 row above).
@@ -44,14 +45,24 @@ P1: EMBEDGATE's gate landing waits on it (its P1 row above).
 
 So the gate's reading of the meeting is EMBEDGATE's, under its crossing row (`the-gate-has-no-tie-reading-for-two-edges-crossing-inside-a-solid`).
 
-**This row's part.** The carry did not treat the meeting as the text says. `Landing::minted` (`records::landings`) counted a minted pair as meeting at a point only where one cell is a vertex. So the landing on `EdgeEdge(31v3, 42v1)` cited the carried record alone, and two minted edges meeting at a point slipped past:
+**This row's part.** The carry did not treat the meeting as the text says. `Landing::minted` (`records::landings`) counted a minted pair as meeting at a point only where one cell is a vertex. So the landing on `EdgeEdge(31v3, 42v1)` cited the carried record alone.
 
-- `placed`'s `MintedMeeting` refusal;
-- the boolean's door decision (`minted_meeting` in `ops.rs` had no edge–edge arm);
-- the guards in the merge after the parting, the reduction's ring tie and `slit.rs`.
+Now there is one reading of how two edges' interiors meet: `census::edges_meet`, reached through `RecordConfirm::edges_meet`.
+- **What it returns.** `Nowhere`, `Along` (a run of one line or curve), or `Point`. `Point` carries the meeting point, the parameter on each edge's carrier, and the margin. The reading names exactly one point or refuses typed (`EdgesUnread::NotOne`).
+- **Pair order.** It reads the pair in key order, whatever order it is asked in.
+- **Who reads through it.** The record's confirm (`confirm_edge_edge`) dispatches through it. The carry reads every pair of two minted edges through it, a conventional vertex read as its closed edge among them, and lands the meeting it names. The boolean's door cites a `MintedEdgesMeet` decision with the margin the reading decided. Nothing re-derives the reading. No parameter is stored on the row: EMBEDGATE's gate re-derives the point through the same reading.
+- **What refuses.**
+  - A pair meeting at more than one point refuses `CarryRefusal::Unread`.
+  - An op with no one cut refuses a point meeting `MintedMeeting`, the slit's parting re-read included.
 
-Two minted edges are now a minted meeting where they meet at a point. Point against span is the census's own reading of the pair (`RecordConfirm::edges_meet_at_a_point`, `census::edges_meet_at_a_point`): a line crossing (`Meeting::Cross`) or a curved meeting off one carrier (`Interior::overlap` false). Two edges along one line or one curve stay a plain landing. The door decision's margin is the one that reading decided the meeting by.
+**Sweep.** I searched for `l.minted` / `landing.minted` and for every caller of `landings` and `carried_onto` / `carried_through`. All of them read the one predicate.
+- The merge after the parting mints nothing, so its guard cannot fire.
+- The reduction's ring tie divides one side only, so its guard cannot fire either.
+- The slit's re-read can reach the guard. It now refuses typed.
 
-**Sweep.** I searched for `l.minted` / `landing.minted` and for every caller of `landings` and `carried_onto` / `carried_through`. All of them read the one predicate, so the fix covers each door.
+**Blind spot.** An edge–face pair never counts as a minted meeting, because a division mints no face.
 
-**Blind spot.** A minted pair holding a conventional vertex already counted as a point meeting and keeps its old reading. Pairs of one edge and one face never count, because a division mints no face (`ops.rs` refuses one).
+**Can two minted edges meet more than once, with the decision about one?**
+- **Now:** no. The reading refuses `NotOne` before any decision.
+- **Before:** the first meeting was taken.
+- **Bodies.** Two lines meet at most once. A line or curve on a face–face record along a line (a plane against a cylinder, two cylinders) meets a cut once per edge pair. A record along a circle cut by a secant plane is the shape that could meet twice: a torus on a plate, cut by a box face at `x = c` with `R − r < c < R`. Every pose of that body I tried refuses `Unread` at the torus section's edge–face pair before the carry reaches the edge–edge pair.
