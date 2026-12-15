@@ -1581,3 +1581,9 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - No comment from Ev since 03:17Z. Main 79fbd73d9e, no drift vs acf0db7e0a, no incoming.
 - PR 9312: implementer silent since 02:55Z push (mid-turn, reading the inherited football red). STARTED the reviewer's DELTA READ on dc7151ffdb (reviewed head was 2eaba27a07; delta = 199b9c120d cull, 4a25ca9160 fixes, dc7151ffdb comment); 7 claims sent. Implementer told; fix-pass report still owed, relay it to the reviewer when it comes.
 - PR 9329: implementer pushed d6e1941681, 85d7457df9, 9528aa2f3e without merging main (messages queued behind its turn). Conflict was only work/tesslane/log.md (union locally; GitHub cannot). I MERGED main myself in wt-9329-merge and pushed d523557f25 (fast-forward push). Implementer told to pull before its next commit.
+
+## 2026-12-15 04:26Z — PR 9329 RULING D (twohomes/impl-fork-0425Z.md)
+- Lane's figures: six-term det3 body (needed to keep line_side's None bit for bit) costs mesh read_bounds +20-40% (fan 2000 7.1-7.6 -> 10.2-10.5 s release). Dot-of-cross body recovers it.
+- RULED (3): dot-of-cross body; geom_core::exact::line_side falls back to det3::<Dyadic> where the expansion is not finite and every coordinate is; None only for a non-finite coordinate. Replaces the keep-None half of ruling A. I checked: no design page describes that None; one shipped caller editor-core resolve/pick.rs:2537.
+- Asked for: rows (Some past range, None non-finite), new promise at Expansion, TRACE of every other reader (topo quad_lane), mesh identical to main, cost table re-taken, pick sentence, item closed, PR-body paragraph.
+- LOG at state-sync: rulings A, B, C, bounds-row ruling, D. PR body must state the behaviour change.
