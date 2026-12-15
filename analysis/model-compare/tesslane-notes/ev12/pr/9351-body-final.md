@@ -50,7 +50,7 @@ Each has a tracker row under `work/tesslane/`:
 
 ## Checks
 
-On the fix pass's head `f360d6043b`, hosted: lint, tests at three ε, the cost meter, the downstream crates and the merge check are green. The slow tests are 64 of 67; the three red rows are red on main with the same digests (`work/green/main-red-four-slow-mesh-rows-since-prs-9006-and-7272.md`). FINALCI
+On the fix pass's head `f360d6043b`, hosted: lint, tests at three ε, the cost meter, the downstream crates and the merge check are green. The slow tests are 64 of 67; the three red rows are red on main with the same digests (`work/green/main-red-four-slow-mesh-rows-since-prs-9006-and-7272.md`). Two commits follow that head, and their runs were not waited for: `a635fb26f6` moves one test into the division's own tests and makes it assert that its bodies' faces join one run (test and doc only), and `eba1ef4bdc` is the tracker and the review's record (`docs/second-reviewer-log/rows/PR-9351.md`).
 
 The rulings made on the way, with the alternative each time, are in `work/tesslane/log.md`, the entry "The one division of the turn is built and reviewed".
 

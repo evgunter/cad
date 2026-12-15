@@ -1916,3 +1916,21 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 ## 2026-12-15 17:10Z — check-in (the 17:09Z trigger)
 - No Ev comment since 14:02Z. Main 256183aaf2: no drift, nothing incoming. PR 9351 head f360d6043b; PR 9335 c717fb3e60.
 - Hosted on f360d6043b: test (app), mesh budget, merge ref, closure, change filter green; slow set 64/67 (main's three); lint in progress. Lane RUNNING, polling the run. Re-armed ~17:40Z.
+- 17:18Z gate ok on f360d6043b (job 152738093758) concluded failure: read below; already annotated (comment 7736651682) if only the slow set.
+
+## 17:26Z 2026-12-15 — PR 9351 merged into tesslane/ev-one-division; main brought in
+- 17:14:24Z fix-pass report (ev12/division-fixpass-report-1714Z.md); 17:19:16Z F6 addendum (ev12/division-fixpass-addendum-1719Z.md), final implementer head a635fb26f6 (test+doc only).
+- gate ok on f360d6043b red through the slow set only (3 rows = main's). No hosted run waited for on a635fb26f6.
+- fix pass cost 13.13 USD / 87,015 out (session 74.68 USD / 548,084 out at 17:19Z, turn ended).
+- Post-compaction re-read done in full ~17:24Z from origin/main 256183aaf2 (no drift vs acf0db7e0a).
+- State-sync commit eba1ef4bdc on tesslane/one-division (row closed, log entry, docs/second-reviewer-log/rows/PR-9351.md, ONEROUND log note; un-gated how-few-pieces-a-turn row set open, P2 M).
+- PR 9351 body replaced, title de-"(in progress)", merged 17:24Z as 940f7a14e5 into tesslane/ev-one-division.
+- origin/main 256183aaf2 merged locally -> c70ffa8c85, pushed. Main brought mesh code (bounds/arith.rs, bounds/pred.rs, cert.rs, d9_mesh_goldens.rs 8 lines, trimmed_collapsed_rows.rs, reach_probes.rs) so the merged tree is a new combination: running cargo nextest run -p mesh --no-fail-fast in wt-slowred (detached at c70ffa8c85), pid 2821, log scratchpad/merged-c70ffa8c85-mesh.log.
+- NEXT: read that run + hosted run on c70ffa8c85; PATCH 9335 body (ev12/pr/9335-body-final.md); merge 9335 to main; comment on 9335; archive lanes; unsubscribe; hand back (ready).
+
+## 17:57Z 2026-12-15 — LANDED AND HANDED BACK
+- Hosted gate ok green on merged head c70ffa8c85 (slow set green; main's reds were re-pinned on main). Local mesh full suite on that tree: 606/606.
+- PR 9335 merged to main 17:41Z as 3bb4a9d8fe (tree == c70ffa8c85's). Body rewritten 17:27Z; landing comment 7744158542 (posted after merge — wrong order, logged).
+- Archived: implementer B3XBn8, R1 B4q93P, R2 B3DzurccyH, designers B4epBw / B4j3vX, probe B3z6XL. Unsubscribed 9351, 9335.
+- PR 9423 (tesslane/hand-back, 9a958c86c0): log entries (landing + hand-back), program status ready, plan sentence. Merged.
+- REMAINING: unsubscribe 8752; delete check-in trigger trig_01BjS1s5B8PisZS4NJyqTYqF; final backup; tell Ev.
