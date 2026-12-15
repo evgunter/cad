@@ -519,3 +519,8 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   The fix pass went to the gate lane. CI on 474d7b6d7e was cancelled, so it reruns on the new head.
 - 2026-12-15 15:14Z (orchestrator): the cap-circle false-Ok row is P1, at edge-point-ties 86f0d864cd. The crossing unit's step 1 (EdgeMeetingUndecided) is at 91643329d9, built against 9386's signature behind a stub. PR 9394's mesh red is the base needle funnel; kernel and closure are still running.
 - 2026-12-15 15:17Z (orchestrator): the coaxial-kiss miss is traced. The body is valid. The refusal is a both-stuck Departure at 8v1 (no lens node; the plane is typed stuck by its spiric Row), and the same on 9405. Owner: EMBEDCHART, the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric. A rows-only PR into main, 9411 (the lane said 9413), head 6be42b89a2, merges after CI.
+- 2026-12-15 15:43Z (orchestrator): merged PR 9394 (the edge-curve refusal retyped to EdgeCrossing, with the fix pass) into embedgate/gate.
+  - Kernel: the same 43 sweep landing-census reds as 9376's run.
+  - Closure: the same 12 base reds as 9376.
+  - Lint and the slow set are green; mesh is red, as on the base.
+- Also merged rows-only PR 9411 into main: the coaxial-kiss section on EMBEDCHART's spiric-exit row. EMBEDCHART raises the row to P0 and has a lane on it (embedchart/spiric-exit).
