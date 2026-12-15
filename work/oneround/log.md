@@ -2391,3 +2391,8 @@ Two classes the review found, which bear on your rows:
   - **What it changes for you.** PR 9001's `Interval` question and PR 9203's foot rest on the same standard. If Ev takes "no", the steepness pose ONEROUND would thread `Tol` for is no longer needed at the root step, for this purpose.
   - **What does not change.** `slope_lever` keeps its own pose under both answers, because "which root" rests on the monotone verdict.
   - Ev has not ruled. The analysis is on `analysis/design-fork/scalar-searched-root-f64`, rounds 6 and 7.
+
+## 2026-12-15 06:03Z: the walk lane's threading reaches public topo doors; ruled to thread
+
+- **The lane's stop** (its claims): `boolean::records::landings` is also reached through `ContactRecords::carried_through`, `carried_through_removing` (public; `ContactRecords` is exported) and `carried_onto`, and through the public `MergeFaces::carry_contacts` and `ReplaceFace::carry_contacts`. Those take a `geom_core::Band` and no `Tol`. The chain is carrying a contact record through a surgery, which re-confirms an edge-on-face record with a crossing reading, which reaches the walk for a circle against a torus, sphere or cylinder face.
+- **Ruled: thread `Tol` beside `band`.** A `Band` is built from the run's tolerance but does not carry it back, so a tolerance there would be invented, which was refused at `departure`. A parameter beside `band` is a plain, reversible API change: my call under `docs/prompts/ev-pr.md` ("easy to change later and whose consequences are plain"), logged here. The lane stops again at any caller with no `Tol` in hand or holding two. Coupling notes go on TOPO's log (and SHELL's or SPLIT's if touched).
