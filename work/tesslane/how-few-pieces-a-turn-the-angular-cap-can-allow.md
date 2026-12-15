@@ -2,16 +2,25 @@
 id: how-few-pieces-a-turn-the-angular-cap-can-allow
 kind: issue
 title: How few pieces a turn the angular cap can allow: 8 has no derived reason, and the least N the structure tolerates is not measured
-status: open
+status: parked
 opened: 2026-12-07
 priority: P2
 cost: M
-design: true
 refs: [8683, 8752]
+blocked_on: [a-shallow-frustum-walks-into-a-fold, a-thin-torus-less-a-box-folds-past-its-rim-chord]
 ---
 
 
 Ev, on PR 8683 (2026-12-07), having asked what the reason for 8 was: "merging now and then looking to decrease N sounds good!" This row is the second half.
+
+## Decided (Ev, PR 8752, 2026-12-09 and 2026-12-15)
+
+Both questions are answered as recommended, with one N for the whole mesh.
+
+- **How round a thing looks, where δ asks nothing of it, is no concern of the certified mesher.** Ev, 2026-12-09: "agreed, no: as with eps, the only guarantee is that it's within delta of the surface (as represented up to eps)".
+- **N is computed from the widths the lanes state, and a refusal some body reaches at every N is a defect, not a width.** Ev, 2026-12-09: "this broadly makes sense, but which lanes need different values of N?"; told that one lane states a width today (the walk's quarter turn, which gives 5), that it is one N and not one a lane, and that a per-lane N had not been weighed, Ev, 2026-12-15: "ok cool, 5 works; 8 or whatever is also fine if there's a specific reason it needs to be increased". So a count above 5 is acceptable where a stated width, with its reason, asks for it, which is the rule; a per-lane N is not wanted.
+
+**What is left is the unit**: state the walk's width as a named constant beside `trimmed::walk_face`, compute `PIECES_PER_TURN` as the least count of three or more whose piece is under every stated width, make the count pins follow N, and re-word the docs that spell 8 (the list is in "What reads a piece's width" below). `crates/mesh/README.md`'s `MAX_ANGULAR_TURNS` clause is written and rides PR 8752, which stays open to carry it until the unit's code lands with it. The unit waits on the two rim-chord fold cures this row is parked on, since a smaller N meets both folds more often: the chord lens cut (PR 9312, landing through PR 8761) and the one division of the turn (PR 9335).
 
 ## What is known
 
