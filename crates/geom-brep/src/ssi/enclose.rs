@@ -174,18 +174,13 @@ impl Box3 {
     }
 
     /// The componentwise meet of two enclosures of the same set where
-    /// both sides are certified, and the certified side where only one
-    /// is: each sound reading of an axis bounds it alone.
+    /// both sides are certified, the certified side where only one is,
+    /// and a refusal where neither is ([`Certification::meet_sound`]).
     pub(crate) fn meet_sound(self, o: Self) -> Self {
-        let side = |a: Interval, b: Interval| match (a.is_certified(), b.is_certified()) {
-            (true, true) => a.meet(b),
-            (false, true) => b,
-            _ => a,
-        };
         Self {
-            x: side(self.x, o.x),
-            y: side(self.y, o.y),
-            z: side(self.z, o.z),
+            x: Certification::meet_sound(self.x, o.x),
+            y: Certification::meet_sound(self.y, o.y),
+            z: Certification::meet_sound(self.z, o.z),
         }
     }
 
@@ -354,10 +349,13 @@ fn subp<T: CertifiedBounds>(b: Box3, p: Point3<T>) -> [Interval; 3] {
 ///
 /// On the plane, sphere and cylinder that is the linearized residual
 /// itself ([`crate::implicit::implicit_residual`]), a ring expression.
-/// On the torus it is the root-free `g = F/(4rA)` ([`Quartic`]): the
-/// quartic `F = A² − 4R²ρ²` over `4r` times `A = |q|² + R² − r²`, which
-/// shares the meters residual's zero set and sign and agrees with it to
-/// first order at the surface. Its box enclosure is the mean-value form
+/// The cylinder's is read through its radial vector `w = q − â(q·â)`,
+/// whose two terms share `q`, so its box enclosure is also met with the
+/// mean-value form ([`Radial`]). On the torus it is the root-free
+/// `g = F/(4rA)` ([`Quartic`]): the quartic `F = A² − 4R²ρ²` over `4r`
+/// times `A = |q|² + R² − r²`, which shares the meters residual's zero
+/// set and sign and agrees with it to first order at the surface. Its box
+/// enclosure is the mean-value form
 /// ([`mean_value_met`]): the direct form treats `A²` and `4R²ρ²` as
 /// independent and is about `2R/r` wider. Refused where `A`'s enclosure
 /// is not positive (a spindle or horn torus near its axis). On the cone
@@ -382,9 +380,8 @@ pub(crate) fn implicit_enclosure<T: CertifiedBounds>(surface: &Surface<T>, b: Bo
             (norm_sq(&subp(b, center)) - r.sqr()) / (two * r)
         }
         Surface::Cylinder { frame, radius, .. } => {
-            let (_, w) = axial_split(&subp(b, frame.origin()), &constv(frame.axis()));
-            let r = Interval::from_certified(radius.get());
-            (norm_sq(&w) - r.sqr()) / (two * r)
+            let at = |b: Box3| Radial::over(b, frame.origin(), frame.axis(), radius.get());
+            mean_value_met(b, &at(b), |mid| Some(at(mid)))
         }
         Surface::Torus { frame, ring, .. } => {
             let major_radius = ring.major_radius();
@@ -441,8 +438,10 @@ pub(crate) fn implicit_sign_enclosure<T: CertifiedBounds>(
 /// the true width is zero, which, divided by `2r` for a thin cylinder,
 /// makes the enclosure so wide it can never exclude anything, and the
 /// exhaustiveness subdivision then refines the entire slab to the
-/// floor. Forming `w` first keeps the cancellation inside one
-/// expression, and for an axis-aligned surface it is exact.
+/// floor. Forming `w` first keeps that cancellation out of `|w|²`.
+/// Each component of `w` still subtracts two terms that share `q`, so it
+/// reads wider than its range: along an axis-aligned surface's axis it
+/// reads twice the box's width where the true range is zero.
 fn axial_split(q: &[Interval; 3], a: &[Interval; 3]) -> (Interval, [Interval; 3]) {
     let h = dot(q, a);
     (h, [q[0] - a[0] * h, q[1] - a[1] * h, q[2] - a[2] * h])
@@ -458,13 +457,55 @@ trait MeanValue {
 /// `f(b)` by the mean-value form about `b`'s centre, met with the
 /// direct form: `f(c) + ∇f(b)·(b − c)`, with `over` the form over `b`
 /// and `at` the form over the centre's point box. Sound where `f` is
-/// C¹ over `b`, which each form's own refusals secure.
+/// C¹ over `b`, which each form's own refusals secure: a form's gradient
+/// refuses wherever its residual does, so the mean-value form never
+/// stands alone where the direct form refused for want of C¹. Where one
+/// of the two refuses, the other stands alone
+/// ([`Certification::meet_sound`]).
 fn mean_value_met<F: MeanValue>(b: Box3, over: &F, at: impl FnOnce(Box3) -> Option<F>) -> Interval {
+    debug_assert!(
+        over.residual().is_certified() || !over.gradient().iter().all(|g| g.is_certified()),
+        "a form's gradient certifies over {b:?} where its residual refuses"
+    );
     let about = Centred::of(b);
-    let Some(centre) = at(about.mid) else {
-        return Interval::refused();
-    };
-    (centre.residual() + dot(&over.gradient(), &about.d)).meet(over.residual())
+    let mean = at(about.mid).map_or_else(Interval::refused, |centre| {
+        centre.residual() + dot(&over.gradient(), &about.d)
+    });
+    Certification::meet_sound(over.residual(), mean)
+}
+
+/// The cylinder's form `(|w|² − r²)/2r` over a box, `w = q − â(q·â)` the
+/// radial vector of `q = p − origin` ([`axial_split`]), and its gradient
+/// `J·q` ([`Hessian::axial`]).
+struct Radial {
+    w: [Interval; 3],
+    q: [Interval; 3],
+    hessian: Hessian,
+    r: Interval,
+}
+
+impl Radial {
+    fn over<T: CertifiedBounds>(b: Box3, origin: Point3<T>, axis: Vec3<T>, radius: T) -> Self {
+        let q = subp(b, origin);
+        let (_, w) = axial_split(&q, &constv(axis));
+        Self {
+            w,
+            q,
+            hessian: Hessian::axial(axis, radius),
+            r: Interval::from_certified(radius),
+        }
+    }
+}
+
+impl MeanValue for Radial {
+    fn residual(&self) -> Interval {
+        let two = Interval::point(2.0);
+        (norm_sq(&self.w) - self.r.sqr()) / (two * self.r)
+    }
+
+    fn gradient(&self) -> [Interval; 3] {
+        self.hessian.apply(&self.q)
+    }
 }
 
 /// **A box about its centre**: the centre's point box, and the box's
@@ -507,7 +548,7 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
             Hessian::scaled(radius.get()).apply(&subp(b, frame.origin()))
         }
         Surface::Cylinder { frame, radius, .. } => {
-            Hessian::axial(frame.axis(), radius.get()).apply(&subp(b, frame.origin()))
+            Radial::over(b, frame.origin(), frame.axis(), radius.get()).gradient()
         }
         Surface::Torus { frame, ring, .. } => {
             let major_radius = ring.major_radius();
@@ -3755,6 +3796,76 @@ pub(super) mod tests {
                 }
             }
         }
+    }
+
+    /// **A tilted cylinder's form over a small box is about its range.**
+    /// The radial vector's two terms share the point, so the direct form
+    /// over a box off the axes' directions reads about twice the form's
+    /// range; met with the mean-value form, the reading is the range to
+    /// within the box's curvature term.
+    #[test]
+    fn a_tilted_cylinders_form_over_a_box_is_about_its_range() {
+        let axis = Vec3::new(1.0, 2.0, 3.0).normalize();
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                axis,
+                Vec3::new(2.0, -1.0, 0.0).normalize(),
+            ),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let f = |p: Point3<f64>| {
+            let q = Vec3::new(p.x, p.y, p.z);
+            let w = q - axis * q.dot(axis);
+            (w.dot(w) - 1.0) / 2.0
+        };
+        let c = Point3::new(0.7, -0.4, 0.2);
+        let h = 1.0e-2;
+        let b = Box3::between(
+            Point3::new(c.x - h, c.y - h, c.z - h),
+            Point3::new(c.x + h, c.y + h, c.z + h),
+        );
+        let read = implicit_enclosure(&cylinder, b);
+        let n = 8;
+        let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+        for i in 0..=n {
+            for j in 0..=n {
+                for k in 0..=n {
+                    let at = |t: i32, m: f64| m - h + 2.0 * h * f64::from(t) / f64::from(n);
+                    let v = f(Point3::new(at(i, c.x), at(j, c.y), at(k, c.z)));
+                    assert!(
+                        read.lo() - 1e-12 <= v && v <= read.hi() + 1e-12,
+                        "{v} outside {read:?}"
+                    );
+                    (lo, hi) = (lo.min(v), hi.max(v));
+                }
+            }
+        }
+        let ratio = (read.hi() - read.lo()) / (hi - lo);
+        assert!(ratio <= 1.1, "the form reads {ratio}× its sampled range");
+    }
+
+    /// **A box with an unbounded side keeps the direct form.** The unit
+    /// cylinder about the `z` axis over `[0.5, ∞) × [0, 1] × [0, 1]`: the
+    /// box has no finite centre, so the mean-value form refuses, and the
+    /// direct form `[−0.375, ∞]` stands alone. Red against the two met
+    /// with a meet that refuses on either side refusing.
+    #[test]
+    fn a_cylinders_form_over_an_unbounded_box_keeps_the_direct_form() {
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let b = Box3 {
+            x: Interval::from_bounds(0.5, f64::INFINITY),
+            y: Interval::from_bounds(0.0, 1.0),
+            z: Interval::from_bounds(0.0, 1.0),
+        };
+        let read = implicit_enclosure(&cylinder, b);
+        assert!(
+            read.is_certified() && read.lo() <= -0.375 && read.hi() == f64::INFINITY,
+            "the cylinder over an unbounded box reads {read:?}"
+        );
     }
 
     /// **The point box over a small window beside a dome's apex is about
