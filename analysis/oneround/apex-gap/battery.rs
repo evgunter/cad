@@ -2,7 +2,13 @@
 //! `APEXGAP_BATTERY` names, run on base and head alike (this directory's
 //! README). It reads the exact gap through `tests/shared/stand_off.rs`,
 //! so on a tree without that helper copy it in beside the battery.
-#![allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::unwrap_used, clippy::panic)]
+#![allow(
+    clippy::all,
+    clippy::pedantic,
+    clippy::nursery,
+    clippy::unwrap_used,
+    clippy::panic
+)]
 
 use geom::{Frame, Surface};
 use geom_brep::intersect::{
@@ -19,12 +25,22 @@ fn verdict<S: core::fmt::Debug>(got: &Result<S, geom_brep::SectionError>) -> Str
     match got {
         Ok(s) => {
             let d = format!("{s:?}");
-            d.split(|c: char| c == '(' || c == ' ' || c == '{').next().unwrap().to_owned()
+            d.split(|c: char| c == '(' || c == ' ' || c == '{')
+                .next()
+                .unwrap()
+                .to_owned()
         }
-        Err(geom_brep::SectionError::Escalated(d)) => format!("Escalated:{}", d.predicate.unwrap_or("?")),
+        Err(geom_brep::SectionError::Escalated(d)) => {
+            format!("Escalated:{}", d.predicate.unwrap_or("?"))
+        }
         Err(e) => {
             let d = format!("{e:?}");
-            format!("Err:{}", d.split(|c: char| c == '(' || c == ' ' || c == '{').next().unwrap())
+            format!(
+                "Err:{}",
+                d.split(|c: char| c == '(' || c == ' ' || c == '{')
+                    .next()
+                    .unwrap()
+            )
         }
     }
 }
@@ -69,17 +85,22 @@ fn apexgap_battery() {
     // Cones: planes through, grazing and just off the apex.
     for alpha in [1e-4, 1e-3, 1e-2, 1e-1, 0.5, 1.0] {
         let cone = cone_at(axis, radial, alpha);
-        for tau_rel in [-0.5, -1e-2, -1e-4, -1e-6, -1e-9, 0.0, 1e-9, 1e-6, 1e-4, 1e-2, 0.5] {
+        for tau_rel in [
+            -0.5, -1e-2, -1e-4, -1e-6, -1e-9, 0.0, 1e-9, 1e-6, 1e-4, 1e-2, 0.5,
+        ] {
             let tau = tau_rel * alpha;
             let n = radial * (alpha + tau).cos() - axis * (alpha + tau).sin();
-            for off in [0.0, 1e-15, -1e-15, 1e-13, -1e-13, 1e-11, -1e-11, 1e-9, -1e-9, 1e-7, 1e-5] {
+            for off in [
+                0.0, 1e-15, -1e-15, 1e-13, -1e-13, 1e-11, -1e-11, 1e-9, -1e-9, 1e-7, 1e-5,
+            ] {
                 let plane = Frame::new(Point3::origin() - n * off, n, side);
                 for (name, q) in statements(&plane) {
                     let f = plane.with_origin(q);
                     let gap = exact_offset(&f, Point3::origin());
                     for lever in [1.0, 1000.0] {
                         let reach = geom_brep::Reach::fixture(Point3::origin(), lever);
-                        let got = plane_cone_section(&Surface::Plane { frame: f }, &cone, &reach, band());
+                        let got =
+                            plane_cone_section(&Surface::Plane { frame: f }, &cone, &reach, band());
                         let (c, sv) = (axis.dot(n), axis.cross(n).norm());
                         let (sa, ca) = alpha.sin_cos();
                         let (dd, mm) = (sa * sv - ca * c.abs(), sa * sv + ca * c.abs());
@@ -99,7 +120,9 @@ fn apexgap_battery() {
         frame: Frame::new(Point3::origin(), axis, radial),
         radius: geom::Radius::fixture_at(1.0, Tol::witness()),
     };
-    for g in [0.0, 1e-15, -1e-15, 1e-13, -1e-13, 1e-11, -1e-11, 1e-9, -1e-9, 1e-7] {
+    for g in [
+        0.0, 1e-15, -1e-15, 1e-13, -1e-13, 1e-11, -1e-11, 1e-9, -1e-9, 1e-7,
+    ] {
         for tilt in [0.0, 1e-12, 1e-9, 1e-6] {
             let n = (radial + axis * tilt).normalize();
             let plane = Frame::new(Point3::origin() + n * (1.0 - g), n, side);
@@ -111,7 +134,12 @@ fn apexgap_battery() {
                     &geom_brep::Reach::fixture(Point3::origin(), 2.0),
                     band(),
                 );
-                let _ = writeln!(out, "cylinder\tg={g:e} tilt={tilt:e} at={name}\t{:e}\t{}", exact_offset(&f, Point3::origin()), verdict(&got));
+                let _ = writeln!(
+                    out,
+                    "cylinder\tg={g:e} tilt={tilt:e} at={name}\t{:e}\t{}",
+                    exact_offset(&f, Point3::origin()),
+                    verdict(&got)
+                );
             }
         }
         for tilt in [0.0, 1e-12, 1e-9, 1e-6] {
@@ -125,7 +153,12 @@ fn apexgap_battery() {
                     &geom_brep::Reach::fixture(Point3::origin(), 2.0),
                     band(),
                 );
-                let _ = writeln!(out, "cylinder-rim\tg={g:e} tilt={tilt:e} at={name}\t{:e}\t{}", exact_offset(&f, Point3::origin()), verdict(&got));
+                let _ = writeln!(
+                    out,
+                    "cylinder-rim\tg={g:e} tilt={tilt:e} at={name}\t{:e}\t{}",
+                    exact_offset(&f, Point3::origin()),
+                    verdict(&got)
+                );
             }
         }
     }
@@ -135,12 +168,23 @@ fn apexgap_battery() {
         radius: geom::Radius::fixture_at(1.0, Tol::witness()),
     };
     let ns = Vec3::new(0.48, 0.6, -0.64).normalize();
-    for g in [0.0, 1e-15, -1e-15, 1e-13, -1e-13, 1e-11, -1e-11, 1e-9, -1e-9, 1e-7, -1e-7] {
-        let plane = Frame::new(Point3::origin() + ns * (1.0 - g), ns, ns.cross(Vec3::unit_z()).normalize());
+    for g in [
+        0.0, 1e-15, -1e-15, 1e-13, -1e-13, 1e-11, -1e-11, 1e-9, -1e-9, 1e-7, -1e-7,
+    ] {
+        let plane = Frame::new(
+            Point3::origin() + ns * (1.0 - g),
+            ns,
+            ns.cross(Vec3::unit_z()).normalize(),
+        );
         for (name, q) in statements(&plane) {
             let f = plane.with_origin(q);
             let got = plane_sphere_section(&Surface::Plane { frame: f }, &sphere, band());
-            let _ = writeln!(out, "sphere\tg={g:e} at={name}\t{:e}\t{}", exact_offset(&f, Point3::origin()), verdict(&got));
+            let _ = writeln!(
+                out,
+                "sphere\tg={g:e} at={name}\t{:e}\t{}",
+                exact_offset(&f, Point3::origin()),
+                verdict(&got)
+            );
         }
     }
     // Torus: axis-normal near the cap, axis-in-plane near the spiric's
@@ -149,7 +193,9 @@ fn apexgap_battery() {
         frame: Frame::new(Point3::origin(), axis, radial),
         ring: geom::RingTorus::fixture_at(2.0, 0.5, Tol::witness()),
     };
-    for g in [0.0, 1e-15, -1e-15, 1e-13, -1e-13, 1e-11, -1e-11, 1e-9, -1e-9, 1e-7, -1e-7] {
+    for g in [
+        0.0, 1e-15, -1e-15, 1e-13, -1e-13, 1e-11, -1e-11, 1e-9, -1e-9, 1e-7, -1e-7,
+    ] {
         for (what, n, at) in [
             ("cap", axis, 0.5 - g),
             ("inner-equator", radial, 1.5 - g),
@@ -159,8 +205,18 @@ fn apexgap_battery() {
             let plane = Frame::new(Point3::origin() + n * at, n, side);
             for (name, q) in statements(&plane) {
                 let f = plane.with_origin(q);
-                let got = plane_torus_section(&Surface::Plane { frame: f }, &torus, fixture_lever(3.0), band());
-                let _ = writeln!(out, "torus-{what}\tg={g:e} at={name}\t{:e}\t{}", exact_offset(&f, Point3::origin()), verdict(&got));
+                let got = plane_torus_section(
+                    &Surface::Plane { frame: f },
+                    &torus,
+                    fixture_lever(3.0),
+                    band(),
+                );
+                let _ = writeln!(
+                    out,
+                    "torus-{what}\tg={g:e} at={name}\t{:e}\t{}",
+                    exact_offset(&f, Point3::origin()),
+                    verdict(&got)
+                );
             }
         }
     }
@@ -171,16 +227,28 @@ fn apexgap_battery() {
         let n2 = (n1 + w * theta).normalize();
         for gap in [0.0, 1e-9, 1e-3] {
             let a = Frame::new(Point3::new(0.1, 0.2, 0.3), n1, w);
-            let b = Frame::new(Point3::new(0.1, 0.2, 0.3) + n1 * gap, n2, n2.cross(Vec3::unit_z()).normalize());
+            let b = Frame::new(
+                Point3::new(0.1, 0.2, 0.3) + n1 * gap,
+                n2,
+                n2.cross(Vec3::unit_z()).normalize(),
+            );
             for ((na, qa), (_, qb)) in statements(&a).into_iter().zip(statements(&b)) {
                 let got = plane_plane_section(
-                    &Surface::Plane { frame: a.with_origin(qa) },
-                    &Surface::Plane { frame: b.with_origin(qb) },
+                    &Surface::Plane {
+                        frame: a.with_origin(qa),
+                    },
+                    &Surface::Plane {
+                        frame: b.with_origin(qb),
+                    },
                     fixture_lever(1.0),
                     Point3::origin(),
                     band(),
                 );
-                let _ = writeln!(out, "plane-plane\ttheta={theta:e} gap={gap:e} at={na}\t-\t{}", verdict(&got));
+                let _ = writeln!(
+                    out,
+                    "plane-plane\ttheta={theta:e} gap={gap:e} at={na}\t-\t{}",
+                    verdict(&got)
+                );
             }
         }
     }
