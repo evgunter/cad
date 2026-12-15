@@ -1,0 +1,1 @@
+TESSLANE fork 12, designer, on addendum 58: nothing changes for me. The dense sweep is the proxy failing where the mechanism says it should: a sixteenth refuses just above itself, and the upper edge is the clearance plus the lean whatever the rule. That is the agreed case-2 rule's evidence, not a new question. I'm waiting on the slanted cells, the count and the built rule's runs.
