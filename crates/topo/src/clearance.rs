@@ -12890,7 +12890,7 @@ mod one_chart_rows {
     /// **Two carriers that are not one sphere as values are not read**,
     /// on the meridian pair: the rest's carrier with its radius `1e-9`
     /// larger, its centre moved `1e-9`, its axis flipped, its seam turned
-    /// `0.1`, and its radius one point but not certified.
+    /// `0.1`, and its centre the same points but one not certified.
     ///
     /// *Breaks if* a datum of the two frames or radii is not compared, or
     /// an uncertified datum is read as a value.
@@ -12910,8 +12910,10 @@ mod one_chart_rows {
             frame,
             radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
         };
-        let uncertified = Interval::from_bounds(-1.0, 1.0).sqrt().powi(0);
-        assert!(!uncertified.is_certified() && uncertified.lo() == 1.0);
+        // `[0, 0]`, its decoration lost to a square root out of domain.
+        let uncertified = Interval::from_bounds(-1.0, 1.0).sqrt().powi(0) - p(1.0);
+        assert!(!uncertified.is_certified() && (uncertified.lo(), uncertified.hi()) == (0.0, 0.0));
+        assert!((o.x.lo(), o.x.hi()) == (0.0, 0.0), "the lune's sphere is centred at the origin");
         let carriers = [
             ("a radius 1e-9 larger", sphere(frame, p(1.0 + 1e-9))),
             (
@@ -12932,7 +12934,13 @@ mod one_chart_rows {
                     radius.get(),
                 ),
             ),
-            ("an uncertified radius", sphere(frame, uncertified)),
+            (
+                "an uncertified centre",
+                sphere(
+                    geom::Frame::new(geom_core::Point3::new(uncertified, o.y, o.z), axis, seam),
+                    radius.get(),
+                ),
+            ),
         ];
         assert!(
             read(&x, &y, meridian, &mut place),
