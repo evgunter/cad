@@ -36,3 +36,28 @@ reader would have walked; the reverse cannot part anything, since an
 reader's band is inside the first's (so the presentation decides only
 cells the first declined), and whether the receipt should count those
 discharges as `outside`, is not stated or tested.
+
+## A third reader: a sphere cell's band off its poles (2026-12-12, `embedwalk/lune-pole`, PR 9028)
+
+PR 9028 adds a third reader of "this cell holds no point of its face",
+a twin of `cell_region`'s `Outside` on a narrower set:
+`injective::sphere_pole_slivers`, read through `LocalMemo::poles` by
+`clearance::cell_hulls`. On a sphere cell reaching a pole, it reads
+the cell's band strictly between the polar slivers as holding no
+point of the face. It needs two things: every chart box of the face's
+boundary (each use's joint ends, and its row's pieces or latitude
+line) is clear of every whole-turn copy of the band, with no slack;
+and the band's station is placed `Out` by the face's point door
+(`RegionMemo::station`, at the band). Its instruments are thus the
+second reader's (the lift's rows and joints) plus the first's (the
+point door), and its band rule is the door's, at the station only.
+
+Like the second reader, only the injectivity question reads it, on a
+pair the support test left open, and its pair is counted in
+`CellReceipt::discharged`, not `outside`: a cell it reads as having no
+band and no pole is `Part::Vacant`, and one holding a pole is parted
+by `apart_by_support` over the pole's hull. The station it asks goes
+through `RegionMemo::station`, so it lands in `RegionMemo::stations`
+and counts in `BoundReport::decided()`, as the first reader's stations
+do. The question this row asks, which reader governs where they
+disagree, now has three readers to answer for.

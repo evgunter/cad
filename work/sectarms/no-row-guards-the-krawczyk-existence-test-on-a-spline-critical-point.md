@@ -75,3 +75,15 @@ and a row that reds it may not exist; what is open is whether to close
 this row on that argument or keep looking (a cap-free reading of
 `crate::ssi::node::decide` on a hand-built box is the other place a
 row could sit).
+
+## Measured on PR 9266 (2026-12-14): still no row
+
+With the floor clusters and the survivor cap retired, the sweep reads
+every cell it finds neither excluded nor regular, at any width, through
+`ssi::node::isolate`. The mutant "containment not required" (`proved`
+set on every round, not only where `K` lies strictly inside the box)
+survives all 21 rows of `pair_section::spline_implicit::sweep::` at the
+default ε. Why was not traced cell by cell; the fix pass's reading
+above (a box over no zero keeps a determinant that straddles zero) is
+the likely one. The cap no longer masks a strip of small gradient, so a row may
+now be built on the sweep's own path rather than on a hand-built box.

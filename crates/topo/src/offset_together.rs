@@ -529,9 +529,12 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
         };
         charts.push(crate::replace_face::offset_rechart(
             &work,
-            Surface::Plane {
-                frame: carrier_frame.with_origin(carrier_frame.origin() + p.delta),
-            },
+            crate::SurfaceSlot::of(crate::replace_face::exact_offset(
+                first,
+                Surface::Plane {
+                    frame: carrier_frame.with_origin(carrier_frame.origin() + p.delta),
+                },
+            )?),
             &m.faces,
         )?);
     }
@@ -1063,9 +1066,8 @@ pub(crate) fn scope_of_moves<T: Real>(
 #[cfg(test)]
 mod scope_walks {
     //! The scope walk and the doors over it, pinned on a two-solid
-    //! body: the scope's construction and re-scoping, the doors'
-    //! closing pcurve pass, and what a door does with a solid outside
-    //! its scope that is malformed or cannot be charted.
+    //! body: the scope's construction and re-scoping, and what a door
+    //! does with a solid outside its scope that is malformed.
 
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -1184,49 +1186,6 @@ mod scope_walks {
         for f in body.faces_of_solid(second).expect("a live solid") {
             assert!(!scope.holds_face(f));
         }
-    }
-
-    /// **An out-of-scope face the pcurve lane cannot chart is not this
-    /// call's either** — the same shape as the row above, in the walk
-    /// that IS fully narrowed, so the door builds.
-    ///
-    /// The out-of-scope box wears a cylinder on one face: structurally
-    /// sound (tier 2 is clean), and a whole-body mint refuses it. The
-    /// door's scope-sized pass never reaches it.
-    #[test]
-    fn an_out_of_scope_faces_unmintable_chart_does_not_refuse_the_door() {
-        let tol = Tol::witness();
-        let (mut body, first, second) = two_boxes();
-        let victim = body.faces_of_solid(second).expect("a live solid")[0];
-        body.set_face_surface(
-            victim,
-            crate::euler::FaceSurface::New {
-                surface: geom::Surface::Cylinder {
-                    frame: geom::Frame::new(
-                        Point3::new(10.5, 0.5, 0.0),
-                        Vec3::new(0.0, 0.0, 1.0),
-                        Vec3::new(1.0, 0.0, 0.0),
-                    ),
-                    radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
-                },
-                sense: true,
-            },
-        )
-        .unwrap();
-        assert!(
-            crate::validate::validate_closed(&body).is_ok(),
-            "the operand is structurally sound; only its charting is not"
-        );
-        let mut whole = body.clone();
-        assert!(
-            crate::pcurves::mint_pcurves(&mut whole, tol).is_err(),
-            "a whole-body mint refuses this body"
-        );
-
-        let moves = moves_of(&body, first, 0.0);
-        let mut work = body.clone();
-        offset_planes_together(&mut work, &moves, Band::linear(tol).unwrap(), tol)
-            .expect("the door reads its scope, and its scope charts");
     }
 
     /// **A corner levered by an edge with no curve refuses, naming the

@@ -137,6 +137,13 @@ impl core::fmt::Debug for SurfacePair {
     }
 }
 
+/// A key names a record; it holds no scalar
+/// ([`geom_core::scalar_map::HoldsNoScalar`]).
+impl geom_core::scalar_map::HoldsNoScalar for SurfaceKey {}
+
+/// Two keys, sorted.
+impl geom_core::scalar_map::HoldsNoScalar for SurfacePair {}
+
 #[cfg(test)]
 mod tests {
     use super::*;

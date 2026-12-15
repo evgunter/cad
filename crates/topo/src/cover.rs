@@ -1457,7 +1457,7 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
             return;
         };
         let (u, v) = ((b.u_min, b.u_max), (b.v_min, b.v_max));
-        if image.harmonic_form().is_none() {
+        if !matches!(image, geom_brep::Pcurve::Harmonic { .. }) {
             self.ok = false;
             return;
         }
@@ -1508,6 +1508,11 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
         let allowance = allowance.metres();
         let whole = |lines: &[f64]| {
             let (lo, hi) = turn_window(lines);
+            // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound:
+            //   PeriodicChartWindow::finish's whole turn: its low end the middle of the widest gap
+            //   between the face's stored lines (turn_window), its high end a turn and an ulp past
+            //   it; a window a turn wide holds every angle whatever its start, so the turn is a
+            //   superset at every valuation
             ParamWindow::new(T::from_f64(lo), T::from_f64(hi))
         };
         if channels.polar {
@@ -1844,8 +1849,8 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
         let straight = image.iso_line_form().is_some()
             || image.iso_arc_segment().is_some()
             || image
-                .harmonic_form()
-                .is_some_and(|(_, a, b, _)| zero(a.x) && zero(a.y) && zero(b.x) && zero(b.y));
+                .harmonic_rates()
+                .is_some_and(|(a, b, _)| zero(a.x) && zero(a.y) && zero(b.x) && zero(b.y));
         if !straight {
             return None;
         }

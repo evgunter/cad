@@ -137,6 +137,8 @@ impl<T: Decide> PiecedArc<T> for SplineArc<T> {
             .iter()
             .fold(T::zero(), |r, c| r.max((*c - center).norm()));
         PieceBall {
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: a spline piece's middle parameter, a point the halving chose
             center,
             reach,
             on: self.curve.eval(T::from_f64(m)),

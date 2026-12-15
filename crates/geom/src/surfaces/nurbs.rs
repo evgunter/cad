@@ -743,6 +743,30 @@ impl<T: Real> NurbsSurface<T> {
         net::is_finite(&self.control)
     }
 
+    /// **Whether `other` is this surface by value**: one knot structure
+    /// per direction, and every knot value, control coordinate and
+    /// weight one value by `same`; the memos are not part of it. The
+    /// surface form of [`crate::NurbsCurve3::same_values`]'s compare,
+    /// one direction more. (`Surface::shares_content_by` answers a net by
+    /// its address instead.)
+    pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+        let all =
+            |a: &[T], b: &[T]| a.len() == b.len() && a.iter().zip(b).all(|(&x, &y)| same(x, y));
+        let point =
+            |p: &Point3<T>, q: &Point3<T>| same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z);
+        self.knots_u.structure() == other.knots_u.structure()
+            && self.knots_v.structure() == other.knots_v.structure()
+            && all(self.knots_u.values(), other.knots_u.values())
+            && all(self.knots_v.values(), other.knots_v.values())
+            && self.control.len() == other.control.len()
+            && self
+                .control
+                .iter()
+                .zip(&other.control)
+                .all(|(p, q)| point(p, q))
+            && all(self.weights.values(), other.weights.values())
+    }
+
     /// The weights held in `T`, same layout as
     /// [`NurbsSurface::control`].
     pub fn weights(&self) -> &[T] {
@@ -1186,6 +1210,9 @@ impl<T: ProjectiveScalar> NurbsSurface<T> {
         for iv in 0..nv {
             let col = self.u_column(iv);
             let plans = build(kv, &col.channel)?;
+            // from_f64: owed(an-edges-parameter-ends-enter-a-carrier-piece-as-constants) — a knot
+            //   at a caller's f64 parameter: the placeholder's unit knots, and a knot a column's
+            //   plan inserts at the caller's f64 parameter (Column::through's fresh entry, twice)
             let (col, knots) = col.through(&self.knots_u, &plans, &T::from_f64);
             new_knots_u = knots;
             cols.push(col);
@@ -1303,6 +1330,10 @@ impl<T: ProjectiveScalar> NurbsSurface<T> {
                     .into_iter()
                     .next()
                     .ok_or(KnotAlgebraError::KnotNotPresent { u })?;
+                // from_f64: owed(an-edges-parameter-ends-enter-a-carrier-piece-as-constants) — a
+                //   knot at a caller's f64 parameter: the placeholder's unit knots, and a knot a
+                //   column's plan inserts at the caller's f64 parameter (Column::through's fresh
+                //   entry, twice)
                 let (removed, knots) = col.through(
                     &cur.knots_u,
                     core::slice::from_ref(&step.plan),
@@ -1311,6 +1342,10 @@ impl<T: ProjectiveScalar> NurbsSurface<T> {
                 // The reinsertion puts back the knot the removal took out:
                 // its held value (the curve's `remove_knot` says why).
                 // The reinsertion brings in `u` alone.
+                // from_f64: owed(an-edges-parameter-ends-enter-a-carrier-piece-as-constants) — a
+                //   knot at a caller's f64 parameter: a removal's reinsertion of the removed knot
+                //   where the surface does not hold it: the caller's f64 parameter (unreachable:
+                //   the removal took it from the surface)
                 let held_u = cur
                     .knots_u
                     .value_at(u)
@@ -1320,6 +1355,10 @@ impl<T: ProjectiveScalar> NurbsSurface<T> {
                     if v.to_bits() == u.to_bits() {
                         held_u
                     } else {
+                        // from_f64: owed(an-edges-parameter-ends-enter-a-carrier-piece-as-constants) — a
+                        //   knot at a caller's f64 parameter: a removal's reinsertion of a value
+                        //   other than the removed knot: the caller's f64 parameter (unreachable: a
+                        //   reinsertion brings in the removed knot alone)
                         T::from_f64(v)
                     }
                 };
@@ -1529,6 +1568,17 @@ impl NurbsSurface<Interval> {
     pub fn with_rect_memo(&self) -> Self {
         Self {
             rects: Some(Arc::default()),
+            ..self.clone()
+        }
+    }
+
+    /// **The same chart, remembering nothing**: [`Self::with_rect_memo`]
+    /// undone, for a caller whose rectangles are read once each and would
+    /// only grow the memo it shares.
+    #[must_use]
+    pub fn without_rect_memo(&self) -> Self {
+        Self {
+            rects: None,
             ..self.clone()
         }
     }
@@ -1933,11 +1983,7 @@ fn quotient_pieces(
             CellAxis::Span(span_u, surface.knots_u.values()),
             CellAxis::Span(span_v, surface.knots_v.values()),
         ),
-        CellBlock::Points {
-            points: &points,
-            weights: &weights,
-            origin: [origin.x, origin.y, origin.z].map(|x| Interval::from_bounds(x, x)),
-        },
+        CellBlock::points_about(&points, &weights, [origin.x, origin.y, origin.z]),
     )?;
     // The part of the span the meet keeps, `None` when it keeps the
     // whole span.

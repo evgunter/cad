@@ -462,7 +462,7 @@ fn build(tol: Tol) -> Die {
 fn body_at<S: Scalar>(ev: &Evaluation<S>, id: RecipeNodeId, tol: Tol) -> Body<S> {
     let payload = &ev.value(id).expect("the node evaluated").payload;
     match payload.one_body() {
-        Some(Some(body)) => crate::world::in_its_space(body, tol),
+        Some(Some(body)) => pncad::topo::Body::clone(&crate::world::in_its_space(body, tol)),
         _ => panic!("expected a body, got {payload:?}"),
     }
 }

@@ -19,7 +19,7 @@ use crate::curve_pair::far_graze_rows::{band, graze, judge};
 type Read = (
     geom_core::StoredHarmonic<f64>,
     (geom_core::Point3<f64>, geom_core::Vec3<f64>),
-    (geom::Height<f64>, f64),
+    (geom::ConicPoly<f64>, f64),
 );
 
 /// One far graze's plane and its height ([`Read`]).
@@ -43,7 +43,7 @@ fn read(rng: &mut test_utils::fuzz::Rng, far: f64, arc_held: bool) -> Read {
 fn sweep(
     far: f64,
     label: &str,
-    decide: impl Fn(geom::Height<f64>, f64) -> Option<bool>,
+    decide: impl Fn(geom::ConicPoly<f64>, f64) -> Option<bool>,
 ) -> (usize, usize, usize) {
     let mut rng = test_utils::fuzz::start(label);
     let (mut wrong, mut beyond, mut definite) = (0, 0, 0);
@@ -72,7 +72,7 @@ fn the_parallel_screen_clears_a_far_centred_conic_only_where_it_is_clear() {
                 sweep(far, "curve_pair::far_rows::screen", |height, belly| {
                     let ends = super::nearer_by_belly(height.extremes(), belly);
                     matches!(
-                        super::extremes_as(super::row::PARALLEL, ends, band()),
+                        super::extremes_as(super::row::PLANE_APART, ends, band()),
                         Ok(true)
                     )
                     .then_some(false)

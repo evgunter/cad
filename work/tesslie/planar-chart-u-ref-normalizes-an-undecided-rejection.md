@@ -2,10 +2,12 @@
 id: planar-chart-u-ref-normalizes-an-undecided-rejection
 kind: issue
 title: the planar chart frame's u_ref normalizes an undecided rejection
-status: open
+status: closed
 opened: 2026-10-01
 priority: P2
 cost: E
+pr: 9073
+closed: 2026-12-13
 ---
 
 
@@ -36,3 +38,7 @@ tessellation K name, refusing typed. Found by the
 Cut out of TESS by its semantic-seam split (`work/README.md`, Track size) when TESS measured 146 budget points against 30. Moved by `git mv`; the id and body are unchanged.
 
 Moved from TESSWALK to TESSLIE on 2026-11-20, by `git mv`, when TESSWALK merged into TESSLIE: TESSWALK held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TESSLIE carries.
+
+## Closed (2026-12-13): dissolved by CHORD's PR 9073
+
+`planar.rs`'s chart frame no longer normalizes a rejection by hand. It builds the triple with `RigidMotion::gram_schmidt(origin, width, far, CHART_FRAME, band)` (`crates/mesh/src/planar.rs:448`). The rejection's length is decided under the run's band, through the K funnel `tess_chart_frame`. A loop whose residual is zero or in band refuses typed with `TessellateError::OuterLoopEnclosesNoArea`, witnessed by `planar.rs`'s `a_loop_with_no_width_refuses_at_its_frame` (near-collinear, exactly collinear, coincident and denormal loops). This was CHORD's row `tessellation-chart-frame-is-a-hand-rolled-undecided-triple`, which closed with 9073. (TESSLIE orchestrator)
