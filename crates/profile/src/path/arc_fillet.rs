@@ -136,8 +136,8 @@ pub(crate) struct ArcFilletTrims<T: Real> {
     /// The fillet arc's own carrier.
     pub arc: ArcData<T>,
     /// What the offset construction proved of the centre
-    /// ([`crate::sugar::ArcFilletCandidate::centre_facts`]).
-    pub centre_facts: crate::Facts,
+    /// ([`crate::sugar::ArcFilletCandidate::centre_held`]).
+    pub centre_held: crate::Held,
     /// The fillet's turn sense, the corner's decided turn
     /// ([`crate::sugar::ArcFilletCandidate::sense`]).
     pub sense: ArcSweep,
@@ -147,7 +147,7 @@ impl<T: Real> ArcFilletTrims<T> {
     /// The fillet arc as this resolution built it, from `t1` to `t2`
     /// ([`super::fillet_arc`]). A side whose fit is Zero ends at its
     /// authored anchor rather than at its joint, so the arc's ends are
-    /// on its circle only to that decision ([`super::fillet_facts`]).
+    /// on its circle only to that decision ([`super::fillet_held`]).
     pub(crate) fn fillet(&self) -> crate::BuiltArc<T> {
         let ends_at_joints = if self.fit_out == Sign::Positive {
             self.fit_in
@@ -157,7 +157,7 @@ impl<T: Real> ArcFilletTrims<T> {
         super::fillet_arc(
             self.arc,
             self.bulge,
-            super::fillet_facts(self.centre_facts, ends_at_joints),
+            crate::Facts::minted(super::fillet_held(self.centre_held, ends_at_joints)),
         )
         .sensed(self.sense)
     }
@@ -1090,7 +1090,7 @@ pub(crate) fn resolve<T: Decide + Bounds>(
             center: c.center,
             radius,
         },
-        centre_facts: c.centre_facts,
+        centre_held: c.centre_held,
         sense: c.sense,
     })
 }

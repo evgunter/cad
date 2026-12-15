@@ -99,7 +99,8 @@ fn the_blend_composes_no_wedge_of_its_own() {
         "the blend asks the edge's wedge door once, reading its side"
     );
     assert_eq!(
-        normals, 3,
-        "the blend reads outward normals only at its arm's three sites"
+        normals, 4,
+        "the blend reads outward normals only at its arm's three sites and a contact's \
+         lowering, each its arm's supports at a point of its line"
     );
 }

@@ -68,3 +68,44 @@ change at rounding level on every caller), or the door refusing or
 flagging a parameter wider than a point. Neither is a few lines, so
 JETFRAME left it open. A wide-parameter caller that wants a derivative
 over a cell has `rect_jet` now.
+
+## Consumers now (SECTARMS, 2026-12-14)
+
+"No consumer known to reach it" is no longer true. `ssi::node::Jets`
+reads `jets.net.ders(u, v)` over a box (`crates/geom-brep/src/ssi/node.rs:62`),
+as does the sweep's critical-point reading
+(`crates/geom-brep/src/pair_section/spline_implicit/sweep/critical.rs:152`
+and `:261`). Through them `node_box`, `grown` and the Krawczyk test read a
+Hessian whose width grows with the net's distance from the origin. A
+designer measured this on PR 9242's fork.
+
+PR 9242 (Ev approved 2026-12-14) moves those readers onto the cell's
+Bernstein derivative nets (`patch_bound::PatchCell::{s_uu,s_uv,s_vv}`).
+This is part 2 of the build under
+`the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc`. Once
+it lands, re-grep for wide-parameter callers before deciding this row's
+own question.
+
+## Consumers after stage 2 (SECTARMS, 2026-12-14)
+
+The three readers above now read the wall's jet over a box from each
+span cell's Bernstein nets cut to the box, each read as its
+coefficients' hull (`ssi::enclose::NurbsBoxes::jet`, over
+`geom_core::spline::{CellPointNet, CellSecondNet}` and the regularity
+readings' `CellFirstQuotients`):
+`ssi::node::read` and `settle_reach` (which read `eval` at the decided
+box), and `sweep::critical::along_line` and `node_frame`. `ssi::node::Jets`
+no longer holds an interval net. On the osculating pair's box a
+sixty-fourth of the chart wide, `φ`'s Hessian entry read 0.054 wide at
+the origin, 70 at 10 m and 6.7e9 at 100 km through `ders`; it reads
+7.9e-7 at all four (`ssi::node::translation_rows`).
+
+Re-grep (`\.ders(`, `ders_in_span(`, `\.eval(` on an `Interval` net in
+`crates/*/src`): every `ders` call left passes a point parameter. One
+wide-parameter `eval` remains, `pcurve_cache/patch.rs`'s ruling column
+(`chart.eval(cu, …)` with `cu` the whole ruling), a point read, not a
+derivative; generic `T` call sites instantiated at `Interval` still
+cannot be told apart by grep. So no known consumer reads `ders` at a
+wide parameter, and this row's own question, whether the door owes a
+translation-invariant enclosure there or should refuse one, is still
+open.

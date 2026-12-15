@@ -232,16 +232,21 @@ pyo3::create_exception!(
     "An STL export refused. Carries `variant`, the stable tag of the \
      refusing arm, plus the arm's payload as attributes — `None` \
      where the arm does not carry one.\n\n\
-     Three Rust refusals share this class because they refuse the same \
-     CALL: the writers' own `StlError` (`degenerate_triangle`, \
-     `index_out_of_range`, `too_many_triangles`, `io`), and the two \
+     Four Rust refusals share this class because they refuse the same \
+     CALL: the writers' door, which reads whether each solid's mesh \
+     bounds a region (`unbalanced_edge`, `winding`, `triangle_side`, \
+     `index_out_of_range`, `not_finite`); the writers' own `StlError` \
+     (`degenerate_triangle`, `too_many_triangles`, `io`); and the two \
      validated option newtypes, which are keyword arguments here — \
      `solid_name_unrepresentable`, `binary_header_too_long`, \
      `binary_header_sniffs_ascii`. The tags share one namespace, so \
-     which of the three refused is readable off `variant`.\n\n\
+     which refused is readable off `variant`.\n\n\
      The payload: `triangle`, `index`, `count`, `character`, `len`, \
      and `detail` — the underlying reporter's own words, whether \
-     that reporter is the output sink or the UTF-8 decoder."
+     that reporter is the output sink or the UTF-8 decoder — and, for \
+     a mesh that bounds no region, `chordal` (δ), `edge`, `forward`, \
+     `backward`, `at`, `winding`, `patch`, `behind`, `front` and \
+     `patches`."
 );
 pyo3::create_exception!(
     pncad,

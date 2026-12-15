@@ -638,7 +638,7 @@ fn the_corpus_stored_loops_dump_to_the_bit() {
             let verts: Vec<String> = lp
                 .vertices()
                 .iter()
-                .zip(lp.segments())
+                .zip(lp.clone().into_loop().segments())
                 .map(|(v, s)| {
                     let arc = match s {
                         profile::Segment::Line => String::new(),
@@ -700,13 +700,13 @@ fn the_corpus_stored_loops_dump_to_the_bit() {
 /// verdict, its constructed joints, and each vertex and stored arc field
 /// as the bits they are stored as. What moved at a re-derivation is said
 /// in the PR that moved it, never here.
-const GOLDEN_DEFAULT: u64 = 0x2cfc_e330_f905_d80a;
+const GOLDEN_DEFAULT: u64 = 0x7155_177e_8c0d_e3e3;
 /// The same at `CAD_TOLERANCE_EPS=1e-6`, where `arc x arc c=0.3
 /// r=0.05` validates: its legs stand ≈ 1.5Kε apart across the carriers'
 /// shallow crossing, which their ends settle.
-const GOLDEN_1E6: u64 = 0xcd2e_7a5e_a8e0_9efc;
+const GOLDEN_1E6: u64 = 0xf115_70df_c209_1fd3;
 /// The same at `CAD_TOLERANCE_EPS=1e-12`.
-const GOLDEN_1E12: u64 = 0xbbe5_b8cf_824b_9ac4;
+const GOLDEN_1E12: u64 = 0x5940_b204_3705_8e15;
 
 /// **The transition, bracketed.** Every other row here reads a turn a
 /// long way from the crossing; this one reads both sides of it at the

@@ -49,7 +49,7 @@ fn assert_pairing_off_the_body<B>(
     chain: &Chain<f64, B>,
     what: &str,
 ) {
-    let links: Vec<EdgeKey> = chain.links().map(|l| l.edge).collect();
+    let links: Vec<EdgeKey> = chain.links().map(|l| l.edge()).collect();
     let n = links.len();
     let mut seen: Vec<VertexKey> = Vec::new();
     for j in &chain.junctions {
@@ -237,7 +237,7 @@ fn r2_an_open_chain_seeded_from_its_middle_pairs_correctly() {
     let rs = mixed_rim_prism(1.0);
     let rim = edges_at_station(&rs, 1.0);
     let whole = walked_chains(&rs, &rim, 0.05, band());
-    let ring: Vec<EdgeKey> = whole[0].links().map(|l| l.edge).collect();
+    let ring: Vec<EdgeKey> = whole[0].links().map(|l| l.edge()).collect();
     let open: Vec<EdgeKey> = ring[..5].to_vec();
     let mut seeded_middle = vec![open[2]];
     seeded_middle.extend(open.iter().filter(|&&e| e != open[2]).copied());
@@ -254,7 +254,7 @@ fn r2_an_open_chain_seeded_from_its_middle_pairs_correctly() {
         assert_eq!(chains[0].link_count(), 5, "{what}: five links");
         assert_pairing_off_the_body(&rs, &order, &chains[0], what);
         assert_eq!(
-            chains[0].links().next().unwrap().edge,
+            chains[0].links().next().unwrap().edge(),
             open[0],
             "{what}: the chain heads at its own end link whatever the seed"
         );
@@ -264,12 +264,12 @@ fn r2_an_open_chain_seeded_from_its_middle_pairs_correctly() {
     let body = cube(1.0, tol());
     let top = edges_at_station(&body, 1.0);
     let three = walked_chains(&body, &top[..3], RHO, band());
-    let ring: Vec<EdgeKey> = three[0].links().map(|l| l.edge).collect();
+    let ring: Vec<EdgeKey> = three[0].links().map(|l| l.edge()).collect();
     let mid_first = vec![ring[1], ring[0], ring[2]];
     let chains = walked_chains(&body, &mid_first, RHO, band());
     assert_eq!(chains.len(), 1, "one open chain from the middle seed");
     assert_eq!(
-        chains[0].links().next().unwrap().edge,
+        chains[0].links().next().unwrap().edge(),
         ring[0],
         "a middle seed still heads at the chain's own first link"
     );

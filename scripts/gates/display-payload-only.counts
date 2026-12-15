@@ -4,8 +4,9 @@ crates/editor-core/src/checks.rs at_rest 3
 crates/editor-core/src/checks.rs build 1
 crates/editor-core/src/checks/at_rest.rs at_rest 1
 crates/editor-core/src/checks/at_rest.rs build 3
+crates/editor-core/src/eval/failure.rs build 1
 crates/editor-core/src/eval/mod.rs at_rest 2
-crates/editor-core/src/eval/mod.rs build 12
+crates/editor-core/src/eval/mod.rs build 11
 crates/editor-core/src/names/emit.rs build 1
 crates/editor-core/src/product.rs at_rest 1
 crates/editor-core/src/product.rs build 1
@@ -26,6 +27,7 @@ crates/step-import/src/error.rs at_rest 1
 crates/step-import/src/error.rs build 1
 crates/step-import/src/error.rs import 1
 crates/topo/src/boolean/edge_join.rs build 1
+crates/topo/src/boolean/mod.rs build 1
 crates/topo/src/boolean/ops.rs build 1
 crates/topo/src/boolean/refusal_routes.rs build 4
 crates/topo/src/chart_region.rs build 1

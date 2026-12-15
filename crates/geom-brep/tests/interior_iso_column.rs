@@ -126,7 +126,10 @@ fn certify_column<T: Decide>(
 /// the run's ε (the gate) and inside `1e-12` absolutely (so no cell
 /// passes on a loose ε). At the interval lane the envelope's upper end
 /// is what is bounded.
-fn assert_certified<T: Decide + Bounds>(row: &str, cache: &PcurveCache<T>) {
+fn assert_certified<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    row: &str,
+    cache: &PcurveCache<T>,
+) {
     let cert = cache.certificate();
     assert_eq!(
         cert.statement,
@@ -154,7 +157,7 @@ fn assert_certified<T: Decide + Bounds>(row: &str, cache: &PcurveCache<T>) {
 /// `S(0.5, ·)`, derived WITHOUT the extractor: inserting `u = 0.5` to
 /// multiplicity 2 (= the degree) exposes it as a control row of the
 /// refined net, the one at Greville abscissa `0.5`.
-fn a1_body<T: Decide + Bounds>(row: &str) {
+fn a1_body<T: Decide + Bounds + geom_core::CertifiedEnclosure>(row: &str) {
     let chart = polynomial_chart();
     let refined = chart
         .insert_knot_u(0.5, 2)
@@ -213,7 +216,7 @@ fn a1_an_interior_column_of_a_polynomial_chart_certifies_at_interval() {
 /// `S(u*, 0)` to `S(u*, H)` by the chart's own evaluator. Only a
 /// collapse that carries the weights through `λ` lands on the
 /// cylinder; one that does not misses it by O(R·(1 − w)).
-fn a2_body<T: Decide + Bounds>(row: &str) {
+fn a2_body<T: Decide + Bounds + geom_core::CertifiedEnclosure>(row: &str) {
     let chart = imported_wall(None);
     let u_star = 3f64.sqrt() / 2.0;
     let carrier = NurbsCurve3::new(
