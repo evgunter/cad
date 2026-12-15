@@ -69,3 +69,5 @@ PR's merge base `68635fc5a` in a hosted `probe.yml` run (topo, default
 that base.
 
 And `CAD_FUZZ_SEED=0x16de85c40284a99f` at ε 1e-12 (2026-12-15, HELDRECORDS PR 9314's probe, run 49407369903): three mismatches; replayed red on its merge base `37b0bbf87f` and on the PR's head alike.
+
+And `CAD_FUZZ_SEED=0x4941bd15b5bb3ba2` (2026-12-14, `heldrecords/one-foot-parity`'s hosted probe of topo at 1e-12, slow set on), red at the head only. The branch does not touch `section_cert`.

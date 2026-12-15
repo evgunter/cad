@@ -1245,8 +1245,8 @@ tiers".
   carried, it stays the `⊔`'s finding, and made by material the op
   added, it is a new finding at that op ([operations.operators]). Every op, the boolean
   and every surgery verb alike, carries records through one lineage
-  stating what it made of each cell (kept, substituted by a cell
-  holding its interior, divided, or removed), and records are written
+  stating what it made of each cell (held whole by the cells it names,
+  divided, or removed), and records are written
   by the op that changes their cells, never re-derived at the gate.
 
 **Structural conventions.** `[topology.conventions]`
