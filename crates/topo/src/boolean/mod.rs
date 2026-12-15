@@ -9180,7 +9180,10 @@ pub(in crate::boolean) fn touch_reach_of<T: geom_brep::ScalarLanes>(
 ) -> Result<contact_verify::TouchReach<T>, geom_brep::PairSide> {
     let whole = meet_ball(&faces.meet)?.diameter();
     let [(a, fa), (b, fb)] = faces.faces;
-    let surface = a.face_surface(fa).map_err(|_| geom_brep::PairSide::First)?;
+    let surface = a
+        .proven_face(fa)
+        .surface()
+        .map_err(|_| geom_brep::PairSide::First)?;
     let at = locus.ders1(T::zero()).0;
     let normal = geom_brep::implicit_gradient(surface, at);
     let run_locus = locus
@@ -9236,7 +9239,7 @@ fn meridian_window<T: geom_brep::ScalarLanes>(
     at: Point3<T>,
     band: Band,
 ) -> Option<geom_brep::MeridianWindow<T>> {
-    let surface = body.face_surface(face).ok()?;
+    let surface = body.proven_face(face).surface().ok()?;
     // The tube's centre circle's radius, measured from the axis: a
     // sphere's meridian is about its centre.
     let (major, periodic) = match surface.kind() {
