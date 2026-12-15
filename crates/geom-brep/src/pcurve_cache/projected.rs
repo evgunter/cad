@@ -3142,8 +3142,9 @@ fn net_fidelity<T: Real>(net: &NurbsCurve3<T>, twin_net: &NurbsCurve3<T>) -> T {
 /// of a carrier's distance from a surface.
 #[derive(Debug)]
 pub(crate) enum Offset<T> {
-    /// A certified upper bound on it over the edge's interval.
-    Bound(T),
+    /// A certified upper bound on it over the edge's interval, and the
+    /// stop that ended limb 2's rounds there.
+    Bound(T, crate::HullStop),
     /// A certified lower bound on it at a break of the composite inside
     /// the edge's interval, past the band's zero, and the upper bound
     /// over the interval read on the same parts.
@@ -3160,7 +3161,7 @@ impl<T: geom_core::CertifiedEnclosure> Offset<T> {
     /// stalls the limb rather than passing on its ordinary ends.
     pub(crate) fn upper(&self) -> f64 {
         match self {
-            Self::Bound(b) | Self::Miss { bound: Ok(b), .. } => {
+            Self::Bound(b, _) | Self::Miss { bound: Ok(b), .. } => {
                 b.certified_bracket().map_or(f64::NAN, |(_, hi)| hi)
             }
             Self::Miss { bound: Err(_), .. } => f64::NAN,
@@ -3174,9 +3175,6 @@ impl<T: geom_core::CertifiedEnclosure> Offset<T> {
 pub(crate) struct NetSize {
     /// The widest enclosure among the net's controls.
     pub(crate) width: f64,
-    /// The width no halving removes
-    /// ([`crate::carrier_net::CarrierNet::rounding`]).
-    pub(crate) rounding: f64,
     /// The diagonal of the net's control box.
     pub(crate) extent: f64,
 }
@@ -3204,56 +3202,15 @@ pub(crate) struct OffsetRead<T> {
     pub(crate) uncleared: Vec<crate::ssi::certify::RefusedSpan>,
 }
 
-/// How far above the net's rounding limb 2's bound may lie and still be
-/// at the floor its rounds stop at, and how far above the band's zero
-/// that rounding must itself lie ([`round_floored`]): an order of
-/// magnitude, the composite's arithmetic adding a few roundings at the
-/// net's scale to the net's own. It is the stop's own constant, not
-/// [`crate::KERNEL_LIMIT_ROUNDING_FACTOR`], which reads a stopped bound
-/// against the net's whole width for the kernel limit's story.
-pub(crate) const ROUND_FLOOR_FACTOR: f64 = 16.0;
-
-/// **Limb 2's round stop** ([`offset_rounds`]): a round whose bound
-/// `sup` is within [`ROUND_FLOOR_FACTOR`] of the net's `rounding`, that
-/// rounding itself that factor above the band's zero, and the bound not
-/// halved since the round `before` it, is at its floor — no halving
-/// takes it lower. The first round, with no `before`, never is.
-///
-/// **The rounding is the whole net's, the bound the window's.** The net
-/// reports one rounding, the widest control over every part
-/// ([`NetSize::rounding`]), and a window reading parts whose own
-/// rounding is finer can be stopped while its bound would still fall.
-/// That costs liveness and never soundness: the stop only ends the
-/// rounds, and the limb reads the lowest hull any round reached exactly
-/// as the crate's other stops do (`crate::ssi::certify::subdivide_until`),
-/// so an early stop refuses a bound a later round might have cleared and
-/// passes none it would not. The halving clause keeps a bound still
-/// falling twofold a round going whatever the rounding says. A
-/// per-part rounding would need the net to carry one per part, which it
-/// does not.
-pub(crate) fn round_floored(sup: f64, before: Option<f64>, rounding: f64, band: Band) -> bool {
-    let slowed = before.is_some_and(|b| sup > 0.5 * b);
-    slowed && sup <= ROUND_FLOOR_FACTOR * rounding && rounding >= ROUND_FLOOR_FACTOR * band.zero()
-}
-
 /// Limb 2's rounds over a carrier's composite, read on the parts the
 /// edge's `window` overlaps: `hull` composes the carrier's twin with
 /// its parts cut at a round's breaks and says the size of the net it
 /// read, and the rounds halve as
-/// [`crate::pcurve_cache::limb2_offset_sup`]'s docs say, stopping
-/// ([`round_floored`]) once the bound is within [`ROUND_FLOOR_FACTOR`]
-/// of the net's rounding ([`NetSize::rounding`]), that rounding itself
-/// that factor above the band's zero, and the last round did not halve it: a
-/// bound held up by the carrier's own data (at a family scalar, its
-/// spread over the box) far above the band stops falling there, and
-/// the rounds past it buy nothing. A rounding near the band leaves the
-/// rounds on, since the bound may still fall the little way the band
-/// asks. The rounding alone is no floor — it is
-/// the widest control over every channel, and the distance may read a
-/// channel far sharper, as at a far placement whose length rounds wide
-/// along the carrier — so a bound still falling at least twofold a
-/// round goes on, near the rounding or below it. The bound is decided on [`net_incidence`] over the parts
-/// the rounds stopped on.
+/// [`crate::pcurve_cache::limb2_offset_sup`]'s docs say, until the
+/// bound clears, a break's value lies past the band, or the crate's
+/// stop rule ends them ([`crate::ssi::certify::subdivide`]); the read
+/// says which ([`Offset::Bound`]). The bound is decided on
+/// [`net_incidence`] over the parts the rounds stopped on.
 pub(crate) fn offset_rounds<T: Decide>(
     hull: impl Fn(&[f64]) -> Result<(ProjectedHull, NetSize), PcurveCertifyError>,
     window: (T, T),
@@ -3261,7 +3218,7 @@ pub(crate) fn offset_rounds<T: Decide>(
     twin: &Surface<T>,
     band: Band,
 ) -> Result<OffsetRead<T>, PcurveCertifyError> {
-    use crate::ssi::certify::{Hull, Subdivided, subdivide_until};
+    use crate::ssi::certify::{Subdivided, subdivide};
     let round = |cuts: &[f64]| {
         let (hull, size) = hull(cuts)?;
         read_round(hull, size, window)
@@ -3272,22 +3229,12 @@ pub(crate) fn offset_rounds<T: Decide>(
         net_incidence(hull, window, locus, twin, T::zero(), band, true)
             .map(|(incidence, _)| incidence)
     };
-    // The last round's bound, replaced on every call before the stop
-    // reads it. `subdivide_until` asks the stop after its other
-    // exhaustions (`||`), so a round it does not ask about is one that
-    // ends the rounds anyway — nothing left to halve, or a NaN bound —
-    // and no later round reads a `before` that skipped one.
-    let last = core::cell::Cell::new(None::<f64>);
-    let floored = |h: &Hull<(ProjectedHull, NetSize)>| {
-        let before = last.replace(Some(h.sup));
-        round_floored(h.sup, before, h.data.1.rounding, band)
-    };
-    Ok(match subdivide_until(round, band, floored)? {
-        Subdivided::Bound(hull) => {
+    Ok(match subdivide(round, band)? {
+        Subdivided::Bound(hull, stop) => {
             let mut uncleared = Vec::new();
             hull.uncleared(band, &mut uncleared);
             OffsetRead {
-                offset: Offset::Bound(bound(&hull.data.0)?),
+                offset: Offset::Bound(bound(&hull.data.0)?, stop),
                 size: hull.data.1,
                 upper: f64::NAN,
                 floor: 0.0,
@@ -3337,7 +3284,7 @@ pub(crate) fn offset_cleared<T: Decide>(
     let (hull, size) = round.data;
     let (incidence, _) = net_incidence(&hull, window, locus, twin, T::zero(), band, true)?;
     Ok(Some(OffsetRead {
-        offset: Offset::Bound(incidence),
+        offset: Offset::Bound(incidence, crate::HullStop::Cleared),
         size,
         upper: f64::NAN,
         floor: 0.0,

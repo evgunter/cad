@@ -4631,7 +4631,6 @@ impl<'c, T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure> Limb2Net
         })?;
         let size = projected::NetSize {
             width: net.width(),
-            rounding: net.rounding(),
             extent: net.extent(),
         };
         let hull = projected::ProjectedHull {
@@ -4797,7 +4796,8 @@ pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::Certifi
 /// The reading carries the size of the net it stopped on
 /// ([`projected::NetSize`]): the carrier's own enclosure width there,
 /// below which no composite of it can bound anything, and its extent;
-/// and the parts that did not clear the band, for a search's refinement.
+/// the stop that ended the rounds ([`crate::HullStop`]); and the parts
+/// that did not clear the band, for a search's refinement.
 ///
 /// The edge reads a cone against its face's nappe, taken from the
 /// window's middle ([`crate::pcurve_cache::Limb2Locus::Face`]); a search reads it against the
@@ -5101,9 +5101,8 @@ mod limb2_quick {
 
     /// The deepest level a span is halved to. [`dyadic`]'s step is
     /// `τ/2ᵈ` with `2ᵈ` a `u32`, so a level-30 span's halves are still
-    /// representable; a span of `τ/2³⁰ ≈ 5.9e-9` rad that has not
-    /// cleared is at its net's rounding, not its remainder, and a span
-    /// at this level that does not clear ends the reading.
+    /// representable, and a span at this level (`τ/2³⁰ ≈ 5.9e-9` rad)
+    /// that does not clear ends the reading.
     pub(super) const DEPTH: u32 = 30;
 
     /// One span's reading: its part, and its net's widths and box.
@@ -5111,7 +5110,6 @@ mod limb2_quick {
     pub(super) struct Part {
         pub(super) hull: SpanHull,
         width: f64,
-        rounding: f64,
         boxed: Option<[(f64, f64); 3]>,
     }
 
@@ -5172,7 +5170,6 @@ mod limb2_quick {
                 signed: (0.0, 0.0),
             },
             width: 0.0,
-            rounding: 0.0,
             boxed: None,
         }
     }
@@ -5300,7 +5297,6 @@ mod limb2_quick {
             Some(Part {
                 hull,
                 width: net.width(),
-                rounding: net.rounding(),
                 boxed: net.control_box(),
             })
         };
@@ -5367,7 +5363,6 @@ mod limb2_quick {
             });
         let size = NetSize {
             width: cleared.iter().map(|p| p.width).fold(0.0, widest),
-            rounding: cleared.iter().map(|p| p.rounding).fold(0.0, widest),
             extent: boxed.map_or(f64::NAN, |b| crate::carrier_net::diagonal(&b)),
         };
         let hull = ProjectedHull {
@@ -19279,7 +19274,7 @@ mod limb2_memo_rows {
                 (
                     read.upper.to_bits(),
                     read.size.width.to_bits(),
-                    read.size.rounding.to_bits(),
+                    read.size.extent.to_bits(),
                 )
             },
         )
@@ -19302,7 +19297,7 @@ mod limb2_memo_rows {
             (
                 r.upper.to_bits(),
                 r.size.width.to_bits(),
-                r.size.rounding.to_bits()
+                r.size.extent.to_bits()
             ),
             "{at_iv}"
         );
@@ -19385,11 +19380,10 @@ mod limb2_quick_rows {
     ) -> String {
         match read {
             Ok(r) => format!(
-                "{:?} {:x} {:x} {:x} {:x}",
+                "{:?} {:x} {:x} {:x}",
                 r.offset,
                 r.upper.to_bits(),
                 r.size.width.to_bits(),
-                r.size.rounding.to_bits(),
                 r.size.extent.to_bits()
             ),
             Err(e) => format!("{e:?}"),
@@ -19507,7 +19501,7 @@ mod limb2_quick_rows {
                 (
                     r.upper.to_bits(),
                     r.size.width.to_bits(),
-                    r.size.rounding.to_bits(),
+                    r.size.extent.to_bits(),
                 )
             },
         )
@@ -19530,7 +19524,7 @@ mod limb2_quick_rows {
             (
                 r.upper.to_bits(),
                 r.size.width.to_bits(),
-                r.size.rounding.to_bits()
+                r.size.extent.to_bits()
             ),
             "{at_iv}"
         );
@@ -19579,7 +19573,7 @@ mod limb2_quick_rows {
             )
             .unwrap();
             assert!(
-                matches!(read.offset, projected::Offset::Bound(_)) && read.upper <= band.zero(),
+                matches!(read.offset, projected::Offset::Bound(..)) && read.upper <= band.zero(),
                 "{:?}: the spiric clears: {:?}",
                 operand.kind(),
                 read.offset
@@ -19703,7 +19697,7 @@ mod limb2_quick_rows {
                     band,
                 )
                 .unwrap();
-                if let projected::Offset::Bound(b) = read.offset {
+                if let projected::Offset::Bound(b, _) = read.offset {
                     passes += 1;
                     if limb2_memo::counts().1 == misses {
                         first += 1;
@@ -19716,7 +19710,7 @@ mod limb2_quick_rows {
                 }
                 if lo == hi && truth < 0.5e-9 {
                     assert!(
-                        matches!(read.offset, projected::Offset::Bound(_)),
+                        matches!(read.offset, projected::Offset::Bound(..)),
                         "[π/2 ± {lo}]: under the band, a pass"
                     );
                 }

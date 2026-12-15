@@ -177,13 +177,20 @@ fn a_refused_starts_window_holds_the_root_at_each_refusing_reading() {
     }
 }
 
-/// **A span that stops short of a shallow crossing loses no root**: a
-/// cylinder of radius `0.25` met at the sine `10⁻⁵`, read at `2·10⁻¹³`
-/// to a stop review PR 9249's census reaches `past_the_end`'s tangency
-/// from. The crossing stands inside the span, and is read by a bracket
-/// that holds it or refused over a window that holds it.
+/// **A span that stops short of a shallow crossing answers its root at
+/// every stop**: a cylinder of radius `0.25` met at the sine `10⁻⁵`, read
+/// at `2·10⁻¹³` to 41 stops past the crossing, `2·10⁻¹⁰` of parameter
+/// apart from one review PR 9249's census reached `past_the_end`'s
+/// tangency from. The carrier is `2·10⁻⁵` long, so every stop stands
+/// within the band's zero of the crossing along it. At each, the crossing
+/// is read by a bracket that holds it, or stood for by the end's meeting
+/// (the end read ON, the crossing within the band's zero of it along the
+/// carrier), or refused over a window that holds it. Which of the three a
+/// stop answers moves with the carrier's and the surface's last bits (on
+/// one spelling of the cylinder's frame 11 of the 41 refuse, on another
+/// none); none loses the crossing.
 #[test]
-fn a_refused_stop_loses_no_root_of_the_span() {
+fn a_span_stopped_short_of_a_shallow_crossing_answers_its_root() {
     let fx = straight(
         ("cylinder", (0.25, 0.0)),
         1e-5,
@@ -191,19 +198,51 @@ fn a_refused_stop_loses_no_root_of_the_span() {
         (NEAR, Tol::witness()),
     );
     let root = exact_root(&fx.0, &fx.1, (0.369, 0.371)).unwrap();
-    let stop = 0.369_999_985_700_528_2;
-    assert!(root.1 < stop, "the span holds the root {root:?}");
     let band = Band::linear_at(Tol::witness(), 2e-13).unwrap();
-    let walked = walk(&fx, (0.0, stop), band);
-    assert!(
-        !walked.windows.is_empty(),
-        "the stop refuses, the row's mode"
+    let at_root = fx.0.eval(root.0);
+    for k in 0..=40 {
+        let stop = 0.369_999_985_700_528_2 + f64::from(k) * 2e-10;
+        assert!(root.1 < stop, "stop {k}: the span holds the root {root:?}");
+        let walked = walk(&fx, (0.0, stop), band);
+        let read = walked.held.iter().any(|held| {
+            let (lo, hi) = bracket(held);
+            holds((lo, hi), root)
+                || (lo == stop && hi == stop && (fx.0.eval(stop) - at_root).norm() <= band.zero())
+        });
+        let refused = walked.windows.iter().any(|&(w, _)| holds(w, root));
+        assert!(
+            read || refused,
+            "stop {k} ({stop:e}): the crossing {root:?} is neither read nor refused: held {:?}, \
+             windows {:?}",
+            walked.held.iter().map(bracket).collect::<Vec<_>>(),
+            walked.windows
+        );
+    }
+}
+
+/// **A span stopped where the crossing's run passes the band refuses it
+/// over a window that holds it**: the cylinder of
+/// [`a_span_stopped_short_of_a_shallow_crossing_answers_its_root`],
+/// stopped at `0.3715`, where the carrier has run `3·10⁻⁸` past the
+/// crossing, past the band's zero of it along the carrier. The walk
+/// refuses there (a touch at the end), and the window holds the crossing
+/// the oracle places. The refusing stops run from `0.371` to past `0.373`,
+/// alike on both spellings of the cylinder's frame the sweep's doc names.
+#[test]
+fn a_span_stopped_past_the_band_refuses_its_root_over_a_window_that_holds_it() {
+    let fx = straight(
+        ("cylinder", (0.25, 0.0)),
+        1e-5,
+        (3, 2e-5, 0.37),
+        (NEAR, Tol::witness()),
     );
-    let read = walked.held.iter().any(|held| holds(bracket(held), root));
-    let refused = walked.windows.iter().any(|&(w, _)| holds(w, root));
+    let root = exact_root(&fx.0, &fx.1, (0.369, 0.371)).unwrap();
+    let band = Band::linear_at(Tol::witness(), 2e-13).unwrap();
+    let walked = walk(&fx, (0.0, 0.3715), band);
     assert!(
-        read || refused,
-        "the crossing {root:?} is neither read nor refused: {:?}",
+        walked.windows.iter().any(|&(w, _)| holds(w, root)),
+        "the stop refuses over a window holding the crossing {root:?}: held {:?}, windows {:?}",
+        walked.held.iter().map(bracket).collect::<Vec<_>>(),
         walked.windows
     );
 }

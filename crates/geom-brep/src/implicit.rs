@@ -591,19 +591,6 @@ pub fn implicit_max_normal_curvature<T: Real>(s: &Surface<T>, p: Point3<T>) -> T
     (half_tr.abs() + disc.sqrt()) / g.norm()
 }
 
-/// The factor a CEILING read from the carrier is padded by, so that the
-/// `f64` value bounds the true one: the cone's reach `R`
-/// ([`conic_cone_form`]) and the torus's reach and surface ceilings
-/// ([`ConicTorusForm`]). Each is built by sums, products, squares and
-/// square roots at most a dozen correctly rounded operations deep, every
-/// one off by at most the unit roundoff `u` relative to what it forms.
-/// To first order the ceiling is off by well under `32u`, and `64u`
-/// doubles that for the second-order terms. A ROUNDING estimate, as
-/// [`geom_core::SHORT_CHAIN_ULPS`] is. The torus's floor ([`ring_floor`],
-/// four operations from the radii, each off by `u` relative) is divided
-/// by it.
-// bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-const CEILING_PAD: f64 = 1.0 + 64.0 * geom_core::UNIT_ROUNDOFF;
 /// **The chord-dip charge, spelled once**: how far a C² function of
 /// second-derivative bound `f2` can leave the chord of a sub-interval
 /// of width `step` — `f2·step²/8`.
@@ -720,7 +707,7 @@ pub fn conic_cone_form<T: Real>(
     let height = position.height(apex, c_axis.get());
     let q = wall.times(cc).difference(&height.square().times(ss));
     let (near_sq, far_sq) = position.squared_distance(apex, None).range_over_turn();
-    let per = far_sq.max(T::zero()).sqrt() * T::from_f64(CEILING_PAD);
+    let per = far_sq.max(T::zero()).sqrt();
     let near = near_sq.max(T::zero()).sqrt();
     ConicForm {
         f: q.divided(per),
@@ -1039,36 +1026,29 @@ pub fn conic_torus_form<T: Real>(
         k: rr - small.square(),
         four_rr: rr * Rounded::exact(T::from_f64(4.0)),
     };
-    let pad = T::from_f64(CEILING_PAD);
-    let reach = (s.range_over_turn().1.max(T::zero()).sqrt() + major_radius) * pad;
+    let reach = s.range_over_turn().1.max(T::zero()).sqrt() + major_radius;
     let tube = two * (major_radius + minor_radius);
     ConicTorusForm {
         f: form.of(&s),
         f_per_metre_hi: two * minor_radius * reach.powi(2),
         f_per_metre_surface: two
             * minor_radius
-            * (tube.powi(2) + T::from_f64(3.0) * minor_radius.powi(2))
-            * pad,
+            * (tube.powi(2) + T::from_f64(3.0) * minor_radius.powi(2)),
         ..form
     }
 }
 /// **The floor on `|F| / |res|` along any carrier, on a ring**:
 /// `2r(R² − r²)`, `Q`'s least value on a ring torus
-/// ([`ConicTorusForm`]), formed as `2r(R − r)(R + r)` and padded
-/// down ([`CEILING_PAD`]). Each of its four operations is off by `u`
-/// relative to what it forms. `R − r` is exact once `r ≥ R/2`
-/// (Sterbenz), and below that it is off by `u` of itself, as any rounded
-/// difference of two positive lengths is. So the product's rounding is
-/// relative to `R² − r²` itself, and the padded value stands at or below
-/// the exact floor and above zero, however near `r` is to `R`. `R² − r²`
-/// formed as a difference rounds relative to `R² + r²`, and there it can
-/// stand above the true floor.
+/// ([`ConicTorusForm`]), formed as `2r(R − r)(R + r)`: a product of
+/// factors each read relative to itself (`R − r` a difference of the two
+/// stored radii, not of their squares), so the floor is read relative to
+/// `R² − r²` however near `r` is to `R`. `R² − r²` formed as a
+/// difference rounds relative to `R² + r²` instead.
 ///
 /// It takes the convention's witness ([`geom::RingTorus`]): off a ring
 /// `Q` has no positive floor, and the witness is decided against a band
 /// whose ε is at least `geom_core::tolerance::COORDINATE_FLOOR` (about
-/// 1.1e-13 m), so the product is at least `4ε³`, a normal number whose
-/// rounding is relative.
+/// 1.1e-13 m), so the product is at least `4ε³`, a normal number.
 #[must_use]
 pub fn ring_floor<T: Real>(ring: geom::RingTorus<T>) -> T {
     floor_formula(ring.major_radius(), ring.minor_radius())
@@ -1087,7 +1067,6 @@ fn floor_formula<T: Real>(major_radius: T, minor_radius: T) -> T {
     T::from_f64(2.0)
         * minor_radius
         * ((major_radius - minor_radius) * (major_radius + minor_radius))
-        / T::from_f64(CEILING_PAD)
 }
 
 /// The torus's [`implicit_residual`] at the [`Conic`] point of parameter
@@ -1380,89 +1359,23 @@ mod tests {
     use super::*;
     use crate::curvature_arm::curvature_lever_arm;
 
-    /// An exact dyadic `m·2^k`, for the oracle rows: every `f64` is
-    /// one, and sums and products of them are exact.
-    #[derive(Clone)]
-    struct Dyadic {
-        m: num_bigint::BigInt,
-        k: i64,
-    }
+    use geom_core::exact::Dyadic;
 
-    impl Dyadic {
-        fn of(x: f64) -> Self {
-            let bits = x.to_bits();
-            let exp = i64::try_from((bits >> 52) & 0x7ff).unwrap();
-            let frac = i64::try_from(bits & ((1 << 52) - 1)).unwrap();
-            let (m, k) = if exp == 0 {
-                (frac, -1074)
-            } else {
-                (frac | (1 << 52), exp - 1075)
-            };
-            let m = num_bigint::BigInt::from(if x < 0.0 { -m } else { m });
-            Self { m, k }
-        }
+    use geom_core::test_support::exact as d;
 
-        fn int(n: i64) -> Self {
-            Self { m: n.into(), k: 0 }
-        }
-
-        fn at(&self, k: i64) -> num_bigint::BigInt {
-            &self.m << usize::try_from(self.k - k).unwrap()
-        }
-
-        fn add(&self, o: &Self) -> Self {
-            let k = self.k.min(o.k);
-            Self {
-                m: self.at(k) + o.at(k),
-                k,
-            }
-        }
-
-        fn sub(&self, o: &Self) -> Self {
-            self.add(&Self {
-                m: -o.m.clone(),
-                k: o.k,
-            })
-        }
-
-        fn mul(&self, o: &Self) -> Self {
-            Self {
-                m: &self.m * &o.m,
-                k: self.k + o.k,
-            }
-        }
-
-        fn le(&self, o: &Self) -> bool {
-            let k = self.k.min(o.k);
-            self.at(k) <= o.at(k)
-        }
-
-        /// `⌊√x⌋` and `⌈√x⌉` at `2⁻²⁰⁰` resolution, `x ≥ 0`.
-        fn sqrt_bracket(&self) -> (Self, Self) {
-            let k = (self.k - 400) & !1;
-            let s = self.at(k).sqrt();
-            let lo = Self {
-                m: s.clone(),
-                k: k / 2,
-            };
-            (lo, Self { m: s + 1, k: k / 2 })
-        }
+    /// `⌊√x⌋` and `⌈√x⌉` at `2⁻²⁰⁰` resolution, `x ≥ 0`.
+    fn sqrt_bracket(x: &Dyadic) -> (Dyadic, Dyadic) {
+        let (m, e) = x.parts();
+        let k = (e - 400) & !1;
+        let s = (m << usize::try_from(e - k).unwrap()).sqrt();
+        (
+            Dyadic::from_parts(s.clone(), k / 2),
+            Dyadic::from_parts(s + 1, k / 2),
+        )
     }
 
     fn dyadic_vec(v: [f64; 3]) -> [Dyadic; 3] {
-        v.map(Dyadic::of)
-    }
-
-    fn dyadic_dot(a: &[Dyadic; 3], b: &[Dyadic; 3]) -> Dyadic {
-        a[0].mul(&b[0]).add(&a[1].mul(&b[1])).add(&a[2].mul(&b[2]))
-    }
-
-    fn dyadic_cross(a: &[Dyadic; 3], b: &[Dyadic; 3]) -> [Dyadic; 3] {
-        [
-            a[1].mul(&b[2]).sub(&a[2].mul(&b[1])),
-            a[2].mul(&b[0]).sub(&a[0].mul(&b[2])),
-            a[0].mul(&b[1]).sub(&a[1].mul(&b[0])),
-        ]
+        v.map(d)
     }
 
     /// **The running bounds hold against the exact factored form.** On
@@ -1523,31 +1436,33 @@ mod tests {
                 Point3::from_array(sc),
                 r,
             );
-            let e: [Dyadic; 3] = core::array::from_fn(|i| Dyadic::of(c[i]).sub(&Dyadic::of(sc[i])));
+            let e: [Dyadic; 3] = core::array::from_fn(|i| d(c[i]).minus(&d(sc[i])));
             let (dn, du) = (dyadic_vec([n.x, n.y, n.z]), dyadic_vec([ur.x, ur.y, ur.z]));
             let (eu, ev, en) = (
-                dyadic_dot(&e, &du),
-                dyadic_dot(&e, &dyadic_cross(&dn, &du)),
-                dyadic_dot(&e, &dn),
+                geom_core::exact::dot(&e, &du),
+                geom_core::exact::dot(&e, &geom_core::exact::cross(&dn, &du)),
+                geom_core::exact::dot(&e, &dn),
             );
-            let p = eu.mul(&eu).add(&ev.mul(&ev));
-            let (dr, drho) = (Dyadic::of(r), Dyadic::of(rho));
-            let q = p.add(&drho.mul(&drho)).add(&en.mul(&en)).sub(&dr.mul(&dr));
-            let (sq_lo, sq_hi) = p.sqrt_bracket();
-            let two_rho = Dyadic::int(2).mul(&drho);
-            let two_r = Dyadic::int(2).mul(&dr);
+            let p = eu.times(&eu).plus(&ev.times(&ev));
+            let (dr, drho) = (d(r), d(rho));
+            let q = p
+                .plus(&drho.times(&drho))
+                .plus(&en.times(&en))
+                .minus(&dr.times(&dr));
+            let (sq_lo, sq_hi) = sqrt_bracket(&p);
+            let two_rho = Dyadic::int(2).times(&drho);
+            let two_r = Dyadic::int(2).times(&dr);
             // `v ± err` brackets `num/2r` iff `(v − err)·2r ≤ num_lo` and
             // `num_hi ≤ (v + err)·2r`.
             let brackets = |v: f64, err: f64, num_lo: Dyadic, num_hi: Dyadic| {
-                Dyadic::of(v - err).mul(&two_r).le(&num_lo)
-                    && num_hi.le(&Dyadic::of(v + err).mul(&two_r))
+                d(v - err).times(&two_r).le(&num_lo) && num_hi.le(&d(v + err).times(&two_r))
             };
             assert!(
                 brackets(
                     h.lo.value,
                     h.lo.error,
-                    q.sub(&two_rho.mul(&sq_hi)),
-                    q.sub(&two_rho.mul(&sq_lo))
+                    q.minus(&two_rho.times(&sq_hi)),
+                    q.minus(&two_rho.times(&sq_lo))
                 ),
                 "pose {k}: lo {} ± {} misses the exact factored form",
                 h.lo.value,
@@ -1557,15 +1472,15 @@ mod tests {
                 brackets(
                     h.hi.value,
                     h.hi.error,
-                    q.add(&two_rho.mul(&sq_lo)),
-                    q.add(&two_rho.mul(&sq_hi))
+                    q.plus(&two_rho.times(&sq_lo)),
+                    q.plus(&two_rho.times(&sq_hi))
                 ),
                 "pose {k}: hi {} ± {} misses the exact factored form",
                 h.hi.value,
                 h.hi.error
             );
             for (v, exact) in [(h.e_u, &eu), (h.e_v, &ev)] {
-                let (lo, hi) = (Dyadic::of(v - h.phase_error), Dyadic::of(v + h.phase_error));
+                let (lo, hi) = (d(v - h.phase_error), d(v + h.phase_error));
                 assert!(
                     lo.le(exact) && exact.le(&hi),
                     "pose {k}: phase component {v} ± {} misses the exact projection",
@@ -2351,42 +2266,62 @@ mod conic_tests {
         (c, w, big, small): (Point3<f64>, Vec3<f64>, f64, f64),
         t: f64,
     ) -> [crate::exact_dyadic::Dy; 2] {
-        use crate::exact_dyadic::{Dy, sin_cos};
-        let d3 = |v: Vec3<f64>| [Dy::of(v.x), Dy::of(v.y), Dy::of(v.z)];
-        let dot =
-            |x: &[Dy; 3], y: &[Dy; 3]| x[0].mul(&y[0]).add(&x[1].mul(&y[1])).add(&x[2].mul(&y[2]));
+        use crate::exact_dyadic::{Dy, of, sin_cos};
+        let d3 = |v: Vec3<f64>| [of(v.x), of(v.y), of(v.z)];
+        use geom_core::exact::dot;
         let (a, b) = conic.semi_axes();
         let frame = conic.frame();
         let (u, v) = (d3(frame.u_ref() * 1.0), d3(frame.v_ref() * 1.0));
         let (sn, cs) = sin_cos(t);
-        let (k, g) = (cs.sub(&Dy::of(phase.0)), sn.sub(&Dy::of(phase.1)));
-        let (da, db) = (Dy::of(a), Dy::of(b));
+        let (k, g) = (cs.minus(&of(phase.0)), sn.minus(&of(phase.1)));
+        let (da, db) = (of(a), of(b));
         let base = d3(stored - c);
         let q: [Dy; 3] = core::array::from_fn(|i| {
             base[i]
-                .add(&u[i].mul(&da).mul(&k))
-                .add(&v[i].mul(&db).mul(&g))
+                .plus(&u[i].times(&da).times(&k))
+                .plus(&v[i].times(&db).times(&g))
         });
-        let dq: [Dy; 3] =
-            core::array::from_fn(|i| v[i].mul(&db).mul(&cs).sub(&u[i].mul(&da).mul(&sn)));
+        let dq: [Dy; 3] = core::array::from_fn(|i| {
+            v[i].times(&db)
+                .times(&cs)
+                .minus(&u[i].times(&da).times(&sn))
+        });
         let ax = d3(w);
         let (s0, h0) = (dot(&q, &q), dot(&q, &ax));
-        let (s1, h1) = (dot(&q, &dq).mul(&Dy::of(2.0)), dot(&dq, &ax));
-        let rr = Dy::of(big).mul(&Dy::of(big));
-        let p = s0.add(&rr).sub(&Dy::of(small).mul(&Dy::of(small)));
-        let four_rr = Dy::of(4.0).mul(&rr);
+        let (s1, h1) = (dot(&q, &dq).times(&of(2.0)), dot(&dq, &ax));
+        let rr = of(big).times(&of(big));
+        let p = s0.plus(&rr).minus(&of(small).times(&of(small)));
+        let four_rr = of(4.0).times(&rr);
         [
-            p.mul(&p).sub(&four_rr.mul(&s0.sub(&h0.mul(&h0)))),
-            Dy::of(2.0)
-                .mul(&p)
-                .mul(&s1)
-                .sub(&four_rr.mul(&s1.sub(&Dy::of(2.0).mul(&h0).mul(&h1)))),
+            p.times(&p).minus(&four_rr.times(&s0.minus(&h0.times(&h0)))),
+            of(2.0)
+                .times(&p)
+                .times(&s1)
+                .minus(&four_rr.times(&s1.minus(&of(2.0).times(&h0).times(&h1)))),
         ]
     }
 
     /// `|x − y|` of two exact dyadics, as an `f64` rounded up.
     fn gap(x: &crate::exact_dyadic::Dy, y: &crate::exact_dyadic::Dy) -> f64 {
-        x.sub(y).to_f64().abs() * (1.0 + 1e-12)
+        x.minus(y).magnitude_above()
+    }
+
+    /// **The gap is an upper bound at every magnitude**: on subnormal
+    /// differences it is the difference itself, where reading the top
+    /// bits with the exponent held at `−1070` makes `3·2⁻¹⁰⁷⁴` sixteen
+    /// times larger, and past a double it is the next one up.
+    #[test]
+    fn the_gap_is_an_upper_bound_at_every_magnitude() {
+        use crate::exact_dyadic::{Dy, of};
+        let tiny = f64::from_bits(3);
+        assert_eq!(gap(&of(tiny), &Dy::zero()), tiny, "a subnormal gap");
+        assert_eq!(gap(&Dy::zero(), &of(-tiny)), tiny, "its mirror");
+        let third = of(1.0).minus(&of(2f64.powi(-60)));
+        let got = gap(&third, &Dy::zero());
+        assert!(
+            of(got) >= third && got == 1.0,
+            "1 − 2⁻⁶⁰ reads up to 1: {got:e}"
+        );
     }
 
     /// **The torus's degree-two part holds `F` within its rest, and the
@@ -2434,7 +2369,7 @@ mod conic_tests {
                 let t = TAU * f64::from(i) / 64.0;
                 let [exact, _] = exact_torus_jet(&e, at, phase, torus, t);
                 let got = two.f.value_at(t);
-                let off = gap(&crate::exact_dyadic::Dy::of(got.value), &exact);
+                let off = gap(&crate::exact_dyadic::of(got.value), &exact);
                 assert!(
                     off <= two.noise(),
                     "{what} at {t}: F₂ off by {off:e}, its noise {:e}",
@@ -2524,7 +2459,7 @@ mod conic_tests {
                 let jet = conic_torus_jet(&circle, line, big, small, t);
                 let exact = exact_torus_jet(&circle, centre, (0.0, 0.0), torus, t);
                 for (k, (got, want)) in jet.iter().zip(&exact).enumerate() {
-                    let off = gap(&crate::exact_dyadic::Dy::of(got.value), want);
+                    let off = gap(&crate::exact_dyadic::of(got.value), want);
                     assert!(
                         off <= got.error,
                         "F^({k}) at {t}: off by {off:e}, its bound {:e}",
