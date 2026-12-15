@@ -1374,3 +1374,7 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 
 ## 2026-12-15 00:37Z
 - CONE-APEX subagent reported: branch tesslane/cone-apex-row-builds-at-1e-6; I READ the diff (test + doc only; far pose read at every eps; at 1e-6 pins d 1e-5 VertexNearConeAxis, stand-down kept); added the log entry (head 93aaed423b4); OPENED PR 9324 to main, subscribed. Tier: orchestrator's read. MERGE on its gate (expect the two inherited reds: prose census only if pncad-py edited — it is not; thin lemon at 1e-12 in test (kernel)). Subscribed PRs now: 8752, 8761, 9299, 9304, 9308, 9312, 9324.
+
+## 2026-12-15 00:38Z
+- Fork 12: lane ran the owns-neither branch (forced threshold, cell A): FLAW — a full-circle rim shared between an owner face and a non-owner face gets BOTH positions of a merged line (ev12/lane-ownsneither-0037Z.md). Addendum 46 sent to both designers 00:38Z (problem @ 68db30ba6c): runs so far + the one question. Next addendum = 47. The [ev] PR does NOT open until this is settled and re-run. v9 draft's rule sentence will change.
+- PR 9324: checks running (1 success, 2 in progress at 00:37Z).
