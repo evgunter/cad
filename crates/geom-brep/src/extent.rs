@@ -3450,16 +3450,6 @@ mod tests {
         BoundaryStations::of_boundary(edges.iter().map(|(c, s)| (c, *s)), [])
     }
 
-    /// `q` turned 0.7 rad about `(1, 2, 3)` and moved a hundred units
-    /// out: a pose no coordinate of which is dyadic.
-    fn posed(q: Point3<f64>) -> Point3<f64> {
-        let k = v(1.0, 2.0, 3.0).normalize();
-        let w = q - p(0.0, 0.0, 0.0);
-        let (sin, cos) = 0.7_f64.sin_cos();
-        let turned = w * cos + k.cross(w) * sin + k * (k.dot(w) * (1.0 - cos));
-        p(100.0, -100.0, 100.0) + turned
-    }
-
     /// **A face's run from a line edge is across it, not along it.** A
     /// strip 4 along the `x` axis and 0.05 across: its run from the edge
     /// on the axis is 0.05, where its farthest station from that edge's
@@ -3842,10 +3832,6 @@ mod tests {
             (5.0 - 1e-9..=top).contains(&up) && lo >= 5.0 - 1e-9 && hi <= top + 1e-9,
             "a segment 5 above an ellipse's plane: {up}, [{lo}, {hi}]"
         );
-    }
-
-    fn boxed(q: Point3<f64>) -> Point3<geom_core::Interval> {
-        q.map(geom_core::Interval::from_f64)
     }
 
     /// A clamped planar cubic in the `xy` plane, 4 long, over `(0, 1)`,
