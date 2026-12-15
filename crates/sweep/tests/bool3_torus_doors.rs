@@ -667,6 +667,15 @@ fn a_disjoint_union_with_a_donut_now_assembles() {
 ///   spells it (`geom_core::k_stats::margin_watch`). A ring's decision decides the
 ///   tube and then this half, so a restored one classifies it.
 ///
+/// Three readings classify the half's value as a parallel's, not the
+/// ring's, and are named: a frame's seam length on the inner equator
+/// (`on_surface_circle_frame`), and the torus region's walk from a
+/// station there, the at-rest ask's, posing its legs along or across that
+/// parallel (`curve_face_pose_belly_graze`,
+/// `curve_face_pose_plane_parallel`). The station itself is off the axis
+/// by the ring's decision and read at its own coordinates, so the
+/// region's axis guard and chart read-back are not named.
+///
 /// Its limits. The watch matches bit for bit, so a re-decision spelled
 /// otherwise (`r − R`, or `R − r` with a term added), or read at
 /// `Interval`, escapes it; each retired reader's door has its own row
@@ -764,11 +773,25 @@ fn a_boolean_on_a_torus_decides_no_ring() {
             (vec![], vec![]),
             "{what}: a reader re-decided the ring, by name (the boolean, tier 3)"
         );
-        // The one reading that classifies the ring half's value: the seam
-        // length of a parallel on the inner equator, a circle of radius
-        // `R − r` (`on_surface_circle_frame`, a frame's decision, not the
-        // ring's). Any other is a reader of the ring.
-        let named = ["on_surface_circle_frame"];
+        // The readings that classify the ring half's value as a parallel's,
+        // not the ring's. Any other is a reader of the ring, the region's
+        // axis guard (`bool_torus_frame_radius`) and its chart's read-back
+        // (`chart_point_on_axis`) among them: a station of the torus's own
+        // chart is off its axis by the ring's decision and read at its own
+        // coordinates (`TorusFaceRegion::contains_at_chart`).
+        // - `on_surface_circle_frame`: the seam length of a parallel on the
+        //   inner equator, a circle of radius `R − r`, a frame's decision.
+        // - `curve_face_pose_belly_graze`, `curve_face_pose_plane_parallel`:
+        //   the torus region's walk from a station on the inner equator
+        //   (the at-rest ask's, `cell_region`), whose legs run along that
+        //   parallel or across it, each leg's pose against an edge decided
+        //   at the parallel's radius `R − r`: a reading of the leg's own
+        //   circle, not of the ring.
+        let named = [
+            "on_surface_circle_frame",
+            "curve_face_pose_belly_graze",
+            "curve_face_pose_plane_parallel",
+        ];
         for (run, hits) in [("the boolean", &during_values), ("tier 3", &tier3_values)] {
             let others: Vec<_> = hits
                 .iter()
@@ -779,10 +802,18 @@ fn a_boolean_on_a_torus_decides_no_ring() {
                 "{what}: {run} decided the ring half again: {others:?}"
             );
         }
-        assert_eq!(
-            during_values, tier3_values,
-            "{what}: a reader decided the ring half again"
-        );
+        // The boolean reads more of the parallel than tier 3 alone: its
+        // finish asks the at-rest embedding question, whose region walk
+        // reads the inner equator's parallel from its stations (the named
+        // readings above). So the two runs' hits are not one list; each is
+        // held to the named readings, and tier 3's to no more than the
+        // boolean's.
+        for h in &tier3_values {
+            assert!(
+                during_values.contains(h),
+                "{what}: tier 3 read the ring half where the boolean did not: {h:?}"
+            );
+        }
     }
 }
 

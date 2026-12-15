@@ -16,7 +16,7 @@
 
 use geom_brep::recourse::{LeverOnly, Reading, RefusedArm, SizedPass};
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
-use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Sign, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point2, Point3, Sign, Vec3};
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopKey, VertexKey};
@@ -1059,7 +1059,7 @@ pub(crate) fn interior_placement_on_carrier<T: geom_brep::ScalarLanes>(
     if let Some(Ok(surface)) = body.face(face).map(|view| view.surface()) {
         held.check(surface, band);
     }
-    curved_interior_placement(body, face, held.point(), band, None).map(|(at, _)| at)
+    curved_interior_placement(body, face, held.point(), band, None, None).map(|(at, _)| at)
 }
 
 /// **Where a point lies against `face`, with nothing said of its
@@ -1113,6 +1113,28 @@ pub(crate) fn curved_face_placement<T: geom_brep::ScalarLanes>(
     curved_face_placement_decided(body, face, q, band).map(|(at, _, _)| at)
 }
 
+/// [`curved_face_placement`] of `q`, the point at `uv` of `face`'s own
+/// stored chart: a station a reader built from that chart. A ring torus
+/// face reads it at its own coordinates, off the axis by its ring's
+/// decision ([`crate::torus_region::TorusFaceRegion::contains_at_chart`]);
+/// every other kind reads `q` as [`curved_face_placement`] does.
+///
+/// # Errors
+///
+/// As [`curved_face_containment`].
+pub(crate) fn curved_face_placement_at_chart<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    uv: Point2<T>,
+    q: Point3<T>,
+    band: Band,
+) -> Result<CurvedPlacement, ContainError> {
+    if let Some((v, _)) = curved_boundary_containment(body, face, q, band)? {
+        return Ok(CurvedPlacement::Trim(Some(v)));
+    }
+    curved_interior_placement(body, face, q, band, None, Some(uv)).map(|(at, _)| at)
+}
+
 /// A placement, the margin that decided a boundary verdict, and a
 /// spline face's in-trim foot ([`curved_face_placement_decided`]).
 pub(crate) type ChartedPlacement = (CurvedPlacement, Option<MarginDiag>, Option<(f64, f64)>);
@@ -1136,7 +1158,7 @@ fn curved_face_placement_decided<T: geom_brep::ScalarLanes>(
     if let Some((v, margin)) = curved_boundary_containment(body, face, q, band)? {
         return Ok((CurvedPlacement::Trim(Some(v)), Some(margin), None));
     }
-    curved_interior_placement(body, face, q, band, None).map(|(at, uv)| (at, None, uv))
+    curved_interior_placement(body, face, q, band, None, None).map(|(at, uv)| (at, None, uv))
 }
 
 /// [`curved_face_placement`] past the boundary pre-pass, with a spline
@@ -1151,6 +1173,7 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
     cut: Option<&[usize]>,
+    chart: Option<Point2<T>>,
 ) -> Result<(CurvedPlacement, Option<(f64, f64)>), ContainError> {
     let view = body.proven_face(face);
     let surface = view.surface().map_err(|_| {
@@ -1191,7 +1214,7 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
         }
         geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {
             let carrier = TorusCarrier::of(surface);
-            torus_face_containment(body, face, carrier, q, band, cut)
+            torus_face_containment(body, face, carrier, (q, chart), band, cut)
         }
         geom::Surface::Nurbs(_) | geom::Surface::Approx(_) if cut.is_some() => {
             Ok(CurvedPlacement::Trim(None))
@@ -1360,7 +1383,7 @@ fn torus_face_containment<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     carrier: TorusCarrier<T>,
-    q: Point3<T>,
+    (q, chart): (Point3<T>, Option<Point2<T>>),
     band: Band,
     cut: Option<&[usize]>,
 ) -> Result<CurvedPlacement, ContainError> {
@@ -1377,7 +1400,12 @@ fn torus_face_containment<T: geom_brep::ScalarLanes>(
         Ok(None) => return Ok(CurvedPlacement::Trim(None)),
         Err(e) => return Err(solid_err(e)),
     };
-    region_placement(face, cut_to(region, cut).contains(q, band))
+    let region = cut_to(region, cut);
+    let reading = match chart {
+        Some(uv) => region.contains_at_chart(uv, q, band),
+        None => region.contains(q, band),
+    };
+    region_placement(face, reading)
 }
 
 /// The CYLINDER and CONE arm of [`curved_face_containment`], reached
@@ -1441,7 +1469,7 @@ pub(crate) fn cycle_side<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Result<CurvedPlacement, ContainError> {
-    curved_interior_placement(body, face, q, band, Some(keep)).map(|(at, _)| at)
+    curved_interior_placement(body, face, q, band, Some(keep), None).map(|(at, _)| at)
 }
 
 /// `region` cut to the surface cycles `cut`, or whole.

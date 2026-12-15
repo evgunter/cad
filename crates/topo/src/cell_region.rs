@@ -44,10 +44,10 @@
 
 use geom::Surface;
 use geom_core::interval::Interval;
-use geom_core::{Band, CertifiedBounds, Decide, Margin, Point3, Sign};
+use geom_core::{Band, CertifiedBounds, Decide, Margin, Point2, Point3, Real, Sign};
 
 use crate::Body;
-use crate::contain::{CurvedPlacement, FaceContainment, contfp, curved_face_placement};
+use crate::contain::{CurvedPlacement, FaceContainment, contfp, curved_face_placement_at_chart};
 use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
 use crate::splitting::containment::arc_distance_floor;
@@ -161,7 +161,7 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
         return CellRegion::Undecided;
     }
     let at = stored.eval_at(mu, mv);
-    match place(body, face, stored, at, band) {
+    match place(body, face, stored, (at, (mu, mv)), band) {
         Some(FaceContainment::In) => CellRegion::Inside,
         Some(FaceContainment::Out) => CellRegion::Outside,
         Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)) | None => {
@@ -193,14 +193,25 @@ pub fn station_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
 ) -> Option<FaceContainment> {
     let surface = body.face(face)?.surface().ok()?;
     let station = surface.eval_at(u, v);
-    place(body, face, surface, station, band)
+    place(body, face, surface, (station, (u, v)), band)
 }
 
-fn place<T: geom_brep::ScalarLanes>(
+/// A station's chart place at the scalar: the one step from the place
+/// `(u, v)` a station was evaluated at to its coordinates, so a door
+/// that reads the station at its own coordinates
+/// ([`curved_face_placement_at_chart`]) reads the coordinates
+/// [`Surface::eval_at`] read it at.
+fn chart_place<T: Real<Value = T>>((u, v): (f64, f64)) -> Point2<T> {
+    // from_computed: place-step — cell_region::chart_place: a station's place, the coordinates
+    //   `eval_at` evaluated it at, stepped to the scalar for the door that reads it there
+    Point2::new(T::from_computed(u), T::from_computed(v))
+}
+
+fn place<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
     surface: &Surface<T>,
-    station: Point3<T>,
+    (station, uv): (Point3<T>, (f64, f64)),
     band: Band,
 ) -> Option<FaceContainment> {
     crate::held::Held::constructed(station, "a station of the face's own stored chart")
@@ -210,30 +221,32 @@ fn place<T: geom_brep::ScalarLanes>(
             let normal = frame.axis();
             contfp(body, face, normal, station, band).ok()
         }
-        _ => match curved_face_placement(body, face, station, band).ok()? {
-            CurvedPlacement::Trim(at) => at,
-            // A spline chart's station is read by the spline region's own
-            // search (hull cells and feet), and `Held::check` does not
-            // read a spline: that search is the only reading of it, so
-            // its off-carrier answer is a reading the door could not
-            // settle, not a contradiction of a checked premise. The cell
-            // is kept, the direction a subdivision consumer's looseness
-            // runs. An analytic carrier's station is the face's own
-            // chart's (`constructed`), which `Held::check` reads in debug
-            // and the closed form decides here, so its off-carrier reading
-            // is the kernel's defect, as at every held door, never a
-            // reading of `Out`.
-            CurvedPlacement::OffCarrier => {
-                if !geom_brep::is_analytic(surface) {
-                    return None;
-                }
-                unreachable!(
-                    "cell region: face {face:?}: a station of the face's own stored chart reads \
+        _ => {
+            match curved_face_placement_at_chart(body, face, chart_place(uv), station, band).ok()? {
+                CurvedPlacement::Trim(at) => at,
+                // A spline chart's station is read by the spline region's own
+                // search (hull cells and feet), and `Held::check` does not
+                // read a spline: that search is the only reading of it, so
+                // its off-carrier answer is a reading the door could not
+                // settle, not a contradiction of a checked premise. The cell
+                // is kept, the direction a subdivision consumer's looseness
+                // runs. An analytic carrier's station is the face's own
+                // chart's (`constructed`), which `Held::check` reads in debug
+                // and the closed form decides here, so its off-carrier reading
+                // is the kernel's defect, as at every held door, never a
+                // reading of `Out`.
+                CurvedPlacement::OffCarrier => {
+                    if !geom_brep::is_analytic(surface) {
+                        return None;
+                    }
+                    unreachable!(
+                        "cell region: face {face:?}: a station of the face's own stored chart reads \
                      definitely off its carrier. {}",
-                    geom_core::kernel_defect_ending!()
-                )
+                        geom_core::kernel_defect_ending!()
+                    )
+                }
             }
-        },
+        }
     }
 }
 
