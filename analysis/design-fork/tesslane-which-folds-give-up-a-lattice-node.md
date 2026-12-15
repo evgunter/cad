@@ -1310,3 +1310,34 @@ designer the questions the other's state raises.
   held on every face (asked 00:58Z).
 - Not sent to the designers as a round: nothing in it asks them for a
   decision. It goes with the final text of the question.
+
+## The agreed rule refuses a body that meshes on main (2026-12-15 01:01Z)
+
+- Lane reports 00:54Z to 00:58Z: `…-oldclause-ci-lane.md`,
+  `…-corrected-ci-lane.md`, `…-reopen-i-lane.md` (its figures; none
+  re-run by the orchestrator).
+- Held under the corrected clause: ci set (same outcomes and triangles
+  as the earlier clause, +0.56% against main, shortest rim piece
+  8.89e-4 of a step, every merged cluster a pair of ends one or two
+  ulps apart), pole map identical to main in outcome and rounds, 100
+  controls mesh with no round, both notched-pipe rows pass, every
+  built near-tangent cell meshes.
+- Did not hold: ring 1, tube 0.001, one rim ending 1e-2 rad inside the
+  45° division point. main and a sixteenth as the threshold mesh it;
+  the fraction-or-K rule refuses `FoldedTriangle` at δ 1e9 and 1 (a
+  fold of 40% of |n|, not a rounding one). The rim piece is 1.27e-2 of
+  a step, between the two thresholds. This is the first of the two
+  reopen tests the designers set for the agreement of addendum 45.
+- Addendum 49 (problem branch @ e6c7ea3ad7) hands both designers the
+  reports and asks what the cell is, whether the agreement of
+  addendum 45 stands, and what else to measure. No options offered.
+  Sent 01:01Z.
+- Asked of the lane at 01:00Z (priority now): the gap sweep on that
+  body on main, a sixteenth and the fraction (is a sixteenth a cure
+  or a moved window); which tubes; the fold's make-up, and the same
+  triangle with the rim's end in the division point's place; the
+  column without the rim's point and the reverse, if cheap.
+- The correction of the earlier section: its last bullet said the
+  corrected-clause results would go to the designers with the final
+  text. They went with addendum 49 instead.
+- Next addendum = 50.
