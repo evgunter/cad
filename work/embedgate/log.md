@@ -394,3 +394,4 @@
   - 5 have no owner: seam_siblings ×3, the bore-rim split, the verbs_germarms bar.
   Plan: the gate lane does the 9376 fix pass first, then updates the cavity row, traces the 5, and opens a rows-only PR into main (`embedgate/closure-late-rows`) with sections on the owners' rows plus new rows for the unowned.
   Landing-census total so far: 51 gate-only sweep reds (33 + 18).
+- 2026-12-15 (orchestrator, relaying EMBEDCHART's straight-rounding lane, branch embedchart/straight-rounding, PR to follow): measured on its land commit merged with the gate (cc4e2bca86), its rule parts a corner's off-edge piece at a shared vertex by a plane through it. With the rule on, all 3 rounding-corner refusals pass: keel fate corner, union_flush pinch_line, every_tied_strut. Across 72+22 neighbouring tests only those 3 move. Once it lands, all 13 of 9341's moved tests build.
