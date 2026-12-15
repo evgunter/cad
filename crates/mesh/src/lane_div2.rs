@@ -37,7 +37,17 @@ pub(crate) struct Unlaid {
     pub(crate) du: f64,
     /// The clearance met this node's box with a side of the edge only, no point of it inside.
     pub(crate) side_only: bool,
+    /// The displacing side's two polygon point ids.
+    pub(crate) ids: [u32; 2],
 }
+/// A folded triangle of a face's first attempt: (boundary?, id, u, v) per corner.
+#[derive(Clone, Debug)]
+pub(crate) struct FoldRec { pub(crate) fk: FaceKey, pub(crate) corners: Vec<(bool, u32, f64, f64)> }
+thread_local! {
+    static FOLDS: std::cell::RefCell<Option<Vec<FoldRec>>> = const { std::cell::RefCell::new(None) };
+    static FOLDS_FROM: std::cell::RefCell<Option<Vec<FoldRec>>> = const { std::cell::RefCell::new(None) };
+}
+pub(crate) fn record_fold(fk: FaceKey, corners: Vec<(bool, u32, f64, f64)>) { FOLDS.with(|r| if let Some(v) = r.borrow_mut().as_mut() { v.push(FoldRec { fk, corners }); }); }
 thread_local! { static NO_CULPRIT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
 pub(crate) fn note_no_culprit() { NO_CULPRIT.with(|c| c.set(c.get() + 1)); }
 thread_local! {
@@ -46,12 +56,15 @@ thread_local! {
 }
 pub(crate) fn recording() -> bool { RECORD.with(|r| r.borrow().is_some()) }
 pub(crate) fn record(u: Unlaid) { RECORD.with(|r| if let Some(v) = r.borrow_mut().as_mut() { v.push(u); }); }
-pub(crate) fn start_recording() { RECORD.with(|r| *r.borrow_mut() = Some(Vec::new())); }
-pub(crate) fn finish_recording() { let v = RECORD.with(|r| r.borrow_mut().take()); DECLINE_FROM.with(|d| *d.borrow_mut() = v); }
+pub(crate) fn start_recording() { RECORD.with(|r| *r.borrow_mut() = Some(Vec::new())); FOLDS.with(|r| *r.borrow_mut() = Some(Vec::new())); }
+pub(crate) fn finish_recording() {
+    let v = RECORD.with(|r| r.borrow_mut().take()); DECLINE_FROM.with(|d| *d.borrow_mut() = v);
+    let f = FOLDS.with(|r| r.borrow_mut().take()); FOLDS_FROM.with(|d| *d.borrow_mut() = f);
+}
 thread_local! { static PASS: std::cell::Cell<u8> = const { std::cell::Cell::new(1) }; }
 pub(crate) fn set_pass(p: u8) { PASS.with(|c| c.set(p)); }
 /// Record during a pass that still declines from the previous record.
-pub(crate) fn start_recording_keep() { RECORD.with(|r| *r.borrow_mut() = Some(Vec::new())); }
+pub(crate) fn start_recording_keep() { RECORD.with(|r| *r.borrow_mut() = Some(Vec::new())); FOLDS.with(|r| *r.borrow_mut() = Some(Vec::new())); }
 pub(crate) fn clear_decline() { DECLINE_FROM.with(|d| *d.borrow_mut() = None); }
 
 pub(crate) static FACE_STEP: Mutex<Option<HashMap<FaceKey, f64>>> = Mutex::new(None);
@@ -329,6 +342,26 @@ pub(crate) fn divide(
                 }
             }).collect();
             let case = if crosses { 1 } else if !meets.is_empty() { 2 } else { 3 };
+            // LANE_C3 (a): a first-attempt fold on this face with a corner at
+            // the displacing side's point and a corner on the line.
+            let folds = FOLDS_FROM.with(|d| d.borrow().clone()).unwrap_or_default();
+            let on_line = |u: f64| (u - rec.u).abs() <= 1e-12 * rec.u.abs().max(1.0);
+            let fold_here: Vec<String> = folds.iter().filter(|f| f.fk == rec.fk && f.corners.iter().any(|c| on_line(c.2))).map(|f| f.corners.iter().map(|c| format!("{}{}({:.4},{:.3})", if c.0 { "B" } else { "N" }, if c.0 { c.1.to_string() } else { String::new() }, c.2.to_degrees(), c.3.to_degrees())).collect::<Vec<_>>().join(" ")).collect();
+            let cond_a = folds.iter().any(|f| f.fk == rec.fk && f.corners.iter().any(|c| c.0 && rec.ids.contains(&c.1)) && f.corners.iter().any(|c| on_line(c.2) && !(c.0 && rec.ids.contains(&c.1))));
+            // (c): the piece left (one step plus the end's distance) within
+            // sizing::turn_step(sizing::sagitta_step(delta, rim radius)).
+            let (piece, bound) = meets.iter().map(|&i| {
+                let ts = &chords.params[&rims[i].ek];
+                let (a, b) = (rims[i].pcurve.eval(ts[0]).x, rims[i].pcurve.eval(ts[ts.len() - 1]).x);
+                let ed = (rec.u - a).abs().min((rec.u - b).abs());
+                let rad = crate::boundary::edge_curve(body, rims[i].ek).ok().map(|c| crate::chords::circle_radius(c.carrier())).unwrap_or(f64::NAN);
+                (step + ed, crate::sizing::turn_step(crate::sizing::sagitta_step(delta, rad)))
+            }).fold((0.0f64, f64::INFINITY), |(p, bd), (q, c)| (p.max(q), bd.min(c)));
+            let cond_c = piece <= bound;
+            let bucket = if case != 2 { "kept" } else if !cond_a { "no_fold" } else if cond_c { "decline" } else { "ab_not_c" };
+            log(&format!("DIV2C3\tpass={}\t{:?}\tline_deg={:.4}\tv_deg={:.3}\tcase={case}\tbucket={bucket}\tpiece_steps={:.4}\tbound_steps={:.4}\tsag_step_steps={:.4}\tfolds_at_line={}\t{}", PASS.with(std::cell::Cell::get), rec.fk, rec.u.to_degrees(), rec.v.to_degrees(), piece / step, bound / step,
+                meets.first().map(|&i| crate::boundary::edge_curve(body, rims[i].ek).ok().map(|c| crate::sizing::sagitta_step(delta, crate::chords::circle_radius(c.carrier())) / step).unwrap_or(f64::NAN)).unwrap_or(f64::NAN),
+                fold_here.len(), fold_here.join(" | ")));
             // The row's index from the nearest rim (0 = beside it).
             let ri = rec.rows.iter().position(|&v| v == rec.v).unwrap_or(0);
             let row_idx = ri.min(rec.rows.len().saturating_sub(1) - ri);
@@ -342,7 +375,7 @@ pub(crate) fn divide(
             let minor = match body.face_surface(rec.fk) { Ok(Surface::Torus { ring, .. }) => ring.minor_radius(), _ => f64::NAN };
             log(&format!("DIV2C2\tpass={}\tcase={case}\t{:?}\tline_deg={:.4}\tv_deg={:.3}\trow_from_rim={row_idx}\trow_gap_deg={:.3}\tedge={:?}\toffset_deg={:.4}\toffset_over_minor={:.4e}\tend_dist_steps={end_d:.4}\tminor={minor:e}\tside_only={}",
                 PASS.with(std::cell::Cell::get), rec.fk, rec.u.to_degrees(), rec.v.to_degrees(), gap.to_degrees(), rec.edge, rec.du.to_degrees(), rec.du.abs() / minor, rec.side_only));
-            if case == 2 {
+            if case == 2 && (!std::env::var_os("LANE_C3").is_some() || (cond_a && cond_c)) {
                 let th = (rec.u - o).rem_euclid(TAU);
                 if !declined.iter().any(|&(r, t)| r == root && ((t - th).abs() < 1e-12 || ((t - th).abs() - TAU).abs() < 1e-12)) { declined.push((root, th)); }
             }

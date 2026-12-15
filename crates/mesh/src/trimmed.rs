@@ -1015,22 +1015,22 @@ pub(crate) fn tessellate_trimmed(
             if laid.contains(&(nd.u.to_bits(), nd.v.to_bits())) { continue; }
             let (bu, bv) = (clearance * nd.step.0, clearance * nd.step.1);
             // The clearance's own verdict: the sides it found meeting this node's box.
-            let mut culprits: Vec<(EdgeKey, f64, bool)> = Vec::new();
+            let mut culprits: Vec<(EdgeKey, f64, bool, [u32; 2])> = Vec::new();
             for &(cu, cv, i) in &culprits_all {
                 if cu != nd.u.to_bits() || cv != nd.v.to_bits() { continue; }
                 let (a, b) = (polygon.points[i], polygon.points[(i + 1) % n]);
                 let inside = |p: (f64, f64, u32)| (p.0 - nd.u).abs() <= bu && (p.1 - nd.v).abs() <= bv;
                 let point_in = inside(a) || inside(b);
                 let du = if (a.0 - nd.u).abs() < (b.0 - nd.u).abs() { a.0 - nd.u } else { b.0 - nd.u };
-                culprits.push((polygon.edges[i], du, point_in));
+                culprits.push((polygon.edges[i], du, point_in, [a.2, b.2]));
             }
             culprits.sort_by(|x, y| x.0.cmp(&y.0).then(y.2.cmp(&x.2)));
             culprits.dedup_by(|x, y| x.0 == y.0);
             if culprits.is_empty() { crate::lane_div2::note_no_culprit(); }
-            for (e, du, point_in) in culprits {
+            for (e, du, point_in, ids) in culprits {
                 let us: Vec<f64> = (0..n).filter(|&j| polygon.edges[j] == e).flat_map(|j| [polygon.points[j].0, polygon.points[(j + 1) % n].0]).collect();
                 let (lo, hi) = us.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &u| (a.min(u), b.max(u)));
-                crate::lane_div2::record(crate::lane_div2::Unlaid { fk, u: nd.u, v: nd.v, rows: rows.clone(), edge: e, edge_u: (lo, hi), du, side_only: !point_in });
+                crate::lane_div2::record(crate::lane_div2::Unlaid { fk, u: nd.u, v: nd.v, rows: rows.clone(), edge: e, edge_u: (lo, hi), du, side_only: !point_in, ids });
             }
         }
     }
@@ -1414,6 +1414,7 @@ impl TrimmedFace<'_> {
         falsification: &mut Falsification,
     ) -> Result<Next, TessellateError> {
         let fk = self.fk;
+        FIRST_ATTEMPT.with(|f| f.set(crate::lane_div2::recording() && rounds.folds == 0 && rounds.removals == 0 && rounds.corrections == 0));
         if std::env::var_os("LANE_DUMP_POLY").is_some() && rounds.folds == 0 && rounds.removals == 0 && rounds.corrections == 0 {
             for (i, p) in self.polygon.points.iter().enumerate() {
                 eprintln!("POLY [{}] {fk:?} i {i} id B{} u {:.4} v {:.4} side_edge {:?} urad {:e}", crate::lane_probe::label(), p.2, p.0.to_degrees(), p.1.to_degrees(), self.polygon.edges[i], p.0);
@@ -2110,6 +2111,13 @@ impl TrimmedFace<'_> {
                     wound.of(singular),
                 );
             }
+            if a_fold && FIRST_ATTEMPT.with(std::cell::Cell::get) {
+                let corners: Vec<(bool, u32, f64, f64)> = vs.iter().map(|vtx| {
+                    let (u, v, sl) = meta[vtx.fix().index()];
+                    match sl { Slot::Boundary(id) => (true, id, u, v), _ => (false, u32::MAX, u, v) }
+                }).collect();
+                crate::lane_div2::record_fold(self.fk, corners);
+            }
             if a_fold {
                 let slots = vs.map(|vtx| meta[vtx.fix().index()].2);
                 let nb = slots.iter().filter(|s| matches!(s, Slot::Grid(_))).count();
@@ -2347,6 +2355,7 @@ thread_local! {
     /// LANE PROBE: the (node u, node v, polygon side index) pairs the
     /// clearance found meeting, while `lane_div2::recording()`.
     static LAY_CULPRITS: std::cell::RefCell<Vec<(u64, u64, usize)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static FIRST_ATTEMPT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 fn lay(
