@@ -512,7 +512,10 @@ decided over a strip beside it where the wall's slope across it is
 one-signed. A side whose own distance from the plane is decided Zero
 (D4: within ε it is zero, so its sign is never read) is a `Side` region
 where the locus is coincident with it (below), whichever side of the
-plane it stands on.
+plane it stands on, and where the strip is clear of the plane, which
+holds no zero to stand apart from it; where the strip's zero set lies
+within the band of it but not within ε, the side and that branch are
+one coincidence, refused as one (`SsiError::SideCoincidence`).
 Otherwise, nothing where the strip is clear of the plane (its plane
 distance one-signed and the wall moving further that way inward; a
 piece of the side whose Bernstein hull straddles zero is halved until
@@ -528,8 +531,10 @@ on no side decided over a strip is classified by the plane distance's
 two inward partials over a corner cell: a branch starts at it where
 they are of opposite inward sign; where they are of one sign the locus
 leaves the domain there, and the corner is a `Corner` region where the
-locus is coincident with it, nothing where the corner's distance has
-that sign too, and otherwise no region, its roots ordinary crossings.
+locus is coincident with it, nothing where the corner's distance, in
+band and not decided Zero, has that sign too (a corner decided Zero is
+never read by its sign, and its clear cell is a `Corner` region), and
+otherwise no region, its roots ordinary crossings.
 In the band the
 pass does not pick a side: a region asserts no topology. A `Corner`
 region certifies that its cell's solution set is at most one arc lying

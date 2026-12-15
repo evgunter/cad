@@ -25,13 +25,13 @@
 //! plane within ε no boundary zero is simple, and no count is read. There
 //! a chart box with an edge on that side holds the side's piece where the
 //! boundary pass, reading that stretch of the side as it reads a whole
-//! side, finds `|φ| ≤ ε` along it and no piece of it clear of the plane
-//! (Ev's #3862 rule: `φ` one-signed along it and the wall moving further
-//! that way inward, the exact empty answer), and the side's cover puts
-//! every solution in the box within ε of the side ([`read_stretch_by`],
-//! [`side_stretch`]). The piece is that stretch of the side, as a region
-//! of the locus, not a curve. Two stretches of one side link where their
-//! overlap reads within ε and no piece of it clear.
+//! side, finds `|φ| ≤ ε` along it, decided Zero whatever its sign (D4),
+//! and no solution in the box reads apart from it: the side's cover puts
+//! every solution in the box within ε of the side, or the box is clear
+//! of the plane and holds none ([`read_stretch_by`], [`side_stretch`]).
+//! The piece is that stretch of the side, as a region of the locus, not
+//! a curve. Two stretches of one side link where their overlap reads
+//! within ε.
 //!
 //! **One arc, spanning the carrier.** Consecutive boxes whose pieces
 //! share a solution hold one connected arc between them, and every
@@ -42,11 +42,10 @@
 //! zero of the locus is certified within ε of the carrier's end on a
 //! slice beside it; a side's where the end, moved across onto the side,
 //! lands on its stretch at a point the boundary pass reads within ε of
-//! the plane and not clear. [`Shortfall::Short`] is read only where that
-//! is certified not so, and a reading that resolves neither is
+//! the plane. [`Shortfall::Short`] is read only where that is certified
+//! not so, and a reading that resolves neither is
 //! [`Shortfall::Undecided`]. A side's end whose `|φ|` is not certified
-//! within ε, or whose sign is not resolved within the side's halvings,
-//! is such a reading. Where a box resolves no piece but an end
+//! within ε is such a reading. Where a box resolves no piece but an end
 //! is certified unreached by its own box (by the side's reading where a
 //! side holds that box's piece, by an arc's where none does), no chain
 //! reaches that end, and the refusal is `Short`.
@@ -69,8 +68,6 @@ use geom::{NurbsCurve2, Surface};
 use geom_core::{Band, Bounds, CertifiedBounds, Interval, Point2};
 
 use super::ChartAxis;
-#[cfg(test)]
-use super::boundary::read_stretch;
 use super::boundary::{
     ChartEnd, ChartSide, Reading, SIDES, cut_along, read_stretch_by, side_stretch,
 };
@@ -440,10 +437,9 @@ fn reader_of(readers: &[Option<SectionReader>; 4], side: ChartSide) -> Option<&S
 }
 
 /// The side a window's piece lies along: one of its edges on a side of
-/// the domain, whose stretch the boundary pass reads within ε and no
-/// piece of it clear, with the side's cover holding every zero of the
-/// window within ε of the side ([`side_stretch`]); `None` where none
-/// does.
+/// the domain, whose stretch the boundary pass reads within ε, with no
+/// zero of the window reading apart from it ([`side_stretch`]); `None`
+/// where none does.
 fn side_piece<'p, T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     partner: impl Into<ChartPhi<'p>>,
@@ -667,7 +663,7 @@ struct CarrierEnd {
 /// **The window's piece reaches the carrier's end.**
 /// - A side's piece reaches it where the end's chart point, moved
 ///   straight across onto the side, lands on the window's stretch, at a
-///   point the boundary pass reads not clear ([`read_stretch_by`]). The
+///   point the boundary pass reads within ε ([`read_stretch_by`]). The
 ///   slice through the end is not read: at a corner of the domain it
 ///   leaves the window at once.
 /// - An arc reaches it where the slice holds a solution in the window
@@ -675,13 +671,11 @@ struct CarrierEnd {
 ///   in the window ([`near_end`]).
 ///
 /// [`Shortfall::Short`] only where that is certified not so: an arc's
-/// end certified far ([`end_reading`]), a side's end off its stretch or
-/// on a point the pass reads clear. A reading that resolves neither is
-/// [`Shortfall::Undecided`]: an arc's end read neither way, a side's end
-/// whose `φ` is refused or whose sign is not resolved within the side's
-/// halvings ([`Reading::Refused`]), or whose `|φ|` is not certified
-/// within ε ([`Reading::Beyond`], which is no certificate that it is
-/// beyond).
+/// end certified far ([`end_reading`]), a side's end off its stretch. A
+/// reading that resolves neither is [`Shortfall::Undecided`]: an arc's
+/// end read neither way, a side's end whose `φ` is refused
+/// ([`Reading::Refused`]), or whose `|φ|` is not certified within ε
+/// ([`Reading::Beyond`], which is no certificate that it is beyond).
 fn reaches_end<'p, T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     partner: impl Into<ChartPhi<'p>>,
@@ -700,14 +694,8 @@ fn reaches_end<'p, T: CertifiedBounds>(
                 return Err(Shortfall::Short);
             }
             let reader = reader_of(readers, side).ok_or(Shortfall::Undecided)?;
-            match read_stretch_by(
-                &|w, along_u| partner.partial(boxes, w, along_u),
-                reader,
-                (side, cut_along(side, r, (t, t))),
-                eps,
-            ) {
+            match read_stretch_by(reader, (side, cut_along(side, r, (t, t))), eps) {
                 Reading::Within(_) => Ok(()),
-                Reading::Clear => Err(Shortfall::Short),
                 Reading::Refused | Reading::Beyond => Err(Shortfall::Undecided),
             }
         }
@@ -764,7 +752,7 @@ fn end_far<T: CertifiedBounds>(
 ///   other's piece (an arc's, or within ε of a side's stretch, as every
 ///   solution of the side's window is).
 /// - Two stretches of one side: they overlap along it, and the boundary
-///   pass reads no piece of the overlap clear ([`read_stretch_by`]).
+///   pass reads the overlap within ε ([`read_stretch_by`]).
 fn link<'p, T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     partner: impl Into<ChartPhi<'p>>,
@@ -780,10 +768,8 @@ fn link<'p, T: CertifiedBounds>(
                 return Err(Shortfall::Unlinked);
             }
             let reader = reader_of(readers, s).ok_or(Shortfall::Undecided)?;
-            let across = |w, along_u| partner.partial(boxes, w, along_u);
-            match read_stretch_by(&across, reader, (s, overlap), eps) {
+            match read_stretch_by(reader, (s, overlap), eps) {
                 Reading::Within(_) => Ok(()),
-                Reading::Clear => Err(Shortfall::Unlinked),
                 Reading::Refused | Reading::Beyond => Err(Shortfall::Undecided),
             }
         }
@@ -1238,7 +1224,7 @@ mod tests {
 
     use super::super::ChartAxis;
     use super::super::certify::chart_tube_windows;
-    use super::super::enclose::{Box3, NurbsBoxes, UvWindow};
+    use super::super::enclose::{Box3, ChartPhi, NurbsBoxes, UvWindow};
     use super::super::exhaust::UvRect;
     use super::{
         Krawczyk, Shortfall, boundary_zeros, edge_runs, face_roots, krawczyk, one_arc, one_arc_r3,
@@ -1817,15 +1803,17 @@ mod tests {
         .unwrap()
     }
 
-    /// **A side whose hull is loose reads clear at limb 3's side arm, as
-    /// the boundary pass reads it.** On [`loose_wall`], ε = 10⁻⁹, the wall
-    /// rises inward from a side the plane is clear of: a stretch of it
-    /// reads [`super::Reading::Clear`], so no window on it holds the
-    /// side's piece. Red under the sign read on the unrefined hull: every
-    /// piece's hull straddles zero, the stretch reads `Within`, and the
-    /// side arm takes the window.
+    /// **A side whose hull is loose reads clear on its refined hull, and
+    /// a window beside it holds the side's piece.** On [`loose_wall`],
+    /// ε = 10⁻⁹, the side `u = 0` lies within ε of the plane, decided
+    /// Zero, and the wall rises inward from it on the side it stands on:
+    /// a stretch of it reads `Within`, never by its sign, its window
+    /// reads clear on the refined hull (no zero beside it), and the side
+    /// arm takes the window. Red under the sign read on the unrefined
+    /// hull, where every piece's hull straddles zero and no window reads
+    /// clear, and under a stretch refused by its sign.
     #[test]
-    fn a_window_on_a_side_whose_hull_is_loose_holds_no_sides_piece() {
+    fn a_window_on_a_side_whose_hull_is_loose_holds_the_sides_piece() {
         let whole = rect((0.0, 1.0), (0.0, 1.0));
         for (k, m, pn) in [(10.0, 64, (0.6e-9, 0.2e-9)), (100.0, 256, (0.9e-9, 0.5e-9))] {
             let wall = loose_wall(k, m, pn);
@@ -1834,63 +1822,58 @@ mod tests {
             let side = super::SIDES[0];
             assert_eq!((side.fixed, side.end), (ChartAxis::U, super::ChartEnd::Low));
             let reader = super::reader_of(&readers, side).unwrap();
+            let across = |w: Option<UvWindow>, along_u: bool| {
+                ChartPhi::from(&ground()).partial(&boxes, w, along_u)
+            };
             for r in [rect((0.0, 0.01), (0.25, 0.5)), rect((0.0, 0.2), whole.v)] {
-                assert_eq!(
-                    super::read_stretch(&boxes, &ground(), reader, (side, r), band().zero()),
-                    super::Reading::Clear,
-                    "k {k}, m {m}: the stretch {r:?}"
+                assert!(
+                    matches!(
+                        super::read_stretch_by(reader, (side, r), band().zero()),
+                        super::Reading::Within(_)
+                    ),
+                    "k {k}, m {m}: the stretch {r:?} is decided Zero"
+                );
+                assert!(
+                    super::super::boundary::stretch_clear(
+                        &across,
+                        reader,
+                        (side, r),
+                        super::super::section::SIDE_SIGN_HALVINGS
+                    ),
+                    "k {k}, m {m}: the window {r:?} reads clear on the refined hull"
                 );
                 assert_eq!(
                     super::side_piece(&boxes, &ground(), (whole, &readers), r, band()),
-                    None,
+                    Some(side),
                     "k {k}, m {m}: the window {r:?}"
                 );
             }
         }
     }
 
-    /// **A stretch whose sign is not resolved within the side's halvings
-    /// reads `Refused`, not clear and not the side's, and its pieces share
-    /// one side's halvings.** On [`loose_wall`] rising inward, the first
-    /// of the stretch's 64 pieces spends one halving and reads clear; with
-    /// none to spend the stretch is refused. Falling inward, no piece
-    /// clears, and the 64 pieces, one span each, spend 64 halvings
-    /// between them: 63 refuse. Red under the refusal read as no sign
-    /// (`Within`), and under a budget per piece.
+    /// **A window whose sign is not resolved within its halvings is not
+    /// read clear, and its pieces share one side's halvings.** On
+    /// [`loose_wall`] rising inward, the stretch's 64 pieces, one span
+    /// each, spend 64 halvings between them and read clear; with 63 the
+    /// window is not read clear. Falling inward, no piece clears at any
+    /// budget. Red under a spent budget read as clear, under a budget per
+    /// piece, and under a sign read on the unrefined hull.
     #[test]
-    fn a_stretch_past_its_halvings_reads_refused() {
+    fn a_window_past_its_halvings_is_not_read_clear() {
         let r = rect((0.0, 0.2), (0.0, 1.0));
         let side = super::SIDES[0];
-        for (k, rows) in [
-            (
-                10.0,
-                [(1, super::Reading::Clear), (0, super::Reading::Refused)],
-            ),
-            (
-                -10.0,
-                [
-                    (64, super::Reading::Within(0.0)),
-                    (63, super::Reading::Refused),
-                ],
-            ),
-        ] {
+        for (k, rows) in [(10.0, [(64, true), (63, false)]), (-10.0, [(64, false), (0, false)])] {
             let wall = loose_wall(k, 64, (0.6e-9, 0.2e-9));
             let boxes = NurbsBoxes::new(&wall);
             let readers = super::side_readers(&boxes, &ground());
             let reader = super::reader_of(&readers, side).unwrap();
+            let across = |w: Option<UvWindow>, along_u: bool| {
+                ChartPhi::from(&ground()).partial(&boxes, w, along_u)
+            };
             for (halvings, want) in rows {
-                let got = super::super::boundary::stretch_within(
-                    &boxes,
-                    &ground(),
-                    reader,
-                    (side, r),
-                    (band().zero(), halvings),
-                );
-                let same = match (got, want) {
-                    (super::Reading::Within(_), super::Reading::Within(_)) => true,
-                    _ => got == want,
-                };
-                assert!(same, "k {k}, {halvings} halvings: {got:?}, not {want:?}");
+                let got =
+                    super::super::boundary::stretch_clear(&across, reader, (side, r), halvings);
+                assert_eq!(got, want, "k {k}, {halvings} halvings");
             }
         }
     }
@@ -2020,17 +2003,18 @@ mod tests {
         assert!(side_then_crossing([0.0, 0.0, 0.0, 0.01, -0.3]).is_err());
     }
 
-    /// **A link or an end that the boundary pass reads clear does not
-    /// hold.** `z = x + ½ε`, ε = 10⁻³: along the side `u = 0` the plane
-    /// distance is `½ε > 0`, within the band, and the wall rises away from
-    /// the plane inward, so the side is clear of it (the exact empty
-    /// answer), and no slice holds a zero. A side's stretch linked to an arc, two stretches of the side
-    /// linked, two stretches of different sides linked, and a side's
-    /// piece reaching an end on the side or off it, all refuse. Red under
-    /// the side-to-arc link forced, the side-to-side link forced, and the
-    /// side's end check forced.
+    /// **Stretches of a side within ε link and reach an end whatever its
+    /// sign; a side's window links to no arc it holds no zero of.**
+    /// `z = x + ½ε`, ε = 10⁻³: along the side `u = 0` the plane distance
+    /// is `½ε > 0`, decided Zero (D4), and the wall rises away from the
+    /// plane inward, so no slice holds a zero. Two stretches of the side
+    /// link, and the side's piece reaches an end on the side; a side's
+    /// stretch linked to an arc, either way, and two stretches of
+    /// different sides linked refuse, and so does an end off the window's
+    /// stretch. Red under a stretch within ε refused by its sign, and
+    /// under the side-to-arc link forced.
     #[test]
-    fn a_link_or_an_end_the_boundary_pass_reads_clear_does_not_hold() {
+    fn a_side_within_eps_links_and_reaches_an_end_whatever_its_sign() {
         let wall = knotted(1.0, [5e-4; 5]);
         let boxes = NurbsBoxes::new(&wall);
         let whole = rect((0.0, 1.0), (0.0, 1.0));
@@ -2056,7 +2040,7 @@ mod tests {
         );
         assert_eq!(link(side, arc), Err(Shortfall::Unlinked));
         assert_eq!(link(arc, side), Err(Shortfall::Unlinked));
-        assert_eq!(link(side, side), Err(Shortfall::Unlinked));
+        assert_eq!(link(side, side), Ok(()));
         assert_eq!(link(side, other), Err(Shortfall::Unlinked));
         let end = |q: (f64, f64)| {
             super::reaches_end(
@@ -2076,11 +2060,7 @@ mod tests {
                 },
             )
         };
-        assert_eq!(
-            end((0.05, 0.5)),
-            Err(Shortfall::Short),
-            "an end on the side"
-        );
+        assert_eq!(end((0.05, 0.5)), Ok(()), "an end on the side");
         let flush = knotted(1.0, [0.0; 5]);
         let fb = NurbsBoxes::new(&flush);
         let fr = super::side_readers(&fb, &ground());
@@ -2246,7 +2226,7 @@ mod tests {
         let reader = readers[0].as_ref().unwrap();
         assert!(
             matches!(
-                super::read_stretch(&boxes, &ground(), reader, (side, r), coarse().zero()),
+                super::read_stretch_by(reader, (side, r), coarse().zero()),
                 super::Reading::Within(_)
             ),
             "FIXTURE: the side lies within the band of the plane, no piece of it clear"

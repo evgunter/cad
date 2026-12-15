@@ -632,6 +632,19 @@ pub enum SsiError {
         /// extent.
         verdict: BandVerdict,
     },
+    /// A side of the wall is decided Zero against the partner (D4:
+    /// within ε, whatever its sign), and the zero set beside it lies
+    /// within the band of it but not within ε
+    /// (`ssi_boundary_side_coincidence`): a branch within reach of the
+    /// side that does not read apart from it. The side and that branch
+    /// are one in-band coincidence, refused as one.
+    SideCoincidence {
+        /// The side.
+        side: ChartSide,
+        /// The verdict on the zero set's certified distance from the
+        /// side, in metres.
+        verdict: BandVerdict,
+    },
     /// A side's plane distance, within the band of the plane, was not
     /// resolved to one sign: its Bézier pieces whose hull straddles zero
     /// were halved past the halvings one side's sign may spend.
@@ -1113,6 +1126,14 @@ impl core::fmt::Display for SsiError {
                 "ssi: {side} lies within the tolerance of the plane, and the wall's certified \
                  slope across it does not clear the tolerance band (slope margin {} m): the \
                  surfaces may be tangent along that edge, and no region is reported there",
+                verdict.margin_text()
+            ),
+            Self::SideCoincidence { side, verdict } => write!(
+                f,
+                "ssi: {side} lies within the tolerance of the partner, and the section beside \
+                 it lies within the tolerance band of it but not within the tolerance \
+                 (distance margin {} m): the side and that branch are one coincidence the \
+                 tolerance cannot read apart",
                 verdict.margin_text()
             ),
             Self::SideSignBudget { side, halvings } => {
@@ -1639,6 +1660,15 @@ impl SsiError {
             // The surfaces' tangency along the side: the march's own
             // transversality decision, read across the wall's edge.
             Self::BoundaryTangent { verdict, .. } => CertCheck::Transversality.end(verdict.arm()),
+            // The zero set's placement beside a side decided Zero: the
+            // boundary section's own placement decision, read across the
+            // strip. A cover past ε is never decided Zero.
+            Self::SideCoincidence { verdict, .. } => match verdict {
+                BandVerdict::Undecided(cause) => {
+                    SsiDecision::Trace(TraceDecision::BoundarySection).end(cause)
+                }
+                BandVerdict::Refused(_) => End::Defect,
+            },
             Self::SideSignBudget { .. } => End::lever(SIDE_SIGN_BUDGET_RECOURSE),
             // The section certified a sign change in the bracket, so a
             // root is there; one that will not settle is the settling's
@@ -5206,7 +5236,7 @@ mod ending_tests {
     }
 
     /// How many arms [`SsiError`] has: [`arm`]'s numbering.
-    const ARMS: usize = 48;
+    const ARMS: usize = 49;
 
     /// Each arm's number. No wildcard: a new arm does not compile until
     /// it is numbered, and [`each_ssi_ending_is_its_decisions`] then
@@ -5261,6 +5291,7 @@ mod ending_tests {
             SsiError::CoincidentTori => 45,
             SsiError::PairRowTangent => 46,
             SsiError::DegenerateCone { .. } => 47,
+            SsiError::SideCoincidence { .. } => 48,
         }
     }
 
@@ -5641,6 +5672,13 @@ mod ending_tests {
                 SsiError::BoundaryTangent {
                     side: bottom,
                     verdict: BandVerdict::Refused(zero),
+                },
+            ),
+            (
+                "side coincidence",
+                SsiError::SideCoincidence {
+                    side: bottom,
+                    verdict: BandVerdict::Undecided(in_band.clone()),
                 },
             ),
             (

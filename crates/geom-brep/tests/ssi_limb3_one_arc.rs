@@ -538,9 +538,9 @@ fn graph_over(
     NurbsSurface::new(k(), k(), control, vec![1.0; 9]).unwrap()
 }
 
-/// The three walls a side within the band of the plane holds no arc of,
-/// each with the carrier along that side: the phantom, the side fold and
-/// the linear overrun.
+/// Three walls within ε of the plane along a side whose exact section
+/// is not that side, each with the carrier along it: the phantom, the
+/// side fold and the linear overrun.
 fn side_without_arc() -> Vec<(&'static str, NurbsSurface<f64>, (f64, f64))> {
     let e = eps();
     let l = 1e-2;
@@ -564,29 +564,31 @@ fn side_without_arc() -> Vec<(&'static str, NurbsSurface<f64>, (f64, f64))> {
     ]
 }
 
-/// **At rest, a carrier along a side the boundary pass reads clear
-/// refuses, as the search answers that wall** (C2, the side arm read by
-/// the search's own #3862 rule). Each wall lies within ε of the plane
-/// along the side `x = 0`, and the carrier runs along it:
-/// - **the phantom** `z = x + ½ε` meets the plane nowhere, and the
-///   search answers nothing;
-/// - **the side fold** `z = x + 4β·y(L − y)/L²`, β = ½ε, has two arcs,
-///   one meeting the side at each end of the carrier, and the search
-///   answers those two;
-/// - **the linear overrun** `z = 10x + h(y)`, `h` from −½ε to 0.6ε, has
-///   one arc, leaving the side near `y = 0.45` of the carrier's 1, and
-///   the search answers the side as a region, with no branch.
+/// **At rest, a carrier along a side within ε of the plane certifies as
+/// the side, as the search answers that wall** (C2's side arm, D4: within
+/// ε the side's distance is zero, whatever its sign). Each wall lies
+/// within ε of the plane along the side `x = 0`, and the carrier runs
+/// along it:
+/// - **the phantom** `z = x + ½ε` meets the plane nowhere: its strip is
+///   clear, so no zero beside the side reads apart from it;
+/// - **the side fold** `z = x + 4β·y(L − y)/L²`, β = ½ε, meets it on two
+///   arcs within ε of the side, one at each end of the carrier, the
+///   strip clear between them;
+/// - **the linear overrun** `z = 10x + h(y)`, `h` from −½ε to 0.6ε,
+///   meets it on one arc within ε of the side, leaving it near
+///   `y = 0.45` of the carrier's 1, the strip clear past it.
 ///
-/// The side's cover holds every zero within ε of it, but the plane is
-/// clear of the side along the middle of the carrier (the fold), the
-/// whole of it (the phantom) or past the arc (the overrun). Red under
-/// the side arm reading the cover alone.
+/// Each is one coincidence with the side under D4: the carrier certifies
+/// at rest, and the search answers the side as a region, with no branch.
+/// Red under the side arm or the pass reading a side within ε by its
+/// sign.
 #[test]
-fn a_carrier_along_a_side_the_boundary_pass_reads_clear_refuses_as_the_search_answers() {
+fn a_carrier_along_a_side_within_eps_certifies_as_the_search_answers() {
     let (plane, _) = ground();
     for (name, wall, ends) in side_without_arc() {
         let at = format!("{name}, ε {:e}", eps());
-        refuses_by_its_tube(&at, declared(&wall, ends));
+        let got = declared(&wall, ends);
+        assert!(got.is_ok(), "{at}: the carrier along the side certifies: {got:?}");
         let domain = SsiDomain {
             center: Point3::new(0.0, 0.5 * (ends.0 + ends.1), 0.0),
             half_extent: 1.0,
@@ -605,14 +607,9 @@ fn a_carrier_along_a_side_the_boundary_pass_reads_clear_refuses_as_the_search_an
                 .iter()
                 .any(|c| matches!(c, ssi::SsiBoundaryContact::Side { side, .. } if *side == low_u)),
         );
-        let expected = match name {
-            "the phantom" => (0, false),
-            "the side fold" => (2, false),
-            _ => (0, true),
-        };
         assert_eq!(
             (branches, region),
-            expected,
+            (0, true),
             "{at}: the search's answer (branches, a region along the side)"
         );
     }
@@ -736,16 +733,17 @@ fn c0_wall(k: f64, hs: &[f64]) -> NurbsSurface<f64> {
     NurbsSurface::new(kvu, kvv, control, vec![1.0; 2 * n]).unwrap()
 }
 
-/// **A carrier running past a flush stretch into one the boundary pass
-/// reads clear refuses as an overrun.** `z = 10x + h(y)`, `h = 0` for
-/// `y ≤ ½` and rising to `0.6ε` at `y = 1`: the side `x = 0` is the
-/// locus up to `y = ½`, and past it the plane is clear of the side
-/// within the band. A carrier along the side to `y = 1` (or to 0.6)
-/// overruns its arc: [`OneArcRefusal::Short`], a certain verdict, not an
-/// undecided one. The carrier to `y = ½` certifies. Red under an
-/// undecided end window refusing as undecided.
+/// **A carrier running past a flush stretch into one within ε above the
+/// plane certifies as the side.** `z = 10x + h(y)`, `h = 0` for `y ≤ ½`
+/// and rising to `0.6ε` at `y = 1`: the side `x = 0` is the exact locus
+/// up to `y = ½`, and past it the side stands within ε of the plane on
+/// the side the wall rises away from, decided Zero, its strip clear. The
+/// carrier along the side to `y = ½`, to `0.6` and to `1` each certify:
+/// no window beside the side holds a zero apart from it. Red under a
+/// stretch within ε read by its sign, which refused the two longer
+/// carriers as overruns.
 #[test]
-fn a_carrier_past_a_flush_stretch_into_a_clear_one_refuses_as_an_overrun() {
+fn a_carrier_past_a_flush_stretch_into_one_within_eps_certifies() {
     let e = eps();
     let m = 64;
     let hs: Vec<f64> = (0..=2 * m)
@@ -760,20 +758,9 @@ fn a_carrier_past_a_flush_stretch_into_a_clear_one_refuses_as_an_overrun() {
         })
         .collect();
     let wall = c0_wall(10.0, &hs);
-    let got = declared(&wall, (0.0, 0.5));
-    assert!(got.is_ok(), "the carrier to y = ½, ε {e:e}: {got:?}");
-    for to in [0.6, 1.0] {
+    for to in [0.5, 0.6, 1.0] {
         let got = declared(&wall, (0.0, to));
-        assert!(
-            matches!(
-                got,
-                Err(geom_brep::PlaneNurbsRefusal::TubeNotOneArc {
-                    cause: ssi::OneArcRefusal::Short,
-                    ..
-                })
-            ),
-            "the carrier to y = {to}, ε {e:e}: {got:?}"
-        );
+        assert!(got.is_ok(), "the carrier to y = {to}, ε {e:e}: {got:?}");
     }
 }
 
@@ -827,7 +814,7 @@ fn loose(m: usize, p: f64, n: f64) -> Vec<f64> {
         .collect()
 }
 
-/// The loose-side rows ([`a_side_whose_hull_is_loose_reads_clear_at_both_doors`]):
+/// The loose-side rows ([`a_side_whose_hull_is_loose_is_its_region_at_both_doors`]):
 /// `z = k·x + h(y)`, `h` over `m` C0 spans each `(P, −N, P)` in units of
 /// ε, then the control's `m`s.
 fn loose_side_rows(grid: &[((f64, f64), f64, usize)], controls: &[usize]) {
@@ -857,17 +844,11 @@ fn loose_side_rows(grid: &[((f64, f64), f64, usize)], controls: &[usize]) {
         let wall = c0_wall(k, &loose(m, pk * e, nk * e));
         assert_eq!(
             answer(&wall, &at),
-            (0, 0, false),
+            (0, 1, true),
             "{at}: the search's answer (branches, contacts, a region along the side)"
         );
         let got = declared(&wall, (0.0, 1.0));
-        let tube = matches!(
-            got,
-            Err(geom_brep::PlaneNurbsRefusal::TubeNotOneArc {
-                cause: ssi::OneArcRefusal::Count { solutions: 0 },
-                ..
-            })
-        );
+        let tube = got.is_ok();
         let bound = matches!(
             got,
             Err(geom_brep::PlaneNurbsRefusal::Limb {
@@ -893,7 +874,7 @@ fn loose_side_rows(grid: &[((f64, f64), f64, usize)], controls: &[usize]) {
             assert!(
                 tube,
                 "{at}: the carrier along the side passes limbs 1 and 2, and its tube holds \
-                 no solution: {got:?}"
+                 the side: {got:?}"
             );
         } else if spent {
             assert!(
@@ -904,8 +885,7 @@ fn loose_side_rows(grid: &[((f64, f64), f64, usize)], controls: &[usize]) {
         } else {
             assert!(
                 tube || bound,
-                "{at}: the carrier refuses, by its tube holding no solution or on limb 2's \
-                 bound: {got:?}"
+                "{at}: the carrier certifies, or refuses on limb 2's bound: {got:?}"
             );
         }
     }
@@ -920,28 +900,29 @@ fn loose_side_rows(grid: &[((f64, f64), f64, usize)], controls: &[usize]) {
     }
 }
 
-/// **A side whose Bernstein hull is loose reads clear, at the search and
-/// at rest.** `z = k·x + h(y)`, `h` over `m` C0 spans each `(P, −N, P)`,
-/// `P > N`: along the side `x = 0`, `φ = h ≥ (P − N)/2 > 0` and the wall
-/// rises inward, so the locus is empty, but every span's hull holds `−N`.
-/// The search answers no branch and no region. Red under the side's sign
-/// read on its unrefined hull: the search then reports a `Side` region on
-/// the empty locus.
+/// **A side whose Bernstein hull is loose is its region, at the search
+/// and at rest.** `z = k·x + h(y)`, `h` over `m` C0 spans each
+/// `(P, −N, P)`, `P > N`: along the side `x = 0`, `φ = h ≥ (P − N)/2 > 0`
+/// and the wall rises inward, so the exact locus is empty, but every
+/// span's hull holds `−N`. `P < ε`, so the side is decided Zero (D4) and
+/// never read by its sign: the search answers it as a region, with no
+/// branch. Red under the side read by its sign, which answered nothing.
 ///
-/// The carrier along the side lies within `P < ε` of the plane, and it
-/// never certifies. Limb 2's composite starts on the pcurve's 32 spans
-/// and halves them, so its spans are dyadic. A span two wall spans wide
-/// does not clear: the wall span holding its start, extended to its end,
-/// reads `h(s) = 2(P + N)·s(s − 1) + P ≥ 5P + 4N > ε` there (`s ≥ 2` in
-/// that span's units), and the composite's end coefficient is that
-/// value. So limb 2 passes only on spans one wall span wide or less,
-/// which takes at least `m − 32` cuts. Over 64 spans that is well inside
-/// its budget, and its tube refuses with no solution in a box. Over 2048
-/// it takes 2016 cuts, past the 1024 its budget holds, and it refuses on
-/// its bound. Over 1024 the floor, 992, fits the cap, but no row measured
-/// (default ε and 1e-6) cleared under 1148 cuts, and every row refuses on
-/// its bound at the default ε, 1e-6 and 1e-12. Over 256, which of the two refusals comes depends on where
-/// the pcurve's values at the breaks fall against the wall's knots: the
+/// The carrier along the side lies within `P < ε` of the plane. Limb 2's
+/// composite starts on the pcurve's 32 spans and halves them, so its
+/// spans are dyadic. A span two wall spans wide does not clear: the wall
+/// span holding its start, extended to its end, reads
+/// `h(s) = 2(P + N)·s(s − 1) + P ≥ 5P + 4N > ε` there (`s ≥ 2` in that
+/// span's units), and the composite's end coefficient is that value. So
+/// limb 2 passes only on spans one wall span wide or less, which takes
+/// at least `m − 32` cuts. Over 64 spans that is well inside its budget,
+/// and the carrier certifies, its tube holding the side. Over 2048 it
+/// takes 2016 cuts, past the 1024 its budget holds, and it refuses on
+/// its bound. Over 1024 the floor, 992, fits the cap, but no row
+/// measured (default ε and 1e-6) cleared under 1148 cuts, and every row
+/// refuses on its bound at the default ε, 1e-6 and 1e-12. Over 256,
+/// whether it certifies or refuses on its bound depends on where the
+/// pcurve's values at the breaks fall against the wall's knots: the
 /// breaks in `t` are fixed, but the foot points' offset (about 6e-13 at
 /// ε 1e-6, rounded away at the default ε) carries their images in `v`
 /// off the knots. On a knot, a span holding one wall span reads that
@@ -952,18 +933,18 @@ fn loose_side_rows(grid: &[((f64, f64), f64, usize)], controls: &[usize]) {
 /// `φ` on every span: its hulls straddle because `φ` does, and the side
 /// is a `Side` region, as the locus within ε of it is. One row of the
 /// grid and one control; the whole grid is
-/// [`a_side_whose_hull_is_loose_reads_clear_over_the_grid`].
+/// [`a_side_whose_hull_is_loose_is_its_region_over_the_grid`].
 #[test]
-fn a_side_whose_hull_is_loose_reads_clear_at_both_doors() {
+fn a_side_whose_hull_is_loose_is_its_region_at_both_doors() {
     loose_side_rows(&[((0.6, 0.2), 10.0, 64)], &[64]);
 }
 
-/// [`a_side_whose_hull_is_loose_reads_clear_at_both_doors`] over the
+/// [`a_side_whose_hull_is_loose_is_its_region_at_both_doors`] over the
 /// reported grid: `P/N ∈ {0.6/0.2, 0.9/0.5}`, `k ∈ {10, 100}`,
 /// `m ∈ {64, 256, 1024}`, the row that spends limb 2's budget at
 /// `m = 2048`, and the control at `m = 1024` too.
 #[test]
-fn a_side_whose_hull_is_loose_reads_clear_over_the_grid() {
+fn a_side_whose_hull_is_loose_is_its_region_over_the_grid() {
     let mut grid = Vec::new();
     for pn in [(0.6, 0.2), (0.9, 0.5)] {
         for k in [10.0, 100.0] {

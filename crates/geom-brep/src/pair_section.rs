@@ -1433,6 +1433,10 @@ pub(crate) fn whole_reading_refused(e: SsiError) -> SectionError {
         SsiError::Escalated { cause, .. } | SsiError::CertificateEscalated { cause, .. } => {
             SectionError::Escalated(cause)
         }
+        SsiError::SideCoincidence {
+            verdict: crate::ssi::BandVerdict::Undecided(cause),
+            ..
+        } => SectionError::Escalated(cause),
         other => SectionError::Unaccounted {
             cause: other.to_string(),
         },
@@ -3314,10 +3318,8 @@ pub enum CarryRefusal {
     /// A spline × implicit section's `Side` region, its section running
     /// along a side of the wall's rectangle within the band, whose row
     /// was not certified as the arc along it
-    /// ([`crate::ImplicitSection::region_rows`]): limb 3 holds no piece
-    /// of the row where a stretch of it stands within ε of the partner
-    /// on the side the wall rises away from, since the wall meets the
-    /// partner nowhere along that stretch. Nothing is marched there.
+    /// ([`crate::ImplicitSection::region_rows`]): its certificate's
+    /// refusal. Nothing is marched there.
     SideRow(SsiError),
     /// A branch's winding was not read.
     Winds(WindsRefusal),

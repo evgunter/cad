@@ -3481,16 +3481,18 @@ fn a_plane_flush_with_a_walls_edge_reports_a_side_region() {
     }
 }
 
-/// **No answer inside the band forks on its sign, and a region is
-/// reported only where the locus is within ε of the boundary.** The
-/// corner clip `x + z = d` and the edge plane `x = d` on the 1 m wall,
-/// half an ε, three ε and four fifths of `Kε` inside and outside it.
-/// Inside, half an ε is coincident with the corner or side, and the
-/// answer is its region, with a reach that holds the crossings; three ε
-/// and `0.8Kε` are not, and the answer is the branch: the clip's
-/// `d·√2` between its crossings, the edge plane's 1 m along the side.
-/// Outside, the plane misses the domain, and the exact empty answer
-/// stands. Every ε.
+/// **No answer within ε forks on its sign, and a region is reported
+/// only where the locus is within ε of the boundary.** The corner clip
+/// `x + z = d` and the edge plane `x = d` on the 1 m wall, half an ε,
+/// three ε and four fifths of `Kε` inside and outside it. Half an ε is
+/// decided Zero (D4: within ε the distance is zero, whatever its sign),
+/// so inside and outside alike the answer is the corner's or side's
+/// region, with a reach that holds the crossings inside and the empty
+/// strip outside. Three ε and `0.8Kε` are not Zero: inside, the answer
+/// is the branch, the clip's `d·√2` between its crossings, the edge
+/// plane's 1 m along the side; outside, the plane misses the domain, and
+/// the exact empty answer stands. Every ε. Red under a distance within ε
+/// read by its sign.
 #[test]
 fn an_offset_inside_the_band_answers_by_its_distance_never_by_its_sign() {
     let eps = band().zero();
@@ -3523,13 +3525,19 @@ fn an_offset_inside_the_band_answers_by_its_distance_never_by_its_sign() {
             (format!("the corner clip −{k}ε"), corner_clip(-d)),
             (format!("the edge plane −{k}ε"), edge_plane(-d)),
         ] {
-            let out = ssi::plane_nurbs_ssi(&plane, &wall, wall_box(1.0, 1.0), band())
-                .unwrap_or_else(|e| panic!("{what} outside: {e}"));
-            assert!(
-                out.branches.is_empty() && out.boundary.is_empty(),
-                "{what} outside: the empty answer, got {out:?}"
-            );
-            assert_eq!(out.exhaustiveness.contact, 0, "{what} outside");
+            let what = format!("{what} outside");
+            let out = ssi::plane_nurbs_ssi(&plane, &wall, wall_box(1.0, 1.0), band());
+            if d <= eps {
+                let reach = region_reach(one_region(&what, out));
+                assert!(reach <= 2.0 * eps, "{what}: reach {reach:e}");
+            } else {
+                let out = out.unwrap_or_else(|e| panic!("{what}: {e}"));
+                assert!(
+                    out.branches.is_empty() && out.boundary.is_empty(),
+                    "{what}: the empty answer, got {out:?}"
+                );
+                assert_eq!(out.exhaustiveness.contact, 0, "{what}");
+            }
         }
     }
 }

@@ -2,11 +2,12 @@
 id: a-brick-face-just-below-a-spline-rim-refuses-the-union-as-a-join-desync
 kind: issue
 title: A brick's face 1e-16 to 1e-10 m below a lofted cylinder's rim refuses both unions JoinDesync, a broken-kernel refusal
-status: open
+status: review
 opened: 2026-12-14
 priority: P1
 cost: M
 refs: [a-spline-walls-rim-flush-on-a-plane-face-mints-no-carried-arc]
+branch: sectarms/rimzero
 ---
 
 
@@ -66,3 +67,20 @@ either side: the union builds, or refuses typed, never `JoinDesync`.
 Which reading yields is a C2/C3 question (the side arm's clear test is
 Ev's #3862 rule, ruled again on PR 4012), so a fix that changes either
 reading goes to Ev first.
+
+## Ruled and built (`sectarms/rimzero`)
+
+Ev ruled on PR 9337: within ε a side's distance is decided Zero (D4),
+and zero has no sign; the rim is the edge, certified by its distance
+decided Zero, the wall's slope across it one-signed with a margin, and
+no exact branch reading apart from it. The boundary pass reports the
+rim 1e-16 to 0.9ε above the brick's plane as a `Side` region, its strip
+clear or its cover within ε, and limb 3's side arm holds its row, so the
+section carries the rim and the join reads its sites on it. Both unions
+build closed at `V = 2π + 16`, below and turned
+(`a_lofted_cylinder_within_eps_of_a_brick_builds_both_unions`, sweep's
+census). Between ε and Kε the pose still escalates at the join's
+`EdgeOnPlane`. A shallow wall whose exact branch lies within the band
+of the rim but not within ε refuses `SsiError::SideCoincidence`, typed,
+never `JoinDesync`
+(`a_shallow_walls_rim_within_eps_of_a_brick_builds_on_its_far_side_only`).

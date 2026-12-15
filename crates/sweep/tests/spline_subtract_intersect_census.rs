@@ -635,3 +635,130 @@ fn a_lofted_cylinder_flush_on_a_brick_builds_where_it_reaches_the_join() {
         }
     }
 }
+
+/// **A lofted cylinder whose rim stands within ε of a brick's face
+/// builds both unions, on either side of the face** (D4: within ε the
+/// rim's distance is zero, whatever its sign). The brick's top `1e-16`,
+/// `1e-13` and `0.9ε` below the rim, and the brick turned `3e-13` rad
+/// about `x` so that half the rim stands on each side: the rim is the
+/// edge between the wall and the brick's top, and `O ∪ B` and `B ∪ O`
+/// each build closed at `V = 2π + 16`. Red under the rim read by its
+/// sign: below the face the section held nothing along the rim and the
+/// join refused `JoinDesync`, and turned it refused at the row.
+#[test]
+fn a_lofted_cylinder_within_eps_of_a_brick_builds_both_unions() {
+    let t = tol();
+    let eps = Band::linear(t).unwrap().zero();
+    let lcyl = finished("the lofted cylinder", lofted_cylinder(2.0, t), t);
+    let vc = 2.0 * PI;
+    let axis = geom_core::UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "x", Band::linear(t).unwrap())
+        .unwrap();
+    let mut poses: Vec<(String, topo::Body<f64>)> = [-1e-16, -1e-13, -0.9 * eps]
+        .into_iter()
+        .map(|dz| {
+            let (bk, _) = brick((-2.0, 2.0), (-2.0, 2.0), (-1.0, dz));
+            (format!("the brick's top {dz:e} m off the rim"), bk)
+        })
+        .collect();
+    let (bk, _) = brick((-2.0, 2.0), (-2.0, 2.0), (-1.0, 0.0));
+    poses.push((
+        "the brick turned 3e-13 rad about x".to_owned(),
+        topo::transform_rigid(&bk, &RigidMotion::rotation(axis, 3e-13).unwrap()).unwrap(),
+    ));
+    for (pn, bk) in poses {
+        let bk = finished(&pn, bk, t);
+        for (op, got) in [
+            ("O∪B", topo::union(&lcyl, &bk, t)),
+            ("B∪O", topo::union(&bk, &lcyl, t)),
+        ] {
+            let what = format!("{pn} / {op}");
+            let r = got.unwrap_or_else(|e| panic!("{what}: builds, refused {e:?}"));
+            let BooleanResult::Body(body) = &r else {
+                panic!("{what}: a body, not the empty result");
+            };
+            assert!(
+                topo::validate_closed(&body.body).is_ok(),
+                "{what}: the body is closed"
+            );
+            let (v, pad) = result_volume(&format!("{what}: the result"), &r);
+            topo::test_support::assert_volume_near(
+                &format!("{what}: V(O ∪ B) against the closed form"),
+                v,
+                pad,
+                vc + 16.0,
+                band(vc + 16.0),
+            );
+        }
+    }
+}
+
+/// A loft of the circle of radius `r0` at `z = 0` to the one of radius
+/// `r1` at `z = h`, and its volume.
+fn flared(r0: f64, r1: f64, h: f64) -> (topo::Body<f64>, f64) {
+    let circle = |r: f64| bulge_loop(vec![(Point2::new(r, 0.0), 1.0), (Point2::new(-r, 0.0), 1.0)]);
+    let body = sweep::loft_body::<f64>(
+        &[vec![circle(r0)], vec![circle(r1)]],
+        &stacked_at(&[0.0, h]),
+        1,
+        tol(),
+    )
+    .expect("the circles loft")
+    .body
+    .into_body();
+    (body, PI * h / 3.0 * (r0 * r0 + r0 * r1 + r1 * r1))
+}
+
+/// **A shallow wall's rim within ε of a brick's face builds on its far
+/// side and refuses typed on its near side, never as a broken join**
+/// (C2's structural paragraph). The loft flares from radius 1 at its
+/// rim to 11 a metre up, so its wall rises a tenth across the rim. The
+/// brick's top `1e-10` below the rim stands on the side the wall rises
+/// away from: no branch lies beside the rim, which is the edge, and both
+/// unions build closed at the closed form. Its top `2e-10` above the rim
+/// puts the exact curve about `2ε` inside the rim, within the band of it
+/// but not within ε: the rim and that curve do not read apart, and both
+/// unions refuse typed, never `JoinDesync`.
+#[test]
+fn a_shallow_walls_rim_within_eps_of_a_brick_builds_on_its_far_side_only() {
+    let t = tol();
+    let (flare, vf) = flared(1.0, 11.0, 1.0);
+    let flare = finished("the flared loft", flare, t);
+    for (dz, builds) in [(-1e-10, true), (2e-10, false)] {
+        let (bk, vb) = brick((-12.0, 12.0), (-12.0, 12.0), (-1.0, dz));
+        let bk = finished("the brick", bk, t);
+        for (op, got) in [
+            ("O∪B", topo::union(&flare, &bk, t)),
+            ("B∪O", topo::union(&bk, &flare, t)),
+        ] {
+            let what = format!("the brick's top {dz:e} m off the rim / {op}");
+            match got {
+                Ok(r) if builds => {
+                    let (v, pad) = result_volume(&format!("{what}: the result"), &r);
+                    let BooleanResult::Body(body) = &r else {
+                        panic!("{what}: a body, not the empty result");
+                    };
+                    assert!(
+                        topo::validate_closed(&body.body).is_ok(),
+                        "{what}: the body is closed"
+                    );
+                    topo::test_support::assert_volume_near(
+                        &format!("{what}: V(O ∪ B) against the closed form"),
+                        v,
+                        pad,
+                        vf + vb,
+                        band(vf + vb),
+                    );
+                }
+                Err(e) if !builds => assert!(
+                    !kernel_invariant(&e),
+                    "{what}: refuses typed, not a kernel invariant: {e:?}"
+                ),
+                other => panic!(
+                    "{what}: {}, read {:?}",
+                    if builds { "builds" } else { "refuses typed" },
+                    other.map(|_| ())
+                ),
+            }
+        }
+    }
+}

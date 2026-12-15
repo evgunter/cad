@@ -479,11 +479,9 @@ impl<'a> ImplicitSection<'a> {
     /// `side` of the wall's net, verbatim, with the side's own line on
     /// the wall's chart as its pcurve, on the row's parameter, certified
     /// on the chart lane as a marched branch is; limb 3 holds it by its
-    /// side arm, so it certifies only where the boundary pass reads the
-    /// side within ε of the plane with no stretch of it clear (a row
-    /// standing within ε on the side the wall rises away from is clear:
-    /// the wall meets the plane nowhere along that stretch). Its two
-    /// ends are the side's own. Read for a reported `Side` region only
+    /// side arm, so it certifies where the boundary pass reads the side
+    /// within ε of the plane, decided Zero whatever its sign, and no zero
+    /// beside it reads apart from it. Its two ends are the side's own. Read for a reported `Side` region only
     /// ([`ImplicitSection::region_rows`]).
     ///
     /// # Errors
@@ -843,22 +841,20 @@ mod tests {
         );
     }
 
-    /// **A side region's row certifies only where no stretch of it is
-    /// clear of the plane** (C2's side arm). Two walls rise from the
-    /// plane `z = 0`, each bottom row within the band along the whole
-    /// side and meeting the plane at the corner `u = 0`: the pass reports
-    /// each as a `Side` region. The row tilted `1e-10` below the plane at
-    /// `u = 1` certifies, the wall crossing the plane just inside it. The
-    /// row tilted `1e-10` above it stands on the side the wall rises away
-    /// from, so the wall meets the plane nowhere past the corner: limb 3
-    /// holds no piece there and refuses the row short of its end
-    /// ([`crate::ssi::OneArcRefusal::Short`]). Red if the side arm read a
-    /// stretch within ε as held whichever side of the plane it stands on.
+    /// **A side region's row certifies on either side of the plane**
+    /// (C2's side arm, D4). Two walls rise from the plane `z = 0`, each
+    /// bottom row within ε along the whole side and meeting the plane at
+    /// the corner `u = 0`: the pass reports each as a `Side` region. The
+    /// row tilted `1e-10` below the plane at `u = 1` certifies, the wall
+    /// crossing the plane just inside it; so does the row tilted `1e-10`
+    /// above it, on the side the wall rises away from, where the wall
+    /// meets the plane nowhere past the corner and no zero beside the
+    /// row reads apart from it. Red under the side arm reading a stretch
+    /// within ε by its sign.
     #[test]
-    fn a_side_regions_row_certifies_only_where_no_stretch_of_it_clears() {
-        use crate::ssi::{OneArcRefusal, SsiError};
+    fn a_side_regions_row_certifies_on_either_side_of_the_plane() {
         let plane = level(0.0);
-        for (dz, certifies) in [(-1e-10, true), (1e-10, false)] {
+        for dz in [-1e-10, 1e-10] {
             let wall = net(&|i, j| {
                 if j == 0 {
                     dz * 0.5 * i as f64
@@ -877,21 +873,89 @@ mod tests {
                 row.region
             );
             let got = row.row.clone().expect("a side region has a row");
-            if certifies {
-                assert!(got.is_ok(), "dz {dz:e}: the row below certifies: {got:?}");
-            } else {
-                assert!(
-                    matches!(
-                        got,
-                        Err(SsiError::TubeNotOneArc {
-                            cause: OneArcRefusal::Short,
-                            ..
-                        })
-                    ),
-                    "dz {dz:e}: the row above is refused short: {got:?}"
-                );
-            }
+            assert!(got.is_ok(), "dz {dz:e}: the row certifies: {got:?}");
         }
+    }
+
+    /// **A rim within ε of the plane certifies as the edge on either side
+    /// of it; one in band past ε stays the exact empty answer** (D4,
+    /// C3). The wall `z = y` rises from the plane `z = 0` through its
+    /// bottom row, set flat `1e-10` and `5e-10` above the plane, tilted
+    /// from `0` to `1e-10` above it, and crossing it from `−0.5e-10` to
+    /// `0.5e-10`: each is decided Zero, a `Side` region, and its row
+    /// certifies. Flat `3e-9` above it is in band and clear of the
+    /// plane: no region, nothing read. Red under a row within ε read by
+    /// its sign.
+    #[test]
+    fn a_rim_within_eps_certifies_on_either_side_and_one_past_it_stays_empty() {
+        let plane = level(0.0);
+        let rows: [(&str, &dyn Fn(usize) -> f64); 5] = [
+            ("flat 1e-10 above", &|_| 1e-10),
+            ("flat 5e-10 above", &|_| 5e-10),
+            ("tilted 0 to 1e-10", &|i| 0.5e-10 * i as f64),
+            ("crossing", &|i| -0.5e-10 + 0.5e-10 * i as f64),
+            ("flat 3e-9 above", &|_| 3e-9),
+        ];
+        for (what, bottom) in rows {
+            let wall = net(&|i, j| if j == 0 { bottom(i) } else { 0.5 * j as f64 });
+            let section = ImplicitSection::of(&plane, &wall, domain(), band()).unwrap();
+            let rows = section.region_rows().expect("the pass reads");
+            if what == "flat 3e-9 above" {
+                assert!(rows.is_empty(), "{what}: no region: {rows:?}");
+                continue;
+            }
+            let [row] = rows.as_slice() else {
+                panic!("{what}: one region, the bottom row: {rows:?}");
+            };
+            assert!(
+                matches!(row.region, SsiBoundaryContact::Side { .. }),
+                "{what}: the bottom row is a side region: {:?}",
+                row.region
+            );
+            let got = row.row.clone().expect("a side region has a row");
+            assert!(got.is_ok(), "{what}: the row certifies: {got:?}");
+        }
+    }
+
+    /// **A shallow wall's rim within ε builds on its far side and
+    /// escalates as one coincidence on its near side** (C2's structural
+    /// paragraph). The wall's slope across its bottom row is a tenth, the
+    /// row `1e-10` above the plane `z = 0`. Rising away from the plane,
+    /// the strip beside the row is clear: no zero beside it reads apart
+    /// from it, so it is a `Side` region and its row certifies. Falling
+    /// toward the plane, the exact branch lies about ε inside the row,
+    /// its cover past ε but within the band: the row and that branch do
+    /// not read apart, and the pass refuses
+    /// [`crate::ssi::SsiError::SideCoincidence`] naming the row. Red
+    /// under the far side read empty by its sign, and under the near side
+    /// read as a branch apart from the row.
+    #[test]
+    fn a_shallow_walls_rim_builds_on_its_far_side_and_escalates_on_its_near_side() {
+        use crate::ssi::SsiError;
+        let plane = level(0.0);
+        let far = net(&|_, j| 1e-10 + 0.05 * j as f64);
+        let section = ImplicitSection::of(&plane, &far, domain(), band()).unwrap();
+        let rows = section.region_rows().expect("the far side's pass reads");
+        let [row] = rows.as_slice() else {
+            panic!("the far side: one region, the bottom row: {rows:?}");
+        };
+        let SsiBoundaryContact::Side { side, .. } = row.region else {
+            panic!("the far side: the bottom row is a side region: {:?}", row.region);
+        };
+        assert_eq!((side.fixed, side.end), (ChartAxis::V, ChartEnd::Low));
+        let got = row.row.clone().expect("a side region has a row");
+        assert!(got.is_ok(), "the far side's row certifies: {got:?}");
+        let near = net(&|_, j| 1e-10 - 0.05 * j as f64);
+        let section = ImplicitSection::of(&plane, &near, domain(), band()).unwrap();
+        let refused = section.region_rows();
+        assert!(
+            matches!(
+                &refused,
+                Err(SsiError::SideCoincidence { side, .. })
+                    if (side.fixed, side.end) == (ChartAxis::V, ChartEnd::Low)
+            ),
+            "the near side escalates as one coincidence with the row: {refused:?}"
+        );
     }
 
     /// **A seed a corner region holds is answered by the corner.** The

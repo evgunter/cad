@@ -99,9 +99,9 @@
 //! row of the net, certified on the chart lane with the side's own line
 //! as its pcurve ([`crate::ImplicitSection::region_rows`]), limb 3
 //! holding it by its side arm, and read on its cells as an open branch
-//! is ([`Whole`]). A row limb 3 does not hold (a stretch of it within ε
-//! of the plane on the side the wall rises away from, where the wall
-//! meets the plane nowhere) carries its certificate's refusal
+//! is ([`Whole`]): a row within ε of the plane on either side of it, the
+//! wall meeting the plane beside it within ε of it or nowhere. A row
+//! whose certificate refuses carries that refusal
 //! ([`super::CarryRefusal::SideRow`]). A `Corner` region ([`super::NoCarrier::WallRegion`])
 //! and a loop on the chart ([`super::NoCarrier::ChartLoop`]) are listed
 //! with no carrier.
