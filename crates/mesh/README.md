@@ -128,6 +128,12 @@ more than the work of running it.
   turn, because a quarter, a half and a whole turn are the windows
   bodies have. So such a constant sits off the round fractions
   (`MAX_ANGULAR_TURNS`, below).
+- **A face the certificate reads over δ is cut again with one chord
+  more on each curved edge, once.** Where a window's count lands its
+  worst chord on δ to the last bit, the certificate may read it past δ.
+  Every face of the first reading that reads over δ is raised together,
+  and the body is read once more; a face still over δ refuses. `n + 1`
+  chords sag `(n/(n + 1))²` of `n`'s, so one chord settles a tie.
 - **Derived numbers are written as derived.** A constant that follows
   from a lane's theorem is computed from it, never typed in by hand.
   For example, the NURBS lane's `MAX_RESIDUAL_SQ` is its sliver theorem
