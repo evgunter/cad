@@ -1289,7 +1289,9 @@ impl<T: Decide> Polish<'_, T> {
     fn closest(&self, band: Band) -> Result<Option<Candidate<T>>, MeetFault> {
         let (s0, t0) = self.start;
         // Every point within `ℓ` of the start is at least `clear − ℓ`
-        // from the second carrier, a distance, so no less than zero.
+        // from the second carrier: a lower bound on a distance, so read
+        // no less than zero. A clamped zero records Zero though it says
+        // only that no floor is known; nothing here reads a Zero.
         let floor = (self.clear - self.reach).max(T::zero());
         if decide(row::CLEAR, Margin::of(floor), band) == Ok(Sign::Positive) {
             return Ok(None);
