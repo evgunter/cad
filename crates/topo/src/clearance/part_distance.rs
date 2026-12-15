@@ -236,7 +236,7 @@ fn hi(x: Interval) -> f64 {
 /// unbounded `d` (a plane's reach, a bound not yet read) is past it,
 /// which the site's bracket of an infinite end does not decide.
 fn past_the_band(d: f64, band: Band) -> bool {
-    d == f64::INFINITY
+    (d == f64::INFINITY && !crate::injective::near_run::mutant("inf_not_past"))
         || matches!(
             crate::validate::decide(
                 SELF_INTERSECTION_GAP,
@@ -627,7 +627,11 @@ pub(super) fn distance_to_face(
     // The whole part past the band from the face's whole carrier (its
     // floor, a distance from below to every point of the carrier) is
     // past it from the face, before the boundary is read.
-    if past_the_band(first.floor, band) {
+    if crate::injective::near_run::mutant("force_undecided") {
+        return Read::Undecided;
+    }
+    let floor_first = if crate::injective::near_run::mutant("floor_first_x4") { 4.0 * first.floor } else { first.floor };
+    if past_the_band(floor_first, band) {
         return Read::Clear;
     }
     let targets: Vec<RunPart<'_, Interval>> = boundary.all_parts();
@@ -865,7 +869,7 @@ fn a_point_clear_of(
         .max_by(|(_, a), (_, b)| a.0.total_cmp(&b.0).then(a.2.total_cmp(&b.2)))
         .map(|(k, _)| k)
     {
-        if read >= WITNESS_CELLS {
+        if read >= crate::injective::near_run::witness_cells() {
             return false;
         }
         read += 1;
@@ -883,10 +887,28 @@ fn a_point_clear_of(
             Read::InBand(length) => (if on { hi(length) } else { far }, bound.min(hi(length) + w)),
             Read::Clear | Read::Undecided => (far, bound),
         };
-        if !past_the_band(bound, band) || !past_the_band(w, band) {
+        let wide = if crate::injective::near_run::mutant("old_count") {
+            (cell.u.1 - cell.u.0) > (mine_w.root.u.1 - mine_w.root.u.0) / 128.0
+                || (cell.v.1 - cell.v.0) > (mine_w.root.v.1 - mine_w.root.v.0) / 128.0
+        } else {
+            past_the_band(w, band)
+        };
+        if !past_the_band(bound, band) || !wide {
             continue;
         }
-        for (u, v) in across_its_longer_side(mine_w.surface, cell.u, cell.v)
+        let halves = if crate::injective::near_run::mutant("param_side") {
+            let (u, v) = (cell.u, cell.v);
+            if u.1 - u.0 >= v.1 - v.0 {
+                let m = geom::mid_param(u.0, u.1);
+                (m > u.0 && m < u.1).then_some([((u.0, m), v), ((m, u.1), v)])
+            } else {
+                let m = geom::mid_param(v.0, v.1);
+                (m > v.0 && m < v.1).then_some([(u, (v.0, m)), (u, (m, v.1))])
+            }
+        } else {
+            across_its_longer_side(mine_w.surface, cell.u, cell.v)
+        };
+        for (u, v) in halves
             .into_iter()
             .flatten()
         {

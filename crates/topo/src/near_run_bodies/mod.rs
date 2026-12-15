@@ -55,6 +55,43 @@ mod cap_rows {
         Band::linear(Tol::witness()).unwrap().escalate()
     }
 
+
+    /// Review probe (delta, claim 2): caps over a fine scan of depths and
+    /// many charts, disc first and cap first. Prints each reading; fails on
+    /// a cap past `NRR_CLEAR_FROM` bands (default 1.2) that refuses, or a cap
+    /// under one band that clears.
+    #[test]
+    fn review_probe_cap_scan() {
+        let clear_from: f64 = std::env::var("NRR_CLEAR_FROM").ok().and_then(|v| v.parse().ok()).unwrap_or(1.2);
+        let mut frames: Vec<(String, Frame<f64>)> = charts().iter().map(|(n, f)| ((*n).to_string(), *f)).collect();
+        let mut x = 0.371_f64;
+        let mut next = || {
+            x = (x * 7.913 + 0.137).fract();
+            2.0 * x - 1.0
+        };
+        for k in 0..10 {
+            let axis = Vec3::new(next(), next(), next() + 0.05);
+            let r = Vec3::new(next() + 0.02, next(), next());
+            frames.push((format!("tilted {k}"), Frame::new(Point3::origin(), axis, r)));
+        }
+        let depths = [0.5, 0.9, 1.01, 1.05, 1.1, 1.15, 1.2, 1.3, 1.5, 1.7, 2.0, 2.5, 3.0, 4.0, 7.0, 13.0, 30.0, 70.0, 300.0, 1000.0, 3000.0];
+        let mut wrong = Vec::new();
+        for (name, frame) in &frames {
+            let mut line = format!("{name}:");
+            for k in depths {
+                let read = asks_in(k * band(), *frame);
+                let clear = read.iter().all(Option::is_none);
+                let mark = if clear { "C" } else if read.iter().any(|r| matches!(r, Some(EngineRefusal::Budget { stop: CellBudget::WitnessCells { .. }, .. }))) { "W" } else { "R" };
+                line.push_str(&format!(" {k}:{mark}"));
+                if (k >= clear_from && !clear) || (k < 1.0 && clear) {
+                    wrong.push(format!("{name} {k} bands: {read:?}"));
+                }
+            }
+            println!("{line}");
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
     /// **A cap with a point past the band from its disc is found clear,
     /// at every depth and in either chart**: its boundary, the rim, lies
     /// on the disc, so the witness is a station of the cap away from it,

@@ -30,6 +30,16 @@ use crate::entity::{EdgeKey, VertexKey};
 /// `WITNESS_CELLS × (1.5 · RUN_CUTS + PLACEMENT_PIECES)`.
 pub(crate) const RUN_CUTS: u32 = 4096;
 
+/// Review probe: whether mutant `n` is on (`NRR_MUT`).
+pub(crate) fn mutant(n: &str) -> bool {
+    std::env::var("NRR_MUT").is_ok_and(|v| v.split(',').any(|x| x == n))
+}
+
+/// Review probe: the witness budget (`NRR_WITNESS_CELLS`, else `RUN_CUTS`).
+pub(crate) fn witness_cells() -> u32 {
+    std::env::var("NRR_WITNESS_CELLS").ok().and_then(|v| v.parse().ok()).unwrap_or(RUN_CUTS)
+}
+
 /// One edge of a face's boundary, by key: its end vertices and its
 /// geometry (`None` for an edge with none: null scaffolding, whose locus
 /// is its vertex).
