@@ -2,10 +2,12 @@
 id: the-exact-arithmetic-has-two-homes-in-five-copies
 kind: issue
 title: Exact dyadic arithmetic and exact orientation each have several homes: mesh's boundary read ships the first BigInt dyadic, beside four test-only ones and geom-core's Expansion predicates
-status: dispatched
+status: closed
 opened: 2026-12-14
 priority: P1
 cost: M
+closed: 2026-12-15
+pr: 9329
 ---
 
 
@@ -29,3 +31,15 @@ Found by both reviews of PR 9299 (style lanes), and weighed on its fix pass. `py
 ## What closing it takes
 
 One exact dyadic type in `geom-core` (below `geom-brep`, `topo` and `mesh`), with the decode from f64, ring operations, sign, and f64 bounds at every magnitude (the read's `bounds_of` and `ratio_bounds` are that last part); each copy above reads it. And one exact-orientation door that takes its inputs as that type, of which `triple_product`'s Expansion path is the fast case.
+
+## Closed
+
+PR 9329. `geom_core::exact` holds the one exact dyadic (`Dyadic`, with `decompose` as the home of an f64's decode, the ring operations, the sign, exact scaling by a power of two and outward f64 bounds at every magnitude) and the one exact-orientation door (`det3` over `ExactRing`, with the interval and the dyadic as its instances, and `line_side` as the f64 entry with the expansion as its middle tier). Mesh's boundary read, geom-brep's and topo's test dyadics, the compensated decoder, `polygon_orientation`'s exponent, step-import's `in_range` and mesh's `cert::binade` read it; their own copies are gone.
+
+What it did not close, each on a row of its own:
+
+- `triple_product` keeps a six-term body beside `det3`'s, because readers of its components exist: `triple-product-keeps-a-second-form-of-det3`.
+- Test-only decode helpers still read their own bits: `test-only-f64-decodes-read-their-own-bits`.
+- `quantity`'s decode and `ldexp` sit below the home: `quantitys-f64-decode-sits-below-its-home`.
+- `Dyadic::bounds` is wider than one step below the normal range: `dyadic-bounds-are-wider-than-one-step-below-the-normal-range`.
+- A truncation of an f64 to k significant bits, written twice (found by the review, not this item's class): `truncating-an-f64-to-k-significant-bits-is-written-twice`.
