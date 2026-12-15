@@ -56,10 +56,6 @@ geom-brep = { path = "../geom-brep" }
 geom-core = { path = "../geom-core" }
 geom = { path = "../geom" }
 topo = { path = "../topo" }
-# The box tree the chord's lens reads a face's boundary points through
-# (`lens::read_face`): one per face and round, queried by each chord's
-# lens region.
-bvh = { path = "../bvh" }
 # Constrained Delaunay triangulation (ratified crate table; version,
 # license, and release-age vetting in the workspace dependency table).
 spade = { workspace = true }
@@ -78,7 +74,8 @@ num-integer = { workspace = true }
 # The read's interval filter (`src/bounds/arith.rs`): the outward-rounded
 # interval geom-core's own `Interval` is built on.
 interval-transcendentals = { workspace = true }
-# The read's box tree (`src/bounds/solid.rs`).
+# The box tree the read (`src/bounds/solid.rs`) and the chord's lens
+# (`lens::read_face`, one per face and round) read through.
 bvh = { path = "../bvh" }
 
 [dev-dependencies]
