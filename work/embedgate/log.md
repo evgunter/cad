@@ -405,3 +405,7 @@
 - 2026-12-15 (orchestrator): on gate 02521bcdfc, wedge_end_doors (an invalid body) now refuses Budget{Pairs} on 3v1/8v3 after 256 s, where at 9c2e89f274 it refused SecondOrder at once. This is a price regression from 9341. My ruling: pin the refusal robustly (kind open) in the slow set, and file a P2 EMBEDGATE row on the regression, saying whether 8v3 owns 3v1.
 - 2026-12-15 (orchestrator): PR 9394 (edge-curve retype to EdgeCrossing) is open, head 64e1a2eb45. Census: ci 18 and named 48 identical, face_face_touch 4→4, none moving from built to refused. It still carried the old vertex-at-the-door text, so I asked for the row and doc corrections to the revised ruling (cite HELDRECORDS' row) before review.
 - 2026-12-15 (orchestrator): PR 9394 is corrected to the revised ruling (16d730ed7d). Single Opus review dispatched (refusal-kind only).
+- 2026-12-15 (orchestrator): the crossing-unit spec is on embedgate/edge-point-ties (9a9e9bbb51); the row is now P1. Rulings:
+  1. The tie is named by the record's Decided citation. The point is the record's own cell as tier 3′'s confirm reads it, with the door's reader shared as one function. It must find exactly one interior meeting or refuse. No HELDRECORDS schema change.
+  2. The cut stays planar this unit. A rim point on a curved face refuses the new kind EdgePointOffPlanes. Widening to circle rims on cylinder faces gets its own P1 row and is the next unit, since the two face_face_touch bodies need it.
+  3. The EF point-end at the cap circle gets its own row after a dump.
