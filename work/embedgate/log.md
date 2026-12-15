@@ -358,3 +358,4 @@
   - The new pin takes 2.1 s at eps 1e-6, so it goes to the slow filter in a follow-up commit on the gate.
   Part 3 of `the-question-refuses-faces-meeting-at-a-cut-or-span-piece-of-a-flush-line` is done. Parts 1–2 are EMBEDCHART's PR 9317 to main; the row's residue is EMBEDCHART's rounding-corner row.
 - 2026-12-15 (orchestrator): dispatched the implementer lane on `the-gate-has-no-tie-reading-for-two-edges-along-one-curve-inside-a-solid` (P1, closure class F), on branch `embedgate/edge-curve-ties`. The first step is diagnosis and a spec for my approval.
+- 2026-12-15 (orchestrator): the gate is at 4df7ca48bb, with 9341's pin moved to the slow filter (2.1 s at eps 1e-6).
