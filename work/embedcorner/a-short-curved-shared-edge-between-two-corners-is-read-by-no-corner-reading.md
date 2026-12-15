@@ -130,6 +130,12 @@ pair):
 
   Nothing else changes. The walls beside are still `graph_beside`'s, and
   other runs are still `apart`'s.
+- The reading's checks do not depend on how long the edge is. It covers
+  any open curve shorter than a turn whose cell holds both of its ends.
+  So `sweep`'s
+  `self_intersection_proves_injectivity::a_kernel_built_oblique_cut_holds_across_its_curved_corners`
+  now certifies each wall half whole, in 12 pairs, 6 of them at a
+  corner. Its floor of corner certificates is re-pinned from 10 to 6.
 - `far_read` keeps `unread_corners` from typing `Structural` a corner
   that `far_through` may read from the other end of a shared curve ending
   there. A cell holding the cylinder's three walls now reaches
