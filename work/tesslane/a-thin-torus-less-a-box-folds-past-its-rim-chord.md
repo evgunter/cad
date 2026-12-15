@@ -5,7 +5,7 @@ title: a thin torus less a box refuses FoldedTriangle at N = 8: a lattice point 
 status: dispatched
 opened: 2026-12-08
 priority: P2
-cost: M
+cost: H
 refs: [8761]
 branch: tesslane/lattice-node-out
 pr: 8761
