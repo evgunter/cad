@@ -1135,8 +1135,16 @@ impl ChartPhi<'_> {
 
     fn meet_about(first: Interval, about: Option<&AboutMiddle>, along_u: bool) -> Interval {
         let k = usize::from(!along_u);
+        // Each pair is met on its own before the pairs meet, so any two
+        // certified readings meet directly and a disjoint pair reaches
+        // `Certification::meet_sound`'s assertion, never hidden behind a
+        // meet that already refused.
         about.map_or(first, |a| {
-            meet_sound(meet_sound(first, a.over.gradient[k]), a.mean_value(k))
+            let (jet, mean) = (a.over.gradient[k], a.mean_value(k));
+            first
+                .meet_sound(jet)
+                .meet_sound(first.meet_sound(mean))
+                .meet_sound(jet.meet_sound(mean))
         })
     }
 }
@@ -2707,17 +2715,6 @@ fn translate(
             .collect()
     });
     Some((c, h))
-}
-
-/// Two enclosures of one value met where both are certified, and the
-/// certified one where only one is: each sound reading bounds the value
-/// alone.
-fn meet_sound(a: Interval, b: Interval) -> Interval {
-    match (a.is_certified(), b.is_certified()) {
-        (true, true) => a.meet(b),
-        (false, true) => b,
-        _ => a,
-    }
 }
 
 /// The box every reading over a window that names no region answers.
