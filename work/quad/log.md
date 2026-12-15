@@ -577,3 +577,15 @@ pricing-row update. I filed the style items as P3
 `the-trimmed-lanes-inner-rule-carries-its-mode-in-an-empty-slice`. The
 fix adds tests only, so I'll re-read it myself rather than send it back
 to the reviewer.
+
+## 2026-12-15 — P0 merged (PR 9339); census P1 dispatched
+
+The fix pass (head 8bd4c4d31b) added a helper-level row that reds under
+either sampled-remainder mutation, cut the reference's v windows so its
+drift sees both directions, wrote the transposed chords out by hand,
+fixed the doc and the tracker, and shared the along-u check. I re-read
+it myself: the change is tests and wording only, and CI is green.
+Merged at a6e4606b58. The P0 is closed, and lily wall 8 builds at 1e-9.
+I dispatched the endpoint-census P1 (`quad/endpoint-census`) to
+re-measure after 9339 and disposition every read. It is the last open
+QUAD P0/P1.
