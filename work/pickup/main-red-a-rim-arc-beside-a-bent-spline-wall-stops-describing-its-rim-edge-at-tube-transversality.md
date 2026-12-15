@@ -44,3 +44,31 @@ is closed (2026-12-09); `ssiedge/a-plane-nurbs-description-that-refuses-tube-str
 (open) is about the same certificate's cost and may share the cause.
 Found by BOXFINISH while reading its sweep reds for the fillet-radials
 unit.
+
+## Which merge, and why (PICKUP, 2026-12-15)
+
+Bisected on hosted probes (`probe.yml`, package `sweep`, the row's exact
+name, slow set, default ε), one per first-parent merge of main: green
+at `dcddfa55af` (run 49607259931), red at `405fd3c01f`, the merge of
+**PR 8922** (`ssiedge/tube-zero-lower-bound`, run 49607275151), with the
+payload this row quotes.
+
+PR 8922 gave limb 3's transversality one rule for every enclosure: an
+enclosure wholly inside the zero band refuses as a decided sliver
+(`TubeStraddles`), and one that holds zero but reaches past the band
+proves no bound and escalates under `ssi_tube_transversality_straddle`
+(`geom_brep::ssi::certify::tube_enclosure_undecided`). This edge's
+enclosure, `[−2.68e-5, 5.08e-7]` at ε 1e-9, reaches past the band
+`[1e-9, 1e-8]` on its low side, so it now escalates where it used to be
+narrowed into a false sliver. PR 8922 re-pinned the rows that read the
+old refusal onto that class (its S2) but did not reach this slow-set
+row. The union refuses the same edge, for the honest reason: the row's
+matcher was stale.
+
+## Closed
+
+The row's matcher and doc now read the tube's undecided enclosure
+(`CertifyError::Escalated { check: TransversalityTube, cause }` with
+`tube_enclosure_undecided(cause)`) in place of the plane × spline
+certificate's `TubeStraddles`. Its cost stays on the SSIEDGE row the doc
+names.
