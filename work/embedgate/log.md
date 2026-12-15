@@ -352,3 +352,8 @@
   - F, 2: our `the-gate-has-no-tie-reading-for-two-edges-along-one-curve-inside-a-solid`, raised to P1 with evidence.
   - G, 1: the at-rest station containment re-decides the torus ring half. Filed as our new row `the-at-rest-ask-re-decides-a-torus-faces-ring-half-through-face-containment` (P2).
   The EMBED and EMBEDWALK rows already name most of their tests. I have no session for their orchestrators; the mapping goes into the landing [ev] PR.
+- 2026-12-15 (orchestrator): merged PR 9341 (cusp across a tie) into the gate; the head is 399c8a6e88.
+  - Fresh census after the slit move: ci 18→18 and named/slow/union_flush 48→48, identical. None moves from built to refused, and nothing moves at a slit. Only the known 13 SecondOrder→Departure moves remain.
+  - CI on d743ae31c5: kernel 14 and mesh 3 are known base reds; closure 26 are all within the 61 base.
+  - The new pin takes 2.1 s at eps 1e-6, so it goes to the slow filter in a follow-up commit on the gate.
+  Part 3 of `the-question-refuses-faces-meeting-at-a-cut-or-span-piece-of-a-flush-line` is done. Parts 1–2 are EMBEDCHART's PR 9317 to main; the row's residue is EMBEDCHART's rounding-corner row.
