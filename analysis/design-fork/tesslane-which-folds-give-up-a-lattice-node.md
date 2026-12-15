@@ -1480,3 +1480,32 @@ Both answers crossed addendum 51 (sent before it reached them).
   refuses.
 - Addendum 54 (problem branch @ cedf151693), data to both, sent
   01:09Z. Next addendum = 55.
+
+## Addendum 53 answered: agreed on the rule; addendum 55 (2026-12-15 01:11Z)
+
+- A (01:08Z, `…-add53-A.md`) and B (01:08Z, `…-add53-B.md`), neither
+  having seen the other's: three cases by what the displacing edge
+  does (crosses the line: the edge takes a point at the crossing, the
+  division point stays; does not cross and ends on that rim within
+  the clearance: the point is laid on no rim and no face of the run,
+  the end serves; neither: no rule until counted). B moved to A's
+  half (ii) for the crossing case, on the two-step gap that dropping
+  a mid-rim point leaves. Both: the row beside a rim only, read on
+  every face the rim borders, the decision the run's.
+- They differ on the page: A, today's means under the sentence as it
+  stands; B, a clause in the principle (", and each stands on a line
+  that has a point of the face on the row beside that rim"). B would
+  not sign the clause before the slanted cells, the count and the
+  crossing case are run.
+- Lane 01:08Z to 01:09Z (`…-gap-sweep-lane.md`): at tube 0.001 the
+  fraction-or-K refuses from 1e-2 to 0.0625 of a step, clean from
+  0.065; a sixteenth never refuses and takes no round; main refuses
+  the body with the end 0.5 and 0.9 of a step inside; tube 0.0003 and
+  the ×100 body refuse under the fraction-or-K at 1e-2 rad.
+- B's predicted band just above a sixteenth (about 0.0624 to 0.0633)
+  is straddled, not tested; 0.0627 and 0.0630 asked of the lane.
+- Addendum 55 (problem branch @ eecd2ea557) hands each the other's
+  answer and asks each about the other's reason on the page. Sent
+  01:11Z. Lane told the three-way count and that the build is case 2
+  first, case 1 only if it occurs, case 3 reported. Next addendum =
+  56.
