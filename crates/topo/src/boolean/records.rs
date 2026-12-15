@@ -1602,7 +1602,7 @@ mod tests {
             let tol = Tol::witness();
             let band = geom_core::Band::linear(tol).unwrap();
             let mut body = brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
-            let second = brick::<T>(other, (0.5, 1.5), (1.0, 2.0), tol);
+            let second = brick::<T>(other, (p[1].min(q[1]), p[1].min(q[1]) + if p[1] == q[1] { 1.0 } else { (q[1] - p[1]).abs() }), (1.0, 2.0), tol);
             super::super::combine::graft_solids_minted(&mut body, &second).unwrap();
             let edge = |body: &crate::Body<T>, p: [f64; 3], q: [f64; 3]| {
                 let at = |v, c: [f64; 3]| {
@@ -1654,6 +1654,10 @@ mod tests {
         for (what, other, pq) in [
             ("crossing", (0.5, 1.5), ([0.5, 0.5, 1.0], [1.5, 0.5, 1.0])),
             ("along", (1.0, 2.0), ([1.0, 0.5, 1.0], [1.0, 1.5, 1.0])),
+            ("parallel 3e-9 apart", (1.0 + 3e-9, 2.0), ([1.0 + 3e-9, 0.5, 1.0], [1.0 + 3e-9, 1.5, 1.0])),
+            ("parallel 5e-10 apart", (1.0 + 5e-10, 2.0), ([1.0 + 5e-10, 0.5, 1.0], [1.0 + 5e-10, 1.5, 1.0])),
+            ("parallel 1e-6 apart", (1.0 + 1e-6, 2.0), ([1.0 + 1e-6, 0.5, 1.0], [1.0 + 1e-6, 1.5, 1.0])),
+            ("crossing 3e-9 from the end", (0.5, 1.5), ([0.5, 1.0 - 3e-9, 1.0], [1.5, 1.0 - 3e-9, 1.0])),
         ] {
             println!(
                 "LANES {what}: f64={} interval={}",
