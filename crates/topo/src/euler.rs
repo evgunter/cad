@@ -5955,7 +5955,8 @@ mod tests {
         assert_eq!(validate(&body), Ok(()));
         assert_eq!(crate::validate::validate_closed(&body), Ok(()));
         // Tier 3 does not. Over the pillow's own at-rest reading it
-        // adds two, both on the new edge: its circle's description is
+        // adds two, both on the new edge, and a third above 1e-12
+        // (below): its circle's description is
         // the scaffolding door's, which is transient and not at rest
         // (`ScaffoldAtRest`), and the circle leaves the plane face it
         // bounds (`PlanarBoundaryResidual`). No
@@ -5993,10 +5994,41 @@ mod tests {
                 },
             ],
         );
-        assert_eq!(
-            crate::validate::validate_geometric(&body, tol),
-            Err(expected)
+        // The pillow's edges 1 and 2 meet at the M7-8 edge's start as a
+        // tie tier 3 cannot read (`TiedVertexUnread`). The split moves
+        // that edge onto the new vertex, so the two no longer meet there:
+        // the start now joins edge 1 to the new edge, the new vertex the
+        // new edge to the M7-8 edge, and no tie is read at either.
+        let start = pillow.get_half_edge(hp).unwrap().start;
+        expected.retain(|e| {
+            !matches!(e, crate::ValidationError::TiedVertexUnread { vertex, .. } if *vertex == start)
+        });
+        // A third finding on the new edge differs by ε. At the default
+        // ε and at 1e-6 the circle leaves the patch it bounds by enough
+        // that the sign of the wedge between its faces is read at a
+        // margin of rounding, and escalates (`WedgeCheck::Sign`). At
+        // 1e-12 no sign is read: the new edge's image on the spline face
+        // does not derive (its `General` lane escalates, the pinned red
+        // of `pcert/main-red-a-fan-mev-plane-x-nurbs-row-escalates-its-
+        // general-lane-at-1e-12`), so the fold stops at the image
+        // (`WedgeCheck::Image`) before any station is read.
+        let mut found = crate::validate::validate_geometric(&body, tol).unwrap_err();
+        let third = if Tol::witness().eps() <= 1e-12 {
+            crate::validate::WedgeCheck::Image
+        } else {
+            crate::validate::WedgeCheck::Sign
+        };
+        let at = found.iter().position(|e| {
+            matches!(
+                e,
+                crate::ValidationError::SliverDihedral { edge, check, .. }
+                    if *edge == created.edge && *check == third
+            )
+        });
+        found.remove(
+            at.unwrap_or_else(|| panic!("the new edge's wedge escalates at {third:?}: {found:?}")),
         );
+        assert_eq!(found, expected);
     }
 
     #[test]

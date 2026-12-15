@@ -128,8 +128,9 @@ struct Pass {
 
 /// How many accounting-floor cells wide a row's cover and a corner's cell
 /// are at the least, along each coordinate they reach into the domain
-/// (module docs). The accounting excludes a floor cell by its
-/// first-order enclosure, whose slack is a few cells' width beside a
+/// (module docs). The accounting excludes a floor cell by its box
+/// ([`super::enclose::NurbsBoxes::rect_box`]), whose slack is at most a
+/// few cells' width beside a
 /// solution, so a cell beside the row that it cannot exclude lies within
 /// a few cells of the row; four holds those with one to spare. A
 /// structure choice (D9), not a bound the reading needs: a narrower

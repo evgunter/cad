@@ -2,8 +2,10 @@
 id: enclosures-read-a-weaker-bound-where-a-stronger-one-exists
 kind: issue
 title: Ten enclosure sites read a first-order or order-0 bound where the tree already has a tighter one (rect_box without the net hull, φ at order 0, world-axis 4-D exclusion, …)
-status: open
+status: dispatched
 opened: 2026-12-14
+branch: sectarms/enclosure-rect-box
+pr: 9281
 priority: P2
 cost: H
 ---
@@ -24,7 +26,7 @@ stronger, equally sound one. Ranked:
 
 1. **`NurbsBoxes::rect_box`** (`crates/geom-brep/src/ssi/enclose.rs:1680`).
    - The first-order box is read from the whole span cell's derivative and never met with the window's own net hull (`rect_enclosure`).
-   - Measured on a dome at h = 1/256: 512× the true range at the apex and 3.6× at a generic point. The restricted net reads 2× and 1.00×.
+   - Measured on a dome at h = 1/256: 512× the true range at the apex and 3.6× at a generic point. The restricted net reads 2× and 1.00×. PR 9281's scratch measurement on that dome read the apex at 1024×. Neither first-order ratio is pinned: the row `the_point_box_beside_a_domes_apex_is_its_ranges_width` pins the met box (at most 4× at the apex and 1.5× at a generic point).
    - Read through it: chart-lane exclusion, `Reader::clears`, `PairBoxes::residual`, `Pair::gap` and `one_arc`.
    - `ssiedge/the-chart-sweeps-first-order-box-reads-its-derivative-off-the-whole-span-cell` covers the derivative, not the missing hull meet.
 2. **φ composed at order 0 over an interior cell** (`implicit_chart.rs:141`, `cells.rs:192`, `ChartPhi::over`).
@@ -52,3 +54,133 @@ Line numbers are as of `b173f9a63a`.
 - Each site is measured against the rows of the items it binds, and the PR body says which items move.
 - Sites 8–10 are each fixed or closed with a reason.
 - The items above are updated to match.
+
+## Sites 8–10
+
+- **Site 8 is closed and kept.** The `det3` gate in `krawczyk_with`
+  (`crates/geom-brep/src/curve_face/spline_face.rs`) is one reading of
+  the contract's "its Jacobian enclosure definitely invertible"
+  (`crates/geom-brep/README.md:1397`); the module docs say the
+  inclusion implies it.
+  - Measured over all 426 `curve_face` rows, the slow set included, at
+    the default ε, and again by PR 9288's review over the 428 lib rows
+    (106 779 boxes passed, 28 439 declined): the gate declined no box
+    whose Krawczyk image lay strictly inside it.
+  - So it cost no verdict and no cell on those rows. Nothing guards
+    that; it is a measurement, recorded here.
+- **Site 9: measured, not taken.** Built: an analytic carrier's
+  `Surface::rect_enclosure` (`crates/geom/src/surfaces.rs`) met with its
+  cover over the rectangle (`Surface::cover_over`,
+  `crates/geom/src/cover/readings.rs`), per world axis, through
+  `surfaces/nurbs.rs` `meet_vec`. No verdict moved, and one reader's row
+  runs 57× slower at 1e-6 and 113× at 1e-12, so it is not taken.
+  - The build is commit `eae0f61e3f` in PR 9288's history, with its row
+    `an_analytic_rect_enclosure_is_about_its_range`, so it can be re-run.
+  - Site 10's second clause, `injective`'s quadrant-cell reads, reads
+    through this `rect_enclosure`: it went with site 9, measured in the
+    731 rows below and not taken.
+  - Width: over 0.05 × 0.05 rectangles of every analytic fixture,
+    tilted, up to 11× the sampled range on main (the torus; 4–9× the
+    others), within 1.05× met.
+  - Cost: one `Cover::patch` (or ruled cover) and six supports per
+    `rect_enclosure` call. Over the 731 `topo` clearance, `cell_region`
+    and `injective` rows, all pass on both sides with the same verdicts;
+    debug, on a shared box:
+
+    | ε | 731 rows | `injective::tied_rows::a_bend_one_band_either_side_of_the_band_is_read_by_its_true_sign` | `injective::presentation_rows::mirrored_and_recharted_wedges_never_certify_a_meeting` |
+    |---|---|---|---|
+    | 1e-6 | 57 → 70 s | 0.04 → 2.3 s | 2.5 → 5.1 s |
+    | 1e-12 | 487 → 472 s | 0.03 → 3.4 s | 2.3 → 6.7 s |
+
+    The 1e-12 total is dominated by one spline-lamina row (404 → 373 s).
+    At the default ε the branch read 2.4 s and 4.8 s on the same two
+    rows; main's default run could not be built here (its compiler was
+    killed for memory).
+  - A cover cached once per surface would likely remove the cost; that
+    is the route to take if a verdict ever needs the tighter bound.
+- **Site 10's `Path::at`/`tangent` is fixed, both halves.** A conic's point and tangent over a
+  parameter window are each met, per axis, with that axis's first
+  harmonic read over the window whole (`ConicPoly::extent` for the
+  point, `ArcWindow::extent` of the height's slope for the tangent),
+  the reading `curves::boxes` takes for a conic arc's box.
+  - A unit circle tilted to `(1, 1, 1)` reads 8.6× its point's range
+    along x over `[0.2, 0.9]` on main and 2.1× its tangent's; within
+    1.05× met.
+  - The row, `a_tilted_arcs_path_over_a_window_reads_about_its_range`,
+    takes a circle, an ellipse held at its centre and one held on its
+    arc, near the origin and 1.2 km out, over windows inside a quarter
+    turn, past `π` and past `2π`.
+  - Cost: over the 426 `curve_face` lib rows, 59 of which walk, the
+    cells walked (counted by a probe not committed) are 136 127, 71 558 and 149 853 at the default ε, 1e-6
+    and 1e-12 on main and here alike. No row's count moved and no
+    verdict moved; the time is within the box's noise.
+
+## Sites 2 and 4: measured, not taken
+
+The mean-value form in `ChartPhi::over` (and site 4, `plane_partial`
+met with its ratio-by-ratio projection), as built, measured 2–4× slower
+on the node and carry rows, and the one reachable bound row still
+refuses: **not taken**.
+
+- The build is on `sectarms/enclosure-mean-value-measured` (at
+  `cc7ba27b40`, on an earlier head of PR 9281), so it can be re-run.
+  There the mean-value form is read only where the first-order and the
+  narrowed boxes do not decide.
+- The row measured is
+  `node_rows::a_node_the_reading_cannot_account_for_reads_as_a_tangency`
+  (`a-spline-node-the-reading-cannot-account-for-reads-as-a-tangency`):
+  it still refuses.
+- Not measured: `a-curved-whole-reading-spends-its-cell-budget-before-refusing-a-near-touch`,
+  whose rows read through `ChartPhi::over` and whose cost is time to
+  refusal; PR 9281 answers its in-band poses by escalating.
+- Cost, debug, one row per process, on a box shared with other builds,
+  so wall clock and loaded (the same row reads 15 s in one table and
+  24 s in the other); no cell counts were taken:
+
+  | row | 9281 | +2+4 |
+  |---|---|---|
+  | `node_rows::a_node_lists_its_lines_side_and_four_arcs` | 15 s | 56 s |
+  | `node_rows::a_loop_through_a_node_names_both_its_ends` | 99 s | 298 s |
+  | the six `carry_rows` | 225 s | 521 s |
+
+- The two sites compound, on the four-arcs row with each switched off in
+  one binary: both 63.6 s, without site 4 33.5 s, without site 2 26.2 s,
+  neither 24.0 s. The mean-value form reads two partials per cell the
+  boxes leave undecided, and site 4 makes each partial dearer. Those
+  cells straddle the section, where the mean-value form cannot decide
+  either, so reading it lazily did not recover the cost.
+
+**Site 2's `cells.rs` / `sweep.rs` composition: not built, stays open.**
+`pair_section/spline_implicit/cells.rs` (`Reader::image`) and
+`spline_implicit/sweep.rs` compose `form.value(form.framed(rect_box))`
+directly, the order-0 composition site 2 names; the build above did not
+touch them. The regularity sweep's two items
+(`the-spline-sweeps-cell-budget-is-per-piece`,
+`the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc`) read
+`φ` there.
+
+## Site 3: measured, not taken
+
+`sweep_pair`'s 4-D exclusion met with `four::mean_value_excludes`, as
+built on PR 9281's met box (the build is on
+`sectarms/enclosure-site3-measured`, at `a4fb680946`): about 10 % fewer cells, 1.5–2× the time,
+no verdict moved. **Not taken.**
+
+- Rows: the 30 NURBS × NURBS pair rows (`ssi::exhaust`, `ssi::pair`,
+  `ssi::four`, `nurbs_nurbs_section`), at the default ε, 1e-6 and
+  1e-12. All pass on both sides, with the same verdicts.
+- Cells examined on the small loops of
+  `ssiedge/the-nurbs-pair-all-exhausts-its-cell-budget-on-a-small-loop`,
+  `r` from 1e-1 to 1e-3 (every one reads one loop on both sides):
+
+  | ε | PR 9281 | + site 3 |
+  |---|---|---|
+  | default | 907, 935, 1695, 1507, 1995 | 827, 863, 1473, 1409, 1783 |
+  | 1e-6 | 879, 911, 1633, 2215, 1959 | 799, 839, 1411, 1905, 1747 |
+  | 1e-12 | 907, 957, 1203, 1543, 2007 | 827, 885, 1157, 1445, 1795 |
+
+- Time, debug, on a shared box: the millimetre loop 5.8 → 11.5 s, the
+  trough cut twice 10.5 → 22.6 s; the 30 rows together 116 → 171 s at
+  the default ε, 195 → 170 s at 1e-6 and 148 → 183 s at 1e-12.
+- The item it was to bind is answered by PR 9281's met box, which
+  reads every small loop within its budget.

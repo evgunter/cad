@@ -511,3 +511,37 @@ fn two_fits_sharing_a_smooth_seam_refuse_at_the_seed() {
         "the seed's transversality refuses: {e:?}"
     );
 }
+
+/// The cells `all` may examine reading the small loop below; it reads
+/// it in about 2 000 at every run's ε (1 959 to 2 007).
+const SMALL_LOOP_CELLS: u32 = 4_000;
+
+/// **A loop a millimetre across is read whole within a few thousand
+/// cells.** The bowl `z = (x − ½)² + (y − ½)²` and the level sheet
+/// `z = r²` over a wider square, `r = 10⁻³`, meet on one closed loop of
+/// radius `r` about the bowl's bottom. The accounting's residual reads each cell over the wall's
+/// first-order box met with its restricted net, which closes on the
+/// bottom as fast as the cells shrink, so the cells about the loop clear
+/// within [`SMALL_LOOP_CELLS`]. Red against the residual read over the
+/// first-order box alone, which spends the whole cell budget
+/// (`SsiError::CellBudget`) at `r = 10⁻²` already.
+#[test]
+fn a_millimetre_loop_is_read_within_a_few_thousand_cells() {
+    let r: f64 = 1.0e-3;
+    let bowl = graph((0.0, 1.0), (0.0, 1.0), [0.25, -1.0, 1.0], [0.25, -1.0, 1.0]);
+    let sheet = graph((-0.2, 1.2), (-0.2, 1.2), [0.0; 3], [r * r, 0.0, 0.0]);
+    let whole = Section::of(&bowl, &sheet, domain(), band())
+        .expect("the section")
+        .all()
+        .expect("the loop is read whole");
+    assert!(
+        matches!(whole.branches.as_slice(), [b] if matches!(b.end, BranchEnd::Closed)),
+        "one closed loop: {:?}",
+        whole.branches.iter().map(|b| &b.end).collect::<Vec<_>>()
+    );
+    assert!(
+        whole.exhaustiveness.examined <= SMALL_LOOP_CELLS,
+        "the loop's reading examined {} cells",
+        whole.exhaustiveness.examined
+    );
+}

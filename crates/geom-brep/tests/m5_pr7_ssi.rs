@@ -1367,29 +1367,50 @@ fn oq4_the_two_pcurves_share_the_carriers_own_parameter() {
 /// A NURBS wall whose true surface **misses the cutting plane inside its
 /// own control-net hull slack**.
 ///
-/// [`wall_from_cols`] again — the file's one patch, differing only in
-/// its section — cut by the plane `y = 0`, so the signed distance to the
-/// plane is the section's own Bézier polynomial in `u` alone. Its
-/// section values are `[0.158, −0.05, −0.05, 0.158]`: the control net
-/// reaches **0.05 m past** the plane while the curve itself comes no
-/// closer than `(0.158 − 3·0.05)/4 = 0.002 m`. The hull says the wall
-/// may touch the plane; the surface does not.
+/// Cubic in `u` across `x`, quadratic in `v` along `z`, cut by the plane
+/// `y = 0`, so the signed distance to the plane is the net's `y`: the
+/// section `s(u)` plus the trough `g(v)`, each a Bézier polynomial of
+/// its own. The section values `[0.25604, −0.17063, −0.06396, 0.57604]`
+/// are the parabola `4e−5 + 1.6·(u − 0.4)²` to five places, and the
+/// trough values `[0.1, −0.1, 0.1]` are `0.1·(1 − 2v)²`. So the control
+/// net reaches **0.27 m past** the plane while the surface itself comes
+/// no closer than `4e−5 m`, at `(u, v) = (0.4, ½)`. The hull says the
+/// wall may touch the plane; the surface does not. The trough holds the
+/// near miss off the wall's four sides, which clear the plane by at
+/// least 0.1 m, so the sides' own readings never see it.
 ///
-/// That 25:1 gap between hull and truth is the whole fixture, and both
+/// That gap between hull and truth is the whole fixture, and both
 /// halves of it are asserted in the row below rather than trusted here.
-/// The chart lane's exclusion rule reads a first-order box — midpoint
-/// value ⊕ derivative hull × half-width, and the section derivative's
-/// hull is `3·(0.158 + 0.05) = 0.624` — so a cell over the near miss
-/// stays unexcludable until it narrows past `2·0.002/0.624 ≈ 6.4e−3` in
-/// `u`, and is excluded once it does. The seed floor lands at 3.84e−2
-/// and the healthy accounting floor at 8.19e−4, either side of it,
-/// which is what puts the two runs on opposite sides of one enclosure.
-/// That ordering is a fact about lengths, not about ε.
+/// The chart lane's exclusion reads the wall's box over a cell met with
+/// the hull of its net restricted to the cell. In `v` the trough's
+/// least value sits on the cut at ½, so a cell beside it restricts to
+/// a trough net no lower than zero; in `u` the near miss sits off every
+/// dyadic cut, and a cell holding it restricts to a section net lower
+/// than the curve's least value by about the section's curvature times
+/// the square of the cell's reach past it. Such a cell stays
+/// unexcludable while it is wider than about `2⁻⁶` in `u`, and is
+/// excluded once it is narrower. The seed floor lands at 3.84e−2 and the
+/// healthy accounting floor at 8.19e−4, either side of it, which is what
+/// puts the two runs on opposite sides of one enclosure. That ordering
+/// is a fact about lengths, not about ε.
 ///
 /// [`certifiable_wall`] cannot serve: it genuinely meets its plane, and
 /// its hull is tight exactly where the near miss would have to sit.
 fn hull_slack_wall() -> NurbsSurface<f64> {
-    wall_from_cols([(0.0, 0.158), (0.35, -0.05), (0.70, -0.05), (1.05, 0.158)])
+    let section = [
+        (0.0, 0.25604),
+        (0.35, -0.17063),
+        (0.70, -0.06396),
+        (1.05, 0.57604),
+    ];
+    let trough = [(0.0, 0.1), (0.4, -0.1), (0.8, 0.1)];
+    let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let control = section
+        .iter()
+        .flat_map(|&(x, s)| trough.iter().map(move |&(z, g)| Point3::new(x, s + g, z)))
+        .collect();
+    NurbsSurface::new(ku, kv, control, vec![1.0; 12]).unwrap()
 }
 
 /// The plane [`hull_slack_wall`] grazes without touching: `y = 0`,
@@ -1409,10 +1430,11 @@ fn grazing_plane() -> Surface<f64> {
 /// no branch is found at all, so the accounting pass runs on an *empty*
 /// tube set — the ℝ⁴ arm's own road into the mode, not the ℝ³ one's.
 ///
-/// [`hull_slack_wall`] misses its plane by 0.002 m while its control
-/// net crosses the plane by 0.05 m. The subdivision's enclosures are
-/// first-order boxes over that net, so cells straddling the near miss
-/// survive exclusion all the way down to the seed floor, and every seed
+/// [`hull_slack_wall`] misses its plane by 4e−5 m while its control
+/// net crosses the plane by 0.27 m. The subdivision's enclosures over a
+/// cell are no tighter than the net restricted to it, so cells
+/// straddling the near miss survive exclusion all the way down to the
+/// seed floor, and every seed
 /// the subdivision then hands the marcher refuses to refine onto a
 /// locus that does not exist. All seeds fail, no tube is banked, and
 /// the accounting call is reached with `&[]`.
@@ -1493,8 +1515,8 @@ fn an_unseeded_chart_run_refuses_typed_rather_than_receipting_an_unprovable_doma
         floor_scale: SsiDomain::floor_scale_for(floor_m, band()),
     };
 
-    // ---- Run 1, the MODE PIN: a floor fine enough that the first-order
-    // enclosures resolve the near miss.
+    // ---- Run 1, the MODE PIN: a floor fine enough that the enclosures
+    // resolve the near miss.
     let out = ssi::plane_nurbs_ssi(&p, &w, domain(1.0e-3), band())
         .expect("MODE: the near-miss wall certifies its chart empty at a healthy floor");
     assert_eq!(
@@ -3556,7 +3578,7 @@ fn one_branch(
 }
 
 /// **A wall's weights move no answer.** The flat 1 m wall with uniform
-/// weights ¼, 2, 4 and 8 and two mixed nets is the same square
+/// weights ¼, 2, 4 and 8 and three mixed nets is the same square
 /// reparametrised, so the truth is the unit-weight wall's, exactly: the
 /// edge plane `x = d` meets it along the segment `d` from its `u = 0`
 /// side, the corner clip `x + z = d` in the segment `d` from its
@@ -3574,13 +3596,14 @@ fn one_branch(
 fn a_walls_weights_move_no_answer() {
     let eps = band().zero();
     let k_eps = band().escalate();
-    let nets: [(&str, [f64; 4]); 6] = [
+    let nets: [(&str, [f64; 4]); 7] = [
         ("weights ¼", [0.25; 4]),
         ("weights 2", [2.0; 4]),
         ("weights 4", [4.0; 4]),
         ("weights 8", [8.0; 4]),
         ("weights 1, 3, ½, 2.5", [1.0, 3.0, 0.5, 2.5]),
         ("weights 2, ½, 1, 4", [2.0, 0.5, 1.0, 4.0]),
+        ("weights 8, ¼, 1, 4", [8.0, 0.25, 1.0, 4.0]),
     ];
     for (net, weights) in nets {
         let wall = weighted_wall(1.0, weights);
@@ -5083,26 +5106,19 @@ fn rounds_at_the_wall(
     )
 }
 
-/// **A loop past the step budget refuses typed at the wall.** At ε 8e-15
-/// the dome's level loop takes about 19 350 marched samples, inside the
-/// branch's 20 000 steps, and limb 2 reads it in band at about 8.4e-15 m.
-/// The gaps limb 2 refuses there are within a few hundred of what the
-/// budget has left, and how many it refuses moves with the last places
-/// of the wall's image, so the wall is met in one of two ways, both
-/// typed and both pinned:
-///
-/// - one refinement round fits, to under 20 000 samples, its refused
-///   residual does not fall, and the wall refuses before the next round,
-///   naming the two refused rounds and the arithmetic's floor
-///   (`Stalled`);
-/// - the first round would overrun the budget, and the wall refuses on
-///   the marched carrier, its one refused round named and the trend
-///   unread (`Falling`, the trend's value where no earlier round shows a
-///   stall).
-///
-/// At 9e-15 the loop certifies on its marched samples, so 8e-15 is where
-/// this row's subject is. A branch never grows past the wall, and the
-/// refusal is the resource limit, not a verdict on the carrier.
+/// **A loop past the step budget refuses typed at the wall.** At ε 8.2e-15
+/// the dome's level loop takes about 19 230 marched samples, inside the
+/// branch's 20 000 steps, and limb 2 reads it in band at about 8.6e-15 m.
+/// One refinement round fits the budget, to about 19 560 samples, and its
+/// refused residual does not fall (8.611e-15 to 8.607e-15 m), so the
+/// wall refuses before the next round, naming the two refused rounds and
+/// the arithmetic's floor. At 8.5e-15 the loop certifies, so 8.2e-15 is
+/// where this row's subject is. A branch never grows past the wall, and
+/// the refusal is the resource limit, not a verdict on the carrier. (The
+/// plane's ℝ⁴ trace, read at 8e-15 when the wall's boxes were
+/// first-order alone, marched about 19 350 samples, but its first round
+/// would have overrun the steps, so it refused on one round, the
+/// residual's trend unread, with the march's levers.)
 #[test]
 fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
     let d = 1.0;
@@ -5114,41 +5130,29 @@ fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
             Vec3::new(1.0, 0.0, 0.0),
         ),
     };
-    if !at_the_compiled_default("the level loop at 8e-15") {
+    if !at_the_compiled_default("the level loop at 8.2e-15") {
         return;
     }
-    let r = ssi::plane_nurbs_ssi(&level, &dome_wall(d), dom, band_at(8e-15));
-    let (samples, rounds, shown, trend) = rounds_at_the_wall("the level loop at 8e-15", &r);
+    let r = ssi::plane_nurbs_ssi(&level, &dome_wall(d), dom, band_at(8.2e-15));
+    let (samples, rounds, shown, trend) = rounds_at_the_wall("the level loop at 8.2e-15", &r);
+    assert_eq!(
+        trend,
+        ResidualTrend::Stalled,
+        "the refused residual stopped falling"
+    );
+    assert!(
+        (19_400..20_000).contains(&samples),
+        "one round's samples: {samples}"
+    );
+    assert_eq!(rounds.len(), 2, "two refused rounds: {rounds:?}");
     assert!(
         (19_100..19_600).contains(&rounds[0].samples),
         "the march's samples: {rounds:?}"
     );
     assert!(
-        rounds.iter().all(|round| {
-            matches!(round.margin, RoundMargin::InBand(_)) && round.limb == SsiLimb::HullSupChart
-        }),
-        "limb 2 in band at every round: {rounds:?}"
+        shown.contains("stopped falling") && shown.contains("the arithmetic's floor"),
+        "the floor claimed: {shown}"
     );
-    match (rounds.len(), trend) {
-        (2, ResidualTrend::Stalled) => {
-            assert!(
-                (19_700..20_000).contains(&samples),
-                "one round's samples: {samples}"
-            );
-            assert!(
-                shown.contains("stopped falling") && shown.contains("the arithmetic's floor"),
-                "the floor claimed: {shown}"
-            );
-        }
-        (1, ResidualTrend::Falling) => {
-            assert!(
-                rounds[0].samples == samples
-                    && (shown.contains("20000") || shown.contains("20 000")),
-                "the wall on the marched carrier, the step budget named: {shown}"
-            );
-        }
-        other => panic!("the wall is met in one round or two: {other:?}, {rounds:?}"),
-    }
 }
 
 /// **Refinement past the arithmetic's floor meets the wall typed, with
