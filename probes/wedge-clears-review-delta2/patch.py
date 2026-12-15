@@ -62,4 +62,20 @@ elif name=='y2': # a routed pair is discharged unasked when either cell holds no
 elif name=='BASE': # the routing off and the change of side never read
     sub(C,"                } else if !same\n                    && sh.shares_edge()","                } else if false && !same\n                    && sh.shares_edge()")
     sub(C,"if !same && matches!(read, Outcome::Split { .. }) {","if false && !same && matches!(read, Outcome::Split { .. }) {")
+elif name=='b3': # the lane's wording: one side only past the band (either one)
+    sub(I,SIDE,"""            Ok(Sign::Positive) => Some((true, s.lo(), true)),
+            Ok(Sign::Negative) => Some((false, s.hi(), true)),
+            _ if s.hi() < 0.0 => Some((false, s.hi(), false)),
+            _ if s.lo() > 0.0 => Some((true, s.lo(), false)),
+            _ => None,""")
+    sub(I,"let read: Vec<((f64, f64), bool, f64)> = stations","let read: Vec<((f64, f64), bool, f64, bool)> = stations")
+    sub(I,".filter_map(|&st| side(st).map(|(up, d)| (st, up, d)))",".filter_map(|&st| side(st).map(|(up, d, k)| (st, up, d, k)))")
+    sub(I,"""        .flat_map(|&(p, _, dp)| {
+            read.iter()
+                .filter(|r| !r.1)
+                .map(move |&(q, _, dq)| ((p, dp), (q, dq)))""","""        .flat_map(|&(p, _, dp, kp)| {
+            read.iter()
+                .filter(|r| !r.1)
+                .filter(move |r| kp || r.3)
+                .map(move |&(q, _, dq, _)| ((p, dp), (q, dq)))""")
 else: raise SystemExit('unknown '+name)
