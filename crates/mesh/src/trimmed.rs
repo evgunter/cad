@@ -1000,7 +1000,34 @@ pub(crate) fn tessellate_trimmed(
     // (`TrimmedFace::lay`), decided once, here. The retry loop appends
     // fold points, each strictly inside a kept triangle, and correction
     // points, each on a kept triangle's free side.
-    let mut candidates = Candidates::of(trimmed.lay(&lattice));
+    let laid_nodes = trimmed.lay(&lattice);
+    if crate::lane_div2::recording() {
+        // Each node the clearance leaves unlaid: the boundary points inside
+        // its box, by edge, with that edge's u-range on this face.
+        let laid: HashSet<(u64, u64)> = laid_nodes.iter().map(|p| (p.0.to_bits(), p.1.to_bits())).collect();
+        let n = polygon.points.len();
+        let mut rows: Vec<f64> = lattice.iter().map(|nd| nd.v).collect();
+        rows.sort_by(f64::total_cmp);
+        rows.dedup();
+        for nd in &lattice {
+            if laid.contains(&(nd.u.to_bits(), nd.v.to_bits())) { continue; }
+            let (bu, bv) = (clearance * nd.step.0, clearance * nd.step.1);
+            let mut culprits: Vec<(EdgeKey, f64)> = Vec::new();
+            for i in 0..n {
+                let p = polygon.points[i];
+                if (p.0 - nd.u).abs() <= bu && (p.1 - nd.v).abs() <= bv {
+                    let prev = (i + n - 1) % n;
+                    for e in [polygon.edges[i], polygon.edges[prev]] { culprits.push((e, p.0 - nd.u)); }
+                }
+            }
+            for (e, du) in culprits {
+                let us: Vec<f64> = (0..n).filter(|&j| polygon.edges[j] == e).flat_map(|j| [polygon.points[j].0, polygon.points[(j + 1) % n].0]).collect();
+                let (lo, hi) = us.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &u| (a.min(u), b.max(u)));
+                crate::lane_div2::record(crate::lane_div2::Unlaid { fk, u: nd.u, v: nd.v, rows: rows.clone(), edge: e, edge_u: (lo, hi), du });
+            }
+        }
+    }
+    let mut candidates = Candidates::of(laid_nodes);
     let mut rounds = Rounds::default();
     for _ in 0..=budget(MAX_FOLD_ROUNDS) + removal_budget() + crate::correction::budget() {
         // THIS ATTEMPT's columns, cleared at its FIRST line: a

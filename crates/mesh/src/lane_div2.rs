@@ -10,7 +10,7 @@ use geom_brep::{Channel, ChartAxis, Pcurve};
 use geom_core::{Band, Point3};
 use topo::{Body, EdgeKey, FaceKey};
 
-use crate::chords::ChordPass;
+use crate::chords::{edge_ends, ChordPass};
 
 const TAU: f64 = std::f64::consts::TAU;
 
@@ -21,7 +21,30 @@ thread_local! {
     static DROPPED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static FRAC_SERVED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static OWNED_SKIP: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static DECLINED_C2: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
+
+/// LANE_C2 (case 2): pass 1 records each unlaid node and its displacing
+/// edges; pass 2 declines the division points those records trigger.
+#[derive(Clone, Debug)]
+pub(crate) struct Unlaid {
+    pub(crate) fk: FaceKey,
+    pub(crate) u: f64,
+    pub(crate) v: f64,
+    pub(crate) rows: Vec<f64>,
+    pub(crate) edge: EdgeKey,
+    pub(crate) edge_u: (f64, f64),
+    pub(crate) du: f64,
+}
+thread_local! {
+    static RECORD: std::cell::RefCell<Option<Vec<Unlaid>>> = const { std::cell::RefCell::new(None) };
+    static DECLINE_FROM: std::cell::RefCell<Option<Vec<Unlaid>>> = const { std::cell::RefCell::new(None) };
+}
+pub(crate) fn recording() -> bool { RECORD.with(|r| r.borrow().is_some()) }
+pub(crate) fn record(u: Unlaid) { RECORD.with(|r| if let Some(v) = r.borrow_mut().as_mut() { v.push(u); }); }
+pub(crate) fn start_recording() { RECORD.with(|r| *r.borrow_mut() = Some(Vec::new())); }
+pub(crate) fn finish_recording() { let v = RECORD.with(|r| r.borrow_mut().take()); DECLINE_FROM.with(|d| *d.borrow_mut() = v); }
+pub(crate) fn clear_decline() { DECLINE_FROM.with(|d| *d.borrow_mut() = None); }
 
 pub(crate) static FACE_STEP: Mutex<Option<HashMap<FaceKey, f64>>> = Mutex::new(None);
 pub(crate) fn face_step(fk: FaceKey) -> Option<f64> {
@@ -263,6 +286,61 @@ pub(crate) fn divide(
             }
         }
     }
+    // LANE_C2 pass 2: classify each node pass 1 left unlaid on a division
+    // line, and decline the division points of case 2 (the displacing edge
+    // meets a rim carrying the point, without crossing the line).
+    let mut declined: Vec<(FaceKey, f64)> = Vec::new(); // (run root, theta)
+    if let Some(recs) = DECLINE_FROM.with(|d| d.borrow().clone()) {
+        let mut seen: HashSet<(FaceKey, u64, u64, EdgeKey)> = HashSet::new();
+        for rec in &recs {
+            let Some(&o) = off.get(&rec.fk) else { continue };
+            let root = run_of[&rec.fk];
+            let n = run_n[&root].0;
+            #[allow(clippy::cast_precision_loss)]
+            let step = TAU / n as f64;
+            // Is rec.u a division line of this face?
+            #[allow(clippy::cast_possible_truncation)]
+            let k = ((rec.u - o) / step).round() as i64;
+            #[allow(clippy::cast_precision_loss)]
+            let ud = TAU * (k as f64 / n as f64) + o;
+            if (ud - rec.u).abs() > 1e-12 { continue; }
+            if !seen.insert((rec.fk, rec.u.to_bits(), rec.v.to_bits(), rec.edge)) { continue; }
+            // Rims of this face carrying the point (u inside the span).
+            let carriers: Vec<usize> = by_face[&rec.fk].iter().copied().filter(|&i| {
+                let ts = &chords.params[&rims[i].ek];
+                let (a, b) = (rims[i].pcurve.eval(ts[0]).x, rims[i].pcurve.eval(ts[ts.len() - 1]).x);
+                rec.u > a.min(b) && rec.u < a.max(b) && rims[i].ek != rec.edge
+            }).collect();
+            if carriers.is_empty() { continue; }
+            let crosses = rec.u > rec.edge_u.0 && rec.u < rec.edge_u.1;
+            let ends_e = edge_ends(body, rec.edge).ok();
+            let meets: Vec<usize> = carriers.iter().copied().filter(|&i| {
+                match (ends_e, edge_ends(body, rims[i].ek).ok()) {
+                    (Some((a, b)), Some((c, d))) => a == c || a == d || b == c || b == d,
+                    _ => false,
+                }
+            }).collect();
+            let case = if crosses { 1 } else if !meets.is_empty() { 2 } else { 3 };
+            // The row's index from the nearest rim (0 = beside it).
+            let ri = rec.rows.iter().position(|&v| v == rec.v).unwrap_or(0);
+            let row_idx = ri.min(rec.rows.len().saturating_sub(1) - ri);
+            let gap = if rec.rows.len() > 1 { (rec.rows[1] - rec.rows[0]).abs() } else { f64::NAN };
+            // The carrying rim's end distance to the point, in steps.
+            let end_d = carriers.iter().map(|&i| {
+                let ts = &chords.params[&rims[i].ek];
+                let (a, b) = (rims[i].pcurve.eval(ts[0]).x, rims[i].pcurve.eval(ts[ts.len() - 1]).x);
+                (rec.u - a).abs().min((rec.u - b).abs()) / step
+            }).fold(f64::INFINITY, f64::min);
+            let minor = match body.face_surface(rec.fk) { Ok(Surface::Torus { ring, .. }) => ring.minor_radius(), _ => f64::NAN };
+            log(&format!("DIV2C2\tcase={case}\t{:?}\tline_deg={:.4}\tv_deg={:.3}\trow_from_rim={row_idx}\trow_gap_deg={:.3}\tedge={:?}\toffset_deg={:.4}\toffset_over_minor={:.4e}\tend_dist_steps={end_d:.4}\tminor={minor:e}",
+                rec.fk, rec.u.to_degrees(), rec.v.to_degrees(), gap.to_degrees(), rec.edge, rec.du.to_degrees(), rec.du.abs() / minor));
+            if case == 2 {
+                let th = (rec.u - o).rem_euclid(TAU);
+                if !declined.iter().any(|&(r, t)| r == root && ((t - th).abs() < 1e-12 || ((t - th).abs() - TAU).abs() < 1e-12)) { declined.push((root, th)); }
+            }
+        }
+        log(&format!("DIV2C2BODY\tdeclined={}", declined.len()));
+    }
     // Each face's columns: the division and its extras, laid once.
     let mut cols: HashMap<FaceKey, Vec<f64>> = HashMap::new();
     let mut merged_cols = 0usize;
@@ -410,6 +488,11 @@ pub(crate) fn divide(
         #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
         for k in -(n as i64) * 3..=(n as i64) * 3 {
             let u = TAU * (k as f64 / n as f64) + o;
+            let th = (u - o).rem_euclid(TAU);
+            if declined.iter().any(|&(r, t)| r == run_of[&f] && ((t - th).abs() < 1e-12 || ((t - th).abs() - TAU).abs() < 1e-12)) {
+                if spans.iter().any(|&(a, b)| u > a && u < b) { DECLINED_C2.with(|d| d.set(d.get() + 1)); }
+                continue;
+            }
             let thr = match tau { Some(t) if t.is_nan() => Some(r2), Some(t) => Some(t * step), None => None };
             if let Some(th) = thr && und.iter().any(|&(e, _, _)| (u - e).abs() < th) {
                 if spans.iter().any(|&(a, b)| u > a && u < b) { DROPPED.with(|d| d.set(d.get() + 1)); }
@@ -535,7 +618,7 @@ pub(crate) fn divide(
     log(&format!("DIV2BODY\truns={}\trims={}\tfaces={}\troute_disagree={disagree}\tnonaffine={nonaffine}\tend_served={end_served}\tlaid_once={once}\tcols_merged={merged_cols}", faces.iter().filter(|f| run_of[f] == **f).count(), rims.len(), faces.len()));
     #[allow(clippy::cast_precision_loss)]
     let steps: HashMap<FaceKey, f64> = faces.iter().map(|f| (*f, TAU / run_n[&run_of[f]].0 as f64)).collect();
-    log(&format!("DIV2RULE\tdropped={}\tfrac_served={}\towned_skip={}", DROPPED.with(|d| d.replace(0)), FRAC_SERVED.with(|d| d.replace(0)), OWNED_SKIP.with(|d| d.replace(0))));
+    log(&format!("DIV2RULE\tdropped={}\tfrac_served={}\towned_skip={}\tc2_declined_in_span={}", DROPPED.with(|d| d.replace(0)), FRAC_SERVED.with(|d| d.replace(0)), OWNED_SKIP.with(|d| d.replace(0)), DECLINED_C2.with(|d| d.replace(0))));
     *FACE_STEP.lock().unwrap() = Some(steps);
     *FACE_COLS.lock().unwrap() = Some(cols);
     Ok(())

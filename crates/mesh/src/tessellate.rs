@@ -172,6 +172,16 @@ impl Patch {
 /// reading in one sheet of its chart, dangling keys, resolution overflow,
 /// certificate failure (a split's halves included), CDT insertion failure.
 pub fn tessellate(body: &AtRestBody<f64>, chordal: f64, tol: Tol) -> Result<Mesh, TessellateError> {
+    if std::env::var_os("LANE_C2").is_some() && std::env::var_os("LANE_DIV2").is_some() {
+        // LANE PROBE: pass 1 records the clearance's unlaid nodes; pass 2
+        // declines the division points they trigger.
+        crate::lane_div2::start_recording();
+        let _ = tessellate_impl(body, chordal, tol, None);
+        crate::lane_div2::finish_recording();
+        let out = tessellate_impl(body, chordal, tol, None).map(|(mesh, _)| mesh);
+        crate::lane_div2::clear_decline();
+        return out;
+    }
     tessellate_impl(body, chordal, tol, None).map(|(mesh, _)| mesh)
 }
 
