@@ -60,21 +60,36 @@ bit. It gets there through `cell_region::station_region` and
   `chart_point_on_axis`) re-decided the ring. Both now take the ring's
   decision. A station of a ring torus's own chart is placed at its own
   coordinates (`TorusFaceRegion::contains_at_chart`, reached through
-  `contain::curved_face_placement_at_chart`). It is off the axis by the
-  held `geom::RingTorus` (`R > r`, so `ρ = R + r·cos v ≥ R − r > 0`),
-  and its foot is its own `(u, v)` (`QueryFoot::of_chart`). A spindle
-  sheet, and every arbitrary-point caller of `contains`, still asks the
-  axis. The station's place steps to the scalar in
-  `cell_region::chart_place`, a place step registered in
-  `scripts/gates/from-computed-sites.sh`.
+  `contain::station_placement`). It is off the axis by the held
+  `geom::RingTorus` (`R > r`, so `ρ = R + r·cos v ≥ R − r > 0`), and its
+  foot is its own `(u, v)` (`QueryFoot::of_chart`). A spindle sheet, and
+  every arbitrary-point caller of `contains`, still asks the axis.
+- **The station is one argument.** `contain::Station::of` steps the
+  place to the scalar once (`contain::station_step`, a place step
+  registered in `scripts/gates/from-computed-sites.sh`) and evaluates the
+  face's stored surface at those coordinates. The door takes a point or
+  a station (`contain::Asked`), so the coordinates never reach it apart
+  from the point they evaluate. At `Sym`, where `from_computed` mints an
+  opaque unknown per call, the coordinates and the point are functions
+  of the same unknowns.
 - **The region walk's two pose readings** (`curve_face_pose_belly_graze`,
-  `curve_face_pose_plane_parallel`) are its legs from that station,
-  along or across the parallel of radius `R − r`. They read that
-  parallel, not the ring. `bool3_torus_doors::a_boolean_on_a_torus_decides_no_ring`
-  names them, with `on_surface_circle_frame`. The row's list equality
-  between the boolean's hits and tier 3's became "tier 3's hits are among
-  the boolean's", because the boolean's finish now asks the embedding
-  question and tier 3 alone does not.
+  `curve_face_pose_plane_parallel`) are the walk's legs from a station
+  on the inner equator, read against an edge's plane. Each was traced to
+  its edge. The leg is a parallel of radius `R − r`. The belly
+  (`R − r − |d₀|`) is read against the profile meridians' planes,
+  `EdgeKey(1v1)` and `EdgeKey(2v1)`, which hold the axis, so `d₀` rounds
+  away. The swing (`(R − r)·|sin θ|`) is read against the brick side's
+  spiric planes, `EdgeKey(13v1)` and `EdgeKey(18v1)`, which are parallel
+  to the axis, so the sine is one. Tier 3 alone reads neither, only
+  `on_surface_circle_frame`, a leg's own frame. In band each would set
+  one path aside as a graze, and the walk would read another; neither
+  refuses the query. `bool3_torus_doors::a_boolean_on_a_torus_decides_no_ring`
+  pins each run's count per predicate exactly, (the boolean, tier 3):
+  `on_surface_circle_frame` (127, 2), `curve_face_pose_belly_graze`
+  (113, 0) and `curve_face_pose_plane_parallel` (15, 0). That holds
+  through the tube; the clear brick reads none. A ring-cited form of the
+  three, which no record yet supports, is
+  `work/embedgate/a-parallel-legs-readings-against-an-edges-plane-cite-no-ring.md`.
 
 The pins, in `crates/topo/src/torus_region.rs`'s tests:
 - `a_ring_torus_station_is_off_its_axis_by_the_ring`: no frame-radius
@@ -83,6 +98,10 @@ The pins, in `crates/topo/src/torus_region.rs`'s tests:
 - `a_spindle_sheets_station_still_asks_its_axis`.
 - `a_stations_chart_foot_is_the_points_own_foot`: equal to 1e-12, the
   coordinates modulo a turn.
+- `cell_region::tests::a_station_reaches_the_door_at_its_own_coordinates`:
+  a tilted torus patch's stations, a turn past the principal window,
+  answer as their points do and as the patch says, at stations whose
+  swapped coordinates answer otherwise.
 
 The mutants:
 - Skipping the guard for every torus kind reds the spindle row.
@@ -98,3 +117,23 @@ The hit counts in "a brick through the donut's tube", at the boolean:
 | `curve_face_pose_belly_graze` | 111 | 113 |
 | `curve_face_pose_plane_parallel` | 14 | 15 |
 | `on_surface_circle_frame` | 127 | 127 |
+
+The `+2` belly and `+1` swing readings were traced station by station,
+before (`9cc11090d2`) against after, on the same 347 region queries.
+Four differ, and the rest read alike:
+- Three stations whose `u` reads a turn apart: the chart inversion's
+  principal `−π/4` against the station's `7π/4`, and `−0.2945` against
+  `5.9887`. These give −1, +1 and +1 belly readings. The same point,
+  named a turn apart, aims and orders the walk's paths differently.
+- One station at `v = π` whose coordinates are bitwise the same, and
+  whose point differs in the last digit of `z`: `foot(p)` in closed form
+  against `eval(uv)`. It gives +1 belly and +1 swing. One of its paths
+  settles differently.
+
+One verdict can move from a refusal to an answer. Where `R − r` lies in
+the query band's zero, the axis guard decided it at that band and
+refused `Escalated`. The station now takes the mint's decision.
+`geom/src/surfaces/ring.rs`'s contract: "A reader of a `Surface::Torus`
+… holds the ring by holding the carrier and decides nothing further
+about it."
+
