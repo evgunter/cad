@@ -365,3 +365,4 @@
   - Ruling: (B), applying the standing rule that tie points are named by records or keys, never by a position the gate reads; a missing name on a valid body is the door's fault. Option (A), cutting at a certified meeting point, is declined, and a tangent double root would make it fragile in band anyway.
   - Gate side: retype the refusal truthfully, as a point meeting no vertex names, and pin both tests to it. The row drops to P3, since its own case occurs in no measured body.
   - Door side: I asked HELDRECORDS to own minting the vertex in the carry.
+- 2026-12-15 (orchestrator): HELDRECORDS owns the door fix as `work/heldrecords/a-bridge-union-carries-a-touch-line-onto-two-edges-tangent-at-a-point-no-vertex-names` (P1, PR 9371), with lane heldrecords/bridge-touch-end started. This is a gate-landing blocker on their slate.
