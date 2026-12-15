@@ -1,0 +1,42 @@
+RUN Ltop e2 a13 d-1e-9 prism ∪ cube | refused Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 9.999997
+RUN Ltop e2 a13 d-1e-9 cube ∪ prism | Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(12v1), shared: Edge(EdgeKey(21v1)), arm: Departure })
+RUN Ltop e2 a13 d-1e-9 prism ∩ cube | Embedded
+RUN Ltop e2 a13 d-1e-9 cube ∩ prism | refused Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 9.999997
+RUN Ltop e2 a13 d-1e-9 prism ∖ cube | refused Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 9.999997
+RUN Ltop e2 a13 d-1e-9 cube ∖ prism | Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v5), shared: Edge(EdgeKey(21v1)), arm: Departure })
+RUN Lbot e2 a9 d1e-9 prism ∪ cube | Refused(Uncertified { a: FaceKey(10v3), b: FaceKey(13v3), shared: Edge(EdgeKey(22v3)), arm: Departure })
+RUN Lbot e2 a9 d1e-9 cube ∪ prism | refused Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Value(-1.000000024053619
+RUN Lbot e2 a9 d1e-9 prism ∩ cube | refused Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Value(-1.000000024053619
+RUN Lbot e2 a9 d1e-9 cube ∩ prism | Embedded
+RUN Lbot e2 a9 d1e-9 prism ∖ cube | Embedded
+RUN Lbot e2 a9 d1e-9 cube ∖ prism | refused Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Value(-1.000000024053619
+RUN Lmirror e2 a9 d-1e-9 prism ∪ cube | refused Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 9.999997
+RUN Lmirror e2 a9 d-1e-9 cube ∪ prism | Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v5), shared: Edge(EdgeKey(22v1)), arm: Departure })
+RUN Lmirror e2 a9 d-1e-9 prism ∩ cube | Embedded
+RUN Lmirror e2 a9 d-1e-9 cube ∩ prism | refused Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 9.999997
+RUN Lmirror e2 a9 d-1e-9 prism ∖ cube | refused Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 9.999997
+RUN Lmirror e2 a9 d-1e-9 cube ∖ prism | Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(14v1), shared: Edge(EdgeKey(22v1)), arm: Departure })
+RUN asym e2 a13 d-1e-9 prism ∪ cube | refused Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Value(1.0000000518091955
+RUN asym e2 a13 d-1e-9 cube ∪ prism | Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(10v1), shared: Edge(EdgeKey(19v1)), arm: Departure })
+RUN asym e2 a13 d-1e-9 prism ∩ cube | Embedded
+RUN asym e2 a13 d-1e-9 cube ∩ prism | refused Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Value(1.0000000518091955
+RUN asym e2 a13 d-1e-9 prism ∖ cube | refused Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Value(-1.000000051809195
+RUN asym e2 a13 d-1e-9 cube ∖ prism | Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(9v5), shared: Edge(EdgeKey(21v1)), arm: Departure })
+RUN Lmirror e0 a12 d-1e-9 prism ∪ cube | refused Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 9.999998
+RUN Lmirror e0 a12 d-1e-9 cube ∪ prism | Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(11v1), shared: Edge(EdgeKey(17v5)), arm: Departure })
+RUN Lmirror e0 a12 d-1e-9 prism ∩ cube | Embedded
+RUN Lmirror e0 a12 d-1e-9 cube ∩ prism | refused Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 9.999998
+RUN Lmirror e0 a12 d-1e-9 prism ∖ cube | refused Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 9.999998
+RUN Lmirror e0 a12 d-1e-9 cube ∖ prism | Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(10v1), shared: Edge(EdgeKey(17v5)), arm: Departure })
+RUN Ltop e0 a12 d-1e-9 prism ∪ cube | refused Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 9.999998
+RUN Ltop e0 a12 d-1e-9 cube ∪ prism | Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(10v1), shared: Edge(EdgeKey(17v5)), arm: Departure })
+RUN Ltop e0 a12 d-1e-9 prism ∩ cube | Embedded
+RUN Ltop e0 a12 d-1e-9 cube ∩ prism | refused Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 9.999998
+RUN Ltop e0 a12 d-1e-9 prism ∖ cube | refused Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 9.999998
+RUN Ltop e0 a12 d-1e-9 cube ∖ prism | Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(11v1), shared: Edge(EdgeKey(17v5)), arm: Departure })
+RUN Ltop e0 a12 d1e-9 prism ∪ cube | refused Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 9.999997
+RUN Ltop e0 a12 d1e-9 cube ∪ prism | Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(7v7), shared: Edge(EdgeKey(16v5)), arm: Departure })
+RUN Ltop e0 a12 d1e-9 prism ∩ cube | Embedded
+RUN Ltop e0 a12 d1e-9 cube ∩ prism | refused Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 9.999997
+RUN Ltop e0 a12 d1e-9 prism ∖ cube | refused Escalated { decision: EdgeOnFaces, diag: Indeterminate { margin: MarginDiag(Enclosure { lo: 9.999997
+RUN Ltop e0 a12 d1e-9 cube ∖ prism | Refused(Uncertified { a: FaceKey(2v1), b: FaceKey(11v1), shared: Edge(EdgeKey(16v5)), arm: Departure })
