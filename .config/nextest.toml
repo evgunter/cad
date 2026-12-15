@@ -803,6 +803,9 @@ failure-output = "immediate-final"
 #    0.26 s  sweep::all self_intersection_proves_injectivity::two_filleted_discs_through_each_other_at_a_joint_read_violated
 #    0.29 s  geom-brep pcurve_cache::envelope_lemma_fuzz::the_focal_section_envelope_dominates_its_residual_on_both_instances
 #    0.26 s  sweep::all self_intersection_proves_injectivity::a_copy_pushed_through_a_tangent_joint_crosses
+# A row a docs-only edit of its file put under the added-or-edited bar,
+# the gate's hosted reading (0.43 s alone on a runner at 1.225x):
+#    0.35 s  sweep::all self_intersection_proves_injectivity::a_gap_over_a_metre_is_read_in_metres
 # The within-band reader's rows at ε 1e-12: a thin ring's Villarceau
 # circle read lying on its torus, and limb 2 alone on the lying
 # carriers its closed forms are kept for (timed before the rows were
@@ -1353,6 +1356,7 @@ not (
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover)) |
   (binary_id(geom-brep) & test(=pcurve_cache::envelope_lemma_fuzz::the_focal_section_envelope_dominates_its_residual_on_both_instances)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_copy_pushed_through_a_tangent_joint_crosses)) |
+  (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_gap_over_a_metre_is_read_in_metres)) |
   (binary_id(sweep::all) & (test(=split_section_rings::a_hole_in_an_island_in_a_hole_goes_to_the_island) | test(=split_section_rings::a_thin_tube_cut_at_a_tilt_is_one_annular_face_per_half) | test(=self_intersection_proves_injectivity::two_filleted_discs_through_each_other_at_a_joint_read_violated))) |
   (binary_id(geom-brep::all) & test(=closed_form_limb2::a_thin_torus_circle_certifies_through_its_composite)) |
   (binary_id(geom-brep::all) & test(=closed_form_limb2::a_thin_torus_villarceau_arc_refuses_as_the_kernel_limit_on_the_work)) |
