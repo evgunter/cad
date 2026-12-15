@@ -959,6 +959,18 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    cell (leaving it and entering it again) refuses typed. The gate reads
    the edge's wedge against the face's sheets at the slit's cell, as the
    census reads an edge lying in a face of its own solid.
+   Two line edges between planar faces that a record ties at one point
+   inside both are one shared vertex there, though no vertex is, where
+   the record cites its operation's own decision of the meeting: the
+   point is named by the record and that decision, never by where the
+   gate finds it. The gate reads the point and each edge's parameter
+   there as the census reads the two meeting; each edge's rim is cut at
+   its parameter on each of its faces, both cuts under one name the
+   question mints, and each face of either edge keeps its run from the
+   point. The gate reads the sides there over both edges' wedges, as at
+   a tied point. A record of such a meeting that cites no decision of
+   its own operation, or whose edges the census no longer reads meeting
+   at one point inside both, refuses typed.
    Edges tied pairwise are named as one only where every pair of them is
    a record of its own; the gate infers no tie from two others. Across a
    tie no edge's class holds: the faces of two tied edges are not two
