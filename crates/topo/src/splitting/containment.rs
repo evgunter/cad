@@ -846,6 +846,9 @@ pub(crate) struct ConicArc<T: geom_core::Real> {
     span: (T, T),
 }
 
+/// A [`ConicArc`] with its span's turn ([`ConicArc::read_turned`]).
+type TurnedArc<T> = (ConicArc<T>, Result<Within, Indeterminate>);
+
 /// Why a conic carrier gives no [`ConicArc`].
 pub(crate) enum ConicArcError {
     /// The window winds definitely past a period: no edge at all.
@@ -940,7 +943,7 @@ impl<T: Decide> ConicArc<T> {
         extent: Extent<T>,
         rows: ConicRows,
         band: Band,
-    ) -> Result<Option<(Self, Result<Within, Indeterminate>)>, ConicArcError> {
+    ) -> Result<Option<TurnedArc<T>>, ConicArcError> {
         // A conic arc, read in its carrier's own period.
         let (Some(_), Some(one_turn)) = (carrier.conic(), carrier.period()) else {
             return Ok(None);
@@ -2347,7 +2350,7 @@ mod tests {
         (t0, t1): (T, T),
         rows: ConicRows,
         band: Band,
-    ) -> Result<Option<(ConicArc<T>, Result<Within, Indeterminate>)>, ConicArcError> {
+    ) -> Result<Option<TurnedArc<T>>, ConicArcError> {
         let extent = Extent::forward(
             "test_conic_extent",
             t0,

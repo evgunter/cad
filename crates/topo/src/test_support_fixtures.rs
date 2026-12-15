@@ -484,7 +484,7 @@ pub fn mef_unit_circle(
         crate::euler::FaceSurface::Inherit,
         tol,
     )
-    .unwrap_or_else(|e| panic!("a fixture's stated circle certifies: {e:?}"))
+    .expect("a fixture's stated circle certifies")
 }
 
 /// **The unit circle about `p + x̂` in the plane through `p` normal to

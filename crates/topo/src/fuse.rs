@@ -171,7 +171,7 @@ impl<T: Decide> Body<T> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use geom_brep::EdgeCurveSpec;
     use geom_core::{Point3, Tol, Vec3};
