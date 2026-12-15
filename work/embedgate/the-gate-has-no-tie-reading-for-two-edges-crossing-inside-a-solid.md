@@ -39,9 +39,8 @@ Branch `embedgate/edge-point-ties`, off `embedgate/edge-curve-ties` (PR 9394); P
 2. **The point is the one the decision was taken on**, read by the reader that took it: the census's own meeting reading (`edges_meet_at_a_point`'s readers, `ee_meeting` and `curved::interiors_meeting`). It is the one function the door decided with, on the same two edges. That reading gives the point and each edge's parameter there. The curved one already does (`Interior { point, params, overlap: false }`); the line one returns only a margin for `Meeting::Cross` and is to return its parameters as well.
    - The reading checks the decision. Where it does not find exactly one meeting inside both edges, off one carrier, the record refuses `EdgeMeetingUnread`: the decision is stale or false.
    - It never supplies a tie the record and citation do not state.
-   - The same reader at the same scalar is deterministic, so the gate reads the point the door decided, not a second, inferred one.
-
-   The orchestrator should confirm that reading the decided meeting's location by its own reader meets "the gate locates it from the decision". The alternative is a schema change in HELDRECORDS' territory: the decision row carrying each edge's parameter.
+   - **The gate's reader is the door's reader: one function both call, not a copy**, pinned as one. The door's edge–edge arm (`ops.rs` `minted_meeting`) and the gate read the pair through the same `census` function, `edges_meet_at_a_point`. That function is extended to return the meeting's point and each edge's parameter beside its margin. A pin asserts that both callers reach that one function.
+   - The point is no position the gate invents. It is the record's own cells' meeting, as tier 3′'s confirm reads it: tier 3′ already confirms every record by reading where its cells meet. The same reader at the same scalar is deterministic. So the decision row carries no point, and no schema change is needed (orchestrator, 2026-12-15).
 
 **Tier 3′.**
 - It confirms the record as now (`confirm_edge_edge`; a point meeting is read for its meeting alone).
@@ -50,7 +49,7 @@ Branch `embedgate/edge-point-ties`, off `embedgate/edge-curve-ties` (PR 9394); P
 - New refusals:
   - `EdgeMeetingUndecided`, above;
   - `EdgeMeetingUnread` where the reading disagrees with the decision;
-  - `EdgePointOffPlanes` for an edge that is no line or circle between planar faces. That matches the cut's planar restriction (PR 8729), and the measured bodies' arc bounds a cylinder. **Correction:** 8729's cut lifts pieces on planar faces only, and `42v1` bounds the rod's cylinder wall. So either the cut is widened to a circle rim on a cylinder face, or the two bodies refuse `EdgePointOffPlanes`. The spec says widen: a circle edge's pieces lift on its carrier and span, as a plane's line does, and the cylinder face's chart reads arcs by their parameters. That is to be checked against `boundary_of`'s curved-rim lift before coding, and the orchestrator chooses between "widen" and "refuse typed".
+  - `EdgePointOffPlanes` for a decided point meeting where either edge is no line or circle, or bounds a face that is not a plane. The cut stays planar for this unit (lines and circles on planar faces, the standing scope; PR 8729's cut lifts pieces on planar faces only). The measured bodies' arc `42v1` bounds the rod's cylinder wall, so they go `EdgeMeetingUndecided` → `EdgePointOffPlanes`, not → build. The widening is its own row and the next unit: a circle rim on a cylinder face, its pieces lifted on carrier and span.
 
 **The question.**
 - It cuts each edge's rim at the decided point, for itself alone (the body keeps both edges whole), on each of the edge's faces.
@@ -59,7 +58,13 @@ Branch `embedgate/edge-point-ties`, off `embedgate/edge-curve-ties` (PR 9394); P
 - The pieces, the name and the cuts' order are 8729's `Cut`/`Lined`, with the cut's parameter taken from the reading above, never from a foot computed by the question.
 - Two faces that hold the point with no edge of it in common (the bridge's floor against itself, pinched) meet at a shared vertex: the fan runs and the one-shared-vertex arm, as at a pinch.
 
-**The edge–face end (the touch line's other end, (0, 2, 0.25)).** Not specced here. The bottom cap circle's edge–face record on the plate's face (`face_face_touch.rs:190`) is a vertex-free point of a curve on a face. In the two bodies it lands as an edge–face record (`ef == [0.25]` in the test). Whether the gate reads it already (PR 8781's slit reads only line edges; this is a circle touching a face at one point) needs its own dump. It gets its own row if it refuses.
+**What else holds these two bodies** (dumped, 2026-12-15). The gate reports one finding per solid (`validate::tie_refusals`), so `EdgeCrossing` hides the solid's other unread kinds:
+- with only the face–face record carried, the unread kinds are `[EdgeCrossing, FaceFace]`;
+- with every record carried, `[EdgeCrossing, EdgeFaceOffPlanes, FaceFace]`.
+
+The landed plate/rod touch line, `FaceFace` (a plane and a cylinder tangent along a line), has no tie reading at all (`the-gate-has-no-tie-reading-for-two-faces-against-each-other-inside-a-solid`). So **this unit, and the cylinder widening after it, do not build these bodies**. They also need a face–face tangent-line reading. This unit's pins on them assert the unread set, not the first finding.
+
+**The edge–face end (the touch line's other end, (0, 2, 0.25)).** Not specced here. Dumped: it refuses `EdgeFaceOffPlanes`. It is filed as `the-gate-has-no-tie-reading-for-a-curved-edge-touching-a-face-at-a-point-inside-a-solid`.
 
 **Typed refusals kept.**
 - `EdgeCurve` for two edges along one carrier.
@@ -68,11 +73,14 @@ Branch `embedgate/edge-point-ties`, off `embedgate/edge-curve-ties` (PR 9394); P
 **Pins.**
 - `face_face_touch`'s two bodies:
   - first pinned to `EdgeMeetingUndecided` (no cited decision on the gate);
-  - with HELDRECORDS' fix merged, to building, as on main. The original two tests go green then.
+  - with HELDRECORDS' fix merged, to `EdgePointOffPlanes` (the arc bounds a cylinder);
+  - and to building once the cylinder widening lands. The original two tests go green then.
 - A straight crossing: two line edges of one solid crossing inside a planar face, with a cited decision. Built by a Boolean whose tool's cut makes it, or set by hand at the question with the cut given. It reads `Embedded`, and with a block through the face elsewhere, `Crosses`.
 - A fold at the decided point: two faces meeting there on one side. It must not read `Embedded`.
 - A stale or false decision: the citation kept while the edges are moved so that the reading finds no meeting, or a meeting along one carrier. It refuses `EdgeMeetingUnread`.
 - A record with no decision cited: `EdgeMeetingUndecided` (`kind_rows`).
+
+- **One reader:** a pin that the door's edge–edge arm and the gate call the same `edges_meet_at_a_point`. It can be a test that a door-decided meeting and the gate's reading agree on point and parameters, or a single-home check.
 
 **Mutants**, each red on a named pin:
 - the citation unchecked: the undecided pin goes red;
