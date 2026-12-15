@@ -168,15 +168,7 @@ span, so edges sharing a carrier, an operand and a nappe read their
 shared spans once. Where the bound does
 not clear the band, the composite's uncleared spans are halved round by
 round, each piece cut from its Bézier segment's own row so no cut
-compounds another's width, and the rounds stop (`round_floored`) once
-the bound is within the stop's factor (`ROUND_FLOOR_FACTOR`, 16) of the
-net's own rounding (`CarrierNet::rounding`, its
-controls' width before any span's remainder, which no halving
-removes), that width is itself that factor above the band, and a
-round no longer halves the bound (the rounding is the whole net's, not
-the window's parts', so the stop can end the rounds early: a cost in
-liveness, never in soundness, since every stop reads the lowest hull):
-the limb passes once the bound
+compounds another's width: the limb passes once the bound
 clears;
 refuses on the composite's certified value at a break where that lies
 past the band's zero, since no bound over a span holding the break can
@@ -186,15 +178,14 @@ own units: `SSI_HULL_WORK` spans recomputed over the rounds,
 `SSI_HULL_CUTS` breaks added) — so a first composite already over
 `SSI_HULL_WORK` spans is never subdivided and refuses on its first
 hull, and a later round whose bound is NaN stops on the lowest certified
-bound before it rather than escalating. At a point scalar, limb 2's
+bound before it rather than escalating. The reading says which stop
+ended the rounds (`HullStop`). At a point scalar, limb 2's
 reading is an upper bound, and an upper bound shows no miss: a bound that ends above the band with no
 measured miss past it refuses as a kernel approximation limit
-([tolerance.recourse]; `AnalyticRung3Refusal::KernelLimit`), carrying the bound, the extent it was read over
-and the carrier's own enclosure width there, so the one story can name
-the input's extent where the bound is near that width (within
-`KERNEL_LIMIT_ROUNDING_FACTOR`, a constant of the story's own, not the
-stop's) and the width is
-the extent's own rounding, and claims no cause otherwise; it is never
+([tolerance.recourse]; `AnalyticRung3Refusal::KernelLimit`), carrying the bound, the stop that ended the rounds,
+the extent it was read over and the carrier's own enclosure width
+there; its one story names that stop and loosening as the last resort,
+and claims no cause; it is never
 an ambiguity of the input and never a definite miss. Only the measured
 value at a break refuses as a miss. A line against a plane is distant
 from it by a function affine along it, whose sup is at an end, so a
@@ -1213,7 +1204,13 @@ carrier within the band's zero, its along-residual decided zero
 stands past, never a witness the padded band reads on: a reading that
 cannot decide it escalates. A spline wall against a plane, cylinder, sphere or
 ring torus is carried from its whole reading: each branch between two
-rim ends as the reading fitted and certified it, its pad the farthest
+rim ends as the reading fitted and certified it, and each `Side` region
+as the row along its side, the wall's net's row verbatim with the
+side's own line as its pcurve, certified on the chart lane as a branch
+is (C2's limb 3 holds it by its side arm, each box's piece a stretch of
+the side) and carried as a branch is; a `Corner` region carries none
+(`NoCarrier::WallRegion`). A row limb 3 does not hold carries its
+certificate's refusal (`CarryRefusal::SideRow`). Each arc's pad is the farthest
 from its carrier that the cells of its chart tube's windows stand, cut
 to the knot rectangle, less those the partner's form clears of the
 band, imaged on the wall, refined until the section's arcs read apart.
@@ -1870,17 +1867,33 @@ the rolling ball's exact contact cannot read a corner anywhere along
 it. Each face's unit normal and its normal curvature along the edge
 are read from the face's parametric jet at the edge's pcurve point
 (`S_u × S_v` normalised, and `II(d̂,d̂)/I(d̂,d̂)`), whatever the
-surface's kind. Beside a `Nurbs` or `Approx` face what the stations
-prove is found as it is beside an analytic face: a mixed edge, a
-lamina, and a station the band does not decide refuse at rest. What
-they only agree on is not a class of the edge, because no bound yet
-carries a station's reading across the span to the next one on a
-spline face's image (`WedgeRung::Span`): such an edge earns no class
-and no mark, and is never marked `Tangent`, so D1's jet-determinate
-test is not yet applied there
-(`work/embedsmooth/a-spline-faces-smooth-edge-walk-carries-no-drift-bound.md`).
-The shared-rim routing reads a spline face the same way, and refuses
-where it reads no class. Curved
+surface's kind: an edge beside a `Nurbs` or `Approx` face is classed
+and marked as one beside an analytic face is. Today that holds for
+what its stations prove, so a lamina or a mixed edge beside a spline
+face refuses at rest as it does beside an analytic one, and for a
+crease, whose sign the bound below carries across the spans; it does
+not yet hold for a tangency (below). The shared-rim routing reads a
+spline face the same way. What
+lets a spline face's stations stand for the spans between them is a
+certified bound on how far the faces' normals can turn across each
+span. Today's means carries a crease's sign: each face's unit normal
+turns over a span by at most the largest principal curvature it meets
+times the length of the path its points there take (a spline chart's
+cells' principal ranges and speeds over the image's boxes of the span,
+cut coarsest first and finer only where the coarser do not carry it,
+`NurbsLane::window_normal_turn` and `CellResolution::LADDER`; an
+analytic face's least principal radius along the carrier), the
+carrier's tangent turns by at most its curvature bound times its
+length, and a station's sine carries across a span those turns do not
+exhaust. A tangency is not yet carried: a bound on how far the normals
+turn from a station read smooth does not hold the dihedral within D1's
+band between stations, so a seam or a wedge end beside a spline face
+earns no class and no mark, is never marked `Tangent`, and D1's
+jet-determinate test is not yet applied there
+(`work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`).
+A span the bound does not carry leaves what the stations agree on
+unclassed (`WedgeRung::Span`): the edge earns no class and no mark, and
+the routing reads its rim unread. Curved
 contact census is CONTACT-DESIGN's, at `crates/topo/README.md`.
 
 ### Fillets
@@ -2403,8 +2416,8 @@ re-runs the O3 derivation on an `Approx` face through
 `geom_brep::OffsetFitLane::recertify`, the door the pass takes as a
 parameter (`ApproxCertification` on failure; `ApproxLaneUnsupported`
 where the scalar's seam hands the pass no door). An `Approx`
-face's dihedral is read from its fit's parametric jet, as a `Nurbs`
-face's is (C7).
+face's dihedral marks are read from its fit's parametric jet, as a
+`Nurbs` face's are (C7).
 
 **O6 — Sequencing and the demo gates.** The units are landed in the
 order O1 → O3 meters and fit → O2 storage → face replacement and shell.

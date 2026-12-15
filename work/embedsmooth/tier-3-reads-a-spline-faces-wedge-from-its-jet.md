@@ -2,11 +2,12 @@
 id: tier-3-reads-a-spline-faces-wedge-from-its-jet
 kind: issue
 title: Tier 3 reads a spline face's wedge and κ_rel from its parametric jet, retiring check 4's and rim_wedge's by-kind exemption (Ev, PR 9191)
-status: review
+status: closed
 opened: 2026-12-14
 priority: P1
 cost: H
 branch: embedsmooth/spline-jet
+closed: 2026-12-14
 ---
 
 

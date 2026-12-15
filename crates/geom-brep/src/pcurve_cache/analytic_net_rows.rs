@@ -735,6 +735,7 @@ fn a_bound_that_does_not_read(door: Door) {
         operand: geom::SurfaceKind::Plane,
         bound: 4.0 * b.escalate(),
         margin: geom_core::MarginDiag::value(4.0 * b.escalate()),
+        stop: crate::HullStop::Stall,
         width: 0.0,
         extent: 1.0,
     };
