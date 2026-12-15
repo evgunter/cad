@@ -917,10 +917,7 @@ fn a_point_clear_of(
     let mut floored = false;
     let mut read = 0;
     #[cfg(test)]
-    let mut st = witness_stats::Search {
-        root: (mine_w.root.u, mine_w.root.v),
-        ..Default::default()
-    };
+    let mut st = witness_stats::Search::default();
     #[cfg(test)]
     macro_rules! count {
         ($f:ident) => {{
@@ -1112,7 +1109,6 @@ pub(crate) mod witness_stats {
         pub most_live: usize,
         pub stop: &'static str,
         pub live_at_stop: usize,
-        pub root: ((f64, f64), (f64, f64)),
         pub best: (f64, (f64, f64), f64),
     }
 
