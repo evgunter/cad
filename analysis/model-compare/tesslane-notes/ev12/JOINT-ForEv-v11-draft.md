@@ -1,0 +1,74 @@
+## For Ev
+
+Two decisions on `[mesh.sizing]`, the mesher's rule for how finely a face is divided. Both designers recommend yes to both.
+
+**1. A face's rim and its grid divide the turn about the face's axis once, together, instead of each on its own.**
+
+**2. Strike the lattice-node removal you approved on PR 8761 on 2026-12-14.** With decision 1 in, no measured face needs it.
+
+### The setting
+
+- A face of revolution (a tube, a cone, a sphere) is meshed from two sets of points. On its boundary, each *rim* (a boundary edge that runs round the face's axis, such as the circle at the end of a tube) is drawn as straight *chords* between *chord points*. Inside, the mesher lays a grid of points, the *lattice*, whose lines across the turn are its *columns*.
+- Today the chord points and the columns are each placed along the same angle by their own rule, and nothing makes them agree.
+- A *fold* is a triangle wound against its face. On a thin tube the two placements disagree by enough to make one, in three ways (the sketch): a column falls inside a chord's span, so its node is past the chord; a rim ends strictly between two columns; a rim ends inside another rim's chord. No added point cures any of the three, and a thin torus less a box refuses to mesh.
+- On PR 8761 you approved two rules for this row ("this plan sounds good"). The *removal* takes out a lattice node that a fold joins to two boundary points and meshes the face again. The *chord cut* adds a chord point where a boundary point stands between a chord and its arc. Decision 1 keeps the chord cut and builds on it. Decision 2 reverses the removal.
+
+### Decision 1: one division
+
+**The sentence added:**
+
+> The rims of a face that lays a lattice, and that lattice, divide the turn about its axis as one: no line of the lattice falls inside a rim chord's span, and no chord point of a rim stands strictly between two neighbouring lines or inside another rim's chord span, where a triangle can be wound against the face.
+
+The rest of the new paragraph is today's means of keeping it: the faces joined through shared rims (a *run*) are divided once, at the finest step any of them asks; each rim takes the division's points on its arc and its own ends; a rim's end is a column on every face of its run; and lines of the division too close to keep apart are one line (the two constants under *What it costs*).
+
+**One sentence more, in the rule beside it.** `[mesh.sizing]` already leaves out a lattice node that would stand within a sixteenth of a grid step of a boundary point, and the boundary point serves in its place (the *boundary clearance*). Dividing the turn once can put a line of the division just beside a rim's end. An edge that leaves the rim at that end then has its chord points beside that line, the clearance leaves the line's nodes out for them, and the rim's own point on the line is left with nothing under it: a fold, on a face that meets every clause of the sentence above.
+
+> Where the node stands on a line that a rim's chord point also stands on, and the point belongs to an edge that meets that rim, the point that serves stands on that line too; a line for which none does is not laid.
+
+Today's means: a division point whose line loses a node this way is laid on no rim of the run and as a line on no face, and the rim's end serves.
+
+*The worked case.* A torus cut by a plane through its axis, the tube a thousandth of the ring's radius, with the cut face's rim ending 0.57° inside a division point (a division step is 45°). Today it meshes, 108 triangles. Under the division alone it refuses: the triangle joining the cut edge's chord point, a lattice node on the next line and the rim's point on the division line is wound against the face. Put the rim's end in that last corner and the same triangle is wound with the face. With the sentence above ⟦RESULT: the built rule on this cell, the sweep of the end's distance, and the same body at four tube radii⟧.
+
+**The principle it follows from.** `[one-way]`: one way to do each thing, because "two ways of deciding one fact can decide it differently". Where the turn about an axis is divided is one fact, and the rim's chords and the lattice's columns decide it separately today. Each of the three folds is those two answers disagreeing. `[simple.uniform]` is why it binds every rim and not only thin faces: one rule where telling the cases apart would be a set of special cases.
+
+**Why it is right.** The three folds become impossible to build, where today they are detected afterwards and cannot be cured. The cut torus of the worked case, with its rim ending half a step from a division point in place of 0.57°, refuses today on the first of the three; under the division it meshes. The division depends on nothing but the body and the mesh tolerance δ: not on the order faces are visited, and not on the kernel's tolerance ε (checked: identical bytes at three ε).
+
+**The alternatives.**
+- *Leave it.* A cut thin torus refuses to mesh.
+- *Keep or widen the removal.* Measured as signed and widened to every lattice node of a fold: it cures none of the three (the third has no lattice node to take out).
+- *Divide the rims together, without making a rim's end a column.* 65 of the 100 control runs mesh. With the ends as columns all 100 do.
+- *In place of the sentence on the clearance, leave out any division point within a set fraction of a step of a rim's end.* Measured at a sixteenth of a step: the refusals move to a band just past the sixteenth and stay. What makes the fold is the node left out, at whatever distance, so the rule names that.
+- *Apply it only to thin faces.* The fold needs a thin face with the normal leaning along the axis, but deciding that per face is more code than one division, and `[mesh.sizing]` already allows refining "slightly past" a bound.
+
+**What it costs.**
+- *More triangles:* ⟦0.6%: re-measured under the built rule⟧ over the test set. Small cut bodies that already mesh grow most, up to half again (a thin torus cut twice: 134 to 210), because each rim's end is a column on every face of its run. None doubles.
+- *Some very short chords and thin triangles* where a rim ends just beside a division point. `[mesh.winding]` already says "a triangle may be thin".
+- *Two new constants,* for lines of the division too close to keep apart. Two lines are one line when one is within a millionth of a division step (2⁻²⁰) of the other, or closer to it than the winding test can resolve (within 2¹⁰ of its rounding allowance, a length; the test was measured to fail up to about 2.5 allowances apart). Where one of the two is a rim's end, the line stands at that end, and a rim keeps its own end. Neither constant reads ε.
+  - *Why they exist.* A probe found a cell that meshes today and refused under an earlier form of this rule: a rim ending 1.5 rounding allowances from a division point made a triangle too small to read, not reversed. Under the two constants ⟦RESULT⟧.
+  - *Why two.* Each covers where the other fails. Where an edge meets a rim's end at a shallow angle, two lines any fixed number of allowances apart can still make a triangle the test cannot read, and the fraction of a step merges them. On a small rim far from the origin the fraction of a step is itself inside the test's rounding, and the allowances merge them.
+  - *What is left.* A case needing both at once: an edge meeting a rim's end at under about 1e-8 radians, on a rim small and far enough that a millionth of its step is inside 2¹⁰ allowances. That is the edge of resolution `[mesh.winding]` already names. And where two lines are merged, a rim that keeps its own end has the line inside its end chord by less than the merge, so the sentence above holds to within the merge.
+
+**What it does not claim.**
+- A thin torus tube cut on a slant, so that the cut edge crosses the division's lines, refuses on all three cells measured today and on two of them under the division. It has its own tracker row.
+- The sentence on the clearance is built for an edge that meets the rim. Where the point that displaces a node belongs to an edge that does not (a hole beside a division line), the sentence says the line is not laid, and that is not measured: ⟦COUNT: no such case on the test set, the 100 controls or the sphere map⟧. A tracker row holds it, and the first body found reopens the sentence.
+- Only the turn about the axis is divided together. Along the chart's other axis nothing changes; whether a fold of this kind exists there (the end of a pipe elbow near its axis) was not measured, and is a tracker row. 9 sphere cells near a pole refuse today and still do: their fold is against a chord of a curve that holds neither coordinate fixed, which this sentence does not reach. They already have a tracker row of their own and a test that pins them.
+
+### Decision 2: strike the removal
+
+**The principle.** `[simple]`: a mechanism that no case needs is not kept.
+
+**Why.** Built as signed, the removal meshes 2 of the 8 refusing cells it was written for. Under decision 1 every one of those cells meshes with it off. Where it still fires (30 sphere faces near a pole) the outcome is the same without it, and each of the 30 pays one more correction round for it.
+
+**The alternative** is to keep it beside the division: the same outcome on every cell measured, and that extra round.
+
+After the strike every fold keeps the cure it had before PR 8761: a point added at its centre, and a typed refusal when the rounds run out.
+
+### The chord cut
+
+It stays as you approved it. One thing follows for it from decision 1: a point the cut adds to a rim becomes a column, as the rim's ends are. The two rules are on separate branches and have not been run together; the unit that builds decision 1 pins that with two bodies, and a tracker row holds the build.
+
+### Confidence
+
+The cause, all three shapes: sure (two predicted from one inequality and then measured; the third measured). Decision 1 cures the row: sure on the 100 runs. The sentence on the clearance: ⟦sure on the cells swept; the count says how often it fires⟧. Its cost elsewhere: measured on a probe, and the unit re-measures. Decision 2: sure. Both can be reversed.
+
+The other ratified sentences edited to match (each says a rim in a run is counted on its run's division) are listed in the diff's description, and every measurement is in the log entry linked below.
