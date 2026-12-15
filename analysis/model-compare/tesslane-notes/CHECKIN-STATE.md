@@ -1660,3 +1660,12 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Implementer reminded: tip-on-chord10 re-run; file the 28 release sweep reds (tracker-only commit OK during the read).
 - One-division implementer told chord-lens-cut moved.
 - PR 9329: head 12afa43384 (run on 053ba15ac6 cancelled by the push); not frozen.
+
+## 2026-12-15 05:51Z PR 9312 second delta: APPROVE
+- Reviewer (lens/review-delta2-0548Z.md): APPROVE at 24f45829cb; F1–F4 held, merge held; 1,980 readings line-identical to dc7151ffdb; NOTEs: unproved-foot mutant reds nothing, allowance=0 mutant reds nothing, non-ellipse cover on trust; tip-on-chord10 still not reproduced; style: session box vs Tol.rounding_reach, row asserts own count.
+- Implementer interrupted (priority now) at ~05:49Z: stop polling; re-run tip10; ONE tracker-only commit filing the 28 release sweep reds; then I merge.
+- Prepared in wt-lens-sync (local branch lens-sync-local off 24f45829cb, UNCOMMITTED): two issue files (the-chord-lens-cut-is-unexercised-on-these-shapes P3 M; mesh-refusal-texts-are-not-swept-for-a-hand-written-set-or-an-unheld-cause P4 M), lint ok. STILL TO DO there: row close (status=closed closed=2026-12-15 pr=9312 refs=[8761, 9312]) + log entry from lens/log-entry-draft.md (fill HOSTED_FINAL, RUN_START, COSTLINE) — commit LAST, fetch the lane's commit first.
+- PR body final draft: lens/9312-body-final.md (fill HOSTED_FINAL).
+- Hosted run on 24f45829cb began ~05:51Z (1 job in progress, 12 queued).
+- Then: merge 9312 into tesslane/ev-rim-chord-fold; strike removal paragraph + "(the tables are in PR 8761's body)"; rewrite 8761 body; land 8761.
+- Heads: one-exact-dyadic 12afa43384 (not frozen); one-division f35a93dadc (no report yet).
