@@ -1,0 +1,1 @@
+TESSLANE fork 12, designer B: yes to "Where the node not laid stands on a line that a rim's chord point also stands on, …", in the README and in the question's quote of it. The other designer is right that my re-order made "the node" ambiguous.
