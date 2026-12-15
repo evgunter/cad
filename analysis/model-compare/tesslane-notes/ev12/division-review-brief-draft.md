@@ -30,7 +30,12 @@ By this repository's rule the principle is the approved part and each "Today's m
 The row the unit closes: `work/tesslane/a-thin-torus-less-a-box-folds-past-its-rim-chord.md` (a valid body, a thin torus less a box, refuses `FoldedTriangle` on main).
 
 **What the unit builds**, by its author's report (`briefs/PR-9351-implementer-report.md` on this brief's branch `tesslane/review-brief-lens`; fetch it and read it in full as the author's claims, with its mutation table and its own list of what it did not run):
-BUILDS
+- `crates/mesh/src/division.rs` (new, crate-private; no public surface changes). The division is laid by `chords::compute_chords` between the floors (`chords::chains`) and the lens cut, and read by the chart lane (`trimmed::lattice_columns`, `trimmed::declines`).
+- The second meshing is in `tessellate::tessellate_impl` (`touched`, `renaming`, `memo::Placement::renamed`): only faces whose chords or division reading changed are meshed again.
+- Membership of a run is `trimmed::lattice_row`; a rim's ends are `trimmed::row_ends`; the memo key is `memo::DivisionInputs`.
+- Rows: `crates/mesh/src/division/tests.rs` and `crates/mesh/tests/one_division.rs`.
+- The author kept trimmed cylinder walls that lay no rows as members of a run (the dispatcher ruled that this is the text's reading: membership is the lane, not how many nodes a lattice lays). That moves most of the meshings the unit moves.
+- After the author's first frozen head, main gained another program's change (pull request 9026): a face read over δ is read again once, with one chord more on each of its curved edges (`chords.rs`, `raised`). The author merged it and re-posed that means for a rim in a run. MERGE_NOTE
 
 **Known and out of scope.** KNOWN_CI Whether the rule is the right rule is decided; what the code does under it is yours. The two constants' values are picked inside measured bounds and the page says so; whether the bounds are as stated is claim 9.
 
@@ -50,7 +55,8 @@ BUILDS
 12. **The ε rows and the gate.** The unit's rows at ε 1e-6 and 1e-12; any row that stands down there and whether it says so. Any fast-set row at or past 0.25 s.
 13. **Cost.** `tessellate` before and after on bodies with many rims in one run and on bodies with none, at the test profile and in release; what the first attempt plus a second meshing costs where a decline fires.
 14. **The page says what the code does.** The module docs of `division.rs` and of every file the unit touches, against the code; the README at the frozen head against the approved text at `BASE_SHA` (any sentence the unit re-worded, and whether the re-wording is a means or a change of the principle).
-15. **Anything not named above.** The claims are the dispatcher's guess at where the risk is.
+15. **The division meets main's re-read.** A face read over δ is read again once, finer (the principle of pull request 9026, already on main and not this review's). For a rim in a run that cannot be "one chord more on this edge": every face of the run must read the same division after the re-read as before it. Check what the merged code does for a raised face whose rim is in a run (and for its run's other faces, raised or not), for a curved edge that is not a rim, and for a face both raised and holding a declined division point. Two mechanisms now read a body twice in `tessellate` (the decline's second meshing and the re-read): in what order do they run, can they loop or re-enter each other, is a body still read at most the number of times each page says, and does the memo key hold what a face read under both? Is there a row that goes red if a raised face's rim takes a chord point its run's other faces do not? The author re-worded the README's "one chord more" sentence as far as rims require: is the re-wording a means, or has a principle moved?
+16. **Anything not named above.** The claims are the dispatcher's guess at where the risk is.
 
 Style-lane emphasis. Q1: `division.rs` against what `chords.rs`, `schedule.rs`, `lens.rs` and the lane (`trimmed.rs`) already compute (a step, a chart angle, an arc's span, a line's position), and two spellings of "is this edge a rim". Q3 (claim 11). Q4: every sentence and comment that assumed a rim is chorded edge by edge, or a lattice's columns are its own. Q5 and Q8: `division.rs` end to end, and the largest file the unit touches. Q6: each item the author discloses as not built, not run or measured-not-derived, as an improvement or a debt; a disclosed blind spot is a work order, not a discharge. And the shape worth naming: a unit that makes one division out of several can leave one reader on the old per-edge or per-face count.
 
