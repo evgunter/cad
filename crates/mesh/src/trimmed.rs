@@ -2099,7 +2099,7 @@ fn declines(r: &DeclineRead<'_>) -> Result<Vec<crate::division::DivisionPoint>, 
         }
         let verdict = verdict(r, i, edge, column.u, &carriers, line.declinable)?;
         #[cfg(test)]
-        kept::note(verdict);
+        crate::division::tests::note(verdict);
         if verdict == Verdict::Declines && !out.contains(&point) {
             out.push(point);
         }
@@ -2168,24 +2168,6 @@ fn verdict(
     } else {
         Verdict::BoundForbids
     })
-}
-
-/// The clearance's means' verdicts counted over a test process, for the
-/// rows that count each kind ([`Verdict`]).
-#[cfg(test)]
-pub(crate) mod kept {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    static COUNTS: [AtomicUsize; 5] = [const { AtomicUsize::new(0) }; 5];
-
-    pub(super) fn note(v: super::Verdict) {
-        COUNTS[v as usize].fetch_add(1, Ordering::Relaxed);
-    }
-
-    /// The counts so far, by [`super::Verdict`] in its order, and zeroed.
-    pub(crate) fn take() -> [usize; 5] {
-        core::array::from_fn(|k| COUNTS[k].swap(0, Ordering::Relaxed))
-    }
 }
 
 /// **One side of the trim polygon, where the triangulation holds it

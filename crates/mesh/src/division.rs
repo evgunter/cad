@@ -54,29 +54,34 @@ use crate::types::TessellateError;
 
 /// **structural:** two lines of a run are one when one is within this
 /// many division steps of the other (`[mesh.sizing]`'s constants
-/// bullet). It is the fraction that holds where [`LINE_RESOLUTION`] is
-/// too small a length: at an ordinary scale a fixed number of rounding
-/// allowances is far less than a step, and an edge meeting a rim's end
-/// at a shallow angle can still make a triangle between two lines that
-/// far apart which the fold read cannot resolve. Its value sits between
-/// two bounds the fork measured on thin tori (`work/tesslane/log.md`,
-/// "Fork 12"): above it, a merged end stands so far off its line that a
-/// tube thinner than about that fraction of its ring folds; below it,
-/// the merge must clear the window in which the read fails, about 2.5
-/// allowances. 2⁻²⁰ is the power of two the fork chose between them; no
-/// theorem fixes it.
+/// bullet). It holds where [`LINE_RESOLUTION`] fails: at an ordinary scale
+/// a fixed number of rounding allowances is far less than a step, and an
+/// edge meeting a rim's end at a shallow angle can make a triangle
+/// between two lines that many allowances apart which the fold read
+/// cannot resolve. How it was arrived at: a power of two picked inside two
+/// bounds, not derived. Below, it must clear the window where the read
+/// fails (two chord points 1.5 allowances apart refuse, 2 mesh, measured
+/// on the fork's thin tori, `work/tesslane/log.md`, "Fork 12"), which it
+/// does at a 45° step on any rim whose radius over its distance from the
+/// origin passes about 5e-9; above, a merged line standing that fraction
+/// off its end folds only a tube thinner than about that fraction of its
+/// ring (computed for a torus). 2⁻²⁰ was picked over 2⁻³⁰, the side away
+/// from the measured failure. The lemma that would prove the lower bound
+/// is owed: `work/tesslane/the-merge-constants-are-picked-inside-brackets-not-derived.md`.
 pub(crate) const LINE_MERGE: f64 = 1.0 / 1_048_576.0;
 
 /// **structural:** two lines of a run are one when they stand within
 /// this many of the fold read's rounding allowances
 /// (`cert::rounding_allowance`, at the run's coordinate scale) of each
-/// other in space, on the run's least rim radius. It covers where
-/// [`LINE_MERGE`] fails: on a small rim far from the origin a fraction
-/// of a step is itself inside the read's rounding. Measured on the fork's
-/// cells, the read fails to resolve two chord points up to about 2.5
-/// allowances apart at every tube radius, scale and gap tried; 2¹⁰ clears
-/// that by a wide margin and is still a length far below any step a
-/// sizing asks. A measurement, not a proof.
+/// other in space, on the run's least rim radius. It holds where
+/// [`LINE_MERGE`] fails: on a small rim far from the origin a fraction of
+/// a step is itself inside the read's rounding. How it was arrived at: a
+/// power of two picked inside two bounds, not derived. Below, the window
+/// where the read fails (1.5 allowances refuse, 2 mesh, measured); above,
+/// a line standing that far off a rim's end folds only a face about that
+/// thin (about 1.8e-12 m at unit scale, computed). 2¹⁰ leaves room above
+/// the window for an edge meeting the end at a shallow angle; 16 in its
+/// place passes everything measured. Neither constant reads ε.
 pub(crate) const LINE_RESOLUTION: f64 = 1024.0;
 
 const TAU: f64 = std::f64::consts::TAU;

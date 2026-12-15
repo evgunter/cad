@@ -5,6 +5,20 @@
 use geom_core::{Point2, Tol};
 use profile::RawLoop as _;
 
+/// The clearance's means' verdicts (`trimmed::Verdict`) counted over a
+/// test process, for the row that counts each kind.
+static KEPT: [std::sync::atomic::AtomicUsize; 5] =
+    [const { std::sync::atomic::AtomicUsize::new(0) }; 5];
+
+pub(crate) fn note(v: crate::trimmed::Verdict) {
+    KEPT[v as usize].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The counts so far, by `trimmed::Verdict` in its order, and zeroed.
+fn take_kept() -> [usize; 5] {
+    core::array::from_fn(|k| KEPT[k].swap(0, std::sync::atomic::Ordering::Relaxed))
+}
+
 /// The torus of ring 1 and tube `r` about `y` (its two halves meeting on
 /// the circles `y = ±r`, the rims), less the box `x ∈ (c, 2)`,
 /// `y ∈ (ylo, 2)`, `z ∈ (−2, 2)`.
@@ -986,7 +1000,7 @@ fn the_means_keeps_its_line_in_each_way_it_names_and_counts_them() {
         (true, 0.02, 0.9062, 0.006, 2),
     ];
     let mut by_group = [[0usize; 5]; 3];
-    let _ = crate::trimmed::kept::take();
+    let _ = take_kept();
     for (quarters, r, c, ylo, group) in controls {
         let body = if quarters {
             quarter_torus_less(r, c, ylo)
@@ -997,7 +1011,7 @@ fn the_means_keeps_its_line_in_each_way_it_names_and_counts_them() {
             crate::tessellate(&body, delta, Tol::witness())
                 .unwrap_or_else(|e| panic!("r {r} c {c} δ {delta}: {e:?}"));
         }
-        for (k, n) in crate::trimmed::kept::take().into_iter().enumerate() {
+        for (k, n) in take_kept().into_iter().enumerate() {
             by_group[group][k] += n;
         }
     }
@@ -1014,7 +1028,7 @@ fn the_means_keeps_its_line_in_each_way_it_names_and_counts_them() {
     ] {
         let body = torus_less(r, (FRAC_PI_4 - frac * FRAC_PI_4).cos(), -2.0);
         crate::tessellate(&body, 1e9, Tol::witness()).unwrap();
-        let counts = crate::trimmed::kept::take();
+        let counts = take_kept();
         assert_eq!(
             [counts[0], counts[1], counts[3]],
             [0, 0, 0],
