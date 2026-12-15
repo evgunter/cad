@@ -8,6 +8,7 @@ priority: P1
 cost: M
 refs: [a-spline-walls-rim-flush-on-a-plane-face-mints-no-carried-arc]
 branch: sectarms/rimzero
+pr: 9418
 ---
 
 
