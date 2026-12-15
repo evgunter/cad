@@ -21,3 +21,11 @@ lb=0.04: A ∪ B: the solid SolidKey(1v1) refuses at the departure arm at a shar
 Command: `cargo nextest run --profile ci --ignore-default-filter -p sweep -E 'test(review_curved_unions_refuse_departure)'`. Not run at ε 1e-6 or 1e-12; the row skips 1e-6.
 
 The row pins EMBED's open `a-curved-cell-parted-at-the-depth-floor-leaves-its-union-refusing-departure-at-the-shared-section-edge`. A merge on main now certifies the union `Embedded`, which may be what that row asks for. Bisect to the merge, read whether `Embedded` is the right answer, and either re-pin the row, as its message asks, and close or narrow EMBED's row, or fix the regression.
+
+## 2026-12-15 — re-read on main `c220d095d1` (PICKUP), not taken
+
+Hosted probes, slow set: run 49573033072 at the default ε, 49573049683 at 1e-12, 49573069458 at 1e-6.
+- **`review_curved_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor`** still reads `lb=0.04: A ∪ B … now reads Embedded`, at the default ε and at 1e-12.
+- **The strut sibling `a_split_through_a_wrap_edges_vertex::the_strut_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor`** passes at the default ε and at 1e-12. At 1e-6 it now reads `tilt -0.4, offset 9e-7: A ∪ B … Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: 2v1, b: 5v3 })`: back at the depth floor, where EMBED's row has it parted.
+
+So the two pins moved in opposite directions, and EMBED's `a-curved-cell-parted-at-the-depth-floor-leaves-its-union-refusing-departure-at-the-shared-section-edge` needs both read together. PICKUP did not take this: it needs a bisect and a judgment of the support search's reach, which is EMBED's and EMBEDWALK's.

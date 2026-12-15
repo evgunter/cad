@@ -41,3 +41,24 @@ that distance is the band's question, not a presentation's.
 
 Whether a pair of faces sharing nothing and standing the band's width
 apart should refuse typed (in band) rather than on the pair budget.
+
+## Measured on the gate's landing census (2026-12-15)
+
+The EMBEDGATE landing census of the at-rest gate covered the `sweep::all`
+tests that PR 9341's closure run (run 49464544852) never reached. Each
+test below is green on main `adb627477f` and red on `embedgate/gate`
+`9c2e89f274`, run in CI's closure config (`--profile ci`, opt-level 1).
+So each one is a **gate-landing blocker**. The pair was read off the
+refusal. Kinds and edges come from a probe that was measurement only,
+at the gate's refusal, on the first refusing body. This row's priority
+is left as it is.
+
+- `review_fillet_h6_r1_probes::worst_admitted_obliquity_on_a_tight_rim_is_the_faces_corner`
+  (`crates/sweep/tests/review_fillet_h6_r1_probes.rs:57`), at the extrude
+  with f = 1.002 and K = 10: refused `Budget(Pairs)` on `1v1`/`6v1`.
+  EMBEDCORNER's strip-middle row lists the same test on `1v1`/`3v1`.
+  Since the strip-middle unit, the budget lands on the pair
+  `fillet_h6_cap_rim::the_cap_rim_arm_is_unreachable_on_both_sides_of_the_crossover`
+  also spends it on: `1v1`/`6v1`, at its K = 3 extrude. This row's
+  shape is a slab Kε thick whose two caps share nothing. Placed here by
+  shape; not traced.

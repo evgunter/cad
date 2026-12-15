@@ -33,7 +33,9 @@
 //! One walk, and the difference is what it does with a cell pair (the
 //! cut differs too: the injective arm halves by metric axes, cuts a
 //! cell holding one of its face's reflex chart corners at that corner's line
-//! (`cut_at`), and splits a cell against itself in three): the bound question DECIDES each
+//! (`cut_at`), a touching cell a few bands across holding one shared line
+//! off that line's side of its middle (`shared_cut`), and splits a cell
+//! against itself in three): the bound question DECIDES each
 //! pair at a funnel site; the minimum question takes minima of
 //! enclosure endpoints. Both drop the cells decided outside their faces.
 //! Each entry point takes its readings in [`k_stats::unlogged`]'s scope
@@ -182,7 +184,7 @@ use crate::cell_region::{
     Ball, BoundaryStop, CellRegion, cell_region_lifted, centre, lift_boundary, station_region,
 };
 use crate::census::depth_gap;
-use crate::entity::{EdgeKey, EntityId, Face, FaceKey, HalfEdgeKey, VertexKey};
+use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::injective::{
     self, Axis, Boundary, Iso, Local, Near, Outcome, Piece, Refine, Rim, Shared, Use, full_turn,
 };
@@ -1402,7 +1404,11 @@ pub struct Budgets {
     /// reflex chart corner's line rather than its midpoint
     /// (`cut_at`); each such cut is made once per corner along a chain
     /// (the corner is on a side after it), so a chain is at most `2d`
-    /// long plus one per reflex corner of the two faces.
+    /// long plus one per reflex corner of the two faces. A touching cell
+    /// beside one shared line may be cut off its middle too (`shared_cut`),
+    /// leaving each part at most `5/6` of the cell (`3π/8` of a turn of at
+    /// least the floor, `0.9·π/2`), so such cuts reach the floor within
+    /// `ln 2 / ln(6/5)`, about `3.8`, times as many cuts as halvings.
     ///
     /// The pair's own split count (`CellPair::depth`) is a second
     /// currency read against this dial and [`CUSP_DEPTH`]: where the
@@ -2717,8 +2723,17 @@ where
                             })
                         } else {
                             walk.split(task, |floor| {
-                                split_by(pair, x, y, Axes::Metric, refine, floor)
-                                    .map(|(p, q)| [fresh(p), fresh(q)])
+                                let near = near.as_ref().map(|(near, _, _)| near);
+                                split_by(
+                                    pair,
+                                    x,
+                                    y,
+                                    Axes::Metric,
+                                    refine,
+                                    near.map(|n| (n, band.escalate())),
+                                    floor,
+                                )
+                                .map(|(p, q)| [fresh(p), fresh(q)])
                             })
                         };
                         if let Err(stop) = split {
@@ -2950,7 +2965,7 @@ where
             ..task
         };
         if let Err(stop) = walk.split(task, |floor| {
-            split_by(pair, x, y, axes, None, floor).map(|(lo, hi)| [lo, hi])
+            split_by(pair, x, y, axes, None, None, floor).map(|(lo, hi)| [lo, hi])
         }) {
             let refusal = EngineRefusal::Budget {
                 stop,
@@ -4111,8 +4126,8 @@ fn lifted_ends<T: CertifiedBounds>((lo, hi): (T, T)) -> Option<(f64, f64)> {
 /// where that is less than a turn; the turn from its low end where it
 /// reaches one; the canonical turn where an end does not certify. Every
 /// whole-turn chart window comes here, as the turn from the widest gap
-/// ([`crate::cover::PeriodicChartWindow`], "a whole turn"), a turn and
-/// an ulp wide: this keeps its start, where the canonical turn would
+/// ([`crate::cover::PeriodicChartWindow`], "a whole turn"), a turn's
+/// enclosure wide: this keeps its start, where the canonical turn would
 /// move it back onto a line at `0`. A sphere's whole turn is the one
 /// exception: [`window_of`] puts it on the canonical turn, the grid
 /// every whole-sphere face is split on.
@@ -4369,7 +4384,11 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
         }
         Surface::Nurbs(net) => match knot_domain(net) {
             Err(carrier) => return unsupported(carrier),
-            Ok(domain) if iso_bounded_domain(body, f.record(), domain) => {
+            Ok(domain)
+                if f.record().rings.is_empty()
+                    && crate::pcurves::Lift::read(body, f.record().outer)
+                        .is_ok_and(|rows| iso_bounded_domain(&rows, domain)) =>
+            {
                 (domain.0, domain.1, Region::Whole)
             }
             Ok(domain) => superset(domain.0, domain.1),
@@ -4550,31 +4569,29 @@ fn knot_domain(net: &NurbsSurface<Interval>) -> Result<ParamRect, &'static str> 
 /// face's window is [`Region::Whole`]; any other face on the chart is a
 /// region of the domain, read as [`Region::Trimmed`].
 ///
-/// The test reads the face's one loop through its lift
-/// ([`crate::pcurves::Lift::read`]): each half-edge's stored chart image,
-/// moved by the joint elements summed along the loop, so the two halves
-/// of a seam sit on the two columns they bound. It holds when
+/// The test reads the face's outer loop through its lift
+/// ([`crate::pcurves::Lift::read`], by the caller, which asks too that the
+/// face has no ring): each half-edge's stored chart image, moved by the
+/// joint elements summed along the loop, so the two halves of a seam sit
+/// on the two columns they bound. It holds when
 ///
-/// - the face has no ring, and every image is an iso by VARIANT
+/// - every image is an iso by VARIANT
 ///   ([`Pcurve::IsoLine`], [`Pcurve::IsoArc`]): a straight segment of
 ///   the chart, a shape no scalar test has to decide;
 /// - each image holds one chart coordinate at a bound of the domain at
 ///   both of its ends, so the whole segment lies on that side. The held
 ///   coordinate is exact structure by the variant (its velocity is an
-///   exact zero); the moving one is the lift's joint there, read as a
-///   point ([`crate::pcurves::Lift::joint_point`],
-///   [`crate::pcurves::Lift::exit_point`]): the meet, the neighbouring
-///   line's held value, at a corner, and the interval the image
-///   evaluates to at a cut, since an edge's parameter span need not be
-///   a point;
-/// - each image's end meets the next one's start, as intervals within
-///   a few ulps of their magnitude, so the images chain into one closed
-///   curve on the domain's boundary. At a corner the two read one meet,
-///   so this compares at cuts alone: that an image's own end reaches its
-///   corner is not read here, and a row whose map stops short of its
-///   column still reads as the whole patch. That rests on the joint
-///   concession (`injective`'s module docs): the body's certificates
-///   bind the image's end and the vertex within `4ε`;
+///   exact zero); the moving one is the lift's joint there
+///   ([`crate::pcurves::Lift::joint_point`]): the meet, the neighbouring
+///   line's held value, at a corner, and the leaving image's entry at a
+///   cut;
+/// - the loop closes in the chart, and each image runs from its joint to
+///   the next one's, every joint read once, so the images chain into one
+///   closed curve on the domain's boundary. That an image's own end
+///   reaches its joint is not read here, and a row whose map stops short
+///   of its column still reads as the whole patch. That rests on the
+///   joint concession (`injective`'s module docs): the body's
+///   certificates bind the image's end and the vertex within `4ε`;
 /// - that curve winds once. Its shoelace is the winding times the
 ///   domain's area, so the interval quotient of the two encloses an
 ///   integer, and it holds only where that enclosure isolates `±1`. The
@@ -4587,16 +4604,13 @@ fn knot_domain(net: &NurbsSurface<Interval>) -> Result<ParamRect, &'static str> 
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs); no bracket of T is branched on
 fn iso_bounded_domain<T: Decide + CertifiedBounds>(
-    body: &Body<T>,
-    f: &Face,
+    rows: &crate::pcurves::Lift<T>,
     (u, v): ParamRect,
 ) -> bool {
-    if !f.rings.is_empty() {
+    if !rows.closes_in_chart() {
         return false;
     }
-    let Ok(rows) = crate::pcurves::Lift::read(body, f.outer) else {
-        return false;
-    };
+    let n = rows.rows().len();
     let on_side = |(x, y): (Interval, Interval)| {
         let (x, y) = (exact(x), exact(y));
         [
@@ -4612,32 +4626,22 @@ fn iso_bounded_domain<T: Decide + CertifiedBounds>(
         if !matches!(&row.pcurve, Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. }) {
             return false;
         }
-        // The lift's joints, in chain order: a row/column corner is the
-        // meet of the two held values, which are the domain's bounds
-        // exactly where the face is the whole patch.
-        let (a, b) = (point(rows.joint_point(i)), point(rows.exit_point(i)));
+        // The lift's joints, in chain order, each read once: a row/column
+        // corner is the meet of the two held values, which are the
+        // domain's bounds exactly where the face is the whole patch, and a
+        // cut between two images on one line is the leaving image's
+        // entry. A row runs from its joint to the next row's.
+        let (a, b) = (
+            point(rows.joint_point(i)),
+            point(rows.joint_point((i + 1) % n)),
+        );
         let (sa, sb) = (on_side(a), on_side(b));
         if !(0..4).any(|side| sa[side] && sb[side]) {
             return false;
         }
         path.push([a, b]);
     }
-    // Two ends meet where their enclosures overlap within a few ulps: at
-    // a cut between two images on one line each end is its image's chart
-    // point at a parameter (`p0 + pl·t`), whose rounding can leave the
-    // joint an ulp apart.
-    let meet = |p: Interval, q: Interval| {
-        let slack = |x: Interval| injective::few_ulps(x.lo().abs().max(x.hi().abs()));
-        p.is_certified()
-            && q.is_certified()
-            && p.lo() - slack(p) <= q.hi()
-            && q.lo() - slack(q) <= p.hi()
-    };
-    let closes = path
-        .iter()
-        .zip(path.iter().cycle().skip(1))
-        .all(|(this, next)| meet(this[1].0, next[0].0) && meet(this[1].1, next[0].1));
-    if path.is_empty() || !closes {
+    if path.is_empty() {
         return false;
     }
     let at = |x: f64| Interval::from_bounds(x, x);
@@ -6098,7 +6102,7 @@ fn split<T: Real>(
     y: &Window<'_, T>,
     floor: u32,
 ) -> Result<(CellPair, CellPair), Uncut> {
-    split_by(pair, x, y, Axes::Relative, None, floor)
+    split_by(pair, x, y, Axes::Relative, None, None, floor)
 }
 
 /// How a split chooses the axis it halves.
@@ -6153,6 +6157,10 @@ enum Axes {
 /// sector of a tube, the reading names the axis between them instead
 /// ([`injective::Refine`]), which [`split_by`] halves before any rule
 /// here, where that face alone of the pair is unread.
+///
+/// A touching cell halved across one line the pair shares, on an axis
+/// it turns the floor or more along, is cut off its middle
+/// ([`shared_cut`]).
 const TURN_FLOOR: f64 = 0.9 * core::f64::consts::FRAC_PI_2;
 
 /// A chart line's unit direction from its derivative's enclosure, read
@@ -6206,8 +6214,8 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
             }
             // The `u` line at the middle `v` station, and the `v` line at
             // the middle `u` one.
-            let tu = turn_of([0, 1, 2].map(|i| direction(jets[i][1].du)));
-            let tv = turn_of([0, 1, 2].map(|k| direction(jets[1][k].dv)));
+            let tu = turn_along(cell, root, Axis::U);
+            let tv = turn_along(cell, root, Axis::V);
             if let Some(axis_v) = turned_axis(tu, tv) {
                 return if axis_v { Axis::V } else { Axis::U };
             }
@@ -6229,11 +6237,36 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
     }
 }
 
+/// How far `cell`'s chart line along `axis` turns, at the middle of the
+/// other axis ([`turn_of`]).
+fn turn_along<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> f64 {
+    let (lo, hi) = cell.along(axis);
+    let across = cell.along(axis.other());
+    let at = geom::mid_param(across.0, across.1);
+    turn_of([lo, geom::mid_param(lo, hi), hi].map(|t| {
+        let j = match axis {
+            Axis::U => root.surface.point_jet(t, at),
+            Axis::V => root.surface.point_jet(at, t),
+        };
+        direction(match axis {
+            Axis::U => j.du,
+            Axis::V => j.dv,
+        })
+    }))
+}
+
 /// How far a touching pair's split follows the side a smaller cell would
 /// help ([`split_by`]): it halves that side while its cell's box is at
 /// least `1/LEAN` of the other's across, and the larger cell past that,
 /// so a failure no smaller cell of its own side clears never starves
-/// the other side of its halvings.
+/// the other side of its halvings. Not where that side's face is
+/// bounded by one closed edge ([`Refine::disc`]). The rule is measured,
+/// not derived: no halving of the other side changes a `Local` failure
+/// on any face, a disc's or not, but leaning past the bound on every
+/// face turns the notched rod below red (turned, at the default ε and
+/// `1e-6`), and leaning past it on a disc alone does not. A cone cut off
+/// near its apex needs it: its small cut disc's cells are many times
+/// smaller than the cone's, and the bound starved them.
 ///
 /// Why 2: it was chosen as the smallest value that held the holed
 /// plate's `f64` legs at `1e-6`, 1.5 then reaching the depth floor
@@ -6273,12 +6306,113 @@ const LEAN: f64 = 2.0;
 /// it the same way, at its line on the axis halving takes; a later split
 /// of a half may cut it again on the other axis, as a cell is halved.
 /// The axis is the one halving would take ([`Axes::Metric`]).
-fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> f64 {
+///
+/// Where it holds no such corner, at [`shared_cut`]'s place where there
+/// is one, `shared` the cell's face's edges the pair is near.
+fn cut_at<T: Real>(
+    cell: Cell,
+    root: &Window<'_, T>,
+    axis: Axis,
+    shared: Option<(&[usize], f64)>,
+) -> f64 {
     let (lo, hi) = cell.along(axis);
     injective::corner_cut(&root.boundary, &root.surface, axis, (cell.u, cell.v))
         .filter(|&at| lo < at && at < hi)
+        .or_else(|| {
+            let (shared, band) = shared?;
+            shared_cut(cell, root, axis, shared, band)
+        })
         .unwrap_or_else(|| geom::mid_param(lo, hi))
 }
+
+/// **Where a touching cell halved across one line of `shared`, the
+/// cell's face's edges the pair is near, is cut**: [`SHARED_TURN`] from
+/// that line ([`injective::shared_line`]), toward the cell's far end, the
+/// cell's turn along the axis ([`turn_along`]) read as even along it;
+/// `None` where the cell holds no such line or two, turns under
+/// [`TURN_FLOOR`], runs [`SHARED_SPAN`] `band`s or more across the axis,
+/// or the cut does not land strictly inside it. Each part keeps at most
+/// `5/6` of the cell: `3π/8` of a turn between the floor and a whole
+/// turn.
+///
+/// Its case is a thin tube's two halves sharing both seams. Across its
+/// two seams a half's quarter cell holds one, and halved at its middle
+/// it leaves an eighth beside that seam and one off it. The departure
+/// reads a pair under the plane through the seams, and the seamless
+/// eighth stands off it by `r·sin(π/4)` on a tube of minor radius `r`,
+/// within the band below `√2` bands, where no length along the tube
+/// changes it. Cut here, the part off the seam stands `r·sin(3π/8)`,
+/// about `0.92 r`, off the plane, and the seam's part turns under the
+/// floor, so it is not cut across again.
+fn shared_cut<T: Real>(
+    cell: Cell,
+    root: &Window<'_, T>,
+    axis: Axis,
+    shared: &[usize],
+    band: f64,
+) -> Option<f64> {
+    let (lo, hi) = cell.along(axis);
+    let line = injective::shared_line(
+        &root.boundary,
+        &root.surface,
+        axis,
+        (cell.u, cell.v),
+        shared,
+    )?;
+    let turn = turn_along(cell, root, axis);
+    if !(TURN_FLOOR..).contains(&turn)
+        || !(0.0..SHARED_SPAN * band).contains(&span_along(cell, root, axis))
+    {
+        return None;
+    }
+    let reach = SHARED_TURN / turn * (hi - lo);
+    let at = if line - lo < hi - line {
+        line + reach
+    } else {
+        line - reach
+    };
+    (lo < at && at < hi).then_some(at)
+}
+
+/// **How far a cell runs across its axis**, in model units: the distance
+/// between its points at the axis's two ends, at the middle of the other
+/// axis ([`shared_cut`]).
+fn span_along<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> f64 {
+    let (lo, hi) = cell.along(axis);
+    let across = cell.along(axis.other());
+    let at = geom::mid_param(across.0, across.1);
+    let [p, q] = [lo, hi].map(|t| match axis {
+        Axis::U => root.surface.point_jet(t, at).point,
+        Axis::V => root.surface.point_jet(at, t).point,
+    });
+    let d = [p.x - q.x, p.y - q.y, p.z - q.z].map(mid_of);
+    (d[0].powi(2) + d[1].powi(2) + d[2].powi(2)).sqrt()
+}
+
+/// **How many bands a cell may run across its axis** for [`shared_cut`]
+/// to cut it off its middle ([`span_along`]). A cell turning `θ` over an
+/// arc of radius `r` runs `2r·sin(θ/2)` across, and halved at its middle
+/// it leaves its far half about `r·sin(θ/2)` off the plane through the
+/// shared line. Past four bands across, that far half stands two bands
+/// off the plane, which the departure reads, so the middle cut serves.
+/// On the bore ladder the quarter cells run `√2` times the radius, under
+/// `2.2` bands. Cells many bands across keep their middle cuts, as the
+/// narrow sector of a thin rod and the bracket's fillet bands need
+/// (`sweep`'s `a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned`,
+/// `the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_placed`).
+const SHARED_SPAN: f64 = 4.0;
+
+/// **How far a cell's part beside a shared line turns** ([`shared_cut`]),
+/// in radians: three eighths of a half turn. Its seam part's departure
+/// reads the sines it leaves the seams' plane at, least at its far end,
+/// so a part turning near the floor reads its pair with its partner's
+/// seam part too weakly to part them, and the part off the seam stands
+/// `r` times the sine of this off the plane. On the bore ladder of minor
+/// radius `1.15` and `1.38` bands, a part turning `55°` or `60°` leaves the
+/// first refused for the part off the seam, one turning `79°`, just
+/// short of the floor, refuses the second for the seam pair, and `63.4°`
+/// and `67°` read both.
+const SHARED_TURN: f64 = 3.0 * core::f64::consts::FRAC_PI_8;
 
 /// [`split`], with the cell chosen by `refine`: the one side a smaller
 /// cell would help ([`injective::Outcome::Split`]), halved within
@@ -6287,13 +6421,17 @@ fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> f64 {
 /// axis `axes` chooses. A named axis that does not bisect its cell goes
 /// to that fallback, the larger cell, which may be the leaned cell
 /// itself, then on its own default axis. A cell at the depth floor
-/// `floor` is refused, not moved to the other cell ([`halves`]).
+/// `floor` is refused, not moved to the other cell ([`halves`]). A side
+/// whose face is bounded by one closed edge ([`Refine::disc`]) is halved
+/// past [`LEAN`]. `near`, a touching pair's shared features and its band,
+/// places a cut ([`shared_cut`]).
 fn split_by<T: Real>(
     pair: CellPair,
     x: &Window<'_, T>,
     y: &Window<'_, T>,
     axes: Axes,
     refine: Option<Refine>,
+    near: Option<(&Near, f64)>,
     floor: u32,
 ) -> Result<(CellPair, CellPair), Uncut> {
     let da = diameter(&cell_box(&pair.a.enc));
@@ -6306,14 +6444,22 @@ fn split_by<T: Real>(
             Which::First => (da, db),
             Which::Second => (db, da),
         };
-        failed * LEAN >= other
+        r.disc || failed * LEAN >= other
     });
     // A named axis decides nothing but cost.
     let halve = |split_b: bool, named: Option<Axis>| -> Result<(CellPair, CellPair), Uncut> {
         let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
         let axis = named.unwrap_or_else(|| split_axis(cell, root, axes));
         let at = match axes {
-            Axes::Metric => cut_at(cell, root, axis),
+            Axes::Metric => {
+                let shared = near.map(|(n, band)| (n.side(split_b), band));
+                cut_at(
+                    cell,
+                    root,
+                    axis,
+                    shared.as_ref().map(|(s, band)| (s.as_slice(), *band)),
+                )
+            }
             Axes::Relative => {
                 let (lo, hi) = cell.along(axis);
                 geom::mid_param(lo, hi)
@@ -8080,6 +8226,55 @@ mod extent_rows {
             ..Deck::IDENTITY
         };
         assert!(lo(turn) < 0.0, "winding: the entry keeps its own end");
+    }
+}
+
+#[cfg(test)]
+mod patch_bound_rows {
+    use crate::joint::{Deck, Winding};
+    use crate::pcurves::{Lift as Chain, LiftedRow};
+    use geom_brep::Pcurve;
+
+    /// **A loop that winds a period bounds no whole patch**
+    /// ([`super::iso_bounded_domain`]): the unit square's chain of iso rows,
+    /// each joint the meet of its two held values, bounds `[0, 1]²` when
+    /// the lift closes in the chart, and not when it is stated winding a
+    /// turn of `u`, though its rows and joints are the same. Red if the
+    /// winding is not asked: the polygon through the joints is then the
+    /// square either way.
+    #[test]
+    fn a_loop_that_winds_a_period_bounds_no_whole_patch() {
+        let span = (0.0, 1.0);
+        let row = |v: f64, u: (f64, f64)| {
+            LiftedRow::stated_for_tests(Pcurve::iso_row(v, u, span), span, true)
+        };
+        let column = |u: f64, v: (f64, f64)| {
+            LiftedRow::stated_for_tests(Pcurve::iso_column(u, v, span), span, true)
+        };
+        let square = |deck: Deck| {
+            Chain::stated_for_tests(
+                vec![
+                    row(0.0, (0.0, 1.0)),
+                    column(1.0, (0.0, 1.0)),
+                    row(1.0, (1.0, 0.0)),
+                    column(0.0, (1.0, 0.0)),
+                ],
+                Some(Winding { deck }),
+            )
+        };
+        let patch = ((0.0, 1.0), (0.0, 1.0));
+        assert!(
+            super::iso_bounded_domain(&square(Deck::IDENTITY), patch),
+            "closed: the whole patch"
+        );
+        let turn = Deck {
+            u: 1,
+            ..Deck::IDENTITY
+        };
+        assert!(
+            !super::iso_bounded_domain(&square(turn), patch),
+            "winding a turn: no whole patch"
+        );
     }
 }
 

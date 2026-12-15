@@ -979,8 +979,8 @@ pub enum NoCarrier {
     /// A spline × implicit touch decided Zero at a critical point of the
     /// composite: the surfaces meet at one point within the band.
     Touch,
-    /// A spline × implicit section runs along a side of the wall's
-    /// rectangle, or leaves it at a corner, within the band.
+    /// A spline × implicit section leaves the wall's rectangle at a
+    /// corner, within the band.
     WallRegion,
     /// A spline pair's section is a handed-in row, or leaves the domain at
     /// a handed-in corner.
@@ -1018,8 +1018,8 @@ impl NoCarrier {
                  one point within the band, and no carrier is minted for it"
             }
             Self::WallRegion => {
-                "a Side or Corner region: the section runs along a side of the wall's rectangle, \
-                 or leaves it at a corner, within the band, and no carrier is minted for it"
+                "a Corner region: the section leaves the wall's rectangle at a corner within the \
+                 band, and no carrier is minted for it"
             }
             Self::RowRegion => {
                 "a Side or Corner region of a handed-in row or corner: the section there is the \
@@ -1049,8 +1049,8 @@ impl NoCarrier {
     /// moved off, to cross or to part clearly; a spline × implicit touch,
     /// only to part.
     /// A loop on a chart and a spline pair's section are components the
-    /// kernel does not carry yet, and a section along
-    /// a wall's side or a handed-in row is one it mints no carrier for
+    /// kernel does not carry yet, and a section leaving a wall at its
+    /// corner or along a handed-in row is one it mints no carrier for
     /// yet.
     #[must_use]
     pub const fn recourse(self) -> &'static str {
@@ -3311,6 +3311,14 @@ pub enum CarryRefusal {
     },
     /// The march refused.
     March(SsiError),
+    /// A spline × implicit section's `Side` region, its section running
+    /// along a side of the wall's rectangle within the band, whose row
+    /// was not certified as the arc along it
+    /// ([`crate::ImplicitSection::region_rows`]): limb 3 holds no piece
+    /// of the row where a stretch of it stands within ε of the partner
+    /// on the side the wall rises away from, since the wall meets the
+    /// partner nowhere along that stretch. Nothing is marched there.
+    SideRow(SsiError),
     /// A branch's winding was not read.
     Winds(WindsRefusal),
     /// A fitted loop's limb-2 bound stands past the pad its points are
@@ -3354,6 +3362,12 @@ impl CarryRefusal {
         let defect: &dyn Display = &geom_core::KERNEL_DEFECT_ENDING;
         match self {
             Self::March(e) => write!(f, "{}", crate::recourse::read_at(e, at)),
+            Self::SideRow(e) => write!(
+                f,
+                "the section runs along a side of a spline wall within the band, and that \
+                 side's row was not certified as its arc: {}",
+                crate::recourse::read_at(e, at)
+            ),
             Self::Unminted(why) => write!(f, "{}. {}", why.sentence(), why.recourse()),
             Self::NoLane { scalar } => write!(
                 f,

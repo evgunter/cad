@@ -1,11 +1,13 @@
 ---
 id: budget-refusals-on-valid-bodies-at-the-merged-gate
 kind: issue
-title: 3 tests' valid bodies run out of the gate's depth or pair budget on main with no other row carrying the cause (the 2026-12-09 re-measure's residue, less what the 2026-12-10 and 2026-12-11 traces routed)
-status: open
+title: Valid bodies that ran out of the gate's depth or pair budget on main with no other row carrying the cause; after the 2026-12-14 re-measure none is left (the last three certify their pairs, and the needle now refuses on EMBEDCORNER's short curved shared edge)
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
+pr: 9353
+closed: 2026-12-14
 ---
 
 ## Finding
@@ -351,3 +353,105 @@ The coaxial-tube-walls and nested-spheres cause has been fixed by
 gate's budgets by three new `sweep` rows, which are red on main. The
 three tests that stay are unchanged by it: none of them reads a
 carrier's level. Not re-measured here.
+
+## Traced (2026-12-14, the three that stay: faces' nearest points refined, re-measured on main)
+
+**Harness.** `embedwalk/umbrella3-probe-dist`, MEASUREMENT ONLY, on main
+`79fbd73d9e`, after PRs 8948, 8991 and 9028. It carries:
+
+- `embedwalk/budget-remeasure-instrument`'s hook: the gate's ask (depth
+  40, 65,536 pairs) logged and passed in `AtRestBody::validate`.
+- `clearance::probe_face_distance`, new: two faces' least distance read
+  off the faces' own points.
+  - Each face is sampled on a grid of its window. A sample is kept only
+    where `station_region` places it `In` or on the face.
+  - Each boundary arc is sampled at 401 points.
+  - The best eight pairs are refined by a pattern search over both
+    sides' parameters, keeping a move only while its point stays on its
+    face.
+  - Beside that, `min_separation`'s bracket over the two faces at 2^18
+    pairs. Its `lo` is a sound lower bound, and its `hi` is enclosed
+    distances between stations the point door placed on the faces.
+- A trace of the floor pair on the distance arm and on the departure
+  arm. The departure trace gives the presentation states and the exit
+  taken in `first_order`, with every `Unpresented::Local`/`Structural`
+  site in `injective.rs` marked by its line.
+
+**Runs** (hosted `probe.yml`, `sweep`, slow set, default ε):
+49465863239 (verdicts), 49468778804 (the earlier pairs' distances),
+49473877996 and 49475941022 (the needle's departure, marked). With
+`embedwalk/split-cuts` (PR 9027) merged in: 49471794772.
+
+**The three earlier pairs are truly apart, by thousands of bands or
+more, so none is a touching pair.** On 2026-12-10 and 2026-12-11 the
+refusals were missing separators, not ties. The band's zero is 1e-9.
+
+| test | pair (2026-12-11) | refined least distance | `min_separation` bracket | nearest points |
+|---|---|---:|---|---|
+| `a_fillet_turn_builds_at_the_chamfers_band…` | Plane `2v1` / Cylinder `12v1` | `2.6180e-5` | `[2.6159e-5, 2.6190e-5]` | the plane's edge point (2.356e-4, 0, 0.9), 6.9e-9 from its vertex, against the cylinder's vertex straight above it. `2.618e-5` is `0.1 · tan 0.015°`, the lean in band at setback 0.1 |
+| `the_needle_builds_then_refuses_at_the_turn_as_it_flattens` | Cylinder `3v3` / Plane `8v1` | `6.09e-6` at 1° (`5.48e-5` at 3°, `6.10e-4` at 10°) | at 1°: `[6.078e-6, 6.105e-6]` | the plane's vertex at the turn (0, 0.0723607, 0.1447214) against a point of the cylinder's edge 3.6e-8 from its own vertex |
+| `snowman::a_cut_ends_at_the_nearest_of_several_boundary_hits` | Plane `3v3` / `4v3` | `1.87e-3` | lat 60: `[1.720e-3, 1.870e-3]`; lat −60: `[1.678e-3, 1.870e-3]` | the box's `x = 0.5` disc at its rim against the slab's near face beside its cap hole. The closed form is `0.999 − 0.99713 = 1.869e-3` |
+
+On the needle, which body refused on 2026-12-11 was not recorded. Each
+of the three needles that build holds the pair, and the table gives all
+three. On the lat −60 snowman body, the point search stopped at a local
+minimum of 2.1e-3. The bracket's upper end, 1.870e-3, is the true value.
+
+**Re-measured on main: two pass, and the needle refuses elsewhere.**
+
+| test | asks | now |
+|---|---:|---|
+| `a_fillet_turn_builds_at_the_chamfers_band…` | 12 | all `Embedded`: **passes** |
+| `snowman::a_cut_ends_at_the_nearest_of_several_boundary_hits` | 68 | all `Embedded`: **passes** |
+| `the_needle_builds_then_refuses_at_the_turn_as_it_flattens` | 51 | 49 `Embedded`; the 1° needle's fillet (asks 25 and 27) refuses `Uncertified { Departure }` at edge `3v3`, Cylinder `4v3` / Plane `7v1` |
+
+What made the fillet's and the snowman's pairs certify was not bisected.
+Main has taken many PRs since `7a8a776386`, PRs 8948, 8991 and 9028 among
+them. PR 9027 changes none of the three: run 49471794772 gives the same
+verdicts and the same needle states.
+
+**The needle: cause, by arm.** This is the pair the 2026-12-11 trace
+saw split 40 times at the departure beside `3v3`/`8v1`, with the cylinder
+`Structural`. Now `3v3`/`8v1` certifies, and this pair reaches the floor:
+
+- `clearance.rs`, `embedded`'s walk (`Bound::pair`): the departure arm
+  answers `Split { Departure }` down to pair depth 75. The split then
+  refuses `Uncertified` (the `CellBudget::Depth` arm, about line 2716).
+  The distance arm is not reached.
+- `injective.rs`, `first_order` (about line 17835): the shared edge `3v3`
+  is an ellipse arc 6.09e-6 long, tier 3 `Crease(Convex)`, the normals
+  0.89° apart. Both its ends, `18v5` and `5v3`, sit in both floor cells,
+  with a corner at each.
+  - The cylinder is `Structural(Vertices([5v3]))`, from `beside_curve`'s
+    `unread_corners` arm (about line 8858). Two ellipses, `3v3` and
+    `28v3`, meet at `5v3`, and no corner reading reads them with `18v5`
+    in the cell.
+  - The plane is `Local(None)`, from `beside_wall`'s three- or four-wall
+    arm (about line 8538).
+  - The unpresented exit (about line 18085) reads no notch and no seam,
+    so it splits.
+- This is the curved case of EMBEDCORNER's closed
+  `a-short-shared-edge-between-two-corners-is-read-by-no-corner-reading`
+  (PR 8126). That row states the remedy does not carry to a curved read
+  edge, and that no witness reached one.
+
+**Fix, and where it is routed.** EMBEDCORNER's ground (`injective.rs`'s
+presentations). The narrowest sound fix extends `far_corner` from PR 8126
+to a curved read edge: read `E` as one wall between its two corners, a
+curve–curve corner at one end and a curve–line corner at the other.
+Each other edge is read leaving its vertex into `E`'s face side, both on
+the cylinder (`beside_curve`) and on the plane (`beside_wall`'s
+three-/four-wall arm). A depth or a separator in `clearance.rs` does not
+help: the cylinder's `Structural` holds at any depth. Filed, P1:
+`embedcorner/a-short-curved-shared-edge-between-two-corners-is-read-by-no-corner-reading`.
+
+**Residue.** None. The fillet and snowman rows pass on main, and the
+needle is routed to the new EMBEDCORNER row. Whether this row closes is
+the orchestrator's call.
+
+**Not verified.**
+- The point search is not a proof of a minimum. The brackets are the
+  sound part: their `lo` is a lower bound at every budget.
+- Only the default ε was run.
+- Which change on main made the fillet and snowman pairs certify.
+
