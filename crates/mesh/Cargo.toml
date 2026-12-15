@@ -70,7 +70,8 @@ rayon = { workspace = true }
 # The read's interval filter (`src/bounds/arith.rs`): the outward-rounded
 # interval geom-core's own `Interval` is built on.
 interval-transcendentals = { workspace = true }
-# The read's box tree (`src/bounds/solid.rs`).
+# The box tree the read (`src/bounds/solid.rs`) and the chord's lens
+# (`lens::read_face`, one per face and round) read through.
 bvh = { path = "../bvh" }
 
 [dev-dependencies]

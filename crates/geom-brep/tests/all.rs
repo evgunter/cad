@@ -179,6 +179,8 @@ mod offb_r1_probes;
 mod onb_wall_frame_interval;
 #[path = "onpair_plane_nurbs.rs"]
 mod onpair_plane_nurbs;
+#[path = "pads_at_the_least_eps.rs"]
+mod pads_at_the_least_eps;
 #[path = "pair_section.rs"]
 mod pair_section;
 #[path = "patch_distance_sup_fuzz.rs"]
@@ -205,6 +207,8 @@ mod props_cone_ring;
 mod props_cone_vector_area;
 #[path = "props_sphere_circle_loop.rs"]
 mod props_sphere_circle_loop;
+#[path = "props_sphere_pole_arc.rs"]
+mod props_sphere_pole_arc;
 #[path = "props_sphere_pole_side.rs"]
 mod props_sphere_pole_side;
 #[path = "r2_probe_sphere_polar.rs"]

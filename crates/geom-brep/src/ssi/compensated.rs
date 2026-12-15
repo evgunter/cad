@@ -1,5 +1,6 @@
 //! **A NURBS point to a few ulps, with its error bounded.** The
-//! midpoint of [`super::enclose::NurbsBoxes::rect_box`] read where the
+//! midpoint of the first-order box (`NurbsBoxes::first_order_box`,
+//! under [`super::enclose::NurbsBoxes::rect_box`]) read where the
 //! window's net, weights, knots and parameters are all points: the
 //! rational sum evaluated in double-double arithmetic (error-free
 //! transformations, `hi + lo` carrying about 106 bits), each value
