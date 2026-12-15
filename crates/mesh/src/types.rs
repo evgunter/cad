@@ -180,7 +180,7 @@ pub enum TessellateError {
     /// A chord or grid step reached the count with its sign bit set, or
     /// as NaN: not a length, so no count of it means anything. Every
     /// step the kernel hands the count is derived (`sqrt` of a
-    /// non-negative ratio, or an `acos`), so this is a
+    /// non-negative ratio, or an `asin`), so this is a
     /// kernel defect, refused before allocating rather than read as one
     /// chord.
     StepNotPositive {
@@ -190,21 +190,23 @@ pub enum TessellateError {
         step: f64,
     },
     /// An emitted triangle's closed-form deviation certificate exceeds
-    /// δ by more than its own rounding (`cert::verdict`) — the
+    /// δ (`cert::verdict`) — the
     /// certified-conservative promise could not be established, and an
-    /// uncertified mesh is never shipped. What it means is the lane's:
+    /// uncertified mesh is never shipped. A face read over δ is read
+    /// again once with one chord more on each of its curved edges
+    /// (`crate::tessellate`); this is a face still over δ on that second
+    /// reading, or one whose bound is a NaN. What else it means is the
+    /// lane's:
     ///
     /// - **The chart lane's lattice arms** treat their step as a first
     ///   guess, and a triangle read over δ
     ///   adds a point (`crates/mesh/README.md` `[mesh.sizing]`,
     ///   `crate::correction`). There this is a face whose correction's
     ///   round budget ended (`correction::MAX_CORRECTION_ROUNDS`) with a
-    ///   triangle still over δ, or one whose bound is a NaN, which no
-    ///   point cures.
+    ///   triangle still over δ.
     /// - **The chart lane's walk** (a cylinder or cone face meshed as the
     ///   triangles between its two rows) lays no point and runs no
-    ///   correction. There it is the first reading: a walked triangle
-    ///   over δ refuses at once.
+    ///   correction of its own.
     CertificateExceeded {
         /// The face whose patch failed.
         face: FaceKey,
@@ -212,22 +214,6 @@ pub enum TessellateError {
         bound: f64,
         /// The requested chordal tolerance δ.
         requested: f64,
-    },
-    /// An emitted triangle's certificate lands past δ by no more than
-    /// its own f64 rounding, but that rounding is not small against δ
-    /// and the kernel ε (`cert::ALLOWANCE_SHARE`): the coordinates are
-    /// too far from the origin, or δ or ε too fine, for f64 to certify
-    /// the triangle, and the rounding is refused rather than absorbed.
-    /// Recourse: model nearer the origin, or ask for a coarser δ.
-    RoundingUnresolved {
-        /// The face whose patch failed.
-        face: FaceKey,
-        /// The closed-form deviation bound of the worst triangle.
-        bound: f64,
-        /// The requested chordal tolerance δ.
-        requested: f64,
-        /// The rounding allowance the verdict would have had to absorb.
-        allowance: f64,
     },
     /// A face's constrained triangulation could not be built. Either
     /// the CDT rejected a point (a non-finite or out-of-range chart
@@ -373,16 +359,30 @@ pub enum TessellateError {
     /// normal points into the surface it stands for. The CDT runs in
     /// the chart, so a lattice point inside the UV trim polygon but
     /// past the 3-D chord beside it (within the boundary arc's sagitta)
-    /// makes a triangle that folds over that chord. The mesh would
+    /// makes a triangle that folds over that chord (and the chord pass
+    /// cuts a chord a boundary point stands in the lens of on the faces
+    /// `lens::reads` names). The mesh would
     /// still be closed and manifold, so the per-triangle winding census
-    /// refuses it.
+    /// refuses it, where the chart lane's fold cure spends its rounds or
+    /// at once on a walked face.
     FoldedTriangle {
         /// The face whose patch folds.
         face: FaceKey,
     },
+    /// The chord pass's lens read (`crates/mesh/README.md`
+    /// `[mesh.sizing]`, the rim-chord rule, on the faces `lens::reads`
+    /// names) still finds a boundary point in the lens of a chord of its
+    /// face, between the chord and its arc, once its cut rounds are spent
+    /// (`lens::MAX_LENS_ROUNDS`).
+    ChordLensUncut {
+        /// The first face, in arena order, holding such a point.
+        face: FaceKey,
+        /// The edge whose chord the point stands beside.
+        edge: EdgeKey,
+    },
     /// A face's patch holds a triangle whose winding is inside the
     /// rounding of its own corner positions: its height over its longest
-    /// side does not exceed the certificate's rounding allowance at its
+    /// side does not exceed the winding's rounding allowance at its
     /// coordinate scale (`crates/mesh/README.md` `[mesh.winding]`;
     /// `validate::check_winding` states the measure). A normal computed
     /// from its stored corners is rounding noise, so the face is refused,
@@ -611,18 +611,6 @@ impl TessellateError {
                  uncertified mesh is never shipped; this is a kernel-side defect \
                  or degenerate geometry",
             ),
-            Self::RoundingUnresolved {
-                bound,
-                requested,
-                allowance,
-                ..
-            } => write!(
-                f,
-                "tessellate: a face's worst triangle certifies to {bound:e} m against the \
-                 requested δ = {requested:e} m, past it only by its own f64 rounding, but that \
-                 rounding ({allowance:e} m) is not small against δ and the kernel ε, so it is \
-                 not absorbed; model the body nearer the origin or ask for a coarser δ",
-            ),
             Self::Triangulation { .. } => f.write_str(
                 "tessellate: a face's constrained triangulation could not be built — \
                  the CDT rejected a point or a boundary constraint (a non-finite or \
@@ -684,10 +672,15 @@ impl TessellateError {
                  there do not pair up with its neighbours' — the tie's edges are not \
                  yet chorded alike, so the mesh is refused rather than returned open",
             ),
+            Self::ChordLensUncut { .. } => f.write_str(
+                "tessellate: the chord pass's lens read still finds a boundary point \
+                 between a chord of its face and the chord's arc once its cut rounds \
+                 are spent",
+            ),
             Self::FoldedTriangle { .. } => f.write_str(
                 "tessellate: a trimmed face's triangle folds over the chord beside \
                  it and is wound against the face in 3-D — the mesh would be \
-                 closed and wrong, so it is refused; a finer δ may clear it",
+                 closed and wrong, so it is refused",
             ),
             Self::UnresolvedWinding { unresolved, .. } => {
                 let crate::validate::Unresolved {
@@ -707,7 +700,7 @@ impl TessellateError {
                     at(a),
                     at(b),
                     at(c),
-                    ulps = crate::cert::ROUNDING_ULPS,
+                    ulps = crate::validate::ROUNDING_ULPS,
                 )
             }
             Self::SphereTrimShape { cause, .. } => {

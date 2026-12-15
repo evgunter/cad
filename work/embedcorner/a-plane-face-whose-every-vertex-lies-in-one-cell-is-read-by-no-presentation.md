@@ -40,3 +40,32 @@ so the pair cannot be split apart either. Whether that is a reading
 owed (a whole small convex face is its own presentation: the triangle
 as a convex polygon, enclosed by a parallelogram on its shared edge) or
 a refusal with its own name is the unit's question.
+
+## Measured on the gate's landing census (2026-12-15): the closest owner, unconfirmed
+
+The EMBEDGATE landing census traced one red of PR 9341's closure run
+(run 49464544852) to this row's family; that it belongs here is not
+confirmed. The test is valid on main `adb627477f` and refused on
+`embedgate/gate` `9c2e89f274`, so it is a **gate-landing blocker**. The
+probe was measurement only, in CI's closure config: a print at each
+`Uncertified { Departure }` refusal and at `first_order`'s `Split`
+returns.
+
+`sweep::all` `join_pierce_runs_sweep::the_outer_lane_prefers_a_clean_arc_at_an_exact_tie`
+(`crates/sweep/tests/join_pierce_runs_sweep.rs:1981`, "ba U") is
+refused `Uncertified { 13v11, 20v1, Vertex(41v1), Departure }`, plane
+against plane. Before that, in the same run, the pair `9v1`/`11v5` at
+`8v1` reaches the floor too.
+- Both are at depth 76, at a vertex each pair shares alone
+  (`Near { edges: [], vertices: [v] }`).
+- `CellBudget::Depth` turns the Departure split into the refusal
+  (`crates/topo/src/clearance.rs:2731`).
+- Every split on the way is `first_order`'s unpresented return
+  (`crates/topo/src/injective.rs:18292`), with one plane face
+  `Unpresented::Local(None)` at every depth: the cell holds more
+  boundary than a presentation reads, and no axis is named.
+
+What extra boundary those cells hold was not read. So whether it is
+this row's whole small face, or another plane presentation that is
+`Local` at a vertex, is open.
+

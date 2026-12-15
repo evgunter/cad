@@ -20,19 +20,6 @@
 //! inside itself. A face still over δ when the budget ends refuses typed
 //! ([`TessellateError::CertificateExceeded`]).
 //!
-//! # Which verdict fires it, and why only that one
-//!
-//! The round fires on [`cert::Verdict::Exceeded`] alone: "reads over δ"
-//! is that verdict. [`cert::verdict`] answers `Exceeded` from the bound,
-//! δ and the rounding allowance at the triangle's own magnitude, and
-//! reads no ε on that path. The one verdict that reads ε is the choice
-//! between `Certified` and [`cert::Verdict::Unresolved`], inside the
-//! rounding band. A point added on `Unresolved` would let ε choose
-//! between two meshes, against `docs/DESIGN.md` `[tolerance.chordal]`
-//! (the mesh is a function of the body and δ) and `[mesh.winding]`. So a
-//! triangle left `Unresolved` adds no point, and its face refuses
-//! [`TessellateError::RoundingUnresolved`].
-//!
 //! # A point that cannot be inserted
 //!
 //! Nothing is merged and nothing is moved. There are
@@ -56,7 +43,6 @@
 //! arm.
 //!
 //! [`TessellateError::CertificateExceeded`]: crate::types::TessellateError::CertificateExceeded
-//! [`TessellateError::RoundingUnresolved`]: crate::types::TessellateError::RoundingUnresolved
 //! [`TessellateError::Triangulation`]: crate::types::TessellateError::Triangulation
 
 use std::collections::HashSet;
@@ -194,10 +180,7 @@ pub(crate) fn point(
 }
 
 /// **Whether a triangle's verdict asks for a point**: on
-/// [`cert::Verdict::Exceeded`] alone (module docs, "Which verdict fires
-/// it, and why only that one"). The one spelling the lane reads. An
-/// `Unresolved` triangle does not fire: that verdict is the one ε
-/// decides, and a point added on it would let ε choose the mesh.
+/// [`cert::Verdict::Exceeded`]. The one spelling the lane reads.
 pub(crate) fn fires(verdict: cert::Verdict) -> bool {
     verdict == cert::Verdict::Exceeded
 }
@@ -430,46 +413,14 @@ pub(crate) mod tests {
         }
     }
 
-    /// **The round fires on `Exceeded` alone** ([`fires`]): not on
-    /// `Certified`, and not on `Unresolved`, the verdict ε decides. A
-    /// unit row on the one spelling the lane reads, because no body of
-    /// the suites gives a triangle whose first verdict is `Unresolved` and
-    /// which a point would then change: with the lane firing on
-    /// `Unresolved` too, no other row moves. Red where `fires` answers
-    /// for `Unresolved`. The three verdicts are made by `cert::verdict`
-    /// itself, at the same bound a hair past δ: at a magnitude whose
-    /// rounding is small it is `Exceeded`; at one whose rounding covers
-    /// the excess, `Certified` under a coarse ε and `Unresolved` under a
-    /// fine one.
-    #[test]
-    fn the_round_fires_on_exceeded_alone() {
-        use crate::sizing::Eps;
-        let (delta, bound) = (1.0, 1.0 + 1e-12);
-        let within = cert::verdict(0.5, delta, 1.0, Eps::exactly(1e-9));
-        let over = cert::verdict(bound, delta, 1.0, Eps::exactly(1e-9));
-        let absorbed = cert::verdict(bound, delta, 1e3, Eps::exactly(1e-9));
-        let unresolved = cert::verdict(bound, delta, 1e3, Eps::exactly(1e-14));
-        assert_eq!(within, cert::Verdict::Certified);
-        assert_eq!(over, cert::Verdict::Exceeded);
-        assert_eq!(absorbed, cert::Verdict::Certified);
-        assert!(
-            matches!(unresolved, cert::Verdict::Unresolved { .. }),
-            "the same bound under a fine ε: {unresolved:?}"
-        );
-        assert!(fires(over), "over δ past its rounding: a point");
-        assert!(!fires(within) && !fires(absorbed), "certified: none");
-        assert!(!fires(unresolved), "the verdict ε decides: none");
-    }
-
     /// **The loop tail's condition** ([`Pass::round`]): another round
     /// only with a point queued, a worst bound that is a number, and the
     /// budget not yet run; a location queued twice is one point.
     #[test]
     fn a_pass_buys_a_round_only_below_the_budget_and_queues_a_location_once() {
-        let eps = crate::sizing::Eps::exactly(1e-9);
         let over = || {
             let mut v = cert::FaceVerdict::new();
-            assert_eq!(v.read(2.0, 1.0, 1.0, eps), cert::Verdict::Exceeded);
+            assert_eq!(v.read(2.0, 1.0), cert::Verdict::Exceeded);
             v
         };
         let queued = || {
@@ -492,7 +443,7 @@ pub(crate) mod tests {
         );
         assert_eq!(Pass::new().round(&over(), 0), None, "nothing queued");
         let mut nan = cert::FaceVerdict::new();
-        nan.read(f64::NAN, 1.0, 1.0, eps);
+        nan.read(f64::NAN, 1.0);
         assert_eq!(
             queued().round(&nan, 0),
             None,

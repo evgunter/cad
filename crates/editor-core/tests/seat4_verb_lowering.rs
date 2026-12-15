@@ -186,14 +186,18 @@ fn both_blends_evaluate_in_one_document() {
 /// directions off its stored geometry. It waits on
 /// `work/onecopy/the-filleted-dies-body-moved-at-6533-and-is-pinned-unjudged.md`,
 /// and again when conic radii became minted sizes, on
-/// `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`.
-/// `die_chamfer` is judged.
+/// `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`,
+/// and again at PR 9108, on
+/// `work/boxfinish/the-seat-digests-of-four-documents-moved-at-9108-and-are-pinned-unjudged.md`.
+/// `die_chamfer`, judged until PR 9006 moved the last bits of every
+/// squared frame, on
+/// `work/oneround/the-seat-digests-of-die-chamfer-and-cut-cylinder-moved-at-9006-and-are-pinned-unjudged.md`.
 #[test]
 fn the_blend_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
-        ("die_fillet", 0xf4fa_ea2b_5cc1_7e41_u64),
-        ("die_chamfer", 0xbacc_688c_54ff_b021),
+        ("die_fillet", 0x01d0_b00c_c95d_63c1_u64),
+        ("die_chamfer", 0x6b52_775f_ff3c_a461),
     ] {
         let doc = corpus::documents()
             .into_iter()
