@@ -23197,10 +23197,27 @@ mod same_solid_tangent_lines {
         ((b, sense_b, ub), zb): ((CylFrame, bool, f64), (f64, f64)),
         one_solid: bool,
     ) -> (Vec<ValidationError>, Vec<String>) {
+        walls_over(
+            (a, sense_a, (-ua, ua)),
+            ((b, sense_b, (-ub, ub)), zb),
+            one_solid,
+        )
+    }
+
+    /// A sheet of [`walls_over`]: its frame, its sense, and its window of
+    /// angles.
+    type Sheet = (CylFrame, bool, (f64, f64));
+
+    /// [`walls_of`] with each sheet over its own window of angles.
+    fn walls_over(
+        (a, sense_a, wa): Sheet,
+        ((b, sense_b, wb), zb): (Sheet, (f64, f64)),
+        one_solid: bool,
+    ) -> (Vec<ValidationError>, Vec<String>) {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
-        let (fa, _) = cyl_wall_sheet_keyed(&mut body, a, CylKey::Bare, (-ua, ua), (0.0, 1.0), tol);
-        let (fb, _) = cyl_wall_sheet_keyed(&mut body, b, CylKey::Bare, (-ub, ub), zb, tol);
+        let (fa, _) = cyl_wall_sheet_keyed(&mut body, a, CylKey::Bare, wa, (0.0, 1.0), tol);
+        let (fb, _) = cyl_wall_sheet_keyed(&mut body, b, CylKey::Bare, wb, zb, tol);
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
         crate::test_support_fixtures::set_sheet_sense(&mut body, fa, sense_a, Tol::witness());
         crate::test_support_fixtures::set_sheet_sense(&mut body, fb, sense_b, Tol::witness());
@@ -23318,22 +23335,26 @@ mod same_solid_tangent_lines {
     }
 
     /// A unit cylinder holding a bore of radius 1 − δ tangent to it from
-    /// inside, in one solid with no record: the bore a sheet over ±`ub`
-    /// rad and heights `zb`, which parts from the wall by at most
-    /// δ(1 − cos ub). Along the ruling the two walls do not part, so the
-    /// second order, κ_rel = δ / (1 − δ), is a sagitta levered at how far
-    /// the walls' meet stands from the ruling, not at its length along it
-    /// (`crates/topo/README.md`, tier 3′). Each sheet below parts by under
-    /// a band: the pass escalates (on the second order, or nearer the
-    /// band on the locus's own reading first), never reading the residue
-    /// into a touch, whatever the bore's height (red where it is
-    /// levered at the meet's diameter: δ three bands over ±0.3 and δ
-    /// thirty bands over ±0.02 read definite and find the touch's cusp
-    /// edges missing). A bore parting by four bands reads definite, and the
-    /// body lacks the cusp edges a touch in one solid needs: a defect. The
-    /// bore's line edges lie in band of the wall's carrier, so whether each
-    /// lies in it escalates too ([`sweep_edge_in_curved_face`]), or, far
-    /// inside the band, their wedge in the wall is undecided.
+    /// inside, in one solid with no record: each a sheet over a window of
+    /// angles, the bore over heights `zb`. Where both sheets are, they part
+    /// by at most δ(1 − cos u) at the angle u farthest from the ruling.
+    /// Along the ruling the two walls do not part, so the second order,
+    /// κ_rel = δ / (1 − δ), is a sagitta levered at how far the region
+    /// both sheets occupy stands from the ruling, not at its length along
+    /// it nor at either sheet's own reach (`crates/topo/README.md`, tier
+    /// 3′). Each pose below parts by under a band where both sheets are:
+    /// the pass escalates (on the second order, or nearer the band on the
+    /// locus's own reading first), never reading the residue into a touch,
+    /// whatever the bore's height. Red where the arm is the meet's diameter
+    /// (δ three bands over ±0.3 and δ thirty bands over ±0.02 read the
+    /// touch's cusp edges missing), and where it is either sheet's own
+    /// reach (the offset windows, δ a hundred bands where the sheets share
+    /// only ±0.001 rad, ±0.01 or ±0.1, read the same). A bore parting by
+    /// four bands over what both share reads definite, and the body lacks
+    /// the cusp edges a touch in one solid needs: a defect. The bore's line
+    /// edges lie in band of the wall's carrier, so whether each lies in it
+    /// escalates too ([`sweep_edge_in_curved_face`]), or, far inside the
+    /// band, their wedge in the wall is undecided.
     #[test]
     fn a_near_equal_bore_in_one_solid_reads_its_second_order_across_the_ruling() {
         let escalate = Band::linear(Tol::witness()).unwrap().escalate();
@@ -23345,8 +23366,11 @@ mod same_solid_tangent_lines {
                 true,
             )
         };
-        let reads_no_touch =
-            |said: &[String]| !said.iter().any(|s| s.contains("cusp") || s == "touch");
+        let reads_no_touch = |said: &[String]| {
+            !said
+                .iter()
+                .any(|s| s == "cusp edges missing" || s == "touch")
+        };
         for (what, bands, ub, zb) in [
             ("δ three bands over ±0.3", 3.0, 0.3, (0.2, 0.8)),
             (
@@ -23370,6 +23394,19 @@ mod same_solid_tangent_lines {
             said.last().is_some_and(|s| s.starts_with("escalated ")) && reads_no_touch(&said),
             "δ one band over ±0.3: the residue escalates and reads no touch: {said:?} {errors:?}"
         );
+        for shared in [1e-3, 1e-2, 0.1] {
+            let d = 100.0 * escalate;
+            let (errors, said) = walls_over(
+                (frame(0.0, 1.0, 1.0), true, (-0.5, shared)),
+                ((frame(d, 1.0 - d, 1.0), false, (-shared, 0.3)), (0.2, 0.8)),
+                true,
+            );
+            assert!(
+                said.last().is_some_and(|s| s.starts_with("escalated ")) && reads_no_touch(&said),
+                "δ a hundred bands, the sheets sharing ±{shared} rad: the residue escalates and \
+                 reads no touch: {said:?} {errors:?}"
+            );
+        }
         let (errors, said) = bore(100.0, 0.3, (0.2, 0.8));
         assert_eq!(
             said,

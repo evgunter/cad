@@ -192,12 +192,8 @@ pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
     );
     // The arms reach over the two faces' meet, as the glue door's and the
     // census's do; a face whose cover does not read refuses.
-    let reach = super::touch_reach((a, fa), (b, fb), carrier, band).map_err(|_| {
-        ContactRefusal::NotCertifiable {
-            what: "a face of the pair has no cover to read the two faces' meet",
-            reach: crate::contact::ContactReach::Unread,
-        }
-    })?;
+    let meet = super::faces_meet((a, fa), (b, fb), band).map_err(|_| super::MEET_UNREAD)?;
+    let reach = super::touch_reach_of(&meet, carrier).map_err(|_| super::MEET_UNREAD)?;
     Ok(tangent_locus_relation_within(
         face_a.expect_described(),
         face_a.sense(),
@@ -244,9 +240,10 @@ pub fn tangent_locus_relation<T: Decide + crate::props::AtRestPolicy>(
     tangent_locus_relation_within(s1, sense1, s2, sense2, carrier, (t0, t1), None, band)
 }
 
-/// [`tangent_locus_relation`] with its lever arms capped from above at
-/// `reach`, the ball the verdict is used over, where the caller names one
-/// ([`table_extent`]).
+/// [`tangent_locus_relation`] with its lever arms capped from above by
+/// `reach`, the extent the verdict is used over, where the caller names
+/// one: its diameter for every arm but the second order's, and its reach
+/// across the locus for that ([`table_extent`]).
 #[allow(clippy::too_many_arguments)]
 pub(in crate::boolean) fn tangent_locus_relation_within<T: Decide + crate::props::AtRestPolicy>(
     s1: &geom::Surface<T>,
@@ -310,7 +307,7 @@ pub(crate) fn tangency_reading<T: Decide + crate::props::AtRestPolicy>(
 
 /// **The extent a face pair's touch along its locus is read over**
 /// (`crates/topo/README.md`, tier 3′): the two faces' meet, measured two
-/// ways ([`super::touch_reach`], the one constructor). Along a line, and
+/// ways ([`super::touch_reach_of`], the one constructor). Along a line, and
 /// round a coaxial circle, the two carriers do not part, so the second
 /// order, a sagitta across the locus, is levered at the meet's reach
 /// from the locus; the readings that move in every direction are
@@ -319,7 +316,9 @@ pub(crate) fn tangency_reading<T: Decide + crate::props::AtRestPolicy>(
 pub struct TouchReach<T: geom_core::Real> {
     /// The meet's diameter.
     pub(in crate::boolean) whole: geom_core::Lever<T>,
-    /// The meet's farthest distance from the locus.
+    /// How far the region both faces occupy stands from the locus, from
+    /// above: the meet's range about it capped by its box
+    /// ([`geom_brep::cover_reach_about`]).
     pub(in crate::boolean) across: geom_core::Lever<T>,
 }
 
@@ -327,8 +326,9 @@ pub struct TouchReach<T: geom_core::Real> {
 /// across)`: the first caps every arm but the second order's, which the
 /// second caps. With no `reach` both are the locus's extent over
 /// `[t0, t1]`, which its samples span: the surface-level door
-/// ([`tangent_locus_relation`]), which knows no faces, and the glue
-/// door's overlaps that are no length. With one, `extent` is the larger
+/// ([`tangent_locus_relation`]), which knows no faces, the glue door's
+/// overlaps that are no length, and its rim arm with the bend's reading
+/// ([`bend_changes_sign`]). With one, `extent` is the larger
 /// of the locus's extent and the meet's diameter and `across` the meet's
 /// reach from the locus ([`TouchReach`]), each from above over what the
 /// verdict is consumed on.
@@ -360,19 +360,21 @@ fn table_extent<T: Decide>(
 /// sheets cross there, a decided pose that no tolerance makes one contact.
 /// The schedule is the table's first, not its refinement
 /// (`work/tang/the-bend-sign-reading-keeps-its-own-copy-of-the-tables-schedule.md`).
+/// A rim's table names no reach, so its arm is the rim's own extent
+/// ([`table_extent`]).
 #[allow(clippy::too_many_arguments)]
 pub(in crate::boolean) fn bend_changes_sign<T: Decide>(
     diag: &Indeterminate,
     s1: &geom::Surface<T>,
     s2: &geom::Surface<T>,
     carrier: &Curve3<T>,
-    (t0, t1, reach): (T, T, Option<TouchReach<T>>),
+    (t0, t1): (T, T),
     band: Band,
 ) -> bool {
     if diag.predicate != Some(SECOND_ORDER) {
         return false;
     }
-    let (_, across) = table_extent(carrier, (t0, t1), reach);
+    let (_, across) = table_extent(carrier, (t0, t1), None);
     signs_both_ways((0..CERT_SAMPLES).map(|i| {
         let (p, tau) = carrier.ders1(schedule_param(t0, t1, i, CERT_SAMPLES));
         let arm = geom_brep::folded_lever(s1, s2, p, across);
@@ -406,9 +408,10 @@ enum Claim {
 }
 
 /// The C4 `Tangent` table along `carrier` over `[t0, t1]` under `claim`,
-/// its lever arms capped at the locus's extent, or at `reach`'s diameter
-/// where that is larger and the caller names the ball the verdict is used
-/// over ([`table_extent`]).
+/// its lever arms capped by the two caps of [`table_extent`]: with
+/// `reach`, the larger of the locus's extent and the meet's diameter for
+/// every arm but the second order's, and the meet's reach across the
+/// locus for that; without, the locus's extent for both.
 ///
 /// A pass whose only unsettled reading is the curvature drift between
 /// samples ([`Unsettled::Sag`]) is read again on a schedule twice as
@@ -440,11 +443,13 @@ fn tangent_table<T: Decide + crate::props::AtRestPolicy>(
     if !tangent_certificate_lane(carrier, s1, s2) {
         return TangentVerdict::NotCertifiable(Uncertified::OutsideLane);
     }
-    // The extent from above capping every lever arm the schedule uses
-    // ([`table_extent`]). Without it a planar carrier's curvature
-    // lever arm is `f64::MAX` and every angular margin reads definite at a
-    // lever no configuration is consumed over; from above, because the
-    // parallel reading's Zero is what verifies the contact.
+    // The caps from above on every lever arm the schedule uses
+    // ([`table_extent`]): without them a planar carrier's curvature lever
+    // arm is `f64::MAX` and every angular margin reads definite at a lever
+    // no configuration is consumed over. From above, because the parallel
+    // reading's Zero is what verifies the contact; for the second order a
+    // longer arm reads definite sooner, so its cap is the region both
+    // faces occupy, not either face's reach.
     let (extent, across) = table_extent(carrier, (t0, t1), reach);
     // Off the axis of a torus or cone the drift has no argument, so no
     // pass reads it, and no finer schedule is read for it.
@@ -1694,11 +1699,11 @@ mod tests {
             "on the second-order row"
         );
         assert!(
-            bend_changes_sign(&diag, &cylinder, &torus, &rim, (0.0, turn, None), band()),
+            bend_changes_sign(&diag, &cylinder, &torus, &rim, (0.0, turn), band()),
             "the torus bends both ways across the rim"
         );
         assert!(
-            !bend_changes_sign(&diag, &cylinder, &sphere, &rim, (0.0, turn, None), band()),
+            !bend_changes_sign(&diag, &cylinder, &sphere, &rim, (0.0, turn), band()),
             "the sphere bends one way all round"
         );
         let elsewhere = Indeterminate {
@@ -1706,14 +1711,7 @@ mod tests {
             ..diag
         };
         assert!(
-            !bend_changes_sign(
-                &elsewhere,
-                &cylinder,
-                &torus,
-                &rim,
-                (0.0, turn, None),
-                band()
-            ),
+            !bend_changes_sign(&elsewhere, &cylinder, &torus, &rim, (0.0, turn), band()),
             "a reading on another row is not the bend's"
         );
     }

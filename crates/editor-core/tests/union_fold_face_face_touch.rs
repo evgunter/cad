@@ -836,3 +836,56 @@ fn a_disc_on_the_plate_is_confirmed_at_rest_over_the_faces_meet() {
         confirmed_at_tier_3_prime(doc.clone(), what, &members);
     }
 }
+
+/// **Two rods whose seams both lie on the ruling they touch along refuse
+/// at the glue door: their faces meet only on that line**
+/// (`crates/topo/README.md`, tier 3′;
+/// `work/heldrecords/two-rods-touching-along-a-short-strip-refuse-or-build-by-their-seam-phase.md`).
+/// Rods of radius 0.5 about (0, 2.5) and (1, 2.5), each profile split in
+/// two at phase 0, so every half-wall of either rod ends on the ruling at
+/// (0.5, 2.5). Each face pair meets there and nowhere across it, so the
+/// table's second order has no arm across the locus to show the walls
+/// parting, and the door refuses the touch in band, the second rod as
+/// tall as the first or 3e-5 tall. The pose builds at other phases
+/// (that row); here the refusal is what the faces' meet holds.
+#[test]
+fn two_rods_whose_seams_lie_on_the_ruling_refuse_at_the_door() {
+    for h in [1.0, 3e-5] {
+        let doc = ProfileDoc::empty_derived("seamed-rods", Tol::witness());
+        let rod_at = |doc: ProfileDoc, cx: f64, length: f64| {
+            let (doc, profile) = insert(
+                doc,
+                Node::Profile(ProfileProgram {
+                    loops: vec![
+                        LoopProgram::circle_split(cx, 2.5, 0.5, 2, 0.0).expect("a finite circle"),
+                    ],
+                    ids: Vec::new(),
+                    on: None,
+                }),
+            );
+            insert(
+                doc,
+                Node::Extrude {
+                    profile: profile.into(),
+                    distance: len(length),
+                },
+            )
+        };
+        let (doc, a) = rod_at(doc, 0.0, 1.0);
+        let (doc, b) = rod_at(doc, 1.0, h);
+        let (doc, b) = against(
+            doc,
+            a,
+            b,
+            &axes_at([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+        );
+        let (doc, u) = union_over(doc, &[a, b]);
+        let ev = run(&doc);
+        let refused = failure(&ev, u).unwrap_or_else(|| panic!("h = {h}: the union refuses"));
+        let text = format!("{refused:?}");
+        assert!(
+            text.contains("Coincidence(Contact,") && text.contains("contact_tangent_second_order"),
+            "h = {h}: the door refuses the touch in band: {text}"
+        );
+    }
+}
