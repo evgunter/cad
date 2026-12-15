@@ -497,12 +497,14 @@ impl<'a, T: Real> Sides<'a, T> {
     /// fate of (itself, a copy, a piece, or a cell the cut minted in a
     /// division: a chord, a crossing), read through the side's fusions,
     /// merges and joins; or a section face, or the face a merge kept for
-    /// one ([`SplitNaming::holds_section`]).
+    /// one ([`SplitNaming::holds_section`]). Each cell a side's fusions,
+    /// merges and joins killed was held by that side before it ended
+    /// maximal, and is one the lineage names before them.
     ///
     /// # Errors
     ///
-    /// [`FinishDesync::CellUnstated`] for the first cell a side holds
-    /// that is none of these.
+    /// [`FinishDesync::CellUnstated`] for the first cell a side holds or
+    /// held that is none of these.
     pub(in crate::splitting) fn accounted(&self, operand: &Body<T>) -> Result<(), FinishDesync> {
         let lineage = self.lineage();
         let input = operand
@@ -510,10 +512,51 @@ impl<'a, T: Real> Sides<'a, T> {
             .map(|(v, _)| Cell::Vertex(v))
             .chain(operand.edges().map(|(e, _)| Cell::Edge(e)))
             .chain(operand.faces().map(|(f, _)| Cell::Face(f)));
-        let images: std::collections::BTreeSet<Cell> = input
-            .chain(lineage.stated())
-            .flat_map(|c| lineage.images(c))
+        let named: Vec<Cell> = input.chain(lineage.stated()).collect();
+        let images: std::collections::BTreeSet<Cell> =
+            named.iter().flat_map(|&c| lineage.images(c)).collect();
+        // The same before the sides' fusions, merges and joins: what a
+        // side held before it ended maximal.
+        let unread: std::collections::BTreeSet<Cell> = named
+            .iter()
+            .flat_map(|&c| lineage.fate(c).images())
             .collect();
+        let section = |cell: Cell| matches!(cell, Cell::Face(f) if self.naming.holds_section(f));
+        // Every cell a side's fusions, merges and joins killed was a cell
+        // the side held.
+        let killed = self
+            .naming
+            .vertex_fusions
+            .rows()
+            .iter()
+            .map(|&(dead, _)| Cell::Vertex(dead))
+            .chain(
+                self.naming
+                    .edge_joins
+                    .iter()
+                    .flat_map(|(_, j)| [Cell::Vertex(j.vertex), Cell::Edge(j.gone)]),
+            )
+            .chain(self.naming.merge_groups.iter().flat_map(|(_, g)| {
+                g.absorbed
+                    .iter()
+                    .map(|&f| Cell::Face(f))
+                    .chain(g.killed_edges.iter().map(|&e| Cell::Edge(e)))
+                    .chain(g.killed_vertices.iter().map(|&v| Cell::Vertex(v)))
+            }));
+        for cell in killed {
+            if !section(cell) && !unread.contains(&cell) {
+                // The side that held it: the one holding what its end
+                // became.
+                let sides = self.listed();
+                let at = lineage.joined(cell);
+                let side = sides
+                    .iter()
+                    .find(|(_, b)| holds(b, at))
+                    .or(sides.first())
+                    .map_or(PlaneSide::Above, |&(s, _)| s);
+                return Err(FinishDesync::CellUnstated { side, cell });
+            }
+        }
         for (side, body) in self.listed() {
             let held = body
                 .vertices()
@@ -521,8 +564,7 @@ impl<'a, T: Real> Sides<'a, T> {
                 .chain(body.edges().map(|(e, _)| Cell::Edge(e)))
                 .chain(body.faces().map(|(f, _)| Cell::Face(f)));
             for cell in held {
-                let section = matches!(cell, Cell::Face(f) if self.naming.holds_section(f));
-                if !section && !images.contains(&cell) {
+                if !section(cell) && !images.contains(&cell) {
                     return Err(FinishDesync::CellUnstated { side, cell });
                 }
             }
@@ -638,6 +680,17 @@ impl<'a, T: Real> Sides<'a, T> {
                             minted.push(Cell::Vertex(v));
                         }
                     }
+                }
+            }
+            // A vertex the cut decided on its plane between two pieces
+            // that a side's join made one edge again (a graze's tangency).
+            for (_, j) in &self.naming.edge_joins {
+                let between = pieces.contains(&j.gone) || pieces.contains(&j.kept);
+                if between
+                    && self.naming.on_vertices.contains(&j.vertex)
+                    && !minted.contains(&Cell::Vertex(j.vertex))
+                {
+                    minted.push(Cell::Vertex(j.vertex));
                 }
             }
             lineage = stated(
@@ -1999,6 +2052,7 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
             sides,
             SplitNaming {
                 on_vertices: red.on_vertices.clone(),
+                edge_pieces: red.edge_pieces,
                 vertex_copies,
                 edge_copies,
                 ..SplitNaming::default()
