@@ -651,6 +651,8 @@ impl<T: AtRestPolicy> BooleanResult<T> {
 /// # Errors
 ///
 /// [`BooleanError`] — every stage's typed refusals pass through.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 pub fn union<F: crate::FinishedBody>(
     a: &F,
     b: &F,
@@ -673,6 +675,8 @@ where
 /// # Errors
 ///
 /// [`BooleanError`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 pub fn intersect<F: crate::FinishedBody>(
     a: &F,
     b: &F,
@@ -695,6 +699,8 @@ where
 /// # Errors
 ///
 /// [`BooleanError`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 pub fn subtract<F: crate::FinishedBody>(
     a: &F,
     b: &F,
@@ -761,6 +767,8 @@ where
 /// # Errors
 ///
 /// [`BooleanError`] — identical to [`union`] and friends.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 pub fn boolean_op_with<F: crate::FinishedBody>(
     op: BooleanOp,
     a: &F,
@@ -905,6 +913,8 @@ pub enum PlacedBooleanError {
 ///
 /// [`PlacedBooleanError::Placed`]: an operand's image past the box;
 /// [`PlacedBooleanError::Boolean`]: as [`boolean_op_with`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 pub fn boolean_placed<'p, F: crate::FinishedBody>(
     op: BooleanOp,
     (a, b): (Placed<'p, F>, Placed<'p, F>),
@@ -943,6 +953,8 @@ where
 /// the operation's only coincidences, and it decides none of its own.
 /// The operation puts its operand clones as its cuts left them in
 /// `clones`, where given ([`Glue::clones`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
     a: &T::Finished,
@@ -1028,6 +1040,8 @@ fn rows_name_input_cells<T: Real>(rows: &[crate::Coincidence], inputs: [&Body<T>
 }
 
 /// [`boolean_op_with`]'s body.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
     a: &T::Finished,
@@ -1057,6 +1071,8 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// [`BooleanError::Revert`]: such a line or curve. [`BooleanError::Escalated`]
 /// ([`BooleanDecision::LineEdges`]): a pair the band cannot read, an
 /// in-band reading of the input.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 fn no_unjoined_coincidence<T: geom::StoresFoot + Bounds>(
     body: &crate::body::Body<T>,
     band: Band,
@@ -1130,6 +1146,8 @@ pub(super) fn collinear_escalated(
 /// `a_doubled_line_does_not_revert::a_minted_edges_in_band_gap_is_the_operands_own`).
 /// So a reading in band is a near-coincidence of the operands' geometry,
 /// and moving it reaches the reading.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 fn coincident_wedges_disjoint<T: Decide + Bounds>(
     result: &Body<T>,
     band: Band,
@@ -1265,6 +1283,8 @@ fn cuts_in_result<T: crate::props::AtRestPolicy>(
 
 /// The pipeline behind the front door, on the caller's operands or on
 /// the ones the no-crossings sphere cut-in (M5 S13) made ([`Pass`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
     a: &Body<T>,
@@ -1805,6 +1825,8 @@ pub(super) enum Joined<T: crate::props::AtRestPolicy> {
 /// The reduction's, the no-crossings path's and the join's refusals.
 ///
 /// The reduction sweeps by `strategy`.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
     a: &Body<T>,
@@ -1986,6 +2008,8 @@ fn cut_in_made<C>(made: Result<C, BooleanError>) -> Result<Result<C, BooleanErro
 /// # Errors
 ///
 /// The re-entered op's refusals, and the respelling's.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
     (a2, b2): (&Body<T>, &Body<T>),
@@ -2062,6 +2086,8 @@ fn guard_refusal(op: BooleanOp, p: &PairVerdict) -> BooleanError {
 /// **The crossings path's section pairs**, as the interior-loop guard
 /// reads them: the reduction's sections and events, the glued pairs
 /// exempt, every pair walked.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 fn crossings_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
@@ -2462,6 +2488,8 @@ pub(crate) struct FaceRow<T: Real> {
 /// # Errors
 ///
 /// The box builder's own errors.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 pub(crate) fn face_rows<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     band: Band,
@@ -2515,6 +2543,8 @@ fn overlap_reach<T: Real>(
 /// [`ChartCache::describes`]'s, for a torn face; or
 /// [`BooleanError::ClassificationInvariant`] (`WITNESS_OFF_CARRIER`),
 /// where a witness reads off a curved face's carrier ([`witness_pair`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (a, fa): (&Body<T>, &FaceRow<T>),
     (b, fb): (&Body<T>, &FaceRow<T>),
@@ -2640,6 +2670,8 @@ fn witness_pair(
 /// point) does not resolve, or a loop walk does not close
 /// ([`crate::live::NAMES_ONLY_LIVE`] / [`crate::body::WALKS_CLOSE`];
 /// [`crate::live::OPERATORS_KEEP_LINKS`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 #[track_caller]
 fn face_boundary_meets<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
@@ -2688,6 +2720,8 @@ const WALK_PAIRS_BOXES: geom_core::k_stats::TestSite = geom_core::k_stats::TestS
 /// # Errors
 ///
 /// [`pair_verdict`]'s.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 #[allow(clippy::too_many_arguments)]
 fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
     (a, a_rows): (&Body<T>, impl IntoIterator<Item = &'r FaceRow<T>>),
@@ -2762,6 +2796,8 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
 /// [`BooleanError::ClassificationInvariant`] for a face whose surface
 /// or loops do not resolve, or whose loop walk reads it torn
 /// ([`ChartCache::describes`]), and the box builder's own errors.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Body<T>,
@@ -2933,6 +2969,8 @@ enum NoCrossings<T: Real> {
 /// them**: the sphere extent scan, then, where it asks for no cut-in,
 /// the section pass, both over what the reduction holds
 /// ([`Evidence::of`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 fn no_crossings_pass<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
@@ -3025,6 +3063,8 @@ fn section_extent_pass(
 /// [`section_extent_pass`] reads them: a verified `Rest` pair, and a
 /// glued junction whose held section is its lone tangent parallel, exempt
 /// ([`Exempt::NoCrossings`]); the sweep's touches as events.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 fn fallback_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
@@ -7276,6 +7316,8 @@ impl<'a> Held<'a> {
 /// [`coincident_wedges_disjoint`]'s overlap; [`BooleanError::ResultInvalid`]
 /// carrying the gate's findings; [`coincident_wedges_disjoint`]'s other
 /// refusals.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     body: Body<T>,
     held: &Held<'_>,
@@ -7526,6 +7568,8 @@ fn extent_scan_refusal(e: ContainError, sphere_is: Operand, face: FaceKey) -> Bo
 /// Where an arena face's surface does not resolve (D2 row 4): a torn
 /// surface is no sphere. The operands are at rest
 /// (gated).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
@@ -8030,6 +8074,8 @@ fn ball_may_reach<T: geom_brep::ScalarLanes>(
 /// # Errors
 ///
 /// [`walk_pairs`]'.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (x_is, x, x_rows): (Operand, &Body<T>, &[FaceRow<T>]),
     surface: SurfaceKey,
@@ -8982,6 +9028,8 @@ fn classify_shells<T: Decide + crate::props::AtRestPolicy>(
 /// shells, keep per Eq. 15.1's sides, and assemble the typed result.
 /// It runs only where the reduction minted no null pair, which is what
 /// certifies a deferred pair's sides ([`OnDeferred::answered`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 #[allow(clippy::too_many_arguments)]
 fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
@@ -9470,6 +9518,8 @@ fn fallback_fates<T: Decide + AtRestPolicy>(
 /// Finishes a single-operand fallback result (the merge output stage
 /// is a documented no-op on a maximal-faced operand but runs anyway —
 /// the contract is uniform), applying ∖'s B-side revert when needed.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
+// certified face boxes the sweep built; forwards and reads no bracket of its own
 #[allow(clippy::too_many_arguments)]
 fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
     op: BooleanOp,

@@ -185,6 +185,8 @@ impl<T: Real> CornerArcs<T> {
 ///   trimlines whose in-plane direction is read off the traversal, and
 ///   the patch's chart normal is folded outward against the supports'
 ///   own normal sum ([`crate::blend::arms`]).
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the planar
+// band, reading brackets only through the piece meters and seam_split_param's window test
 pub(in crate::blend) fn corner_plan<'a, T: Decide + Bounds>(
     body: &Body<T>,
     links: CornerLinks<'a, T>,
@@ -558,6 +560,8 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Decide>(
 /// on that support is the one keyed to it by
 /// `Link::face_a`/`Link::face_b` — read by support key, never by slot
 /// order.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the planar
+// band, reading brackets only through the piece meters and seam_split_param's window test
 fn chamfer_feet<T: Decide + Bounds>(
     faces: &CornerFaces,
     links: &CornerLinks<'_, T>,
@@ -801,6 +805,8 @@ pub(in crate::blend) struct CutOffPlan<'a, T: Real> {
 ///
 /// [`EndCut::plan`]'s, and [`BlendError::UnsupportedGeometry`] when a
 /// trimline is not a line or a fillet's band is not a cylinder.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the planar
+// band, reading brackets only through the piece meters and seam_split_param's window test
 pub(in crate::blend) fn cut_off_plan<'a, T: Decide + Bounds>(
     body: &Body<T>,
     link: AdmittedOpen<'a, T>,
@@ -900,6 +906,8 @@ const MITRE_NOT_AN_ELLIPSE: &str = "a turn's two cylinder bands do not meet in a
 /// surface or the section door refuses the pair definitely;
 /// [`BlendError::Escalated`] when it cannot decide the pair;
 /// [`cut_off_plan`]'s for an overrun's cut-off.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the planar
+// band, reading brackets only through the piece meters and seam_split_param's window test
 pub(in crate::blend) fn turn_plan<'a, T: Decide + Bounds>(
     body: &Body<T>,
     turn: &'a Turn<T>,
@@ -1052,6 +1060,8 @@ fn half_from<T: Decide>(
     Ok(he)
 }
 
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the planar
+// band, reading brackets only through the piece meters and seam_split_param's window test
 #[allow(clippy::type_complexity, clippy::too_many_lines)]
 pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,

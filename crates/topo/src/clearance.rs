@@ -473,6 +473,8 @@ pub struct Side<'b, T: Real> {
     pub faces: Vec<FaceKey>,
 }
 
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on
 impl<'b, T: geom_core::Certifies + CertifiedBounds> Side<'b, T> {
     /// The side's faces read into carrier windows for [`Sweep::run`],
     /// in the order of [`Self::faces`]. `which` is the side this one is
@@ -1688,6 +1690,8 @@ impl Enclosure<'_> {
     }
 }
 
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on
 impl<T: Decide + CertifiedBounds> Candidate<'_, '_, T> {
     /// **The stations of each cell its face's point door places on the
     /// face**, the first side's then the second's, each a `(u, v)` of
@@ -1763,6 +1767,8 @@ impl<T: Decide + CertifiedBounds> Candidate<'_, '_, T> {
 /// The `(u, v)` stations of one cell, each in its face's stored chart.
 pub type Stations = Vec<(f64, f64)>;
 
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on
 fn admitted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     region: &mut RegionMemo,
     side_b: bool,
@@ -1872,6 +1878,8 @@ impl Sweep {
     /// **Its readings are its report's, not the caller's log** (audit
     /// row F41): every decision the walk and `verify` take runs in
     /// [`k_stats::unlogged`]'s scope, so no caller has to keep one.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+    // (its own ledger paragraph in real.rs); no bracket of T is branched on
     pub fn run<T, W, F>(
         &self,
         wa: &Windows<'_, T>,
@@ -2561,6 +2569,8 @@ impl Bucket {
     }
 }
 
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on
 impl<T, W, F> Question<T> for Bound<'_, W, F>
 where
     T: geom_brep::ScalarLanes + CertifiedBounds,
@@ -3632,6 +3642,8 @@ impl MinSeparation {
 /// naming no face, and an enclosure that did not evaluate. Never a
 /// width, and never a budget: a budget is what the bracket's width is
 /// FOR.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on
 pub fn min_separation<T: geom_brep::ScalarLanes + CertifiedBounds>(
     a: &Side<'_, T>,
     b: &Side<'_, T>,
@@ -3843,6 +3855,8 @@ impl Bracket {
     }
 
     /// Whether either cell of a pair is decided outside its face.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+    // (its own ledger paragraph in real.rs); no bracket of T is branched on
     fn outside<T: geom_brep::ScalarLanes + CertifiedBounds>(
         &mut self,
         (i, x, a): (usize, &Window<'_, T>, Cell),
@@ -3866,6 +3880,8 @@ impl Bracket {
     /// the band of the faces, enclosed over the whole parameter box, and
     /// it bounds the faces' minimum from above up to the band at every
     /// parameter point.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+    // (its own ledger paragraph in real.rs); no bracket of T is branched on
     fn witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
         &mut self,
         (i, x, a): (usize, &Window<'_, T>, Cell),
@@ -3894,6 +3910,8 @@ impl Bracket {
     }
 }
 
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on
 impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
     fn pair(
         &mut self,
@@ -4100,6 +4118,8 @@ impl RegionMemo {
         }
     }
 
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+    // (its own ledger paragraph in real.rs); no bracket of T is branched on
     fn ask<T: geom_brep::ScalarLanes + CertifiedBounds>(
         &mut self,
         side_b: bool,
@@ -4154,6 +4174,8 @@ impl RegionMemo {
 
     /// Where the face's point door places the station `(u, v)` of
     /// window `index` ([`station_region`]).
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+    // (its own ledger paragraph in real.rs); no bracket of T is branched on
     fn station<T: geom_brep::ScalarLanes + CertifiedBounds>(
         &mut self,
         side_b: bool,
@@ -4329,6 +4351,8 @@ fn measured_allowance<T: geom_core::Certifies>(
 /// `newell_plane` (a swept segment, the sketch's `x` axis), read as
 /// stored. `refines` is the door that refuses a chart subdivision
 /// cannot narrow, whatever made it wide.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on
 fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     body: &'b Body<T>,
     face: FaceKey,
@@ -4676,6 +4700,8 @@ fn knot_domain(net: &NurbsSurface<Interval>) -> Result<ParamRect, &'static str> 
 /// A closed curve on a rectangle's boundary that winds once passes
 /// every point of that boundary, so the loop is the whole boundary and
 /// the face is the whole patch.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on
 fn iso_bounded_domain<T: Decide + CertifiedBounds>(
     rows: &crate::pcurves::Lift<T>,
     (u, v): ParamRect,
@@ -4821,6 +4847,8 @@ pub(crate) fn posed_extents_holding(
 /// line ([`iso_of`]), which coordinate it holds. A loop with no lift
 /// carries no images, which leaves the face unpresented rather than
 /// misread.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on
 fn boundary_of<T: Decide + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
@@ -6735,6 +6763,8 @@ pub struct ClearanceLane<T: geom_core::Certifies> {
     ) -> Result<crate::Geometric<'b, T>, crate::NotFinished>,
 }
 
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on
 impl<
     T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
 > ClearanceLane<T>
@@ -7157,6 +7187,8 @@ pub struct EmbeddingReport {
 /// its separators barred or admitted as that tolerance classed the
 /// edges; `band` is the question's own, the one every departure is held
 /// against.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance verdict door,
+// asking Side::windows and Sweep::run through ClearanceLane::certified; reads no bracket of T
 pub fn embedded<
     T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
 >(
@@ -7454,6 +7486,8 @@ mod wiring_rows {
 
     /// `Ok(())` when every field holds its door; otherwise the name of
     /// the first field that does not.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+    // (its own ledger paragraph in real.rs); no bracket of T is branched on
     fn holds_the_certified_clearance_lane<
         T: geom_core::Certifies
             + geom_core::CertifiedBounds
@@ -7575,6 +7609,8 @@ mod wiring_rows {
 
     /// The verdict door asked of a unit cube at `T`: whether it answers
     /// embedded, and whether that answer rests on cell pairs it read.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+    // (its own ledger paragraph in real.rs); no bracket of T is branched on
     #[allow(clippy::expect_used)]
     fn the_verdict_door_on_a_cube<T>() -> (bool, bool)
     where

@@ -36,7 +36,7 @@
 //! **Not "allowlisted", which is what this said before.** The amendment
 //! ratifies the box constructors to write the COMPOUND `Decide + Bounds`
 //! form; these write the sole form, which needs no ratification, so
-//! `scripts/gates/bounds-allowlist.sh` neither lists this file nor is
+//! `scripts/gates/bounds-allowlist.sh` neither asks a marker here nor is
 //! able to see it — a sole bracket bound is its planted must-not-fire
 //! case. The rule covers this module; the gate does not.
 

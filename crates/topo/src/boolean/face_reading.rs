@@ -126,6 +126,8 @@ pub(super) type Store<'a, T> =
 ///
 /// [`BooleanError::ClassificationInvariant`] for a window whose why is a
 /// fault; a placement's or a ball's escalation; a stale face.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
+// carrying the bound to call Walk and the edge prune
 pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
     (y, face_is): (&Body<T>, super::Operand),
     face: FaceKey,
@@ -414,6 +416,8 @@ pub(super) fn place_meeting<T: geom_brep::ScalarLanes>(
 /// # Errors
 ///
 /// [`super::carrier_touch::off_face`]'s.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
+// carrying the bound to call Walk and the edge prune
 pub(super) fn window_off_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
@@ -434,6 +438,8 @@ pub(super) fn window_off_face<T: geom_brep::ScalarLanes + Bounds>(
 /// # Errors
 ///
 /// [`ball_off_face`]'s and the stretch reading's.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
+// carrying the bound to call Walk and the edge prune
 pub(super) fn cluster_off_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     (face, surface): (FaceKey, &geom::Surface<T>),
@@ -466,6 +472,8 @@ pub(super) fn cluster_off_face<T: geom_brep::ScalarLanes + Bounds>(
 /// edge the placement could not tell from the foot lies inside it and
 /// answers `false`; the placement is asked only of a foot every member
 /// stands clear of.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
+// carrying the bound to call Walk and the edge prune
 pub(super) fn ball_off_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
@@ -524,6 +532,8 @@ pub(super) fn ball_off_face<T: geom_brep::ScalarLanes + Bounds>(
 ///
 /// A member's clearance in the band's gap, where no member is decided
 /// inside the ball.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
+// carrying the bound to call Walk and the edge prune
 pub(super) fn ball_clear_of_boundary<T: Decide + Bounds>(
     y: &Body<T>,
     face: FaceKey,
@@ -731,6 +741,8 @@ pub(super) type JoinedEnd<'a, T> = (
 /// # Errors
 ///
 /// [`run_clear_of_boundary`]'s and the stretch reading's.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
+// carrying the bound to call Walk and the edge prune
 pub(super) fn joined_on_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
@@ -835,6 +847,8 @@ fn every_candidates_walk(each: geom_brep::curve_face::Each<Walked>) -> Option<Wa
 ///
 /// The walk's kernel fault, by its words (`Err(what)`): the stretch
 /// reading refuses only as [`BooleanError::ClassificationInvariant`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading,
+// carrying the bound to call Walk and the edge prune
 fn walk_joined<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     (face, surface): (FaceKey, &geom::Surface<T>),
