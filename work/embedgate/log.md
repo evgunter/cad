@@ -579,3 +579,4 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - Docs and the PR body are done.
   - topo shows the 13 known reds; the sweep torus family 363/364 (known).
   Merges after CI.
+- 2026-12-15 23:37Z (orchestrator): PR 9426 CI at c213a9706d. Lint is green, closure shows the 12 base reds, and the kernel job is still running. The slow set is red on 4 topo source-scan or unit tests (live public-surface door, live raw curve reads, face_normal hand fold, euler fan mev TiedVertexUnread), none in 9426's files. The gate lane is checking them on gate 9cc11090d2 before the merge.
