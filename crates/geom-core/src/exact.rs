@@ -1246,3 +1246,6 @@ mod tests {
         assert!(checked > 0, "the oracle read nothing; {}", fuzz::replay());
     }
 }
+
+#[cfg(test)]
+mod review_probe;
