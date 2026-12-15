@@ -347,3 +347,23 @@ So until the switch lands, a shelled document's witness cannot
 certify at its own nominal. The parity test
 (`crates/editor-core/tests/the_lanes_record_alike_at_the_nominal_interval.rs`)
 pins `vessel` and `cup` to this row; the switch removes both pins.
+
+## Measured on the gate's landing census (2026-12-15): the two window rows
+
+This census covers PR 9341's closure reds that the closure run (run
+49464544852) never reached. On `embedgate/gate` `9c2e89f274`, in CI's
+closure config, the two rows refused at a window above now refuse on
+the pair budget at the shell's cavity finish:
+- `sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges`
+  is refused `ShellError::NotValid { EmbeddingUncertified { Budget {
+  Pairs { 65,536 } }, 2v1, 9v1 } }`
+  (`crates/sweep/tests/sf2b_r2_probes.rs:234`, "conical wedge a quarter
+  turn");
+- `shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows` is
+  refused the same, at `2v1`/`9v1`
+  (`crates/sweep/tests/shell7_seam_corner.rs:838`).
+
+Each takes about a minute at opt-level 1. Both shell on main
+`adb627477f`. The window refusal of 2026-11-13 no longer stands, so
+"Window: 2" above is now 0, and these two join the out-of-pairs rows.
+Their pair has not been traced.
