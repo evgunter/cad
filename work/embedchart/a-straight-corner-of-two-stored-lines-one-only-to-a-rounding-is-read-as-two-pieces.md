@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-14
 priority: P1
 cost: M
-branch: embedchart/straight-rounding
+design: true
 pr: 9408
 ---
 
