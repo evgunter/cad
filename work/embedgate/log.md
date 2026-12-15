@@ -482,3 +482,10 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - The gate lane pushed directly to embedgate/gate at db09e30ddb. It first reported 59b1d7c4dd and corrected that itself.
 - (a) The slow-set pin: `fat ∖ thin` refuses exactly one EmbeddingUncertified on {3v1, 8v3}, kind open. It takes 262 s.
 - (c) A new P2 row, the-nested-kiss-pair-spends-the-pair-budget-where-it-refused-second-order-at-once. 8v3 does not own 3v1; edges 3v1 and 7v7 are tied by an edge–edge record, so since 9341 the cusp is not read across the tie. The ask: across a tie, if both faces leave on one side, refuse SecondOrder at once.
+- 2026-12-15 13:58Z (orchestrator): CI on PR 9376 at a9e81129c0.
+  - Green: lint, the slow set, corrupt input.
+  - mesh is red, as it is on the base.
+  - The kernel job ran sweep::all, since the change filter picked it up from the E1 re-pin. It stopped at 2279/8206 with 47 failed, 43 of them unique sweep::all tests.
+  - Every one is in the landing census's known classes: pinned_corners ×8 (A), face_face_touch ×3 (E1/F), the grazing and slab rows, bool3 (G), curved_notch and m5 f4 (D), and the late-alphabet tests.
+  - That agrees with the lane's workspace census: all 86 reds after the change were red on the gate already, with nothing moving from built to refused.
+  - Closure is still running.
