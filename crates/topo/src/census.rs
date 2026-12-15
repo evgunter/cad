@@ -24898,6 +24898,10 @@ mod edges_meet_rows {
         Band::linear(Tol::witness()).unwrap()
     }
 
+    fn eps() -> f64 {
+        Tol::witness().eps()
+    }
+
     /// A lone edge of `body` on `curve` over `(t0, t1)`.
     fn lone<T: Decide + crate::props::AtRestPolicy>(
         body: &mut Body<T>,
@@ -24961,10 +24965,10 @@ mod edges_meet_rows {
     /// **A pair is read in key order, whichever order it is asked in.**
     /// The edge–edge lane reads two segments differently in the two
     /// orders at the band's edge (a unit segment crossed at right angles
-    /// by one `3e-9` long), which is why [`edges_meet`] takes the pair in
+    /// by one `3ε` long), which is why [`edges_meet`] takes the pair in
     /// key order. A body holds no edge that short (its span is in band at
     /// its birth), so the reading is pinned on a unit edge crossed by one
-    /// `3e-8` long: asked either way, at `f64` and at `Interval`, it names
+    /// `30ε` long: asked either way, at `f64` and at `Interval`, it names
     /// the pair lesser key first and answers alike. Red where the reading
     /// takes the pair in the order it is asked.
     #[test]
@@ -24978,8 +24982,8 @@ mod edges_meet_rows {
             );
             let short = lone(
                 &mut body,
-                &line::<T>([0.0, -1.5e-8, 0.0], [0.0, 1.0, 0.0]),
-                (0.0, 3e-8),
+                &line::<T>([0.0, -15.0 * eps(), 0.0], [0.0, 1.0, 0.0]),
+                (0.0, 30.0 * eps()),
             );
             let names = |e| if e == long { "long" } else { "short" };
             let geo = snapshot(&body);
@@ -25013,7 +25017,7 @@ mod edges_meet_rows {
         };
         let (l, s) = (
             [[-0.5, 0.0, 0.0], [0.5, 0.0, 0.0]],
-            [[0.0, -1.5e-9, 0.0], [0.0, 1.5e-9, 0.0]],
+            [[0.0, -1.5 * eps(), 0.0], [0.0, 1.5 * eps(), 0.0]],
         );
         assert_ne!(
             lane(l, s),
