@@ -55,7 +55,11 @@ use geom_core::{Point3, Vec3};
 /// while the quotient is a normal number, and rounds to the nearest
 /// subnormal below that.
 fn binade(x: f64) -> f64 {
-    f64::from_bits(x.to_bits() & 0x7ff0_0000_0000_0000).max(f64::MIN_POSITIVE)
+    match geom_core::exact::exponent(x) {
+        Some(e) => geom_core::pow2(e.max(-1022)),
+        None if x.is_finite() => f64::MIN_POSITIVE,
+        None => f64::INFINITY,
+    }
 }
 
 /// **The one rule for an input that is not finite: the certificate
@@ -1828,6 +1832,38 @@ mod tests {
             f64::INFINITY
         );
         assert!(cert_spindle(-0.5, 1.0, uv, [true, false, false]).is_finite());
+    }
+
+    /// **`binade` is the largest power of two not above `|x|`**, the
+    /// least normal at zero and below it, `+∞` for a non-finite `x`:
+    /// against the exponent field masked off the bits, over every class
+    /// of `f64`.
+    #[test]
+    fn binade_is_the_largest_power_of_two_not_above() {
+        let masked =
+            |x: f64| f64::from_bits(x.to_bits() & 0x7ff0_0000_0000_0000).max(f64::MIN_POSITIVE);
+        let mut rng = test_utils::fuzz::start("cert-binade");
+        let mut xs = vec![
+            0.0,
+            -0.0,
+            1.0,
+            -3.0,
+            f64::MAX,
+            f64::MIN_POSITIVE,
+            f64::from_bits(1),
+        ];
+        xs.extend([f64::INFINITY, f64::NEG_INFINITY, f64::NAN]);
+        for _ in 0..test_utils::fuzz::scaled(2000) {
+            xs.push(f64::from_bits(rng.next_u64()));
+        }
+        for x in xs {
+            assert_eq!(
+                super::binade(x).to_bits(),
+                masked(x).to_bits(),
+                "{x:e}; {}",
+                test_utils::fuzz::replay()
+            );
+        }
     }
 
     /// **A triangle the verdict certifies within δ lies within δ of its

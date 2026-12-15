@@ -5495,7 +5495,10 @@ fn a_flap_through_a_pinched_cap_at_its_vertex_never_holds() {
 /// held value
 /// (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`).
 ///
-/// Red if either corner is read by no presentation.
+/// Red if either corner is read by no presentation, or if two arcs of
+/// the node's two different ellipses are read as one conic (`injective`'s
+/// `one_stated_conic`): the `f64` body then refuses `Departure` at an
+/// edge.
 #[test]
 fn a_nodes_corners_hold() {
     let builds = [
@@ -5543,7 +5546,8 @@ fn a_nodes_corners_hold() {
 /// (`work/embedchart/a-crosss-cap-and-wall-refuse-across-their-rim-at-interval.md`):
 /// red when that is read, and then the pin goes. Some solid holds at
 /// `Interval`, so the lens is parted there too. Red if a lens refuses at
-/// second order, or a solid refuses under another name.
+/// second order (as it does where two arcs of different ellipses are read
+/// as one conic), or a solid refuses under another name.
 #[test]
 fn a_nodes_lens_is_parted_by_its_pencil() {
     let mut lens_at_interval = 0;
@@ -9470,7 +9474,7 @@ fn revolved_on(plane: SketchPlane<f64>, verts: Vec<(Point2<f64>, f64)>) -> Body<
 /// Each stored end is at the apex by the band, so the extent reaches
 /// `v = 0`, and each meridian ends at the apex's vertex, so it runs on
 /// to the apex's side. Red, `Uncertified` on the departure arm, where
-/// the extent moves only across `chart_slack`, or the meridian must
+/// the extent is not moved to the apex, or the meridian must
 /// cover its side to within the cover's own `few_ulps`.
 #[test]
 fn cones_far_from_the_origin_hold_across_their_apexes() {
@@ -11317,9 +11321,10 @@ fn a_ball_at_the_base_cuts_rim_corner_is_never_read_embedded() {
 /// cell with the rod. It does NOT pin `one_stated_conic`'s reading of two
 /// arcs: the section here is one ellipse, and the row is green whatever
 /// that reading answers. The body rows that go red when it admits too
-/// much are owed where a cut cone whose section is two arcs holds
-/// (`work/embedcone/two-arcs-of-one-ellipse-stated-a-quarter-turn-apart-are-not-one-conic.md`,
-/// with PR 7605).
+/// much are [`a_nodes_corners_hold`] and
+/// [`a_nodes_lens_is_parted_by_its_pencil`]; no cut cone's verdict
+/// rests on it, since a cap cut's two shared arcs are read as one run
+/// whether or not they are one conic.
 #[test]
 fn a_ball_through_a_split_cylinders_wall_and_cut_cap_at_its_section_crosses() {
     use topo::clearance::Embedding;

@@ -151,3 +151,26 @@ noted):
 - **What `parted_on_faces` read**: a part of 4 corners on the plane side
   and the curved side whole, on every row of the first five where it was
   read.
+
+## Measured on the gate's landing census (2026-12-15)
+
+The EMBEDGATE landing census of the at-rest gate covered the `sweep::all`
+tests that PR 9341's closure run (run 49464544852) never reached. Each
+test below is green on main `adb627477f` and red on `embedgate/gate`
+`9c2e89f274`, run in CI's closure config (`--profile ci`, opt-level 1).
+So each one is a **gate-landing blocker**. The pair was read off the
+refusal. Kinds and edges come from a probe that was measurement only,
+at the gate's refusal, on the first refusing body. This row's priority
+is left as it is.
+
+The two `section_end_poses` rows in this row's Plane/Plane table no
+longer refuse `Budget(Depth)`. They now refuse `Uncertified { Departure }`.
+Both reach the split's finish as `ResultNotAtRest`:
+- `section_end_poses::a_section_end_reads_the_same_wherever_the_part_sits`
+  (`crates/sweep/tests/section_end_poses.rs:692`): `2v1`/`6v1` at vertex
+  `1v1`, and `4v1`/`8v3` at edge `10v1`, by pose;
+- `section_end_poses::along_the_miss_the_vertex_and_its_section_end_read_one_offset`
+  (`:743`): `2v1`/`6v1` at vertex `1v1`.
+
+Same faces, same shared vertex, but the refusal arm changed: departure
+(touching pairs) rather than the distance path. Not traced.

@@ -16,6 +16,18 @@
 # and at opt 0 its tests ran that code unoptimized. The measurement is in
 # work/green/kernel-shard-long-pole-is-one-test-binary.md.
 #
+# THE STACK. Kernel generics built at opt 0 keep a stack slot for every
+# temporary, so their frames are several times larger than at opt 1:
+# `topo`'s `split_edge_landing` at `Sym<Interval>` takes 538 KB, and the
+# 78-frame stack of `trim_3_windows_interval`'s holed-cylinder row comes
+# to 2.09 MB, over a Rust test thread's default 2 MiB. That row passes at
+# opt 1 on 2 MiB and at opt 0 on 4 MiB, so the overflow is the cost of
+# this wrapper, not the kernel's depth. Every place that sets this wrapper
+# also sets RUST_MIN_STACK=8388608 (8 MiB, twice the measured need) for the
+# test threads it runs. A row that pins a door's depth runs its subject on
+# a stack of a stated size (`test_utils::own_thread::on_the_smallest_stack`),
+# which RUST_MIN_STACK does not change.
+#
 # CAD_OPT0_LOG, when set, gets one line per integration binary:
 # `rewrote <src>` or `kept <src> <cargo's opt-level>`. ci.yml's test job
 # checks it against the binaries the build wrote, so a wrapper that stops
