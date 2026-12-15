@@ -182,15 +182,10 @@ pub(super) fn at_crossing(
     phi: Phi<'_>,
     (u, v): (f64, f64),
 ) -> Interval {
-    let r = Interval::refused();
-    let p = UvWindow::new(u, u, v, v)
-        .and_then(|w| boxes.point_over(w))
-        .unwrap_or_else(|| geom_core::Point3::new(r, r, r));
-    let q = phi.framed(crate::ssi::enclose::Box3 {
-        x: p.x,
-        y: p.y,
-        z: p.z,
-    });
+    let q = phi.framed(
+        UvWindow::new(u, u, v, v)
+            .map_or_else(crate::ssi::enclose::refused_box, |w| boxes.points_box(w)),
+    );
     phi.floor_metres(phi.value(q), q)
 }
 

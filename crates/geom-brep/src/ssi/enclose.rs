@@ -1298,23 +1298,6 @@ impl UvWindow {
     }
 }
 
-/// Control-net enclosures for a NURBS chart over a parameter rectangle
-/// — the ℝ⁴ lane's substrate (module docs).
-///
-/// Every reading is a hull of control coefficients over the span cells
-/// the rectangle touches, so it is a **convexity fact**, never an
-/// evaluation: no sampling, no rounding-mode games, and refinement
-/// shrinks it. The point box uses the Cartesian net directly (positive
-/// weights make `S` a convex combination of the local control points,
-/// which is exactly the rational hull property); the derivative box
-/// is the hull of the quotient bound's coefficient ratios over each
-/// cell's net cut to the rectangle ([`CellNet::cut`]), so it shrinks with the
-/// rectangle below a span cell too.
-///
-/// The cells are the surface's own, or a [`CellGrid`]'s: the same
-/// surface's net refined in certification arithmetic, whose finer cells
-/// read tighter hulls. Evaluation ([`NurbsBoxes::rect_box`]'s midpoint)
-/// and the boundary rows always read the surface itself.
 /// **The wall's box over a window, read in two steps**
 /// ([`NurbsBoxes::rect_read`]): the first-order box, and that box met
 /// with the wall's points over the window ([`NurbsBoxes::point_over`]),
@@ -1342,10 +1325,34 @@ impl<T: CertifiedBounds> RectRead<'_, '_, T> {
         if w.u.start() == w.u.end() && w.v.start() == w.v.end() {
             return self.first;
         }
-        self.first.meet_sound(self.boxes.points_box(w))
+        let points = self.boxes.points_box(w);
+        // Both readings are of the same cut nets, so a window the
+        // first-order box certifies has certified points too.
+        debug_assert!(
+            !(certified(self.first) && !certified(points)),
+            "the first-order box certifies over {w:?} where the points refuse"
+        );
+        self.first.meet_sound(points)
     }
 }
 
+/// Control-net enclosures for a NURBS chart over a parameter rectangle
+/// — the ℝ⁴ lane's substrate (module docs).
+///
+/// Every reading is a hull of control coefficients over the span cells
+/// the rectangle touches, so it is a **convexity fact**, never an
+/// evaluation: no sampling, no rounding-mode games, and refinement
+/// shrinks it. The point box uses the Cartesian net directly (positive
+/// weights make `S` a convex combination of the local control points,
+/// which is exactly the rational hull property); the derivative box
+/// is the hull of the quotient bound's coefficient ratios over each
+/// cell's net cut to the rectangle ([`CellNet::cut`]), so it shrinks with the
+/// rectangle below a span cell too.
+///
+/// The cells are the surface's own, or a [`CellGrid`]'s: the same
+/// surface's net refined in certification arithmetic, whose finer cells
+/// read tighter hulls. Evaluation ([`NurbsBoxes::rect_box`]'s midpoint)
+/// and the boundary rows always read the surface itself.
 #[derive(Debug)]
 pub(crate) struct NurbsBoxes<'a, T: CertifiedBounds> {
     surface: &'a NurbsSurface<T>,
@@ -1904,7 +1911,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
 
     /// [`Self::point_over`] as a box, over the window clamped to the knot
     /// domains; refused where that is.
-    fn points_box(&self, w: UvWindow) -> Box3 {
+    pub(crate) fn points_box(&self, w: UvWindow) -> Box3 {
         self.point_over(self.clamped(w))
             .map_or_else(refused_box, |p| Box3 {
                 x: p.x,
@@ -2552,6 +2559,11 @@ fn translate(
 }
 
 /// The box every reading over a window that names no region answers.
+/// Whether every axis of `b` is certified.
+fn certified(b: Box3) -> bool {
+    b.x.is_certified() && b.y.is_certified() && b.z.is_certified()
+}
+
 pub(crate) fn refused_box() -> Box3 {
     Box3 {
         x: Interval::refused(),

@@ -9,8 +9,9 @@
 //! treated one of four ways ([`face_walk`]):
 //!
 //! - dropped where a component of `F`, enclosed over the piece by the
-//!   two charts' boxes ([`NurbsBoxes::rect_box`]: the first-order box
-//!   met with the restricted net's hull), is zero-free;
+//!   two charts' boxes ([`NurbsBoxes::rect_box_unless`]: the first-order
+//!   box, met with the wall's points over the piece where that box alone
+//!   leaves the component's zero open), is zero-free;
 //! - kept where the Krawczyk operator of `F` restricted to the face maps
 //!   the piece strictly into its own interior: exactly one solution,
 //!   enclosed by the image;

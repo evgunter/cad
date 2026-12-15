@@ -94,8 +94,8 @@
 use std::cell::{Cell, RefCell};
 
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
-use geom_core::k_stats::decide;
-use geom_core::{Band, Interval, Margin, Sign, Vec3};
+use geom_core::k_stats::{decide, decide_reported, gate_rejection};
+use geom_core::{Band, Interval, Margin, Sign, SizedPass, Vec3};
 
 use crate::ssi::SsiError;
 use crate::ssi::enclose::{NurbsBoxes, UvWindow};
@@ -141,7 +141,8 @@ pub(super) enum Declined {
     /// Hessian's determinant straddling zero, or its value or determinant
     /// not certified; or a piece of a crease line, or a crossing of two,
     /// neither regular along the line nor excluded. With the band's
-    /// escalation where the cell's `φ` in metres reads in band there.
+    /// escalation where the cell's `φ` in metres reads within the band
+    /// there, decided Zero or in band.
     Floor((f64, f64), Option<geom_core::Indeterminate>),
     /// A critical point proved alone, its value in band but not decided
     /// zero, at the point: the band's escalation, which the pose answers
@@ -258,10 +259,21 @@ pub(super) fn sweep(
         }
         .filter(|_| cell.window().is_some())
     };
-    // Why a cell's `φ` in metres is neither excluded nor decided Zero:
-    // the band's escalation, where it reads in band.
+    // Why a cell's `φ` in metres is not excluded: the band's escalation,
+    // where it reads within the band, decided Zero or in band. A cell
+    // decided within zero of the partner is nearer than one in band.
     let in_band =
-        |metres: Interval| decide("spline_sweep_excluded", Margin::of(metres), band).err();
+        |metres: Interval| match decide_reported("spline_sweep_excluded", Margin::of(metres), band)
+        {
+            Ok(d) if d.sign == Sign::Zero => Some(gate_rejection(
+                "spline_sweep_excluded",
+                d,
+                band,
+                SizedPass::NonZero,
+            )),
+            Ok(_) => None,
+            Err(why) => Some(why),
+        };
     let cell_in_band = |cell: UvRect| value(cell).ok().and_then(in_band);
     let excluded = RefCell::new(Vec::new());
     // The points decided so far; why the sweep stopped, once it has.
@@ -339,13 +351,14 @@ pub(super) fn sweep(
                 }
             },
         );
+        // Why the sweep stopped outranks how the walk to the floor ended.
+        if let Some(declined) = stopped.get() {
+            return Sweep::Declined(declined);
+        }
         match read {
             Err(SsiError::CellBudget { .. }) => return Sweep::Declined(Declined::Budget),
             Err(_) => return Sweep::Declined(Declined::Unread),
             Ok(()) => {}
-        }
-        if let Some(declined) = stopped.get() {
-            return Sweep::Declined(declined);
         }
     }
     let decided = decided.into_inner();

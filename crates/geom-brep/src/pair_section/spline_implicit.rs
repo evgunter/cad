@@ -863,11 +863,12 @@ pub(super) fn read_crossing(
         .map_err(crossing_refused)
 }
 
-/// **An in-band pose never answers the certified empty**
-/// (`crates/geom-brep/README.md`: anything in band escalates): the
-/// whole reading's `section`, where the sweep declined at a floor cell
-/// whose `φ` in metres reads in band, escalates in its place when it
-/// lists no component and decides no tangency. Any other answer stands.
+/// **A floor cell within the band never lets the certified empty
+/// stand** (`crates/geom-brep/README.md`: anything in band escalates):
+/// the whole reading's `section`, where the sweep declined at a floor
+/// cell whose `φ` in metres reads within the band (decided Zero, or in
+/// band), escalates in its place when it lists no component and decides
+/// no tangency. Any other answer stands.
 ///
 /// # Errors
 ///

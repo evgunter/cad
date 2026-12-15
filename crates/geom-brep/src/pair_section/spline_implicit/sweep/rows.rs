@@ -555,9 +555,9 @@ fn the_gradient_is_bounded_over_the_cell() {
 /// definite and its height decided zero: a touch, decided Zero, and no
 /// loop outside it. The dome scaled to `10⁻⁷` m deep, its top half an
 /// escalation below the plane, is a critical point whose height is in
-/// band, not decided, and the sweep declines there: in band at the point
-/// where the operator isolates it (at ε 1e-6 and 1e-12), and at the floor
-/// or the budget where it does not. Red against a
+/// band, not decided, and the sweep declines there in band, at the point
+/// the operator isolates. Red against the escalation lost (a floor cell
+/// or the budget, which hand the pose to the whole reading), against a
 /// declined cell read as regular, against the exclusion read past zero
 /// rather than past the band (the shallow top's cells read below the
 /// plane, joined to the sides, and the in-band touch is proved away),
@@ -585,10 +585,7 @@ fn a_critical_point_decided_zero_is_a_touch() {
     let shallow = net(&|i, j| g[i] + g[j]);
     let got = swept(&level(0.5 * band().escalate()), &shallow);
     assert!(
-        matches!(
-            got,
-            Sweep::Declined(Declined::Floor(..) | Declined::InBand(..) | Declined::Budget)
-        ),
+        matches!(got, Sweep::Declined(Declined::InBand(..))),
         "above the shallow dome: {got:?}"
     );
 }

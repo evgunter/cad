@@ -617,6 +617,39 @@ fn a_touch_with_a_large_sphere_at_a_side_is_no_exclusion() {
     );
 }
 
+/// **A side top within the band's zero is no certified empty.** The
+/// half dome of [`a_touch_with_a_large_sphere_at_a_side_is_no_exclusion`],
+/// its top on the side `v = 0`, half the band's zero below a sphere of
+/// radius 1 and of radius 100, and below a plane: the operator isolates
+/// no zero on the side, so the sweep declines at a floor cell whose `φ`
+/// is decided Zero, and the whole reading excludes every cell on its
+/// exact test; the floor cell's escalation answers the empty. Red
+/// against a floor cell decided Zero carrying no escalation (each reads
+/// `Ok(Counted([]))`).
+#[test]
+fn a_side_top_within_the_zero_band_is_no_certified_empty() {
+    let (gx, gy) = ([-0.25, 0.25, -0.25], [0.0, 0.0, -1.0]);
+    #[allow(clippy::cast_precision_loss)]
+    let half_dome = patch(2, 2, &|i, j| {
+        (pt(0.5 * i as f64, 0.5 * j as f64, gx[i] + gy[j]), 1.0)
+    });
+    let gap = 0.5 * band().zero();
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(pt(0.5, 0.5, gap), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    for (what, partner) in [
+        ("sphere r 1", sphere(pt(0.5, 0.0, 1.0 + gap), 1.0)),
+        ("sphere r 100", sphere(pt(0.5, 0.0, 100.0 + gap), 100.0)),
+        ("plane", plane),
+    ] {
+        let got = read(&half_dome, &partner);
+        assert!(
+            escalated(&got),
+            "a half dome's side top half the zero band below a {what} reads {got:?}"
+        );
+    }
+}
+
 /// **A torus corner in the band is no clear corner.** At the point of the
 /// torus `(1, 0.9)` at meridian angle 120°, `0.85` of the band's
 /// escalation inside it, the pass's corner reading is a floor on the
