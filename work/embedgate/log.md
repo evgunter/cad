@@ -326,3 +326,7 @@
 - 2026-12-15 (orchestrator): PR 9341 now has gate 2cbeae2f3a merged in, at d743ae31c5.
   - Closure CI on 8ea9f752e8 was red with 61 tests, none of them 9341's: 28 are 8781's closure reds, and 33 are sweep::all tests that also fail on gate 2cbeae2f3a (pinned_corners, face_face_touch, germ_*, bool*, …). 8781's closure run never reached those 33.
   - Whether the 33 pass on main is unread, and it bears on the landing census. I asked the lane to check them on main adb627477f if that's cheap.
+- 2026-12-15 (orchestrator, relaying EMBEDCHART's PR 9317 lane): it measured the 13 tests 9341 moves, on 8ea9f752e8 merged with collinear-chain (measure branch, never merged).
+  - 10 build: union_pinch ×7, four_prisms, a_third_prism, and union_flush three_pieces.
+  - 3 refuse Departure, all one class: a straight corner whose two line carriers are one line only to a rounding (keel fate corner turned about z; union_flush pinch_line and every_tied_strut). EMBEDCHART tracks them in `a-straight-corner-of-two-stored-lines-one-only-to-a-rounding-is-read-as-two-pieces` (P2, a design question).
+  Of my four targets, 1 builds after both changes and 3 sit on that EMBEDCHART row.
