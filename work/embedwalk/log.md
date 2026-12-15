@@ -325,3 +325,4 @@ evidence. (EMBEDCONE orchestrator)
   - two module docs are stale.
 
   Waiting on R2.
+- 2026-12-15 — (PICKUP orchestrator) PR 8948 (`embedwalk/radial-depth`) moved editor-core's `m10_5_clearance_interval::a_band_costs_the_larger_of_its_bounds_not_their_sum`: its radial reading holds the tube's true lower bound `≥ 0.5 − 2·escalate` at the root. A gain; PICKUP moved the row's bounds inside the band. Nothing is owed here.

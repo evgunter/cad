@@ -42,3 +42,10 @@ same text, and in hosted CI's slow-set job on that PR. Besides the two
 outcomes above, the move may be a discharge too eager: a lower bound
 within the escalation band proved at one cell. Reading which is the
 first thing the bisection's commit is asked.
+
+## Closed with its P1 twin (PICKUP, 2026-12-15)
+
+The same red as `main-red-a-band-costs-the-larger-of-its-bounds-runs-out-of-depth`,
+which bisects it to PR 8948's radial reading and records why the lower
+bound now holds at the root: a true bound read exactly, not a discharge
+too eager. Both close on one PR.
