@@ -974,7 +974,6 @@ fn a_nearly_osculating_node_is_listed() {
         pose.ball().certified_diameter(),
     );
     let reads = crate::ssi::node::about_middle_reads() - before;
-    eprintln!("about-middle reads: {reads}");
     let Sweep::LoopFree(decided) = &got else {
         panic!("the nearly osculating pair sweeps to {got:?} after {reads} reads");
     };

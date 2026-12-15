@@ -4,7 +4,7 @@ kind: issue
 title: The node jet's rational second order costs fifty times ders, and stage 2 left three parallel readings
 status: open
 opened: 2026-12-14
-priority: P3
+priority: P2
 cost: M
 ---
 
@@ -25,11 +25,20 @@ the raised nets. Measured per call (test profile, 2000 windows):
 | polynomial p=2 q=4 | 0.10 ms | 0.12 ms | 0.29 ms | 0.50 ms |
 
 The cheaper reading, the quotient rule over native nets as
-`geom::rect_jet` does, is wider and was not taken. No committed row takes
-a rational wall through `node::read`, so nothing goes red if this path
-slows further (the one measurement, `curved::rows::probe_rational_dome_touch`,
-was not committed). The unit: commit a rational row through the sweep,
-then weigh the native-net reading against it.
+`geom::rect_jet` does, is wider and was not taken.
+
+Since PR 9313 every window a chart's slope is read over against a curved
+partner pays this read (`ChartPhi::partial`, `ChartPhi::about_middle`):
+each sweep cell the sweep reads for regularity, each side-pass strip and
+each one-arc window. PR 9313's review measured it per cell: the read
+about the middle adds about 13 % to `regular` on a polynomial wall
+(1.1–1.8 ms against 8–14 ms for the first-order reading), and about
+100 % on a rational one (10–17 ms against 9–15 ms), so `regular` roughly
+doubles on a rational wall. The one committed sweep row on a rational
+wall, `curved::rows::a_side_lying_on_the_sphere_is_a_side_region`
+(`standing`, weight `1/√2`), reads 7 cells, so no row measures that
+cost. The unit: commit a rational row through the sweep with a real
+cell count, then weigh the native-net reading against it.
 
 ## Untested path
 

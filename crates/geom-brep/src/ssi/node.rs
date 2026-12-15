@@ -7,6 +7,9 @@
 //! in `X`, and where `K` lies strictly inside `X` it holds one: the
 //! zero exists, and every matrix in `∇²φ(X)` is invertible, so it is the
 //! only one.
+//! `m`, `∇φ(m)`, `∇²φ(X)` and `X − m` are one centred form
+//! ([`AboutMiddle`]), which a chart's slope over a window is also read
+//! through at second order ([`super::enclose::ChartPhi::partial`]).
 //!
 //! The regularity sweep decides its critical points by it
 //! (`pair_section::spline_implicit::sweep::critical`), and limb 3 reads a

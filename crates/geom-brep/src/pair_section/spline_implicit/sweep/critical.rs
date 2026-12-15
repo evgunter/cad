@@ -40,6 +40,10 @@
 //! A box over a knot reads the jets of every span it touches, hulled, so
 //! a box at a knot reads a hull the Krawczyk test may not fit, and its
 //! cell is halved on.
+//!
+//! The crease pass's readings live here too, through the same jet: `φ`
+//! and its slope along a piece of a crease line ([`along_line`]), and
+//! `φ` at a crossing of two ([`at_crossing`]).
 
 use geom_core::interval::certification::Certification;
 use geom_core::{Band, Bounds, Interval, MarginDiag, Vec3};
