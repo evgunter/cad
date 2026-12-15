@@ -377,3 +377,7 @@
     - (3) join_pierce outer lane → EMBEDCORNER `a-plane-face-whose-every-vertex-lies-in-one-cell-is-read-by-no-presentation` (closest, unconfirmed).
     - (4) rest_nested_strut → no row; it gets a new EMBEDCORNER row.
     These go to main as a rows-only PR (embedgate/closure-d-rows), so their owners read them.
+- 2026-12-15 (orchestrator): PR 9376 (interior-loop guard before the finish, plus the E1 re-pin) is open, head d070dc92fb.
+  - Workspace census: 20,426 tests, none moving from built to refused. 9 guard refusals move BoundaryMeetsItself→guard, and 7 tests turn green: the 5 E2 tests, the die slab and one face_face_touch.
+  - Of 86 reds after, all were already red on the gate. 18 of them are late-alphabet sweep tests the closure run never reached; they're new landing-census input, and the gate lane is checking them on main.
+  - A single Opus review is dispatched: it's a refusal-order change only, with no Ok path added.
