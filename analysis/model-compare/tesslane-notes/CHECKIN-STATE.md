@@ -1378,3 +1378,9 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 ## 2026-12-15 00:38Z
 - Fork 12: lane ran the owns-neither branch (forced threshold, cell A): FLAW — a full-circle rim shared between an owner face and a non-owner face gets BOTH positions of a merged line (ev12/lane-ownsneither-0037Z.md). Addendum 46 sent to both designers 00:38Z (problem @ 68db30ba6c): runs so far + the one question. Next addendum = 47. The [ev] PR does NOT open until this is settled and re-run. v9 draft's rule sentence will change.
 - PR 9324: checks running (1 success, 2 in progress at 00:37Z).
+
+## 2026-12-15 00:39Z (check-in)
+- main b7d15085b8; no tracker commit on work/tesslane beyond 401fe516a2 (non-merge). No new comment from Ev since 23:52Z. PR 9324 checks in progress (lint, app, budget meter, slow set, closure).
+- PR 9312 REVIEW: early MAJOR, DEMONSTRATED (lens/review-major-cost-0038Z.md): lens read_face calls feet for every curved chain x every boundary point, no cull -> quadratic in hole count; plate with 400 holes 69-81x slower (debug), identical triangle counts (no cut made). 1,740 probes: 0 wrong meshes, 0 regressions, 378 base refusals now mesh. Full report to follow. IMPLEMENTER session_01BJC3B58fVaSgjzUZ14pg3a told 00:39Z (next; it is idle) to start the cull + cost row LOCALLY, no push until I say; second message with the full fix list owed.
+- Fork 12 far rim (b): State 3 K1024 at delta 1e9/1/0.1 and eps 1e-9/1e-12: all 48 mesh, bytes identical across the two eps; eps 1e-6: boolean refuses the body (ring radius = eps), not the mesher.
+- Check-in re-armed for 01:10Z (trig_01KUGyvc6EbLMrpGarcCxVsn).
