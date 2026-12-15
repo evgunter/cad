@@ -132,7 +132,8 @@ Ev's standing instructions for implementation work:
   B (and C), with each side's argument, **never saying which model
   wrote which** (Ev, 2026-09-25: so Ev's judgement is not biased).
   The reports stay with the fork's record on its analysis branch.
-  Act on the `For the orchestrator` sections yourself. Every such fork is a row in the design-fork
+  Act yourself on what a report says apart from the design (missing
+  context, errors in the brief, defects off the question). Every such fork is a row in the design-fork
   experiment ([[experiments]]), recorded per
   `docs/DESIGN-FORK-PROTOCOL.md`.
 - **Keep an orchestrator log of decisions made unilaterally** and keep

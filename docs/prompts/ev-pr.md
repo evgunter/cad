@@ -1,8 +1,10 @@
 # Writing an `[ev]` PR
 
-Read this in full before you open or rewrite an `[ev]` PR, and before
-you write a `## For Ev` section. When to open one is "Asking Ev" in
-`CLAUDE.md`; this is how it reads (Ev, PR 9304, 2026-12-14).
+Read this in full before you open or rewrite an `[ev]` PR. A designer
+reads it too and keeps it in mind, since the orchestrator writes the PR
+from the designers' reports (`designer.md`, "The report"). When to open
+one is "Asking Ev" in `CLAUDE.md`; this is how it reads (Ev, PR 9304,
+2026-12-14).
 
 **The principle: Ev decides from the PR alone, so what reaches Ev is a
 question of design with its reasons.** Ev knows `docs/DESIGN.md` and its

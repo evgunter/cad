@@ -129,13 +129,12 @@ Questions that tend to decide between final states here:
 
 ## 5. The report
 
-The report has two sections, clearly delimited.
-
-**`## For Ev`** is what the orchestrator writes the `[ev]` PR's body from,
-and may quote. Write it as you would put the decision to Ev: read
-`docs/prompts/ev-pr.md` in full and write it to that. It is unsigned — do not
-name yourself, your model, or any other lane. Ev reads the PR on a phone, so
-lead with the decision.
+The report is for the orchestrator, who writes the `[ev]` PR's body from the
+designers' reconciled reports. It need not follow `docs/prompts/ev-pr.md`, but
+read that file and keep it in mind: the orchestrator will need the answers it
+asks for (the rule behind the change, the design principle it follows from,
+why it is right as a final state, every coherent alternative and why it lost),
+so the report should hold them. Lead with the decision.
 
 - **Recommendation** first. If more than one answer is defensible, say so:
   lay out each with its pros and cons and which way you lean, rather than
@@ -149,11 +148,10 @@ lead with the decision.
 - Confidence (`sure` / `likely` / `unsure`) on the recommendation and on each
   load-bearing claim. Cite by name; line numbers rot.
 
-**`## For the orchestrator`** is not forwarded. Put here what the orchestrator
-needs and Ev does not: context you were missing and what you assumed in its
-place, claims you could not check, errors in the brief, and defects you found
-off the question (file them per the usual rules, or say where they belong). If
-the brief is too thin to design from, return early with only this section and
-your questions.
+Apart from the design, say what the orchestrator needs in order to act on it:
+context you were missing and what you assumed in its place, claims you could
+not check, errors in the brief, and defects you found off the question (file
+them per the usual rules, or say where they belong). If the brief is too thin
+to design from, return early with only your questions.
 
 ≤150 lines in total.
