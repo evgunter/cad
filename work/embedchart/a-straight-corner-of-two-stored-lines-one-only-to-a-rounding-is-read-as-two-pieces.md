@@ -2,11 +2,12 @@
 id: a-straight-corner-of-two-stored-lines-one-only-to-a-rounding-is-read-as-two-pieces
 kind: issue
 title: A straight corner whose two line edges are one line only to a rounding (a turned pose) is read as a corner's two pieces, and a flush pair across it refuses Departure
-status: dispatched
+status: closed
 opened: 2026-12-14
 priority: P1
 cost: M
 branch: embedchart/straight-rounding
+closed: 2026-12-15
 ---
 
 ## Finding
@@ -23,3 +24,13 @@ Found by `embedchart/collinear-chain` (the straight corner, `present_plane`'s `s
 - **What would certify it**: a reading of a corner straight to the band, a half-plane with a conceded strip. That changes what is certified, so it is a design question (EMBEDCORNER's presentation, `present_plane`), not a local fix.
 
 
+
+## Closed (2026-12-15, lane `embedchart/straight-rounding`)
+
+Designer 1 (`embedchart/design-straight-rounding-1`, `notes/design-straight-rounding-1.md`) found the premise misplaced: the corner's two pieces already cover its sector, convex, straight to a rounding or reflex. What was missing was a separator for one piece pair, and the fix needs no reading of straight to the band (S1, rejected: it concedes a strip beside an unshared edge). Designer 2 converged on it.
+
+- **The rule** (`first_order`, `parted_at_its_vertex` in `crates/topo/src/injective.rs`): beside a shared edge, a piece whose zero is a shared vertex `V` alone is parted from every piece of the partner re-presented against `{V}`, by a plane through `V` (`planes_through` on `{V}`, `wedges_apart`). Every other piece is parted against the partner's own presentation (`pieces_parted`). `notch_apart` is the same rule over `present_notch`'s two pieces. Nothing is conceded, no angle is asked, and no ratified text changes.
+- **The straight arm is retired** (`present_plane`'s `straight`, from PR 9317). A straight corner is a corner's two pieces again, and its piece across the unshared edge is parted at the vertex. Re-measured with the arm disabled, it lost nothing (below).
+- **Witnesses**, on the land commit merged with `embedgate/gate` `cc4e2bca86`: all three build, and all three refuse `Departure` with the rule switched off. Over `three_solids_on_one_line`, `union_flush_onto_edge_contact`, `a_keel_on_the_floor_subtracts_as_a_slit`, `coincident_line_wedges` and editor-core's `union_pinch_member_order`, nothing else moves, with the rule off or the straight arm off.
+- **Census at the door** (`TMP_GATE`, main + the rule, `ci` profile): topo 5,199 tests / 4,525 asks, the rule certifies nowhere; sweep 3,053 / 19,035 asks, 49 tests reach the rule or the arm; editor-core 3,371 / 17,753 asks, 6 tests. With the rule off, the only moved verdicts are 13 `Refused` → `Embedded` in sweep's `near_tangent_pierce_poses` (`a_section_edge_read_in_band_of_its_face_refuses_typed` 7, `the_band_edge_runs_escalate_on_the_measured_value` 6). Those are result bodies at a cube face `±1e-9` rad off a prism edge, built to their closed form, refused before at `Departure` on a corner a rounding off straight: this row's class. No `Crosses` moved. With the straight arm off, no verdict moved.
+- **The sibling**, a both-shared chain one line only to a rounding, is filed on EMBEDSMOOTH's slate: `work/embedsmooth/a-both-shared-straight-chain-one-line-only-to-a-rounding-falls-to-the-two-line-cross-product.md`.
