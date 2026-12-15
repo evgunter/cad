@@ -187,40 +187,6 @@ pub(crate) fn compute_chords(
     ))
 }
 
-/// [`compute_chords`] as a unit row of one pass calls it: every chart
-/// face's domain read at the routes' band, and nothing declined.
-#[cfg(test)]
-pub(crate) fn witness_chords(
-    body: &Body<f64>,
-    delta: f64,
-    routes: &crate::tessellate::Routes,
-    vids: &HashMap<topo::VertexKey, u32>,
-    positions: &mut Vec<geom_core::Point3<f64>>,
-    bounds: &mut FaceBounds,
-) -> Result<(ChordPass, crate::division::Division), TessellateError> {
-    let domains: Vec<(FaceKey, topo::pcurves::FaceLift<f64>)> = body
-        .faces()
-        .filter(|&(fk, _)| routes.lane(fk) == Ok(Some(crate::tessellate::Lane::Trimmed)))
-        .filter_map(|(fk, _)| {
-            Some((
-                fk,
-                crate::trimmed::face_domain(body, fk, routes.band()).ok()?,
-            ))
-        })
-        .collect();
-    let lifts = domains.iter().map(|(fk, lift)| (*fk, lift)).collect();
-    compute_chords(
-        body,
-        delta,
-        routes,
-        &lifts,
-        vids,
-        positions,
-        bounds,
-        &crate::division::Declined::new(),
-    )
-}
-
 /// Topology vertex `vk`'s mesh id, its miss named `what`.
 fn vertex_id(
     vids: &HashMap<topo::VertexKey, u32>,
@@ -1170,6 +1136,39 @@ fn sides_of(body: &Body<f64>, ek: EdgeKey) -> Result<topo::EdgeSides, Tessellate
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod tests {
     use super::*;
+
+    /// [`compute_chords`] as a unit row of one pass calls it: every chart
+    /// face's domain read at the routes' band, and nothing declined.
+    pub(crate) fn witness_chords(
+        body: &Body<f64>,
+        delta: f64,
+        routes: &crate::tessellate::Routes,
+        vids: &HashMap<topo::VertexKey, u32>,
+        positions: &mut Vec<geom_core::Point3<f64>>,
+        bounds: &mut FaceBounds,
+    ) -> Result<(ChordPass, crate::division::Division), TessellateError> {
+        let domains: Vec<(FaceKey, topo::pcurves::FaceLift<f64>)> = body
+            .faces()
+            .filter(|&(fk, _)| routes.lane(fk) == Ok(Some(crate::tessellate::Lane::Trimmed)))
+            .filter_map(|(fk, _)| {
+                Some((
+                    fk,
+                    crate::trimmed::face_domain(body, fk, routes.band()).ok()?,
+                ))
+            })
+            .collect();
+        let lifts = domains.iter().map(|(fk, lift)| (*fk, lift)).collect();
+        super::compute_chords(
+            body,
+            delta,
+            routes,
+            &lifts,
+            vids,
+            positions,
+            bounds,
+            &crate::division::Declined::new(),
+        )
+    }
     use crate::nurbs_cert::tests::Domination;
     use crate::sizing::{
         cone_face_rho_max, cone_grid_step, sphere_face_widest_cos, sphere_grid_steps,

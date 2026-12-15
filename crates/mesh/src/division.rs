@@ -218,34 +218,8 @@ impl FaceDivision {
     /// each line's copies inside it, a line read at its source face's
     /// `u` bitwise there. A copy within [`Self::merge`] of the window's
     /// end is that end, and is not laid.
-    pub(crate) fn columns(&self, (u0, u1): (f64, f64), face: FaceKey) -> Vec<Column> {
-        let (t0, t1) = {
-            let (a, b) = (self.map.theta(u0), self.map.theta(u1));
-            (a.min(b), a.max(b))
-        };
-        let mut out = Vec::new();
-        for (line, l) in self.lines.iter().enumerate() {
-            #[allow(clippy::cast_possible_truncation)]
-            let (m0, m1) = (
-                ((t0 - l.theta) / TAU).floor() as i64,
-                ((t1 - l.theta) / TAU).ceil() as i64,
-            );
-            for m in m0..=m1 {
-                #[allow(clippy::cast_precision_loss)]
-                let mut u = self.map.u(l.theta + TAU * m as f64);
-                if let Some((f, at)) = l.source
-                    && f == face
-                    && (u - at).abs() < TAU / 2.0
-                {
-                    u = at;
-                }
-                if u > u0 + self.merge && u < u1 - self.merge {
-                    out.push(Column { u, line });
-                }
-            }
-        }
-        out.sort_by(|a, b| a.u.total_cmp(&b.u));
-        out
+    pub(crate) fn columns(&self, window: (f64, f64), face: FaceKey) -> Vec<Column> {
+        copies(&self.lines, self.map, face, window, self.merge)
     }
 
     /// The chart's map, `(sign, offset)`.
@@ -565,6 +539,13 @@ fn assert_route(had: Map, again: Map, a: &Rim, b: &Rim) {
     );
 }
 
+/// **[`LINE_RESOLUTION`] rounding allowances, in angle**: at the run's
+/// coordinate scale `scale` (the largest norm of its rims' points), on
+/// its least rim radius `rho`, where an angle is the shortest length.
+fn resolution(scale: f64, rho: f64) -> f64 {
+    LINE_RESOLUTION * crate::cert::rounding_allowance(scale) / rho
+}
+
 /// The distance between two angles round the turn.
 fn round_turn(a: f64, b: f64) -> f64 {
     let d = (a - b).rem_euclid(TAU);
@@ -773,19 +754,51 @@ fn fixed_of(
     out
 }
 
-/// Each copy of `lines` inside the open span `(lo, hi)` of face chart
-/// `map`, by line index and `u`, a line read at its source bitwise on
-/// its source face.
-fn inside(lines: &[Line], map: Map, face: FaceKey, (lo, hi): (f64, f64)) -> Vec<(usize, f64)> {
-    let d = FaceDivision {
-        run: face,
-        map,
-        step: 0.0,
-        merge: 0.0,
-        lines: lines.to_vec(),
-        carried: BTreeMap::new(),
+/// **Each copy of `lines` in face chart `map` inside the window
+/// `(u0, u1)`**, ascending: a line read at its source face's `u` bitwise
+/// there, and a copy within `merge` of the window's end not read, that
+/// end being the line there.
+fn copies(
+    lines: &[Line],
+    map: Map,
+    face: FaceKey,
+    (u0, u1): (f64, f64),
+    merge: f64,
+) -> Vec<Column> {
+    let (t0, t1) = {
+        let (a, b) = (map.theta(u0), map.theta(u1));
+        (a.min(b), a.max(b))
     };
-    d.columns((lo, hi), face)
+    let mut out = Vec::new();
+    for (line, l) in lines.iter().enumerate() {
+        #[allow(clippy::cast_possible_truncation)]
+        let (m0, m1) = (
+            ((t0 - l.theta) / TAU).floor() as i64,
+            ((t1 - l.theta) / TAU).ceil() as i64,
+        );
+        for m in m0..=m1 {
+            #[allow(clippy::cast_precision_loss)]
+            let mut u = map.u(l.theta + TAU * m as f64);
+            if let Some((f, at)) = l.source
+                && f == face
+                && (u - at).abs() < TAU / 2.0
+            {
+                u = at;
+            }
+            if u > u0 + merge && u < u1 - merge {
+                out.push(Column { u, line });
+            }
+        }
+    }
+    out.sort_by(|a, b| a.u.total_cmp(&b.u));
+    out
+}
+
+/// Each copy of `lines` strictly inside the span `(lo, hi)` of face
+/// chart `map`, by line index and `u` ([`copies`], nothing merged into
+/// the span's ends).
+fn inside(lines: &[Line], map: Map, face: FaceKey, span: (f64, f64)) -> Vec<(usize, f64)> {
+    copies(lines, map, face, span, 0.0)
         .into_iter()
         .map(|c| (c.line, c.u))
         .collect()
@@ -817,7 +830,7 @@ fn lay_run(
         }
         rho = rho.min(members.rims[home[&edge]].radius);
     }
-    let resolution = LINE_RESOLUTION * crate::cert::rounding_allowance(scale) / rho;
+    let resolution = resolution(scale, rho);
     let mut own: BTreeMap<EdgeKey, Vec<f64>> = BTreeMap::new();
     for &(edge, t) in cut {
         if home.contains_key(&edge) {
@@ -863,11 +876,18 @@ fn lay_run(
             );
         }
         // `repeat_columns`' shape: a vertex seen at two `u` with exactly
-        // one line strictly between them raises the run's count.
+        // one line strictly between them raises the run's count where a
+        // count can clear it: where that line is a division point, and the
+        // step is still past half the span (under it, every span holds two
+        // division points but where a fixed line merges them away).
         let one_between = r.maps.iter().any(|(f, &map)| {
-            members.repeated[f]
-                .iter()
-                .any(|&span| inside(&lines.lines, map, *f, span).len() == 1)
+            members.repeated[f].iter().any(|&(lo, hi)| {
+                lines.step > (hi - lo) / 2.0
+                    && matches!(
+                        inside(&lines.lines, map, *f, (lo, hi))[..],
+                        [(l, _)] if lines.lines[l].point.is_some()
+                    )
+            })
         });
         if !one_between {
             break lines;

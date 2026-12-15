@@ -268,6 +268,27 @@ fn position_of(body: &Body<f64>, fk: FaceKey) -> usize {
 
 /// Mesh `before` into a memo, close the picture, mesh `after` through
 /// it, and answer which faces (by arena position) were misses.
+/// Whether faces `a` and `b` share an edge on a circle.
+fn shares_a_circle(body: &Body<f64>, a: FaceKey, b: FaceKey) -> bool {
+    body.edges().any(|(_, edge)| {
+        let face = |he| {
+            body.get_loop(body.get_half_edge(he).unwrap().parent_loop)
+                .unwrap()
+                .face
+        };
+        let (f, g) = (face(edge.he_plus), face(edge.he_minus));
+        let circle = matches!(
+            body.get_curve_geom(edge.curve)
+                .unwrap()
+                .certified()
+                .unwrap()
+                .carrier(),
+            geom::Curve3::Circle(..)
+        );
+        circle && ((f, g) == (a, b) || (f, g) == (b, a))
+    })
+}
+
 fn misses_between(before: &Body<f64>, after: &Body<f64>) -> Vec<usize> {
     let mut memo = PatchMemo::new();
     let first = through(&mut memo, before, DELTA);
@@ -577,10 +598,24 @@ fn the_trimmed_lane_misses_when_a_pcurve_changes_and_hits_when_a_plane_does() {
         shifted_any = true;
     }
     assert!(shifted_any, "the wall's loop carries stored pcurves");
+    // The wall lays a lattice and its circle is a rim, so the rim's chord
+    // points are its run's division read in the wall's chart
+    // (`crates/mesh/README.md` `[mesh.sizing]`): the face across the rim
+    // reads them, and they move with the nudge. Every other face reads
+    // nothing that moved.
+    let across_the_rim: Vec<usize> = base
+        .faces()
+        .map(|(fk, _)| fk)
+        .filter(|&fk| fk != wall && shares_a_circle(&base, wall, fk))
+        .map(|fk| position_of(&base, fk))
+        .collect();
+    assert_eq!(across_the_rim.len(), 1, "the wall's one circular rim");
+    let mut want = vec![at, across_the_rim[0]];
+    want.sort_unstable();
     assert_eq!(
         misses_between(&base, &moved),
-        vec![at],
-        "only the wall reads its pcurves"
+        want,
+        "the wall reads its pcurves, and the face across its rim the rim's chords"
     );
 
     // The cap's stored plane rotated: the wall reads its own chart and

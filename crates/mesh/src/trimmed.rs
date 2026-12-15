@@ -458,7 +458,7 @@ pub(crate) const BOUNDARY_CLEARANCE: f64 = 1.0 / 16.0;
 /// nappe holds the apex inside an edge, which no finished body has:
 /// finish refuses a chart singularity in a face's closure that is not a
 /// vertex (`topo::ValidationError::ChartSingularityNotAVertex`).
-fn walkable(surface: &Surface<f64>, lift: &FaceLift<f64>, apex: bool) -> bool {
+fn walkable(surface: &Surface<f64>, lift: &FaceLift<f64>, apex: impl FnOnce() -> bool) -> bool {
     if !matches!(surface, Surface::Cylinder { .. } | Surface::Cone { .. })
         || !lift.rings().is_empty()
     {
@@ -473,8 +473,8 @@ fn walkable(surface: &Surface<f64>, lift: &FaceLift<f64>, apex: bool) -> bool {
         return false;
     };
     match crate::ruled_walk::rim_runs(&line) {
-        1 => apex,
-        2 => !apex,
+        1 => apex(),
+        2 => !apex(),
         _ => false,
     }
 }
@@ -482,11 +482,12 @@ fn walkable(surface: &Surface<f64>, lift: &FaceLift<f64>, apex: bool) -> bool {
 /// **The analytic row of a face the chart lane lays a lattice on**, or
 /// `None` where it lays none: a face off an analytic chart, or one the
 /// walk takes ([`walkable`]). `lift` is the face's domain
-/// ([`face_domain`]), and the apex the walk reads is a loop vertex on a
-/// singular point of the row at `band`, as [`singular_vertices`] reads
-/// it. A vertex whose place there the band does not decide answers
-/// `None`: the lane refuses that face at its own turn. The division of
-/// the turn reads its runs here (`crate::division`).
+/// ([`face_domain`]), and the apex the walk reads, only on a face of the
+/// walk's shape, is a loop vertex on a singular point of the row at
+/// `band`, as [`singular_vertices`] reads it. A vertex whose place there
+/// the band does not decide answers `None`: the lane refuses that face
+/// at its own turn. The division of the turn reads its runs here
+/// (`crate::division`).
 pub(crate) fn lattice_row<'s>(
     body: &Body<f64>,
     fk: FaceKey,
@@ -495,16 +496,28 @@ pub(crate) fn lattice_row<'s>(
     band: geom_core::Band,
 ) -> Option<AnalyticRow<'s>> {
     let row = AnalyticRow::of(body, fk, surface).ok()?;
-    let mut apex = false;
-    for lifted in every_loop(lift).flat_map(Lift::rows) {
-        let edge = body.get_half_edge(lifted.half_edge)?.edge;
-        let (a, b) = body.edge_vertices(edge)?;
-        for vk in [a, b] {
-            let p = topo::readback::vertex_point(body, vk).ok()?;
-            apex |= row.is_singular(p, band).ok()?;
+    let mut undecided = false;
+    let apex = || {
+        let mut apex = false;
+        for lifted in every_loop(lift).flat_map(Lift::rows) {
+            let ends = body
+                .get_half_edge(lifted.half_edge)
+                .and_then(|he| body.edge_vertices(he.edge));
+            let Some((a, b)) = ends else {
+                undecided = true;
+                return false;
+            };
+            for vk in [a, b] {
+                match topo::readback::vertex_point(body, vk).map(|p| row.is_singular(p, band)) {
+                    Ok(Ok(at)) => apex |= at,
+                    _ => undecided = true,
+                }
+            }
         }
-    }
-    (!walkable(surface, lift, apex)).then_some(row)
+        apex
+    };
+    let walks = walkable(surface, lift, apex);
+    (!walks && !undecided).then_some(row)
 }
 
 /// **The chart points row `i` of `lift` runs between**, its entry and its
@@ -657,7 +670,7 @@ pub(crate) fn tessellate_trimmed(
     // walked, and every other face takes the lattice.
     let straight = straight_sides(body, lift)?;
     if let ChartRow::Analytic(ref a) = row
-        && walkable(surface, lift, !singular.is_empty())
+        && walkable(surface, lift, || !singular.is_empty())
     {
         assert!(
             division.is_none(),
@@ -4609,8 +4622,15 @@ pub(super) mod tests {
         }
         let mut bounds = crate::nurbs_cert::FaceBounds::new();
         let routes = crate::tessellate::Routes::witness(&body);
-        crate::chords::witness_chords(&body, 5e-3, &routes, &vids, &mut positions, &mut bounds)
-            .unwrap();
+        crate::chords::tests::witness_chords(
+            &body,
+            5e-3,
+            &routes,
+            &vids,
+            &mut positions,
+            &mut bounds,
+        )
+        .unwrap();
         let rims = body
             .edges()
             .filter(|(_, edge)| {
@@ -4837,7 +4857,7 @@ pub(super) mod tests {
         }
         let mut bounds = crate::nurbs_cert::FaceBounds::new();
         let routes = crate::tessellate::Routes::witness(&body);
-        let (chords, _): (ChordPass, _) = crate::chords::witness_chords(
+        let (chords, _): (ChordPass, _) = crate::chords::tests::witness_chords(
             &body,
             delta,
             &routes,
@@ -5071,7 +5091,7 @@ pub(super) mod tests {
                 }
                 let mut bounds = crate::nurbs_cert::FaceBounds::new();
                 let routes = crate::tessellate::Routes::witness(&body);
-                let (chords, _): (ChordPass, _) = crate::chords::witness_chords(
+                let (chords, _): (ChordPass, _) = crate::chords::tests::witness_chords(
                     &body,
                     delta,
                     &routes,
@@ -5914,9 +5934,15 @@ pub(super) mod tests {
         }
         let mut bounds = crate::nurbs_cert::FaceBounds::new();
         let routes = crate::tessellate::Routes::witness(&body);
-        let (chords, _): (ChordPass, _) =
-            crate::chords::witness_chords(&body, 1e-2, &routes, &vids, &mut positions, &mut bounds)
-                .unwrap();
+        let (chords, _): (ChordPass, _) = crate::chords::tests::witness_chords(
+            &body,
+            1e-2,
+            &routes,
+            &vids,
+            &mut positions,
+            &mut bounds,
+        )
+        .unwrap();
         let mut with_poles = 0;
         for (fk, face) in body.faces() {
             let surface = body.face_surface(fk).unwrap();
@@ -6684,9 +6710,15 @@ pub(super) mod tests {
             positions.push(p);
         }
         let mut bounds = crate::nurbs_cert::FaceBounds::new();
-        let (chords, division): (ChordPass, _) =
-            crate::chords::witness_chords(body, delta, &routes, &vids, &mut positions, &mut bounds)
-                .unwrap();
+        let (chords, division): (ChordPass, _) = crate::chords::tests::witness_chords(
+            body,
+            delta,
+            &routes,
+            &vids,
+            &mut positions,
+            &mut bounds,
+        )
+        .unwrap();
         let tol = crate::sizing::SizingTols {
             delta,
             eps: crate::sizing::Eps::at(witness),
@@ -7568,7 +7600,7 @@ pub(super) mod tests {
                 }
                 let mut bounds = crate::nurbs_cert::FaceBounds::new();
                 let routes = crate::tessellate::Routes::witness(&body);
-                let (chords, _) = crate::chords::witness_chords(
+                let (chords, _) = crate::chords::tests::witness_chords(
                     &body,
                     1e-2,
                     &routes,
