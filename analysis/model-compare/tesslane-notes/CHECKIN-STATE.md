@@ -1348,3 +1348,7 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 
 ## 2026-12-15 00:12Z
 - Fork 12 drafts updated for the agreed text: wt-ev-one-division README (uncommitted; saved as ev12/README-draft-v9.diff; constants named LINE_MERGE 2^-20 and LINE_RESOLUTION 2^10 — names are mine, the unit must match); ev12/JOINT-ForEv-v9-draft.md written to docs/prompts/ev-pr.md's order (sentence, setting, principle [one-way]/[simple.uniform], why, alternatives, cost), with a RESULT placeholder for the lane's State 3 runs. Next: on the lane's deciding cells, fill RESULT, send v9 to both designers for a yes (addendum 46), then log entry + fork-log row + open the [ev] PR.
+
+## 2026-12-15 00:23Z
+- CONTAINER RESTARTED ~00:20Z. Disk survived (all worktrees, notes, uncommitted README draft in wt-ev-one-division). Cone-apex subagent aa54fcccab5a7167c was stopped with one local unpushed commit 09b5b14dbe; RESUMED by SendMessage to its id (finish verification, push, report). Cloud lanes unaffected. Check-in still armed for 00:38Z.
+- PR 9304 head 844db922a9a: checks 5 success, 16 skipped. Waits for Ev.
