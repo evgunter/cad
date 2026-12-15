@@ -41292,10 +41292,13 @@ mod presentation_rows {
     ///   `Local`. Red if `apart` is not asked of a far reading. In
     ///   `(0.2, 1.002) × (−0.003, 0.9659)`, which that run does not reach:
     ///   read.
-    /// - Defence, no check alone turning them red: `O` turned out of the
-    ///   circle at `V` (the corner at `V` is reflex): `Local`. `O′` shared
-    ///   too ([`far_end_of`]): `Structural`, the corner at `V′` read by no
-    ///   corner reading and not from `V` ([`far_read`]).
+    /// - `O′` shared too: `Structural`, the corner at `V′` read by no
+    ///   corner reading and not from `V` ([`far_read`]). Red if
+    ///   [`far_end_of`] admits a shared `O′`, a bound on the reading's
+    ///   scope; for soundness it is defence, as the pair's other face,
+    ///   across `O′` too, is then not read across the curve alone.
+    /// - Defence, no check alone turning it red: `O` turned out of the
+    ///   circle at `V` (the corner at `V` is reflex): `Local`.
     #[test]
     fn a_planes_short_arc_between_two_corners_is_read_from_both_ends() {
         // Every case is read before any is asserted, so a red names each
