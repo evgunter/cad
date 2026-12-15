@@ -23317,6 +23317,82 @@ mod same_solid_tangent_lines {
         }
     }
 
+    /// REVIEW PROBE: the bore fixture's faces, their meet, and how the
+    /// verdict moves with the faces' length ALONG the ruling.
+    #[test]
+    fn review_probe_bore_meet_and_height() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let escalate = band.escalate();
+        eprintln!("PROBE escalate={escalate:e}");
+        for (mult, ub, (z0, z1), (a0, a1, b0)) in [
+            (3.0, 0.3, (0.2, 0.8), (-0.5, 0.5, -0.3)),
+            (3.0, 0.3, (0.45, 0.55), (-0.5, 0.5, -0.3)),
+            (3.0, 0.3, (0.49, 0.51), (-0.5, 0.5, -0.3)),
+            (3.0, 0.1, (0.2, 0.8), (-0.5, 0.5, -0.1)),
+            (3.0, 0.02, (0.2, 0.8), (-0.5, 0.5, -0.02)),
+            (3.0, 0.02, (0.0, 1.0), (-0.5, 0.5, -0.02)),
+            (1.0, 0.3, (0.2, 0.8), (-0.5, 0.5, -0.3)),
+            (2.0, 0.3, (0.2, 0.8), (-0.5, 0.5, -0.3)),
+            (2.5, 0.3, (0.2, 0.8), (-0.5, 0.5, -0.3)),
+            (10.0, 0.3, (0.2, 0.8), (-0.5, 0.5, -0.3)),
+            (10.0, 0.05, (0.2, 0.8), (-0.5, 0.5, -0.05)),
+            (30.0, 0.02, (0.2, 0.8), (-0.5, 0.5, -0.02)),
+            (100.0, 0.3, (0.2, 0.8), (-0.5, 0.5, -0.3)),
+            (15.0, 0.3, (0.2, 0.8), (-0.5, 0.5, -0.3)),
+            (20.0, 0.3, (0.2, 0.8), (-0.5, 0.5, -0.3)),
+            (25.0, 0.3, (0.2, 0.8), (-0.5, 0.5, -0.3)),
+            (40.0, 0.3, (0.2, 0.8), (-0.5, 0.5, -0.3)),
+            (1000.0, 0.03, (0.2, 0.8), (-0.5, 0.5, -0.03)),
+            (1000.0, 0.1, (0.2, 0.8), (-0.5, 0.5, -0.1)),
+            (100000.0, 0.003, (0.2, 0.8), (-0.5, 0.5, -0.003)),
+            (100000.0, 0.01, (0.2, 0.8), (-0.5, 0.5, -0.01)),
+            (100.0, 0.3, (0.4999, 0.5001), (-0.5, 0.5, -0.3)),
+            // offset windows: wall over (a0, a1), bore over (b0, ub): the two overlap only over (b0, a1)
+            (100.0, 0.3, (0.2, 0.8), (-0.5, 1e-3, -1e-3)),
+            (100.0, 0.3, (0.2, 0.8), (-0.5, 1e-2, -1e-2)),
+            (100.0, 0.3, (0.2, 0.8), (-0.5, 0.1, -0.1)),
+            (1000.0, 0.3, (0.2, 0.8), (-0.5, 1e-3, -1e-3)),
+            (100.0, 0.3, (0.2, 0.8), (-0.5, 0.0, 0.0)),
+        ] {
+            let d = mult * escalate;
+            let mut body = Body::<f64>::new();
+            let (fa, _) = cyl_wall_sheet_keyed(&mut body, frame(0.0, 1.0, 1.0), CylKey::Bare, (a0, a1), (0.0, 1.0), tol);
+            let (fb, _) = cyl_wall_sheet_keyed(&mut body, frame(d, 1.0 - d, 1.0), CylKey::Bare, (b0, ub), (z0, z1), tol);
+            crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+            crate::test_support_fixtures::set_sheet_sense(&mut body, fa, true, tol);
+            crate::test_support_fixtures::set_sheet_sense(&mut body, fb, false, tol);
+            body.merge_all_solids().unwrap();
+            let ca = crate::cover::face_cover(&body, fa, band).unwrap();
+            let cb = crate::cover::face_cover(&body, fb, band).unwrap();
+            let ball = geom_brep::ExtentBall::of_cover_boxed(&ca.meet(cb));
+            // The walls' greatest parting over the bore sheet: the bore's
+            // point at angle u, its distance inside the unit wall.
+            let part = |u: f64| {
+                let (x, y) = (d + (1.0 - d) * u.cos(), (1.0 - d) * u.sin());
+                1.0 - x.hypot(y)
+            };
+            let worst = part(ub.min(a1)).max(part(b0.max(a0)));
+            let rest = crate::boolean::tangent_pair_at_rest(&body, fa, fb, band);
+            let rest = match rest {
+                Ok(crate::boolean::RestTangent::Locus { reach, overlap, .. }) => format!("Locus overlap={overlap:?} reach={reach:?}"),
+                Ok(_) => "other".to_owned(),
+                Err(e) => format!("{e:?}").chars().take(200).collect(),
+            };
+            eprintln!("PROBE   rest=..{rest}");
+            let errors = census_and_certify(&body, &ContactRecords::default(), band, tol, None);
+            let said: Vec<String> = errors.iter().map(|e| match e {
+                ValidationError::CuspEdgesMissing { .. } => "CUSP".to_owned(),
+                ValidationError::CensusEscalated { cause } => format!("esc {} {:?}", cause.predicate.unwrap_or("?"), cause),
+                other => format!("{other:?}").chars().take(60).collect(),
+            }).collect();
+            eprintln!(
+                "PROBE d={mult}band wall=({a0},{a1}) bore=({b0},{ub}) z=({z0},{z1}) meet_diam={:?} true_max_parting={:.3e} (= {:.4} bands) said={said:?}",
+                ball.diameter(), worst, worst / escalate
+            );
+        }
+    }
+
     /// A unit cylinder holding a bore of radius 1 − δ tangent to it from
     /// inside, in one solid with no record: the bore a sheet over ±`ub`
     /// rad and heights `zb`, which parts from the wall by at most

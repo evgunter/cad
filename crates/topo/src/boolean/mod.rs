@@ -9215,6 +9215,7 @@ fn touch_reach_of<T: geom_brep::ScalarLanes>(
         })
     });
     let across = around.map_or(whole, |around| geom_brep::cover_reach_about(meet, &around));
+    let across = if std::env::var_os("RV_MUT_ACROSS").is_some() { whole } else { across };
     Ok(contact_verify::TouchReach { whole, across })
 }
 
@@ -9533,6 +9534,9 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     };
     // 3. The tangency table along the witness.
     use crate::contact::{TangentVerdict, Uncertified};
+    if std::env::var_os("RV_PROBE").is_some() {
+        eprintln!("RVPROBE door faces=({fa:?},{fb:?}) kinds={kinds:?} t=({t0:?},{t1:?}) meet_ball={meet:?} table_reach={table_reach:?}");
+    }
     let (verdict, table_log) = geom_core::k_stats::detached(|| {
         contact_verify::tangency_reading(
             &sa,

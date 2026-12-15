@@ -686,6 +686,9 @@ fn tangent_pass<T: Decide>(
         // last — computing it early must not let it refuse before the
         // first-order test (which can rule the pair out) has spoken.
         let so = Margin::sagitta(jet.kappa_rel.abs() - drift, sag_arm);
+        if std::env::var_os("RV_PROBE").is_some() {
+            eprintln!("RVPROBE table sample kappa_rel={:?} arm={arm:?} sag_arm={sag_arm:?} extent={extent:?} across={across:?}", jet.kappa_rel);
+        }
         // Both readings run detached so the second-order one's
         // escalation reaches the frame's log only where the outcome
         // rests on it (`k_stats::splice_superseded`, below).
