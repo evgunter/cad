@@ -164,7 +164,7 @@ pub use editor_core::clearance::{
 /// carrier of a sealed key.
 pub use editor_core::clearance::{
     CellBudget, CellReceipt, CertificateArm, DischargeWidths, EngineRefusal, SelectionRefusal,
-    SharedCell, Which,
+    SharedCell, TangentReading, Which,
 };
 
 /// **Every clearance requirement of `doc`, answered at nominal**: the

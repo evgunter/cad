@@ -9841,14 +9841,14 @@ mod pattern_presets_are_recognised_as_themselves {
 /// closure property): each refusal a [`pncad::analysis::ClearanceReport`]
 /// can carry is matched, and what each arm holds is handed to a sink
 /// whose signature spells its type by its `pncad::analysis` path — the
-/// engine's refusal and its budget, shared cell, certificate arm and
-/// side; the selection's refusal; the receipt and the widths. If one
+/// engine's refusal and its budget, shared cell, certificate arm, side
+/// and the tangent reading that failed; the selection's refusal; the receipt and the widths. If one
 /// stops being nameable that way, this stops compiling.
 #[test]
 fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     use pncad::analysis::{
         CellBudget, CellReceipt, CertificateArm, ClearanceRefusal, DischargeWidths, EngineRefusal,
-        SelectionRefusal, SharedCell, Which,
+        SelectionRefusal, SharedCell, TangentReading, Which,
     };
     fn budget(b: &CellBudget) -> String {
         format!("{b:?}")
@@ -9861,6 +9861,9 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     }
     fn side(w: &Which) -> &'static str {
         w.name()
+    }
+    fn reading(r: &TangentReading) -> &'static str {
+        r.name()
     }
     fn selection(r: &SelectionRefusal) -> String {
         r.payload()
@@ -9881,6 +9884,11 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
                     format!("{} {}", shared(c), arm(a))
                 }
                 EngineRefusal::EmptyScope { side: w } => side(w).to_owned(),
+                EngineRefusal::TangentContact {
+                    shared: c,
+                    failed: r,
+                    ..
+                } => format!("{} {}", shared(c), reading(r)),
                 other => other.name().to_owned(),
             },
             ClearanceRefusal::Selection(s) => selection(s),

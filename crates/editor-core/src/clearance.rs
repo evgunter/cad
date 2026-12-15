@@ -130,7 +130,7 @@ use crate::var::VarId;
 pub use topo::clearance::{
     Budgets, CLEARANCE_MARGIN, CellBudget, CellReceipt, CertificateArm, ClearanceBound,
     DEFAULT_MAX_CELL_DEPTH, DischargeWidths, EngineRefusal, MinSeparationRefusal,
-    SELF_INTERSECTION_GAP, SharedCell, Which,
+    SELF_INTERSECTION_GAP, SharedCell, TangentReading, Which,
 };
 
 /// The whole-query cell-pair budget: how many cell pairs one clearance
