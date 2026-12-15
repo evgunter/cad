@@ -17988,6 +17988,9 @@ fn departure(
     faces: (&FacePoses, &FacePoses),
 ) -> Outcome {
     let got = first_order(x, y, near, band, two, faces);
+    if tmp_chain_on(x, y) {
+        eprintln!("TMP_CHAIN outcome {:?}", got);
+    }
     if !matches!(got, Outcome::Split { .. }) {
         return got;
     }
@@ -18009,6 +18012,59 @@ fn departure(
         }),
         None => got,
     }
+}
+
+// TMP_CHAIN: measurement stamp (measure branch only).
+fn tmp_chain_on(x: &Piece<'_>, y: &Piece<'_>) -> bool {
+    let Ok(want) = std::env::var("TMP_CHAIN") else { return false };
+    let (a, b) = (format!("{:?}", x.face), format!("{:?}", y.face));
+    want.split(';').any(|w| {
+        let mut it = w.split(',');
+        let (p, q) = (it.next().unwrap_or(""), it.next().unwrap_or(""));
+        (a.contains(&format!("({p})")) && b.contains(&format!("({q})")))
+            || (a.contains(&format!("({q})")) && b.contains(&format!("({p})")))
+    })
+}
+fn tmp_zero(z: &Zero) -> String {
+    match z {
+        Zero::None => "None".into(),
+        Zero::Side(s, a) => format!("Side({s:?},{:?})", a.edges),
+        Zero::Past(s, a) => format!("Past({s:?},{:?})", a.edges),
+        Zero::Corner((s, a), (t, c)) => format!("Corner({s:?}{:?},{t:?}{:?})", a.edges, c.edges),
+        Zero::Point(s, t, v) => format!("Point({s:?},{t:?},{v:?})"),
+        Zero::Through(s, a, v) => format!("Through({s:?},{:?},{v:?})", a.edges),
+        Zero::Curve(s, _) => format!("Curve({s:?})"),
+    }
+}
+fn tmp_pres(p: &Result<Presentation<'_>, Unpresented>) -> String {
+    match p {
+        Err(e) => format!("Err({e:?})"),
+        Ok(Presentation::Vacuous) => "Vacuous".into(),
+        Ok(pr) => pr
+            .pieces()
+            .iter()
+            .map(|q| format!("[x{:?} y{:?} z={}]", q.x, q.y, tmp_zero(&q.zero)))
+            .collect::<Vec<_>>()
+            .join(" "),
+    }
+}
+fn tmp_rims(x: &Piece<'_>) -> String {
+    x.local
+        .edges
+        .iter()
+        .filter_map(|&i| x.boundary.edges.get(i))
+        .map(|r| {
+            let dir = match r.arc.as_ref() {
+                Some((Curve3::Line(l), _)) => {
+                    let d = l.dir.get();
+                    format!("({:.3},{:.3},{:.3})", vmid(d).x, vmid(d).y, vmid(d).z)
+                }
+                _ => "curved".into(),
+            };
+            format!("{:?}{:?}{dir}", r.key, r.ends)
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// [`departure`]'s separators, before a tied vertex is read.
@@ -18064,6 +18120,13 @@ fn first_order(
                 vertex: *v,
             });
         }
+    }
+    if tmp_chain_on(x, y) {
+        let sh: Vec<_> = near.edges.iter().filter_map(|&(i, _)| x.boundary.edges.get(i).map(|r| r.key)).collect();
+        eprintln!(
+            "TMP_CHAIN cell x=({:?},{:?}) y=({:?},{:?}) {:?}/{:?} shared_edges={sh:?} shared_vertices={:?}\n  rims x: {}\n  rims y: {}\n  pres x: {}\n  pres y: {}",
+            x.u, x.v, y.u, y.v, x.face, y.face, near.vertices, tmp_rims(x), tmp_rims(y), tmp_pres(&px), tmp_pres(&py)
+        );
     }
     if matches!(px, Ok(Presentation::Vacuous)) || matches!(py, Ok(Presentation::Vacuous)) {
         return Outcome::Certified { corner: false };
@@ -19907,7 +19970,21 @@ fn planes_through(
             _ => None,
         }
     };
-    plane().into_iter().collect()
+    let out: Vec<(Psi, On)> = plane().into_iter().collect();
+    if tmp_chain_on(x, y) {
+        eprintln!(
+            "TMP_CHAIN planes_through rims={:?} -> {}",
+            rims.iter().map(|r| r.key).collect::<Vec<_>>(),
+            out.iter()
+                .map(|(psi, on)| match psi {
+                    Psi::Linear { n, .. } => format!("n=({:.3e},{:.3e},{:.3e}) on={:?}", vmid(*n).x, vmid(*n).y, vmid(*n).z, on.edges),
+                    _ => "other".into(),
+                })
+                .collect::<Vec<_>>()
+                .join("; ")
+        );
+    }
+    out
 }
 
 /// `on` holding `banded` to the band too ([`Banded`]): their edges, and
@@ -20571,6 +20648,9 @@ fn cusp(
     py: &Presented<'_>,
     band: Band,
 ) -> Option<SharedCell> {
+    if std::env::var("TMP_NOCUSP").is_ok() {
+        return None;
+    }
     let [(i, _)] = near.edges.as_slice() else {
         return None;
     };
