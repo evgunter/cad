@@ -33,7 +33,7 @@ Continue your probe branch, or start one with a `-delta` suffix beside it, and s
 2. **The wholeness ask finds a clear face within its budget, and the sample count decides nothing** (item 2). The search now climbs toward the face's farthest point by on-face stations. It halves across the side that is longer in model space, and drops Outside cells (`2dc1fefc1f`).
    - Re-run your cap table: 1.2 to 1000 bands, at the pole and across the seam, at ε 1e-9, 1e-6 and 1e-12, at both scalars where the fixture has both.
    - A cap whose points are past the band must read clear, and a cap within the band must refuse. Is that monotone in depth now?
-   - Re-run each depth at 2, 8 and 64 samples. A verdict that moves with the count is a MAJOR.
+   - The body says no sample count and no halving count is left to order or stop the search, and that the 7-point samples and `WITNESS_HALVINGS` are gone. Check that. The one count left is `WITNESS_CELLS` (= `RUN_CUTS`). **Can it decide a verdict on a face with a point past the band**, at any chart, depth or pose you can build? That would break the program's rule that a count chosen ahead of a decision may not decide one, and is a MAJOR.
    - **Try to make the new order fail:**
      - a face whose farthest point is near the band while a clearer point sits elsewhere;
      - a face whose longer model-space side is the wrong one to halve;
