@@ -63141,10 +63141,7 @@ mod one_sphere_steps {
             );
             let equator = joint(3, 5, (2.0, 0.0));
             assert!(
-                !read(
-                    &[pole(4), equator.clone()],
-                    &[pole(6), equator]
-                ),
+                !read(&[pole(4), equator.clone()], &[pole(6), equator]),
                 "a shared vertex off the pole ({north})"
             );
         }
@@ -63190,7 +63187,11 @@ mod one_sphere_steps {
     #[test]
     fn a_station_outside_its_column_or_band_refuses() {
         let up = 1.0f64.next_up();
-        assert_eq!(geom::mid_param(1.0, up), 1.0, "the float middle rounds down");
+        assert_eq!(
+            geom::mid_param(1.0, up),
+            1.0,
+            "the float middle rounds down"
+        );
         let m = meridian(1, 1.0, (-1.2, 0.3));
         let cell = ((0.9, up), CELL.1);
         assert!(
@@ -63242,7 +63243,10 @@ mod one_sphere_steps {
             "two ulps apart"
         );
         assert_eq!(
-            meridian_of(&[((1.0, 1.0), (-1.0, 0.0)), ((1.0 + 1e-6, 1.0 + 1e-6), (0.0, 0.7))]),
+            meridian_of(&[
+                ((1.0, 1.0), (-1.0, 0.0)),
+                ((1.0 + 1e-6, 1.0 + 1e-6), (0.0, 0.7))
+            ]),
             None,
             "`1e-6` apart"
         );

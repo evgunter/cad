@@ -2552,6 +2552,24 @@ impl Bucket {
     }
 }
 
+/// **The walk's point door as an [`Off`]**: whether the face's point door
+/// places a station `p` of the window of side b (`side_b`) or side a off
+/// its face ([`RegionMemo::station`]), for the task `$task` of the
+/// windows `$x` and `$y`. A macro rather than a function: the closure
+/// borrows only the region, beside the walk's other fields, and a
+/// function would spell the door's scalar bound again.
+macro_rules! station_off {
+    ($region:expr, $task:expr, $x:expr, $y:expr) => {
+        |side_b: bool, p: (f64, f64)| {
+            let (index, w) = if side_b { ($task.j, $y) } else { ($task.i, $x) };
+            matches!(
+                $region.station(side_b, index, w, p),
+                Some(FaceContainment::Out)
+            )
+        }
+    };
+}
+
 impl<T, W, F> Question<T> for Bound<'_, W, F>
 where
     T: geom_brep::ScalarLanes + CertifiedBounds,
@@ -2672,7 +2690,7 @@ where
                                     &mut self.locals,
                                     &task,
                                     (x, y),
-                                    &mut station_off(&mut self.region, &task, (x, y)),
+                                    &mut station_off!(self.region, task, x, y),
                                 ) =>
                             {
                                 Outcome::Certified { corner: false }
@@ -2809,12 +2827,20 @@ where
         };
         {
             // The door's borrow of the region ends with this block.
-            let mut off = station_off(&mut self.region, &task, (x, y));
+            let mut off = station_off!(self.region, task, x, y);
             if let (Some(Reading::Undecided(source)), Some(lo)) = (&r.below, bound.lower())
                 && !source.margin.is_invalid()
                 && (along.unwrap_or_else(|| support(lo))
                     || (self.injective
-                        && parted_on_faces(&mut self.locals, &task, (x, y), lo, band, floor, &mut off))
+                        && parted_on_faces(
+                            &mut self.locals,
+                            &task,
+                            (x, y),
+                            lo,
+                            band,
+                            floor,
+                            &mut off,
+                        ))
                     || (self.injective && one_sphere(&mut self.locals, &task, (x, y), &mut off))
                     || parted_about_loci(
                         &mut self.locals,
@@ -3332,23 +3358,6 @@ fn one_sphere_value(a: &Surface<Interval>, b: &Surface<Interval>) -> bool {
         && matches!(a.paired_with(b), P::Analytic(data) if data.pairs().all(|(_, x, y)| {
             x.scalars().chain(y.scalars()).all(Interval::is_certified)
         }))
-}
-
-/// **The walk's point door as an [`Off`]**: whether the face's point door
-/// places a station `p` of the window of side b (`side_b`) or side a off
-/// its face ([`RegionMemo::station`]).
-fn station_off<'r, T: geom_brep::ScalarLanes + CertifiedBounds>(
-    region: &'r mut RegionMemo,
-    task: &'r Task,
-    (x, y): (&'r Window<'_, T>, &'r Window<'_, T>),
-) -> impl FnMut(bool, (f64, f64)) -> bool + 'r {
-    move |side_b, p| {
-        let (index, w) = if side_b { (task.j, y) } else { (task.i, x) };
-        matches!(
-            region.station(side_b, index, w, p),
-            Some(FaceContainment::Out)
-        )
-    }
 }
 
 /// One window's cell, as the injectivity arms read it.
@@ -5663,7 +5672,7 @@ fn parted_on_faces<T: Real>(
 
 /// **Whether the face's point door places a station `(u, v)` of a
 /// side's window off the face** (`true` for side b): the walk's
-/// [`RegionMemo::station`] ([`station_off`]), which [`LocalMemo::poles`]
+/// [`RegionMemo::station`] (`station_off!`), which [`LocalMemo::poles`]
 /// and [`one_sphere`] read.
 type Off<'a> = &'a mut dyn FnMut(bool, (f64, f64)) -> bool;
 
@@ -12737,7 +12746,9 @@ mod one_chart_rows {
     use geom_core::{Bounds, Real, Vec3};
 
     use super::pole_part_rows::{lune, lune_tilted, off, south_end, task, walk_one};
-    use super::{Cell, CellReceipt, LocalMemo, Side, Which, Window, Windows, one_sphere, window_of};
+    use super::{
+        Cell, CellReceipt, LocalMemo, Side, Which, Window, Windows, one_sphere, window_of,
+    };
     use crate::injective::{Axis, Iso};
 
     /// Whether [`one_sphere`] reads the pair `(a of x, b of y)` as
@@ -12952,7 +12963,10 @@ mod one_chart_rows {
         // `[0, 0]`, its decoration lost to a square root out of domain.
         let uncertified = Interval::from_bounds(-1.0, 1.0).sqrt().powi(0) - p(1.0);
         assert!(!uncertified.is_certified() && (uncertified.lo(), uncertified.hi()) == (0.0, 0.0));
-        assert!((o.x.lo(), o.x.hi()) == (0.0, 0.0), "the lune's sphere is centred at the origin");
+        assert!(
+            (o.x.lo(), o.x.hi()) == (0.0, 0.0),
+            "the lune's sphere is centred at the origin"
+        );
         let carriers = [
             ("a radius 1e-9 larger", sphere(frame, p(1.0 + 1e-9))),
             (
