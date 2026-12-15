@@ -553,3 +553,4 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - Kernel limits: EdgeFacePointOnCurvedFace, EdgePointOffCylinders, EdgeFaceNotOneTouch.
   - Order: the crossing unit, the cylinder widening, this unit (with or just after the widening), then the touch line.
 - 2026-12-15 18:58Z (orchestrator): EMBEDCHART PR 9422 (spiric-exit's Form::Cap fix) carries the gate-blocker section on EMBEDWALK's unplaced-coordinate-line row, for the notch's second exit.
+- 2026-12-15 19:34Z (orchestrator): crossing unit census, d927946e3e against a628ec3cfe. Nothing moves from built to refused, and there are no new reds. Only the three face_face_touch kinds change, EdgeCrossing→EdgeMeetingUndecided. at and params live only in the per-gate Tier3Facts; moved/turned carry them under an isometry, accepted on condition that downstream reads params, not the point. Idle until 9386.
