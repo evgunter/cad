@@ -1519,3 +1519,5 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - filed F1 as P3 `the-op-census-bracket-check-is-vacuous-at-the-1e-6-row`.
   
   F5/F6 noted. 9303 merges on CI green; then 9319 re-merges.
+
+- 2026-12-15 — **Closure deaths explained** (closure-mem lane, `closure-mem/`): the hosted runner (16 GB) runs out of memory whenever `topo` is in the closure scope. topo's lib-test harness peaks at ≥7 GB, editor-core all.rs at 6.1 GB, sweep all.rs at 5.5 GB, and at 4 parallel jobs they can overlap. Without topo, 70/70 builds passed; every death had topo in scope, one of them a non-enclosure PR. The enclosure PRs are innocent (head vs base within 4%). Earlier I called these deaths "infrastructure"; they are a scope/parallelism issue. **PR 9354** opened: `--build-jobs 2` when topo is in scope. Merge on green.
