@@ -50,16 +50,25 @@ copies of the touch point `P`, one end at each. Once the copies are one
 name, the corner at `5v3` is four wall ends at one vertex, and no corner
 reading takes it.
 
-## Fork
+## The fix is a reading here
 
-Which of these to build is the owners' call. It was not weighed here.
-- **Read a lens closed at one named vertex** (EMBEDCORNER): the lens
-  reading takes the two loops' ends at the one name as the lens's two
-  ends, each read from its own tie.
-- **Leave a lens's copies unnamed** (EMBEDGATE,
-  `the-embedding-question-reads-two-vertices-on-one-point-key-as-one`):
-  the point-key class does not join the two copies where they are a
-  lens's two ends.
+The naming is ratified. `docs/DESIGN.md` `[topology.tiers]`, in the
+finished-body paragraph (lines 992–996 as of `ae76a86e0f`), says: "Where
+a solid meets itself away from its shared edges and vertices, the op that
+made the meeting says so: two vertices it knows to be one point share a
+point key, and any other touch is its contact record ([topology.records]);
+the gate never infers one. These, with the shared edges and vertices, are
+the solid's **ties**." The sentence was written by PR 8574 (merge
+`07f17395cb`, 2026-12-06; Ev on the PR: "i think this makes sense").
+`git log -S'to be one point share a point key'` turns up nothing on its
+first parent and the sentence on the merge. So at the gate, the lens's two
+copies on one point key are one vertex.
+
+The fix is EMBEDCORNER's: read a lens closed at one named vertex, which is
+four wall ends at one vertex, each loop's two ends read from its own tie
+as `lens_leaves` reads the two copies today. Leaving the copies unnamed
+would revise a ratified rule. That would be Ev's call, and it is not
+proposed.
 
 ## Untraced
 
