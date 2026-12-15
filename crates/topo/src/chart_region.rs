@@ -1368,6 +1368,7 @@ fn pair_cover<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<geom::cover::Cover<T>, ChartRegionError> {
     body.face(face).ok_or(ChartRegionError::Corrupt)?;
+    // cover-reader: refuses — each face's cover read along the planes' normals and the cylinders' axes lengthens the margin and transfer lever: the pair declines or escalates more, never accepts
     crate::cover::face_cover(body, face, band).map_err(ChartRegionError::FaceUncovered)
 }
 
@@ -1738,6 +1739,7 @@ fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
     let read = |(body, face, pivot): (&Body<T>, FaceKey, geom_core::Point3<T>)| {
         let up = geom_brep::ExtentBall::of_cover_from(Some(&pair_cover(body, face, band)?), pivot)
             .lever();
+        // cover-reader: two-sided — each face's boundary reach from either frame origin, read from below, levers the axis-sense cosine, which acts on either definite sign: on a line or circle edge the bound is the cover's own and exact, elsewhere the samples, so a looser cover could only lengthen an exact kind's arm and read a definite sign sooner
         let down = crate::cover::boundary_reach_below(body, face, pivot)
             .map_err(|_| ChartRegionError::Corrupt)?;
         Ok::<_, ChartRegionError>((up, down))

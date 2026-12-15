@@ -2369,10 +2369,12 @@ fn sheet_clip<T: geom_brep::ScalarLanes>(
     meridian @ geom::Line { origin: o, dir: a }: geom::Line<T>,
     band: Band,
 ) -> Option<Rect<T>> {
+    // cover-reader: refuses — a revolve face's cover and nearest distance in the sheet frame bound where the blend band can reach: a bigger cover meters more cells and refuses as uncertified sooner, never prunes a reachable face
     let cover = topo::face_cover(body, face, band).ok()?;
     let axis = geom::cover::Site::Line(meridian);
     let base = (o - Point3::origin()).dot(a.get());
     let (z0, z1) = cover.range_along(a.get());
+    // cover-reader: refuses — a revolve face's cover and nearest distance in the sheet frame bound where the blend band can reach: a bigger cover meters more cells and refuses as uncertified sooner, never prunes a reachable face
     let near = topo::face_nearest(body, face, &cover, &axis, band);
     let (_, far) = cover.distance_range(&axis);
     Some([near, far, z0 - base, z1 - base])

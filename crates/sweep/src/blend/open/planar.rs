@@ -1004,6 +1004,7 @@ fn mitre_region<T: Decide>(
 ) -> ExtentBall<T> {
     let band_cover = |l: &Link<T>| -> Option<geom::cover::Cover<T>> {
         let far = point_of(body, l.far_end(turn.vertex))?;
+        // cover-reader: two-sided — each link's edge cover is hulled with its trimlines' covers as the region a fillet turn's mitre section is read across, which levers cc_axes_parallel: its Zero refuses the mitre (parallel rulings, no ellipse) and its nonzero serves the bisector ellipse, so a looser cover decides nonzero sooner and serves the ellipse on a tilt the band holds, and a tighter one decides parallel on a tilt the bands exceed
         let edge = topo::edge_cover(body, l.edge()).ok()?;
         l.supports().into_iter().try_fold(edge, |hull, face| {
             let ended = turn.trim_end(face)?;

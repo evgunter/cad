@@ -6425,8 +6425,11 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                 S::CavityCrosses {
                     face,
                     other,
-                    stations: [(0.5, 0.25), (0.75, 0.5)],
-                    distance: 1e-16,
+                    crossing: topo::clearance::Crossing::Coincidence {
+                        faces: (face, other),
+                        stations: [(0.5, 0.25), (0.75, 0.5)],
+                        distance: 1e-16,
+                    },
                 },
             ),
             (

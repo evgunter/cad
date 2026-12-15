@@ -167,6 +167,7 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
                 return None;
             };
             let surface = body.proven_face(face).surface().ok()?;
+            // cover-reader: refuses — a face's ball about the vertex is the region a divider's section of its face is decided over (the section doors' reach): a bigger cover widens what the lane decisions must hold over, so more escalate and the divider falls to the charged reading
             let window =
                 geom_brep::Reach::Ball(crate::cover::face_ball_about(body, face, at, band).ok()?);
             section_span(

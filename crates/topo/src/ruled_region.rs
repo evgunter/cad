@@ -378,6 +378,7 @@ pub(crate) fn ruled_face_region<T: Decide>(
     let Some(edges) = region::boundary(body, face, ruled)? else {
         return Ok(None);
     };
+    // cover-reader: two-sided — each boundary edge's cover bounds a ruled face's scale, the lever of its crossing sines: every Zero abandons the path, and a decided sine places a crossing, so a bigger cover places crossings the true scale reads in band, a smaller one abandons paths it decides
     let covers: Vec<_> = edges
         .iter()
         .map(|e| crate::cover::edge_cover(body, e.edge))

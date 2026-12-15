@@ -468,6 +468,7 @@ pub(super) fn edge_clear_of_ball<T: Decide + Bounds>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     let pad = boxes::sweep_pad(band);
+    // cover-reader: prunes — an edge box clear of the touch ball's box is clear at once, any other is decided on its floor: a bigger box costs that floor, and refuses only where the edge has none
     if !boxes::edge_box(y, edge, pad).overlaps(&boxes::centred_box(at, radius, pad)) {
         return Ok(true);
     }

@@ -2035,6 +2035,7 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
     points.iter().all(|&p| {
         let (near, far) = cover.distance_range(&geom::cover::Site::Point(p));
         let scale = (p - Point3::origin()).norm() + far;
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let near = geom_core::running::distance_toward_zero(near, scale);
         let (read, log) = geom_core::k_stats::detached(|| {
             geom_core::k_stats::decide_reported(

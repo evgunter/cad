@@ -89,6 +89,7 @@ fn face_ball<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Option<ExtentBall<T>> {
     body.face(face)?;
+    // cover-reader: two-sided — the face's cover ball is the consumed extent the carrier doors lever their tilts over, and they grant on either sign (one carrier on Zero, distinct on nonzero): Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner; no cover refuses the pair
     let cover = crate::cover::face_cover(body, face, band).ok()?;
     ExtentBall::of_cover(&cover).readable()
 }
@@ -128,6 +129,7 @@ fn face_pieces<T: geom_brep::ScalarLanes>(
         .ok()?;
         Some(pieces)
     } else {
+        // cover-reader: refuses — a non-planar face a glue moves beside a plane pair is one piece of the faces' region the face-pair door reads two planes' gap over, as its whole cover (geom_brep::plane_gap::FacesReach): a looser cover reads the gap farther off, which leaves Zero sooner and refuses the pair (the gap decides only Zero or an undecided straddle), never glues one the face leaves
         let cover = crate::cover::face_cover(body, face, band).ok()?;
         Some(vec![geom_brep::plane_gap::RegionPiece::cover(cover)])
     }

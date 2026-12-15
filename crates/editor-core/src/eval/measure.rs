@@ -720,6 +720,7 @@ pub(crate) fn reach_of<T: geom_brep::ScalarLanes>(
     origin: Point3<T>,
     band: Band,
 ) -> Option<T> {
+    // cover-reader: two-sided — a face's farthest distance from a part origin is the lever of a parallelism tilt: the measure grants parallel only on Zero and refuses on nonzero, but the mate solve, the at-rest check and the wire pose read it too and grant a non-parallel verdict on nonzero, so a bigger cover reads in-band tilts as decided there; a smaller one certifies a parallelism that does not hold.
     let cover = topo::face_cover(body, k, band).ok()?;
     Some(far_from(&cover, origin))
 }

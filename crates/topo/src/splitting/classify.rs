@@ -134,6 +134,7 @@ fn edge_clears<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> bool {
     let e = crate::live::proven(&body.edges, edge, crate::entity::EntityId::Edge);
+    // cover-reader: refuses — an unarmed edge's cover in the plane's frame: a looser box reaches the plane and refuses the cut by kind
     let reach = crate::cover::edge_cover(body, edge)
         .ok()
         .map(|cover| cover.range_along(plane.normal.get()));
