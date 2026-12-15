@@ -12154,28 +12154,29 @@ fn confirm_edge_edge<T: geom::StoresFoot>(
     let stale = ValidationError::StaleContactDeclaration {
         declaration: StaleDeclaration::EdgeEdge { a, b },
     };
-    let lookup = |k: EdgeKey| geo.line_edge(k);
-    let (Some(ea), Some(eb)) = (lookup(a), lookup(b)) else {
-        let live = |k| body.get_edge(k).is_some();
-        if !live(a) || !live(b) {
-            errors.push(stale);
-            return;
-        }
-        match curved::interiors_meeting(body, a, b, band, errors) {
-            Some(None) => errors.push(stale),
-            Some(Some(met)) if met.overlap && reading == Reading::Sides => {
-                errors.extend(curved_overlap_sides(body, (a, b), &met, band));
+    match edges_meet(body, geo, (a, b), band) {
+        Ok(read) => match read.meeting {
+            EdgesMeeting::Nowhere => errors.push(stale),
+            EdgesMeeting::Along(run) if reading == Reading::Sides => {
+                let [x, y] = read.edges;
+                match run {
+                    Run::Lines(span) => {
+                        if let (Some(ex), Some(ey)) = (geo.line_edge(x), geo.line_edge(y)) {
+                            errors.extend(ee_overlap_sides(body, (ex, ey), span, band));
+                        }
+                    }
+                    Run::Curved(met) => {
+                        errors.extend(curved_overlap_sides(body, (x, y), &met, band));
+                    }
+                }
             }
-            Some(Some(_)) | None => {}
-        }
-        return;
-    };
-    match ee_meeting(ea, eb, band, errors) {
-        Some(None) => errors.push(stale),
-        Some(Some(Meeting::Overlap(span, _))) if reading == Reading::Sides => {
-            errors.extend(ee_overlap_sides(body, (ea, eb), span, band));
-        }
-        Some(Some(_)) | None => {}
+            EdgesMeeting::Along(_) | EdgesMeeting::Point(_) => {}
+        },
+        // Meeting at more than one point, or at a point the reading
+        // could not show is the only one: the interiors meet, which is
+        // all a record of them claims.
+        Err(EdgesUnread::NotOne) => {}
+        Err(EdgesUnread::Finding(finding)) => errors.push(finding),
     }
 }
 
@@ -12376,61 +12377,158 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
         read_of(errors)
     }
 
-    /// Whether edges `a` and `b`, whose interiors the confirm reads as
-    /// meeting, meet at a point: the margin the meeting was decided by
-    /// where they cross or touch there, `None` where they run along one
-    /// line or one curve, as [`confirm_edge_edge`] reads the pair.
+    /// How edges `a` and `b` meet ([`edges_meet`]).
     ///
     /// # Errors
     ///
-    /// As [`Self::meets`].
-    pub(crate) fn edges_meet_at_a_point(
+    /// As [`edges_meet`].
+    pub(crate) fn edges_meet(
         &self,
         a: EdgeKey,
         b: EdgeKey,
-    ) -> Result<Option<MarginDiag>, ValidationError> {
-        edge_point_meeting(self.body, &self.geo, (a, b), self.band)
+    ) -> Result<EdgePairReading<T>, EdgesUnread> {
+        edges_meet(self.body, &self.geo, (a, b), self.band)
     }
 }
 
-/// [`RecordConfirm::edges_meet_at_a_point`], `body` read once for the
-/// one pair.
+/// **The one reading of how two edges' interiors meet** (D1's
+/// edge–edge record): a record's confirm ([`confirm_edge_edge`]) and the
+/// carry ([`RecordConfirm::edges_meet`], the boolean's placement and its
+/// door) read a pair through it, and nothing else reads one. Two lines meet by the
+/// edge–edge lanes' own decisions ([`ee_meeting`]), and any pair holding
+/// a curve by the curved lane's ([`curved::interior_meetings`]). The
+/// pair is read in canonical key order whatever order it is asked in, so
+/// a reading at the band's edge is one reading of the pair
+/// ([`EdgePairReading::edges`]).
 ///
 /// # Errors
 ///
-/// As [`RecordConfirm::meets`].
-pub(crate) fn edges_meet_at_a_point<T: geom::StoresFoot>(
-    body: &Body<T>,
-    (a, b): (EdgeKey, EdgeKey),
-    band: Band,
-) -> Result<Option<MarginDiag>, ValidationError> {
-    edge_point_meeting(body, &snapshot(body), (a, b), band)
-}
-
-/// How two edges' interiors meet, read as [`confirm_edge_edge`] reads
-/// them: `Some(margin)` at a point, `None` along a run or apart.
-fn edge_point_meeting<T: geom::StoresFoot>(
+/// [`EdgesUnread::Finding`] for a decision that escalated or an edge the
+/// lanes do not read (and a line edge with no stored line);
+/// [`EdgesUnread::NotOne`] where the interiors meet at more than one
+/// point, or at points the reading did not settle are all of them.
+fn edges_meet<T: geom::StoresFoot>(
     body: &Body<T>,
     geo: &Geo<T>,
     (a, b): (EdgeKey, EdgeKey),
     band: Band,
-) -> Result<Option<MarginDiag>, ValidationError> {
-    let mut errors = Vec::new();
-    let met = match (geo.line_edge(a), geo.line_edge(b)) {
-        (Some(ea), Some(eb)) => ee_meeting(ea, eb, band, &mut errors).map(|m| match m {
-            Some(Meeting::Cross(margin)) => Some(margin),
-            Some(Meeting::Overlap(..)) | None => None,
-        }),
-        _ => curved::interiors_meeting(body, a, b, band, &mut errors)
-            .map(|m| m.and_then(|m| (!m.overlap).then_some(m.margin))),
+) -> Result<EdgePairReading<T>, EdgesUnread> {
+    let (x, y) = if b < a { (b, a) } else { (a, b) };
+    let read = |meeting| {
+        Ok(EdgePairReading {
+            edges: [x, y],
+            meeting,
+        })
     };
-    match met {
-        Some(met) => Ok(met),
-        None => Err(errors
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| unreachable!("an escalated meeting pushes its finding"))),
+    if body.get_edge(x).is_none() || body.get_edge(y).is_none() {
+        return read(EdgesMeeting::Nowhere);
     }
+    let mut errors = Vec::new();
+    let finding = |errors: Vec<ValidationError>| {
+        EdgesUnread::Finding(
+            errors
+                .into_iter()
+                .next()
+                .unwrap_or_else(|| unreachable!("a lane that answers nothing pushes its finding")),
+        )
+    };
+    if let (Some(ex), Some(ey)) = (geo.line_edge(x), geo.line_edge(y)) {
+        return match ee_meeting(ex, ey, band, &mut errors) {
+            Some(Some(Meeting::Cross(margin))) => {
+                let point = ee_cross_point(ex, ey);
+                let param = |e: EdgeKey| {
+                    edge_line_span(body, e)
+                        .map(|(line, _)| line.param(point))
+                        .ok_or(EdgesUnread::Finding(ValidationError::CensusUnsupported {
+                            subject: CensusSubject::Entity(EntityId::Edge(e)),
+                            cause: CensusUnsupportedCause::CurvedEdge(
+                                crate::validate::EdgeTangentUnread::NoCurve,
+                            ),
+                        }))
+                };
+                read(EdgesMeeting::Point(PointMeeting {
+                    point,
+                    params: [param(x)?, param(y)?],
+                    margin,
+                }))
+            }
+            Some(Some(Meeting::Overlap(span, _))) => read(EdgesMeeting::Along(Run::Lines(span))),
+            Some(None) => read(EdgesMeeting::Nowhere),
+            None => Err(finding(errors)),
+        };
+    }
+    match curved::interior_meetings(body, x, y, band, &mut errors) {
+        None => Err(finding(errors)),
+        Some((mut all, settled)) => match all.first() {
+            None => read(EdgesMeeting::Nowhere),
+            Some(m) if m.overlap => read(EdgesMeeting::Along(Run::Curved(all.swap_remove(0)))),
+            Some(_) if settled && all.len() == 1 => {
+                let m = all.swap_remove(0);
+                read(EdgesMeeting::Point(PointMeeting {
+                    point: m.point,
+                    params: [m.params.0, m.params.1],
+                    margin: m.margin,
+                }))
+            }
+            Some(_) => Err(EdgesUnread::NotOne),
+        },
+    }
+}
+
+/// **How two edges' interiors meet** ([`edges_meet`]), the pair in
+/// canonical key order.
+pub(crate) struct EdgePairReading<T: Real> {
+    /// The two edges, the lesser key first: the order every reading of
+    /// the pair takes, and the order of [`PointMeeting::params`].
+    pub(crate) edges: [EdgeKey; 2],
+    /// How they meet.
+    pub(crate) meeting: EdgesMeeting<T>,
+}
+
+/// How two edges' interiors meet ([`EdgePairReading`]).
+pub(crate) enum EdgesMeeting<T: Real> {
+    /// Nowhere: the census reads them apart, or an edge is dead.
+    Nowhere,
+    /// Along a run of one line or one curve.
+    Along(Run<T>),
+    /// At exactly one point.
+    Point(PointMeeting<T>),
+}
+
+/// A run two edges share ([`EdgesMeeting::Along`]).
+pub(crate) enum Run<T: Real> {
+    /// Two lines' overlap, over this span of the first edge's segment.
+    Lines((T, T)),
+    /// Two curves' run, read at a meeting on it.
+    Curved(curved::Interior<T>),
+}
+
+/// **Two edges' interiors meeting at exactly one point**
+/// ([`EdgesMeeting::Point`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PointMeeting<T: Real> {
+    /// Where they meet: for two lines, the first's point nearest the
+    /// second's line.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(crate) point: Point3<T>,
+    /// The meeting's parameter on each edge's carrier, in
+    /// [`EdgePairReading::edges`]' order: a line's the point's
+    /// projection onto its stored line, a curve's where the carriers'
+    /// meeting put it.
+    pub(crate) params: [T; 2],
+    /// The margin the meeting was decided by.
+    pub(crate) margin: MarginDiag,
+}
+
+/// Why [`edges_meet`] gave no reading.
+#[derive(Clone, Debug)]
+pub(crate) enum EdgesUnread {
+    /// A decision escalated, or an edge the lanes do not read: the
+    /// finding, as a census pass reports it.
+    Finding(ValidationError),
+    /// The interiors meet at more than one point, or at points the
+    /// meeting did not settle are all of them: no one point to name.
+    NotOne,
 }
 
 /// A reading's findings as its answer: `Ok(false)` where they are all

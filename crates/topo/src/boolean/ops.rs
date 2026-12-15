@@ -5191,7 +5191,10 @@ fn carried<T: Decide + AtRestPolicy>(
                     Some(Already::Structure) => {}
                     Some(Already::Decided(k)) => cites = cites.union(&Cites::decided(k)),
                     None => {
-                        let margin = minted_meeting(body, l.at, band)?;
+                        let margin = match l.meeting {
+                            Some(met) => met.margin,
+                            None => minted_meeting(body, l.at, band)?,
+                        };
                         let k =
                             met_at_the_door(pending, [(side, cells[0]), (side, cells[1])], margin);
                         cites = cites.union(&Cites::decided(k));
@@ -6822,8 +6825,9 @@ fn met_at_the_door(
 /// cells meet by**, decided at the carry's door: two vertices by their
 /// gap ([`vertices_meet`]), a vertex inside an edge by the census's own
 /// reading of a vertex on an edge's interior
-/// ([`crate::census::on_edge_interior_margin`]), two edges by its reading
-/// of them meeting at a point ([`crate::census::edges_meet_at_a_point`]).
+/// ([`crate::census::on_edge_interior_margin`]). Two minted edges take
+/// the margin the carry's one reading of them decided
+/// ([`super::records::Landing::meeting`]), and reach here never.
 ///
 /// # Errors
 ///
@@ -6868,22 +6872,9 @@ fn minted_meeting<T: geom::StoresFoot>(
                 )),
             }
         }
-        [Cell::Edge(a), Cell::Edge(b)] => {
-            match crate::census::edges_meet_at_a_point(body, (a, b), band) {
-                Ok(Some(margin)) => Ok(margin),
-                Ok(None) => Err(desync(
-                    "the census confirms two minted edges meeting at a point that the door \
-                     reads apart or along one carrier",
-                )),
-                Err(_) => Err(desync(
-                    "the census confirms two minted edges meeting at a point that the door \
-                     does not read",
-                )),
-            }
-        }
         _ => Err(desync(
             "two cells the boolean minted on a carried record meet at a point that is \
-             neither two vertices, a vertex inside an edge, nor two edges",
+             neither two vertices, a vertex inside an edge, nor two edges the carry read",
         )),
     }
 }

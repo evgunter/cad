@@ -824,7 +824,7 @@ impl ContactRecords {
 /// **One record's landing** ([`landings`]): the pair of its two cells'
 /// images on side `side` whose interiors meet.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Landing {
+pub(crate) struct Landing<T: Real> {
     /// The record's index among the rows carried.
     pub(crate) row: usize,
     /// The side it landed on.
@@ -838,6 +838,20 @@ pub(crate) struct Landing {
     /// record's cells, meeting at a point (D1): only a cut that made
     /// both, or an op that decides the meeting at its door, backs one.
     pub(crate) minted: bool,
+    /// Where two minted edges of a minted meeting meet, as the one
+    /// reading of the pair put it ([`crate::census::RecordConfirm::edges_meet`]), its
+    /// parameters in `at`'s order; `None` for every other landing.
+    pub(in crate::boolean) meeting: Option<crate::census::PointMeeting<T>>,
+}
+
+/// One image a side holds of a record cell ([`landings`]): the cell a
+/// record lands on, a conventional vertex read as its closed edge,
+/// whether the op minted it, and whether it is a point.
+#[derive(Clone, Copy)]
+struct Held {
+    cell: Cell,
+    minted: bool,
+    point: bool,
 }
 
 /// Each side's census confirm, and the removed members' body's, each
@@ -953,7 +967,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
     confirms: &mut Confirms<'b, T>,
     band: geom_core::Band,
     region: Option<T::RegionLane>,
-) -> Result<Vec<Landing>, CarryRefusal> {
+) -> Result<Vec<Landing<T>>, CarryRefusal> {
     let mut out = Vec::new();
     for (k, &cells) in rows.iter().enumerate() {
         let record = super::reduce::index(k);
@@ -1006,17 +1020,21 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
             // op minted it, and whether it is a point: read before a
             // conventional vertex becomes its closed edge.
             let held = |i: usize| {
-                let mut at: Vec<(Cell, bool, bool)> = Vec::new();
+                let mut at: Vec<Held> = Vec::new();
                 for &c in images[i].iter().filter(|&&c| holds(body, c)) {
                     let is_minted = minted[i].contains(&c);
                     let point = matches!(c, Cell::Vertex(_));
                     let c = conventional_edge(body, c);
-                    match at.iter_mut().find(|(x, ..)| *x == c) {
-                        Some((_, m, p)) => {
-                            *m |= is_minted;
-                            *p |= point;
+                    match at.iter_mut().find(|h| h.cell == c) {
+                        Some(h) => {
+                            h.minted |= is_minted;
+                            h.point |= point;
                         }
-                        None => at.push((c, is_minted, point)),
+                        None => at.push(Held {
+                            cell: c,
+                            minted: is_minted,
+                            point,
+                        }),
                     }
                 }
                 at
@@ -1024,10 +1042,20 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
             let held = [held(0), held(1)];
             for i in 0..2 {
                 held_by[i] |= !held[i].is_empty();
-                held_at[i].extend(held[i].iter().map(|&(c, ..)| (s, c)));
+                held_at[i].extend(held[i].iter().map(|h| (s, h.cell)));
             }
-            for &(a, a_minted, a_point) in &held[0] {
-                for &(b, b_minted, b_point) in &held[1] {
+            for &Held {
+                cell: a,
+                minted: a_minted,
+                point: a_point,
+            } in &held[0]
+            {
+                for &Held {
+                    cell: b,
+                    minted: b_minted,
+                    point: b_point,
+                } in &held[1]
+                {
                     let pair = match Contact::new(body, a, b) {
                         Ok(pair) => pair,
                         Err(error) => {
@@ -1048,35 +1076,50 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                         record,
                         cells: pair.cells(),
                     };
-                    // Two minted edges meet at a point where they cross
-                    // or touch there, not where they run along one
-                    // carrier: the census's reading of the pair says
-                    // which.
-                    let mut at_a_point = a_point || b_point;
+                    let both_minted = a_minted && b_minted;
+                    let mut meeting = None;
                     if !unread {
                         read = true;
                         let confirm = confirm.get_or_insert_with(|| {
                             crate::census::RecordConfirm::of(body, band, region)
                         });
-                        if !confirm.meets(pair).map_err(|_| unread_pair())? {
-                            continue;
-                        }
-                        if let (Cell::Edge(x), Cell::Edge(y), false, true, true) =
-                            (a, b, at_a_point, a_minted, b_minted)
-                        {
-                            at_a_point = confirm
-                                .edges_meet_at_a_point(x, y)
-                                .map_err(|_| unread_pair())?
-                                .is_some();
+                        match (a, b) {
+                            // Two minted edges, a conventional vertex read
+                            // as its closed edge among them: the one
+                            // reading of the pair says whether they meet,
+                            // and whether at one point or along a run.
+                            (Cell::Edge(x), Cell::Edge(y)) if both_minted => {
+                                use crate::census::{EdgesMeeting, EdgesUnread};
+                                let read = confirm
+                                    .edges_meet(x, y)
+                                    .map_err(|_: EdgesUnread| unread_pair())?;
+                                match read.meeting {
+                                    EdgesMeeting::Nowhere => continue,
+                                    EdgesMeeting::Along(_) => {}
+                                    EdgesMeeting::Point(mut met) => {
+                                        if read.edges[0] != x {
+                                            met.params.swap(0, 1);
+                                        }
+                                        meeting = Some(met);
+                                    }
+                                }
+                            }
+                            _ => {
+                                if !confirm.meets(pair).map_err(|_| unread_pair())? {
+                                    continue;
+                                }
+                            }
                         }
                     }
+                    let at_a_point = meeting.is_some() || a_point || b_point;
                     landed = true;
                     out.push(Landing {
                         row: k,
                         side: s,
                         at: [a, b],
                         pair,
-                        minted: at_a_point && a_minted && b_minted,
+                        minted: at_a_point && both_minted,
+                        meeting,
                     });
                 }
             }
