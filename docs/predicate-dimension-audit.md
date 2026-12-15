@@ -2460,25 +2460,33 @@ Flagged, NOT fixed here (dispositions):
   since #9203).
 
   **The escalations.** The scope is given "the search shows no foot"
-  (`FootSearch::Unproved`, `FootSearch::Farthest`): there the caller's
-  refusal (`FootUnsettled`) rests on whatever the route left undecided,
-  and every such escalation reaches the enclosing frame. Where it shows
-  a foot or an end (`Root`, `End`), every record the route keeps is a
-  decided `Ok` (a proved bracket, a proved or band-decided held end, a
-  band-decided end), and the one proof taken outside a detached frame
-  (`proved`'s `falls`) can raise nothing a result rests on: at the
-  first bracket it follows a proved negative product, whose ends are
-  decided; at the re-bracket a `falls` read false abandons that
-  bracket for the first one. Today no escalation reaches the scope's
-  boundary on any path (each failed attempt's record is superseded
-  inside it, `k_stats::splice_superseded`), so the refusal clause is a
-  guard: a route that comes to leave one live on a refusal keeps the
-  driver's cue (PR 8751's review, F54).
+  (`FootSearch::Unproved`, `FootSearch::Farthest`), and forwards there
+  any escalation the route left live. **None is left today**: on every
+  refusal path the route supersedes its own attempts' records first
+  (`k_stats::splice_superseded`, #9203's, on SCALAR's ground), so the
+  refusal clause is a guard for a future route that leaves one live
+  (F54's lesson from PR 8751's review). Measured by PR 9322's review: 0
+  escalations at the boundary over 476,487 searches, 4,442 of them
+  refusals. Where it shows a foot or an end (`Root`, `End`), every
+  record the route keeps is a decided `Ok` (a proved bracket, a proved
+  or band-decided held end, a band-decided end), and the one proof taken
+  outside a detached frame (`proved`'s `falls`) can raise nothing a
+  result rests on: at the first bracket it follows a proved negative
+  product, whose ends are decided; at the re-bracket a `falls` read
+  false abandons that bracket for the first one.
 
   **Why no reader loses by it.** The verdict-diff engine compares the
-  admission's verdicts, which both lanes record. The subdivision
-  driver's cue is unchanged: no escalation left the route before, and
-  none is dropped now that a refusal rests on.
+  admission's verdicts, which both lanes record. A refused search costs
+  the subdivision driver no cue, and not because of the forward: each
+  caller escalates or decides on its own. `Foot::gap_reading`
+  (`geom/src/curves/on_carrier.rs`) refuses an unadmitted foot under
+  `curve_carrier_unadmitted`, and `pair_section` keeps its witness and
+  lets `foot_along` decide.
+
+  **No row reaches the forwarding arm.** A mutant reading the search
+  under plain `unlogged` stays green on every row, and no row can go red
+  on it until a route leaves an escalation live; the unit row pins the
+  verdicts' half alone.
 
   The margins and their dimensions are the route's own rows.
   **Carried as `k_stats::unlogged_but_escalations("F55", .., ..)`**.

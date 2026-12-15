@@ -30,9 +30,12 @@
 //! **What reaches a node's verdict log** is the admission alone. The
 //! search's decisions are its scalar's route, a proof at one scalar and a
 //! pose at the other, so the two lanes would log rows the other cannot
-//! have; they are held off the log, and a search that shows no foot
-//! forwards its escalations, on which the caller's refusal rests (ledger
-//! row F55 in `docs/predicate-dimension-audit.md`).
+//! have; they are held off the log (ledger row F55 in
+//! `docs/predicate-dimension-audit.md`). A search that shows no foot
+//! would forward an escalation it left live; none does today, since each
+//! refused attempt's record is superseded inside it, and a refused search
+//! costs the driver no cue because its callers escalate or decide on
+//! their own.
 //!
 //! The bracket proves a root, not that it is the only one: a bracket
 //! about a hairpin's two feet holds both, and a reader decides for every
@@ -364,8 +367,9 @@ pub fn search<V: Decide<Value = V>>(
     }
     // The bracket is the scalar's route: proved at a scalar whose
     // comparisons are proofs, posed at `f64`. Its verdicts stay off the
-    // node's log and only the admission's reach it; where no foot is shown
-    // the refusal rests on its escalations, which reach it (ledger row F55).
+    // node's log and only the admission's reach it. Where no foot is shown
+    // an escalation the route left live would reach it; today none is left,
+    // a guard for a future route (ledger row F55).
     geom_core::k_stats::unlogged_but_escalations(
         "F55",
         || match V::WITNESS {
