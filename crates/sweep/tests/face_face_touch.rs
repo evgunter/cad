@@ -279,6 +279,25 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
                 .filter(|row| matches!(row.kind(), topo::ContactKind::EdgeEdge(..)))
                 .map(|row| row.cites.iter().collect())
                 .collect();
+            // The one reading of the pair, which the gate re-derives the
+            // point through, puts the touch line's end strictly inside
+            // each edge.
+            let (e1, e2) = r.contacts().edge_edge().next().unwrap();
+            let (at, params) = topo::test_support::edges_meet_at_a_point(&r.body, e1, e2, tol())
+                .expect("∪ bridge: the two edges meet at one point");
+            assert!(
+                (at - geom_core::Point3::new(0.0, 2.0, 0.6)).norm() < 1e-9,
+                "∪ bridge: they meet at the touch line's end: {at:?}"
+            );
+            for (e, t) in [(e1, params[0]), (e2, params[1])] {
+                let c = r.body.stored_curve(e).unwrap();
+                let (t0, t1) = c.params();
+                assert!(
+                    t0.min(t1) < t && t < t0.max(t1) && (c.carrier().eval(t) - at).norm() < 1e-9,
+                    "∪ bridge: the point is inside edge {e:?} at {t}, its span {:?}",
+                    (t0, t1)
+                );
+            }
             // The door's decision is the meeting of the record's own two
             // faces, the plate's and the rod wall's, at its own site.
             let (fa, fb) = u.contacts().face_face().next().unwrap();

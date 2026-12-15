@@ -12529,7 +12529,7 @@ pub(crate) enum Run<T: Real> {
 pub(crate) struct PointMeeting<T: Real> {
     /// Where they meet: for two lines, the first's point nearest the
     /// second's line.
-    #[cfg_attr(not(test), expect(dead_code))]
+    #[cfg_attr(not(any(test, feature = "test-support")), expect(dead_code))]
     pub(crate) point: Point3<T>,
     /// The meeting's parameter on each edge's carrier, in
     /// [`EdgePairReading::edges`]' order: a line's the point's
