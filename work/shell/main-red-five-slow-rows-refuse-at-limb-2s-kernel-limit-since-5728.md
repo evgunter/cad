@@ -145,3 +145,7 @@ at 1e-12. This row's other rows are unchanged by that.
   sphere fixture now revolves at ε 1e-12 and stops later, on its finished
   body's pcurve certificate (`Escalated`, `EnvelopeTerm(Radius)`); the pin
   reads that stop now.
+
+## One of the four pins dropped (PICKUP, 2026-12-15)
+
+`mesh`'s `perf1_torus_sizing::torus_sizing_sweep_is_sound_tight_and_on_the_ideal` passes at ε 1e-12 on main: nightly 49471364971 read its pin "…at ε = 1e-12, and it passed", and unpinned it passes locally at all three ε on main `8b86c811aa`. Its pin is dropped. The other three sites citing this row (`reach_split_gate_pose.rs`, `reach_split_gate_azimuth.rs`, `operand_gate_support_plates.rs`) were not red in that nightly, so they still stop where pinned, and the row stays open for them.

@@ -47,6 +47,12 @@
 //!   product of the two arcs' planes, each signed at first order, up to a
 //!   residual decided within the band. A lens it does not read refuses
 //!   typed, naming it.
+//! - **One chart** ([`one_sphere_meets_on_shared`]), two faces of one
+//!   sphere: read in their one chart, the pair's cells are cut only along
+//!   meridians both faces bound, and each column between them is placed
+//!   off one face by its station, so the faces meet only beside a shared
+//!   meridian or at a shared pole. `clearance` asks it of a pair the
+//!   departure splits, and on the distance path.
 //!
 //! Each arm's sign is read off a [`Presented`] face: the face's part of
 //! the cell written as the image of a rectangle on whose sides the shared
@@ -166,8 +172,10 @@
 //!   through the gap goes unread there as well, and the pair rests on
 //!   this bound alone (`clearance`'s *Where a verdict is loose*). Nor
 //!   does it on a sphere cell the distance path reads as its sliver at a
-//!   pole ([`sphere_pole_slivers`]): that reading rests on the same rows
-//!   and joints, so there too the pair rests on this bound.
+//!   pole ([`sphere_pole_slivers`]), or on two faces of one sphere read
+//!   as one chart ([`one_sphere_meets_on_shared`]): those readings rest
+//!   on the same rows and joints, so there too the pair rests on this
+//!   bound.
 //!
 //!   **The bound is the body's, not this module's.** A row is stored
 //!   only where its mint certified it, and a body at rest has had every
@@ -199,6 +207,17 @@
 //!   the depth, decided within the band on its own, beside the vertex's
 //!   gap and not summed with it, so a face point within the depth of the
 //!   separator there goes unread.
+//!
+//! The one-chart reading ([`one_sphere_meets_on_shared`]) presents no
+//! face, so it drops no point in those eight places; it concedes two of
+//! its own, each a few ulps of the chart. **The cluster width**: the
+//! copies of a shared meridian's row meeting a cell merge within
+//! [`chart_slack`] of each other into a cluster no wider than that, and
+//! a coincidence inside a cluster is read as beside the row. **The
+//! shared-pole sliver**: a coincidence at or past the pole band's
+//! latitude (`pole_band`'s `south`, `north`) is read as at a pole both
+//! faces hold as a vertex. Its station placement is the point door's, as
+//! [`sphere_pole_slivers`]' is.
 //!
 //! A separator concedes once more, in what it lists as vanishing on
 //! ([`On`]): a vertex at a conic's end. A conic's own plane, or a
@@ -4206,27 +4225,8 @@ pub(crate) fn sphere_pole_slivers(
         return None;
     }
     let boxes = pole_boxes(b)?;
-    let Some((vlo, vhi)) = boxes
-        .iter()
-        .map(|&(_, bv)| bv)
-        .reduce(|(lo, hi), bv| (lo.min(bv.0), hi.max(bv.1)))
-    else {
-        // No boundary: the whole sphere.
-        return None;
-    };
-    if !on_canonical_sheet(surface, (vlo, vhi)) {
-        return None;
-    }
-    let pi = Interval::pi();
-    let (south_twin, north_twin) = (-pi - at(vlo), pi - at(vhi));
-    if !(south_twin.is_certified() && north_twin.is_certified()) {
-        return None;
-    }
-    let south = s.hi().max(south_twin.hi());
-    let north = n.lo().min(north_twin.lo());
-    if south.partial_cmp(&north) != Some(core::cmp::Ordering::Less) {
-        return None;
-    }
+    // No boundary, the whole sphere, has no latitudes and is not read.
+    let (south, north) = pole_band(range_hull(boxes.iter().map(|&(_, bv)| bv))?)?;
     let slivers = [
         (v.0 <= south).then(|| (u, (v.0, v.1.min(south)))),
         (north <= v.1).then(|| (u, (v.0.max(north), v.1))),
@@ -4248,18 +4248,8 @@ pub(crate) fn sphere_pole_slivers(
     if !(inside(station.0, u) && inside(station.1, v) && south < station.1 && station.1 < north) {
         return None;
     }
-    // Whether every whole-turn copy of `(lo, hi)` that can meet the
-    // cell's `u` is apart from it.
-    let apart = |(lo, hi): (f64, f64)| {
-        turn_ladder((lo, hi), u).is_some_and(|ladder| {
-            ladder.into_iter().all(|k| {
-                let (lo, hi) = (at(lo) + turns(k), at(hi) + turns(k));
-                lo.is_certified() && hi.is_certified() && (u.1 < lo.lo() || hi.hi() < u.0)
-            })
-        })
-    };
     let clear = |&(bu, bv): &ChartRect| {
-        bv.1 < v.0 || v.1 < bv.0 || bv.1 <= south || north <= bv.0 || apart(bu)
+        bv.1 < v.0 || v.1 < bv.0 || bv.1 <= south || north <= bv.0 || turns_apart(bu, u)
     };
     (boxes.iter().all(clear) && outside(station)).then_some(slivers)
 }
@@ -4271,43 +4261,364 @@ pub(crate) fn sphere_pole_slivers(
 /// by as much, and one for that fold's own rounding.
 const POLE_REACH_SLACKS: f64 = 2.0;
 
+/// **The latitudes `(south, north)` the sphere readers read as the
+/// poles'**, for chart boxes whose latitudes span `(vlo, vhi)`: `south`
+/// the greater of the south pole's latitude and `−π − vlo`, the latitude
+/// of a chart point at `vlo` folded over the pole
+/// (`S(u, v) = S(u + π, −π − v)`), each enclosed; `north` likewise. So a
+/// chart point of those boxes whose image lies strictly between them has
+/// its own `v` there. `None` where the span is not on the canonical sheet
+/// ([`on_canonical_sheet`]), a latitude does not certify, or `south` is
+/// not below `north`.
+fn pole_band((vlo, vhi): (f64, f64)) -> Option<(f64, f64)> {
+    let poles = (pole_latitude(false), pole_latitude(true));
+    if !on_sheet(poles, (vlo, vhi)) {
+        return None;
+    }
+    let pi = Interval::pi();
+    let (south_twin, north_twin) = (-pi - at(vlo), pi - at(vhi));
+    if !(south_twin.is_certified() && north_twin.is_certified()) {
+        return None;
+    }
+    let south = poles.0.hi().max(south_twin.hi());
+    let north = poles.1.lo().min(north_twin.lo());
+    (south < north).then_some((south, north))
+}
+
+/// The hull of ranges; `None` for none.
+fn range_hull(ranges: impl Iterator<Item = (f64, f64)>) -> Option<(f64, f64)> {
+    ranges.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+}
+
+/// `(lo, hi)` moved `k` whole turns, enclosed ([`turns`]); `None` where an
+/// end does not certify.
+fn turned_by((lo, hi): (f64, f64), k: f64) -> Option<(f64, f64)> {
+    let (lo, hi) = (at(lo) + turns(k), at(hi) + turns(k));
+    (lo.is_certified() && hi.is_certified()).then(|| (lo.lo(), hi.hi()))
+}
+
+/// Whether every whole-turn copy of `r` that can meet `u` ([`turn_ladder`])
+/// is decided apart from it.
+fn turns_apart(r: (f64, f64), u: (f64, f64)) -> bool {
+    turn_ladder(r, u).is_some_and(|ladder| {
+        ladder
+            .into_iter()
+            .all(|k| turned_by(r, k).is_some_and(|(lo, hi)| u.1 < lo || hi < u.0))
+    })
+}
+
+/// An enclosure's ends, where it certifies and is ordered.
+fn chart_range(x: Interval) -> Option<(f64, f64)> {
+    (x.is_certified() && x.lo() <= x.hi()).then(|| (x.lo(), x.hi()))
+}
+
+/// A use's two joints' boxes ([`Use::image`]'s ends).
+fn joint_boxes(us: &Use) -> Option<[ChartRect; 2]> {
+    let [p, q] = us.image?;
+    Some([
+        (chart_range(p.x)?, chart_range(p.y)?),
+        (chart_range(q.x)?, chart_range(q.y)?),
+    ])
+}
+
+/// A row with a closed form and no pose frame as its boxes over
+/// [`PIECES`] pieces of its span ([`ChartCurve::raw`], every lap of a
+/// closed edge's); `None` where the span is not ordered or a box is not
+/// read.
+fn piece_boxes(c: &ChartCurve) -> Option<Vec<ChartRect>> {
+    if !matches!(
+        c.span.0.partial_cmp(&c.span.1),
+        Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
+    ) {
+        return None;
+    }
+    pieces_of(c.span, PIECES)
+        .into_iter()
+        .map(|t| {
+            let [bu, bv] = c.raw(t)?;
+            Some((chart_range(bu)?, chart_range(bv)?))
+        })
+        .collect()
+}
+
+/// A latitude line ([`Iso`] held in `v`) as that latitude over every `u`.
+fn latitude_box(us: &Use) -> Option<ChartRect> {
+    match us.iso {
+        Some(Iso {
+            held: Axis::V, at, ..
+        }) => Some(((f64::NEG_INFINITY, f64::INFINITY), chart_range(at)?)),
+        _ => None,
+    }
+}
+
 /// **Every chart box of a face's boundary that [`sphere_pole_slivers`]
 /// reads, or `None` where a use of it is not read.** For each use, both
-/// joints' boxes ([`Use::image`]'s ends), and its row: a row with a
-/// closed form and no pose frame as its boxes over [`PIECES`] pieces of
-/// its span ([`ChartCurve::raw`], every lap of a closed edge's), else a
-/// latitude line ([`Iso`] held in `v`) as that latitude over every `u`.
-/// A row of neither kind (a meridian line read only as its held `u`,
-/// which states no latitude it stops at) is not read.
+/// joints' boxes ([`joint_boxes`]), and its row: a row with a closed form
+/// and no pose frame as its [`piece_boxes`], else a latitude line as
+/// [`latitude_box`]. A row of neither kind (a meridian line read only as
+/// its held `u`) is not read.
 fn pole_boxes(b: &Boundary) -> Option<Vec<ChartRect>> {
-    let boxed = |x: Interval| (x.is_certified() && x.lo() <= x.hi()).then(|| (x.lo(), x.hi()));
-    let free = (f64::NEG_INFINITY, f64::INFINITY);
     let mut out = Vec::new();
     for us in b.edges.iter().flat_map(|e| &e.uses) {
-        for p in us.image? {
-            out.push((boxed(p.x)?, boxed(p.y)?));
+        out.extend(joint_boxes(us)?);
+        match us.curve.as_ref().filter(|c| c.frame.is_none()) {
+            Some(c) => out.extend(piece_boxes(c)?),
+            None => out.push(latitude_box(us)?),
         }
-        if let Some(c) = us.curve.as_ref().filter(|c| c.frame.is_none()) {
-            if !matches!(
-                c.span.0.partial_cmp(&c.span.1),
-                Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
-            ) {
-                return None;
+    }
+    Some(out)
+}
+
+/// **One mark of a sphere face's frontier in its chart**
+/// ([`sphere_frontier`]): a box of one use of an edge, and what it is.
+#[derive(Clone, Debug)]
+pub(crate) struct Mark {
+    u: (f64, f64),
+    v: (f64, f64),
+    edge: EdgeKey,
+    kind: MarkKind,
+}
+
+#[derive(Clone, Debug)]
+enum MarkKind {
+    /// An end of the use's image: the joint's enclosure at the vertex.
+    Joint(VertexKey),
+    /// The use's whole row, a meridian to within [`chart_slack`]: every
+    /// point of it has its `u` in the mark's `u` and its `v` in the
+    /// mark's `v`, and it runs from one joint to the other, whose
+    /// latitudes are `ends`.
+    Meridian { ends: [(f64, f64); 2] },
+    /// A box of a row of any other shape, or a latitude line over every
+    /// `u`.
+    Row,
+}
+
+/// The hull of a row's piece boxes where their `u` lie within
+/// [`chart_slack`] of one another: the row is then a meridian to that
+/// slack ([`MarkKind::Meridian`]), its `v` the boxes' own.
+fn meridian_of(boxes: &[ChartRect]) -> Option<ChartRect> {
+    let u = range_hull(boxes.iter().map(|&(bu, _)| bu))?;
+    let v = range_hull(boxes.iter().map(|&(_, bv)| bv))?;
+    (u.1 - u.0 <= chart_slack(&[u.0, u.1])).then_some((u, v))
+}
+
+/// **Every chart box of a sphere face's boundary, as marks**: each use's
+/// two joints ([`joint_boxes`]), and its row. A row is read as a meridian
+/// ([`MarkKind::Meridian`]) where it is a line held in `u` ([`Iso`]), its
+/// `v` the joints' hull (a coordinate line runs straight from one joint
+/// to the other), or where its [`piece_boxes`] are one meridian to
+/// [`chart_slack`] ([`meridian_of`]); otherwise as those boxes, or a
+/// latitude line as [`latitude_box`]. Unlike [`pole_boxes`], a meridian
+/// line is read. `None` where a use's joints, row or a box of it is not
+/// read.
+pub(crate) fn sphere_frontier(b: &Boundary) -> Option<Vec<Mark>> {
+    let mut out = Vec::new();
+    for e in &b.edges {
+        for us in &e.uses {
+            let joints = joint_boxes(us)?;
+            let mark = |(u, v): ChartRect, kind| Mark {
+                u,
+                v,
+                edge: e.key,
+                kind,
+            };
+            for (i, &j) in joints.iter().enumerate() {
+                out.push(mark(j, MarkKind::Joint(e.ends[i])));
             }
-            for t in pieces_of(c.span, PIECES) {
-                let [bu, bv] = c.raw(t)?;
-                out.push((boxed(bu)?, boxed(bv)?));
-            }
-        } else {
-            match us.iso {
-                Some(Iso {
-                    held: Axis::V, at, ..
-                }) => out.push((free, boxed(at)?)),
-                _ => return None,
+            let meridian = MarkKind::Meridian {
+                ends: joints.map(|(_, v)| v),
+            };
+            let frameless = us.curve.as_ref().filter(|c| c.frame.is_none());
+            match (us.iso, frameless) {
+                (
+                    Some(Iso {
+                        held: Axis::U,
+                        at,
+                        full: false,
+                    }),
+                    _,
+                ) => {
+                    let v = range_hull(joints.iter().map(|&(_, v)| v))?;
+                    out.push(mark((chart_range(at)?, v), meridian));
+                }
+                (_, Some(c)) => {
+                    let boxes = piece_boxes(c)?;
+                    match meridian_of(&boxes) {
+                        Some(r) => out.push(mark(r, meridian)),
+                        None => out.extend(boxes.into_iter().map(|r| mark(r, MarkKind::Row))),
+                    }
+                }
+                (_, None) => out.push(mark(latitude_box(us)?, MarkKind::Row)),
             }
         }
     }
     Some(out)
+}
+
+/// **Two faces of one sphere meet in two cells only on what they
+/// share**: `a`'s part of the cell `ra` and `b`'s part of `rb` have no
+/// common point but within a few ulps of the chart of an edge's row or of
+/// a pole both faces hold. That is modulo premise P: the rows lie on
+/// their edges only within the joint concession's `4ε` (module docs),
+/// which is the worst case. `fa`, `fb` are the faces' frontiers
+/// ([`sphere_frontier`]) on one sphere, which the caller establishes;
+/// `off(side_b, p)` is whether the point door places the chart station
+/// `p` off the face `b` (`side_b`) or `a`. `false` wherever a step below
+/// does not hold.
+///
+/// **Why.** P is [`sphere_pole_slivers`]'s, for each face: the face is
+/// the image under `S` of a chart region whose frontier lies in its marks
+/// and its runs along the polar latitudes, within `|v| ≤ π/2` widened to
+/// its marks' latitudes. Let `p` of `ra` on `a`'s region and `q` of `rb`
+/// on `b`'s have one image `x`.
+///
+/// 1. `(south, north)` is [`pole_band`]'s over every mark's and both
+///    cells' latitudes, so a point of either whose image lies strictly
+///    between them (the BAND) has its own `v` there.
+/// 2. If `x` lies at or below `south`, both cells reach `south`, and `x`
+///    lies within `R·(south + π/2)`, a few ulps, of the pole. That is
+///    conceded only where a vertex of both faces, by key, has a joint at
+///    or below `south` in each. Likewise north.
+/// 3. In the band `S` is one to one up to whole turns of `u`, so `p` lies
+///    in `R_k = ra ∩ (rb + kτ)` for a `k` of the [`turn_ladder`].
+/// 4. Every mark meeting a whole-turn copy of `R_k`'s band is the row of
+///    an edge both faces hold, read as a meridian whose joints straddle
+///    the band, so it holds a point in the mark's `u` at every latitude of
+///    the band. Its copies meeting `R_k` merge into CLUSTERS (overlapping,
+///    or within [`chart_slack`] of each other), each no wider than
+///    [`chart_slack`].
+/// 5. `R_k`'s band less the clusters is a run of connected COLUMNS. No
+///    mark meets a copy of one, so by P each copy lies wholly in a face's
+///    region or wholly off it, and the column's station, which the door
+///    places off one face, puts every copy off that face. So `p` lies in
+///    no column.
+/// 6. So `p` lies in a cluster, within its width in `u` of a shared row at
+///    its own latitude, and `x` within `R` times that width of the row.
+///
+/// **What it concedes**: the clusters' widths and the polar slivers, each
+/// a few ulps of the chart; the station's placement, the point door's at
+/// `band`, as in [`sphere_pole_slivers`]; and the rows and joints, P's.
+pub(crate) fn one_sphere_meets_on_shared(
+    (fa, fb): (&[Mark], &[Mark]),
+    (ra, rb): (ChartRect, ChartRect),
+    mut off: impl FnMut(bool, (f64, f64)) -> bool,
+) -> bool {
+    let ordered = |(lo, hi): (f64, f64)| lo <= hi;
+    if ![ra.0, ra.1, rb.0, rb.1].into_iter().all(ordered) {
+        return false;
+    }
+    meets_on_shared((fa, fb), (ra, rb), &mut off).is_some()
+}
+
+/// [`one_sphere_meets_on_shared`]'s steps, `None` where one does not
+/// hold.
+fn meets_on_shared(
+    (fa, fb): (&[Mark], &[Mark]),
+    (ra, rb): (ChartRect, ChartRect),
+    off: &mut dyn FnMut(bool, (f64, f64)) -> bool,
+) -> Option<()> {
+    // Step 1.
+    let marks = || fa.iter().chain(fb);
+    let (south, north) = pole_band(range_hull(marks().map(|m| m.v).chain([ra.1, rb.1]))?)?;
+    // Step 2: a vertex of both faces with a joint at the pole in each.
+    let at_pole = |f: &[Mark], north_pole: bool| -> BTreeSet<VertexKey> {
+        f.iter()
+            .filter_map(|m| match m.kind {
+                MarkKind::Joint(w) if north_pole && north <= m.v.0 => Some(w),
+                MarkKind::Joint(w) if !north_pole && m.v.1 <= south => Some(w),
+                _ => None,
+            })
+            .collect()
+    };
+    let pole_shared = |north_pole: bool| {
+        at_pole(fa, north_pole)
+            .intersection(&at_pole(fb, north_pole))
+            .next()
+            .is_some()
+    };
+    if (ra.1.0 <= south && rb.1.0 <= south && !pole_shared(false))
+        || (north <= ra.1.1 && north <= rb.1.1 && !pole_shared(true))
+    {
+        return None;
+    }
+    let v = (ra.1.0.max(rb.1.0), ra.1.1.min(rb.1.1));
+    if v.0 > v.1 || v.1 <= south || north <= v.0 {
+        // No latitude of the band is in both cells.
+        return Some(());
+    }
+    let band_v = (v.0.max(south), v.1.min(north));
+    let sv = geom::mid_param(band_v.0, band_v.1);
+    (south < sv && sv < north && v.0 <= sv && sv <= v.1).then_some(())?;
+    let edges = |f: &[Mark]| -> BTreeSet<EdgeKey> { f.iter().map(|m| m.edge).collect() };
+    let shared: BTreeSet<EdgeKey> = edges(fa).intersection(&edges(fb)).copied().collect();
+    // Step 3.
+    for k in turn_ladder(rb.0, ra.0)? {
+        let moved = turned_by(rb.0, k)?;
+        let u = (ra.0.0.max(moved.0), ra.0.1.min(moved.1));
+        if u.0 > u.1 {
+            continue;
+        }
+        // Step 4.
+        let mut clusters: Vec<(f64, f64)> = Vec::new();
+        for m in marks() {
+            if m.v.1 < v.0 || v.1 < m.v.0 || m.v.1 <= south || north <= m.v.0 {
+                continue;
+            }
+            let mut meeting = Vec::new();
+            for j in turn_ladder(m.u, u)? {
+                let c = turned_by(m.u, j)?;
+                if c.0 <= u.1 && u.0 <= c.1 {
+                    meeting.push(c);
+                }
+            }
+            if meeting.is_empty() {
+                continue;
+            }
+            let MarkKind::Meridian { ends: [e0, e1] } = m.kind else {
+                return None;
+            };
+            let spans =
+                (e0.1 <= band_v.0 && band_v.1 <= e1.0) || (e1.1 <= band_v.0 && band_v.1 <= e0.0);
+            (shared.contains(&m.edge) && spans).then_some(())?;
+            clusters.extend(meeting);
+        }
+        clusters.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut merged: Vec<(f64, f64)> = Vec::new();
+        for c in clusters {
+            match merged.last_mut() {
+                // Copies a few ulps apart (two lifts of one meridian a
+                // turn apart, rounded apart) are one cluster: the gap
+                // between them is conceded with it (step 6).
+                Some(last) if c.0 <= last.1 + chart_slack(&[last.1, c.0]) => {
+                    last.1 = last.1.max(c.1);
+                }
+                _ => merged.push(c),
+            }
+        }
+        if merged.iter().any(|c| c.1 - c.0 > chart_slack(&[c.0, c.1])) {
+            return None;
+        }
+        // Step 5: the columns between the clusters, each `(lo, hi)` with
+        // whether each end is open.
+        let mut columns = Vec::new();
+        let mut from = (u.0, false);
+        for c in &merged {
+            columns.push((from, (c.0, true)));
+            from = (c.1, true);
+        }
+        columns.push((from, (u.1, false)));
+        for ((lo, lo_open), (hi, hi_open)) in columns {
+            if ((lo_open || hi_open) && lo >= hi) || lo > hi {
+                // An empty column.
+                continue;
+            }
+            let su = geom::mid_param(lo, hi);
+            let inside = (if lo_open { lo < su } else { lo <= su })
+                && (if hi_open { su < hi } else { su <= hi });
+            (inside && (off(false, (su, sv)) || off(true, (su, sv)))).then_some(())?;
+        }
+    }
+    Some(())
 }
 
 /// **A presented rectangle `(x, y)` clipped to `cell`, as quadrilaterals
@@ -4611,8 +4922,8 @@ fn on_nappe(
 /// `true` on a chart whose `v` has no such range (a cone's runs through
 /// its apex onto the other nappe, read by [`on_nappe`]); `false` where a
 /// singular latitude does not certify, so no hull is granted on it.
-fn on_canonical_sheet(surface: &Surface<Interval>, (lo, hi): (f64, f64)) -> bool {
-    let (low, high) = match surface {
+fn on_canonical_sheet(surface: &Surface<Interval>, range: (f64, f64)) -> bool {
+    let singular = match surface {
         Surface::Sphere { .. } => (pole_latitude(false), pole_latitude(true)),
         Surface::Spindle { sheet, .. } => {
             let (major_radius, minor_radius) = sheet.radii();
@@ -4621,6 +4932,11 @@ fn on_canonical_sheet(surface: &Surface<Interval>, (lo, hi): (f64, f64)) -> bool
         }
         _ => return true,
     };
+    on_sheet(singular, range)
+}
+
+/// [`on_canonical_sheet`] between the singular latitudes `(low, high)`.
+fn on_sheet((low, high): (Interval, Interval), (lo, hi): (f64, f64)) -> bool {
     if !(low.is_certified() && high.is_certified()) {
         return false;
     }
@@ -64093,5 +64409,272 @@ mod torus_carrier_rows {
                 "the ellipse at t = {t}: |ψ| {truth}, read {read:?}, factor {factor}"
             );
         }
+    }
+}
+
+/// **The one-sphere reading's own steps**
+/// ([`one_sphere_meets_on_shared`]), on frontiers stated by hand: the
+/// unit sphere's two faces `a` west of the meridian `u = 1` and `b` east
+/// of it, the pair the cells `[0.9, 1.1] × [−0.5, −0.4]` of both.
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod one_sphere_steps {
+    use core::f64::consts::{FRAC_PI_2, TAU};
+
+    use super::{Mark, MarkKind, meridian_of, one_sphere_meets_on_shared, pole_band};
+    use crate::entity::{EdgeKey, VertexKey};
+
+    fn edge(n: u64) -> EdgeKey {
+        EdgeKey::from(slotmap::KeyData::from_ffi(n | (1 << 32)))
+    }
+
+    fn vertex(n: u64) -> VertexKey {
+        VertexKey::from(slotmap::KeyData::from_ffi(n | (1 << 32)))
+    }
+
+    /// The meridian `u = at` of edge `e`, from latitude `from` to `to`.
+    fn meridian(e: u64, at: f64, (from, to): (f64, f64)) -> Mark {
+        Mark {
+            u: (at, at),
+            v: (from.min(to), from.max(to)),
+            edge: edge(e),
+            kind: MarkKind::Meridian {
+                ends: [(from, from), (to, to)],
+            },
+        }
+    }
+
+    /// A joint of edge `e` at vertex `w`, at `(u, v)`.
+    fn joint(e: u64, w: u64, (u, v): (f64, f64)) -> Mark {
+        Mark {
+            u: (u, u),
+            v: (v, v),
+            edge: edge(e),
+            kind: MarkKind::Joint(vertex(w)),
+        }
+    }
+
+    type Rect = ((f64, f64), (f64, f64));
+
+    const CELL: Rect = ((0.9, 1.1), (-0.5, -0.4));
+
+    /// The point door's reading: `a` holds `u < 1`, `b` holds `u > 1`.
+    fn apart(side_b: bool, (u, _): (f64, f64)) -> bool {
+        if side_b { u < 1.0 } else { u > 1.0 }
+    }
+
+    fn read(fa: &[Mark], fb: &[Mark], off: impl FnMut(bool, (f64, f64)) -> bool) -> bool {
+        read_in(fa, fb, (CELL, CELL), off)
+    }
+
+    fn read_in(
+        fa: &[Mark],
+        fb: &[Mark],
+        cells: (Rect, Rect),
+        off: impl FnMut(bool, (f64, f64)) -> bool,
+    ) -> bool {
+        one_sphere_meets_on_shared((fa, fb), cells, off)
+    }
+
+    /// **Across a shared meridian that crosses the cells, each column
+    /// beside it one face's, the pair is read.** Not where a row of it is
+    /// held wider than the slack, where its edge is not both faces', where it
+    /// stops inside the band, where a joint lies in the band, or where a
+    /// column's station is on both faces.
+    ///
+    /// *Breaks if* a step's check is dropped: the cluster's width, the
+    /// edge shared, the row spanning the band, a joint read as a row, or
+    /// the stations.
+    #[test]
+    fn a_shared_meridian_is_read_and_each_unread_step_refuses() {
+        let span = (-1.2, 0.3);
+        let m = meridian(1, 1.0, span);
+        assert!(
+            read(std::slice::from_ref(&m), std::slice::from_ref(&m), apart),
+            "the shared meridian"
+        );
+        let wide = Mark {
+            u: (1.0, 1.0 + 1e-6),
+            ..m.clone()
+        };
+        assert!(
+            !read(std::slice::from_ref(&m), &[wide], apart),
+            "a row held only to `1e-6` in `u`: a cluster wider than the slack"
+        );
+        assert!(
+            !read(std::slice::from_ref(&m), &[meridian(2, 1.0, span)], apart),
+            "the edge is not both faces'"
+        );
+        let short = meridian(1, 1.0, (-1.2, -0.45));
+        assert!(
+            !read(
+                std::slice::from_ref(&short),
+                std::slice::from_ref(&short),
+                apart
+            ),
+            "the row stops inside the band"
+        );
+        let j = joint(1, 7, (1.0, -0.45));
+        assert!(
+            !read(&[m.clone(), j.clone()], &[m.clone(), j], apart),
+            "a joint in the band"
+        );
+        assert!(
+            !read(
+                std::slice::from_ref(&m),
+                std::slice::from_ref(&m),
+                |_, _| false
+            ),
+            "a column on both faces"
+        );
+    }
+
+    /// **At a pole, the pair is read only where the pole is a vertex of
+    /// both faces.** The cells `[0.9, 1.1]` from an ulp past the south
+    /// pole to `−1.4`, and from `1.4` to an ulp past the north pole, no
+    /// row in them: read where both faces have a joint at the pole on one
+    /// vertex, not where `b`'s joint there is another vertex, nor where
+    /// the vertex both faces hold lies at the equator.
+    ///
+    /// *Breaks if* a coincidence in a polar sliver, south or north, is
+    /// conceded without the pole shared, or a shared vertex off the pole
+    /// is read as at it.
+    #[test]
+    fn a_pole_is_conceded_only_where_both_faces_hold_it() {
+        for north in [false, true] {
+            let end = if north {
+                FRAC_PI_2.next_up()
+            } else {
+                (-FRAC_PI_2).next_down()
+            };
+            let cell = ((0.9, 1.1), if north { (1.4, end) } else { (end, -1.4) });
+            let pole = |w| joint(3, w, (2.0, end));
+            let read = |fa: &[Mark], fb: &[Mark]| read_in(fa, fb, (cell, cell), |b, _| b);
+            assert!(read(&[pole(5)], &[pole(5)]), "the pole shared ({north})");
+            assert!(
+                !read(&[pole(5)], &[pole(6)]),
+                "two vertices at the pole ({north})"
+            );
+            let equator = joint(3, 5, (2.0, 0.0));
+            assert!(
+                !read(&[pole(4), equator.clone()], &[pole(6), equator]),
+                "a shared vertex off the pole ({north})"
+            );
+        }
+    }
+
+    /// **Every whole-turn copy is read: of `b`'s cell against `a`'s, and
+    /// of a mark against the cells.** `b`'s cell a turn on from `a`'s,
+    /// and the meridian `u = 1` there of an edge `a` alone holds: the
+    /// copies meet, so the pair is not read. And an edge `b` alone holds,
+    /// lifted a turn on, beside the shared meridian: its copy a turn back
+    /// crosses the cells, so the pair is not read.
+    ///
+    /// *Breaks if* only the cells' or a mark's own copy is read.
+    #[test]
+    fn turn_copies_of_the_cells_and_of_the_marks_are_read() {
+        let span = (-1.2, 0.3);
+        let turned = ((CELL.0.0 + TAU, CELL.0.1 + TAU), CELL.1);
+        let alone = meridian(1, 1.0, span);
+        assert!(
+            !read_in(&[alone], &[], (CELL, turned), |_, _| true),
+            "the cells a turn apart"
+        );
+        let m = meridian(1, 1.0, span);
+        let lifted = meridian(2, 1.0 + TAU, span);
+        assert!(
+            read(std::slice::from_ref(&m), std::slice::from_ref(&m), apart),
+            "the shared meridian alone"
+        );
+        assert!(
+            !read(std::slice::from_ref(&m), &[m.clone(), lifted], apart),
+            "an unshared edge a turn on"
+        );
+    }
+
+    /// **A station that falls outside its column, or its band, refuses.**
+    /// The cells `[0.9, 1⁺]` (`1⁺` the float after `1`) across the shared
+    /// meridian `u = 1`: the column `(1, 1⁺]` has its middle at `1`, which
+    /// is not in it. And cells one ulp tall at the south band's latitude:
+    /// the band's middle is that latitude, which is not in the band.
+    ///
+    /// *Breaks if* a station is placed that is not in its column, or in
+    /// the band.
+    #[test]
+    fn a_station_outside_its_column_or_band_refuses() {
+        let up = 1.0f64.next_up();
+        assert_eq!(
+            geom::mid_param(1.0, up),
+            1.0,
+            "the float middle rounds down"
+        );
+        let m = meridian(1, 1.0, (-1.2, 0.3));
+        let cell = ((0.9, up), CELL.1);
+        assert!(
+            !read_in(
+                std::slice::from_ref(&m),
+                std::slice::from_ref(&m),
+                (cell, cell),
+                |_, _| true
+            ),
+            "a column one ulp wide"
+        );
+        // A south latitude whose middle with the next float is itself:
+        // the joints' latitude moved down an ulp at a time until the
+        // folded latitude's parity rounds the middle down.
+        let (mut low, mut found) = (-FRAC_PI_2, None);
+        for _ in 0..64 {
+            let (south, _) = pole_band((low, 0.0)).expect("on the sheet");
+            if geom::mid_param(south, south.next_up()) == south {
+                found = Some((low, south));
+                break;
+            }
+            low = low.next_down();
+        }
+        let (low, south) = found.expect("a south latitude that rounds down");
+        let pole = joint(3, 5, (2.0, low));
+        let cell = (CELL.0, (south, south.next_up()));
+        assert!(
+            read_in(
+                std::slice::from_ref(&pole),
+                std::slice::from_ref(&pole),
+                ((CELL.0, (low, -1.4)), (CELL.0, (low, -1.4))),
+                |_, _| true
+            ),
+            "the pole cells"
+        );
+        assert!(
+            !read_in(
+                std::slice::from_ref(&pole),
+                std::slice::from_ref(&pole),
+                (cell, cell),
+                |_, _| true
+            ),
+            "a band one ulp tall"
+        );
+    }
+
+    /// **A closed-form row is a meridian only within the slack.** Piece
+    /// boxes two ulps apart in `u` are one meridian, its `v` the boxes'
+    /// own; boxes `1e-6` apart are not.
+    ///
+    /// *Breaks if* the slack is dropped or widened, or the meridian's `v`
+    /// is not its boxes'.
+    #[test]
+    fn a_closed_form_row_is_a_meridian_only_within_the_slack() {
+        let near = 1.0f64.next_up().next_up();
+        assert_eq!(
+            meridian_of(&[((1.0, 1.0), (-1.0, 0.0)), ((near, near), (0.0, 0.7))]),
+            Some(((1.0, near), (-1.0, 0.7))),
+            "two ulps apart"
+        );
+        assert_eq!(
+            meridian_of(&[
+                ((1.0, 1.0), (-1.0, 0.0)),
+                ((1.0 + 1e-6, 1.0 + 1e-6), (0.0, 0.7))
+            ]),
+            None,
+            "`1e-6` apart"
+        );
     }
 }

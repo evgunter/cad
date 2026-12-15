@@ -149,6 +149,7 @@ pub mod boolean;
 pub(crate) mod bound_side;
 pub(crate) mod boxes;
 pub(crate) mod carve;
+mod cell;
 pub mod cell_region;
 pub(crate) mod census;
 pub(crate) mod chain_parity;
@@ -1886,8 +1887,9 @@ pub use cover::{
 pub use geom_brep::rest_locus;
 pub use joint::{Deck, JointElement};
 pub use lineage::{
-    ConeCopies, Division, FaceDivisions, Fate, Lineage, LineageError, LineageKey, LineageRows,
-    Minted, RowDefect, RowRefusal, SourceGeometry, SplitEdgeDivisions, Substitutions,
+    ConeCopies, Division, EdgeCopies, FaceDivisions, Fate, Holders, Lineage, LineageError,
+    LineageKey, LineageRows, Minted, RowDefect, RowRefusal, SectionChords, SourceGeometry,
+    SplitEdgeDivisions, Substitutions, VertexCopies,
 };
 pub use side_reader::{SIDE as SIDE_AT_INFINITY, SetAside, SetAsideWhy};
 pub use solid_contain::{
