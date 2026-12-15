@@ -3842,6 +3842,8 @@ impl<T: Real> PcurveCertificate<T> {
 /// operand, which is the edge certificate's and not the row's. The image
 /// is `edge_nurbs::general_chart_image`'s: the degree-1 image the edge
 /// certificate reads, climbed where its measured miss asks.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: a body of the fitted door, reached only through
+// FittedLane::certified
 pub(crate) fn general_image_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -3915,6 +3917,8 @@ pub(crate) fn general_image_lane<T: Decide + geom_core::Bounds + geom_core::Cert
 
 /// The foot producer's body, shared by every certifying scalar
 /// ([`crate::FittedLane::chart_foot`]).
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: a body of the fitted door, reached only through
+// FittedLane::certified
 pub(crate) fn chart_foot_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
     point: Point3<T>,
     wall: &NurbsSurface<T>,
@@ -3949,6 +3953,8 @@ pub(crate) fn chart_foot_lane<T: Decide + geom_core::Bounds + geom_core::Certifi
 ///
 /// [`PcurveCertifyError::ImageMismatch`] for a circle's or a line's image
 /// (it takes no door) or a net the composite refuses.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: a body of the fitted door, reached only through
+// FittedLane::certified
 pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
     image: &ProjectedImage<T>,
     twin_net: &NurbsCurve3<T>,
@@ -4537,6 +4543,8 @@ struct Limb2Net<'c, T: Real> {
     per_span: Parts,
 }
 
+// bounds: limbs — 2026-11-29 under the C2 precedent (C7: the tangent witness reads limb 2),
+// retroactive Ev review: the limb 2 per-operand net, at limb 2's bound
 impl<'c, T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure> Limb2Net<'c, T> {
     /// The net of `carrier` over `window` against `surface`'s `locus`.
     ///
@@ -4672,6 +4680,9 @@ const TOUCH_ROUNDS: u32 = 12;
 /// [`PcurveCertifyError::ImageMismatch`] for a spline carrier, parts the
 /// two nets do not share, or a part whose signed reading does not
 /// certify (its divisor not positive, its composite refused).
+// bounds: limbs — 2026-11-29 under the C2 precedent (C7: the tangent witness reads limb 2),
+// retroactive Ev review: the tangent touch read on the two operands' shared partition, at limb 2's
+// bound
 pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     window: (T, T),
@@ -4810,6 +4821,8 @@ pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::Certifi
 /// [`PcurveCertifyError::CarrierEnclosure`] for a span the carrier has
 /// no certified net over; [`PcurveCertifyError::UnsupportedChart`] off
 /// an analytic chart; as [`projected::offset_rounds`] otherwise.
+// bounds: limbs — C2 2026-10-24 (PR 5652), limb 2 for every carrier kind: limb 2's one reader for
+// every carrier
 pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     window: (T, T),
@@ -5442,6 +5455,8 @@ pub(crate) enum FittedChart<'a, T: Real> {
 /// the image stops short of the edge;
 /// [`PcurveCertifyError::CarrierEnclosure`] when the carrier has no
 /// certified net over a span of the image's domain.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: a body of the fitted door, reached only through
+// FittedLane::certified
 pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     image: &NurbsCurve2<T>,
@@ -7191,6 +7206,8 @@ impl<T: Real, L: crate::FittedLaneOf<T>> geom_core::CertifyHalf<T> for RowAtRest
     type Record = RowCertificate<T>;
     type Finding = PcurveCertifyError;
 
+    // bounds: certify-half — 2026-12-03 (PR 8100), the certify half: RowAtRest's run restates the
+    // clause CertifyHalf declares and reads no bracket; it dispatches on the row door
     fn run(self) -> Result<RowCertificate<T>, PcurveCertifyError>
     where
         T: geom_core::Certifies + geom_core::CertifiedBounds,

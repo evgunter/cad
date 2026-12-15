@@ -92,3 +92,5 @@ PR 8359's merge of `745c581352` pins:
 
 What stays open once PR 8359 merges is dispositioning PR 9030's eleven
 reads in `injective.rs`.
+
+**2026-12-15 20:1xZ: PR 8359 merged (`a9b26d2807`).** Main's pins now match its tree, so the census is no longer red on main. What stays open is dispositioning PR 9030's eleven reads in `injective.rs`.

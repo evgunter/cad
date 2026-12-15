@@ -619,6 +619,7 @@ pub(super) struct UnsupportedPair {
 ///
 /// [`BooleanError::ClassificationInvariant`] for a cylinder face whose
 /// axis is no direction (`boxes::face_box`).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: one of the sweep's own doors
 pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
     a: &Body<T>,
     b: &Body<T>,
@@ -703,6 +704,7 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
 ///
 /// [`BooleanError::CurvedPairUnsupported`] for a germ pair with no arm;
 /// [`first_unsupported_pair`]'s.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: one of the sweep's own doors
 pub(super) fn gate_operand_pairs<T: crate::props::AtRestPolicy + Bounds>(
     a: &Body<T>,
     b: &Body<T>,
@@ -910,6 +912,7 @@ pub(super) fn gate_maximal_faces<T: crate::props::AtRestPolicy>(
 /// splits of `y`'s edges only mint vertices ON existing boundary
 /// (within the pad), so the snapshot boxes stay conservative for the
 /// whole direction.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: one of the sweep's own doors
 fn face_tree<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     faces: &[FaceKey],
@@ -972,6 +975,7 @@ const REDUCE_EDGE_FACES: geom_core::k_stats::QuerySite = geom_core::k_stats::Que
     "the faces whose boxes meet an edge's, read for the sweep direction",
 );
 
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: one of the sweep's own doors
 #[allow(clippy::too_many_arguments)] // one parameter per named duty (bodies, orientation, declarations, sinks, band, strategy, plant, trace)
 pub(super) fn sweep_direction<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (x, tips): (&mut Body<T>, &SlitTips),
@@ -1835,6 +1839,8 @@ fn edge_ends<T: Decide>(x: &Body<T>, edge: EdgeKey) -> Result<(End<T>, End<T>), 
 /// `T: Decide + Bounds` is the driver seam [`sweep_direction`] carries
 /// (the face tree reads brackets): this forwards to it and adds no
 /// bracket read of its own.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the one driver every boolean sweeps
+// through; forwards to sweep_direction and reads no bracket of its own
 #[allow(clippy::too_many_arguments)] // the two directions' knobs and traces, side by side
 pub(super) fn sweep_and_settle<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (a, b): (&mut Body<T>, &mut Body<T>),
@@ -2216,6 +2222,8 @@ pub(super) struct DeferredTouch {
 /// done; one whose touch is still inside it, or that the arm reads as a
 /// crossing, answers the pair's typed frontier. So does a pair nothing
 /// split, read again exactly as it was deferred.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: rides the sweep's seam to
+// face_reading::face_crossings; reads no bracket of its own
 #[allow(clippy::too_many_arguments)]
 pub(super) fn settle_deferred<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &mut Body<T>,
@@ -3287,6 +3295,8 @@ fn past_the_window<T: geom_core::Real>(
 /// both of which live in [`sweep_direction`], so the crossing is
 /// REPORTED here and performed there rather than the body being
 /// threaded in for one branch.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: rides the sweep's seam to
+// face_reading::face_crossings; reads no bracket of its own
 #[allow(clippy::too_many_arguments)]
 pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
     x: &Body<T>,
@@ -5705,6 +5715,8 @@ fn spline_cross<T: crate::props::AtRestPolicy>(
 /// [`BooleanError::InvalidInput`] for a degenerate face,
 /// [`BooleanError::CrossingNotStored`] where the door's side at this
 /// scalar is not built, and [`span_verdict`]'s.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: rides the sweep's seam to
+// face_reading::face_crossings; reads no bracket of its own
 fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
     (x, x_is, edge_key): (&Body<T>, Operand, EdgeKey),
     (y, face, surface): (&Body<T>, FaceKey, &geom::Surface<T>),
@@ -5845,6 +5857,8 @@ fn spline_unsettled<T: Decide>(
 /// [`spline_cross`]'s and [`spline_verdict`]'s, an escalation
 /// [`BooleanError::CurvedPierceEscalated`];
 /// [`BooleanError::CurvedPierceUnsupported`] as above.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: rides the sweep's seam to
+// face_reading::face_crossings; reads no bracket of its own
 #[allow(clippy::too_many_arguments)]
 fn spline_wall_event<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (x, x_is, edge_key, edge): (&Body<T>, Operand, EdgeKey, &crate::entity::Edge),
@@ -6067,6 +6081,8 @@ pub(super) fn place_crossing<T: geom_brep::ScalarLanes>(
 /// the SAME face, so the rest are found on later passes — the shape the
 /// conic × plane lane already uses, and the reason this function does
 /// not return a set.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: rides the sweep's seam to
+// face_reading::face_crossings; reads no bracket of its own
 #[allow(clippy::too_many_arguments)]
 fn wall_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing + Bounds>(
     y: &Body<T>,
@@ -6155,6 +6171,8 @@ fn crossing_unstored<T: geom_core::Real>(
 /// # Errors
 ///
 /// The face reading's; a placement's; `refused`'s.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: rides the sweep's seam to
+// face_reading::face_crossings; reads no bracket of its own
 fn span_verdict<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing + Bounds>(
     (y, operand, face): (&Body<T>, Operand, FaceKey),
     surface: &geom::Surface<T>,
@@ -12143,6 +12161,8 @@ mod end_rule_rows {
     /// brick's top face, started at `x0` and run along `dir` (`±1` in `x`),
     /// every datum lifted by `lift`: its verdict, with its refusal beside
     /// it.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
+    // built at f64 and Dual64, calling spline_verdict
     fn joined_cubic_read<T: geom_core::Bounds + crate::props::AtRestPolicy>(
         x0: f64,
         dir: f64,

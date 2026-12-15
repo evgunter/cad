@@ -44,6 +44,7 @@ impl FaceBoxes {
     /// # Panics
     ///
     /// As [`crate::face_cover`], on a torn body.
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment
     #[must_use]
     pub fn of<T: geom_brep::ScalarLanes + Bounds>(body: &Body<T>, band: Band) -> Self {
         let pad = sweep_pad(band);
