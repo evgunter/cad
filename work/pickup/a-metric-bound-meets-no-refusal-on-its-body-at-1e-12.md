@@ -2,10 +2,12 @@
 id: a-metric-bound-meets-no-refusal-on-its-body-at-1e-12
 kind: issue
 title: a_metric_bound_reads_a_violation_past_a_refusal meets no refusal on its body at ε 1e-12 (refused: 0), so the row's premise is gone there
-status: open
+status: closed
 opened: 2026-12-02
 priority: P2
 cost: E
+closed: 2026-12-15
+pr: 9433
 ---
 
 Moved here from GREEN's main-red row
@@ -41,3 +43,11 @@ message.
 Give the row a body that meets a refusal at every ε, or state the row
 per ε. Then lift the pin. P2: red only at 1e-12, and the row's premise
 is what moved, not a wrong verdict.
+
+## Green on main (PICKUP, 2026-12-15)
+
+The pin fired the other way: nightly 49471364971 (main `659e1a5898`) reads "pinned to stop on [...] at ε = 1e-12, and it passed". Unpinned, the row passes locally at the default ε, 1e-6 and 1e-12 on main `8b86c811aa`. Which merge turned it is not bisected; the row closes on the reading.
+
+## Closed
+
+The pin is dropped and the row runs plain at every ε.
