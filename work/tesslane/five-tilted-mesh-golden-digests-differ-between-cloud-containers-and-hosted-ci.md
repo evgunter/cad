@@ -1,35 +1,50 @@
 ---
 id: five-tilted-mesh-golden-digests-differ-between-cloud-containers-and-hosted-ci
 kind: issue
-title: Five tilted-cylinder mesh golden digests are red in two cloud containers and green on hosted CI at the same commits; [determinism] says same build and inputs give the same bytes, and the cause is not traced
-status: open
+title: Five tilted-cylinder mesh golden digests are red on main since PR 9159's merge moved the section ellipse's bytes without re-pinning them; a stale pin in the slow set, not a machine difference
+status: closed
 opened: 2026-12-15
+closed: 2026-12-15
 priority: P1
-cost: M
+cost: E
 refs: [an-inherent-f64-transcendental-has-no-gate]
 ---
 
 
-Found on 2026-12-15 by two lanes in two cloud containers, on two branches, independently. Neither found the cause, and none is offered here.
+Filed on 2026-12-15 as a difference between cloud containers and hosted CI. That reading was wrong, and this body replaces it. The id keeps the first title's words.
 
 ## What
 
-`crates/mesh/tests/d9_mesh_goldens.rs` pins a digest of the mesh of each corpus body at each δ (`every_corpus_body_meshes_to_its_committed_digest`) and digests the same bytes at one and four threads (`the_corpus_digests_the_same_bytes_at_one_and_four_threads`). Five body/δ pairs are red in both rows in a cloud container: `tilted_above` at δ 0.1 and 0.01, `tilted_below` at δ 0.1 and 0.01, and `wide_tilted_above` at δ 0.0393. Hosted CI and the nightly are green on the same commits.
+`crates/mesh/tests/d9_mesh_goldens.rs` pins a digest of the mesh of each corpus body at each δ. Five body/δ pairs were red on main: `tilted_above` at δ 0.1 and 0.01, `tilted_below` at δ 0.1 and 0.01, and `wide_tilted_above` at δ 0.0393. They are the corpus bodies built by splitting a cylinder with a tilted plane.
 
-`docs/DESIGN.md` `[determinism]`: "Same build + same inputs → bit-identical outputs", with transcendentals through the pure-Rust `libm` crate because "system libm differs across platforms in the last ulp — enough to flip a marginal predicate". Either the two builds are not the same build in a way that is allowed to matter, or something on the path to these five meshes reads the machine.
+## Cause
 
-## Evidence
+Traced by the reviewer of PR 9312 with a first-parent bisect of main in one container (seven debug builds of `every_corpus_body_meshes_to_its_committed_digest`): green at `df8b29aa7` and at `e696001d9`, red at `93632ed846` and at every later commit tried. `93632ed846` is the merge of PR 9159 (`conic/anchor`), which changes how a plane–cylinder section's ellipse is formed and stored. It re-pinned the other byte pins of that body family (`crates/step-export/tests/fixtures/cut_cylinder.step`, `crates/mesh/tests/route_rows.rs`) and did not touch `d9_mesh_goldens.rs`. It changes no file under `crates/mesh/src`.
 
-- **The reviewer of PR 9312** (its report, claim 11): the five pairs are red with the SAME digests at that PR's frozen head `2eaba27a07`, at its base `671265c43b` and at main's merge-base `adb627477f`, at ε 1e-9, in a debug build. So no change on that branch moves them, and main's code is red in that container.
-- **The implementer of PR 9299** (its report of 2026-12-15 01:30Z): the same test fails in its container on `232429d94a` with no edits applied, where hosted CI's `test (kernel)` passed it on that head. It notes that its container's host changed when its worker restarted. Its earlier run of the `mesh` `ci` profile in the same session, before the restart, reported no failure (its report of 00:25Z: 3540 of 3540 on mesh, stl and sweep).
-- Hosted CI on `1121ca3005` (PR 9299), read by the orchestrator from the job log: `test (kernel)` passes 14,972 rows at the default ε and at 1e-6, the goldens among them.
+Nothing caught it because both golden rows are in the slow set (`.config/nextest.toml`), so the per-PR gate runs them only for a diff that edits their file or spells their names, and no nightly had run after the merge.
 
-Not established: whether the two containers produce the same wrong digests as each other; which positions or triangles differ; whether a release build differs too; what differs between the hosts (CPU features, the C library's version).
+## What was wrong in the first filing
 
-## Where to look first
+- "Hosted CI and the nightly are green on the same commits" was not established for any commit at or after `93632ed846`. The hosted `test (kernel)` job runs the `ci` profile, which skips these rows; the orchestrator's line that the 14,972 rows it read "include the goldens" was untraced and is withdrawn.
+- The machine is ruled out: main at `df8b29aa7` and at four later commits is green in the container where main's head is red. Built as the hosted job builds (`opt-level` 1, LTO off, the test-crates wrapper), main's head is red with the same five digests. The digests are the same at one and four threads and across about ten runs.
+- The implementer's "3540 of 3540 before the restart" was a `ci`-profile run that never executed these rows, so the host change it noted is a coincidence.
 
-The five are the bodies cut by a tilted plane, whose section edges are ellipses. `an-inherent-f64-transcendental-has-no-gate` (P3) records that only `atan2` is held to the pure-Rust `libm` by a gate, and that an inherent `f64` call (`x.sin()`) compiles silently and goes to the platform's library. A C library may choose such a routine by the CPU it finds, which would fit a container whose host changed. Whether any such call is on this path is not known. A first experiment that needs only a failing container: break on the platform library's `sin`, `cos`, `atan2`, `fma` and their kin while the `tilted_above` row runs, and re-run with the C library's CPU dispatch masked to see whether the committed digest comes back.
+## What moved
 
-## Done when
+The reviewer dumped all five bodies before and after the merge and matched positions by nearest neighbour (a bijection on every body). Position, triangle and patch counts are identical on all five. No position moves by more than about three ulps of its coordinate scale.
 
-The cause is named from a trace, the read that depends on the machine is gone or the difference between the builds is shown to be one `[determinism]` allows and the test says which builds it pins, and the five pairs are green in a cloud container and on hosted CI.
+| body, δ | points | triangles | points moved | triangle differences |
+|---|---|---|---|---|
+| `tilted_above` 0.1 | 16 | 28 | 6 | one quad's diagonal flipped |
+| `tilted_above` 0.01 | 48 | 92 | 22 | one quad's diagonal flipped |
+| `tilted_below` 0.1 | 16 | 28 | 6 | one quad's diagonal flipped |
+| `tilted_below` 0.01 | 48 | 92 | 21 | one quad's diagonal flipped; a 4-triangle and a 6-triangle region cut by other diagonals, each on the same boundary edges and the same vertex set |
+| `wide_tilted_above` 0.0393 | 123 | 242 | 8 | none as sets; three pairs of vertex ids swapped |
+
+Every vertex in the re-cut regions is a chord point of the cut ellipse, and the points come in mirror pairs (the same z at ±y). The three swapped id pairs are mirror pairs in y too. So each difference is a tie between mirror-symmetric points broken the other way once the rim's stored bytes moved by a rounding: no triangle uses a different point, and nothing is added or lost.
+
+## Closed
+
+The five digests are re-pinned (orchestrator's ruling, 2026-12-15: the same points to rounding, the same boundary, a tie broken the other way; nothing the mesh promises moved).
+
+These five digests turn on mirror ties at rounding, so they will move again the next time the section's stored bytes move. That is the digest row reporting, and the re-pin is then the same chore, with the same dump to show that only ties moved.
