@@ -535,3 +535,4 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - A stand-in reader holds the place until 9386 merges. Five mutants are red on named pins.
   - The cap-circle row is renamed a-finish-handed-fewer-records-than-its-contacts-owe-passes-the-subset (P2).
   - The PR waits for 9386, then a dual Opus review, since it adds an Embedded path.
+- 2026-12-15 18:15Z (orchestrator): merged PR 9405 (the cusp across a tie, with the fix pass) into embedgate/gate. Kernel shows the same 43 sweep reds as 9394's run, and closure the same 12 base reds. Lint and the slow set are green; mesh is red, as on the base. P2 row closed. wedge_end_doors refuses SecondOrder at once again.
