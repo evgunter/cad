@@ -2517,13 +2517,18 @@ fn a_slit_reads_alike_on_a_face_keyed_after_its_edges_faces() {
 ///   their vertical edges tied along the shorter one's span. Their faces on
 ///   `y = 0` and on `x = 0` are coplanar across the line, with opposed
 ///   normals, and leave it on opposite sides: no wedge, and the question
-///   does not refuse them as one (`SecondOrder`). A refusal left there is
-///   the separators' at the span's cuts (`Departure`).
-/// - **A fold across a span**: the unit cube and a part whose face lies on
-///   the cube's face `y = 0` back to back, its edge tied along part of the
-///   cube's edge `y = z = 0`. The two faces lie on each other, a wedge of
-///   0 across the tie, and with no cusp read there the separators still
-///   never read the solid embedded.
+///   does not refuse them as one (`SecondOrder`). It refuses at a piece of
+///   the span's cut edge, the separators' (`Departure`), which reading a
+///   straight cut is owed
+///   (`work/embedgate/the-question-refuses-faces-meeting-at-a-cut-or-span-piece-of-a-flush-line.md`).
+/// - **A fold across a span**, and **across a slit**: the unit cube and a
+///   part whose face lies back to back on the cube's face `y = 0` (its
+///   edge tied along part of the cube's edge `y = z = 0`) or on its floor
+///   `z = 0` (its edge a slit of the floor). The two faces lie on each
+///   other, a wedge of 0 across the tie. The question never reads the
+///   solid embedded, nor refuses it as a cusp: the crossing finder answers
+///   for the two faces' common area before any arm is asked, so these
+///   guard the whole question, not the cusp alone.
 #[test]
 fn a_cusp_is_read_only_on_an_edge_both_faces_hold() {
     use crate::rest_facts::SpanTie;
@@ -2546,13 +2551,28 @@ fn a_cusp_is_read_only_on_an_edge_both_faces_hold() {
             }
         )
     };
-    match crate::union(&two, &block, tol()) {
-        Ok(_) => {}
-        Err(e) => assert!(
-            !format!("{e:?}").contains("SecondOrder"),
-            "the checkerboard is refused as a cusp: {e:?}"
-        ),
-    }
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    let got = crate::union(&two, &block, tol());
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    let Err(crate::BooleanError::ResultInvalid { findings }) = &got else {
+        panic!("the checkerboard refuses at the cut: {got:?}");
+    };
+    let piece =
+        |e: &crate::EdgeKey| (slotmap::Key::data(e).as_ffi() & u64::from(u32::MAX)) >= 1 << 31;
+    assert!(
+        findings.as_slice().iter().any(|f| matches!(
+            f,
+            crate::ValidationError::EmbeddingUncertified {
+                refusal: crate::clearance::EngineRefusal::Uncertified {
+                    shared: crate::clearance::SharedCell::Edge(e),
+                    arm: crate::clearance::CertificateArm::Departure,
+                    ..
+                },
+                ..
+            } if piece(e)
+        )),
+        "the checkerboard refuses Departure at a piece of the cut edge: {got:?}"
+    );
     // The fold: the part `[3/10, 7/10] × [−3/10, 0] × [0, 3/10]`.
     let part: Part = (
         [0.3, 0.0, 0.0],
@@ -2590,5 +2610,46 @@ fn a_cusp_is_read_only_on_an_edge_both_faces_hold() {
         !matches!(got, Embedding::Embedded)
             && !matches!(&got, Embedding::Refused(r) if second_order(r)),
         "the fold reads embedded, or as a cusp: {got:?}"
+    );
+    // The fold across a slit: the part `[3/10, 7/10] × [1/2, 7/10] × [−3/10,
+    // 0]`, its face `z = 0` on the floor, its edge at `y = 1/2` a slit.
+    let part: Part = (
+        [0.3, 0.5, 0.0],
+        [0.4, 0.0, 0.0],
+        [0.0, 0.2, 0.0],
+        [0.0, 0.0, -0.3],
+    );
+    let (body, corners, _) = cube_and_parts(&[part]);
+    let c = corners[0];
+    let far = body
+        .vertex_points()
+        .find(|(v, p)| p.equals_exactly(Point3::new(0.7, 0.5, 0.0)) && *v != c)
+        .map(|(v, _)| v)
+        .expect("the part's far end in the floor");
+    let edge = body
+        .edges()
+        .map(|(e, _)| e)
+        .find(|&e| {
+            let (s, t) = crate::query::edge_ends(&body, e);
+            (s, t) == (c, far) || (s, t) == (far, c)
+        })
+        .expect("the part's edge in the floor");
+    let floor = cube_floor(&body, &corners);
+    let got = verdict_tied(
+        &body,
+        RecordTies {
+            on_faces: vec![(c, floor), (far, floor)],
+            slits: vec![crate::rest_facts::SlitTie {
+                edge,
+                face: floor,
+                ends: [c, far],
+            }],
+            ..RecordTies::default()
+        },
+    );
+    assert!(
+        !matches!(got, Embedding::Embedded)
+            && !matches!(&got, Embedding::Refused(r) if second_order(r)),
+        "the fold across a slit reads embedded, or as a cusp: {got:?}"
     );
 }

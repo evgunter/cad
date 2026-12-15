@@ -748,6 +748,16 @@ pub(crate) struct Facts {
 /// cell itself.
 pub(crate) type Owns<K> = BTreeMap<K, BTreeSet<K>>;
 
+/// **The face's own edges the name `e` stands for**: those `owns` lists
+/// under it, or `e` itself where it lists none (the name is the edge's
+/// own). The one reading of a face's owned edges, for its facts
+/// ([`Facts::of`]) and for the edge two faces hold in common
+/// ([`common_edge`]).
+fn own_edges(owns: &Owns<EdgeKey>, e: EdgeKey) -> Vec<EdgeKey> {
+    owns.get(&e)
+        .map_or_else(|| vec![e], |o| o.iter().copied().collect())
+}
+
 /// **A tie tier 3 kept at a vertex of the face** ([`crate::TiedVertex`]),
 /// as the question reads it: the two edges leaving the vertex along one
 /// ray, the direction the second stands past the first, and the arm the
@@ -785,10 +795,7 @@ impl Facts {
         (named, owns, slits): (&Owns<VertexKey>, &Owns<EdgeKey>, &BTreeSet<EdgeKey>),
     ) -> Self {
         let rim = Boundary::rim(edges);
-        let own_edges = |e: EdgeKey| -> Vec<EdgeKey> {
-            owns.get(&e)
-                .map_or_else(|| vec![e], |o| o.iter().copied().collect())
-        };
+        let own_edges = |e: EdgeKey| own_edges(owns, e);
         // The face's own vertices a class name stands for: tier 3 keeps
         // its facts by them.
         let own = |v: VertexKey| -> Vec<VertexKey> {
@@ -18309,10 +18316,21 @@ fn extent_of(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> Option<Lever<Interval
 /// **`edge`'s class from `x`'s face against `y`'s**: tier 3's class of
 /// the edge the two faces share under that name ([`common_edge`]), as kept
 /// on `x`'s face. Where the name is a tie and the two hold no edge of it
-/// in common, no class is read: the faces are not two sides of one edge's
-/// wedge, and a separator holds them to no turn. `None` there, where tier
-/// 3 read none, or where `x`'s face holds no facts.
+/// in common, or a slit, no class is read: the faces are not two sides of
+/// one edge's wedge, and a separator holds them to no turn. `None` there,
+/// where tier 3 read none, or where `x`'s face holds no facts.
 fn class_of(x: &Piece<'_>, y: &Piece<'_>, edge: EdgeKey) -> Option<crate::EdgeClass> {
+    let fx = x.boundary.facts.as_ref()?;
+    fx.classes.get(&common_edge(x, y, edge)?).copied()
+}
+
+/// **The one edge of the body both faces hold under the name `edge`, as
+/// two sides of its wedge**: each face's own edges the name stands for
+/// ([`own_edges`]), and the first the two have in common. `None` where the
+/// name is a tie whose faces own different edges (a span, a class of
+/// edges tied end to end), where it is a slit on either face, or where
+/// `x`'s face holds no facts.
+fn common_edge(x: &Piece<'_>, y: &Piece<'_>, edge: EdgeKey) -> Option<EdgeKey> {
     let fx = x.boundary.facts.as_ref()?;
     // A slit on either face: the pair is the slit's face and a face of the
     // slit's edge, and the edge's class is the turn of its own wedge, which
@@ -18323,27 +18341,18 @@ fn class_of(x: &Piece<'_>, y: &Piece<'_>, edge: EdgeKey) -> Option<crate::EdgeCl
     // without the second side's check
     // (`record_ties::a_slit_reads_alike_on_a_face_keyed_after_its_edges_faces`),
     // so it keeps a valid slit from such a refusal and decides nothing else.
+    // For the same reason the pair is no wedge, and no cusp is read on it
+    // ([`cusp`]).
     let slit = |f: Option<&Facts>| f.is_some_and(|f| f.slits.contains(&edge));
     if slit(Some(fx)) || slit(y.boundary.facts.as_ref()) {
         return None;
     }
-    fx.classes.get(&common_edge(x, y, edge)?).copied()
-}
-
-/// **The one edge of the body both faces hold under the name `edge`**:
-/// each face's own edges the name stands for (`Facts::owns`; the name
-/// itself where a face's facts list none), and the first the two have in
-/// common. `None` where the name is a tie whose faces own different edges
-/// (a span, a class of edges tied end to end), or where `x`'s face holds
-/// no facts.
-fn common_edge(x: &Piece<'_>, y: &Piece<'_>, edge: EdgeKey) -> Option<EdgeKey> {
-    let fx = x.boundary.facts.as_ref()?;
-    let owns = |f: Option<&Facts>| -> Vec<EdgeKey> {
-        f.and_then(|f| f.owns.get(&edge))
-            .map_or_else(|| vec![edge], |o| o.iter().copied().collect())
+    let owned = |f: Option<&Facts>| match f {
+        Some(f) => own_edges(&f.owns, edge),
+        None => vec![edge],
     };
-    let theirs = owns(y.boundary.facts.as_ref());
-    owns(Some(fx)).into_iter().find(|o| theirs.contains(o))
+    let theirs = owned(y.boundary.facts.as_ref());
+    owned(Some(fx)).into_iter().find(|o| theirs.contains(o))
 }
 
 /// **The turn a carrier arm's sign reads**: `side` is the side of
@@ -20127,13 +20136,15 @@ fn graph_slope(advance: Interval, rise: Interval) -> Option<Interval> {
 ///
 /// **Only on one edge of both faces** ([`common_edge`]). There opposed
 /// normals are a wedge of 0 or 2π: the two faces leave the edge on one
-/// side. Across a tie whose faces own different edges, they may leave
-/// the shared line on opposite sides, coplanar, with opposed normals (two
-/// solids touching corner to corner along it), which is no wedge. Not
-/// reading a cusp there certifies nothing: the pair goes on to the
-/// separators, each of which parts only on strict signs. Two faces of a
-/// tie that leave it on one side with opposed normals lie on each other,
-/// and no separator signs them apart at any depth.
+/// side. Across a tie whose faces own different edges, or a slit, they
+/// may leave the shared line on opposite sides, coplanar, with opposed
+/// normals (two solids touching corner to corner along it), which is no
+/// wedge. Not reading a cusp there certifies nothing: the pair goes on to
+/// the separators, each of which parts only on strict signs. Two plane
+/// faces of a tie that leave it on one side with opposed normals lie on
+/// each other, and no separator signs them apart at any depth; two curved
+/// faces that do so, tangent from one side, may only kiss along the line,
+/// and are parted or refused by the separators as any other pair is.
 fn cusp(
     x: &Piece<'_>,
     y: &Piece<'_>,
