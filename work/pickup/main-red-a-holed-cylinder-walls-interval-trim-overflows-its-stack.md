@@ -2,10 +2,12 @@
 id: main-red-a-holed-cylinder-walls-interval-trim-overflows-its-stack
 kind: issue
 title: Main red (slow set): trim_3_windows_interval's holed cylinder wall row overflows its stack
-status: open
+status: closed
 opened: 2026-12-15
 priority: P1
 cost: E
+closed: 2026-12-15
+pr: 9396
 ---
 
 Found by a reviewer of PR 9310 and relayed by the SPLICE orchestrator, 2026-12-14. Filed by SPLICE lane H. No open row held it.

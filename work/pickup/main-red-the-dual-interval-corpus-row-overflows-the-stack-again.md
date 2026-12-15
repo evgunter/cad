@@ -2,9 +2,11 @@
 id: main-red-the-dual-interval-corpus-row-overflows-the-stack-again
 kind: issue
 title: Main red (slow set): editor-core's dual-scalar rows overflow the test thread's stack (the Dual<Interval> corpus row again, and three dual-slot rows)
-status: open
+status: closed
 opened: 2026-12-15
 priority: P2
+closed: 2026-12-15
+pr: 9396
 ---
 
 
