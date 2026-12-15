@@ -274,21 +274,6 @@ fn a_piece_of_the_plates_face_still_holds_the_line() {
 /// two records in every order.
 #[test]
 fn a_slab_across_the_line_leaves_the_touch_on_its_pieces() {
-    // Pinned red at 1e-9, where the "plate, rod, slab" order measures
-    // 1.32e-7 under the closed form 17.319065545842 since PR 7884
-    // (`work/quad/a-plate-rod-slab-unions-volume-reads-1-3e-7-off-its-closed-form-since-widest-first.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-9],
-        "the slab across the line",
-        &["plate, rod, slab: volume 17.3190654136"],
-        a_slab_across_the_line_leaves_the_touch_on_its_pieces_row,
-    );
-}
-
-/// The row [`a_slab_across_the_line_leaves_the_touch_on_its_pieces`]
-/// runs.
-fn a_slab_across_the_line_leaves_the_touch_on_its_pieces_row() {
     let (doc, plate) = plate();
     let (doc, rod) = rod(doc, plate);
     let (doc, slab) = slab(
@@ -297,34 +282,17 @@ fn a_slab_across_the_line_leaves_the_touch_on_its_pieces_row() {
         [-1.0, 2.0, 0.7],
         vec![(0.0, -1.0), (2.0, -1.0), (2.0, 1.5), (0.0, 1.5)],
     );
-    // The closed form is 17.319065545842 (16 + π/4 + 1, less the slab's
-    // overlaps with plate and rod, the rod's by quadrature: the work/quad
-    // row cited above); the measure reads it 7.5e-9 low, and the orders
-    // that answer agree on it within what the run's ε resolves.
-    let volume = 17.319_065_538_33;
-    let within = 1e-7_f64.max(100.0 * Tol::witness().eps());
-    for (what, members, records) in [
-        ("plate, rod, slab", [plate, rod, slab], 2),
-        ("rod, slab, plate", [rod, slab, plate], 2),
-        ("slab, rod, plate", [slab, rod, plate], 2),
+    // 16 + π/4 + 1, less the slab's overlaps with the plate (2 · 0.215)
+    // and with the rod (0.036332617555440, by quadrature of its
+    // piecewise-quadratic cross-section).
+    let closed = 17.319_065_545_842;
+    for (what, members) in [
+        ("plate, rod, slab", [plate, rod, slab]),
+        ("rod, slab, plate", [rod, slab, plate]),
+        ("slab, rod, plate", [slab, rod, plate]),
     ] {
-        let (d, u) = union_over(doc.clone(), &members);
-        let ev = run(&d);
-        if let Some(e) = failure(&ev, u) {
-            panic!("{what}: refused: {e:?}");
-        }
-        let v = topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&(crate::corpus::body_of(&ev, u))),
-                Tol::witness(),
-            ),
-            Tol::witness(),
-        )
-        .volume;
-        assert!((v - volume).abs() < within, "{what}: volume {v}");
-        touches(&doc, what, &members, (plate, rod), 1, v, records);
+        let v = volume_holds(&doc, what, &members, closed);
+        touches(&doc, what, &members, (plate, rod), 1, v, 2);
     }
 }
 
@@ -544,26 +512,6 @@ fn a_merged_face_cites_the_verdict_of_the_member_face_it_holds() {
 /// `CurvedPierceUnsupported`, as on main.
 #[test]
 fn a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side() {
-    // Pinned red at 1e-9, where the "plate, rod, slab" order measures
-    // 1.32e-7 under the closed form 18.889065545842 and the others do
-    // not, since PR 7884
-    // (`work/quad/a-plate-rod-slab-unions-volume-reads-1-3e-7-off-its-closed-form-since-widest-first.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-9],
-        "the slab across the whole face",
-        &[
-            "rod, slab, plate: volume 18.8890655383",
-            "the first order's 18.8890654136",
-        ],
-        a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side_row,
-    );
-}
-
-/// The row
-/// [`a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side`]
-/// runs.
-fn a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side_row() {
     let (doc, plate) = plate();
     let (doc, rod) = rod(doc, plate);
     let (doc, slab) = slab(
@@ -572,35 +520,55 @@ fn a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side_row() {
         [-3.0, 2.0, 0.7],
         vec![(0.0, -1.0), (6.0, -1.0), (6.0, 1.5), (0.0, 1.5)],
     );
-    let within = 1e-7_f64.max(100.0 * Tol::witness().eps());
-    let mut volume = None;
+    // 16 + π/4 + 3, less the slab's overlaps with the plate (4 · 0.215)
+    // and with the rod (as the narrower slab's).
+    let closed = 18.889_065_545_842;
     for (what, members) in [
         ("plate, rod, slab", [plate, rod, slab]),
         ("rod, slab, plate", [rod, slab, plate]),
         ("slab, rod, plate", [slab, rod, plate]),
     ] {
-        let (d, u) = union_over(doc.clone(), &members);
-        let ev = run(&d);
-        if let Some(e) = failure(&ev, u) {
-            panic!("{what}: refused: {e:?}");
-        }
-        let v = topo::test_support::pinned_volume(
-            "the measured body",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&(crate::corpus::body_of(&ev, u))),
-                Tol::witness(),
-            ),
-            Tol::witness(),
-        )
-        .volume;
-        let want = *volume.get_or_insert(v);
-        assert!(
-            (v - want).abs() < within,
-            "{what}: volume {v}, the first order's {want}"
-        );
+        let v = volume_holds(&doc, what, &members, closed);
         touches(&doc, what, &members, (plate, rod), 1, v, 2);
     }
+}
+
+/// **The union of `members` holds the volume `closed`**, asked as the
+/// comparison (`[tolerance.measure]`): a [`topo::Settle::Contains`] of
+/// `closed` within `2·K·ε` of boundary displacement over the body's
+/// area, the nearest claim the funnel decides, settled true. Answers
+/// the volume [`topo::test_support::pinned_volume`] reads, for
+/// [`touches`].
+fn volume_holds(doc: &ProfileDoc, what: &str, members: &[RecipeNodeId], closed: f64) -> f64 {
+    let (d, u) = union_over(doc.clone(), members);
+    let ev = run(&d);
+    if let Some(e) = failure(&ev, u) {
+        panic!("{what}: refused: {e:?}");
+    }
+    let body = topo::test_support::finished(
+        "the measured body",
+        topo::Body::clone(&(crate::corpus::body_of(&ev, u))),
+        Tol::witness(),
+    );
+    let read = topo::test_support::pinned_volume("the measured body", &body, Tol::witness());
+    let within = 2.0 * Tol::witness().k() * Tol::witness().eps() * read.surface_area;
+    let near = topo::Settle::Contains {
+        lo: closed - within,
+        hi: closed + within,
+        name: "union_fold_slab_volume_near",
+    };
+    let asked = topo::mass_properties(
+        &body,
+        Tol::witness(),
+        near.within(topo::test_support::pinned_budget()),
+    )
+    .unwrap_or_else(|e| panic!("{what}: the volume's nearness is not decided: {e}"));
+    assert_eq!(
+        asked.stop,
+        topo::Stop::Settled(topo::SettleVerdict::Holds(true)),
+        "{what}: the volume is not certified within {within:e} of {closed}: {asked:?}"
+    );
+    read.volume
 }
 
 /// **A document's cut refuses the cusp edges it does not build.** A

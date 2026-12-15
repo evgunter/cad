@@ -1249,8 +1249,15 @@ failure-output = "immediate-final"
 #    2.4 s  geom-brep polygon_orientation::rows::a_loop_wound_round_many_times_reads_its_sign
 # The census words row's scan of topo's sources (local dev, near the bar):
 #    0.22 s  topo::all census_words::every_census_name_spelled_has_words
+# The thin caps read for a region once each, 35 cells (hosted runs, raw):
+#    0.24-0.39 s  sweep::all snowman::a_cap_thinner_than_delta_bounds_a_region
+# Two thin bodies meshed and read at a fine δ (this box, dev, alone):
+#    0.33 s  stl::all a_mesh_that_bounds_no_region_is_not_written::a_rod_in_a_cavity_is_written_only_at_a_delta_that_parts_its_faces
+#    0.57 s  stl::all a_mesh_that_bounds_no_region_is_not_written::a_thin_ring_is_written_only_at_a_delta_that_parts_its_faces
 default-filter = """
 not (
+  (binary_id(sweep::all) & test(=snowman::a_cap_thinner_than_delta_bounds_a_region)) |
+  (binary_id(stl::all) & (test(=a_mesh_that_bounds_no_region_is_not_written::a_rod_in_a_cavity_is_written_only_at_a_delta_that_parts_its_faces) | test(=a_mesh_that_bounds_no_region_is_not_written::a_thin_ring_is_written_only_at_a_delta_that_parts_its_faces))) |
   (binary_id(geom-brep) & test(=polygon_orientation::rows::a_loop_wound_round_many_times_reads_its_sign)) |
   (binary_id(topo::all) & test(=census_words::every_census_name_spelled_has_words)) |
   (binary_id(sweep::all) & test(=a_moved_cap_beside_a_tapered_wall_is_the_walls_iso::a_moved_cap_beside_a_tapered_wall_is_the_walls_iso)) |
