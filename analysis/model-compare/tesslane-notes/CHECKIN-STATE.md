@@ -1566,3 +1566,7 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - NEW RULE BASELINE for drift checks: acf0db7e0a (main now carries ev-pr.md, the rewritten designer.md §5, orchestration-model's fork paragraph, DESIGN-FORK-PROTOCOL rules 2 and 8).
 - Branch tesslane/ev-diagram-guidance is merged; cannot delete from here — on the hand-back list.
 - PR 9312 slow set on dc7151ffdb: only the inherited prose_census row (already annotated).
+
+## 2026-12-15 03:23Z — PR 9329 implementer report (twohomes/impl-0322Z.md), head 6a6b14fe48
+- Lane says: red row was the test's tightness claim (2 steps), not enclosure; subnormal range gives 3 steps; bounds kept, claim corrected, counterexample pinned. Rulings B and C applied. Next: A, two items, cost table.
+- My adjudication sent: (1) merge main FIRST (still dirty, no run); (2) bounds kept ACCEPTED on scope grounds, not on "moves mesh's values"; doc the promise per range; trace the extra step. OWED BY ME at state-sync: issue "dyadic bounds are three steps wide below the normal range" (P4); log rulings A/B/C + this one. (3) fuzz row must report its seed; (4) Q::to_f64_report finding.
