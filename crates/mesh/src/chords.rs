@@ -123,8 +123,10 @@ impl ChordPass {
 }
 
 /// Computes every edge's chord-point ids (minting interior points into
-/// `positions`), in edge-arena order. `vids` maps topology vertices to
-/// their already-minted mesh ids.
+/// `positions`), in edge-arena order, from `scheduled`, every edge's
+/// chain and floor before the division ([`chains`]), with the division
+/// points `declined` not laid. `vids` maps topology vertices to their
+/// already-minted mesh ids.
 #[allow(clippy::too_many_arguments)] // the run's inputs, and the division's
 pub(crate) fn compute_chords(
     body: &Body<f64>,
@@ -133,10 +135,10 @@ pub(crate) fn compute_chords(
     lifts: &crate::division::Lifts<'_>,
     vids: &HashMap<topo::VertexKey, u32>,
     positions: &mut Vec<geom_core::Point3<f64>>,
-    bounds: &mut FaceBounds,
+    scheduled: &(Chains<'_>, HashMap<EdgeKey, usize>),
     declined: &crate::division::Declined,
 ) -> Result<(ChordPass, crate::division::Division), TessellateError> {
-    let (chains, floors) = chains(body, delta, routes, vids, positions, bounds)?;
+    let (chains, floors) = scheduled;
     // The run's one division of the turn, then the chord's lens
     // (`crate::lens`), after every floor: a cut only adds points
     // (`crate::division::lay`).
@@ -147,8 +149,8 @@ pub(crate) fn compute_chords(
             lifts,
             delta,
         },
-        &chains,
-        &floors,
+        chains,
+        floors,
         declined,
     )?;
     let mut chords = HashMap::new();
@@ -1155,6 +1157,7 @@ pub(crate) mod tests {
             })
             .collect();
         let lifts = domains.iter().map(|(fk, lift)| (*fk, lift)).collect();
+        let scheduled = super::chains(body, delta, routes, vids, positions, bounds)?;
         super::compute_chords(
             body,
             delta,
@@ -1162,7 +1165,7 @@ pub(crate) mod tests {
             &lifts,
             vids,
             positions,
-            bounds,
+            &scheduled,
             &crate::division::Declined::new(),
         )
     }

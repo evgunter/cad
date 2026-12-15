@@ -722,6 +722,9 @@ fn tessellate_impl(
     // (`crate::division`); `chord_ts` is the matching parameter schedule
     // (the chart lane evaluates pcurves on it — one derivation, both
     // consumers).
+    // Each edge's schedule and floor, read once: both chord passes lay
+    // the division on them.
+    let scheduled = crate::chords::chains(body, chordal, &routes, &vids, &positions, &mut bounds)?;
     let none = crate::division::Declined::new();
     let (mut chords, division) = compute_chords(
         body,
@@ -730,7 +733,7 @@ fn tessellate_impl(
         &lifts,
         &vids,
         &mut positions,
-        &mut bounds,
+        &scheduled,
         &none,
     )?;
     // Every id a face can SHARE with another face is now minted:
@@ -828,7 +831,7 @@ fn tessellate_impl(
             &lifts,
             &vids,
             &mut positions,
-            &mut bounds,
+            &scheduled,
             &declined,
         )?;
         let touched = touched(body, &chords, &again, &division, &divided)?;
