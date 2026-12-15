@@ -301,3 +301,11 @@
   - the census pair claim is false in 4 tests.
   NOTEs: M5/M6 (a one-sided guard) survive; pin 1 is a Debug-string match; the owns default is duplicated; cusp's doc is planar-only; the pin takes 0.8 s at opt 0.
   I sent one fix pass of 8 items to the lane, the gate-head merge (868d4e7b56) among them. The reviewer sessions are done.
+- 2026-12-15 (orchestrator, relaying EMBEDCHART's PR 9317 lane): parts 1–2 of `the-question-refuses-faces-meeting-at-a-cut-or-span-piece-of-a-flush-line` land on main through PR 9317.
+  - Part 1: a collinear chain is one line in `planes_through`.
+  - Part 2: a straight corner is one side in `present_plane`.
+  Measured on main adb627477f merged with the gate (32923a25d5, and again identically on 3bf72373dc):
+  - piece-key refusals: 11, down from 15;
+  - with cusp as it is: 3 still refuse SecondOrder at cusp (four_prisms, union_pinch solids_touching, keel fate corner);
+  - with cusp probed off: only the keel fate corner turned about z refuses (Departure). Its carriers are collinear only to a rounding, which EMBEDCHART filed as `a-straight-corner-of-two-stored-lines-one-only-to-a-rounding-is-read-as-two-pieces`.
+  So once 9341 lands, 10 of the 11 should build. EMBEDCHART's numbers on 9341 itself (8ea9f752e8) are to follow.
