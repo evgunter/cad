@@ -257,7 +257,7 @@ use geom_core::interval::Interval;
 use geom_core::{Band, Bounds, Margin, Point2, Point3, Real, Sign, Vec3};
 
 use crate::cell_region::Ball;
-use crate::clearance::{CertificateArm, EngineRefusal, SharedCell, Which};
+use crate::clearance::{CertificateArm, EngineRefusal, SharedCell, TangentReading, Which};
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
 use crate::validate::decide;
 
@@ -1454,14 +1454,7 @@ impl Departs {
 /// part's distance to the other face, and a face with no such part),
 /// read before the walk, and not this sign's.
 fn departing(sine: Interval) -> Option<Departs> {
-    match decide(
-        SELF_INTERSECTION_DEPARTURE_SIDE,
-        Margin::sign_of(sine),
-        Band::enclosure_sign(),
-    ) {
-        Ok(s @ (Sign::Positive | Sign::Negative)) => Some(Departs::At(s, sine.abs())),
-        _ => None,
-    }
+    one_sign(SELF_INTERSECTION_DEPARTURE_SIDE, sine).map(|s| Departs::At(s, sine.abs()))
 }
 
 /// **How a presented face curves off a separator across its zero**, at
@@ -1578,8 +1571,8 @@ fn curves_off(kappa: Interval) -> bool {
 /// **An enclosure's strict sign**, decided at `site` against its own width
 /// ([`Band::enclosure_sign`]), no band: `Positive` or `Negative` where the
 /// whole enclosure lies on that side of zero, `None` otherwise. The one
-/// spelling of "is this enclosure one strict sign" in the readings beside
-/// a tangent contact; a caller that wants one side asks for it.
+/// spelling of "is this enclosure one strict sign" in this module; a
+/// caller that wants one side asks for it.
 fn one_sign(site: &'static str, x: Interval) -> Option<Sign> {
     definite_as(site, Margin::sign_of(x), Band::enclosure_sign())
 }
@@ -1600,7 +1593,7 @@ enum EndRead {
     /// refused at once ([`EngineRefusal::TangentContact`]), its recourse the
     /// relative curvature's reciprocal there, metres (infinite where the
     /// curvature's enclosure there holds zero).
-    Deep(f64),
+    Deep(Refused),
 }
 
 /// What [`departure`] does with an end's reading.
@@ -1611,7 +1604,7 @@ enum EndExit {
     Refuse,
     /// Refuse naming the contact and its radius
     /// ([`EngineRefusal::TangentContact`]).
-    Tangent(f64),
+    Tangent(Refused),
 }
 
 /// **An end's exit** ([`departure`]): certified where the arm parted
@@ -1624,7 +1617,7 @@ enum EndExit {
 fn end_exit(read: EndRead, stuck: bool) -> EndExit {
     match read {
         EndRead::Parted => EndExit::Certify,
-        EndRead::Deep(radius) => EndExit::Tangent(radius),
+        EndRead::Deep(refused) => EndExit::Tangent(refused),
         EndRead::Undecided if !stuck => EndExit::Split,
         EndRead::Undecided | EndRead::Never => EndExit::Refuse,
     }
@@ -1720,10 +1713,19 @@ enum Depth {
     /// Not resolved over this cell; a smaller one may resolve it.
     Split,
     /// A reading failed at a point of the contact, which every cell
-    /// holding the point fails too: refuse at once, the recourse the
-    /// relative curvature's reciprocal there, metres (infinite where its
-    /// enclosure holds zero): [`EngineRefusal::TangentContact`]'s radius.
-    Refuse(f64),
+    /// holding the point fails too: refuse at once
+    /// ([`EngineRefusal::TangentContact`]).
+    Refuse(Refused),
+}
+
+/// **What failed at a contact's point** ([`Depth::Refuse`]): the
+/// recourse, the relative curvature's reciprocal there in metres from the
+/// least magnitude of its enclosure (infinite where no sign was read), and
+/// which reading failed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Refused {
+    radius: f64,
+    failed: TangentReading,
 }
 
 /// The most pieces [`contact_depth`] cuts a contact into over one cell
@@ -1805,13 +1807,13 @@ fn contact_depth(psi: &Psi, p: &Presented<'_>, kappa: Interval, band: Band) -> D
     let Some(point) = sine_along(psi, p, s, (mid, mid)) else {
         return Depth::Split;
     };
-    if !within_beside(here, point, band) {
-        return Depth::Refuse(radius_of(here));
+    if let Err(refused) = beside(here, point, band, None) {
+        return Depth::Refuse(refused);
     }
-    // Over the cell.
-    if !curves_off(kappa) {
+    // Over the cell: its sign decided once, each piece's depth read.
+    let Some(least) = least_curvature(kappa) else {
         return Depth::Split;
-    }
+    };
     let mut pieces = vec![span];
     let mut read = 0;
     while let Some(t) = pieces.pop() {
@@ -1819,7 +1821,10 @@ fn contact_depth(psi: &Psi, p: &Presented<'_>, kappa: Interval, band: Band) -> D
         if read > CONTACT_PIECES {
             return Depth::Split;
         }
-        let within = sine_along(psi, p, s, t).is_some_and(|sine| within_beside(kappa, sine, band));
+        let within = sine_along(psi, p, s, t).is_some_and(|sine| {
+            crate::order_two::depth_within(SELF_INTERSECTION_SECOND_ORDER, sine, least, 1.0, band)
+                .is_some()
+        });
         if within {
             continue;
         }
@@ -1937,11 +1942,13 @@ fn corner_depth(
     let Some(here) = cornered(psi, &point, (s, t), band) else {
         return Depth::Split;
     };
-    if !corner_within(psi, &point, rate, here, band) {
-        return Depth::Refuse(radius_of(here));
+    match corner_within(psi, &point, rate, here, band) {
+        None => return Depth::Split,
+        Some(Err(refused)) => return Depth::Refuse(refused),
+        Some(Ok(())) => {}
     }
     // Over the cell.
-    if corner_within(psi, p, rate, kappa, band) {
+    if corner_within(psi, p, rate, kappa, band) == Some(Ok(())) {
         Depth::Within
     } else {
         Depth::Split
@@ -1957,46 +1964,65 @@ fn corner_rate(psi: &Psi, p: &Presented<'_>, (x, y): (f64, f64)) -> Interval {
     psi.rate(corner, ax).abs() + psi.rate(corner, ay).abs()
 }
 
-/// **Whether a corner's two readings resolve over `p`'s rectangle**:
+/// **A corner's two readings over `p`'s rectangle** ([`beside`]):
 /// `kappa` one strict sign and the depth from `rate` (`G` at the corner)
 /// over its least magnitude within ε, the sine and the curvature both
-/// over `|∇ψ|·S` there ([`corner_depth`]).
+/// over `|∇ψ|·S` there ([`corner_depth`]). `None` where the speed is not
+/// read positive: nothing is read.
 fn corner_within(
     psi: &Psi,
     p: &Presented<'_>,
     rate: Interval,
     kappa: Interval,
     band: Band,
-) -> bool {
+) -> Option<Result<(), Refused>> {
     let (fx, fy, _) = p.jet();
     let speed = psi.gradient_norm() * (fx.norm_squared() + fy.norm_squared()).sqrt();
-    positive(speed) && within_beside(kappa, rate / speed, band)
+    positive(speed).then(|| beside(kappa, rate / speed, band, None))
 }
 
-/// **The two readings beside a contact, given its rate and curvature**:
-/// `kappa` decided one strict sign ([`curves_off`]) and the depth
-/// `rate² / (2·κ_least)` decided within ε
+/// **The two readings beside a contact, given its rate and curvature**,
+/// the sign decided once: `kappa` certified and one strict sign
+/// ([`one_sign`]), `toward` where the faces part only on one side, and
+/// the depth `rate² / (2·κ_least)` decided within ε
 /// ([`crate::order_two::depth_within`]), `rate` a sine and `kappa` per
-/// metre, so the depth is in metres.
-fn within_beside(kappa: Interval, rate: Interval, band: Band) -> bool {
-    curves_off(kappa)
-        && least_curvature(kappa).is_some_and(|k| {
-            crate::order_two::depth_within(SELF_INTERSECTION_SECOND_ORDER, rate, k, 1.0, band)
-                .is_some()
-        })
+/// metre, so the depth is in metres. Where one fails, which one and the
+/// radius there ([`Refused`]).
+fn beside(
+    kappa: Interval,
+    rate: Interval,
+    band: Band,
+    toward: Option<Sign>,
+) -> Result<(), Refused> {
+    use TangentReading as Failed;
+    let refused = |failed, least: f64| Refused {
+        radius: 1.0 / least,
+        failed,
+    };
+    if !kappa.is_certified() {
+        return Err(refused(Failed::Unread, 0.0));
+    }
+    let Some(sign) = one_sign(SELF_INTERSECTION_SECOND_ORDER, kappa) else {
+        return Err(refused(Failed::NotOneSign, 0.0));
+    };
+    let least = if sign == Sign::Positive {
+        kappa.lo()
+    } else {
+        -kappa.hi()
+    };
+    if toward.is_some_and(|t| t != sign) {
+        return Err(refused(Failed::AgainstTheParting, least));
+    }
+    match crate::order_two::depth_within(SELF_INTERSECTION_SECOND_ORDER, rate, least, 1.0, band) {
+        Some(_) => Ok(()),
+        None => Err(refused(Failed::Deep, least)),
+    }
 }
 
 /// **Whether an enclosure is certified and strictly positive**: a speed
 /// or a norm a reading divides by.
 fn positive(x: Interval) -> bool {
     x.is_certified() && x.lo().partial_cmp(&0.0) == Some(core::cmp::Ordering::Greater)
-}
-
-/// **The recourse a contact's refusal names**: the relative curvature's
-/// reciprocal, metres, from the least magnitude of its enclosure, so the
-/// largest radius the enclosure allows; infinite where it holds zero.
-fn radius_of(kappa: Interval) -> f64 {
-    least_curvature(kappa).map_or(f64::INFINITY, |k| 1.0 / k)
 }
 
 /// **Whether a side or curve zero lies along `edge` and only along edges
@@ -2248,20 +2274,17 @@ fn tied_parted(
     // The first order's rate at the contact: the two sides' slopes over
     // the ray at the vertex, a point.
     let rate = y.slope - x.slope;
-    let read = |bend: Interval| {
-        let kappa = bend * toward;
-        one_sign(SELF_INTERSECTION_SECOND_ORDER, kappa) == Some(Sign::Positive)
-            && within_beside(kappa, rate, band)
-    };
+    // The bends' difference toward the parting: one sign, the faces'
+    // way, and the depth within ε, decided once ([`beside`]).
+    let read = |bend: Interval| beside(bend * toward, rate, band, Some(Sign::Positive));
     // The contact's point first: the bends at the vertex.
-    let here = y.bend_at - x.bend_at;
-    if !read(here) {
-        return Depth::Refuse(radius_of(here));
+    if let Err(refused) = read(y.bend_at - x.bend_at) {
+        return Depth::Refuse(refused);
     }
     let over = x
         .bends
         .iter()
-        .all(|bx| y.bends.iter().all(|by| read(by - bx)));
+        .all(|bx| y.bends.iter().all(|by| read(by - bx).is_ok()));
     if over { Depth::Within } else { Depth::Split }
 }
 
@@ -2294,11 +2317,7 @@ fn opening(x: &TiedSide, y: &TiedSide, toward: Interval) -> bool {
     let steep = x.steep.max(y.steep);
     let shift = |t: &TiedSide| t.off.abs() / t.sine;
     let excess = (y.lean - x.lean) * toward - steep * (shift(x) + shift(y));
-    definite_as(
-        SELF_INTERSECTION_DEPARTURE_SIDE,
-        Margin::sign_of(excess),
-        Band::enclosure_sign(),
-    ) == Some(Sign::Positive)
+    one_sign(SELF_INTERSECTION_DEPARTURE_SIDE, excess) == Some(Sign::Positive)
 }
 
 /// **A tied side's arms out of the vertex**: a corner's side is one, a
@@ -2697,8 +2716,11 @@ const PIECES: usize = 64;
 /// **A few ulps of `x`**, never less than a few of 1: the one slack for
 /// a chart value that rounding alone can move — a line placed by whole
 /// turns, a copy of an extent, a pcurve's end evaluated at a parameter.
-/// Every reading that grants it is an ε concession and says so where it
-/// does (the module docs list them).
+/// Every reading that grants it as a slack is an ε concession and says so
+/// where it does (the module docs list them). [`hair`] uses it otherwise:
+/// it widens a point's range by it into a box that still holds the point,
+/// so an enclosure over the box holds the point's value and nothing is
+/// conceded.
 pub(crate) fn few_ulps(x: f64) -> f64 {
     8.0 * f64::EPSILON * x.abs().max(1.0)
 }
@@ -12735,11 +12757,7 @@ fn chord_on(
         l.eval(other)
     })?);
     let away = |x: Interval| x - xv;
-    let opposite = definite_as(
-        SELF_INTERSECTION_CORNER,
-        Margin::sign_of(away(far_x) * away(xe)),
-        Band::enclosure_sign(),
-    );
+    let opposite = one_sign(SELF_INTERSECTION_CORNER, away(far_x) * away(xe));
     (opposite == Some(Sign::Negative)).then_some((f, w))
 }
 
@@ -14039,11 +14057,8 @@ fn lens_parts(
     let face = at(face.signum());
     !ends.is_empty()
         && ends.iter().all(|end| {
-            definite_as(
-                SELF_INTERSECTION_DEPARTURE_SIDE,
-                Margin::sign_of(end.past.dot(n) * face),
-                Band::enclosure_sign(),
-            ) == Some(Sign::Positive)
+            one_sign(SELF_INTERSECTION_DEPARTURE_SIDE, end.past.dot(n) * face)
+                == Some(Sign::Positive)
                 && lens_bends(carrier, n, end.t, end.leaving, face, band)
         })
 }
@@ -14206,8 +14221,7 @@ fn lens_bends(
     let size = n.norm();
     let slope = n.dot(leaving) / (size * leaving.norm()) * face;
     let bend = n.dot(carrier.deriv2(t)) / (size * carrier.deriv(t).norm_squared()) * face;
-    one_sign(SELF_INTERSECTION_SECOND_ORDER, bend) == Some(Sign::Positive)
-        && within_beside(bend, slope, band)
+    beside(bend, slope, band, Some(Sign::Positive)).is_ok()
 }
 
 /// **What [`walk_from_vertex`] read of a curve leaving a vertex.**
@@ -17313,11 +17327,12 @@ fn first_order(
                 refine: Refine::of(needs_smaller(x, &ex, &px), needs_smaller(y, &ey, &py)),
             },
             EndExit::Refuse => refused,
-            EndExit::Tangent(radius) => Outcome::Refuse(EngineRefusal::TangentContact {
+            EndExit::Tangent(refused) => Outcome::Refuse(EngineRefusal::TangentContact {
                 a: x.face,
                 b: y.face,
                 shared: SharedCell::Edge(edge),
-                radius,
+                radius: refused.radius,
+                failed: refused.failed,
             }),
         };
     }
@@ -17504,7 +17519,7 @@ fn first_order(
                 corner: corner(&qxs) || corner(&qys),
             };
         }
-        Depth::Refuse(radius) => {
+        Depth::Refuse(refused) => {
             let v = vertex_alone(&near.edges, &near.vertices);
             debug_assert!(v.is_some(), "a tie is read only at a vertex alone");
             if let Some(v) = v {
@@ -17512,7 +17527,8 @@ fn first_order(
                     a: x.face,
                     b: y.face,
                     shared: SharedCell::Vertex(v),
-                    radius,
+                    radius: refused.radius,
+                    failed: refused.failed,
                 });
             }
         }
@@ -17700,7 +17716,7 @@ fn pairs_read(
         for qy in ys {
             match (read(qx, qy), out) {
                 (Depth::Within, _) | (_, Depth::Refuse(_)) => {}
-                (Depth::Refuse(radius), _) => out = Depth::Refuse(radius),
+                (Depth::Refuse(refused), _) => out = Depth::Refuse(refused),
                 (Depth::Split, _) => out = Depth::Split,
             }
         }
@@ -17905,14 +17921,10 @@ fn turn_read(psi: &Psi, sep: &Piece<'_>, side: Sign) -> Option<geom_brep::Convex
     );
     let jet = sep.surface.point_jet(u, v);
     let outward = jet.du.cross(jet.dv) * at(if sep.boundary.sense { 1.0 } else { -1.0 });
-    let along = match decide(
+    let along = one_sign(
         SELF_INTERSECTION_DEPARTURE_SIDE,
-        Margin::sign_of(psi.rate(jet.point, outward)),
-        Band::enclosure_sign(),
-    ) {
-        Ok(s @ (Sign::Positive | Sign::Negative)) => s,
-        _ => return None,
-    };
+        psi.rate(jet.point, outward),
+    )?;
     Some(if side == along {
         geom_brep::Convexity::Concave
     } else {
@@ -19643,15 +19655,7 @@ fn graph_run(
 /// shorter along the edge than the band, would leave the premise
 /// undecided at every depth however steep the edge.
 fn graph_slope(advance: Interval, rise: Interval) -> Option<Interval> {
-    matches!(
-        decide(
-            SELF_INTERSECTION_GRAPH,
-            Margin::sign_of(advance),
-            Band::enclosure_sign(),
-        ),
-        Ok(Sign::Positive)
-    )
-    .then(|| rise / advance)
+    (one_sign(SELF_INTERSECTION_GRAPH, advance) == Some(Sign::Positive)).then(|| rise / advance)
 }
 
 /// **A wedge-0/2π shared edge**: the faces' outward normals possibly
@@ -54550,7 +54554,11 @@ mod contact_depth_rows {
                 let inside = (0.5 * eps * 2.0 * (w.cos()) / r).sqrt().asin();
                 assert_eq!(read(r, inside, w, q), Depth::Within, "R = {r}: within");
                 let out = (2.0 * eps * 2.0 / r).sqrt().asin();
-                let Depth::Refuse(radius) = read(r, out, w, q) else {
+                let Depth::Refuse(Refused {
+                    radius,
+                    failed: TangentReading::Deep,
+                }) = read(r, out, w, q)
+                else {
                     panic!("R = {r}: refused at its point: {:?}", read(r, out, w, q));
                 };
                 assert!(
@@ -54558,7 +54566,11 @@ mod contact_depth_rows {
                     "R = {r}: the radius named, {radius}"
                 );
                 // The crossing twin: leaving into the plane at `−α`.
-                let Depth::Refuse(twin) = read(r, -out, w, q) else {
+                let Depth::Refuse(Refused {
+                    radius: twin,
+                    failed: TangentReading::Deep,
+                }) = read(r, -out, w, q)
+                else {
                     panic!("R = {r}: the crossing twin: {:?}", read(r, -out, w, q));
                 };
                 assert!(
@@ -55009,6 +55021,83 @@ mod contact_depth_rows {
             }
         }
     }
+
+    /// **A contact's refusal names the reading that failed, and says
+    /// it**: [`beside`] over a curvature with no certified enclosure, one
+    /// that straddles zero, one decided against the parting, and one the
+    /// faces part by but whose depth is past ε, each refused with its own
+    /// [`TangentReading`], and the refusal's sentence says that reading
+    /// and no other. Red if a sign failure is said as a depth, or an
+    /// unread curvature as one not one sign.
+    #[test]
+    fn a_contacts_refusal_names_the_reading_that_failed() {
+        let small = Interval::from_bounds(-1e-12, 1e-12);
+        let cases = [
+            (
+                Interval::from_bounds(1.0, 2.0) / Interval::from_bounds(0.0, 1.0),
+                small,
+                None,
+                TangentReading::Unread,
+                "has no certified enclosure",
+            ),
+            (
+                Interval::from_bounds(-1.0, 1.0),
+                small,
+                None,
+                TangentReading::NotOneSign,
+                "is not one sign",
+            ),
+            (
+                Interval::from_bounds(-2.0, -1.0),
+                small,
+                Some(Sign::Positive),
+                TangentReading::AgainstTheParting,
+                "bends against the way they part",
+            ),
+            (
+                Interval::from_bounds(1.0, 2.0),
+                Interval::from_bounds(0.4, 0.5),
+                None,
+                TangentReading::Deep,
+                "deeper than ε",
+            ),
+        ];
+        let phrases = cases.map(|c| c.4);
+        for (kappa, rate, toward, want, phrase) in cases {
+            let Err(refused) = beside(kappa, rate, band(), toward) else {
+                panic!("{want:?}: refused");
+            };
+            assert_eq!(refused.failed, want);
+            assert_eq!(
+                refused.radius.is_finite(),
+                matches!(
+                    want,
+                    TangentReading::AgainstTheParting | TangentReading::Deep
+                ),
+                "{want:?}: the radius is read only where a sign was"
+            );
+            let said = EngineRefusal::TangentContact {
+                a: FaceKey::default(),
+                b: FaceKey::default(),
+                shared: SharedCell::Vertex(VertexKey::default()),
+                radius: refused.radius,
+                failed: refused.failed,
+            }
+            .to_string();
+            for other in phrases {
+                assert_eq!(said.contains(other), other == phrase, "{want:?}: {said}");
+            }
+        }
+        assert!(
+            beside(
+                Interval::from_bounds(1.0, 2.0),
+                small,
+                band(),
+                Some(Sign::Positive)
+            )
+            .is_ok()
+        );
+    }
 }
 
 #[cfg(test)]
@@ -55230,7 +55319,11 @@ mod tied_rows {
                         "R = {r}, depth {what} the band: {got:?}"
                     );
                 } else {
-                    let Depth::Refuse(radius) = got else {
+                    let Depth::Refuse(Refused {
+                        radius,
+                        failed: TangentReading::Deep,
+                    }) = got
+                    else {
                         panic!("R = {r}, depth {what} the band: refused at once: {got:?}");
                     };
                     // The rim as a graph over the ray: `y″ = 1/(R·cos³α)`.
@@ -55258,7 +55351,7 @@ mod tied_rows {
                         band(),
                     );
                     assert!(
-                        matches!(twin, Depth::Refuse(t) if (t - want).abs() <= 1e-9 * r),
+                        matches!(twin, Depth::Refuse(Refused { radius: t, failed: TangentReading::Deep }) if (t - want).abs() <= 1e-9 * r),
                         "R = {r}: the crossing twin refuses the same: {twin:?}"
                     );
                 }
@@ -55364,10 +55457,14 @@ mod tied_rows {
             EndExit::Refuse,
             "no carrier"
         );
+        let deep = Refused {
+            radius: 2.5,
+            failed: TangentReading::Deep,
+        };
         for stuck in [false, true] {
             assert_eq!(
-                end_exit(EndRead::Deep(2.5), stuck),
-                EndExit::Tangent(2.5),
+                end_exit(EndRead::Deep(deep), stuck),
+                EndExit::Tangent(deep),
                 "failed at its point, stuck {stuck}"
             );
         }
@@ -55788,9 +55885,13 @@ mod tied_rows {
     /// pair parts. At `β = 10⁻²` it is about `10⁻⁴ m` at the corner point,
     /// past ε at every row, and no cell holding the point reads less, so
     /// the pair refuses at once, the cell and every halving of it down to
-    /// `2⁻⁴⁴` of its side alike, naming a finite radius. Red if the
-    /// corner's depth is dropped (its sign alone parts it), or its point
-    /// is not read first (each cell splits, to the floor).
+    /// `2⁻⁴⁴` of its side alike, naming a finite radius. At the `β` whose
+    /// depth at the point is half the band's zero, the unit cell splits
+    /// and a smaller one reads within, never refused. Red if the corner's
+    /// depth is dropped (its sign alone parts it), if its point is not
+    /// read first (each cell splits, to the floor), or if the at-once
+    /// refusal is read off the cell and not the point (the half-band
+    /// corner refuses at the unit cell).
     #[test]
     fn a_corner_leaving_its_separator_at_a_rate_is_read_by_its_depth() {
         let sphere = Surface::Sphere {
@@ -55823,11 +55924,24 @@ mod tied_rows {
             Depth::Within,
             "tangent at the corner: parted"
         );
+        // Half a band deep at the point: the point reads within, a wide
+        // cell does not, and a smaller one does.
+        let half = 1e-2 * (0.5 * band().zero() / 1e-4).sqrt();
+        let walk: Vec<Depth> = (0..=8).map(|k| read(half, 0.5f64.powi(k))).collect();
+        assert_eq!(
+            walk[0],
+            Depth::Split,
+            "half a band deep, the unit cell: {walk:?}"
+        );
+        assert!(
+            walk.iter().all(|d| !matches!(d, Depth::Refuse(_))) && walk.contains(&Depth::Within),
+            "half a band deep: split, then within, never refused: {walk:?}"
+        );
         for k in 0..=44 {
             let side = 0.002 * 0.5f64.powi(k);
             let got = read(1e-2, side);
             assert!(
-                matches!(got, Depth::Refuse(r) if r.is_finite()),
+                matches!(got, Depth::Refuse(Refused { radius, failed: TangentReading::Deep }) if radius.is_finite()),
                 "leaving at 1e-2, a cell 2^-{k} of 2 mm: {got:?}"
             );
         }
@@ -56982,7 +57096,7 @@ mod crease_rows {
     /// the ray reads its bend `O(t²)` off, and `t² = 4ζ` at
     /// [`twice_the_zero`].
     fn refuses_at_unit_radius(d: Depth) -> bool {
-        matches!(d, Depth::Refuse(r) if (r - 1.0).abs() < 1e-6 + 8.0 * band().zero())
+        matches!(d, Depth::Refuse(Refused { radius: r, .. }) if (r - 1.0).abs() < 1e-6 + 8.0 * band().zero())
     }
 
     /// **A crease's curve is read by its bend's sign and its depth**: the

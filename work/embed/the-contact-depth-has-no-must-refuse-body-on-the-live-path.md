@@ -47,9 +47,15 @@ pair, not a body the engine builds:
   lever decided positive (`read_tie`, `:350-355`, `tied_vertex_parting`).
   So a kept tie may leave at a slope up to about `Kε/arm` with a relative
   curvature just past `2Kε/arm²`, a depth up to `Kε/4`, `2.5ε` at
-  `K = 10`, which the depth refuses. At `arm` of a metre that is an angle
-  of about `10⁻⁸` against a radius of about `5·10⁷ m`: no fixture body
-  holds it. The review's attempt on the tie body the engine builds
+  `K = 10`, which the depth refuses. The bound does not depend on scale,
+  and the case is physical: at an arm of a millimetre it is an angle of
+  about `10⁻⁵` against a relative radius of about 50 m, two tangent arcs
+  of 10 mm and 10.002 mm (relative curvature `1/0.01 − 1/0.010002`, about
+  `0.02 /m`) meeting at a tied vertex `10⁻⁵` off tangent. No such body
+  was built: the fix pass of 2026-12-15 spent its time on the gates, and
+  this is the candidate for the attempt (a vertex where a 10 mm arc and a
+  10.002 mm arc meet off tangent by `10⁻⁵`, the arcs' faces tier 3 keeps
+  tied there). The review's attempt on the tie body the engine builds
   (`review_a_tie_whose_rim_is_pushed_through_the_wall`, on
   `embed/contact-depth-review-a95759`) pushed the cylinder `δ` through
   the brick's wall: the boolean's own band refuses the pushed tie before

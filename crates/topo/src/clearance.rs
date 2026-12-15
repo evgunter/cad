@@ -853,6 +853,58 @@ impl<T: Real> Windows<'_, T> {
     }
 }
 
+/// **Which reading beside a tangent contact failed** at its point
+/// ([`EngineRefusal::TangentContact`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TangentReading {
+    /// The relative curvature across the contact has no certified
+    /// enclosure there: no sign was read.
+    Unread,
+    /// Its enclosure holds zero: it is not one sign there.
+    NotOneSign,
+    /// It is one sign, decided against the way the faces part (a tie's
+    /// bend against the parting tier 3 read).
+    AgainstTheParting,
+    /// It is one sign the faces part by, and the depth they could cross
+    /// beside the contact is not within ε.
+    Deep,
+}
+
+impl TangentReading {
+    /// The reading's stable name, for the refusal's payload.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Unread => "unread",
+            Self::NotOneSign => "not_one_sign",
+            Self::AgainstTheParting => "against_the_parting",
+            Self::Deep => "deep",
+        }
+    }
+
+    /// What failed at the contact's point, in words, `radius` the
+    /// refusal's recourse in metres.
+    #[must_use]
+    pub fn clause(self, radius: f64) -> String {
+        match self {
+            Self::Unread => "their relative curvature across it has no certified enclosure, so \
+                             no sign was read there"
+                .to_owned(),
+            Self::NotOneSign => "their relative curvature across it is not one sign, so its \
+                                 radius there is unbounded"
+                .to_owned(),
+            Self::AgainstTheParting => format!(
+                "their relative curvature across it bends against the way they part, its \
+                 radius there {radius:e} m"
+            ),
+            Self::Deep => format!(
+                "they could cross beside it deeper than ε, their relative curvature's radius \
+                 there {radius:e} m"
+            ),
+        }
+    }
+}
+
 /// Why the engine has no answer. Typed and named, never a silent
 /// partial.
 ///
@@ -943,11 +995,12 @@ pub enum EngineRefusal {
     /// **A reading beside a tangent contact failed at a point of it**
     /// (`docs/DESIGN.md` `[topology.tiers]`): where two faces leave what
     /// they share along one tangent ray (an edge's end, a tied vertex),
-    /// the relative curvature across the contact is not one sign there,
-    /// or the depth the two could cross beside it is not within ε. A
-    /// reading that fails at a point of the contact fails on every cell
-    /// that holds the point, so the pair is refused at once, never split
-    /// to the depth floor.
+    /// the relative curvature across the contact has no certified
+    /// enclosure there, is not one sign, is decided against the way the
+    /// faces part, or the depth the two could cross beside it is not
+    /// within ε ([`TangentReading`] says which). A reading that fails at a
+    /// point of the contact fails on every cell that holds the point, so
+    /// the pair is refused at once, never split to the depth floor.
     TangentContact {
         /// The pair's face on the first side.
         a: FaceKey,
@@ -960,6 +1013,8 @@ pub enum EngineRefusal {
         /// the largest radius the enclosure allows; infinite where the
         /// enclosure holds zero (the contact may be flat there).
         radius: f64,
+        /// Which reading failed there.
+        failed: TangentReading,
     },
     /// A face whose chart collapses a side to a point (a null edge's
     /// vertex, or one tier 3 placed on the chart's singular set) near a
@@ -1075,7 +1130,12 @@ impl EngineRefusal {
                 b,
                 shared,
                 radius,
-            } => format!("first={a:?} second={b:?} {} {radius:e}", shared.payload()),
+                failed,
+            } => format!(
+                "first={a:?} second={b:?} {} {} {radius:e}",
+                shared.payload(),
+                failed.name()
+            ),
             Self::CollapsedChart { face, side, vertex } => {
                 format!("{}={face:?} {vertex:?}", side.name())
             }
@@ -1274,6 +1334,7 @@ impl EngineRefusal {
                 b,
                 shared,
                 radius,
+                failed,
             } => {
                 write!(f, "face {a:?} of ")?;
                 first(f)?;
@@ -1281,22 +1342,10 @@ impl EngineRefusal {
                 second(f)?;
                 write!(
                     f,
-                    " leave {} along one tangent ray, and at a point of it ",
-                    shared.payload()
-                )?;
-                if radius.is_finite() {
-                    write!(
-                        f,
-                        "they could cross beside it deeper than ε, their relative curvature's \
-                         radius there {radius:e} m"
-                    )
-                } else {
-                    write!(
-                        f,
-                        "their relative curvature across it is not one sign, so its radius \
-                         there is unbounded"
-                    )
-                }
+                    " leave {} along one tangent ray, and at a point of it {}",
+                    shared.payload(),
+                    failed.clause(*radius)
+                )
             }
             Self::CollapsedChart { face, side, vertex } => {
                 write!(f, "the chart of face {face:?} of ")?;
