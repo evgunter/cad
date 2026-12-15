@@ -641,7 +641,9 @@ pub enum SplitReduceError {
     /// Whether a vertex on the plane lies on the section the plane cuts
     /// in a face at it is undecided ([`crate::vertex_section`]): its
     /// reading against that section, margin `δ / sin ψ`, lies in the
-    /// ambiguity band. The split's twin of the Boolean's
+    /// ambiguity band; or whether the plane is tangent at the vertex to a
+    /// face it cuts there is undecided, its sine levered at the face's
+    /// reach in band. The split's twin of the Boolean's
     /// `Coincide::VertexOnSection`; no snapping.
     SliverSection {
         /// The vertex on the plane.
@@ -1007,9 +1009,13 @@ impl SplitReduceError {
                 .fmt(f),
             Self::SliverSection { diag, .. } => diag
                 .undecided(
-                    "whether a vertex on the split plane lies on the section that plane cuts \
-                     in a face at the vertex",
-                    diag.lever_ending(SPLIT_COINCIDENCE_RECOURSE),
+                    if diag.predicate == Some(crate::vertex_section::VERTEX_SECTION_SIDE) {
+                        "whether a vertex on the split plane lies on the section that plane \
+                         cuts in a face at the vertex"
+                    } else {
+                        "whether the split plane is tangent at a vertex to a face it cuts there"
+                    },
+                    diag.ending(SPLIT_COINCIDENCE_RECOURSE),
                 )
                 .fmt(f),
             Self::SliverSector { reading, .. } => write!(

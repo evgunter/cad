@@ -76,8 +76,10 @@ fn band() -> geom_core::Band {
 /// interpolate (U4c: the line formula goes).
 ///
 /// A brick's face lies in the vertical plane through `C = (X, ½X, 0)`,
-/// `X = 10⁶` m (at ε `10⁻¹²`, `10³` m: a frame as far as that band builds)
-/// along `û = (cos 0.6, sin 0.6, 0)`; a triangular prism's long edges run
+/// `X = 900` m, inside the session box at every ε (every coordinate
+/// within 1 km, `[tolerance.units]`: at `X = 10⁶` m the bodies' first
+/// edges are refused at certification by the box), along
+/// `û = (cos 0.6, sin 0.6, 0)`; a triangular prism's long edges run
 /// through `C` along `û` turned `10⁻⁶` rad, from `C − 100ê` to `C + 100ê`,
 /// at `z = ±½`. Its ends stand `∓10⁻⁴` m off the plane, past the band at
 /// every ε, so they straddle it. The `C − 100ê` vertex points are moved
@@ -106,10 +108,11 @@ fn a_far_line_crossing_a_plane_at_a_small_tilt_is_split_where_its_carrier_crosse
     let u = Vec3::new(a.cos(), a.sin(), 0.0);
     // The face's outward normal: `û` turned a quarter clockwise.
     let n_out = Vec3::new(a.sin(), -a.cos(), 0.0);
-    // `10⁶` m out where the band holds a frame built there, and at a
-    // tighter band as far as its coordinates' spacing stands to the band as
-    // it does at the default ε (`10³` m at ε `10⁻¹²`).
-    let far = 1e6 * (zero / 1e-9).min(1.0);
+    // 900 m out at every ε: the prism's far corner stands near 983 m, in
+    // the session box. The crossing's bound below is the edge's length's,
+    // not the placement's, and the half band moved at one end is what the
+    // old line formula misreads, wherever the pair stands.
+    let far = 900.0;
     let c = Point3::new(far, 0.5 * far, 0.0);
     let e = Vec3::new((a + 1e-6).cos(), (a + 1e-6).sin(), 0.0);
     let xy = |p: Point3<f64>| (p.x, p.y);

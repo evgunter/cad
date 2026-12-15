@@ -78,6 +78,8 @@ jobs:
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
             echo "CAD_OPT0_LOG=$RUNNER_TEMP/opt0.log"
+            # Opt-0 frames need a larger test thread stack (the wrapper says why).
+            echo "RUST_MIN_STACK=8388608"
           } >> "$GITHUB_ENV"
           touch "$RUNNER_TEMP/opt0-marker"
       - name: install cargo-nextest (pinned, official prebuilt)

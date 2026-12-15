@@ -33,8 +33,16 @@ fn cut_at(
     }
     let mut bounds = crate::nurbs_cert::FaceBounds::new();
     let routes = crate::tessellate::Routes::witness(body);
-    let mut chains = crate::chords::chains(body, delta, &routes, &vids, &positions, &mut bounds)
-        .expect("the chains");
+    let mut chains = crate::chords::chains(
+        body,
+        delta,
+        &std::collections::HashSet::new(),
+        &routes,
+        &vids,
+        &positions,
+        &mut bounds,
+    )
+    .expect("the chains");
     let pass = super::cut(body, &routes, &mut chains, budget);
     (pass, chains)
 }

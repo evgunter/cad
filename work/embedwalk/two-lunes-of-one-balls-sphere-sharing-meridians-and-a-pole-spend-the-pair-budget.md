@@ -238,3 +238,32 @@ chart's collapsed side, which are the chart's other singular points.
 Their cells are read whole, as before. These, and the cells beside a
 pole above, are scheduled on
 `the-pole-sliver-reading-stops-at-a-sphere-cell-reaching-its-pole`.
+
+## Measured on the gate's landing census (2026-12-15)
+
+The EMBEDGATE landing census of the at-rest gate covered the `sweep::all`
+tests that PR 9341's closure run (run 49464544852) never reached. Each
+test below is green on main `adb627477f` and red on `embedgate/gate`
+`9c2e89f274`, run in CI's closure config (`--profile ci`, opt-level 1).
+So each one is a **gate-landing blocker**. The pair was read off the
+refusal. Kinds and edges come from a probe that was measurement only,
+at the gate's refusal, on the first refusing body. This row's priority
+is left as it is.
+
+- The row's two tests refuse at the union of the two `lunes_poled`
+  balls:
+  - `the_door_reads_seam_regions_as_tier_3_does::an_over_cover_whose_region_encodes_its_side_is_refused_by_the_census`
+    (`crates/sweep/tests/the_door_reads_seam_regions_as_tier_3_does.rs:541`)
+    is refused `Budget(Pairs)` on `1v3`/`2v1`.
+  - `a_corrupt_body_does_not_finish_and_the_raw_door_panics_only_where_it_did`
+    is the same union. Its `g()` turns the refusal into `None`, which
+    panics at `:607`.
+- **Three more tests, of the same shape:**
+  `seam_siblings_flipped_together::a_chain_of_three_siblings_reads_one_side`,
+  `::a_flip_of_one_seam_sibling_is_named_by_the_regions_side` and
+  `::seam_siblings_flipped_together_are_refused_by_name`. Their
+  "#1 union" of two `two_lunes` balls
+  (`crates/sweep/tests/seam_siblings_flipped_together.rs:147-165`) is
+  refused `Budget(Pairs)` on Sphere `4v3` / Sphere `5v3`. Those two
+  faces share three circle edges, `3v5`, `5v3` and `8v3`, and the body
+  is four sphere faces. The ask takes 180 s at opt-level 1.
