@@ -268,6 +268,24 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
                 [(SurfaceKind::Plane, SurfaceKind::Cylinder)],
                 "∪ bridge: the record lands on the plate's face and the rod's wall"
             );
+            // The bridge's bottom meets the plate's face along a line and
+            // the rod's wall along a half circle, tangent at the touch
+            // line's end: two minted edges meeting at a point, which the
+            // boolean decides at its door.
+            let ee: Vec<Vec<topo::Backing>> = r
+                .contacts()
+                .rows()
+                .iter()
+                .filter(|row| matches!(row.kind(), topo::ContactKind::EdgeEdge(..)))
+                .map(|row| row.cites.iter().collect())
+                .collect();
+            assert!(
+                matches!(&ee[..], [cites] if cites.iter().any(|c| matches!(c, topo::Backing::Carried { .. }))
+                    && cites.iter().any(|c| matches!(c, topo::Backing::Decided(k)
+                        if r.coincidences.get(usize::try_from(*k).unwrap()).is_some()))),
+                "∪ bridge: the minted edges' meeting cites the carried record and the door's \
+                 decision: {ee:?}"
+            );
             assert_eq!(
                 topo::validate_pseudomanifold(&r.body, r.contacts(), tol()),
                 Ok(()),

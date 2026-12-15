@@ -12375,6 +12375,62 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
         );
         read_of(errors)
     }
+
+    /// Whether edges `a` and `b`, whose interiors the confirm reads as
+    /// meeting, meet at a point: the margin the meeting was decided by
+    /// where they cross or touch there, `None` where they run along one
+    /// line or one curve, as [`confirm_edge_edge`] reads the pair.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::meets`].
+    pub(crate) fn edges_meet_at_a_point(
+        &self,
+        a: EdgeKey,
+        b: EdgeKey,
+    ) -> Result<Option<MarginDiag>, ValidationError> {
+        edge_point_meeting(self.body, &self.geo, (a, b), self.band)
+    }
+}
+
+/// [`RecordConfirm::edges_meet_at_a_point`], `body` read once for the
+/// one pair.
+///
+/// # Errors
+///
+/// As [`RecordConfirm::meets`].
+pub(crate) fn edges_meet_at_a_point<T: geom::StoresFoot>(
+    body: &Body<T>,
+    (a, b): (EdgeKey, EdgeKey),
+    band: Band,
+) -> Result<Option<MarginDiag>, ValidationError> {
+    edge_point_meeting(body, &snapshot(body), (a, b), band)
+}
+
+/// How two edges' interiors meet, read as [`confirm_edge_edge`] reads
+/// them: `Some(margin)` at a point, `None` along a run or apart.
+fn edge_point_meeting<T: geom::StoresFoot>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    (a, b): (EdgeKey, EdgeKey),
+    band: Band,
+) -> Result<Option<MarginDiag>, ValidationError> {
+    let mut errors = Vec::new();
+    let met = match (geo.line_edge(a), geo.line_edge(b)) {
+        (Some(ea), Some(eb)) => ee_meeting(ea, eb, band, &mut errors).map(|m| match m {
+            Some(Meeting::Cross(margin)) => Some(margin),
+            Some(Meeting::Overlap(..)) | None => None,
+        }),
+        _ => curved::interiors_meeting(body, a, b, band, &mut errors)
+            .map(|m| m.and_then(|m| (!m.overlap).then_some(m.margin))),
+    };
+    match met {
+        Some(met) => Ok(met),
+        None => Err(errors
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| unreachable!("an escalated meeting pushes its finding"))),
+    }
 }
 
 /// A reading's findings as its answer: `Ok(false)` where they are all

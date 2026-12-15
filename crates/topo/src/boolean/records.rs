@@ -1044,16 +1044,30 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                             continue;
                         }
                     };
+                    let unread_pair = || CarryRefusal::Unread {
+                        record,
+                        cells: pair.cells(),
+                    };
+                    // Two minted edges meet at a point where they cross
+                    // or touch there, not where they run along one
+                    // carrier: the census's reading of the pair says
+                    // which.
+                    let mut at_a_point = a_point || b_point;
                     if !unread {
                         read = true;
                         let confirm = confirm.get_or_insert_with(|| {
                             crate::census::RecordConfirm::of(body, band, region)
                         });
-                        if !confirm.meets(pair).map_err(|_| CarryRefusal::Unread {
-                            record,
-                            cells: pair.cells(),
-                        })? {
+                        if !confirm.meets(pair).map_err(|_| unread_pair())? {
                             continue;
+                        }
+                        if let (Cell::Edge(x), Cell::Edge(y), false, true, true) =
+                            (a, b, at_a_point, a_minted, b_minted)
+                        {
+                            at_a_point = confirm
+                                .edges_meet_at_a_point(x, y)
+                                .map_err(|_| unread_pair())?
+                                .is_some();
                         }
                     }
                     landed = true;
@@ -1062,7 +1076,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                         side: s,
                         at: [a, b],
                         pair,
-                        minted: (a_point || b_point) && a_minted && b_minted,
+                        minted: at_a_point && a_minted && b_minted,
                     });
                 }
             }
@@ -1476,6 +1490,95 @@ mod tests {
             carry(corner),
             Ok(0),
             "the corner, minted in the bottom's division, is structure"
+        );
+    }
+
+    /// **Two minted edges meeting at a point are a minted meeting; two
+    /// along one line are not.** A unit cube with a second brick grafted
+    /// in. Each record cell is a face divided into one minted edge: the
+    /// cube's top edge on `x = 1`, and the brick's bottom edge on
+    /// `y = 0.5` (crossing it at `(1, 0.5, 1)`) or on `x = 1` (along it
+    /// over `y ∈ [0.5, 1]`). With no cut in the lineage, the crossing
+    /// refuses `MintedMeeting`; red where only a pair holding a vertex
+    /// counts as meeting at a point. The overlap lands; red where every
+    /// minted edge pair counts.
+    #[test]
+    fn two_minted_edges_crossing_are_a_minted_meeting_and_two_along_a_line_are_not() {
+        use crate::props::AtRestPolicy;
+        use crate::test_support_fixtures::brick;
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let point = |body: &crate::Body<f64>, v| {
+            let d = body.get_vertex(v).unwrap();
+            *body.get_point(d.point).unwrap()
+        };
+        // The edge from `p` to `q`, either way round, and one of its faces
+        // other than `not`.
+        let edge = |body: &crate::Body<f64>, p: [f64; 3], q: [f64; 3]| {
+            let at = |v, c: [f64; 3]| {
+                let x = point(body, v);
+                (x.x - c[0]).abs() + (x.y - c[1]).abs() + (x.z - c[2]).abs() < 1e-12
+            };
+            body.edges()
+                .map(|(e, _)| e)
+                .find(|&e| {
+                    body.edge_vertices(e)
+                        .is_some_and(|(a, b)| (at(a, p) && at(b, q)) || (at(a, q) && at(b, p)))
+                })
+                .unwrap()
+        };
+        let face_of = |body: &crate::Body<f64>, e| {
+            body.face_of_half_edge(body.get_edge(e).unwrap().he_plus)
+                .unwrap()
+        };
+        let carry = |other: (f64, f64), (p, q): ([f64; 3], [f64; 3])| {
+            let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+            let second = brick::<f64>(other, (0.5, 1.5), (1.0, 2.0), tol);
+            super::super::combine::graft_solids_minted(&mut body, &second).unwrap();
+            let ea = edge(&body, [1.0, 0.0, 1.0], [1.0, 1.0, 1.0]);
+            let eb = edge(&body, p, q);
+            let [fa, fb] = [ea, eb].map(|e| Cell::Face(face_of(&body, e)));
+            let divided = |e| {
+                crate::Fate::Divided(crate::Division {
+                    pieces: vec![],
+                    minted: vec![Cell::Edge(e)],
+                    removed: vec![],
+                })
+            };
+            let lineage = crate::Lineage::new()
+                .with(fa, divided(ea))
+                .unwrap()
+                .with(fb, divided(eb))
+                .unwrap();
+            let records: ContactRecords = core::iter::once(Cited::new(
+                Contact::new(&body, fa, fb).unwrap(),
+                Cites::decided(0),
+            ))
+            .collect();
+            let pair = Contact::new(&body, Cell::Edge(ea), Cell::Edge(eb)).unwrap();
+            records
+                .carried_onto(
+                    0,
+                    &lineage,
+                    &[&body],
+                    band,
+                    <f64 as AtRestPolicy>::region_lane(),
+                )
+                .map(|lists| lists.iter().map(ContactRecords::len).collect::<Vec<_>>())
+                .map_err(|refusal| (refusal, pair.cells()))
+        };
+        let crossing = carry((0.5, 1.5), ([0.5, 0.5, 1.0], [1.5, 0.5, 1.0]));
+        assert!(
+            matches!(
+                crossing,
+                Err((super::CarryRefusal::MintedMeeting { record: 0, cells }, pair)) if cells == pair
+            ),
+            "two minted edges crossing at a point, no cut: {crossing:?}"
+        );
+        assert_eq!(
+            carry((1.0, 2.0), ([1.0, 0.5, 1.0], [1.0, 1.5, 1.0])),
+            Ok(vec![1]),
+            "two minted edges along one line land"
         );
     }
 }

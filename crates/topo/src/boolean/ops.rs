@@ -6866,9 +6866,22 @@ fn minted_meeting<T: geom::StoresFoot>(
                 )),
             }
         }
+        [Cell::Edge(a), Cell::Edge(b)] => {
+            match crate::census::edges_meet_at_a_point(body, (a, b), band) {
+                Ok(Some(margin)) => Ok(margin),
+                Ok(None) => Err(desync(
+                    "the census confirms two minted edges meeting at a point that the door \
+                     reads apart or along one carrier",
+                )),
+                Err(_) => Err(desync(
+                    "the census confirms two minted edges meeting at a point that the door \
+                     does not read",
+                )),
+            }
+        }
         _ => Err(desync(
             "two cells the boolean minted on a carried record meet at a point that is \
-             neither two vertices nor a vertex inside an edge",
+             neither two vertices, a vertex inside an edge, nor two edges",
         )),
     }
 }
