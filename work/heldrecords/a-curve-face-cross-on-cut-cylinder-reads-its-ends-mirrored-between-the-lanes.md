@@ -99,3 +99,69 @@ difference is this block.
 
 The cause (1 or 2), and its fix where it lies. Then the parity pin holds
 on `["cup"]` again.
+
+## 2026-12-15 — traced, bisected and fixed (`heldrecords/mirrored-cross`)
+
+**Trace.** Each verdict of the four predicates was tagged with a sequence id
+as it was recorded (a scratch hook in `k_stats`'s funnel, not kept), and
+`cut_cylinder` was evaluated alone in each lane with no corpus memo. Index
+3180 of row 2 is then one reading in each lane, by the same path: tier 3's
+`RuledFaceRegion::contains` → `region::walk` → `read_path` → `offer` →
+`landings` → `co_surface` → `curve_face::cross` → `place` →
+`Span::place_root` → `end_rule` → `run_on`. It is **not** the cross the
+section above names:
+
+- **The cross.** The cut's tilted ellipse, its span `(-2.1204, 1.0212)` (half
+  a turn), against the ruling leg's plane `x = 0` (normal `(-1, 0, 0)`).
+- **The roots.** The pose's `PlaneConic` roots are the span's middle
+  `-0.5496` and its antipode. The antipode is `-3.6912` at `f64` and
+  `2.5920` (`-3.6912 + 2π`, an enclosure `8e-13` wide) at `Interval`.
+- **The copy.** The root lies exactly half a turn from the middle.
+  `Period::near` decides its mark at the rounding at `f64` (the gap reads
+  an ulp under `π`, lower copy). At `Interval` the enclosure straddles the
+  mark, so it takes the upper copy.
+- **The runs.** The end rule reads each end's run from the root's copy.
+  At `f64` that is the run below the start, `(-3.69, -2.12)` (its middle
+  at `x = +0.354`, Negative), and the one through the span to the stop.
+  At `Interval` it is the mirror pair: the run through the span from the
+  start, `(-2.12, 2.59)` (its middle at `x = -0.354`, Positive), and the
+  one past the stop.
+- **The outcome.** Both lanes read `Past`, so the build is the same. Only
+  the trail differs.
+
+So it is hypothesis 3's kind, a lane-dependent pick. The pick is the root's
+copy, not `held` or `settle`.
+
+**Bisect.** It does not come from #9203.
+- The memo-free trace at #9203's merge `7e6ff5b634`, with F55's three route
+  predicates stripped, gives two equal vectors of 4409.
+- At `59008adca`, the first parent of #9159 (`conic/anchor`, merge
+  `93632ed84`), both vectors are 4409 and equal. The cross reads the span
+  `(-π/2, π/2)` with roots `[π, 2.2e-16]`, where the `f64` mark reads
+  exactly Zero and takes the upper copy, as `Interval` does.
+- At `93632ed84` the four verdicts part.
+
+The hunk is `geom-brep` `intersect.rs` `plane_cylinder_classified`. It mints
+the tilted section `Curve3::ellipse_anchored_at`, held on its arc
+(`held: Arc { phase }`), where it was centred (`held: Centre`). That moves
+the edge's parameters off the symmetric values, so the `f64` tie no longer
+reads exactly. The anchored form is right. It exposed the tie and did not
+cause it.
+
+**Fix** (on CPAIR/ONECOPY ground, `geom-brep` `curve_pair/span.rs`).
+`Span::place_root` names its root through `Span::root_branch`. That is
+`Span::branch`, plus one change: a root within the band of the middle's
+antipode goes on the upper copy at every scalar. The decision is
+`curve_pair_span_root_antipode`, logged, on the margin `P/2 − |t − mid|`,
+which reads alike on either copy. Undecided also takes the upper copy, with
+its record superseded. This is `Period::near`'s own tie rule, decided at the
+band, not at the rounding. Row:
+`geom-brep` `curve_pair::span_rows::a_root_at_the_middles_antipode_reads_one_pair_of_runs_at_both_lanes`.
+It goes red with the fix reverted, on exactly the mirrored pair of runs.
+
+With the fix, `cut_cylinder`'s row 2 is 4473 verdicts in each lane, all
+equal. The 88 new verdicts are the antipode reading. The parity row holds on
+its pin `["cup"]`.
+
+**Siblings** (the sweep, PR body):
+`work/onecopy/two-readers-still-form-a-run-from-a-roots-copy-at-the-spans-antipode.md`.

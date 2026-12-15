@@ -2492,8 +2492,7 @@ Flagged, NOT fixed here (dispositions):
   **Carried as `k_stats::unlogged_but_escalations("F55", .., ..)`**.
   Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
   Rows: `geom` `curves::one_foot::rows::the_searchs_route_is_off_the_verdict_log`;
-  `editor-core` `witness_premises_rows` (held red on `cut_cylinder` by
-  `work/heldrecords/a-curve-face-cross-on-cut-cylinder-reads-its-ends-mirrored-between-the-lanes.md`).
+  `editor-core` `witness_premises_rows`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

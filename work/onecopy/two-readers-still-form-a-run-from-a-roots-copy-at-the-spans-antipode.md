@@ -1,0 +1,50 @@
+---
+id: two-readers-still-form-a-run-from-a-roots-copy-at-the-spans-antipode
+kind: issue
+title: curve_face::cross's place and Span::witness_params still form a run or a middle from a parameter's own copy at the span's antipode, which the two lanes can name a turn apart
+status: open
+opened: 2026-12-15
+priority: P3
+cost: E
+---
+
+Filed by `heldrecords/mirrored-cross` (2026-12-15), from its sweep.
+
+## What
+
+`Span::place_root` (`crates/geom-brep/src/curve_pair/span.rs`) now
+names a root within the band of the span middle's antipode on the
+upper copy at every scalar (`Span::root_branch`,
+`curve_pair_span_root_antipode`). The end rule's runs then read alike in
+both lanes. At `f64` `Period::near`'s mark is decided at the rounding.
+At an enclosure it takes the upper copy where the box straddles. So a
+root there could be named a turn apart in the two lanes, and the end
+rule read mirrored runs from it: `cut_cylinder`'s two vectors parted on
+this (`work/heldrecords/a-curve-face-cross-on-cut-cylinder-reads-its-ends-mirrored-between-the-lanes.md`).
+
+Two more readers form a run or a middle from a parameter's own copy
+about the middle. They do not go through that naming:
+
+1. **`curve_face::cross::place`** (`crates/geom-brep/src/curve_face/cross.rs`)
+   names each root `Period::angle().near(root, mid)` itself. It hands
+   that copy to `place_root`, which now renames it. But it keeps its
+   own copy for two things:
+   - the hull of a joined end's run, `(lo.min(t), hi.max(t))`;
+   - a refused root's window, `(lo.min(t) - reach, hi.max(t) + reach)`.
+
+   At the antipode the two lanes can form either one a turn apart. A
+   root joined at the antipode needs a run of at least a quarter turn
+   on the surface, so the first is not seen on the corpus. A refused
+   root there is not seen either. Unprobed.
+2. **`Span::witness_params`** reads `mid_param(t0, t)` and
+   `mid_param(t, t1)` with `t = self.branch(t)`, a foot of the other
+   span's end. A foot at the antipode gets a witness a quarter turn
+   below the start in one lane and one inside the span in the other.
+   Unprobed.
+
+## Owed
+
+A probe of each at `Interval` with roots and feet at the antipode.
+Then either the end rule's naming (`root_branch`, or a door it is
+lifted into) at each site, or a reason, cited at the site, why no
+answer rests on the copy there.
