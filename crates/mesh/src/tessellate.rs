@@ -1,7 +1,7 @@
 //! The [`tessellate`] entry point: δ validation, deterministic mesh
 //! vertex minting, the chord pass, and per-face dispatch.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use geom::Surface;
 use geom_core::k_stats::{self, Detached};
@@ -315,6 +315,9 @@ pub(crate) struct FaceRoute {
 /// it again from the surface ([`Routes::lane`]).
 pub(crate) struct Routes {
     lanes: HashMap<FaceKey, Option<Lane>>,
+    /// The band every face was routed at, which the passes after the
+    /// routing decide at too.
+    band: Band,
 }
 
 impl Routes {
@@ -339,7 +342,12 @@ impl Routes {
             .iter()
             .map(|r| (r.face, r.route.as_ref().ok().map(Route::lane)))
             .collect();
-        (Self { lanes }, routed)
+        (Self { lanes, band }, routed)
+    }
+
+    /// The band the faces were routed at.
+    pub(crate) fn band(&self) -> Band {
+        self.band
     }
 
     /// Face `fk`'s lane this run: `Some` where its route chose one, so
@@ -417,13 +425,59 @@ struct FaceWork<'m> {
 
 /// The one implementation behind both doors: `memo` is `None` for
 /// [`tessellate`] and the path is then exactly the memo-free one.
+///
+/// **A face the certificate reads over δ is read again with one chord
+/// more on each of its curved edges**, once. The edges' chord counts are
+/// the sizing's inverse of the sagitta at δ, and the certificate reads
+/// that sagitta forward: where the two land on δ to the last bit the
+/// certificate may read the worst triangle past it, and a count of
+/// `n + 1` chords where `n` landed on δ sags by `(n/(n + 1))²` of it,
+/// far past any rounding while `n` is below the count cap, so one more
+/// chord is the most the tie takes. Every face of the first reading
+/// that reads over δ is raised together, so a body is read at most
+/// twice; a face over δ on the second reading refuses. A refusal of any
+/// other kind, or a bound that is not a number, refuses at once.
 fn tessellate_impl(
     finished: &AtRestBody<f64>,
     chordal: f64,
     tol: Tol,
-    memo: Option<&mut PatchMemo>,
+    mut memo: Option<&mut PatchMemo>,
 ) -> Result<(Mesh, PatchKeys), TessellateError> {
     let body: &Body<f64> = finished;
+    let mut over = HashSet::new();
+    match read_once(
+        body,
+        chordal,
+        tol,
+        memo.as_deref_mut(),
+        &HashSet::new(),
+        &mut over,
+    ) {
+        Err(TessellateError::CertificateExceeded { face, bound, .. }) if !bound.is_nan() => {
+            // The fold reports the first refusal in arena order, which a
+            // split where the patches join can make after every lane has
+            // run: that face is raised with the lanes' own.
+            over.insert(face);
+            read_once(body, chordal, tol, memo, &over, &mut HashSet::new())
+        }
+        answer => answer,
+    }
+}
+
+/// One reading of `body` at `chordal`, the faces in `raised` with one
+/// chord more on each curved edge, which leaves in `over` every face
+/// whose lane refused with a certificate over δ and a bound that is a
+/// number ([`tessellate_impl`]).
+fn read_once(
+    body: &Body<f64>,
+    chordal: f64,
+    tol: Tol,
+    memo: Option<&mut PatchMemo>,
+    raised: &HashSet<FaceKey>,
+    over: &mut HashSet<FaceKey>,
+) -> Result<(Mesh, PatchKeys), TessellateError> {
+    #[cfg(test)]
+    patch_tests::READINGS.with(|n| n.set(n.get() + 1));
     if !(chordal.is_finite() && chordal > 0.0) {
         return Err(TessellateError::InvalidChordalTolerance { value: chordal });
     }
@@ -456,7 +510,15 @@ fn tessellate_impl(
     // Chord pass: per-edge polylines, computed once (crate docs);
     // `chord_ts` is the matching parameter schedule (the chart lane
     // evaluates pcurves on it — one derivation, both consumers).
-    let chords = compute_chords(body, chordal, &routes, &vids, &mut positions, &mut bounds)?;
+    let chords = compute_chords(
+        body,
+        chordal,
+        raised,
+        &routes,
+        &vids,
+        &mut positions,
+        &mut bounds,
+    )?;
     // Every id a face can SHARE with another face is now minted:
     // topology vertices, then chord points, then (per face, below) that
     // face's own interior grid. So a shared id is exactly an id below
@@ -628,6 +690,12 @@ fn tessellate_impl(
             }
         })
     };
+    over.extend(work.iter().filter_map(|w| match &w.place {
+        Err(TessellateError::CertificateExceeded { face, bound, .. }) if !bound.is_nan() => {
+            Some(*face)
+        }
+        _ => None,
+    }));
 
     // The fold (idiom 2), in face-arena order, and in TWO passes over
     // the same slots.
@@ -723,7 +791,6 @@ fn tessellate_impl(
                             body,
                             bounds: &bounds,
                             delta: chordal,
-                            eps,
                         },
                         &mut positions,
                         &mut triangles,
@@ -1016,7 +1083,7 @@ fn faces_using(mesh: &Mesh, (a, b): (u32, u32)) -> Vec<FaceKey> {
 // which runs in every profile.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod patch_tests {
+pub(crate) mod patch_tests {
     //! Placing a patch: shared corners keep their mesh ids, local ones
     //! take the base, and the interior lands at the base.
     //!
@@ -1528,5 +1595,85 @@ mod patch_tests {
             );
             let _ = joined(&body, overused, shared_below, Eps::at(tol));
         }
+    }
+
+    std::thread_local! {
+        /// How many readings `tessellate` has made of a body on this
+        /// thread (`read_once`), for the rows that count them.
+        pub(crate) static READINGS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    }
+
+    use core::f64::consts::PI;
+    use geom_core::{Point2, Tol};
+    use profile::RawLoop as _;
+
+    /// A shaft of `bands` unit-radius bands, each a unit high, between
+    /// bands of radius 1.5, revolved about `y`.
+    fn grooved(bands: usize) -> topo::AtRestBody<f64> {
+        let mut pts = vec![Point2::new(0.0, 0.0)];
+        let mut y = 0.0;
+        for i in 0..bands {
+            pts.push(Point2::new(1.0, y));
+            pts.push(Point2::new(1.0, y + 1.0));
+            y += 1.0;
+            if i + 1 < bands {
+                pts.push(Point2::new(1.5, y));
+                pts.push(Point2::new(1.5, y + 1.0));
+                y += 1.0;
+            }
+        }
+        pts.push(Point2::new(0.0, y));
+        let tol = Tol::witness();
+        let profile = profile::Profile::new(
+            profile::SketchPlane::xy(),
+            vec![profile::ProfileLoop::polygon(pts)],
+        )
+        .validate(tol)
+        .unwrap();
+        let axis = sweep::RevolveAxis {
+            origin: Point2::new(0.0, 0.0),
+            dir: geom_core::Vec2::new(0.0, 1.0),
+        };
+        sweep::revolve(&profile, axis, sweep::Revolution::Full, tol)
+            .unwrap()
+            .body
+    }
+
+    /// **Every face the certificate reads over δ is raised in one second
+    /// reading**: a shaft of four unit-radius bands at δ = 1 − cos(π/11),
+    /// each band's eleven-chord rims landing its worst triangle on δ in
+    /// the last bit, is read twice, and each band is walked on twelve
+    /// chords (two triangles each); at δ = 1 − cos(π/31), whose rims the
+    /// certificate reads within δ, once. Nothing is timed: the readings
+    /// are counted.
+    ///
+    /// *Breaks if* a reading raises one face, not every face over δ
+    /// (the bands then take a reading each), or if the re-read goes (the
+    /// shaft refuses).
+    #[test]
+    fn a_body_with_several_tied_faces_is_read_twice() {
+        let read = |n: f64| {
+            let d = 1.0 - (PI / n).cos();
+            let body = grooved(4);
+            READINGS.with(|r| r.set(0));
+            let mesh = crate::tessellate(&body, d, Tol::witness())
+                .unwrap_or_else(|e| panic!("n {n}: four bands mesh: {e:?}"));
+            let walls: Vec<usize> = mesh
+                .patches
+                .iter()
+                .filter(|p| {
+                    matches!(body.face_surface(p.face),
+                        Ok(geom::Surface::Cylinder { radius, .. }) if radius.get() == 1.0)
+                })
+                .map(|p| p.triangles.len())
+                .collect();
+            (READINGS.with(core::cell::Cell::get), walls)
+        };
+        assert_eq!(
+            read(11.0),
+            (2, vec![24; 4]),
+            "tied: two readings, twelve chords a band"
+        );
+        assert_eq!(read(31.0).0, 1, "untied: one reading");
     }
 }

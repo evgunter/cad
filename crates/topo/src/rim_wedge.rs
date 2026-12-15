@@ -153,10 +153,13 @@ pub(crate) enum RimRouting {
     /// not one contact, and no single routing is honest for it.
     Mixed(geom_brep::MixedStations),
     /// A spline face whose normal the kernel cannot read along the rim:
-    /// no image of it on the face's chart ([`rim_image`]), or a station
-    /// off a regular chart point ([`geom_brep::WedgeRung::Image`],
-    /// [`geom_brep::WedgeRung::Normal`]). A gap of the kernel's, not a
-    /// contact in band.
+    /// no image of it on the face's chart ([`rim_image`]), a station off
+    /// a regular chart point ([`geom_brep::WedgeRung::Image`],
+    /// [`geom_brep::WedgeRung::Normal`]), or a reading its stations agree
+    /// on that the faces' normal bound does not carry across some span
+    /// between them, or a tangency, which no span carries
+    /// ([`geom_brep::WedgeRung::Span`]). A gap of the
+    /// kernel's, not a contact in band.
     ChartUnread,
 }
 
@@ -1428,13 +1431,15 @@ pub(crate) fn classify_shared_rim<T: Decide>(
     minus: geom_brep::SideFace<'_, T>,
     rim: Rim<T>,
     images: [Option<geom_brep::SideImage<T>>; 2],
+    lane: Option<impl geom_brep::NurbsLaneOf<T>>,
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<RimRouting, Indeterminate> {
     let circle = rim.circle();
     let [image_plus, image_minus] = images;
     let walk = geom_brep::WedgeWalk::around_circle(plus, minus, &circle, RIM_PHASES)
-        .on_charts(image_plus, image_minus);
+        .on_charts(image_plus, image_minus)
+        .bounded_by(lane);
     use geom_brep::WedgeVerdict as V;
     match geom_brep::rim_routing_wedge(&walk, reach, band) {
         V::Crease { .. } => Ok(RimRouting::Transverse),
@@ -1494,7 +1499,7 @@ pub(crate) fn rim_image<T: crate::props::AtRestPolicy>(
     let (t0, t1) = curve.params();
     Some(geom_brep::SideImage::along(
         curve.carrier().clone(),
-        geom::mid_param(t0, t1),
+        (t0, t1),
         crate::edge_wedge::spline_image(body, he, band)?,
     ))
 }
@@ -1788,6 +1793,7 @@ mod redfirst {
             },
             equator,
             [None, None],
+            None::<geom_core::NoLane>,
             geom_brep::ReachBounds::exact(rim_diameter(equator)),
             band(),
         )
@@ -1803,6 +1809,7 @@ mod redfirst {
             },
             equator,
             [None, None],
+            None::<geom_core::NoLane>,
             geom_brep::ReachBounds::exact(rim_diameter(equator)),
             band(),
         )
@@ -1862,6 +1869,7 @@ mod redfirst {
             },
             rim,
             [None, None],
+            None::<geom_core::NoLane>,
             geom_brep::ReachBounds::exact(rim_diameter(rim)),
             band(),
         );
@@ -1881,6 +1889,7 @@ mod redfirst {
             },
             rim,
             [None, None],
+            None::<geom_core::NoLane>,
             geom_brep::ReachBounds::exact(rim_diameter(rim)),
             band(),
         );
@@ -1966,6 +1975,7 @@ mod r2_probes {
             },
             cut_rim(),
             [None, None],
+            None::<geom_core::NoLane>,
             geom_brep::ReachBounds::exact(rim_diameter(cut_rim())),
             band(),
         );
@@ -2001,6 +2011,7 @@ mod r2_probes {
             },
             cut_rim(),
             [None, None],
+            None::<geom_core::NoLane>,
             geom_brep::ReachBounds::exact(rim_diameter(cut_rim())),
             band(),
         );
@@ -2015,6 +2026,7 @@ mod r2_probes {
             },
             cut_rim(),
             [None, None],
+            None::<geom_core::NoLane>,
             geom_brep::ReachBounds::exact(rim_diameter(cut_rim())),
             band(),
         );

@@ -3114,7 +3114,18 @@ pub struct NurbsLane<T: geom_core::Certifies> {
         -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionInconclusive>,
     /// [`NurbsLane::chart_arm`] at `T`.
     chart_arm: fn(&geom::NurbsSurface<T>, Point3<T>, T) -> Result<f64, crate::ChartArmRefusal>,
+    /// [`NurbsLane::window_normal_turn`] at `T`.
+    window_normal_turn: WindowReader<T>,
 }
+
+/// **A chart's normal-turn reader over windows of its parameters**
+/// ([`NurbsLane::window_normal_turn`]), as a value a walk holds
+/// ([`crate::WedgeWalk::bounded_by`]) and reads at the resolution it needs.
+pub type WindowReader<T> = fn(
+    &geom::NurbsSurface<T>,
+    &[crate::pcurve_cache::ChartWindow<T>],
+    crate::offset_meters::CellResolution,
+) -> Option<f64>;
 
 impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
     /// The certification lane, and the only constructor there is: the
@@ -3131,6 +3142,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             spline_face: Self::spline_face_meetings,
             surface_foot: geom::NurbsSurface::project,
             chart_arm: Self::certified_chart_arm,
+            window_normal_turn: Self::certified_window_normal_turn,
         }
     }
 
@@ -3149,6 +3161,36 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             _ => f64::NAN,
         };
         crate::offset_meters::chart_arm(&chart.map_scalar(point), p.map(point), point(reach))
+    }
+
+    /// [`crate::offset_meters::window_normal_turn`] at `T`, the chart read
+    /// as [`Self::certified_chart_arm`] reads it and each window as the
+    /// hull of its bounds' brackets, which holds every window the scalar
+    /// stands for. A window with an end that has no certified bracket
+    /// reads as poison and covers nothing.
+    fn certified_window_normal_turn(
+        chart: &geom::NurbsSurface<T>,
+        windows: &[crate::pcurve_cache::ChartWindow<T>],
+        resolution: crate::offset_meters::CellResolution,
+    ) -> Option<f64> {
+        let point = |x: T| match x.certified_bracket() {
+            Some((lo, hi)) if lo == hi => lo,
+            _ => f64::NAN,
+        };
+        let below = |x: T| x.certified_bracket().map_or(f64::NAN, |(lo, _)| lo);
+        let above = |x: T| x.certified_bracket().map_or(f64::NAN, |(_, hi)| hi);
+        let hulls: Vec<_> = windows
+            .iter()
+            .map(|w| {
+                [
+                    below(w.u_min),
+                    above(w.u_max),
+                    below(w.v_min),
+                    above(w.v_max),
+                ]
+            })
+            .collect();
+        crate::offset_meters::window_normal_turn(&chart.map_scalar(point), &hulls, resolution)
     }
 
     /// **The storing door's admitting side**
@@ -3393,6 +3435,23 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
         (self.chart_arm)(chart, p, reach)
     }
 
+    /// **A certified bound on how far `chart`'s unit normal turns over a
+    /// chain of `windows`** of its parameters, each meeting the next
+    /// (`crate::offset_meters`' `window_normal_turn`), in radians: the
+    /// angle between its normals at any two points of the windows is at
+    /// most it, read off the chart's cells (each window's shape-operator
+    /// norm times the longest path its box carries, summed). `None` where
+    /// a window has no bound.
+    #[must_use]
+    pub fn window_normal_turn(
+        self,
+        chart: &geom::NurbsSurface<T>,
+        windows: &[crate::pcurve_cache::ChartWindow<T>],
+        resolution: crate::offset_meters::CellResolution,
+    ) -> Option<f64> {
+        (self.window_normal_turn)(chart, windows, resolution)
+    }
+
     /// The lane's limbs for a declared carrier of any kind between a
     /// residual partner (a plane, sphere, cylinder or torus) and a NURBS
     /// wall, over the edge's interval `params`.
@@ -3581,6 +3640,9 @@ where
 ///     ) -> Result<f64, geom_brep::ChartArmRefusal> {
 ///         unimplemented!()
 ///     }
+///     fn window_reader(self) -> geom_brep::WindowReader<Dual64> {
+///         unimplemented!()
+///     }
 ///     fn tangent_witness(
 ///         self,
 ///         _c: &geom::Curve3<Dual64>,
@@ -3622,6 +3684,9 @@ pub trait NurbsLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         p: Point3<T>,
         reach: T,
     ) -> Result<f64, crate::ChartArmRefusal>;
+
+    /// [`NurbsLane::window_normal_turn`], as the reader a walk holds.
+    fn window_reader(self) -> WindowReader<T>;
 
     /// [`NurbsLane::tangent_witness`].
     ///
@@ -3666,6 +3731,10 @@ impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
         (self.chart_arm)(chart, p, reach)
     }
 
+    fn window_reader(self) -> WindowReader<T> {
+        self.window_normal_turn
+    }
+
     fn tangent_witness(
         self,
         carrier: &Curve3<T>,
@@ -3702,6 +3771,10 @@ impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
         _p: Point3<T>,
         _reach: T,
     ) -> Result<f64, crate::ChartArmRefusal> {
+        match self {}
+    }
+
+    fn window_reader(self) -> crate::WindowReader<T> {
         match self {}
     }
 
