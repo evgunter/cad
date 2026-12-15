@@ -972,9 +972,12 @@ fn bridge_posed(
 /// **The bridge's unrecorded touch refuses at the union's finish**: the
 /// one solid the bridge makes is pinched along the tangent line with no
 /// record of it, which no finished body holds, so the union returns no
-/// body. The at-rest gate reads the pinch as the boundary meeting
-/// itself, one finding at a witness on the line; reading it as the
-/// census's `UnrecordedContact` is
+/// body. What is checked is only this: the union refuses `ResultInvalid`
+/// with exactly one finding, a `BoundaryMeetsItself`. The refused union
+/// returns no body, so which faces the finding pairs (the plate's face
+/// and the rod's wall, read by kind before the gate) and the touch's
+/// `Tangent` class are not read here. Reading the finding as the
+/// census's `UnrecordedContact`, which names both, is
 /// `work/embedgate/boundary-meets-itself-cannot-tell-an-unrecorded-touch-from-a-crossing`.
 fn refused_unrecorded(r: Result<BooleanResult<f64>, topo::BooleanError>, what: &str) {
     match r {

@@ -735,9 +735,16 @@ fn the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses() 
 /// refusal standing (`boolean::ops::gate_guarded`), the gate answers
 /// with that refusal, `CurvedPairUnsupported` at the guard's site, and
 /// not with the finish's finding; handed with none, with the finish's.
-/// Red if the guard is raised after the finish again, which tells the
-/// caller their boundary meets itself where the fault is the kernel's
-/// limit.
+/// Red if `gate_guarded` raises the guard after the finish again, which
+/// tells the caller their boundary meets itself where the fault is the
+/// kernel's limit.
+///
+/// It reads the order inside `gate_guarded` alone. That the Boolean's
+/// pipeline hands its guard to `gate_guarded` at all is held by the six
+/// `sweep` guard rows: `germ_interior_oval`, the two `germ_interior_saddle`
+/// rows, `germ_tilted_rod`, `m5_pr9c_sphere_doors`' die pips, and
+/// `a_crossings_path_cut_in_is_made_only_where_its_closing_is_total`'s die
+/// slab.
 #[test]
 fn a_surgery_the_interior_loop_guard_refuses_is_refused_as_that_limit_not_as_a_crossing() {
     let what = format!("the notch 0.03 bands over P, as built, at {SCALAR}");

@@ -2045,14 +2045,17 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
 ///
 /// Decided on the unmutated reduction and raised on the built body,
 /// so every refusal the join and the build meet first stands verbatim.
-/// It is raised inside the result gate ([`gate_guarded`]): after the
-/// gate's reads of the body's pieces, its held-apart records and its
-/// coincident lines' overlap, and before the finish. The finish's tiers
-/// and its embedding question hold only for a correct surgery, and the
-/// guard's refusal says this surgery is one the kernel cannot vouch
-/// for: a finding the finish read on its body would tell the caller
-/// their geometry is at fault (the boundary meeting itself, say) where
-/// the fault is the kernel's limit.
+/// It is raised inside the result gate ([`gate_guarded`]), in place of
+/// every finding the finish reads there: the early findings
+/// [`crate::finish::fed`] reads for the pieces sort, and the final
+/// finish's tiers and embedding question. Those hold only for a correct
+/// surgery, and the guard's refusal says this surgery is one the kernel
+/// cannot vouch for: a finish finding read on its body would tell the
+/// caller their geometry is at fault (the boundary meeting itself, say)
+/// where the fault is the kernel's limit. The gate's own reads (the row
+/// desync, the pieces sort's read error, the held-apart records, the
+/// coincident lines' overlap) stand ahead of the guard. That order is
+/// chosen, and no row pins it.
 fn guard_refusal(op: BooleanOp, p: &PairVerdict) -> BooleanError {
     let (operand, face, kind, other_face, other_kind) = p.named();
     BooleanError::CurvedPairUnsupported {
@@ -7290,16 +7293,24 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
 }
 
 /// **[`gate`], with a limit the op decided before its surgery raised
-/// ahead of the finish**: `guard` is the interior-loop guard's answer
-/// ([`guard_refusal`]). Its refusal stands after the gate's reads of the
-/// body (its pieces, the held-apart records, the coincident lines'
-/// overlap) and before [`AtRestPolicy::finish`], whose tiers and
-/// embedding question read a body only a correct surgery built.
+/// ahead of every finding the finish reads**: `guard` is the
+/// interior-loop guard's answer ([`guard_refusal`]). Its refusal stands
+/// in place of every finish finding the gate meets: the findings
+/// [`crate::finish::fed`] reads early for the pieces sort (tiers 1 and
+/// 2 where completion runs, the whole finding set where completion
+/// refuses), and the final [`AtRestPolicy::finish`]'s tiers and
+/// embedding question. Those read a body only a correct surgery built.
+///
+/// The gate's own reads of the body come first, and the guard's refusal
+/// stands only where they pass: the row desync, the pieces sort's read
+/// error, the held-apart records, and the coincident lines' overlap.
+/// That order is chosen, and no row pins it: each of these reads is a
+/// limit of the door, not a finding about the caller's geometry.
 ///
 /// # Errors
 ///
-/// As [`gate`]; and `guard`'s refusal, where the gate's reads ahead of
-/// the finish pass.
+/// As [`gate`]; and `guard`'s refusal in place of every finish finding,
+/// where the gate's own reads pass.
 pub(super) fn gate_guarded<T: Decide + Bounds + AtRestPolicy>(
     body: Body<T>,
     held: &Held<'_>,
@@ -7327,9 +7338,14 @@ pub(super) fn gate_guarded<T: Decide + Bounds + AtRestPolicy>(
     crate::finish::fed(&mut body, Some(held.contacts), tol, |body| {
         crate::pieces::sort_into_pieces(body, band, tol, T::quad_lane(), Some(&face_box))
     })
-    .map_err(|fed| match fed {
-        crate::finish::Fed::NotFinished(findings) => BooleanError::ResultInvalid { findings },
-        crate::finish::Fed::Read(e) => BooleanError::Pieces(e),
+    .map_err(|fed| match (fed, &guard) {
+        // The finish's findings, read early where completion refused or
+        // tiers 1 and 2 did: a guarded surgery's are not worth reporting.
+        (crate::finish::Fed::NotFinished(_), Err(limit)) => limit.clone(),
+        (crate::finish::Fed::NotFinished(findings), Ok(())) => {
+            BooleanError::ResultInvalid { findings }
+        }
+        (crate::finish::Fed::Read(e), _) => BooleanError::Pieces(e),
     })?;
     held.apart(&body)?;
     // A wrong-side pair the line read finds refuses as the limit it is
