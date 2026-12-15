@@ -306,7 +306,7 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
 
 /// **A touch no vertex names refuses as what it is.** The rod on the plate
 /// ([`a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it`]), bridged
-/// holding only its face–face record ([`bridged_rod_union`]): the bridge's floor `z = 0.6`,
+/// holding only its face–face record ([`bridge_posed`]): the bridge's floor `z = 0.6`,
 /// pinched where the rod's wall meets the plate's face, has two rim edges
 /// tangent at (0, 2, 0.6), the plate's line and the rod's arc, inside both
 /// and at no vertex. The record the bridge carries ties them there, and
@@ -322,7 +322,7 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
 /// pin, moving it to its own undecided refusal.
 #[test]
 fn a_bridges_floor_pinched_at_the_rods_touch_refuses_as_an_unnamed_point_meeting() {
-    let got = bridged_rod_union(1.0, 0.0, 0.0, false, true);
+    let got = bridge_posed(1.0, 0.0, 0.0, false, true);
     let kinds: Vec<topo::UnreadTie> = match &got {
         Err(topo::BooleanError::ResultInvalid { findings }) => findings
             .as_slice()
@@ -943,7 +943,7 @@ fn bridged_rod_posed(
     rod_first: bool,
     carry: bool,
 ) -> topo::BooleanBody<f64> {
-    match bridged_rod_union(s, d, gap, rod_first, carry) {
+    match bridge_posed(s, d, gap, rod_first, carry) {
         Ok(BooleanResult::Body(r)) => {
             assert_eq!(r.body.solids().count(), 1, "∪ bridge, gap {gap}: one solid");
             r
@@ -952,8 +952,8 @@ fn bridged_rod_posed(
     }
 }
 
-/// [`bridged_rod_posed`]'s bridge union as it answers, built or refused.
-fn bridged_rod_union(
+/// The bridge of [`bridged_rod_posed`], as the union answers it.
+fn bridge_posed(
     s: f64,
     d: f64,
     gap: f64,
@@ -1010,6 +1010,32 @@ fn bridged_rod_union(
     )
 }
 
+/// **The bridge's unrecorded touch refuses at the union's finish**: the
+/// one solid the bridge makes is pinched along the tangent line with no
+/// record of it, which no finished body holds, so the union returns no
+/// body. What is checked is only this: the union refuses `ResultInvalid`
+/// with exactly one finding, a `BoundaryMeetsItself`. The refused union
+/// returns no body, so which faces the finding pairs (the plate's face
+/// and the rod's wall, read by kind before the gate) and the touch's
+/// `Tangent` class are not read here. Reading the finding as the
+/// census's `UnrecordedContact`, which names both, is
+/// `work/embedgate/boundary-meets-itself-cannot-tell-an-unrecorded-touch-from-a-crossing`.
+fn refused_unrecorded(r: Result<BooleanResult<f64>, topo::BooleanError>, what: &str) {
+    match r {
+        Err(topo::BooleanError::ResultInvalid { findings }) => assert!(
+            matches!(
+                findings.as_slice(),
+                [topo::ValidationError::BoundaryMeetsItself { .. }]
+            ),
+            "{what}: the one unrecorded touch refuses: {findings:?}"
+        ),
+        other => panic!(
+            "{what}: the unrecorded touch refuses at the finish: {:?}",
+            other.map(|_| ())
+        ),
+    }
+}
+
 /// The two faces a finding pairs, as their carriers' kinds, plane first.
 fn pair_kinds(body: &Body<f64>, a: topo::FaceKey, b: topo::FaceKey) -> (SurfaceKind, SurfaceKind) {
     let kind = |f: topo::FaceKey| body.face_surface(f).unwrap().kind();
@@ -1023,45 +1049,16 @@ fn pair_kinds(body: &Body<f64>, a: topo::FaceKey, b: topo::FaceKey) -> (SurfaceK
 
 /// One solid pinched along a tangent line through two of its own faces'
 /// interiors, the crescent void (the rod bridged onto the plate) and no
-/// record handed in: the census discovers the touch and refuses it
-/// `UnrecordedContact`, a face–face `Tangent` finding of the plate's
-/// face and the rod's wall, in either operand order. Handed the first
-/// union's record, the bridge lands it and 3′ passes.
+/// record handed in: the bridge's union refuses at its finish, the touch
+/// unrecorded ([`refused_unrecorded`]), in either operand order. Handed
+/// the first union's record, the bridge lands it and 3′ passes.
 #[test]
 fn a_bridged_rods_unrecorded_tangent_line_refuses_and_its_carried_record_passes() {
     for rod_first in [false, true] {
         let label = format!("rod first {rod_first}");
-        let r = bridged_rod(0.0, rod_first, false);
-        assert_eq!(
-            r.contacts().face_face().count(),
-            0,
-            "{label}: no face–face record"
-        );
-        let errors = topo::validate_pseudomanifold(&r.body, r.contacts(), tol()).unwrap_err();
-        let found: Vec<_> = errors
-            .iter()
-            .filter_map(|e| match e {
-                topo::ValidationError::UnrecordedContact {
-                    contact: topo::CensusContact::FaceFaceTangent { finding },
-                    ..
-                } => Some(finding),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(
-            found.len(),
-            1,
-            "{label}: one tangent-line touch found: {errors:?}"
-        );
-        assert_eq!(
-            pair_kinds(&r.body, found[0].pair.a, found[0].pair.b),
-            (SurfaceKind::Plane, SurfaceKind::Cylinder),
-            "{label}: the plate's face and the rod's wall"
-        );
-        assert_eq!(
-            found[0].pair.class,
-            topo::GlueClass::Tangent,
-            "{label}: a Tangent finding"
+        refused_unrecorded(
+            bridge_posed(1.0, 0.0, 0.0, rod_first, false),
+            &format!("{label}, no record"),
         );
         let r = bridged_rod(0.0, rod_first, true);
         assert_eq!(
@@ -1320,27 +1317,17 @@ fn a_rod_on_a_plate_as_two_solids_is_not_a_same_solid_touch() {
 
 /// The bridged rod and the bore at other scales and far from the origin
 /// (adopted from PR 5456's review probes): the void pinch is the one
-/// unrecorded touch and the material one refuses on its missing cusp edges,
-/// at each pose. Other arms may escalate far off the origin at a fine ε;
-/// this row reads only what the same-solid pass says.
+/// unrecorded touch, refusing the bridge's union at its finish
+/// ([`refused_unrecorded`]), and the material one refuses on its missing
+/// cusp edges, at each pose. Other arms may escalate far off the origin
+/// at a fine ε; this row reads only what the finish and the bore say.
 #[test]
 fn the_void_and_material_pinches_read_alike_at_every_pose() {
     for (s, d) in [(1.0e-2, 0.0), (1.0e2, 0.0), (1.0, 5.0e2)] {
-        let r = bridged_rod_posed(s, d, 0.0, false, false);
-        let errors = topo::validate_pseudomanifold(&r.body, r.contacts(), tol()).unwrap_err();
-        let touches = errors
-            .iter()
-            .filter(|e| {
-                matches!(
-                    e,
-                    topo::ValidationError::UnrecordedContact {
-                        contact: topo::CensusContact::FaceFaceTangent { .. },
-                        ..
-                    }
-                )
-            })
-            .count();
-        assert_eq!(touches, 1, "bridged rod, scale {s}, offset {d}: {errors:?}");
+        refused_unrecorded(
+            bridge_posed(s, d, 0.0, false, false),
+            &format!("bridged rod, scale {s}, offset {d}"),
+        );
         let at = |lo: f64, hi: f64| (s * lo + d, s * hi + d);
         let plate = finished(
             "plate",
