@@ -889,8 +889,10 @@ mod tests {
     #[test]
     fn a_rim_within_eps_certifies_on_either_side_and_one_past_it_stays_empty() {
         let plane = level(0.0);
+        // Each bottom row's height at its `i`-th control point.
+        type Bottom<'a> = &'a dyn Fn(usize) -> f64;
         // Each bottom row, and whether it is decided Zero (a region).
-        let rows: [(&str, &dyn Fn(usize) -> f64, bool); 5] = [
+        let rows: [(&str, Bottom<'_>, bool); 5] = [
             ("flat 1e-10 above", &|_| 1e-10, true),
             ("flat 5e-10 above", &|_| 5e-10, true),
             ("tilted 0 to 1e-10", &|i| 0.5e-10 * i as f64, true),
