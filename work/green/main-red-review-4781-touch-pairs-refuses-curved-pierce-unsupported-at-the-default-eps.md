@@ -27,6 +27,21 @@ name its 1e-12 kernel-limit pin, not this default-ε refusal. The PR 9029
 head fails the same way, so the limb-2 change did not cause it. Not read
 further: which merge turned it red.
 
+**Also at ε 1e-12, and why the row refuses it** (folded in from a
+duplicate filing, `main-red-review-4781-touch-pairs-refuse-a-box-on-a-seam-as-curved-pierce-unsupported`,
+by ONEROUND's `oneround/box-certify-ask`, PR 7272, 2026-12-15): reproduced
+on clean `origin/main` `e31ee4e302` at CI's opt-levels, red at ε 1e-9
+and 1e-12. Every bad line is the pair `box on seam` at `s = 3e2`, both
+orders (`-y` and `full height`), each of its four ops refused
+`CurvedPierceUnsupported { face: FaceKey(2v1), edge: EdgeKey(1v1) or
+EdgeKey(2v1), .. }`. The row admits that refusal only for a `cyl ` pair
+past its headroom (`review_4781_r1_probes.rs:447`), so a box on a seam at
+300 m falls outside what it admits.
+At 1e-12 the lines read `past_headroom=true`. The four ops refused are
+`Union`, `AMinusB`, `BMinusA` and `Meet`, in both orders (`ab`, `ba`):
+`full height` refuses on `EdgeKey(1v1)`, `-y` on `EdgeKey(2v1)`, and
+the face is `FaceKey(2v1)` in every line.
+
 ## Done when
 
 The box-on-seam touch pair at the default ε builds, or the row pins
