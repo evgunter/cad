@@ -284,3 +284,8 @@
     - pin 1 accepts any outcome but SecondOrder.
     - the owns map is duplicated with Facts::of.
   Probes are on embedgate/review-cusp-B-7c3e19.
+- 2026-12-15 (orchestrator): the gate lane pushed the every_pose rewrite; the gate head is 868d4e7b56.
+  - The 0.03 band pins the finish refusal and the 5.0 control's finish (0.85–1.8 s) in all poses. The 0.3 band is asked over the unfinished body and never finished.
+  - f64 passed in 4 h 51 m. Interval was not run.
+  - The lane corrected its own times: all of them were dev profile at opt-level 0, while CI is opt-1 on hosted runners, so the main-vs-gate comparison I asked for was not run at a comparable level. Hosted CI is the measure: the next lane PR into the gate (9341, once it merges 868d4e7b56) runs the slow set. If the row is far over its 414 s pin there and main's nightly isn't, it gets an EMBEDGATE price row.
+  - Also in this push: engine-leaves was red on b62503288c (8781 added 19 sites with no marker). They are now marked with onecopy's row.
