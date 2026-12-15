@@ -1552,3 +1552,5 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - On current main, cells equal main's on all 193 touched rows except the nearly-osculating row: 44 cells against main's Budget at 100k. Main's own first-order reading has meanwhile tightened, likely 9325/9281. Time +2%.
   
   The osc3 lane is closed. **9303**: slow set red only on the square-wall fuzz row (5th seed `0x5b399a4c672c6527`); merge on kernel green. Record seeds 4 and 5 on the item.
+
+- 2026-12-15 — **9303 merged** (`74b5d014fc`): CI was green except the main-red square-wall fuzz row (seeds 4 and 5 go onto the item via the regate lane). The regate lane is told to merge main into 9319. **The rimzero build lane is dispatched** (Opus, `lane-rimzero.md`, `rimzero/`) to build PR 9337: Zero-first in the boundary pass and the side arm, and the structural row arm on an implicit partner. Ev's bar: sound to ε or refuse typed. The corner arm is to be measured.
