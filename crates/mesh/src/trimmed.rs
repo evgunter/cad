@@ -8199,6 +8199,25 @@ mod lane_scratch {
                 sweep::test_support::brick::<f64>((c * k, 2.0 * k), (ylo * k, 2.0 * k), (-2.0 * k, 2.0 * k), tol),
                 tol,
             );
+            // LANE_PLANE="nx,ny,nz,px,py,pz": the box is the half-space n·(p − P0) > 0 instead.
+            let x = match std::env::var("LANE_PLANE").ok() {
+                Some(spec) => {
+                    use geom_core::{Affine3, Point3 as P3, Vec3};
+                    let v: Vec<f64> = spec.split(',').map(|t| t.parse().unwrap()).collect();
+                    let n = Vec3::new(v[0], v[1], v[2]);
+                    let n = n / n.norm();
+                    let bx = sweep::test_support::finished("half-space box", sweep::test_support::brick::<f64>((0.0, 6.0), (-6.0, 6.0), (-6.0, 6.0), tol), tol);
+                    let xh = Vec3::new(1.0, 0.0, 0.0);
+                    let ax = xh.cross(n);
+                    let bx = if ax.norm() > 1e-15 {
+                        let rot = Affine3::rotation_about_axis(P3::origin(), ax / ax.norm(), xh.dot(n).clamp(-1.0, 1.0).acos());
+                        sweep::test_support::finished("turned", topo::transform_rigid(&bx, &geom_core::test_support::rigid(&rot, tol)).unwrap(), tol)
+                    } else { bx };
+                    let m = topo::transform_rigid(&bx, &geom_core::RigidMotion::translation(Vec3::new(v[3], v[4], v[5])).unwrap()).unwrap();
+                    sweep::test_support::finished("placed", m, tol)
+                }
+                None => x,
+            };
             let x = match std::env::var("LANE_YROT").ok().map(|a| a.parse::<f64>().unwrap()) {
                 Some(a) if a != 0.0 => {
                     use geom_core::{Affine3, Point3 as P3, Vec3};
