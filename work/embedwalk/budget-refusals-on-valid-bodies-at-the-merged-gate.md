@@ -2,10 +2,12 @@
 id: budget-refusals-on-valid-bodies-at-the-merged-gate
 kind: issue
 title: Valid bodies that ran out of the gate's depth or pair budget on main with no other row carrying the cause; after the 2026-12-14 re-measure none is left (the last three certify their pairs, and the needle now refuses on EMBEDCORNER's short curved shared edge)
-status: open
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
+pr: 9353
+closed: 2026-12-14
 ---
 
 ## Finding
