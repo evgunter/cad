@@ -2,10 +2,13 @@
 id: a-sound-crescent-tip-body-carries-two-coincident-unshared-edges
 kind: issue
 title: A crescent-tip boolean the finish admits as SOUND carries two distinct edges coincident end to end between shared vertices, and reads Crosses on a records-free re-read
-status: open
+status: closed
 opened: 2026-12-14
-priority: P0
+priority: P3
 cost: M
+pr: 8634
+branch: embed/contact-depth
+closed: 2026-12-15
 ---
 
 
@@ -108,3 +111,37 @@ body's embedding (the GUI, `step-export`, a further boolean) is handed
 that answer. The geometry is a tangency held to a 1e-5 segment, at the
 scale of the tolerance's own rows, so the class is narrow. The band
 reads what it is, not how often it is reached.
+
+## 2026-12-15: closed, not a defect (a recorded tie)
+
+A trace lane read the row on main (`embed/w3-briefs`
+`notes/crescent-tip-trace.md`). Its premise, that nothing in the body
+states the touch, fails:
+
+- **The tip is a recorded tie.** The two edges along the tip's segment
+  are a confirmed `EdgeEdge` contact record (in the crescent's `A ∪ B`,
+  `EdgeEdge(1v1, 24v1)`; in `B ∪ A`, `EdgeEdge(17v3, 18v1)`), which tier
+  3 hands on (`Settled::Coincident`), `census::unbacked` finds backed,
+  and `confirm_only` confirms at the gate's tier (`Bar::of_gate`,
+  `Tier3Prime`). At the turned tip the vertices are two keys a
+  `VertexVertex` record ties, beside an `EdgeEdge` record.
+- **That is the representation `[topology.tiers]` tier 3′ chose**: a
+  touch through distinct entities, "any other touch is its contact
+  record". The half-edge model has no four-use edge, so the boolean
+  records the touch rather than joining the edges.
+- **Why the re-read read `Crosses`.** A records-free
+  `clearance::embedded` reads every recorded tie as a meeting by
+  construction; each witness pair above is two of the four faces
+  around the recorded pair. Main's records-free read of the same 24
+  unions is `Refused(Budget(Pairs))` at the hole's shallow 3e-5 rad
+  wedge (12v1, 13v1 or 9v3, 12v1), not at the tip.
+- **The remedies would each revise ratified text** (joining the edges
+  needs a four-use edge; refusing the op contradicts recording a touch
+  the op decides), and neither is owed.
+
+The two rows (`short_arcs_at_a_crescents_tip`,
+`short_arcs_at_a_turned_tip_at_the_finest_band`) are witnesses for
+EMBEDGATE's gate, which asks the embedding question and reads a
+confirmed record as a tie (PR 8650, `census::self_ties`): on that gate
+they should read the tip as a shared edge. The P0 band of 2026-12-14
+is withdrawn with the premise.

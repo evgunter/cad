@@ -1122,11 +1122,13 @@ failure-output = "immediate-final"
 # only where a crossing of one spline patch would be confirmed, which
 # this row never reads:
 #   topo clearance::lens_pencil_rows::a_lens_with_a_carrier_moved_is_read_within_the_band_and_refuses_past_it
-# The contact-depth unit's (PR 8634), each alone, gate env: the lens at two
-# angles and radii, each built and its whole body asked, which is what the
-# pencil's curvature read too low turns red (1.19 to 1.76 s alone here, 0.746 s on the hosted run 49257114076); the brick on a
+# The contact-depth unit's (PR 8634), each alone, gate env. The lens at
+# two angles and radii, each built and its whole body asked, which is
+# what the pencil's curvature read too low turns red: 1.19 to 1.76 s
+# alone here, 0.746 s on the hosted run 49257114076. The brick on a
 # tangent cylinder, its whole body walked to its horn's refusal in four
-# poses and its tie pair asked alone, over the 1 s ceiling (3.43 to 4.24 s alone here, 2.19 s on the hosted run 49257114076): the cost is the four whole-body walks, each to its refusal at the horn, which is what the row pins:
+# poses and its tie pair asked alone, which is what the row pins: 3.43
+# to 4.24 s alone here, 2.19 s on the hosted run, over the 1 s ceiling:
 #   topo clearance::lens_pencil_rows::the_lens_is_read_with_no_length_at_any_angle_and_radius
 #   sweep::all a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn::the_tie_pair_is_parted_and_the_body_refuses_at_its_horn
 # Two long tops beside a wall and two coaxial cylinders end to end, ported
