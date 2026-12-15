@@ -60,9 +60,9 @@ Mutations (the implementer's, all red): the cross sign; the dyadic's minus; the 
 
 ## Checks
 
-CHECKS_LINE
+Hosted, on the final code head `415258be0f` (the last commit after it is tracker text only): every job green except `test (kernel)`, which is red on one row at ε 1e-12, `sweep::all the_football_revolves::a_thin_lemons_lune_and_half_take_no_row`. That row is red on main and is on GREEN's slate (`work/green/main-red-a-thin-lemons-lune-refuses-limb-2-at-1e-12-on-60b1bd35595.md`); it is not this change's. The same job's default-ε and 1e-6 passes ran 15,097 of 15,097, and its 1e-12 pass 15,096 of 15,097. TOUR_LINE
 
-Local, the implementer's, on the fix pass: fmt; workspace clippy with all targets and features; `scripts/run-gates.sh`; `work.py lint`; nextest `--profile ci` on geom-core, geom, geom-brep, topo, mesh, stl, bvh, quantity, editor-core and step-import, 14,807 of 14,807 at the default ε and at 1e-6 and 1e-12; the demos' clippy. On the merged tree: mesh, geom-core and step-import, 2,327 of 2,327. Not run locally: the Python suite; sweep's, profile's and persist's suites; the nightly lanes.
+Local, the implementer's, on the fix pass: fmt; workspace clippy with all targets and features; `scripts/run-gates.sh`; `work.py lint`; nextest `--profile ci` on geom-core, geom, geom-brep, topo, mesh, stl, bvh, quantity, editor-core and step-import, 14,807 of 14,807 at the default ε and at 1e-6 and 1e-12; the demos' clippy. On the merged tree: mesh, geom-core and step-import, 2,327 of 2,327. On the follow-up commit: fmt, clippy, the gates, lint, and nextest `--profile ci` on geom-core, geom, geom-brep and mesh, 5,699 of 5,699; after the second merge of main, topo's clippy and the `quad_lane` rows, 27 of 27. Not run locally: the Python suite; sweep's, profile's and persist's suites; the nightly lanes.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

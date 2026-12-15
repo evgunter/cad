@@ -1810,3 +1810,9 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - PR 9335 head c717fb3e60, checks complete.
 - 11:58Z post-compaction re-read done in full from origin/main a51635299a (orchestration-model, work/README, implementer-discipline, reviewer-style-lane, designer, ev-pr, REVIEW-STYLE-DISPATCH, agent-lane-operations, experiments, SECOND-REVIEWER + DUAL-REVIEW protocols). No drift vs acf0db7e0a.
 - 11:59Z 9329 landing entry drafted: twohomes/statesync-log-final.md (fill CI_FILL, MERGE_FILL). Background poll boxlv5x2x waits on the run on 415258be0f. One-division lane status: main merged; 1e-9 ci green; census/cost runs detached. Check-in armed trig_01S2UuRrjkhniXL3Hq9WhMzR (12:27Z).
+
+## 2026-12-15 12:43Z check-in (trigger fired 12:27Z, read late: I was polling CI)
+- No comment from Ev since 11:55Z on 8752/9329/9335/9351. main 5e9086818e: no drift vs acf0db7e0a, no incoming since 68fafd4dfd.
+- PR 9329 run on 415258be0f: ALL jobs green except test (kernel) = only the inherited football row at 1e-12 (I read the log: default 15097/15097, 1e-6 15097/15097, 1e-12 15096+1). LAST job still running: demos (tour walk at eps 1e-12), started 12:04Z (took 29.6 min green on 9490e5fa58). State-sync committed LOCALLY in wt-9329-merge as ac73b3ec9c (NOT pushed: a push cancels the run). Body draft has CHECKS filled, TOUR_LINE left. Background poll b28qdamx2.
+- PR 9351 lane was IDLE at 12:32Z with unpushed work and detached local checks -> told at 12:43Z to push now, poll in foreground, then send the merge section. Its cost so far 56.64 USD / 420,748 out.
+- 12:43Z check-in re-armed trig_015PWqCdMMNVajKRpJ6VvdGh (13:14Z).
