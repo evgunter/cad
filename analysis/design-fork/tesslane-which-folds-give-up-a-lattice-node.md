@@ -1509,3 +1509,30 @@ Both answers crossed addendum 51 (sent before it reached them).
   01:11Z. Lane told the three-way count and that the build is case 2
   first, case 1 only if it occurs, case 3 reported. Next addendum =
   56.
+
+## Addenda 54 and 55 answered: the direction signed; addendum 56 (2026-12-15 01:12Z)
+
+- Correction: the previous section's heading and its "Sent" time
+  said 01:11Z; the clock read 01:10Z.
+- A on 54 (01:09Z, `…-add54-A.md`): the window's upper edge is the
+  clearance plus the section's lean; drops "within the clearance"
+  from case 2's trigger (the tube-0.01 cell at 0.076 of a step).
+- B on 54 (01:09Z, `…-add54-B.md`): the lower edge is its computed
+  allowance on all three tubes (2.4 tube-radii, each between the last
+  clean and first folding cell); the upper edge's width under-read;
+  asks the corners of the tube-0.01 fold at 0.076 and whether that
+  node is laid.
+- A on 55 (01:10Z, `…-add55-A.md`): B's reason answers it; the words
+  go in the clearance bullet, saying what "serves" means. Signs the
+  three cases and the "which node" rule as the unit's direction.
+- B on 55 (01:10Z, `…-add55-B.md`): signs the same as the direction,
+  the page's words held; a clause naming no row (", and each stands
+  on a line that the lattice lays up to that rim"); a fallback (A's
+  means clause, the question to Ev saying the principle's clauses
+  were met by a cell that folded). Wants main's refusal at 0.5 and
+  0.9 of a step in the question as a measured gain.
+- Agreed: the direction. Open: the page's words only (three
+  wordings). Addendum 56 (problem branch @ 8ca2d76d24) puts each to
+  the other and says a split on placement goes to Ev as it stands.
+  Lane told case 2's trigger without the distance limit, and the
+  dump of the tube-0.01 fold ahead of the build. Next addendum = 57.
