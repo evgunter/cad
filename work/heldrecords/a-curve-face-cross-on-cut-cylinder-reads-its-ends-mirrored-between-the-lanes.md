@@ -55,17 +55,32 @@ point through `QueryFoot`, not the one foot's returned candidate.
 
 **Not traced.** Instrumented, each lane makes the same sequence of
 readings for this query: the same path order, forward order and signs
-(− − − − + + + +). Two hypotheses remain:
+(− − − − + + + +). Three hypotheses remain:
 
 1. an upstream difference in which query or edge the walk reads first,
    so the witness's block at 3180 is another query's or edge's read
-   (the region walk's or the face's edge order); or
+   (the region walk's or the face's edge order);
 2. the same cross read with its end rule mirrored (`cross`/`place`,
    which read `span.params()` and join roots to ends; the run prints
-   reversed, `(4.368…, 0.0)`, in both lanes).
+   reversed, `(4.368…, 0.0)`, in both lanes); or
+3. a lane-dependent pick (PR 9322's review, untested):
+   `geom/src/curves/on_carrier.rs` `held` picks between ends with
+   `smaller(end.gap, best.gap)`, and `settle`'s `curve_foot_nearer` is
+   a `choose` that ties on a straddle at `Interval` and decides at
+   `f64`, so either could select a different foot or leg per lane.
 
 A sign flip at equal `|dist|` against one plane says the point
 evaluated lies on the other side of it, not a rounding.
+
+**Narrowed by PR 9322's review (demonstrated).** At `78165e506`, the
+first parent of #9203's merge `7e6ff5b634`, `cut_cylinder`'s row 2 is
+4403 verdicts in each lane with none differing: the block arrives with
+#9203. Quantizing the one foot's candidate to a `2^-40` grid in both
+lanes, and also fixing its reach at `1e-11`, leaves the same four
+verdicts: it is not the candidate or the reach (probed). #9203's diff is
+the range to bisect within; it touches `topo/src/region.rs`,
+`geom/src/curves/on_carrier.rs` (`held`, `settle`),
+`topo/src/replace_face.rs` and `topo/src/validate.rs`.
 
 **The obstacle.** The witness's `f64` log for this test also holds the
 evaluations `corpus::documents()` memoizes (five repeated groups of the
@@ -73,6 +88,12 @@ same readings), which an `eprintln` in the readers cannot tell from the
 one the witness vector is read from. The next trace keys the readers'
 output to the verdict log's index (a `k_stats` hook in a test build) or
 evaluates the one document alone with the memo off.
+
+**Also held here (expected, not run):** `editor-core`
+`the_lanes_record_alike_at_the_nominal_interval::cut_cylinder`, which
+PICKUP recorded red on main with the one foot's bracket as its first
+difference (PR 9309). With F55 the bracket leaves the log, and its next
+difference is this block.
 
 ## Owed
 
