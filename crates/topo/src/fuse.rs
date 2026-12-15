@@ -146,7 +146,7 @@ pub(crate) fn fuse<T: Decide + crate::props::AtRestPolicy, E: From<EulerOpError>
 impl<T: Decide> Body<T> {
     /// The door [`Construct::fuse`](crate::construction::Construct::fuse) forwards to; documented
     /// there.
-    pub(crate) fn fuse_door(
+    pub(crate) fn fuse(
         &mut self,
         joint: Joint,
         keep: VertexKey,
@@ -177,7 +177,6 @@ mod tests {
     use geom_core::{Point3, Tol, Vec3};
 
     use crate::body::Body;
-    use crate::construction::Construct;
     use crate::entity::{HalfEdgeKey, VertexKey};
     use crate::euler::{EulerOpError, FaceSurface, MefSite, MevSite, NewCurve};
     use crate::fixtures::deep_snapshot;

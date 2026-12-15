@@ -2410,7 +2410,7 @@ impl<T: geom_core::Real> Construct<T> for Body<T> {
         T: Decide,
         T: crate::props::AtRestPolicy,
     {
-        Body::fuse_door(self, joint, keep, tol)
+        Body::fuse(self, joint, keep, tol)
     }
 
     fn mev_copy(

@@ -67,3 +67,13 @@ that moves it is the one that goes red.
 - **`span_rows.rs`** goes from 9 to 10: a held-end row's premise, `a_foot_held_at_an_end_reads_the_end_rules_chords`. It arrived with PR #7920 (`splice/one-end-rule`).
 
 The joint-element scan and the face-sense fold census are not touched there.
+
+**Another site on the face-sense census (ONEROUND, `oneround/no-carrier-edge`,
+2026-12-15).** `topo` `face_normal::tests::no_source_file_folds_the_bit_by_hand`
+is red on `origin/main` at `a2747c523` (hosted `probe.yml` run 49591309512,
+`--ignore-default-filter`, default ε) with one hand fold that is no
+sanctioned scalar: `("crates/topo/src/offset_axial.rs", "T::one()")`. The
+same run reds `boolean::refusal_routes::offer_rows::every_withdrawn_tolerance_stays_withdrawn`
+(`transverse_frame_reach_past_tangency` at 4.95e-10), which
+`main-red-a-withdrawn-offer-meets-a-march-refusal-at-the-transverse-frames-reach-past-tangency`
+holds. Both showed in PR 9413's slow set; that PR touches neither file.

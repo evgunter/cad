@@ -116,7 +116,7 @@ pub(crate) fn reglue_pair<T: geom_core::Decide + crate::props::AtRestPolicy>(
         // the one they make (`mef`).
         let joint = crate::fuse::Joint::between(body, ob[j], rs[j]).unwrap();
         let keep = start(body, ob[j]);
-        body.fuse_door(joint, keep, tol).unwrap();
+        body.fuse(joint, keep, tol).unwrap();
         if j != 0 {
             body.kef(rs[(j + 1) % n]).unwrap();
         }

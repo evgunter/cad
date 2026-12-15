@@ -1733,8 +1733,7 @@ pub(crate) fn roundtrip(
                     return RoundtripOutcome::SkippedIrreversible;
                 }
                 kef_by(body, he, door, tol);
-                body.mef_chord(MefSite::Chords { he1: b, he2: b }, tol)
-                    .unwrap();
+                mef_stated(body, MefSite::Chords { he1: b, he2: b }, tol);
             } else {
                 kef_by(body, he, door, tol);
                 let site = if b == he && d == mate {
@@ -1744,7 +1743,7 @@ pub(crate) fn roundtrip(
                 } else {
                     MefSite::Chords { he1: b, he2: d } // general splice
                 };
-                body.mef_chord(site, tol).unwrap();
+                mef_stated(body, site, tol);
             }
         }
     }
