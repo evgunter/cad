@@ -38,3 +38,7 @@ Read whether the march's end or the listed cut end is the one off the
 region's sphere by a micron at this band, and whether the row's bound
 should be the band or the branch's pad, which the carry itself reads a
 cut end against (`PairSection::ended_by`).
+
+## Re-read on main (PICKUP, 2026-12-15)
+
+Still red at ε 1e-6 on main `8b86c811aa` (hosted probe 49638768357). Not taken: whether the row's bound is the band or the branch's pad (`PairSection::ended_by`) is the row's open question.
