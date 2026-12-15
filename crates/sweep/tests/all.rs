@@ -136,6 +136,8 @@ mod a_keel_ring_in_an_elliptic_section;
 mod a_keel_tree_in_the_plane;
 #[path = "a_line_contact_band_is_minted_whatever_its_seams.rs"]
 mod a_line_contact_band_is_minted_whatever_its_seams;
+#[path = "a_line_contact_between_pieces_of_unequal_length_builds.rs"]
+mod a_line_contact_between_pieces_of_unequal_length_builds;
 #[path = "a_line_contact_carves_alike_whatever_its_seams.rs"]
 mod a_line_contact_carves_alike_whatever_its_seams;
 #[path = "a_line_contact_fuses_its_caps_whatever_rings_they_hold.rs"]

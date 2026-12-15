@@ -187,7 +187,7 @@ enum Outcome {
     Refused(String),
 }
 
-fn outcome<T: geom_brep::ScalarLanes + Bounds>(
+fn outcome<T: topo::AtRestPolicy + Bounds>(
     body: &Body<T>,
     edges: [EdgeKey; 2],
     verb: Verb,

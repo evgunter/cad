@@ -9703,11 +9703,11 @@ pub fn rim_door(
 /// is undecided.
 ///
 /// `None` wherever any of the three is not read so: an in-band reading,
-/// a spline face (`RimRouting::SplineFace`), a cusp, a crossing. The
+/// a cusp, a crossing. The
 /// door then reads the rim as it would without the junction, so nothing
 /// here refuses: what an undecided routing means is the table's, and
 /// the routing's after it ([`route_rim`]).
-fn junction_of<T: geom_brep::ScalarLanes>(
+fn junction_of<T: crate::props::AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
     [(fa, sa), (fb, sb)]: [(FaceKey, &geom::Surface<T>); 2],
@@ -9744,7 +9744,7 @@ type RimRead = Result<crate::rim_wedge::RimRouting, Indeterminate>;
 /// of the two faces' extents, each read in its own operand
 /// ([`fn@crate::wedge_reach`]) over the rim's whole turn.
 #[allow(clippy::too_many_arguments)]
-fn rim_routing<T: geom_brep::ScalarLanes>(
+fn rim_routing<T: crate::props::AtRestPolicy>(
     (a, fa, sa, sense_a): (&Body<T>, FaceKey, &geom::Surface<T>, bool),
     (b, fb, sb, sense_b): (&Body<T>, FaceKey, &geom::Surface<T>, bool),
     rim: crate::rim_wedge::Rim<T>,
@@ -9757,7 +9757,24 @@ fn rim_routing<T: geom_brep::ScalarLanes>(
         crate::wedge_reach(b, [fb; 2], &circle, whole, band),
     );
     let reach = crate::wedge_reach::Farther(&ra, &rb);
-    crate::rim_wedge::classify_shared_rim(sa, sense_a, sb, sense_b, rim, reach.bounds(), band)
+    let images = [
+        crate::rim_wedge::rim_image(a, fa, rim, band),
+        crate::rim_wedge::rim_image(b, fb, rim, band),
+    ];
+    crate::rim_wedge::classify_shared_rim(
+        geom_brep::SideFace {
+            surface: sa,
+            sense: sense_a,
+        },
+        geom_brep::SideFace {
+            surface: sb,
+            sense: sense_b,
+        },
+        rim,
+        images,
+        reach.bounds(),
+        band,
+    )
 }
 
 /// **What a rim's departures left unread, as the glue door refuses it**:
@@ -9800,8 +9817,8 @@ fn rim_unread<T: Real>(
 /// ([`junction_of`]) took every such rim whose operands' own rim edges
 /// are convex creases, so what reaches here is one it did not. A cusp (the cusp family has no locus arm for
 /// a circle) and a junction the routing cannot place are not glued
-/// ([`TangencyFailure::Unrouted`]), and a rim whose stations disagree or
-/// with a spline face is refused ([`BooleanError::TangencyUnsupported`]),
+/// ([`TangencyFailure::Unrouted`]), and a rim whose stations disagree is
+/// refused ([`BooleanError::TangencyUnsupported`]),
 /// no reading of the pair settling it. The reading is the
 /// operands', the same under every op: the junction the result carries
 /// per op needs the membership, which this stage does not hold (filed:
@@ -9840,12 +9857,13 @@ fn route_rim<T: geom_brep::ScalarLanes>(
             }
         }
         crate::rim_wedge::RimRouting::Cusp(_) => Err(Unrouted),
-        // A rim whose stations disagree, or one with a spline face the
-        // routing reads no wedge of: no reading of the pair settles it, so
-        // it is refused (`TangencyFailure::Refused`), not routed. The
+        // A rim whose stations disagree: no reading of the pair settles
+        // it, so it is refused (`TangencyFailure::Refused`), not routed. The
         // mixed seam's own error (`BooleanError::MixedSeam`) names an
         // edge of the result, which a rim between two operands is not.
-        crate::rim_wedge::RimRouting::Mixed(_) | crate::rim_wedge::RimRouting::SplineFace => {
+        // A rim whose spline face the kernel cannot read: the tangency
+        // is unsupported, not a coincidence in band.
+        crate::rim_wedge::RimRouting::Mixed(_) | crate::rim_wedge::RimRouting::ChartUnread => {
             Err(Refused(BooleanError::TangencyUnsupported))
         }
         // The table verified the pair tangent with a definite
