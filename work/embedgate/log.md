@@ -509,3 +509,11 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-15 15:07Z (orchestrator): HELDRECORDS PR 9386 (bridge-touch-end, head b0b489d644; the EE minted meeting cites the door decision) is up into main and in full review. The crossing unit's door-decided half waits on its merge.
 - 2026-12-15 15:10Z (orchestrator): HELDRECORDS proposed (a), a parameter field on the carry's Coincidence/Meet row for PR 9386. I asked them not to add it. The crossing unit reads the point through the door's own shared reader (edges_meet_at_a_point, pinned as one function, exactly one interior meeting or refuse), so storing a parameter would be a derived copy. 9386 needs only the cited EE Meet row. If the carry can leave two minted edges meeting at more than one point, that wants an exact discriminator, not a parameter.
 - 2026-12-15 15:09Z (orchestrator): HELDRECORDS agreed and withdrew the field. PR 9386 now widens edges_meet_at_a_point (point plus parameters, exactly one interior meeting or refuse, pinned as one). The crossing unit takes it from 9386 rather than widening it itself. HELDRECORDS will report whether the carry can produce a multi-meeting pair.
+- 2026-12-15 (orchestrator): the PR 9405 review (one Opus reviewer) says fix, then merge, with nothing blocking.
+  - MINOR 1: the leaving vectors on oblique plane-corner frames have a component along the line, so acute corners on opposite sides can read as one side. Fix: project that component out, and add an acute-corner pin.
+  - MINOR 2: the 9341 cusp doc is stale.
+  - MINOR 3: the sign reading needs its own funnel row.
+  - MINOR 4: the fast-set time bar on the edited file is unchecked.
+  - NOTES: a duplicated precondition helper, and the undecided branch and a unit row are unpinned.
+  - The reviewer also saw a red that cannot come from this diff (a_tied_vertex bore rims, Departure 6v1). The lane confirms it on the base.
+  The fix pass went to the gate lane. CI on 474d7b6d7e was cancelled, so it reruns on the new head.
