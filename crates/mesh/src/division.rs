@@ -2498,4 +2498,32 @@ pub(crate) mod tests {
             }
         }
     }
+
+    /// Reviewer probe: three fixed lines, a within the merge of b and b
+    /// of c, a not of c. The text's "within `LINE_MERGE` times the step of
+    /// one of them ... are one line" reads them as one line.
+    #[test]
+    fn review_a_chain_of_near_lines_is_one_line() {
+        let (e, f) = keys();
+        let step = std::f64::consts::TAU / 8.0;
+        let m = super::LINE_MERGE * step;
+        let lines = super::lines_at(
+            8,
+            0.0,
+            &[
+                fixed(1.0, e[0], f[0]),
+                fixed(1.0 + 0.6 * m, e[1], f[1]),
+                fixed(1.0 + 1.2 * m, e[2], f[2]),
+            ],
+            f[0],
+            &super::Declined::new(),
+        );
+        let fixed_lines: Vec<(f64, Vec<topo::EdgeKey>)> = lines
+            .lines
+            .iter()
+            .filter(|l| l.point.is_none())
+            .map(|l| (l.theta, l.owners.clone()))
+            .collect();
+        assert_eq!(fixed_lines.len(), 1, "one line: {fixed_lines:?}");
+    }
 }
