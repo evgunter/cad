@@ -3460,7 +3460,6 @@ mod tests {
         p(100.0, -100.0, 100.0) + turned
     }
 
-
     /// **A face's run from a line edge is across it, not along it.** A
     /// strip 4 along the `x` axis and 0.05 across: its run from the edge
     /// on the axis is 0.05, where its farthest station from that edge's
@@ -3845,11 +3844,9 @@ mod tests {
         );
     }
 
-
     fn boxed(q: Point3<f64>) -> Point3<geom_core::Interval> {
         q.map(geom_core::Interval::from_f64)
     }
-
 
     /// A clamped planar cubic in the `xy` plane, 4 long, over `(0, 1)`,
     /// raised `z` off it.

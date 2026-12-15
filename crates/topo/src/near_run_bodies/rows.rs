@@ -659,7 +659,10 @@ fn the_controls_are_embedded_whole() {
     for pose in [POSES[0], POSES[2], POSES[4]] {
         for (what, refused) in [
             ("the L", plane_refusal(&L_CORNERS(clear()), L_FACES, pose)),
-            ("the notch", plane_refusal(&NOTCH_CORNERS(clear()), NOTCH_FACES, pose)),
+            (
+                "the notch",
+                plane_refusal(&NOTCH_CORNERS(clear()), NOTCH_FACES, pose),
+            ),
         ] {
             assert!(
                 refused.is_none(),
@@ -1063,7 +1066,10 @@ fn names_a_part_in_band(verdict: &Embedding, least: f64, built: &Built, meant: I
             .iter()
             .find(|(_, k)| **k == face)
             .map_or("?", |(n, _)| *n);
-        println!("named {} of {side}, not one the body is built to give", names.join("-"));
+        println!(
+            "named {} of {side}, not one the body is built to give",
+            names.join("-")
+        );
     }
     ok && meant_here
 }

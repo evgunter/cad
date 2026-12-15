@@ -526,9 +526,7 @@ fn off_carrier_along(
     let least = at_mid
         .iter()
         .zip(&over_box)
-        .map(|((g, _), (_, grad))| {
-            least_magnitude(*g + grad.dot(d1) * step)
-        })
+        .map(|((g, _), (_, grad))| least_magnitude(*g + grad.dot(d1) * step))
         .fold(f64::INFINITY, f64::min);
     if least.is_finite() { least } else { 0.0 }
 }
@@ -913,12 +911,7 @@ fn a_point_clear_of(
     // lies wholly within the band of the other (a cap on a rim it
     // shares) needs, climbing toward its farthest point.
     // (the floor its station stood at, its bound, its width, the cell)
-    let mut live = vec![(
-        0.0_f64,
-        f64::INFINITY,
-        width(&mine_w.root.enc),
-        mine_w.root,
-    )];
+    let mut live = vec![(0.0_f64, f64::INFINITY, width(&mine_w.root.enc), mine_w.root)];
     // How far the face's farthest point stands, as read so far.
     let mut farthest = (0.0_f64, 0.0_f64);
     let mut floored = false;
@@ -986,11 +979,10 @@ fn a_point_clear_of(
             region.station(mine_w, uv)
         };
         let on = matches!(at_station, Some(FaceContainment::In));
-        if !on {
-            match at_station {
-                None => count!(station_unplaced),
-                Some(_) => count!(station_out),
-            }
+        if at_station.is_none() {
+            count!(station_unplaced);
+        } else if !on {
+            count!(station_out);
         }
         let bound = match clears(station, region) {
             Read::Clear if on => {
@@ -1061,12 +1053,7 @@ fn a_point_clear_of(
 /// foot or no signed distance in closed form, where its chart reads
 /// the foot singular, or where the foot's chart box does not lie in a
 /// cell of the window the region decides inside.
-fn stands_within(
-    cell: Cell,
-    other: &FaceRead<'_>,
-    region: &mut Regions<'_>,
-    band: Band,
-) -> f64 {
+fn stands_within(cell: Cell, other: &FaceRead<'_>, region: &mut Regions<'_>, band: Band) -> f64 {
     let surface = other.surface;
     let Some((d, _, _)) = carrier_distance::distance(surface, cell.enc) else {
         return f64::INFINITY;
@@ -1499,7 +1486,10 @@ mod rows {
                 &mut Regions { read: &mut read },
                 band,
             );
-            assert!(matches!(got, Some(Read::InBand(_))), "trim {trim_low} off: {got:?}");
+            assert!(
+                matches!(got, Some(Read::InBand(_))),
+                "trim {trim_low} off: {got:?}"
+            );
         }
     }
 
@@ -1597,7 +1587,9 @@ mod rows {
     /// asks).
     #[test]
     fn the_witness_search_finds_the_point_over_a_hole() {
-        use super::super::{Cell, CellRegion, FaceRead, RegionAnswer, RegionAsk, Regions, enclosure};
+        use super::super::{
+            Cell, CellRegion, FaceRead, RegionAnswer, RegionAsk, Regions, enclosure,
+        };
         use super::{Read, a_point_clear_of, distance_to_face};
         use crate::injective::near_run::{Keyed, PartAt};
         let tol = Tol::witness();
@@ -1691,7 +1683,10 @@ mod rows {
                 &mut Regions { read: &mut read },
                 band,
             );
-            assert!(matches!(alone, Read::Clear), "over the hole at ({cx}, {cy}): {alone:?}");
+            assert!(
+                matches!(alone, Read::Clear),
+                "over the hole at ({cx}, {cy}): {alone:?}"
+            );
             super::witness_stats::take();
             let found = a_point_clear_of(
                 (&keyed, &face(&upper, &boundary, false)),
@@ -1702,7 +1697,11 @@ mod rows {
                 band,
             );
             let searches = super::witness_stats::take();
-            assert_eq!(found, super::Whole::Found, "the hole at ({cx}, {cy}): {searches:?}");
+            assert_eq!(
+                found,
+                super::Whole::Found,
+                "the hole at ({cx}, {cy}): {searches:?}"
+            );
         }
     }
 }

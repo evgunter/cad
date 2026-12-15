@@ -55,13 +55,50 @@ mod cap_rows {
         let z = h - 1.0;
         let r = (1.0 - z * z).sqrt();
         let mut out: Vec<(String, Frame<f64>)> = vec![
-            ("pole".into(), Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x())),
-            ("antipole".into(), Frame::new(Point3::origin(), -Vec3::unit_z(), Vec3::unit_x())),
-            ("seam".into(), Frame::new(Point3::origin(), Vec3::unit_y(), -Vec3::unit_z())),
-            ("tilt".into(), Frame::new(Point3::origin(), Vec3::new(1.0, 2.0, 3.0), Vec3::new(3.0, 0.0, -1.0))),
-            ("tilt2".into(), Frame::new(Point3::origin(), Vec3::new(0.3, -1.0, 0.2), Vec3::new(1.0, 0.3, 0.0))),
-            ("nearpole".into(), Frame::new(Point3::origin(), Vec3::new(1e-6, 0.0, 1.0), Vec3::new(0.0, 1.0, 0.0))),
-            ("rimpole".into(), Frame::new(Point3::origin(), Vec3::new(r, 0.0, z), Vec3::new(0.0, 1.0, 0.0))),
+            (
+                "pole".into(),
+                Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            ),
+            (
+                "antipole".into(),
+                Frame::new(Point3::origin(), -Vec3::unit_z(), Vec3::unit_x()),
+            ),
+            (
+                "seam".into(),
+                Frame::new(Point3::origin(), Vec3::unit_y(), -Vec3::unit_z()),
+            ),
+            (
+                "tilt".into(),
+                Frame::new(
+                    Point3::origin(),
+                    Vec3::new(1.0, 2.0, 3.0),
+                    Vec3::new(3.0, 0.0, -1.0),
+                ),
+            ),
+            (
+                "tilt2".into(),
+                Frame::new(
+                    Point3::origin(),
+                    Vec3::new(0.3, -1.0, 0.2),
+                    Vec3::new(1.0, 0.3, 0.0),
+                ),
+            ),
+            (
+                "nearpole".into(),
+                Frame::new(
+                    Point3::origin(),
+                    Vec3::new(1e-6, 0.0, 1.0),
+                    Vec3::new(0.0, 1.0, 0.0),
+                ),
+            ),
+            (
+                "rimpole".into(),
+                Frame::new(
+                    Point3::origin(),
+                    Vec3::new(r, 0.0, z),
+                    Vec3::new(0.0, 1.0, 0.0),
+                ),
+            ),
         ];
         let mut x = 0.371_f64;
         let mut next = || {
@@ -82,9 +119,18 @@ mod cap_rows {
     #[ignore = "probe: prints the cap scan's causes"]
     fn cap_scan_causes() {
         use crate::clearance::witness_stats;
-        let budget: u32 = std::env::var("CAP_BUDGET").ok().and_then(|v| v.parse().ok()).unwrap_or(witness_stats::budget());
+        let budget: u32 = std::env::var("CAP_BUDGET")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(witness_stats::budget());
         let only = std::env::var("CAP_CHART").ok();
-        let depths: Vec<f64> = std::env::var("CAP_DEPTHS").ok().map_or(vec![0.5, 0.9, 1.02, 1.05, 1.1, 1.15, 1.2, 1.3, 1.5, 1.7, 2.0, 2.5, 3.0, 5.0, 10.0, 100.0, 1000.0], |v| v.split(',').map(|x| x.parse().unwrap()).collect());
+        let depths: Vec<f64> = std::env::var("CAP_DEPTHS").ok().map_or(
+            vec![
+                0.5, 0.9, 1.02, 1.05, 1.1, 1.15, 1.2, 1.3, 1.5, 1.7, 2.0, 2.5, 3.0, 5.0, 10.0,
+                100.0, 1000.0,
+            ],
+            |v| v.split(',').map(|x| x.parse().unwrap()).collect(),
+        );
         for (ci, (chart, _)) in scan_charts(band()).into_iter().enumerate() {
             if only.as_deref().is_some_and(|o| o != chart) {
                 continue;
@@ -95,18 +141,29 @@ mod cap_rows {
             for &k in &depths {
                 let frame = scan_charts(k * band())[ci].1;
                 witness_stats::take();
-                let Some(read) = witness_stats::with_budget(budget, || asks_if_built(k * band(), frame)) else {
+                let Some(read) =
+                    witness_stats::with_budget(budget, || asks_if_built(k * band(), frame))
+                else {
                     line.push_str(&format!(" {k}:unbuilt"));
                     continue;
                 };
                 let searches = witness_stats::take();
-                let mark: String = read.iter().map(|r| match r {
-                    None => 'C',
-                    Some(EngineRefusal::Budget { stop: CellBudget::WitnessCells { .. }, .. }) => 'W',
-                    Some(EngineRefusal::Budget { stop: CellBudget::RunCuts { .. }, .. }) => 'R',
-                    Some(EngineRefusal::Sliver { .. }) => 'S',
-                    Some(_) => '?',
-                }).collect();
+                let mark: String = read
+                    .iter()
+                    .map(|r| match r {
+                        None => 'C',
+                        Some(EngineRefusal::Budget {
+                            stop: CellBudget::WitnessCells { .. },
+                            ..
+                        }) => 'W',
+                        Some(EngineRefusal::Budget {
+                            stop: CellBudget::RunCuts { .. },
+                            ..
+                        }) => 'R',
+                        Some(EngineRefusal::Sliver { .. }) => 'S',
+                        Some(_) => '?',
+                    })
+                    .collect();
                 line.push_str(&format!(" {k}:{mark}"));
                 for s in searches {
                     if s.stop != "found" || k < 1.0 {
@@ -192,7 +249,10 @@ mod cap_rows {
                 let frame = scan_charts(k * band())[ci].1;
                 witness_stats::take();
                 let Some(read) = asks_if_built(k * band(), frame) else {
-                    println!("cap scan {chart} at {k} bands: not built at ε {}", Tol::witness().eps());
+                    println!(
+                        "cap scan {chart} at {k} bands: not built at ε {}",
+                        Tol::witness().eps()
+                    );
                     continue;
                 };
                 for s in witness_stats::take().iter().filter(|s| s.stop == "found") {
@@ -234,7 +294,11 @@ mod cap_rows {
                         .filter(|s| s.stop == "budget")
                         .map(|s| s.live_at_stop)
                         .collect();
-                    let mark = if read.iter().all(Option::is_none) { "C" } else { "R" };
+                    let mark = if read.iter().all(Option::is_none) {
+                        "C"
+                    } else {
+                        "R"
+                    };
                     format!("{k}:{mark}{live:?}")
                 })
                 .collect();

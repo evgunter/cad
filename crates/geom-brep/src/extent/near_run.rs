@@ -744,13 +744,7 @@ impl<T: SpanLocate> NearRun<T> {
     /// The distance from below between `from` and `to` of stranger `of`:
     /// the greatest of every bound that holds for the two pieces, and of
     /// `floor`, the low of the pair they were cut from.
-    fn read(
-        &self,
-        from: &RunPiece<T>,
-        of: usize,
-        to: &RunPiece<T>,
-        floor: Option<T>,
-    ) -> T {
+    fn read(&self, from: &RunPiece<T>, of: usize, to: &RunPiece<T>, floor: Option<T>) -> T {
         let (stranger, whole) = &self.strangers[of];
         let low = [*whole, floor]
             .into_iter()
@@ -898,6 +892,54 @@ mod rows {
         let (sin, cos) = 0.7_f64.sin_cos();
         let turned = w * cos + k.cross(w) * sin + k * (k.dot(w) * (1.0 - cos));
         p(100.0, -100.0, 100.0) + turned
+    }
+
+    /// A clamped planar cubic in the `xy` plane, 4 long, over `(0, 1)`,
+    /// raised `z` off it.
+    fn wave(z: f64) -> Curve3<f64> {
+        let knots = geom_core::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+            .unwrap();
+        let control = vec![
+            p(0.0, 0.0, z),
+            p(1.5, 0.4, z),
+            p(2.5, -0.4, z),
+            p(4.0, 0.0, z),
+        ];
+        Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(knots, control, vec![1.0; 4]).unwrap(),
+        ))
+    }
+
+    /// A closed periodic cubic through forty points of a unit circle in
+    /// the plane `z`.
+    fn hoop(z: f64) -> Curve3<f64> {
+        let points: Vec<Point3<f64>> = (0..40)
+            .map(|i| {
+                let a = core::f64::consts::TAU * f64::from(i) / 40.0;
+                p(a.cos(), a.sin(), z)
+            })
+            .collect();
+        Curve3::Periodic(std::sync::Arc::new(
+            geom::PeriodicNurbs3::interpolate(&points).unwrap(),
+        ))
+    }
+
+    /// An ellipse of semi-axes `a` and `b` about `centre`, square to
+    /// `axis`, its `a` along `u_ref`.
+    fn ellipse_at(
+        centre: Point3<f64>,
+        axis: Vec3<f64>,
+        (a, b): (f64, f64),
+        u_ref: Vec3<f64>,
+    ) -> Curve3<f64> {
+        Curve3::ellipse(
+            centre,
+            axis,
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(b),
+            u_ref,
+        )
+        .unwrap()
     }
 
     fn boxed(q: Point3<f64>) -> Point3<geom_core::Interval> {
