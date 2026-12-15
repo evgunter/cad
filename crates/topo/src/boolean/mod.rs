@@ -9175,8 +9175,8 @@ fn meet_ball<T: geom_brep::ScalarLanes>(
 /// **The extent a face pair's touch along `locus` is read over**
 /// ([`contact_verify::TouchReach`], tier 3′): the two faces' meet's
 /// diameter, and how far both faces run off the locus, a line or a
-/// coaxial circle ([`geom_brep::shared_run`]), with `surface`, either
-/// face's, giving the common normal there. The one spelling of the rule,
+/// coaxial circle ([`geom_brep::shared_run()`]), the first face's
+/// surface giving the common normal there. The one spelling of the rule,
 /// at the glue door, at rest and at
 /// [`contact_verify::tangent_pair_relation`], each over the faces' covers
 /// it has read ([`faces_meet`]). The run is decided Zero about the

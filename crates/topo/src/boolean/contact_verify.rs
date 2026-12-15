@@ -311,7 +311,7 @@ pub(crate) fn tangency_reading<T: Decide + crate::props::AtRestPolicy>(
 /// move in every direction are levered at the meet's diameter. Along a
 /// line, and round a coaxial circle, the two carriers do not part, so the
 /// second order, a sagitta across the locus, is levered at how far both
-/// faces run off it ([`geom_brep::shared_run`]).
+/// faces run off it ([`geom_brep::shared_run()`]).
 #[derive(Clone, Copy, Debug)]
 pub struct TouchReach<T: geom_core::Real> {
     /// The meet's diameter.

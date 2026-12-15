@@ -610,7 +610,7 @@ impl ExtentBall<f64> {
 }
 
 /// **How far two faces both run off a shared locus, as a lever**
-/// ([`crate::shared_run`]): the run read from above off the faces' covers
+/// ([`crate::shared_run()`]): the run read from above off the faces' covers
 /// or meridian windows, a consumed extent of the pair.
 pub(crate) fn shared_run_lever<T: Real>(run: T) -> Lever<T> {
     Lever::of_consumed_extent(run)
