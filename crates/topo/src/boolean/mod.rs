@@ -7534,6 +7534,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
                     &tips[operand.index()],
                     band,
                     second,
+                    tol,
                 ) {
                     Ok(read) => {
                         if wall.is_some_and(|w| w.faces[0] == c.face) {
@@ -7821,6 +7822,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             &contacts,
             |fa, fb| declared.glued_use((Operand::A, &a, fa), (Operand::B, &b, fb)),
             band,
+            tol,
         )?;
         // A partner along the touched face, its side unread, refuses
         // where a sector pair's every bound reads on the other's face
@@ -7845,6 +7847,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             band,
             &mut covered,
             &mut fates,
+            tol,
         )?;
         let sector_read = (records.clone(), raw.clone());
         let mut touched = Vec::new();
@@ -7862,6 +7865,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             held_faces(&touches, c),
             &mut touched,
             &tips,
+            tol,
         )?;
         line_touches.extend(touched.into_iter().map(|he| (i, he)));
         classified.push((c, a_sectors, b_sectors, records, raw, sector_read));
@@ -7985,6 +7989,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             held_faces(&touches, vv[i].record),
             &mut retouched,
             &tips,
+            tol,
         )?;
         // A reversal moves a germ between flankers, after the touch is
         // read: the pass reads the touches the first did.
@@ -8013,6 +8018,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
             insert::plan_null_pairs(
                 &a, &b, *c, a_sectors, b_sectors, records, raw, &declared, &contacts, op, lead,
                 band,
+                tol,
             )
         })
         .collect::<Result<Vec<_>, _>>()?;

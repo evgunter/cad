@@ -154,6 +154,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
     band: Band,
     covered: &mut Vec<(crate::entity::FaceKey, crate::entity::FaceKey)>,
     fates: &mut super::fate::Fates<T>,
+    tol: geom_core::Tol,
 ) -> Result<(), BooleanError> {
     let (n_a, n_b) = (a_sectors.len(), b_sectors.len());
     for i in 0..records.len() {
@@ -358,7 +359,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 .into_iter()
                 .zip(curves)
             {
-                if super::sectors::runs_into(other, (dir, reach, curve.as_ref()), band)? {
+                if super::sectors::runs_into(other, (dir, reach, curve.as_ref()), band, tol)? {
                     runs = true;
                     fates.edges.push(super::fate::FateEdge {
                         holder: keeper,
@@ -504,13 +505,14 @@ fn flank_read<T: geom_brep::ScalarLanes>(
     key_from_start: bool, // true: the noncoplanar bound is the START
     reference: &BoolSector<T>,
     band: Band,
+    tol: geom_core::Tol,
 ) -> Result<super::sectors::BoundRead, BooleanError> {
     let which = if key_from_start {
         super::sectors::Which::Start
     } else {
         super::sectors::Which::End
     };
-    super::sectors::side_read(&own[idx], which, reference, band)
+    super::sectors::side_read(&own[idx], which, reference, band, tol)
 }
 
 /// **A representative's side of a sheet's face in a line cone**
@@ -577,10 +579,11 @@ fn flank_keys<T: geom_brep::ScalarLanes>(
     (f_s, f_e): (usize, usize),
     reference: &BoolSector<T>,
     band: Band,
+    tol: geom_core::Tol,
 ) -> Result<[FlankKey; 2], BooleanError> {
     let reads = [
-        flank_read(own, f_s, false, reference, band)?,
-        flank_read(own, f_e, true, reference, band)?,
+        flank_read(own, f_s, false, reference, band, tol)?,
+        flank_read(own, f_e, true, reference, band, tol)?,
     ];
     let both = reads.iter().all(|r| r.tie.is_some());
     Ok(reads.map(|r| match r.tie {
@@ -687,6 +690,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
     held: [Option<HeldFace<T>>; 2],
     touches: &mut Vec<[crate::entity::HalfEdgeKey; 2]>,
     tips: &[crate::sector_shape::SlitTips; 2],
+    tol: geom_core::Tol,
 ) -> Result<(), BooleanError> {
     let (n_a, n_b) = (a_sectors.len(), b_sectors.len());
 
@@ -837,6 +841,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
             let (read, flanks) = resolve_edge_edge(
                 a_sectors, b_sectors, a_body, b_body, op, declared, band, held, faces, aw, bw,
                 fallback,
+                tol,
             )
             .map_err(&on_slit)?;
             let edge =
@@ -1021,6 +1026,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
                     true,
                     am.start_holder,
                     bm.map(|m| m.start_holder),
+                    tol,
                 )?
                 .map(|germ| germ.place(records, first_read, &marked))
                 .transpose()?,
@@ -1037,6 +1043,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
                     false,
                     bm.start_holder,
                     am.map(|m| m.start_holder),
+                    tol,
                 )?
                 .map(|germ| germ.place(records, first_read, &marked))
                 .transpose()?,
@@ -1047,6 +1054,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
                     band,
                     am.map(|m| m.start_holder),
                     bm.map(|m| m.start_holder),
+                    tol,
                 )?,
             };
             if let Some(g) = germ {
@@ -1584,6 +1592,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
     aw: Wedge,
     bw: Wedge,
     fallback: Option<Rep<T>>,
+    tol: geom_core::Tol,
 ) -> Result<(EdgeEdge, FlankRead), BooleanError> {
     use super::sectors::LineSheet;
     use crate::link::Material;
@@ -1826,7 +1835,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 Sheet::Sector(oi) => {
                     let sheet = &secs_of(other)[*oi];
                     let own_sec = &secs_of(own)[own_idx];
-                    match super::sectors::departure_side(own_sec, which, sheet, band)? {
+                    match super::sectors::departure_side(own_sec, which, sheet, band, tol)? {
                         Some(code) if code != SideCode::On => {
                             departed.push(k);
                             Some(code.plane_side())
@@ -2041,6 +2050,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
     a_side: bool,
     f_s: usize,
     other_holder: Option<usize>,
+    tol: geom_core::Tol,
 ) -> Result<Option<EdgeGerm>, BooleanError> {
     let (own_secs, ref_secs): (&[BoolSector<T>], &[BoolSector<T>]) = if a_side {
         (a_sectors, b_sectors)
@@ -2091,7 +2101,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
     // A fan of a cone's rulings has no plane to key the flankers by:
     // refused by name (`BoolSector::plane`).
     ref_sector.plane(ref_op)?;
-    let keys = flank_keys(own_secs, (f_s, f_e), ref_sector, band)?;
+    let keys = flank_keys(own_secs, (f_s, f_e), ref_sector, band, tol)?;
     let comparison = if a_side { Operand::A } else { Operand::B };
     // A flanker on the face lies in the reference's material as it lumps:
     // a glued tangency's by the side its carrier curves to
@@ -2186,7 +2196,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
         });
     }
     let (a, b) = pair(ref_idx);
-    let (sa, sb) = pair_codes(&a_sectors[a], &b_sectors[b], band)?;
+    let (sa, sb) = pair_codes(&a_sectors[a], &b_sectors[b], band, tol)?;
     Ok(Some(EdgeGerm::Folded(PairRecord {
         a,
         b,
@@ -2207,6 +2217,7 @@ fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
     band: Band,
     a_holder: Option<usize>,
     b_holder: Option<usize>,
+    tol: geom_core::Tol,
 ) -> Result<Option<usize>, BooleanError> {
     let (a_side, f_s) = match (a_holder, b_holder) {
         (Some(h), _) => (true, h),
@@ -2239,7 +2250,7 @@ fn resolve_bisector_graze<T: geom_brep::ScalarLanes>(
         super::Operand::A
     };
     ref_sector.plane(ref_op)?;
-    let [k1, k2] = flank_keys(own_secs, (f_s, f_e), ref_sector, band)?;
+    let [k1, k2] = flank_keys(own_secs, (f_s, f_e), ref_sector, band, tol)?;
     // Both outer keys definitely on one side: the grazing bisector
     // cannot read Zero when K > 2 (the argument at `vtxfac`'s on-edge
     // resolution — the keys are the physical sector's own bounds, read

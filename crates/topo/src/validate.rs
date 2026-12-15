@@ -11872,6 +11872,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             &records,
             linear_band(tol)?,
             Some(CertifiedLanes::<T>::held().region),
+            tol,
         );
         if !read.refused.is_empty() {
             return Err(read.refused);
@@ -11919,7 +11920,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // What the arrivals carried in, confirmed where the graft put it
         // as a deciding door's gate confirms its own: a record that does
         // not confirm here is the graft's defect, and refuses.
-        let read = crate::census::confirm_only(&body, &carried, band, Some(region));
+        let read = crate::census::confirm_only(&body, &carried, band, Some(region), tol);
         if !read.refused.is_empty() {
             return Err(read.refused);
         }

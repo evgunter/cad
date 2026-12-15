@@ -762,6 +762,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     tips: &crate::sector_shape::SlitTips,
     band: Band,
     wall: Option<WallRead<'_>>,
+    tol: geom_core::Tol,
 ) -> Result<PierceRead<T>, BooleanError> {
     let vertex = contact.vertex;
     // Every read below is of the vertex's orbit as no pierce wrote it.
@@ -983,7 +984,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         ) {
             (None, Some(carried)) => match &carried.end {
                 Some(span) => {
-                    super::sectors::departure_code(span, pierced_surface, n_pierced, band)?
+                    super::sectors::departure_code(span, pierced_surface, n_pierced, band, tol)?
                 }
                 None => None,
             },

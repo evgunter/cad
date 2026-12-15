@@ -49,6 +49,7 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
     contacts: &ContactRecords,
     band: Band,
     region: Option<T::RegionLane>,
+    tol: geom_core::Tol,
 ) -> Confirmation {
     let mut errors = Vec::new();
     if !contacts.is_empty() {
@@ -59,6 +60,7 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
             band,
             (region, super::Reading::Sides),
             &mut errors,
+            tol,
         );
     }
     let mut out = Confirmation::default();

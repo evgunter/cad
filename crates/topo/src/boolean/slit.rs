@@ -885,7 +885,7 @@ where
         })?;
         kept.push(Cited::new(contact, cites));
     }
-    for (record, cites) in reread_on_parted(body, &parted, &reread, band)? {
+    for (record, cites) in reread_on_parted(body, &parted, &reread, band, tol)? {
         kept.push(Cited::new(record, records.rows()[cites].cites.clone()));
     }
     read_back.debug_every_cell_reads_back(body);
@@ -993,6 +993,7 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
     parted: &[Parted],
     rows: &[(Contact, usize)],
     band: Band,
+    tol: geom_core::Tol,
 ) -> Result<Vec<(Contact, usize)>, BooleanError> {
     if rows.is_empty() {
         return Ok(Vec::new());
@@ -1031,6 +1032,7 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
         &mut super::records::Confirms::new(1),
         band,
         T::region_lane(),
+        tol,
     )
     .map_err(|refusal| {
         let index = rows[refusal.record() as usize].1;
