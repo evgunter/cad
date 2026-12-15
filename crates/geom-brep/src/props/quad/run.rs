@@ -894,6 +894,27 @@ mod tests {
         for (lane, cost, want) in rows {
             assert_eq!(last_admitted(cost), want, "{lane}");
         }
+        // A round under an image of more knots than the round's blocks
+        // costs the image's knots: an image of 500 interior knots is 500
+        // blocks at round 0, where the schedule lays 8, and the
+        // schedule's count once that passes its knots; an image of no
+        // more knots than the schedule costs the schedule's count at
+        // every round. Red against a cost that reads the schedule's
+        // count alone: a question's budget then admits rounds of sixty
+        // times the work it reads.
+        let block = composite.round_cost((3, 3), 1, 0, 0) / 8;
+        for round in 0..9 {
+            assert_eq!(
+                composite.round_cost_of((3, 3), &[500], 0, round),
+                block * (8usize << round).max(500),
+                "round {round}"
+            );
+            assert_eq!(
+                composite.round_cost_of((3, 3), &[7, 0], 2, round),
+                composite.round_cost((3, 3), 2, 2, round),
+                "round {round}: images of fewer knots than the schedule's blocks"
+            );
+        }
     }
 
     /// **A window's first round runs whatever it costs, and a later one

@@ -68,7 +68,7 @@ pair's section value (`GermLane::Carried`), as it reads every pair the
 value carries, and cuts both chords from the carried arc. Every
 tripwire above went red and is re-pinned to its next stop:
 
-- `a_vertex_piercing_a_lens_wall_mints_its_ring_and_reaches_the_chords_certificate`
+- `a_vertex_piercing_a_lens_wall_mints_its_ring_and_stops_at_the_ringed_walls_volume`
   stops at rest, where the plane × NURBS lane's own image of a carried
   chord misses it
   (`a-planes-carried-arc-across-a-flared-spline-wall-misses-its-own-image-at-rest`),

@@ -10,45 +10,209 @@
 use geom_core::Tol;
 use topo::{AtRestBody, BooleanError, BooleanResult, Operand};
 
-/// The resolution (mean boundary displacement, m) every body here is
-/// measured at first ([`measure`]): the width at which a reading's
-/// bracket lies within [`band`] of most volumes the censuses hold, at
-/// every ε row. It is no finer than the coarsest row's ε, 1e-6.
-pub const RESOLUTION: f64 = 1e-6;
+/// **The resolution (mean boundary displacement, m) every body here is
+/// measured at**: the finer of [`FINE_RESOLUTION`] and the row's ε, the
+/// finest a row measures any body to (`ResolutionFinerThanEps`).
+pub fn resolution() -> f64 {
+    FINE_RESOLUTION.max(Tol::witness().eps())
+}
+
+/// The resolution a trimmed spline wall's bracket lies within [`band`]
+/// at, wherever ε allows it. A resolution is a mean displacement of the
+/// boundary, so the bracket it leaves grows with the area a quadrature
+/// lane measures, whatever the volume: the lofted cylinder less a brick
+/// across its wall reads ± 7.6e-6 at 1e-6 m and ± 1.7e-6 at 3e-7 m,
+/// against a band of 6.2e-6. At the 1e-6 row ε is the finer bound.
+const FINE_RESOLUTION: f64 = 3e-7;
+
+/// What [`measure`] says of a bracket wider than its band.
+const WIDER_THAN_ITS_BAND: &str = "a bracket wider than its band";
+
+/// The 1e-6 row alone.
+pub const COARSE: &[f64] = &[1e-6];
+
+/// **How a result the census cannot measure to its band stops** at the
+/// rows it is pinned at ([`Unmeasured`]).
+#[derive(Clone, Copy, Debug)]
+pub enum Stops {
+    /// Its bracket is wider than its band: the reading is returned with
+    /// its own pad, so its oracle still holds it within that bracket.
+    Wide,
+    /// The measure stops with a panic saying this, whatever the volume.
+    Panics(&'static str),
+}
+
+/// **The results a census builds and cannot measure to its band**, each
+/// by its measure's name, the ε rows it stops at and how
+/// (`work/sectarms/a-census-band-asks-a-resolution-finer-than-the-coarse-rows-tolerance.md`).
+/// At those rows [`result_volume`] holds each to stopping there, and at
+/// any other row it is measured like any other result, so a pin goes red
+/// the day its result is measured to the band. Each census holds its own
+/// table and asks [`Unmeasured::all_read`] at its end, so a pin whose
+/// name no result of this row carries is red too.
+pub struct Unmeasured {
+    cells: &'static [(&'static str, &'static [f64], Stops)],
+    read: std::cell::RefCell<Vec<bool>>,
+}
+
+impl Unmeasured {
+    /// The pins `cells`, none yet read.
+    pub fn new(cells: &'static [(&'static str, &'static [f64], Stops)]) -> Self {
+        Self {
+            cells,
+            read: std::cell::RefCell::new(vec![false; cells.len()]),
+        }
+    }
+
+    /// How the result `what` stops at this row, if it is pinned at it.
+    fn at(&self, what: &str) -> Option<Stops> {
+        let eps = Tol::witness().eps();
+        let i = self.cells.iter().position(|&(cell, rows, _)| {
+            what.starts_with(cell) && test_utils::kernel_limit::at_row(eps, rows)
+        })?;
+        self.read.borrow_mut()[i] = true;
+        Some(self.cells[i].2)
+    }
+
+    /// # Panics
+    ///
+    /// Where a pin at this row named no result the census read.
+    pub fn all_read(&self) {
+        self.all_read_of(&Rows::All);
+    }
+
+    /// [`Self::all_read`] over the pins a census row runs ([`Rows`]): a
+    /// row that runs part of a census answers for the pins of that part.
+    ///
+    /// # Panics
+    ///
+    /// Where a pin of `rows` at this row named no result the census read.
+    pub fn all_read_of(&self, rows: &Rows) {
+        let eps = Tol::witness().eps();
+        let read = self.read.borrow();
+        for (&(cell, at, _), &was) in self.cells.iter().zip(read.iter()) {
+            let (case, op) = cell.rsplit_once(" / ").unwrap_or((cell, ""));
+            if !rows.runs(case, op) {
+                continue;
+            }
+            assert!(
+                was || !test_utils::kernel_limit::at_row(eps, at),
+                "{cell}: pinned at ε = {eps:e}, and no result of this row carries the name"
+            );
+        }
+    }
+}
+
+/// The six ops' names, in [`six_runs`]' order.
+pub const SIX: [&str; 6] = ["O∪B", "B∪O", "O∩B", "B∩O", "O∖B", "B∖O"];
+
+/// **A case's six ops in the four parts a split census row runs**, each
+/// led by `O∩B`. [`assert_one_meet`] holds every op's implied `V(O ∩ B)`
+/// to the first one's, so a part led by `O∩B` holds its ops to the same
+/// reading every other part does.
+pub const PARTS: [&[&str]; 4] = [
+    &["O∩B", "O∪B"],
+    &["O∩B", "B∪O"],
+    &["O∩B", "O∖B"],
+    &["O∩B", "B∩O", "B∖O"],
+];
+
+/// **Which part of a census a test row runs.** A census too long for one
+/// test (the nightly stops a test at 30 minutes) runs as several rows,
+/// each its own `#[test]`: whole cases by name, and the dearest cases a
+/// part of their ops at a time ([`PARTS`]). What each case and op is held
+/// to does not change.
+pub enum Rows {
+    /// Every case, every op.
+    All,
+    /// Every op of each case `whole` names, and of a case `except` does
+    /// not name if `whole` is empty.
+    Cases {
+        /// The cases run whole (all, where empty).
+        whole: &'static [&'static str],
+        /// Cases left to other rows.
+        except: &'static [&'static str],
+    },
+    /// The ops `ops` (in this order) of the one case `case`.
+    Part {
+        /// The case.
+        case: &'static str,
+        /// Its ops, the first one leading [`assert_one_meet`].
+        ops: &'static [&'static str],
+    },
+}
+
+impl Rows {
+    /// The ops this row runs of the case `case`, in order: none where the
+    /// case is another row's.
+    pub fn ops_of(&self, case: &str) -> &'static [&'static str] {
+        match self {
+            Rows::All => &SIX,
+            Rows::Cases { whole, except } => {
+                let named = if whole.is_empty() {
+                    !except.contains(&case)
+                } else {
+                    whole.contains(&case)
+                };
+                if named { &SIX } else { &[] }
+            }
+            Rows::Part { case: c, ops } => {
+                if *c == case {
+                    ops
+                } else {
+                    &[]
+                }
+            }
+        }
+    }
+
+    /// Whether this row runs the op `op` of `case` (any op, where `op` is
+    /// empty).
+    pub fn runs(&self, case: &str, op: &str) -> bool {
+        let ops = self.ops_of(case);
+        if op.is_empty() {
+            !ops.is_empty()
+        } else {
+            ops.contains(&op)
+        }
+    }
+}
+
+/// Whether this run is the ε 1e-12 row. There a census's dearest cases
+/// run one op per row, because one op of theirs alone takes tens of
+/// minutes
+/// (`work/sectarms/the-lofted-cylinders-cut-booleans-take-minutes-each-at-eps-1e-12.md`).
+pub fn at_1e_12() -> bool {
+    test_utils::kernel_limit::at_row(Tol::witness().eps(), &[1e-12])
+}
+
+/// Each op alone, as one-op parts ([`Rows::Part`]): [`SIX`]' names in
+/// the order of the rows that run them at ε 1e-12.
+pub const ONE_OP: [&[&str]; 6] = [&["O∩B"], &["B∩O"], &["O∪B"], &["B∪O"], &["O∖B"], &["B∖O"]];
 
 /// How far a volume `v` may read from its oracle beyond the brackets.
 pub fn band(v: f64) -> f64 {
     1e-6 * v.abs().max(1.0)
 }
 
-/// `body`'s volume and its bracket's half-width, the bracket asserted
-/// to lie within [`band`] wherever the run's ε lets a measure reach it.
-///
-/// It is measured at [`RESOLUTION`]. A body whose boundary is large
-/// against its volume (a brick under a lofted cylinder: about 64 m² over
-/// 22 m³) can bracket past its band there, and is measured again at a
-/// quarter of it where the run's ε defines a measure that fine. A met
-/// measure brackets within its resolution over the boundary already, so
-/// the assertion reads `ε` over the boundary as its floor, which only
-/// binds at the 1e-6 row, where nothing finer than [`RESOLUTION`] is
-/// defined: there it holds by the measure being met, and at the finer
-/// rows a bracket past [`band`] is red.
+/// `body`'s volume at [`resolution`] and its bracket's half-width, the
+/// bracket asserted to lie within [`band`] wherever the run's ε lets a
+/// measure reach it. A met measure brackets within its resolution over
+/// the boundary already, so the assertion reads `ε` over the boundary
+/// as its floor, which only binds at the 1e-6 row, where nothing finer
+/// than ε is defined: there it holds by the measure being met, and at
+/// the finer rows a bracket past [`band`] is red.
 ///
 /// # Panics
 ///
-/// Where the measure refuses, or its bracket is wider than its band.
+/// Where the measure refuses or its bracket is wider than its band.
 pub fn measure(what: &str, body: &AtRestBody<f64>) -> (f64, f64) {
     let tol = Tol::witness();
-    let at = |resolution| topo::test_support::volume_at(what, body, tol, resolution);
-    let mut m = at(RESOLUTION);
-    let fine = RESOLUTION / 4.0;
-    if m.volume_pad > band(m.volume) && fine >= tol.eps() {
-        m = at(fine);
-    }
+    let m = topo::test_support::volume_at(what, body, tol, resolution());
     let most = band(m.volume).max(tol.eps() * m.surface_area);
     assert!(
         m.volume_pad <= most,
-        "{what}: V = {} ± {:e}, a bracket wider than its band {most:e}",
+        "{what}: V = {} ± {:e}, {WIDER_THAN_ITS_BAND} {most:e}",
         m.volume,
         m.volume_pad,
     );
@@ -123,29 +287,77 @@ pub struct Run<'a> {
 }
 
 /// The six ops of `o` and `b`: ∪, ∩ and ∖, each in both operand orders.
-pub fn six_runs<'a>(o: &'a AtRestBody<f64>, b: &'a AtRestBody<f64>) -> [Run<'a>; 6] {
-    let t = Tol::witness();
-    let run = |op, pair: [&'a AtRestBody<f64>; 2], keep, got| Run {
-        op,
-        pair,
-        keep,
-        got,
-    };
-    [
-        run("O∪B", [o, b], Keep::Union, topo::union(o, b, t)),
-        run("B∪O", [b, o], Keep::Union, topo::union(b, o, t)),
-        run("O∩B", [o, b], Keep::Meet, topo::intersect(o, b, t)),
-        run("B∩O", [b, o], Keep::Meet, topo::intersect(b, o, t)),
-        run("O∖B", [o, b], Keep::OLessB, topo::subtract(o, b, t)),
-        run("B∖O", [b, o], Keep::BLessO, topo::subtract(b, o, t)),
-    ]
+pub fn six_runs<'a>(o: &'a AtRestBody<f64>, b: &'a AtRestBody<f64>) -> Vec<Run<'a>> {
+    runs(o, b, &SIX)
 }
 
-/// A built result's volume and bracket: `0` for an empty result.
-pub fn result_volume(what: &str, r: &BooleanResult<f64>) -> (f64, f64) {
-    match r {
-        BooleanResult::Empty => (0.0, 0.0),
-        BooleanResult::Body(b) => measure(what, &b.body),
+/// The ops of `o` and `b` that `ops` names ([`SIX`]' names), in its
+/// order.
+///
+/// # Panics
+///
+/// At a name that is none of the six.
+pub fn runs<'a>(o: &'a AtRestBody<f64>, b: &'a AtRestBody<f64>, ops: &[&str]) -> Vec<Run<'a>> {
+    let t = Tol::witness();
+    ops.iter()
+        .map(|&name| {
+            let (op, pair, keep, got) = match name {
+                "O∪B" => ("O∪B", [o, b], Keep::Union, topo::union(o, b, t)),
+                "B∪O" => ("B∪O", [b, o], Keep::Union, topo::union(b, o, t)),
+                "O∩B" => ("O∩B", [o, b], Keep::Meet, topo::intersect(o, b, t)),
+                "B∩O" => ("B∩O", [b, o], Keep::Meet, topo::intersect(b, o, t)),
+                "O∖B" => ("O∖B", [o, b], Keep::OLessB, topo::subtract(o, b, t)),
+                "B∖O" => ("B∖O", [b, o], Keep::BLessO, topo::subtract(b, o, t)),
+                other => panic!("no op is named {other}"),
+            };
+            Run {
+                op,
+                pair,
+                keep,
+                got,
+            }
+        })
+        .collect()
+}
+
+/// A built result's volume and bracket: `0` for an empty result, and
+/// for a result `pins` holds at this row, as [`Stops`] says: a wide
+/// reading with its own pad, or `None` where the measure stops.
+///
+/// # Panics
+///
+/// As [`measure`]; and at a pinned row where the result is measured
+/// within its band, or stops otherwise.
+pub fn result_volume(what: &str, r: &BooleanResult<f64>, pins: &Unmeasured) -> Option<(f64, f64)> {
+    let body = match r {
+        BooleanResult::Empty => return Some((0.0, 0.0)),
+        BooleanResult::Body(b) => &b.body,
+    };
+    match pins.at(what) {
+        None => Some(measure(what, body)),
+        Some(Stops::Wide) => {
+            let m = topo::test_support::volume_at(what, body, Tol::witness(), resolution());
+            assert!(
+                m.volume_pad > band(m.volume),
+                "{what}: pinned as {WIDER_THAN_ITS_BAND}, and it is within: V = {} ± {:e}",
+                m.volume,
+                m.volume_pad
+            );
+            Some((m.volume, m.volume_pad))
+        }
+        Some(Stops::Panics(says)) => {
+            let eps = Tol::witness().eps();
+            test_utils::pinned_red::row(
+                eps,
+                &[eps],
+                what,
+                &[what, says],
+                std::panic::AssertUnwindSafe(|| {
+                    let _ = measure(what, body);
+                }),
+            );
+            None
+        }
     }
 }
 

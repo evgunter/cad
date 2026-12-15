@@ -1114,6 +1114,58 @@ pub(crate) fn side_row(
     }
 }
 
+/// **A row of a wall known in advance** (C2): the row along a side of
+/// the wall's net ([`side_row`]) and, as its pcurve, the side's own line
+/// on the wall's chart on the row's parameter. The line is exact by
+/// construction and nothing images it; only a wall and one of its sides
+/// make one ([`KnownRow::of`]), so no caller hands a certificate a
+/// pcurve of its own.
+pub(crate) struct KnownRow {
+    row: geom::NurbsCurve3<f64>,
+    line: geom::NurbsCurve2<f64>,
+}
+
+impl KnownRow {
+    /// The row along `side` of `wall`, and the side's line.
+    ///
+    /// # Errors
+    ///
+    /// [`SsiError::ChartRow`] where the row does not read, and
+    /// [`SsiError::UnsupportedCertificate`] where the line does not
+    /// build.
+    pub(crate) fn of(wall: &geom::NurbsSurface<f64>, side: ChartSide) -> Result<Self, SsiError> {
+        let row = side_row(wall, side).map_err(|source| SsiError::ChartRow { source })?;
+        let (lo, hi) = row.knot_values().domain();
+        let at = |(a, b): (f64, f64)| if side.end == ChartEnd::High { b } else { a };
+        let control = match side.fixed {
+            ChartAxis::U => {
+                let u = at(wall.knot_values_u().domain());
+                vec![geom_core::Point2::new(u, lo), geom_core::Point2::new(u, hi)]
+            }
+            ChartAxis::V => {
+                let v = at(wall.knot_values_v().domain());
+                vec![geom_core::Point2::new(lo, v), geom_core::Point2::new(hi, v)]
+            }
+        };
+        let unbuilt = || SsiError::UnsupportedCertificate {
+            what: "a side region's line on the wall's chart does not build",
+        };
+        let knots = geom_core::spline::KnotVector::bezier(1, (lo, hi)).map_err(|_| unbuilt())?;
+        let line = geom::NurbsCurve2::new(knots, control, vec![1.0; 2]).map_err(|_| unbuilt())?;
+        Ok(Self { row, line })
+    }
+
+    /// The row's parameter domain.
+    pub(crate) fn domain(&self) -> (f64, f64) {
+        self.row.knot_values().domain()
+    }
+
+    /// The row and its line.
+    pub(crate) fn into_parts(self) -> (geom::NurbsCurve3<f64>, geom::NurbsCurve2<f64>) {
+        (self.row, self.line)
+    }
+}
+
 /// [`side_row`]'s row as its parts, for a reader that takes the net and
 /// the structure rather than a curve: the knot vector along the side,
 /// the row's control points, and its weights' value channel.

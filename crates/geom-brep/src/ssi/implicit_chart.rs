@@ -491,38 +491,18 @@ impl<'a> ImplicitSection<'a> {
     /// The march tolerance's refusal, [`SsiError::ChartRow`] where the
     /// row does not read, and the certificate's refusal.
     fn row_branch(&self, side: super::ChartSide) -> Result<SsiBranch, SsiError> {
-        use super::boundary::{BoundaryPoint, ChartEnd, WALL_CHART};
+        use super::boundary::{BoundaryPoint, WALL_CHART};
         let ends = self.lane.ends()?;
-        let wall = self.lane.wall.charted().surface();
-        let row = super::boundary::side_row(wall, side)
-            .map_err(|source| SsiError::ChartRow { source })?;
-        let (lo, hi) = row.knot_values().domain();
-        let at = |(a, b): (f64, f64)| if side.end == ChartEnd::High { b } else { a };
-        let control = match side.fixed {
-            super::ChartAxis::U => {
-                let u = at(wall.knot_values_u().domain());
-                vec![geom_core::Point2::new(u, lo), geom_core::Point2::new(u, hi)]
-            }
-            super::ChartAxis::V => {
-                let v = at(wall.knot_values_v().domain());
-                vec![geom_core::Point2::new(lo, v), geom_core::Point2::new(hi, v)]
-            }
-        };
-        let unbuilt = || SsiError::UnsupportedCertificate {
-            what: "a side region's line on the wall's chart does not build",
-        };
-        let knots = geom_core::spline::KnotVector::bezier(1, (lo, hi)).map_err(|_| unbuilt())?;
-        let pcurve = geom::NurbsCurve2::new(knots, control, vec![1.0; 2]).map_err(|_| unbuilt())?;
+        let known = super::boundary::KnownRow::of(self.lane.wall.charted().surface(), side)?;
+        let (lo, hi) = known.domain();
         let end = |t: f64| BoundaryPoint {
             chart: WALL_CHART,
             side,
             t,
         };
         let march_tol = super::seam_tol(ends.ctx.tol, ends.band)?;
-        ends.certified(
-            row,
-            None,
-            Some(pcurve),
+        ends.certified_row(
+            known,
             super::BranchEnd::Rim {
                 from: end(lo),
                 to: end(hi),

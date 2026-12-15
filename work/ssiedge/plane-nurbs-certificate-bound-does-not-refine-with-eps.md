@@ -266,6 +266,17 @@ before it. Both pins name the site, the rim's certification, not the
 cause.
 
 
+**The image this row describes is gone (2026-11-25, PR 7537).** The
+degree-1 interpolant of a fixed foot schedule was deleted with PR 7032's
+decision: a carrier's image on a spline wall is now one function
+(`geom_brep::carrier_image`), the wall's foot path interpolated on the
+carrier's own knots at the carrier's degree and no lower than cubic,
+with a knot more wherever its measured miss passes its share of the
+band, read by the trace, the mint and rest alike. This row's
+measurements were taken on the deleted image and have not been taken
+again; it stays open until they are, or until its "done when" is read
+against the new image.
+
 ## Weighed (2026-12-10, `[ev]` PR 8918)
 
 Two designers agree: one chart-row derivation in geom-brep, shared by the pcurve mint and every edge lane; on a spline chart limbs 1–2 are that row's certificate; derive-only; the image's own miss never refuses the edge. A probe switching only the plane lane to `general_chart_image` certifies `a_tilted_caps_marched_rim_refuses_at_its_certificate` at ε 1e-6, 1e-9 and 1e-12; that interim unit was stood down (PR 8933, closed unmerged), since PR 7537 supersedes it.

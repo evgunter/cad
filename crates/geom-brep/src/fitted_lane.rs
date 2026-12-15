@@ -5,8 +5,8 @@
 //! A fitted chart image's between-samples obligation is C2's limb 2
 //! against its own chart — the hull bound on `|S(P(t)) − C(t)|`,
 //! reached through `geom_brep::ssi::certify` — with the image and its
-//! chart feet produced by the `edge_nurbs` foot schedule over
-//! certification arithmetic (C9); a spline carrier's projected image on
+//! chart feet produced by the one image function
+//! (`geom_brep::carrier_image`) over certification arithmetic (C9); a spline carrier's projected image on
 //! an analytic chart reads its hull terms (its sector hulls and the
 //! chart's implicit form composed along the carrier) the same way.
 //! Building any of them IS certification: `f64`,
@@ -134,7 +134,8 @@ pub struct FittedLane<T: geom_core::Certifies> {
         Band,
     ) -> Result<NurbsCurve2<f64>, PcurveCertifyError>,
     /// [`FittedLane::chart_foot`]'s body.
-    chart_foot_lane: fn(Point3<T>, &NurbsSurface<T>) -> Result<Point2<f64>, PcurveCertifyError>,
+    chart_foot_lane:
+        fn(Point3<T>, &NurbsSurface<T>, Band) -> Result<Vec<Point2<f64>>, PcurveCertifyError>,
     /// [`FittedLane::projected_hull`]'s body.
     projected_lane: fn(
         &crate::ProjectedImage<T>,
@@ -188,14 +189,11 @@ impl<T: geom_core::Certifies> FittedLane<T> {
     /// **The chart image of a carrier on a spline chart, fitted and
     /// admitted in one call**: the row the mint's general lane stores.
     ///
-    /// The producer is `edge_nurbs`'s: foot points at the D9-fixed
-    /// schedule, interpolated on the carrier's own parameter
-    /// (`pcurve_cache::general_image_lane`). The image is the degree-1 one
-    /// the edge certificate reads (`edge_nurbs::chart_image`) where its
-    /// miss between feet is within its share of `band`, and climbs
-    /// `edge_nurbs::general_chart_image`'s rungs where the foot path bends
-    /// past it, whatever the carrier's kind. The fit is a proposal, `f64`
-    /// by type, and goes straight to its door,
+    /// The one image of a carrier on a wall (`crate::carrier_image`,
+    /// through `pcurve_cache::general_image_lane`): the wall's foot path
+    /// interpolated on the carrier's own knots, which the trace's
+    /// certificate and the edge certificate at rest read too. The fit is
+    /// a proposal, `f64` by type, and goes straight to its door,
     /// [`crate::PcurveCache::certify_general`], which enters it at `T` and
     /// bounds `sup_t |S(P(t)) − C(t)|` over `params` against the chart: no
     /// reader sees the image before its certificate. A refusal of the
@@ -258,14 +256,15 @@ impl<T: geom_core::Certifies> FittedLane<T> {
         (self.general_image_lane)(carrier, params, wall, band)
     }
 
-    /// **The chart foot of one point** on a NURBS wall —
-    /// [`FittedLane::general_image`]'s single-sample sibling, same
-    /// producer (`edge_nurbs::chart_foot`).
+    /// **The chart feet of one point** on a NURBS wall: every chart
+    /// point of the wall within the band of it, by the inversion the
+    /// wall's image is entered through (`edge_nurbs::chart_foot`). Two
+    /// at a seam, none off the wall.
     ///
     /// Its consumer is the pcurve mint's rim arms: they know the SHAPE
     /// of their image and are only missing its position, which on a
     /// chart wider than the face it trims is not a knot-domain end.
-    /// Evidence, not a certificate — the caller offers it to its own
+    /// Evidence, not a certificate — the caller offers each to its own
     /// metre-valued check.
     ///
     /// # Errors
@@ -276,8 +275,9 @@ impl<T: geom_core::Certifies> FittedLane<T> {
         self,
         point: Point3<T>,
         wall: &NurbsSurface<T>,
-    ) -> Result<Point2<f64>, PcurveCertifyError> {
-        (self.chart_foot_lane)(point, wall)
+        band: Band,
+    ) -> Result<Vec<Point2<f64>>, PcurveCertifyError> {
+        (self.chart_foot_lane)(point, wall, band)
     }
 }
 
@@ -352,7 +352,8 @@ pub trait FittedLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         self,
         point: Point3<T>,
         wall: &NurbsSurface<T>,
-    ) -> Result<Point2<f64>, PcurveCertifyError>;
+        band: Band,
+    ) -> Result<Vec<Point2<f64>>, PcurveCertifyError>;
 }
 
 impl<T: geom_core::Certifies> FittedLaneOf<T> for FittedLane<T> {
@@ -404,8 +405,9 @@ impl<T: geom_core::Certifies> FittedLaneOf<T> for FittedLane<T> {
         self,
         point: Point3<T>,
         wall: &NurbsSurface<T>,
-    ) -> Result<Point2<f64>, PcurveCertifyError> {
-        (self.chart_foot_lane)(point, wall)
+        band: Band,
+    ) -> Result<Vec<Point2<f64>>, PcurveCertifyError> {
+        (self.chart_foot_lane)(point, wall, band)
     }
 }
 
@@ -458,7 +460,8 @@ impl<T: Real> FittedLaneOf<T> for geom_core::NoLane {
         self,
         _point: Point3<T>,
         _wall: &NurbsSurface<T>,
-    ) -> Result<Point2<f64>, PcurveCertifyError> {
+        _band: Band,
+    ) -> Result<Vec<Point2<f64>>, PcurveCertifyError> {
         match self {}
     }
 }
@@ -483,7 +486,10 @@ mod wiring_rows {
         ) {
             return Err("general_image_lane is not `pcurve_cache::general_image_lane`");
         }
-        if !std::ptr::fn_addr_eq(lane.chart_foot_lane, chart_foot_lane::<T> as fn(_, _) -> _) {
+        if !std::ptr::fn_addr_eq(
+            lane.chart_foot_lane,
+            chart_foot_lane::<T> as fn(_, _, _) -> _,
+        ) {
             return Err("chart_foot_lane is not `pcurve_cache::chart_foot_lane`");
         }
         if !std::ptr::fn_addr_eq(

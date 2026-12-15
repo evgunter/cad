@@ -9,7 +9,7 @@
 //! blade and two rise out of it: the apex pierces the wall. The
 //! vertex-on-face pass mints the pierce's ring in the complete wall
 //! (`Body::ring_vertex`), and the union goes on to the join;
-//! `a_vertex_piercing_a_lens_wall_mints_its_ring_and_reaches_the_chords_certificate`
+//! `a_vertex_piercing_a_lens_wall_mints_its_ring_and_stops_at_the_ringed_walls_volume`
 //! holds where it stops at each ε.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -62,22 +62,26 @@ fn ridge(b: &topo::Body<f64>) -> (FaceKey, Point3<f64>) {
 }
 
 /// **The pierce's ring is minted in the complete wall in either operand
-/// order, and the union stops past the join's reading of the carried
-/// section** of the pyramid's planar face and the wall: at the at-rest
-/// certificate of a chord the join cuts from it, where the plane × NURBS
-/// lane's own image of the chord misses it
-/// (`work/sectarms/a-planes-carried-arc-across-a-flared-spline-wall-misses-its-own-image-at-rest.md`),
-/// or, at `ε = 1e-6`, past the ring the chords close on the wall, which
-/// the join winds, and past the inside/outside test, which crosses the
-/// wall (PR 7798's spline arm), at the result's volume: no quadrature
-/// lane reads a spline face holding a ring
+/// order, and the union stops at the result's volume.** The join reads
+/// the carried section of the pyramid's planar face and the wall, and
+/// each chord it cuts from it certifies at rest on the wall's own image
+/// of it (the plane × NURBS lane's; that image missing the chord was
+/// `work/sectarms/a-planes-carried-arc-across-a-flared-spline-wall-misses-its-own-image-at-rest.md`).
+/// The chords close a ring on the wall, which the join winds; the
+/// inside/outside test crosses the wall (PR 7798's spline arm); and the
+/// run stops at the result's volume, at every ε row: no quadrature lane
+/// reads a spline face holding a ring
 /// (`VolumeUncomputable { source: RingOnCurvedFace }`,
 /// `work/quad/a-ringed-spline-face-has-no-volume-lane.md`).
 /// A ring struck by a chord `mev` into the wall refused
 /// `Euler(PcurveMint { face: wall, refusal: SplineChart })` here, as on
 /// the lily.
+///
+/// Red against: a chord's at-rest certificate missing the lane's own
+/// image of it (`Join(Euler(DescriptionUncertified { PlaneNurbs }))`,
+/// the stop before this one).
 #[test]
-fn a_vertex_piercing_a_lens_wall_mints_its_ring_and_reaches_the_chords_certificate() {
+fn a_vertex_piercing_a_lens_wall_mints_its_ring_and_stops_at_the_ringed_walls_volume() {
     let tol = Tol::witness();
     let b = blade(tol);
     let (_, p) = ridge(&b);
@@ -95,42 +99,21 @@ fn a_vertex_piercing_a_lens_wall_mints_its_ring_and_reaches_the_chords_certifica
     let pose = topo::test_support::meeting::Pose::rest();
     let pyr =
         topo::test_support::meeting::posed_pyramid_at::<f64>(&base, [p.x, p.y, p.z], &pose, tol);
-    // At `ε = 1e-6` the run passes the join and the inside/outside test
-    // and stops at the result's volume; at every other row it stops
-    // before, at the chord's at-rest certificate.
-    let past_the_join = test_utils::kernel_limit::at_row(tol.eps(), &[1e-6]);
     for (what, x, y) in [("pyr ∪ blade", &pyr, &b), ("blade ∪ pyr", &b, &pyr)] {
         let got = topo::union(x, y, tol).map(|_| ());
-        if past_the_join {
-            assert!(
-                matches!(
-                    &got,
-                    Err(BooleanError::ResultInvalid { findings }) if !findings.is_empty()
-                        && findings.iter().all(|f| matches!(
-                            f,
-                            topo::ValidationError::VolumeUncomputable {
-                                source: topo::MassPropsError::RingOnCurvedFace { .. },
-                                ..
-                            }
-                        ))
-                ),
-                "{what}: {got:?}, not the result's volume stopping at the ringed wall"
-            );
-        } else {
-            assert!(
-                matches!(
-                    &got,
-                    Err(BooleanError::Join(join)) if matches!(
-                        join.error(),
-                        topo::JoinError::Euler(topo::EulerOpError::DescriptionUncertified {
-                            error: geom_brep::CertifyError::PlaneNurbs(_),
+        assert!(
+            matches!(
+                &got,
+                Err(BooleanError::ResultInvalid { findings }) if !findings.is_empty()
+                    && findings.iter().all(|f| matches!(
+                        f,
+                        topo::ValidationError::VolumeUncomputable {
+                            source: topo::MassPropsError::RingOnCurvedFace { .. },
                             ..
-                        })
-                    )
-                ),
-                "{what}: {got:?}, not the plane × NURBS certificate of a chord the join cut on \
-                 the carried section"
-            );
-        }
+                        }
+                    ))
+            ),
+            "{what}: {got:?}, not the result's volume stopping at the ringed wall"
+        );
     }
 }
