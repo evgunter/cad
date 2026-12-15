@@ -573,9 +573,10 @@ pub(crate) fn edge_face_reads_stale<T: geom_brep::ScalarLanes>(
     edge: EdgeKey,
     face: FaceKey,
     band: Band,
+    tol: geom_core::Tol,
 ) -> (bool, Vec<ValidationError>) {
     let mut errors = Vec::new();
-    let read = edge_face(body, edge, face, band, &mut errors);
+    let read = edge_face(body, edge, face, band, &mut errors, tol);
     (read == Read::Stale, errors)
 }
 

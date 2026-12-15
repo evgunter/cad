@@ -2447,6 +2447,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             &out_body,
             band,
             T::region_lane(),
+            tol,
         )
         .map_err(|refusal| ShellError::Carry { refusal })?;
     let body = T::finish(crate::Built::of(out_body).recording(carried), tol)

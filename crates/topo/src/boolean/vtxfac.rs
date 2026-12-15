@@ -5832,6 +5832,7 @@ mod tests {
                 &crate::sector_shape::SlitTips::default(),
                 band,
                 None,
+                geom_core::Tol::witness(),
             )
             .and_then(|read| mint_pierce(&mut piercing, read))
             .unwrap();

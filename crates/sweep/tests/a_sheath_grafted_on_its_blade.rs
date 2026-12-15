@@ -188,7 +188,7 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
                     continue;
                 };
                 let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
-                let found = geom_brep::curve_face::cross(&span, plane, band);
+                let found = geom_brep::curve_face::cross(&span, plane, band, tol);
                 let inside = found.as_ref().map(|found| {
                     found
                         .meetings

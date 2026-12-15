@@ -1050,6 +1050,7 @@ fn a_kept_pair_read_as_contradicted_is_unread() {
         &body,
         geom_core::Band::linear(tol).unwrap(),
         Some(topo::RegionLane::certified()),
+        geom_core::Tol::witness(),
     );
     assert!(
         matches!(got, Err(topo::CarryRefusal::Unread { record: 0, .. })),
@@ -1137,6 +1138,7 @@ fn removed_member_read(
         &body,
         geom_core::Band::linear(tol).unwrap(),
         region,
+        geom_core::Tol::witness(),
     )
     .map(|c| c.cell_pairs().count())
 }

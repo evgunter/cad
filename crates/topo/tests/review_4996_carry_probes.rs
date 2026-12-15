@@ -69,6 +69,7 @@ fn an_offset_moving_a_kissing_corner_off_the_kiss_consumes_the_record() {
                 &moved,
                 geom_core::Band::linear(tol()).unwrap(),
                 Some(topo::RegionLane::certified()),
+                geom_core::Tol::witness(),
             );
             assert_eq!(
                 carried,

@@ -1046,6 +1046,7 @@ fn curved_flank_membership(arm: f64) -> Result<(), BooleanError> {
         Wedge::at_bound(&sa, 0),
         Wedge::at_bound(&sb, 0),
         None,
+        geom_core::Tol::witness(),
     )
     .map(|_| ())
 }
@@ -1296,7 +1297,7 @@ fn conic_roots(carrier: &geom::Curve3<f64>, span: (f64, f64), x0: f64) -> Result
         ),
     };
     let span = geom_brep::curve_pair::Span::new(carrier, span);
-    match geom_brep::curve_face::cross(&span, &plane, band()) {
+    match geom_brep::curve_face::cross(&span, &plane, band(), geom_core::Tol::witness()) {
         Ok(_) => Ok(()),
         Err(refused) => super::super::reduce::plane_refused::<f64>(
             refused.leading().why,
@@ -1533,6 +1534,7 @@ fn planar_flank_membership_at(against: bool, rest: bool, arm: f64) -> Result<(),
         Wedge::at_bound(&sa, 0),
         Wedge::at_bound(&sb, 0),
         None,
+        geom_core::Tol::witness(),
     )
     .map(|_| ())
 }

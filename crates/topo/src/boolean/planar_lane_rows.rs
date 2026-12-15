@@ -322,7 +322,7 @@ fn two_roots_within_the_band_of_each_other_on_the_face_refuse() {
         .expect("the brick's face x = x0");
     let surface = b.proven_face(face).expect_described().clone();
     let span = geom_brep::curve_pair::Span::new(&ellipse, (-1.0, 1.0));
-    let answer = geom_brep::curve_face::cross(&span, &surface, band());
+    let answer = geom_brep::curve_face::cross(&span, &surface, band(), geom_core::Tol::witness());
     let got = super::span_verdict(
         (&b, super::super::Operand::B, face),
         &surface,
@@ -485,7 +485,7 @@ fn a_dip_within_the_band_beside_an_end_is_the_ends_touch() {
     let surface = geom::Surface::Plane {
         frame: geom::Frame::new(origin, normal, Vec3::unit_y()),
     };
-    let answer = geom_brep::curve_face::cross(&span, &surface, band());
+    let answer = geom_brep::curve_face::cross(&span, &surface, band(), geom_core::Tol::witness());
     assert!(
         matches!(
             &answer,

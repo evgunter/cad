@@ -438,7 +438,8 @@ impl BlendNaming {
         body: &topo::Body<T>,
         band: geom_core::Band,
         region: Option<T::RegionLane>,
+        tol: geom_core::Tol,
     ) -> Result<topo::ContactRecords, topo::CarryRefusal> {
-        records.carried_through(0, &self.lineage(), body, band, region)
+        records.carried_through(0, &self.lineage(), body, band, region, tol)
     }
 }

@@ -840,8 +840,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
         let mut meet = |aw: Wedge, bw: Wedge, faces: [&[Folded<T>]; 2], fallback| {
             let (read, flanks) = resolve_edge_edge(
                 a_sectors, b_sectors, a_body, b_body, op, declared, band, held, faces, aw, bw,
-                fallback,
-                tol,
+                fallback, tol,
             )
             .map_err(&on_slit)?;
             let edge =
@@ -2503,6 +2502,7 @@ mod tests {
             Wedge::at_bound(&a, 0),
             Wedge::at_bound(&b, 0),
             None,
+            geom_core::Tol::witness(),
         )
         .map(|(read, _)| read);
         assert!(
@@ -2769,7 +2769,15 @@ mod tests {
         }];
         let one_sided = twins([1.0, 0.0, 0.5], [-1.0, 0.0, 0.5]);
         let bracket = geom_core::k_stats::Bracket::open();
-        let got = resolve_bisector_graze(&[], &one_sided, &reference, band, Some(0), Some(0));
+        let got = resolve_bisector_graze(
+            &[],
+            &one_sided,
+            &reference,
+            band,
+            Some(0),
+            Some(0),
+            geom_core::Tol::witness(),
+        );
         let log = bracket.finish();
         let Err(BooleanError::Escalated {
             decision: crate::boolean::BooleanDecision::BisectorSide,
@@ -2803,8 +2811,16 @@ mod tests {
         let crossing = twins([1.0, 0.0, 0.5], [-1.0, 0.0, -0.5]);
         let records = [rec(0, 0, (On, Out), (Out, In))];
         assert_eq!(
-            resolve_bisector_graze(&records, &crossing, &reference, band, Some(0), Some(0))
-                .unwrap(),
+            resolve_bisector_graze(
+                &records,
+                &crossing,
+                &reference,
+                band,
+                Some(0),
+                Some(0),
+                geom_core::Tol::witness()
+            )
+            .unwrap(),
             Some(0),
             "between keys Out and In the graze is a crossing"
         );
@@ -2879,6 +2895,7 @@ mod tests {
                 Wedge::at_bound(&half_turn, 0),
                 Wedge::at_bound(&b, 0),
                 None,
+                geom_core::Tol::witness(),
             )
             .map(|(read, _)| read)
         };
@@ -2911,6 +2928,7 @@ mod tests {
             Wedge::at_bound(&half_turn, 0),
             Wedge::at_bound(&half_turn, 0),
             None,
+            geom_core::Tol::witness(),
         )
         .map(|(read, _)| read);
         assert!(
@@ -3032,6 +3050,7 @@ mod tests {
                 Wedge::at_bound(&sa, 0),
                 Wedge::at_bound(&sb, 0),
                 None,
+                geom_core::Tol::witness(),
             )
             .map(|(read, _)| read)
         };
@@ -3229,6 +3248,7 @@ mod tests {
             [None, None],
             &mut Vec::new(),
             &Default::default(),
+            geom_core::Tol::witness(),
         )
         .expect_err("the sense at an in-band arm refuses");
         let BooleanError::Escalated { decision, diag } = &err else {
@@ -3341,8 +3361,10 @@ mod tests {
             sector(arc, chord(z), fb, bend_b),
         ];
         // The edge-sector site: each flank against the other's face.
-        let b_flank = flank_read(&sb, 1, true, &sa[0], band).expect("B's flank reads");
-        let a_flank = flank_read(&sa, 0, false, &sb[1], band).expect("A's flank reads");
+        let b_flank = flank_read(&sb, 1, true, &sa[0], band, geom_core::Tol::witness())
+            .expect("B's flank reads");
+        let a_flank = flank_read(&sa, 0, false, &sb[1], band, geom_core::Tol::witness())
+            .expect("A's flank reads");
         for (what, read) in [("B's bore flank", b_flank), ("A's flank along x", a_flank)] {
             assert!(read.tie.is_some(), "{what} ties at first order");
             assert_eq!(read.code, In, "{what} descends into the other's material");
@@ -3362,6 +3384,7 @@ mod tests {
             Wedge::at_bound(&sa, 0),
             Wedge::at_bound(&sb, 0),
             None,
+            geom_core::Tol::witness(),
         )
         .expect("the curved flank pair reads by its descent");
         assert_eq!(
@@ -3453,6 +3476,7 @@ mod tests {
                 Wedge::at_bound(&sa, 0),
                 Wedge::at_bound(&sb, 0),
                 None,
+                geom_core::Tol::witness(),
             ) {
                 Err(BooleanError::Escalated { decision, diag }) => (decision, diag),
                 other => panic!("a typed escalation: {other:?}"),
@@ -3603,6 +3627,7 @@ mod tests {
                 [Some(held), None],
                 &mut touches,
                 &Default::default(),
+                geom_core::Tol::witness(),
             )
             .map(|()| touches.len())
         };
@@ -3755,6 +3780,7 @@ mod tests {
                 [held, None],
                 &mut touches,
                 &Default::default(),
+                geom_core::Tol::witness(),
             )
             .map(|()| touches.len())
         };
@@ -3867,6 +3893,7 @@ mod tests {
                 [None, None],
                 &mut touches,
                 &Default::default(),
+                geom_core::Tol::witness(),
             )
             .map(|()| (touches.len(), records))
         };
@@ -3957,6 +3984,7 @@ mod tests {
                 [Some(flat), Some(b_face)],
                 &mut Vec::new(),
                 &Default::default(),
+                geom_core::Tol::witness(),
             )
             .expect_err("the faces cross along the line");
             assert!(
@@ -4057,6 +4085,7 @@ mod tests {
                 [None, None],
                 &mut Vec::new(),
                 &Default::default(),
+                geom_core::Tol::witness(),
             )
             .expect_err("two crossings along the line");
             let vertex = |body: &crate::body::Body<f64>, h| body.get_half_edge(h).unwrap().start;
@@ -4111,6 +4140,7 @@ mod tests {
                     [None, None],
                     &mut Vec::new(),
                     &tips,
+                    geom_core::Tol::witness(),
                 )
                 .expect_err("two crossings along the line");
                 let ok = if slit {
@@ -4348,6 +4378,7 @@ mod tests {
             band,
             &mut Vec::new(),
             &mut super::super::fate::Fates::default(),
+            geom_core::Tol::witness(),
         );
     }
 }

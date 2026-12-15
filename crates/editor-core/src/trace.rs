@@ -534,9 +534,16 @@ pub(crate) fn resolve_chain<
                     res(&c[0], crate::StepArg::CenterX)?,
                     res(&c[1], crate::StepArg::CenterY)?,
                 );
-                let (point, outward) =
-                    arc_to(face(*at)?, pen.at, centre, *winding, *crossing, band)
-                        .map_err(|fault| refuse(Some(*at), fault))?;
+                let (point, outward) = arc_to(
+                    face(*at)?,
+                    pen.at,
+                    centre,
+                    *winding,
+                    *crossing,
+                    band,
+                    traces.tol,
+                )
+                .map_err(|fault| refuse(Some(*at), fault))?;
                 reached = Some((*at, outward));
                 Step::ArcTo(profile::ArcData::Center {
                     c: centre,
@@ -700,6 +707,7 @@ fn arc_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     winding: ArcSweep,
     crossing: TraceCrossing,
     band: Band,
+    tol: geom_core::Tol,
 ) -> Result<(Point2<T>, Vec3<T>), TraceStepFault> {
     let surface = traced(face, band)?;
     let radial = pen - centre;
@@ -717,8 +725,9 @@ fn arc_to<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
         // radius from its length after the frame.
         map.transform_vec(lift_vec(radial)),
     );
-    let crossings = kernel::circle_crossings_to(surface, face.sense, circle, band, taken(crossing))
-        .map_err(carrier_fault)?;
+    let crossings =
+        kernel::circle_crossings_to(surface, face.sense, circle, band, taken(crossing), tol)
+            .map_err(carrier_fault)?;
     let hit = pick(crossings, crossing)?;
     let at = face.body_to_sketch.transform_point(hit.point);
     Ok((Point2::new(at.x, at.y), hit.outward))

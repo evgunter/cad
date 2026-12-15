@@ -134,6 +134,7 @@ fn insert_null_pairs<T: crate::props::AtRestPolicy>(
     contacts: &super::ReductionContacts,
     op: BooleanOp,
     band: Band,
+    tol: geom_core::Tol,
 ) -> Result<InsertOut<T>, BooleanError> {
     let mut plans = [plan_null_pairs(
         a_body,
@@ -148,6 +149,7 @@ fn insert_null_pairs<T: crate::props::AtRestPolicy>(
         op,
         Operand::A,
         band,
+        tol,
     )?];
     let orbits = [(a_sectors, b_sectors)];
     reconcile_shared(&mut plans, &orbits, band)?;
@@ -3185,6 +3187,7 @@ mod tests {
             &crate::boolean::ReductionContacts::default(),
             BooleanOp::Union,
             geom_core::Band::linear(Tol::witness()).unwrap(),
+            geom_core::Tol::witness(),
         )
         .unwrap_err();
         assert!(matches!(err, BooleanError::ClassificationInvariant { .. }));
@@ -3201,6 +3204,7 @@ mod tests {
             &crate::boolean::ReductionContacts::default(),
             BooleanOp::Union,
             geom_core::Band::linear(Tol::witness()).unwrap(),
+            geom_core::Tol::witness(),
         )
         .unwrap_err();
         assert!(matches!(err, BooleanError::ClassificationInvariant { .. }));
@@ -3431,6 +3435,7 @@ mod tests {
                 op,
                 lead,
                 band,
+                geom_core::Tol::witness(),
             )
             .unwrap();
             (p, a_secs)
@@ -3601,6 +3606,7 @@ mod tests {
             BooleanOp::Intersect,
             Operand::A,
             band,
+            geom_core::Tol::witness(),
         )
         .unwrap();
         let got: Vec<(usize, usize, bool, bool)> = plan
@@ -4099,6 +4105,7 @@ mod tests {
             &crate::boolean::ReductionContacts::default(),
             BooleanOp::Union,
             geom_core::Band::linear(Tol::witness()).unwrap(),
+            geom_core::Tol::witness(),
         )
         .expect_err("nothing orders the struts' germs");
         assert!(
@@ -4937,7 +4944,7 @@ mod tests {
             // B's sector in its plane, straddling A's faces' planes.
             let e = y.cross(n).normalize();
             let b = [sector(y - e, y + e, n, faces[3])];
-            let (sa, sb) = pair_codes(&a[i], &b[0], band).unwrap();
+            let (sa, sb) = pair_codes(&a[i], &b[0], band, geom_core::Tol::witness()).unwrap();
             let raw = PairRecord {
                 a: i,
                 b: 0,
@@ -4953,7 +4960,10 @@ mod tests {
                 ..raw
             };
             let loci = (Locus::InFace(locus), Locus::InFace(faces[3]));
-            (raw, across_tangent(r, &raw, loci, (&a, &b), band))
+            (
+                raw,
+                across_tangent(r, &raw, loci, (&a, &b), band, geom_core::Tol::witness()),
+            )
         };
         let parting = Vec3::new(1.0, 0.0, -1.0);
         let (raw, moved) = read(parting, 0, faces[1]);

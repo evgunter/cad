@@ -21,7 +21,14 @@ fn circle_crossings(
     band: Band,
 ) -> Result<Vec<Crossing<f64>>, TraceFault> {
     let circle = (center, axis, u_ref * radius);
-    circle_crossings_to(surface, sense, circle, band, |_| None)
+    circle_crossings_to(
+        surface,
+        sense,
+        circle,
+        band,
+        |_| None,
+        geom_core::Tol::witness(),
+    )
 }
 
 fn band() -> Band {
@@ -397,7 +404,14 @@ fn an_arcs_crossing_is_levered_at_its_reach_from_the_crossing() {
     let start = -0.02_f64;
     let u = u0 * start.cos() + v0 * start.sin();
     let first = |cs: &[Crossing<f64>]| (!cs.is_empty()).then_some(0);
-    let got = circle_crossings_to(&floor(), true, (Point3::origin(), axis, u * r), band, first);
+    let got = circle_crossings_to(
+        &floor(),
+        true,
+        (Point3::origin(), axis, u * r),
+        band,
+        first,
+        geom_core::Tol::witness(),
+    );
     let along: Vec<f64> = got
         .as_ref()
         .unwrap_or_else(|e| panic!("the quarter arc reads its crossing definite: {e:?}"))
@@ -459,6 +473,7 @@ fn a_circles_radius_is_its_seams_reach_after_its_frame() {
             (Point3::origin(), Vec3::new(0.0, 0.0, 1.0), seam),
             band(),
             |_| None,
+            geom_core::Tol::witness(),
         )
     };
     for (what, seam) in [
@@ -490,6 +505,7 @@ fn a_circles_radius_is_its_seams_reach_after_its_frame() {
         ),
         band(),
         |_| None,
+        geom_core::Tol::witness(),
     )
     .unwrap_or_else(|e| panic!("the unit circle meets the floor: {e:?}"));
     let mut xs: Vec<f64> = tilted.iter().map(|c| c.point.x).collect();

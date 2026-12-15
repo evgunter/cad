@@ -5070,6 +5070,7 @@ pub(super) fn carry<T: Decide + AtRestPolicy>(
         }),
         false,
         band,
+        tol,
     )?;
     cite_rows(records, ledger, &pending)
 }
@@ -6166,6 +6167,7 @@ pub(super) fn carry_in_place<T: Decide + AtRestPolicy>(
     records: &ContactRecords,
     desc: &Descendants,
     band: Band,
+    tol: geom_core::Tol,
 ) -> Result<ContactRecords, BooleanError> {
     let none = Rows::default();
     let rows: Vec<Tagged<'_>> = records
@@ -6190,6 +6192,7 @@ pub(super) fn carry_in_place<T: Decide + AtRestPolicy>(
         None,
         true,
         band,
+        tol,
     )
 }
 
@@ -6346,6 +6349,7 @@ fn carry_rows<'b, T: Decide + AtRestPolicy>(
     clones: Option<Clones<'b, T>>,
     one_arena: bool,
     band: Band,
+    tol: geom_core::Tol,
 ) -> Result<ContactRecords, BooleanError> {
     let sides = Operand::BOTH;
     let view = |side: Operand| views[side.index()];
@@ -6484,6 +6488,7 @@ fn carry_rows<'b, T: Decide + AtRestPolicy>(
             (found, clones),
             &mut confirms,
             band,
+            tol,
         )? {
             record(body, &mut out, (vs, x), (fs, y), cites.clone());
         }
@@ -6500,6 +6505,7 @@ fn carry_rows<'b, T: Decide + AtRestPolicy>(
             (found, clones),
             &mut confirms,
             band,
+            tol,
         )? {
             record(body, &mut out, (xs, x), (ys, y), cites.clone());
         }
@@ -6548,6 +6554,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
     (found, clones): (Option<usize>, Option<Clones<'b, T>>),
     confirms: &mut super::records::Confirms<'b, T>,
     band: Band,
+    tol: geom_core::Tol,
 ) -> Result<Vec<(Cell, Cell)>, BooleanError> {
     let at = |side: Operand| side.index();
     let mut divided: Option<FoundDivision> = None;
@@ -6704,7 +6711,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
         confirms,
         band,
         T::region_lane(),
-        geom_core::Tol::witness(),
+        tol,
     )
     .map_err(refused)?;
     landed
@@ -9175,7 +9182,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 [&discarded[0], &discarded[1]],
                 [&red.a, &red.b],
                 band,
-                geom_core::Tol::witness(),
+                tol,
             )?;
             let mut read_back = ReadBack::new(|c| {
                 output_input_end(c, &ledger, views, &desc, [a_pristine, b_pristine])
@@ -9558,7 +9565,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         [&discarded[0], &discarded[1]],
         [&red.a, &red.b],
         band,
-        geom_core::Tol::witness(),
+        tol,
     )?;
     coincidences.extend(join_rows(
         &class_zeros,
@@ -9805,6 +9812,7 @@ mod tests {
             None,
             false,
             band(),
+            geom_core::Tol::witness(),
         )
     }
 
@@ -9831,6 +9839,7 @@ mod tests {
             None,
             false,
             band(),
+            geom_core::Tol::witness(),
         )
     }
 
@@ -10635,7 +10644,7 @@ mod tests {
             .into_iter()
             .collect();
             assert_eq!(
-                super::carry_in_place(&body, &on_edge, &desc, band())
+                super::carry_in_place(&body, &on_edge, &desc, band(), geom_core::Tol::witness())
                     .unwrap()
                     .kinds()
                     .collect::<Vec<_>>(),
@@ -11950,7 +11959,8 @@ mod found_on_a_divided_face {
             divisions.push(row).unwrap();
         }
         let desc = Descendants::default().with_fragments([divisions.clone(), divisions]);
-        carry_in_place(body, &records, &desc, band()).map(|r| r.kinds().collect())
+        carry_in_place(body, &records, &desc, band(), geom_core::Tol::witness())
+            .map(|r| r.kinds().collect())
     }
 
     /// A vertex inside the walled-off piece lands on it, not on the
@@ -12115,7 +12125,7 @@ mod found_on_a_divided_face {
             .unwrap();
         let desc = desc.with_fragments([divisions.clone(), divisions]);
         assert_eq!(
-            carry_in_place(&body, &records, &desc, band())
+            carry_in_place(&body, &records, &desc, band(), geom_core::Tol::witness())
                 .unwrap()
                 .kinds()
                 .collect::<Vec<_>>(),
@@ -12145,7 +12155,7 @@ mod found_on_a_divided_face {
         let cuts = [cut, super::ChartCuts::default()];
         let desc = Descendants::default().with_cut_ins(&cuts);
         assert_eq!(
-            carry_in_place(&body, &records, &desc, band())
+            carry_in_place(&body, &records, &desc, band(), geom_core::Tol::witness())
                 .unwrap()
                 .kinds()
                 .collect::<Vec<_>>(),

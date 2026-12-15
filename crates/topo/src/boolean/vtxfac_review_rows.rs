@@ -72,6 +72,7 @@ fn classify(
         &crate::sector_shape::SlitTips::default(),
         band(),
         None,
+        geom_core::Tol::witness(),
     )
     .and_then(|read| super::mint_pierce(piercing, read))
     .map(|out| out.classes.into_iter().map(|(_, c)| c).collect())

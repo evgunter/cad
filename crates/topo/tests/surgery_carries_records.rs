@@ -113,7 +113,13 @@ fn every_surgery_verb_carries_a_corner_kiss() {
         "replace_face_offset",
         &offset,
         &outcome
-            .carry_contacts(base.contacts(), &offset, band(), region())
+            .carry_contacts(
+                base.contacts(),
+                &offset,
+                band(),
+                region(),
+                geom_core::Tol::witness(),
+            )
             .unwrap(),
     );
 
@@ -123,7 +129,13 @@ fn every_surgery_verb_carries_a_corner_kiss() {
         "merge_coplanar_faces",
         &merged,
         &outcome
-            .carry_contacts(base.contacts(), &merged, band(), region())
+            .carry_contacts(
+                base.contacts(),
+                &merged,
+                band(),
+                region(),
+                geom_core::Tol::witness(),
+            )
             .unwrap(),
     );
 
@@ -251,7 +263,14 @@ fn a_merges_lineage_names_what_it_made_of_the_cells_it_kills() {
     }
 
     assert_eq!(
-        records.carried_through(0, &topo::Lineage::new(), &cube.body, band(), region()),
+        records.carried_through(
+            0,
+            &topo::Lineage::new(),
+            &cube.body,
+            band(),
+            region(),
+            geom_core::Tol::witness()
+        ),
         Err(CarryRefusal::Unmapped { record: 0, cell: v }),
         "the identity carry refuses the joined-away vertex"
     );
@@ -274,7 +293,13 @@ fn a_touch_the_verb_creates_is_refused_at_rest() {
     let wall = face_at_x(&moved, 1.0);
     let outcome = topo::replace_face_offset(&mut moved, wall, 0.1, tol()).expect("an offset");
     let carried = outcome
-        .carry_contacts(apart.contacts(), &moved, band(), region())
+        .carry_contacts(
+            apart.contacts(),
+            &moved,
+            band(),
+            region(),
+            geom_core::Tol::witness(),
+        )
         .unwrap();
     assert!(carried.is_empty(), "{carried:?}");
     let refused = validate_pseudomanifold(&moved, &carried, tol()).expect_err("a new touch");
@@ -459,7 +484,14 @@ fn a_record_at_a_conventional_vertex_lands_on_its_closed_edge() {
     let records = one_record(&body, Cell::Vertex(v), Cell::Face(under));
     assert_eq!(
         records
-            .carried_through(0, &topo::Lineage::new(), &body, band(), region())
+            .carried_through(
+                0,
+                &topo::Lineage::new(),
+                &body,
+                band(),
+                region(),
+                geom_core::Tol::witness()
+            )
             .map(|r| r.cell_pairs().collect::<Vec<_>>()),
         Ok(vec![(Cell::Edge(disc.edge), Cell::Face(under))])
     );
@@ -483,6 +515,7 @@ fn a_record_whose_cells_map_to_one_cell_is_consumed() {
             &base.body,
             band(),
             region(),
+            geom_core::Tol::witness(),
         )
         .unwrap();
     assert!(carried.is_empty(), "{carried:?}");
@@ -499,6 +532,7 @@ fn a_record_whose_cells_map_to_one_cell_is_consumed() {
             &base.body,
             band(),
             region(),
+            geom_core::Tol::witness(),
         ),
         Err(CarryRefusal::Pair {
             record: 0,

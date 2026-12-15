@@ -99,6 +99,7 @@ fn a_merges_killed_seam_vertex_is_substituted_with_its_edge() {
             &cube.body,
             geom_core::Band::linear(tol()).unwrap(),
             Some(topo::RegionLane::certified()),
+            geom_core::Tol::witness(),
         ),
         Ok([Cited::new(
             Contact::new(&cube.body, kept, Cell::Face(bottom)).unwrap(),

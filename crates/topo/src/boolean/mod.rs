@@ -8017,8 +8017,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         .map(|((c, a_sectors, b_sectors, records, raw, _), lead)| {
             insert::plan_null_pairs(
                 &a, &b, *c, a_sectors, b_sectors, records, raw, &declared, &contacts, op, lead,
-                band,
-                tol,
+                band, tol,
             )
         })
         .collect::<Result<Vec<_>, _>>()?;

@@ -6745,7 +6745,7 @@ pub(super) fn crossing_mapped<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<Result<geom_brep::curve_face::Crossings<T>, SpanVerdict<T>>, BooleanError> {
     let on = geom_brep::curve_pair::Span::new(carrier, span);
-    match geom_brep::curve_face::cross(&on, surface, band) {
+    match geom_brep::curve_face::cross(&on, surface, band, geom_core::Tol::witness()) {
         Ok(found) => Ok(Ok(found)),
         Err(refused) => crossing_refused(
             refused.leading().why,
@@ -8959,6 +8959,7 @@ mod edge_span_tests {
                 t1,
                 band,
                 &super::door_escalates,
+                geom_core::Tol::witness(),
             )
         };
         let long = crossing(0.4 * band.escalate(), (-2.0, 2.0));
@@ -9024,6 +9025,7 @@ mod edge_span_tests {
             core::f64::consts::FRAC_PI_2,
             band,
             &super::door_escalates,
+            geom_core::Tol::witness(),
         );
         assert!(
             matches!(got, Ok(SpanVerdict::Pierce { .. })),
@@ -9078,6 +9080,7 @@ mod edge_span_tests {
             1.0,
             band,
             &super::door_escalates,
+            geom_core::Tol::witness(),
         );
         assert!(
             matches!(got, Ok(SpanVerdict::OffFace)),
@@ -9838,6 +9841,7 @@ mod arc_end_rows {
             1.5 * reach,
             narrow,
             &super::door_escalates,
+            geom_core::Tol::witness(),
         );
         assert!(
             matches!(&got, Err(crate::boolean::BooleanError::Escalated { diag, .. })
@@ -11757,6 +11761,7 @@ mod end_rule_rows {
             1e-3,
             band,
             &super::door_escalates,
+            geom_core::Tol::witness(),
         )
     }
 
@@ -12208,6 +12213,7 @@ mod end_rule_rows {
             0.5,
             band,
             &super::door_escalates,
+            geom_core::Tol::witness(),
         );
         assert!(
             matches!(got, Ok(SpanVerdict::Pierce { t, .. }) if (t - along).abs() < zero),

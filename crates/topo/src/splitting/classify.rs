@@ -729,7 +729,16 @@ mod tests {
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
-        let read = |recorded| super::edge_roots(&line, (0.0, 1.0), &plane, recorded, band);
+        let read = |recorded| {
+            super::edge_roots(
+                &line,
+                (0.0, 1.0),
+                &plane,
+                recorded,
+                band,
+                geom_core::Tol::witness(),
+            )
+        };
         let own = read((true, false));
         assert!(
             matches!(&own, Ok(Ok((roots, true))) if roots.is_empty()),
@@ -1054,6 +1063,7 @@ mod tests {
                     &Span::new(&carrier, (0.0, core::f64::consts::TAU)),
                     &plane.surface(),
                     band,
+                    geom_core::Tol::witness(),
                 )
                 .unwrap_or_else(|r| panic!("{label}: the graze refused, {:?}", r.windows[0].why));
                 let [touch] = got.meetings.as_slice() else {
@@ -1071,6 +1081,7 @@ mod tests {
                     &Span::new(&carrier, (0.0, core::f64::consts::TAU)),
                     &plane.surface(),
                     band,
+                    geom_core::Tol::witness(),
                 );
                 let fault = match &got {
                     Err(refusal) => refusal.windows[0].why,

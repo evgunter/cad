@@ -581,7 +581,8 @@ fn an_end_touchs_arc_inside_the_span_is_read_against_the_face() {
     let line = tangent_line(u, -band().zero() / 2.0);
     for span in [(-0.5, 0.5), (-0.5, 0.0)] {
         let span = Span::new(&line, span);
-        let answer = geom_brep::curve_face::cross(&span, &unit_wall(), band());
+        let answer =
+            geom_brep::curve_face::cross(&span, &unit_wall(), band(), geom_core::Tol::witness());
         let got = face_crossings(
             (&y, Operand::B),
             face,
@@ -1003,7 +1004,8 @@ fn a_spline_crossing_within_its_reach_of_the_trim_refuses() {
             .expect("the brick has the face");
         let surface = y.proven_face(face).expect_described().clone();
         let alone = super::place_meeting(&y, Operand::B, face, &surface, at, None, band());
-        let answer = geom_brep::curve_face::cross(&span, &surface, band());
+        let answer =
+            geom_brep::curve_face::cross(&span, &surface, band(), geom_core::Tol::witness());
         let got = face_crossings(
             (&y, Operand::B),
             face,
@@ -1106,7 +1108,7 @@ fn a_circles_bisected_crossing_on_the_trim_edge_reads_the_edge() {
     );
     let pi = core::f64::consts::PI;
     let span = Span::new(&circle, (pi - 0.2, pi + 0.2));
-    let answer = geom_brep::curve_face::cross(&span, &surface, band());
+    let answer = geom_brep::curve_face::cross(&span, &surface, band(), geom_core::Tol::witness());
     let found = answer.as_ref().expect("the circle crosses the wall");
     let [m] = found.meetings[..] else {
         panic!("one crossing in the span: {:?}", found.meetings);

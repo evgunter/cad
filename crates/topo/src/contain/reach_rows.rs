@@ -191,7 +191,8 @@ fn the_walks_reach_for_the_arc_is_half_the_stretch_the_rows_state() {
     let plane = geom::Surface::Plane {
         frame: geom::Frame::new(arc(0.25), Vec3::unit_y(), Vec3::unit_x()),
     };
-    let found = cross(&span, &plane, band()).expect("the arc crosses the plane once");
+    let found = cross(&span, &plane, band(), geom_core::Tol::witness())
+        .expect("the arc crosses the plane once");
     let [m] = found.meetings[..] else {
         panic!("one crossing: {:?}", found.meetings);
     };

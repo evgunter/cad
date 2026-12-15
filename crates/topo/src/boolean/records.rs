@@ -649,10 +649,17 @@ impl ContactRecords {
         result: &Body<T>,
         band: geom_core::Band,
         region: Option<T::RegionLane>,
+        tol: geom_core::Tol,
     ) -> Result<Self, CarryRefusal> {
-        let [out] =
-            <[Self; 1]>::try_from(self.carried_onto(input, lineage, &[result], band, region)?)
-                .unwrap_or_else(|_| unreachable!("one side carries one list"));
+        let [out] = <[Self; 1]>::try_from(self.carried_onto(
+            input,
+            lineage,
+            &[result],
+            band,
+            region,
+            tol,
+        )?)
+        .unwrap_or_else(|_| unreachable!("one side carries one list"));
         Ok(out)
     }
 
@@ -672,6 +679,7 @@ impl ContactRecords {
         removed: &Body<T>,
         band: geom_core::Band,
         region: Option<T::RegionLane>,
+        tol: geom_core::Tol,
     ) -> Result<Self, CarryRefusal> {
         let removed = RemovedIn {
             body: removed,
@@ -682,6 +690,7 @@ impl ContactRecords {
             lineage,
             (&[result], Some(&removed)),
             (band, region),
+            tol,
         )?)
         .unwrap_or_else(|_| unreachable!("one side carries one list"));
         Ok(out)
@@ -702,8 +711,9 @@ impl ContactRecords {
         sides: &[&Body<T>],
         band: geom_core::Band,
         region: Option<T::RegionLane>,
+        tol: geom_core::Tol,
     ) -> Result<Vec<Self>, CarryRefusal> {
-        self.placed(input, lineage, (sides, None), (band, region))
+        self.placed(input, lineage, (sides, None), (band, region), tol)
     }
 
     /// [`Self::carried_onto`], removed members read in `removed`.
@@ -713,6 +723,7 @@ impl ContactRecords {
         lineage: &crate::Lineage,
         (sides, removed): (&[&Body<T>], Option<&RemovedIn<'_, T>>),
         (band, region): (geom_core::Band, Option<T::RegionLane>),
+        tol: geom_core::Tol,
     ) -> Result<Vec<Self>, CarryRefusal> {
         let rows: Vec<[Cell; 2]> = self.rows.iter().map(|r| r.cells()).collect();
         let mut confirms = Confirms::new(sides.len());
@@ -723,6 +734,7 @@ impl ContactRecords {
             &mut confirms,
             band,
             region,
+            tol,
         )?;
         let mut out: Vec<Self> = sides.iter().map(|_| Self::default()).collect();
         for landing in landed {
@@ -1090,8 +1102,12 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                     .as_ref()
                     .is_none_or(|c| !core::ptr::eq(c.body(), removed.body))
                 {
-                    confirms.removed =
-                        Some(crate::census::RecordConfirm::of(removed.body, band, region, tol));
+                    confirms.removed = Some(crate::census::RecordConfirm::of(
+                        removed.body,
+                        band,
+                        region,
+                        tol,
+                    ));
                 }
                 let confirm = confirms
                     .removed
@@ -1459,6 +1475,7 @@ mod tests {
                 &mut super::Confirms::new(1),
                 band,
                 <f64 as AtRestPolicy>::region_lane(),
+                geom_core::Tol::witness(),
             )
             .map(|landed| landed.len())
         };

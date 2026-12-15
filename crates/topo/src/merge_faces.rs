@@ -205,8 +205,9 @@ impl MergeCoplanarOutcome {
         result: &Body<T>,
         band: geom_core::Band,
         region: Option<T::RegionLane>,
+        tol: geom_core::Tol,
     ) -> Result<crate::boolean::ContactRecords, crate::boolean::CarryRefusal> {
-        records.carried_through(0, &self.lineage(), result, band, region)
+        records.carried_through(0, &self.lineage(), result, band, region, tol)
     }
 
     /// **What the merge made of each cell** (D1): each cell a group
