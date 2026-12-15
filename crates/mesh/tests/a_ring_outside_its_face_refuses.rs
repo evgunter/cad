@@ -5,20 +5,22 @@
 //! (`region::require_fill_bounds_face`). A finer δ chords the curves
 //! closer, and the same body meshes.
 //!
-//! On a plane, cylinder or cone face the chord pass cuts a chord with a
-//! boundary point in its lens (`crates/mesh/README.md` `[mesh.sizing]`,
-//! the rim-chord rule), so the bodies that reached the refusal there mesh
-//! at every δ, closed and enclosing their volume:
+//! On the faces the rim-chord rule reads (`crates/mesh/README.md`
+//! `[mesh.sizing]`) the chord pass cuts a chord with a boundary point in
+//! its lens, so the bodies that reached the refusal there mesh at every
+//! δ, closed and enclosing their volume:
 //!
-//! * **planar** — a disc plate with a hole in the lens of a rim chord,
-//!   and one with a hole in the lens of a crescent hole's concave arc;
+//! * **planar** — a disc plate with a hole in the lens of a rim chord, one
+//!   with a hole in the lens of a crescent hole's concave arc, and flat
+//!   caps pocketed in the lens of a rim chord beside a sphere face, a torus
+//!   face and an oblique cylinder (an elliptic rim);
 //! * **chart** — a cone less a small pocket in the lens of a rim chord,
 //!   in the cone's development, and a cylinder cut obliquely less one in
 //!   the lens of a chord of the cut rim, a sinusoid in its chart. A rim
 //!   square to a cylinder's axis is a line of its chart, whose chords
 //!   have no lens there.
 //!
-//! The refusal is held on a sphere face, which the cut does not read: a
+//! The refusal is held on a sphere face, which the rule does not read: a
 //! ball cut obliquely less a pocket in the chart lens of a chord of the
 //! cut rim. The same holes placed clear of every lens mesh at every δ the
 //! rows run.
@@ -397,4 +399,96 @@ fn a_pocket_in_a_sphere_rim_chords_lens_refuses_until_delta_rounds_the_rim() {
         );
     }
     meshes_closed(&body, 0.01, "the pocket in the lens");
+}
+
+/// The unit ball about [`axis`] cut by the plane z = 0.3.
+fn obliquely_cut_ball() -> topo::AtRestBody<f64> {
+    let ball = tilted_revolve_loop(bulge_loop(vec![
+        (Point2::new(0.0, 1.0), 0.0),
+        (Point2::new(0.0, -1.0), 1.0),
+    ]));
+    less(ball, (-5.0, 5.0), (-5.0, 5.0), (0.3, 5.0))
+}
+
+/// **A pocket in the lens of a plane cap's rim chord beside a sphere
+/// face meshes once the chord is cut.** The ball cut by z = 0.3 has a flat
+/// cap whose rim, a circle, it shares with the sphere; a pocket halfway
+/// from the middle of the cap's second-longest rim chord at δ 1e9 to the
+/// rim lies in that chord's lens. The cap's chord is cut at the pocket's
+/// points' feet, the sphere face reads the same chord, and the body meshes
+/// closed, enclosing its volume.
+#[test]
+fn a_pocket_in_a_caps_rim_chords_lens_beside_a_sphere_meshes() {
+    let z0 = 0.3;
+    let cut = obliquely_cut_ball();
+    let rim = polyline(&cut, |p| (p.z - z0).abs() < 1e-9);
+    let centre = Point3::new(0.0, 0.0, z0);
+    let radius = (1.0f64 - z0 * z0).sqrt();
+    let mut chords: Vec<_> = rim
+        .windows(2)
+        .map(|w| ((w[1] - w[0]).norm(), w[0] + (w[1] - w[0]) * 0.5))
+        .collect();
+    chords.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let m = chords[1].1;
+    let on_rim = centre + (m - centre) * (radius / (m - centre).norm());
+    let body = pocketed(cut, m + (on_rim - m) * 0.5);
+    for delta in [1e9, 1.0, 0.1, 0.03, 0.01] {
+        meshes_closed(&body, delta, "the cap's pocket beside the sphere");
+    }
+}
+
+/// **A pocket in the lens of a plane cap's elliptic rim chord meshes once
+/// the chord is cut.** The cylinder cut obliquely has a flat cap whose rim
+/// is an ellipse; a pocket halfway from the middle of the rim's first
+/// chord at δ 1e9 to the ellipse lies in that chord's lens on the cap.
+#[test]
+fn a_pocket_in_an_elliptic_rim_chords_lens_on_its_cap_meshes() {
+    let (cut, z0, _, _) = obliquely_cut_cylinder();
+    let rim = polyline(&cut, |p| p.z == z0);
+    let centre = Point3::origin() + axis() * (z0 / axis().z);
+    let m = rim[0] + (rim[1] - rim[0]) * 0.5;
+    let on_rim =
+        centre + (m - centre) * (0.5 / (m - (Point3::origin() + axis() * height(m))).norm());
+    let body = pocketed(cut, m + (on_rim - m) * 0.5);
+    for delta in [1e9, 1.0, 0.1, 0.03, 0.01] {
+        meshes_closed(&body, delta, "the elliptic cap's pocket");
+    }
+}
+
+/// **A pocket in the lens of a plane cap's rim chord beside a torus face
+/// meshes.** A puck about `y` rounded by two quarter-torus faces: its top,
+/// a plane at y 0.4, has a rim of radius 0.9 shared with a torus face; a
+/// pocket 0.3 of the way from the middle of the rim's first chord at δ 1e9
+/// to the rim lies in that chord's lens.
+#[test]
+fn a_pocket_in_a_caps_rim_chords_lens_beside_a_torus_meshes() {
+    let round = core::f64::consts::FRAC_PI_8.tan();
+    let lp = bulge_loop(vec![
+        (Point2::new(0.0, 0.0), 0.0),
+        (Point2::new(0.9, 0.0), round),
+        (Point2::new(1.0, 0.1), 0.0),
+        (Point2::new(1.0, 0.3), round),
+        (Point2::new(0.9, 0.4), 0.0),
+        (Point2::new(0.0, 0.4), 0.0),
+    ]);
+    let vp = Profile::new(SketchPlane::xy(), vec![lp])
+        .validate(Tol::witness())
+        .expect("the profile validates");
+    let about = sweep::RevolveAxis {
+        origin: Point2::new(0.0, 0.0),
+        dir: Vec2::new(0.0, 1.0),
+    };
+    let puck = sweep::revolve(&vp, about, sweep::Revolution::Full, Tol::witness())
+        .expect("the profile revolves")
+        .body;
+    let rim = polyline(&puck, |p| {
+        (p.y - 0.4).abs() < 1e-9 && (p.x.hypot(p.z) - 0.9).abs() < 1e-6
+    });
+    let centre = Point3::new(0.0, 0.4, 0.0);
+    let m = rim[0] + (rim[1] - rim[0]) * 0.5;
+    let on_rim = centre + (m - centre) * (0.9 / (m - centre).norm());
+    let body = pocketed(puck, m + (on_rim - m) * 0.3);
+    for delta in [1e9, 1.0, 0.1, 0.03, 0.01] {
+        meshes_closed(&body, delta, "the puck's pocket beside the torus");
+    }
 }
