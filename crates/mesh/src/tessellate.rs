@@ -750,8 +750,15 @@ fn tessellate_impl(
                     });
                     break;
                 }
+                let Some(solid) = body.solid_of_face(face.face) else {
+                    refusal = Some(TessellateError::MissingEntity {
+                        what: "a face's solid",
+                    });
+                    break;
+                };
                 patches.push(FacePatch {
                     face: face.face,
+                    solid,
                     triangles,
                 });
             }
@@ -789,6 +796,7 @@ fn tessellate_impl(
             positions,
             patches,
             boundaries,
+            chordal,
         },
         shared_below as u32,
         eps,
