@@ -8385,6 +8385,21 @@ mod lane_scratch {
                     println!("CELL r {r} c {c}: boolean panics");
                     continue;
                 };
+                if std::env::var_os("LANE_BODYDUMP").is_some() {
+                    let b: &topo::Body<f64> = &body;
+                    let mut vs: Vec<String> = b.vertex_points().map(|(k, p)| format!("{k:?} {:e} {:e} {:e}", p.x, p.y, p.z)).collect();
+                    vs.sort();
+                    for v in &vs { eprintln!("BVTX {v}"); }
+                    for (ek, _) in b.edges() {
+                        if let Ok(c) = crate::boundary::edge_curve(b, ek) { eprintln!("BEDGE {ek:?} {:?} params {:?}", c.carrier(), c.params()); }
+                    }
+                    for (fk, _) in b.faces() {
+                        if let Ok(sf) = b.face_surface(fk) { eprintln!("BFACE {fk:?} {sf:?}"); }
+                    }
+                    let mut h: u64 = 0xcbf29ce484222325;
+                    for byte in format!("{:?}", b).bytes() { h = (h ^ u64::from(byte)).wrapping_mul(0x100000001b3); }
+                    eprintln!("BODYHASH {h:016x}");
+                }
                 for &delta in &ds {
                     crate::lane_probe::set_label(&format!("r{r}_c{c}_d{delta:e}"));
                     let res = match crate::tessellate(&body, delta, Tol::witness()) {
