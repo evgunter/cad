@@ -4,6 +4,8 @@ kind: issue
 title: A bridge union carries a plate–rod touch line onto two edges tangent at a point no vertex names, so the gate cannot read the tie
 status: open
 opened: 2026-12-15
+priority: P1
+cost: M
 ---
 
 
