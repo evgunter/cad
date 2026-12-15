@@ -1281,8 +1281,12 @@ failure-output = "immediate-final"
 # The cone-apex row whose kernel limit now pins its stop (PR 9029); the
 # hosted probe's full parallel pass read it 0.20 to 0.33 s:
 #    0.33 s  sweep::all a_cone_apex_on_an_edge::an_edge_ending_just_off_the_apex_refuses_box_first_and_builds_cone_first
+# The pole-climb row whose arc sweeps under four thirds of a turn, past
+# the bar alone when PR 8997's markers edited its file (hosted, alone):
+#    0.435 s geom-brep props::curved::pole_climb_rows::an_arc_whose_circulation_is_unread_sweeps_under_four_thirds_of_a_turn
 default-filter = """
 not (
+  (binary_id(geom-brep) & test(=props::curved::pole_climb_rows::an_arc_whose_circulation_is_unread_sweeps_under_four_thirds_of_a_turn)) |
   (binary_id(sweep::all) & test(=snowman::a_cap_thinner_than_delta_bounds_a_region)) |
   (binary_id(stl::all) & (test(=a_mesh_that_bounds_no_region_is_not_written::a_rod_in_a_cavity_is_written_only_at_a_delta_that_parts_its_faces) | test(=a_mesh_that_bounds_no_region_is_not_written::a_thin_ring_is_written_only_at_a_delta_that_parts_its_faces))) |
   (binary_id(geom-brep) & test(=polygon_orientation::rows::a_loop_wound_round_many_times_reads_its_sign)) |
