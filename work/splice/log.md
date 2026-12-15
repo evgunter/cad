@@ -2606,3 +2606,5 @@ Not taken: R1 m2 (noted in the body), m4 (moot), s3; R2 S2.
 - F4: `Junction.rim` deleted, plus a P2 row. F5 and F6 done: the tangent arms are folded into `record_tangency`. F7: rows filed.
 - Gates: hosted green except `offer_rows::every_withdrawn_tolerance_stays_withdrawn`, which is red on main and held by GREEN. demo-tour 28/28.
 No re-review, since F2 is not a bug fix. My merge was refused: the PR conflicts with main. Sent it back to H to merge main in.
+
+2026-12-15 02:52Z — **PR 9310 MERGED** at a4a78c0514 (merge 7c84680738), on judgement past the one red slow-set row `offer_rows::every_withdrawn_tolerance_stays_withdrawn`. That row is red on main and held by GREEN. The resolved conflict was a tracker row only. I closed the reuse row with pr 9310: decision 2 landed, decision 1 was dropped by Ev, and its cost stands, with the per-step gate row as the next lever. Lane H is archived.
