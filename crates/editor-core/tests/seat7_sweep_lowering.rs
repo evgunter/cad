@@ -231,6 +231,10 @@ fn both_sweeps_evaluate_in_one_document() {
 /// `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`;
 /// `kitchen_sink`'s earlier pin was blessed without that move, on
 /// `work/formwords/kitchen-sinks-pin-from-7938-was-blessed-without-8072s-move-and-is-pinned-unjudged.md`.
+/// All three moved again at PR 9108, on
+/// `work/boxfinish/the-seat-digests-of-four-documents-moved-at-9108-and-are-pinned-unjudged.md`,
+/// and `cut_cylinder` once more at PR 9159, on
+/// `work/conic/cut-cylinders-seat-digest-moved-again-at-9159-and-is-pinned-unjudged.md`.
 /// `die` is judged.
 ///
 /// `boss_union` moved again when an arc's carrier and wall frames turned
@@ -247,9 +251,9 @@ fn the_sweep_documents_evaluate_to_their_committed_digests() {
         ("die", 0xb452_9986_25d0_1cab),
         ("corner_table", 0x79a8_e5ee_1be4_a914),
         // This and the two below: pinned unjudged (the doc's `Pinned, unjudged` paragraph).
-        ("cut_cylinder", 0x99c1_525e_17a3_bba9),
-        ("boss_union", 0x38bc_596c_0ed0_7f95),
-        ("kitchen_sink", 0x1981_eade_2e8c_0957),
+        ("cut_cylinder", 0xcb26_7475_659e_a4fa),
+        ("boss_union", 0x9af2_d73e_091f_b731),
+        ("kitchen_sink", 0x839c_73b9_6345_e555),
     ];
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in rows {
