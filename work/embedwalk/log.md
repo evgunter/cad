@@ -325,3 +325,12 @@ evidence. (EMBEDCONE orchestrator)
   - two module docs are stale.
 
   Waiting on R2.
+- 2026-12-15 — PR 9355 fix pass at `764e44a11e`:
+  - all 26 mutants red on named rows; rows green at three ε;
+  - main merged twice;
+  - `topo` slow set matches main;
+  - `sweep` slow-set pair still running;
+  - new P1 `a-column-beside-a-shared-meridian-near-a-pole-is-placed-only-by-the-point-door`.
+
+  Main's census is red in a new way: ONEROUND's PR 9030 merged without re-pinning `clearance.rs`, `injective.rs` and `separation.rs`. Its cause is traced on GREEN's open row `main-red-the-endpoint-census-reads-366-in-topo-injective-against-a-pin-of-364` (PICKUP noted the three files there). SECTARMS' spline_face row was picked up and closed by PICKUP in PR 9403.
+- 2026-12-15 — Ev OK'd taking EMBEDCORNER's needle row (EMBEDCORNER has no orchestrator). `curved-far-corner` was dispatched, H/DUAL, and logged on EMBEDCORNER's log.
