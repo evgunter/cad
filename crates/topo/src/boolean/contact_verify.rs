@@ -164,8 +164,9 @@ pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
 /// Limb 2 and the drift are the edge certifier's own readings, so the
 /// discipline between samples is shared rather than mirrored.
 /// [`TangentVerdict::Touch`] carries the touch's margin
-/// ([`tangent_locus_relation`]). Along a line its lever arms reach over
-/// the two faces' meet ([`table_extent`]).
+/// ([`tangent_locus_relation`]). Its lever arms reach over the two
+/// faces' meet ([`TouchReach`]), and a face whose cover does not read
+/// refuses (`NotCertifiable`).
 #[allow(clippy::too_many_arguments)]
 pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
     a: &Body<T>,
@@ -189,11 +190,14 @@ pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
             reach: crate::contact::ContactReach::Unread,
         })?,
     );
-    // Along a line the arms reach over the two faces' meet, as the glue
-    // door's and the census's do.
-    let reach = carrier
-        .as_line()
-        .and_then(|_| super::common_reach((a, fa), (b, fb), band).ok());
+    // The arms reach over the two faces' meet, as the glue door's and the
+    // census's do; a face whose cover does not read refuses.
+    let reach = super::touch_reach((a, fa), (b, fb), carrier, band).map_err(|_| {
+        ContactRefusal::NotCertifiable {
+            what: "a face of the pair has no cover to read the two faces' meet",
+            reach: crate::contact::ContactReach::Unread,
+        }
+    })?;
     Ok(tangent_locus_relation_within(
         face_a.expect_described(),
         face_a.sense(),
@@ -201,7 +205,7 @@ pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
         face_b.sense(),
         carrier,
         (t0, t1),
-        reach,
+        Some(reach),
         band,
     ))
 }
@@ -251,7 +255,7 @@ pub(in crate::boolean) fn tangent_locus_relation_within<T: Decide + crate::props
     sense2: bool,
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
-    reach: Option<geom_brep::ExtentBall<T>>,
+    reach: Option<TouchReach<T>>,
     band: Band,
 ) -> TangentVerdict {
     tangent_table(
@@ -289,7 +293,7 @@ pub(crate) fn tangency_reading<T: Decide + crate::props::AtRestPolicy>(
     sense2: bool,
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
-    reach: Option<geom_brep::ExtentBall<T>>,
+    reach: Option<TouchReach<T>>,
     band: Band,
 ) -> TangentVerdict {
     tangent_table(
@@ -304,21 +308,39 @@ pub(crate) fn tangency_reading<T: Decide + crate::props::AtRestPolicy>(
     )
 }
 
-/// The cap on the table's lever arms ([`tangent_table`]): the locus's
-/// extent over `[t0, t1]`, which its samples span, or the larger of it
-/// and `reach`'s diameter where the caller names the ball the verdict is
-/// used over. Only the second is from above over what the verdict is
-/// consumed on, and a face pair's line names it: at the glue door, at
-/// rest, and at [`tangent_pair_relation`]. The others lever at the locus alone: a circle, whose
-/// readings are invariant under its turn, and the glue door's overlaps
-/// that are no length.
+/// **The extent a face pair's touch along its locus is read over**
+/// (`crates/topo/README.md`, tier 3′): the two faces' meet, measured two
+/// ways ([`super::touch_reach`], the one constructor). Along a line, and
+/// round a coaxial circle, the two carriers do not part, so the second
+/// order, a sagitta across the locus, is levered at the meet's reach
+/// from the locus; the readings that move in every direction are
+/// levered at its diameter.
+#[derive(Clone, Copy, Debug)]
+pub struct TouchReach<T: geom_core::Real> {
+    /// The meet's diameter.
+    pub(in crate::boolean) whole: geom_core::Lever<T>,
+    /// The meet's farthest distance from the locus.
+    pub(in crate::boolean) across: geom_core::Lever<T>,
+}
+
+/// The caps on the table's lever arms ([`tangent_table`]), `(extent,
+/// across)`: the first caps every arm but the second order's, which the
+/// second caps. With no `reach` both are the locus's extent over
+/// `[t0, t1]`, which its samples span: the surface-level door
+/// ([`tangent_locus_relation`]), which knows no faces, and the glue
+/// door's overlaps that are no length. With one, `extent` is the larger
+/// of the locus's extent and the meet's diameter and `across` the meet's
+/// reach from the locus ([`TouchReach`]), each from above over what the
+/// verdict is consumed on.
 fn table_extent<T: Decide>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
-    reach: Option<geom_brep::ExtentBall<T>>,
-) -> geom_core::Lever<T> {
+    reach: Option<TouchReach<T>>,
+) -> (geom_core::Lever<T>, geom_core::Lever<T>) {
     let locus = geom_brep::edge_extent_sup(carrier, t0, t1);
-    reach.map_or(locus, |reach| locus.max(reach.diameter()))
+    reach.map_or((locus, locus), |reach| {
+        (locus.max(reach.whole), reach.across)
+    })
 }
 
 /// **Whether the table's in-band reading `diag` is a bend that changes
@@ -344,16 +366,16 @@ pub(in crate::boolean) fn bend_changes_sign<T: Decide>(
     s1: &geom::Surface<T>,
     s2: &geom::Surface<T>,
     carrier: &Curve3<T>,
-    (t0, t1, reach): (T, T, Option<geom_brep::ExtentBall<T>>),
+    (t0, t1, reach): (T, T, Option<TouchReach<T>>),
     band: Band,
 ) -> bool {
     if diag.predicate != Some(SECOND_ORDER) {
         return false;
     }
-    let extent = table_extent(carrier, (t0, t1), reach);
+    let (_, across) = table_extent(carrier, (t0, t1), reach);
     signs_both_ways((0..CERT_SAMPLES).map(|i| {
         let (p, tau) = carrier.ders1(schedule_param(t0, t1, i, CERT_SAMPLES));
-        let arm = geom_brep::folded_lever(s1, s2, p, extent);
+        let arm = geom_brep::folded_lever(s1, s2, p, across);
         let bend = Margin::sagitta(tangent_jet(s1, s2, p, tau).kappa_rel, arm);
         crate::validate::decide("contact_tangent_bend_sign", bend, band)
     }))
@@ -407,7 +429,7 @@ fn tangent_table<T: Decide + crate::props::AtRestPolicy>(
     s2: &geom::Surface<T>,
     sense2: bool,
     carrier: &Curve3<T>,
-    (t0, t1, reach): (T, T, Option<geom_brep::ExtentBall<T>>),
+    (t0, t1, reach): (T, T, Option<TouchReach<T>>),
     claim: Claim,
     band: Band,
 ) -> TangentVerdict {
@@ -423,7 +445,7 @@ fn tangent_table<T: Decide + crate::props::AtRestPolicy>(
     // lever arm is `f64::MAX` and every angular margin reads definite at a
     // lever no configuration is consumed over; from above, because the
     // parallel reading's Zero is what verifies the contact.
-    let extent = table_extent(carrier, (t0, t1), reach);
+    let (extent, across) = table_extent(carrier, (t0, t1), reach);
     // Off the axis of a torus or cone the drift has no argument, so no
     // pass reads it, and no finer schedule is read for it.
     let mut argued = None;
@@ -445,7 +467,7 @@ fn tangent_table<T: Decide + crate::props::AtRestPolicy>(
                 (s2, sense2),
                 (carrier, t0, t1, samples),
                 argued.unwrap_or_else(|_| T::zero()),
-                extent,
+                (extent, across),
                 claim,
                 band,
                 &mut sag_logs,
@@ -592,7 +614,7 @@ fn tangent_pass<T: Decide>(
     (s2, sense2): (&geom::Surface<T>, bool),
     (carrier, t0, t1, samples): (&Curve3<T>, T, T, u32),
     drift: T,
-    extent: geom_core::Lever<T>,
+    (extent, across): (geom_core::Lever<T>, geom_core::Lever<T>),
     claim: Claim,
     band: Band,
     sag_logs: &mut Vec<geom_core::k_stats::Detached>,
@@ -626,6 +648,8 @@ fn tangent_pass<T: Decide>(
         // whether the faces' materials agree or oppose is read against
         // the claim once the sample reads tangent (3).
         let arm = geom_brep::folded_lever(s1, s2, p, extent);
+        // The second order's arm: a sagitta across the locus ([`TouchReach`]).
+        let sag_arm = geom_brep::folded_lever(s1, s2, p, across);
         let reading = geom_brep::gradient_alignment(
             "contact_tangent_opposed",
             s1,
@@ -661,7 +685,7 @@ fn tangent_pass<T: Decide>(
         // second-order margin is therefore computed first and ACTED ON
         // last — computing it early must not let it refuse before the
         // first-order test (which can rule the pair out) has spoken.
-        let so = Margin::sagitta(jet.kappa_rel.abs() - drift, arm);
+        let so = Margin::sagitta(jet.kappa_rel.abs() - drift, sag_arm);
         // Both readings run detached so the second-order one's
         // escalation reaches the frame's log only where the outcome
         // rests on it (`k_stats::splice_superseded`, below).
@@ -711,7 +735,7 @@ fn tangent_pass<T: Decide>(
             let (at, log) = geom_core::k_stats::detached(|| {
                 crate::validate::decide(
                     "contact_tangent_second_order_at",
-                    Margin::sagitta(jet.kappa_rel.abs(), arm),
+                    Margin::sagitta(jet.kappa_rel.abs(), sag_arm),
                     band,
                 )
             });
@@ -769,8 +793,10 @@ fn tangent_pass<T: Decide>(
                 sign: Sign::Positive,
                 ..
             }) if claim == Claim::Contact => {
-                let crescent =
-                    Margin::sagitta(geom_brep::material_kappa_rel(jet.kappa_rel, sense1), arm);
+                let crescent = Margin::sagitta(
+                    geom_brep::material_kappa_rel(jet.kappa_rel, sense1),
+                    sag_arm,
+                );
                 match crate::validate::decide_reported("contact_tangent_overlap", crescent, band) {
                     Ok(Decided {
                         sign: Sign::Negative,

@@ -609,6 +609,15 @@ impl ExtentBall<f64> {
     }
 }
 
+/// **The farthest a region stands from `around`** (a line or a circle):
+/// `cover`'s far range about it ([`Cover::range_about`]) as a lever, from
+/// above, so a sagitta levered at it across the site bounds the region's
+/// parting from above.
+#[must_use]
+pub fn cover_reach_about<T: Real>(cover: &Cover<T>, around: &Around<T>) -> Lever<T> {
+    Lever::of_consumed_extent(cover.range_about(around).1)
+}
+
 /// **The farthest an arc of `carrier` over `[t0, t1]` stands from
 /// `pivot`**: its cover's far distance ([`Cover::distance_range`]),
 /// poison where the carrier has no cover over the span.

@@ -7839,8 +7839,12 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
     errors: &mut Vec<ValidationError>,
 ) {
     use crate::contact::TangentVerdict;
-    let (carrier, overlap) = match crate::boolean::tangent_pair_at_rest(body, a, b, band) {
-        Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) => (carrier, overlap),
+    let (carrier, overlap, reach) = match crate::boolean::tangent_pair_at_rest(body, a, b, band) {
+        Ok(crate::boolean::RestTangent::Locus {
+            carrier,
+            overlap,
+            reach,
+        }) => (carrier, overlap, reach),
         Ok(_) => return,
         Err(refusal) => {
             errors.push(pair_lane_refused(a, b, refusal));
@@ -7851,8 +7855,7 @@ fn same_solid_tangent_pair<T: Decide + crate::props::AtRestPolicy>(
     let line = match crate::boolean::rest_line_in_both_faces(
         body,
         [a, b],
-        carrier,
-        overlap,
+        (carrier, overlap, reach),
         band,
         line_unread(a, b),
     ) {
@@ -11901,12 +11904,16 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
         },
         verdict,
     };
-    let (carrier, overlap) = match crate::boolean::tangent_pair_at_rest(body, a, b, band) {
+    let (carrier, overlap, reach) = match crate::boolean::tangent_pair_at_rest(body, a, b, band) {
         Ok(crate::boolean::RestTangent::Apart) => {
             errors.push(stale);
             return;
         }
-        Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) => (carrier, overlap),
+        Ok(crate::boolean::RestTangent::Locus {
+            carrier,
+            overlap,
+            reach,
+        }) => (carrier, overlap, reach),
         Ok(crate::boolean::RestTangent::NotTangent(verdict)) => {
             errors.push(contradicted(verdict));
             return;
@@ -11941,8 +11948,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
     let through = crate::boolean::rest_line_in_both_faces(
         body,
         [a, b],
-        carrier,
-        overlap,
+        (carrier, overlap, reach),
         band,
         line_unread(a, b),
     );
@@ -21455,7 +21461,10 @@ mod two_carrier_records {
             let r = rig(&outline, (-1.0, 5.0), (-0.5, 0.5));
             let b = Band::linear(Tol::witness()).unwrap();
             let line = crate::boolean::tangent_pair_at_rest(&r.body, r.wall, r.top, b);
-            let Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) = line else {
+            let Ok(crate::boolean::RestTangent::Locus {
+                carrier, overlap, ..
+            }) = line
+            else {
                 unreachable!("the sheet and the plate derive their tangent line");
             };
             let held = core::cell::Cell::new(0);
@@ -21491,7 +21500,10 @@ mod two_carrier_records {
             );
             let b = Band::linear(Tol::witness()).unwrap();
             let line = crate::boolean::tangent_pair_at_rest(&r.body, r.wall, r.top, b);
-            let Ok(crate::boolean::RestTangent::Locus { carrier, overlap }) = line else {
+            let Ok(crate::boolean::RestTangent::Locus {
+                carrier, overlap, ..
+            }) = line
+            else {
                 unreachable!("the sheet and the plate derive their tangent line");
             };
             let read = crate::boolean::line_through_both_faces(
@@ -23172,14 +23184,23 @@ mod same_solid_tangent_lines {
     /// walls are the only faces on the lane. The census with no
     /// record, and what it says of the two walls.
     fn walls(
+        a: (CylFrame, bool, f64),
+        b: (CylFrame, bool, f64),
+        one_solid: bool,
+    ) -> (Vec<ValidationError>, Vec<String>) {
+        walls_of(a, (b, (0.2, 0.8)), one_solid)
+    }
+
+    /// [`walls`] with the second sheet over heights `zb` along the axis.
+    fn walls_of(
         (a, sense_a, ua): (CylFrame, bool, f64),
-        (b, sense_b, ub): (CylFrame, bool, f64),
+        ((b, sense_b, ub), zb): ((CylFrame, bool, f64), (f64, f64)),
         one_solid: bool,
     ) -> (Vec<ValidationError>, Vec<String>) {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
         let (fa, _) = cyl_wall_sheet_keyed(&mut body, a, CylKey::Bare, (-ua, ua), (0.0, 1.0), tol);
-        let (fb, _) = cyl_wall_sheet_keyed(&mut body, b, CylKey::Bare, (-ub, ub), (0.2, 0.8), tol);
+        let (fb, _) = cyl_wall_sheet_keyed(&mut body, b, CylKey::Bare, (-ub, ub), zb, tol);
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
         crate::test_support_fixtures::set_sheet_sense(&mut body, fa, sense_a, Tol::witness());
         crate::test_support_fixtures::set_sheet_sense(&mut body, fb, sense_b, Tol::witness());
@@ -23297,41 +23318,63 @@ mod same_solid_tangent_lines {
     }
 
     /// A unit cylinder holding a bore of radius 1 − δ tangent to it from
-    /// inside: κ_rel = δ / (1 − δ), read over the two walls' meet
-    /// (`crates/topo/README.md`, tier 3′), which is the whole bore, where
-    /// the walls part by up to 2δ. At δ three escalation bands the
-    /// second order is definite, so the pass reads a touch in one solid,
-    /// whose cusp edges the body does not have: a defect. At δ one band
-    /// it is in band and the pass escalates, never reading the residue
-    /// into a touch. The bore's two line edges lie in band of the
-    /// cylinder's carrier, so whether each lies in it escalates too
-    /// ([`sweep_edge_in_curved_face`]).
+    /// inside, in one solid with no record: the bore a sheet over ±`ub`
+    /// rad and heights `zb`, which parts from the wall by at most
+    /// δ(1 − cos ub). Along the ruling the two walls do not part, so the
+    /// second order, κ_rel = δ / (1 − δ), is a sagitta levered at how far
+    /// the walls' meet stands from the ruling, not at its length along it
+    /// (`crates/topo/README.md`, tier 3′). Each sheet below parts by under
+    /// a band: the pass escalates (on the second order, or nearer the
+    /// band on the locus's own reading first), never reading the residue
+    /// into a touch, whatever the bore's height (red where it is
+    /// levered at the meet's diameter: δ three bands over ±0.3 and δ
+    /// thirty bands over ±0.02 read definite and find the touch's cusp
+    /// edges missing). A bore parting by four bands reads definite, and the
+    /// body lacks the cusp edges a touch in one solid needs: a defect. The
+    /// bore's line edges lie in band of the wall's carrier, so whether each
+    /// lies in it escalates too ([`sweep_edge_in_curved_face`]), or, far
+    /// inside the band, their wedge in the wall is undecided.
     #[test]
-    fn a_near_equal_bore_in_one_solid_reads_its_second_order_over_the_walls_meet() {
+    fn a_near_equal_bore_in_one_solid_reads_its_second_order_across_the_ruling() {
         let escalate = Band::linear(Tol::witness()).unwrap().escalate();
-        let bore = |d: f64| {
-            walls(
+        let bore = |bands: f64, ub: f64, zb: (f64, f64)| {
+            let d = bands * escalate;
+            walls_of(
                 (frame(0.0, 1.0, 1.0), true, 0.5),
-                (frame(d, 1.0 - d, 1.0), false, 0.3),
+                ((frame(d, 1.0 - d, 1.0), false, ub), zb),
                 true,
             )
         };
-        let (errors, said) = bore(3.0 * escalate);
+        let reads_no_touch =
+            |said: &[String]| !said.iter().any(|s| s.contains("cusp") || s == "touch");
+        for (what, bands, ub, zb) in [
+            ("δ three bands over ±0.3", 3.0, 0.3, (0.2, 0.8)),
+            (
+                "δ three bands over ±0.3, a tenth as tall",
+                3.0,
+                0.3,
+                (0.45, 0.55),
+            ),
+            ("δ thirty bands over ±0.02", 30.0, 0.02, (0.2, 0.8)),
+        ] {
+            let (errors, said) = bore(bands, ub, zb);
+            assert!(
+                said.last().map(String::as_str) == Some("escalated contact_tangent_second_order")
+                    && reads_no_touch(&said),
+                "{what}: the second order escalates and reads no touch: {said:?} {errors:?}"
+            );
+        }
+        // Nearer still, the locus's own reading may escalate first.
+        let (errors, said) = bore(1.0, 0.3, (0.2, 0.8));
+        assert!(
+            said.last().is_some_and(|s| s.starts_with("escalated ")) && reads_no_touch(&said),
+            "δ one band over ±0.3: the residue escalates and reads no touch: {said:?} {errors:?}"
+        );
+        let (errors, said) = bore(100.0, 0.3, (0.2, 0.8));
         assert_eq!(
             said,
-            [
-                "escalated pm_census_ef_curved_residual",
-                "escalated pm_census_ef_curved_residual",
-                "cusp edges missing"
-            ],
-            "δ three bands: {errors:?}"
-        );
-        let (errors, said) = bore(escalate);
-        assert!(
-            !said.is_empty()
-                && said.iter().all(|s| s.starts_with("escalated "))
-                && !said.iter().any(|s| s.contains("cusp")),
-            "δ one band: the residue escalates and reads no touch: {said:?} {errors:?}"
+            ["cusp edges missing"],
+            "δ a hundred bands over ±0.3: {errors:?}"
         );
     }
 }
