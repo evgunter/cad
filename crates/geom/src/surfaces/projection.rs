@@ -39,15 +39,16 @@
 //!   most [`PROJECT_MAX_ITERS`] steps, each clamped to the knot
 //!   domain rectangle (clamped-v1 surfaces; periodic wraparound is a
 //!   designed absence until the periodic form exists).
-//! - **Acceptance**: the Book's *cosine* condition, **both** directions
+//! - **Settling**: the Book's *cosine* condition, **both** directions
 //!   `|S_u·r| ≤ ε₂·|S_u|·|r|` **and** `|S_v·r| ≤ ε₂·|S_v|·|r|` with
-//!   ε₂ = [`PROJECT_EPS_COSINE`]; or the iteration's own *progress*
-//!   (`crate::projection_policy`, "Where Newton stops"), read off the
-//!   step's length through the chart, `|Δu·S_u + Δv·S_v|` (a
-//!   domain-edge foot stops there: the clamp pins the parameters and
-//!   the step is zero).
-//! - **Non-convergence** is the typed [`SurfaceProjectionInconclusive`]
-//!   refusal — never a best-effort answer.
+//!   ε₂ = [`PROJECT_EPS_COSINE`]; or an exact zero step through the
+//!   chart, `|Δu·S_u + Δv·S_v| = 0` (a domain-edge foot settles there:
+//!   the clamp pins the parameters).
+//! - **Stopping short** (`crate::projection_policy`, "Where Newton
+//!   stops"): an iterate repeated, degenerate arithmetic, or the budget
+//!   end the run in the typed [`SurfaceProjectionInconclusive`], which
+//!   carries the nearest iterate, a distance bound from above and
+//!   nothing tighter — never a foot.
 //!
 //! # Honesty, in two parameters
 //!
@@ -62,7 +63,8 @@
 use geom_core::{Bounds, CertifiedBounds, Point3, Readable, Real};
 
 use crate::projection_policy::{
-    PROJECT_EPS_COSINE, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, Progress, mid,
+    Held, Nearest, PROJECT_EPS_COSINE, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, ProjectionStop,
+    mid,
 };
 use crate::surfaces::NurbsSurface;
 
@@ -81,7 +83,7 @@ use crate::surfaces::NurbsSurface;
 /// exits** — the *cosine* one, where its coefficients
 /// are the acceptance quantities in both directions and the dropped terms
 /// are at most `ε₂·|S_u|·|du*/dp|` and `ε₂·|S_v|·|dv*/dp|`. The
-/// *progress* exit fires at any foot whose steps stop falling rather
+/// *zero-step* exit fires at any foot whose step is exactly zero rather
 /// than only at a domain edge, and holds no orthogonality condition.
 /// Every VALUE channel is the plain-`T` run's bit-identically (D9); only
 /// the tangents are at stake; `geom/tests/dual_foot_tangent.rs` pins it.
@@ -103,38 +105,36 @@ pub struct SurfaceProjection<T: Real> {
     pub iterations: usize,
 }
 
-/// The typed non-convergence refusal: Newton spent its fixed budget
-/// without meeting any acceptance condition (or hit a singular
-/// Jacobian / poisoned arithmetic). Carries the last state honestly —
-/// nothing here can be mistaken for a foot point.
+/// **The typed refusal of a run that stopped short of a foot**
+/// (`crate::projection_policy`, "Stopping short"): the stop, and the
+/// nearest iterate the run held, whose distance bounds the query
+/// point's distance from the surface above and nothing tighter
+/// ([`NurbsSurface::stopped_at`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SurfaceProjectionInconclusive {
     /// Newton steps consumed.
     pub iterations: usize,
-    /// The last `u` iterate.
-    pub last_u: f64,
-    /// The last `v` iterate.
-    pub last_v: f64,
-    /// `|S_u·r|` there (NaN when arithmetic poisoned).
-    pub last_orthogonality_u: f64,
-    /// `|S_v·r|` there (NaN when arithmetic poisoned).
-    pub last_orthogonality_v: f64,
-    /// `|S − P|` there (NaN when arithmetic poisoned).
-    pub last_distance: f64,
+    /// What stopped the run.
+    pub stop: ProjectionStop,
+    /// The nearest iterate's `u` (NaN where the run held none).
+    pub nearest_u: f64,
+    /// The nearest iterate's `v` (NaN where the run held none).
+    pub nearest_v: f64,
+    /// `|S − P|` there, read at `f64` (NaN where the run held none).
+    pub nearest_distance: f64,
 }
 
 impl core::fmt::Display for SurfaceProjectionInconclusive {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "surface projection inconclusive after {} iterations at \
-             (u, v) = ({}, {}) (orthogonality {}/{}, distance {})",
+            "surface projection stopped short after {} iterations, as {}: its nearest \
+             iterate is (u, v) = ({}, {}), at distance {}",
             self.iterations,
-            Readable(self.last_u),
-            Readable(self.last_v),
-            Readable(self.last_orthogonality_u),
-            Readable(self.last_orthogonality_v),
-            Readable(self.last_distance)
+            self.stop,
+            Readable(self.nearest_u),
+            Readable(self.nearest_v),
+            Readable(self.nearest_distance)
         )
     }
 }
@@ -229,41 +229,41 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         let mut u = seed_u.clamp(ulo, uhi);
         let mut v = seed_v.clamp(vlo, vhi);
         let mut iterations = 0usize;
-        let mut last_fu = f64::NAN;
-        let mut last_fv = f64::NAN;
-        let mut last_dist = f64::NAN;
-        let mut progress = Progress::new();
-        while iterations < PROJECT_MAX_ITERS {
-            // A NaN seed has no window: the projection is inconclusive.
+        let mut nearest = Nearest::new();
+        let mut held = Held::new();
+        let stop = loop {
+            if iterations == PROJECT_MAX_ITERS {
+                break ProjectionStop::Budget;
+            }
+            // A NaN seed has no window.
             let Some(win) = self.window_at(u, v) else {
-                break;
+                break ProjectionStop::Degenerate;
             };
             // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — project_from_seed:
-            //   Newton's iterate or the foot its progress stopped at, the foot project returns
+            //   Newton's iterate, the foot project returns
             let j = win.ders_in_span(T::from_computed(u), T::from_computed(v));
             let r = j.point - p;
             // The iteration reads structure through the brackets; the
             // T-valued jet above is what the accepted payload is built
             // from (module docs: f64 structure, T payload).
             let dist = mid(r.norm());
+            nearest.offer((u, v), dist);
             let fu = mid(j.du.dot(r));
             let fv = mid(j.dv.dot(r));
-            last_fu = fu;
-            last_fv = fv;
-            last_dist = dist;
             let speed_u = mid(j.du.norm());
             let speed_v = mid(j.dv.norm());
-            // Acceptance: the two cosines together.
+            let settled = SurfaceProjection {
+                u,
+                v,
+                foot: j.point,
+                distance: r.norm(),
+                iterations,
+            };
+            // Settled: the two cosines together.
             if fu.abs() <= PROJECT_EPS_COSINE * speed_u * dist
                 && fv.abs() <= PROJECT_EPS_COSINE * speed_v * dist
             {
-                return Ok(SurfaceProjection {
-                    u,
-                    v,
-                    foot: j.point,
-                    distance: r.norm(),
-                    iterations,
-                });
+                return Ok(settled);
             }
             // The 2×2 Newton system, explicit inverse, fixed order.
             let a = mid(j.du.dot(j.du)) + mid(j.duu.dot(r));
@@ -273,45 +273,62 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             let step_u = -(d * fu - b * fv) / det;
             let step_v = -(a * fv - b * fu) / det;
             if !step_u.is_finite() || !step_v.is_finite() {
-                break;
+                break ProjectionStop::Degenerate;
             }
             let un = (u + step_u).clamp(ulo, uhi);
             let vn = (v + step_v).clamp(vlo, vhi);
             iterations += 1;
-            // Acceptance: the iteration's progress, its step measured in
-            // metres through the chart, read at `f64` on the speeds'
-            // brackets, as the curve's is.
+            // Settled: an exact zero step, measured in metres through the
+            // chart (domain-edge feet land here), read at `f64` on the
+            // speeds' brackets, as the curve's is.
             let moved = (j.du.map(mid) * (un - u) + j.dv.map(mid) * (vn - v)).norm();
-            if let Some((su, sv)) = progress.read((u, v), dist, moved) {
-                let Some(win) = self.window_at(su, sv) else {
-                    break;
-                };
-                // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — project_from_seed:
-                //   Newton's iterate or the foot its progress stopped at, the foot project returns
-                let jn = win.ders_in_span(T::from_computed(su), T::from_computed(sv));
-                let r = jn.point - p;
-                let dist = r.norm();
-                if !mid(dist).is_nan() {
-                    return Ok(SurfaceProjection {
-                        u: su,
-                        v: sv,
-                        foot: jn.point,
-                        distance: dist,
-                        iterations,
-                    });
-                }
-                break;
+            if moved == 0.0 {
+                return Ok(SurfaceProjection {
+                    iterations,
+                    ..settled
+                });
+            }
+            held.hold((u, v));
+            if held.repeats((un, vn)) {
+                break ProjectionStop::Cycle;
             }
             u = un;
             v = vn;
-        }
+        };
+        let ((nearest_u, nearest_v), nearest_distance) =
+            nearest.at.unwrap_or(((f64::NAN, f64::NAN), f64::NAN));
         Err(SurfaceProjectionInconclusive {
             iterations,
-            last_u: u,
-            last_v: v,
-            last_orthogonality_u: last_fu.abs(),
-            last_orthogonality_v: last_fv.abs(),
-            last_distance: last_dist,
+            stop,
+            nearest_u,
+            nearest_v,
+            nearest_distance,
+        })
+    }
+
+    /// **The nearest iterate of a run that stopped short**, evaluated at
+    /// the consumer's scalar (`crate::projection_policy`, "Stopping
+    /// short"): a point of the surface and its distance from `p`, which
+    /// bounds `p`'s distance from the surface above and nothing tighter.
+    /// `None` where the run held no iterate. `short` is the refusal of a
+    /// projection of this `p` onto this surface.
+    #[must_use]
+    pub fn stopped_at(
+        &self,
+        p: Point3<T>,
+        short: &SurfaceProjectionInconclusive,
+    ) -> Option<SurfaceProjection<T>> {
+        let (u, v) = (short.nearest_u, short.nearest_v);
+        let win = self.window_at(u, v)?;
+        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — stopped_at:
+        //   the nearest iterate a stopped run held, the foot it returns
+        let foot = win.eval_in_span(T::from_computed(u), T::from_computed(v));
+        Some(SurfaceProjection {
+            u,
+            v,
+            foot,
+            distance: (foot - p).norm(),
+            iterations: short.iterations,
         })
     }
 }

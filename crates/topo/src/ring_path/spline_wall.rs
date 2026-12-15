@@ -118,15 +118,20 @@ impl<V: Decide<Value = V>> SplineWall<V> {
         geom_brep::interior_iso_u(net, at).ok().map(Arc::new)
     }
 
-    /// The chart parameters of `p`'s foot on the wall; `None` where the
-    /// projection settles on none, as from a point with no one value.
+    /// The chart parameters of `p`'s foot on the wall, or of the nearest
+    /// iterate of a projection that stopped short; `None` where the
+    /// projection holds no iterate, as from a point with no one value.
     fn foot(&self, p: Point3<V>) -> Option<(f64, f64)> {
         let p = Point3::new(
             p.x.value_channel(),
             p.y.value_channel(),
             p.z.value_channel(),
         );
-        self.shadow.project(p).ok().map(|foot| (foot.u, foot.v))
+        self.shadow
+            .project(p)
+            .or_else(|short| self.shadow.stopped_at(p, &short).ok_or(short))
+            .ok()
+            .map(|foot| (foot.u, foot.v))
     }
 
     /// Whether the projection settles on a foot for `p`, which is not

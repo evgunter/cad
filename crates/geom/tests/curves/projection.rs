@@ -156,7 +156,10 @@ fn poisoned_input_is_a_typed_refusal_never_a_foot_point() {
     let p = Point3::new(f64::NAN, 0.0, 0.0);
     match curve.project(p) {
         Err(e) => {
-            assert!(e.last_orthogonality.is_nan() || e.last_distance.is_nan());
+            assert!(
+                e.nearest_distance.is_nan() && curve.stopped_at(p, &e).is_none(),
+                "poison holds no nearest iterate: {e:?}"
+            );
         }
         Ok(pr) => panic!("NaN point projected to t = {}", pr.t),
     }
@@ -226,8 +229,8 @@ fn an_overflowing_residual_refuses_rather_than_reporting_an_infinite_foot() {
     match curve.project(p) {
         Err(e) => {
             assert!(
-                e.last_distance.is_nan() && e.last_orthogonality.is_nan(),
-                "the refusal carries the poisoned state honestly: {e:?}"
+                e.nearest_distance.is_nan() && curve.stopped_at(p, &e).is_none(),
+                "an overflowed residual holds no nearest iterate: {e:?}"
             );
         }
         Ok(pr) => panic!("an overflowed residual was reported as a foot point: {pr:?}"),

@@ -134,7 +134,8 @@ pub struct FittedLane<T: geom_core::Certifies> {
         Band,
     ) -> Result<NurbsCurve2<f64>, PcurveCertifyError>,
     /// [`FittedLane::chart_foot`]'s body.
-    chart_foot_lane: fn(Point3<T>, &NurbsSurface<T>) -> Result<Point2<f64>, PcurveCertifyError>,
+    chart_foot_lane:
+        fn(Point3<T>, &NurbsSurface<T>, Band) -> Result<Point2<f64>, PcurveCertifyError>,
     /// [`FittedLane::projected_hull`]'s body.
     projected_lane: fn(
         &crate::ProjectedImage<T>,
@@ -271,13 +272,15 @@ impl<T: geom_core::Certifies> FittedLane<T> {
     /// # Errors
     ///
     /// [`PcurveCertifyError::FittedCertificate`] when the projection
-    /// will not converge.
+    /// stops short with its nearest iterate not shown within `band` of
+    /// `point` ([`crate::stopped_foot`]).
     pub fn chart_foot(
         self,
         point: Point3<T>,
         wall: &NurbsSurface<T>,
+        band: Band,
     ) -> Result<Point2<f64>, PcurveCertifyError> {
-        (self.chart_foot_lane)(point, wall)
+        (self.chart_foot_lane)(point, wall, band)
     }
 }
 
@@ -352,6 +355,7 @@ pub trait FittedLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         self,
         point: Point3<T>,
         wall: &NurbsSurface<T>,
+        band: Band,
     ) -> Result<Point2<f64>, PcurveCertifyError>;
 }
 
@@ -404,8 +408,9 @@ impl<T: geom_core::Certifies> FittedLaneOf<T> for FittedLane<T> {
         self,
         point: Point3<T>,
         wall: &NurbsSurface<T>,
+        band: Band,
     ) -> Result<Point2<f64>, PcurveCertifyError> {
-        (self.chart_foot_lane)(point, wall)
+        (self.chart_foot_lane)(point, wall, band)
     }
 }
 
@@ -458,6 +463,7 @@ impl<T: Real> FittedLaneOf<T> for geom_core::NoLane {
         self,
         _point: Point3<T>,
         _wall: &NurbsSurface<T>,
+        _band: Band,
     ) -> Result<Point2<f64>, PcurveCertifyError> {
         match self {}
     }
@@ -483,7 +489,7 @@ mod wiring_rows {
         ) {
             return Err("general_image_lane is not `pcurve_cache::general_image_lane`");
         }
-        if !std::ptr::fn_addr_eq(lane.chart_foot_lane, chart_foot_lane::<T> as fn(_, _) -> _) {
+        if !std::ptr::fn_addr_eq(lane.chart_foot_lane, chart_foot_lane::<T> as fn(_, _, _) -> _) {
             return Err("chart_foot_lane is not `pcurve_cache::chart_foot_lane`");
         }
         if !std::ptr::fn_addr_eq(

@@ -605,12 +605,22 @@ impl<T: CertifiedBounds> Pair<'_, T> {
     /// The state of the span's end at the parameter `end`: `end` and the
     /// foot on `chart` of the carrier's point there, with an enclosure of
     /// `F` at that state. The point's enclosure only seeds the foot, so its
-    /// middle is taken. `None` where the foot is not found.
-    fn end_state(&self, end: f64, chart: &NurbsSurface<T>) -> Option<End> {
+    /// middle is taken. `None` where the foot is not found: a projection
+    /// that stopped short seeds with its nearest iterate only where that
+    /// stands within the band's zero of the point ([`crate::stopped_foot`]).
+    fn end_state(&self, end: f64, chart: &NurbsSurface<T>, band: Band) -> Option<End> {
         let c = self.path.at(exact(end));
         let [x, y, z] = midpoint(&c);
-        let foot = chart.project_at(Point3::new(x, y, z)).ok()?;
-        let at = [end, foot.u, foot.v];
+        let (u, v) = match chart.project_at(Point3::new(x, y, z)) {
+            Ok(foot) => (foot.u, foot.v),
+            Err(short) => crate::stopped_foot::within(
+                "spline_face_end_foot",
+                short.nearest_distance,
+                band,
+            )
+            .then_some((short.nearest_u, short.nearest_v))?,
+        };
+        let at = [end, u, v];
         Some(End {
             at: Cell(at.map(|c| (c, c))),
             f: self.at(at),
@@ -909,7 +919,7 @@ pub fn isolate<T: CertifiedBounds>(
     // The span's ends, each at its foot on the chart (module docs), and
     // the sector at each: where it holds, the end's solutions are
     // accounted for on the span's side and the walk does not read past it.
-    let feet = [a, b].map(|end| pair.end_state(end, chart));
+    let feet = [a, b].map(|end| pair.end_state(end, chart, band));
     let whole = Cell([(a, b), du, dv]);
     let sectors = [(0, 1.0), (1, -1.0)].map(|(i, into)| {
         feet[i]

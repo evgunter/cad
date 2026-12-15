@@ -25,7 +25,7 @@
 use std::cell::OnceCell;
 
 use geom::NurbsSurface;
-use geom_core::Point3;
+use geom_core::{Band, Point3};
 
 use super::boundary::Crossing;
 use super::ends::Ends;
@@ -69,18 +69,23 @@ impl TubeCell<2> for UvRect {
     }
 }
 
-/// The foot of `seed` on a NURBS chart, `(u, v)`.
+/// The foot of `seed` on a NURBS chart, `(u, v)`, read at `band`
+/// ([`crate::stopped_foot`]).
 ///
 /// # Errors
 ///
-/// [`SsiError::FootPointInconclusive`] when the projection will not
-/// converge.
-pub(crate) fn foot(s: &NurbsSurface<f64>, seed: Point3<f64>) -> Result<(f64, f64), SsiError> {
-    s.project(seed)
+/// [`SsiError::FootPointInconclusive`] when the projection stops short
+/// with its nearest iterate not shown within the band of `seed`.
+pub(crate) fn foot(
+    s: &NurbsSurface<f64>,
+    seed: Point3<f64>,
+    band: Band,
+) -> Result<(f64, f64), SsiError> {
+    crate::stopped_foot::surface_foot(s, seed, s.project(seed), band, "ssi_seed_foot")
         .map(|f| (f.u, f.v))
         .map_err(|e| SsiError::FootPointInconclusive {
             t: f64::NAN,
-            last_distance: e.last_distance,
+            last_distance: e.nearest_distance,
         })
 }
 

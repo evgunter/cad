@@ -1457,7 +1457,7 @@ fn spline_end_param(
             return Ok(end);
         }
     }
-    n.project_from_seed(p, seed)
+    geom_brep::stopped_foot::curve_foot(n, p, n.project_from_seed(p, seed), band, "step_spline_end")
         .map(|f| f.t)
         .map_err(|_| StepImportError::Topology {
             id,
@@ -1515,9 +1515,14 @@ fn gap_to(c: &Curve3<f64>, p: Point3<f64>) -> f64 {
 }
 
 /// **`p`'s foot on a spline carrier**, its parameter and distance: the
-/// projection ([`geom::NurbsCurve3::project`]).
+/// projection ([`geom::NurbsCurve3::project`]), or the nearest iterate of
+/// one that stopped short, whose distance bounds `p`'s from above and
+/// is read at the file's band by the callers.
 fn spline_foot(n: &geom::NurbsCurve3<f64>, p: Point3<f64>) -> Option<(f64, f64)> {
-    n.project(p).ok().map(|f| (f.t, f.distance))
+    n.project(p)
+        .or_else(|short| n.stopped_at(p, &short).ok_or(short))
+        .ok()
+        .map(|f| (f.t, f.distance))
 }
 
 /// The farthest of the printed carrier's ends, quarters and middle from

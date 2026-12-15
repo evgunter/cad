@@ -199,7 +199,9 @@ pub use rows::{RING_ROW, RadiusMint, RadiusSite, SpiricReader, SpiricRegimeSites
 // The §6.1 policy module is interior — its body is the argument for
 // these three values, not API — but the values themselves are the
 // public names both halves' callers have always used.
-pub use projection_policy::{PROJECT_EPS_COSINE, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN};
+pub use projection_policy::{
+    PROJECT_EPS_COSINE, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, ProjectionStop,
+};
 pub use surfaces::{
     AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, HalfAngle, HalfAngleRefusal,
     NotARadius, NotARing, NotARingTorus, NotASheet, NurbsSurface, OffsetCertificate,

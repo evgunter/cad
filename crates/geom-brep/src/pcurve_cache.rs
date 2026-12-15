@@ -3864,7 +3864,7 @@ pub(crate) fn general_image_lane<T: Decide + geom_core::Bounds + geom_core::Cert
     let image = crate::edge_nurbs::general_chart_image(schedule, wall, band, |_, _| Ok(()));
     #[cfg(test)]
     let image = match mutants::general_image_class_gate(carrier) {
-        Some(false) => crate::edge_nurbs::chart_image(schedule, wall, |_, _| Ok(())),
+        Some(false) => crate::edge_nurbs::chart_image(schedule, wall, band, |_, _| Ok(())),
         Some(true) | None => image,
     };
     image.map_err(|e| match e {
@@ -3918,8 +3918,9 @@ pub(crate) fn general_image_lane<T: Decide + geom_core::Bounds + geom_core::Cert
 pub(crate) fn chart_foot_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
     point: Point3<T>,
     wall: &NurbsSurface<T>,
+    band: Band,
 ) -> Result<Point2<f64>, PcurveCertifyError> {
-    match crate::edge_nurbs::chart_foot(point, wall) {
+    match crate::edge_nurbs::chart_foot(point, wall, band) {
         Ok(foot) => Ok(foot),
         Err(crate::edge_nurbs::PlaneNurbsRefusal::FootPointInconclusive {
             last_distance, ..

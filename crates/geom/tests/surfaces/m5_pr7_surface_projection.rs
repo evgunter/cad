@@ -158,10 +158,10 @@ fn poison_input_refuses_typed_and_never_panics() {
     let s = bump_patch();
     let bad = s.project(Point3::new(f64::NAN, 0.0, 0.0));
     let e = bad.expect_err("NaN converges nowhere");
-    assert!(e.last_distance.is_nan() || e.iterations > 0);
+    assert!(e.nearest_distance.is_nan(), "poison holds no nearest iterate: {e:?}");
     // The Display carries the diagnosis without pretending to a foot.
     let msg = format!("{e}");
-    assert!(msg.contains("surface projection inconclusive"), "{msg}");
+    assert!(msg.contains("surface projection stopped short"), "{msg}");
 }
 
 #[test]
@@ -230,10 +230,8 @@ fn an_overflowing_residual_refuses_rather_than_reporting_an_infinite_foot() {
     match s.project(p) {
         Err(e) => {
             assert!(
-                e.last_distance.is_nan()
-                    && e.last_orthogonality_u.is_nan()
-                    && e.last_orthogonality_v.is_nan(),
-                "the refusal carries the poisoned state honestly: {e:?}"
+                e.nearest_distance.is_nan() && s.stopped_at(p, &e).is_none(),
+                "an overflowed residual holds no nearest iterate: {e:?}"
             );
         }
         Ok(pr) => panic!("an overflowed residual was reported as a foot point: {pr:?}"),

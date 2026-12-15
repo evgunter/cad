@@ -1164,7 +1164,7 @@ pub(crate) fn residual_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEncl
     // on `Partner`, whose methods carry no certification bound.
     let schedule = Schedule::new(&eval, domain, ends);
     let pcurve = match read {
-        Partner::Plane(_) => chart_image(schedule, wall, per_sample),
+        Partner::Plane(_) => chart_image(schedule, wall, band, per_sample),
         Partner::Curved(_) => general_chart_image(schedule, wall, band, per_sample),
     }?;
     // FAIL LOUD on a poisoned aggregate. A NaN sine cannot reach here
@@ -1711,7 +1711,7 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
     let eval = |t| carrier.eval(t);
     let (domain, ends) = crate::carrier_net::carrier_span(carrier, params);
     let fitted =
-        chart_image(Schedule::new(&eval, domain, ends), chart, |_, _| Ok(())).and_then(|pcurve| {
+        chart_image(Schedule::new(&eval, domain, ends), chart, band, |_, _| Ok(())).and_then(|pcurve| {
             geom_core::solved::admit_net(&pcurve, enter, |pcurve| {
                 #[cfg(test)]
                 if crate::pcurve_cache::mutants::net_entry_unchecked() {
@@ -1872,12 +1872,12 @@ pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     let mut feet_a: Vec<Point2<f64>> = Vec::with_capacity(PXN_FIT_SAMPLES as usize);
     let eval = |t| carrier.eval(t);
     let (domain, ends) = crate::carrier_net::carrier_span(carrier, params);
-    let pcurve_a = chart_image(Schedule::new(&eval, domain, ends), a, |_, foot| {
+    let pcurve_a = chart_image(Schedule::new(&eval, domain, ends), a, band, |_, foot| {
         feet_a.push(foot);
         Ok(())
     })?;
     let mut min_sin = T::from_f64(f64::MAX);
-    let pcurve_b = chart_image(Schedule::new(&eval, domain, ends), b, |i, foot| {
+    let pcurve_b = chart_image(Schedule::new(&eval, domain, ends), b, band, |i, foot| {
         // Interior samples only, as the plane lane reads them.
         if i == 0 || i == PXN_FIT_SAMPLES - 1 {
             return Ok(());
@@ -3351,6 +3351,7 @@ impl<'a, T: geom_core::CertifiedEnclosure> Schedule<'a, T> {
 pub(crate) fn chart_image<T, F>(
     schedule: Schedule<'_, T>,
     wall: &NurbsSurface<T>,
+    band: Band,
     mut per_sample: F,
 ) -> Result<NurbsCurve2<f64>, PlaneNurbsRefusal>
 where
@@ -3390,12 +3391,12 @@ where
             i,
             PXN_FIT_SAMPLES,
         ));
-        let proj = wall
-            .project(p)
-            .map_err(|e| PlaneNurbsRefusal::FootPointInconclusive {
-                sample: i,
-                last_distance: e.last_distance,
-            })?;
+        let proj =
+            crate::stopped_foot::surface_foot(wall, p, wall.project(p), band, "chart_image_foot")
+                .map_err(|e| PlaneNurbsRefusal::FootPointInconclusive {
+                    sample: i,
+                    last_distance: e.nearest_distance,
+                })?;
         let foot = Point2::new(proj.u, proj.v);
         uv.push(foot);
         params.push(frac);
@@ -3424,20 +3425,22 @@ where
 /// # Errors
 ///
 /// [`PlaneNurbsRefusal::FootPointInconclusive`] when the projection
-/// will not converge (never a best-effort foot).
+/// stops short with its nearest iterate not shown within `band` of the
+/// point ([`crate::stopped_foot`]).
 pub(crate) fn chart_foot<T>(
     point: Point3<T>,
     wall: &NurbsSurface<T>,
+    band: Band,
 ) -> Result<Point2<f64>, PlaneNurbsRefusal>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let proj = wall
-        .project(point)
-        .map_err(|e| PlaneNurbsRefusal::FootPointInconclusive {
-            sample: 0,
-            last_distance: e.last_distance,
-        })?;
+    let proj =
+        crate::stopped_foot::surface_foot(wall, point, wall.project(point), band, "chart_foot")
+            .map_err(|e| PlaneNurbsRefusal::FootPointInconclusive {
+                sample: 0,
+                last_distance: e.nearest_distance,
+            })?;
     Ok(Point2::new(proj.u, proj.v))
 }
 
@@ -3503,7 +3506,7 @@ where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
     F: FnMut(u32, Point2<f64>) -> Result<(), PlaneNurbsRefusal>,
 {
-    let straight = chart_image(schedule, wall, per_sample)?;
+    let straight = chart_image(schedule, wall, band, per_sample)?;
     let (t0, t1) = schedule.domain;
     let mid = |x: T| geom::mid_param(x.lo(), x.hi());
     // An image's gap at a fraction: its chart point mapped through the
@@ -3548,11 +3551,12 @@ where
     // A foot at a schedule fraction, and its refusal named by the first
     // rung's nearest sample.
     let foot = |at: f64| {
-        wall.project((schedule.eval)(schedule.station(at)))
+        let p = (schedule.eval)(schedule.station(at));
+        crate::stopped_foot::surface_foot(wall, p, wall.project(p), band, "chart_image_foot")
             .map(|p| Point2::new(p.u, p.v))
             .map_err(|e| PlaneNurbsRefusal::FootPointInconclusive {
                 sample: first_rung_sample(at),
-                last_distance: e.last_distance,
+                last_distance: e.nearest_distance,
             })
     };
     let climb = || -> Option<NurbsCurve2<f64>> {

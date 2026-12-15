@@ -273,7 +273,7 @@ fn normal_at<T: Decide>(
         )),
         Some(chart) => {
             let lane = lane.ok_or(SideEscalation::NoLane(role))?;
-            let foot = lane.surface_foot(chart, p);
+            let foot = lane.surface_foot(chart, p, band);
             foot_normal(chart, face.sense, role, p, reach, foot, band)
         }
     }
@@ -292,7 +292,7 @@ fn foot_normal<T: Decide>(
 ) -> Result<(OutwardNormal<T>, Lever<T>), SideEscalation> {
     let foot = foot.map_err(|e| SideEscalation::FootInconclusive {
         role,
-        last_distance: e.last_distance,
+        last_distance: e.nearest_distance,
     })?;
     // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — foot_normal: a foot
     //   the side's normal is read at, to decide; a place held at T

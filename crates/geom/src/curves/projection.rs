@@ -24,14 +24,15 @@
 //!   `t ← t − g(t)/g′(t)`, `g′ = C″·(C − P) + |C′|²`, each step
 //!   clamped to the knot domain (clamped-v1 curves; periodic
 //!   wraparound is a designed absence until the periodic form exists).
-//! - **Acceptance**: the Book's *cosine* condition
-//!   `|g| ≤` [`PROJECT_EPS_COSINE`]`·|C′|·|C − P|`; or the iteration's
-//!   own *progress* (`crate::projection_policy`, "Where Newton stops"),
-//!   read off the step's length along the curve, `|Δt|·|C′|` (a
-//!   domain-end foot stops there: the clamp pins `t` and the step is
-//!   zero).
-//! - **Non-convergence** is the typed [`ProjectionInconclusive`]
-//!   refusal — never a best-effort answer.
+//! - **Settling**: the Book's *cosine* condition
+//!   `|g| ≤` [`PROJECT_EPS_COSINE`]`·|C′|·|C − P|`, or an exact zero
+//!   step along the curve, `|Δt|·|C′| = 0` (a domain-end foot settles
+//!   there: the clamp pins `t`).
+//! - **Stopping short** (`crate::projection_policy`, "Where Newton
+//!   stops"): an iterate repeated, degenerate arithmetic, or the budget
+//!   end the run in the typed [`ProjectionInconclusive`], which carries
+//!   the nearest iterate, a distance bound from above and nothing
+//!   tighter — never a foot.
 //!
 //! # Honesty, in one parameter
 //!
@@ -51,36 +52,37 @@ use geom_core::{Bounds, CertifiedBounds, Point2, Point3, Readable, Real};
 
 use crate::curves::{NurbsCurve2, NurbsCurve3};
 use crate::projection_policy::{
-    PROJECT_EPS_COSINE, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, Progress, mid,
+    Held, Nearest, PROJECT_EPS_COSINE, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, ProjectionStop,
+    mid,
 };
 
-/// The typed non-convergence refusal: Newton spent its fixed budget
-/// without meeting any acceptance condition (or hit a degenerate
-/// `g′`/poisoned arithmetic). Carries the last state honestly — a
-/// diagnosing consumer sees where the iteration died, and nothing
-/// here can be mistaken for a foot point.
+/// **The typed refusal of a run that stopped short of a foot**
+/// (`crate::projection_policy`, "Stopping short"): the stop, and the
+/// nearest iterate the run held, whose distance bounds the query
+/// point's distance from the curve above and nothing tighter (each
+/// curve's `stopped_at`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ProjectionInconclusive {
     /// Newton steps consumed.
     pub iterations: usize,
-    /// The last parameter iterate.
-    pub last_t: f64,
-    /// `|C′·(C − P)|` at `last_t` (NaN when arithmetic poisoned).
-    pub last_orthogonality: f64,
-    /// `|C(last_t) − P|` (NaN when arithmetic poisoned).
-    pub last_distance: f64,
+    /// What stopped the run.
+    pub stop: ProjectionStop,
+    /// The nearest iterate's parameter (NaN where the run held none).
+    pub nearest_t: f64,
+    /// `|C(nearest_t) − P|`, read at `f64` (NaN where the run held none).
+    pub nearest_distance: f64,
 }
 
 impl core::fmt::Display for ProjectionInconclusive {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "projection inconclusive after {} iterations at t = {} \
-             (orthogonality {}, distance {})",
+            "projection stopped short after {} iterations, as {}: its nearest iterate is \
+             t = {}, at distance {}",
             self.iterations,
-            Readable(self.last_t),
-            Readable(self.last_orthogonality),
-            Readable(self.last_distance)
+            self.stop,
+            Readable(self.nearest_t),
+            Readable(self.nearest_distance)
         )
     }
 }
@@ -103,9 +105,9 @@ macro_rules! nurbs_project {
         /// its two exits.** Its coefficient is the
         /// cosine acceptance quantity itself, so on the *cosine* exit
         /// the dropped term is at most `ε₂·|C′|·|dt*/dp|` — small, not
-        /// zero. The *progress* exit fires at any foot whose steps stop
-        /// falling — domain-end feet land there, and are not the only
-        /// ones that do — and holds no orthogonality condition, so there
+        /// zero. The *zero-step* exit fires at any foot whose step is
+        /// exactly zero — domain-end feet land there, and are not the
+        /// only ones that do — and holds no orthogonality condition, so there
         /// the coefficient is bounded only by `|C′|`. Every VALUE channel is
         /// the plain-`T` run's bit-identically (D9); only the tangents
         /// are at stake, and `geom/tests/dual_foot_tangent.rs` pins both
@@ -193,17 +195,18 @@ macro_rules! nurbs_project {
                 let (lo, hi) = self.domain();
                 let mut t = seed.clamp(lo, hi);
                 let mut iterations = 0usize;
-                let mut last_g = f64::NAN;
-                let mut last_dist = f64::NAN;
-                let mut progress = Progress::new();
-                while iterations < PROJECT_MAX_ITERS {
-                    // A NaN seed has no span: the projection is
-                    // inconclusive.
+                let mut nearest = Nearest::new();
+                let mut held = Held::new();
+                let stop = loop {
+                    if iterations == PROJECT_MAX_ITERS {
+                        break ProjectionStop::Budget;
+                    }
+                    // A NaN seed has no span.
                     let Some(span) = self.span_at(t) else {
-                        break;
+                        break ProjectionStop::Degenerate;
                     };
                     // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — project_from_seed:
-                    //   Newton's iterate or the foot its progress stopped at, the foot project returns
+                    //   Newton's iterate, the foot project returns
                     let (c, c1, c2) = span.ders_in_span(T::from_computed(t));
                     let d = c - p;
                     // The iteration reads structure through the
@@ -211,54 +214,72 @@ macro_rules! nurbs_project {
                     // accepted payload is built from (module docs:
                     // f64 structure, T payload).
                     let dist = mid(d.norm());
+                    nearest.offer(t, dist);
                     let g = mid(c1.dot(d));
-                    last_g = g;
-                    last_dist = dist;
                     let speed = mid(c1.norm());
-                    // Acceptance: the cosine.
+                    let settled = $Projection {
+                        t,
+                        foot: c,
+                        distance: d.norm(),
+                        iterations,
+                    };
+                    // Settled: the cosine.
                     if g.abs() <= PROJECT_EPS_COSINE * speed * dist {
-                        return Ok($Projection {
-                            t,
-                            foot: c,
-                            distance: d.norm(),
-                            iterations,
-                        });
+                        return Ok(settled);
                     }
                     let gp = mid(c2.dot(d)) + mid(c1.dot(c1));
                     let step = g / gp;
                     if !step.is_finite() {
-                        break;
+                        break ProjectionStop::Degenerate;
                     }
                     let tn = (t - step).clamp(lo, hi);
                     iterations += 1;
-                    // Acceptance: the iteration's progress (domain-end
-                    // feet land here — module docs).
-                    if let Some(at) = progress.read(t, dist, ((tn - t) * speed).abs()) {
-                        let Some(span) = self.span_at(at) else {
-                            break;
-                        };
-                        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — project_from_seed:
-                        //   Newton's iterate or the foot its progress stopped at, the foot project returns
-                        let c = span.eval_in_span(T::from_computed(at));
-                        let d = c - p;
-                        let dist = d.norm();
-                        if !mid(dist).is_nan() {
-                            return Ok($Projection {
-                                t: at,
-                                foot: c,
-                                distance: dist,
-                                iterations,
-                            });
-                        }
-                        break;
+                    // Settled: an exact zero step along the curve
+                    // (domain-end feet land here — module docs).
+                    if (tn - t) * speed == 0.0 {
+                        return Ok($Projection {
+                            iterations,
+                            ..settled
+                        });
+                    }
+                    held.hold(t);
+                    if held.repeats(tn) {
+                        break ProjectionStop::Cycle;
                     }
                     t = tn;
-                }
+                };
+                let (nearest_t, nearest_distance) = nearest.at.unwrap_or((f64::NAN, f64::NAN));
                 Err(ProjectionInconclusive {
                     iterations,
-                    last_t: t,
-                    last_orthogonality: last_g.abs(),
-                    last_distance: last_dist,
+                    stop,
+                    nearest_t,
+                    nearest_distance,
+                })
+            }
+
+            /// **The nearest iterate of a run that stopped short**,
+            /// evaluated at the consumer's scalar
+            /// (`crate::projection_policy`, "Stopping short"): a point of
+            /// the curve and its distance from `p`, which bounds `p`'s
+            /// distance from the curve above and nothing tighter. `None`
+            /// where the run held no iterate. `short` is the refusal of a
+            /// projection of this `p` onto this curve.
+            #[must_use]
+            pub fn stopped_at(
+                &self,
+                p: $Point<T>,
+                short: &ProjectionInconclusive,
+            ) -> Option<$Projection<T>> {
+                let t = short.nearest_t;
+                let span = self.span_at(t)?;
+                // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — stopped_at:
+                //   the nearest iterate a stopped run held, the foot it returns
+                let foot = span.eval_in_span(T::from_computed(t));
+                Some($Projection {
+                    t,
+                    foot,
+                    distance: (foot - p).norm(),
+                    iterations: short.iterations,
                 })
             }
         }

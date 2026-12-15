@@ -1137,8 +1137,8 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         // (`work/pcert/a-spline-seam-on-an-interior-column-is-offered-no-measured-column.md`).
         if (row_space.forward || row_space.backward)
             && let (Some(f0), Some(f1)) = (
-                derive_chart_foot(carrier.eval(t0), surface).ok().flatten(),
-                derive_chart_foot(carrier.eval(t1), surface).ok().flatten(),
+                derive_chart_foot(carrier.eval(t0), surface, band).ok().flatten(),
+                derive_chart_foot(carrier.eval(t1), surface, band).ok().flatten(),
             )
         {
             let rising = f1.x > f0.x;
@@ -1236,7 +1236,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
                 rate,
             };
             let stated = if line.axis == geom_brep::ChartAxis::U {
-                let at_foot = derive_chart_foot(carrier.eval(t0), surface)
+                let at_foot = derive_chart_foot(carrier.eval(t0), surface, band)
                     .ok()
                     .flatten()
                     .map(|foot| column(computed_foot::<T>(foot).x));
@@ -1371,15 +1371,17 @@ mod mutants {
 ///
 /// # Errors
 ///
-/// The lane's refusal when the projection will not converge.
+/// The lane's refusal when the projection stops short with its nearest
+/// iterate not shown within `band` of `point`.
 pub(super) fn derive_chart_foot<T: AtRestPolicy>(
     point: geom_core::Point3<T>,
     surface: &Surface<T>,
+    band: Band,
 ) -> Result<Option<geom_core::Point2<f64>>, PcurveCertifyError> {
     let (Some(wall), Some(lane)) = (surface.spline_chart(), T::fitted_lane()) else {
         return Ok(None);
     };
-    lane.chart_foot(point, wall).map(Some)
+    lane.chart_foot(point, wall, band).map(Some)
 }
 
 /// A chart foot [`derive_chart_foot`] measured, in `T`: Newton's

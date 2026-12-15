@@ -66,29 +66,30 @@
 //! truth. Neither half decides anything; both report. Each half's docs
 //! name its own residual set and its planted-fixture rows.
 //!
-//! # Where Newton stops: on its own progress
+//! # Where Newton stops
 //!
-//! Besides the cosine condition, an iteration stops when its own
-//! iterates stop improving ([`Progress`]). An iterate improves where it
-//! brings a shorter step (the length in metres of Newton's step from
-//! it, read through the chart: near a regular foot it is Newton's own
-//! reading of how far the iterate stands from the foot, and it falls
-//! quadratically there) or a smaller distance from the query point than
-//! every iterate before it. Two iterates in a row that improve on
-//! neither end the run, and the foot is the nearest iterate. An exact
-//! zero step ends it at once, at that iterate: a clamp at the domain's
-//! edge pins the parameter, or the iterate is Newton's fixed point. No
-//! length is compared with a threshold, so a point a kilometre from the
-//! origin stops where its iterates stop improving, as a point near it
-//! does; where the arithmetic ends the fall, the iterates circle within
-//! its noise and the run stops there.
+//! An iteration **settles** on the cosine condition, or on an exact zero
+//! step: a clamp at the domain's edge pins the parameter, or the iterate
+//! is Newton's fixed point in `f64`. Either is a foot.
 //!
-//! # Non-convergence
+//! Otherwise it **stops short** ([`ProjectionStop`]): where an iterate
+//! repeats one it has held (Newton in `f64` is a deterministic map, so a
+//! repeated iterate is a cycle no further step leaves), where its
+//! arithmetic degenerates, or at its budget. No length is compared with
+//! a threshold, so where the arithmetic ends Newton's fall, a point a
+//! kilometre from the origin stops as a point near it does; the run
+//! cannot tell that from a run still on its way, and does not try.
 //!
-//! Never a best-effort answer: each half returns its own typed
-//! inconclusive refusal carrying the last iterate and the last
-//! residuals, so a diagnosing consumer sees where the iteration died
-//! and nothing can be mistaken for a foot point.
+//! # Stopping short
+//!
+//! Never a best-effort answer: each half returns its own typed refusal,
+//! naming the stop and carrying the **nearest iterate** it held, the one
+//! standing least far from the query point. That iterate is a point of
+//! the curve or surface, so its distance bounds the query point's
+//! distance from the curve or surface above, and nothing tighter: a
+//! consumer that reads it ([`crate::NurbsSurface::stopped_at`],
+//! `NurbsCurve3::stopped_at`) can show the point within its band of the
+//! curve or surface, and nothing else. A larger distance is no miss.
 //!
 //! # Scalars
 //!
@@ -149,60 +150,74 @@ pub const PROJECT_MAX_ITERS: usize = 32;
 /// seeds, a surface span cell gets this many squared.
 pub const PROJECT_SEEDS_PER_SPAN: usize = 8;
 
-/// **Newton's progress, read off its own iterates** (module docs,
-/// "Where Newton stops"): fed each iterate with its distance from the
-/// query point and the length in metres of the step taken from it, it
-/// answers the foot once the iterates stop improving.
-///
-/// It terminates within the budget it is read under: every iterate
-/// either improves on the best so far or counts toward the two that end
-/// the run, and an iterate whose distance or step is not a number does
-/// neither, so poison spends the budget and refuses.
-pub(crate) struct Progress<P: Copy> {
-    /// The shortest step so far.
-    step: f64,
-    /// The least distance so far, and the iterate that holds it.
-    nearest: Option<(f64, P)>,
-    /// Iterates in a row that improved on neither.
-    idle: u8,
+/// **Why an iteration stopped short of a foot** (module docs, "Where
+/// Newton stops").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProjectionStop {
+    /// An iterate repeated one the run had held: a cycle.
+    Cycle,
+    /// The arithmetic degenerated: an iterate with no span, or a step
+    /// that is not a number.
+    Degenerate,
+    /// The budget, [`PROJECT_MAX_ITERS`] steps, ran out.
+    Budget,
 }
 
-impl<P: Copy> Progress<P> {
+impl core::fmt::Display for ProjectionStop {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::Cycle => "its iterates cycled",
+            Self::Degenerate => "its arithmetic degenerated",
+            Self::Budget => "its budget ran out",
+        })
+    }
+}
+
+/// **The iterates a run has held** (module docs, "Where Newton stops"),
+/// to read a cycle off: at most [`PROJECT_MAX_ITERS`], one a step.
+pub(crate) struct Held<P: Copy + PartialEq> {
+    held: [Option<P>; PROJECT_MAX_ITERS],
+    count: usize,
+}
+
+impl<P: Copy + PartialEq> Held<P> {
     pub(crate) const fn new() -> Self {
         Self {
-            step: f64::INFINITY,
-            nearest: None,
-            idle: 0,
+            held: [None; PROJECT_MAX_ITERS],
+            count: 0,
         }
     }
 
-    /// Reads the iterate `at`, standing `distance` metres from the query
-    /// point, whose step is `length` metres long: the foot where the
-    /// iteration has stopped on its progress, else `None`.
-    pub(crate) fn read(&mut self, at: P, distance: f64, length: f64) -> Option<P> {
-        if length == 0.0 {
-            return Some(at);
+    /// Holds `at`, the iterate a step was taken from.
+    pub(crate) fn hold(&mut self, at: P) {
+        if let Some(slot) = self.held.get_mut(self.count) {
+            *slot = Some(at);
+            self.count += 1;
         }
-        if length.is_nan() || distance.is_nan() {
-            return None;
+    }
+
+    /// Whether `next` is an iterate already held.
+    pub(crate) fn repeats(&self, next: P) -> bool {
+        self.held[..self.count].contains(&Some(next))
+    }
+}
+
+/// The nearest iterate of a run so far: its parameter and its
+/// distance, kept where an iterate stands strictly nearer (a NaN
+/// distance never does).
+pub(crate) struct Nearest<P: Copy> {
+    pub(crate) at: Option<(P, f64)>,
+}
+
+impl<P: Copy> Nearest<P> {
+    pub(crate) const fn new() -> Self {
+        Self { at: None }
+    }
+
+    pub(crate) fn offer(&mut self, at: P, distance: f64) {
+        if self.at.is_none_or(|(_, d)| distance < d) && !distance.is_nan() {
+            self.at = Some((at, distance));
         }
-        let shorter = length < self.step;
-        let nearer = self.nearest.is_none_or(|(d, _)| distance < d);
-        if shorter {
-            self.step = length;
-        }
-        if nearer {
-            self.nearest = Some((distance, at));
-        }
-        if shorter || nearer {
-            self.idle = 0;
-            return None;
-        }
-        self.idle += 1;
-        if self.idle < 2 {
-            return None;
-        }
-        self.nearest.map(|(_, foot)| foot)
     }
 }
 

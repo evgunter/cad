@@ -732,7 +732,10 @@ impl Section<'_> {
     /// component).
     pub fn branch_at(&mut self, seed: Point3<f64>) -> Result<&SsiBranch, SsiError> {
         let lane = &self.lane;
-        let (fa, fb) = (foot(lane.a.surface(), seed)?, foot(lane.b.surface(), seed)?);
+        let (fa, fb) = (
+            foot(lane.a.surface(), seed, lane.band)?,
+            foot(lane.b.surface(), seed, lane.band)?,
+        );
         let x = lane.ends().settle([fa.0, fa.1, fb.0, fb.1])?;
         if let Some(i) = self.banked.holding(&x) {
             return Ok(&self.banked.branches[i]);
