@@ -201,3 +201,22 @@ head (run 48663055686); it passes on both.
 So the floor does not decide this row's pair. It turns the depth stop
 into a pair-budget stop and moves the departure stop to a neighbouring
 pair.
+
+## Another instance: the tool on a block's corner (EMBEDCORNER, 2026-12-12)
+
+From `embedcorner/strip-middle`, through the gate's ask logged and passed
+(`embedcorner/strip-middle-measure`, MEASUREMENT ONLY). With a strip's
+middle presented, `topo` `a_corner_reads_only_its_own_sectors::generic_corner_six_runs`
+(and `offer_rows::tool_on_a_block_corner_tilted_at_its_arm`, the same
+bodies) at `ε = 8.9991e-12` moved two asks from `Budget(Pairs)` to
+`Budget(Depth { max_cell_depth: 40 })`: the union's 12-face solids,
+`1v1`/`7v7` and `2v1`/`9v5`. The floor's cell pair, logged at the split
+that refused (depth 76 over the pair):
+- `1v1`, the block's top: chart `u ∈ [−9.999123, −9.999104]`,
+  `v ∈ [−9.999924, −9.999905]`, at `z = 0`;
+- `7v7`, the tool's top: its points at `x ≈ 9.0e-4`, `y ≈ 9.6e-5`,
+  `z ∈ [8.95e-11, 9.07e-11]`.
+
+The two faces converge on the corner at the tool's `1e-7` tilt, and the
+cells overlap in `x` and `y`. Few of the walk's exits are planar
+presentation refusals (about 1,400 at four or more line edges in a cell).

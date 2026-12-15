@@ -139,3 +139,9 @@ first-parent merges; the one whose subject names this limit is PR 7923
 `LILY_STOP` pins from `demos/tour/src/probe.rs` and the lily's 1e-12
 bracket row's stem pin (`green/main-reds-12-10`); the lily now records
 at 1e-12. This row's other rows are unchanged by that.
+
+- 2026-12-14 (PR 9150, `conic/polynomial`):
+  `reach_split_gate_pose::a_cut_clear_of_the_face_splits_in_every_pose`'s
+  sphere fixture now revolves at ε 1e-12 and stops later, on its finished
+  body's pcurve certificate (`Escalated`, `EnvelopeTerm(Radius)`); the pin
+  reads that stop now.

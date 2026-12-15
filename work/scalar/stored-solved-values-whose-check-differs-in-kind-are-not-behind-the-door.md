@@ -2,10 +2,13 @@
 id: stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door
 kind: issue
 title: Stored solved values whose check differs in kind from on-within-the-band are not behind the solved-value door
-status: open
+status: closed
 opened: 2026-11-23
 priority: P1
 parent: from-computed-claims-a-zero-tangent-at-a-dual
+closed: 2026-12-14
+pr: 9203
+branch: scalar/one-foot-on-a-carrier
 ---
 
 
@@ -32,3 +35,36 @@ The door now returns the admitted value with its bound (`geom_core::solved::Admi
 - **`pair_section`'s `polished`**: kept by an `f64` window, then admitted by `foot_along`, which decides the ALONG distance to the orthogonal foot zero. Its readers in `boolean/join.rs` (`bool_join_foot_heading`, `_ahead`, `_travel`) decide along too, so here the check bounds the direction its readers decide on; its reach is that row's zero.
 - **`Curve3::polish`**: a step is kept where the gap across is smaller, and `Foot::on_carrier` admits on that gap, across; `within_span` then decides the place in or past the span, along.
 - `sector_face.rs` `spline_normal` and `pcurves/tier3.rs` `decide_at` read an edge's stored END parameters (a chart point, a joint's gap against period marks), not a crossing's; where an end is a re-anchored foot they are readers of the first bullet.
+
+## Weighed (2026-12-13)
+
+Two designers, agreed at their first reports (`[ev]` PR on branch `scalar/ev-a-stored-root-is-admitted-by-its-equations-residual`). The six sites are three kinds. Four store a root and are admitted as DL5.2 admits every searched value, inside the enclosure the search proved and read with that enclosure's length: the three feet on a carrier (`replace_face::carrier_foot`, `pair_section`'s `polished`, `Curve3::polish` with `Foot::on_carrier`), one value with three solvers today, become one foot and one admission whose residual is the offset along the carrier; `replace_face::corner_of_root` is a curve x face crossing. `edge_nurbs::measured_foot` stores nothing: it is a place, and its marker moves to `places-held-at-t-re-enter-through-from-computed`. `mint::computed_foot` builds a candidate iso line, a fitted proposal under PR 7641's door, and goes to `the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t`. Each site's present check ("corner within ε", "corners agree") stays as a decision read at the admitted value. A second door form (a tolerance the caller states) is rejected: its reach is never under the band's zero, so every "at the carrier's end" reading would refuse. Corrections to this row: `scripts/gates/from-computed-sites.tsv` is gone (markers are in the source); `gap_within_eps` passes a gap up to 2ε. Also found: `geom_core::solved::decide_admit` checks only the residual, not the enclosure DL5.2 names, and the crossing sites spell the enclosure test by hand (`spline_face::admit_in_box`, `certify::admit_stored`).
+
+Ev approved the DL5.2 wording on `[ev]` PR 9134 (2026-12-13: "sounds good"): a number is admitted by the residual of the equation it solves, and a further condition is a decision read at the admitted value. The row is a unit now; it follows the composite lane (`scalar/the-composite-states-its-enclosure`), the last crossing door admitted by stretch.
+
+## Measured (2026-12-13, branch `scalar/the-door-takes-the-enclosure`)
+
+The door half of the row, and `corner_of_root`. The three feet on a carrier are the lane `scalar/one-foot-on-a-carrier`'s.
+
+- **The door takes the enclosure.** `geom_core::solved::decide_admit` takes an `Encloses` (a `geom-core` trait: the parameters a search proved hold the root, and the carrier's length over them), refuses a candidate outside it (`Unadmitted::Outside`), and hands on that length as `Reach::along`; `Checked` no longer states a reach. The implementors are the four searches' own types (the ring composite's `Bracket`, a conic's `Bisected`, a line's `Advance`, the spline-face walk's `MeetingBox`) and the test door `geom_core::test_support::enclosure`, held to one roster (`crates/geom-core/tests/enclosure_mints.rs`). `certify::admit_stored`, `spline_face::admit_in_box` and `settle` no longer spell the containment test; `StoreRefusal::OutsideBracket` gave way to the door's refusal. The sign re-read stays the caller's, before the door.
+- **A corner's root is a crossing.** `offset_derive::plane_spline_root` asks the curve × face table (the ring composite) over the carrier's whole domain and stores the nearest meeting through `Place::stored`; `SplineRoot::At` holds the door's `Stored<T>`. With no meeting, or only windows at the carrier's ends, the root is short and `corner_of_root` holds the end to ε as before. Of the geom-brep, topo and sweep fast sets (10 983 rows), six reach the root: one interior crossing (`a_rational_edge_has_its_plane_root`), ten end meetings stored at their own bracket, three short roots and three windows at an end (`spline_corner`'s gap rows). Those rows' answers did not move, but the review of PR 9200 found two that did, which no row covered: a transverse root within about 11ε of the carrier's end is left in a span-end window by the table's placement (`curve_pair_span_end_chord` in the band's gap) and read as short (`twisted_loft(0.3)`'s cap offset inward by 0.5ε to 8ε refuses where it built), and a carrier lying in the plane comes back as one whole-carrier window that was rooted at its end. Both are fixed: the whole-carrier window is `Unsupported` again, and an end-rule window over one searched root carries that root (`CrossRefusal::beside_ends`), which the corner stores through the door.
+- **The corner reads its reach.** `corner_apart` decides each pair of candidates for every candidate within their reaches along (`replace_face::within_eps_along`; `gap_within_eps_along` is the re-anchor's form of it), so a shallow crossing held in a band-long bracket does not decide the corner by the one candidate drawn. The re-anchored end's along-readers (the second section above) are not changed by this unit.
+- **Owed: the level-row sibling.** `offset_derive::level_row` roots a plane along a spline column with `boundary_section` and the `f64` `bisect` and stores the root (`LevelRow { at }`, the row extracted there) with no door: the solver `plane_spline_root` no longer runs. It is a plane × spline crossing stored, but not the corner's question: it needs every root along the column (one root is the row; two or more refuse), and the root is the chart coordinate the row is extracted exactly at, a boundary row held bit for bit at its own coordinate. So it takes the crossing table's whole answer (found meetings, carried end roots, windows), each root stored through the door, rather than `plane_spline_root`'s nearest root; a unit of its own.
+
+## Landed (2026-12-14, PR 9200)
+
+The door half above, and `corner_of_root`, merged with PR 9200. The three feet on a carrier are `scalar/one-foot-on-a-carrier`'s (PR 9203), and the row closes when they land. The level-row sibling is `a-level-rows-plane-root-along-a-spline-column-is-stored-with-no-door` (P2).
+
+## Closed (2026-12-14, PR 9203)
+
+The three feet on a carrier are one foot and one admission:
+- `replace_face::carrier_foot`, `pair_section`'s kept polish and `Curve3::polish` with `Foot::on_carrier` find the foot with one search, which proves its bracket by a posed sign;
+- one door admits the foot inside that bracket by its residual, the offset along the carrier;
+- each site's own check ("corner within ε", "corners agree") is a decision read at the admitted value.
+With PR 9200's door half, no stored solved value this row listed is outside the door.
+
+Where the other sites went:
+- `edge_nurbs::measured_foot`, a place, is on `places-held-at-t-re-enter-through-from-computed`.
+- `mint::computed_foot`'s marker is owed to `an-admitted-fit-is-a-pcurve-arm-of-its-own`.
+- The level-row sibling is `a-level-rows-plane-root-along-a-spline-column-is-stored-with-no-door`.
+- The six rows the unit filed are listed in its PR body. Among them are the band-only foot readers' reach, step-import's stored end parameter, and the dual interval's root tangent.

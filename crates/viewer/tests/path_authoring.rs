@@ -198,28 +198,28 @@ fn an_illegal_walk_refuses_at_the_preview_and_at_the_door() {
         ),
         "{refusal}",
     );
-    // The sentence is about the step the author wrote, so it names the
-    // verb the way they wrote it — `profile::Verb`'s own `Display`,
-    // which is the word the row's combo offers — and not the variant
-    // identifier, which is what the table-COORDINATE sentence renders
-    // (`profile`'s `ReplayError`).
+    // The sentence is about the step the author picked, so it names the
+    // verb by the phrase the row's menu offers
+    // (`viewer::sketch::verb_phrase`) — not the method name `tangent`,
+    // nor the variant identifier, which is what the table-COORDINATE
+    // sentence renders (`profile`'s `ReplayError`) — and it is the
+    // sentence the menu greys that choice with
+    // (`viewer::sketch::not_well_typed`), behind the step it is about.
     let said = refusal.to_string();
-    assert!(said.contains("tangent"), "{said}");
-    assert!(!said.contains("Tangent"), "{said}");
-    // The refusal is the sentence the row's verb combo greys `tangent`
-    // with there (`viewer::sketch::not_well_typed`), behind the step
-    // it is about.
     assert_eq!(
         said,
         format!(
             "loop 0 step 1: {}",
-            viewer::sketch::not_well_typed(Verb::Tangent, TipState::PlainPoint)
+            viewer::sketch::not_well_typed(
+                viewer::sketch::verb_phrase(Verb::Tangent),
+                TipState::PlainPoint
+            )
         ),
     );
     assert_eq!(
         said,
-        "loop 0 step 1: tangent is not well-typed here — the tip is a bound position with no \
-         incoming tangent",
+        "loop 0 step 1: continue smoothly is not well-typed here — the tip is a bound position \
+         with no incoming tangent",
     );
 
     let mut session = session(tol);

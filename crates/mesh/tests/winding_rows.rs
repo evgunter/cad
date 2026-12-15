@@ -14,7 +14,6 @@ use geom::SurfaceKind;
 use geom_core::{Point3, Vec3};
 use mesh::TessellateError;
 use sweep::test_support::{ball_poled_y, brick, finished};
-use topo::Body;
 
 use crate::reach_probes::{Got, geometry, got, kind_of, revolved, rod, six, tol};
 
@@ -23,7 +22,7 @@ use crate::reach_probes::{Got, geometry, got, kind_of, revolved, rod, six, tol};
 /// (`work/tesslane/a-small-rim-inherits-its-cones-column-count.md`), so
 /// the cap inside that rim is cut into triangles on three chord points
 /// whose height is about `r·δ/2`.
-fn needle_frustum() -> Body<f64> {
+fn needle_frustum() -> topo::AtRestBody<f64> {
     let r = 20.0 * tol().eps();
     revolved(&[(0.0, 0.0), (1.0, 0.0), (r, 1.0), (0.0, 1.0)])
 }

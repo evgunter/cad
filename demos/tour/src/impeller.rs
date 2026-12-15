@@ -299,9 +299,10 @@ fn build_doc(tol: Tol) -> Recipe {
     // `scalar(k)·turn/scalar(blades)` about it and slid `BLADE_Z0` up
     // it, so its base sinks into the hub's slab.
     let space = doc.node_space(hub_e).expect("the hub is in a space");
-    let ring = pncad::pattern::circular_pattern(
+    let ring = pncad::pattern::bolt_circle(
         &doc,
         &k,
+        pe("blades"),
         pncad::document::BodyRead::plain(Operand::Node(blade_e)),
         Operand::Var(space),
         pncad::pattern::RingAxis::Mated {
@@ -309,7 +310,6 @@ fn build_doc(tol: Tol) -> Recipe {
             to: axis,
             slide: len(BLADE_Z0),
         },
-        pncad::pattern::RingStep::Full(pe("blades")),
     )
     .expect("a count and a length");
     let group = insert(&mut doc, Box::new(ring));
@@ -504,7 +504,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                         refused to union; that pose builds now, and the faceted hub is \
                         what the scene was authored as",
                 ops: "Profile(24-gon) -> Extrude; Profile(blade) -> Extrude; \
-                      k = index(blades); circular_pattern(blade into the hub's space, \
+                      k = index(blades); bolt_circle(blades, blade into the hub's space, \
                       Axis mate of its axis on the hub's, spin = scalar(k) * turn / \
                       scalar(blades), slid BLADE_Z0 up it) -> Union with the hub; then \
                       DocEdit::SetVarValue",

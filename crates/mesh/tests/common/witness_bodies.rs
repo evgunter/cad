@@ -30,7 +30,7 @@ pub fn minted(mut body: Body<f64>) -> Body<f64> {
 
 /// **The keyway**: the unit cylinder about +Z carrying ONE face whose
 /// loop is the U-shaped iso domain below, and a second face (the
-/// complement, on the same surface) closing the two-manifold. Vertices
+/// complement, on the same surface) closing the cylinder. Vertices
 /// in `(u, v)`:
 ///
 /// ```text

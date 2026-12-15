@@ -101,6 +101,34 @@ pub fn curvature_vector<T: Real>(deriv: Vec3<T>, deriv2: Vec3<T>) -> Vec3<T> {
     (deriv2 - t * deriv2.dot(t)) / deriv.norm_squared()
 }
 
+impl<T: Real> ConicBend<T> {
+    /// This bend on the value channel ([`Real::without_tangent`] of every
+    /// number it holds), for a side decided against a face read there.
+    #[must_use]
+    pub fn without_tangent(self) -> ConicBend<T::Value> {
+        let v = Real::without_tangent;
+        ConicBend {
+            curvature: self.curvature.map(v),
+            bounds: match self.bounds {
+                BendBounds::Planar {
+                    least,
+                    reach,
+                    rise,
+                    arc,
+                    lifts_to,
+                } => BendBounds::Planar {
+                    least: v(least),
+                    reach: v(reach),
+                    rise: v(rise),
+                    arc: v(arc),
+                    lifts_to: v(lifts_to),
+                },
+                BendBounds::Unbounded => BendBounds::Unbounded,
+            },
+        }
+    }
+}
+
 impl<T: Decide> ConicBend<T> {
     /// The bend of the conic `carrier` where an edge leaves it: `deriv`
     /// and `deriv2` the carrier's first and second derivatives there,
