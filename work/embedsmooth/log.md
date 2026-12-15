@@ -336,6 +336,30 @@ The routes are:
 
 Each is a design choice, and the row records them with the evidence.
 
+## 2026-12-13 — the spline wedge-0 fork goes to Ev (`[ev]` PR 9191)
+
+Two designers weighed `the-second-order-arm-certifies-a-declared-wedge-0-edge` over three rounds. The reports are kept off-repo, at `~/.local/share/cad-work/wedge-spline-fork-designer-{1,2}.md`. Both designers ran on Opus (the Fable outage Ev ruled on for this sitting), so per DESIGN-FORK-PROTOCOL rule 8 no draw was taken and no fork-log row is recorded.
+
+- **Agreed, decided by existing rulings.** The arm is built on PR 8634, with `Psi::Quadric` (carrier first), entered where the order-one enclosure holds zero. Witness 2 is read by the depth, and `cusp`/`CUSP_DEPTH` retire after a census. The quadric needs no text change, because `[topology.tiers]`'s separator is "the zero set of a function the proof chooses" (PR 8624).
+- **Put to Ev.**
+  - Whether tier 3 reads a spline face's wedge from its jet, retiring the by-kind exemption.
+  - The order. The designers split on it: that change first, or the arm first under an interim band guard.
+  - A minor confirmation on witness 2's tied vertex.
+- **Provenance of the exemption text, checked with `git log -S`** (the checkout is shallow, so the oldest commit a search returns may be a graft):
+  - **O5**, "`Approx` faces inherit the NURBS-adjacent exemption": moved from `docs/OFFSET-DESIGN.md` O5, written in `5eafd903e1` (2026-08-21). That doc was signed off at #907 (`1ae5ad8efe`). The ratified sentence records the existing exemption and calls narrowing it "its own future conversation". This PR is that conversation.
+  - **C7**, "NURBS- and `Approx`-adjacent edges are exempt by kind (`Unmarked`)": agent prose from the ledger sweep (`585b3422ff`, 2026-09-03). It came from DESIGN.md's prefer-intrinsic paragraph, where the clause was added by a currency pass to match code (`4eda8abec4`, 2026-08-28). Not a ratification.
+  - **O2**, "dihedral classification answers `InBand` for it as for `Nurbs`": agent-written in a review fix pass (`9db2a90a7c`, 2026-10-09). Not a ratification.
+  - **The prefer-intrinsic paragraph's "(in band, or beside a spline face)"**: no originating commit could be found in the shallow history.
+  - **The code posture itself** ("M6-3 flip B", check 4 by kind): code commit `14fe8e9b10` (2026-08-04), authored under the account name. Whether Ev ruled on it could not be told.
+- **Scope line drawn in the diff.** The jet reading does not extend the prefer-intrinsic must-carry demand to spline-beside edges. That would make lofts' conventional `Chart` wall junctions refuse `TransverseNotIntrinsic`, and is its own row if Ev wants it.
+- **Not edited: the code notes.** These are `validate.rs`'s check-4 header and in-loop note, the `TransverseNotIntrinsic`/`TangentNotIntrinsic` docs, `rim_wedge.rs`'s `SplineFace`, and `rest_facts.rs`'s module doc. They change with the code.
+- **Owed after Ev answers:**
+  - the census of spline bodies that pass only by the exemption;
+  - the rows the designers named:
+    - check 4 reads no crease closing at an end vertex, if Ev's confirmation is "no";
+    - the panic in the `Interval` loft of the lune;
+    - whether an equal-section loft should mint its analytic wall (the sweep program's);
+  - the check that `tied_vertex` keeps witness 2's cap corner as a tie.
 ## 2026-12-13 — the meridian fork weighed; banded-meridian dispatched
 
 revolved-plane (PR 9180, findings only, merged) stopped at a fork: a meridian coplanar only to rounding (dome at 30°, dome moved) gets no plane, and no route keeps the stored net on any plane exactly. Two Opus designers (`~/.local/share/cad-work/meridian-fork-designer-{1,2}.md`) agreed independently: the row's premise that the pole corner "needs the side's zero exactly" is false (the corner's concession already starts from |ψ∘Φ| ≤ |n|ε); choose a plane near the edge, list the edge `Banded`, and read the corner's regular side by value at the band (the restricted-net hull), the posture `Banded` already takes for lines. Same ε strip, no ratified text moves, not Ev's call. Their one difference (keep the exact tier or retire it) is settled by measurement: retire unless the value reading fails where membership reads. Dispatched `embedsmooth/banded-meridian`.
@@ -360,3 +384,13 @@ Per the sitting rule (Ev, 2026-10-19) the track is handed back `ready`: no P0/P1
 ## 2026-12-14 — the track taken back up; spline-jet dispatched
 
 Ev's answer on 9191 made a P1 (`tier-3-reads-a-spline-faces-wedge-from-its-jet`), so the track is `active` again. Dispatched `embedsmooth/spline-jet`: census first of bodies passing only by the exemption, then the parametric jet reading in check 4 and `rim_wedge`, stopping to report if the census refuses a broad valid class.
+## 2026-12-14 — Ev answers PR 9191
+
+Ev: "nice, sounds good! no opinion on ordering, as long as it doesn't get dropped (e.g. if you're not doing it it should be at least P1)". The README edits stand as ratified. Filed P1 `tier-3-reads-a-spline-faces-wedge-from-its-jet`; ordered first, so the arm needs no interim guard. The arm row loses `design: true` and waits on that row and on EMBED's 8634. The track is taken back up for the P1.
+- 2026-12-14 — **Tier 3 reads a spline face's wedge off its jet: built, stopped before the PR** (EMBEDSMOOTH lane spline-jet, branch `embedsmooth/spline-jet`). Check 4's fold and the shared-rim routing read a spline face at each station off its chart's jet at the edge's pcurve point (stored, else derived at rest); the by-kind exemption and `RimRouting::SplineFace` retire, the prefer-intrinsic demand stays off. The logged census (about 7,200 spline-beside readings) read only Crease, Seam and End beyond rowless test walls, and the two loft witnesses re-pinned from `Unmarked` to their readings. A focused run after it reds loft-door rows pinned as building (`pinned_corners_at_the_loft_door`, one `degree1_loft_slabs` row: `MixedDihedral`), a spline-capped shell's cap descriptions and the carvetail loft's tier-3 pass; the lane stopped there for the orchestrator's call, per its brief. Filed two P3 rows: the walk's missing spline drift bound, and the rim image's one-closed-edge reading.
+- 2026-12-14 — **Tier 3 reads a spline face's wedge off its jet: to review** (EMBEDSMOOTH lane spline-jet). The orchestrator ruled that the loft reds are D1's refusal, which the exemption had been hiding. Probes confirm that each red loft's ruled seam changes dihedral sign along its length. The rows are re-pinned to `MixedDihedral`, and the carvetail is asked on fixture facts. The door's own refusal is filed as P1 `carverest/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam`. The shell-door and stated-wrong-row reds reproduce on origin/main, where they are already filed under `green/`.
+- 2026-12-14 — **Tier 3 reads a spline face's wedge off its jet: review fixes** (EMBEDSMOOTH lane spline-jet, PR 9264). Review A found a false certification: uniform stations beside a spline face certified `Crease(Concave)` on the tilted D at (θ 0.7, h 0.1), which is mixed between its vertex and station 1. No bound carries a station's reading across a span of a spline face's image, so the fold now escalates what the stations only agree on at `WedgeRung::Span`, and check 4 leaves such an edge `Unmarked` with no class, the exemption's posture; what the stations prove (mixed, lamina, an undecided station) still refuses. The drift row is raised to P1 and widened to the class and sign. The station reader now pairs a line's two sides by loop side, reads a line only when the station is on it in the chart, and gates the tangents' conditioning; a face with no image escalates at its own `WedgeRung::Image`, a kernel gap. One function derives a rowless face's image for every wedge door and the rim routing. Filed P1 `lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections` from a probe of the degree-2 arc row, closed `green/main-red-the-fan-mev-plane-x-nurbs-row-misses-a-tied-vertex-finding-at-the-default-eps` on a measured cause, and rewrote the carverest P1's remedy as an open design fork.
+
+## 2026-12-14 — a current row reaches K's tie (from EMBEDCHART)
+
+Lane `embedchart/plane-curve-past-reflex` traced the notched half donut's four unmirrored `Interval` `T − P` refusals to `the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again`: the parallel `9v1`'s end at `10v1` is enclosed `6e-16` past the cell's inward side under the reach, while the touch reads the meridian's held value. Annotated on the row with the numbers; the pins stay. The row's priority is EMBEDSMOOTH's to revisit now that a body reaches it.

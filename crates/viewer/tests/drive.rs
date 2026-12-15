@@ -53,9 +53,9 @@ mod driven {
         let before = driver.session().tree_rows().len();
         assert!(
             !driver.shows("New profile"),
-            "the creation sections start folded"
+            "the creation menus start closed"
         );
-        driver.click("Add feature", 0).expect("the section opens");
+        driver.click("Add", 0).expect("the menu opens");
         driver
             .click("New profile", 0)
             .expect("the profile is added");
@@ -99,7 +99,7 @@ mod driven {
         driver.type_text("ball").expect("typed");
         driver.click("Create document", 0).expect("created");
         driver.settle().expect("settles");
-        driver.click("Add feature", 0).expect("the section opens");
+        driver.click("Add", 0).expect("the menu opens");
         driver
             .click("New profile", 0)
             .expect("the profile is added");
@@ -114,7 +114,11 @@ mod driven {
         driver.settle().expect("settles");
         let pick = |driver: &mut Driver, add: Option<usize>, verb: &str| {
             if let Some(after) = add {
-                driver.click("+", after).expect("a blank row added");
+                driver.click("☰", after).expect("the row's menu");
+                driver.settle().expect("settles");
+                driver
+                    .click("Insert step after", 0)
+                    .expect("a blank row added");
                 driver.settle().expect("settles");
             }
             driver
@@ -124,8 +128,8 @@ mod driven {
             driver.click(verb, 0).expect("the verb picked");
             driver.settle().expect("settles");
         };
-        pick(&mut driver, None, "at");
-        pick(&mut driver, Some(0), "arc_to");
+        pick(&mut driver, None, "start at");
+        pick(&mut driver, Some(0), "arc");
         driver.click("0.5", 0).expect("the arc's bulge");
         driver.type_text("1").expect("typed");
         driver
@@ -134,17 +138,17 @@ mod driven {
         driver.settle().expect("settles");
         // The line is placed a quarter turn off the arc's end and as
         // long as its chord, which is the start: it closes on it.
-        pick(&mut driver, Some(1), "line_to");
+        pick(&mut driver, Some(1), "line to");
         assert!(
             driver.shows("Start (close)"),
             "the line placed off the arc's end closes on the start"
         );
         for slot in [SlotId::Origin(Axis3::X), SlotId::AxisHeading] {
-            // The profile's graph box, by the prefix its fresh tag follows.
+            // The profile's name on screen, by its label.
             let row = driver
                 .screen()
                 .iter()
-                .filter(|landed| landed.text.starts_with("\"Profile 1\" ("))
+                .filter(|landed| landed.text == "Profile 1")
                 .find_map(|landed| landed.visible().map(|rect| rect.center()))
                 .expect("the profile's graph box is on screen");
             driver
@@ -155,14 +159,8 @@ mod driven {
                 Selection::Node(node) => *node,
                 other => panic!("a node is selected: {other:?}"),
             };
-            let profile = selected(&driver);
-            let button = format!(
-                "Revolve {}",
-                pncad::document::sentence!(
-                    pncad::document::Speaker::of(driver.session().doc()).node(profile)
-                )
-            );
-            driver.click(&button, 0).expect("the profile is revolved");
+            selected(&driver);
+            driver.click("Revolve", 0).expect("the profile is revolved");
             driver.settle().expect("settles");
             let revolve = selected(&driver);
             let row = viewer::props::slot_rows(driver.session().doc(), revolve)
@@ -209,7 +207,7 @@ mod driven {
             .collect();
         let row = |label: &str| {
             rows.iter()
-                .find(|row| viewer::tree::spelled(&row.spoken).contains(&format!("\"{label}\"")))
+                .find(|row| viewer::tree::spelled(&row.spoken) == label)
                 .unwrap_or_else(|| panic!("a {label} row: {said:#?}"))
         };
         assert!(
@@ -288,9 +286,7 @@ mod driven {
     #[test]
     fn a_click_on_nothing_with_a_tool_open_says_no_pick_was_taken() {
         let mut driver = started("drive-missed-pick");
-        driver
-            .click("Combine bodies", 0)
-            .expect("the section opens");
+        driver.click("Combine", 0).expect("the menu opens");
         driver.settle().expect("settles");
         driver.click("Boolean tool…", 0).expect("the tool opens");
         driver.settle().expect("settles");
@@ -357,11 +353,11 @@ mod driven {
     #[test]
     fn a_label_not_on_screen_is_refused_with_what_was_meant() {
         let mut driver = started("drive-refusal");
-        match driver.click("add feature", 0) {
+        match driver.click("add", 0) {
             Err(DriveError::NotOnScreen { shown, near, .. }) => {
                 assert_eq!(shown, 0, "labels match exactly, case included");
                 assert!(
-                    near.iter().any(|label| label == "Add feature"),
+                    near.iter().any(|label| label == "Add"),
                     "the refusal names the label it was near: {near:?}"
                 );
             }
@@ -369,7 +365,7 @@ mod driven {
         }
         assert!(
             matches!(
-                driver.find("Add feature", 1),
+                driver.find("Add", 1),
                 Err(DriveError::NotOnScreen { shown: 1, .. })
             ),
             "a second painting of a label painted once is not on screen"
@@ -417,9 +413,7 @@ mod missed_pick_bounds {
     #[test]
     fn an_edges_only_tool_says_no_edge_was_under_the_cursor() {
         let mut driver = started("missed-pick-blend");
-        driver
-            .click("Reshape a body", 0)
-            .expect("the section opens");
+        driver.click("Reshape", 0).expect("the menu opens");
         driver.settle().expect("settles");
         driver.click("Blend tool…", 0).expect("the tool opens");
         driver.settle().expect("settles");
@@ -439,9 +433,7 @@ mod missed_pick_bounds {
     #[test]
     fn a_tool_line_coming_and_going_leaves_the_viewport_where_it_was() {
         let mut driver = started("steady-viewport");
-        driver
-            .click("Combine bodies", 0)
-            .expect("the section opens");
+        driver.click("Combine", 0).expect("the menu opens");
         driver.settle().expect("settles");
         driver.click("Boolean tool…", 0).expect("the tool opens");
         driver.settle().expect("settles");
@@ -457,7 +449,7 @@ mod missed_pick_bounds {
         // Beside the plate's central hole, on its material.
         vclick(&mut driver, 0.35, 0.5);
         let dump = driver.dump();
-        assert!(dump.contains("member 1: Place "), "the premise: {dump}");
+        assert!(dump.contains("member 1: Place"), "the premise: {dump}");
         assert!(!dump.contains("no pick taken"), "the pick retired the line");
         assert_eq!(
             driver.viewport(),
@@ -471,9 +463,7 @@ mod missed_pick_bounds {
     #[test]
     fn closing_the_tool_retires_its_miss() {
         let mut driver = started("missed-pick-close");
-        driver
-            .click("Combine bodies", 0)
-            .expect("the section opens");
+        driver.click("Combine", 0).expect("the menu opens");
         driver.settle().expect("settles");
         driver.click("Boolean tool…", 0).expect("the tool opens");
         driver.settle().expect("settles");
@@ -491,9 +481,7 @@ mod missed_pick_bounds {
     #[test]
     fn repeated_misses_say_it_once_and_a_pick_retires_it() {
         let mut driver = started("missed-pick-repeat");
-        driver
-            .click("Combine bodies", 0)
-            .expect("the section opens");
+        driver.click("Combine", 0).expect("the menu opens");
         driver.settle().expect("settles");
         driver.click("Boolean tool…", 0).expect("the tool opens");
         driver.settle().expect("settles");
@@ -506,8 +494,862 @@ mod missed_pick_bounds {
         vclick(&mut driver, 0.35, 0.5);
         let dump = driver.dump();
         // A pick on the plate's copy seats the copy (Ev, PR 6353).
-        assert!(dump.contains("member 1: Place "), "the premise: {dump}");
+        assert!(dump.contains("member 1: Place"), "the premise: {dump}");
         assert!(!dump.contains("no pick taken"), "{dump}");
+    }
+}
+
+/// **The inspector's surfaces, driven at 1400 × 900**: what the Place
+/// tool says of the selection, and what selecting a variable moves.
+#[cfg(feature = "app")]
+mod inspector_surfaces {
+    use crate::common;
+    use viewer::app::drive::Driver;
+    use viewer::session::Selection;
+
+    /// An empty document's driver at 1400 × 900, settled.
+    fn empty(label: &str) -> Driver {
+        let mut d = Driver::start(
+            common::tempdir(label).join("prefs.toml"),
+            pncad::tolerance::witness(),
+        )
+        .expect("starts");
+        d.resize(egui::vec2(1400.0, 900.0));
+        d.settle().expect("settles");
+        d
+    }
+
+    /// A rectangle profile revolved through the chrome; the revolve.
+    fn revolved(d: &mut Driver) -> pncad::document::RecipeNodeId {
+        d.click("Add", 0).expect("the Add menu");
+        d.click("New profile", 0).expect("New profile");
+        d.settle().expect("settles");
+        d.click("Add rectangle loop", 0).expect("a loop");
+        d.settle().expect("settles");
+        d.click("Revolve", 0).expect("Revolve");
+        d.settle().expect("settles");
+        match d.session().selection() {
+            Selection::Node(node) => *node,
+            other => panic!("the revolve is selected: {other:?}"),
+        }
+    }
+
+    /// **The Place tool opened on a node does not spell its tag**
+    /// (GUI-DESIGN G4): the line naming what the placement is into
+    /// says the space by its node's label.
+    #[test]
+    fn the_place_tool_does_not_spell_the_selected_nodes_tag() {
+        let mut d = empty("inspector-place-tag");
+        let revolve = revolved(&mut d);
+        let tag = test_utils::refusal::tag(revolve.0.digest());
+        d.click("Assemble", 0).expect("the Assemble menu");
+        d.click("Place…", 0).expect("the Place tool");
+        d.settle().expect("settles");
+        // The graph fitted to its tile, so its box is the first
+        // `Revolve 1` drawn (the inspector's name field is another).
+        d.click("Fit", 0).expect("the graph's Fit");
+        d.settle().expect("settles");
+        d.click("Revolve 1", 0).expect("the revolve's box");
+        d.settle().expect("settles");
+        assert!(matches!(d.session().selection(), Selection::Node(n) if *n == revolve));
+        let dump = d.dump();
+        assert!(dump.contains("editing the placement"), "{dump}");
+        assert!(!dump.contains(&tag), "tag {tag} in plain view: {dump}");
+    }
+
+    /// **Selecting a variable by its row moves no row of the
+    /// Variables pane**: the selected variable is renamed in the
+    /// inspector, not under its row.
+    #[test]
+    fn selecting_a_variable_by_its_row_does_not_move_the_pane() {
+        let mut d = empty("inspector-var-row");
+        d.click("New variable…", 0).expect("the form");
+        d.settle().expect("settles");
+        d.click("name", 0).expect("the name field");
+        d.type_text("t").expect("types");
+        d.settle().expect("settles");
+        d.click("length", 0).expect("a length");
+        d.settle().expect("settles");
+        d.click("Create variable", 0).expect("declares");
+        d.settle().expect("settles");
+        d.key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("lets the field go");
+        d.settle().expect("settles");
+        d.click("Add", 0).expect("the Add menu");
+        d.click("New profile", 0).expect("New profile");
+        d.settle().expect("settles");
+        let before = d.find("Variables", 0).expect("the pane's heading");
+        d.click("t = ", 0).expect("t's row");
+        d.settle().expect("settles");
+        assert!(matches!(d.session().selection(), Selection::Variable(_)));
+        let after = d.find("Variables", 0).expect("the pane's heading");
+        assert!(
+            (after.y - before.y).abs() < 1.0,
+            "the pane moved: {before:?} -> {after:?}"
+        );
+    }
+}
+
+/// **The inspector under a pointer and in a narrow pane**: what a
+/// refusal arriving moves, what a narrow pane shows of Delete, and what
+/// an open path's sweep says.
+#[cfg(feature = "app")]
+mod inspector_holds {
+    use crate::common;
+    use viewer::app::drive::Driver;
+
+    fn empty(label: &str, size: egui::Vec2) -> Driver {
+        let mut d = Driver::start(
+            common::tempdir(label).join("prefs.toml"),
+            pncad::tolerance::witness(),
+        )
+        .expect("starts");
+        d.resize(size);
+        d.settle().expect("settles");
+        d
+    }
+
+    fn profile_with(d: &mut Driver, loop_button: &str) {
+        d.click("Add", 0).expect("Add");
+        d.click("New profile", 0).expect("New profile");
+        d.settle().expect("settles");
+        d.click(loop_button, 0).expect("a loop");
+        d.settle().expect("settles");
+    }
+
+    /// The centre of the first visible run right of `label` on its line.
+    fn right_of(d: &Driver, label: &str) -> egui::Pos2 {
+        let at = d.find(label, 0).expect("the label");
+        d.screen()
+            .iter()
+            .filter_map(|l| Some((l.visible()?, l.text.clone())))
+            .filter(|(r, t)| {
+                (r.center().y - at.y).abs() < 6.0
+                    && r.center().x > at.x + 5.0
+                    && !t.trim().is_empty()
+            })
+            .min_by(|(a, _), (b, _)| a.center().x.total_cmp(&b.center().x))
+            .map(|(r, _)| r.center())
+            .expect("a run right of the label")
+    }
+
+    /// The run painted exactly `text`, nth, whole: its allocated rect
+    /// and the part of it on screen.
+    fn painted(d: &Driver, text: &str) -> (egui::Rect, Option<egui::Rect>) {
+        let run = d
+            .screen()
+            .iter()
+            .find(|l| l.text == text)
+            .unwrap_or_else(|| panic!("{text} painted: {}", d.dump_all()));
+        (run.allocated, run.visible())
+    }
+
+    /// **A refusal arriving in a profile row moves no control under the
+    /// pointer** (`pane::hold`, PR 9033): the row's refused sentence
+    /// arrives under the row, above the loop's `Clear`, where the
+    /// pointer rests. The row's doors open from its handle, so no door
+    /// line stands under it.
+    #[test]
+    fn a_refusal_in_a_profile_row_moves_no_control_under_the_pointer() {
+        let mut d = empty("rev-d-hold-profile", egui::vec2(1400.0, 900.0));
+        profile_with(&mut d, "Add rectangle loop");
+        let width = right_of(&d, "width = ");
+        d.click_at(
+            width,
+            egui::PointerButton::Primary,
+            egui::Modifiers::default(),
+            1,
+        )
+        .expect("the width field");
+        d.key(
+            egui::Key::A,
+            egui::Modifiers {
+                ctrl: true,
+                command: true,
+                ..Default::default()
+            },
+        )
+        .expect("select all");
+        // The pointer on the loop's `Clear`, under the row.
+        let clear = d.find("Clear", 0).expect("the loop's Clear");
+        d.move_to(clear);
+        d.settle().expect("settles");
+        let before = d.find("Clear", 0).expect("still there");
+        d.type_text("zz").expect("types");
+        d.key(egui::Key::Enter, egui::Modifiers::NONE)
+            .expect("commits");
+        assert!(
+            d.dump().contains("zz"),
+            "premise: the refused text stands\n{}",
+            d.dump()
+        );
+        let after = d.find("Clear", 0).expect("the Clear, after");
+        assert!(
+            (after.y - before.y).abs() <= 1.0,
+            "the control under the pointer stayed put: {before:?} -> {after:?}\n{}",
+            d.dump()
+        );
+    }
+
+    /// **the re-rested hold drive can go
+    /// red.** [`a_refusal_in_a_profile_row_moves_no_control_under_the_pointer`]
+    /// checks only that `Clear` stays put and that `zz` stands; it
+    /// passes as well if no sentence ever arrives between the row and
+    /// `Clear`. Here the same refusal is committed twice: once with the
+    /// pointer on the row's own `width = ` label (above what arrives,
+    /// so nothing is held), where `Clear` must move down — the sentence
+    /// arrives between them — and once with the pointer on `Clear`,
+    /// where it must not.
+    #[test]
+    fn the_profile_row_refusal_arrives_above_clear_and_is_held_only_under_the_pointer() {
+        let shift = |rest_on: &str| -> f32 {
+            let mut d = empty("rev6-hold-profile", egui::vec2(1400.0, 900.0));
+            profile_with(&mut d, "Add rectangle loop");
+            let width = right_of(&d, "width = ");
+            let rest = d.find(rest_on, 0).expect("the resting place");
+            d.click_at(
+                width,
+                egui::PointerButton::Primary,
+                egui::Modifiers::default(),
+                1,
+            )
+            .expect("the width field");
+            d.key(
+                egui::Key::A,
+                egui::Modifiers {
+                    ctrl: true,
+                    command: true,
+                    ..Default::default()
+                },
+            )
+            .expect("select all");
+            d.move_to(rest);
+            d.settle().expect("settles");
+            let before = d.find("Clear", 0).expect("the loop's Clear");
+            d.type_text("zz").expect("types");
+            d.key(egui::Key::Enter, egui::Modifiers::NONE)
+                .expect("commits");
+            assert!(d.dump().contains("zz"), "premise: {}", d.dump());
+            let after = d.find("Clear", 0).expect("the Clear, after");
+            eprintln!(
+                "rest on {rest_on}: Clear {before:?} -> {after:?}\n{}",
+                d.dump()
+            );
+            after.y - before.y
+        };
+        let unheld = shift("width = ");
+        assert!(
+            unheld > 1.0,
+            "control: with the pointer above it, Clear moves down as the row's \
+             sentence arrives between them (moved {unheld})"
+        );
+        let held = shift("Clear");
+        assert!(
+            held.abs() <= 1.0,
+            "with the pointer on it, Clear stays put (moved {held})"
+        );
+    }
+
+    /// **A slot row's refused note is a block of its own**
+    /// (`pane::hold`), so the fold under an extrude's distance row is
+    /// held when a refusal arrives above it.
+    #[test]
+    fn a_refusal_in_a_slot_row_moves_no_fold_under_the_pointer() {
+        let mut d = empty("rev-d-hold-slot", egui::vec2(1400.0, 900.0));
+        profile_with(&mut d, "Add rectangle loop");
+        d.click("Extrude", 0).expect("extrude");
+        d.settle().expect("settles");
+        let field = right_of(&d, "distance");
+        d.click_at(
+            field,
+            egui::PointerButton::Primary,
+            egui::Modifiers::default(),
+            1,
+        )
+        .expect("the distance field");
+        d.key(
+            egui::Key::A,
+            egui::Modifiers {
+                ctrl: true,
+                command: true,
+                ..Default::default()
+            },
+        )
+        .expect("select all");
+        let fold = d.find("Reads (Profile 1)", 0).expect("the Reads fold");
+        d.move_to(fold);
+        d.settle().expect("settles");
+        let before = d.find("Reads (Profile 1)", 0).expect("still there");
+        d.type_text("zz").expect("types");
+        d.key(egui::Key::Enter, egui::Modifiers::NONE)
+            .expect("commits");
+        let after = d.find("Reads (Profile 1)", 0).expect("the fold, after");
+        assert!(
+            (after.y - before.y).abs() <= 1.0,
+            "the fold under the pointer stayed put: {before:?} -> {after:?}\n{}",
+            d.dump()
+        );
+    }
+
+    /// **The selection's Delete is whole in a narrow pane**: it is in
+    /// the pane's scroll, so a Delete wider than the pane can be
+    /// scrolled to rather than cut at the pane's edge.
+    #[test]
+    fn the_selections_delete_is_whole_in_a_narrow_pane() {
+        let mut d = empty("rev-d-s5", egui::vec2(1400.0, 900.0));
+        profile_with(&mut d, "Add rectangle loop");
+        d.click("Revolve", 0).expect("revolve");
+        d.settle().expect("settles");
+        d.click("Profile 1", 0).expect("the profile's box");
+        d.settle().expect("settles");
+        d.resize(egui::vec2(600.0, 900.0));
+        d.settle().expect("settles");
+        let label = "Delete and 1 dependent feature";
+        let (whole, shown) = painted(&d, label);
+        let shown = shown.unwrap_or(egui::Rect::NOTHING);
+        assert!(
+            shown.width() + 1.0 >= whole.width(),
+            "{label} is whole on screen: {shown:?} of {whole:?}\n{}",
+            d.dump_all()
+        );
+    }
+
+    /// **A new profile whose only loop is an open path greys Extrude
+    /// with the editor's own reason**, not "no loop yet".
+    #[test]
+    fn an_open_path_only_profile_greys_the_sweep_with_the_editors_reason() {
+        let mut d = empty("rev-d-s2", egui::vec2(1400.0, 900.0));
+        profile_with(&mut d, "Add path loop");
+        assert!(
+            d.dump().contains("loop 0 is not closed"),
+            "premise: {}",
+            d.dump()
+        );
+        d.hover("Extrude", 0).expect("the inspector's Extrude");
+        let dump = d.dump();
+        assert!(
+            !dump.contains("the profile has no loop yet"),
+            "Extrude says the editor's reason, not no loop: {dump}"
+        );
+    }
+}
+
+/// The inspector's doors, driven: where they stand as the range state
+/// arrives, and in short windows.
+#[cfg(feature = "app")]
+mod inspector_doors {
+    use crate::common;
+    use viewer::app::drive::Driver;
+
+    fn empty(label: &str, size: egui::Vec2) -> Driver {
+        let mut d = Driver::start(
+            common::tempdir(label).join("prefs.toml"),
+            pncad::tolerance::witness(),
+        )
+        .expect("starts");
+        d.resize(size);
+        d.settle().expect("settles");
+        d
+    }
+
+    fn profile_with(d: &mut Driver, loop_button: &str) {
+        d.click("Add", 0).expect("Add");
+        d.click("New profile", 0).expect("New profile");
+        d.settle().expect("settles");
+        d.click(loop_button, 0).expect("a loop");
+        d.settle().expect("settles");
+    }
+
+    /// The `…` painted on `label`'s line.
+    fn doors_on(d: &Driver, label: &str) -> egui::Pos2 {
+        let at = d.find(label, 0).expect("the label");
+        d.screen()
+            .iter()
+            .filter_map(|l| Some((l.visible()?, l.text.clone())))
+            .filter(|(r, t)| t == "…" && (r.center().y - at.y).abs() < 8.0)
+            .map(|(r, _)| r.center())
+            .next()
+            .unwrap_or_else(|| panic!("the doors on {label}'s line: {}", d.dump()))
+    }
+
+    /// **A used `range…` door's state, arriving on its row, moves none
+    /// of the row's doors**, in a wide window and a narrow one: the `…`
+    /// the person opened it from stands where it stood.
+    #[test]
+    fn a_range_state_arriving_on_its_row_moves_no_door() {
+        let mut report = Vec::new();
+        for width in [1400.0_f32, 1000.0, 800.0] {
+            let mut d = empty(&format!("rev2-range-{width}"), egui::vec2(width, 900.0));
+            profile_with(&mut d, "Add rectangle loop");
+            d.click("Extrude", 0).expect("extrude");
+            d.settle().expect("settles");
+            let before = doors_on(&d, "distance");
+            let dump_before = d.dump();
+            d.click_at(
+                before,
+                egui::PointerButton::Primary,
+                egui::Modifiers::default(),
+                1,
+            )
+            .expect("opens the doors");
+            d.click("range…", 0).expect("the range door");
+            d.settle().expect("settles");
+            d.move_to(before);
+            d.settle().expect("settles");
+            let after = doors_on(&d, "distance");
+            report.push(format!(
+                "width {width}: … {before:?} -> {after:?}\nBEFORE\n{dump_before}\nAFTER\n{}",
+                d.dump()
+            ));
+            if (after.x - before.x).abs() > 1.0 || (after.y - before.y).abs() > 1.0 {
+                panic!("the doors moved:\n{}", report.join("\n"));
+            }
+        }
+        println!("{}", report.join("\n"));
+    }
+
+    /// **The inspector draws in a short window**, 450 and 350 px high,
+    /// with an extrude selected, and its distance row's doors open and
+    /// close there. It asserts nothing of the layout: what it holds is
+    /// that the frames paint, which every painted frame's tag check
+    /// reads too.
+    #[test]
+    fn the_inspector_draws_in_a_short_window() {
+        for height in [450.0_f32, 350.0] {
+            let mut d = empty(&format!("rev2-short-{height}"), egui::vec2(1400.0, 900.0));
+            profile_with(&mut d, "Add rectangle loop");
+            d.click("Extrude", 0).expect("extrude");
+            d.settle().expect("settles");
+            d.resize(egui::vec2(1400.0, height));
+            d.settle().expect("settles");
+            println!("=== {height}: extrude selected\n{}", d.dump_all());
+            let doors = doors_on(&d, "distance");
+            d.click_at(
+                doors,
+                egui::PointerButton::Secondary,
+                egui::Modifiers::default(),
+                1,
+            )
+            .ok();
+            d.key(egui::Key::Escape, egui::Modifiers::NONE).ok();
+            println!("=== {height}: after\n{}", d.dump());
+        }
+    }
+}
+
+/// **The document's name and the Checks window**, on the empty
+/// document the viewer starts on.
+#[cfg(feature = "app")]
+mod document_name_and_checks_window {
+    use crate::common;
+    use viewer::app::drive::Driver;
+
+    /// The empty document the viewer starts on, driven.
+    fn started_empty(label: &str) -> Driver {
+        Driver::start(
+            common::tempdir(label).join("prefs.toml"),
+            pncad::tolerance::witness(),
+        )
+        .expect("the app starts")
+    }
+
+    /// Where `label` was laid out in the last frame.
+    fn landed(driver: &Driver, label: &str) -> egui::Rect {
+        driver
+            .screen()
+            .iter()
+            .find(|landed| landed.text == label)
+            .unwrap_or_else(|| panic!("{label} is on screen: {}", driver.dump()))
+            .allocated
+    }
+
+    /// **The name typed at New… is the document's name on the
+    /// toolbar** until a save gives it a file.
+    #[test]
+    fn the_name_typed_at_new_is_shown_on_the_toolbar() {
+        let mut driver = started_empty("drive-new-name");
+        driver.click("New…", 0).expect("the form opens");
+        driver.type_text("  bracket ").expect("the name is typed");
+        driver
+            .click("Create document", 0)
+            .expect("the document is made");
+        driver.settle().expect("settles");
+        assert!(
+            matches!(
+                driver.session().backing(),
+                viewer::session::Backing::Named(name) if name.as_str() == "bracket"
+            ),
+            "the session keeps the trimmed name: {:?}",
+            driver.session().backing()
+        );
+        assert!(driver.shows("bracket"), "{}", driver.dump());
+        assert!(!driver.shows("untitled"), "{}", driver.dump());
+    }
+
+    /// **The Checks window opens below the toolbar**, so the controls a
+    /// reader of it reaches for next — Undo above all — stay in reach,
+    /// and **Escape closes it** unless a field holds the keyboard.
+    #[test]
+    fn the_checks_window_sits_below_the_toolbar_and_escape_closes_it() {
+        let mut driver = started_empty("drive-checks-window");
+        driver
+            .click("checks: clear", 0)
+            .expect("the badge opens it");
+        driver.settle().expect("settles");
+        let title = landed(&driver, "Checks");
+        for control in ["New…", "Undo", "checks: clear"] {
+            let toolbar = landed(&driver, control);
+            assert!(
+                title.top() > toolbar.bottom(),
+                "the window ({title:?}) is drawn below {control} ({toolbar:?})"
+            );
+        }
+
+        // Escape taken by a field is the field's.
+        driver.click("Find a node", 0).expect("the search field");
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("Escape");
+        driver.settle().expect("settles");
+        assert!(
+            driver.shows("Checks"),
+            "Escape in a field leaves the window open: {}",
+            driver.dump()
+        );
+
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("Escape");
+        driver.settle().expect("settles");
+        assert!(
+            !driver.shows("Checks"),
+            "Escape closes the window: {}",
+            driver.dump()
+        );
+    }
+
+    /// The plate fixture, driven in a 1280×800 window, its first
+    /// face picked so Properties shows the feature's `distance` row,
+    /// and the Checks window open.
+    fn plate_with_checks_open(label: &str) -> Driver {
+        let tol = pncad::tolerance::witness();
+        let (plate, _) = viewer::scene::plate_with_hole(tol).expect("the plate authors");
+        let mut driver =
+            Driver::start_on(common::tempdir(label).join("prefs.toml"), tol, Some(plate))
+                .expect("the app starts");
+        driver.resize(egui::vec2(1280.0, 800.0));
+        driver.settle().expect("settles");
+        // Beside the plate's central hole, on its material.
+        let body = driver.in_viewport(0.35, 0.5).expect("the viewport");
+        driver
+            .click_at(body, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("picked");
+        driver.settle().expect("settles");
+        open_checks(&mut driver);
+        driver
+    }
+
+    fn open_checks(driver: &mut Driver) {
+        let badge = driver
+            .screen()
+            .iter()
+            .find(|landed| landed.text.starts_with("checks:"))
+            .unwrap_or_else(|| panic!("the checks badge: {}", driver.dump()))
+            .text
+            .clone();
+        driver.click(&badge, 0).expect("the badge opens it");
+        driver.settle().expect("settles");
+        assert!(driver.shows("Checks"), "the premise: {}", driver.dump());
+    }
+
+    /// Where the `distance` row's value is drawn: just past its `=`.
+    fn distance_value(driver: &Driver) -> egui::Pos2 {
+        let label = landed(driver, "distance");
+        let equals = driver
+            .screen()
+            .iter()
+            .find(|landed| {
+                landed.text.trim() == "="
+                    && landed.allocated.left() > label.right()
+                    && (landed.allocated.center().y - label.center().y).abs() < 2.0
+            })
+            .unwrap_or_else(|| panic!("the distance row's `=`: {}", driver.dump()))
+            .allocated;
+        egui::pos2(equals.right() + 6.0, equals.center().y)
+    }
+
+    fn key(key: egui::Key, pressed: bool) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    fn button(at: egui::Pos2, button: egui::PointerButton, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton {
+            pos: at,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    /// **An Escape something else takes is not the windows'.** Each
+    /// row below is one taker; the Checks window must survive each.
+    ///
+    /// (a) An open menu: the theme picker's.
+    #[test]
+    fn escape_closing_a_menu_leaves_checks_open() {
+        let mut driver = started_empty("escape-menu");
+        open_checks(&mut driver);
+        let theme = driver
+            .screen()
+            .iter()
+            .find(|landed| landed.text.starts_with("Theme: "))
+            .unwrap_or_else(|| panic!("the theme picker: {}", driver.dump()))
+            .text
+            .clone();
+        driver.click(&theme, 0).expect("the menu opens");
+        driver.settle().expect("settles");
+        let other = viewer::theme::Theme::ALL[1].name;
+        assert!(driver.shows(other), "the premise: {}", driver.dump());
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("Escape");
+        driver.settle().expect("settles");
+        assert!(
+            !driver.shows(other),
+            "Escape closes the menu: {}",
+            driver.dump()
+        );
+        assert!(
+            driver.shows("Checks"),
+            "and only the menu: {}",
+            driver.dump()
+        );
+    }
+
+    /// (b) Refused text standing in a field after Enter: Escape puts
+    /// back the value held.
+    #[test]
+    fn escape_putting_back_refused_text_leaves_checks_open() {
+        let mut driver = plate_with_checks_open("escape-refused-text");
+        let value = distance_value(&driver);
+        driver
+            .click_at(
+                value,
+                egui::PointerButton::Primary,
+                egui::Modifiers::NONE,
+                1,
+            )
+            .expect("the field");
+        driver.type_text("3 furlongs").expect("typed");
+        driver
+            .key(egui::Key::Enter, egui::Modifiers::NONE)
+            .expect("Enter");
+        driver.settle().expect("settles");
+        assert!(driver.shows("3 furlongs"), "the premise: {}", driver.dump());
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("Escape");
+        driver.settle().expect("settles");
+        assert!(
+            !driver.shows("3 furlongs"),
+            "Escape puts back the value held: {}",
+            driver.dump()
+        );
+        assert!(
+            driver.shows("Checks"),
+            "and leaves the window open: {}",
+            driver.dump()
+        );
+    }
+
+    /// (c) A value drag, abandoned.
+    #[test]
+    fn escape_abandoning_a_value_drag_leaves_checks_open() {
+        let mut driver = plate_with_checks_open("escape-value-drag");
+        let from = distance_value(&driver);
+        let to = from + egui::vec2(64.0, 0.0);
+        driver.move_to(from);
+        driver.step(vec![button(from, egui::PointerButton::Primary, true)]);
+        for step in 1..=6 {
+            driver.step(vec![egui::Event::PointerMoved(
+                from.lerp(to, step as f32 / 6.0),
+            )]);
+        }
+        driver.step(vec![key(egui::Key::Escape, true)]);
+        driver.step(vec![key(egui::Key::Escape, false)]);
+        driver.step(vec![button(to, egui::PointerButton::Primary, false)]);
+        driver.settle().expect("settles");
+        assert!(
+            driver.shows("Checks"),
+            "the Escape that abandoned the drag closed nothing else: {}",
+            driver.dump()
+        );
+        assert!(
+            driver
+                .session()
+                .doc()
+                .bit_eq(driver.session().committed_doc()),
+            "and the drag was cancelled: no preview is left in the session"
+        );
+    }
+
+    /// (d) An orbit, a middle drag in the viewport.
+    #[test]
+    fn escape_during_an_orbit_leaves_checks_open() {
+        let mut driver = plate_with_checks_open("escape-orbit");
+        let from = driver.in_viewport(0.6, 0.6).expect("the viewport");
+        let to = driver.in_viewport(0.7, 0.6).expect("the viewport");
+        driver.move_to(from);
+        driver.step(vec![button(from, egui::PointerButton::Middle, true)]);
+        for step in 1..=4 {
+            driver.step(vec![egui::Event::PointerMoved(
+                from.lerp(to, step as f32 / 4.0),
+            )]);
+        }
+        driver.step(vec![key(egui::Key::Escape, true)]);
+        driver.step(vec![key(egui::Key::Escape, false)]);
+        driver.step(vec![button(to, egui::PointerButton::Middle, false)]);
+        driver.settle().expect("settles");
+        assert!(
+            driver.shows("Checks"),
+            "an Escape under a held button is the drag's: {}",
+            driver.dump()
+        );
+    }
+
+    /// **A frame's Escape is one, however many presses it holds**: two
+    /// in the frame a focused field takes Escape are both the field's.
+    #[test]
+    fn two_escapes_in_one_frame_are_one_escape() {
+        let mut driver = started_empty("escape-twice");
+        open_checks(&mut driver);
+        driver.click("Find a node", 0).expect("the search field");
+        driver.step(vec![
+            key(egui::Key::Escape, true),
+            key(egui::Key::Escape, false),
+            key(egui::Key::Escape, true),
+            key(egui::Key::Escape, false),
+        ]);
+        driver.settle().expect("settles");
+        assert!(
+            driver.shows("Checks"),
+            "the field took the frame's Escape: {}",
+            driver.dump()
+        );
+    }
+
+    /// **Escape closes every floating window** (`app::Floating`).
+    #[test]
+    fn escape_closes_every_floating_window() {
+        use viewer::app::Floating;
+        let mut driver = started_empty("escape-every-window");
+        for window in Floating::ALL {
+            match window {
+                Floating::Checks => open_checks(&mut driver),
+                Floating::Controls => driver.click("Controls", 0).expect("the guide opens"),
+                Floating::AddPart => {
+                    driver
+                        .click("Assemble", 0)
+                        .expect("the create bar's Assemble menu opens");
+                    driver.settle().expect("settles");
+                    driver.click("Add part…", 0).expect("the chooser opens");
+                }
+            }
+            driver.settle().expect("settles");
+        }
+        // A window's title is painted once by the window; the guide's is
+        // also the toolbar button that opens it.
+        let painted = |driver: &Driver, title: &str| {
+            driver
+                .screen()
+                .iter()
+                .filter(|landed| landed.text == title)
+                .count()
+        };
+        let closed: Vec<usize> = Floating::ALL
+            .iter()
+            .map(|window| painted(&driver, window.title()))
+            .collect();
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("Escape");
+        driver.settle().expect("settles");
+        for (window, open) in Floating::ALL.iter().zip(closed) {
+            assert_eq!(
+                painted(&driver, window.title()),
+                open - 1,
+                "{window:?} closed: {}",
+                driver.dump()
+            );
+        }
+    }
+
+    /// **The theme picker says what it picks**, on its face and on
+    /// hover, so it does not read as one more status badge.
+    #[test]
+    fn the_theme_picker_is_labelled_as_one() {
+        let mut driver = started_empty("theme-label");
+        let face = format!("Theme: {}", viewer::theme::Theme::ALL[0].name);
+        assert!(driver.shows(&face), "{}", driver.dump());
+        driver.hover(&face, 0).expect("hovered");
+        assert!(driver.shows("choose the colour theme"), "{}", driver.dump());
+    }
+
+    /// **Every read of Escape in the crate's production code is
+    /// `widgets::escape`'s**, which no reader removes the key through.
+    ///
+    /// What is seen, outside that file and outside test-only items
+    /// (`test_utils::source::test_only_extents`): the token `Escape`
+    /// (`Key::Escape`, a `use … Key::Escape`, an alias of it), any
+    /// `from_name(` call (a key looked up by its spelling), and the
+    /// literal `"Escape"` (a key's `name()` compared with it). What is
+    /// NOT seen: a key whose identity comes from data at run time (a
+    /// binding read from preferences, an event's key compared with a
+    /// variable), or one looked up by some other function than
+    /// `from_name`.
+    #[test]
+    fn every_escape_read_is_the_escape_modules() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let home = |site: &String| site.starts_with("widgets/escape.rs:");
+        let mut sites = test_utils::source::production_sites(&src, &["Escape", "from_name"]);
+        sites.extend(test_utils::source::production_literal_sites(
+            &src,
+            &["\"Escape\""],
+        ));
+        let (home_sites, elsewhere): (Vec<String>, Vec<String>) = sites.into_iter().partition(home);
+        assert!(
+            elsewhere.is_empty(),
+            "read Escape through `widgets::escape`: {elsewhere:?}"
+        );
+        assert!(
+            !home_sites.is_empty(),
+            "the premise: the escape module reads the key"
+        );
+    }
+
+    /// **Every floating window is built through `Floating::window`**, so
+    /// Escape knows to close it and it keeps below the toolbar: the one
+    /// `Window::new` in the crate's production code is that door's.
+    ///
+    /// It counts the spelling `Window::new`, so a window built through an
+    /// alias of the type (`use egui::Window as W; W::new`) or through
+    /// another constructor (`Window::from`) is not seen.
+    #[test]
+    fn every_floating_window_is_built_through_its_door() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let built = test_utils::source::production_sites(&src, &["Window::new"]);
+        assert_eq!(
+            built.len(),
+            1,
+            "one `Window::new`, `Floating::window`'s: {built:?}"
+        );
+        assert!(built[0].starts_with("app.rs:"), "{built:?}");
     }
 }
 
@@ -578,8 +1420,11 @@ mod pattern_member_pick {
         driver
             .click_at(to, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
             .expect("clicked");
+        // Command, not Ctrl: egui's select-all reads `Modifiers::command`
+        // (Ctrl on Linux and Windows, ⌘ on macOS), which a bare `CTRL`
+        // does not set.
         driver
-            .key(egui::Key::A, egui::Modifiers::CTRL)
+            .key(egui::Key::A, egui::Modifiers::COMMAND)
             .expect("select all");
         driver.type_text(value).expect("typed");
         driver
@@ -615,16 +1460,20 @@ mod pattern_member_pick {
             tol,
         )
         .expect("the app starts");
-        click(&mut driver, "Add feature");
+        click(&mut driver, "Add");
         click(&mut driver, "New profile");
         click(&mut driver, "Add rectangle loop");
-        click(&mut driver, "Extrude*");
+        click(&mut driver, "Extrude");
+        click(&mut driver, "Add");
         click(&mut driver, "New profile");
         click(&mut driver, "Add circle loop");
         field(&mut driver, "radius = ", 0, "1 mm");
         field(&mut driver, "x = ", 0, "-3 mm");
-        click(&mut driver, "Extrude*");
-        field(&mut driver, "= ", 0, "10 mm");
+        click(&mut driver, "Extrude");
+        // The inspector's Extrude commits at once and selects the extrude,
+        // whose distance is its creation default holding the keyboard, so
+        // drawn as the text being edited: found by its row's name.
+        field(&mut driver, "distance", 0, "10 mm");
         click(&mut driver, "Zoom to fit");
 
         // Where the plate and the pin are drawn, found by clicking.
@@ -647,7 +1496,7 @@ mod pattern_member_pick {
             .find(|hit| hit.2 != plate)
             .unwrap_or_else(|| panic!("the pin is drawn somewhere: {hits:?}"));
         let pin_at = (pin_at.0, pin_at.1);
-        click(&mut driver, "Combine bodies");
+        click(&mut driver, "Combine");
         click(&mut driver, "Pattern tool…");
         vclick(&mut driver, pin_at.0, pin_at.1);
         click(&mut driver, "Commit pattern");
@@ -670,6 +1519,7 @@ mod pattern_member_pick {
             .iter()
             .find(|hit| hit.2 == pattern && hit.3 != 0)
             .unwrap_or_else(|| panic!("a member other than 0 is drawn: {hits:?}"));
+        click(&mut driver, "Combine");
         click(&mut driver, "Boolean tool…");
         click(&mut driver, "subtract");
         vclick(&mut driver, plate_at.0, plate_at.1);

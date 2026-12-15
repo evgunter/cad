@@ -603,7 +603,7 @@ impl SolidJoin {
         &mut self,
         body: &mut Body<T>,
         plan: &JoinPlan,
-        (seated, partner): (&SeatedCarried<T>, geom::Surface<T>),
+        (seated, partner): (&SeatedCarried<T>, crate::SurfaceSlot<T>),
         datum: AuxDatum,
         leave: Leave<T>,
     ) -> Result<SegmentCurve<T>, BooleanError> {
@@ -1302,10 +1302,6 @@ pub(super) struct Connected {
 /// The lockstep joining sweep (module docs). Mutates both annotated
 /// clones in `red` in place; returns the completed polygon pairs in
 /// completion order, with [`NullFacePair::Boolean`] records set.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
     red: &mut BooleanReduction<T>,
     a_pristine: &Body<T>,
@@ -1475,17 +1471,19 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                 Operand::A => &gb,
                 Operand::B => &ga,
             };
-            let Some(frame) = along.carrier.conic().map(geom::Conic::frame) else {
+            let Some(conic) = along.carrier.conic() else {
                 return Err(no_arm());
             };
-            let (center, axis) = (frame.origin(), frame.axis());
             if matches!(holder, Sf::Plane { .. }) {
                 return Err(no_arm());
             }
+            // The edge's plane at the point its conic stores, which lies
+            // in it exactly.
+            let (origin, normal) = crate::ring_path::conic_plane(conic);
             Ok(GermLane::EdgePlane {
                 on: along.on,
                 root: along.root,
-                plane: (center, germ_normal(germ_reach(&red.a)?, center, axis)?),
+                plane: (origin, germ_normal(germ_reach(&red.a)?, origin, normal)?),
             })
         };
         let lane = if let Some(k) = carried {
@@ -1611,18 +1609,24 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                     .ok_or(desync("a carried segment's component has no seat"))?;
                 let seated = carried_component(red, &germ, k, at)?;
                 let component = &seated;
+                let slot = |body: &Body<T>, key| {
+                    body.surface_slot(key)
+                        .cloned()
+                        .ok_or(desync("a germ face's surface does not resolve"))
+                };
+                let (slot_a, slot_b) = (slot(&red.a, ka)?, slot(&red.b, kb)?);
                 (
                     sa.carried_curve(
                         &mut red.a,
                         &plan_a,
-                        (component, gb.clone()),
+                        (component, slot_b),
                         AuxDatum::Partner(germ.b_face),
                         leave_a,
                     )?,
                     sb.carried_curve(
                         &mut red.b,
                         &plan_b,
-                        (component, ga.clone()),
+                        (component, slot_a),
                         AuxDatum::Partner(germ.a_face),
                         leave_b,
                     )?,
@@ -3395,6 +3399,7 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
     band: Band,
 ) -> Result<SectionPick, BooleanError> {
     use geom::SurfaceKind::{Cone, Plane, Torus};
+    let kind = |body: &Body<T>, f: FaceKey| keyed_surface(body, f).1.kind();
     match (locus_a.edge(), locus_b.edge()) {
         (Some(_), Some(_)) => return Ok(SectionPick::Only),
         // A germ along an edge of one solid inside the other's face lies
@@ -3402,8 +3407,11 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
         // rides its own plane (the edge-plane lane); a straight one has
         // no plane, and on a pair the join carries it rides the component
         // its site's foot lies on (a parallel pair's seam lying on the
-        // other wall is one of the pair's rulings). Any other rides its
-        // edge's own curve, or refuses where the join reads it.
+        // other wall is one of the pair's rulings). A plane and a spline
+        // wall have no plane lane on either side, a plane holding the
+        // edge lying in its plane and a spline wall cut by none, so every
+        // edge germ of theirs rides its foot's component. Any other rides
+        // its edge's own curve, or refuses where the join reads it.
         (Some(edge), None) | (None, Some(edge)) => {
             let body = if locus_a.edge().is_some() {
                 body_a
@@ -3419,7 +3427,7 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
                 .carrier()
                 .as_line()
                 .is_some();
-            if !straight
+            if !(straight || plane_spline(kind(body_a, face_a), kind(body_b, face_b)))
                 || !rides_carried(sections, (body_a, face_a), (body_b, face_b))?
                 || tangent_along_a_ruling(sections, (body_a, face_a), (body_b, face_b))
             {
@@ -3442,7 +3450,6 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
             }),
         };
     }
-    let kind = |body: &Body<T>, f: FaceKey| keyed_surface(body, f).1.kind();
     match (kind(body_a, face_a), kind(body_b, face_b)) {
         (Plane, Torus) | (Torus, Plane) => {}
         (Plane, Cone) | (Cone, Plane) => {
@@ -3486,6 +3493,13 @@ fn tangent_along_a_ruling<T: crate::props::AtRestPolicy>(
                 .iter()
                 .all(|c| c.carrier.unminted() == Some(geom_brep::NoCarrier::Tangent))
     })
+}
+
+/// Whether kinds `a` and `b` are a plane and a spline wall, either way
+/// round.
+fn plane_spline(a: geom::SurfaceKind, b: geom::SurfaceKind) -> bool {
+    use geom::SurfaceKind::{Approx, Nurbs, Plane};
+    matches!((a, b), (Plane, Nurbs | Approx) | (Nurbs | Approx, Plane))
 }
 
 /// **The line of a plane×cone pair's apex line pair a germ rides**
@@ -3643,8 +3657,9 @@ pub(super) fn line_of<T: Decide>(
 /// face of at least one operand and rides the carried lane
 /// ([`germ_rides_carried`]); `None` otherwise, the pair read by its
 /// frame. A germ along an edge of both solids rides the edges' own
-/// curve, and one along a straight edge of one solid the component its
-/// site's foot names ([`germ_branch`]).
+/// curve, and one along a straight edge of one solid, or along any edge
+/// of one solid where the pair is a plane and a spline wall, the component
+/// its site's foot names ([`germ_branch`]).
 ///
 /// # Errors
 ///
@@ -7260,16 +7275,22 @@ mod frame_dispatch_tests {
                     let geom::Curve3::Ellipse(conic_k) = *e else {
                         panic!("{deg}°, {name}: the section carried a non-ellipse");
                     };
-                    let (center, axis, u_ref) =
-                        (conic_k.frame().origin(), conic_k.axis(), conic_k.u_ref());
+                    let (center, axis, u_ref) = (
+                        conic_k.frame().origin(),
+                        conic_k.axis(),
+                        conic_k.plane_basis().0,
+                    );
                     let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
                     // The eccentric anomaly of the pinch point, read
-                    // off the ellipse's own frame, then evaluated back:
-                    // an exact round trip iff the point is ON the
-                    // curve, and no projection lane is involved.
+                    // off the ellipse's own frame and turned into its
+                    // parameter by the anchor's anomaly (zero held at the
+                    // centre), then evaluated back: an exact round trip
+                    // iff the point is ON the curve, and no projection
+                    // lane is involved.
                     let v_ref = axis.cross(u_ref);
                     let w = pinch - center;
-                    let t = (w.dot(v_ref) / semi_v).atan2(w.dot(u_ref) / semi_u);
+                    let (s0, c0) = geom::Conic::principal_anomaly(&conic_k, 0.0);
+                    let t = (w.dot(v_ref) / semi_v).atan2(w.dot(u_ref) / semi_u) - s0.atan2(c0);
                     let d = (e.eval(t) - pinch).norm();
                     assert!(
                         d < 1e-12,

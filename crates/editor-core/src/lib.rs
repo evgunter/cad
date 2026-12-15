@@ -139,7 +139,7 @@ pub use edit::{
     EditError, EditRecord, FaceUnread, IndexFault, LoftFault, Maintenance, MaintenanceNet,
     MeasureOutcome, Measured, OnFace, ProductReadFault, Recorded, Recording, SlotValue,
     SourceFault, Took, YieldsFault, apply, apply_replayed, cascade_delete_order, chart_on_face,
-    draw_on_face, measure, nearest_to_face, slot_admits,
+    draw_on_face, measure, nearest_to_face, reading_refusal, slot_admits,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use eval::ComputingTwist;
@@ -147,12 +147,14 @@ pub use eval::measure::ObservedRefusal;
 pub use eval::store::NodeStoreSize;
 pub use eval::{
     At, BooleanValue, CancelToken, CanonicalSegment, CarriedChain, CarriedIn, CarriedLevel, Carry,
-    Citing, ContentBits, ContentKey, DEFAULT_MEMBER_BUDGET, DirectionRefusal, Epoch, EvalCounters,
-    EvalOptions, EvalOutcome, EvalScalar, Evaluation, FamilyBodies, FamilyPlace, FamilyResult,
-    Framed, Held, NamingKey, NaryAt, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
-    NodeResult, NodeStanding, NodeValue, NotNamed, PartFault, PathPlace, PathSweepRefusal, Piece,
-    Pieces, PoseValue, ProfileLane, ProfilePieces, Site, SiteEntry, SiteName, SiteOn, SiteOperand,
-    SplitSide, StoodBy, Stop, Stopped, ValuePayload, evaluate, traced_faces,
+    Citing, ContentBits, ContentKey, DECLARE_A_CUSP, DEFAULT_MEMBER_BUDGET, DirectionRefusal,
+    Epoch, EvalCounters, EvalOptions, EvalOutcome, EvalScalar, Evaluation, Failure, FailureLever,
+    FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, NamingKey, NaryAt, NodeError,
+    NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, NotNamed,
+    PartFault, PathPlace, PathSweepRefusal, Piece, Pieces, PoseValue, ProfileLane, ProfilePieces,
+    Site, SiteEntry, SiteName, SiteOn, SiteOperand, SplitSide, StoodBy, Stop, Stopped,
+    ValuePayload, WrittenLoop, WrittenLoops, WrittenPlace, WrittenUnits, evaluate,
+    failure_notation, traced_faces,
 };
 pub use eval::{
     BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,
@@ -162,9 +164,9 @@ pub use sentence::{
     Labelled, LabelledBy, Labels, PASS_A_RESOLVER, RAISE_THE_MEMBER_BUDGET, Recourse, Staged,
 };
 pub use spoken::{
-    FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName, SaidNode,
-    SaidVar, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenSpace, SpokenVar, display_said,
-    held_by, node_kind_noun, node_text, spoken_by, spoken_within, var_text,
+    ByTag, FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName,
+    SaidNode, SaidVar, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenSpace, SpokenVar,
+    ToldText, display_said, held_by, node_kind_noun, node_text, spoken_by, spoken_within, var_text,
 };
 
 pub use expr::{
@@ -219,7 +221,8 @@ pub use parse::{ParseError, VarNameFault, VarNameReason, parse_formula};
 pub use part::{PartResolver, ResolveFailure, ResolveFault};
 pub use persist::{NonFiniteSite, OutputFault, SectionIdBreak, SelectionBodyFault, SnapshotError};
 pub use persist::{
-    PersistError, REGENERATE_RECOURSE, canonical_bytes, content_pin, header_document_id, load, save,
+    PersistError, REGENERATE_RECOURSE, canonical_bytes, content_pin, header_document_id, load,
+    load_refusal_said, save,
 };
 pub use placement::{AxisRefusal, Frame, FrameFault};
 #[cfg(debug_assertions)]

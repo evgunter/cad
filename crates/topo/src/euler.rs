@@ -150,7 +150,7 @@
 //! - `mvfs`/`mev` insert the given [`Point3`] as a new point (only
 //!   vertex-creating operators carry coordinates — Mäntylä ch. 11).
 //!   `mvfs`'s seed face gets a pending surface slot
-//!   ([`crate::SurfaceSlot::Pending`]) — "no description yet" (a sweep's
+//!   ([`crate::SurfaceSlot::pending`]) — "no description yet" (a sweep's
 //!   seed face becomes a cap whose plane exists only later; attach it via
 //!   [`Body::set_face_surface`](crate::construction::Construct::set_face_surface)). Legal mid-construction; the tier-3
 //!   validator rejects it at rest.
@@ -281,13 +281,23 @@ pub enum FaceSurface<T: Real> {
     /// Mint a new surface for the new face (the sweep's usual case —
     /// e.g. a sweep's cap, its station's frame).
     New {
-        /// The surface to mint.
+        /// The surface to mint: not an approximating one
+        /// ([`EulerOpError::ApproxUncertified`]; [`FaceSurface::Slot`]).
         surface: Surface<T>,
         /// The material side against `surface`'s chart normal.
         sense: bool,
     },
+    /// Mint the new face's surface slot as `slot`, which its own door
+    /// made ([`crate::SurfaceSlot`]): the one way an approximating
+    /// surface, with its certificate, reaches a new face.
+    Slot {
+        /// The slot to mint.
+        slot: SurfaceSlot<T>,
+        /// The material side against the slot's chart normal.
+        sense: bool,
+    },
     /// Mint a pending surface slot for the new face
-    /// ([`crate::SurfaceSlot::Pending`]): the face
+    /// ([`crate::SurfaceSlot::pending`]): the face
     /// waits for a describing door to give it a surface (a sweep's
     /// transient disc, killed before the body finishes).
     Pending {
@@ -1456,6 +1466,11 @@ pub enum EulerOpError {
         /// The bit the operator derives on that chart.
         derived: bool,
     },
+    /// A [`FaceSurface::New`] spec names an approximating surface: one
+    /// reaches a face only with its certificate, through
+    /// [`FaceSurface::Slot`] ([`crate::SurfaceSlot`]'s doors). Raised in
+    /// the plan phase, so the body is untouched.
+    ApproxUncertified,
 }
 
 impl EulerOpError {
@@ -1748,6 +1763,7 @@ impl EulerOpError {
                 "the face-surface spec lands on face {face:?}'s chart and states sense \
                  {stated}, where the operator derives {derived} on that chart"
             ),
+            Self::ApproxUncertified => crate::UncertifiedApprox.to_string(),
         }
     }
 }
@@ -2079,6 +2095,7 @@ pub(crate) fn every_euler_op_error_once()
             stated: true,
             derived: false,
         },
+        EulerOpError::ApproxUncertified,
     ];
     for (i, kind) in EulerOpErrorKind::iter().enumerate() {
         assert_eq!(kind as usize, i, "EnumIter order is the discriminant order");
@@ -4121,6 +4138,13 @@ impl<T: Decide> Body<T> {
         {
             return Err(Arg("surface").miss_geometry(GeomRef::Surface(*key)));
         }
+        if let FaceSurface::New {
+            surface: Surface::Approx(_),
+            ..
+        } = spec
+        {
+            return Err(EulerOpError::ApproxUncertified);
+        }
         let on_parent_chart = self.same_chart_spec(parent_surface, spec);
         let derived = match side {
             ParentSide::With => parent_sense,
@@ -4129,6 +4153,7 @@ impl<T: Decide> Body<T> {
         let sense = match *spec {
             FaceSurface::Inherit => derived,
             FaceSurface::New { sense, .. }
+            | FaceSurface::Slot { sense, .. }
             | FaceSurface::Shared { sense, .. }
             | FaceSurface::Pending { sense } => {
                 if on_parent_chart && sense != derived {
@@ -4159,7 +4184,8 @@ impl<T: Decide> Body<T> {
     ) -> SurfaceKey {
         match spec {
             FaceSurface::Inherit => inherit,
-            FaceSurface::New { surface, .. } => self.add_surface(surface),
+            FaceSurface::New { surface, .. } => self.add_slot(plain_resolved(surface)),
+            FaceSurface::Slot { slot, .. } => self.add_slot(slot),
             FaceSurface::Pending { .. } => self.add_pending_surface(),
             FaceSurface::Shared { key, .. } => key,
         }
@@ -4423,6 +4449,7 @@ impl<T: Decide> Body<T> {
         // stated one, or the one the door's topology derives.
         let sense = match *surface {
             FaceSurface::New { sense, .. }
+            | FaceSurface::Slot { sense, .. }
             | FaceSurface::Shared { sense, .. }
             | FaceSurface::Pending { sense } => sense,
             FaceSurface::Inherit => match side {
@@ -4436,8 +4463,10 @@ impl<T: Decide> Body<T> {
                 .surface_slot(*key)
                 .cloned()
                 .ok_or_else(|| Arg("surface").miss_geometry(GeomRef::Surface(*key)))?,
-            FaceSurface::New { surface, .. } => SurfaceSlot::Described(surface.clone()),
-            FaceSurface::Pending { .. } => SurfaceSlot::Pending,
+            FaceSurface::New { surface, .. } => SurfaceSlot::plain(surface.clone())
+                .map_err(|crate::UncertifiedApprox| EulerOpError::ApproxUncertified)?,
+            FaceSurface::Slot { slot, .. } => slot.clone(),
+            FaceSurface::Pending { .. } => SurfaceSlot::pending(),
         };
         Ok(SiteFace {
             rows_from: from,
@@ -5335,14 +5364,14 @@ mod tests {
         let s_plus = body.get_face(split.face).unwrap().surface;
         let seed_face = body.face_of_half_edge(split.he_plus).unwrap();
         let s_seed = body.get_face(seed_face).unwrap().surface;
-        body.surfaces[s_seed] = geom::Surface::Plane {
+        body.surfaces[s_seed] = crate::SurfaceSlot::plain(geom::Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 geom_core::Vec3::unit_z(),
                 geom_core::Vec3::unit_x(),
             ),
-        }
-        .into();
+        })
+        .unwrap();
         *body.surface_mut(s_plus).unwrap() = geom::Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
@@ -5925,7 +5954,8 @@ mod tests {
         assert_eq!(validate(&body), Ok(()));
         assert_eq!(crate::validate::validate_closed(&body), Ok(()));
         // Tier 3 does not. Over the pillow's own at-rest reading it
-        // adds two, both on the new edge: its circle's description is
+        // adds two, both on the new edge, and a third above 1e-12
+        // (below): its circle's description is
         // the scaffolding door's, which is transient and not at rest
         // (`ScaffoldAtRest`), and the circle leaves the plane face it
         // bounds (`PlanarBoundaryResidual`). No
@@ -5963,10 +5993,41 @@ mod tests {
                 },
             ],
         );
-        assert_eq!(
-            crate::validate::validate_geometric(&body, tol),
-            Err(expected)
+        // The pillow's edges 1 and 2 meet at the M7-8 edge's start as a
+        // tie tier 3 cannot read (`TiedVertexUnread`). The split moves
+        // that edge onto the new vertex, so the two no longer meet there:
+        // the start now joins edge 1 to the new edge, the new vertex the
+        // new edge to the M7-8 edge, and no tie is read at either.
+        let start = pillow.get_half_edge(hp).unwrap().start;
+        expected.retain(|e| {
+            !matches!(e, crate::ValidationError::TiedVertexUnread { vertex, .. } if *vertex == start)
+        });
+        // A third finding on the new edge differs by ε. At the default
+        // ε and at 1e-6 the circle leaves the patch it bounds by enough
+        // that the sign of the wedge between its faces is read at a
+        // margin of rounding, and escalates (`WedgeCheck::Sign`). At
+        // 1e-12 no sign is read: the new edge's image on the spline face
+        // does not derive (its `General` lane escalates, the pinned red
+        // of `pcert/main-red-a-fan-mev-plane-x-nurbs-row-escalates-its-
+        // general-lane-at-1e-12`), so the fold stops at the image
+        // (`WedgeCheck::Image`) before any station is read.
+        let mut found = crate::validate::validate_geometric(&body, tol).unwrap_err();
+        let third = if Tol::witness().eps() <= 1e-12 {
+            crate::validate::WedgeCheck::Image
+        } else {
+            crate::validate::WedgeCheck::Sign
+        };
+        let at = found.iter().position(|e| {
+            matches!(
+                e,
+                crate::ValidationError::SliverDihedral { edge, check, .. }
+                    if *edge == created.edge && *check == third
+            )
+        });
+        found.remove(
+            at.unwrap_or_else(|| panic!("the new edge's wedge escalates at {third:?}: {found:?}")),
         );
+        assert_eq!(found, expected);
     }
 
     #[test]
@@ -7667,6 +7728,17 @@ mod removal_census {
             for read in *reads {
                 assert!(body.contains(read), "`{key}`: `{helper}` reads `{read}`");
             }
+        }
+    }
+}
+
+/// A [`FaceSurface::New`] surface's slot, after the plan phase refused
+/// an approximating one ([`Body::resolve_face_surface`]).
+pub(crate) fn plain_resolved<T: Real>(surface: Surface<T>) -> SurfaceSlot<T> {
+    match SurfaceSlot::plain(surface) {
+        Ok(slot) => slot,
+        Err(crate::UncertifiedApprox) => {
+            unreachable!("the plan phase refuses an approximating `FaceSurface::New`")
         }
     }
 }

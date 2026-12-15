@@ -303,7 +303,8 @@ fn the_battery_decides_predicate_3_once_on_each_straight_link() {
     let body: topo::Body<f64> = sweep::test_support::block(1.0, 1.0, 1.0, Tol::witness());
     let req = sweep::blend::battery::BlendRequest {
         body: &body,
-        edges: topo::query::all_edges(&body),
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(topo::query::all_edges(&body)),
         size: Size::fixture(0.2),
     };
     let frame = Bracket::open();
@@ -344,7 +345,7 @@ fn a_straight_spine_past_the_square_root_of_the_float_range_regulates_at_every_s
             sweep::blend::battery::spine_regularity(
                 sweep::blend::arms::Spine::Straight,
                 Size::new(r).expect("a finite length"),
-                (topo::EdgeKey::default(), band()),
+                (sweep::blend::Meet::Edge(topo::EdgeKey::default()), band()),
             ),
             Ok(None)
         )

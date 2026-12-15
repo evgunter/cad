@@ -3,7 +3,8 @@
 //! [`AtRestPolicy::finish`], the one place a body's verdict is derived,
 //! the two types it constructs, and its refusal. A finished body moved
 //! by an isometry stays finished ([`FinishedBody::moved`]): the move
-//! carries its verdict and asks only the session box again.
+//! carries its verdict, asks only the session box again, and derives
+//! again the rows its map does not carry.
 //!
 //! Each scalar names its finished type ([`AtRestPolicy::Finished`]),
 //! the way [`geom_core::Real::Carries`] names what an edge carries. At
@@ -188,10 +189,11 @@ impl<T: AtRestPolicy> Arrivals<T> {
 
 impl<T: AtRestPolicy> fmt::Debug for Arrivals<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { by_solid, kept: _ } = self;
         f.debug_struct("Arrivals")
-            .field("by_solid", &self.by_solid)
+            .field("by_solid", by_solid)
             .field("carries", &self.carries())
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -577,7 +579,12 @@ impl<T: AtRestPolicy> CensusedLeaf<T> {
 impl<T: AtRestPolicy> fmt::Debug for CensusedLeaf<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Finished { rows, findings, .. } => f
+            Self::Finished {
+                leaf: _,
+                body: _,
+                rows,
+                findings,
+            } => f
                 .debug_struct("CensusedLeaf::Finished")
                 .field("rows", &rows.len())
                 .field("findings", findings)
@@ -681,7 +688,9 @@ pub trait FinishedBody:
     /// # Errors
     ///
     /// [`MoveError::Map`] where the data map refuses ([`moved_body`]);
-    /// [`MoveError::NotFinished`] holding the session box's finding.
+    /// [`MoveError::NotFinished`] holding the session box's finding, or
+    /// completion's refusal of a row the image derives again (a
+    /// reflection's rows, a stretched line's net rows).
     fn moved_by(&self, iso: &crate::Isometry<Self::Scalar>, tol: Tol) -> Result<Self, MoveError>;
 
     /// **Whether [`Self::moved_by`]'s ask reaches the node's verdict
@@ -694,9 +703,11 @@ pub trait FinishedBody:
     ///
     /// # Errors
     ///
-    /// [`NotFinished`] holding the session box's finding. A motion's map
-    /// refuses only a state a finished body never holds, returned typed
-    /// as [`ValidationError::Unmovable`].
+    /// [`NotFinished`] holding the session box's finding, or completion's
+    /// refusal of a stretched line's net row the image derives again. A
+    /// motion's map refusal, a state a finished body never holds or an
+    /// image the map cannot restate, is returned typed as
+    /// [`ValidationError::Unmovable`].
     fn moved(
         &self,
         motion: &geom_core::RigidMotion<Self::Scalar>,
@@ -711,7 +722,7 @@ pub trait FinishedBody:
     /// # Errors
     ///
     /// [`MoveError::Map`] where the data map refuses;
-    /// [`MoveError::NotFinished`] holding the session box's finding, and
+    /// [`MoveError::NotFinished`] holding the session box's finding, or
     /// completion's refusal of a row the image derives again
     /// ([`crate::mirror`] drops the rows, [`complete_in_place`] derives
     /// them).
@@ -729,16 +740,18 @@ pub trait FinishedBody:
 #[derive(Debug)]
 pub enum MoveError {
     /// The data map refused ([`moved_body`]): a state a finished body or
-    /// a leaf never holds.
+    /// a leaf never holds, or an image the map cannot restate
+    /// ([`crate::TransformError::Unrestated`]).
     Map(crate::TransformError),
-    /// The image's finding: the session box, or a leaf's finish.
+    /// The image's finding: the session box, completion's refusal of a
+    /// row the move derives again, or a leaf's finish.
     NotFinished(NotFinished),
 }
 
 impl MoveError {
-    /// **A rigid motion's refusal as findings**: its map refuses only a
-    /// state a finished body or a leaf never holds (a motion re-mints
-    /// no row), returned typed ([`ValidationError::Unmovable`]) rather
+    /// **A rigid motion's refusal as findings**: its map refuses a state
+    /// a finished body or a leaf never holds, or an image it cannot
+    /// restate, returned typed ([`ValidationError::Unmovable`]) rather
     /// than panicked on.
     #[must_use]
     pub fn under_a_motion(self) -> NotFinished {
@@ -746,7 +759,7 @@ impl MoveError {
         let found = match self {
             Self::NotFinished(findings) => return findings,
             Self::Map(E::NullScaffold { .. }) => "a null-scaffold edge",
-            Self::Map(E::Corrupt { found }) => found,
+            Self::Map(E::Corrupt { found } | E::Unrestated { found }) => found,
         };
         NotFinished::new(vec![ValidationError::Unmovable { found }])
     }
@@ -801,7 +814,10 @@ impl<T: AtRestPolicy<Finished = Self>> FinishedBody for AtRestBody<T> {
 /// each missing one (`crate::pcurves`' completion), so no producer mints
 /// to close and a stale row reaches the verdict to be refused. A face
 /// whose rows do not complete is left as found, its refusal held for the
-/// door to report beside the verdict's findings.
+/// door to report beside the verdict's findings. A finished body moved
+/// keeps its rows complete the same way: the move keeps every row it
+/// can map and derives again, at its door, the rows it cannot
+/// ([`moved_and_asked`]).
 #[derive(Debug)]
 pub struct Completed<T: Real> {
     body: Body<T>,
@@ -1298,7 +1314,9 @@ impl<T: AtRestPolicy> Replay<T> {
     /// # Errors
     ///
     /// [`MoveError::Map`] where the data map refuses ([`moved_body`]);
-    /// [`MoveError::NotFinished`] holding the session box's finding.
+    /// [`MoveError::NotFinished`] holding the session box's finding, or
+    /// completion's refusal of a row the image derives again
+    /// ([`moved_and_asked`]).
     pub fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
         let Self {
             body: source,
@@ -1348,8 +1366,9 @@ impl HeldKind {
     }
 }
 
-/// **The one move-and-ask**: `body`'s data under `iso` ([`moved_body`])
-/// and every family not up to isometry asked of the image
+/// **The one move-and-ask**: `body`'s data under `iso` ([`moved_body`]),
+/// its rows completed where the map owes any, and every family not up
+/// to isometry asked of the image
 /// ([`asked_after_isometry`]), the ask bracketed and relogged onto the
 /// node's verdict log where `logged`, and on a refusal always (a refusal
 /// has no taker to log it). Every move of a finished value, and every
@@ -1357,22 +1376,30 @@ impl HeldKind {
 /// through it, each passing the rule of the kind it moves
 /// ([`HeldKind::move_logs_its_ask`]).
 ///
+/// A move keeps every row it can map, and derives again, here, the rows
+/// it cannot ([`Owed`]): a reflection's, every one, and the net rows of
+/// a line whose parameter the map stretched, on their faces alone. A
+/// move that owes none runs no completion.
+///
 /// # Errors
 ///
 /// [`MoveError::Map`] where the data map refuses; [`MoveError::NotFinished`]
-/// holding the session box's finding, or the band's.
+/// holding the session box's finding, or the band's, or completion's
+/// refusal of a row the image derives again.
 pub(crate) fn moved_and_asked<T: AtRestPolicy>(
     body: &Body<T>,
     iso: &crate::Isometry<T>,
     logged: bool,
     tol: Tol,
 ) -> Result<Body<T>, MoveError> {
-    let mut body = moved_body(body, iso).map_err(MoveError::Map)?;
-    let refused = match iso {
-        crate::Isometry::Improper(_) => {
-            complete_in_place(&mut body, tol).map_err(MoveError::NotFinished)?
-        }
-        crate::Isometry::Proper(_) => Vec::new(),
+    let (mut body, owed) = moved_body(body, iso).map_err(MoveError::Map)?;
+    let refused = match owed {
+        Owed::Nothing => Vec::new(),
+        // A motion keeps the source's topology and keys, so the image
+        // holds tiers 1 and 2 as the finished source did, completion's
+        // one precondition ([`complete_in_place`]).
+        Owed::Faces(faces) => refusals(crate::pcurves::complete_faces(&mut body, &faces, tol)),
+        Owed::Whole => complete_in_place(&mut body, tol).map_err(MoveError::NotFinished)?,
     };
     let scope = geom_core::k_stats::Bracket::open();
     let asked = asked_after_isometry(&body, tol);
@@ -1466,22 +1493,64 @@ pub fn points_in_session_box(
         .map_err(|finding| NotFinished::new(vec![finding]))
 }
 
+/// **The rows a move's image owes**, for the door that takes it to
+/// derive again ([`moved_body`]).
+#[derive(Debug)]
+pub(crate) enum Owed {
+    /// None: the map carried every row.
+    Nothing,
+    /// The rows of these faces, each holding a half-edge whose net row the
+    /// map did not carry ([`crate::transform`]'s `Mapped`).
+    Faces(Vec<crate::entity::FaceKey>),
+    /// Every row: a reflection's image, which the mirror leaves rowless.
+    Whole,
+}
+
 /// **`body` under `iso`**, the reflection's reversal included and its
 /// rows dropped ([`crate::mirror`]): the data map behind every `moved`
-/// door. A reflected image's rows are derived again by the door that
-/// takes it ([`moved_and_asked`], a leaf's finish).
+/// door, and the rows the image owes ([`Owed`]). The door that takes the
+/// image derives them again ([`moved_and_asked`], a leaf's finish).
 ///
 /// # Errors
 ///
 /// The map's own refusal: a state the gate refuses, which a finished
-/// body or a leaf never holds.
+/// body or a leaf never holds, or an image the map cannot restate.
 pub(crate) fn moved_body<T: AtRestPolicy>(
     body: &Body<T>,
     iso: &crate::Isometry<T>,
-) -> Result<Body<T>, crate::TransformError> {
+) -> Result<(Body<T>, Owed), crate::TransformError> {
     match iso {
-        crate::Isometry::Proper(_) => crate::transform::map_isometry(body, iso),
-        crate::Isometry::Improper(r) => crate::mirror::mirror_body(body, r),
+        crate::Isometry::Proper(_) => {
+            let mapped = crate::transform::map_isometry(body, iso)?;
+            let mut faces: Vec<crate::entity::FaceKey> = mapped
+                .dropped
+                .iter()
+                .map(|&he| {
+                    let face = mapped
+                        .body
+                        .get_half_edge(he)
+                        .and_then(|h| mapped.body.get_loop(h.parent_loop))
+                        .map(|l| l.face);
+                    let Some(face) = face else {
+                        unreachable!(
+                            "{he:?}: a dropped row's half-edge resolves; the map keeps every key"
+                        )
+                    };
+                    face
+                })
+                .collect();
+            faces.sort_unstable();
+            faces.dedup();
+            let owed = if faces.is_empty() {
+                Owed::Nothing
+            } else {
+                Owed::Faces(faces)
+            };
+            Ok((mapped.body, owed))
+        }
+        crate::Isometry::Improper(r) => {
+            crate::mirror::mirror_body(body, r).map(|b| (b, Owed::Whole))
+        }
     }
 }
 
@@ -1607,7 +1676,8 @@ impl<T: AtRestPolicy<Leaf = Self>> LeafBody for AtRestBody<T> {
     /// decisions off the log as the leaf's rule says
     /// ([`Self::MOVE_LOGS_ITS_ASK`]).
     fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, MoveError> {
-        let image = moved_body(self, iso).map_err(MoveError::Map)?;
+        // The leaf's finish completes every row, the owed ones among them.
+        let (image, _owed) = moved_body(self, iso).map_err(MoveError::Map)?;
         // The image's gate reads its records again; the bar is its
         // source's, which an isometry does not change.
         T::leaf(Built::of(image).recording(self.records().clone()), tol)

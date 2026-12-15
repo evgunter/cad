@@ -344,8 +344,9 @@ pub(crate) fn graft_solids_disjoint<T: geom_brep::ScalarLanes>(
 /// **Why a placed source did not graft** ([`graft_placed`]).
 #[derive(Debug)]
 pub enum PlacedGraftError {
-    /// The source's data did not map through its motion, or its image
-    /// reaches past the session box ([`crate::MoveError`]).
+    /// The source's data did not map through its motion, its image
+    /// reaches past the session box, or a row the move derives again
+    /// refuses ([`crate::MoveError`]).
     Move(crate::MoveError),
     /// The graft refused ([`crate::graft_disjoint_all_keyed`]).
     Graft(BooleanError),

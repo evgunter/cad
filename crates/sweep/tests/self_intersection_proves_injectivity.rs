@@ -538,7 +538,9 @@ fn a_370_degree_flat_ribbon_reads_violated() {
 
 /// **The carvetail loft**: two pentagons at `z = 0` and `z = 1`,
 /// lofted at `v_degree = 1`; joint 1 turns +170° in one section and
-/// −170° in the other.
+/// −170° in the other, so the ruled edges at its joints turn from convex
+/// to concave along their length and tier 3 refuses the body
+/// (`MixedDihedral`). It is asked on [`carved`]'s fixture facts.
 fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
     let pent = |pts: [(f64, f64); 5]| {
         lifted(&[ProfileLoop::polygon(
@@ -564,6 +566,13 @@ fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
     let places = [0.0, 1.0].map(|z| plane_at(&SketchPlane::xy_at(Point3::new(0.0, 0.0, z))));
     sweep::test_support::loft_body_construction::<T>(&sections, &places, 1, tol())
         .expect("the carvetail lofts")
+}
+
+/// The [`carvetail`] body's fixture facts ([`sheet`]): tier 3 refuses
+/// it first for a ruled edge whose dihedral changes sign along it, the
+/// fold the body is built to hold.
+fn carved<T: Scalar>(lofted: &sweep::Lofted<T, Body<T>>) -> topo::Geometric<'_, T> {
+    sheet(&lofted.body, "MixedDihedral")
 }
 
 /// **The carvetail fold reads `Violated`, its witness at `v ≈ ½`.** In
@@ -599,12 +608,12 @@ fn the_carvetail_fold_reads_violated_at_its_middle_station() {
         (lofted, walls)
     }
     let (lofted, walls) = fold::<f64>();
-    let report = injective(&lofted.body, Some(walls.clone()), BUDGET);
+    let report = injective_on(&carved(&lofted), Some(walls.clone()), BUDGET);
     let (twin, twin_walls) = fold::<Interval>();
     same_class(
         "the fold",
         &report,
-        &injective(&twin.body, Some(twin_walls), BUDGET),
+        &injective_on(&carved(&twin), Some(twin_walls), BUDGET),
     );
     println!("[selfx] fold: {:?} {:?}", report.verdict, report.receipt);
     let BoundVerdict::Violated(w) = report.verdict else {
@@ -3168,15 +3177,16 @@ fn a_closed_spine_reads_violated_top_against_bottom() {
 
 /// **The carvetail loft reads `Violated` over the whole body**: the fold
 /// of [`the_carvetail_fold_reads_violated_at_its_middle_station`], every
-/// face asked. Wall 0 crosses wall 3.
+/// face asked on [`carved`]'s fixture facts. Wall 0 crosses wall 3.
 #[test]
 fn the_carvetail_loft_reads_violated_over_every_face() {
     let lofted = carvetail::<f64>();
-    let report = decided_at_both(
+    let twin = carvetail::<Interval>();
+    let report = injective_on(&carved(&lofted), None, BUDGET);
+    same_class(
         "the carvetail loft",
-        &lofted,
-        &carvetail::<Interval>(),
-        BUDGET,
+        &report,
+        &injective_on(&carved(&twin), None, BUDGET),
     );
     let BoundVerdict::Violated(w) = report.verdict else {
         panic!("the carvetail loft crosses itself: {:?}", report.verdict)
@@ -11256,12 +11266,14 @@ fn a_ball_through_a_split_cylinders_wall_and_cut_cap_at_its_section_crosses() {
 /// band, cut at six heights, three tilts and sixteen azimuths, either
 /// side kept. Every cut through the wall alone states one closed
 /// ellipse. A cut out through a cap states one arc, or two where the
-/// wall's wrap edge cuts it, and two arcs are seamed on one axis of the
-/// section ([`geom::Ellipse::seamed_across`]): one statement, or a half
-/// turn apart ([`geom::Ellipse::restatements`]), never a quarter turn
-/// with the semi-axes exchanged; no split refuses. The counts are pinned
-/// as measured, so the row goes red when the split's seaming moves,
-/// whichever way.
+/// wall's wrap edge cuts it. A section held on its arc is not re-seamed
+/// ([`geom::Ellipse::seamed_across`]), so two arcs minted from one
+/// statement are that statement (101), never a half or a quarter turn;
+/// the other 10 are two statements of one locus, each arc's section held
+/// at its own anchor, and every point of one lies on the other to a few
+/// `u` of its size (`work/conic/one-plane-and-wall-read-at-two-reaches-store-two-statements-of-one-locus.md`).
+/// No split refuses. The counts are pinned as measured, so the row goes
+/// red when the split's statements move, whichever way.
 #[test]
 fn a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_a_cap() {
     let (mut one, mut wall, mut cap, mut rest) = ([0usize; 2], 0usize, [0usize; 4], 0usize);
@@ -11311,6 +11323,22 @@ fn a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_
                             [false, false, false, false] if exchanged => 2,
                             _ => 3,
                         };
+                        if kind == 3 {
+                            // One locus: each point of `a` on `b`'s.
+                            let kb = geom::Curve3::Ellipse(*b);
+                            let kb = kb.conic().unwrap();
+                            for i in 0..16 {
+                                let t = TAU * f64::from(i) / 16.0;
+                                let p = geom::Conic::point_at(a, t);
+                                let (level, _) = kb.level_at(p);
+                                let height = kb.height_of(p);
+                                assert!(
+                                    level.abs() <= 1e-13 && height.abs() <= 1e-13,
+                                    "two arcs' statements of one locus: level {level:e}, \
+                                     height {height:e}"
+                                );
+                            }
+                        }
                         if wall_alone {
                             wall += 1;
                         } else {
@@ -11323,7 +11351,7 @@ fn a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_
     }
     assert_eq!(
         (one, wall, cap, rest),
-        ([864, 177], 0, [25, 86, 0, 0], 0),
+        ([864, 177], 0, [101, 0, 0, 10], 0),
         "one ellipse [through the wall alone, through a cap]; two arcs through the wall alone; \
          two arcs through a cap [one seam, a half turn, a quarter turn, other]; the rest"
     );

@@ -268,7 +268,7 @@ fn pierce_at<T: crate::props::AtRestPolicy>(
             *point = point.map(seeded);
         }
         for (_, slot) in &mut body.surfaces {
-            if let crate::SurfaceSlot::Described(surface) = slot {
+            if let Some(surface) = slot.plain_mut_for_tests() {
                 *surface = surface.map_scalar(Stated(seeded));
             }
         }

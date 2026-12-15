@@ -64,6 +64,8 @@ mod a_ball_and_rod_boolean_reads_what_its_doors_keep;
 mod a_ball_resting_at_a_point_builds_its_closed_forms;
 #[path = "a_blend_leaves_a_smooth_edge_as_it_is.rs"]
 mod a_blend_leaves_a_smooth_edge_as_it_is;
+#[path = "a_blend_names_a_line_contact_as_its_site.rs"]
+mod a_blend_names_a_line_contact_as_its_site;
 #[path = "a_blend_reads_the_wedge_through_the_one_fold.rs"]
 mod a_blend_reads_the_wedge_through_the_one_fold;
 #[path = "a_body_on_a_rods_cap_glues_as_its_rim_reads.rs"]
@@ -124,12 +126,22 @@ mod a_flat_frustum_revolves;
 mod a_flipped_shallow_dimple;
 #[path = "a_groove_at_a_shafts_root_continues_its_wall.rs"]
 mod a_groove_at_a_shafts_root_continues_its_wall;
+#[path = "a_jogged_shared_row_line_is_restated.rs"]
+mod a_jogged_shared_row_line_is_restated;
 #[path = "a_keel_on_a_bores_ruling.rs"]
 mod a_keel_on_a_bores_ruling;
 #[path = "a_keel_ring_in_an_elliptic_section.rs"]
 mod a_keel_ring_in_an_elliptic_section;
 #[path = "a_keel_tree_in_the_plane.rs"]
 mod a_keel_tree_in_the_plane;
+#[path = "a_line_contact_band_is_minted_whatever_its_seams.rs"]
+mod a_line_contact_band_is_minted_whatever_its_seams;
+#[path = "a_line_contact_between_pieces_of_unequal_length_builds.rs"]
+mod a_line_contact_between_pieces_of_unequal_length_builds;
+#[path = "a_line_contact_carves_alike_whatever_its_seams.rs"]
+mod a_line_contact_carves_alike_whatever_its_seams;
+#[path = "a_line_contact_fuses_its_caps_whatever_rings_they_hold.rs"]
+mod a_line_contact_fuses_its_caps_whatever_rings_they_hold;
 #[path = "a_loft_computes_its_walls_in_t.rs"]
 mod a_loft_computes_its_walls_in_t;
 #[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]
@@ -282,6 +294,8 @@ mod an_annular_tube_through_a_plate;
 mod an_apex_lying_in_a_partners_face;
 #[path = "an_approximated_face_is_embedded_as_its_fit.rs"]
 mod an_approximated_face_is_embedded_as_its_fit;
+#[path = "an_approximating_faces_certificate_is_read_by_its_support.rs"]
+mod an_approximating_faces_certificate_is_read_by_its_support;
 #[path = "an_arc_loft_seams_its_rational_wall_at_every_spacing.rs"]
 mod an_arc_loft_seams_its_rational_wall_at_every_spacing;
 #[path = "an_arc_off_a_plane_or_cylinder_face_ends_as_its_incidence_read.rs"]
@@ -396,6 +410,8 @@ mod general_circle_octant_dual;
 mod join_door_is_whole;
 #[path = "lane1_r2_probes.rs"]
 mod lane1_r2_probes;
+#[path = "line_contact_support.rs"]
+mod line_contact_support;
 #[path = "offb_r1_loft_probes.rs"]
 mod offb_r1_loft_probes;
 #[path = "offc_r1_probes.rs"]

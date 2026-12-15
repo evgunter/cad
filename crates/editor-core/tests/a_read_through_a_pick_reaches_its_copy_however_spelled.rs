@@ -241,8 +241,7 @@ fn the_edit_door_refuses_a_read_loop_through_every_spelling_of_a_pick() {
         let said = loop_refused(label, pick, reader);
         let (head, tail) = (
             "the recipe graph would cycle (through Assemble ",
-            "). Recourse: take the members from nodes that are not built from the node being \
-             edited",
+            "). Recourse: read nodes that are not built from the node being edited",
         );
         assert!(
             said.starts_with(head) && said.ends_with(tail),

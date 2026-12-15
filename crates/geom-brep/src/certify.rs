@@ -2067,7 +2067,7 @@ impl<T: Real> EdgeCurveSpec<T> {
     /// refusal there.
     #[expect(
         clippy::disallowed_methods,
-        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+        reason = "the revolved-point description is stated about the circle's centre: owed by the four mints (work/conic/a-construction-whose-centre-runs-off-still-stores-a-centre.md)"
     )]
     pub fn arc_of_circle(carrier: Curve3<T>, t0: T, t1: T) -> Option<Self>
     where
@@ -3154,14 +3154,15 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
     /// **The storing door's admitting side**
     /// ([`crate::curve_face::StoresCrossing`], DUAL-DESIGN DL5.2): the
     /// proposal's candidate (its bracket's middle; at an enclosure scalar
-    /// one number for the whole family) entered in `T`, and its check run
-    /// there. Against an analytic face the check is the surface's residual
-    /// at the carrier's point, decided within the band's zero; against a
-    /// spline chart, the point's distance from its foot on the chart. A
-    /// conic's bisected root and a line's crossing of a spline chart are
-    /// admitted only inside the bracket their search proved holds the
-    /// crossing, and the reach each is admitted with is that bracket's
-    /// length (the door's module docs).
+    /// one number for the whole family) admitted by the solved-value door
+    /// inside the enclosure its search proved, and its check run there.
+    /// Against an analytic face the check is the surface's residual at the
+    /// carrier's point, decided within the band's zero; against a spline
+    /// chart, the point's distance from its foot on the chart. Each
+    /// searched door's enclosure is the one it minted ([`crate::curve_face::Held`]):
+    /// a ring composite's bracket, a conic's bisection, a line's advance
+    /// across a chart. A bracket the search closed about a sign change is
+    /// read again at its two ends before the door is entered.
     ///
     /// # Errors
     ///
@@ -3176,34 +3177,45 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         use geom_core::solved::{Checked, decide_admit};
         let iterate = found.iterate();
         let candidate = geom::bracket_mid((iterate.lo(), iterate.hi()));
-        let door = found.door();
-        // What the check bounds along the carrier is the searched door's
-        // own statement, read up to a number the door can refuse on, and
-        // the admitted value leaves with the reach the door made of it.
-        let along = found.along();
-        let reach = along.metres(band.zero());
-        // The least and greatest parameter the search's bracket holds.
-        let bracket = {
-            let (lo, hi) = along.over();
-            (lo.lo(), hi.hi())
-        };
-        // No parameter outside the bracket is a candidate of this root.
-        let inside = || {
-            if bracket.0 <= candidate && candidate <= bracket.1 {
-                Ok(())
-            } else {
-                Err(StoreRefusal::OutsideBracket {
-                    door,
-                    candidate,
-                    bracket,
-                })
+        let residual = |at: T| crate::implicit_residual(surface, carrier.eval(at));
+        // The sign change the search closed on, read again at the
+        // bracket's two ends, each at the scalar the search proved its
+        // side at: the residual it bisected, at the carrier's point, each
+        // end's sign read alone (a product of two small residuals can
+        // underflow to zero).
+        // How the walk read a bracket's two ends (`composite::Closing`,
+        // a conic's always proved).
+        use crate::curve_face::composite::Closing;
+        let changes_sign = |row, how: Closing| {
+            use geom_core::Sign;
+            let (lo, hi) = found.held().ends();
+            // Each end is read as the walk read it.
+            let side = |at: T| {
+                let margin = geom_core::Margin::of(residual(at));
+                match how {
+                    Closing::Proved => geom_core::k_stats::prove(row, margin),
+                    Closing::Band | Closing::Joined { .. } => {
+                        geom_core::k_stats::decide(row, margin, band)
+                    }
+                }
+            };
+            let off = |s: Sign| s != Sign::Zero;
+            match (how, side(lo), side(hi)) {
+                (Closing::Proved, Ok(Sign::Zero), _) | (Closing::Proved, _, Ok(Sign::Zero)) => {
+                    Ok(())
+                }
+                (_, Ok(a), Ok(b)) if a != b && off(a) && off(b) => Ok(()),
+                // The span end within the band, the other end past it.
+                (Closing::Joined { at_start: true }, Ok(Sign::Zero), Ok(b)) if off(b) => Ok(()),
+                (Closing::Joined { at_start: false }, Ok(a), Ok(Sign::Zero)) if off(a) => Ok(()),
+                (_, Ok(_), Ok(_)) => Err(StoreRefusal::Unbracketed(None)),
+                (_, Err(diag), _) | (_, _, Err(diag)) => Err(StoreRefusal::Unbracketed(Some(diag))),
             }
         };
-        let residual = |at: T| crate::implicit_residual(surface, carrier.eval(at));
+        let held = found.held();
         let on_residual = |row| {
-            decide_admit(row, candidate, band, |at: T| Checked {
+            decide_admit(row, candidate, held, band, |at: T| Checked {
                 residual: geom_core::Margin::of(residual(at)),
-                reach,
                 witness: (),
             })
             .map(|(t, ())| {
@@ -3212,43 +3224,30 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             })
             .map_err(StoreRefusal::Unadmitted)
         };
-        match (door, found.held()) {
+        match (found.door(), found.held()) {
             // Each door's own row for its root's point: the composite's is
             // its search's; a bisected conic's and a line's on a spline
             // face are the stored check's, named for the door.
-            (Door::SplineComposite, Held::Stretch(..)) => on_residual("spline_composite_root_on"),
-            (Door::ConicQuadric | Door::ConicTorus, Held::Bisected(_)) => {
-                inside()?;
-                // The sign change the bisection closed on, read again at
-                // the bracket's two ends: the residual the walk bisected,
-                // at the carrier's point, on the sign alone.
-                let side = |at: f64| crate::implicit_residual(surface, carrier.eval_at(at));
-                let sides = side(bracket.0) * side(bracket.1);
-                match geom_core::k_stats::prove(
-                    "conic_stored_root_bracket",
-                    geom_core::Margin::sign_of(sides),
-                ) {
-                    Ok(geom_core::Sign::Negative | geom_core::Sign::Zero) => {}
-                    Ok(geom_core::Sign::Positive) => return Err(StoreRefusal::Unbracketed(None)),
-                    Err(diag) => return Err(StoreRefusal::Unbracketed(Some(diag))),
+            (Door::SplineComposite, Held::Composite(bracket)) => {
+                if let crate::curve_face::composite::Bracket::Crossing(_, closing) = bracket {
+                    changes_sign("spline_composite_stored_root_bracket", *closing)?;
                 }
+                on_residual("spline_composite_root_on")
+            }
+            (Door::ConicQuadric | Door::ConicTorus, Held::Bisected(_)) => {
+                changes_sign("conic_stored_root_bracket", Closing::Proved)?;
                 on_residual("conic_stored_root_on")
             }
             (Door::SplineFace, Held::Advance(_)) => {
-                inside()?;
                 let chart = surface.spline_chart().ok_or(StoreRefusal::Desync)?;
                 let lane = Self::certified();
                 let row = "spline_face_stored_root_on";
-                let (t, foot) = decide_admit(row, candidate, band, |at: T| {
+                let (t, foot) = decide_admit(row, candidate, held, band, |at: T| {
                     let (residual, witness) = match lane.surface_foot(chart, carrier.eval(at)) {
                         Ok(foot) => (geom_core::Margin::of(foot.distance), true),
                         Err(_) => (geom_core::Margin::of(T::zero()), false),
                     };
-                    Checked {
-                        residual,
-                        reach,
-                        witness,
-                    }
+                    Checked { residual, witness }
                 })
                 .map_err(StoreRefusal::Unadmitted)?;
                 let (t, reach) = t.into_parts();
@@ -3292,10 +3291,9 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
 
 /// **The spline foot** — the parameter of a point moved along a NURBS
 /// carrier, read by a door that moves an endpoint along one (the offset
-/// door's re-anchor). Newton's foot is a bracket read written at the
-/// certified-bracket scalars ([`geom::NurbsCurve3::project_from_seed`]),
-/// so its one constructor is bounded there and a scalar outside them
-/// holds none.
+/// door's re-anchor): the one foot ([`geom::one_foot`]), searched at
+/// `f64` and admitted at `T`, which certifies, so its one constructor is
+/// bounded there and a scalar outside them holds none.
 #[derive(Clone, Copy)]
 #[allow(clippy::type_complexity)]
 pub struct SplineFoot<T: geom_core::Certifies> {
@@ -3303,10 +3301,30 @@ pub struct SplineFoot<T: geom_core::Certifies> {
         &geom::NurbsCurve3<T>,
         Point3<T>,
         T,
-    ) -> Result<geom::Projection3<T>, geom::ProjectionInconclusive>,
+        (Band, f64),
+    ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled>,
 }
 
-impl<T: geom_core::Certifies + geom_core::CertifiedBounds> SplineFoot<T> {
+/// **Where [`SplineFoot`] places a point on a spline**: an admitted
+/// parameter with what its check bounded, or an end of the carrier's
+/// domain the residual was proved not to point into.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SplineFootAt<T> {
+    /// The admitted foot ([`geom::one_foot::admit`]).
+    Admitted {
+        /// The parameter.
+        t: T,
+        /// How far along the carrier, in metres, another candidate the
+        /// check admits could lie from `t`'s point.
+        along: f64,
+    },
+    /// An end of the domain: the distance falls past it, so the end is
+    /// the carrier's nearest point near the seed, not a point the move
+    /// reached.
+    End(geom::one_foot::HeldEnd),
+}
+
+impl<T: geom_core::Certifies + geom_core::CertifiedBounds + geom::StoresFoot> SplineFoot<T> {
     /// The foot, instantiated at `T`.
     #[must_use]
     pub const fn certified() -> Self {
@@ -3315,15 +3333,22 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> SplineFoot<T> {
         }
     }
 
-    /// [`geom::NurbsCurve3::project_from_seed`] seeded at the bracket
-    /// midpoint of `seed`.
+    /// The one foot ([`geom::Curve3::settle_foot`]) from `seed`, held to
+    /// the carrier's domain.
     fn seeded_foot(
         carrier: &geom::NurbsCurve3<T>,
         point: Point3<T>,
         seed: T,
-    ) -> Result<geom::Projection3<T>, geom::ProjectionInconclusive> {
-        let (lo, hi) = (seed.lo(), seed.hi());
-        carrier.project_from_seed(point, geom::bracket_mid((lo, hi)))
+        (band, rounding_reach): (Band, f64),
+    ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled> {
+        use geom::one_foot::Settled;
+        let domain = carrier.knot_values().domain();
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(carrier.clone()));
+        match carrier.settle_foot(point, seed, Some(domain), band, rounding_reach) {
+            Settled::Admitted { t, along } => Ok(SplineFootAt::Admitted { t, along }),
+            Settled::End(end) => Ok(SplineFootAt::End(end)),
+            Settled::Unsettled(why) => Err(why),
+        }
     }
 }
 
@@ -3487,23 +3512,29 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
 }
 
 impl<T: geom_core::Certifies> SplineFoot<T> {
-    /// The foot of `point` on a NURBS `carrier`, by Newton from `seed`:
-    /// the parameter of a point moved along the carrier, read on the
-    /// branch it was moved from. The foot carries its own residuals and
-    /// certifies nothing; the caller gates the distance. A foot the
-    /// domain clamp stopped at an end is the carrier's nearest END, not
-    /// a point of it the move reached.
+    /// The foot of `point` on a NURBS `carrier`, searched from `seed`
+    /// and admitted at `band` ([`SplineFootAt`]): the parameter of a
+    /// point moved along the carrier, read on the branch it was moved
+    /// from. The admission bounds the foot along the carrier; whether
+    /// its point is the moved corner is the caller's decision, read at
+    /// the admitted value.
     ///
     /// # Errors
     ///
-    /// [`geom::ProjectionInconclusive`] when Newton's budget expires.
+    /// `rounding_reach` is the run's `R` ([`geom_core::Tol::rounding_reach`]),
+    /// which the foot is posed against at `f64`.
+    ///
+    /// [`geom::one_foot::FootUnsettled`]: no enclosure proved, or the
+    /// candidate refused.
     pub fn carrier_foot(
         self,
         carrier: &geom::NurbsCurve3<T>,
         point: Point3<T>,
         seed: T,
-    ) -> Result<geom::Projection3<T>, geom::ProjectionInconclusive> {
-        (self.foot)(carrier, point, seed)
+        band: Band,
+        rounding_reach: f64,
+    ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled> {
+        (self.foot)(carrier, point, seed, (band, rounding_reach))
     }
 }
 
@@ -3708,7 +3739,9 @@ impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
 ///         _c: &geom::NurbsCurve3<f64>,
 ///         _p: Point3<f64>,
 ///         _seed: f64,
-///     ) -> Result<geom::Projection3<f64>, geom::ProjectionInconclusive> {
+///         _band: geom_core::Band,
+///         _rounding_reach: f64,
+///     ) -> Result<geom_brep::SplineFootAt<f64>, geom::one_foot::FootUnsettled> {
 ///         unimplemented!()
 ///     }
 /// }
@@ -3723,7 +3756,9 @@ pub trait SplineFootOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         carrier: &geom::NurbsCurve3<T>,
         point: Point3<T>,
         seed: T,
-    ) -> Result<geom::Projection3<T>, geom::ProjectionInconclusive>;
+        band: Band,
+        rounding_reach: f64,
+    ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled>;
 }
 
 impl<T: geom_core::Certifies> SplineFootOf<T> for SplineFoot<T> {
@@ -3732,8 +3767,10 @@ impl<T: geom_core::Certifies> SplineFootOf<T> for SplineFoot<T> {
         carrier: &geom::NurbsCurve3<T>,
         point: Point3<T>,
         seed: T,
-    ) -> Result<geom::Projection3<T>, geom::ProjectionInconclusive> {
-        (self.foot)(carrier, point, seed)
+        band: Band,
+        rounding_reach: f64,
+    ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled> {
+        (self.foot)(carrier, point, seed, (band, rounding_reach))
     }
 }
 
@@ -3743,7 +3780,9 @@ impl<T: Real> SplineFootOf<T> for geom_core::NoLane {
         _carrier: &geom::NurbsCurve3<T>,
         _point: Point3<T>,
         _seed: T,
-    ) -> Result<geom::Projection3<T>, geom::ProjectionInconclusive> {
+        _band: Band,
+        _rounding_reach: f64,
+    ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled> {
         match self {}
     }
 }
@@ -4508,20 +4547,17 @@ impl<T: Decide> IntersectionDraft<T> {
     /// **D2's question of a seam between two walls: is its curve known in
     /// advance?** `Some` where it is a row of each wall's chart: `walls`
     /// are the seam's two surfaces, each with the edge's image on it, both
-    /// spline or both analytic, and each image certifies there over the
-    /// draft's own carrier and interval (the wall's chart-image
-    /// certificate, which the structural selector's own certificate
-    /// reads). On a spline wall the image is an iso row along a domain
-    /// side of its chart; on an analytic wall, any row of its chart
-    /// ([`pair_row_certifies`]). `None`
+    /// spline or both analytic, and each image a row of its wall's chart
+    /// ([`pair_rows`]): on a spline wall an iso row along a domain side of
+    /// its chart, on an analytic wall any row of its chart. `None`
     /// otherwise, and for a draft that drew a chord: no row is stated over
     /// one.
     ///
     /// Asked of the geometry alone: the images are what the walls' charts
-    /// state for this carrier, whoever built the edge. An image handed in
-    /// [`crate::ChartImage::Certified`] was certified on its wall over the
-    /// edge's own carrier and interval, which a kept draft states, and is
-    /// not certified again ([`side_row_certifies`]).
+    /// state for this carrier, whoever built the edge. The answer is a
+    /// pick (DL5.3): the shared row's own certificate, which certifies each
+    /// wall's image over the draft's carrier and interval, checks it where
+    /// the description is written, and its refusal is that edge's finding.
     ///
     /// A spline wall's row is read on a domain side only, which a rim
     /// between two walls grafted at a shared section needs. D2's
@@ -4539,7 +4575,7 @@ impl<T: Decide> IntersectionDraft<T> {
         }
         let [(ka, wa, ia), (kb, wb, ib)] = walls;
         let span = (self.param_start, self.param_end);
-        pair_row_certifies([(wa, &ia), (wb, &ib)], (&self.carrier, span), band)?;
+        pair_rows([(wa, ia.pcurve()), (wb, ib.pcurve())], span, band)?;
         let row = crate::description::SharedRow::new(
             pair,
             (ka, ia.into_pcurve()),
@@ -4549,37 +4585,77 @@ impl<T: Decide> IntersectionDraft<T> {
     }
 }
 
-/// **A shared row's per-wall certifier**: `image` is a row of `wall`'s
-/// chart (`description::wall_row`, the one admission rule) and certifies
-/// there as the image of `carrier` over `span`
-/// ([`crate::PcurveCache::certify`]). The kind of row it is, where it is
-/// one.
-///
-/// A [`ChartImage::Certified`](crate::ChartImage::Certified) image whose certificate is over exactly
-/// `span` (the same scalars, [`geom_core::bit_identity::eq_bits`]) is
-/// one its derivation already certified on this wall over this carrier
-/// at this band, and is not certified again. Over any other interval it
-/// is certified here like an uncertified image: a certificate minted
-/// for another span does not pass by agreeing with the image alone.
-/// The identity only chooses between the two sound paths; a false "no"
-/// costs the certify.
-fn row_certifies<T: Decide>(
+/// **A shared row's per-wall pick**: `image` is a row of `wall`'s chart
+/// (`description::wall_row`, the one admission rule), and on an analytic
+/// wall one whose channels read as a row over `span`
+/// (`description::harmonic_row`). The kind of row it is, where it is one.
+/// A pick: nothing here certifies the image.
+fn wall_row_of<T: Decide>(
     wall: &Surface<T>,
-    image: &crate::ChartImage<T>,
-    (carrier, (t0, t1)): (&Curve3<T>, (T, T)),
+    image: &Pcurve<T>,
+    span: (T, T),
     band: Band,
 ) -> Option<crate::description::WallRow> {
-    let row = crate::description::wall_row(wall, image.pcurve()).ok()?;
+    let row = crate::description::wall_row(wall, image).ok()?;
     if row == crate::description::WallRow::Analytic
         && !matches!(
-            crate::description::harmonic_row(image.pcurve(), (t0, t1), band),
+            crate::description::harmonic_row(image, span, band),
             Ok(Some(_))
         )
     {
         return None;
     }
-    let certified = match image {
-        crate::ChartImage::Certified(cache) if same_span(cache.params(), (t0, t1)) => true,
+    Some(row)
+}
+
+/// **A shared row's pick, both walls**: both are spline walls or both
+/// analytic ones, and each image is a row of its wall's chart
+/// ([`wall_row_of`]). The rows' kinds, where they are.
+pub(crate) fn pair_rows<T: Decide>(
+    [(wa, ia), (wb, ib)]: [(&Surface<T>, &Pcurve<T>); 2],
+    span: (T, T),
+    band: Band,
+) -> Option<[crate::description::WallRow; 2]> {
+    if wa.spline_chart().is_some() != wb.spline_chart().is_some() {
+        return None;
+    }
+    Some([
+        wall_row_of(wa, ia, span, band)?,
+        wall_row_of(wb, ib, span, band)?,
+    ])
+}
+
+/// **Whether `image` is an iso row on a domain side of `wall`'s spline
+/// chart**: the shared row's pick on a spline wall. The boolean's
+/// interior-loop guard reads a rim two spline faces share by it, and so
+/// does the side image's pick; [`certify_side_row`] then checks it.
+pub fn is_side_row<T: Real>(wall: &Surface<T>, image: &Pcurve<T>) -> bool {
+    crate::description::wall_row(wall, image) == Ok(crate::description::WallRow::Spline)
+}
+
+/// **A picked side row's check**: `image` certifies on `wall` as the
+/// image of `carrier` over `span` ([`crate::PcurveCache::certify`]).
+///
+/// A [`ChartImage::Certified`](crate::ChartImage::Certified) image whose
+/// certificate is over exactly `span` (the same scalars,
+/// [`geom_core::bit_identity::eq_bits`]) is one its derivation already
+/// certified on this wall over this carrier at this band, and is not
+/// certified again. Over any other interval it is certified here like an
+/// uncertified image: a certificate minted for another span does not
+/// pass by agreeing with the image alone. The identity only chooses
+/// between the two sound paths; a false "no" costs the certify.
+///
+/// # Errors
+///
+/// The certificate's refusal: a finding about the picked row (DL5.3).
+pub fn certify_side_row<T: Decide>(
+    wall: &Surface<T>,
+    image: &crate::ChartImage<T>,
+    (carrier, (t0, t1)): (&Curve3<T>, (T, T)),
+    band: Band,
+) -> Result<(), crate::PcurveCertifyError> {
+    match image {
+        crate::ChartImage::Certified(cache) if same_span(cache.params(), (t0, t1)) => Ok(()),
         other => crate::pcurve_cache::PcurveCache::certify(
             other.pcurve().clone(),
             t0,
@@ -4588,42 +4664,8 @@ fn row_certifies<T: Decide>(
             wall,
             band,
         )
-        .is_ok(),
-    };
-    certified.then_some(row)
-}
-
-/// **A shared row's admission, both walls**: both are spline walls or both
-/// analytic ones, and each image certifies as a row of its wall's chart
-/// ([`row_certifies`]). The rows' kinds, where they are.
-pub(crate) fn pair_row_certifies<T: Decide>(
-    [(wa, ia), (wb, ib)]: [(&Surface<T>, &crate::ChartImage<T>); 2],
-    over: (&Curve3<T>, (T, T)),
-    band: Band,
-) -> Option<[crate::description::WallRow; 2]> {
-    if wa.spline_chart().is_some() != wb.spline_chart().is_some() {
-        return None;
+        .map(drop),
     }
-    Some([
-        row_certifies(wa, ia, over, band)?,
-        row_certifies(wb, ib, over, band)?,
-    ])
-}
-
-/// **A spline wall's shared-row test**: `image` is an iso row on a domain
-/// side of `wall`'s spline chart and certifies there ([`row_certifies`]).
-/// The boolean's interior-loop guard reads a rim two spline faces share
-/// by it, and so does the arc-rim pick.
-pub fn side_row_certifies<T: Decide>(
-    wall: &Surface<T>,
-    image: &crate::ChartImage<T>,
-    over: (&Curve3<T>, (T, T)),
-    band: Band,
-) -> bool {
-    matches!(
-        row_certifies(wall, image, over, band),
-        Some(crate::description::WallRow::Spline)
-    )
 }
 
 /// Whether two carrier intervals are the same scalars, end for end
@@ -6669,7 +6711,7 @@ fn partner_nurbs_pair<T: Real>(
 /// moved along a carrier is read on the branch it was moved from, not
 /// wherever a fixed start converges.
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod foot_rows {
     use geom::NurbsCurve3;
     use geom_core::Point3;
@@ -6693,19 +6735,26 @@ mod foot_rows {
         let carrier = NurbsCurve3::new(knots, control, vec![1.0; 4]).unwrap();
         let target = carrier.eval(0.9);
         let foot = SplineFoot::<f64>::certified();
-        let moved_from = foot.carrier_foot(&carrier, target, 0.85).unwrap();
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let at = |seed: f64| match foot.carrier_foot(
+            &carrier,
+            target,
+            seed,
+            band,
+            geom_core::tolerance::SESSION_BOX_EXTENT,
+        ) {
+            Ok(super::SplineFootAt::Admitted { t, .. }) => (t, (carrier.eval(t) - target).norm()),
+            other => panic!("an admitted foot from {seed}: {other:?}"),
+        };
+        let (t, gap) = at(0.85);
         assert!(
-            (moved_from.t - 0.9).abs() < 1e-9 && moved_from.distance < 1e-9,
-            "seeded at the old parameter 0.85 the foot is the point itself, got t = {} at {} m",
-            moved_from.t,
-            moved_from.distance
+            (t - 0.9).abs() < 1e-9 && gap < 1e-9,
+            "seeded at the old parameter 0.85 the foot is the point itself, got t = {t} at {gap} m"
         );
-        let from_the_start = foot.carrier_foot(&carrier, target, 0.0).unwrap();
+        let (t, gap) = at(0.0);
         assert!(
-            from_the_start.t < 0.3 && from_the_start.distance > 0.5,
-            "seeded at the domain start the foot is the lower leg's minimum, got t = {} at {} m",
-            from_the_start.t,
-            from_the_start.distance
+            t < 0.3 && gap > 0.5,
+            "seeded at the domain start the foot is the lower leg's minimum, got t = {t} at {gap} m"
         );
     }
 }
@@ -6817,10 +6866,14 @@ mod wiring_rows {
     }
 
     /// `Ok(())` when the foot holds `SplineFoot::seeded_foot`.
-    fn holds_the_certified_spline_foot<T: geom_core::CertifiedBounds + geom_core::Certifies>()
-    -> Result<(), &'static str> {
+    fn holds_the_certified_spline_foot<
+        T: geom_core::CertifiedBounds + geom_core::Certifies + geom::StoresFoot,
+    >() -> Result<(), &'static str> {
         let foot = SplineFoot::<T>::certified();
-        if !std::ptr::fn_addr_eq(foot.foot, SplineFoot::<T>::seeded_foot as fn(_, _, _) -> _) {
+        if !std::ptr::fn_addr_eq(
+            foot.foot,
+            SplineFoot::<T>::seeded_foot as fn(_, _, _, _) -> _,
+        ) {
             return Err("foot is not `SplineFoot::seeded_foot`");
         }
         Ok(())
@@ -6891,11 +6944,17 @@ mod tests {
             impls += 1;
             let open = at + header.len() - 1;
             let close = test_utils::source::balanced_end(&code, open).expect("an impl closes");
+            // A `Self { .. }` followed by `=` is a pattern (`let`, `if
+            // let`, a match arm), not a literal.
             sites.extend(
                 code[open..close]
                     .match_indices("Self {")
                     .map(|(k, _)| open + k)
-                    .filter(|&k| !code[..k].trim_end().ends_with("let")),
+                    .filter(|&k| {
+                        let brace = k + "Self ".len();
+                        test_utils::source::balanced_end(&code, brace)
+                            .is_none_or(|end| !code[end + 1..].trim_start().starts_with('='))
+                    }),
             );
         }
         assert!(impls >= 2, "the walk found {impls} `MintedEdge` impls");

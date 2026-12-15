@@ -5196,6 +5196,7 @@ fn monotone_axes<T: CertifiedBounds>(p: &Pcurve<T>) -> [bool; 2] {
     let moves_monotone = |ch: &Channel<T>| match *ch {
         Channel::Angle { .. } => true,
         Channel::Free { a, b, .. } => zero(a) && zero(b),
+        Channel::Along(_) => false,
     };
     match p {
         Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => [true; 2],
@@ -7419,10 +7420,12 @@ mod extent_rows {
         Pcurve::FocalSection(geom_brep::FocalImage {
             u0: 0.4,
             t0: 0.0,
-            v0: 2.0,
-            va: -0.6,
-            vb: 0.0,
-            vl: 0.0,
+            second: geom_brep::Channel::Free {
+                c: 2.0,
+                a: -0.6,
+                b: 0.0,
+                l: 0.0,
+            },
             beta: 0.3,
             sense,
         })
@@ -8703,8 +8706,11 @@ mod trv_rows {
         };
         for axis in 0..3 {
             let carrier = refusal(&|b| {
-                let Some(crate::SurfaceSlot::Described(Surface::Plane { frame, .. })) =
-                    b.surfaces.values_mut().next()
+                let Some(Surface::Plane { frame, .. }) = b
+                    .surfaces
+                    .values_mut()
+                    .next()
+                    .and_then(crate::SurfaceSlot::plain_mut_for_tests)
                 else {
                     panic!("a brick's faces are planes");
                 };
