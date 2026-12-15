@@ -86,3 +86,22 @@ Merging), so both halves are ONEROUND's, and a note is on its log.
   row was not named there.
 
 PR 9351 leaves all four rows as they are.
+
+**The reach probe, handled (ONEROUND, `oneround/funnel-box-probe`,
+2026-12-15).** Measured at the slow job's settings: only "the funnel
+×1e3" refuses, at its revolve, `DescriptionUncertified { edge: Minted,
+error: OutsideSessionBox { margin: −2.0 } }`. The funnel lies inside the
+box (its rim, radius 1000 m, has its vertex at `(1000, 1000, 0)`, zero
+margin); the edge past it is the full revolve's seam placeholder
+(`EdgeCurveSpec::self_loop_circle_at`, a unit circle centred 1 m past the
+vertex, reaching `x = 1002`), the scaffold finding Ev ruled on for PR
+7272. The case is pinned at that refusal at the default ε, its mesh there
+lost, under `work/oneround/an-edge-with-no-locus-of-its-own-has-no-carrier.md`,
+which turns it back to building. The three digest rows are the PR 9006
+lane's.
+At ε 1e-12 the same row stops earlier, on "the funnel ×3e2": its split
+refuses at limb 2's kernel limit on the cone (`AnalyticRung3(KernelLimit {
+operand: Cone, stop: Stall, extent: 469.2 })`). That case lies 300 m
+inside the box and the refusal is limb 2's at the split, not the box's;
+seen on this branch's head (main `82b4726a21` plus the pin above), not
+run on main, not filed apart.
