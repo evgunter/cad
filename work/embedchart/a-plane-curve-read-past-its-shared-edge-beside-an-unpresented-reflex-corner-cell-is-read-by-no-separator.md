@@ -1,15 +1,96 @@
 ---
 id: a-plane-curve-read-past-its-shared-edge-beside-an-unpresented-reflex-corner-cell-is-read-by-no-separator
 kind: issue
-title: At Interval a torus cell beside a reflex corner, its side a rounding off the corner's line, is unpresented, and the plane partner's zero curve runs on past the shared edge, which the torus carrier never reads: the bar's and the notched half donut's ops refuse at every depth
-status: open
+title: A torus band's v extent is not read where its face wraps u, so a cell past the band's parallel on the shared meridian's non-face side is read by nothing: the bar's Interval ops refuse at every depth
+status: dispatched
+branch: embedchart/band-extent
 opened: 2026-12-14
 priority: P2
 cost: M
 ---
 
 
-## Finding
+## Finding (traced 2026-12-14, lane `embedchart/plane-curve-past-reflex`)
+
+The id is the row's first reading; the cause traced since is below, and
+the earlier finding is kept under it as evidence. Measured on main
+`adb627477f`, probes on `embedchart/plane-curve-past-reflex-measure`
+(`TMP_CC`, `TMP_SITE`, `TMP_PL`, `TMP_LOC`), dev opt-level 1.
+
+**No reflex corner is involved.** The floor cell of every bar row (`T ∪ P`
+and `T − P`, five poses, pinned at every ε and traced at the default ε)
+is the torus face `4v1`'s
+`u ∈ (9.424777960769378, 9.424779458797492)`,
+`v ∈ (1.5707843425701333, 1.5707963267950389)`, at vertex `7v1`
+`(π, π/2)`. In `T ∪ P` the torus is two faces split along the parallel
+edge `4v1` at `v = π/2`; face `4v1` is the band below it. At `7v1` its
+edges are the shared meridian `17v1` (`u = π`, `v ∈ [0.41, π/2]`, face
+side `u < π`) and the parallel `4v1` (`u ∈ [0, π]`, face below):
+a convex corner (`corner_cut`'s reflex test rejects it). The meridian's
+continuation above the parallel, `16v1`, is the other torus face's, and
+is the edge the plane's curve runs on along (`run: Some(16v1)`).
+
+**The cell holds none of the face, and is read by nothing.**
+- The meridian's line, wrapped to `[9.424777960769378, 9.424777960769381]`,
+  has the cell on its non-face side within the touch (`few_ulps(3π)` is
+  `1.67e-14`), so it is `outside`; the parallel's edge meets the cell's
+  `u` span only at its end, so nothing is `inside`, and the cell is
+  asked of `vacuous` (`crates/topo/src/injective.rs`, `present_chart_in`'s
+  `!inside && !outside.is_empty()` arm).
+- `vacuous` needs the touching edge, run on past its corners, to cover
+  the cell's whole side. `17v1` run on past `7v1` reaches the parallel's
+  far bound, `π/2 + 1.1e-14`; the cell's side runs to `π/2 + 1.42e-13`
+  (inward by `few_ulps`, `2.8e-15`). Not covered: `Local(None)`.
+- The face's reach is right: `Local::of` keeps exactly `4v1` and `17v1`
+  and clears nothing whose end it keeps. The strip past the parallel is
+  bounded by no edge of this face.
+- The rectangle is not clipped to the band: the face's chart extent is
+  `u ∈ [0, 2π]`, `v ∈ [−π/2, π/2]` (printed, `TMP_PL`), which wraps `u`,
+  so `face_extent` reads it as `Extent::Wraps` with no bound on either
+  axis (`v` is periodic too), the sheet is `Free` on both (printed), and
+  `vacuous` reads the raw cell. The grid's side at `π/2 + 1.42e-13` is the window's dyadic grid,
+  not the slack; no depth moves it.
+
+The plane partner is presented (a curve read past `7v1` and run on along
+`16v1`), and the torus carrier reads it zero and departing in every row
+(`ψ` within ±6e-13 to ±4.7e-12 against `1e-9`, sine `1.0 ± 3e-5`), but
+`sign_on`'s `Zero::Curve` arm reads neither a past nor a run-on curve.
+That reading stays closed (orchestrator, 2026-12-14): no witness needs it.
+Presented as `Vacuous`, the torus would certify the pair first.
+
+**Two fixes, neither built.** Both change a reading stated in
+`injective.rs`'s own docs and carry soundness, so they are weighed
+before they are built.
+- **F1 (recommended): read the band's `v` extent where its face wraps
+  `u` alone.** `face_extent` would keep the boundary's `v` hull as a
+  sheet on `v` for an extent that wraps one periodic axis and not the
+  other, so the rectangle is clipped to `v ≤ π/2` plus the slack and
+  `17v1`'s run-on covers it. The question it must answer: a band on a
+  periodic `v` lies on one side of its hull or the other (its
+  complement band has the same hull), so the side is decided by the
+  lines' face sides, not by the hull. It changes `face_extent`'s "a line
+  held on the periodic axis of an extent that wraps is not read".
+- **F2: let `vacuous` accept a touching edge covering part of the side**,
+  more than the touch, where the cell's interior holds no near boundary,
+  as here. It changes `vacuous`'s "covers the cell's whole side", which
+  guards a face coming round an edge's end at a vertex on the cell's
+  side: at a reflex vertex there the face does, so F2 needs a convexity
+  reading at every edge end on the side, which `vacuous` reads nowhere
+  now.
+
+**The notched half donut's unmirrored `T − P` is not this row's.** Its
+floor cell (`u ∈ (1.5707948287667843, 1.5707963267948974)`,
+`v ∈ (1.5707903346824896, 1.5707963267949423)`, at the convex vertex
+`10v1`) is EMBEDSMOOTH's
+`the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again`,
+annotated there with the numbers; its pin doc is re-pointed there.
+
+**Pins**: `a_reflex_corner_on_a_cells_side.rs`'s
+`the_bar_on_the_meridian_plane_at_interval` (its doc names this row);
+the pins do not move.
+
+## Earlier finding (2026-12-14, from `embedchart/after-torus-carrier`)
+
 
 Measured by lane `embedchart/after-torus-carrier` (2026-12-14, main
 `98ddaa2650`, probes `TMP_B` on `embedchart/after-torus-carrier-measure`

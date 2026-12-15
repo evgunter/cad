@@ -1093,12 +1093,18 @@ reparents only within one shell (`EulerOpError::CrossShell`).
      inferred), a curved one as a curve touch; a crossing of two edge
      interiors has no bound, and its edge-edge record backs it. Every op carries the records through
      one lineage, which states for each cell what the op made of it:
-     kept; substituted by a cell that holds its interior (a merge's
-     face, a join's edge, a seam); divided, into its pieces and the
-     cells the op minted between them, and the cells it removed, each
-     named; or removed whole. One carry, for the boolean and
-     every surgery verb alike, lands a record whose two cells the op kept
-     or substituted on their images by lineage, unread, each image on
+     held whole, by each of the cells it names, every one holding its
+     interior: the cell itself, its copies, or a cell that took it in (a
+     merge's face, a join's edge, a seam); divided, into its pieces and
+     the cells the op minted between them, and the cells it removed,
+     each named; or removed whole. A cut copies each cell lying on it
+     once per run of material it bounds there (a vertex on the plane, or
+     an edge lying in it, copied onto each side whose material reaches
+     it, and twice onto a side whose material lies on both sides of it),
+     and states each copy where it mints it; the cell is held by each
+     copy. One carry, for the boolean and
+     every surgery verb alike, lands a record whose two cells the op held
+     on their images by lineage, unread, each image on
      its cell's carrier and holding its old interior and the record read
      where it was minted; it puts each pair drawn from a divided cell's
      images, or from an image that does not hold its cell's geometry (a

@@ -34,15 +34,6 @@ fn moved(body: &AtRestBody<f64>, by: Affine3<f64>) -> AtRestBody<f64> {
     finished(topo::transform_rigid(body, &geom_core::test_support::rigid(&by, tol())).unwrap())
 }
 
-/// The most the two halves' certified volume pads may sum to: a half
-/// whose wall pieces merged across the seam is integrated by
-/// quadrature, and its pad is the bound the volume checks allow.
-/// Measured (PR 5334): at most 1.9e-9 at ε = 1e-12, 1.25e-6 at 1e-9 and
-/// 4.8e-5 at 1e-6.
-fn pad_ceiling() -> f64 {
-    (4000.0 * tol().eps()).min(1e-4)
-}
-
 fn volume(body: &Body<f64>) -> f64 {
     topo::test_support::pinned_volume(
         "the measured body",
@@ -148,25 +139,13 @@ fn assert_reads(label: &str, got: f64, want: f64, sine: f64) {
 
 #[test]
 fn the_split_reads_a_grazing_vertex_against_its_section() {
-    // Pinned red where it stops. At 1e-12 a quadrature pad passes its
-    // ceiling at φ 0.9 ψ 3° on the plane, while
-    // `work/quad/two-volume-pads-pass-their-ceilings-at-the-default-eps`
-    // stays open. At the default ε and at 1e-6 every pad clears and the ψ 3°
-    // split at `+0.9ε` refuses, the straddle of
+    // Pinned red where it stops: at the default ε, 1e-6 and 1e-12 the
+    // ψ 3° split at `+0.9ε` refuses, the straddle of
     // `work/green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`.
     let eps = tol().eps();
     let (stops_at, what, says): (&[f64], &str, &[&str]) = match eps {
-        1e-12 => (
-            &[1e-12],
-            "the split's quadrature pad",
-            &[
-                "φ 0.9 ψ 3° on the plane: the quadrature's pads 7.9306903",
-                "+ 5.0786429",
-                "pass 4e-9",
-            ],
-        ),
-        1e-9 | 1e-6 => (
-            &[1e-9, 1e-6],
+        1e-12 | 1e-9 | 1e-6 => (
+            &[1e-12, 1e-9, 1e-6],
             "the ψ 3° straddle",
             &["φ 0.9 ψ 3° δ +0.900ε: refused: 2 section ends found no partner"],
         ),
@@ -197,22 +176,21 @@ fn the_split_reads_a_grazing_vertex() {
                         err_at = err.render(geom_brep::recourse::Reading::Build)
                     )
                 });
-                // Each half's volume, and the pad its certificate gives:
-                // a half whose wall pieces merged across the seam is
-                // integrated by quadrature.
+                // Each half's volume and pad, met at the pinned resolution:
+                // that bounds the pad the volume checks below take as
+                // slack (`[tolerance.measure]`).
                 let vol = |b: Option<&Body<f64>>| {
                     b.map_or((0.0, 0.0), |b| {
-                        let m = topo::mass_properties(
+                        let m = topo::test_support::pinned_volume(
+                            "the measured body",
                             &topo::test_support::finished(
                                 "the measured body",
                                 topo::Body::clone(b),
                                 tol(),
                             ),
                             tol(),
-                            topo::test_support::pinned_resolution(tol()),
-                        )
-                        .unwrap();
-                        (m.enclosure.volume, m.enclosure.volume_pad)
+                        );
+                        (m.volume, m.volume_pad)
                     })
                 };
                 let ((a, pa), (b, pb)) = (
@@ -220,11 +198,6 @@ fn the_split_reads_a_grazing_vertex() {
                     vol(r.below.body().map(|b| &**b)),
                 );
                 eprintln!("{label}: volume pads {pa:e} above, {pb:e} below");
-                assert!(
-                    pa + pb <= pad_ceiling(),
-                    "{label}: the quadrature's pads {pa:e} + {pb:e} pass {:e}",
-                    pad_ceiling()
-                );
                 (a, b, pa + pb)
             };
             let base = parts(0.0, &format!("φ {phi} ψ {name} on the plane"));
@@ -352,6 +325,24 @@ fn seam_slab(
 
 #[test]
 fn the_boolean_reads_a_grazing_vertex_against_its_section() {
+    // Pinned red where it stops: the ψ 3° cut at `+0.9ε` refuses at every
+    // ε row, item 1 of
+    // `work/green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`.
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[1e-12, 1e-9, 1e-6],
+        "the boolean's ψ 3° straddle",
+        &[
+            "ψ 3° δ +0.900ε: Some(ClassificationInvariant { what: \"a line whose ends straddle \
+             a plane face's plane was answered with no crossing strictly inside it and no \
+             window\" })",
+        ],
+        the_boolean_reads_a_grazing_vertex,
+    );
+}
+
+/// The row [`the_boolean_reads_a_grazing_vertex_against_its_section`] runs.
+fn the_boolean_reads_a_grazing_vertex() {
     let e = tol().eps();
     let phi = 2.2;
     for (name, psi) in ladder() {

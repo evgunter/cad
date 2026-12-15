@@ -31,8 +31,8 @@ docs/DESIGN-FORK-PROTOCOL.md`, after a fetch).
    candidate solutions) and the same pointer to
    `docs/prompts/designer.md`. None sees another's report until all
    are delivered. The third designer is a full participant: it is
-   reconciled with the others and its `For Ev` section goes in the PR
-   like theirs. A recommendation is still one the designers converged
+   reconciled with the others and the PR states its position like
+   theirs. A recommendation is still one the designers converged
    on, or a stated split; how many designers hold a position does not
    make it the recommendation.
 3. **Draws and blinding.** At dispatch, two `/dev/urandom` bytes,
@@ -91,6 +91,6 @@ docs/DESIGN-FORK-PROTOCOL.md`, after a fetch).
    If Ev says proceed, every designer slot runs on Opus until the
    limit resets, and **no draw is taken and no row is recorded for any
    fork whose designers were dispatched during the outage**; the
-   `[ev]` PR still carries each designer's `For Ev` section, labelled
-   and unattributed. Draws resume, and rows are recorded again, with
+   `[ev]` PR is still written from the designers' reconciled reports,
+   a split stated by label and unattributed. Draws resume, and rows are recorded again, with
    the first fork dispatched after the reset.
