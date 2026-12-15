@@ -1369,6 +1369,12 @@ pub(crate) fn chart_domain_limb<T: Decide + Bounds + CertifiedEnclosure>(
 /// leaves the rectangle.
 const ESCAPE_ROUNDS: usize = 16;
 
+/// An escape at most this many ulps of the rectangle's bounds is read
+/// by [`image_escape`] as a rounding, not as a true escape: the
+/// composite's enclosure of a coordinate on the edge rounds outward by a
+/// few, and no band decides anything at that scale.
+const ESCAPE_ROUNDING: f64 = 16.0 * f64::EPSILON;
+
 /// A piece of an image whose enclosure leaves the rectangle: its
 /// parameter interval and its escape past each channel.
 struct Escaped {
@@ -1384,13 +1390,16 @@ struct Escaped {
 /// a piece cut in half while it leaves the rectangle, for
 /// [`ESCAPE_ROUNDS`] rounds. The control hull alone over-states an
 /// escape by the curve's sag, which halving shrinks quadratically.
-/// So a piece is cut again only while its last halving shrank it: one
-/// whose escape is no less than its parent's is not sag. Halving cannot
-/// shrink an image that runs along the rectangle's edge, whose every
-/// enclosure leaves by a rounding, or a true escape. Cutting those
-/// for every round multiplied the pieces by `2^ESCAPE_ROUNDS` for a
-/// bound no lower. A piece that escapes where its parent did not
-/// escapes by a rounding of its own restriction, and is not cut either.
+/// The rounds also locate a true escape, so a refusal is placed on the
+/// pieces over it. An escape within [`ESCAPE_ROUNDING`] of the
+/// rectangle's bounds is no true escape but a rounding, and halving
+/// does not shrink it. An image that runs along the rectangle's edge
+/// leaves it by a rounding in every enclosure, and cutting every such
+/// piece every round multiplied the pieces by `2^ESCAPE_ROUNDS` for a
+/// bound no lower. So a piece at that level is cut again only while its
+/// last halving shrank it below its parent's escape. A piece that
+/// escapes where its parent did not escapes by a rounding of its own
+/// restriction, and is not cut either.
 /// Beside the bounds, the last round's pieces that leave it. `None`
 /// where an enclosure refuses.
 fn image_escape(
@@ -1442,11 +1451,13 @@ fn image_escape(
         if escaped.is_empty() || round == ESCAPE_ROUNDS {
             break;
         }
-        // A round's pieces each lie inside one of the last round's, and
+        // A rounding is cut again only while it shrank. A round's pieces
+        // each lie inside one of the last round's, and
         // both lists run in parameter order: the parent is the last of
         // the previous round's escaped pieces starting at or before it.
+        let rounding = |(d0, d1): (f64, f64)| ESCAPE_ROUNDING * d0.abs().max(d1.abs());
         let shrank = |e: &Escaped| {
-            if round == 0 {
+            if round == 0 || e.past.0 > rounding(u) || e.past.1 > rounding(v) {
                 return true;
             }
             let at = parents.partition_point(|p| p.lo <= e.lo);
