@@ -1190,6 +1190,11 @@ impl<T: Decide> Station<T> {
     pub(crate) fn point(&self) -> Point3<T> {
         self.at
     }
+
+    /// The face whose chart the station is of.
+    pub(crate) fn face(&self) -> FaceKey {
+        self.face
+    }
 }
 
 /// A station's place stepped to the scalar: the one step from the place

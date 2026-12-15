@@ -163,7 +163,8 @@ pub(crate) fn cell_region_lifted<T: geom_brep::ScalarLanes + CertifiedBounds>(
     {
         return CellRegion::Undecided;
     }
-    match place(body, face, stored, (mu, mv), band) {
+    let station = Station::of(body, face, (mu, mv));
+    match station.and_then(|station| place(body, stored, station, band)) {
         Some(FaceContainment::In) => CellRegion::Inside,
         Some(FaceContainment::Out) => CellRegion::Outside,
         Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)) | None => {
@@ -196,17 +197,16 @@ pub fn station_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
     band: Band,
 ) -> Option<FaceContainment> {
     let surface = body.face(face)?.surface().ok()?;
-    place(body, face, surface, (u, v), band)
+    place(body, surface, Station::of(body, face, (u, v))?, band)
 }
 
-fn place<T: geom_brep::ScalarLanes + CertifiedBounds>(
+fn place<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
-    face: FaceKey,
     surface: &Surface<T>,
-    place: (f64, f64),
+    station: Station<T>,
     band: Band,
 ) -> Option<FaceContainment> {
-    let station = Station::of(body, face, place)?;
+    let face = station.face();
     crate::held::Held::constructed(station.point(), "a station of the face's own stored chart")
         .check(surface, band);
     match *surface {
