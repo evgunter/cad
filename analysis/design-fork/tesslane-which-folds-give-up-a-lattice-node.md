@@ -1362,3 +1362,25 @@ designer the questions the other's state raises.
 - Addendum 50 (problem branch @ b59f016122): that report, the
   controls and the 1v11 clearance answer, as data to both. Sent
   01:03Z. Next addendum = 51.
+
+## Addendum 49: B's answer; addendum 51, a round (2026-12-15 01:04Z)
+
+- B (01:03Z, `…-add49-B.md`), written before the sweeps landed: the
+  cell is the principle's second fault with the first row's real
+  points in place of lines (the node on the division point's line is
+  dropped by the clearance; the boundary point that serves stands
+  0.53° off the line against an allowance of about 1.7 tube-radii,
+  0.096° at tube 0.001, computed). Takes the sixteenth back in, as the
+  clearance's own constant; the fraction and K stay for two lines that
+  cannot be dropped. Predictions recorded for the lane's four
+  measurements (a thin refusing band just above a sixteenth, roughly
+  2.81° to 2.85° of gap; tubes under about 0.0055 refuse at this gap;
+  the column without the rim's point meshes). Names a class no
+  threshold reaches (a slanted cut, the fold on the end's own line)
+  and asks five measurements, handed to the lane as written (01:04Z).
+- Positions after 49: both drop the fraction for a division point
+  beside a line that cannot be dropped; they differ on what the cell
+  is and on which constant the sixteenth is (A: 1/(2N) from the cap;
+  B: the clearance's own). Positions moved and did not meet, so a
+  further round: addendum 51 (problem branch @ 792da3d540) hands each
+  the other's answer. Sent 01:04Z. Next addendum = 52.
