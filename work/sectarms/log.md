@@ -1530,3 +1530,10 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - body and item text corrections.
 
 - 2026-12-15 — **9303**: slow set red at cb784519a3 only on the random-seed square-wall fuzz row (4th seed `0x2f6ade185e2dee62`; the known main-red item, three earlier seeds identical on main). The merge was refused for a conflict with 9281 in `spline_implicit.rs` and `curved.rs`. I resolved it: main's InBand arm plus 9303's `Whole::read` on the declined arm. 110/110 `spline_implicit` lib rows pass locally. Pushed `9800b0810b`; merge on CI green, the square-wall seed row excepted. Add the 4th seed to the item in a later commit.
+
+- 2026-12-15 — **9325 merged** (`c7aaae1b81`); `Certification::meet_sound` is on main and osc3 is told to convert 9313's copy. **The enclosure-tightening unit is done:**
+  - taken: 9281 (rect box, one two-step reading), 9288 (site 10), 9325 (site 7, shared meet);
+  - measured, not taken: sites 2, 3, 4, 6, 9;
+  - items: the axial shared-`q` subtraction (P2) and the in-band side/corner approach (P1).
+  
+  The enc lane is closed. **9354**: kernel red only on the main-red thin-lemon 1e-12 row (three open items), noted on the PR; merge on lint green.
