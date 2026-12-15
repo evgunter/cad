@@ -752,7 +752,9 @@ mod tests {
     fn beyond(x: (f64, f64), y: (f64, f64), z: (f64, f64), tol: Tol) -> Body<f64> {
         let home = brick::<f64>((0.0, x.1 - x.0), (0.0, y.1 - y.0), (0.0, z.1 - z.0), tol);
         let to = geom_core::RigidMotion::translation(geom_core::Vec3::new(x.0, y.0, z.0)).unwrap();
-        crate::transform::map_isometry(&home, &crate::Isometry::Proper(to)).unwrap()
+        crate::transform::map_isometry(&home, &crate::Isometry::Proper(to))
+            .unwrap()
+            .body
     }
 
     /// **The fold reads an edge's own points**: a drum of radius 100 m
@@ -777,7 +779,9 @@ mod tests {
         let out =
             geom_core::RigidMotion::translation(geom_core::Vec3::new(905.0, 0.0, 0.0)).unwrap();
         let image = [turn, out].into_iter().fold(drum, |body, motion| {
-            crate::transform::map_isometry(&body, &crate::Isometry::Proper(motion)).unwrap()
+            crate::transform::map_isometry(&body, &crate::Isometry::Proper(motion))
+                .unwrap()
+                .body
         });
         let errors = crate::validate::validate_geometric(&image, tol).unwrap_err();
         let [ValidationError::OutsideSessionBox { walls }] = &errors[..] else {
@@ -1097,7 +1101,8 @@ mod tests {
             &bar,
             &crate::Isometry::Proper(turn(-core::f64::consts::FRAC_PI_4)),
         )
-        .unwrap();
+        .unwrap()
+        .body;
         assert!(body_reach(&long) > 1.2e3 - 1e-9, "{}", body_reach(&long));
         assert!(
             refusal(&long).is_some(),

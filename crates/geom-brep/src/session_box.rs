@@ -481,7 +481,7 @@ mod tests {
     }
 
     /// The five certification doors on one spec and its ends: `certify`,
-    /// `certify_stated`, `certify_carrying`, and `recertify`,
+    /// `certify_stated`, `attach`, and `recertify`,
     /// `recertify_stated` of `held`.
     fn every_door(
         spec: &crate::EdgeCurveSpec<f64>,
@@ -513,14 +513,13 @@ mod tests {
                 None,
             )
             .map(drop),
-            EdgeCurve::certify_carrying(
+            EdgeCurve::attach(
                 spec.clone(),
                 a,
                 b,
                 |_| Err(crate::SurfaceMiss::Stale),
                 lever(),
                 band(),
-                lane(),
                 None,
                 &[],
             )
@@ -550,7 +549,7 @@ mod tests {
     /// **Every certification door asks the box first, of the edge with its
     /// ends.** A line edge 2 km out whose stated end misses its carrier by
     /// a metre: each of the five doors (`certify`, `certify_stated`,
-    /// `certify_carrying`, `recertify`, `recertify_stated`) refuses it as
+    /// `attach`, `recertify`, `recertify_stated`) refuses it as
     /// [`crate::CertifyError::OutsideSessionBox`], not as the endpoint
     /// residual a check after the box would read. The same edge moved home
     /// (by `EdgeCurve::carried`, the image a move holds) certifies at each
@@ -731,7 +730,7 @@ mod tests {
     /// while the net of the piece about its peak reaches past 1 km (the
     /// cover is the net met with the pieces' nets, four to a window) is
     /// the box's limit, [`crate::CertifyError::SessionBoxUnshown`], at
-    /// `certify`, `certify_stated` and `certify_carrying`, before any
+    /// `certify`, `certify_stated` and `attach`, before any
     /// check, and ends in the box's one recourse. The two recertifying
     /// doors are not asked here: they read a held edge, and a spline
     /// carrier on a line's description certifies nowhere (`Unimplemented`),
