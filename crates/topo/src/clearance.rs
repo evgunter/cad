@@ -2805,7 +2805,13 @@ where
                             })
                         } else {
                             walk.split(task, |floor| {
-                                let near = near.as_ref().map(|(near, _, _)| near);
+                                // A routed pair's near set is its faces' shared
+                                // edges, read to route it; it is cut as any
+                                // other pair, never off a shared line's side.
+                                let near = near
+                                    .as_ref()
+                                    .filter(|(_, _, _, routed)| !routed)
+                                    .map(|(near, _, _, _)| near);
                                 split_by(
                                     pair,
                                     x,
