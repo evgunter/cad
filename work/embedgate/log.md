@@ -340,3 +340,15 @@
   - F: SelfContactUnread EdgeCurve, 2;
   - G: bool3 predicate-count pin, 1; the body builds.
   On main's evidence the bodies are valid; that is not independently certified. Next, the gate lane maps each class to its owning row. Gate-owned causes get evidence or new EMBEDGATE rows on the gate branch; other programs' causes I relay.
+- 2026-12-15 (orchestrator): the 33 closure reds are mapped to owning rows; the gate is at 9c2e89f274. All 33 are refused by the at-rest gate inside the op's finish, which main never asks.
+  - A, CollapsedChart, 8: EMBED `a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate` (P1).
+  - B1, grazing, 5: EMBEDWALK `a-grazing-planes-bodies-run-the-distance-walk-to-the-depth-floor`.
+  - B2, slab Kε, 2: EMBEDWALK `a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the-distance-walk`.
+  - C, depth, 1: EMBEDWALK `the-distance-walk-runs-to-its-floor-beside-a-lens-node`.
+  - D, Departure at a shared vertex, 4: untraced, EMBED or EMBEDCHART. The gate lane is tracing them, and EMBEDCHART is told.
+  - E1, 2: the carry=false bridge drops its record on purpose. They get re-pinned. The cause is HELDRECORDS `a-union-bridging-rods-…-tangent-line-unrecorded`, and HELDRECORDS is told. They are also evidence on our `boundary-meets-itself-…` row.
+  - E2, 5: the gate's embedding ask runs before `interior_loops` (boolean/ops.rs:1427 vs 1433), so a kernel limit reads BoundaryMeetsItself. My ruling: (b), raise the guard before the ask, so a kernel limit refuses typed as one. It's a unit on `embedgate/interior-loops-before-the-ask`, with the E1 re-pins in the same PR.
+  - E3, within the band, 3: the EMBEDWALK slab and grazing rows.
+  - F, 2: our `the-gate-has-no-tie-reading-for-two-edges-along-one-curve-inside-a-solid`, raised to P1 with evidence.
+  - G, 1: the at-rest station containment re-decides the torus ring half. Filed as our new row `the-at-rest-ask-re-decides-a-torus-faces-ring-half-through-face-containment` (P2).
+  The EMBED and EMBEDWALK rows already name most of their tests. I have no session for their orchestrators; the mapping goes into the landing [ev] PR.
