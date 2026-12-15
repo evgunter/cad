@@ -328,7 +328,9 @@ pub(crate) const SELF_INTERSECTION_NAPPE: &str = "self_intersection_nappe";
 pub(crate) const SELF_INTERSECTION_PENCIL: &str = "self_intersection_pencil";
 /// The funnel site of a wedge-0/2π shared edge: the length of the sum of
 /// the two faces' unit outward normals at the shared side's middle,
-/// times the ball's reach, metres. `Zero` is opposed normals.
+/// times the ball's reach, metres. `Zero` is opposed normals. Across a
+/// tie, also the sign of the two faces' directions off its line
+/// ([`one_side_across_a_tie`]): `Positive` is one side.
 pub(crate) const SELF_INTERSECTION_CUSP: &str = "self_intersection_cusp";
 /// The funnel site of the second-order arm: a relative curvature's
 /// sagitta at tier 3's run, `κ_rel·run²/2`, metres; only a definite
@@ -20134,12 +20136,16 @@ fn graph_slope(advance: Interval, rise: Interval) -> Option<Interval> {
 /// classed an end ([`second_order_edge`]), so such a pair splits to
 /// `CUSP_DEPTH` and refuses naming it.
 ///
-/// **Only on one edge of both faces** ([`common_edge`]). There opposed
-/// normals are a wedge of 0 or 2π: the two faces leave the edge on one
-/// side. Across a tie whose faces own different edges, or a slit, they
-/// may leave the shared line on opposite sides, coplanar, with opposed
-/// normals (two solids touching corner to corner along it), which is no
-/// wedge. Not reading a cusp there certifies nothing: the pair goes on to
+/// **Only on one edge of both faces** ([`common_edge`]), **or across a
+/// tie where the two leave its line on one side**
+/// ([`one_side_across_a_tie`]). On one edge, opposed normals are a wedge
+/// of 0 or 2π: the two faces leave the edge on one side. Across a tie
+/// whose faces own different edges, or a slit, they may leave the shared
+/// line on opposite sides, coplanar, with opposed normals (two solids
+/// touching corner to corner along it), which is no wedge. So across a
+/// tie the cusp is read only where each face's own chart, off its side
+/// on the line, decides the two leave it the same way; elsewhere it is
+/// not read. Not reading a cusp certifies nothing: the pair goes on to
 /// the separators, each of which parts only on strict signs. Two plane
 /// faces of a tie that leave it on one side with opposed normals lie on
 /// each other, and no separator signs them apart at any depth; two curved
@@ -20157,7 +20163,9 @@ fn cusp(
         return None;
     };
     let edge = x.boundary.edges.get(*i)?.key;
-    common_edge(x, y, edge)?;
+    if common_edge(x, y, edge).is_none() && !one_side_across_a_tie(x, y, edge, px, py) {
+        return None;
+    }
     let nx = px.shared_normal(x.boundary.sense)?;
     let ny = py.shared_normal(y.boundary.sense)?;
     let gap = lift(nx + ny).norm() * x.ball.reach();
@@ -20168,6 +20176,51 @@ fn cusp(
         return None;
     }
     Some(SharedCell::Edge(edge))
+}
+
+/// **Two faces across a tie that leave its line on one side**: `edge`
+/// names a tie ([`Owns`]) whose two faces own different edges of it
+/// (the class tier 3′ read off the op's record, [`crate::census::self_ties`]),
+/// neither a slit, each presented by a side on the name
+/// ([`Zero::Side`]), and each face's own chart leaving that side into its
+/// face ([`Presented::leaving`]) in one direction: their dot product's
+/// enclosure decided positive ([`SELF_INTERSECTION_CUSP`]'s sign). The
+/// side is read off the record's tie and each face's lift alone, never
+/// off a sampled position. Leaving it the opposite way (a negative
+/// product) is the corner-to-corner case, coplanar faces on opposite
+/// sides of the line, and is no wedge; an undecided product reads
+/// nothing.
+fn one_side_across_a_tie(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    edge: EdgeKey,
+    px: &Presented<'_>,
+    py: &Presented<'_>,
+) -> bool {
+    let (Some(fx), Some(fy)) = (x.boundary.facts.as_ref(), y.boundary.facts.as_ref()) else {
+        return false;
+    };
+    if fx.slits.contains(&edge) || fy.slits.contains(&edge) {
+        return false;
+    }
+    if !fx.owns.contains_key(&edge) && !fy.owns.contains_key(&edge) {
+        return false;
+    }
+    let (ox, oy) = (own_edges(&fx.owns, edge), own_edges(&fy.owns, edge));
+    if ox.iter().any(|o| oy.contains(o)) {
+        return false;
+    }
+    let on = |p: &Presented<'_>| match &p.zero {
+        Zero::Side(side, along) if along.vertex.is_none() && along.edges.contains(&edge) => {
+            Some(*side)
+        }
+        _ => None,
+    };
+    let (Some(sx), Some(sy)) = (on(px), on(py)) else {
+        return false;
+    };
+    enclosure_sign_as(px.leaving(sx).dot(py.leaving(sy)), SELF_INTERSECTION_CUSP)
+        == Some(Sign::Positive)
 }
 
 // ----------------------------------------------------- the monotone arm
