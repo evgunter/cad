@@ -139,6 +139,7 @@ fn the_gates_refused_set_is_the_finishs_with_the_records_it_holds() {
         // The op returns the one row the record cites.
         rows: 1,
         records: [Box::leak(Box::default()), Box::leak(Box::default())],
+        guard: Ok(()),
     };
     let jointed: Vec<HalfEdgeKey> = base
         .half_edges
@@ -244,6 +245,7 @@ fn a_record_citing_past_the_ops_rows_refuses_at_the_gate() {
         contacts,
         rows,
         records: [Box::leak(Box::default()), Box::leak(Box::default())],
+        guard: Ok(()),
     };
     let body = crate::AtRestBody::into_body(body);
     match super::gate(body.clone(), &held(rows - 1), &[], band, tol) {
@@ -261,4 +263,84 @@ fn a_record_citing_past_the_ops_rows_refuses_at_the_gate() {
     if let Err(e) = super::gate(body, &held(rows), &[], band, tol) {
         panic!("every row its records cite returned, the body finishes: {e:?}");
     }
+}
+
+/// **A guarded surgery's early finish findings give way to the guard.**
+/// As [`r2_gate_answers_the_finish_set_where_completion_refuses`], a
+/// drum whose stale joint element makes completion refuse is fed to the
+/// gate, so the pieces sort's `crate::finish::fed` reads the finish's
+/// finding set early. With an interior-loop guard's refusal standing
+/// (`super::Held::guarded`), the gate answers that refusal, not the early
+/// set. Red if the guard is raised only ahead of the final finish, where
+/// `fed`'s fallback already refused with a finding about the caller's
+/// geometry.
+#[test]
+fn a_guarded_surgerys_early_finish_findings_give_way_to_the_guard() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let base: Body<f64> = crate::test_support_fixtures::seamless_drum(1.0, 2.0, tol);
+    let mut exercised = 0;
+    for he in base
+        .half_edges
+        .keys()
+        .filter(|&he| base.joint(he).is_some())
+        .collect::<Vec<HalfEdgeKey>>()
+    {
+        let face = base.face_of_half_edge(he).unwrap();
+        for shift in [1i32, -1, 2] {
+            let mut body = base.clone();
+            for h in body.proven_face(face).half_edges() {
+                body.detach_pcurve(h);
+            }
+            let el = body.joint(he).unwrap().deck();
+            body.attach_joint(
+                he,
+                crate::joint::JointElement(crate::joint::Deck {
+                    u: el.u + shift,
+                    ..el
+                }),
+            );
+            let mut probe = body.clone();
+            if crate::finish::complete_in_place(&mut probe, tol)
+                .unwrap()
+                .is_empty()
+            {
+                continue;
+            }
+            exercised += 1;
+            let guard = crate::BooleanError::CurvedPairUnsupported {
+                op: Some(crate::BooleanOp::Union),
+                site: crate::PairRefusalSite::InteriorLoopGuard,
+                operand: crate::Operand::A,
+                face,
+                kind: geom::SurfaceKind::Cylinder,
+                other_face: face,
+                other_kind: geom::SurfaceKind::Plane,
+            };
+            match super::gate(
+                body.clone(),
+                &super::Held::nothing().guarded(Err(guard)),
+                &[],
+                band,
+                tol,
+            ) {
+                Err(crate::BooleanError::CurvedPairUnsupported {
+                    site: crate::PairRefusalSite::InteriorLoopGuard,
+                    ..
+                }) => {}
+                other => panic!(
+                    "{he:?} shift {shift}: the guard's refusal, not the early finding set: {:?}",
+                    other.map(drop)
+                ),
+            }
+            match super::gate(body, &super::Held::nothing(), &[], band, tol) {
+                Err(crate::BooleanError::ResultInvalid { .. }) => {}
+                other => panic!(
+                    "{he:?} shift {shift}: unguarded, the early finding set: {:?}",
+                    other.map(drop)
+                ),
+            }
+        }
+    }
+    assert!(exercised > 0, "no plant made completion refuse");
 }
