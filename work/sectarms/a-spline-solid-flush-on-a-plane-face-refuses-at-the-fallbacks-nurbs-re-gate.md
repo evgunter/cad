@@ -1,0 +1,53 @@
+---
+id: a-spline-solid-flush-on-a-plane-face-refuses-at-the-fallbacks-nurbs-re-gate
+kind: issue
+title: A spline solid flush on a brick's face refuses half its ops at the containment fallback's NURBS re-gate, before the join
+status: open
+opened: 2026-12-14
+priority: P0
+cost: M
+refs: [a-spline-walls-rim-flush-on-a-plane-face-mints-no-carried-arc, the-join-reads-a-spline-implicit-section]
+---
+
+Filed by the `sectarms/flush-rim-carried` lane (2026-12-14).
+
+## What
+
+With a spline wall's `Side` region carried
+(`a-spline-walls-rim-flush-on-a-plane-face-mints-no-carried-arc`),
+every run of the flush lofted cylinder that reaches the join builds at
+its closed form. The other runs never reach it: they take the
+containment fallback, whose re-gate refuses any NURBS face whose box
+meets a face of the other operand that the census does not read apart
+(`topo::boolean::ops::sphere_extent_scan`, the "NURBS re-gate" loop,
+`BooleanError::NurbsExtentUnsupported`). Which runs take the fallback
+depends on the op and the operand order, as `BooleanError`'s
+`CurvedPairUnsupported` docs say of a cap shared with or stacked on the
+partner.
+
+Measured in `sweep`'s `spline_subtract_intersect_census`
+(`a_lofted_cylinder_flush_on_a_brick_builds_where_it_reaches_the_join`
+pins it), the lofted cylinder of radius 1, height 2:
+
+| placement | builds | `NurbsExtentUnsupported` |
+|---|---|---|
+| stacked under | O∪B, B∪O | O∩B, B∩O, O∖B, B∖O |
+| around, sharing the bottom | O∪B, B∩O, B∖O | B∪O, O∩B, O∖B |
+| around, sharing both caps | O∪B, B∩O, B∖O | B∪O, O∩B, O∖B |
+
+The loft prism's flush placements in
+`every_op_of_a_spline_operand_refuses_typed_or_builds_right` ("stacked
+under, wide", "stacked over, wide", "around, sharing the bottom / the
+top / both caps", "a bar under the cap's corner strip", "stacked under,
+off one edge") split the same way on main: every run not stopped at the
+rim's carry stopped here.
+
+## What it needs
+
+Each of these is an ordinary operation on ordinary geometry (the
+band's reasoning on the parent item), and the closed form is known.
+Either these runs reach the crossings path and the join, as their
+mirror runs do, or the fallback decides a NURBS face that meets the
+other operand only along a rim lying in its face. Which of the two is
+the question this row has to answer first; the census rows above hold
+whichever lands, and the pinned row is re-pinned to all six then.

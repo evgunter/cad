@@ -465,7 +465,7 @@ fn totality_no_panics_on_poison_inputs() {
 ///
 /// Check 7 has two derivations: the certified quadrature, which no dual
 /// can reach, and the CLOSED FORM, which computes at every scalar with
-/// `pad = 0`. A `_structural` door holds no certified lane and makes
+/// `pad = 0`. A `_structural` door holds no quadrature lane and measures
 /// check 7 through the closed form, so on a planar body it hands a
 /// `Dual64` caller a genuine `+V` SIGN — the composed door's verdict,
 /// reached without its bound. This row is every at-rest door's verdict

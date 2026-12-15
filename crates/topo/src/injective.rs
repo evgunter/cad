@@ -372,7 +372,7 @@ impl Axis {
     }
 
     /// The other axis.
-    fn other(self) -> Self {
+    pub(crate) fn other(self) -> Self {
         match self {
             Self::U => Self::V,
             Self::V => Self::U,
@@ -1207,7 +1207,7 @@ impl Near {
     }
 
     /// The near edges on one side, as indices into that face's boundary.
-    fn side(&self, second: bool) -> Vec<usize> {
+    pub(crate) fn side(&self, second: bool) -> Vec<usize> {
         self.edges
             .iter()
             .map(|&(i, j)| if second { j } else { i })
@@ -1271,6 +1271,15 @@ pub(crate) enum Outcome {
 pub(crate) struct Refine {
     pub(crate) side: Which,
     pub(crate) axis: Option<Axis>,
+    /// That side's reading failed on boundary it does not present
+    /// ([`Unpresented::Local`]), and its face is bounded by one closed
+    /// edge ([`bounded_by_one_curve`]). The walk then halves this side
+    /// past its lean bound (`clearance`'s `LEAN`). No halving of the
+    /// partner changes a `Local` failure on any face. What singles out a
+    /// face of one closed edge is measured, not derived: leaning past the
+    /// bound on every face turns the notched rod red, and leaning past it
+    /// here does not.
+    pub(crate) disc: bool,
 }
 
 impl Refine {
@@ -1281,14 +1290,42 @@ impl Refine {
             (Some(axis), None) => Some(Self {
                 side: Which::First,
                 axis,
+                disc: false,
             }),
             (None, Some(axis)) => Some(Self {
                 side: Which::Second,
                 axis,
+                disc: false,
             }),
             _ => None,
         }
     }
+
+    /// [`Refine::of`] over the two sides' readings, `disc` set where the
+    /// one side's reading failed as [`Refine::disc`] says.
+    fn read(
+        (x, ex, px): (&Piece<'_>, &[usize], &Result<Presentation<'_>, Unpresented>),
+        (y, ey, py): (&Piece<'_>, &[usize], &Result<Presentation<'_>, Unpresented>),
+    ) -> Option<Self> {
+        Self::of(needs_smaller(x, ex, px), needs_smaller(y, ey, py)).map(|r| {
+            let (piece, read) = match r.side {
+                Which::First => (x, px),
+                Which::Second => (y, py),
+            };
+            Self {
+                disc: matches!(read, Err(Unpresented::Local(_))) && bounded_by_one_curve(piece),
+                ..r
+            }
+        })
+    }
+}
+
+/// **Whether `piece`'s face is bounded by one closed edge**, as a disc
+/// is. It chooses which cell a split halves, no verdict. It reads the
+/// face, not the cell, so it holds on every cell of any such face: a cut
+/// disc, a cylinder's cap, any one-rim cap.
+fn bounded_by_one_curve(piece: &Piece<'_>) -> bool {
+    matches!(piece.boundary.edges.as_slice(), [e] if e.ends[0] == e.ends[1])
 }
 
 /// **The analytic carrier's own injectivity**: every analytic carrier
@@ -2622,8 +2659,8 @@ enum Zero {
     Side(Side, Along),
     /// One side that runs on past the shared cell, over an edge the
     /// other face does not share or into the face's interior where the
-    /// side is open ([`partial_zero`]); read only where [`sign_on`]
-    /// admits it.
+    /// side is open ([`partial_zero`], or a plane's straight corner,
+    /// [`present_plane`]); read only where [`sign_on`] admits it.
     Past(Side, Along),
     /// Two adjacent sides.
     Corner((Side, Along), (Side, Along)),
@@ -2705,7 +2742,9 @@ struct Along {
     params: Option<Params>,
     /// The side lies on its edges: they cover its whole chart line in the
     /// presentation's rectangle, with no run-on past a vertex
-    /// ([`present_chart`]), or it is a plane segment's checked span.
+    /// ([`present_chart`]), or it is a plane segment's checked span, or
+    /// a plane's straight corner's two shared edges, which cover the side
+    /// across their common vertex ([`present_plane`]).
     on_edges: bool,
     /// The ends of the side's one edge at which a line of the other axis
     /// whose own edge ends there clips the rectangle ([`corners`]), or
@@ -3392,7 +3431,11 @@ impl<'a> Presented<'a> {
 
     /// The outward unit normal at the middle of the side on the shared
     /// edge, at `f64`, of a face of sense `sense` (the cusp test's
-    /// reading); `None` where no one side or curve is on it.
+    /// reading); `None` where no one side or curve is on it. A plane's
+    /// straight corner's past side ([`present_plane`]) has its middle on
+    /// the shared edge or on the unshared one beyond it, and a plane's
+    /// normal is one along both, so it is the face's normal on the shared
+    /// edge either way.
     fn shared_normal(&self, sense: bool) -> Option<Vec3<f64>> {
         let (u, v) = match &self.zero {
             // An open side's middle may be the face's interior past the
@@ -3601,6 +3644,45 @@ pub(crate) fn corner_cut(
             line_on_side(at, Side::of(held, above), half).then_some(cut)
         })
         .min_by(|x, y| (x - middle).abs().total_cmp(&(y - middle).abs()))
+}
+
+/// **The one line of `axis` among the edges `shared` that the cell
+/// meets on that axis**: a use of one of those edges whose chart image
+/// holds `axis` at a value within the cell's closed range there, moved
+/// by whole turns to the cell on a periodic axis, read at its midpoint.
+/// `None` where no such line meets the cell, or two lines apart do
+/// (the two uses of a seam at one value are one line). It chooses where
+/// a split cuts, no verdict.
+pub(crate) fn shared_line(
+    b: &Boundary,
+    surface: &Surface<Interval>,
+    axis: Axis,
+    cell: ChartRect,
+    shared: &[usize],
+) -> Option<f64> {
+    // The closed range, unlike `corner_cut`'s strict one: a shared line
+    // on the cell's side is the case this reads (a seam a quarter cell
+    // ends on), where a corner on its side is no corner to cut at.
+    let (lo, hi) = axis.of(cell);
+    let middle = geom::mid_param(lo, hi);
+    let mut lines = shared
+        .iter()
+        .filter_map(|&i| b.edges.get(i))
+        .flat_map(|e| e.uses.iter())
+        .filter_map(|u| u.iso)
+        .filter(|iso| iso.held == axis)
+        .map(|iso| {
+            if periodic(surface, axis) {
+                wrap(iso.at, middle)
+            } else {
+                iso.at
+            }
+        })
+        .filter(|at| lo <= at.hi() && at.lo() <= hi);
+    let first = lines.next()?;
+    lines
+        .all(|at| at.lo() <= first.hi() && first.lo() <= at.hi())
+        .then(|| mid(first))
 }
 
 /// The moving coordinate's range along a use, outer hull of its ends;
@@ -7181,9 +7263,20 @@ fn partial_zero(
 /// which one line edge is `y = 0` and the face `y ≥ 0`, or, at a corner
 /// of two line edges, two of them.
 ///
+/// **A straight corner** is no corner: two line edges on one stored line
+/// ([`one_stored_line`], decided from the carriers, never by an angle)
+/// leaving their vertex in opposite directions, one or both of them
+/// shared. The face near the vertex is the half-plane on the line's face
+/// side, read as one side over the two edges: its zero their side where
+/// the pair shares both, and where it shares one, that edge's side run on
+/// past the vertex along the other ([`Zero::Past`]), read only against a
+/// partner whose zero is on the shared cell ([`past_read`]). Shared at the
+/// vertex alone, it is read as the corner below.
+///
 /// **A two-line corner** is read in `pieces`. The face near the vertex
 /// is the sector from one edge round to the other on the face's side,
-/// whatever its angle: convex, straight, straight to a rounding, reflex.
+/// whatever its angle: convex, straight to a rounding, reflex, or
+/// straight with no edge shared.
 /// - **At a corner decided convex and acute with one edge shared**: one
 ///   piece, the quadrant of that edge and its toward-face normal, its
 ///   zero the edge's side.
@@ -7193,8 +7286,8 @@ fn partial_zero(
 ///   normals. Each piece is the cone of one edge and `m`, the image of
 ///   `[0, x̄] × [0, ȳ]` with the vertex at the origin: a convex corner
 ///   of its own, read as one. The two cover the sector and meet along
-///   `m`. Outside the acute decide, which side of straight the corner
-///   lies on is never asked.
+///   `m`. Outside the acute decide and the stored lines' straight one,
+///   which side of straight the corner lies on is never asked.
 ///
 /// A cell whose side lies on `m` leaves the far piece a rectangle a
 /// rounding wide. It is read as any other: the departure's margin is
@@ -7659,7 +7752,9 @@ fn present_plane<'a>(
         //   side through a vertex, [`through_read`]; a tied side,
         //   [`tied_side`]) act only on a `Zero::Past`, `Zero::Through` or
         //   `Zero::Point`; this piece's zero is a `Zero::Side` within its
-        //   shared edge. This list is kept by hand: a separator kind added
+        //   shared edge. Re-checked when the straight corner (above)
+        //   became a source of `Zero::Past`: it is another presentation,
+        //   never this piece. This list is kept by hand: a separator kind added
         //   to [`first_order`]'s list, or a new arm of [`sign_on`], is
         //   argued here too.
         // - **The sine across the zero side.** The `y` axis is the
@@ -7876,6 +7971,108 @@ fn present_plane<'a>(
             _ => Presentation::Sectors(sectors),
         })
     };
+    // **A straight corner**: two line edges on one stored line as one
+    // value ([`one_stored_line`]), leaving their common vertex `vtx` in
+    // opposite directions, with one of them shared. No corner: the face
+    // near `vtx` is the half-plane on the face side of the line, read as
+    // one side over the two edges. `None`, and so a corner's two pieces,
+    // where the stored carriers do not decide them one line, where the
+    // pair shares neither, and at a slit or spike. On one line the two
+    // leave `vtx` opposed (straight) or along one ray (a slit or spike):
+    // their far ends' vectors' dot product is `∓|e1|·|e2|`, read for its
+    // sign, which tells 0 from π and never decides a corner near straight.
+    //
+    // The frame is `e2`'s vector from `vtx` and its toward-face normal,
+    // `x` running back along `e1` below zero; the cell's reach stays
+    // short of both far ends (`SELF_INTERSECTION_SPAN`), so the side
+    // lies on the two edges. Where both are shared it is their side. Where
+    // one is, the side runs past the shared edge onto the other
+    // ([`Zero::Past`]), read only against a partner whose zero is on the
+    // shared cell ([`past_read`]).
+    let straight = |e1: usize, e2: usize, vtx: VertexKey| {
+        let (r1, r2) = (b.edges.get(e1)?, b.edges.get(e2)?);
+        if !one_stored_line(r1, r2) {
+            return None;
+        }
+        let (z1, z2) = (near_edges.contains(&e1), near_edges.contains(&e2));
+        if !(z1 || z2) {
+            return None;
+        }
+        let TwoEdges {
+            o,
+            to1,
+            to2: a,
+            n2: bv,
+            on1: (v1, w1),
+            on2: (v2, w2),
+            ..
+        } = two_edges(e1, e2, vtx).ok()?;
+        let dot = to1[0] * a[0] + to1[1] * a[1];
+        if enclosure_sign_as(-dot, SELF_INTERSECTION_CORNER) != Some(Sign::Positive) {
+            return None;
+        }
+        let read = || -> Result<Presentation<'a>, Unpresented> {
+            if piece.local.vertices.iter().any(|&w| w != vtx) {
+                return Err(Unpresented::Local(None));
+            }
+            let len2 = a[0].powi(2) + a[1].powi(2);
+            let (len, len1) = (len2.sqrt(), (to1[0].powi(2) + to1[1].powi(2)).sqrt());
+            let d = [cell_u - o.x, cell_v - o.y];
+            let x = (d[0] * a[0] + d[1] * a[1]) / len2;
+            let y = (d[0] * bv[0] + d[1] * bv[1]) / len2;
+            if !(x.is_certified() && y.is_certified()) {
+                return Err(Unpresented::Local(None));
+            }
+            if y.hi() <= 0.0 {
+                return Ok(Presentation::Vacuous);
+            }
+            if !(positive((at(1.0) - x) * len, SELF_INTERSECTION_SPAN)
+                && positive(x * len + len1, SELF_INTERSECTION_SPAN))
+            {
+                return Err(Unpresented::Local(None));
+            }
+            // The side's parameters on a shared edge's carrier: `x` on
+            // `e2`'s coordinate, and on `e1`'s, which runs from `vtx` the
+            // other way, `−x·|e2| / |e1|`.
+            let on = |e: usize| {
+                if e == e2 {
+                    Along::over(piece.surface, b, e2, false, || {
+                        segment_params(v2, w2, (x.lo(), x.hi()))
+                    })
+                } else {
+                    let s = -x * len / len1;
+                    Along::over(piece.surface, b, e1, false, || {
+                        segment_params(v1, w1, (s.lo(), s.hi()))
+                    })
+                }
+            };
+            let zero = match (z1, z2) {
+                (true, true) => Zero::Side(
+                    Side::YLo,
+                    Along {
+                        on_edges: true,
+                        ..Along::of(piece.surface, b, &[e1, e2])
+                    },
+                ),
+                (true, false) => Zero::Past(Side::YLo, on(e1)),
+                _ => Zero::Past(Side::YLo, on(e2)),
+            };
+            Ok(Presentation::Of(Box::new(Presented {
+                surface: piece.surface,
+                map: Map::Affine {
+                    o: [o.x, o.y],
+                    a,
+                    b: bv,
+                },
+                x: (x.lo(), x.hi()),
+                y: (0.0, y.hi()),
+                zero,
+                corner: false,
+                cache: Cache::default(),
+            })))
+        };
+        Some(read())
+    };
     let meet = |e: usize, f: usize| {
         let (r, s) = (b.edges.get(e)?, b.edges.get(f)?);
         r.ends.iter().find(|v| s.ends.contains(v)).copied()
@@ -7889,7 +8086,7 @@ fn present_plane<'a>(
             near_edges.contains(&e1),
             near_edges.contains(&e2),
         ) {
-            (Some(vtx), _, _) => pieces(e1, e2, vtx),
+            (Some(vtx), _, _) => straight(e1, e2, vtx).unwrap_or_else(|| pieces(e1, e2, vtx)),
             (None, true, true) => Err(Unpresented::Local(None)),
             (None, false, true) => along(e2, Some(e1)),
             (None, _, false) => along(e1, Some(e2)),
@@ -17626,7 +17823,10 @@ fn sign_on(
 ///   the run's shared part: the shared cell;
 /// - **a past side**: a point of the side off the shared cell with the
 ///   other face's image would be two points of this face with one
-///   image, which its injectivity by kind rules out ([`partial_zero`]).
+///   image, which its injectivity by kind rules out. A past side is a
+///   chart's side read past the shared cell ([`partial_zero`]), or a
+///   plane's straight corner's side run on along its unshared edge
+///   ([`present_plane`]), whose points are the plane's own.
 fn past_read(p: &Presented<'_>, against: Option<&Presented<'_>>) -> bool {
     // The partner's zero set is on the shared cell: no zero, a side or
     // corner on shared edges, a shared vertex, a curve on the shared edge.
@@ -17915,7 +18115,7 @@ fn first_order(
             EndExit::Split => Outcome::Split {
                 arm: CertificateArm::SecondOrder,
                 shared: SharedCell::Edge(edge),
-                refine: Refine::of(needs_smaller(x, &ex, &px), needs_smaller(y, &ey, &py)),
+                refine: Refine::read((x, &ex, &px), (y, &ey, &py)),
             },
             EndExit::Refuse => refused,
         };
@@ -18074,7 +18274,7 @@ fn first_order(
             }),
         };
     }
-    let refine = Refine::of(needs_smaller(x, &ex, &px), needs_smaller(y, &ey, &py));
+    let refine = Refine::read((x, &ex, &px), (y, &ey, &py));
     let notched = || notch_apart(x, y, near, (&ex, &ey), (&px, &py), extent, band);
     let seamed = || seam_parted(x, y, (&px, &py), &classes, extent, band);
     let (Ok(px), Ok(py)) = (&px, &py) else {
@@ -19412,6 +19612,11 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// - through one line edge: `n` a chosen direction bisecting the faces'
 ///   headings about the line, less its part along the line's stored
 ///   direction, `q` a point of the line. It lists the edge and its ends;
+/// - through a chain of line edges on one line, each meeting the next
+///   at a vertex (a line cut at a straight vertex): as through one line
+///   edge, through the first. It lists each edge on the first's stored
+///   line as one value ([`one_stored_line`]) and their ends, and holds
+///   any other to the band ([`Banded`]);
 /// - through two line edges with a common end, at a shared vertex: `n`
 ///   their stored directions' cross product, `q` a point of the first.
 ///   It lists both and their ends;
@@ -19617,6 +19822,20 @@ fn planes_through(
             Some((Psi::Linear { n, q }, through(&[r])))
         };
         let lines = lines?;
+        // A chain of line edges on one line, each meeting the next at a
+        // vertex: the line through them, read as one shared edge is. It
+        // lists each rim on the first's stored line as one value
+        // ([`one_stored_line`]), and holds any other to the band.
+        if let ([first, rest @ ..], [r0, ..]) = (lines.as_slice(), rims.as_slice())
+            && !rest.is_empty()
+            && rest.iter().all(|(_, e)| one_line(first.1, *e))
+            && chained(&rims)
+        {
+            let (psi, _) = about(*first, r0)?;
+            let (exact, other): (Vec<&Rim>, Vec<&Rim>) =
+                rims.iter().partition(|s| one_stored_line(r0, s));
+            return Some((psi, banded_on(through(&exact), &other)));
+        }
         match (lines.as_slice(), rims.as_slice()) {
             ([], []) => {
                 // The first shared vertex, however many
@@ -19698,6 +19917,52 @@ fn stated_parallel(r: &Rim, s: &Rim) -> bool {
         }
         _ => false,
     }
+}
+
+/// **Whether two line edges are on one stored line**: their carriers'
+/// directions one or opposed as values, and the run from one carrier's
+/// origin to the other's, its cross product with that direction, the
+/// point zero alone. Read on the carriers the question holds, which are
+/// what a separator is built from: a lift is one value only where every
+/// member of it is, so the two are one line for every member, and a
+/// separator built through one vanishes on the other.
+fn one_stored_line(r: &Rim, s: &Rim) -> bool {
+    let zero = |v: Vec3<Interval>| {
+        [v.x, v.y, v.z]
+            .iter()
+            .all(|c| c.is_certified() && c.lo() == 0.0 && c.hi() == 0.0)
+    };
+    match (r.arc.as_ref(), s.arc.as_ref()) {
+        (Some((Curve3::Line(a), _)), Some((Curve3::Line(b), _))) => {
+            let d = a.dir.get();
+            one_line(d, b.dir.get()) && zero((b.origin - a.origin).cross(d))
+        }
+        _ => false,
+    }
+}
+
+/// **Whether rims meet end to end into one chain**: each reached from
+/// the first through a common end.
+fn chained(rims: &[&Rim]) -> bool {
+    let mut reached = vec![false; rims.len()];
+    let Some(first) = reached.first_mut() else {
+        return false;
+    };
+    *first = true;
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for i in 0..rims.len() {
+            if !reached[i]
+                && (0..rims.len())
+                    .any(|j| reached[j] && rims[j].ends.iter().any(|v| rims[i].ends.contains(v)))
+            {
+                reached[i] = true;
+                grew = true;
+            }
+        }
+    }
+    reached.iter().all(|&r| r)
 }
 
 /// **Whether two directions' enclosures may hold one line**: each
@@ -23913,14 +24178,16 @@ mod presentation_rows {
             Refine::of(v, None),
             Some(Refine {
                 side: Which::First,
-                axis: Some(Axis::V)
+                axis: Some(Axis::V),
+                disc: false,
             })
         );
         assert_eq!(
             Refine::of(None, Some(None)),
             Some(Refine {
                 side: Which::Second,
-                axis: None
+                axis: None,
+                disc: false,
             })
         );
         assert_eq!(Refine::of(u, v), None, "both name an axis");
@@ -24505,6 +24772,25 @@ mod presentation_rows {
             .with_runs()
             .with_vertex_runs(&[vertex(1)]),
         )
+    }
+
+    /// [`sector_at_vertex_1`] of a straight sector, with a vertex of the
+    /// face 4 out along `toward` off its line: the face's run from its
+    /// rims is read off its vertices, which the rims' far ends alone,
+    /// on the line, leave zero.
+    fn straight_at_vertex_1(
+        normal: [f64; 3],
+        d1: [f64; 3],
+        d2: [f64; 3],
+        keys: (u64, u64),
+        toward: [f64; 3],
+    ) -> (Surface<Interval>, Boundary) {
+        let (surface, mut boundary) = sector_at_vertex_1(normal, d1, d2, keys);
+        let [x, y, z] = toward.map(|c| iv0(4.0 * c));
+        boundary
+            .vertices
+            .insert(vertex(keys.0 + 200), origin() + Vec3::new(x, y, z));
+        (surface, boundary.with_runs().with_vertex_runs(&[vertex(1)]))
     }
 
     fn both_rims_and_vertex_1() -> Local {
@@ -25382,19 +25668,22 @@ mod presentation_rows {
     const PZ: [f64; 3] = [0.0, 0.0, 1.0];
     const MZ: [f64; 3] = [0.0, 0.0, -1.0];
 
-    /// **`present_plane`, two line edges: two pieces that cover the
-    /// sector.** The half `y ≥ 0` of [`floor`]'s plane, its edge the `x`
-    /// axis split at the origin (a straight corner). About the vertex it
-    /// is two pieces, each with its own zero: its edge where the pair
-    /// shares it, else its corner at the vertex where the pair shares the
-    /// vertex or the other piece's edge (whose end the vertex is), else
-    /// none. A cell on one edge's side, clear of the other piece's part,
-    /// is that edge's piece alone; a cell across the edges holds none of
-    /// the face; a cell reaching past an edge's far end is refused. Red
-    /// if a piece is dropped where the cell holds some of it, placed off
-    /// its cone, or given a zero off the shared cell.
+    /// **`present_plane`, a straight sector: one side where the pair
+    /// shares an edge, two pieces at its vertex alone.** The half `y ≥ 0`
+    /// of [`floor`]'s plane, its edge the `x` axis split at the origin,
+    /// the two rims one stored line. With a rim shared it is one side:
+    /// over both rims where both are shared, else the shared rim's side
+    /// run past the vertex along the other ([`Zero::Past`]). Its rectangle
+    /// is the cell's in rim 1's frame. Shared at the vertex alone, or with
+    /// nothing shared, it is two pieces, each zero its corner at the vertex
+    /// or none. A cell on one rim's side, clear of the other piece's part,
+    /// is that piece alone; a cell across the rims holds none of the face;
+    /// a cell reaching past a rim's far end is refused. Red if a piece is
+    /// dropped where the cell holds some of it or placed off its cone, if
+    /// the one side is read where no rim is shared, or if its rectangle
+    /// moves.
     #[test]
-    fn a_two_line_corner_is_two_pieces_that_cover_its_sector() {
+    fn a_straight_sector_is_one_side_on_a_shared_edge_and_two_pieces_at_its_vertex() {
         let f = sector_at_vertex_1(PZ, PX, MX, (1, 2));
         let local = both_rims_and_vertex_1();
         let zeros = |u, v, edges: &[usize], vertices: &[VertexKey]| -> Vec<&'static str> {
@@ -25406,6 +25695,8 @@ mod presentation_rows {
                         Zero::None => "none",
                         Zero::Side(Side::YLo, a) if a.edges.len() == 1 && a.whole => "edge",
                         Zero::Point(Side::XLo, Side::YLo, _) => "corner",
+                        Zero::Past(Side::YLo, a) if a.edges == [edge(1)] && a.whole => "past",
+                        Zero::Side(Side::YLo, a) if a.edges.len() == 2 && a.on_edges => "chain",
                         _ => "another",
                     })
                     .collect(),
@@ -25414,19 +25705,46 @@ mod presentation_rows {
         };
         let about = (-0.5, 0.5);
         let v1 = [vertex(1)];
+        // The sector is straight: its rims, along `+x` and `-x` from the
+        // origin, are one line. Shared at the vertex alone it is still a
+        // corner's two pieces; with an edge shared it is one side.
         assert_eq!(zeros(about, about, &[], &v1), ["corner", "corner"]);
         assert_eq!(zeros(about, about, &[], &[]), ["none", "none"]);
         assert_eq!(
             zeros(about, about, &[1], &v1),
-            ["corner", "edge"],
-            "rim 1 shared: its piece's side, the other's corner"
+            ["past"],
+            "rim 1 shared: one side on it, run past the vertex along rim 0"
         );
         assert_eq!(
             zeros(about, about, &[1], &[]),
-            ["corner", "edge"],
-            "the partner's cell clear of the vertex: still the edge's end"
+            ["past"],
+            "the partner's cell clear of the vertex: still the one side"
         );
-        assert_eq!(zeros(about, about, &[0, 1], &v1), ["edge", "edge"]);
+        assert_eq!(
+            zeros(about, about, &[0, 1], &v1),
+            ["chain"],
+            "both rims shared: one side on both"
+        );
+        // The one side's rectangle, in rim 1's frame (its vector and its
+        // toward-face normal, both 4 long): the cell's half-width 0.5 is
+        // an eighth of a rim along the line, either way from the vertex,
+        // and up the face.
+        let Ok(one) = present_plane(&cell_of(&f, &local, about, about), &[0, 1], &v1, band())
+        else {
+            panic!("one side");
+        };
+        let [q] = one.pieces()[..] else {
+            panic!("one piece");
+        };
+        assert!(
+            (q.x.0 + 0.125).abs() < 1e-12
+                && (q.x.1 - 0.125).abs() < 1e-12
+                && q.y.0 == 0.0
+                && (q.y.1 - 0.125).abs() < 1e-12,
+            "the side's rectangle: {:?} × {:?}",
+            q.x,
+            q.y
+        );
         assert_eq!(
             zeros((0.5, 1.0), (0.01, 0.1), &[], &v1),
             ["corner"],
@@ -26166,6 +26484,561 @@ mod presentation_rows {
                 );
             }
         }
+    }
+
+    /// **A flush continuation across a straight cut is parted.** The face
+    /// `y ≥ 0` of `z = 0` and its partner `y ≤ 0`, sharing both rims, one
+    /// line cut at the origin: each is one side over the two
+    /// ([`present_plane`]'s straight corner), and the plane through the
+    /// line square to both parts them ([`planes_through`]'s chain). Red
+    /// if the chain falls back to the two edges' cross product, zero on
+    /// one line, or the straight corner to a corner's two pieces.
+    #[test]
+    fn a_flush_continuation_across_a_straight_cut_is_parted() {
+        let f = straight_at_vertex_1(PZ, PX, MX, (1, 2), PY);
+        let g = straight_at_vertex_1(PZ, MX, PX, (2, 1), MY);
+        assert!(
+            parted_at_vertex_1(&f, &g, &[(0, 1), (1, 0)]),
+            "two half-planes flush across the line"
+        );
+    }
+
+    /// **A straight corner sharing one edge is parted from a corner on
+    /// that edge, by its side run past the vertex.** The face `y ≥ 0` of
+    /// `z = 0` shares its `+x` rim with the quadrant `x ≥ 0, y ≤ 0` beside
+    /// it. The face is one side on the shared rim, run on along `-x`
+    /// ([`Zero::Past`]); the quadrant is a right corner's two pieces, its
+    /// zeros on the shared cell, so the past side is read against them
+    /// ([`past_read`]), and the plane `y = 0` parts the two. Red if the
+    /// straight corner is read as two pieces: the piece across the
+    /// unshared `-x` rim has the vertex for its zero and no rate along
+    /// the rim.
+    #[test]
+    fn a_straight_corner_sharing_one_edge_is_parted_by_its_side_run_past() {
+        let f = straight_at_vertex_1(PZ, PX, MX, (1, 2), PY);
+        let g = sector_at_vertex_1(PZ, MY, PX, (3, 1));
+        assert!(
+            parted_at_vertex_1(&f, &g, &[(1, 0)]),
+            "the half-plane beside the quadrant"
+        );
+    }
+
+    /// **Two straight corners running past one shared edge onto two
+    /// unshared rims of one line are never parted.** The face `y ≥ 0` of
+    /// `z = 0` and a half-plane standing on its `+x` rim, each straight
+    /// at the origin, run on along `-x` on rims of their own: the two meet
+    /// along that half-line, off the shared cell. Each is one side run
+    /// past the shared rim ([`Zero::Past`]), and a past side is read only
+    /// against a partner whose zero is on the shared cell
+    /// ([`past_read`]), which neither is. Red if a past side is read
+    /// against another past side: the plane through the line signs both
+    /// off it, and the meeting along `-x` is certified away.
+    #[test]
+    fn two_straight_corners_meeting_past_their_shared_edge_are_never_parted() {
+        let f = straight_at_vertex_1(PZ, PX, MX, (1, 2), PY);
+        for (what, g) in [
+            ("above", straight_at_vertex_1(MY, PX, MX, (1, 80), PZ)),
+            (
+                "below",
+                straight_at_vertex_1(PY, PX, MX, (1, 81), [0.0, 0.0, -1.0]),
+            ),
+        ] {
+            let local = both_rims_and_vertex_1();
+            let about = (-0.5, 0.5);
+            let read = |s| {
+                present_plane(
+                    &cell_of(s, &local, about, about),
+                    &[1],
+                    &[vertex(1)],
+                    band(),
+                )
+            };
+            assert!(
+                [read(&f), read(&g)].iter().all(|r| matches!(
+                    r,
+                    Ok(Presentation::Of(p)) if matches!(p.zero, Zero::Past(..))
+                )),
+                "{what}: each face one side run past the shared rim"
+            );
+            assert!(
+                !parted_at_vertex_1(&f, &g, &[(1, 1)]),
+                "{what}: the half-planes meeting along -x, parted"
+            );
+        }
+    }
+
+    /// [`straight_at_vertex_1`] posed: every vector through the signed
+    /// permutation `r`, the whole moved to `p`, and rim 0's carrier
+    /// optionally stated from its far end (a second origin on the line).
+    fn straight_posed(
+        normal: [f64; 3],
+        d1: [f64; 3],
+        d2: [f64; 3],
+        keys: (u64, u64),
+        toward: [f64; 3],
+        pose: StraightPose,
+    ) -> (Surface<Interval>, Boundary) {
+        let StraightPose {
+            turn: r,
+            at: p,
+            reversed: reverse0,
+            ..
+        } = pose;
+        let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let (n, a, b, t) = (r(normal), r(d1), r(d2), r(toward));
+        let (_, mut bd) = straight_at_vertex_1(n, a, b, keys, t);
+        let at = origin() + v3(p);
+        bd.edges[0].arc = Some(if reverse0 {
+            chord_segment(at + v3(b) * iv0(4.0), at)
+        } else {
+            chord_segment(at, at + v3(b) * iv0(4.0))
+        });
+        if reverse0 {
+            bd.edges[0].ends.swap(0, 1);
+            bd.edges[0].uses[0].plus = !bd.edges[0].uses[0].plus;
+        }
+        bd.edges[1].arc = Some(chord_segment(at, at + v3(a) * iv0(4.0)));
+        for q in bd.vertices.values_mut() {
+            *q = *q + v3(p);
+        }
+        (
+            Surface::Plane {
+                frame: geom::Frame::new(at, v3(n), v3(a)),
+            },
+            bd.with_runs().with_vertex_runs(&[vertex(1)]),
+        )
+    }
+
+    /// Whether either face first certifies the pair about vertex 1 at
+    /// `p`, sharing `edges` (rim indices in each) and the vertex.
+    fn parted_either_way_at(
+        f: &(Surface<Interval>, Boundary),
+        g: &(Surface<Interval>, Boundary),
+        edges: &[(usize, usize)],
+        p: [f64; 3],
+    ) -> bool {
+        let local = both_rims_and_vertex_1();
+        let about = (-0.5, 0.5);
+        let at = Point3::new(iv0(p[0]), iv0(p[1]), iv0(p[2]));
+        let (mut x, mut y) = (
+            cell_keyed(1, f, &local, about, about),
+            cell_keyed(2, g, &local, about, about),
+        );
+        x.ball = Ball::holding(at, at);
+        y.ball = Ball::holding(at, at);
+        let near = |edges: Vec<(usize, usize)>| Near {
+            edges,
+            vertices: vec![vertex(1)],
+        };
+        let one = |o: Outcome| match o {
+            Outcome::Certified { .. } => true,
+            Outcome::Split { .. } | Outcome::Cusp { .. } => false,
+            other => panic!("certified, split or cusp: {other:?}"),
+        };
+        let none = FacePoses::default();
+        let a = one(departure(
+            &x,
+            &y,
+            &near(edges.to_vec()),
+            band(),
+            true,
+            (&none, &none),
+        ));
+        let b = one(departure(
+            &y,
+            &x,
+            &near(edges.iter().map(|&(i, j)| (j, i)).collect()),
+            band(),
+            true,
+            (&none, &none),
+        ));
+        a || b
+    }
+
+    /// As built.
+    fn pose_as_built(v: [f64; 3]) -> [f64; 3] {
+        v
+    }
+    /// Turned: x→y→z→x.
+    fn pose_turned(v: [f64; 3]) -> [f64; 3] {
+        [v[2], v[0], v[1]]
+    }
+    /// Mirrored in x.
+    fn pose_mirrored(v: [f64; 3]) -> [f64; 3] {
+        [-v[0], v[1], v[2]]
+    }
+    /// Turned and mirrored.
+    fn pose_turned_mirrored(v: [f64; 3]) -> [f64; 3] {
+        [-v[2], v[0], -v[1]]
+    }
+
+    /// Whether the posed straight face's rims are one stored line as
+    /// values: off the origin by a non-dyadic offset its two carriers'
+    /// origins differ by a rounding off the line, so it reads a corner's
+    /// two pieces there (the residue row
+    /// `a-straight-corner-of-two-stored-lines-one-only-to-a-rounding-is-read-as-two-pieces`).
+    fn one_line_as_values(p: [f64; 3]) -> bool {
+        p != [0.1, 0.3, -0.7]
+    }
+
+    /// Whether the face about vertex 1, sharing `shared`, reads one side.
+    fn reads_one_side(f: &(Surface<Interval>, Boundary), shared: &[usize]) -> bool {
+        let local = both_rims_and_vertex_1();
+        let about = (-0.5, 0.5);
+        matches!(
+            present_plane(
+                &cell_of(f, &local, about, about),
+                shared,
+                &[vertex(1)],
+                band()
+            ),
+            Ok(Presentation::Of(_))
+        )
+    }
+
+    /// Each pose: a signed permutation, an offset (the origin, a
+    /// non-dyadic one, a dyadic one, a far one), and rim 0 stated from
+    /// either end.
+    fn straight_poses() -> Vec<StraightPose> {
+        let mut out = Vec::new();
+        for (what, turn) in [
+            ("as built", pose_as_built as fn([f64; 3]) -> [f64; 3]),
+            ("turned", pose_turned),
+            ("mirrored", pose_mirrored),
+            ("turned and mirrored", pose_turned_mirrored),
+        ] {
+            for at in [
+                [0.0, 0.0, 0.0],
+                [0.1, 0.3, -0.7],
+                [0.5, 0.25, -0.75],
+                [1024.0, -3.0, 7.0],
+            ] {
+                for reversed in [false, true] {
+                    out.push(StraightPose {
+                        what,
+                        turn,
+                        at,
+                        reversed,
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    /// A pose of [`straight_posed`]: a signed permutation, an offset, and
+    /// whether rim 0 is stated from its far end.
+    #[derive(Clone, Copy)]
+    struct StraightPose {
+        what: &'static str,
+        turn: fn([f64; 3]) -> [f64; 3],
+        at: [f64; 3],
+        reversed: bool,
+    }
+
+    /// **Two straight faces sharing both rims and lying on one side of
+    /// the line overlap, and are never parted, in any pose.** The face
+    /// `y ≥ 0` of `z = 0` against the same half-plane traversed the other
+    /// way, both one side over the two rims: they coincide, and no plane
+    /// through the line parts them. Posed through four signed
+    /// permutations (turned, mirrored), moved off the origin by dyadic,
+    /// non-dyadic and far offsets, each with rim 0 stated from either
+    /// end. Red if the chain's plane or the straight side certifies a
+    /// coincidence.
+    #[test]
+    fn two_straight_faces_overlapping_across_both_rims_are_never_parted_in_any_pose() {
+        for pose in straight_poses() {
+            let (w, p, rev) = (pose.what, pose.at, pose.reversed);
+            let f = straight_posed(PZ, PX, MX, (1, 2), PY, pose);
+            // Same half-plane, the partner's traversal the other way.
+            let g = straight_posed(
+                MZ,
+                MX,
+                PX,
+                (2, 1),
+                PY,
+                StraightPose {
+                    reversed: !rev,
+                    ..pose
+                },
+            );
+            assert_eq!(
+                reads_one_side(&f, &[0, 1]),
+                one_line_as_values(p),
+                "{w} {p:?} rev {rev}: the face's reading"
+            );
+            assert!(
+                !parted_either_way_at(&f, &g, &[(0, 1), (1, 0)], p),
+                "{w} {p:?} rev {rev}: coplanar overlap parted"
+            );
+        }
+    }
+
+    /// **A partner overlapping a straight face across one shared rim is
+    /// never parted, in any pose.** The face `y ≥ 0` of `z = 0` shares its
+    /// `+x` rim with a coplanar partner on the same side: a quadrant inside
+    /// it, three quadrants over it, and a corner a rounding short of
+    /// straight. Each overlaps the face off the shared cell. Posed as
+    /// above. Red if a past side certifies an overlap.
+    #[test]
+    fn a_partner_overlapping_a_straight_face_across_one_rim_is_never_parted() {
+        for pose in straight_poses() {
+            let (w, r, p, rev) = (pose.what, pose.turn, pose.at, pose.reversed);
+            let f = straight_posed(PZ, PX, MX, (1, 2), PY, pose);
+            assert_eq!(
+                reads_one_side(&f, &[1]),
+                one_line_as_values(p),
+                "{w} {p:?} rev {rev}: the face's reading"
+            );
+            // Quadrant x ≥ 0, y ≥ 0: rims +x (key 1) and +y (key 3).
+            let q = |d2: [f64; 3]| {
+                let (n, a, b) = (r(PZ), r(PX), r(d2));
+                let (_, mut bd) = sector_at_vertex_1(n, a, b, (1, 3));
+                let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
+                let at = origin() + v3(p);
+                bd.edges[0].arc = Some(chord_segment(at, at + v3(b) * iv0(4.0)));
+                bd.edges[1].arc = Some(chord_segment(at, at + v3(a) * iv0(4.0)));
+                for v in bd.vertices.values_mut() {
+                    *v = *v + v3(p);
+                }
+                (
+                    Surface::Plane {
+                        frame: geom::Frame::new(at, v3(n), v3(a)),
+                    },
+                    bd.with_runs().with_vertex_runs(&[vertex(1)]),
+                )
+            };
+            for (what, d2) in [
+                ("quadrant", PY),
+                ("three quadrants", MY),
+                ("near straight in", heading(180.0 - 1e-3)),
+            ] {
+                let g = q(d2);
+                assert!(
+                    !parted_either_way_at(&f, &g, &[(1, 1)], p),
+                    "{w} {p:?} rev {rev}: {what} over the straight face parted"
+                );
+            }
+        }
+    }
+
+    /// **A face standing on the shared rim and holding the unshared one is
+    /// never parted.** The face `y ≥ 0` of `z = 0`, straight at the
+    /// origin, and a face in `y = 0` from `+x` round past `-x` by `ε`, so
+    /// its interior holds the straight face's unshared `-x` rim: they
+    /// meet along it, off the shared cell. Red if the past side is read
+    /// against a partner whose part beyond the shared rim is not its zero.
+    #[test]
+    fn a_face_standing_on_the_shared_rim_and_holding_the_other_is_never_parted() {
+        let f = straight_at_vertex_1(PZ, PX, MX, (1, 2), PY);
+        for eps in [1e-3, 1e-7, 1e-12] {
+            let past = |s: f64| {
+                let a = std::f64::consts::PI + s * eps;
+                [a.cos(), 0.0, a.sin()]
+            };
+            // About -y, CCW from +x is toward +z: the sector from +x
+            // through +z to the heading at angle π+eps holds the -x ray.
+            // Angle α about -y is `cos α x̂ + sin α ẑ`: π+eps is beyond.
+            let g = sector_at_vertex_1(MY, PX, past(1.0), (1, 80));
+            assert!(
+                !parted_at_vertex_1(&f, &g, &[(1, 1)]),
+                "eps {eps}: a face holding the unshared rim parted"
+            );
+        }
+    }
+
+    /// **A corner a rounding off straight, and a slit, are a corner's two
+    /// pieces.** The first's rims' stored lines are not one line as
+    /// values, so it is not read as one side, however near straight:
+    /// which side of straight it lies on is never decided by value. The
+    /// slit's are one line, leaving the vertex along one ray. Red if
+    /// straightness is read by an angle or a width instead of the stored
+    /// lines, or a slit is taken for straight.
+    #[test]
+    fn a_corner_a_rounding_off_straight_is_two_pieces() {
+        let f = sector_at_vertex_1(PZ, PX, heading(180.0 + 1e-7), (1, 2));
+        let local = both_rims_and_vertex_1();
+        let about = (-0.5, 0.5);
+        let read = present_plane(
+            &cell_of(&f, &local, about, about),
+            &[1],
+            &[vertex(1)],
+            band(),
+        );
+        let Ok(Presentation::Pair(first, second)) = read else {
+            panic!("a corner's two pieces");
+        };
+        assert!(
+            matches!(first.zero, Zero::Point(..)) && matches!(second.zero, Zero::Side(..)),
+            "the off-edge piece's corner and the shared edge's side"
+        );
+        // A slit: both rims along `+x`, one stored line, leaving the
+        // vertex along one ray. Not straight: read as a corner, whose ray
+        // into the face has no direction at a slit, so the cell holding the
+        // vertex refuses there, at every depth.
+        let slit = sector_at_vertex_1(PZ, PX, PX, (1, 2));
+        let read = present_plane(
+            &cell_of(&slit, &local, about, about),
+            &[1],
+            &[vertex(1)],
+            band(),
+        );
+        assert!(
+            matches!(&read, Err(Unpresented::Structural(_))),
+            "a slit is a corner refused at its vertex: {:?}",
+            read.as_ref().map(|p| p.pieces().len())
+        );
+        // Two rims along `+x` and `-x` whose stored lines are parallel a
+        // millimetre apart, the second's origin off the first's line: one
+        // direction, not one line. A corner's two pieces.
+        let (surface, mut boundary) = sector_at_vertex_1(PZ, PX, MX, (1, 2));
+        let off = |x: f64| Point3::new(iv0(x), iv0(1e-3), iv0(0.0));
+        boundary.edges[0].arc = Some(chord_segment(off(0.0), off(-4.0)));
+        let parallel = (surface, boundary);
+        let read = present_plane(
+            &cell_of(&parallel, &local, about, about),
+            &[1],
+            &[vertex(1)],
+            band(),
+        );
+        assert!(
+            matches!(&read, Ok(Presentation::Pair(..))),
+            "two parallel lines read as one: {:?}",
+            read.as_ref().map(|p| p.pieces().len())
+        );
+    }
+
+    /// **A straight corner is one side only where the cell holds its two
+    /// rims and their vertex alone, short of both far ends.** The straight
+    /// sector `y ≥ 0` of `z = 0`, rim 1 shared. A cell reaching past rim
+    /// 1's far end, a quarter of a unit out, is refused: past it the face is
+    /// bounded by what follows the rim. A cell holding another vertex too
+    /// is refused: something else bounds the face there. Red if either
+    /// guard is dropped: the half-plane is then read where it is not the
+    /// face's part of the cell.
+    #[test]
+    fn a_straight_corner_is_one_side_only_where_the_cell_holds_its_rims_alone() {
+        let about = (-0.5, 0.5);
+        let one_side =
+            |r: &Result<Presentation<'_>, Unpresented>| matches!(r, Ok(Presentation::Of(_)));
+        let (surface, mut boundary) = sector_at_vertex_1(PZ, PX, MX, (1, 2));
+        let end = Point3::new(iv0(0.25), iv0(0.0), iv0(0.0));
+        boundary.edges[1].arc = Some(chord_segment(origin(), end));
+        boundary.vertices.insert(vertex(101), end);
+        let short = (surface, boundary);
+        let local = both_rims_and_vertex_1();
+        let read = present_plane(
+            &cell_of(&short, &local, about, about),
+            &[1],
+            &[vertex(1)],
+            band(),
+        );
+        assert!(
+            !one_side(&read),
+            "a cell past the shared rim's far end read as one side"
+        );
+        let near = (-0.1, 0.1);
+        assert!(
+            one_side(&present_plane(
+                &cell_of(&short, &local, near, near),
+                &[1],
+                &[vertex(1)],
+                band()
+            )),
+            "the control: the short rim's corner read straight in a cell short of its end"
+        );
+        let f = sector_at_vertex_1(PZ, PX, MX, (1, 2));
+        let crowded = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1), vertex(77)],
+        };
+        let read = present_plane(
+            &cell_of(&f, &crowded, about, about),
+            &[1],
+            &[vertex(1)],
+            band(),
+        );
+        assert!(
+            !one_side(&read),
+            "a cell holding another vertex read as one side"
+        );
+        assert!(
+            one_side(&present_plane(
+                &cell_of(&f, &local, about, about),
+                &[1],
+                &[vertex(1)],
+                band()
+            )),
+            "the control: the cell holding the rims and their vertex alone"
+        );
+    }
+
+    /// **A past side's parameters on the shared rim behind the frame's
+    /// axis.** The straight sector `y ≥ 0` of `z = 0`, rim 0 (along `-x`,
+    /// 4 long, parameter 0 at the vertex) shared, and a cell off to one
+    /// side, `u ∈ [−0.5, −0.1]`. The frame's `x` runs along rim 1, `u/4`,
+    /// so `x ∈ [−0.125, −0.025]`. Rim 0's coordinate from the vertex is
+    /// `−x·|rim 1|/|rim 0| = −x`, `[0.025, 0.125]`, its parameter four
+    /// times that: the side lies on rim 0 over `[0.1, 0.5]`. Red if the
+    /// coordinate's sign or scale is lost.
+    #[test]
+    fn a_past_sides_parameters_lie_on_the_shared_rim_behind_the_frame() {
+        let f = sector_at_vertex_1(PZ, PX, MX, (1, 2));
+        let local = both_rims_and_vertex_1();
+        let read = present_plane(
+            &cell_of(&f, &local, (-0.5, -0.1), (0.1, 0.3)),
+            &[0],
+            &[vertex(1)],
+            band(),
+        );
+        let Ok(Presentation::Of(p)) = read else {
+            panic!("one side");
+        };
+        let Zero::Past(Side::YLo, a) = &p.zero else {
+            panic!("a past side: {:?}", p.zero);
+        };
+        let t = a.params.expect("its parameters").t;
+        assert!(
+            (t.0 - 0.1).abs() < 1e-12 && (t.1 - 0.5).abs() < 1e-12,
+            "the side's parameters on rim 0: {t:?}"
+        );
+    }
+
+    /// **A rim of a chain off the first rim's line is held to the band.**
+    /// Two rims along `+x` and `-x` from the origin, the second moved a
+    /// millimetre off the first's line, its direction kept: the plane
+    /// through the first's line lists the first and holds the second to
+    /// the band ([`banded_on`]), so a side on it is read by its value,
+    /// never by membership. Red if every rim of a chain is listed.
+    #[test]
+    fn a_chain_rim_off_the_first_rims_line_is_held_to_the_band() {
+        let (surface, mut boundary) = sector_at_vertex_1(PZ, PX, MX, (1, 2));
+        let off = |x: f64| Point3::new(iv0(x), iv0(1e-3), iv0(0.0));
+        boundary.edges[0].arc = Some(chord_segment(off(0.0), off(-4.0)));
+        let f = (surface, boundary);
+        let g = sector_at_vertex_1(PZ, MX, PX, (2, 1));
+        let local = both_rims_and_vertex_1();
+        let about = (-0.5, 0.5);
+        let (x, y) = (
+            cell_keyed(1, &f, &local, about, about),
+            cell_keyed(2, &g, &local, about, about),
+        );
+        let near = Near {
+            edges: vec![(1, 0), (0, 1)],
+            vertices: vec![vertex(1)],
+        };
+        let (Ok(px), Ok(py)) = (
+            present_plane(&x, &[0, 1], &near.vertices, band()),
+            present_plane(&y, &[0, 1], &near.vertices, band()),
+        ) else {
+            panic!("both presented");
+        };
+        let planes = planes_through(&x, &y, &near, px.pieces()[0], py.pieces()[0]);
+        let [(Psi::Linear { .. }, on)] = &planes[..] else {
+            panic!("one plane through the chain: {}", planes.len());
+        };
+        assert_eq!(on.edges, [edge(1)], "the first rim alone listed");
+        assert_eq!(on.banded.edges, [edge(2)], "the moved rim held to the band");
     }
 
     /// **The least dihedral certified across a shared edge of a convex

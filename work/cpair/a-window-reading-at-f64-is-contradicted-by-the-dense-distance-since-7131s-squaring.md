@@ -146,3 +146,5 @@ contradiction text, so about one seed in eight is red on main. `b`'s
 aspect is at most 13 across them (four of the six contradictions read
 `b` round), so they are not the thin-level exposure of
 `work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`.
+
+- 2026-12-11 (ONEROUND U1, PR 9010's slow set): seed `0x33c22a3d5023314b` at ε 1e-12 finds three `Recedes` readings the dense distance contradicts (draw 44, an ellipse of semi-axes 843 and 2408 held at its centre about 750 m out), identical on `origin/main` at `2c357c9f08` and on PR 9010's head.
