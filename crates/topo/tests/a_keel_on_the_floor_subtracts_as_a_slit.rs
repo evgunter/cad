@@ -362,10 +362,12 @@ fn a_keel_on_the_floor_subtracts_as_its_slit_form() {
 /// **The slit's two walls meet off any shared edge, and the embedding
 /// question finds it**: the keel's two wedge faces rest on the floor
 /// along the slit, so every door's result, in every pose, reads `Crosses`
-/// from `clearance::embedded`. The floor's rims at the keel's ends lie on
-/// the slit's line and leave their vertex along one ray, a slit, which is
-/// no straight corner. Red if a reading certifies the meeting on the
-/// slit away.
+/// from `clearance::embedded`, at `f64` (the subtract door at `Interval`
+/// is `the_slit_reads_crossing_its_floor_at_interval`). It pins the
+/// verdict: red if any reading certifies the meeting on the slit away. No
+/// cell of these bodies reaches the plane's straight corner, so the tell
+/// between a slit and a straight corner is guarded by the presentation
+/// row `a_corner_a_rounding_off_straight_is_two_pieces`, not here.
 #[test]
 fn every_door_s_slit_reads_crossing_its_floor() {
     use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
@@ -388,6 +390,83 @@ fn every_door_s_slit_reads_crossing_its_floor() {
                     report.verdict
                 );
             }
+        }
+    }
+}
+
+/// **The slit reads `Crosses` at `Interval` too**: the slab less the
+/// trench, built and subtracted at the enclosure scalar, every extent,
+/// every pose. The other two doors are `f64` rows; this one door is the
+/// enclosure lane's.
+#[test]
+fn the_slit_reads_crossing_its_floor_at_interval() {
+    use geom_core::{Interval, Real as _};
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    use topo::test_support::{FaceGeometry, describe_as_intersections, finished, prism_ops};
+    let tol = t();
+    let band = geom_core::Band::linear(tol).expect("a linear band");
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 1 << 16,
+    };
+    let prism = |pose: &Pose,
+                 what: &str,
+                 profile: &[(f64, f64)],
+                 span: (f64, f64),
+                 map: &dyn Fn(f64, f64, f64) -> [f64; 3]|
+     -> AtRestBody<Interval> {
+        let mut b = Body::<Interval>::new();
+        prism_ops(
+            &mut b,
+            profile,
+            span,
+            |a, c, h| {
+                let p = pose.at(map(a, c, h));
+                geom_core::Point3::new(
+                    Interval::from_f64(p.x),
+                    Interval::from_f64(p.y),
+                    Interval::from_f64(p.z),
+                )
+            },
+            FaceGeometry::Certified,
+            tol,
+        );
+        describe_as_intersections(&mut b, tol);
+        finished(what, b, tol)
+    };
+    for row in &ROWS {
+        for pose in poses() {
+            let what = format!("{}, {}, at Interval", row.what, pose.label);
+            let slab = prism(
+                &pose,
+                "the slab",
+                &[(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)],
+                (0.0, 1.0),
+                &|x, y, z| [x, y, z],
+            );
+            let trench = prism(
+                &pose,
+                "the trench",
+                &[(2.0, 0.0), (2.6, 2.0), (1.4, 2.0)],
+                row.span,
+                &|y, z, x| [x, y, z],
+            );
+            let Ok(BooleanResult::Body(r)) = subtract(&slab, &trench, tol) else {
+                panic!("{what}: the slab less the trench");
+            };
+            let b: &Body<Interval> = &r.body;
+            let geometric = topo::geometric(b, tol).expect("tier 3");
+            let report = embedded(
+                &geometric,
+                b.faces().map(|(k, _)| k).collect(),
+                band,
+                budgets,
+            );
+            assert!(
+                matches!(report.verdict, Embedding::Crosses(_)),
+                "{what}: {:?}",
+                report.verdict
+            );
         }
     }
 }
