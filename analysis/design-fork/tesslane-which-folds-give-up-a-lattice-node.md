@@ -1668,3 +1668,23 @@ Both answers crossed addendum 51 (sent before it reached them).
   section on a thin tube refusing on main (the corners in the lane's
   report), cross-referenced with the pole-map row; a row for case 3
   and the hole's point.
+
+## Addendum 61 answered; which shape the refusals are; addendum 62 (2026-12-15 01:21Z)
+
+- A (01:20Z, `…-add61-A.md`) and B (01:20Z, `…-add61-B.md`): the
+  slanted cut closes the branch "the rule must cover ends"; case 1 is
+  not owed by this fork unless the cell still out (the section
+  crossing a division column, the end 0.38 of a step away) meshes on
+  main and refuses under the division. The slanted section gets a
+  tracker row (B: unmeasured below tube 0.01, with the boolean's
+  refusal as the reason; the three cells and the fold's shape) and
+  one line in the question to Ev (each gave a sentence).
+- Lane 01:20Z (`…-dumps-lane.md`): the corners at tube 0.001 (0.03
+  of a step under the fraction; 0.063 under a sixteenth) and tube
+  0.01 (1/32, 0.04): all the rim-point shape, and the division
+  point's line has no node laid in any row. B's computed reading (the
+  middle-row shape) is not what the corners show there; the
+  middle-row shape is the tube-0.01 cell at 0.076 only. The agreed
+  trigger covers both.
+- Addendum 62 (problem branch @ 8a3667eae3): that, as data, to both.
+  Next addendum = 63.
