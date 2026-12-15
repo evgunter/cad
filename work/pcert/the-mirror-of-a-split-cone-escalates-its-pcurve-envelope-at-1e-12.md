@@ -4,7 +4,7 @@ kind: issue
 title: The mirror of a split cone escalates its pcurve envelope at ε = 1e-12 at Interval: an enclosure of 1.08e-12 against a band of 1e-12, on a cone cut through its wall alone
 status: open
 opened: 2026-11-23
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -50,3 +50,21 @@ both wall cuts' `Interval` twins, mirrored, are placed at 1e-12 and
 read `Embedded`. PR 8806 removes the skip named under Pin: the row
 builds every leg at every ε row and fails if one does not. Not
 bisected.
+
+## 2026-12-15: the cap cut's mirror escalates at 1e-12 (nightly 49471364971)
+
+The nightly at main `659e1a5898` reds
+`a_split_cone_holds_through_its_wall_and_out_through_its_cap` and
+`a_cone_cut_out_through_its_cap_settles_its_census_in_every_placement`
+at 1e-12 (shards 3 and 4 of 5). In both, the `Interval` twin of the cap
+cut (`CAP_CUT`, `((0.7, 0.31, 0.9), (0.86, 0.3, 0.7), false)`) is
+mirrored and refused in the same way as this row's wall cuts were:
+`Rows([Pcurve { finding: Certify { half_edge: HalfEdgeKey(25v1), error: Escalated { check: Envelope, sample: 0, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 1.98e-15, hi: 1.19e-12 }) … } } } }])`
+(`14v3`, `hi 1.57e-12`, in the first row). The nightly at `df8b29aa7b`
+the day before did not red either row, so the cause merged in
+`df8b29aa7b..659e1a5898`. This was not bisected. Reproduced locally on
+`4de806883a`. Every other leg of the cap cut and of the cap cut toward a
+ruling builds at 1e-12 and reads `Embedded` (23 of 24), and all 24 do at
+the default ε and at 1e-6.
+
+Re-banded P2 → P1 (EMBEDCONE orchestrator, 2026-12-15): the escalation reds two nightly rows at 1e-12 on main, unpinned, and nothing else holds them.
