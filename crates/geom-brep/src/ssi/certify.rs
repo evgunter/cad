@@ -1384,6 +1384,13 @@ struct Escaped {
 /// a piece cut in half while it leaves the rectangle, for
 /// [`ESCAPE_ROUNDS`] rounds. The control hull alone over-states an
 /// escape by the curve's sag, which halving shrinks quadratically.
+/// So a piece is cut again only while its last halving shrank it: one
+/// whose escape is no less than its parent's is not sag. Halving cannot
+/// shrink an image that runs along the rectangle's edge, whose every
+/// enclosure leaves by a rounding, or a true escape. Cutting those
+/// for every round multiplied the pieces by `2^ESCAPE_ROUNDS` for a
+/// bound no lower. A piece that escapes where its parent did not
+/// escapes by a rounding of its own restriction, and is not cut either.
 /// Beside the bounds, the last round's pieces that leave it. `None`
 /// where an enclosure refuses.
 fn image_escape(
@@ -1400,7 +1407,8 @@ fn image_escape(
     };
     let mut cuts = vec![lo, hi];
     let mut over = (0.0_f64, 0.0_f64);
-    let mut escaped = Vec::new();
+    let mut escaped: Vec<Escaped> = Vec::new();
+    let mut parents: Vec<Escaped> = Vec::new();
     for round in 0..=ESCAPE_ROUNDS {
         let data = CurveCertData::new(knots, weights, coords)
             .ok()?
@@ -1408,6 +1416,7 @@ fn image_escape(
         let (breaks, us) = data.coordinate_spans(0);
         let (_, vs) = data.coordinate_spans(1);
         over = (0.0, 0.0);
+        core::mem::swap(&mut parents, &mut escaped);
         escaped.clear();
         for ((ends, eu), ev) in breaks.windows(2).zip(&us).zip(&vs) {
             let (a, b) = (ends[0], ends[1]);
@@ -1433,7 +1442,31 @@ fn image_escape(
         if escaped.is_empty() || round == ESCAPE_ROUNDS {
             break;
         }
-        cuts.extend(escaped.iter().map(|e| geom_core::bracket_mid((e.lo, e.hi))));
+        // A round's pieces each lie inside one of the last round's, and
+        // both lists run in parameter order: the parent is the last of
+        // the previous round's escaped pieces starting at or before it.
+        let shrank = |e: &Escaped| {
+            if round == 0 {
+                return true;
+            }
+            let at = parents.partition_point(|p| p.lo <= e.lo);
+            let parent = at
+                .checked_sub(1)
+                .map(|i| &parents[i])
+                .filter(|p| e.hi <= p.hi)
+                .map_or(0.0, |p| p.past.0.max(p.past.1));
+            e.past.0.max(e.past.1) < parent
+        };
+        let before = cuts.len();
+        cuts.extend(
+            escaped
+                .iter()
+                .filter(|e| shrank(e))
+                .map(|e| geom_core::bracket_mid((e.lo, e.hi))),
+        );
+        if cuts.len() == before {
+            break;
+        }
     }
     Some((over, escaped))
 }
@@ -6158,6 +6191,64 @@ mod tests {
             2 * read_any >= cases,
             "only {read_any} of {cases} draws read: {replay}"
         );
+    }
+
+    /// A Bézier image over `[0, 1]`, unit weights: `u` and `v` its two
+    /// channels' control enclosures.
+    #[allow(clippy::expect_used)]
+    fn bezier_image(
+        u: &[geom_core::Interval],
+        v: &[geom_core::Interval],
+    ) -> (
+        geom_core::spline::KnotVector,
+        Vec<f64>,
+        Vec<Vec<geom_core::Interval>>,
+    ) {
+        let degree = u.len() - 1;
+        let knots = [vec![0.0; degree + 1], vec![1.0; degree + 1]].concat();
+        let kv = geom_core::spline::KnotVector::clamped(knots, degree).expect("valid knots");
+        (kv, vec![1.0; u.len()], vec![u.to_vec(), v.to_vec()])
+    }
+
+    /// An image along the rectangle's bottom edge whose every enclosure
+    /// leaves it by a rounding: halving shrinks no such escape, so the
+    /// piece is cut once and no more, where every round's halving of
+    /// every piece made `2^ESCAPE_ROUNDS` of them for the same bound.
+    /// The escape is still reported.
+    #[allow(clippy::expect_used)]
+    #[test]
+    fn an_image_on_the_rectangles_edge_is_not_halved_past_a_round_that_shrank_nothing() {
+        let x = |a: f64, b: f64| geom_core::Interval::from_bounds(a, b);
+        let edge = x(-1e-16, 1e-16);
+        let (kv, w, coords) = bezier_image(&[x(0.1, 0.1), x(0.9, 0.9)], &[edge, edge]);
+        let ((over_u, over_v), escaped) =
+            super::image_escape((&kv, &w, &coords), (0.0, 1.0), (0.0, 1.0), (0.0, 1.0))
+                .expect("the image's enclosures certify");
+        assert_eq!(over_u, 0.0);
+        assert!(
+            over_v >= 1e-16,
+            "the rounding's escape is reported: {over_v}"
+        );
+        assert!(
+            escaped.len() <= 2,
+            "a piece whose halving shrank nothing is cut no more: {} pieces",
+            escaped.len()
+        );
+    }
+
+    /// The sag the halving is for: a parabola inside the rectangle whose
+    /// control hull leaves it by 0.005 is cut until no piece leaves.
+    #[allow(clippy::expect_used)]
+    #[test]
+    fn a_sag_that_halving_shrinks_is_cut_until_no_piece_escapes() {
+        let x = |a: f64| geom_core::Interval::from_bounds(a, a);
+        let (kv, w, coords) =
+            bezier_image(&[x(0.1), x(0.5), x(0.9)], &[x(0.01), x(-0.005), x(0.01)]);
+        let (over, escaped) =
+            super::image_escape((&kv, &w, &coords), (0.0, 1.0), (0.0, 1.0), (0.0, 1.0))
+                .expect("the image's enclosures certify");
+        assert_eq!(over, (0.0, 0.0), "the parabola's least height is 0.0025");
+        assert!(escaped.is_empty());
     }
 }
 
