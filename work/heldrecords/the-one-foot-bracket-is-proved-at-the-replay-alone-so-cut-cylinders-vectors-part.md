@@ -2,8 +2,10 @@
 id: the-one-foot-bracket-is-proved-at-the-replay-alone-so-cut-cylinders-vectors-part
 kind: issue
 title: Since #9203 the one foot's bracket is proved at the Interval replay alone, so cut_cylinder's witness and replay vectors part
-status: open
+status: closed
 opened: 2026-12-14
+closed: 2026-12-14
+pr: 9322
 priority: P1
 cost: M
 ---
@@ -66,3 +68,15 @@ record is read under a ledger row's unlogged scope, its escalations
 argued as F54 argues the census's. That is SCALAR's ground
 (`geom/src/curves/one_foot.rs`); this row holds it for the parity it
 regresses. Then the pin holds again on `["cup"]`.
+
+## 2026-12-14 — the bracket off the log (`heldrecords/one-foot-parity`)
+
+The one foot's search now reads its route off the verdict log (ledger
+row F55, `geom/src/curves/one_foot.rs` `search`): the proved bracket at
+`Interval` and the posed one at `f64` alike, the admission
+(`curve_foot_on`) the one decision on it. On `cut_cylinder` every
+predicate count is now equal in both lanes. The parity pin still stops
+on `cut_cylinder`, on a mirrored block of four verdicts in one
+curve-face cross that is not the one foot's: held by
+`a-curve-face-cross-on-cut-cylinder-reads-its-ends-mirrored-between-the-lanes`.
+The pin stays pinned to `["cup"]` and is red until that row closes.
