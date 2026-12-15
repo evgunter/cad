@@ -2,10 +2,12 @@
 id: a-metric-bound-meets-no-refusal-on-its-body-at-1e-12
 kind: issue
 title: a_metric_bound_reads_a_violation_past_a_refusal meets no refusal on its body at ε 1e-12 (refused: 0), so the row's premise is gone there
-status: open
+status: closed
 opened: 2026-12-02
 priority: P2
 cost: E
+closed: 2026-12-15
+pr: 9433
 ---
 
 Moved here from GREEN's main-red row

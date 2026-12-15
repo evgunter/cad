@@ -2,11 +2,13 @@
 id: an-oblique-rod-clear-of-a-cone-refuses-the-extent-scan-at-1e-12
 kind: issue
 title: an_oblique_rod_and_a_tilted_cone_inside_or_clear_build_their_closed_forms is red at CAD_TOLERANCE_EPS=1e-12 and 1e-6 on main (a rod clear: FallbackExtentUnsupported, near-tangent carriers)
-status: open
+status: closed
 opened: 2026-10-11
 priority: P2
 cost: E
 refs: [cone-germ-pairs-against-a-curved-face-have-no-section-frame, a-far-origin-rod-cut-escalates-its-mapped-source-at-eps-1e-12]
+closed: 2026-12-15
+pr: 9433
 ---
 
 
