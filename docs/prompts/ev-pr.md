@@ -6,9 +6,10 @@ you write a `## For Ev` section. When to open one is "Asking Ev" in
 
 **The principle: Ev decides from the PR alone, so what reaches Ev is a
 question of design with its reasons.** Ev knows `docs/DESIGN.md` and its
-principles and reads carefully. Ev has not seen your session, the
-thread before this one, the code you have open, or the words your lanes
-coined this week. Everything below is that principle applied.
+principles and reads carefully. Unless you know otherwise, assume Ev
+has not seen your session, the thread before this one, the code you
+have open, or the words your lanes coined this week. Everything below
+is that principle applied.
 
 ## What to ask
 
