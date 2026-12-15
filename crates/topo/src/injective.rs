@@ -26259,7 +26259,7 @@ mod presentation_rows {
     /// **A straight corner is one side only where the cell holds its two
     /// rims and their vertex alone, short of both far ends.** The straight
     /// sector `y ≥ 0` of `z = 0`, rim 1 shared. A cell reaching past rim
-    /// 1's far end, a third of a unit out, is refused: past it the face is
+    /// 1's far end, a quarter of a unit out, is refused: past it the face is
     /// bounded by what follows the rim. A cell holding another vertex too
     /// is refused: something else bounds the face there. Red if either
     /// guard is dropped: the half-plane is then read where it is not the
@@ -26270,7 +26270,7 @@ mod presentation_rows {
         let one_side =
             |r: &Result<Presentation<'_>, Unpresented>| matches!(r, Ok(Presentation::Of(_)));
         let (surface, mut boundary) = sector_at_vertex_1(PZ, PX, MX, (1, 2));
-        let end = Point3::new(iv0(0.3), iv0(0.0), iv0(0.0));
+        let end = Point3::new(iv0(0.25), iv0(0.0), iv0(0.0));
         boundary.edges[1].arc = Some(chord_segment(origin(), end));
         boundary.vertices.insert(vertex(101), end);
         let short = (surface, boundary);
@@ -26284,6 +26284,16 @@ mod presentation_rows {
         assert!(
             !one_side(&read),
             "a cell past the shared rim's far end read as one side"
+        );
+        let near = (-0.1, 0.1);
+        assert!(
+            one_side(&present_plane(
+                &cell_of(&short, &local, near, near),
+                &[1],
+                &[vertex(1)],
+                band()
+            )),
+            "the control: the short rim's corner read straight in a cell short of its end"
         );
         let f = sector_at_vertex_1(PZ, PX, MX, (1, 2));
         let crowded = Local {
