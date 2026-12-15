@@ -431,3 +431,4 @@ The three span rows wait on it: the two P1s and the tangency-certificate gap bot
 ## 2026-12-15 — the sitting stands
 
 Every P1 in EMBEDSMOOTH is either parked on `[ev]` PR 9374 or waiting on EMBED's 8634 (the second-order arm, P2). The rest is P2 to P4. Per the sitting rule the track is handed back `ready`. The orchestrator stays subscribed to 9374 for Ev's answer, and once Ev rules it dispatches the reader: the shared-row method first, then the refusal with its census.
+- 2026-12-15 — (PICKUP orchestrator) PR 9132 (`embedsmooth/native-iso`) turned `sweep`'s two spline-capped-box rows in `shell_general_door.rs` red, bisected on hosted probes: the moved cap's edges are the fit's isos now, so tier 3 admits the moved box and the sealed shell builds. A gain; PICKUP restated both rows to their closed forms under `main-red-a-spline-capped-boxs-shell-door-rows-red-again-on-e9e7d098f`. Nothing is owed here.
