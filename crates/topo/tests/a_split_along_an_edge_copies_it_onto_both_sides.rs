@@ -13,8 +13,10 @@ use topo::{Cell, Cited, Cites, Contact, ContactRecords, SplitPart, split};
 
 /// **A record citing both vertical edges in the plane lands on each
 /// side**, on the edge one side keeps and the copy the other holds,
-/// unread. Red where the lineage names no edge copy: the record lands on
-/// the side that keeps the edges alone.
+/// unread. Red where the lineage holds each edge by itself alone: the
+/// record lands on the side that keeps the edges alone; and where the
+/// copies are stated nowhere, the split refuses them
+/// `FinishDesync::CellUnstated`.
 #[test]
 fn a_record_citing_an_edge_in_the_plane_lands_on_each_side() {
     let tol = Tol::witness();
@@ -72,5 +74,54 @@ fn a_record_citing_an_edge_in_the_plane_lands_on_each_side() {
             .carried_through(0, &lineage, body, band, Some(topo::RegionLane::certified()))
             .unwrap_or_else(|e| panic!("{what}: the carry refuses {e:?}"));
         assert_eq!(carried.len(), 1, "{what}: the record lands once");
+    }
+}
+
+/// **A split along a straight pinch the operand holds no record of
+/// passes tier 3, and its sides owe tier 3′ an edge–edge record.** Two
+/// unit bricks meeting along the line `x = y = 1`, their union finished
+/// with its records given up, split by `x = y` through that line. Each
+/// side holds two distinct edges on the pinch's segment and no record of
+/// them: the split records only two copies of one operand edge on one
+/// side, and the operand's two edges there are its own touch, which only
+/// the operand's record backs (Ev, `[ev]` PR 9330). Pinned at today's
+/// verdict: tier 3 passes on each side, and the census refuses the pair
+/// `UnrecordedContact { EdgeEdgeOverlap }`, which the split's tier 3′
+/// gate will refuse (`work/heldrecords/the-splits-at-rest-gate-reads-tier-3-where-a-finished-body-owes-tier-3-prime.md`).
+#[test]
+fn a_split_along_a_record_less_pinch_passes_tier_3_and_its_sides_owe_an_edge_edge_record() {
+    let tol = Tol::witness();
+    let at_rest = |b| topo::finish(b, tol).unwrap();
+    let brick = |x, y| {
+        at_rest(topo::Built::of(topo::test_support::brick::<f64>(
+            x,
+            y,
+            (0.0, 1.0),
+            tol,
+        )))
+    };
+    let (a, b) = (brick((0.0, 1.0), (0.0, 1.0)), brick((1.0, 2.0), (1.0, 2.0)));
+    let topo::BooleanResult::Body(pinch) = topo::union(&a, &b, tol).unwrap() else {
+        panic!("the union is empty");
+    };
+    let bare = at_rest(topo::Built::of(topo::FinishedBody::into_body(pinch.body)));
+    let plane =
+        topo::test_support::split_plane(Point3::new(1.0, 1.0, 0.0), Vec3::new(1.0, -1.0, 0.0), tol);
+    let r = split(&bare, &plane, tol).unwrap();
+    for (what, side) in [("above", r.above), ("below", r.below)] {
+        let SplitPart::Body(body) = side else {
+            panic!("{what}: a side is empty");
+        };
+        assert_eq!(
+            topo::validate_geometric(&*body, tol),
+            Ok(()),
+            "{what}: tier 3"
+        );
+        let census = topo::validate_pseudomanifold(&*body, topo::FinishedBody::records(&body), tol);
+        let refused = format!("{census:?}");
+        assert!(
+            refused.contains("UnrecordedContact") && refused.contains("EdgeEdgeOverlap"),
+            "{what}: the census refuses the pinch's unrecorded pair: {refused}"
+        );
     }
 }

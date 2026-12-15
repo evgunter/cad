@@ -185,8 +185,10 @@ fn a_figure_eight_hole_cut_through_its_pinch_keeps_each_lobe_on_its_side() {
 /// those cells, each pinch edge held by itself and by the chord the join
 /// minted along it (`SplitNaming::edge_copies`), so the plate's
 /// edge–edge record lands on the two copies there beside its two vertex
-/// records. Red where the lineage names no edge copy: the census refuses
-/// the copies' unrecorded overlap at `(0, 0, 0.5)`.
+/// records. Red where the lineage holds a pinch edge by itself alone: the
+/// census refuses the copies' unrecorded overlap at `(0, 0, 0.5)`; and
+/// where the copies are stated nowhere, the split refuses them
+/// `FinishDesync::CellUnstated`.
 #[test]
 fn the_census_passes_on_each_split_sides_records() {
     let tol = Tol::witness();

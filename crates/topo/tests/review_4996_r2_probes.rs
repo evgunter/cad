@@ -96,7 +96,7 @@ fn a_vertex_an_offset_moves_and_joins_away_does_not_land_unread() {
     // The vertex reads held, its image the edge the join made.
     assert!(matches!(
         out.lineage().fate(Cell::Vertex(v)),
-        topo::Fate::Held(_)
+        topo::Fate::Held(by) if by.cells() == [Cell::Vertex(v)]
     ));
     assert_eq!(
         out.lineage().images(Cell::Vertex(v)),

@@ -237,10 +237,10 @@ pub(in crate::splitting) struct PlaneMints {
 
 /// **An edge lying in the plane that the cut copied**
 /// ([`SplitNaming::edge_copies`]' root), in the scratch body's keys, with
-/// what its `SplitOn` row is read by: its ends as the operand's
-/// vertices, whether it is a line, and the margin of the decision that
-/// put it in the plane (`None` where that decision was not taken,
-/// [`super::ReducedRows::edge_margin`]).
+/// the margin of the decision that put it in the plane, which its
+/// `SplitOn` row is decided at: read off its ends as the operand's
+/// vertices and whether it is a line, `None` where that decision was
+/// not taken ([`super::ReducedRows::edge_margin`]).
 #[derive(Clone, Copy, Debug)]
 pub(in crate::splitting) struct CopiedEdge {
     pub(in crate::splitting) edge: EdgeKey,
@@ -278,9 +278,12 @@ pub(in crate::splitting) struct SplitContacts {
 /// **The split's two sides and its naming, before or after the gate**:
 /// what its lineage and its record carry read.
 pub(in crate::splitting) struct Sides<'a, T: Real> {
-    pub(in crate::splitting) above: Option<&'a Body<T>>,
-    pub(in crate::splitting) below: Option<&'a Body<T>>,
-    pub(in crate::splitting) naming: &'a SplitNaming,
+    above: Option<&'a Body<T>>,
+    below: Option<&'a Body<T>>,
+    naming: &'a SplitNaming,
+    /// What the split made of each operand cell, stated once
+    /// ([`Self::state`]).
+    lineage: crate::Lineage,
 }
 
 impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
@@ -303,7 +306,7 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
     ) -> Result<SplitContacts, CarryRefusal> {
         let sides = self.listed();
         let bodies: Vec<&Body<T>> = sides.iter().map(|&(_, b)| b).collect();
-        let lists = records.carried_onto(0, &self.lineage(), &bodies, band, region)?;
+        let lists = records.carried_onto(0, &self.lineage, &bodies, band, region)?;
         let mut out = SplitContacts::default();
         for ((side, _), list) in sides.iter().zip(lists) {
             match side {
@@ -430,19 +433,20 @@ impl<'a, T: Real> Sides<'a, T> {
         copied: &[CopiedEdge],
         rows: &mut Vec<crate::Coincidence>,
     ) -> Result<SplitContacts, SplitFinishError> {
-        let lineage = self.lineage();
+        let lineage = &self.lineage;
         let mut out = SplitContacts::default();
         for copy in copied {
-            let members: Vec<Cell> =
-                crate::lineage::Descent::of(copy.edge, self.naming.edge_copies.rows())
-                    .cells()
-                    .map(Cell::Edge)
-                    .collect();
+            // The cells the lineage holds the edge by: itself and its
+            // copies, those a side holds.
+            let members: Vec<Cell> = match lineage.fate(Cell::Edge(copy.edge)) {
+                crate::lineage::Fate::Held(by) => by.cells().to_vec(),
+                _ => Vec::new(),
+            };
             for (side, body) in self.listed() {
                 let mut held: Vec<Cell> = Vec::new();
                 for &m in &members {
                     let at = lineage.joined(m);
-                    if !holds(body, at) {
+                    if !at.held_by(body) {
                         continue;
                     }
                     if held.contains(&at) {
@@ -506,7 +510,7 @@ impl<'a, T: Real> Sides<'a, T> {
     /// [`FinishDesync::CellUnstated`] for the first cell a side holds or
     /// held that is none of these.
     pub(in crate::splitting) fn accounted(&self, operand: &Body<T>) -> Result<(), FinishDesync> {
-        let lineage = self.lineage();
+        let lineage = &self.lineage;
         let input = operand
             .vertices()
             .map(|(v, _)| Cell::Vertex(v))
@@ -551,7 +555,7 @@ impl<'a, T: Real> Sides<'a, T> {
                 let at = lineage.joined(cell);
                 let side = sides
                     .iter()
-                    .find(|(_, b)| holds(b, at))
+                    .find(|(_, b)| at.held_by(b))
                     .or(sides.first())
                     .map_or(PlaneSide::Above, |&(s, _)| s);
                 return Err(FinishDesync::CellUnstated { side, cell });
@@ -583,7 +587,30 @@ impl<'a, T: Real> Sides<'a, T> {
         .collect()
     }
 
-    pub(in crate::splitting) fn lineage(&self) -> crate::Lineage {
+    /// The split's two sides, `above` and `below`, and its naming, with
+    /// the lineage they state.
+    pub(in crate::splitting) fn of(
+        above: Option<&'a Body<T>>,
+        below: Option<&'a Body<T>>,
+        naming: &'a SplitNaming,
+    ) -> Self {
+        let mut sides = Self {
+            above,
+            below,
+            naming,
+            lineage: crate::Lineage::new(),
+        };
+        sides.lineage = sides.state();
+        sides
+    }
+
+    /// What the split made of each operand cell
+    /// ([`SplitResult::lineage`]).
+    pub(in crate::splitting) fn lineage(&self) -> &crate::Lineage {
+        &self.lineage
+    }
+
+    fn state(&self) -> crate::Lineage {
         use crate::lineage::{Descent, Division, Fate, roots};
         let bodies: Vec<&Body<T>> = [self.above, self.below].into_iter().flatten().collect();
         let section = |f: FaceKey| self.naming.holds_section(f);
@@ -613,7 +640,7 @@ impl<'a, T: Real> Sides<'a, T> {
                 .into_iter()
                 .filter(|&c| {
                     let at = lineage.joined(c);
-                    bodies.iter().any(|b| holds(b, at))
+                    bodies.iter().any(|b| at.held_by(b))
                 })
                 .collect()
         };
@@ -729,7 +756,7 @@ impl<'a, T: Real> Sides<'a, T> {
                 .map(|&(chord, _)| Cell::Edge(chord))
                 .filter(|&c| {
                     let at = lineage.joined(c);
-                    bodies.iter().any(|b| holds(b, at))
+                    bodies.iter().any(|b| at.held_by(b))
                 })
                 .collect();
             lineage = stated(
@@ -761,12 +788,13 @@ impl<T: crate::props::AtRestPolicy> SplitResult<T> {
     /// it minted on a record's two cells meet where the record puts them.
     #[must_use]
     pub fn lineage(&self) -> crate::Lineage {
-        Sides {
-            above: self.above.body().map(|b| &**b),
-            below: self.below.body().map(|b| &**b),
-            naming: &self.naming,
-        }
+        Sides::of(
+            self.above.body().map(|b| &**b),
+            self.below.body().map(|b| &**b),
+            &self.naming,
+        )
         .lineage()
+        .clone()
     }
 }
 
@@ -1121,15 +1149,6 @@ impl Default for SplitNaming {
             vertex_fusions: crate::lineage::Fusions::new(crate::lineage::LineageRows::Fusions),
             on_vertices: Default::default(),
         }
-    }
-}
-
-/// Whether `body` holds `cell`.
-fn holds<T: Real>(body: &Body<T>, cell: Cell) -> bool {
-    match cell {
-        Cell::Vertex(v) => body.get_vertex(v).is_some(),
-        Cell::Edge(e) => body.get_edge(e).is_some(),
-        Cell::Face(f) => body.get_face(f).is_some(),
     }
 }
 
@@ -4213,12 +4232,7 @@ mod parted_on_the_cut {
         let (above, below) = (body(above), body(below));
         let band = geom_core::Band::linear(tol).unwrap();
         let carry = |naming: &super::SplitNaming| {
-            Sides {
-                above: Some(&above),
-                below: Some(&below),
-                naming,
-            }
-            .carried_across(&records, band, None)
+            Sides::of(Some(&above), Some(&below), naming).carried_across(&records, band, None)
         };
         let on = carry(&naming).expect("the record parted on the cut is consumed");
         assert!(

@@ -557,7 +557,7 @@ impl<T: Real> Settler<'_, T> {
             self.fusions,
             Cell::Vertex(vertex),
             |c| self.rows.get(c),
-            |c| holds(self.body, c),
+            |c| c.held_by(self.body),
         )
         .map_err(|reached| SettleError::Dead { vertex, reached })
     }
@@ -607,15 +607,6 @@ impl core::fmt::Display for SettleError {
 }
 
 impl std::error::Error for SettleError {}
-
-/// Whether `body` holds `cell`.
-pub(super) fn holds<T: Real>(body: &Body<T>, cell: Cell) -> bool {
-    match cell {
-        Cell::Vertex(v) => body.get_vertex(v).is_some(),
-        Cell::Edge(e) => body.get_edge(e).is_some(),
-        Cell::Face(f) => body.get_face(f).is_some(),
-    }
-}
 
 /// The typed result of a boolean op: a body, or the typed empty
 /// success (F8: ∅ is a value, not an error).
@@ -1015,7 +1006,7 @@ fn rows_name_input_cells<T: Real>(rows: &[crate::Coincidence], inputs: [&Body<T>
     for row in rows {
         for cell in row.every_cell() {
             if let crate::RowCell::Input { input, cell } = cell
-                && !super::records::holds(inputs[input.index()], cell)
+                && !cell.held_by(inputs[input.index()])
             {
                 unreachable!(
                     "row {row:?} names {input:?}'s {cell:?}, which that input does not hold, \
@@ -4553,7 +4544,7 @@ impl Descendants {
             Cell::Edge(e) => view.edge(e).map(Cell::Edge),
             Cell::Face(f) => view.face(f).map(Cell::Face),
         };
-        self.cells.chase(start?, |c| holds(body, c)).ok()
+        self.cells.chase(start?, |c| c.held_by(body)).ok()
     }
 }
 
@@ -5994,7 +5985,7 @@ pub(super) fn output_input_end<T: Real>(
             Cell::Vertex(_) => return None,
         };
         let end = input_end((input, key), &ledger.mints);
-        if super::records::holds(inputs[end.0.index()], end.1) {
+        if end.1.held_by(inputs[end.0.index()]) {
             return Some(end);
         }
         if let Cell::Edge(e) = key {

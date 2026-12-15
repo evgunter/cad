@@ -10352,7 +10352,7 @@ pub(in crate::boolean) fn validate_carried<T: Real>(
     for carried in c.rows() {
         let cells = carried.contact.cells();
         for cell in cells {
-            if !records::holds(body, cell) {
+            if !cell.held_by(body) {
                 return Err(bad(match cell {
                     Cell::Vertex(_) => "a carried record's vertex key does not resolve",
                     Cell::Edge(_) => "a carried record's edge key does not resolve",

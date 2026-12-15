@@ -369,15 +369,6 @@ pub(crate) fn incident<T: Real>(body: &Body<T>, cells: [Cell; 2]) -> bool {
     }
 }
 
-/// Whether `body` holds `cell`.
-pub(crate) fn holds<T: Real>(body: &Body<T>, cell: Cell) -> bool {
-    match cell {
-        Cell::Vertex(v) => body.get_vertex(v).is_some(),
-        Cell::Edge(e) => body.get_edge(e).is_some(),
-        Cell::Face(f) => body.get_face(f).is_some(),
-    }
-}
-
 /// `cell`, or where it is a conventional vertex, its closed edge: a
 /// record at that point is a record on the edge's interior.
 pub(crate) fn conventional_edge<T: Real>(body: &Body<T>, cell: Cell) -> Cell {
@@ -974,7 +965,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                 images[i].iter().any(|&c| {
                     sides
                         .iter()
-                        .find(|b| holds(b, c))
+                        .find(|b| c.held_by(b))
                         .is_some_and(|b| !source.holds_as(cells[i], c, b))
                 })
             })
@@ -997,7 +988,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
             // conventional vertex becomes its closed edge.
             let held = |i: usize| {
                 let mut at: Vec<(Cell, bool, bool)> = Vec::new();
-                for &c in images[i].iter().filter(|&&c| holds(body, c)) {
+                for &c in images[i].iter().filter(|&&c| c.held_by(body)) {
                     let is_minted = minted[i].contains(&c);
                     let point = matches!(c, Cell::Vertex(_));
                     let c = conventional_edge(body, c);

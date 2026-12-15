@@ -21,3 +21,14 @@ pub enum Cell {
     /// A face.
     Face(FaceKey),
 }
+
+impl Cell {
+    /// Whether `body` holds this cell.
+    pub(crate) fn held_by<T: geom_core::Real>(self, body: &crate::Body<T>) -> bool {
+        match self {
+            Self::Vertex(v) => body.get_vertex(v).is_some(),
+            Self::Edge(e) => body.get_edge(e).is_some(),
+            Self::Face(f) => body.get_face(f).is_some(),
+        }
+    }
+}

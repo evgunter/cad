@@ -347,8 +347,9 @@ fn a_keel_wrapped_at_both_ends_splits_with_its_keel_a_ring() {
 /// chord (`SplitNaming::edge_copies`); the floor side, solid under it,
 /// holds none. A record citing the keel and the box's top face lands,
 /// unread, on each copy and the top face on the walls' side. Red where
-/// the lineage states no edge copy: the keel reads held by itself, which
-/// neither side holds, and the carry refuses it `Unmapped`.
+/// the lineage holds the keel by other than its two copies: the image
+/// count or the landings move, and where the copies are stated nowhere
+/// the split refuses them `FinishDesync::CellUnstated`.
 #[test]
 fn a_record_citing_the_keel_carries_onto_both_its_copies() {
     let tol = t();

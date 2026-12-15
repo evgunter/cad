@@ -1504,36 +1504,26 @@ where
         sorted(PlaneSide::Above, above)?,
         sorted(PlaneSide::Below, below)?,
     );
+    // The split's lineage, stated once over both sides.
+    let sides = finish::Sides::of(above.as_ref(), below.as_ref(), &naming);
     // Every cell each side holds is one the split's lineage states.
-    finish::Sides {
-        above: above.as_ref(),
-        below: below.as_ref(),
-        naming: &naming,
-    }
-    .accounted(operand)
-    .map_err(|desync| SplitError::from(SplitFinishError::Desync(desync)))?;
+    sides
+        .accounted(operand)
+        .map_err(|desync| SplitError::from(SplitFinishError::Desync(desync)))?;
     // The operand's records ride each side through the split's lineage,
     // a record the cut parts across the cut retired, and each side's gate
     // confirms what landed on it.
-    let carried = finish::Sides {
-        above: above.as_ref(),
-        below: below.as_ref(),
-        naming: &naming,
-    }
-    .carried_across(
-        records,
-        band,
-        <F::Scalar as crate::props::AtRestPolicy>::region_lane(),
-    )
-    .map_err(|refusal| SplitError::from(SplitFinishError::Carry { refusal }))?;
+    let carried = sides
+        .carried_across(
+            records,
+            band,
+            <F::Scalar as crate::props::AtRestPolicy>::region_lane(),
+        )
+        .map_err(|refusal| SplitError::from(SplitFinishError::Carry { refusal }))?;
     // What the split minted on the plane, each recorded on the side
     // holding it, citing the operand cell's ON row.
-    let sides = finish::Sides {
-        above: above.as_ref(),
-        below: below.as_ref(),
-        naming: &naming,
-    };
     let minted = sides.minted_contacts(&mints, &mut coincidences, band)?;
+    drop(sides);
     let at_rest = |side, part: Option<Body<F::Scalar>>, records, minted| match part {
         Some(body) => <F::Scalar as crate::props::AtRestPolicy>::finish(
             crate::Built::of(body).recording(records).recording(minted),
@@ -1625,12 +1615,7 @@ mod every_cell_accounted {
             "one copy of each vertical edge in the plane: {rows:?}"
         );
         let check = |naming: &super::SplitNaming| {
-            Sides {
-                above: Some(&above),
-                below: Some(&below),
-                naming,
-            }
-            .accounted(&cube)
+            Sides::of(Some(&above), Some(&below), naming).accounted(&cube)
         };
         assert_eq!(check(&naming), Ok(()), "every cell is accounted for");
         let all = core::mem::replace(
