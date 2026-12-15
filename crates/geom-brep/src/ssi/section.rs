@@ -61,6 +61,9 @@ pub enum BoundarySection {
     On {
         /// The certified sup of `|φ|` over the curve, in metres.
         sup: f64,
+        /// Whether `sup` is decided Zero (D4: within ε it is zero, so
+        /// its sign decides nothing); else it is in band.
+        zero: bool,
         /// The sign of `φ` along the whole curve, where its hull, refined
         /// where it straddles zero, is certified one-signed: `Some(true)`
         /// for the plane's positive side.
@@ -703,9 +706,10 @@ fn read_section(
     // ---- On: the curve's sup distance from the plane ----
     let d = pieces.distance();
     let sup = magnitude(d);
-    let on = || -> Result<BoundarySection, SsiError> {
+    let on = |zero: bool| -> Result<BoundarySection, SsiError> {
         Ok(BoundarySection::On {
             sup,
+            zero,
             side_of_plane: pieces.sign(&mut { halvings }).map_err(|SignBudget| {
                 SsiError::SideSignBudget {
                     side: None,
@@ -720,13 +724,13 @@ fn read_section(
         band,
     ) {
         Ok(Sign::Positive) => {}
-        Ok(Sign::Zero | Sign::Negative) => return on(),
+        Ok(Sign::Zero | Sign::Negative) => return on(true),
         Err(cause) if cause.margin.is_invalid() => {
             return Err(super::TraceDecision::BoundarySection.escalated(cause));
         }
         // In band: the curve lies within the band's reach of the plane,
         // and the caller reports it as a region, not a crossing.
-        Err(_) => return on(),
+        Err(_) => return on(false),
     }
 
     roots(curve, pieces, speed, floor_meters, arm, band)
