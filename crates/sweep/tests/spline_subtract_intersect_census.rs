@@ -9,7 +9,7 @@
 //! reverts its kept subtrahend pieces only after classification, so a
 //! placement can stop at another door under ∖ or ∩ than under ∪ (a cap
 //! shared with or stacked on the partner reaches the crossings path
-//! under ∪ and the extent re-gate under ∩ and ∖). This census holds
+//! under one op and the containment fallback under another). This census holds
 //! what every op does owe, over the spline operands against a partner
 //! of every kind, in both operand orders, so the day a lane starts
 //! building a spline body its ∖ and ∩ are checked rather than carried
@@ -569,56 +569,133 @@ fn a_cavity_with_its_spline_walls_unreversed_is_refused_at_the_gate() {
     );
 }
 
-/// **A lofted cylinder flush on a brick's face reads its round rim on
-/// the pair's carried section**, as the loft prism's straight rims are
-/// read: the rim, an edge of the spline wall lying in the brick's plane,
-/// rides the plane × spline section's component at its foot, and the
-/// run stops where that section mints no carrier along the side of the
-/// wall's rectangle (`Unminted(WallRegion)`), never at a refusal of a
-/// plane lane the spline wall has none of (`CurvedBooleanUnsupported`).
-/// The runs that do not reach the join refuse at the extent gate.
+/// **A lofted cylinder flush on a brick's face builds every op, held to
+/// its volume**: each spline wall's round rim lies in the brick's plane.
+/// Where the op reaches the join, the germ along the rim rides the plane
+/// × spline section's component at its foot, the section's `Side` region
+/// carried as the branch along the wall's side row; where it reaches no
+/// null pair, the containment fallback's section pass clears the wall ×
+/// plane pair by that region (W1′). Stacked under it, around it sharing
+/// its bottom, and around it sharing both caps, every op builds a closed
+/// body at the closed-form `V(O ∩ B)`.
 #[test]
-fn a_lofted_cylinder_flush_on_a_brick_reads_its_rim_on_the_carried_section() {
-    use geom_brep::{CarryRefusal, NoCarrier};
-    use topo::{BooleanError, SectionUnbuilt};
+fn a_lofted_cylinder_flush_on_a_brick_builds_every_op() {
     let t = tol();
     let lcyl = finished("the lofted cylinder", lofted_cylinder(2.0, t), t);
-    for (pn, (x, y, z)) in [
-        ("stacked under", ((-2.0, 2.0), (-2.0, 2.0), (-1.0, 0.0))),
+    let vc = 2.0 * PI;
+    for (pn, (x, y, z), meet) in [
+        (
+            "stacked under",
+            ((-2.0, 2.0), (-2.0, 2.0), (-1.0, 0.0)),
+            0.0,
+        ),
         (
             "around, sharing the bottom",
             ((-2.0, 2.0), (-2.0, 2.0), (0.0, 3.0)),
+            vc,
+        ),
+        (
+            "around, sharing both caps",
+            ((-2.0, 2.0), (-2.0, 2.0), (0.0, 2.0)),
+            vc,
         ),
     ] {
-        let (bk, _) = brick(x, y, z);
+        let (bk, vb) = brick(x, y, z);
         let bk = finished(pn, bk, t);
-        let mut at_the_rim = 0;
-        for Run { op, got, .. } in six_runs(&lcyl, &bk) {
-            match got {
-                Err(BooleanError::GermSectionUnbuilt {
-                    a_kind,
-                    b_kind,
-                    why: SectionUnbuilt::Carry(CarryRefusal::Unminted(NoCarrier::WallRegion)),
-                    ..
-                }) => {
-                    assert!(
-                        matches!(
-                            (a_kind, b_kind),
-                            (geom::SurfaceKind::Nurbs, geom::SurfaceKind::Plane)
-                                | (geom::SurfaceKind::Plane, geom::SurfaceKind::Nurbs)
-                        ),
-                        "{pn} / {op}: the rim's section is the wall's against the brick's \
-                         plane, read {a_kind:?} × {b_kind:?}"
-                    );
-                    at_the_rim += 1;
-                }
-                Err(BooleanError::NurbsExtentUnsupported { .. }) => {}
-                other => panic!(
-                    "{pn} / {op}: stops at the rim's carry or the extent gate, read {:?}",
-                    other.map(|_| ())
-                ),
+        for Run { op, keep, got, .. } in six_runs(&lcyl, &bk) {
+            let what = format!("{pn} / {op}");
+            let r = got.unwrap_or_else(|e| panic!("{what}: builds, refused {e:?}"));
+            if let BooleanResult::Body(b) = &r {
+                topo::validate_closed(&b.body)
+                    .unwrap_or_else(|e| panic!("{what}: a closed body: {e:?}"));
             }
+            let (v, pad) = result_volume(&format!("{what}: the result"), &r);
+            topo::test_support::assert_volume_near(
+                &format!("{what}: V(O ∩ B) against the closed form"),
+                keep.meet(vc, vb, v),
+                pad,
+                meet,
+                band(meet),
+            );
         }
-        assert!(at_the_rim > 0, "{pn}: some run reaches the rim's carry");
+    }
+}
+
+/// **A spline face pierced in a closed loop interior to both faces
+/// refuses on the containment fallback; held clear of it, every op
+/// builds.** The unit box under a bumped NURBS cap
+/// ([`crate::common::approx::box_with_bumped_cap`], top `z = 1.1` over
+/// `(1, 1)`, `V = 4 + 0.4 · 4/9`) meets no edge of its partner and no
+/// partner edge meets the cap, so no null pair forms and the run takes
+/// the fallback. Its section pass reads each pair with the cap: where
+/// the bump pokes through a brick's bottom face at `z = 1.05`, or
+/// through a ball dipping `0.01` into it (sphere × NURBS, the one pair
+/// the pass newly takes), the section is a closed loop inside both faces and
+/// every op refuses `FallbackExtentUnsupported`. The same brick at
+/// `z = 1.2`, and the ball hovering `0.01` above the bump, build two
+/// solids at `V(O) + V(B)` under ∪, nothing under ∩ and the operands
+/// under ∖. A
+/// fallback walk that skipped spline pairs would build the pierced
+/// poses as the clear ones.
+#[test]
+fn a_spline_cap_pierced_inside_a_partners_face_refuses_on_the_fallback() {
+    let t = tol();
+    let cap = finished(
+        "the bumped cap",
+        crate::common::approx::box_with_bumped_cap(0.4).0,
+        t,
+    );
+    let vo = 4.0 + 0.4 * 4.0 / 9.0;
+    let ball = |dz: f64| {
+        let b = sweep::test_support::ball_poled_y(0.5, Vec3::new(1.0, 1.0, 1.6 + dz), t);
+        (b, PI / 6.0)
+    };
+    let poses = [
+        (
+            "a brick at z = 1.05",
+            brick((-1.0, 3.0), (-1.0, 3.0), (1.05, 2.0)),
+            true,
+        ),
+        ("a ball dipping 0.01", ball(-0.01), true),
+        (
+            "a brick at z = 1.2",
+            brick((-1.0, 3.0), (-1.0, 3.0), (1.2, 2.0)),
+            false,
+        ),
+        ("a ball hovering 0.01", ball(0.01), false),
+    ];
+    for (pn, (body, vb), pierced) in poses {
+        let partner = finished(pn, body, t);
+        for Run { op, keep, got, .. } in six_runs(&cap, &partner) {
+            let what = format!("the bumped cap × {pn} / {op}");
+            if pierced {
+                match got {
+                    Err(topo::BooleanError::FallbackExtentUnsupported { what: why, .. }) => {
+                        assert!(
+                            why.contains("closed loop interior to both faces"),
+                            "{what}: refuses at the interior loop, said {why:?}"
+                        );
+                    }
+                    other => panic!("{what}: refuses FallbackExtentUnsupported, got {other:?}"),
+                }
+                continue;
+            }
+            let r = got.unwrap_or_else(|e| panic!("{what}: builds, refused {e:?}"));
+            if let BooleanResult::Body(b) = &r {
+                topo::validate_closed(&b.body)
+                    .unwrap_or_else(|e| panic!("{what}: a closed body: {e:?}"));
+                let solids = b.body.solids().count();
+                let want = if op.contains('∪') { 2 } else { 1 };
+                assert_eq!(solids, want, "{what}: solids");
+            }
+            let (v, pad) = result_volume(&format!("{what}: the result"), &r);
+            topo::test_support::assert_volume_near(
+                &format!("{what}: V(O ∩ B) against the closed form"),
+                keep.meet(vo, vb, v),
+                pad,
+                0.0,
+                band(0.0),
+            );
+        }
     }
 }

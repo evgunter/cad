@@ -1852,8 +1852,8 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
         //   exactly on the section value's circle. Both spheres
         //   of a crossing pair are cut in, so the circle lands as
         //   chords on both and neither keeps it as a ring.
-        // - **uncertifiable** (NURBS re-gate, a circle the section
-        //   certificate does not place inside one face, sphere faces
+        // - **uncertifiable** (a pair the section certificate refuses,
+        //   a circle it does not place inside one face, sphere faces
         //   meeting other than across a verified `Rest`, tangency,
         //   boundary-grazing circles, a cut its face cannot take):
         //   typed refusal — the S12 silence never re-opens.
@@ -2301,10 +2301,12 @@ pub(crate) enum SectionPath {
     /// The crossings path: every pair with a face that is not a plane.
     Crossings,
     /// The no-crossings fallback: every pair with a face that is not a
-    /// plane, except a sphere against a plane, a sphere or a spline —
-    /// those are the extent scan's ([`sphere_extent_scan`]), which runs
-    /// first and keeps its cut-in. A sphere against a cylinder, a torus
-    /// or a cone is certified here: none is ever an escape face, so the
+    /// plane, except a sphere against a face [`section_pass_takes`]
+    /// does not take (a plane, a sphere, a spindle or an approximated
+    /// face) — those are the extent scan's ([`sphere_extent_scan`]),
+    /// which runs first and keeps its cut-in. A sphere against a
+    /// cylinder, a torus, a cone or a NURBS face is certified here:
+    /// none is ever an escape face, so the
     /// scan's only question of the pair is disjointness, and with no
     /// event anywhere "every component cleared" is disjointness.
     Fallback,
@@ -2334,10 +2336,8 @@ impl SectionPath {
 fn section_pass_takes<T: Real>(s: &geom::Surface<T>) -> bool {
     use geom::Surface as S;
     match s {
-        S::Cylinder { .. } | S::Torus { .. } | S::Cone { .. } => true,
-        S::Plane { .. } | S::Sphere { .. } | S::Spindle { .. } | S::Nurbs(_) | S::Approx(_) => {
-            false
-        }
+        S::Cylinder { .. } | S::Torus { .. } | S::Cone { .. } | S::Nurbs(_) => true,
+        S::Plane { .. } | S::Sphere { .. } | S::Spindle { .. } | S::Approx(_) => false,
     }
 }
 
@@ -7511,12 +7511,12 @@ fn extent_scan_refusal(e: ContainError, sphere_is: Operand, face: FaceKey) -> Bo
 ///   whether their FACES meet ([`sphere_faces_apart`]); a crossing
 ///   circle inside both faces is an escape of each sphere through the
 ///   other, and both are cut in.
-/// - **Torus, cylinder and cone**: no closed-group extent exists, so
-///   their pairs are certified per pair by the section certificate
-///   ([`section_extent_pass`]), which runs after this scan. A sphere's
-///   pairs with a cylinder, torus or cone face are the pass's too: none
-///   is an escape face, so disjointness is all the scan would ask of
-///   them.
+/// - **Torus, cylinder, cone and spline**: no closed-group extent
+///   exists, so their pairs are certified per pair by the section
+///   certificate ([`section_extent_pass`]), which runs after this scan.
+///   A sphere's pairs with a cylinder, torus, cone or spline face are
+///   the pass's too: none is an escape face, so disjointness is all the
+///   scan would ask of them.
 ///
 /// Determinism (D9): face-arena order throughout, so the cuts come in
 /// arena order.
@@ -7524,7 +7524,7 @@ fn extent_scan_refusal(e: ContainError, sphere_is: Operand, face: FaceKey) -> Bo
 /// # Panics
 ///
 /// Where an arena face's surface does not resolve (D2 row 4): a torn
-/// surface is neither NURBS nor a sphere. The operands are at rest
+/// surface is no sphere. The operands are at rest
 /// (gated).
 fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Body<T>,
@@ -7553,37 +7553,6 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let axes = crate::separating::OperandAxes::new(boxes::axis_key);
     let mut section_charts = ChartCache::default();
     let rows = [face_rows(a, band)?, face_rows(b, band)?];
-    // The NURBS re-gate (M5 S13, pinned), REACH FIRST: a NURBS face
-    // whose certified box (its control net's hull) meets no face of the
-    // other operand is certified disjoint from it, and every other
-    // fallback entry with a NURBS face refuses before a vertex is
-    // probed — the extent test is unwritable for the kind (variant docs).
-    for (operand, x, x_rows, y, y_rows) in [
-        (Operand::A, a, &rows[0], b, &rows[1]),
-        (Operand::B, b, &rows[1], a, &rows[0]),
-    ] {
-        for row in x_rows {
-            if !matches!(row.surface, geom::Surface::Nurbs(_)) {
-                continue;
-            }
-            let reaches = y_rows.iter().any(|y_row| {
-                row.bbox.overlaps(&y_row.bbox)
-                    && !crate::census::faces_apart(
-                        (x, row.face),
-                        (y, y_row.face),
-                        axes.of(a, b, band),
-                        pad,
-                        band,
-                    )
-            });
-            if reaches {
-                return Err(BooleanError::NurbsExtentUnsupported {
-                    operand,
-                    face: row.face,
-                });
-            }
-        }
-    }
     let mut cut_ins: Vec<SphereCutIn<T>> = Vec::new();
     for (x_is, x, x_rows, y, y_rows) in [
         (Operand::A, a, &rows[0], b, &rows[1]),
@@ -7864,12 +7833,8 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                             }
                         }
                     }
-                    // The re-gate above certified the face clear of
-                    // every face of this operand, the sphere's among
-                    // them, or refused.
-                    geom::Surface::Nurbs(_) => {}
                     // `Approx` joins the no-wired-arm refusal, not the
-                    // NURBS lane: the pair-scoped operand gate refuses
+                    // section pass: the pair-scoped operand gate refuses
                     // it by kind before this scan runs.
                     geom::Surface::Approx(_) => {
                         // REACH FIRST, kind second. This arm asks
@@ -10199,22 +10164,16 @@ mod tests {
         );
     }
 
-    /// **The NURBS re-gate, pinned (M5 S13 §1), and the pending face's
-    /// own door.** The fallback's curved-extent test is UNWRITABLE for
-    /// NURBS today (`implicit_residual` is poison there, and no
-    /// projection-based extent argument has been written — the
-    /// `NurbsSurface::project` half of the old blocker retired at
-    /// M6-2's lift), so the class is re-gated AT THE FALLBACK with a
-    /// typed refusal naming its TRUE blocker — a future NURBS body
-    /// constructor inherits this door, never the vertex-probe silence
-    /// the S12 finding executed. That re-gate is pinned here at the
-    /// mechanism, on a finite NURBS face. A body whose faces are still
-    /// pending cannot reach the boolean at all: it is not a finished
-    /// body, and the at-rest gate refuses each of its faces, by the
-    /// session box, as having no surface described yet. Both are pinned below; what neither may become is
-    /// a silent assembly.
+    /// **A NURBS face reaches the section certificate on the fallback, and
+    /// a pending face reaches no boolean.** A body whose faces are still
+    /// pending is not a finished body: the at-rest gate refuses each of
+    /// its faces, by the session box, as having no surface described yet.
+    /// A finite NURBS face that may meet a face of the other operand is
+    /// left by the extent scan, which reads spheres alone, to the section
+    /// pass ([`SectionPath::Fallback`]), which reads the pair before any
+    /// vertex is probed. What neither may become is a silent assembly.
     #[test]
-    fn nurbs_faces_refuse_typed_at_both_doors() {
+    fn a_nurbs_face_reaches_the_section_pass_and_a_pending_one_no_door() {
         use crate::test_support_fixtures::{FaceGeometry, UNIT_SQUARE, declined_cube, prism_ops};
         use geom_core::Point3;
 
@@ -10264,13 +10223,12 @@ mod tests {
             );
         }
 
-        // Door 2 — the fallback's own re-gate, at the mechanism: a
-        // fallback entry carrying a NURBS face whose box may meet a face
-        // of the other operand refuses BEFORE a vertex is probed. Two
-        // certified cubes, one face of `a` re-described as a finite
-        // NURBS patch whose net reaches past `b`'s near face, so its box
-        // meets `b`'s. `sweep`'s `s16_box_soundness` pins the re-gate end
-        // to end on a lofted operand.
+        // Door 2 — the fallback's section pass, at the mechanism: two
+        // certified cubes, one face of `a` re-described as a finite NURBS
+        // patch whose net reaches past `b`'s near face, so its box meets
+        // `b`'s. The extent scan cuts nothing in and leaves the patch to
+        // the section pass, which reads a verdict on each pair it may
+        // meet.
         let mut a = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let b = far_cube(10.0, FaceGeometry::Certified);
         let wall = a.faces().next().map(|(k, f)| (k, f.surface)).unwrap();
@@ -10282,18 +10240,24 @@ mod tests {
             )
         ));
         let band = Band::linear(Tol::witness()).unwrap();
-        let Err(err) = super::sphere_extent_scan(&a, &b, &super::Evidence::NONE, band) else {
-            panic!("the NURBS fallback must be re-gated, never vertex-probed");
-        };
-        let BooleanError::NurbsExtentUnsupported { .. } = err else {
-            panic!("expected the NURBS re-gate, got {err:?}");
-        };
-        // The refusal names the face kind that stopped it and ends on
-        // what the person can do; the lift blocker is the variant's
-        // rustdoc, not the sentence.
-        let msg = err.render(geom_brep::recourse::Reading::Build);
-        assert!(msg.contains("spline (NURBS) face"), "{msg}");
-        assert!(msg.contains("Recourse: "), "{msg}");
+        let (cut_ins, _) = super::sphere_extent_scan(&a, &b, &super::Evidence::NONE, band)
+            .expect("the extent scan reads no sphere here");
+        assert!(cut_ins.is_empty(), "no sphere to cut in");
+        let read = super::section_pairs(
+            &a,
+            &b,
+            &crate::boolean::section_table::SectionTable::default(),
+            band,
+            super::SectionPath::Fallback,
+            super::Exempt::Nothing,
+            |_, _| false,
+            false,
+        )
+        .expect("the section pass reads the pairs");
+        assert!(
+            read.iter().any(|p| p.a_face == wall.0),
+            "the NURBS patch's pairs with the far cube are the section pass's: {read:?}"
+        );
     }
 
     /// The D5 descendant chase, pinned at the mechanism level (M3
@@ -11736,7 +11700,7 @@ mod tests {
 }
 
 /// **`sphere_extent_scan`: a torn surface panics**, where it read as a
-/// face that is neither NURBS nor a sphere; **the face boundary walks
+/// face that is no sphere; **the face boundary walks
 /// panic on a ring link that does not resolve**, where they stepped
 /// over it.
 #[cfg(test)]

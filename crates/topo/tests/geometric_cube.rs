@@ -444,6 +444,8 @@ fn totality_no_panics_on_poison_inputs() {
     let mut spec =
         EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
     spec.carrier = geom::test_support::poisoned_nurbs_segment();
+    // The poisoned net bounds no region: the edge has no cover, and the
+    // session box refuses it first, by that cause.
     assert!(matches!(
         body.mev(
             MevSite::Lone {
@@ -454,7 +456,7 @@ fn totality_no_panics_on_poison_inputs() {
             Tol::witness(),
         ),
         Err(EulerOpError::DescriptionUncertified {
-            error: CertifyError::Unimplemented,
+            error: CertifyError::SessionBoxUncovered { .. },
             ..
         })
     ));
@@ -465,7 +467,7 @@ fn totality_no_panics_on_poison_inputs() {
 ///
 /// Check 7 has two derivations: the certified quadrature, which no dual
 /// can reach, and the CLOSED FORM, which computes at every scalar with
-/// `pad = 0`. A `_structural` door holds no certified lane and makes
+/// `pad = 0`. A `_structural` door holds no quadrature lane and measures
 /// check 7 through the closed form, so on a planar body it hands a
 /// `Dual64` caller a genuine `+V` SIGN — the composed door's verdict,
 /// reached without its bound. This row is every at-rest door's verdict
