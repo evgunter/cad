@@ -124,16 +124,20 @@ impl ChordPass {
 
 /// Computes every edge's chord-point ids (minting interior points into
 /// `positions`), in edge-arena order. `vids` maps topology vertices to
-/// their already-minted mesh ids.
+/// their already-minted mesh ids. A curved edge of a face in `raised`
+/// takes one chord more than its carrier asks (`crate::tessellate`'s
+/// re-read).
+#[allow(clippy::too_many_arguments)] // the pass's inputs, and the faces it re-reads
 pub(crate) fn compute_chords(
     body: &Body<f64>,
     delta: f64,
+    raised: &std::collections::HashSet<FaceKey>,
     routes: &crate::tessellate::Routes,
     vids: &HashMap<topo::VertexKey, u32>,
     positions: &mut Vec<geom_core::Point3<f64>>,
     bounds: &mut FaceBounds,
 ) -> Result<ChordPass, TessellateError> {
-    let mut chains = chains(body, delta, routes, vids, positions, bounds)?;
+    let mut chains = chains(body, delta, raised, routes, vids, positions, bounds)?;
     // The chord's lens (`crate::lens`), after every floor: a cut only adds
     // points.
     crate::lens::cut(body, routes, &mut chains, crate::lens::MAX_LENS_ROUNDS)?;
@@ -184,10 +188,13 @@ fn vertex_id(
 /// **Every edge's chain before the lens is read** (`crate::lens::Chain`):
 /// its schedule ([`tighten`]) raised by the short-loop and the
 /// coincident-end floors, its ends the topology vertices' points at their
-/// mesh ids in `positions`.
+/// mesh ids in `positions`. A curved edge of a face in `raised` takes
+/// one chord more than its carrier asks (`crate::tessellate`'s re-read).
+#[allow(clippy::too_many_arguments)] // the pass's inputs, and the faces it re-reads
 pub(crate) fn chains<'a>(
     body: &'a Body<f64>,
     delta: f64,
+    raised: &std::collections::HashSet<FaceKey>,
     routes: &crate::tessellate::Routes,
     vids: &HashMap<topo::VertexKey, u32>,
     positions: &[geom_core::Point3<f64>],
@@ -200,6 +207,13 @@ pub(crate) fn chains<'a>(
     for (ek, _) in body.edges() {
         let curve = crate::boundary::edge_curve(body, ek)?;
         let n = carrier_count(curve, delta, ek)?;
+        let n = if !matches!(curve.carrier(), Curve3::Line(_))
+            && edge_holders(body, ek)?.iter().any(|f| raised.contains(f))
+        {
+            n + 1
+        } else {
+            n
+        };
         // The one rule (module docs), on every carrier kind: a straight
         // wall edge is one 3-D chord but many UV steps of its wall's
         // lattice.
@@ -1356,8 +1370,16 @@ pub(crate) mod tests {
         }
         let mut bounds = FaceBounds::new();
         let routes = crate::tessellate::Routes::witness(body);
-        let pass =
-            compute_chords(body, delta, &routes, &vids, &mut positions, &mut bounds).unwrap();
+        let pass = compute_chords(
+            body,
+            delta,
+            &std::collections::HashSet::new(),
+            &routes,
+            &vids,
+            &mut positions,
+            &mut bounds,
+        )
+        .unwrap();
         (pass, positions, bounds)
     }
 
