@@ -1384,3 +1384,26 @@ designer the questions the other's state raises.
   B: the clearance's own). Positions moved and did not meet, so a
   further round: addendum 51 (problem branch @ 792da3d540) hands each
   the other's answer. Sent 01:04Z. Next addendum = 52.
+
+## Addendum 50 answered (2026-12-15 01:05Z)
+
+Both answers crossed addendum 51 (sent before it reached them).
+
+- A (01:03Z, `…-add50-A.md`): changes its reading of the cause to the
+  dropped first-row node: a rim chord point standing over a row edge
+  whose line has lost its node; the narrow strip is not what folds. A
+  sixteenth cures this cell only because the section nearly holds the
+  angle. Adds a cell (a section crossing a division column near a
+  row, the rim's end a step away): if it folds, the cure is not a
+  threshold. Handed to the lane at 01:05Z, to run with B's slanted
+  cut.
+- B (01:03Z, `…-add50-B.md`): its answer to 49 stands; prediction 3
+  confirmed (0.72 of a tube-radius against "about 0.7"). Adds that
+  main divides the face's window, so on main no lattice line can
+  stand within a step of a rim's end; dividing the turn is the first
+  thing that can put a line nearer a rim's end than the lattice's own
+  clearance.
+- So on the mechanism the two now read alike, each from the dump and
+  neither from the other. Open between them: whether a sixteenth is
+  the cure (and whose constant), which both make wait on the same
+  kind of cell (A's cell 5, B's slanted cut).
