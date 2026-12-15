@@ -1738,6 +1738,7 @@ pub(super) fn line_cone_read<T: Decide>(
     // the run by is levered at the run's reach from there; a line's
     // cover is its own, so that reach is exact, as both of the lead's
     // signs, acted on, need.
+    // cover-reader: two-sided — the line run's reach from the apex's foot levers the cone lead, both of whose signs are acted on: a line's cover is exact, so the one reading is both bounds
     let crate::LeverBounds::Exact(run) =
         crate::span_reach_bounds(&geom::Curve3::Line(line), (lo, hi), line.at(foot))
     else {

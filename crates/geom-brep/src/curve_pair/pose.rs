@@ -983,6 +983,7 @@ fn span_reaches<T: Decide>(
     b: &Span<'_, T>,
     at: Point3<T>,
 ) -> (Lever<T>, Lever<T>) {
+    // cover-reader: two-sided — each span's reach from the overlap's middle levers the router's tilt: from above (the cover's far distance) where a Zero is level, from below where a definite sign is a crossing; a looser cover lengthens the level read's arm and reads Zero later
     let read = |s: &Span<'_, T>| crate::span_reach_bounds(s.carrier(), s.params(), at);
     let (ra, rb) = (read(a), read(b));
     (ra.below().max(rb.below()), ra.above().min(rb.above()))

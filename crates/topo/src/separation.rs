@@ -287,6 +287,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Separation<'b, T> {
         let mut boxes = Vec::new();
         let mut faces = Vec::new();
         for (f, _) in proto.faces() {
+            // cover-reader: refuses — both separation certificates grant on box non-overlap: a loose box withholds a certificate it should have given, never manufactures one
             boxes.push(face_box(proto, f, pad, band));
             faces.push(f);
         }
@@ -595,6 +596,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
                             what: "solid separation: a solid names a shell the body lost",
                         })?;
                 for &face in &shell.faces {
+                    // cover-reader: refuses — both separation certificates grant on box non-overlap: a loose box withholds a certificate it should have given, never manufactures one
                     boxes.push(face_box(body, face, pad, band));
                     faces.push(face);
                 }

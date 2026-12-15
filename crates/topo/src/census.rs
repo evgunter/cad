@@ -841,6 +841,7 @@ impl Candidates {
             .iter()
             .map(|&(_, p)| Aabb::from_points([p]).map_or_else(Aabb::poison, |b| b.padded(pad)))
             .collect();
+        // cover-reader: prunes — the pre-filter's face and edge boxes and pass two's curved-edge boxes feed the census trees: a loose box only admits more pairs to the exact sweeps
         let edge_boxes: Vec<Aabb> = geo
             .edges
             .iter()
@@ -850,6 +851,7 @@ impl Candidates {
             if plant == Some(k) {
                 empty_box()
             } else {
+                // cover-reader: prunes — the pre-filter's face and edge boxes and pass two's curved-edge boxes feed the census trees: a loose box only admits more pairs to the exact sweeps
                 face_box(body, k, pad, band)
             }
         };
@@ -877,6 +879,7 @@ impl Candidates {
             .keys()
             .filter(|&k| !edge_is_line(body, k))
             .collect();
+        // cover-reader: prunes — the pre-filter's face and edge boxes and pass two's curved-edge boxes feed the census trees: a loose box only admits more pairs to the exact sweeps
         let curved_box = |k: EdgeKey| edge_box(body, k, pad);
         let curved_boxes = curved.iter().map(|&k| curved_box(k)).collect();
         Self {
@@ -1963,6 +1966,7 @@ fn edge_halves<T: Decide>(
             .copied()
     };
     let foot = curve.carrier().eval(t);
+    // cover-reader: refuses — an edge's two halves at a contact point, each half's reach read from the point's foot on the edge and placed at the point with the gap carried: the wedge decides at both bounds and acts only where they agree, so a bigger cover only turns agreement into a straddle, which leaves the pair unread
     let (to_t1, to_t0) = crate::cover::halves_reach(
         curve.carrier(),
         (t, curve.params()),
@@ -2630,6 +2634,7 @@ pub(crate) fn collinear_overlaps<T: Decide + Bounds>(
 ) -> Result<Vec<CollinearOverlap<T>>, ([EdgeKey; 2], Indeterminate)> {
     let edges = line_edges(body);
     let pad = sweep_pad(band);
+    // cover-reader: prunes — line edges' boxes give the coincident-edge pass its candidates: a loose box hands the parallel screen more pairs, which it parts
     let class = Class::build(
         CensusStrategy::Realized,
         edges.iter().map(|e| edge_box(body, e.key, pad)).collect(),
@@ -3029,6 +3034,7 @@ fn wedge<T: Decide>(
     // The wedge is levered at the edge's reach from its start
     // (`work/oneround/a-turns-lever-is-read-from-below-for-every-caller.md`): both its
     // sheets run the edge's whole length.
+    // cover-reader: two-sided — a line edge's reach from its end is the arm of its material wedge's sheets, read once, exact on a line: a looser cover lengthens the arm and reads a wedge's side definite sooner
     let length = body
         .edge(e.key)
         .and_then(|edge| crate::cover::departure_reach(body, edge, e.from))
@@ -7215,6 +7221,7 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
     // first face's axis; a second face on another axis is a pair Door 1
     // does not read as one carrier, so dropping it loses nothing.
     let axial = |f, origin: Point3<T>, axis: Vec3<T>| {
+        // cover-reader: refuses — each cylinder face's cover's range along the first's axis is its axial span: a looser span overlaps where the faces are apart and sends the pair to Door 1
         let (lo, hi) = crate::cover::face_cover(body, f, band)
             .ok()?
             .range_along(axis);
@@ -7982,6 +7989,7 @@ pub(crate) fn face_reach_in<T: geom_brep::ScalarLanes>(
     band: Band,
     frame: &geom::cover::BoxAxes<T>,
 ) -> Option<(Point3<T>, Point3<T>)> {
+    // cover-reader: refuses — the face's cover's box at the census scalar clears instance pairs only on a definitely negative margin: over-width costs probes, never a wrong clear
     crate::cover::face_cover(body, f, band)
         .ok()
         .map(|cover| cover.box_in(frame))
@@ -8001,6 +8009,7 @@ pub(crate) fn face_reach_toward<T: geom_brep::ScalarLanes>(
     band: Band,
     aim: geom_core::UnitVec3<T>,
 ) -> Option<(T, T)> {
+    // cover-reader: refuses — the face's aimed cover's range along its aim, which the split gate reads against its plane: a looser range reaches the plane and refuses the cut by kind, never a wrong clear
     crate::cover::face_cover_toward(body, f, band, aim)
         .ok()
         .map(|cover| cover.range_along(aim.get()))
@@ -10168,6 +10177,7 @@ fn tangent_sectors<T: geom_brep::ScalarLanes>(
         }
     }
     let reach = || {
+        // cover-reader: two-sided — a face's ball about the touch point sizes the tangent fan's rim, whose wedges the sector comparisons read on either sign: a bigger cover carries the rim farther, past more of the face, a smaller one stops it short of the face
         crate::cover::face_ball_about(body, f, p, band)
             .map(geom_brep::ExtentBall::radius)
             .map_err(|_| TouchUnread::Curved(CurvedUnread::Unreadable))
@@ -12767,6 +12777,7 @@ pub(crate) fn flush_at_rest<T: crate::props::AtRestPolicy + Bounds>(
                 .filter(|&f| exact_curved_face(body, f)),
         )
         .collect();
+    // cover-reader: prunes — a tree over planar, cylinder and sphere face boxes whose overlaps are flush candidates: a loose box only adds candidates, each read exactly
     let boxes = Class::build(
         CensusStrategy::Realized,
         faces
