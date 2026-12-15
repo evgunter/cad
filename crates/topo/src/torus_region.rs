@@ -1554,12 +1554,11 @@ mod tests {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let regions = patch_on_frames();
         let class = crate::region::refusal_class;
-        let mut by_frame = 0;
+        let mut by_frame = Vec::new();
         for (what, p) in patch_edge_queries(&[-1e-8, 1e-8]) {
             let classes: Vec<_> = regions.iter().map(|r| class(r.contains(p, band))).collect();
             if classes.iter().any(|c| *c != classes[0]) {
-                by_frame += 1;
-                println!("{what}: {classes:?}");
+                by_frame.push(format!("{what}: {classes:?}"));
             }
             // A frame may refuse where another answers; none answers
             // against another.
@@ -1570,8 +1569,10 @@ mod tests {
             );
         }
         assert_eq!(
-            by_frame, KEPT_TORUS,
-            "queries a frame answers at the escalation"
+            by_frame.len(),
+            KEPT_TORUS,
+            "queries a frame answers at the escalation:\n{}",
+            by_frame.join("\n")
         );
     }
 

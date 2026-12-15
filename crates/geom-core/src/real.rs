@@ -206,7 +206,7 @@ impl SymRegistration {
 /// number to obtain it, so D9 is untouched and it is not the
 /// instrument [`crate::Decide::enclosure_probe`] is.
 ///
-/// **Two contracts read it, and that is the point.** The
+/// **Two of its readers are one contract, and that is the point.** The
 /// registered-identity door forwards the lane scalar's refusal arm —
 /// [`SymRegistration::Contradicted`] from an exact witness,
 /// [`SymRegistration::Disputed`] from an inexact one — and
@@ -215,15 +215,16 @@ impl SymRegistration {
 /// the same question about the same channel, so they read one marker
 /// rather than two roster copies.
 ///
-/// A frame reads it too, for what its stored entries claim (`f64`: one
-/// rotation rounded; an enclosure: that rotation enclosed, so
-/// `RigidMotion::map_scalar` and `measured_frame` treat them apart), and
-/// so which spelling of a seam the squaring mints take: at a point scalar
-/// the one well conditioned at every width, at an enclosure the one whose
-/// centred frame is the narrower (`rigid_motion`'s `square_part`).
+/// A frame reads it too, a third reader and another question: what its
+/// stored entries claim (`f64`: one rotation rounded; an enclosure: that
+/// rotation enclosed, so `RigidMotion::map_scalar` and `measured_frame`
+/// treat them apart), and so which spelling of a seam the squaring mints
+/// take: at a point scalar the one well conditioned at every width, at an
+/// enclosure the one whose centred frame is the narrower
+/// (`rigid_motion`'s `square_part`, pinned by its own rows).
 ///
-/// **That they cannot drift is a property of the PIN, not of the
-/// marker**, and the difference is one a first cut got wrong: a const
+/// **That the two sym readers cannot drift is a property of the PIN, not
+/// of the marker**, and the difference is one a first cut got wrong: a const
 /// read in two places still lets a scalar declare one thing and answer
 /// another. What closes it is that
 /// `geom-core/tests/sym11_witness_kind_rows.rs`'s `witness_agrees` is
