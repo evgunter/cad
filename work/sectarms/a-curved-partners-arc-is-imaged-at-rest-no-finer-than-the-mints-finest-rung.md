@@ -125,3 +125,15 @@ and carries its band.
 ## Lily wall 8 at ε 1e-12 stops here too (SPLICE, 2026-12-06)
 
 Measured on `splice/torus-composite-about-the-core` (the torus composite posed about the tube's core). The tour's lily wall 8 (`demos/tour/src/lily.rs` `wall_probes`, the long leaf unioned into the stem) used to stop at 1e-12 in the torus × spline section's march, on the fitted carrier's limb 2 against the thin stem torus (R 5, r 0.06). It now marches and the join mints the section edge. That edge's at-rest certificate escalates on the leaf wall's image of the arc: `Join(BooleanJoin(Euler(DescriptionUncertified { edge: Minted, error: Escalated { check: PlaneNurbsHullValue, sample: u32::MAX, cause: Indeterminate { margin 4.9599574704491596e-12, band (1e-12, 1e-11), predicate "ssi_hull_value_chart" } } })))`. This is the same shape as teapot wall 3, a torus arc on a spline wall rather than a sphere's. The probe pins it here (`walls::CURVED_JOIN_STOPS`).
+
+## Teapot wall 3 builds at ε 1e-12; lily wall 8 still stops here (2026-12-15)
+
+The tour walk at ε 1e-12 in PR 7537's CI (head `afbd656211`) found teapot
+wall 3's union no longer refusing (`demos/tour/src/walls.rs:90`), so its
+probe is retired: `teapot::wall3_probe` asserts at every ε that the
+union builds and the joined pot meshes, and the teapot's
+`walls::CURVED_JOIN_STOPS` entry is gone. The same walk passed lily wall
+8's probe first, so at 1e-12 the lily's union still refuses with its
+pinned shape (`Escalated { check: PlaneNurbsHullValue }` on the leaf
+wall's image of the torus arc), and this row stays in lily wall 8's
+`CURVED_JOIN_STOPS` entry and the umbrella's `blocked_on`.

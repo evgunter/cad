@@ -295,66 +295,33 @@ mod tests {
     }
 
     /// **The teapot's document is the teapot the montage draws.** Its
-    /// own row, in the slow set: where the spout joins, the document
-    /// evaluates the three-member union.
+    /// own row, in the slow set: the document evaluates the
+    /// three-member union.
     #[test]
     fn the_teapot_document_denotes_its_scene() {
         let tol = Tol::witness();
         let doc = demo_tour::teapot::gallery_document(tol);
-        let shape = if !demo_tour::teapot::spout_joins(tol) {
-            Shape {
-                name: "teapot",
-                doc,
-                placements: 4,
-                at_rest: 19,
-                product: None,
-                why: concat!(
-                    "FOUR placements, because at ε 1e-12 the spout's join refuses and the ",
-                    "teapot is drawn as four solids. NINETEEN ",
-                    "at-rest findings, all ",
-                    "loud and none refusing: TWO interference, the handle's two ends ",
-                    "standing in the vessel's sphere, one finding for each solid of ",
-                    "the two parts' intersection, each bounded by its end's wedge cap; ",
-                    "SEVENTEEN ",
-                    "could-not-look (each revolved wall one face, so fewer pairs), the face ",
-                    "pairs where a curved face of one part is within reach of the ",
-                    "other (the spout's walls in the vessel among them) and the ",
-                    "contacts the census met but no door recorded. The lifted lid's ",
-                    "pairs are the ones the box rule PROVED apart: its dome is boxed ",
-                    "by its latitude zone, not the whole ball. No mate is authored, ",
-                    "so nothing declares the gap the render shows",
-                ),
-            }
-        } else {
-            Shape {
-                name: "teapot",
-                doc,
-                placements: 2,
-                at_rest: 0,
-                product: Some(Product {
-                    solids: 2,
-                    faces: 29 + 8,
-                }),
-                why: "TWO placements: the pot with its handle and spout joined in one \
-                      union, and the lid lifted above the mouth. Nothing at rest: the parts \
-                      that stood in the vessel are the vessel now. The union's unproven \
-                      coincidences, which are not at rest, are pinned below",
-            }
+        let shape = Shape {
+            name: "teapot",
+            doc,
+            placements: 2,
+            at_rest: 0,
+            product: Some(Product {
+                solids: 2,
+                faces: 29 + 8,
+            }),
+            why: "TWO placements: the pot with its handle and spout joined in one \
+                  union, and the lid lifted above the mouth. Nothing at rest: the parts \
+                  that stood in the vessel are the vessel now. The union's unproven \
+                  coincidences, which are not at rest, are pinned below",
         };
-        let (coincidences, why) = if demo_tour::teapot::spout_joins(tol) {
-            (
-                40,
-                "the union's unproven coincidences, each read twice, once by the pair's \
-                 judgement and once by the fold: 32 where the spout's loft seams meet the \
-                 belly's sphere face, 8 where the handle's section circle meets the \
-                 belly's revolve seam meridian, each a vertex the join fused by value",
-            )
-        } else {
-            (
-                0,
-                "no union in the document, so no coincidence a union decided",
-            )
-        };
+        let (coincidences, why) = (
+            40,
+            "the union's unproven coincidences, each read twice, once by the pair's \
+             judgement and once by the fold: 32 where the spout's loft seams meet the \
+             belly's sphere face, 8 where the handle's section circle meets the \
+             belly's revolve seam meridian, each a vertex the join fused by value",
+        );
         assert_eq!(
             holds(&shape, tol),
             coincidences,
