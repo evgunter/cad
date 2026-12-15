@@ -1555,3 +1555,46 @@ Both answers crossed addendum 51 (sent before it reached them).
   two changes, the pointer, A's means clause, the debt sentence, the
   line in the question to Ev) and asks each for a yes. Next addendum
   = 58.
+
+## Addendum 57 answered: agreed on the page; the dense sweep; addendum 58 (2026-12-15 01:15Z)
+
+- A (01:13Z, `…-add57-A.md`): yes to the text and to B's two changes.
+- B (01:14Z, `…-add57-B.md`): yes to all five items, no words
+  changed. Its yes to "a line for which none does is not laid" holds
+  while the three-way count finds no case 3 on ordinary bodies; a
+  tracker row is to say what the sentence does in case 3, that it is
+  unmeasured, the count's figures, and that the first body found
+  there reopens the sentence.
+- **Agreed text for the page:** (1) the principle's clauses
+  unchanged, with "(and see the clearance, below)" after "…where a
+  triangle can be wound against the face"; (2) in the clearance
+  bullet after "…the boundary point already there serves.": "Where
+  the node is the one beside a rim and stands on a line that that
+  rim's chord point also stands on, the point that serves stands on
+  that line too; a line for which none does is not laid."; (3) in
+  today's means of the division, after the merged-lines clause: "a
+  division point whose line has no node beside a rim (the boundary
+  clearance leaving it unlaid for a point of an edge that meets that
+  rim without crossing the line) is not laid either, the end
+  serving"; (4) the clearance's debt paragraph: when that constant
+  moves, this is re-measured with it; (5) the question to Ev says a
+  cell met the division's clauses and folded, what closed it, and
+  that main's own refusal on that body is cured.
+- Lane 01:13Z (`…-plan-lane.md`): its order for the build (the other
+  edges' chord points, then the nodes beside the rim under the
+  clearance, then the rims; no circle); one to two hours; the
+  designer's cell with the end a whole step away cannot be cut by a
+  plane on tube 0.001 (at most about 17°). Told to build the 17°
+  version and the signed wording.
+- Lane 01:14Z (`…-dense-sweep-lane.md`): corrects "a sixteenth is a
+  cure at tube 0.001": under a sixteenth the body refuses at 0.063 of
+  a step (clean at 0.0625 and 0.064); on tube 0.01 rounds from 0.063
+  to 0.075. The window's upper edge does not depend on the rule. B's
+  band predicted before the sweep (about 0.0624 to 0.0633) holds the
+  refusal; on tube 0.01 the edge is past B's 0.071.
+- Addendum 58 (problem branch @ 6c0371027b): the agreement and the
+  sweep, to both, nothing asked. Next addendum = 59.
+- Before the question opens: the tube-0.01 fold's corners; the
+  slanted cells; the three-way count (ci set, controls, pole map);
+  case 2 built and run on the cell, both sweeps, the slanted cells,
+  the controls, the ci set and the pole map.
