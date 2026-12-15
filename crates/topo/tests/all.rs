@@ -93,6 +93,8 @@ mod a_face_a_hundred_deep_is_not_one_carrier_with_a_plane_its_corner_reads_flat;
 mod a_face_inside_an_edges_wedge_refuses_at_tier_3_prime;
 #[path = "a_figure_eight_hole_cut_through_its_pinch.rs"]
 mod a_figure_eight_hole_cut_through_its_pinch;
+#[path = "a_finish_carries_unchanged_face_pairs.rs"]
+mod a_finish_carries_unchanged_face_pairs;
 #[path = "a_glued_class_is_read_whole.rs"]
 mod a_glued_class_is_read_whole;
 #[path = "a_keel_on_the_floor_subtracts_as_a_slit.rs"]
@@ -524,6 +526,8 @@ mod split_through_a_union_pinch;
 mod split_through_an_apex;
 #[path = "tangent_touch_reads_the_signed_separation.rs"]
 mod tangent_touch_reads_the_signed_separation;
+#[path = "the_at_rest_gate_asks_the_certificate.rs"]
+mod the_at_rest_gate_asks_the_certificate;
 #[path = "the_fin_crown_winds_as_a_solid.rs"]
 mod the_fin_crown_winds_as_a_solid;
 #[path = "the_gate_confirms_every_record.rs"]

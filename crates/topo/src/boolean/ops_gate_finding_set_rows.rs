@@ -58,7 +58,7 @@ fn r2_gate_answers_the_finish_set_where_completion_refuses() {
             let finish = crate::finish(crate::Built::of(body.clone()), tol)
                 .map(drop)
                 .map_err(|e| e.as_slice().to_vec());
-            let gate = super::gate(body.clone(), &super::Held::nothing(), band, tol);
+            let gate = super::gate(body.clone(), &super::Held::nothing(), &[], band, tol);
             let gate = match gate {
                 Ok(_) => Ok(()),
                 Err(crate::boolean::BooleanError::ResultInvalid { findings }) => {
@@ -182,7 +182,7 @@ fn the_gates_refused_set_is_the_finishs_with_the_records_it_holds() {
             };
             let with = set(finish(&records));
             let without = set(finish(&crate::ContactRecords::default()));
-            let gate = match super::gate(body.clone(), &held, band, tol) {
+            let gate = match super::gate(body.clone(), &held, &[], band, tol) {
                 Err(crate::boolean::BooleanError::ResultInvalid { findings }) => {
                     set(findings.as_slice().to_vec())
                 }
@@ -246,7 +246,7 @@ fn a_record_citing_past_the_ops_rows_refuses_at_the_gate() {
         records: [Box::leak(Box::default()), Box::leak(Box::default())],
     };
     let body = crate::AtRestBody::into_body(body);
-    match super::gate(body.clone(), &held(rows - 1), band, tol) {
+    match super::gate(body.clone(), &held(rows - 1), &[], band, tol) {
         Err(crate::boolean::BooleanError::JoinDesync { what }) => assert_eq!(
             what, "a contact record cites a row the op does not return",
             "the range refuses"
@@ -258,7 +258,7 @@ fn a_record_citing_past_the_ops_rows_refuses_at_the_gate() {
             other.map(drop)
         ),
     }
-    if let Err(e) = super::gate(body, &held(rows), band, tol) {
+    if let Err(e) = super::gate(body, &held(rows), &[], band, tol) {
         panic!("every row its records cite returned, the body finishes: {e:?}");
     }
 }

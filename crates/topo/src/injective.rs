@@ -728,7 +728,17 @@ pub(crate) struct Boundary {
 /// ([`crate::TiedVertex`]). Read, never decided here.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Facts {
+    /// Each edge's class, by the face's own edge: where the boundary
+    /// names two tied edges as one ([`Self::owns`]), each keeps its own.
     classes: BTreeMap<EdgeKey, crate::EdgeClass>,
+    /// **The face's own edges behind each name** its boundary holds for
+    /// edges a record ties end to end.
+    owns: Owns<EdgeKey>,
+    /// **The face's slits by name**: rims of no loop, a part of another
+    /// face's edge lying in this face's interior (`clearance::PointTies`).
+    /// The two faces of that edge and this face are not sides of one
+    /// wedge, so no class of the edge holds across a slit ([`class_of`]).
+    slits: BTreeSet<EdgeKey>,
     edge_runs: BTreeMap<EdgeKey, Lever<Interval>>,
     vertex_runs: BTreeMap<VertexKey, Lever<Interval>>,
     singular: BTreeSet<VertexKey>,
@@ -742,6 +752,21 @@ pub(crate) struct Facts {
     /// presentation fixture holds one (`Boundary::with_tie`); what
     /// [`departure`] does with it is a fail-closed defence.
     ties: BTreeMap<VertexKey, Vec<Tie>>,
+}
+
+/// **The face's own cells behind each name its boundary holds** for a
+/// class of tied cells (`clearance::PointTies`); a name not here is the
+/// cell itself.
+pub(crate) type Owns<K> = BTreeMap<K, BTreeSet<K>>;
+
+/// **The face's own edges the name `e` stands for**: those `owns` lists
+/// under it, or `e` itself where it lists none (the name is the edge's
+/// own). The one reading of a face's owned edges, for its facts
+/// ([`Facts::of`]) and for the edge two faces hold in common
+/// ([`common_edge`]).
+fn own_edges(owns: &Owns<EdgeKey>, e: EdgeKey) -> Vec<EdgeKey> {
+    owns.get(&e)
+        .map_or_else(|| vec![e], |o| o.iter().copied().collect())
 }
 
 /// **A tie tier 3 kept at a vertex of the face** ([`crate::TiedVertex`]),
@@ -778,8 +803,17 @@ impl Facts {
         face: FaceKey,
         edges: &[Rim],
         vertices: &BTreeMap<VertexKey, Point3<Interval>>,
+        (named, owns, slits): (&Owns<VertexKey>, &Owns<EdgeKey>, &BTreeSet<EdgeKey>),
     ) -> Self {
         let rim = Boundary::rim(edges);
+        let own_edges = |e: EdgeKey| own_edges(owns, e);
+        // The face's own vertices a class name stands for: tier 3 keeps
+        // its facts by them.
+        let own = |v: VertexKey| -> Vec<VertexKey> {
+            named
+                .get(&v)
+                .map_or_else(|| vec![v], |o| o.iter().copied().collect())
+        };
         let rim = rim.as_deref().map(crate::wedge_reach::RimPieces::of);
         let lever = |run: Lever<T>| -> Option<Lever<Interval>> {
             let run = run.certified();
@@ -788,28 +822,53 @@ impl Facts {
         Self {
             classes: edges
                 .iter()
-                .filter_map(|e| Some((e.key, kept.class(e.key)?)))
+                .flat_map(|e| own_edges(e.key))
+                .filter_map(|o| Some((o, kept.class(o)?)))
                 .collect(),
+            owns: owns.clone(),
+            slits: slits.clone(),
+            // A name for two tied edges runs from the nearer: the lesser
+            // of the face's runs from each.
             edge_runs: edges
                 .iter()
                 .filter_map(|e| {
-                    let run = lever(kept.edge_run(face, e.key)?)?;
+                    let run = own_edges(e.key)
+                        .into_iter()
+                        .map(|o| lever(kept.edge_run(face, o)?))
+                        .collect::<Option<Vec<_>>>()?
+                        .into_iter()
+                        .reduce(Lever::min)?;
                     let (carrier, _) = e.arc.as_ref()?;
                     Some((e.key, Self::raised(run, rim.as_ref(), carrier)))
                 })
                 .collect(),
+            // A run is the face's from the vertex's point
+            // (`Tier3Facts::keep_fan_runs`), so the vertices of one class
+            // on one face hold one run.
             vertex_runs: vertices
                 .keys()
-                .filter_map(|&v| Some((v, lever(kept.vertex_run(face, v)?)?)))
+                .filter_map(|&v| {
+                    let run = own(v).into_iter().find_map(|o| kept.vertex_run(face, o))?;
+                    Some((v, lever(run)?))
+                })
                 .collect(),
-            singular: kept.singular(face).iter().copied().collect(),
+            singular: kept
+                .singular(face)
+                .iter()
+                .map(|&v| {
+                    named
+                        .iter()
+                        .find(|(_, o)| o.contains(&v))
+                        .map_or(v, |(&class, _)| class)
+                })
+                .collect(),
             ties: vertices
                 .keys()
-                .filter(|&&v| !kept.ties(v).is_empty())
+                .filter(|&&v| own(v).iter().any(|&o| !kept.ties(o).is_empty()))
                 .map(|&v| {
-                    let ties = kept
-                        .ties(v)
-                        .iter()
+                    let ties = own(v)
+                        .into_iter()
+                        .flat_map(|o| kept.ties(o))
                         .filter_map(|t| {
                             Some(Tie {
                                 edges: t.edges(),
@@ -899,6 +958,8 @@ impl Boundary {
         let rim = rim.as_deref().map(crate::wedge_reach::RimPieces::of);
         self.facts = Some(Facts {
             classes: BTreeMap::new(),
+            owns: BTreeMap::new(),
+            slits: BTreeSet::new(),
             edge_runs: self
                 .edges
                 .iter()
@@ -1045,7 +1106,9 @@ impl Boundary {
 
 /// **What two faces share**: the features a point of M common to both
 /// lies on. For one face against itself, the features its chart
-/// identifies.
+/// identifies. A boundary names each vertex by its point-key class
+/// (`clearance::PointTies`), so two vertices on one point key are one
+/// shared vertex here, of two faces or of one.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Shared {
     /// `(index in the first face's boundary, index in the second's)`.
@@ -17967,7 +18030,7 @@ fn first_order(
     let classes: Vec<(EdgeKey, Option<crate::EdgeClass>)> = ex
         .iter()
         .filter_map(|&i| x.boundary.edges.get(i))
-        .map(|e| (e.key, class_of(x, e.key)))
+        .map(|e| (e.key, class_of(x, y, e.key)))
         .collect();
     let extent = extent_of(x, y, near);
     // An end: no first-order separator parts two faces that leave an
@@ -18287,12 +18350,11 @@ fn first_order(
         }
     }
     // Where tier 3 read no class, the engine's own reading of opposed
-    // normals is the only one.
+    // normals is the only one, on an edge both faces hold ([`cusp`]).
     if classes.iter().all(|(_, class)| class.is_none())
-        && let Some(shared) = qxs.iter().find_map(|qx| {
-            qys.iter()
-                .find_map(|qy| cusp(x, near, qx, qy, y.boundary.sense, band))
-        })
+        && let Some(shared) = qxs
+            .iter()
+            .find_map(|qx| qys.iter().find_map(|qy| cusp(x, y, near, qx, qy, band)))
     {
         return Outcome::Cusp { shared };
     }
@@ -18642,10 +18704,46 @@ fn extent_of(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> Option<Lever<Interval
     runs?.into_iter().reduce(Lever::min)
 }
 
-/// `edge`'s class as tier 3 kept it on `x`'s face; `None` where it read
-/// none, or the face holds no facts.
-fn class_of(x: &Piece<'_>, edge: EdgeKey) -> Option<crate::EdgeClass> {
-    x.boundary.facts.as_ref()?.classes.get(&edge).copied()
+/// **`edge`'s class from `x`'s face against `y`'s**: tier 3's class of
+/// the edge the two faces share under that name ([`common_edge`]), as kept
+/// on `x`'s face. Where the name is a tie and the two hold no edge of it
+/// in common, or a slit, no class is read: the faces are not two sides of
+/// one edge's wedge, and a separator holds them to no turn. `None` there,
+/// where tier 3 read none, or where `x`'s face holds no facts.
+fn class_of(x: &Piece<'_>, y: &Piece<'_>, edge: EdgeKey) -> Option<crate::EdgeClass> {
+    let fx = x.boundary.facts.as_ref()?;
+    fx.classes.get(&common_edge(x, y, edge)?).copied()
+}
+
+/// **The one edge of the body both faces hold under the name `edge`, as
+/// two sides of its wedge**: each face's own edges the name stands for
+/// ([`own_edges`]), and the first the two have in common. `None` where the
+/// name is a tie whose faces own different edges (a span, a class of
+/// edges tied end to end), where it is a slit on either face, or where
+/// `x`'s face holds no facts.
+fn common_edge(x: &Piece<'_>, y: &Piece<'_>, edge: EdgeKey) -> Option<EdgeKey> {
+    let fx = x.boundary.facts.as_ref()?;
+    // A slit on either face: the pair is the slit's face and a face of the
+    // slit's edge, and the edge's class is the turn of its own wedge, which
+    // the slit's face is no side of. Asked with the slit's face second
+    // (keyed after the edge's faces), the class would hold the slit's face
+    // to that turn: a turn it keeps certifies nothing the carrier's sign
+    // did not, and one it breaks refuses. No fixture reads differently
+    // without the second side's check
+    // (`record_ties::a_slit_reads_alike_on_a_face_keyed_after_its_edges_faces`),
+    // so it keeps a valid slit from such a refusal and decides nothing else.
+    // For the same reason the pair is no wedge, and no cusp is read on it
+    // ([`cusp`]).
+    let slit = |f: Option<&Facts>| f.is_some_and(|f| f.slits.contains(&edge));
+    if slit(Some(fx)) || slit(y.boundary.facts.as_ref()) {
+        return None;
+    }
+    let owned = |f: Option<&Facts>| match f {
+        Some(f) => own_edges(&f.owns, edge),
+        None => vec![edge],
+    };
+    let theirs = owned(y.boundary.facts.as_ref());
+    owned(Some(fx)).into_iter().find(|o| theirs.contains(o))
 }
 
 /// **The turn a carrier arm's sign reads**: `side` is the side of
@@ -18894,7 +18992,7 @@ fn lens(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band) -> Option<VertexK
                 r.ends[0] != r.ends[1]
                     && r.ends.contains(&v)
                     && y.boundary.edges.iter().any(|o| o.key == r.key)
-                    && matches!(class_of(x, r.key), Some(crate::EdgeClass::Crease(_)))
+                    && matches!(class_of(x, y, r.key), Some(crate::EdgeClass::Crease(_)))
             })
             .collect();
         let &[e, f] = shared.as_slice() else {
@@ -19358,7 +19456,7 @@ pub(crate) fn pencil_side(
         .side(false)
         .iter()
         .filter_map(|&i| x.boundary.edges.get(i))
-        .map(|e| (e.key, class_of(x, e.key)))
+        .map(|e| (e.key, class_of(x, y, e.key)))
         .collect();
     match pencil(
         x,
@@ -20491,19 +20589,33 @@ fn graph_slope(advance: Interval, rise: Interval) -> Option<Interval> {
 /// classed nothing: the second-order arm reads only an edge tier 3
 /// classed an end ([`second_order_edge`]), so such a pair splits to
 /// `CUSP_DEPTH` and refuses naming it.
+///
+/// **Only on one edge of both faces** ([`common_edge`]). There opposed
+/// normals are a wedge of 0 or 2π: the two faces leave the edge on one
+/// side. Across a tie whose faces own different edges, or a slit, they
+/// may leave the shared line on opposite sides, coplanar, with opposed
+/// normals (two solids touching corner to corner along it), which is no
+/// wedge. Not reading a cusp there certifies nothing: the pair goes on to
+/// the separators, each of which parts only on strict signs. Two plane
+/// faces of a tie that leave it on one side with opposed normals lie on
+/// each other, and no separator signs them apart at any depth; two curved
+/// faces that do so, tangent from one side, may only kiss along the line,
+/// and are parted or refused by the separators as any other pair is.
 fn cusp(
     x: &Piece<'_>,
+    y: &Piece<'_>,
     near: &Near,
     px: &Presented<'_>,
     py: &Presented<'_>,
-    y_sense: bool,
     band: Band,
 ) -> Option<SharedCell> {
     let [(i, _)] = near.edges.as_slice() else {
         return None;
     };
+    let edge = x.boundary.edges.get(*i)?.key;
+    common_edge(x, y, edge)?;
     let nx = px.shared_normal(x.boundary.sense)?;
-    let ny = py.shared_normal(y_sense)?;
+    let ny = py.shared_normal(y.boundary.sense)?;
     let gap = lift(nx + ny).norm() * x.ball.reach();
     if !matches!(
         decide(SELF_INTERSECTION_CUSP, Margin::of(gap), band),
@@ -20511,7 +20623,7 @@ fn cusp(
     ) {
         return None;
     }
-    Some(SharedCell::Edge(x.boundary.edges.get(*i)?.key))
+    Some(SharedCell::Edge(edge))
 }
 
 // ----------------------------------------------------- the monotone arm
