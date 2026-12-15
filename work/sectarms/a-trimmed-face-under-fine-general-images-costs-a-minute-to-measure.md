@@ -7,6 +7,7 @@ opened: 2026-12-15
 priority: P2
 cost: M
 branch: sectarms/image-area-cost
+pr: 9425
 ---
 
 
