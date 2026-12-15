@@ -14,7 +14,7 @@ did not ask it to.
 | The ring and its instantiations | `src/real.rs`, `src/dual.rs`, `src/interval.rs`, `src/sym.rs`, `src/k_stats.rs` (the `Probe` recorder) |
 | Decisions and tolerance | `src/predicate.rs`, `src/tolerance.rs`, `src/bit_identity.rs` |
 | Refusal text | `src/told.rs` (`Told`, the told quantity a refusal's payload holds and a sentence quotes, and `Compared`, two of them told in their order: "A number told to a person" below), `src/readable.rs` (`Readable`, an `f64` spelled exactly, for text that must read back) |
-| Exact arithmetic | `src/exact.rs` (`two_sum`, the error-free transform a structural door decides a real identity with) |
+| Exact arithmetic | `src/exact.rs` (`two_sum`, the error-free transform a structural door decides a real identity with; `Expansion`), `src/exact/dyadic.rs` (`Dyadic`, an exact `m · 2^e`, and `decompose`, the one decode of an `f64`), `src/exact/ring.rs` (`ExactRing`, the ring an exact predicate is evaluated in, and `det3`, the one body of every orientation determinant) |
 | Linear algebra | `src/linalg.rs`, `src/linalg/` |
 | The planar arc carrier | `src/arc.rs` (`Arc2`: centre, radius and signed sweep, the one arc value `profile` and `geom-brep` share, and its one evaluation) |
 | Two coplanar circles | `src/arc/pair.rs` (`Circles`: the identity, external, reach, internal, nesting and secant margins and the radical foot and half-chord, from one `d`, `r₁ + r₂` and `r₁ − r₂`; `CirclesAt`, and `Circles2` in the plane: the foot and the chord's ends placed at the centres) |
