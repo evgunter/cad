@@ -813,12 +813,14 @@ pub trait Construct<T: geom_core::Real> {
     /// member with both halves in the fan; a null member with one half
     /// in it refuses [`EulerOpError::RebasedNullEdge`].
     ///
-    /// A killed null edge moves nothing because its two vertices hold
-    /// one point: [`Body::mev_null`](crate::construction::Construct::mev_null) mints them so, and both re-basing
-    /// gates refuse to move one end of one. The doors that move
-    /// vertices (`replace_face`, `offset_*`, through
+    /// A killed edge with no carrier ([`crate::null`]) moves nothing
+    /// because its two vertices hold one stored point, which its mint
+    /// checked: [`Body::mev_null`](crate::construction::Construct::mev_null) copies the point, a null joint is
+    /// refused across two ([`EulerOpError::JointAcrossPoints`]), and
+    /// both re-basing gates refuse to move one end of one. The doors
+    /// that move vertices (`replace_face`, `offset_*`, through
     /// `Body::move_vertices`) take tier-2-valid bodies, which hold no
-    /// null edge.
+    /// edge without a carrier.
     ///
     /// A merge that moves nothing, or moves its members within band,
     /// goes through `kev_describing(he, &[], tol)`
