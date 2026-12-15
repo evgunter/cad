@@ -187,16 +187,23 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
         let on_span = match span.place_root(apex.at, on, band) {
             Ok(RootPlace::Inside) => Some(OnSpan::Inside),
             Ok(RootPlace::End(end)) => Some(OnSpan::End(end)),
-            Ok(RootPlace::Joined(end)) => {
+            Ok(placed @ (RootPlace::Joined(_) | RootPlace::JoinedBoth)) => {
+                // PROBE: a gap root joined both ways is carried as the
+                // start's here (one `OnSpan` per apex).
+                let end = match placed {
+                    RootPlace::Joined(end) => end,
+                    _ => SpanEnd::Start,
+                };
                 let at = match end {
                     SpanEnd::Start => t0,
                     SpanEnd::Stop => t1,
                 };
+                let apex_at = span.root_copy(apex.at, end);
                 Some(OnSpan::Joined {
                     end,
                     run: (
-                        at.min(apex.at).without_tangent(),
-                        at.max(apex.at).without_tangent(),
+                        at.min(apex_at).without_tangent(),
+                        at.max(apex_at).without_tangent(),
                     ),
                     several: false,
                 })

@@ -1970,13 +1970,24 @@ pub(super) fn place<T: Decide>(
             Ok(RootPlace::End(end)) => {
                 inside.push((t, OnSpan::End(end), carrier.eval(t), index, t));
             }
-            Ok(RootPlace::Joined(end)) => {
-                // The run reaches as far as any candidate's does.
-                let slot = &mut joined[usize::from(end == SpanEnd::Stop)];
-                *slot = Some(slot.map_or(
-                    ((index, t), (lo.min(t), hi.max(t)), false),
-                    |(first, (l, h), _)| (first, (l.min(lo).min(t), h.max(hi).max(t)), true),
-                ));
+            Ok(placed @ (RootPlace::Joined(_) | RootPlace::JoinedBoth)) => {
+                let ends: &[SpanEnd] = match placed {
+                    RootPlace::Joined(SpanEnd::Start) => &[SpanEnd::Start],
+                    RootPlace::Joined(SpanEnd::Stop) => &[SpanEnd::Stop],
+                    _ => &[SpanEnd::Start, SpanEnd::Stop],
+                };
+                for &end in ends {
+                    // PROBE: the root's copy on the run to this end.
+                    let te = span.root_copy(t, end);
+                    let (lo, hi) = (lo + (te - t), hi + (te - t));
+                    let t = te;
+                    // The run reaches as far as any candidate's does.
+                    let slot = &mut joined[usize::from(end == SpanEnd::Stop)];
+                    *slot = Some(slot.map_or(
+                        ((index, t), (lo.min(t), hi.max(t)), false),
+                        |(first, (l, h), _)| (first, (l.min(lo).min(t), h.max(hi).max(t)), true),
+                    ));
+                }
             }
             Ok(RootPlace::Past) => {}
             Err(why) => {
@@ -2179,7 +2190,7 @@ fn every_candidates<T: Decide>(
                 Reads::Apart | Reads::Neither => Err(PlaceWhy::Reach),
             }
         }
-        RootPlace::Joined(_) => Ok(at),
+        RootPlace::Joined(_) | RootPlace::JoinedBoth => Ok(at),
     }
 }
 

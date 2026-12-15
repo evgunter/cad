@@ -64,17 +64,6 @@
 //! nearer the other end a turn away, so the side is its own to rounding;
 //! on a span of a whole turn the two read alike, the nearer end's.
 //!
-//! **The root's copy.** The end rule's runs are read from the root's
-//! parameter to each end's, so on a closed carrier they rest on which
-//! copy names the root: the copy below the start reads the run beyond the
-//! start and the one through the span to the stop, the copy above the
-//! stop the mirror pair. About the middle the copy is the root's own
-//! except at the middle's antipode, where [`Period::near`](geom_core::period::Period::near)'s mark is
-//! decided at the rounding at `f64` and taken upper where an enclosure
-//! straddles it. So a root within the band of the antipode is named on
-//! the upper copy at every scalar (`curve_pair_span_root_antipode`), and
-//! both lanes read one pair of runs.
-//!
 //! **Past needs a nearest foot.** That the foot lies past the span says
 //! the point lies off it only where the foot is the point's nearest point
 //! of the span, which it is on a line's segment and a circle's arc
@@ -389,6 +378,7 @@ enum EndsPlace {
     Inside,
     End(SpanEnd, Decided),
     Joined(SpanEnd),
+    JoinedBoth,
     Past { chord: Decided, side: Decided },
 }
 
@@ -398,6 +388,8 @@ enum EndRule {
     At(SpanEnd, Decided),
     /// This end's, by a run decided on the reader's object.
     Joined(SpanEnd),
+    /// PROBE: both ends' (a gap root joined both ways).
+    JoinedBoth,
     /// At no end: each end's chord as it read, start then stop, past the
     /// band or in its gap. Which gap chord escalates is the reader's.
     Apart([Result<Decided, Indeterminate>; 2]),
@@ -417,8 +409,15 @@ pub enum RootPlace {
     /// nothing else: a reader whose object is a carrier owes its own
     /// reading of a face's trim over the run.
     Joined(SpanEnd),
+    /// PROBE: both ends' meeting.
+    JoinedBoth,
     /// Past the span, clear of both its ends.
     Past,
+}
+
+/// PROBE: variant B of the antipode fork.
+fn probe_gap_both() -> bool {
+    std::env::var_os("MC_GAP_BOTH").is_some()
 }
 
 /// A reader's certificate of the end rule's run ([`Span::place_root`]):
@@ -669,44 +668,34 @@ impl<'a, T: Decide> Span<'a, T> {
             .branch_near(t, geom::mid_param(self.t0, self.t1))
     }
 
-    /// **A root's parameter as the end rule reads its runs**
-    /// ([`Self::place_root`]; module docs, "The root's copy"): [`Self::branch`],
-    /// and a root within the band of the middle's antipode on the upper
-    /// copy at every scalar: the root's distance from the antipode, on
-    /// either copy (`curve_pair_span_root_antipode`), reads alike at both
-    /// lanes. Undecided takes the upper copy too, and its record is
-    /// superseded: no answer rests on which copy a tie names but the
-    /// runs read from it.
-    fn root_branch(&self, t: T, band: Band) -> T {
-        let t = self.branch(t);
-        let Some(period) = self.carrier.period().filter(|_| self.ended) else {
-            return t;
-        };
-        let from_middle = t - geom::mid_param(self.t0, self.t1);
-        let upper = || from_middle.select_le_zero(t + period.length(), t);
-        let (clear, record) = k_stats::detached(|| {
-            decide_reported(
-                "curve_pair_span_root_antipode",
-                Margin::metered_sup(period.half() - from_middle.abs(), self.hi),
-                band,
-            )
-        });
-        match clear {
-            Ok(Decided {
-                sign: Sign::Zero, ..
-            }) => {
-                k_stats::splice(record);
-                upper()
-            }
-            Ok(_) => {
-                k_stats::splice(record);
-                t
-            }
-            Err(_) => {
-                k_stats::splice_superseded(record);
-                upper()
-            }
+    /// PROBE (antipode fork): the root's copy the run to `which` is read
+    /// from, on a closed ended carrier: `(t1 − P, t1]` for the start,
+    /// `[t0, t0 + P)` for the stop, so neither run passes the other end.
+    pub fn root_copy(&self, t: T, which: SpanEnd) -> T {
+        match self.carrier.period().filter(|_| self.ended) {
+            None => t,
+            Some(p) => match which {
+                SpanEnd::Start => p.above(t, self.t1 - p.length()),
+                SpanEnd::Stop => p.at_or_above(t, self.t0),
+            },
         }
+    }
+
+    /// PROBE: whether the two copies differ by a turn (the root in the gap).
+    fn in_gap(&self, [start, stop]: [T; 2]) -> bool {
+        let Some(p) = self.carrier.period() else {
+            return false;
+        };
+        k_stats::unlogged("PROBE", || {
+            matches!(
+                k_stats::decide(
+                    "probe_gap",
+                    Margin::of(stop - start - p.half()),
+                    Band::least()
+                ),
+                Ok(Sign::Positive)
+            )
+        })
     }
 
     /// **The parameters a shared run of this span and another is read
@@ -903,12 +892,13 @@ impl<'a, T: Decide> Span<'a, T> {
         mut joined: impl FnMut(SpanEnd, (T, T)) -> bool,
         band: Band,
     ) -> Result<RootPlace, Indeterminate> {
-        let t = self.root_branch(t, band);
+        let t = self.branch(t);
         Ok(
             match self.ends_place(self.carrier.eval(t), Some((t, &mut joined)), t, band)? {
                 EndsPlace::Inside => RootPlace::Inside,
                 EndsPlace::End(which, _) => RootPlace::End(which),
                 EndsPlace::Joined(which) => RootPlace::Joined(which),
+                EndsPlace::JoinedBoth => RootPlace::JoinedBoth,
                 EndsPlace::Past { .. } => RootPlace::Past,
             },
         )
@@ -933,7 +923,7 @@ impl<'a, T: Decide> Span<'a, T> {
                 EndsPlace::Inside => (Place::Inside, None),
                 EndsPlace::End(which, chord) => (Place::End(which), Some(chord)),
                 EndsPlace::Past { side, .. } => (Place::Past, Some(side)),
-                EndsPlace::Joined(_) => {
+                EndsPlace::Joined(_) | EndsPlace::JoinedBoth => {
                     unreachable!("a parameter read with no object has no run to join")
                 }
             },
@@ -984,6 +974,7 @@ impl<'a, T: Decide> Span<'a, T> {
         let chords = match self.end_rule(q, root, band) {
             EndRule::At(which, chord) => return Ok(EndsPlace::End(which, chord)),
             EndRule::Joined(which) => return Ok(EndsPlace::Joined(which)),
+            EndRule::JoinedBoth => return Ok(EndsPlace::JoinedBoth),
             EndRule::Apart(chords) => chords,
         };
         let mut past = None;
@@ -1028,9 +1019,21 @@ impl<'a, T: Decide> Span<'a, T> {
             *chord = Some(read);
         }
         if let Some((t, joined)) = root {
-            match ENDS.map(|which| joined(which, (t, self.end(which).0))) {
+            let copies = ENDS.map(|which| self.root_copy(t, which));
+            match ENDS.map(|which| {
+                joined(
+                    which,
+                    (
+                        copies[usize::from(which == SpanEnd::Stop)],
+                        self.end(which).0,
+                    ),
+                )
+            }) {
                 [true, false] => return EndRule::Joined(SpanEnd::Start),
                 [false, true] => return EndRule::Joined(SpanEnd::Stop),
+                [true, true] if probe_gap_both() && self.in_gap(copies) => {
+                    return EndRule::JoinedBoth;
+                }
                 // To neither, or to both alike: the chords read.
                 [false, false] | [true, true] => {}
             }
@@ -1070,7 +1073,7 @@ impl<'a, T: Decide> Span<'a, T> {
                     SpanEnd::Start => start?,
                     SpanEnd::Stop => stop?,
                 },
-                EndRule::Joined(_) => {
+                EndRule::Joined(_) | EndRule::JoinedBoth => {
                     unreachable!("a point beside the carrier has no run to join")
                 }
             },
@@ -1081,7 +1084,7 @@ impl<'a, T: Decide> Span<'a, T> {
                 EndsPlace::Inside => return Ok(Place::Inside),
                 EndsPlace::End(which, _) => return Ok(Place::End(which)),
                 EndsPlace::Past { chord, .. } => chord,
-                EndsPlace::Joined(_) => {
+                EndsPlace::Joined(_) | EndsPlace::JoinedBoth => {
                     unreachable!("a point beside the carrier has no run to join")
                 }
             },
