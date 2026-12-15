@@ -963,12 +963,20 @@ impl<'a, T: Decide> Span<'a, T> {
         // on the lower copy, kept so the side does not rest on which copy
         // the tie takes. The meter is this door's own: each side at the
         // carrier's sup speed ([`Self::side`]).
-        let (start, stop) = self
-            .carrier
-            .period()
-            .map_or((t - self.t0, self.t1 - t), |p| {
-                p.span_margins(t, (self.t0, self.t1))
-            });
+        let (start, stop) =
+            if std::env::var_os("MC_SIDES").is_some() && self.carrier.period().is_some() {
+                // PROBE: each end's side on that end's copy of `t`.
+                (
+                    self.root_copy(t, SpanEnd::Start) - self.t0,
+                    self.t1 - self.root_copy(t, SpanEnd::Stop),
+                )
+            } else {
+                self.carrier
+                    .period()
+                    .map_or((t - self.t0, self.t1 - t), |p| {
+                        p.span_margins(t, (self.t0, self.t1))
+                    })
+            };
         // An end at the point first, by the end rule: no side matters
         // beside it.
         let chords = match self.end_rule(q, root, band) {
@@ -1031,6 +1039,16 @@ impl<'a, T: Decide> Span<'a, T> {
             }) {
                 [true, false] => return EndRule::Joined(SpanEnd::Start),
                 [false, true] => return EndRule::Joined(SpanEnd::Stop),
+                [true, true]
+                    if std::env::var_os("MC_COUNT").is_some() && {
+                        eprintln!("MCBOTH gap={} copies={copies:?}", self.in_gap(copies));
+                        false
+                    } => {}
+                [true, false] | [false, true]
+                    if std::env::var_os("MC_COUNT").is_some() && {
+                        eprintln!("MCONE gap={} copies={copies:?}", self.in_gap(copies));
+                        false
+                    } => {}
                 [true, true] if probe_gap_both() && self.in_gap(copies) => {
                     return EndRule::JoinedBoth;
                 }
