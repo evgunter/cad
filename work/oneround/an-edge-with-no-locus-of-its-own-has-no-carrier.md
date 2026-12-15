@@ -2,11 +2,10 @@
 id: an-edge-with-no-locus-of-its-own-has-no-carrier
 kind: unit
 title: An edge with no locus of its own is the carrier-less entry: null joints and unwritten self-loops leave the placeholder circle, which is retired
-status: parked
+status: dispatched
 opened: 2026-12-05
 priority: P1
 cost: H
-blocked_on: [7272]
 refs: [8277, 7272, 7140]
 ---
 
