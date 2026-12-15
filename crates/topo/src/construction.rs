@@ -215,6 +215,58 @@ pub trait Construct<T: geom_core::Real> {
     where
         T: Decide,
         T: crate::props::AtRestPolicy;
+    /// **Fuses the two vertices at the ends of `joint`** onto `keep`,
+    /// one of them ([`crate::Joint`]): the other is moved onto `keep`'s
+    /// stored point, then joined to it by a null joint, which is killed.
+    ///
+    /// The move is a decision: the distance between the two stored
+    /// points, read in the band, joins at Zero, refuses
+    /// [`EulerOpError::JoinApart`] apart and
+    /// [`EulerOpError::JoinUndecided`] in the band; and every edge
+    /// ending at the moved vertex is certified again there
+    /// ([`EulerOpError::RebasedCarrier`]). Two vertices already on one
+    /// stored point (a copy [`Body::mev_copy`](crate::construction::Construct::mev_copy) or
+    /// [`Body::mev_null`](crate::construction::Construct::mev_null) made) move nothing and decide nothing. The
+    /// joint has no carrier ([`crate::null`]), so nothing is certified
+    /// for it, and its kill moves nothing. A joint across one loop
+    /// divides the face first (`mef`, [`crate::Fused::divided`]); across
+    /// two it joins them (`mekr`).
+    ///
+    /// # Errors
+    ///
+    /// [`EulerOpError::Argument`] where a half-edge of `joint` does not
+    /// resolve; the move's refusals above; `mef`'s, `mekr`'s or
+    /// `kev_describing`'s. A refusal before the joint is minted leaves
+    /// the body untouched.
+    fn fuse(
+        &mut self,
+        joint: crate::Joint,
+        keep: VertexKey,
+        tol: Tol,
+    ) -> Result<crate::Fused, EulerOpError>
+    where
+        T: Decide,
+        T: crate::props::AtRestPolicy;
+    /// [`Body::mev`](crate::construction::Construct::mev) whose new vertex is a copy of the old one:
+    /// it sits on the old vertex's stored point (one `PointKey`), so the
+    /// two are one point by structure and a later join of them decides
+    /// nothing ([`crate::null`]). `curve` runs from that point round to
+    /// itself, a closed carrier of positive length (a whole turn), and
+    /// is certified there as [`Body::mev`](crate::construction::Construct::mev) certifies its edge; the
+    /// moved run of a fan site keeps its point, so nothing of it moves.
+    ///
+    /// # Errors
+    ///
+    /// As [`Body::mev`](crate::construction::Construct::mev).
+    fn mev_copy(
+        &mut self,
+        site: MevSite,
+        curve: EdgeCurveSpec<T>,
+        tol: Tol,
+    ) -> Result<MevCreated, EulerOpError>
+    where
+        T: Decide,
+        T: crate::props::AtRestPolicy;
     /// [`Body::mev`](crate::construction::Construct::mev) with the chord-line spec derived from the site:
     /// the new edge's carrier is the straight chord from the old
     /// vertex's point to `point`
@@ -2343,6 +2395,32 @@ impl<T: geom_core::Real> Construct<T> for Body<T> {
         T: crate::props::AtRestPolicy,
     {
         Body::mev(self, site, point, curve, tol)
+    }
+
+    fn fuse(
+        &mut self,
+        joint: crate::Joint,
+        keep: VertexKey,
+        tol: Tol,
+    ) -> Result<crate::Fused, EulerOpError>
+    where
+        T: Decide,
+        T: crate::props::AtRestPolicy,
+    {
+        Body::fuse_door(self, joint, keep, tol)
+    }
+
+    fn mev_copy(
+        &mut self,
+        site: MevSite,
+        curve: EdgeCurveSpec<T>,
+        tol: Tol,
+    ) -> Result<MevCreated, EulerOpError>
+    where
+        T: Decide,
+        T: crate::props::AtRestPolicy,
+    {
+        Body::mev_copy(self, site, curve, tol)
     }
 
     fn mev_line(

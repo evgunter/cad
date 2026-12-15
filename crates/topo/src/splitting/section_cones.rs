@@ -88,22 +88,7 @@ pub(super) fn fuse_section_cones<T: Decide + crate::props::AtRestPolicy>(
         } else {
             b
         };
-        let point = body
-            .get_vertex(keep)
-            .ok_or(desync(Unresolved::Record(EntityId::Vertex(keep))))?
-            .point;
-        let p = body
-            .points
-            .get(point)
-            .copied()
-            .ok_or(desync(Unresolved::Geometry(EntityId::Vertex(keep))))?;
-        let fused = fuse(
-            body,
-            Joint::Chord { he1: from, he2: to },
-            (p, keep),
-            desync,
-            tol,
-        )?;
+        let fused = fuse(body, Joint::Chord { he1: from, he2: to }, keep, desync, tol)?;
         naming
             .vertex_fusions
             .push((fused.dead, fused.kept))

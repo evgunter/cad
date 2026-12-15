@@ -5099,12 +5099,27 @@ fn trim_chords<T: Decide>(
     })
 }
 
-/// One `mef` for one support's trim: the arc between the two feet, or
-/// the closed circle at the one foot a rim the charts did not split
-/// has. The carrier is the rim's own frame scaled to the trimline
-/// ([`scaled`]), so the arc's azimuths are inherited rather than
-/// reconstructed; the description pass restates it as the tangential
-/// contact locus once the band's torus exists.
+/// A trimline's spec: the arc of the trim circle `curve` over `window`.
+fn trim_spec<T: Decide>(
+    curve: &Curve3<T>,
+    window: (T, T),
+    rim_edge: EdgeKey,
+) -> Result<EdgeCurveSpec<T>, BlendError> {
+    EdgeCurveSpec::arc_of_circle(curve.clone(), window.0, window.1).ok_or_else(|| {
+        unbuilt_geometry(
+            EntityId::Edge(rim_edge),
+            "a rim band's trimline is not a circle, so it has no arc between its feet",
+        )
+    })
+}
+
+/// One `mef` for one support's trim: the arc of `curve` over `window`
+/// between the two feet, or, at the one foot a rim the charts did not
+/// split has, the whole trim circle from that foot round to it. The
+/// carrier is the rim's own frame scaled to the trimline ([`scaled`]),
+/// so the arc's azimuths are inherited rather than reconstructed; the
+/// description pass restates it as the tangential contact locus once
+/// the band's torus exists.
 #[allow(clippy::too_many_arguments)]
 fn mef_trim<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
@@ -5116,24 +5131,7 @@ fn mef_trim<T: Decide + Bounds + topo::AtRestPolicy>(
     site: &'static str,
     tol: Tol,
 ) -> Result<topo::construction::MefCreated, BlendError> {
-    let (Some(v1), Some(v2)) = (
-        body.get_half_edge(he1).map(|h| h.start),
-        body.get_half_edge(he2).map(|h| h.start),
-    ) else {
-        return Err(unresolved(EntityId::HalfEdge(he1), "a trim chord's foot"));
-    };
-    let spec = if v1 == v2 {
-        let p = point_of(body, v1)
-            .ok_or_else(|| unresolved(EntityId::Vertex(v1), "a rim band's foot"))?;
-        EdgeCurveSpec::self_loop_circle_at(p)
-    } else {
-        EdgeCurveSpec::arc_of_circle(curve.clone(), window.0, window.1).ok_or_else(|| {
-            unbuilt_geometry(
-                EntityId::Edge(rim_edge),
-                "a rim band's trimline is not a circle, so it has no arc between its feet",
-            )
-        })?
-    };
+    let spec = trim_spec(curve, window, rim_edge)?;
     body.mef(
         MefSite::Chords { he1, he2 },
         spec,
@@ -5164,11 +5162,17 @@ fn mef_trim<T: Decide + Bounds + topo::AtRestPolicy>(
 ///
 /// The host keeps its key, its designations and its other rings, and
 /// the plus half runs as the multi-crossing trim's does.
+///
+/// The trim is the whole circle `curve` over `window`, from the foot
+/// round to it.
+#[allow(clippy::too_many_arguments)]
 fn lone_host_trim<T: Decide + topo::AtRestPolicy>(
     body: &mut Body<T>,
     rim_half: HalfEdgeKey,
     foot: VertexKey,
     strut: EdgeKey,
+    (curve, window): (&Curve3<T>, (T, T)),
+    rim_edge: EdgeKey,
     tol: Tol,
 ) -> Result<(topo::construction::MefCreated, EdgeKey), BlendError> {
     let Some((hp, hm)) = halves_of(body, strut) else {
@@ -5190,7 +5194,7 @@ fn lone_host_trim<T: Decide + topo::AtRestPolicy>(
     let trim = body
         .mef(
             MefSite::Lone { r#loop: host_loop },
-            EdgeCurveSpec::self_loop_circle_at(pf),
+            trim_spec(curve, window, rim_edge)?,
             FaceSurface::Inherit,
             tol,
         )
@@ -5709,7 +5713,15 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
         // chord spans two feet ([`lone_host_trim`]).
         let half = host_side_half(body, l0, rim.hosts[0])
             .ok_or_else(|| unresolved(EntityId::Edge(l0.edge()), "a rim arc's host-side half"))?;
-        let (trim, strut) = lone_host_trim(body, half, foot, strut, tol)?;
+        let (trim, strut) = lone_host_trim(
+            body,
+            half,
+            foot,
+            strut,
+            (&arcs[0].host_curve, arcs[0].host_window),
+            l0.edge(),
+            tol,
+        )?;
         host_feet[0] = HostAnchor::Strut { foot, strut };
         vec![trim]
     } else {

@@ -73,7 +73,7 @@ pub(super) use crate::fuse::Joint;
 pub(super) fn fuse_by_joint<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     joint: Joint,
-    at: (geom_core::Point3<T>, VertexKey),
+    keep: VertexKey,
     desync: fn(&'static str) -> BooleanError,
     tol: Tol,
 ) -> Result<(VertexKey, VertexKey), BooleanError> {
@@ -85,7 +85,7 @@ pub(super) fn fuse_by_joint<T: Decide + crate::props::AtRestPolicy>(
             }
         })
     };
-    crate::fuse::fuse(body, joint, at, lost, tol).map(|f| (f.dead, f.kept))
+    crate::fuse::fuse(body, joint, keep, lost, tol).map(|f| (f.dead, f.kept))
 }
 
 /// What one seam zip did to the arena — the F9-style record the op
@@ -212,10 +212,11 @@ pub(super) fn point_classes<T: geom_core::Real>(
 ///
 /// [`BooleanError::ZipCorrespondence`] where a vertex no longer
 /// resolves, which the index built just before rules out.
-pub(super) fn share_points<T: geom_core::Real>(
+pub(super) fn share_points<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     classes: &[PointClass],
     owners: &super::ops::PointOwners,
+    tol: Tol,
 ) -> Result<(), BooleanError> {
     // The classes are disjoint (each caller builds them as a
     // partition), so one index serves them all.
@@ -249,11 +250,10 @@ pub(super) fn share_points<T: geom_core::Real>(
             let margins = class.margins.iter().map(|m| format!("{m:e}")).collect();
             SHARED.with(|s| s.borrow_mut().push((at, margins)));
         }
-        // Unreachable: `on_key` holds live vertices and live keys only.
-        body.share_point(&vertices, onto)
-            .ok_or(BooleanError::ZipCorrespondence {
-                what: "a pinch vertex no longer resolves",
-            })?;
+        let Some(&onto) = on_key[&onto].first() else {
+            unreachable!("`on_key` holds only keys some vertex sits on");
+        };
+        body.join_vertices_onto(&vertices, onto, tol)?;
     }
     Ok(())
 }
@@ -912,11 +912,7 @@ fn glue<T: Decide + crate::props::AtRestPolicy>(
         let joint = Joint::between(body, he1, he2)
             .ok_or_else(|| corr("a seam joint's half-edge has no face"))?;
         let keep = he(body, super::glue::written_first((lead, he1), he2).0).start;
-        let p = body
-            .get_vertex(keep)
-            .and_then(|vd| body.get_point(vd.point).copied())
-            .ok_or_else(|| corr("seam vertex has no point"))?;
-        let merge = fuse_by_joint(body, joint, (p, keep), corr, tol)?;
+        let merge = fuse_by_joint(body, joint, keep, corr, tol)?;
         report.vertex_merges.push(merge)?;
         // The pairs this joint can have closed: `o`'s, then those of the
         // two half-edges it handed new successors.

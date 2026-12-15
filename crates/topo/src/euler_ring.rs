@@ -248,7 +248,7 @@ use crate::euler::{
     BadArgument, Clearing, EulerOpError, KillAnchor, KillInto, KillRun, NewCurve, Records,
     RunExtent, require_halves, shared_loop,
 };
-use crate::euler::{EdgeSubject, RechartDoor};
+use crate::euler::RechartDoor;
 use crate::geometry::{CurveKey, SurfaceKey};
 use crate::joint::JointElement;
 use crate::live::{Arg, Live, link, linked, lookup, require_key};
@@ -1510,32 +1510,29 @@ impl<T: Decide> Body<T> {
         );
         // ---- Geometry gate (still no mutation): certify u → w (the
         // he_plus forward order).
-        let certified = self.certify_edge_spec(
-            crate::policy_lane::Origin::Callers,
-            EdgeSubject::Minted,
-            None,
-            curve.kept().as_ref(),
-            curve.spec(u == w, p_u, p_w),
-            p_u,
-            p_w,
+        let new = self.gate_new_edge(
+            curve,
+            (u, p_u),
+            (w, p_w),
             [face_key; 2],
+            |_| Ok(()),
             tol,
         )?;
         // ---- The pcurve rows the new halves need (still no mutation):
         // he_plus → ring … prev(ring) → he_minus → target … prev(target).
-        let rows = self.plan_site_rows(
+        let rows = self.plan_new_site_rows(
             &[target_loop],
             |body| {
                 let target_side = body.site_cycle_from(target, target_loop);
                 let ring_side = ring_members.iter().map(|m| m.key());
                 Ok(body.mekr_site(face_key, target_loop, ring_loop, ring_side, target_side))
             },
-            &certified,
+            &new,
             tol,
         )?;
 
         // ---- Mutation (infallible from here on). ----
-        let (curve, edge, he_plus, he_minus) = self.mekr_mint(site, u, w, target_loop, certified);
+        let (curve, edge, he_plus, he_minus) = self.mekr_mint(site, u, w, target_loop, new);
         // Reparent the whole ring cycle into the target loop.
         for &moved in &ring_members {
             let Some(he) = self.get_half_edge_mut(moved.key()) else {
@@ -1612,31 +1609,28 @@ impl<T: Decide> Body<T> {
         );
         // ---- Geometry gate (still no mutation): certify u → w (the
         // he_plus forward order).
-        let certified = self.certify_edge_spec(
-            crate::policy_lane::Origin::Callers,
-            EdgeSubject::Minted,
-            None,
-            curve.kept().as_ref(),
-            curve.spec(u == w, p_u, p_w),
-            p_u,
-            p_w,
+        let new = self.gate_new_edge(
+            curve,
+            (u, p_u),
+            (w, p_w),
             [face_key; 2],
+            |_| Ok(()),
             tol,
         )?;
         // ---- The pcurve rows the new halves need (still no mutation):
         // he_plus → he_minus → target … prev(target).
-        let rows = self.plan_site_rows(
+        let rows = self.plan_new_site_rows(
             &[target_loop],
             |body| {
                 let target_side = body.site_cycle_from(target, target_loop);
                 Ok(body.mekr_site(face_key, target_loop, ring, [], target_side))
             },
-            &certified,
+            &new,
             tol,
         )?;
 
         // ---- Mutation (infallible from here on). ----
-        let (curve, edge, he_plus, he_minus) = self.mekr_mint(site, u, w, target_loop, certified);
+        let (curve, edge, he_plus, he_minus) = self.mekr_mint(site, u, w, target_loop, new);
         // Splice: … prev(target) → he_plus → he_minus → target … (the
         // strut shape, re-created; inverse of kemr's ring-side-empty
         // case).
@@ -1704,31 +1698,28 @@ impl<T: Decide> Body<T> {
         );
         // ---- Geometry gate (still no mutation): certify u → w (the
         // he_plus forward order).
-        let certified = self.certify_edge_spec(
-            crate::policy_lane::Origin::Callers,
-            EdgeSubject::Minted,
-            None,
-            curve.kept().as_ref(),
-            curve.spec(u == w, p_u, p_w),
-            p_u,
-            p_w,
+        let new = self.gate_new_edge(
+            curve,
+            (u, p_u),
+            (w, p_w),
             [face_key; 2],
+            |_| Ok(()),
             tol,
         )?;
         // ---- The pcurve rows the new halves need (still no mutation):
         // he_plus → ring … prev(ring) → he_minus.
-        let rows = self.plan_site_rows(
+        let rows = self.plan_new_site_rows(
             &[target],
             |body| {
                 let ring_side = ring_members.iter().map(|m| m.key());
                 Ok(body.mekr_site(face_key, target, ring_loop, ring_side, Vec::new()))
             },
-            &certified,
+            &new,
             tol,
         )?;
 
         // ---- Mutation (infallible from here on). ----
-        let (curve, edge, he_plus, he_minus) = self.mekr_mint(site, u, w, target, certified);
+        let (curve, edge, he_plus, he_minus) = self.mekr_mint(site, u, w, target, new);
         for &moved in &ring_members {
             let Some(he) = self.get_half_edge_mut(moved.key()) else {
                 unreachable!(
@@ -1805,28 +1796,25 @@ impl<T: Decide> Body<T> {
         );
         // ---- Geometry gate (still no mutation): certify u → w (the
         // he_plus forward order).
-        let certified = self.certify_edge_spec(
-            crate::policy_lane::Origin::Callers,
-            EdgeSubject::Minted,
-            None,
-            curve.kept().as_ref(),
-            curve.spec(u == w, p_u, p_w),
-            p_u,
-            p_w,
+        let new = self.gate_new_edge(
+            curve,
+            (u, p_u),
+            (w, p_w),
             [face_key; 2],
+            |_| Ok(()),
             tol,
         )?;
         // ---- The pcurve rows the new halves need (still no mutation):
         // he_plus → he_minus.
-        let rows = self.plan_site_rows(
+        let rows = self.plan_new_site_rows(
             &[target],
             |body| Ok(body.mekr_site(face_key, target, ring, [], Vec::new())),
-            &certified,
+            &new,
             tol,
         )?;
 
         // ---- Mutation (infallible from here on). ----
-        let (curve, edge, he_plus, he_minus) = self.mekr_mint(site, u, w, target, certified);
+        let (curve, edge, he_plus, he_minus) = self.mekr_mint(site, u, w, target, new);
         // The two halves form the whole cycle: u → w → u (the segment
         // loop — inverse of kemr's both-empty case).
         self.link_half_edges(he_plus, he_minus, None);
@@ -1950,7 +1938,7 @@ impl<T: Decide> Body<T> {
     }
 
     /// `mekr`'s mint phase (documented minting order: curve — the
-    /// certified `EdgeCurve` from the attachment gate — edge,
+    /// new edge's entry from the gate, a carrier or none — edge,
     /// `he_plus`, `he_minus`). Both halves land in the target loop;
     /// `next`/`prev` are provisional for the caller's splice.
     fn mekr_mint(
@@ -1959,10 +1947,10 @@ impl<T: Decide> Body<T> {
         u: VertexKey,
         w: VertexKey,
         target_loop: LoopKey,
-        certified: geom_brep::EdgeCurve<T>,
+        new: crate::euler::NewEdge<T>,
     ) -> (CurveKey, EdgeKey, Live, Live) {
         let provenance = Provenance::Mekr { site };
-        let curve = self.add_curve(certified);
+        let curve = self.add_new_edge_curve(new);
         let edge = self.mint_edge(curve, &provenance);
         let (he_plus, he_minus) =
             self.mint_halves(edge, (u, target_loop), (w, target_loop), &provenance);

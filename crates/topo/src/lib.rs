@@ -1956,6 +1956,7 @@ pub use merge_faces::{
     EdgeDescribeFailure, MergeCoplanarError, MergeCoplanarOutcome, MergeDecision, MergeKind,
     MergedGroup, OutlineVerdict, SkippedMerge,
 };
+pub use fuse::{Fused, Joint};
 pub use null::{CurveGeom, NoCarrier};
 pub use offset_axial::{is_axial, offset_charts_together};
 pub use offset_derive::{

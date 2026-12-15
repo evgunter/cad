@@ -3292,11 +3292,10 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
         {
             return Err(refused(EdgeInFaceGap::Pocket));
         }
-        let p = crate::readback::vertex_point(body, w).map_err(|_| desync())?;
         fused.push(super::zip::fuse_by_joint(
             body,
             joint,
-            (p, w),
+            w,
             joint_desync,
             tol,
         )?)?;

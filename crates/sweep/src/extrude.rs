@@ -1329,7 +1329,7 @@ fn sweep_full_turn<T: Decide + topo::AtRestPolicy>(
     let turn = swept::build_full_turn(
         body,
         r#loop,
-        q,
+        (q, swept::Far::Placed),
         placed_segment_spec(seg, ctx.top_place, far, ctx.tol),
         wall,
         strut,

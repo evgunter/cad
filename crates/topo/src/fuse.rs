@@ -1,27 +1,36 @@
-//! **Fusing two coincident vertices of one face**: the zero-length
-//! joint the boolean's zips and partings and the split's pinch cones
-//! ([`crate::splitting`]'s `section_cones`) collapse two vertices on one
-//! point key with.
+//! **Fusing two coincident vertices of one face**: the boolean's zips
+//! and partings and the split's pinch cones
+//! ([`crate::splitting`]'s `section_cones`) collapse two vertices into
+//! one by a move onto one stored point, then a null joint between them
+//! and its kill.
 
 use geom_core::{Decide, Tol};
 
 use crate::body::Body;
 use crate::entity::{EntityId, FaceKey, HalfEdgeKey, VertexKey};
-use crate::euler::{EulerOpError, FaceSurface, MefSite};
+use crate::euler::{EulerOpError, FaceSurface, MefSite, NewCurve};
 use crate::euler_ring::MekrSite;
 use crate::unresolved::Unresolved;
-use geom_brep::EdgeCurveSpec;
 
-/// Where a zero-length joint runs between two vertices of one face.
-pub(crate) enum Joint {
+/// Where a null joint runs between two vertices of one face: from the
+/// first half-edge's start to the second's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Joint {
     /// Across two of its loops (`mekr`, which joins them): `target`'s
     /// loop absorbs `ring`'s.
     Loops {
+        /// A half-edge of the absorbing loop, leaving the joint's start.
         target: HalfEdgeKey,
+        /// A half-edge of the absorbed loop, leaving the joint's end.
         ring: HalfEdgeKey,
     },
     /// Across one loop (`mef`, which divides the face).
-    Chord { he1: HalfEdgeKey, he2: HalfEdgeKey },
+    Chord {
+        /// The half-edge leaving the joint's start.
+        he1: HalfEdgeKey,
+        /// The half-edge leaving the joint's end.
+        he2: HalfEdgeKey,
+    },
 }
 
 impl Joint {
@@ -31,7 +40,7 @@ impl Joint {
     /// absorbs a ring into the other loop; the joint reads the same
     /// either way round). `None` where a half-edge resolves no loop or
     /// face.
-    pub(crate) fn between<T: geom_core::Real>(
+    pub fn between<T: geom_core::Real>(
         body: &Body<T>,
         he1: HalfEdgeKey,
         he2: HalfEdgeKey,
@@ -58,17 +67,26 @@ impl Joint {
 
 /// One fusion: `dead` collapsed onto `kept`, and the face a chord
 /// divided off (a joint across two loops divides none).
-pub(crate) struct Fused {
-    pub(crate) dead: VertexKey,
-    pub(crate) kept: VertexKey,
-    pub(crate) divided: Option<FaceKey>,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Fused {
+    /// The vertex the fusion killed.
+    pub dead: VertexKey,
+    /// The vertex it kept.
+    pub kept: VertexKey,
+    /// The face a chord's `mef` divided off, where the joint ran across
+    /// one loop.
+    pub divided: Option<FaceKey>,
 }
 
-/// **Fuses two coincident vertices**: a zero-length edge between them at
-/// `p` along `joint` (the canonical self-loop carrier, whose
-/// certification requires the pair bitwise coincident), collapsed onto
-/// `keep`, one of its ends, by a `kev` that keeps the merged fan's
-/// carriers, each re-certified at the kept vertex under the run's band.
+/// **Fuses two coincident vertices** at the ends of `joint` onto
+/// `keep`, one of them, in three steps:
+///
+/// 1. the other is moved onto `keep`'s stored point
+///    ([`Body::join_vertices_onto`]): their distance decided in the
+///    band, and every edge ending at it certified again there;
+/// 2. a null joint between the two, now on one stored point, with no
+///    carrier ([`crate::null`]);
+/// 3. its kill onto `keep`, which moves nothing.
 ///
 /// A chord's `mef` divides the face, and each of the two corners the
 /// vertices had in it then runs from one's leaving side to the other's
@@ -76,44 +94,74 @@ pub(crate) struct Fused {
 ///
 /// # Errors
 ///
-/// The `mef`, `mekr` or `kev`'s refusal; `desync` of the key where a
-/// half-edge the joint made, or its end, no longer resolves.
+/// The move's, `mef`'s, `mekr`'s or `kev`'s refusal; `desync` of the
+/// key where a half-edge of the joint, or its end, no longer resolves.
 pub(crate) fn fuse<T: Decide + crate::props::AtRestPolicy, E: From<EulerOpError>>(
     body: &mut Body<T>,
     joint: Joint,
-    (p, keep): (geom_core::Point3<T>, VertexKey),
+    keep: VertexKey,
     desync: impl Fn(Unresolved) -> E,
     tol: Tol,
 ) -> Result<Fused, E> {
-    let carrier = EdgeCurveSpec::self_loop_circle_at(p);
+    let start = |body: &Body<T>, he: HalfEdgeKey| {
+        body.get_half_edge(he)
+            .map(|h| h.start)
+            .ok_or_else(|| desync(Unresolved::Record(EntityId::HalfEdge(he))))
+    };
+    let ends = match joint {
+        Joint::Loops { target, ring } => [target, ring],
+        Joint::Chord { he1, he2 } => [he1, he2],
+    };
+    let [a, b] = [start(body, ends[0])?, start(body, ends[1])?];
+    let dead = if a == keep { b } else { a };
+    body.join_vertices_onto(&[dead], keep, tol)?;
     let (plus, minus, divided) = match joint {
         Joint::Loops { target, ring } => {
-            let made = body.mekr(MekrSite::Cycles { target, ring }, carrier, tol)?;
+            let made = body.mekr(MekrSite::Cycles { target, ring }, NewCurve::Joint, tol)?;
             (made.he_plus, made.he_minus, None)
         }
         Joint::Chord { he1, he2 } => {
             let made = body.mef(
                 MefSite::Chords { he1, he2 },
-                carrier,
+                NewCurve::Joint,
                 FaceSurface::Inherit,
                 tol,
             )?;
             (made.he_plus, made.he_minus, Some(made.face))
         }
     };
-    let start = |he: HalfEdgeKey| {
-        body.get_half_edge(he)
-            .map(|h| h.start)
-            .ok_or_else(|| desync(Unresolved::Record(EntityId::HalfEdge(he))))
-    };
-    let he = if start(plus)? == keep { plus } else { minus };
-    let dead = body
-        .half_edge_end(he)
-        .ok_or_else(|| desync(Unresolved::Walk(EntityId::HalfEdge(he))))?;
+    let he = if start(body, plus)? == keep { plus } else { minus };
     body.kev_describing(he, &[], tol)?;
     Ok(Fused {
         dead,
         kept: keep,
         divided,
     })
+}
+
+impl<T: Decide> Body<T> {
+    /// The door [`Construct::fuse`](crate::construction::Construct::fuse) forwards to; documented
+    /// there.
+    pub(crate) fn fuse_door(
+        &mut self,
+        joint: Joint,
+        keep: VertexKey,
+        tol: Tol,
+    ) -> Result<Fused, EulerOpError>
+    where
+        T: crate::props::AtRestPolicy,
+    {
+        fuse(
+            self,
+            joint,
+            keep,
+            |unresolved| {
+                EulerOpError::Argument(crate::BadArgument::Stale {
+                    role: "joint",
+                    key: unresolved.entity(),
+                })
+            },
+            tol,
+        )
+    }
 }

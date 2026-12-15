@@ -6,12 +6,13 @@
 //! **Lamina case** (no axis contact): the profile lamina is swept in
 //! one full-period band (extrude's sweep shape — struts are
 //! full-period latitude rims, walls the complete revolution surfaces,
-//! the copied chain minted at the original coordinates: full period is
-//! definitionally the identity). The two lamina faces survive as the
-//! two coincident seam discs; same-shell `kfmrh` demotes one into the
-//! other (the genus supplier — the washer is genus 1), and the
-//! loopglue zip (`mekr` null edge + `kev` per vertex pair, `mef` +
-//! `kev` + `kef` per subsequent pair, final `kef`) erases the seam,
+//! each copied vertex minted on its original's stored point: full
+//! period is definitionally the identity). The two lamina faces survive
+//! as the two coincident seam discs; same-shell `kfmrh` demotes one
+//! into the other (the genus supplier — the washer is genus 1), and the
+//! loopglue zip (a fusion, `topo::Construct::fuse`, across two loops
+//! for the first vertex pair and across one plus a `kef` for each
+//! subsequent pair, final `kef`) erases the seam,
 //! leaving each meridian edge with both halves in its own wall — the
 //! `Seam` state. The book's pseudo-wire opening (12.11's null-edge
 //! `lmev` + `lkef`) is subsumed: our sweep operates on the closed
@@ -25,8 +26,8 @@
 //! (`build_full`). The wire sweeps in the same one full-period band;
 //! it struts only interior vertices, its tip walls close directly onto
 //! the fixed tip vertices, and the zip runs with no `kfmrh` (an
-//! axis-anchored wire adds no handle — genus 0) and no null-edge
-//! `mekr` (the tips were never duplicated). A curved wall's meridian is
+//! axis-anchored wire adds no handle — genus 0) and no fusion across
+//! two loops (the tips were never duplicated). A curved wall's meridian is
 //! its wrap edge, and where it ends on the axis the pole or apex is
 //! that edge's tip (DESIGN `[topology]`'s seam clause). A plane wall's
 //! meridian is a slit, killed with the pole it ends at (a disc) or into
@@ -38,10 +39,9 @@
 //! handles map each run's wall and meridians back onto every canonical
 //! segment it holds.
 
-use geom_brep::EdgeCurveSpec;
 use geom_core::{ArcSweep, Band, Decide, Margin, Point2, Point3, Real, Sign};
 use topo::construction::Construct;
-use topo::construction::{FaceSurface, MefSite, MekrSite, MevSite};
+use topo::construction::{FaceSurface, MefSite, MevSite};
 use topo::{Body, EdgeKey, FaceKey, VertexKey};
 
 use super::axis::{AxisFrame, AxisRun, LoopClasses, VertexClass, WallClass, WallKind};
@@ -451,7 +451,7 @@ fn build_lamina<T: Decide + topo::AtRestPolicy>(
         loop_index,
         col,
         &hes,
-        &qs,
+        (&qs, crate::swept::Far::Copies),
         frame,
         theta,
         axis_c,
@@ -477,16 +477,11 @@ fn build_lamina<T: Decide + topo::AtRestPolicy>(
     // The site's two keys are read out before the call: a `Surgery`
     // guard derefs, and a deref is not a two-phase borrow.
     let (target, ring) = (chain_minus(&body, hes[n - 1]), copied_plus(&body, tops[0]));
-    let n0 = body.mekr(
-        MekrSite::Cycles { target, ring },
-        EdgeCurveSpec::self_loop_circle_at(qs[0]),
-        tol,
-    )?;
-    // Each kill merges a copied vertex into its coincident original
-    // across a certified closing circle; the merged fan keeps its
-    // carriers, re-certified at the survivor under the run's band.
-    body.kev_describing(n0.he_plus, &[], tol)?;
-    zip_seam(&mut body, &hes, &tops, &qs, tol)?;
+    // Each fusion merges a copied vertex into its original, on whose
+    // stored point the copy sits: it decides nothing and moves nothing.
+    let keep = start_of(&body, target);
+    body.fuse(topo::Joint::Loops { target, ring }, keep, tol)?;
+    zip_seam(&mut body, &hes, &tops, tol)?;
 
     // ---- Phase 4: each surviving chain edge now has both halves in
     // its wall. A periodic wall's takes `Seam`; a plane wall's is a
@@ -560,6 +555,13 @@ fn copied_plus<T: Decide>(body: &Body<T>, edge: EdgeKey) -> topo::HalfEdgeKey {
         .he_plus
 }
 
+/// The vertex `he` starts at.
+fn start_of<T: Decide>(body: &Body<T>, he: topo::HalfEdgeKey) -> topo::VertexKey {
+    body.get_half_edge(he)
+        .unwrap_or_else(|| unreachable!("half-edge {he:?} was read off the live body"))
+        .start
+}
+
 /// The `−` half of the chain edge `he` walks.
 fn chain_minus<T: Decide>(body: &Body<T>, he: topo::HalfEdgeKey) -> topo::HalfEdgeKey {
     let edge = he_edge(body, he);
@@ -569,29 +571,22 @@ fn chain_minus<T: Decide>(body: &Body<T>, he: topo::HalfEdgeKey) -> topo::HalfEd
 }
 
 /// **The seam zip past its first vertex** (the lamina's and the wire's):
-/// at each chain vertex `j ≥ 1` a closing-circle `mef` at `at[j]` between
-/// the chain edge before it and the copied meridian at it, the `kev`
-/// that merges the copied vertex into its original across that circle,
-/// and the `kef` of the copied meridian before it; then the last copied
-/// meridian's `kef`. Each merged fan keeps its carriers, re-certified at
-/// the survivor under the run's band.
+/// at each chain vertex `j ≥ 1` the fusion ([`topo::Joint::Chord`])
+/// of the copied vertex into its original, across the chain edge before
+/// it and the copied meridian at it, and the `kef` of the copied
+/// meridian before it; then the last copied meridian's `kef`. Each copy
+/// sits on its original's stored point, so no fusion moves anything.
 fn zip_seam<T: Decide + topo::AtRestPolicy>(
     body: &mut Body<T>,
     hes: &[topo::HalfEdgeKey],
     tops: &[EdgeKey],
-    at: &[Point3<T>],
     tol: Tol,
 ) -> Result<(), topo::EulerOpError> {
     let n = tops.len();
     for j in 1..n {
         let (he1, he2) = (chain_minus(body, hes[j - 1]), copied_plus(body, tops[j]));
-        let nj = body.mef(
-            MefSite::Chords { he1, he2 },
-            EdgeCurveSpec::self_loop_circle_at(at[j]),
-            FaceSurface::Inherit,
-            tol,
-        )?;
-        body.kev_describing(nj.he_plus, &[], tol)?;
+        let keep = start_of(body, he1);
+        body.fuse(topo::Joint::Chord { he1, he2 }, keep, tol)?;
         let victim = copied_plus(body, tops[j - 1]);
         body.kef(victim)?;
     }
@@ -607,11 +602,11 @@ fn zip_seam<T: Decide + topo::AtRestPolicy>(
 /// used once each way at that vertex.
 ///
 /// Built as the lamina case is, with one segment: the turn is swept
-/// whole (`turn::sweep_turn`), its far copy at the original coordinates
-/// and placement (a full period is the identity), and the same seam
-/// closure — `kfmrh` of the seed into the near face, the null-edge
-/// `mekr` and its `kev`, and the `kef` of the far copy — leaves the
-/// near meridian with both halves in the wall.
+/// whole (`turn::sweep_turn`), its near vertex a copy of the far one on
+/// its stored point and its placement the original (a full period is
+/// the identity), and the same seam closure — `kfmrh` of the seed into
+/// the near face, the fusion across two loops, and the `kef` of the far
+/// copy — leaves the near meridian with both halves in the wall.
 fn build_turn_lamina<T: Decide + topo::AtRestPolicy>(
     frame: &AxisFrame<T>,
     col: &Collapsed<T>,
@@ -633,6 +628,7 @@ fn build_turn_lamina<T: Decide + topo::AtRestPolicy>(
             near: q,
             far: q,
             place_far: frame.motion.into(),
+            copy: crate::swept::Far::Copies,
         },
         theta,
         ArcSweep::Ccw,
@@ -646,15 +642,15 @@ fn build_turn_lamina<T: Decide + topo::AtRestPolicy>(
         .get_edge(near)
         .unwrap_or_else(|| unreachable!("the near rim {near:?} was just minted"))
         .he_minus;
-    let n0 = body.mekr(
-        MekrSite::Cycles {
+    let keep = start_of(&body, target);
+    body.fuse(
+        topo::Joint::Loops {
             target,
             ring: turn.far_kept,
         },
-        EdgeCurveSpec::self_loop_circle_at(q),
+        keep,
         tol,
     )?;
-    body.kev_describing(n0.he_plus, &[], tol)?;
     body.kef(turn.far_kept)?;
     let wall = face_surface_key(&body, turn.wall);
     upgrade_meridian_wrap(&mut body, near, wall, tol)?;
@@ -811,12 +807,12 @@ fn build_wire<T: Decide + topo::AtRestPolicy>(
             segment_index: i,
             detail: super::axis::LATITUDE_OFF_THE_AXIS,
         })?;
-        let m = body.mev(
+        // The full turn's far vertex is a copy of the near one.
+        let m = body.mev_copy(
             MevSite::Fan {
                 he1: hes[i],
                 he2: hes[i],
             },
-            qw[i],
             revolved_strut_spec(wire.points[i], radius, frame, theta, axis_c),
             tol,
         )?;
@@ -894,12 +890,12 @@ fn build_wire<T: Decide + topo::AtRestPolicy>(
 
     // ---- Phase 3: the seam zip — the lamina's, with the near pole as
     // its fixed start, so no `kfmrh` (an axis-anchored wire adds no
-    // handle) and no null-edge `mekr` (the tips were never duplicated):
-    // per interior vertex a closing-circle `mef` and the `kev` that
-    // merges the copied vertex into its original, then the `kef` of the
-    // copied meridian before it, and the last copied meridian's `kef`.
-    // The wire face goes with the first of them. ----
-    zip_seam(&mut body, &hes, &tops, &qw, tol)?;
+    // handle) and no `mekr` (the tips were never duplicated): per
+    // interior vertex the fusion of the copied vertex into its original,
+    // then the `kef` of the copied meridian before it, and the last
+    // copied meridian's `kef`. The wire face goes with the first of
+    // them. ----
+    zip_seam(&mut body, &hes, &tops, tol)?;
 
     // ---- Phase 4: each chain edge now has both halves in its wall. A
     // plane wall's is a slit: it goes with the pole it ends at (`kev`:
