@@ -725,16 +725,21 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
             },
         };
         let decided = decide_reported("ssi_on_locus_foot", Margin::of(proj.distance), band);
-        // A stopped foot past the zero shows no miss: it ends as its
-        // undecided sibling does, a located refusal in the band.
+        // A stopped foot bounds the sample's distance from the surface
+        // between zero and its own: past the zero that straddles the
+        // band, so it shows no miss and ends as its undecided sibling
+        // does, a located refusal.
         let decided = match (short, decided) {
-            (Some(_), Ok(Decided { sign, margin, .. })) if sign != Sign::Zero => {
-                Err(geom_core::Indeterminate {
-                    margin,
-                    terminal_sliver: false,
-                    band,
-                    predicate: Some("ssi_on_locus_foot"),
-                })
+            (Some(_), Ok(upper)) if upper.sign != Sign::Zero => {
+                match decide_reported("ssi_on_locus_foot", Margin::of(T::zero()), band) {
+                    Ok(lower) => Err(geom_core::k_stats::straddle(
+                        "ssi_on_locus_stopped_foot",
+                        lower,
+                        upper,
+                        band,
+                    )),
+                    Err(cause) => Err(cause),
+                }
             }
             (_, decided) => decided,
         };

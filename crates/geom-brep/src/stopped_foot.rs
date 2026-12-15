@@ -14,7 +14,7 @@ use geom::{
 use geom_core::{Band, CertifiedBounds, Decide, Margin, Point2, Point3, Sign};
 
 /// Whether `distance` decides within the band's zero, under `row`.
-pub(crate) fn within<T: Decide>(row: &'static str, distance: T, band: Band) -> bool {
+pub(crate) fn stopped_within<T: Decide>(row: &'static str, distance: T, band: Band) -> bool {
     matches!(
         crate::dihedral::decide_reported(row, Margin::of(distance), band),
         Ok(decided) if decided.sign == Sign::Zero
@@ -38,7 +38,7 @@ pub fn surface_foot<T: Decide + CertifiedBounds>(
     row: &'static str,
 ) -> Result<SurfaceProjection<T>, SurfaceProjectionInconclusive> {
     run.or_else(|short| match surface.stopped_at(p, &short) {
-        Some(foot) if within(row, foot.distance, band) => Ok(foot),
+        Some(foot) if stopped_within(row, foot.distance, band) => Ok(foot),
         _ => Err(short),
     })
 }
@@ -56,7 +56,7 @@ pub fn curve_foot<T: Decide + CertifiedBounds>(
     row: &'static str,
 ) -> Result<Projection3<T>, ProjectionInconclusive> {
     run.or_else(|short| match curve.stopped_at(p, &short) {
-        Some(foot) if within(row, foot.distance, band) => Ok(foot),
+        Some(foot) if stopped_within(row, foot.distance, band) => Ok(foot),
         _ => Err(short),
     })
 }
@@ -74,7 +74,7 @@ pub fn chart_curve_foot<T: Decide + CertifiedBounds>(
     row: &'static str,
 ) -> Result<Projection2<T>, ProjectionInconclusive> {
     run.or_else(|short| match curve.stopped_at(p, &short) {
-        Some(foot) if within(row, foot.distance, band) => Ok(foot),
+        Some(foot) if stopped_within(row, foot.distance, band) => Ok(foot),
         _ => Err(short),
     })
 }

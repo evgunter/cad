@@ -132,6 +132,12 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("WALL_FRAME"),
     // The forwarders that hand on their callers' names, declared so
     // those names are read.
+    // `stopped_foot`'s readers of a projection at the band, each handed
+    // its caller's name.
+    NameCarrier::Call("stopped_within"),
+    NameCarrier::Call("surface_foot"),
+    NameCarrier::Call("curve_foot"),
+    NameCarrier::Call("chart_curve_foot"),
     NameCarrier::Call("frame_seam"),
     NameCarrier::Call("apart_in_order_as"),
     NameCarrier::Call("agreed"),

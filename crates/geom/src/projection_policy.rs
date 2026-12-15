@@ -68,17 +68,21 @@
 //!
 //! # Where Newton stops
 //!
-//! An iteration **settles** on the cosine condition, or on an exact zero
-//! step: a clamp at the domain's edge pins the parameter, or the iterate
-//! is Newton's fixed point in `f64`. Either is a foot.
+//! An iteration **settles** on the cosine condition, or where its
+//! iterates repeat: Newton in `f64` is a deterministic map, so an iterate
+//! it has held before is a cycle no further step leaves, and the run has
+//! gone as far as the arithmetic takes it. An exact zero step is the
+//! cycle of one (a clamp at the domain's edge pins the parameter, or the
+//! iterate is Newton's fixed point), and the foot is that iterate; on a
+//! longer cycle it is the cycle's nearest iterate. No length is compared
+//! with a threshold, so a point off a surface by less than the
+//! coordinates can resolve settles where its iterates circle, as a point
+//! near the origin does.
 //!
-//! Otherwise it **stops short** ([`ProjectionStop`]): where an iterate
-//! repeats one it has held (Newton in `f64` is a deterministic map, so a
-//! repeated iterate is a cycle no further step leaves), where its
-//! arithmetic degenerates, or at its budget. No length is compared with
-//! a threshold, so where the arithmetic ends Newton's fall, a point a
-//! kilometre from the origin stops as a point near it does; the run
-//! cannot tell that from a run still on its way, and does not try.
+//! Otherwise it **stops short** ([`ProjectionStop`]): its arithmetic
+//! degenerates, or its budget runs out before an iterate repeats. A run
+//! a kilometre out may wander within its rounding for the whole budget
+//! without repeating, and cannot tell that from a run still on its way.
 //!
 //! # Stopping short
 //!
@@ -154,8 +158,6 @@ pub const PROJECT_SEEDS_PER_SPAN: usize = 8;
 /// Newton stops").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProjectionStop {
-    /// An iterate repeated one the run had held: a cycle.
-    Cycle,
     /// The arithmetic degenerated: an iterate with no span, or a step
     /// that is not a number.
     Degenerate,
@@ -166,7 +168,6 @@ pub enum ProjectionStop {
 impl core::fmt::Display for ProjectionStop {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(match self {
-            Self::Cycle => "its iterates cycled",
             Self::Degenerate => "its arithmetic degenerated",
             Self::Budget => "its budget ran out",
         })
@@ -174,9 +175,10 @@ impl core::fmt::Display for ProjectionStop {
 }
 
 /// **The iterates a run has held** (module docs, "Where Newton stops"),
-/// to read a cycle off: at most [`PROJECT_MAX_ITERS`], one a step.
+/// each with its distance, to read a cycle off: at most
+/// [`PROJECT_MAX_ITERS`], one a step.
 pub(crate) struct Held<P: Copy + PartialEq> {
-    held: [Option<P>; PROJECT_MAX_ITERS],
+    held: [Option<(P, f64)>; PROJECT_MAX_ITERS],
     count: usize,
 }
 
@@ -188,17 +190,27 @@ impl<P: Copy + PartialEq> Held<P> {
         }
     }
 
-    /// Holds `at`, the iterate a step was taken from.
-    pub(crate) fn hold(&mut self, at: P) {
+    /// Holds `at`, the iterate a step was taken from, at `distance`.
+    pub(crate) fn hold(&mut self, at: P, distance: f64) {
         if let Some(slot) = self.held.get_mut(self.count) {
-            *slot = Some(at);
+            *slot = Some((at, distance));
             self.count += 1;
         }
     }
 
-    /// Whether `next` is an iterate already held.
-    pub(crate) fn repeats(&self, next: P) -> bool {
-        self.held[..self.count].contains(&Some(next))
+    /// Where `next` is an iterate already held, the nearest iterate of
+    /// the cycle it closes (from that iterate on); a NaN distance is
+    /// never the nearest while another is a number.
+    pub(crate) fn cycle(&self, next: P) -> Option<P> {
+        let held = &self.held[..self.count];
+        let first = held
+            .iter()
+            .position(|h| h.is_some_and(|(p, _)| p == next))?;
+        held[first..]
+            .iter()
+            .flatten()
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|&(at, _)| at)
     }
 }
 

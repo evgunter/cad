@@ -613,10 +613,12 @@ impl<T: CertifiedBounds> Pair<'_, T> {
         let [x, y, z] = midpoint(&c);
         let (u, v) = match chart.project_at(Point3::new(x, y, z)) {
             Ok(foot) => (foot.u, foot.v),
-            Err(short) => {
-                crate::stopped_foot::within("spline_face_end_foot", short.nearest_distance, band)
-                    .then_some((short.nearest_u, short.nearest_v))?
-            }
+            Err(short) => crate::stopped_foot::stopped_within(
+                "spline_face_end_foot",
+                short.nearest_distance,
+                band,
+            )
+            .then_some((short.nearest_u, short.nearest_v))?,
         };
         let at = [end, u, v];
         Some(End {

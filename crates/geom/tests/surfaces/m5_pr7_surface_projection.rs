@@ -355,8 +355,8 @@ fn the_sweep_and_the_newton_jets_mint_their_unknowns() {
 /// **A point on a surface a kilometre out stops on its own iterates.**
 /// The bump moved to `(1000, −1000, 500)`, projected from points of its
 /// own at nine places: one float spacing there is past 1e-13 m, so the
-/// cosine reads rounding and the run settles on an exact zero step or
-/// stops short at a cycle or the budget. Every run hands back a foot
+/// cosine reads rounding and the run settles where its iterates repeat,
+/// or stops short at its budget. Every run hands back a foot
 /// within 1e-11 m of its point — settled, or the nearest iterate of a run
 /// that stopped short — and the row asserts that some run did stop
 /// short, so the stopped path is read. Red against a run refused with no
@@ -377,7 +377,7 @@ fn a_point_on_a_far_surface_stops_with_its_nearest_iterate_on_it() {
             Err(short) => {
                 stopped += 1;
                 assert!(
-                    matches!(short.stop, ProjectionStop::Cycle | ProjectionStop::Budget),
+                    short.stop == ProjectionStop::Budget,
                     "({u}, {v}): a far run stops on its iterates: {short:?}"
                 );
                 let foot = far

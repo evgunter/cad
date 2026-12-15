@@ -25,12 +25,12 @@
 //!   clamped to the knot domain (clamped-v1 curves; periodic
 //!   wraparound is a designed absence until the periodic form exists).
 //! - **Settling**: the Book's *cosine* condition
-//!   `|g| ≤` [`PROJECT_EPS_COSINE`]`·|C′|·|C − P|`, or an exact zero
-//!   step along the curve, `|Δt|·|C′| = 0` (a domain-end foot settles
-//!   there: the clamp pins `t`).
+//!   `|g| ≤` [`PROJECT_EPS_COSINE`]`·|C′|·|C − P|`, an exact zero step
+//!   along the curve, `|Δt|·|C′| = 0` (a domain-end foot settles there:
+//!   the clamp pins `t`), or an iterate repeated, at the nearest iterate
+//!   of the cycle it closes.
 //! - **Stopping short** (`crate::projection_policy`, "Where Newton
-//!   stops"): an iterate repeated, degenerate arithmetic, or the budget
-//!   end the run in the typed [`ProjectionInconclusive`], which carries
+//!   stops"): degenerate arithmetic or the budget end the run in the typed [`ProjectionInconclusive`], which carries
 //!   the nearest iterate, a distance bound from above and nothing
 //!   tighter — never a foot.
 //!
@@ -105,9 +105,10 @@ macro_rules! nurbs_project {
         /// its two exits.** Its coefficient is the
         /// cosine acceptance quantity itself, so on the *cosine* exit
         /// the dropped term is at most `ε₂·|C′|·|dt*/dp|` — small, not
-        /// zero. The *zero-step* exit fires at any foot whose step is
-        /// exactly zero — domain-end feet land there, and are not the
-        /// only ones that do — and holds no orthogonality condition, so there
+        /// zero. The *cycle* exit (a zero step its cycle of one) fires at
+        /// any foot whose iterates repeat — domain-end feet land there,
+        /// and are not the only ones that do — and holds no
+        /// orthogonality condition, so there
         /// the coefficient is bounded only by `|C′|`. Every VALUE channel is
         /// the plain-`T` run's bit-identically (D9); only the tangents
         /// are at stake, and `geom/tests/dual_foot_tangent.rs` pins both
@@ -242,9 +243,12 @@ macro_rules! nurbs_project {
                             ..settled
                         });
                     }
-                    held.hold(t);
-                    if held.repeats(tn) {
-                        break ProjectionStop::Cycle;
+                    held.hold(t, dist);
+                    if let Some(ct) = held.cycle(tn) {
+                        if let Some(foot) = self.foot_at(p, ct, iterations) {
+                            return Ok(foot);
+                        }
+                        break ProjectionStop::Degenerate;
                     }
                     t = tn;
                 };
@@ -270,16 +274,21 @@ macro_rules! nurbs_project {
                 p: $Point<T>,
                 short: &ProjectionInconclusive,
             ) -> Option<$Projection<T>> {
-                let t = short.nearest_t;
+                self.foot_at(p, short.nearest_t, short.iterations)
+            }
+
+            /// The curve's point at the iterate `t` as a foot of `p`, at
+            /// the consumer's scalar; `None` where `t` has no span.
+            fn foot_at(&self, p: $Point<T>, t: f64, iterations: usize) -> Option<$Projection<T>> {
                 let span = self.span_at(t)?;
-                // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — stopped_at:
-                //   the nearest iterate a stopped run held, the foot it returns
+                // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — foot_at:
+                //   an iterate a run held, the foot it returns
                 let foot = span.eval_in_span(T::from_computed(t));
                 Some($Projection {
                     t,
                     foot,
                     distance: (foot - p).norm(),
-                    iterations: short.iterations,
+                    iterations,
                 })
             }
         }

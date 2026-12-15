@@ -43,10 +43,10 @@
 //!   `|S_u·r| ≤ ε₂·|S_u|·|r|` **and** `|S_v·r| ≤ ε₂·|S_v|·|r|` with
 //!   ε₂ = [`PROJECT_EPS_COSINE`]; or an exact zero step through the
 //!   chart, `|Δu·S_u + Δv·S_v| = 0` (a domain-edge foot settles there:
-//!   the clamp pins the parameters).
+//!   the clamp pins the parameters); or an iterate repeated, at the
+//!   nearest iterate of the cycle it closes.
 //! - **Stopping short** (`crate::projection_policy`, "Where Newton
-//!   stops"): an iterate repeated, degenerate arithmetic, or the budget
-//!   end the run in the typed [`SurfaceProjectionInconclusive`], which
+//!   stops"): degenerate arithmetic or the budget end the run in the typed [`SurfaceProjectionInconclusive`], which
 //!   carries the nearest iterate, a distance bound from above and
 //!   nothing tighter — never a foot.
 //!
@@ -83,8 +83,9 @@ use crate::surfaces::NurbsSurface;
 /// exits** — the *cosine* one, where its coefficients
 /// are the acceptance quantities in both directions and the dropped terms
 /// are at most `ε₂·|S_u|·|du*/dp|` and `ε₂·|S_v|·|dv*/dp|`. The
-/// *zero-step* exit fires at any foot whose step is exactly zero rather
-/// than only at a domain edge, and holds no orthogonality condition.
+/// *cycle* exit (a zero step its cycle of one) fires at any foot whose
+/// iterates repeat rather than only at a domain edge, and holds no
+/// orthogonality condition.
 /// Every VALUE channel is the plain-`T` run's bit-identically (D9); only
 /// the tangents are at stake; `geom/tests/dual_foot_tangent.rs` pins it.
 /// The curve half's type carries the same analysis in one parameter.
@@ -288,9 +289,12 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
                     ..settled
                 });
             }
-            held.hold((u, v));
-            if held.repeats((un, vn)) {
-                break ProjectionStop::Cycle;
+            held.hold((u, v), dist);
+            if let Some((cu, cv)) = held.cycle((un, vn)) {
+                if let Some(foot) = self.foot_at(p, (cu, cv), iterations) {
+                    return Ok(foot);
+                }
+                break ProjectionStop::Degenerate;
             }
             u = un;
             v = vn;
@@ -318,17 +322,27 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         p: Point3<T>,
         short: &SurfaceProjectionInconclusive,
     ) -> Option<SurfaceProjection<T>> {
-        let (u, v) = (short.nearest_u, short.nearest_v);
+        self.foot_at(p, (short.nearest_u, short.nearest_v), short.iterations)
+    }
+
+    /// The surface's point at the iterate `(u, v)` as a foot of `p`, at
+    /// the consumer's scalar; `None` where the iterate has no window.
+    fn foot_at(
+        &self,
+        p: Point3<T>,
+        (u, v): (f64, f64),
+        iterations: usize,
+    ) -> Option<SurfaceProjection<T>> {
         let win = self.window_at(u, v)?;
-        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — stopped_at:
-        //   the nearest iterate a stopped run held, the foot it returns
+        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — foot_at:
+        //   an iterate a run held, the foot it returns
         let foot = win.eval_in_span(T::from_computed(u), T::from_computed(v));
         Some(SurfaceProjection {
             u,
             v,
             foot,
             distance: (foot - p).norm(),
-            iterations: short.iterations,
+            iterations,
         })
     }
 }
