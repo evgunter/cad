@@ -2575,3 +2575,101 @@ fn a_cusp_is_read_only_on_an_edge_both_faces_hold() {
         "the fold reads embedded, or as a cusp: {got:?}"
     );
 }
+
+// ---- reviewer B probes (not for merge) ----
+#[cfg(test)]
+mod revb_probes {
+    use super::*;
+    use crate::rest_facts::SpanTie;
+
+    fn vtx(body: &Body<f64>, p: [f64; 3], not: &[VertexKey]) -> Vec<VertexKey> {
+        body.vertex_points()
+            .filter(|(v, q)| q.equals_exactly(Point3::from_array(p)) && !not.contains(v))
+            .map(|(v, _)| v)
+            .collect()
+    }
+    fn edge_between(body: &Body<f64>, a: VertexKey, b: VertexKey) -> crate::EdgeKey {
+        body.edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                let (s, t) = crate::query::edge_ends(body, e);
+                (s, t) == (a, b) || (s, t) == (b, a)
+            })
+            .expect("edge")
+    }
+    /// part tied along the cube edge y=z=0 over [x0,x1], part corner at x0.
+    fn span_probe(what: &str, part: Part, x1: f64, flip: bool) {
+        let (body, corners, cube) = cube_and_parts(&[part]);
+        let c = corners[0];
+        let far = vtx(&body, [x1, 0.0, 0.0], &[c]);
+        let far = *far.iter().find(|&&v| {
+            body.edges().any(|(e, _)| {
+                let (s, t) = crate::query::edge_ends(&body, e);
+                (s, t) == (c, v) || (s, t) == (v, c)
+            })
+        }).expect("far");
+        let edge = edge_between(&body, c, far);
+        let span = if flip {
+            SpanTie { edges: [edge, cube], ends: [far, c] }
+        } else {
+            SpanTie { edges: [cube, edge], ends: [c, far] }
+        };
+        let got = verdict_tied(
+            &body,
+            RecordTies {
+                on_edges: vec![(c, cube), (far, cube)],
+                spans: vec![span],
+                ..RecordTies::default()
+            },
+        );
+        eprintln!("REVB {what} flip={flip}: {got:?}");
+    }
+    #[test]
+    fn revb_spans() {
+        let rows: [(&str, Part); 5] = [
+            ("pin3 fold onto y=0", ([0.3, 0.0, 0.0], [0.4, 0.0, 0.0], [0.0, -0.3, 0.0], [0.0, 0.0, 0.3])),
+            ("fold onto z=0", ([0.3, 0.0, 0.0], [0.4, 0.0, 0.0], [0.0, 0.3, 0.0], [0.0, 0.0, -0.3])),
+            ("inside the cube", ([0.3, 0.0, 0.0], [0.4, 0.0, 0.0], [0.0, 0.0, 0.2], [0.0, 0.2, 0.0])),
+            ("angled into cube", ([0.3, 0.0, 0.0], [0.4, 0.0, 0.0], [0.0, 0.2, 0.1], [0.0, -0.1, -0.3])),
+            ("opposite quadrant (legit)", ([0.3, 0.0, 0.0], [0.4, 0.0, 0.0], [0.0, 0.0, -0.3], [0.0, -0.3, 0.0])),
+        ];
+        for (what, part) in rows {
+            for flip in [false, true] {
+                span_probe(what, part, 0.7, flip);
+            }
+        }
+    }
+    #[test]
+    fn revb_thin() {
+        for t in [1e-2, 1e-3, 1e-5, 1e-7] {
+            span_probe(&format!("thin fold y=0 t={t}"), ([0.3, 0.0, 0.0], [0.4, 0.0, 0.0], [0.0, -0.3, 0.0], [0.0, 0.0, t]), 0.7, false);
+            span_probe(&format!("thin-y fold y=0 t={t}"), ([0.3, 0.0, 0.0], [0.4, 0.0, 0.0], [0.0, -t, 0.0], [0.0, 0.0, 0.3]), 0.7, false);
+            span_probe(&format!("thin inside t={t}"), ([0.3, 0.0, 0.0], [0.4, 0.0, 0.0], [0.0, 0.0, t], [0.0, t, 0.0]), 0.7, false);
+            span_probe(&format!("tilt-in t={t}"), ([0.3, 0.0, 0.0], [0.4, 0.0, 0.0], [0.0, -0.3, 0.0], [0.0, t, 0.3]), 0.7, false);
+            for (what, part) in [
+                ("VE thin fold y=0", ([0.5, 0.0, 0.0], [-t, 0.0, t], [t, 0.0, t], [0.0, -0.3, 0.0])),
+                ("VE thin-y fold y=0", ([0.5, 0.0, 0.0], [-0.2, 0.0, 0.2], [0.2, 0.0, 0.2], [0.0, -t, 0.0])),
+            ] {
+                let (body, corners, cube) = cube_and_parts(&[part]);
+                let got = verdict_tied(&body, RecordTies { on_edges: vec![(corners[0], cube)], ..RecordTies::default() });
+                eprintln!("REVB {what} t={t}: {got:?}");
+            }
+        }
+    }
+    #[test]
+    fn revb_ve_folds() {
+        let rows: [(&str, Part); 3] = [
+            ("VE fold onto y=0", ([0.5, 0.0, 0.0], [-0.2, 0.0, 0.2], [0.2, 0.0, 0.2], [0.0, -0.3, 0.0])),
+            ("VE fold onto z=0", ([0.5, 0.0, 0.0], [0.2, 0.2, 0.0], [-0.2, 0.2, 0.0], [0.0, 0.0, -0.3])),
+            ("VE control resting", resting([0.5, 0.0, 0.0])),
+        ];
+        for (what, part) in rows {
+            let (body, corners, cube) = cube_and_parts(&[part]);
+            let got = verdict_tied(
+                &body,
+                RecordTies { on_edges: vec![(corners[0], cube)], ..RecordTies::default() },
+            );
+            eprintln!("REVB {what}: {got:?}");
+        }
+    }
+}
