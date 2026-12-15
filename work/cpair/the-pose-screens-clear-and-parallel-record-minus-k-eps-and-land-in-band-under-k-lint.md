@@ -115,3 +115,15 @@ escalation was `curve_pair_pose_parallel` now first-escalate on
 The owed answer above (whether a screen whose margin is its own pad
 should record it, and whether the pad belongs at the band's edge) now
 has this box-lane case beside the k-lint one.
+
+## 2026-12-15: `_clear` reads its floor no less than zero
+
+`Polish::closest` now decides `max(clear − reach, 0)`, a lower bound on a
+distance, against the band. That prunes the same windows as before: it is
+Positive exactly where `clear − reach` was. Where the clearance is zero
+and `reach = e`, it records exactly `0`, Zero, at every scalar. It no
+longer records `−Kε` (definite) or `−Kε + δ` (in band). So the
+zero-clearance samples this row counted leave rule 1 and the definite
+twins. A true gap of less than `e` past the reach is still in band, as
+any gap is. This has not been re-measured by a sweep. `_parallel` and `_tilt` are not
+changed, so the row's question still stands for them.
