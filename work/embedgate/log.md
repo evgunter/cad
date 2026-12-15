@@ -503,3 +503,6 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - face_face_touch still has 3 reds: the two blockers, plus the unrecorded tangent line. the_void_and_material_pinches went green with 9376.
 - New landing-census miss: sweep a_coaxial_kiss_along_a_circle::a_notch_above_the_ball_on_a_torus_answers_typed_or_at_its_closed_form. It is red on the gate at 02521bcdfc (EmbeddingUncertified 1v9/3v1, Edge 7v7, Departure) and green on main adb627477f. Owner not yet traced; the gate lane traces it after 9405. Landing-census total: 52.
 - 2026-12-15 14:43Z (orchestrator): correction: PR 9394's head is b7588f7ff6, not 54c4ecc0d3.
+- 2026-12-15 14:45Z (orchestrator): edge-point-ties is at 860e88697b. The FaceFace row is now P1, with the touch-line spec appended.
+  - New row: a-two-solid-union-finishes-without-its-cap-circles-point-touch-records. `keeping(&u.body, face_face)` finishes Ok without either cap circle's EF record. That is a possible false Ok, so I raised it to P1, and the gate lane confirms it outside the test helper.
+  - The crossing unit has started on edge-point-ties, with a general TiePoint as its point name.
