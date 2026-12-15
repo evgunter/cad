@@ -199,23 +199,19 @@ pub(super) fn sweep(
     // Whether the wall's slope off the partner along `u` or `v` over a
     // cell is decided off zero: `φ`'s partial over the closed cell
     // ([`ChartPhi::partial_closed`]), over the upper bounds of `‖∇f‖` and
-    // `‖S_d‖` there. `∇f` and the reading about the cell's middle serve
-    // both directions.
+    // `‖S_d‖` there.
     let chart = ChartPhi(phi);
     let regular = |cell: UvRect| {
         cell.window().is_some_and(|w| {
-            let q = phi.framed(boxes.rect_box(w));
-            let n = phi.gradient(q);
-            let length = Interval::from_certified(phi.gradient_sup(q));
-            let about = chart.about_middle(boxes, w);
+            let at = chart.closed(boxes, w);
+            let length = Interval::from_certified(at.length);
             [true, false].into_iter().any(|along_u| {
                 let speed = boxes.speed_sup(w, along_u);
                 if !(speed.is_finite() && speed > 0.0) {
                     return false;
                 }
-                let partial =
-                    ChartPhi::partial_closed(boxes, w, along_u, [n.x, n.y, n.z], about.as_ref());
-                let slope = partial / (length * Interval::from_certified(speed));
+                let slope = ChartPhi::partial_closed(boxes, &at, along_u)
+                    / (length * Interval::from_certified(speed));
                 off_as("spline_sweep_regular", Margin::levered(slope, extent))
             })
         })

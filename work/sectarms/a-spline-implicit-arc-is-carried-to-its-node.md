@@ -79,4 +79,7 @@ Two parts of "Done when" wait:
   about 36 s at ε 1e-9 (debug), with the node's region capped as the
   sweep now caps it, so the prototypes' uncapped region is ruled out as
   the cause. That points at limb 3's first-order reading of `∇φ`
-  (`chart_transverse_margin`); which box pinched was not read.
+  (`chart_transverse_margin`); which box pinched was not read. Moving
+  the crease pass's `along_line` onto `ChartPhi` would read crease-line
+  windows, which `deriv_box_closed` reads from one side
+  (`a-zero-width-window-on-a-crease-reads-its-derivative-from-one-side`).

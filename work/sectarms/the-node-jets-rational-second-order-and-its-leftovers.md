@@ -36,7 +36,7 @@ about the middle adds about 13 % to `regular` on a polynomial wall
 100 % on a rational one (10–17 ms against 9–15 ms), so `regular` roughly
 doubles on a rational wall. The one committed sweep row on a rational
 wall, `curved::rows::a_side_lying_on_the_sphere_is_a_side_region`
-(`standing`, weight `1/√2`), reads 7 cells, so no row measures that
+(`standing`, weight `1/√2`), reads 3 times over 1 cell, so no row measures that
 cost. The unit: commit a rational row through the sweep with a real
 cell count, then weigh the native-net reading against it.
 
