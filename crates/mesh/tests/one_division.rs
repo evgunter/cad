@@ -57,6 +57,20 @@ fn one_rim(r: f64, frac: f64, inside: bool) -> topo::AtRestBody<f64> {
     torus_less(false, r, (FRAC_PI_4 + off).cos(), -2.0)
 }
 
+/// Whether the run's ε is too coarse for the boolean to cut a torus whose
+/// tube is a thousandth of its ring (at ε 1e-6 it refuses the cut, a ring's
+/// homing undecided): the rows on those bodies stand down there.
+fn thin_tubes_unbuilt(what: &str) -> bool {
+    let unbuilt = common::eps() >= 1e-6;
+    if unbuilt {
+        test_utils::vacuity::stood_down(
+            &format!("ε = {}", common::eps()),
+            &format!("the boolean does not cut a torus of tube 0.001 at this ε, so {what}"),
+        );
+    }
+    unbuilt
+}
+
 /// Azimuth about `y`.
 fn azimuth(p: Point3<f64>) -> f64 {
     p.z.atan2(p.x)
@@ -207,6 +221,9 @@ fn a_rims_end_inside_another_rims_chord_span_takes_a_chord_point_there() {
 /// angular cap allows.
 #[test]
 fn the_worked_case_declines_the_point_beside_its_rims_end_and_meshes() {
+    if thin_tubes_unbuilt("this row asserts NOTHING about the worked case here") {
+        return;
+    }
     let body = one_rim(0.001, 0.0127, true);
     let mesh = divided("the worked case", &body, 1e9);
     assert_eq!(triangles(&mesh), 108, "main's count");
@@ -249,6 +266,9 @@ fn the_worked_case_declines_the_point_beside_its_rims_end_and_meshes() {
 /// rim chord across that half step); under the division it meshes.
 #[test]
 fn the_worked_case_half_a_step_from_a_division_point_meshes() {
+    if thin_tubes_unbuilt("this row asserts NOTHING about the half step here") {
+        return;
+    }
     let body = one_rim(0.001, 0.5, true);
     for delta in [1e9, 1.0] {
         divided("tube 0.001, half a step", &body, delta);
@@ -263,6 +283,7 @@ fn the_worked_case_half_a_step_from_a_division_point_meshes() {
 /// with the end past the point fold nowhere and mesh at 108 too.
 #[test]
 fn the_cells_that_fold_under_the_division_alone_mesh_at_mains_count() {
+    let thin = thin_tubes_unbuilt("its three cells of that tube are not read");
     for (r, frac) in [
         (0.001, 0.0127),
         (0.001, 0.03),
@@ -270,6 +291,9 @@ fn the_cells_that_fold_under_the_division_alone_mesh_at_mains_count() {
         (0.01, 0.04),
         (0.01, 0.076),
     ] {
+        if thin && r < 0.01 {
+            continue;
+        }
         for inside in [true, false] {
             let what = format!("tube {r}, {frac} of a step, inside {inside}");
             let mesh = divided(&what, &one_rim(r, frac, inside), 1e9);

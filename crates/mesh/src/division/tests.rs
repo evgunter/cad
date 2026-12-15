@@ -5,6 +5,21 @@
 use geom_core::{Point2, Tol};
 use profile::RawLoop as _;
 
+/// Whether the run's ε is too coarse for the boolean to cut a torus whose
+/// tube is a thousandth of its ring (it refuses the cut, a ring's homing
+/// undecided at ε 1e-6): the rows on those bodies stand down there.
+fn thin_tubes_unbuilt(what: &str) -> bool {
+    let eps = Tol::witness().eps();
+    let unbuilt = eps >= 1e-6;
+    if unbuilt {
+        test_utils::vacuity::stood_down(
+            &format!("ε = {eps}"),
+            &format!("the boolean does not cut a torus of tube 0.001 at this ε, so {what}"),
+        );
+    }
+    unbuilt
+}
+
 /// The clearance's means' verdicts (`trimmed::Verdict`) counted over a
 /// test process, for the row that counts each kind.
 static KEPT: [std::sync::atomic::AtomicUsize; 5] =
@@ -411,11 +426,14 @@ fn laid(
 #[test]
 fn the_division_reads_no_order() {
     use std::f64::consts::FRAC_PI_4;
-    let bodies = [
-        torus_less(0.1, 0.85, -2.0),
-        torus_less(0.05, 0.8, 0.0),
-        torus_less(0.001, (FRAC_PI_4 - 0.0127 * FRAC_PI_4).cos(), -2.0),
-    ];
+    let mut bodies = vec![torus_less(0.1, 0.85, -2.0), torus_less(0.05, 0.8, 0.0)];
+    if !thin_tubes_unbuilt("the worked case's order is not read") {
+        bodies.push(torus_less(
+            0.001,
+            (FRAC_PI_4 - 0.0127 * FRAC_PI_4).cos(),
+            -2.0,
+        ));
+    }
     for (i, body) in bodies.iter().enumerate() {
         for delta in [1e9, 0.1] {
             let (ts, forward) = laid_with(body, delta, |_| {});
@@ -980,6 +998,11 @@ fn a_point_the_lens_cut_adds_to_a_rim_is_a_line_of_its_run() {
 #[test]
 fn the_means_keeps_its_line_in_each_way_it_names_and_counts_them() {
     use std::f64::consts::FRAC_PI_4;
+    if thin_tubes_unbuilt(
+        "nor some of the controls, and this row asserts NOTHING about the counts here",
+    ) {
+        return;
+    }
     let controls: Vec<(bool, f64, f64, f64, usize)> = vec![
         (false, 0.1, 0.54, -2.0, 0),
         (false, 0.1, 0.55, -2.0, 0),
@@ -1051,13 +1074,19 @@ fn the_means_keeps_its_line_in_each_way_it_names_and_counts_them() {
 #[test]
 fn a_rims_chord_points_stand_more_than_the_merge_apart() {
     use std::f64::consts::FRAC_PI_4;
-    let bodies = [
+    let mut bodies = vec![
         torus_less(0.1, 0.85, -2.0),
         torus_less(0.05, 0.8, 0.0),
         quarter_torus_less(0.05, 0.8798, 0.015),
         torus_less(0.1, 0.7071067811865493, -2.0),
-        torus_less(0.001, (FRAC_PI_4 - 0.0127 * FRAC_PI_4).cos(), -2.0),
     ];
+    if !thin_tubes_unbuilt("the worked case's chord points are not read") {
+        bodies.push(torus_less(
+            0.001,
+            (FRAC_PI_4 - 0.0127 * FRAC_PI_4).cos(),
+            -2.0,
+        ));
+    }
     // And the one-rim cell with one rim's end moved a quarter of the merge
     // below the other rim's end at the same angle: the two are one line, at
     // the moved end, inside the other rim's arc, which owns the line's other
@@ -1196,6 +1225,9 @@ fn a_walked_face_beside_a_rim_asks_the_rims_count() {
 #[test]
 fn a_division_point_is_declinable_only_within_the_sizings_bound() {
     use std::f64::consts::FRAC_PI_4;
+    if thin_tubes_unbuilt("this row asserts NOTHING about the decline's bound here") {
+        return;
+    }
     let at_45 = |frac: f64| {
         let body = torus_less(0.001, (FRAC_PI_4 - frac * FRAC_PI_4).cos(), -2.0);
         let (_, division) = laid_with(&body, 1e9, |_| {});
