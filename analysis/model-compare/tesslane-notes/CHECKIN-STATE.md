@@ -1441,3 +1441,8 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 
 ## 2026-12-15 01:10Z
 - Fork 12: both answered 53 (ev12/A-add53-0108Z.md, B-add53-0108Z.md): AGREED on three cases (crossing edge takes a point, division point stays; non-crossing edge ending on the rim within the clearance: point laid on no rim/face of the run, end serves; third case: no rule, count it) and on which node (row beside a rim, every face the rim borders, run-wide). DIFFER on the page: A = means only; B = clause in the principle. Lane item 1 (ev12/lane-item1-0108Z.md): at tube 0.001 State 3 refuses 1e-2..0.0625 step, clean from 0.065; State 2 clean throughout; MAIN refuses with the end 0.5 and 0.9 step inside (5v1, 18 rounds). Item 2 rest (ev12/lane-item2rest-0109Z.md): tube 0.0003 and x100 refuse under State 3. Addendum 55 (problem @ eecd2ea557) sent 01:11Z. Lane: three-way count, case 2 build, 0.0627/0.0630 under State 2, what main's 5v1 fold is. Next addendum = 56.
+
+## 2026-12-15 01:10Z CHECK-IN
+- main 5e22e81862 (PR 9324's merge); only tracker commit for work/tesslane since 401fe516a2 is my own 93aaed423b. No new comment from Ev on 8752, 8761, 9304, 9299, 9308, 9312 since 23:52:16Z.
+- Lanes alive: 9299 implementer RUNNING (task summary says "timing probes running; two golden-digest rows fail on head" -> ASK when it reports: which rows, on main too?); 9312 reviewer RUNNING (release timings compiling); 9312 implementer RUNNING (cull at 0.034 s debug; awaiting release timings); fork-12 lane RUNNING; designer A idle (answered), B running.
+- Correction: the fork record's heading "Addendum 53 answered ... (01:11Z)" and "Sent 01:11Z" were written when the clock read 01:10Z.
