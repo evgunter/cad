@@ -24912,7 +24912,7 @@ mod edges_meet_rows {
 
     /// The reading as words: its kind, and a point meeting's place and
     /// parameter on each edge, the pair's edges named by `names`.
-    fn said<T: Decide + geom_core::Bounds>(
+    fn said<T: Decide>(
         read: Result<super::EdgePairReading<T>, EdgesUnread>,
         names: impl Fn(EdgeKey) -> &'static str,
     ) -> String {
@@ -24921,15 +24921,15 @@ mod edges_meet_rows {
                 EdgesMeeting::Nowhere => "nowhere".into(),
                 EdgesMeeting::Along(_) => "along".into(),
                 EdgesMeeting::Point(met) => {
-                    let mut on: Vec<(&str, [f64; 2])> = read
+                    let mut on: Vec<(&str, String)> = read
                         .edges
                         .iter()
                         .zip(met.params)
-                        .map(|(&e, t)| (names(e), [t.lo(), t.hi()]))
+                        .map(|(&e, t)| (names(e), format!("{t:?}")))
                         .collect();
                     on.sort_by(|x, y| x.0.cmp(y.0));
                     let p = met.point;
-                    format!("point at {:?} {on:?}", [p.x.lo(), p.y.lo(), p.z.lo()])
+                    format!("point at {p:?} {on:?}")
                 }
             },
             Err(EdgesUnread::NotOne) => "not one".into(),
@@ -24948,7 +24948,7 @@ mod edges_meet_rows {
     /// takes the pair in the order it is asked.
     #[test]
     fn a_pair_is_read_in_key_order_whichever_order_it_is_asked_in() {
-        fn rows<T: Decide + crate::props::AtRestPolicy + geom_core::Bounds>() -> [String; 2] {
+        fn rows<T: Decide + crate::props::AtRestPolicy>() -> [String; 2] {
             let mut body = Body::<T>::new();
             let long = lone(
                 &mut body,

@@ -243,7 +243,7 @@ pub(crate) struct PendingRow {
     /// which backs no touch.
     pub(crate) margin: Option<MarginDiag>,
     /// Where it was decided.
-    pub(crate) site: crate::DecisionSite,
+    pub(in crate::boolean) site: crate::DecisionSite,
 }
 
 impl PendingRow {
