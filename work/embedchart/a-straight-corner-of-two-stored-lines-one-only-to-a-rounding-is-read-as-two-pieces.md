@@ -39,3 +39,11 @@ Designer 1 (`embedchart/design-straight-rounding-1`, `notes/design-straight-roun
 ## What is left (open)
 
 The keel `a_fate_corner_inside_an_edge_of_its_faces_division_builds`, turned about z. Certifying it would take reading `V` on a face's carrier within a rounding (`few_ulps`) instead of by its interval value. That is a new ε concession on what a plane through `V` reads as zero, so it is Ev's call, not ours (review A of PR 9408). It wants an `[ev]` PR on the module's concessions list, weighed first by the designers.
+
+Review B's measurement of the residue (PR 9408 at `2f94fa1358`):
+
+- Face 7v5's plane implicit at `V = 9v1`, stored point `(0.49349059568103604, 1.0032283050105675, 1.0)`, reads `[8.838305626802161e-17, 8.838305626802169e-17]`: about 0.4 ulp at `|p| ≈ 1`.
+- It is the only off-carrier reading of 7 in the test (224 calls).
+- The false certificates the decision stops sit about `1e-9` off, 7 orders of magnitude above it.
+- The open question is the scale: `few_ulps` of `|V|` or of 1 (`work/embed/few-ulps-is-taken-at-several-scales-across-injectives-readings.md`).
+- PR 9408's width bound on the decision already takes `few_ulps` of `V`'s coordinate scale (`on_both_carriers`). A membership concession would be the same scale question, read on the value rather than on the width.
