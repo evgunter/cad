@@ -19,7 +19,7 @@ Use `git log --all -S'<short phrase>' -- <file>` to find who wrote ratified text
 
    The probe runs are on refs `heldrecords/arr-r4-*`.
 
-The orchestrator has said not to lever at "each face's own reach" without a ruling, since that is not the meet. The ratified text says the touch is read over the meet. It does not say what the second order's arm is when the meet has no width off the locus. It also does not say whether a pair of half-walls, which a seam split made out of one tangency, is read as its own pair at all.
+The ratified text says the touch is read over the meet. It does not say what the second order's arm is when the meet has no width off the locus. It also does not say whether a pair of half-walls, which a seam split made out of one tangency, is read as its own pair at all.
 
 **What needs deciding:** as a final state of the code, two things:
 - what extent the second-order verdict of a face–face tangency reads its arm from, so that it is sound on the offset-window bore and the seam-split kissing pair alike;
