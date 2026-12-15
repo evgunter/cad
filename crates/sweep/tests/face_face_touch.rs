@@ -1775,3 +1775,65 @@ fn a_deep_flush_block_leaves_the_rods_touch_on_the_plates_piece() {
 fn a_short_flush_block_leaves_the_rods_touch_on_the_plates_piece() {
     rod_flush_plate("short flush (z 0..0.5)", (0.0, 0.5));
 }
+
+/// **A split's arc and line on a recorded touch meet at one point; an op
+/// with no one cut refuses them.** The rod on the plate, cut at
+/// `z = 0.5` across its touch line: on the rod's wall the cut mints a half
+/// circle and on the plate's face a line tangent to it at the touch line's
+/// point. The split carries the face–face record onto the two, the cut's
+/// one plane backing their meeting. The same lineage restated as an op's
+/// that declares no one cut refuses the pair `MintedMeeting`, two edges.
+/// Red where two minted edges meeting at a point are not a minted meeting.
+#[test]
+fn a_splits_arc_and_line_on_a_recorded_touch_meet_at_one_point() {
+    let plate = finished(
+        "plate",
+        brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0), tol()),
+        tol(),
+    );
+    let rod = ext("rod", vec![circle(0.0, 2.5, 0.5, 0.0)], 0.25, 0.5);
+    let u = match topo::union(&plate, &rod, tol()) {
+        Ok(BooleanResult::Body(u)) => u,
+        other => panic!("plate ∪ rod: {:?}", other.map(|_| ())),
+    };
+    let ff = face_face(u.contacts());
+    let body = keeping(&u.body, ff.clone());
+    let plane = topo::test_support::split_plane(
+        geom_core::Point3::new(0.0, 0.0, 0.5),
+        geom_core::Vec3::new(0.0, 0.0, 1.0),
+        tol(),
+    );
+    let split = topo::split(&body, &plane, tol()).expect("the rod on the plate splits");
+    let above = split.above.body().expect("material above");
+    let band = Band::linear(tol()).unwrap();
+    let region = Some(topo::RegionLane::certified());
+    let line = |e: topo::EdgeKey| {
+        above
+            .stored_curve(e)
+            .is_ok_and(|c| c.carrier().as_line().is_some())
+    };
+    let carried = ff
+        .carried_through(0, &split.lineage(), above, band, region)
+        .expect("the split carries the record");
+    let ee: Vec<_> = carried.edge_edge().collect();
+    assert!(
+        matches!(&ee[..], [(x, y)] if line(*x) != line(*y)),
+        "the record lands on the cut's arc and its line: {ee:?}"
+    );
+    let cut = split.lineage();
+    let mut restated = topo::Lineage::new();
+    for c in ff.cell_pairs().flat_map(|(x, y)| [x, y]) {
+        restated = restated.with(c, cut.fate(c)).expect("one fate per cell");
+    }
+    let refused = ff.carried_through(0, &restated, above, band, region);
+    assert!(
+        matches!(
+            refused,
+            Err(topo::CarryRefusal::MintedMeeting {
+                record: 0,
+                cells: [topo::Cell::Edge(x), topo::Cell::Edge(y)]
+            }) if line(x) != line(y)
+        ),
+        "no one cut: the arc and the line meeting at a point refuse: {refused:?}"
+    );
+}

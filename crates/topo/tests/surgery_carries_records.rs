@@ -465,6 +465,71 @@ fn a_record_at_a_conventional_vertex_lands_on_its_closed_edge() {
     );
 }
 
+/// **A conventional vertex minted on a recorded touch meets an edge as
+/// its closed edge does, by the pair's one reading.** Two discs planted
+/// in a brick's top kiss at the first circle's one vertex, a point of the
+/// second circle's interior. A face–face record of the two discs, carried
+/// through a hand lineage that divides each disc into that minted vertex
+/// and the second circle (an op that declares no one cut), is read as the
+/// two closed edges meeting at one point, and refuses `MintedMeeting`
+/// naming the two circles. The second disc moved to cross the first
+/// twice, the pair names no one point and refuses `Unread`. Red where a
+/// pair holding a conventional vertex skips the reading of the two
+/// edges, and is taken to meet at a point because its image is one.
+#[test]
+fn a_minted_conventional_vertex_meets_an_edge_by_the_pairs_one_reading() {
+    // The two discs' faces, with the first circle's one vertex, planted
+    // in a brick's top: the second centred `d` along x from the first.
+    let carry = |d: f64| {
+        let mut body = brick::<f64>((0.0, 4.0), (0.0, 2.0), (0.0, 1.0), tol());
+        let top = face_at_z(&body, 1.0);
+        let f = body.get_face(top).unwrap();
+        let topo::LoopBoundary::Cycle { first } = body.get_loop(f.outer).unwrap().boundary else {
+            panic!("the top loop is a cycle");
+        };
+        let one = common::plant_disc_face(&mut body, first, Point3::new(1.0, 1.0, 1.0), 0.5, tol());
+        let two =
+            common::plant_disc_face(&mut body, first, Point3::new(1.0 + d, 1.0, 1.0), 0.5, tol());
+        let v = body
+            .get_half_edge(body.get_edge(one.edge).unwrap().he_plus)
+            .unwrap()
+            .start;
+        assert!(topo::is_conventional_vertex(&body, v));
+        let divided = |minted: Cell| {
+            topo::Fate::Divided(topo::Division {
+                pieces: vec![],
+                minted: vec![minted],
+                removed: vec![],
+            })
+        };
+        let lineage = topo::Lineage::new()
+            .with(Cell::Face(one.face), divided(Cell::Vertex(v)))
+            .unwrap()
+            .with(Cell::Face(two.face), divided(Cell::Edge(two.edge)))
+            .unwrap();
+        let records = one_record(&body, Cell::Face(one.face), Cell::Face(two.face));
+        let circles = Contact::new(&body, Cell::Edge(one.edge), Cell::Edge(two.edge))
+            .unwrap()
+            .cells();
+        (
+            records.carried_through(0, &lineage, &body, band(), region()),
+            circles,
+        )
+    };
+    // Kissing at the first circle's vertex: one point.
+    let (got, circles) = carry(1.0);
+    assert!(
+        matches!(got, Err(CarryRefusal::MintedMeeting { record: 0, cells }) if cells == circles),
+        "the vertex is read as its circle, meeting the other at one point: {got:?}"
+    );
+    // Crossing at two points off the vertex: no one point to name.
+    let (got, circles) = carry(0.8);
+    assert!(
+        matches!(got, Err(CarryRefusal::Unread { record: 0, cells }) if cells == circles),
+        "the two circles cross twice: the pair is read, and names no one point: {got:?}"
+    );
+}
+
 /// **A record whose two vertices map to one is consumed**, as the boolean
 /// drops a record whose vertex pair it fused (D1); any other pair mapped
 /// to one cell is a lineage bug and refused. Red if the carry refuses the
