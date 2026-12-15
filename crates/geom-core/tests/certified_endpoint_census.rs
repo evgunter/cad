@@ -304,8 +304,8 @@ fn held(rel: &str) -> bool {
 ///
 /// The remainder is dispositioned here, one note per file that has one.
 /// Nothing checks these notes — they are prose beside a number the walk
-/// re-derives, exactly like the ratification citations on
-/// `bounds-allowlist.sh`'s file list, and they are here so a reader who
+/// re-derives, exactly like the ratification citations in
+/// `bounds-allowlist.sh`'s site markers, and they are here so a reader who
 /// reds this row learns what the numbers were for.
 const ROSTER: &[(&str, usize, usize, &str)] = &[
     (
