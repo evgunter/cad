@@ -1550,7 +1550,7 @@ impl SplitFinishError {
                     }
                     geom_brep::WedgeRung::Span => {
                         "whether a spline face along the cut meets its neighbour the same way \
-                         between the points it is read at, which the kernel does not yet bound"
+                         between the points it is read at, which its normal bound does not carry there"
                     }
                     geom_brep::WedgeRung::Arm | geom_brep::WedgeRung::Wedge => {
                         "the angle between two faces along the cut"
@@ -2661,7 +2661,14 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
                     | geom_brep::WedgeClass::Lamina => {}
                 }
                 // What the join stores is what its wedge demands, and
-                // a settled tangency demands a description.
+                // a settled tangency demands a description: only a mixed
+                // or in-band class has none (`WedgeWalk::description`),
+                // and both returned above. Beside a spline face a seam or
+                // a wedge end does not reach here (no span carries its
+                // tangency, so it is in band at `WedgeRung::Span`), and a
+                // lamina there is stored by its bend, the conventional
+                // description outside the tangency certificate's lane
+                // (`Settled::tangency`).
                 let Ok(demanded) = demanded else {
                     unreachable!("{edge:?}'s settled tangency demands a description")
                 };

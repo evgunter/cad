@@ -550,16 +550,14 @@ class TessellateError(PncadError):
     `invalid_chordal_tolerance`, `unsupported_nurbs_face`,
     `unsupported_curve`, `domain_unread`, `missing_entity`,
     `resolution_overflow`, `step_not_positive`, `certificate_exceeded`,
-    `rounding_unresolved`, `triangulation`, `self_touching_trim_loop`
-    or `unresolved_winding`.
+    `triangulation`, `self_touching_trim_loop` or `unresolved_winding`.
 
     The offending face or edge is an arena KEY and does not cross, so
     what a caller reads beside the tag is the arm's NUMBERS, always
     present and `None` where inapplicable: `value` (the refused
-    budget, the overflowed count, the refused step, the unabsorbed
-    rounding allowance, or an unresolved triangle's height over its
-    longest side), `bound` / `requested`
-    (a failed deviation certificate against the budget it was checked
+    budget, the overflowed count, the refused step, or an unresolved
+    triangle's height over its longest side), `bound` / `requested` (a
+    failed deviation certificate against the budget it was checked
     to; for `unresolved_winding`, `bound` is the rounding allowance the
     height does not exceed), and `note` (the arm's own prose about
     which lane would be needed)."""

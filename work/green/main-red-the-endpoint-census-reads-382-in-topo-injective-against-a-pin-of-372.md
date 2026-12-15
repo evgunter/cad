@@ -1,12 +1,12 @@
 ---
 id: main-red-the-endpoint-census-reads-382-in-topo-injective-against-a-pin-of-372
 kind: issue
-title: "Main red (slow set): the endpoint census reads 382/152 in topo/src/injective.rs against a pin of 372/142 since PR 9317"
+title: "Main red (slow set): the endpoint census reads 393/152 in topo/src/injective.rs against a pin of 372/142 (PRs 9317 and 9030), clearance.rs at 57/14 against 63/20 and separation.rs unlisted (PR 9030)"
 status: open
 opened: 2026-12-15
 priority: P2
 cost: E
-refs: [the-certified-endpoint-census-is-red-on-main-at-spline-face-after-pr-9281, main-push-ci-dies-priming-the-build-cache-on-every-run-today]
+refs: [main-push-ci-dies-priming-the-build-cache-on-every-run-today]
 ---
 
 Filed by EMBED's implementer, 2026-12-15, while merging main
@@ -44,9 +44,8 @@ last nightly (`659e1a5898`) predates both merges.
 
 The same test is also red on main at
 `crates/geom-brep/src/curve_face/spline_face.rs`: it reads 42/41
-against a pin of 36/35, since PR 9281 (`66774d5dbb`). That row is
-already filed as
-`the-certified-endpoint-census-is-red-on-main-at-spline-face-after-pr-9281`.
+against a pin of 36/35, since PR 9281 (`66774d5dbb`). That row was
+filed separately and is closed: PR 9403 re-pinned it at 42/41 on main.
 
 ## Fix
 
@@ -56,3 +55,40 @@ PR 8359's merge of `c2eeeca939` (`48e50d59cd` on
 - `spline_face.rs`: 42/41.
 
 Main goes green on this row when PR 8359 merges. Close this then.
+
+## 2026-12-15: main 745c581352
+
+Measured while merging main `745c581352` into `embed/wedge-clears`, by
+the same census run on main's tree. PR 9403 corrected `spline_face.rs`.
+The `injective.rs` row is still red, and two more rows went red:
+
+| row | main reads | main pins |
+|---|---|---|
+| `topo/src/injective.rs` | 393 / 152 | 372 / 142 |
+| `topo/src/clearance.rs` | 57 / 14 | 63 / 20 |
+| `topo/src/separation.rs` | 4 / 4 | no row |
+
+All three moves are from PR 9030 (`oneround/chart-turns`, merged at
+`c460cd0d68`, commit `02c1dd87b3`). Its first parent reads
+`injective.rs` at 382 / 152, and the merge at 393 / 152; PR 9356,
+merged after it, leaves the count alone.
+
+- **`injective.rs`:** eleven more reads that do not ask. Among them are
+  `wrap_by`'s turn ends (`crates/topo/src/injective.rs:2621`, `:2627`,
+  `:5046`, `:22133`), `t0.lo(), t1.hi()` at `:10816`, and the `same` and
+  `within_a_turn` tests at `:12016-12025`. Those line numbers are on
+  main's tree. They are not yet dispositioned.
+- **`clearance.rs`:** the six asking reads of `iso_bounded_domain`'s
+  `meet` closure went away with it.
+- **`separation.rs`:** the four reads of `image`'s brackets and hull,
+  all behind its `is_certified()`, have no row.
+
+PR 8359's merge of `745c581352` pins:
+- `injective.rs` at 417 / 176: main's 393 / 152 plus the branch's 24
+  reads that ask. The note says the eleven are pinned red at main's
+  count, pointing here.
+- `clearance.rs` at 57 / 14, with its note shortened.
+- `separation.rs` at 4 / 4, with a note.
+
+What stays open once PR 8359 merges is dispositioning PR 9030's eleven
+reads in `injective.rs`.

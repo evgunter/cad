@@ -15,7 +15,7 @@ Filed by EMBED's implementer while merging main (`c2eeeca939`) into
 
 PR 9317 (`embedchart/collinear-chain`) gave `split_by` a `near`
 argument. When a touching pair has shared features, `shared_cut`
-(`crates/topo/src/clearance.rs:6448`) places the cut off a shared
+(`crates/topo/src/clearance.rs:6437`) places the cut off a shared
 line's side. On this branch, `near` also carries a fourth field,
 `routed`. For a routed pair (faces that share an edge, which distance
 alone only clears), `near` holds the faces' shared edges, which are
