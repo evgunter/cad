@@ -1172,3 +1172,26 @@ designers' states in full, other combinations on the small cells;
 B's tangent cell and two-ends cell, the small far rim, A's stand-off
 measurement. Addendum 44 (problem branch @ 4803cca470) puts each
 designer the questions the other's state raises.
+
+## Addendum 44 answered: the designers crossed; addendum 45 sent (2026-12-15 00:07Z)
+
+- A (00:01Z, `tesslane-which-folds-give-up-a-lattice-node-add44-A.md`): takes K allowances for two ends and a
+  sixteenth as 1/(2N) for a division point; new reason against 2⁻²⁰
+  alone for a division point (an angle: on a small far rim it falls
+  inside the allowance window).
+- B (00:02Z, `tesslane-which-folds-give-up-a-lattice-node-add44-B.md`): gives up the sixteenth and the
+  two-rule form; signs A's single rule with K for 1 and the "or"
+  reaching a division point too; new reason against K alone for two
+  ends (a shallow tangent: no K covers it, the fraction does to about
+  1e-8 rad).
+- Addendum 45 (problem branch @ ccf3480173) puts B's text of this
+  round to both as the one text, with each designer's unseen reason,
+  and asks A (a, b), B (c, d). Sent to both at 00:07Z.
+- Lane re-pointed at 00:07Z (priority now): State 3 = (2⁻²⁰ of the
+  step OR K allowances) on both parts, K 16 and 1024, in full; State 2
+  = (1/16, K 1024) in full; State 1 only on the small far rim; the
+  deciding cells first (tangent, small far rim, two ends, a division
+  point between 2⁻²⁰ and 1/16 of a step from an end with a
+  near-tangent section).
+- Correction to the previous heading: addendum 44 went out at 00:01Z
+  by the clock, not 00:02Z.
