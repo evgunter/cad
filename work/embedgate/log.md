@@ -382,3 +382,9 @@
   - Of 86 reds after, all were already red on the gate. 18 of them are late-alphabet sweep tests the closure run never reached; they're new landing-census input, and the gate lane is checking them on main.
   - A single Opus review is dispatched: it's a refusal-order change only, with no Ok path added.
 - 2026-12-15 (orchestrator): merged PR 9377 into main (rows only). It adds a new EMBEDCORNER P1 row for the strut, and dated landing-census sections on EMBED's partner-zero row (curved_notch, f4) and EMBEDCORNER's plane-face row (join_pierce, unconfirmed). The gate-landing blockers now sit on their owners' rows on main.
+- 2026-12-15 (orchestrator): PR 9376 reviewer: merge, nothing blocking. "No built→refused" holds by construction, and no consumer branches on the refusal's standing.
+  - MINOR 1: finish::fed's fallback can still run T::finish ahead of the guard.
+  - MINOR 2: the doc overclaims.
+  - MINOR 3 and 4: the pin covers only gate_guarded's inner order, and the pre-finish reads' order ahead of the guard is unpinned.
+  - NOTE: the E1 re-pin is weaker than the test it replaced.
+  The fix pass went to the gate lane: a row or small fix for MINOR 1, docs for 2–4, the E1 helper strengthened. The reviewer session is archived.
