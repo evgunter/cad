@@ -131,10 +131,11 @@ Questions that tend to decide between final states here:
 
 The report has two sections, clearly delimited.
 
-**`## For Ev`** is forwarded to Ev as written, unsigned — do not name
-yourself, your model, or any other lane. Ev reads it on a phone, so lead with
-the decision. It becomes the body of an `[ev]` PR, so read
-`docs/prompts/ev-pr.md` in full and write it to that.
+**`## For Ev`** is what the orchestrator writes the `[ev]` PR's body from,
+and may quote. Write it as you would put the decision to Ev: read
+`docs/prompts/ev-pr.md` in full and write it to that. It is unsigned — do not
+name yourself, your model, or any other lane. Ev reads the PR on a phone, so
+lead with the decision.
 
 - **Recommendation** first. If more than one answer is defensible, say so:
   lay out each with its pros and cons and which way you lean, rather than
