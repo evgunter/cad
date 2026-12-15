@@ -323,3 +323,6 @@
   - The census is re-listed.
   - own_edges is a single copy, and the cusp doc is narrowed.
   Since the slit move is a behaviour change, I asked for a gate merge of 2cbeae2f3a and a fresh census before the merge.
+- 2026-12-15 (orchestrator): PR 9341 now has gate 2cbeae2f3a merged in, at d743ae31c5.
+  - Closure CI on 8ea9f752e8 was red with 61 tests, none of them 9341's: 28 are 8781's closure reds, and 33 are sweep::all tests that also fail on gate 2cbeae2f3a (pinned_corners, face_face_touch, germ_*, bool*, …). 8781's closure run never reached those 33.
+  - Whether the 33 pass on main is unread, and it bears on the landing census. I asked the lane to check them on main adb627477f if that's cheap.
