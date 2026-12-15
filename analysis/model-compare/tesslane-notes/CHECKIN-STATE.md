@@ -1418,3 +1418,6 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 
 ## 2026-12-15 01:03Z
 - Fork 12: A answered 49 (ev12/A-add49-0102Z.md): no clause names the cell; part 2 stands; part 1 held pending the gap sweep (1/(2N) if a sixteenth cures with no fold above; else not a threshold question). B not in. Lane's fold anatomy (ev12/lane-fold-anatomy-0102Z.md) + controls + 1v11 sent to both as addendum 50 (problem @ b59f016122). A's four measurements sent to the lane (A-D). Next addendum = 51. When B answers 49: hand each the other's answer (round), with whatever lane data is in.
+
+## 2026-12-15 01:04Z
+- Fork 12: B answered 49 (ev12/B-add49-0103Z.md) with PREDICTIONS made before the sweeps (band just above 1/16, ~2.81-2.85 deg of gap at tube 0.001; tubes < ~0.0055 refuse at 0.573 deg; column without rim point meshes; slanted cut refuses under both arms, main unknown). Both drop the fraction for a division point beside an undroppable line; differ on what the cell is and whose constant the sixteenth is. Addendum 51 (problem @ 792da3d540) = each other's answers; sent 01:04Z. Lane queue: (1) gap sweep, (2) tubes, (A) forced column on main, (a) slanted cut, (b)/D neighbours, C, (c) two changes as data, (d) ci under State 2, (e) count. Next addendum = 52. CHECK B's predictions against the lane's (1), (2), item 4 when in.
