@@ -540,11 +540,19 @@ pub fn harmonic_belly(
 
 /// **The exact determinant `p · (q × r)`** of three points' coordinates,
 /// six times the signed volume of the tetrahedron they span with the
-/// world origin: [`det3`] at [`Expansion`].
+/// world origin. It is [`det3`]'s value in a six-term form, its six
+/// products summed apart; its components are read by
+/// [`harmonic_belly`]'s estimates and enclosure and by topo's polygon
+/// volume, so its form is theirs to change
+/// (`work/tesslane/triple-product-keeps-a-second-form-of-det3.md`).
 #[must_use]
 pub fn triple_product(p: [f64; 3], q: [f64; 3], r: [f64; 3]) -> Expansion {
-    let at = |v: [f64; 3]| v.map(<Expansion as ExactRing>::coord);
-    det3(&at(p), &at(q), &at(r))
+    let mut out = Expansion::default();
+    for (i, j, k) in [(0, 1, 2), (1, 2, 0), (2, 0, 1)] {
+        out.add_expansion(&Expansion::product(q[j], r[k]).scaled(p[i]));
+        out.add_expansion(&Expansion::product(q[k], r[j]).scaled(p[i]).negated());
+    }
+    out
 }
 
 /// **Which side of the segment `p → q` the line `o + t·dir` passes**:
@@ -644,18 +652,8 @@ pub fn line_side(
 mod tests {
     use super::{Expansion, two_sum};
 
-    /// `triple_product` as it summed before it read [`super::det3`].
-    fn six_products(p: [f64; 3], q: [f64; 3], r: [f64; 3]) -> super::Expansion {
-        let mut out = super::Expansion::default();
-        for (i, j, k) in [(0, 1, 2), (1, 2, 0), (2, 0, 1)] {
-            out.add_expansion(&super::Expansion::product(q[j], r[k]).scaled(p[i]));
-            out.add_expansion(&super::Expansion::product(q[k], r[j]).scaled(p[i]).negated());
-        }
-        out
-    }
-
-    /// `line_side` as it was before its expansion read [`super::det3`],
-    /// verbatim but for that.
+    /// `line_side` as it was before it decided past `f64`'s range,
+    /// verbatim.
     fn old_line_side(
         dir: [f64; 3],
         o: [f64; 3],
@@ -691,9 +689,9 @@ mod tests {
         if zero {
             return Some(Ordering::Equal);
         }
-        let mut exact = six_products(dir, p, q);
-        exact.add_expansion(&six_products(dir, p, o).negated());
-        exact.add_expansion(&six_products(dir, o, q).negated());
+        let mut exact = super::triple_product(dir, p, q);
+        exact.add_expansion(&super::triple_product(dir, p, o).negated());
+        exact.add_expansion(&super::triple_product(dir, o, q).negated());
         if !exact.is_finite() {
             return None;
         }

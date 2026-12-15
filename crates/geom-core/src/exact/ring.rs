@@ -4,8 +4,7 @@
 //! interval first, and where that interval holds zero, [`Dyadic`]
 //! ([`decide`]). Its sign is the real polynomial's whichever evaluation
 //! decided it. [`det3`] is the one body of the 3×3 determinant every
-//! orientation predicate reads, at an interval and a dyadic as at an
-//! [`Expansion`] ([`super::triple_product`]).
+//! orientation predicate reads.
 
 use core::cmp::Ordering;
 
@@ -42,17 +41,17 @@ pub trait ExactRing: Clone {
     fn negated(&self) -> Self;
 }
 
-/// **The 3×3 determinant `a · (b × c)`**, as its six signed products
-/// `a_i · (b_j · c_k)` summed in cyclic order: the one body of every
-/// orientation predicate.
+/// **The 3×3 determinant `a · (b × c)`**: `b × c` component by
+/// component, then its dot with `a`. The one body of every orientation
+/// predicate at an enclosure and at a dyadic; [`super::triple_product`]
+/// keeps a six-term form of it at [`Expansion`]
+/// (`work/tesslane/triple-product-keeps-a-second-form-of-det3.md`).
 #[must_use]
 pub fn det3<R: ExactRing>(a: &[R; 3], b: &[R; 3], c: &[R; 3]) -> R {
-    let mut out = R::int(0);
-    for (i, j, k) in [(0, 1, 2), (1, 2, 0), (2, 0, 1)] {
-        out = out.plus(&b[j].times(&c[k]).times(&a[i]));
-        out = out.minus(&b[k].times(&c[j]).times(&a[i]));
-    }
-    out
+    let x = |j: usize, k: usize| b[j].times(&c[k]).minus(&b[k].times(&c[j]));
+    a[0].times(&x(1, 2))
+        .plus(&a[1].times(&x(2, 0)))
+        .plus(&a[2].times(&x(0, 1)))
 }
 
 /// The sign an enclosure decides: `None` where it holds zero and is not
@@ -145,11 +144,10 @@ impl ExactRing for DInterval {
 }
 
 impl ExactRing for Expansion {
-    /// `v` as its one component, a zero included: a product with a
-    /// coordinate is then [`two_product`](super::two_product)'s of the
-    /// two `f64`s, whatever they are, as [`Expansion::product`] forms it.
     fn coord(v: f64) -> Self {
-        Self(vec![v])
+        let mut out = Self::default();
+        out.add(v);
+        out
     }
 
     /// `v` as the rounded `f64` and its exact remainder.
@@ -174,14 +172,8 @@ impl ExactRing for Expansion {
         self.plus(&o.negated())
     }
 
-    /// By a one-component `o`, Shewchuk's Scale-Expansion: so a
-    /// coordinate times a coordinate is [`Expansion::product`]'s
-    /// expansion, component for component.
     fn times(&self, o: &Self) -> Self {
-        match o.components() {
-            [c] => self.scaled(*c),
-            _ => Self::times(self, o),
-        }
+        Self::times(self, o)
     }
 
     fn negated(&self) -> Self {
@@ -195,56 +187,72 @@ mod tests {
 
     use super::*;
 
-    /// The determinant as `triple_product` summed it before it read
-    /// [`det3`]: the reference the row below holds it to.
-    fn six_products(p: [f64; 3], q: [f64; 3], r: [f64; 3]) -> Expansion {
-        let mut out = Expansion::default();
-        for (i, j, k) in [(0, 1, 2), (1, 2, 0), (2, 0, 1)] {
-            out.add_expansion(&Expansion::product(q[j], r[k]).scaled(p[i]));
-            out.add_expansion(&Expansion::product(q[k], r[j]).scaled(p[i]).negated());
-        }
-        out
+    /// An expansion's exact value.
+    fn value(e: &Expansion) -> Dyadic {
+        e.components()
+            .iter()
+            .fold(Dyadic::zero(), |acc, c| acc.plus(&Dyadic::of(*c).unwrap()))
     }
 
-    fn draw(rng: &mut test_utils::fuzz::Rng) -> f64 {
-        match rng.below(10) {
-            0 => 0.0,
-            1 => -0.0,
-            2 => f64::from_bits(rng.next_u64() >> 12),
-            3 => f64::from_bits(rng.next_u64() & !(1 << 63) | (0x7fd << 52)),
-            4 => [f64::INFINITY, f64::NEG_INFINITY, f64::NAN][rng.below(3)],
-            _ => rng.range(-4.0, 4.0) * 2f64.powi(i32::try_from(rng.below(80)).unwrap() - 40),
-        }
-    }
-
-    /// **`det3` at [`Expansion`] is the six products' expansion,
-    /// component for component**, over coordinates drawn at every
-    /// magnitude, zeros of both signs, subnormals, values near overflow
-    /// and non-finite ones: so [`super::super::line_side`]'s `None` and
-    /// its sign are what they were. Red with a zero coordinate held as no
-    /// component, which drops a `0 · ∞`.
+    /// **`det3` at [`Expansion`] and [`super::super::triple_product`] are
+    /// one value** wherever an expansion is exact: over coordinates drawn
+    /// zero or within `2^±300` at every magnitude between, both are finite
+    /// and their exact values are equal. Outside that range a residual can
+    /// fall below the normal range or a product overflow, in either form,
+    /// and no claim is made there; no row compares their components or a
+    /// NaN's bits. Red with a sign flipped in either body.
     #[test]
-    fn det3_at_an_expansion_is_the_six_products_bit_for_bit() {
-        let mut rng = test_utils::fuzz::start("det3-expansion");
+    fn det3_at_an_expansion_and_triple_product_are_one_value() {
+        let mut rng = test_utils::fuzz::start("det3-triple-product");
         for _ in 0..test_utils::fuzz::scaled(4000) {
-            let mut v = || [draw(&mut rng), draw(&mut rng), draw(&mut rng)];
-            let (p, q, r) = (v(), v(), v());
-            let want = six_products(p, q, r);
-            let at = |x: [f64; 3]| x.map(<Expansion as ExactRing>::coord);
-            let got = det3(&at(p), &at(q), &at(r));
-            let bits = |e: &Expansion| {
-                e.components()
-                    .iter()
-                    .map(|c| c.to_bits())
-                    .collect::<Vec<_>>()
+            let mut v = || {
+                [0; 3].map(|_| match rng.below(5) {
+                    0 => 0.0,
+                    1 => {
+                        rng.range(-1.0, 1.0)
+                            * 2f64.powi(i32::try_from(rng.below(600)).unwrap() - 300)
+                    }
+                    _ => {
+                        rng.range(-4.0, 4.0) * 2f64.powi(i32::try_from(rng.below(40)).unwrap() - 20)
+                    }
+                })
             };
-            assert_eq!(
-                bits(&got),
-                bits(&want),
-                "{p:?} {q:?} {r:?}; {}",
-                test_utils::fuzz::replay()
+            let (p, q, r) = (v(), v(), v());
+            let ours = det3(
+                &p.map(Expansion::coord),
+                &q.map(Expansion::coord),
+                &r.map(Expansion::coord),
             );
+            let six = super::super::triple_product(p, q, r);
+            let why = test_utils::fuzz::replay();
+            assert!(
+                ours.is_finite() && six.is_finite(),
+                "{p:?} {q:?} {r:?}: finite; {why}"
+            );
+            assert_eq!(value(&ours), value(&six), "{p:?} {q:?} {r:?}; {why}");
         }
+    }
+
+    /// **The two forms' components may differ**: on this draw `det3` at
+    /// [`Expansion`] and `triple_product` hold one value in different
+    /// components, so a reader of the components reads the form.
+    #[test]
+    fn the_two_forms_hold_one_value_in_different_components() {
+        let p = [
+            -0.00011750457962528499,
+            0.9285470280002512,
+            0.001724346297195629,
+        ];
+        let q = [-35.897769813501526, -770.1842250100467, 59.419260533685346];
+        let r = [28749.41187804487, 827.5067347482523, -9.487005906483231e-5];
+        let ours = det3(
+            &p.map(Expansion::coord),
+            &q.map(Expansion::coord),
+            &r.map(Expansion::coord),
+        );
+        let six = super::super::triple_product(p, q, r);
+        assert_eq!(value(&ours), value(&six));
+        assert_ne!(ours.components(), six.components());
     }
 
     /// **The three instances agree**: on finite coordinates the dyadic
@@ -276,11 +284,7 @@ mod tests {
                 &r.map(Expansion::coord),
             );
             let why = test_utils::fuzz::replay();
-            let sum = ex
-                .components()
-                .iter()
-                .fold(Dyadic::zero(), |acc, c| acc.plus(&Dyadic::of(*c).unwrap()));
-            assert_eq!(sum, exact, "{p:?} {q:?} {r:?}: the expansion; {why}");
+            assert_eq!(value(&ex), exact, "{p:?} {q:?} {r:?}: the expansion; {why}");
             let (lo, hi) = (Dyadic::of(iv.lo()).unwrap(), Dyadic::of(iv.hi()).unwrap());
             assert!(
                 lo <= exact && exact <= hi,
@@ -298,11 +302,7 @@ mod tests {
         for v in [0, 1, -7, (1 << 53) + 1, i64::MAX, i64::MIN, -(1 << 60) - 3] {
             let exact = Dyadic::int(v);
             let ex = <Expansion as ExactRing>::int(v);
-            let sum = ex
-                .components()
-                .iter()
-                .fold(Dyadic::zero(), |acc, c| acc.plus(&Dyadic::of(*c).unwrap()));
-            assert_eq!(sum, exact, "{v}: the expansion");
+            assert_eq!(value(&ex), exact, "{v}: the expansion");
             let iv = <DInterval as ExactRing>::int(v);
             let (lo, hi) = (Dyadic::of(iv.lo()).unwrap(), Dyadic::of(iv.hi()).unwrap());
             assert!(
