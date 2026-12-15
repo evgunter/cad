@@ -305,10 +305,7 @@ mod tests {
         }
     }
 
-    /// The exact value of a row's finite `x`.
-    fn dy(x: f64) -> Dyadic {
-        Dyadic::of(x).expect("a row's value is finite")
-    }
+    use geom_core::test_support::exact as dy;
 
     /// `Σ terms`, exactly.
     fn sum(terms: &[Dyadic]) -> Dyadic {

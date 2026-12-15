@@ -9,7 +9,7 @@ cost: M
 ---
 
 
-Found while moving the exact arithmetic to one home (`the-exact-arithmetic-has-two-homes-in-five-copies`), by a sweep for `>> 52` and `0x7ff` decodes of an `f64` into an integer mantissa. That unit moved every dyadic TYPE and every shipped decode onto `geom_core::exact::{Dyadic, decompose, exponent}`; these test-only decode helpers and rational types' decodes were left as they are, by ruling, for a mechanical unit of their own.
+Found while moving the exact arithmetic to one home (`the-exact-arithmetic-has-two-homes-in-five-copies`), by a sweep for `>> 52` and `0x7ff` decodes of an `f64` into an integer mantissa, then by shape (`leading_zeros`, `>> 52`, `frexp`, `ilogb`, `to_bits()` beside an exponent constant) over every crate's `src`. That unit moved every dyadic TYPE and every shipped decode onto `geom_core::exact::{Dyadic, decompose, exponent}`, except quantity's two, which sit below their home (`quantitys-f64-decode-sits-below-its-home`). Two shipped exponent reads, step-import's `in_range` and mesh's `cert::binade`, were found only by the shape sweep. These test-only decode helpers and rational types' decodes were left as they are, by ruling, for a mechanical unit of their own.
 
 ## The sites, classified
 

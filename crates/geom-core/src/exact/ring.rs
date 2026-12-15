@@ -104,6 +104,8 @@ pub fn enclosure(v: &Dyadic) -> DInterval {
 }
 
 impl ExactRing for Dyadic {
+    /// A non-finite `v` is no dyadic: the caller refuses it first, as
+    /// [`super::line_side`] and mesh's boundary read do.
     fn coord(v: f64) -> Self {
         Self::of(v).unwrap_or_else(|| unreachable!("a predicate's coordinates are finite"))
     }

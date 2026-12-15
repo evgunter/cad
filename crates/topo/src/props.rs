@@ -10539,10 +10539,7 @@ mod exact_enclosure_rows {
     use geom_core::exact::Dyadic;
     use geom_core::{Bounds, Tol};
 
-    /// The exact value of a row's finite `x`.
-    fn d(x: f64) -> Dyadic {
-        Dyadic::of(x).unwrap()
-    }
+    use geom_core::test_support::exact as d;
 
     /// Six times the exact volume of the polyhedron the rings span.
     fn six_volume(polygons: &[Vec<Vec<[f64; 3]>>]) -> Dyadic {

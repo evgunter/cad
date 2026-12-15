@@ -11,10 +11,7 @@ const FRAC: usize = 400;
 
 pub(crate) use geom_core::exact::Dyadic as Dy;
 
-/// The exact value of a row's finite `x`.
-pub(crate) fn of(x: f64) -> Dy {
-    Dy::of(x).unwrap()
-}
+pub(crate) use geom_core::test_support::exact as of;
 
 /// `(sin x, cos x)` to within `2^-380`, `|x| ≤ 8`.
 pub(crate) fn sin_cos(x: f64) -> (Dy, Dy) {

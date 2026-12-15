@@ -93,7 +93,9 @@ impl Dyadic {
         }
     }
 
-    /// `m · 2^e`.
+    /// `m · 2^e`. The exponent is an unchecked `i64`: a caller that builds
+    /// parts by hand owns its range, as [`Self::plus`] shifts by the gap
+    /// between two exponents and [`Self::times`] adds them.
     #[must_use]
     pub const fn from_parts(m: BigInt, e: i64) -> Self {
         Self { m, e }
@@ -185,12 +187,17 @@ impl Dyadic {
     }
 
     /// **`f64` bounds on the value**: `lo ≤ v ≤ hi` at every magnitude,
-    /// and as tight as one rounding and one outward step allow. Today that
-    /// is the value itself where it is a double; otherwise at most two
-    /// steps wide in `f64`'s normal range and three below it, where the
-    /// scaled value is rounded to the nearest subnormal before the step;
-    /// `(0, least subnormal]` on the value's side below the subnormal
-    /// range; and `[f64::MAX, ∞)` past the range.
+    /// and as tight as one rounding and one outward step allow. Today, by
+    /// the range `|v|` lies in:
+    ///
+    /// - a double: the value itself, `lo = hi`;
+    /// - `f64`'s normal range: at most two steps wide;
+    /// - the subnormal range, `[2⁻¹⁰⁷⁴, 2⁻¹⁰²²)`: at most three steps,
+    ///   the scaled value rounded to the nearest subnormal before the step;
+    /// - `(2⁻¹⁰⁷⁵, 2⁻¹⁰⁷⁴)`: zero on the near side and at most two steps on
+    ///   the value's, for that same rounding;
+    /// - `(0, 2⁻¹⁰⁷⁵]`: zero and one step;
+    /// - past the range: `f64::MAX` and `∞`.
     #[must_use]
     pub fn bounds(&self) -> (f64, f64) {
         let (sign, a) = self.m.clone().into_parts();
@@ -462,9 +469,11 @@ mod tests {
 
     /// **Bounds enclose the exact value at every magnitude**, from the
     /// least subnormal squared to past `f64`'s range, exactly checked,
-    /// and are the value itself where it is a double, and otherwise at
-    /// most two steps wide in the normal range and three below it. Red with `scaled` stepping outward on
-    /// an exact subnormal, or not stepping on an inexact one.
+    /// and keep each range's width ([`Dyadic::bounds`]): the value itself
+    /// where it is a double, two steps in the normal range, three in the
+    /// subnormal range, two between `2⁻¹⁰⁷⁵` and `2⁻¹⁰⁷⁴` and one below.
+    /// Red with `scaled_toward` stepping outward on an exact subnormal, or
+    /// not stepping on an inexact one.
     #[test]
     fn bounds_enclose_the_exact_value_at_every_magnitude() {
         let mut rng = test_utils::fuzz::start("dyadic-bounds");
@@ -488,24 +497,44 @@ mod tests {
             assert!(holds(lo, v, hi), "{v:?}: [{lo:e}, {hi:e}]; {why}");
             let (m, e) = v.parts();
             if lo.is_finite() && hi.is_finite() && lo != hi {
-                // Each end rounds once and steps out once: two steps in
-                // the normal range, three below it, where the scaled value
-                // rounds to the nearest subnormal before the step.
-                let steps = if lo.abs().min(hi.abs()) >= f64::MIN_POSITIVE {
+                let at = |k: i64| Dyadic::from_parts(BigInt::from(1), k);
+                let size = v.abs();
+                let steps = if size >= at(-1022) {
+                    2
+                } else if size >= at(-1074) {
+                    3
+                } else if size > at(-1075) {
                     2
                 } else {
-                    3
+                    1
                 };
                 let reach = (0..steps).fold(lo, |x, _| x.next_up());
                 assert!(
                     reach >= hi,
                     "{m}·2^{e}: [{lo:e}, {hi:e}] wider than {steps} steps; {why}"
                 );
+                if size < at(-1074) {
+                    assert!(
+                        lo == 0.0 || hi == 0.0,
+                        "{m}·2^{e}: [{lo:e}, {hi:e}] has a zero end below the least subnormal; {why}"
+                    );
+                }
                 if let Some(x) = [lo, hi].into_iter().find(|x| of(*x) == *v) {
                     panic!("{m}·2^{e} is the double {x:e}, not a point bound; {why}");
                 }
             }
         }
+        // Just under the least subnormal, `3·2⁻¹⁰⁷⁶` reads two steps above
+        // zero: the scaled value rounds to one step before stepping out.
+        let under = Dyadic::from_parts(BigInt::from(3), -1076);
+        let two_steps = f64::from_bits(2);
+        assert_eq!(under.bounds(), (0.0, two_steps), "3·2⁻¹⁰⁷⁶");
+        assert_eq!(under.negated().bounds(), (-two_steps, 0.0), "−3·2⁻¹⁰⁷⁶");
+        assert_eq!(
+            ratio(&under, &Dyadic::int(1)),
+            (0.0, two_steps),
+            "3·2⁻¹⁰⁷⁶ / 1"
+        );
         // Exact values are point bounds, subnormal and largest included.
         for x in [
             3.0,

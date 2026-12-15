@@ -2498,10 +2498,7 @@ mod tests {
             flat_loops, rederive, round_hook, shell_polygons, vertex_rings,
         };
 
-        /// The exact value of a row's finite `x`.
-        fn d(x: f64) -> Dyadic {
-            Dyadic::of(x).unwrap()
-        }
+        use geom_core::test_support::exact as d;
 
         type D3 = [Dyadic; 3];
 

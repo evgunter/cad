@@ -11,7 +11,14 @@
 //! answer therefore admits structure that is an ulp away from what it
 //! claims. [`two_sum`] is how such a door decides the real identity
 //! instead, in six correctly-rounded operations and without any wider
-//! arithmetic type.
+//! arithmetic type; [`Expansion`] sums them exactly.
+//!
+//! Where an `f64` result cannot hold the exact value, the module holds it
+//! wider: [`Dyadic`] is an exact `m · 2^e` over big integers, and
+//! [`decompose`] the home of an `f64`'s decode into those parts.
+//! [`ExactRing`] is the ring a predicate is written once over, evaluated
+//! at an enclosure and, where that cannot decide, exactly ([`decide`]);
+//! [`det3`] is its orientation determinant.
 
 mod dyadic;
 mod ring;
@@ -540,8 +547,10 @@ pub fn harmonic_belly(
 
 /// **The exact determinant `p · (q × r)`** of three points' coordinates,
 /// six times the signed volume of the tetrahedron they span with the
-/// world origin. It is [`det3`]'s value in a six-term form, its six
-/// products summed apart; its components are read by
+/// world origin. Where every nonzero coordinate is within `2^±300`, so
+/// its expansion is exact, it is [`det3`]'s value in a six-term form, its
+/// six products summed apart; outside that range the two can differ.
+/// Its components are read by
 /// [`harmonic_belly`]'s estimates and enclosure and by topo's polygon
 /// volume, so its form is theirs to change
 /// (`work/tesslane/triple-product-keeps-a-second-form-of-det3.md`).

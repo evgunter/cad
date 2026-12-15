@@ -17,12 +17,6 @@ pub fn pow2_scaled(w: f64, k: i32) -> f64 {
     w * crate::pow2(k / 2) * crate::pow2(k - k / 2)
 }
 
-/// The binary exponent of a positive finite weight
-/// ([`crate::exact::exponent`]).
-fn exponent(x: f64) -> i32 {
-    crate::exact::exponent(x).unwrap_or_else(|| unreachable!("a positive finite weight"))
-}
-
 /// The weights scaled by the one power of two `2^k` that carries the
 /// largest into `[1, 2)`, with `k` — or `None` when there is nothing to
 /// do (`k = 0`) or when the scaling would drop a bit of some weight
@@ -36,11 +30,9 @@ pub fn unit_scale_exact(weights: &[f64]) -> Option<(i32, Vec<f64>)> {
     if weights.iter().any(|w| !(*w > 0.0) || !w.is_finite()) {
         return None;
     }
+    // No weight, and so a zero largest, has no exponent.
     let top = weights.iter().copied().fold(0.0, f64::max);
-    if top == 0.0 {
-        return None;
-    }
-    let k = -exponent(top);
+    let k = -crate::exact::exponent(top)?;
     if k == 0 {
         return None;
     }

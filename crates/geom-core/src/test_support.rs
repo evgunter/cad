@@ -466,6 +466,18 @@ pub mod twins {
     }
 }
 
+/// **A fixture's value, exactly** ([`crate::exact::Dyadic`]): the one
+/// door a row's `f64` enters the exact dyadic by.
+///
+/// # Panics
+///
+/// Where `x` is not finite: a fixture states a finite value.
+#[must_use]
+#[allow(clippy::panic)]
+pub fn exact(x: f64) -> crate::exact::Dyadic {
+    crate::exact::Dyadic::of(x).unwrap_or_else(|| panic!("a fixture's value is finite: {x}"))
+}
+
 /// **The belly of a stored first harmonic across a plane, decided
 /// exactly** ([`crate::Real::harmonic_belly`]'s oracle). The arithmetic is
 /// exact dyadic values ([`crate::exact::Dyadic`]), not the expansions
@@ -481,15 +493,7 @@ pub mod stored_belly {
     use crate::StoredHarmonic;
     use crate::exact::Dyadic;
 
-    /// The exact value of a stored datum.
-    ///
-    /// # Panics
-    ///
-    /// Where it is not finite: a stored datum is.
-    #[allow(clippy::panic)]
-    fn of(x: f64) -> Dyadic {
-        Dyadic::of(x).unwrap_or_else(|| panic!("a stored datum is finite: {x}"))
-    }
+    use super::exact as of;
 
     fn dot(p: &[Dyadic; 3], q: &[Dyadic; 3]) -> Dyadic {
         p[0].times(&q[0])

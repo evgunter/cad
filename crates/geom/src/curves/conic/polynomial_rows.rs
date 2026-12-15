@@ -349,10 +349,7 @@ fn mag(x: &Q) -> f64 {
     lo.abs().max(hi.abs())
 }
 
-/// An `f64`, exactly.
-fn q(x: f64) -> Q {
-    Dyadic::of(x).unwrap_or_else(|| panic!("an exact {x}"))
-}
+use geom_core::test_support::exact as q;
 
 fn q0() -> Q {
     q(0.0)

@@ -1335,10 +1335,7 @@ mod tests {
 
     use geom_core::exact::Dyadic;
 
-    /// The exact value of a row's finite `x`.
-    fn d(x: f64) -> Dyadic {
-        Dyadic::of(x).unwrap()
-    }
+    use geom_core::test_support::exact as d;
 
     /// `⌊√x⌋` and `⌈√x⌉` at `2⁻²⁰⁰` resolution, `x ≥ 0`.
     fn sqrt_bracket(x: &Dyadic) -> (Dyadic, Dyadic) {
