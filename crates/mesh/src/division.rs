@@ -72,7 +72,7 @@ pub(crate) const LINE_MERGE: f64 = 1.0 / 1_048_576.0;
 
 /// **structural:** two lines of a run are one when they stand within
 /// this many of the fold read's rounding allowances
-/// (`cert::rounding_allowance`, at the run's coordinate scale) of each
+/// (`validate::rounding_allowance`, at the run's coordinate scale) of each
 /// other in space, on the run's least rim radius. It holds where
 /// [`LINE_MERGE`] fails: on a small rim far from the origin a fraction of
 /// a step is itself inside the read's rounding. How it was arrived at: a
@@ -91,12 +91,13 @@ fn turn() -> f64 {
 }
 
 /// What the division reads of a run: the body, each face's lane and
-/// domain, and δ.
+/// domain, δ, and the faces `crate::tessellate`'s re-read raises.
 pub(crate) struct Run<'r> {
     pub(crate) body: &'r Body<f64>,
     pub(crate) routes: &'r crate::tessellate::Routes,
     pub(crate) lifts: &'r Lifts<'r>,
     pub(crate) delta: f64,
+    pub(crate) raised: &'r std::collections::HashSet<FaceKey>,
 }
 
 /// Each chart-lane face's domain (`trimmed::face_domain`), by key.
@@ -539,7 +540,7 @@ fn runs(members: &Members<'_>) -> Vec<RunOf> {
 /// map it has, to a whole turn and the rounding of the two rims' phases.
 fn assert_route(had: Map, again: Map, a: &Rim, b: &Rim) {
     let off = round_turn(had.offset, again.offset);
-    let rounding = crate::cert::rounding_allowance(turn() + a.phase.abs() + b.phase.abs());
+    let rounding = crate::validate::rounding_allowance(turn() + a.phase.abs() + b.phase.abs());
     assert!(
         had.sign == again.sign && off <= rounding,
         "face {:?} reached through rim {:?} reads the run's angle as {again:?}, \
@@ -553,7 +554,7 @@ fn assert_route(had: Map, again: Map, a: &Rim, b: &Rim) {
 /// coordinate scale `scale` (the largest norm of its rims' points), on
 /// its least rim radius `rho`, where an angle is the shortest length.
 fn resolution(scale: f64, rho: f64) -> f64 {
-    LINE_RESOLUTION * crate::cert::rounding_allowance(scale) / rho
+    LINE_RESOLUTION * crate::validate::rounding_allowance(scale) / rho
 }
 
 /// The distance between two angles round the turn.
@@ -847,68 +848,36 @@ fn lay_run(
             own.entry(edge).or_default().push(t);
         }
     }
-    let mut n = asked(run, members, r)?;
-    let laid = loop {
-        let mut lines = lines_at(
-            n,
-            resolution,
-            &fixed_of(members, r, &home, &own),
-            r.root,
+    // A run holding a face the re-read raises is divided one step finer
+    // than the count its reading settled at (`crate::tessellate`'s
+    // re-read), every face and rim of it together: one chord more on a
+    // rim alone would stand a chord point between two of its run's lines.
+    let mut raised = r.maps.keys().any(|f| run.raised.contains(f));
+    for &edge in home.keys() {
+        raised |= crate::chords::edge_holders(run.body, edge)?
+            .iter()
+            .any(|f| run.raised.contains(f));
+    }
+    let unfloored = own.clone();
+    let start = asked(run, members, r)?;
+    let settled = settle(
+        members, r, chains, floors, declined, resolution, &home, &mut own, start,
+    )?;
+    let (_, laid) = if raised {
+        own = unfloored;
+        settle(
+            members,
+            r,
+            chains,
+            floors,
             declined,
-        );
-        // A floor that holds a rim to more chords than the division gives
-        // it: its own points, lines as its ends are.
-        let mut floored = false;
-        for (&edge, &i) in &home {
-            let Some(&floor) = floors.get(&edge) else {
-                continue;
-            };
-            if own.get(&edge).is_some_and(|ts| ts.len() + 1 >= floor) {
-                continue;
-            }
-            let rim = &members.rims[i];
-            let gives = 1 + inside(&lines.lines, r.maps[&rim.face], rim.face, rim.span()).len();
-            if gives < floor {
-                let ts = chains[&edge].ts();
-                own.entry(edge)
-                    .or_default()
-                    .extend(ts[1..ts.len() - 1].iter().copied());
-                floored = true;
-            }
-        }
-        if floored {
-            lines = lines_at(
-                n,
-                resolution,
-                &fixed_of(members, r, &home, &own),
-                r.root,
-                declined,
-            );
-        }
-        // `repeat_columns`' shape: a vertex seen at two `u` with exactly
-        // one line strictly between them raises the run's count where a
-        // count can clear it: where the two `u` are more than the merge
-        // apart (closer, they are one line), that line is a division point
-        // other than the run's first (which every count lays at the same
-        // angle), and the step is still past half the span (under it,
-        // every span holds two division points but where a fixed line
-        // merges them away).
-        let one_between = r.maps.iter().any(|(f, &map)| {
-            members.repeated[f].iter().any(|&(lo, hi)| {
-                hi - lo > lines.merge
-                    && lines.step > (hi - lo) / 2.0
-                    && matches!(
-                        inside(&lines.lines, map, *f, (lo, hi))[..],
-                        [(l, _)] if lines.lines[l].point.is_some_and(|p| p.k != 0)
-                    )
-            })
-        });
-        if !one_between {
-            break lines;
-        }
-        #[allow(clippy::cast_precision_loss)]
-        let next = (n + 1) as f64;
-        n = crate::sizing::ceil_count(next, 1.0)?;
+            resolution,
+            &home,
+            &mut own,
+            settled.0 + 1,
+        )?
+    } else {
+        settled
     };
     let Lines {
         step,
@@ -971,8 +940,15 @@ fn lay_run(
             let (lo, hi) = rim.span();
             let prev = if j == 0 { lo } else { at[j - 1].1 };
             let next = at.get(j + 1).map_or(hi, |&(_, u)| u);
-            let bound =
-                crate::sizing::turn_step(crate::sizing::sagitta_step(run.delta, rim.radius));
+            let step = crate::sizing::turn_step(crate::sizing::sagitta_step(run.delta, rim.radius));
+            // A raised run's rim keeps its piece within one chord more
+            // than its own count, as the re-read raises an edge.
+            #[allow(clippy::cast_precision_loss)]
+            let bound = if raised {
+                turn() / (crate::sizing::ceil_count(turn(), step)? + 1) as f64
+            } else {
+                step
+            };
             within &= next - prev <= bound;
         }
         line.declinable = carriers > 0 && within;
@@ -1002,6 +978,86 @@ fn lay_run(
         );
     }
     Ok(())
+}
+
+/// **A run's lines settled from count `n`**: laid at `n`, a floor that
+/// holds a rim to more chords than they give it taking its own points as
+/// lines (into `own`), and the count raised while a vertex's two copies
+/// hold one line alone between them; with the count they settled at.
+#[allow(clippy::too_many_arguments)] // the run's readings, and the count it starts from
+fn settle(
+    members: &Members<'_>,
+    r: &RunOf,
+    chains: &HashMap<EdgeKey, Chain<'_>>,
+    floors: &HashMap<EdgeKey, usize>,
+    declined: &Declined,
+    resolution: f64,
+    home: &BTreeMap<EdgeKey, usize>,
+    own: &mut BTreeMap<EdgeKey, Vec<f64>>,
+    mut n: usize,
+) -> Result<(usize, Lines), TessellateError> {
+    loop {
+        let mut lines = lines_at(
+            n,
+            resolution,
+            &fixed_of(members, r, home, own),
+            r.root,
+            declined,
+        );
+        // A floor that holds a rim to more chords than the division gives
+        // it: its own points, lines as its ends are.
+        let mut floored = false;
+        for (&edge, &i) in home {
+            let Some(&floor) = floors.get(&edge) else {
+                continue;
+            };
+            if own.get(&edge).is_some_and(|ts| ts.len() + 1 >= floor) {
+                continue;
+            }
+            let rim = &members.rims[i];
+            let gives = 1 + inside(&lines.lines, r.maps[&rim.face], rim.face, rim.span()).len();
+            if gives < floor {
+                let ts = chains[&edge].ts();
+                own.entry(edge)
+                    .or_default()
+                    .extend(ts[1..ts.len() - 1].iter().copied());
+                floored = true;
+            }
+        }
+        if floored {
+            lines = lines_at(
+                n,
+                resolution,
+                &fixed_of(members, r, home, own),
+                r.root,
+                declined,
+            );
+        }
+        // `repeat_columns`' shape: a vertex seen at two `u` with exactly
+        // one line strictly between them raises the run's count where a
+        // count can clear it: where the two `u` are more than the merge
+        // apart (closer, they are one line), that line is a division point
+        // other than the run's first (which every count lays at the same
+        // angle), and the step is still past half the span (under it,
+        // every span holds two division points but where a fixed line
+        // merges them away).
+        let one_between = r.maps.iter().any(|(f, &map)| {
+            members.repeated[f].iter().any(|&(lo, hi)| {
+                hi - lo > lines.merge
+                    && lines.step > (hi - lo) / 2.0
+                    && matches!(
+                        inside(&lines.lines, map, *f, (lo, hi))[..],
+                        [(l, _)] if lines.lines[l].point.is_some_and(|p| p.k != 0)
+                    )
+            })
+        });
+        if !one_between {
+            return Ok((n, lines));
+        }
+        #[allow(clippy::cast_precision_loss)]
+        let next = (n + 1) as f64;
+        n = crate::sizing::ceil_count(next, 1.0)?;
+    }
 }
 
 #[cfg(test)]

@@ -992,8 +992,10 @@ fn torus_plane<T: Decide>(
         -> Result<Option<geom_brep::PlaneTorusSection<T>>, geom_brep::SectionError>,
     band: Band,
 ) -> Section<T> {
-    let meridian =
-        geom_brep::PlaneTorusMeridian::new((axis.origin, axis.dir.get(), [big_r, r]), (p0, n));
+    let meridian = geom_brep::PlaneTorusMeridian::new(
+        (axis.origin, axis.dir.get(), [big_r, r]),
+        geom_brep::PlaneSite::new(p0, geom_core::UnitVec3::squared(n)),
+    );
     match meridian.cut(band) {
         Ok(geom_brep::PtCut::AroundAxis | geom_brep::PtCut::AroundTube) => {
             essential_pair(true, false)
@@ -1241,6 +1243,7 @@ fn cone_cone<T: Decide>(
     const APERTURE: &str = "section_cone_pair_aperture";
     const COMMON: &str = super::fan::CONES_SHARE_APEX;
     const RULINGS: &str = "section_cone_pair_common_rulings";
+    const AXES: &str = "section_cone_pair_axes";
     const ELSEWHERE: &str = "section_cone_pair_elsewhere";
     // One apex, axes apart (parallel ones through one apex are the
     // coaxial arm's): both forms are homogeneous about the apex, so the
@@ -1253,10 +1256,16 @@ fn cone_cone<T: Decide>(
     // R-tan.
     if !parallel && super::fan::cones_share_apex(one.apex, two.apex, band) == Ok(true) {
         let lever = reach.lever_from(one.apex).max(reach.lever_from(two.apex));
+        // The pairings divide by the axes' sine: posed first, coaxial or
+        // undecided is a pose no closed form here claims.
+        let axes = match geom_brep::ApartAxes::posed(AXES, (one.a.get(), two.a.get()), lever, band)
+        {
+            Ok(geom_brep::AxesPose::Apart(axes)) => axes,
+            Ok(geom_brep::AxesPose::Coaxial(_)) | Err(_) => return Section::Tangent(AXES),
+        };
         let mut lines = 0;
-        for a2 in [two.a, -two.a] {
-            let m =
-                geom_brep::cone_cone_apex_meeting((one.a.get(), one.sc.1), (a2.get(), two.sc.1));
+        for axes in [axes, axes.second_turned()] {
+            let m = geom_brep::cone_cone_apex_meeting(axes, (one.alpha, two.alpha));
             match sign_as(RULINGS, Margin::levered(m.disc, lever), band) {
                 Some(Sign::Positive) => lines += 2,
                 Some(Sign::Negative) => {}
@@ -1548,7 +1557,7 @@ pub(super) fn of_pair_section<T: Decide>(
                 single: false,
             };
         }
-        Err(SectionError::Escalated(diag)) => {
+        Err(SectionError::Escalated(diag) | SectionError::ApexStandOff(diag)) => {
             return Section::Tangent(diag.predicate.unwrap_or(geom_core::UNNAMED_PREDICATE));
         }
         Err(SectionError::Pinched { predicate }) => return Section::Tangent(predicate),
@@ -1782,6 +1791,7 @@ pub(super) fn of_carried<T: Decide>(
         Err(
             CarryError::Refused(CarryRefusal::Unminted(_))
             | CarryError::Refused(CarryRefusal::March(_))
+            | CarryError::Refused(CarryRefusal::SideRow(_))
             | CarryError::Refused(CarryRefusal::Winds(_))
             | CarryError::Refused(CarryRefusal::PadShort { .. })
             | CarryError::Refused(CarryRefusal::TubeUnread(_))

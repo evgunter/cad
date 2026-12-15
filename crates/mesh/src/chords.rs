@@ -126,11 +126,13 @@ impl ChordPass {
 /// `positions`), in edge-arena order, from `scheduled`, every edge's
 /// chain and floor before the division ([`chains`]), with the division
 /// points `declined` not laid. `vids` maps topology vertices to their
-/// already-minted mesh ids.
-#[allow(clippy::too_many_arguments)] // the run's inputs, and the division's
+/// already-minted mesh ids. A run holding a face in `raised` is divided
+/// one step finer (`crate::tessellate`'s re-read, `crate::division`).
+#[allow(clippy::too_many_arguments)] // the run's inputs, the division's, and the faces it re-reads
 pub(crate) fn compute_chords(
     body: &Body<f64>,
     delta: f64,
+    raised: &std::collections::HashSet<FaceKey>,
     routes: &crate::tessellate::Routes,
     lifts: &crate::division::Lifts<'_>,
     vids: &HashMap<topo::VertexKey, u32>,
@@ -148,6 +150,7 @@ pub(crate) fn compute_chords(
             routes,
             lifts,
             delta,
+            raised,
         },
         chains,
         floors,
@@ -207,10 +210,15 @@ pub(crate) type Chains<'a> = HashMap<EdgeKey, crate::lens::Chain<'a>>;
 /// (`crate::lens::Chain`): its schedule ([`tighten`]) raised by the
 /// short-loop and the coincident-end floors, its ends the topology
 /// vertices' points at their mesh ids in `positions`; and beside them
-/// each edge a floor raised, with the count the floor holds it to.
+/// each edge a floor raised, with the count the floor holds it to. A
+/// curved edge of a face in `raised` takes one chord more than its
+/// carrier asks (`crate::tessellate`'s re-read); a rim's chain is then
+/// the division's (`crate::division`).
+#[allow(clippy::too_many_arguments)] // the pass's inputs, and the faces it re-reads
 pub(crate) fn chains<'a>(
     body: &'a Body<f64>,
     delta: f64,
+    raised: &std::collections::HashSet<FaceKey>,
     routes: &crate::tessellate::Routes,
     vids: &HashMap<topo::VertexKey, u32>,
     positions: &[geom_core::Point3<f64>],
@@ -223,6 +231,13 @@ pub(crate) fn chains<'a>(
     for (ek, _) in body.edges() {
         let curve = crate::boundary::edge_curve(body, ek)?;
         let n = carrier_count(curve, delta, ek)?;
+        let n = if !matches!(curve.carrier(), Curve3::Line(_))
+            && edge_holders(body, ek)?.iter().any(|f| raised.contains(f))
+        {
+            n + 1
+        } else {
+            n
+        };
         // The one rule (module docs), on every carrier kind: a straight
         // wall edge is one 3-D chord but many UV steps of its wall's
         // lattice.
@@ -271,7 +286,7 @@ pub(crate) fn chains<'a>(
 
 /// The faces edge `ek`'s two halves bound, `he_plus`'s first
 /// ([`ChordPass::holders`]).
-fn edge_holders(body: &Body<f64>, ek: EdgeKey) -> Result<[FaceKey; 2], TessellateError> {
+pub(crate) fn edge_holders(body: &Body<f64>, ek: EdgeKey) -> Result<[FaceKey; 2], TessellateError> {
     let edge = body
         .get_edge(ek)
         .ok_or(TessellateError::MissingEntity { what: "edge" })?;
@@ -1146,6 +1161,28 @@ pub(crate) mod tests {
         positions: &mut Vec<geom_core::Point3<f64>>,
         bounds: &mut FaceBounds,
     ) -> Result<(ChordPass, crate::division::Division), TessellateError> {
+        witness_chords_raised(
+            body,
+            delta,
+            &std::collections::HashSet::new(),
+            routes,
+            vids,
+            positions,
+            bounds,
+        )
+    }
+
+    /// [`witness_chords`] with the faces in `raised` read again finer
+    /// (`crate::tessellate`'s re-read).
+    pub(crate) fn witness_chords_raised(
+        body: &Body<f64>,
+        delta: f64,
+        raised: &std::collections::HashSet<FaceKey>,
+        routes: &crate::tessellate::Routes,
+        vids: &HashMap<topo::VertexKey, u32>,
+        positions: &mut Vec<geom_core::Point3<f64>>,
+        bounds: &mut FaceBounds,
+    ) -> Result<(ChordPass, crate::division::Division), TessellateError> {
         let domains: Vec<(FaceKey, topo::pcurves::FaceLift<f64>)> = body
             .faces()
             .filter(|&(fk, _)| routes.lane(fk) == Ok(Some(crate::tessellate::Lane::Trimmed)))
@@ -1157,10 +1194,11 @@ pub(crate) mod tests {
             })
             .collect();
         let lifts = domains.iter().map(|(fk, lift)| (*fk, lift)).collect();
-        let scheduled = super::chains(body, delta, routes, vids, positions, bounds)?;
+        let scheduled = super::chains(body, delta, raised, routes, vids, positions, bounds)?;
         super::compute_chords(
             body,
             delta,
+            raised,
             routes,
             &lifts,
             vids,

@@ -1701,11 +1701,11 @@ impl TrimmedFace<'_> {
                     a_fold = true;
                     measure.folded.push(corners);
                 }
-                let (bound, scale) = self.row.cert(tri, uv, singular);
+                let bound = self.row.cert(tri, uv, singular);
                 // The attempt's verdict takes the triangle in, its worst bound
                 // a NaN kept once met (`cert::FaceVerdict`): what a refusal
                 // reports is what refused.
-                let verdict = measure.verdict.read(bound, tol.delta, scale, tol.eps);
+                let verdict = measure.verdict.read(bound, tol.delta);
                 // THE DEVIATION PASS (`crate::budget`, issue #320):
                 // barycentric samples of |S(w) − Π(w)| on this triangle,
                 // reduced to the largest ratio against the triangle's OWN
@@ -4094,8 +4094,7 @@ impl Creases {
 ///
 /// The lane's per-triangle refusals: [`TessellateError::UnresolvedWinding`],
 /// [`TessellateError::FoldedTriangle`],
-/// [`TessellateError::CertificateExceeded`],
-/// [`TessellateError::RoundingUnresolved`].
+/// [`TessellateError::CertificateExceeded`].
 #[allow(clippy::too_many_arguments)] // the face, its domain, and what the run shares
 fn walk_face(
     body: &Body<f64>,
@@ -4166,8 +4165,7 @@ fn walk_face(
         // a point at every `u`, not as `S(u, v)` at that copy's `u`
         // (`cert::cert_cone`'s `pole`), as the CDT arms read theirs. A cut
         // point is never the apex.
-        let (bound, scale) = row.cert(tri, c.map(|c| c.1), c.map(|c| c.2));
-        verdict.read(bound, tol.delta, scale, tol.eps);
+        verdict.read(row.cert(tri, c.map(|c| c.1), c.map(|c| c.2)), tol.delta);
         book.push(&mut triangles, ids, c.map(|c| c.1), c.map(|c| c.2));
     }
     verdict.refusal(fk, tol.delta)?;
@@ -5360,6 +5358,23 @@ pub(super) mod tests {
             ),
             "steps doubled, no correction round: the face refuses typed, got {:?}",
             uncorrected.map(|m| m.patches.len())
+        );
+        // The refusal comes on the second reading, the face raised on the
+        // first, and on no third.
+        let readings = pool.install(|| {
+            crate::tessellate::patch_tests::READINGS.with(|r| r.set(0));
+            let (refused, _) = crate::correction::tests::forced(2.0, Some(0), || {
+                crate::tessellate(&body, 1e-2, Tol::witness())
+            });
+            (
+                matches!(refused, Err(TessellateError::CertificateExceeded { .. })),
+                crate::tessellate::patch_tests::READINGS.with(core::cell::Cell::get),
+            )
+        });
+        assert_eq!(
+            readings,
+            (true, 2),
+            "steps doubled, no correction round: refused typed on exactly the second reading"
         );
         let (corrected, rounds) = run(2.0, None, None, 1e-2);
         sound(

@@ -4,6 +4,7 @@
 
 use geom_core::{Point2, Tol};
 use profile::RawLoop as _;
+use std::collections::HashSet;
 
 /// Whether the run's ε is too coarse for the boolean to cut a torus whose
 /// tube is a thousandth of its ring (it refuses the cut, a ring's homing
@@ -185,7 +186,7 @@ fn two_lines_within_line_resolution_allowances_in_space_are_one_and_past_it_two(
     );
     assert_eq!(
         resolution,
-        super::LINE_RESOLUTION * crate::cert::rounding_allowance(1e6) / 1e-3,
+        super::LINE_RESOLUTION * crate::validate::rounding_allowance(1e6) / 1e-3,
         "in angle on the least rim radius"
     );
     let none = super::Declined::new();
@@ -315,8 +316,16 @@ fn laid_with(
     }
     let mut bounds = crate::nurbs_cert::FaceBounds::new();
     let routes = crate::tessellate::Routes::witness(body);
-    let (chains, floors) =
-        crate::chords::chains(body, delta, &routes, &vids, &positions, &mut bounds).unwrap();
+    let (chains, floors) = crate::chords::chains(
+        body,
+        delta,
+        &HashSet::new(),
+        &routes,
+        &vids,
+        &positions,
+        &mut bounds,
+    )
+    .unwrap();
     let domains: Vec<(topo::FaceKey, topo::pcurves::FaceLift<f64>)> = body
         .faces()
         .filter(|&(fk, _)| matches!(routes.lane(fk), Ok(Some(crate::tessellate::Lane::Trimmed))))
@@ -333,6 +342,7 @@ fn laid_with(
         routes: &routes,
         lifts: &lifts,
         delta,
+        raised: &HashSet::new(),
     };
     let mut members = super::members(&run).unwrap();
     turn(&mut members);
@@ -587,8 +597,16 @@ fn a_rim_a_floor_holds_past_the_division_keeps_its_points_as_lines() {
     }
     let mut bounds = crate::nurbs_cert::FaceBounds::new();
     let routes = crate::tessellate::Routes::witness(&body);
-    let (mut chains, _) =
-        crate::chords::chains(&body, 1e9, &routes, &vids, &positions, &mut bounds).unwrap();
+    let (mut chains, _) = crate::chords::chains(
+        &body,
+        1e9,
+        &HashSet::new(),
+        &routes,
+        &vids,
+        &positions,
+        &mut bounds,
+    )
+    .unwrap();
     let domains: Vec<(topo::FaceKey, topo::pcurves::FaceLift<f64>)> = body
         .faces()
         .filter(|&(fk, _)| matches!(routes.lane(fk), Ok(Some(crate::tessellate::Lane::Trimmed))))
@@ -605,6 +623,7 @@ fn a_rim_a_floor_holds_past_the_division_keeps_its_points_as_lines() {
         routes: &routes,
         lifts: &lifts,
         delta: 1e9,
+        raised: &HashSet::new(),
     };
     let members = super::members(&run).unwrap();
     let upper = members
@@ -1286,4 +1305,91 @@ fn a_span_between_a_vertexs_two_copies_never_holds_one_line_alone() {
         }
     }
     assert!(read > 0, "a vertex met at two u");
+}
+
+/// Chord parameters and the division of `body` at `delta`, the faces in
+/// `raised` read again finer (`crate::tessellate`'s re-read).
+fn laid_raised(
+    body: &topo::Body<f64>,
+    delta: f64,
+    raised: &HashSet<topo::FaceKey>,
+) -> (
+    std::collections::BTreeMap<topo::EdgeKey, Vec<f64>>,
+    super::Division,
+) {
+    let mut positions = Vec::new();
+    let mut vids = std::collections::HashMap::new();
+    for (vk, p) in body.vertex_points() {
+        #[allow(clippy::cast_possible_truncation)]
+        vids.insert(vk, positions.len() as u32);
+        positions.push(p);
+    }
+    let mut bounds = crate::nurbs_cert::FaceBounds::new();
+    let routes = crate::tessellate::Routes::witness(body);
+    let (pass, division) = crate::chords::tests::witness_chords_raised(
+        body,
+        delta,
+        raised,
+        &routes,
+        &vids,
+        &mut positions,
+        &mut bounds,
+    )
+    .unwrap();
+    (pass.params.into_iter().collect(), division)
+}
+
+/// **A raised face's run is divided one step finer, every face and rim
+/// of it together** (`crates/mesh/README.md` `[mesh.sizing]`, the
+/// re-read). On the one-rim and the two-rim cells at δ 0.1, each face
+/// of the run raised in turn: every face of the run reads one division,
+/// its count one more than the unraised reading's; and every rim of the
+/// run, the raised face's and the others', takes a chord point at
+/// exactly the lines it carries and nowhere else, so no rim holds a
+/// chord its run's other faces do not read as a line.
+///
+/// *Breaks if* the re-read gives a rim of a run its edge's own chord
+/// more (the rim then holds a point at no line), if the division reads
+/// no raised face (the count stays), or if it raises only the raised
+/// face's reading (the run's faces then read two divisions).
+#[test]
+fn a_raised_faces_run_is_divided_one_step_finer_on_every_face_and_rim() {
+    let turn = super::turn();
+    for body in [torus_less(0.1, 0.85, -2.0), torus_less(0.05, 0.8, 0.0)] {
+        let delta = 0.1;
+        let (_, plain) = laid_raised(&body, delta, &HashSet::new());
+        let members: Vec<topo::FaceKey> = {
+            let mut m: Vec<_> = plain.faces.keys().copied().collect();
+            m.sort();
+            m
+        };
+        assert!(!members.is_empty(), "the cell lays a run");
+        for &f in &members {
+            let (ts, raised) = laid_raised(&body, delta, &HashSet::from([f]));
+            let was = &plain.faces[&f];
+            let now = &raised.faces[&f];
+            let count = |step: f64| (turn / step).round();
+            assert_eq!(
+                count(now.step),
+                count(was.step) + 1.0,
+                "raised {f:?}: one step finer"
+            );
+            for g in members.iter().filter(|g| plain.faces[g].run == was.run) {
+                let d = &raised.faces[g];
+                assert_eq!(d.step.to_bits(), now.step.to_bits(), "{g:?}: one count");
+                let thetas = |d: &super::FaceDivision| -> Vec<u64> {
+                    d.lines.iter().map(|l| l.theta.to_bits()).collect()
+                };
+                assert_eq!(thetas(d), thetas(now), "{g:?}: the run's one set of lines");
+                for (edge, carried) in &d.carried {
+                    assert_eq!(
+                        ts[edge].len(),
+                        carried.len() + 2,
+                        "raised {f:?}: rim {edge:?} of {g:?} takes a chord point at \
+                         each line it carries and at none else"
+                    );
+                }
+            }
+        }
+    }
 }
