@@ -31,10 +31,19 @@ Main's push runs skip the demos jobs. The candidates' own PR runs did not read t
 - PR 9335 (`tesslane/ev-one-division`, mesh sizing: a face's rims and its lattice divide the turn about its axis once) skipped both demos jobs on its last head (`c70ffa8c85`);
 - PR 9423 (`tesslane/hand-back`) skipped or cancelled them.
 
-Both merged between `745c581352` and `0f3e8f91ec`, along with ten merges that do not touch meshing. Not bisected yet.
+Both merged between `745c581352` and `0f3e8f91ec`, along with ten merges that do not touch meshing.
+
+**Bisected (EMBED's wedge lane, 2026-12-15): PR 9335's merge alone moves the lantern.**
+
+| main tree | finding_13 | lantern at 5e-3 / 2e-3 |
+|---|---|---|
+| `745c581352` | pass | 826 / 1860 |
+| `256183aaf2` (`3bb4a9d8fe^1`, just before #9335) | pass | 826 / 1860 |
+| `3bb4a9d8fe` (#9335's merge) | FAIL | 1166 / 2692 |
+| `0f3e8f91ec` | FAIL | 1166 / 2692 |
 
 ## What it asks
 
-The lane whose change moved the lantern re-baselines the two pins with the reason, as the comments above them do, or fixes the meshing if the new count is a regression. PR 9335 changes how a face's rims and lattice divide the turn about its axis, and the lantern's walls are turned, so it is the first suspect. Until then, every PR that runs the tour job reads this red, and it does not block their merge (an inherited red).
+The lane whose change moved the lantern re-baselines the two pins with the reason, as the comments above them do, or fixes the meshing if the new count is a regression. PR 9335 changes how a face's rims and lattice divide the turn about its axis, and the lantern's walls are turned. Until then, every PR that runs the tour job reads this red, and it does not block their merge (an inherited red).
 
 **Who owes it.** The rule is that the lane that caused a main red owes its fix. TESSLANE's sitting ended at `3bb4a9d8fe` with every lane session archived (`work/tesslane/log.md`, 2026-12-15), and PR 9335's session no longer resolves, so there is no lane to summon. The debt stands here for TESSLANE's next sitting, or for GREEN to route.
