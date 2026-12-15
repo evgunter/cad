@@ -805,14 +805,14 @@ fn a_tapered_concave_loft_keeps_the_prism_wall_directions() {
     }
 }
 
-/// **The S11 union check cannot reach a lofted operand.** S11's witness
-/// was `union(notched, pellet)` on two disjoint solids: no surface
-/// intersections, so the operation asks `point_in_solid`, and a wrong
-/// `sense` on the concave wall made it answer `In` and swallow the
-/// pellet. On a LOFTED operand the boolean refuses instead: it reads
-/// every edge of the pellet clear of the loft's NURBS walls, finds no
-/// crossing, and its extent fallback cannot say which side of the
-/// concave top wall the pellet sits on.
+/// **The S11 union check on a lofted operand keeps the pellet.** S11's
+/// witness was `union(notched, pellet)` on two disjoint solids: no
+/// surface intersections, so the operation asks `point_in_solid`, and a
+/// wrong `sense` on the concave wall made it answer `In` and swallow the
+/// pellet. On a LOFTED operand the boolean reads every edge of the pellet
+/// clear of the loft's NURBS walls, finds no crossing, and its
+/// containment fallback's section pass certifies each pellet face clear
+/// of the concave top wall: the union is the two solids side by side.
 ///
 /// `point_in_solid` itself crosses the loft's walls (PR 7798's spline
 /// arm), and reads the pellet's point on its true side: the top wall is
@@ -823,7 +823,7 @@ fn a_tapered_concave_loft_keeps_the_prism_wall_directions() {
 /// `fixed_union_keeps_a_pellet_in_a_concave_notch`, in this binary; it
 /// is not re-run here.
 #[test]
-fn a_lofted_operand_refuses_the_union_check_typed() {
+fn a_lofted_operand_keeps_the_pellet_in_its_notch() {
     use topo::SolidContainment::{In, Out};
     let lofted = loft_pair(&notched_loops(), 1.0);
     // The S11 pellet: strictly inside the concave notch (the floor at
@@ -851,21 +851,23 @@ fn a_lofted_operand_refuses_the_union_check_typed() {
     let operand = finished("the lofted notch", lofted.body.clone(), Tol::witness());
     let pellet = finished("the pellet", pellet, Tol::witness());
 
-    let err = match topo::boolean::union(&operand, &pellet, Tol::witness()) {
-        Err(e) => e,
-        Ok(_) => panic!("a disjoint NURBS operand has no containment reading yet"),
-    };
-    let topo::BooleanError::NurbsExtentUnsupported {
-        operand: topo::boolean::Operand::A,
-        face,
-    } = err
+    let v_notch =
+        topo::test_support::pinned_volume("the lofted notch", &operand, Tol::witness()).volume;
+    let topo::BooleanResult::Body(union) = topo::boolean::union(&operand, &pellet, Tol::witness())
+        .unwrap_or_else(|e| panic!("the pellet unions with the lofted notch: {e:?}"))
     else {
-        panic!("the refusal names a NURBS face of the lofted operand: {err:?}");
+        panic!("a union of two solids is a body");
     };
     assert_eq!(
-        face,
-        lofted.side_faces[0][2][0][0].unwrap(),
-        "the named face is the concave top wall the pellet sits under"
+        union.body.solids().count(),
+        2,
+        "the pellet is kept beside the notch, not swallowed"
+    );
+    let v = topo::test_support::pinned_volume("the union", &union.body, Tol::witness()).volume;
+    let want = v_notch + 0.2 * 0.1 * 0.4;
+    assert!(
+        (v - want).abs() <= 1e-6 * want,
+        "the union is the notch and the pellet side by side: {v} against {want}"
     );
     // The notch's floor at `x = 1`, in closed form: the top arc's
     // centre `(1, 1.5 + 1)` less its radius √2.
