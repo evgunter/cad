@@ -88,7 +88,8 @@ cone's apex). A spline wall's row on an implicit partner (a side of the
 wall's domain within ε of the partner's surface, such as a lofted
 wall's rim on a plane face) is the edge as it stands: exact on the
 wall, and certified on the partner by its distance from the partner's
-surface decided within ε, never by its sign; by the wall's slope across
+surface decided Zero (D4: within ε it is zero, whatever its sign); by
+the wall's slope across
 the row, one-signed with a margin; and by no exact branch of the pair
 reading apart from the row (beside a row the clear test proves empty,
 none does). A pose where a branch lies within reach of such a row but
@@ -294,8 +295,8 @@ once limb 2 holds and the pair's section states no bounds for the pose. Each box
 ℝ³ slab where a search clips to one), holds exactly one piece: two
 simple solutions on its boundary, or a stretch of its boundary on a
 side of the wall's domain that the boundary pass reads within ε of the
-plane (the side's own section, which decides a side within ε by its
-distance and never by its sign, C3), whose cover puts every solution in
+plane (the side's own section, where a side decided Zero is zero
+whatever its sign, C3), whose cover puts every solution in
 the box within ε of the side. That piece meets the slice through every knot
 two boxes share and the slices through both ends of the carrier: an
 arc's end counting also where a zero of the locus is certified within ε
@@ -508,9 +509,10 @@ crossings, each found to the sweep floor and decided transversal along
 the side, or refused as a graze, the locus tangent to the side, naming
 the side (`SsiError::BoundaryGraze`). A side within the band is
 decided over a strip beside it where the wall's slope across it is
-one-signed. A side whose own distance from the plane is decided within
-ε is not read by its sign: it is a `Side` region where the locus is
-coincident with it (below), whichever side of the plane it stands on.
+one-signed. A side whose own distance from the plane is decided Zero
+(D4: within ε it is zero, so its sign is never read) is a `Side` region
+where the locus is coincident with it (below), whichever side of the
+plane it stands on.
 Otherwise, nothing where the strip is clear of the plane (its plane
 distance one-signed and the wall moving further that way inward; a
 piece of the side whose Bernstein hull straddles zero is halved until
