@@ -557,7 +557,7 @@ impl<T: Real> Settler<'_, T> {
             self.fusions,
             Cell::Vertex(vertex),
             |c| self.rows.get(c),
-            |c| holds(self.body, c),
+            |c| c.held_by(self.body),
         )
         .map_err(|reached| SettleError::Dead { vertex, reached })
     }
@@ -607,15 +607,6 @@ impl core::fmt::Display for SettleError {
 }
 
 impl std::error::Error for SettleError {}
-
-/// Whether `body` holds `cell`.
-pub(super) fn holds<T: Real>(body: &Body<T>, cell: Cell) -> bool {
-    match cell {
-        Cell::Vertex(v) => body.get_vertex(v).is_some(),
-        Cell::Edge(e) => body.get_edge(e).is_some(),
-        Cell::Face(f) => body.get_face(f).is_some(),
-    }
-}
 
 /// The typed result of a boolean op: a body, or the typed empty
 /// success (F8: ∅ is a value, not an error).
@@ -1027,7 +1018,7 @@ fn rows_name_input_cells<T: Real>(rows: &[crate::Coincidence], inputs: [&Body<T>
     for row in rows {
         for cell in row.every_cell() {
             if let crate::RowCell::Input { input, cell } = cell
-                && !super::records::holds(inputs[input.index()], cell)
+                && !cell.held_by(inputs[input.index()])
             {
                 unreachable!(
                     "row {row:?} names {input:?}'s {cell:?}, which that input does not hold, \
@@ -4598,7 +4589,7 @@ impl Descendants {
             Cell::Edge(e) => view.edge(e).map(Cell::Edge),
             Cell::Face(f) => view.face(f).map(Cell::Face),
         };
-        self.cells.chase(start?, |c| holds(body, c)).ok()
+        self.cells.chase(start?, |c| c.held_by(body)).ok()
     }
 }
 
@@ -5368,8 +5359,8 @@ fn operand_fate<T: Real>(
 }
 
 /// A cell's fate from its live pieces and minted cells and the clone
-/// cells it lost: removed where none is left, kept where it is neither
-/// divided nor lost any part, and otherwise divided, the lost cells its
+/// cells it lost: removed where none is left, held by its pieces where it
+/// is neither divided nor lost any part, and otherwise divided, the lost cells its
 /// removed members. Minted cells are read as a division's are
 /// ([`super::records::minted_read`]): one whose live image is one of the
 /// pieces is that piece. A face reaches `minted` only that way, where
@@ -5403,12 +5394,12 @@ fn fate_of(
         minted,
         removed: gone,
     } = division;
-    Ok(match pieces.split_first() {
-        None if minted.is_empty() => crate::Fate::Removed,
-        Some((&at, copies)) if !divided && gone.is_empty() => crate::Fate::Kept {
-            at,
-            copies: copies.to_vec(),
-        },
+    Ok(match (pieces.is_empty(), !divided && gone.is_empty()) {
+        (true, _) if minted.is_empty() => crate::Fate::Removed,
+        (false, true) => crate::Fate::Held(
+            crate::Holders::of(pieces)
+                .unwrap_or_else(|| unreachable!("a cell with a piece is held by one")),
+        ),
         _ => crate::Fate::Divided(Division {
             pieces,
             minted,
@@ -6039,7 +6030,7 @@ pub(super) fn output_input_end<T: Real>(
             Cell::Vertex(_) => return None,
         };
         let end = input_end((input, key), &ledger.mints);
-        if super::records::holds(inputs[end.0.index()], end.1) {
+        if end.1.held_by(inputs[end.0.index()]) {
             return Some(end);
         }
         if let Cell::Edge(e) = key {
@@ -6720,15 +6711,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
             let lineage = crate::Lineage::new()
                 .glued()
                 .with(cells[i], fate)
-                .and_then(|l| {
-                    l.with(
-                        cells[1 - i],
-                        crate::Fate::Kept {
-                            at: other,
-                            copies: Vec::new(),
-                        },
-                    )
-                })
+                .and_then(|l| l.with(cells[1 - i], crate::Fate::Held(crate::Holders::one(other))))
                 .map_err(|_| BooleanError::JoinDesync {
                     what: "a row the reduction found names one cell twice",
                 })?;
