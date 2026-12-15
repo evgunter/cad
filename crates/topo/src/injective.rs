@@ -620,12 +620,13 @@ pub(crate) struct Boundary {
     /// of the joint, so the hull ends on the face's line; where such a
     /// corner may be on the chart's singular set, [`Boundary::corners`]
     /// says which hull is read. It is the
-    /// FACE's extent only where the loop does not wrap a periodic axis
-    /// or closes in the chart ([`Self::closes`]); where it wraps one, on
-    /// a chart with no singular set, the face's extent on the axis with
-    /// no period is [`Self::loops`]'s, and on a chart with one (a sphere
-    /// cap, a cone face) it is this hull's where the loop closes, and
-    /// nothing bounds that axis here where it winds.
+    /// FACE's extent on every axis where the loop's hull spans no turn,
+    /// and, where it spans a turn of a periodic axis, on each other axis
+    /// where the loop closes in the chart ([`Self::closes`]), a torus's
+    /// other periodic axis included; where the loop winds, on a chart with
+    /// no singular set the face's extent on the axis with no period is
+    /// [`Self::loops`]'s, and nothing bounds a periodic axis or, on a
+    /// chart with one (a sphere cap, a cone face), any axis here.
     /// `None` where the loop has no lift, a row's box or end does not
     /// certify, or a superset spans a whole turn on a periodic axis
     /// (`clearance::extent_of`). Read only through
@@ -681,10 +682,15 @@ pub(crate) struct Boundary {
     pub(crate) loops: [Option<(f64, f64)>; 2],
     /// **Whether the outer loop's lift closes in the chart**
     /// ([`crate::pcurves::Lift::closes_in_chart`]): it winds no period, so
-    /// the face is the lift's bounded side there and [`Self::extent`]
-    /// holds it on the axis with no period, as it does on both axes for a
-    /// loop whose hull spans no turn. A seamed face's loop closes while its
-    /// hull spans a whole turn. `false` where the loop winds, has no lift,
+    /// [`Self::extent`] holds the face on every axis its hull spans less
+    /// than a turn of, periodic or not, as it does on both axes for a loop
+    /// whose hull spans no turn. A seamed face's loop closes while its hull
+    /// spans a whole turn of the seam's axis: the seam's two uses, a turn
+    /// apart, lie in the face's closure, so the face is the strip between
+    /// them, its copies tiling the chart along that axis, and its extent on
+    /// the other axis is the hull's. A seamless loop that closes holds its
+    /// face as its bounded side by the region invariant
+    /// ([`Self::extent`], #638). `false` where the loop winds, has no lift,
     /// or in a pose. This is the outer loop's own winding; the cone
     /// window's `clearance::winds_nowhere` composes every loop's joints
     /// together, and asks whether the whole boundary winds.
@@ -4288,8 +4294,8 @@ fn unread(edge: usize, near_edges: &[usize]) -> Unpresented {
 /// The face's sheet on one axis of a cell.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Sheet {
-    /// No sheet to choose: the axis is not periodic, or the face spans a
-    /// whole turn of it.
+    /// No sheet to choose: the axis is not periodic, or nothing bounds
+    /// the face on it ([`Extent::Known`]'s `None`).
     Free,
     /// The one copy of the face's extent the cell meets.
     Copy(f64, f64),
@@ -4325,21 +4331,28 @@ enum Extent {
     /// The face has no extent ([`Boundary::extent`] is `None`): nothing on
     /// a periodic axis is placed.
     Unknown,
-    /// The outer loop wraps a periodic axis, so on that axis it bounds
-    /// nothing: a band lies between it and a ring, a seamless polar cap
-    /// between it and the pole, a seamed face within its seam's two uses.
-    /// On an axis with no period, on a chart with no
-    /// singular set, the face lies within every loop's hull
-    /// ([`Boundary::loops`], which says why: that coordinate's extremes
-    /// over the face lie on its boundary), `[u, v]`; on a chart with a
-    /// singular set, within the outer loop's hull where that loop closes
-    /// in the chart ([`Boundary::closes`]), the singular latitudes it
-    /// holds a vertex at put in; `None` on the periodic axis, on a chart
-    /// with a singular set whose outer loop winds, and where the hull is
-    /// not known.
-    Wraps([Option<(f64, f64)>; 2]),
-    /// The face's extent, `[u, v]`, read against its lines and nappe.
-    Known([(f64, f64); 2]),
+    /// **What bounds the face on each axis**, `[u, v]`; `None` where
+    /// nothing does. On a periodic axis a bound holds one copy of the
+    /// face, and every copy of it moved by whole turns holds the face's
+    /// other copies ([`sheets`] places a cell on the one it meets); on an
+    /// axis with no period it holds the face.
+    ///
+    /// Every axis is bounded where the outer loop's hull spans no whole
+    /// turn: the face lies within it, read against its lines and nappe.
+    /// Where the hull spans a turn of a periodic axis that axis is free;
+    /// a periodic axis it spans less than a turn of is bounded where the
+    /// loop closes in the chart ([`Boundary::closes`], which says why: a
+    /// seamed face is the strip between its seam's uses, its copies tiling
+    /// the chart along the seam's axis), and free where it winds (a band
+    /// lies between it and a ring, a seamless polar cap between it and the
+    /// pole). An
+    /// axis with no period is bounded, on a chart with no singular set,
+    /// by every loop's hull ([`Boundary::loops`], which says why: that
+    /// coordinate's extremes over the face lie on its boundary); on a
+    /// chart with a singular set, by the outer loop's hull where that
+    /// loop closes, the singular latitudes it holds a vertex at put in,
+    /// and by nothing where it winds or the hull is not known.
+    Known([Option<(f64, f64)>; 2]),
 }
 
 /// **The face's extent, read against the face's own lines, nappe and
@@ -4366,22 +4379,21 @@ enum Extent {
 ///
 /// Every edge is read, a seam's two uses too. On a periodic axis a seam
 /// lies on the outer loop's chain at both of its values, a turn apart, so
-/// a face with one has an extent that wraps and is not read here. On an
+/// a face with one spans a turn of that axis, which is left free. On an
 /// axis that is not periodic the face lies on both sides of a seam, so
 /// each use has room on its face side.
 ///
-/// **Where the outer loop wraps a periodic axis** the extent is
-/// [`Extent::Wraps`], and the lines held on an axis with no period are
-/// read the same way against every loop's hull there
-/// ([`Boundary::loops`]), or on a chart with a singular set against the
-/// outer loop's where it closes in the chart ([`Boundary::closes`]); a
-/// contradiction refuses `Structural` as above.
+/// **Where the outer loop's hull spans a turn of a periodic axis** the
+/// lines held on every axis it leaves bounded ([`Extent::Known`]) are
+/// read the same way against that bound; a contradiction refuses
+/// `Structural` as above.
 ///
 /// **What this does not read**: a line whose face side or value does not
-/// certify, every row that is not a coordinate line, a line held on the
-/// periodic axis of an extent that wraps, and a cone face's nappe where
-/// it is not decided or where the extent wraps or is unknown (this
-/// returns before it). On an axis where the face's boundary holds no line
+/// certify, every row that is not a coordinate line, a line held on a
+/// periodic axis left free (the hull spans a turn of it, or the loop
+/// spans less and winds), and a cone face's nappe where
+/// it is not decided, where the hull spans a turn and the loop winds, or
+/// where the extent is unknown (this returns before it). On an axis where the face's boundary holds no line
 /// read here, the extent is taken from the stored lift unchecked.
 fn face_extent(
     surface: &Surface<Interval>,
@@ -4402,7 +4414,7 @@ fn face_extent(
         };
         let within = [0, 1].map(|k| {
             if periodic[k] {
-                None
+                (b.closes && !whole_turn(extent[k].0, extent[k].1)).then_some(extent[k])
             } else if regular {
                 b.loops[k]
             } else {
@@ -4410,7 +4422,7 @@ fn face_extent(
             }
         });
         return if lines_within(surface, b, within) {
-            Ok(Extent::Wraps(within))
+            Ok(Extent::Known(within))
         } else {
             Err(Unpresented::Structural(Stuck::Face))
         };
@@ -4421,7 +4433,7 @@ fn face_extent(
         return Err(Unpresented::Structural(Stuck::Face));
     }
     reaching_its_singular_points(surface, b, band, extent)
-        .map(Extent::Known)
+        .map(|e| Extent::Known(e.map(Some)))
         .ok_or(Unpresented::Structural(Stuck::Face))
 }
 
@@ -4823,17 +4835,14 @@ enum Sheets {
     On([Sheet; 2]),
 }
 
-/// **The face's sheet in `cell`, per axis**: on a periodic axis the copy
-/// of its own extent ([`face_extent`]) moved by whole turns that the cell
-/// meets, so every line of it is placed on the same sheet ([`placed`])
-/// whatever order its edges are read in. A face whose extent is unknown
-/// leaves the sheet unknown: a line on that axis then has no placement
-/// and the face is not presented there. On an axis that is not periodic
-/// the extent still says what the cell holds. Where the outer loop wraps
-/// the other axis ([`Extent::Wraps`]) that is every loop's hull on a
-/// chart with no singular set, and the outer loop's hull on one with a
-/// singular set where that loop closes in the chart; elsewhere the axis
-/// is free.
+/// **The face's sheet in `cell`, per axis**: on a periodic axis its own
+/// extent bounds ([`face_extent`]), the copy of that bound moved by whole
+/// turns that the cell meets, so every line of it is placed on the same
+/// sheet ([`placed`]) whatever order its edges are read in; on an axis
+/// with no period, the bound itself, which says what the cell holds; on
+/// an axis nothing bounds, free. A face whose extent is unknown leaves
+/// the sheet unknown: a line on a periodic axis then has no placement
+/// and the face is not presented there.
 ///
 /// Refuses `Local` where the cell meets two or more copies (the face
 /// enters it more than once, which one rectangle does not present, and a
@@ -4861,25 +4870,8 @@ fn sheets(
     band: Band,
 ) -> Result<Sheets, Unpresented> {
     let mut on = [Sheet::Free; 2];
-    // On an axis with no period: the face's sheet is its extent there,
-    // and a cell that does not meet it holds none of the face.
-    let within = |(lo, hi): (f64, f64), axis: Axis| {
-        let (clo, chi) = axis.of(cell);
-        overlaps((lo, hi), (clo, chi), 0.0).then_some(Sheet::Within(lo, hi))
-    };
     let extent = match face_extent(surface, b, band)? {
         Extent::Known(extent) => extent,
-        Extent::Wraps(extent) => {
-            for axis in [Axis::U, Axis::V] {
-                if let Some(e) = extent[axis.index()] {
-                    let Some(sheet) = within(e, axis) else {
-                        return Ok(Sheets::Missed);
-                    };
-                    on[axis.index()] = sheet;
-                }
-            }
-            return Ok(Sheets::On(on));
-        }
         Extent::Unknown => {
             for axis in [Axis::U, Axis::V] {
                 if periodic(surface, axis) {
@@ -4890,15 +4882,17 @@ fn sheets(
         }
     };
     for axis in [Axis::U, Axis::V] {
-        let (lo, hi) = extent[axis.index()];
+        let Some((lo, hi)) = extent[axis.index()] else {
+            continue;
+        };
         let (clo, chi) = axis.of(cell);
         let slack = chart_slack(&[lo, hi, clo, chi]);
         let meets = |copy: (f64, f64)| overlaps(copy, (clo, chi), slack);
         if !periodic(surface, axis) {
-            let Some(sheet) = within((lo, hi), axis) else {
+            if !overlaps((lo, hi), (clo, chi), 0.0) {
                 return Ok(Sheets::Missed);
-            };
-            on[axis.index()] = sheet;
+            }
+            on[axis.index()] = Sheet::Within(lo, hi);
             continue;
         }
         let (k0, k1) = (((clo - hi) / TURN).floor(), ((chi - lo) / TURN).ceil());
@@ -4964,9 +4958,10 @@ fn hull_of(a: ((f64, f64), (f64, f64)), b: ((f64, f64), (f64, f64))) -> ((f64, f
 }
 
 /// **Where an edge's line lies in a cell's chart**: on a periodic axis,
-/// on the face's sheet ([`sheets`]), or, for a face spanning a whole
-/// turn, the copy nearest the cell — the only one in it, as no cell is
-/// wider than a turn. `None` on a periodic axis whose sheet is unknown.
+/// on the face's sheet ([`sheets`]), or, on an axis nothing bounds the
+/// face on, the copy nearest the cell — the only one in it, as no cell
+/// is wider than a turn. `None` on a periodic axis whose sheet is
+/// unknown.
 fn placed(
     surface: &Surface<Interval>,
     iso: Iso,
@@ -6234,7 +6229,8 @@ pub(crate) fn posed_extents_holding(
     face.get(surface, b, band)
         .iter()
         .map(|pose| {
-            let Ok(Extent::Known([lon, lat])) = face_extent(&pose.surface, &pose.boundary, band)
+            let Ok(Extent::Known([Some(lon), Some(lat)])) =
+                face_extent(&pose.surface, &pose.boundary, band)
             else {
                 return None;
             };
@@ -21773,6 +21769,351 @@ mod presentation_rows {
         );
     }
 
+    /// The ring torus `(2, 1/2)` about `z`, its chart `u` about `z` and
+    /// `v` round the tube, outward over both.
+    fn ring_torus() -> Surface<Interval> {
+        Surface::Torus {
+            frame: geom::Frame::new(
+                origin(),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+            ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
+        }
+    }
+
+    /// The seam `u = 0` of a torus face, both its uses: up at `u = 2π`
+    /// from `v = lo` to `v = hi`, and back down at `u = 0`.
+    fn torus_seam(n: u64, ends: [u64; 2], (lo, hi): (f64, f64)) -> Rim {
+        let mut seam = rim(n, ends, Axis::U, TURN, (TURN, lo), (TURN, hi));
+        let mut back = seam.uses[0].clone();
+        back.image = Some([p2((0.0, hi)), p2((0.0, lo))]);
+        back.iso = Some(Iso {
+            held: Axis::U,
+            at: iv0(0.0),
+            full: false,
+        });
+        seam.uses.push(back);
+        seam
+    }
+
+    /// The copy of the extent `(lo, hi)` moved by `k` whole turns, as
+    /// [`sheets`] moves it: by the enclosure of its turns, ends outward.
+    fn copy_by((lo, hi): (f64, f64), k: f64) -> Sheet {
+        Sheet::Copy(wrap_by(at(lo), k).lo(), wrap_by(at(hi), k).hi())
+    }
+
+    /// A torus face's boundary of `edges`, its outer loop's lift closing
+    /// in the chart, its stored extent `u ∈ [0, 2π]` and `v`.
+    fn closed_torus_face(edges: Vec<Rim>, v: (f64, f64)) -> Boundary {
+        closed_torus_face_over(edges, [(0.0, TURN), v])
+    }
+
+    /// [`closed_torus_face`] with its stored extent `[u, v]`.
+    fn closed_torus_face_over(edges: Vec<Rim>, extent: [(f64, f64); 2]) -> Boundary {
+        Boundary {
+            closes: true,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: true,
+            edges,
+            vertices: BTreeMap::new(),
+            extent: Some(extent),
+            outer: None,
+            facts: None,
+        }
+        .with_runs()
+    }
+
+    /// **A seamed torus band over `v ∈ [lo, hi]`**, less than a turn: its
+    /// outer loop counter-clockwise about the outward normal, the parallel
+    /// `v = lo` (the band above it), the seam, and the parallel `v = hi`
+    /// (the band below it), lifted so the loop closes in the chart. Its
+    /// stored extent's `v` is `v`.
+    fn seamed_band((lo, hi): (f64, f64), v: (f64, f64)) -> Boundary {
+        closed_torus_face(
+            vec![
+                rim(1, [1, 1], Axis::V, lo, (0.0, lo), (TURN, lo)),
+                torus_seam(2, [1, 2], (lo, hi)),
+                rim(3, [2, 2], Axis::V, hi, (TURN, hi), (0.0, hi)),
+            ],
+            v,
+        )
+    }
+
+    /// **A notched torus band**, an analogue of the bar's band below `π/2`
+    /// and not its own boundary: [`seamed_band`] over
+    /// `v ∈ [−π/2, π/2]` less the notch `u ∈ [π, π + 0.3]`,
+    /// `v ∈ [0.41, π/2]`, its meridians `u = π + 0.3` (the band past it)
+    /// and `u = π` (the band before it) and its floor `v = 0.41` (the band
+    /// below it). `edges[4]` is the floor.
+    fn notched_analogue() -> Boundary {
+        let (q, pi, floor) = (core::f64::consts::FRAC_PI_2, core::f64::consts::PI, 0.41);
+        let far = pi + 0.3;
+        closed_torus_face(
+            vec![
+                rim(1, [1, 1], Axis::V, -q, (0.0, -q), (TURN, -q)),
+                torus_seam(2, [1, 2], (-q, q)),
+                rim(3, [2, 3], Axis::V, q, (TURN, q), (far, q)),
+                rim(4, [3, 4], Axis::U, far, (far, q), (far, floor)),
+                rim(5, [4, 5], Axis::V, floor, (far, floor), (pi, floor)),
+                rim(6, [5, 6], Axis::U, pi, (pi, floor), (pi, q)),
+                rim(7, [6, 2], Axis::V, q, (pi, q), (0.0, q)),
+            ],
+            (-q, q),
+        )
+    }
+
+    /// **A torus band whose outer loop closes in the chart is bounded on
+    /// `v`, by its hull's copies**, though the hull spans a turn of `u`
+    /// (the seam's axis, left free). The face is the lift's bounded side,
+    /// so the hull decides which band it is: the bar's band below `π/2`
+    /// (`v ∈ [−π/2, π/2]`) is on a cell below `π/2` and misses one above,
+    /// its complement band (`v ∈ [π/2, 3π/2]`, the same two rims) the
+    /// reverse, and a cell a turn up is on the copy a turn up. Red if a
+    /// closing loop's periodic hull is left free (the cells that miss read
+    /// on), or read as an axis with no period (the cell a turn up misses).
+    #[test]
+    fn a_closing_torus_band_is_bounded_on_v_by_its_hulls_copies() {
+        let s = ring_torus();
+        let (q, pi) = (core::f64::consts::FRAC_PI_2, core::f64::consts::PI);
+        let lower = seamed_band((-q, q), (-q, q));
+        let upper = seamed_band((q, 3.0 * q), (q, 3.0 * q));
+        let below = ((pi - 0.1, pi), (0.5, 1.0));
+        let above = ((pi - 0.1, pi), (2.0, 3.0));
+        assert_eq!(
+            sheet_of(&s, &lower, below),
+            Ok(Some([Sheet::Free, Sheet::Copy(-q, q)])),
+            "the band below π/2, a cell below π/2"
+        );
+        assert_eq!(
+            sheet_of(&s, &lower, above),
+            Ok(None),
+            "the band below π/2, a cell above π/2"
+        );
+        assert_eq!(
+            sheet_of(&s, &upper, below),
+            Ok(None),
+            "the band above π/2, a cell below π/2"
+        );
+        assert_eq!(
+            sheet_of(&s, &upper, above),
+            Ok(Some([Sheet::Free, Sheet::Copy(q, 3.0 * q)])),
+            "the band above π/2, a cell above π/2"
+        );
+        assert_eq!(
+            sheet_of(&s, &lower, ((pi - 0.1, pi), (0.5 + TURN, 1.0 + TURN))),
+            Ok(Some([Sheet::Free, copy_by((-q, q), 1.0)])),
+            "the band below π/2, a cell a turn up"
+        );
+    }
+
+    /// **The bar's notched band is presented across its notch's floor**:
+    /// a cell straddling the floor `v = 0.41` under the notch is within
+    /// the band's `v` hull and holds the band below the floor, so it is
+    /// presented up to the floor, never read as holding none of the face.
+    /// Red if the hull's copy is read as excluding a cell inside it.
+    #[test]
+    fn a_notched_torus_band_is_presented_across_its_notchs_floor() {
+        let s = ring_torus();
+        let pi = core::f64::consts::PI;
+        let b = notched_analogue();
+        // The floor line's enclosure, a few ulps wide, is the rectangle's
+        // top side.
+        let (floor, enclosure) = (0.41, 1e-9);
+        assert!(
+            matches!(
+                chart(&s, &b, &[4], (pi + 0.05, pi + 0.1), (0.3, 0.5)),
+                Read::Of(_, (lo, hi)) if lo <= 0.3 && (hi - floor).abs() < enclosure
+            ),
+            "the cell across the floor: {:?}",
+            chart(&s, &b, &[4], (pi + 0.05, pi + 0.1), (0.3, 0.5))
+        );
+    }
+
+    /// **A closing torus band's hull is read against its lines**: the band
+    /// below `π/2` with the complement's hull stored (`v ∈ [π/2, 3π/2]`)
+    /// puts its rim `v = −π/2`, the band above it, at the hull's high end
+    /// a turn round, so the face refuses, in any cell. Red if a line held
+    /// on a bounded periodic axis is not read against its bound.
+    #[test]
+    fn a_closing_torus_bands_hull_contradicting_its_lines_refuses() {
+        let s = ring_torus();
+        let q = core::f64::consts::FRAC_PI_2;
+        let b = seamed_band((-q, q), (q, 3.0 * q));
+        assert!(
+            matches!(face_extent(&s, &b, band()), Err(Unpresented::Structural(_))),
+            "the complement's hull under the band's rims"
+        );
+        assert_eq!(sheet_of(&s, &b, ((0.5, 1.0), (2.0, 3.0))), Err(()));
+    }
+
+    /// **A torus face's periodic axis stays free where its loop winds or
+    /// its hull spans a turn**: a seamless band (its outer loop one rim,
+    /// winding `u`, its hull on `v` that rim alone) is on a cell inside
+    /// the band, `v` free; a one-face torus (seams on both axes, its loop
+    /// closing, its hull a turn of each) is on a cell across its `v` seam,
+    /// both free. Red if a winding loop's hull is read (the band's cell
+    /// misses), or a hull a turn wide is (the cell meets two copies).
+    #[test]
+    fn a_torus_faces_axis_is_free_where_its_loop_winds_or_spans_a_turn() {
+        let s = ring_torus();
+        let mut seamless = closed_torus_face(
+            vec![
+                rim(1, [1, 1], Axis::V, 0.0, (0.0, 0.0), (TURN, 0.0)),
+                rim(2, [2, 2], Axis::V, 1.0, (TURN, 1.0), (0.0, 1.0)),
+            ],
+            (0.0, 0.0),
+        );
+        seamless.closes = false;
+        assert_eq!(
+            sheet_of(&s, &seamless, ((0.5, 1.0), (0.2, 0.4))),
+            Ok(Some([Sheet::Free; 2])),
+            "a seamless band, a cell inside it"
+        );
+        let whole = closed_torus_face(
+            vec![
+                rim(1, [1, 1], Axis::V, 0.0, (0.0, 0.0), (TURN, 0.0)),
+                torus_seam(2, [1, 1], (0.0, TURN)),
+                rim(3, [1, 1], Axis::V, TURN, (TURN, TURN), (0.0, TURN)),
+            ],
+            (0.0, TURN),
+        );
+        assert_eq!(
+            sheet_of(&s, &whole, ((0.5, 1.0), (-0.1, 0.1))),
+            Ok(Some([Sheet::Free; 2])),
+            "a one-face torus, a cell across its v seam"
+        );
+    }
+
+    /// **A closing torus band's line apart from its hull refuses**: the
+    /// band's top rim at `v = 2.5`, the band below it, lies past a stored
+    /// hull `v ∈ [−π/2, π/2]` on every copy, though it has room on its
+    /// face side. Red if a line held on a bounded periodic axis is not
+    /// read as meeting the bound.
+    #[test]
+    fn a_closing_torus_bands_line_apart_from_its_hull_refuses() {
+        let s = ring_torus();
+        let q = core::f64::consts::FRAC_PI_2;
+        let b = seamed_band((-q, 2.5), (-q, q));
+        assert!(
+            matches!(face_extent(&s, &b, band()), Err(Unpresented::Structural(_))),
+            "the rim v = 2.5 against the hull [−π/2, π/2]"
+        );
+    }
+
+    /// **A cell overlapping a closing torus band's hull by more than the
+    /// slack is on it**: past the band's top rim by half a radian and
+    /// reaching `1e-12` below it, the cell holds a strip of the band; one
+    /// that only touches the rim holds none. Red if `sheets` reads the
+    /// overlap at a slack as wide as `1e-9`.
+    #[test]
+    fn a_cell_overlapping_a_closing_torus_bands_hull_past_the_slack_is_on_it() {
+        let s = ring_torus();
+        let q = core::f64::consts::FRAC_PI_2;
+        let b = seamed_band((-q, q), (-q, q));
+        assert_eq!(
+            sheet_of(&s, &b, ((1.0, 1.1), (q - 1e-12, q + 0.5))),
+            Ok(Some([Sheet::Free, Sheet::Copy(-q, q)])),
+            "overlapping the hull by 1e-12"
+        );
+        assert_eq!(
+            sheet_of(&s, &b, ((1.0, 1.1), (q, q + 0.5))),
+            Ok(None),
+            "touching the hull's top"
+        );
+    }
+
+    /// **A closing torus band across the `v` seam's stored value is
+    /// placed on the copy a cell meets**: the band on the tube's inside,
+    /// `v ∈ [2.5, 2π + 0.5]`, is on its copy a turn down in a cell at
+    /// `v ∈ [0.2, 0.4]` and misses a cell in its gap. Its top rim stored a
+    /// turn down, at `v = 0.5`, is placed on the hull's sheet, so the face
+    /// reads its extent as before. Red if a copy is taken off the stored
+    /// hull's sheet without moving it by whole turns.
+    #[test]
+    fn a_closing_torus_band_across_the_v_seams_value_is_placed_on_its_copy() {
+        let s = ring_torus();
+        let b = seamed_band((2.5, TURN + 0.5), (2.5, TURN + 0.5));
+        assert_eq!(
+            sheet_of(&s, &b, ((1.0, 1.1), (0.2, 0.4))),
+            Ok(Some([Sheet::Free, copy_by((2.5, TURN + 0.5), -1.0)])),
+            "a cell under v = 0.5"
+        );
+        assert_eq!(
+            sheet_of(&s, &b, ((1.0, 1.1), (1.0, 2.0))),
+            Ok(None),
+            "a cell in the gap"
+        );
+        let mut stored = b.clone();
+        stored.edges[2] = rim(3, [2, 2], Axis::V, 0.5, (TURN, 0.5), (0.0, 0.5));
+        assert!(
+            face_extent(&s, &stored, band()).is_ok(),
+            "the top rim stored a turn down"
+        );
+    }
+
+    /// **A closing torus loop whose sides contradict its hull refuses**:
+    /// the band's rims run the other way, so the face lies outside the
+    /// hull `v ∈ [−π/2, π/2]` on both, as the complement band would. Red
+    /// if the hull is read with no face side checking it.
+    #[test]
+    fn a_closing_torus_loop_whose_sides_contradict_its_hull_refuses() {
+        let s = ring_torus();
+        let q = core::f64::consts::FRAC_PI_2;
+        let b = closed_torus_face(
+            vec![
+                rim(1, [1, 1], Axis::V, -q, (TURN, -q), (0.0, -q)),
+                torus_seam(2, [1, 2], (-q, q)),
+                rim(3, [2, 2], Axis::V, q, (0.0, q), (TURN, q)),
+            ],
+            (-q, q),
+        );
+        assert!(
+            matches!(face_extent(&s, &b, band()), Err(Unpresented::Structural(_))),
+            "both rims face out of the hull"
+        );
+    }
+
+    /// **The mirror on `u`: a torus face seamed on `v` whose loop closes
+    /// is bounded on `u`, by its hull's copies**: the meridian strip
+    /// `u ∈ [1, 2]`, its seam the parallel `v = 0`, its hull a turn of `v`.
+    /// A cell past the strip misses it, a cell inside it a turn on is on
+    /// the copy a turn on, and `v` is free. Red if only `v` is read as a
+    /// torus's bounded periodic axis.
+    #[test]
+    fn a_closing_torus_strip_seamed_on_v_is_bounded_on_u_by_its_hulls_copies() {
+        let s = ring_torus();
+        let mut seam = rim(2, [1, 2], Axis::V, 0.0, (1.0, 0.0), (2.0, 0.0));
+        let mut back = seam.uses[0].clone();
+        back.image = Some([p2((2.0, TURN)), p2((1.0, TURN))]);
+        back.iso = Some(Iso {
+            held: Axis::V,
+            at: iv0(TURN),
+            full: false,
+        });
+        seam.uses.push(back);
+        let b = closed_torus_face_over(
+            vec![
+                seam,
+                rim(3, [2, 2], Axis::U, 2.0, (2.0, 0.0), (2.0, TURN)),
+                rim(1, [1, 1], Axis::U, 1.0, (1.0, TURN), (1.0, 0.0)),
+            ],
+            [(1.0, 2.0), (0.0, TURN)],
+        );
+        assert_eq!(
+            sheet_of(&s, &b, ((2.5, 3.0), (0.2, 0.4))),
+            Ok(None),
+            "a cell past the strip"
+        );
+        assert_eq!(
+            sheet_of(&s, &b, ((1.2 + TURN, 1.4 + TURN), (0.2, 0.4))),
+            Ok(Some([copy_by((1.0, 2.0), 1.0), Sheet::Free])),
+            "a cell in the strip a turn on"
+        );
+    }
+
     /// **A band's sheet on its axis with no period is its rims', though
     /// its outer loop wraps the other**: a cell wholly below the low rim
     /// holds none of it, and a cell reaching a rounding below the rim (a
@@ -22207,7 +22548,7 @@ mod presentation_rows {
     /// on the positive nappe over `v ∈ [0, 1]`, bounded by the parallel
     /// `v = 1` and, where it does not wrap, by two meridians to the apex.
     ///
-    /// Wrapping the cone, its extent says nothing ([`Extent::Wraps`]), so
+    /// Wrapping the cone, its extent bounds no axis ([`Extent::Known`]), so
     /// the cell on the other nappe at its apex vertex holds none of it by
     /// the apex's own reading, and the cell on its nappe presents. Red if
     /// the other nappe is not read as holding nothing there.
@@ -36740,7 +37081,7 @@ mod presentation_rows {
             assert!(
                 matches!(
                     face_extent(&s, &b, band()),
-                    Ok(Extent::Known([_, (0.0, hi)])) if hi == line.hi()
+                    Ok(Extent::Known([Some(_), Some((0.0, hi))])) if hi == line.hi()
                 ),
                 "{what}: the extent ends on the polar latitude"
             );
@@ -37079,7 +37420,7 @@ mod presentation_rows {
             .with_runs()
         };
         let v_of = |s: &Surface<Interval>, b: &Boundary| match face_extent(s, b, band()) {
-            Ok(Extent::Known([_, v])) => Some(v),
+            Ok(Extent::Known([Some(_), Some(v)])) => Some(v),
             _ => None,
         };
         let short = q - 1e-3;
@@ -37158,8 +37499,8 @@ mod presentation_rows {
     /// known, `Err` where the face refuses.
     fn v_of(s: &Surface<Interval>, b: &Boundary) -> Result<(f64, f64), Unpresented> {
         match face_extent(s, b, band()) {
-            Ok(Extent::Known([_, v])) => Ok(v),
-            Ok(_) => panic!("an extent neither wrapping nor unknown"),
+            Ok(Extent::Known([Some(_), Some(v)])) => Ok(v),
+            Ok(_) => panic!("an extent unknown or unbounded on an axis"),
             Err(e) => Err(e),
         }
     }
