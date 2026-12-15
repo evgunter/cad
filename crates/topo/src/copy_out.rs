@@ -194,7 +194,7 @@ where
     // every slot at its version, and a curve no edge names is refused by
     // name, neither of which a per-edge view offers.
     let curves = rekeyed(&body.curves, |curve, geom| match geom {
-        CurveGeom::NullScaffold(null) => Ok(CurveGeom::NullScaffold(*null)),
+        CurveGeom::NoCarrier(none) => Ok(CurveGeom::NoCarrier(*none)),
         CurveGeom::Certified(stored) => {
             let edge = *edge_of
                 .get(curve)
@@ -442,7 +442,7 @@ pub fn stored_differences<T: geom_core::CertifiedEnclosure, U: geom_core::Certif
     }
     by_key!(curves, |x: &CurveGeom<T>, y: &CurveGeom<U>| match (x, y) {
         (CurveGeom::Certified(x), CurveGeom::Certified(y)) => x.stored_differences(y),
-        (CurveGeom::NullScaffold(x), CurveGeom::NullScaffold(y)) => debug(x, y),
+        (CurveGeom::NoCarrier(x), CurveGeom::NoCarrier(y)) => debug(x, y),
         _ => vec!["kind"],
     });
     by_key!(

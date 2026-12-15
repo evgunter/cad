@@ -355,14 +355,14 @@ impl<T: Real> Body<T> {
     }
 
     /// Inserts a null-edge scaffolding entry
-    /// ([`CurveGeom::NullScaffold`] — see [`crate::null`]), returning
+    /// ([`CurveGeom::NoCarrier`] — see [`crate::null`]), returning
     /// its key.
     ///
     /// Crate-internal raw insertion: no validity promises (the attribute
     /// vertices may dangle — scaffolding coherence is the minting op's
     /// contract).
     pub(crate) fn add_null_curve(&mut self, attr: NullEdge) -> CurveKey {
-        self.curves.insert(CurveGeom::NullScaffold(attr))
+        self.curves.insert(CurveGeom::NoCarrier(crate::null::NoCarrier::Null(attr)))
     }
 
     /// Inserts a surface slot, returning its key.
@@ -1181,7 +1181,7 @@ impl<T: Real> Body<T> {
     ///
     /// [`BadArgument::Stale`] (role `"edge"`) when `edge` does not
     /// resolve; [`EulerOpError::NullScaffoldCurve`] when it is a null
-    /// edge, which has no carrier by type ([`CurveGeom::NullScaffold`]).
+    /// edge, which has no carrier by type ([`CurveGeom::NoCarrier`]).
     ///
     /// # Panics
     ///

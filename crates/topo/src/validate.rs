@@ -2734,7 +2734,7 @@ pub enum ValidationError {
         components: usize,
     },
     /// **Tier 1, pass 13 (M3 PR 1).** A null-scaffold curve entry
-    /// (`crate::CurveGeom::NullScaffold`) is referenced by more than
+    /// (`crate::CurveGeom::NoCarrier`) is referenced by more than
     /// one edge: the F9 attribute is per-edge data, so sharing is a
     /// corrupt state (each null edge mints its own entry; zero
     /// references is pass 8's `OrphanGeometry` report).
@@ -2776,7 +2776,7 @@ pub enum ValidationError {
         named_loop: LoopKey,
     },
     /// **Tier 2 (M3 PR 1).** A null edge at rest: the edge's curve
-    /// entry is `crate::CurveGeom::NullScaffold` — mid-surgery
+    /// entry is `crate::CurveGeom::NoCarrier` — mid-surgery
     /// scaffolding (ch. 14/15 splitting/boolean transients) that must
     /// be consumed before a body rests.
     NullEdgeAtRest {
@@ -6784,7 +6784,7 @@ pub(crate) fn closed_by_tier<T: Real>(
     for (edge_key, edge) in body.edges.iter() {
         if matches!(
             body.curves.get(edge.curve),
-            Some(CurveGeom::NullScaffold(_))
+            Some(CurveGeom::NoCarrier(_))
         ) {
             errors.push(ValidationError::NullEdgeAtRest { edge: edge_key });
         }
@@ -13307,7 +13307,7 @@ fn tier1<T: Real>(body: &Body<T>) -> Tier1Report {
     let mut referers: SecondaryMap<CurveKey, usize> = body
         .curves
         .iter()
-        .filter(|(_, entry)| matches!(entry, CurveGeom::NullScaffold(_)))
+        .filter(|(_, entry)| matches!(entry, CurveGeom::NoCarrier(_)))
         .map(|(curve_key, _)| (curve_key, 0))
         .collect();
     for edge in body.edges.values() {

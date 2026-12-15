@@ -359,7 +359,7 @@ impl<T: Decide> Body<T> {
                 return Err(EulerOpError::DuplicateRedescription { edge });
             }
             let curve_key = edge_data.record().curve;
-            if edge_data.curve().null_scaffold().is_some() {
+            if edge_data.curve().has_no_carrier() {
                 return Err(EulerOpError::NullScaffoldCurve { curve: curve_key });
             }
             let sides = self.sides(edge, moved);
@@ -1550,7 +1550,7 @@ impl<T: Decide> Body<T> {
     /// Every edge in `described` is one the caller resolved.
     ///
     /// Empty unless a face is re-minted: every face of a null edge
-    /// ([`crate::CurveGeom::NullScaffold`]), whose description is the
+    /// ([`crate::CurveGeom::NoCarrier`]), whose description is the
     /// first door that can derive its halves' rows, and every face of a
     /// certified one off a spline chart, whose rows are stated over the
     /// carrier and interval the description replaces.
@@ -1644,7 +1644,7 @@ impl<T: Decide> Body<T> {
     /// resolved.
     pub(crate) fn description_remints(&self, edge: EdgeKey, face: FaceKey) -> bool {
         let edge_data = self.proven_edge(edge);
-        let null = edge_data.curve().null_scaffold().is_some();
+        let null = edge_data.curve().has_no_carrier();
         [edge_data.record().he_plus, edge_data.record().he_minus]
             .into_iter()
             .any(|h| {

@@ -246,7 +246,7 @@ pub trait Construct<T: geom_core::Real> {
     /// vertex **on the site's old vertex's point** (the same
     /// `PointKey` — structural coincidence, no comparison; D1 tier 3′
     /// reads two vertices on one point as structural sharing) joined by a
-    /// **null edge** whose curve entry is [`CurveGeom::NullScaffold`](crate::CurveGeom::NullScaffold)
+    /// **null edge** whose curve entry is [`CurveGeom::NoCarrier`](crate::CurveGeom::NoCarrier)
     /// carrying the F9 side attribute (`new_side` declares which side
     /// the new vertex faces; the old vertex takes the other).
     ///

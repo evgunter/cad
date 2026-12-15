@@ -590,15 +590,18 @@ fn graft_solids_impl<T: geom_brep::ScalarLanes>(
         let dk = dst.vertices.insert(v.clone());
         vertices.insert(k, dk);
     }
-    // Curves after vertices (a NullScaffold payload holds vertex keys;
+    // Curves after vertices (a null edge's payload holds vertex keys;
     // a certified description may hold SURFACE keys — `Intersection`/
     // `Seam` re-certify against the grafted surfaces below, once the
     // topology is patched and endpoints resolve).
     let mut curves: SecondaryMap<CurveKey, CurveKey> = SecondaryMap::new();
     for (k, c) in src.curves.iter() {
         let mapped = match c {
-            CurveGeom::Certified(_) => c.clone(),
-            CurveGeom::NullScaffold(attr) => {
+            CurveGeom::Certified(_)
+            | CurveGeom::NoCarrier(crate::null::NoCarrier::Joint | crate::null::NoCarrier::SelfLoop) => {
+                c.clone()
+            }
+            CurveGeom::NoCarrier(crate::null::NoCarrier::Null(attr)) => {
                 let mut attr = *attr;
                 let holder = GeomRef::Curve(k);
                 attr.below_end = image(
@@ -615,7 +618,7 @@ fn graft_solids_impl<T: geom_brep::ScalarLanes>(
                     holder,
                     "above_end",
                 );
-                CurveGeom::NullScaffold(attr)
+                CurveGeom::NoCarrier(crate::null::NoCarrier::Null(attr))
             }
         };
         let dk = dst.curves.insert(mapped);

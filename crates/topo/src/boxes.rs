@@ -2965,7 +2965,7 @@ pub(crate) mod tests {
                 below_end: body.half_edges[he].start,
                 above_end: body.half_edge_end(he).unwrap(),
             };
-            body.curves[curve] = crate::null::CurveGeom::NullScaffold(ends);
+            body.curves[curve] = crate::null::CurveGeom::NoCarrier(crate::null::NoCarrier::Null(ends));
             let reach = crate::census::face_reach(&body, face, witness_band());
             assert!(
                 reach.is_none(),

@@ -921,7 +921,7 @@ pub enum EulerOpError {
     /// [`Body::mev`](crate::construction::Construct::mev)'s fan site, or either kill door's fan merge
     /// ([`Body::kev`](crate::construction::Construct::kev), [`Body::kev_describing`](crate::construction::Construct::kev_describing)), would move one end of
     /// a **null edge**
-    /// ([`crate::CurveGeom::NullScaffold`]) onto another vertex and not
+    /// ([`crate::CurveGeom::NoCarrier`]) onto another vertex and not
     /// the other: the moved run holds exactly one of its half-edges.
     /// The re-basing gate refuses it because it cannot ask whether the
     /// moved end lands on the other end's point (the reason, and the
@@ -1239,7 +1239,7 @@ pub enum EulerOpError {
     },
     /// An operation requiring a certified carrier met M3 null-edge
     /// scaffolding ([`crate::null`]): the referenced curve entry is
-    /// [`crate::CurveGeom::NullScaffold`], which has no carrier by
+    /// [`crate::CurveGeom::NoCarrier`], which has no carrier by
     /// type. Fired by [`Body::split_edge`](crate::construction::Construct::split_edge) (nothing to split), by
     /// the sweep upgrade paths (nothing to upgrade), and by
     /// [`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing) on a listed null edge (a
@@ -3942,13 +3942,13 @@ impl<T: Decide> Body<T> {
         let edge_data = self.proven_edge(edge);
         match edge_data.curve() {
             crate::null::CurveGeom::Certified(curve) => Ok(Some(curve)),
-            crate::null::CurveGeom::NullScaffold(_)
+            crate::null::CurveGeom::NoCarrier(_)
                 if run.contains(&edge_data.record().he_plus)
                     && run.contains(&edge_data.record().he_minus) =>
             {
                 Ok(None)
             }
-            crate::null::CurveGeom::NullScaffold(_) => Err(EulerOpError::RebasedNullEdge { edge }),
+            crate::null::CurveGeom::NoCarrier(_) => Err(EulerOpError::RebasedNullEdge { edge }),
         }
     }
 
@@ -3997,7 +3997,7 @@ impl<T: Decide> Body<T> {
     ///
     /// **A null edge is refused where the run moves one of its ends and
     /// not the other** ([`EulerOpError::RebasedNullEdge`]). It carries
-    /// no certificate ([`crate::CurveGeom::NullScaffold`]); what it has
+    /// no certificate ([`crate::CurveGeom::NoCarrier`]); what it has
     /// instead is the F9 shape [`Body::mev_null`](crate::construction::Construct::mev_null) minted, a zero-length
     /// edge at ONE point. Where the run holds BOTH its halves (a null
     /// self-loop at the moved vertex), both ends move onto the one new

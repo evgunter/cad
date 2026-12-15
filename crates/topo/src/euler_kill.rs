@@ -984,7 +984,7 @@ impl<T: Decide> Body<T> {
         };
         // A null edge is a point: crossing one of its halves whole moves
         // nothing.
-        let turns = if self.proven_edge(edge).curve().null_scaffold().is_some() {
+        let turns = if self.proven_edge(edge).curve().has_no_carrier() {
             [Some(JointElement::IDENTITY); 2]
         } else {
             [None; 2]
@@ -1049,7 +1049,7 @@ impl<T: Decide> Body<T> {
             return false;
         }
         match self.get_curve_geom(plan.curve) {
-            Some(crate::null::CurveGeom::NullScaffold(_)) => false,
+            Some(crate::null::CurveGeom::NoCarrier(_)) => false,
             Some(crate::null::CurveGeom::Certified(_)) => true,
             None => dangling_link(
                 EntityId::Edge(plan.edge),
@@ -1412,7 +1412,7 @@ impl<T: Decide> Body<T> {
         tol: Option<Tol>,
     ) -> Result<Vec<SiteRows<T>>, EulerOpError> {
         let edge_data = self.proven_edge(edge);
-        if edge_data.curve().null_scaffold().is_none() {
+        if !edge_data.curve().has_no_carrier() {
             return Ok(Vec::new());
         }
         self.plan_site_mint_of(

@@ -496,10 +496,12 @@ fn a_side_with_no_closed_form_clearance_is_not_read_clear() {
             );
             let curve = body.edges.get(key).unwrap().curve;
             *body.curves.get_mut(curve).unwrap() =
-                crate::null::CurveGeom::NullScaffold(crate::null::NullEdge {
-                    below_end: v0,
-                    above_end: v1,
-                });
+                crate::null::CurveGeom::NoCarrier(crate::null::NoCarrier::Null(
+                    crate::null::NullEdge {
+                        below_end: v0,
+                        above_end: v1,
+                    },
+                ));
         } else {
             let surface = |he| {
                 let f = body.face_of_half_edge(he).unwrap();

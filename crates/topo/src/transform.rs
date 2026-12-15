@@ -737,7 +737,7 @@ pub(crate) fn map_isometry<T: Decide>(
         let curve_key = edge.curve;
         let old = match body.curves.get(curve_key) {
             Some(CurveGeom::Certified(ec)) => ec,
-            Some(CurveGeom::NullScaffold(_)) => {
+            Some(CurveGeom::NoCarrier(_)) => {
                 return Err(TransformError::NullScaffold { edge: ek });
             }
             None => {

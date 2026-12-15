@@ -2493,7 +2493,7 @@ pub(super) fn faces_at<T: Decide>(
         for he in body.vertex_orbit_linked(v) {
             let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
             let data = body.linked_edge(edge, EntityId::HalfEdge(he), "edge");
-            if data.curve().null_scaffold().is_some() {
+            if data.curve().has_no_carrier() {
                 continue;
             }
             let f = body.face_of_linked(he);

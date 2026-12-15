@@ -5038,7 +5038,7 @@ fn closed_chord_runs_forward<T: Decide>(
         let null = edge_of(next)?;
         let is_null = body
             .edge(null)
-            .is_some_and(|n| n.curve().null_scaffold().is_some());
+            .is_some_and(|n| n.curve().has_no_carrier());
         Ok(d.parent_loop == split && is_null && edge_of(prev)? == null)
     };
     let own = match (between_nulls(e.he_plus)?, between_nulls(e.he_minus)?) {
@@ -6182,7 +6182,7 @@ fn is_pierce_ring<T: Decide>(body: &Body<T>, ring: LoopKey) -> Result<bool, Join
     for he in body.loop_cycle(first).ok_or_else(|| corrupt_he(first))? {
         let edge = body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?.edge;
         let edge = body.edge(edge).ok_or_else(|| corrupt_edge(edge))?;
-        if edge.curve().null_scaffold().is_none() {
+        if !edge.curve().has_no_carrier() {
             return Ok(false);
         }
     }
@@ -8038,7 +8038,7 @@ mod null_site_rows {
         let stale = body.vertices.insert(data);
         body.vertices.remove(stale);
         assert_eq!(null_site(&body, &[stale]), Err(StaleSite), "a stale root");
-        let Some(CurveGeom::NullScaffold(attr)) = body.curves.get_mut(curve) else {
+        let Some(CurveGeom::NoCarrier(crate::null::NoCarrier::Null(attr))) = body.curves.get_mut(curve) else {
             panic!("the strut's curve is null scaffolding");
         };
         attr.above_end = stale;
