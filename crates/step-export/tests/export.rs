@@ -572,6 +572,13 @@ fn a_mid_surgery_body_cannot_reach_the_writer() {
 /// same ellipse a quarter turn round. Their centre, derived from the
 /// anchor, moves by `1.1e-16` m in `x`, one rounding. Every other fixture
 /// is byte for byte what it was.
+/// **Regenerated when the squaring mints read the seam as `a × (u × a)`**
+/// (ONEROUND, `square_part`): the pip `CIRCLE` references
+/// `(-0.0, 0.0, 1.0)`, four in `die_pips` and eight in `composed_die`,
+/// are written `(0.0, 0.0, 1.0)`, the cross form's zero folded to `+0`,
+/// one real number either way; `cut_cylinder`'s
+/// `ELLIPSE` reference `#74` moves by one ulp in `x`. Every other fixture
+/// is byte for byte what it was.
 #[test]
 fn committed_fixtures_are_byte_golden() {
     for (name, body) in common::fixture_corpus() {
