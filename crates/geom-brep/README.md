@@ -84,7 +84,17 @@ walls must cross along all of it. Two
 analytic walls must cross along all of it or touch along all of it, as
 a blend's section between two bands does; a row that does neither
 refuses, and so does a row that reaches its chart's singular point (a
-cone's apex).
+cone's apex). A spline wall's row on an implicit partner (a side of the
+wall's domain within ε of the partner's surface, such as a lofted
+wall's rim on a plane face) is the edge as it stands: exact on the
+wall, and certified on the partner by its distance from the partner's
+surface decided Zero (D4: within ε it is zero, whatever its sign); by
+the wall's slope across
+the row, one-signed with a margin; and by no exact branch of the pair
+reading apart from the row (beside a row the clear test proves empty,
+none does). A pose where a branch lies within reach of such a row but
+does not read apart from it escalates typed, as an in-band coincidence
+with that row, never as a broken join.
 Limbs 1 and 2 are owed by every carrier, of every kind, however it was
 minted. Limb 3 is owed unless the pair's section function, for this
 pose, states the two numbers the tube would prove: a lower bound on the
@@ -158,15 +168,7 @@ span, so edges sharing a carrier, an operand and a nappe read their
 shared spans once. Where the bound does
 not clear the band, the composite's uncleared spans are halved round by
 round, each piece cut from its Bézier segment's own row so no cut
-compounds another's width, and the rounds stop (`round_floored`) once
-the bound is within the stop's factor (`ROUND_FLOOR_FACTOR`, 16) of the
-net's own rounding (`CarrierNet::rounding`, its
-controls' width before any span's remainder, which no halving
-removes), that width is itself that factor above the band, and a
-round no longer halves the bound (the rounding is the whole net's, not
-the window's parts', so the stop can end the rounds early: a cost in
-liveness, never in soundness, since every stop reads the lowest hull):
-the limb passes once the bound
+compounds another's width: the limb passes once the bound
 clears;
 refuses on the composite's certified value at a break where that lies
 past the band's zero, since no bound over a span holding the break can
@@ -176,15 +178,14 @@ own units: `SSI_HULL_WORK` spans recomputed over the rounds,
 `SSI_HULL_CUTS` breaks added) — so a first composite already over
 `SSI_HULL_WORK` spans is never subdivided and refuses on its first
 hull, and a later round whose bound is NaN stops on the lowest certified
-bound before it rather than escalating. At a point scalar, limb 2's
+bound before it rather than escalating. The reading says which stop
+ended the rounds (`HullStop`). At a point scalar, limb 2's
 reading is an upper bound, and an upper bound shows no miss: a bound that ends above the band with no
 measured miss past it refuses as a kernel approximation limit
-([tolerance.recourse]; `AnalyticRung3Refusal::KernelLimit`), carrying the bound, the extent it was read over
-and the carrier's own enclosure width there, so the one story can name
-the input's extent where the bound is near that width (within
-`KERNEL_LIMIT_ROUNDING_FACTOR`, a constant of the story's own, not the
-stop's) and the width is
-the extent's own rounding, and claims no cause otherwise; it is never
+([tolerance.recourse]; `AnalyticRung3Refusal::KernelLimit`), carrying the bound, the stop that ended the rounds,
+the extent it was read over and the carrier's own enclosure width
+there; its one story names that stop and loosening as the last resort,
+and claims no cause; it is never
 an ambiguity of the input and never a definite miss. Only the measured
 value at a break refuses as a miss. A line against a plane is distant
 from it by a function affine along it, whose sup is at an end, so a
@@ -285,14 +286,14 @@ once limb 2 holds and the pair's section states no bounds for the pose. Each box
 ℝ³ slab where a search clips to one), holds exactly one piece: two
 simple solutions on its boundary, or a stretch of its boundary on a
 side of the wall's domain that the boundary pass reads within ε of the
-plane with no piece of it clear (the side's own section and the clear
-test C3 decides a side by), whose cover puts every solution in the box
-within ε of the side. That piece meets the slice through every knot
+plane (the side's own section, where a side decided Zero is zero
+whatever its sign, C3), whose cover puts every solution in
+the box within ε of the side. That piece meets the slice through every knot
 two boxes share and the slices through both ends of the carrier: an
 arc's end counting also where a zero of the locus is certified within ε
 of the carrier's end, on a slice beside it, and a side's where the end,
 moved across onto the side, lands on its stretch at a point the
-boundary pass reads within ε of the plane and not clear. So the arc
+boundary pass reads within ε of the plane. So the arc
 spans the carrier (chart edges walked in runs of one sign or monotone,
 ℝ³ faces by Krawczyk). A
 rung whose chain is a graph but not one arc gives way to a narrower one. A
@@ -499,7 +500,11 @@ crossings, each found to the sweep floor and decided transversal along
 the side, or refused as a graze, the locus tangent to the side, naming
 the side (`SsiError::BoundaryGraze`). A side within the band is
 decided over a strip beside it where the wall's slope across it is
-one-signed: nothing where the strip is clear of the plane (its plane
+one-signed. A side whose own distance from the plane is decided Zero
+(D4: within ε it is zero, so its sign is never read) is a `Side` region
+where the locus is coincident with it (below), whichever side of the
+plane it stands on.
+Otherwise, nothing where the strip is clear of the plane (its plane
 distance one-signed and the wall moving further that way inward; a
 piece of the side whose Bernstein hull straddles zero is halved until
 one-signed, the side reads in band at opposite signs or a halving that
@@ -1199,7 +1204,13 @@ carrier within the band's zero, its along-residual decided zero
 stands past, never a witness the padded band reads on: a reading that
 cannot decide it escalates. A spline wall against a plane, cylinder, sphere or
 ring torus is carried from its whole reading: each branch between two
-rim ends as the reading fitted and certified it, its pad the farthest
+rim ends as the reading fitted and certified it, and each `Side` region
+as the row along its side, the wall's net's row verbatim with the
+side's own line as its pcurve, certified on the chart lane as a branch
+is (C2's limb 3 holds it by its side arm, each box's piece a stretch of
+the side) and carried as a branch is; a `Corner` region carries none
+(`NoCarrier::WallRegion`). A row limb 3 does not hold carries its
+certificate's refusal (`CarryRefusal::SideRow`). Each arc's pad is the farthest
 from its carrier that the cells of its chart tube's windows stand, cut
 to the knot rectangle, less those the partner's form clears of the
 band, imaged on the wall, refined until the section's arcs read apart.
@@ -2113,10 +2124,13 @@ measurement door reads the same seam regions without tier 3
 refuses, and a region whose faces' bits disagree, which tier 3 refuses
 as check 4's lamina. A loop with a pole off it on each side
 encodes no side: under either sense its face holds a pole, which is
-validity's to refuse. Nor does a loop whose poles both read undecided: a
-pole within the ambiguity band of a great or near-great carrier's plane
-has its antipode there too, so a face whose loop passes that close to a
-pole is measured under its bit alone. A face with holes reads its side
+validity's to refuse. Nor does a loop whose poles both read undecided,
+each within the ambiguity band of an arc of the loop: such a face is
+measured under its bit alone. A pole within the band of an arc's circle
+and clear of the arc is read: whether a pole stands on an arc is its
+distance to the arc's circle along the sphere and its foot's place in
+the arc's span, so a pole's antipode in band of a great circle reads
+unless its foot is in the arc's span as well. A face with holes reads its side
 off the sign of its own Gauss–Bonnet area. (8) In-house SVD and
 least-squares solvers with fixed elimination order
 (`geom-core/src/linalg`). (9) The curvo audit is `docs/CURVO-AUDIT.md`

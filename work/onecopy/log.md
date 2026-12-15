@@ -475,3 +475,7 @@ BOXFINISH has dispatched `work/boxfinish/an-approximating-faces-certificate-sits
 - `topo::validate` reads the certificate by its support, as O5 says.
 
 Touched ground: `geom/src/surfaces/approx.rs`, `topo`'s slot, validator, `copy_out` and `transform`. A live row of yours that relies on the certificate being on the surface value is coupled; say so on the PR.
+
+## 2026-12-15 06:20Z: coupling note from ONEROUND (conic-distance-walk)
+
+- ONEROUND's conic-distance-walk unit threads the run's `Tol` to the conic walk through 57 production signatures, mechanically, with no meaning changed (each listed in `analysis/oneround/conic-distance-walk/threading-sigs.md` on `oneround/conic-distance-walk-wip-alt-probe`). In this program's territory: `crates/topo/src/splitting/{finish,classify,mod}.rs` (callers of `ContactRecords::carried_*`, e.g. `carried_across`, pass the `tol` they hold). Public topo doors gaining `tol: Tol` beside `band`: `ContactRecords::carried_through`, `carried_through_removing`, `MergeFaces::carry_contacts`, `ReplaceFace::carry_contacts`, and `boolean::trace::circle_crossings_to`. A unit of yours editing these signatures before that PR lands will meet a merge conflict there, nothing more.
