@@ -1,8 +1,12 @@
 //! **Sections read at the least admitted band, stated far out.** Each row
-//! states a pose with its centres at opposite corners of the session box,
-//! where an `f64` chain from a world-coordinate difference rounds at the
-//! box's diagonal, and reads it at the least admitted band (`2e-13`,
-//! K 10), whose headroom is the admission floor. Each pose's exact answer
+//! states a pose 900 m or more from the origin and reads it at the least
+//! admitted band (`2e-13`, K 10), whose headroom is the admission floor.
+//! The cylinder rows and the cone × sphere row store their data across the
+//! box (the cylinders' axis origins some 2,500 m apart, the sphere's centre
+//! 2,000 m from the cone's apex), where an `f64` chain from a
+//! world-coordinate difference rounds at that distance. The cone apex,
+//! coaxial sphere and cone × cylinder rows hold both surfaces near one
+//! corner, where the coordinates round at the box's edge. Each pose's exact answer
 //! is set by its construction (dyadic coordinates whose differences are
 //! exact), so a row asks only that no read is definite on the wrong side:
 //! a refusal is allowed, a wrong answer is not.
@@ -18,7 +22,7 @@ test_utils::gated_to![
 ];
 
 use geom::Surface;
-use geom_brep::{ComponentShape, ExtentBall, SectionRead};
+use geom_brep::{ComponentShape, ExtentBall, KtStance, PairPose, SectionRead};
 use geom_core::{Band, Point3, Tol, Vec3};
 
 /// The least admitted band: `ε = 2e-13`, `K = 10`.
@@ -236,8 +240,11 @@ fn a_cones_apex_by_a_torus_across_the_box_reads_off_it() {
         );
         let got =
             geom_brep::pair_section(&k, &ring, Some(region), None::<geom_core::NoLane>, least());
-        let on =
-            matches!(&got, Ok(SectionRead::Built(s)) if format!("{s:?}").contains("ApexContact"));
+        let on = matches!(
+            &got,
+            Ok(SectionRead::Built(s))
+                if matches!(s.pose(), PairPose::ConeTorus(pose) if matches!(pose.stance(), KtStance::Apex(_)))
+        );
         assert!(!on, "an apex {d:e} m off the tube read on it: {got:?}");
     }
 }

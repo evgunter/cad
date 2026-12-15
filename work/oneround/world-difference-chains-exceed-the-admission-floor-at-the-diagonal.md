@@ -51,6 +51,27 @@ read as exact.
 | `topo::solid_contain` torus root slack (`RayHit::pair`, both lanes) | a quartic's root t solved from origin − centre (≥ 1·D); \|t\| ≤ D; the charge was 8u·\|t\| | ≥ several·u·D | ≥ 1.7 | no |
 | `topo::solid_contain::reach_margin`, the incidence's `+ rounding_charge(1)` | `\|d·n\|/\|n\| + tilt` ≈ 6u absolute, × off ≤ D in the rise | ≈ 6u·D | 1.3 | no |
 
+**The coaxial tube carries a second obligation.** Audit #17 of
+`crates/geom-brep/tests/conic_sizes_are_decided.rs`
+(`the_audits_open_sites_refuse_past_the_range`: a sphere of radius
+1.5e308 coaxial with a torus of radii 1.7e308 and 1e308) refuses only
+because main's charge overflows. `d` and `d + r` reach `inf`, the
+charge's argument does too, the floor is `inf` and the margin is NaN,
+which escalates as `Invalid`. With the charge dropped, the pose answers
+`Ok(Built)` with no components on a margin of `inf`, where the true
+section is two circles (PR 9010's review demonstrated it). So the site's
+re-posing has to bring a size-read refusal with it, a margin that is no
+finite length refused through its size read, and the audit row goes red
+without one.
+
+**An eleventh site of the same shape**, kept as main has it with no row:
+`curve_pair::pose::window::Window::along_b`'s skew term
+`16ε·(sa + |k|·sb)` (`crates/geom-brep/src/curve_pair/pose/window.rs:426`):
+the velocities' rounding at the semi-axes' scale, times the reach, about
+6 F at a semi-axis of 10³. PR 9010's review measured it zeroed: geom-brep's
+`ci` profile passes 2,861 of 2,861 at the default ε and at 1e-12, and at
+2e-13 shows the same 44 reds as the unmutated head. Nothing pins it.
+
 **The pattern.** Each chain starts from a difference of world
 coordinates (a centre less an apex or a foot, two axes' origins), then
 projects it and takes a norm: 9 to 13 roundings at the scale of the
