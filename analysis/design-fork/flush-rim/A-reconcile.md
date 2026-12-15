@@ -1,0 +1,14 @@
+**I move to B's recommendation A: the rim is a structural edge, certified per surface, with no side arm and no clear test (likely).** A is the alternative I listed as (C), "the join's verdict owns the coincidence", but on firmer ground. I set it aside for two reasons, and B's report answers both:
+- **I did not know of PR 5933's ruling.** It already says that a rim known in advance is certified per surface and that limb 3 is a witness selector.
+- **A keeps one decision.** The rim is on the face if it lies within ε of it, decided once. My route keeps two separate "within ε" readings, the join's `EdgeOnPlane` and the boundary pass's side distance, which can still disagree near the cut. My route also weakens limb 3 to "at most one arc, possibly none". B is right on both counts.
+
+**Shallow-wall residual: A closes half of it. The other half still needs a typed answer, which A already provides.**
+- **Far side.** The rim stands 1e-10 off a wall whose cross slope is 0.1. The distance reads Zero and the slope is one-signed. There is no exact solution beside the rim, so A's third reading (every exact solution beside the rim lies within ε of it) holds trivially, and the edge certifies. Today this pose ends in `JoinDesync`; under A it builds. My extra typed refusal is not needed here.
+- **Wall's own side, same slope.** The exact curve lies about 1.4ε inside the rim (cover 1.4ε, measured by my probe). A's third reading fails, and the rim and the exact curve do not read apart. B escalates that typed, which is the ambiguity B names in its report, and that is the right ending. The build must make this escalation the ending for that case, and a census row should pin it, so that it never surfaces as `JoinDesync`. Nothing beyond that is needed. This case also gives `d4-placement-carrier-to-locus-within-eps` a concrete witness.
+
+**Measured facts:** I dispute none of B's, and mine agree with them.
+- **Unit tests.** With the clear test switched off, `ssi_limb3_one_arc` turns exactly four rows red: the three PR 4012 "phantoms" (all sub-ε), the overrun row, and the two loose-hull rows. Rows that guard real geometry still refuse: a locus wandering 450ε from the side, a cross slope dipping to a 500ε cover, a fold joining two arcs, and a carrier overrunning its arc. B found the same.
+- **Probe rows.** The flat +1e-10, tilted, crossing and +5e-10 rows all certify, and +3e-9 stays the exact empty answer. B's results on whole bodies are consistent with these.
+- **Caveat on B's table.** Its 1e-16 cell is the filed item's reading on main, not a re-run on PR 9303's commit. That is labelled in B's report and changes nothing.
+
+The ratified-text changes, the provenance and the confidence levels in B's report all stand as written.
