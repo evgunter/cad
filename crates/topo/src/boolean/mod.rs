@@ -9272,8 +9272,11 @@ fn meridian_window<T: geom_brep::ScalarLanes>(
     let d = at - frame.origin();
     let (px, py) = (d.dot(x), d.dot(k.cross(x)));
     let rho = (px.powi(2) + py.powi(2)).sqrt();
-    let (u, v) = (py.atan2(px), d.dot(k).atan2(rho - major));
     let span = window.hi - window.lo;
+    // The circle's chart point, its `v` on the branch nearest the window's
+    // middle ([`geom::Azimuth::near`]).
+    let u = geom::Azimuth::of(py, px).near(T::zero());
+    let v = geom::Azimuth::of(d.dot(k), rho - major).near(window.lo + span * T::from_f64(0.5));
     // A window of a whole turn (a tube face seamed on the circle itself,
     // or anywhere) holds the face half a turn either way.
     if periodic {
@@ -9294,15 +9297,7 @@ fn meridian_window<T: geom_brep::ScalarLanes>(
             Err(_) => return None,
         }
     }
-    // The circle's `v` from the window's low end, on the branch nearer
-    // the window.
-    let from_lo = if periodic {
-        let turned = (v - window.lo).reduce_periodic(T::tau());
-        let past = (turned - span) - (T::tau() - turned);
-        past.select_le_zero(turned, turned - T::tau())
-    } else {
-        v - window.lo
-    };
+    let from_lo = v - window.lo;
     Some(geom_brep::MeridianWindow {
         toward: surface.deriv_v(u, v),
         runs: (
