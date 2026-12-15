@@ -1387,3 +1387,6 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 
 ## 2026-12-15 00:40Z
 - Fork 12: 46 answered by both with THE SAME CLAUSE (line at the lesser end for the whole run; owning rim keeps its own end, none at the line; non-owning rim takes the line's). Addendum 47 sent (problem @ f74dbfdff0): one clause for a yes + cluster/chaining/wrap question. Lane re-pointed (now): corrected clause, forced cell, how clusters form today, physical body try, controls + long sets again. Next addendum = 48. README draft + v9 draft need the new clause once yes is in.
+
+## 2026-12-15 00:41Z
+- Fork 12: 47 answered: both YES to the clause; both anchor clusters at the least line. Addendum 48 (problem @ ddc571ae4a) asks A for a yes on B's three points (scan starts after the widest gap; division point near ANY member not laid; page phrase "within NAME of the division's step of one of them ... from it"). Next addendum = 49. On A's yes: tell the lane the cluster rule (anchored; widest-gap start; any-member), update README draft + v9.
