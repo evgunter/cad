@@ -1,14 +1,44 @@
 ---
 id: a-plane-curve-read-past-its-shared-edge-beside-an-unpresented-reflex-corner-cell-is-read-by-no-separator
 kind: issue
-title: A torus band's v extent is not read where its face wraps u, so a cell past the band's parallel on the shared meridian's non-face side is read by nothing: the bar's Interval ops refuse at every depth
-status: dispatched
+title: A torus face whose outer loop closes in the chart is bounded on a periodic axis its hull spans less than a turn of, so the bar's band is clipped to its parallel and its Interval ops are embedded
+status: closed
+closed: 2026-12-15
 branch: embedchart/band-extent
 opened: 2026-12-14
 priority: P2
 cost: M
 ---
 
+
+
+## Closed (2026-12-15, lane `embedchart/band-extent`)
+
+F1 in its narrow form, as reconciled from `embedchart/design-band-extent-1`
+and `-2`, both of which rejected F2. The bar's torus bands are seamed, so
+their outer loop closes in the chart (`Boundary::closes`), and `face_extent`
+(`crates/topo/src/injective.rs`) now bounds such a face on a periodic axis
+that its hull spans less than a turn of. `sheets` places the bound as it
+places any periodic one: on the copy the cell meets, `Missed` where the cell
+meets none, `Local` where it meets two. The axis the seam's hull spans a turn
+of stays free. Soundness rests on the region invariant `Known` already rests
+on: the face is the lift's bounded side, so every copy holds the face's other
+copies. `lines_within` checks the bound against every parallel's face side.
+`Extent::{Known, Wraps}` is now one value, `Known([Option<(f64, f64)>; 2])`,
+with one placement loop in `sheets`.
+
+- **The bar at `Interval`**: all twenty op × pose bodies are `Embedded` at
+  the default ε and at 1e-6. At 1e-12 the mirrored `T ∪ P` and `T − P` still
+  refuse across `15v1`, at a different cell. It is the torus cell beside the
+  notch's reflex corner `13v1` on `u = 2π`, `Local(None)` at
+  `sides_are_the_faces`, and the carrier's `ψ` there is `±6.23e-12` against
+  the band zero `1e-12`. That is EMBED's
+  `the-torus-carriers-value-on-a-planes-shared-curve-is-enclosed-past-the-band-at-1e-12`,
+  which now names this witness; the pin's doc names that row.
+- **The general form** (a seamless band, decided by the rims' winding sign)
+  is filed P3:
+  `a-seamless-torus-bands-periodic-extent-is-not-read-so-a-cell-past-its-rim-is-read-by-the-raw-cell`.
+- Rows, mutants and moved verdicts: PR body.
 
 ## Finding (traced 2026-12-14, lane `embedchart/plane-curve-past-reflex`)
 
