@@ -323,9 +323,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/curve_face/spline_face.rs",
-        36,
-        35,
-        "35 sit in a function that refuses by name: `certified_window`, the NURBS \
+        42,
+        41,
+        "41 sit in a function that refuses by name (six more since the harmonics were \
+         rebuilt behind their ends' certification): `certified_window`, the NURBS \
          carrier's window over a parameter enclosure, the sector reading (`sector`, 19), the cut \
          and speed bounds (`cuts`, `speeds`), the Krawczyk step (`krawczyk_with`) and `isolate`. \
          The remainder is `settle`'s 1: the upper end of a meeting's box along the carrier \
@@ -863,8 +864,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        384,
-        160,
+        390,
+        166,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
          (`present_plane`, `lines_within`, `along`, `forward`; a strip middle's cap height \
@@ -893,7 +894,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          rectangle where it does not certify), and the change of side's readings (`passes`' \
          stations and `where_it_meets`' pieces, a value that does not certify read as no \
          side and no meeting, and `chart_placement`'s place in the other chart, none where \
-         it does not certify). The others are \
+         it does not certify, and the box in space it places, read only where its three \
+         coordinates certify). The others are \
          safe at their sites by four classes. \
          (1) BEHIND AN ASK WHERE THE VALUE WAS MADE: `present_chart_in` reads only lines \
          `placed_line` admits (`Unplaced::Uncertified` refuses the cell), and a singular \
