@@ -224,3 +224,10 @@ fn rv_curved_rows() {
         four(&format!("radial line crossing arc {k:e} eps inside its end"), (C::Circle([0.0, 0.0], 1.0), (0.0, 1.0 + k * eps)), (C::Line([0.5 * f64::cos(1.0), 0.5 * f64::sin(1.0)], [f64::cos(1.0), f64::sin(1.0)]), (0.0, 1.0)));
     }
 }
+
+#[test]
+fn rv_short_run_rows() {
+    for w in [5e-8, 3e-8, 2.5e-8, 2e-8, 1.5e-8, 1.2e-8, 1e-8, 8e-9, 6e-9, 5e-9, 4e-9, 3e-9, 2e-9, 1.5e-9, 1e-9] {
+        four(&format!("arcs of one circle together over {w:e}"), (C::Circle([0.0, 0.0], 1.0), (0.0, 1.0)), (C::Circle([0.0, 0.0], 1.0), (1.0 - w, 2.0)));
+    }
+}
