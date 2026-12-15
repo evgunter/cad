@@ -69,3 +69,49 @@ The suite is renamed there too, to
 `crates/sweep/tests/a_torus_wall_corner_against_its_cutting_plane.rs`.
 Still owed here: the pierced ring's torus exit.
 
+
+## Measured on the gate's landing census (2026-12-15): a third body, its exit traced
+
+The EMBEDGATE landing census missed one test, which is red on
+`embedgate/gate` and green on main `adb627477f`:
+`sweep::all`
+`a_coaxial_kiss_along_a_circle::a_notch_above_the_ball_on_a_torus_answers_typed_or_at_its_closed_form`
+(`crates/sweep/tests/a_coaxial_kiss_along_a_circle.rs:1145`). That makes
+it a **gate-landing blocker**: the fixture's cut builds on main
+(`less`, `:772`), and the at-rest gate refuses it.
+
+**Measured.** In CI's closure config (`--profile ci`, opt-level 1) the
+refusal is identical, in about 3 s, on `embedgate/gate` `02521bcdfc`,
+`0d02075ee8`, and PR 9405's head `ee53519844` (the cusp across a tie,
+which does not move it). It is
+`EmbeddingUncertified { Uncertified { 1v9, 3v1, Edge(7v7), Departure } }`.
+That is Plane `1v9` against Torus `3v1` across their spiric edge `7v7`,
+read as `Crease(Convex)`. Faces, edges and kinds come from a probe that
+was measurement only, at the gate's refusal on `ee53519844`.
+
+**The exit, traced.** The probe printed `first_order`'s returns and
+refusal sites:
+- It is the **both-stuck refusal**. At depth 18, near
+  `Near { edges: [(0, 4)], vertices: [8v1] }`, the plane's part and the
+  torus's are each stuck at vertex `8v1`
+  (`Stuck::Vertices([8v1])` on both). `stuck_together`
+  (`crates/topo/src/injective.rs:19491`) holds, and `lens` reads no
+  lens's node there, so the pair refuses `Departure` at once
+  (`injective.rs:18244`). The refusal names the near edge `7v7`, not
+  the vertex
+  (`work/embed/the-both-stuck-refusal-names-the-pairs-first-near-edge-not-the-vertex-it-is-stuck-at`).
+- On the way down, 47 of the pair's splits were `first_order`'s
+  unpresented return, with the plane `Unpresented::Local(None)`.
+  Another 4 were its last return.
+- Where both faces present, the plane is a `Zero::Curve` whose form is
+  `Row` of the spiric (major 2, minor 0.5, offset 0.3), read alone with
+  no run. The torus is a `Zero::Curve` whose form is `Wall` (the same
+  spiric's wall image). Each carrier signs the other's piece
+  `unsigned`.
+- So the plane is typed stuck by its row (`unsigned_by_row`,
+  `injective.rs:18864`), and the torus is stuck at the same vertex.
+
+This is the shape this row describes: a plane cap against its torus,
+the plane read by its spiric's `Row`, refused `Departure`. Here the exit
+is named: both stuck at a vertex the two share at the spiric's end, with
+no lens there. Placed on this row by shape and by that exit.
