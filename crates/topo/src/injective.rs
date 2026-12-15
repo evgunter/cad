@@ -18466,7 +18466,7 @@ fn notch_apart(
 /// carriers ([`on_both_carriers`]), and the pair refuses otherwise. The
 /// one-shared-vertex arm and [`notch_apart`] tag as they did before
 /// this rule, without that decision
-/// (`work/embedchart/the-vertex-arms-read-a-corner-at-v-by-membership-where-v-is-off-a-carrier.md`).
+/// (`work/embedsmooth/the-vertex-arms-read-a-corner-at-v-by-membership-where-v-is-off-a-carrier.md`).
 ///
 /// The partner against `v` is presented unposed, as the
 /// one-shared-vertex arm's is, while the untagged pieces are read
@@ -26881,9 +26881,10 @@ mod presentation_rows {
     /// round to `180° + δ` in `z = 0`, its `+x` rim shared with the
     /// partner from `180° + δ/2` round to `+x`: the two overlap in the
     /// sliver between `180° + δ/2` and `180° + δ`, off the shared cell.
-    /// `δ` is `1e-6°` (a sliver deeper than ε), `1e-7°`, and a rounding
-    /// (rim directions `(-1, -2e-15, 0)` and `(-1, -1e-15, 0)`); the
-    /// `1e-7°` leg also in every pose. Control: the same face against a
+    /// `δ` is `1°` and `1e-3°` (slivers far thicker than the band over
+    /// the reach), `1e-6°` (deeper than ε), `1e-7°`, and a rounding (rim
+    /// directions `(-1, -2e-15, 0)` and `(-1, -1e-15, 0)`); the `1e-7°`
+    /// and `1e-3°` legs also in every pose. Control: the same face against a
     /// partner from `190°` round to `+x`, which it does not reach, is
     /// parted. Red if a straight corner is read to the band (the
     /// half-plane misses the sliver), or the off-edge piece is parted
@@ -26891,6 +26892,8 @@ mod presentation_rows {
     #[test]
     fn a_corner_a_rounding_past_straight_is_never_parted_from_a_partner_in_its_sliver() {
         let legs = [
+            ("1°", heading(181.0), heading(180.5)),
+            ("1e-3°", heading(180.0 + 1e-3), heading(180.0 + 0.5e-3)),
             ("1e-6°", heading(180.0 + 1e-6), heading(180.0 + 0.5e-6)),
             ("1e-7°", heading(180.0 + 1e-7), heading(180.0 + 0.5e-7)),
             ("a rounding", [-1.0, -2e-15, 0.0], [-1.0, -1e-15, 0.0]),
@@ -26910,12 +26913,19 @@ mod presentation_rows {
         }
         for pose in straight_poses() {
             let (w, p, rev) = (pose.what, pose.at, pose.reversed);
-            let f = straight_posed(PZ, PX, heading(180.0 + 1e-7), (1, 2), PY, pose);
-            let g = sector_posed(PZ, heading(180.0 + 0.5e-7), PX, (3, 1), pose);
-            assert!(
-                !parted_either_way_at(&f, &g, &[(1, 0)], p),
-                "{w} {p:?} rev {rev}: a partner in the sliver parted"
-            );
+            for (what, end, inside) in [
+                (1e-7, 180.0 + 1e-7, 180.0 + 0.5e-7),
+                (1e-3, 180.0 + 1e-3, 180.0 + 0.5e-3),
+            ]
+            .map(|(d, e, i)| (d, heading(e), heading(i)))
+            {
+                let f = straight_posed(PZ, PX, end, (1, 2), PY, pose);
+                let g = sector_posed(PZ, inside, PX, (3, 1), pose);
+                assert!(
+                    !parted_either_way_at(&f, &g, &[(1, 0)], p),
+                    "{w} {p:?} rev {rev}, {what}°: a partner in the sliver parted"
+                );
+            }
         }
     }
 
