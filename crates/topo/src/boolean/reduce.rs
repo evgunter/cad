@@ -242,6 +242,8 @@ pub(crate) struct PendingRow {
     /// on the other cell (a transverse pierce strictly inside a face),
     /// which backs no touch.
     pub(crate) margin: Option<MarginDiag>,
+    /// Where it was decided.
+    pub(crate) site: crate::DecisionSite,
 }
 
 impl PendingRow {
@@ -255,6 +257,7 @@ impl PendingRow {
             cells: [first, second],
             relation: crate::Relation::OnCarrier,
             margin,
+            site: crate::DecisionSite::VertexFusion,
         }
     }
 
@@ -268,6 +271,7 @@ impl PendingRow {
             ],
             relation: crate::Relation::SurfaceTangent,
             margin: Some(margin),
+            site: crate::DecisionSite::VertexFusion,
         }
     }
 }

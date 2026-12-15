@@ -279,12 +279,27 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
                 .filter(|row| matches!(row.kind(), topo::ContactKind::EdgeEdge(..)))
                 .map(|row| row.cites.iter().collect())
                 .collect();
+            // The door's decision is the meeting of the record's own two
+            // faces, the plate's and the rod wall's, at its own site.
+            let (fa, fb) = u.contacts().face_face().next().unwrap();
+            let mut faces = [
+                topo::RowCell::face(topo::Operand::A, fa),
+                topo::RowCell::face(topo::Operand::A, fb),
+            ];
+            faces.sort();
+            let door = |c: &topo::Backing| match c {
+                topo::Backing::Decided(k) => r.coincidences.get(usize::try_from(*k).unwrap()),
+                topo::Backing::Carried { .. } => None,
+            };
             assert!(
                 matches!(&ee[..], [cites] if cites.iter().any(|c| matches!(c, topo::Backing::Carried { .. }))
-                    && cites.iter().any(|c| matches!(c, topo::Backing::Decided(k)
-                        if r.coincidences.get(usize::try_from(*k).unwrap()).is_some()))),
+                    && cites.iter().filter_map(door).any(|row| row.relation == topo::Relation::Meet
+                        && row.site == topo::DecisionSite::MintedEdgesMeet
+                        && row.cells == faces
+                        && row.more == [None; 3])),
                 "∪ bridge: the minted edges' meeting cites the carried record and the door's \
-                 decision: {ee:?}"
+                 meeting of the record's two faces: {ee:?} {:?}",
+                r.coincidences
             );
             assert_eq!(
                 topo::validate_pseudomanifold(&r.body, r.contacts(), tol()),

@@ -4985,6 +4985,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "coaxial_tori",
             "crossing_cylinders",
             "line_on_curved_face",
+            "minted_edges_meet",
             "plane_ladder",
             "profile_junction",
             "rim_junction",

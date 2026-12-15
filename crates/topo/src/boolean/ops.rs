@@ -5191,12 +5191,19 @@ fn carried<T: Decide + AtRestPolicy>(
                     Some(Already::Structure) => {}
                     Some(Already::Decided(k)) => cites = cites.union(&Cites::decided(k)),
                     None => {
-                        let margin = match l.meeting {
-                            Some(met) => met.margin,
-                            None => minted_meeting(body, l.at, band)?,
+                        let (margin, site) = match l.meeting {
+                            Some(met) => (met.margin, crate::DecisionSite::MintedEdgesMeet),
+                            None => (
+                                minted_meeting(body, l.at, band)?,
+                                crate::DecisionSite::VertexFusion,
+                            ),
                         };
-                        let k =
-                            met_at_the_door(pending, [(side, cells[0]), (side, cells[1])], margin);
+                        let k = met_at_the_door(
+                            pending,
+                            [(side, cells[0]), (side, cells[1])],
+                            margin,
+                            site,
+                        );
                         cites = cites.union(&Cites::decided(k));
                     }
                 }
@@ -5773,7 +5780,7 @@ fn cite_rows(
             cells,
             more,
             relation,
-            site: crate::DecisionSite::VertexFusion,
+            site: row.site,
             margin,
             discharge: crate::Discharge::of(margin),
         });
@@ -6799,9 +6806,12 @@ fn met_at_the_door(
     pending: &mut Vec<PendingRow>,
     cells: [End; 2],
     margin: geom_core::MarginDiag,
+    site: crate::DecisionSite,
 ) -> u32 {
     let same = |p: &PendingRow| {
-        p.relation == crate::Relation::Meet && (p.cells == cells || p.cells == [cells[1], cells[0]])
+        p.relation == crate::Relation::Meet
+            && p.site == site
+            && (p.cells == cells || p.cells == [cells[1], cells[0]])
     };
     let k = match pending.iter().position(same) {
         Some(k) => {
@@ -6814,6 +6824,7 @@ fn met_at_the_door(
                 cells,
                 relation: crate::Relation::Meet,
                 margin: Some(margin),
+                site,
             });
             pending.len() - 1
         }
