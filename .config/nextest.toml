@@ -1841,7 +1841,8 @@ not (
   (binary_id(editor-core::all) & test(=intent_dprime3_assemble_product_slot::inside_an_uncensused_arrival_the_census_confirms_its_records)) |
   (binary_id(sweep::all) & (test(=coaxial_cylinders_end_to_end_off_axis::coaxial_cylinders_end_to_end_build_within_the_band_and_refuse_past_it))) |
   (binary_id(topo::all) & (test(=two_long_tops_beside_a_wall::a_cut_between_two_long_tops_that_lean_apart_builds_every_op) | test(=two_long_tops_beside_a_wall::a_short_tool_beside_a_leaning_top_builds_turned_or_not))) |
-  (binary_id(sweep::all) & (test(=spline_subtract_intersect_census::a_lofted_cylinder_flush_on_a_brick_builds_every_op) | test(=spline_subtract_intersect_census::a_spline_cap_pierced_inside_a_partners_face_refuses_on_the_fallback)))
+  (binary_id(sweep::all) & (test(=spline_subtract_intersect_census::a_lofted_cylinder_flush_on_a_brick_builds_every_op) | test(=spline_subtract_intersect_census::a_spline_cap_pierced_inside_a_partners_face_refuses_on_the_fallback))) |
+  (binary_id(sweep::all) & test(=m5_s11_concave_sense::a_curved_path_swept_body_faces_out_along_the_whole_turn))
 )
 """
 
