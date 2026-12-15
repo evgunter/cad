@@ -697,53 +697,31 @@ fn a_rim_lying_in_the_plane_is_carried_as_the_row_along_it() {
     }
 }
 
-/// **A rim within the band but partly clear of the plane carries its
-/// row's refusal, by name**: [`lifted_wall`]'s bottom row rises from the
-/// plane `z = 0` at `x = −1` to `0.3ε` above it at `x = 1`, the side the
-/// wall rises away from. The pass reports the side as a `Side` region,
-/// and the wall meets the plane only at the corner: limb 3's side arm
-/// holds no piece of the row past it, so the row refuses short of its
-/// end, and the component carries that refusal as the side row's
-/// ([`CarryRefusal::SideRow`]), never as a march's, in either operand
-/// order. The row lowered the same `0.3ε` below the plane is carried.
+/// **A rim within ε of the plane is carried as its row on either side of
+/// the plane** (D4: within ε its distance is zero, whatever its sign):
+/// [`lifted_wall`]'s bottom row rises from the plane `z = 0` at `x = −1`
+/// to `0.3ε` above it at `x = 1`, the side the wall rises away from, or
+/// falls the same `0.3ε` below it. The pass reports the side as a `Side`
+/// region either way, and its row is the one component, carried with
+/// its certificate in either operand order.
 ///
-/// Red against: a refused row listed as a march's refusal
-/// (`CarryRefusal::March`) or with no carrier.
+/// Red against: the row above refused by its sign (`CarryRefusal::SideRow`
+/// holding limb 3's `Short`), or listed with no carrier.
 #[test]
-fn a_rim_partly_clear_of_the_plane_carries_its_rows_refusal() {
-    use crate::pair_section::ClassCarrier;
-    use crate::ssi::{OneArcRefusal, SsiError};
+fn a_rim_within_eps_of_the_plane_is_carried_on_either_side_of_it() {
     let eps = band().zero();
     let p = level(0.0);
-    let below = lifted_wall(0.0, -0.3 * eps);
-    assert!(
-        one(&listed(&p, &below)).certificate.is_some(),
-        "the row lowered into the wall's side of the plane is carried"
-    );
-    let above = lifted_wall(0.0, 0.3 * eps);
-    for (what, section) in [
-        ("the plane first", listed(&p, &above)),
-        ("the wall first", listed(&above, &p)),
-    ] {
-        let carrier = one_listed(&section);
-        assert!(
-            matches!(
-                &carrier,
-                ClassCarrier::Fitted(f) if matches!(
-                    f.as_ref(),
-                    Err(CarryError::Refused(CarryRefusal::SideRow(SsiError::TubeNotOneArc {
-                        cause: OneArcRefusal::Short,
-                        ..
-                    })))
-                )
-            ),
-            "{what}: the component holds the row's refusal: {carrier:?}"
-        );
-        let refused = section.carry(Some(SsiLane::marched()), band());
-        assert!(
-            matches!(refused, Err(CarryError::Refused(CarryRefusal::SideRow(_)))),
-            "{what}: the section carries the refusal: {refused:?}"
-        );
+    for dz in [-0.3 * eps, 0.3 * eps] {
+        let wall = lifted_wall(0.0, dz);
+        for (what, section) in [
+            ("the plane first", listed(&p, &wall)),
+            ("the wall first", listed(&wall, &p)),
+        ] {
+            assert!(
+                one(&section).certificate.is_some(),
+                "{what}, dz {dz:e}: the row is carried"
+            );
+        }
     }
 }
 
@@ -751,9 +729,7 @@ fn a_rim_partly_clear_of_the_plane_carries_its_rows_refusal() {
 /// side row's** (`listed`'s refusing arm, fast): the rim lying in the
 /// plane, its one `Side` region's row replaced by a certificate refusal,
 /// lists one component holding `CarryRefusal::SideRow` with that error,
-/// and the section carries that refusal. The geometry that refuses
-/// (`a_rim_partly_clear_of_the_plane_carries_its_rows_refusal`) spends
-/// limb 3's every rung, so it runs in the slow set.
+/// and the section carries that refusal.
 ///
 /// Red against: a refused row listed as a march's refusal
 /// (`CarryRefusal::March`) or with no carrier.

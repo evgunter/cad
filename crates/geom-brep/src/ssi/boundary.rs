@@ -20,16 +20,20 @@
 //!   across it is one-signed over a strip beside it is a
 //!   [`SsiBoundaryContact::Side`] region where the locus is coincident
 //!   with it, nothing where the strip is clear of the partner, and
-//!   otherwise apart: no region, its interior roots kept. A side no
-//!   strip decides is decided by its own roots.
+//!   otherwise apart: no region, its interior roots kept. A side whose
+//!   distance is decided Zero is never read by its sign (D4): it is a
+//!   region where the locus is coincident with it or the strip is clear,
+//!   apart only where the locus reads apart from it, and refused as one
+//!   coincidence where it lies in band of it. A side no strip decides is
+//!   decided by its own roots.
 //! - **A corner** within the band of the partner, on no side a strip
 //!   decides or on two apart sides, is classified by
 //!   `φ`'s two inward partials over a corner cell
 //!   ([`NurbsBoxes::deriv_box`]), the cell walking the tube ladder.
 //!   Both one-signed and of one sign: the locus leaves the domain
 //!   there, and the corner is a [`SsiBoundaryContact::Corner`] region,
-//!   or, where the corner's own distance has that sign too, nothing at
-//!   all. Of opposite signs: a branch starts at the corner. A partial
+//!   or, where the corner's own distance is in band and has that sign
+//!   too, nothing at all. Of opposite signs: a branch starts at the corner. A partial
 //!   along a side that is not one-signed at any rung is the locus
 //!   tangent to that side, a graze, which refuses naming the side.
 //!
@@ -58,7 +62,7 @@ use super::exhaust::UvRect;
 use super::march::MarchTol;
 use super::residual::ImplicitForm;
 use super::section::{
-    BoundarySection, SIDE_SIGN_HALVINGS, SectionRoot, band_verdict, implicit_roots,
+    BandVerdict, BoundarySection, SIDE_SIGN_HALVINGS, SectionRoot, band_verdict, implicit_roots,
     implicit_section, magnitude, one_signed, settle_implicit_root, sign,
 };
 use super::{ChartAxis, SsiError, TraceDecision};
@@ -669,9 +673,14 @@ impl<P: Partner> Pass<'_, P> {
 
     /// **A side within the band of the plane.** The first rung whose
     /// strip has the wall's slope across the side one-signed decides the
-    /// side against the plane: the strip is clear where the side is on
-    /// one side of the plane and the wall moves further that way inward
-    /// (the exact empty answer), and otherwise the plane lies along it.
+    /// side against the plane. A side whose distance is in band, not
+    /// decided Zero, is clear where it stands on one side of the plane
+    /// and the wall moves further that way inward (the exact empty
+    /// answer, [`clears`]). A side decided Zero is never read so (D4:
+    /// within ε its distance is zero, whatever its sign): its slope
+    /// across it must clear the band, and it is a region wherever a
+    /// rung's cover holds, or where the strip beside it is clear, which
+    /// holds no zero to lie apart from it.
     ///
     /// Along it, a zero of the strip lies at most `sup / inf|φ⊥|` in from
     /// the side (`φ⊥` the slope across it), the strip's **cover**, and at
@@ -681,23 +690,31 @@ impl<P: Partner> Pass<'_, P> {
     /// strictly inside the strip (so the zero set meets the strip's far
     /// face nowhere, and an arc in the strip ends on the domain's sides)
     /// and whose distance from the side is at most ε; its reach is that
-    /// distance plus ε. The clear test is [`clears`], the one limb 3's
-    /// side arm reads each piece of a stretch by.
+    /// distance plus ε, and ε over a clear strip.
     ///
     /// Where a rung's cover lies inside its strip but none within ε of
-    /// the side, the side is [`SideClass::Apart`]. `Ok(None)` where no
-    /// rung's slope across the side is one-signed, or no rung's cover
-    /// lies inside its strip: the strip certificate has nothing to stand
-    /// on, and the side's own roots decide it.
+    /// the side, the side is [`SideClass::Apart`]: on a side decided Zero
+    /// only where the least of those covers' distances, an upper bound on
+    /// how far the zero set lies from the side, is past the band. That
+    /// bound certifies no zero apart; it only fails to bring one within
+    /// the band, and the side's own roots then decide the arcs (the roots
+    /// door). `Ok(None)` where no rung's slope
+    /// across the side is one-signed, or no rung's cover lies inside its
+    /// strip: the strip certificate has nothing to stand on, and the
+    /// side's own roots decide it.
     ///
     /// # Errors
     ///
     /// [`SsiError::BoundaryTangent`] where the slope across the side
-    /// does not clear the band.
+    /// does not clear the band; [`SsiError::SideCoincidence`] where the
+    /// side is decided Zero and the least cover distance, an upper bound
+    /// on how far the strip's zero set lies from it, is in band: a zero
+    /// beside the side that is neither within ε of it nor read past the
+    /// band.
     fn side_region(
         &self,
         side: ChartSide,
-        sup: f64,
+        (sup, zero): (f64, bool),
         side_of_plane: Option<bool>,
     ) -> Result<Option<SideClass>, SsiError> {
         let speed = match side.fixed {
@@ -709,10 +726,13 @@ impl<P: Partner> Pass<'_, P> {
             u: (u0, u1),
             v: (v0, v1),
         };
-        let rungs = self.rungs();
+        let rungs =
+            super::certify::tube_ladder(self.extent, self.band).map(|r| (r, self.speeds.pad(r)));
         let mut classified = false;
+        let mut clear = None;
         let mut covered = false;
-        for pad in rungs {
+        let mut apart = f64::INFINITY;
+        for (radius, pad) in rungs {
             let strip = self.strip(side, pad);
             let (pu, pv) = self.partials(strip);
             let across = match side.fixed {
@@ -726,7 +746,22 @@ impl<P: Partner> Pass<'_, P> {
             if !classified {
                 classified = true;
                 if clears(side, side_of_plane, across) {
-                    return Ok(Some(SideClass::Clear { strip }));
+                    if !zero {
+                        return Ok(Some(SideClass::Clear { strip }));
+                    }
+                    // A side decided Zero is its region over a clear strip
+                    // only where the strip spans the band: its rung's
+                    // radius is at least Kε, so every point of the wall
+                    // the ladder's crossing of metres into chart units
+                    // (`ChartSpeeds::pad`, the tube's) puts within Kε of
+                    // the side lies in it, and holds no zero. That is a
+                    // chart measure, not metres in space. A narrower
+                    // strip is read by its covers below instead: a region
+                    // where one is within ε, the coincidence refused where
+                    // the least bound is in band, and `Apart` past it.
+                    if radius >= self.band.escalate() {
+                        clear = Some(strip);
+                    }
                 }
                 // The least sine of the angle between the wall and the
                 // plane across the side over the strip, levered by the
@@ -752,8 +787,31 @@ impl<P: Partner> Pass<'_, P> {
                         reach: distance + self.band.zero(),
                     }));
                 }
-                SideCover::Apart => covered = true,
+                SideCover::Apart { distance } => {
+                    covered = true;
+                    apart = apart.min(distance);
+                }
                 SideCover::Spills => {}
+            }
+        }
+        if let Some(strip) = clear {
+            return Ok(Some(SideClass::Region {
+                strip,
+                reach: self.band.zero(),
+            }));
+        }
+        if zero && covered {
+            let margin = Margin::of(apart);
+            if let Some(verdict) = band_verdict("ssi_boundary_side_coincidence", margin, self.band)
+            {
+                // Every rung's cover distance read past ε, so none decides
+                // Zero; a `Refused` verdict here is the decision and the
+                // cover disagreeing, a defect, still refused typed.
+                debug_assert!(
+                    matches!(verdict, BandVerdict::Undecided(_)),
+                    "a cover past ε decided Zero: {verdict:?}"
+                );
+                return Err(SsiError::SideCoincidence { side, verdict });
             }
         }
         Ok((classified && covered).then_some(SideClass::Apart))
@@ -771,14 +829,21 @@ impl<P: Partner> Pass<'_, P> {
     /// `s_v` the wall's speeds over the cell). The region is reported at
     /// the widest rung, from the classifying one down, whose cover lies
     /// strictly inside the cell and whose distance from the corner is at
-    /// most ε; its reach is that distance plus ε.
+    /// most ε; its reach is that distance plus ε. A corner whose distance
+    /// has the partials' inward sign keeps the cell clear (the exact empty
+    /// answer) where that distance is in band; one decided Zero is never
+    /// read by its sign, and its clear cell is a region of reach ε.
     ///
     /// # Errors
     ///
     /// [`SsiError::BoundaryGraze`] naming the side along which the
     /// partial is never one-signed. Where no rung holds the locus within
     /// ε of the corner it is [`CornerClass::Through`].
-    fn corner_class(&self, corner: ChartCorner, phi: Interval) -> Result<CornerClass, SsiError> {
+    fn corner_class(
+        &self,
+        corner: ChartCorner,
+        (phi, zero): (Interval, bool),
+    ) -> Result<CornerClass, SsiError> {
         let rungs = self.rungs();
         let Some(&last_pad) = rungs.last() else {
             return Err(SsiError::TubeLadderEmpty {
@@ -823,8 +888,10 @@ impl<P: Partner> Pass<'_, P> {
         }
         // Both inward partials carry φ away from the corner's value with
         // sign `su`: a stored partner's corner distance of that sign keeps
-        // the cell clear.
-        if sign(self.partner.plus_lift(phi)) == Some(su) {
+        // the cell clear. A corner decided Zero is not read by that sign:
+        // its clear cell holds no zero to lie apart from it.
+        let clear = sign(self.partner.plus_lift(phi)) == Some(su);
+        if clear && !zero {
             return Ok(CornerClass::Empty { cell });
         }
         let ((u0, u1), (v0, v1)) = self.domain();
@@ -860,6 +927,20 @@ impl<P: Partner> Pass<'_, P> {
                 });
             }
         }
+        if clear {
+            return Ok(CornerClass::Contact {
+                cell,
+                reach: self.band.zero(),
+            });
+        }
+        // The cell is not clear and no cover is within ε: the zero set
+        // cuts the cell in one arc (both inward partials one-signed), its
+        // ends the two sides' roots, traced as an exact branch. No row is
+        // certified at a point, so the section has no second answer to
+        // refuse as a coincidence, as `side_region` does. A corner decided
+        // Zero is itself ON the partner, though, and the arc's ends sit
+        // up to the cover's distance from it: the body's edge certificate
+        // at those ends reads that and refuses in band.
         Ok(CornerClass::Through)
     }
 
@@ -922,8 +1003,12 @@ impl<P: Partner> Pass<'_, P> {
             };
             let section = call(false)?;
             let section = match section {
-                BoundarySection::On { sup, side_of_plane } => {
-                    match self.side_region(side, sup, side_of_plane)? {
+                BoundarySection::On {
+                    sup,
+                    zero,
+                    side_of_plane,
+                } => {
+                    match self.side_region(side, (sup, zero), side_of_plane)? {
                         Some(SideClass::Region { strip, reach }) => {
                             contacts.push(SsiBoundaryContact::Side { side, reach });
                             regions.push(strip);
@@ -1000,15 +1085,15 @@ impl<P: Partner> Pass<'_, P> {
             }
             let (phi, metres) = self.corner_distance(corner);
             let margin = Margin::of(metres);
-            match decide("ssi_boundary_corner", margin, self.band) {
+            let zero = match decide("ssi_boundary_corner", margin, self.band) {
                 Ok(Sign::Positive) => continue,
-                Ok(Sign::Zero | Sign::Negative) => {}
+                Ok(Sign::Zero | Sign::Negative) => true,
                 Err(cause) if cause.margin.is_invalid() => {
                     return Err(TraceDecision::BoundarySection.escalated(cause));
                 }
-                Err(_) => {}
-            }
-            match self.corner_class(corner, phi)? {
+                Err(_) => false,
+            };
+            match self.corner_class(corner, (phi, zero))? {
                 CornerClass::Empty { cell } => clear.push(cell),
                 CornerClass::Contact { cell, reach } => {
                     contacts.push(SsiBoundaryContact::Corner { corner, reach });
@@ -1151,16 +1236,15 @@ pub(crate) fn side_row_parts<T: CertifiedBounds>(
     (knots, control, channel)
 }
 
-/// **Whether a side is clear of the plane** (the exact empty answer, Ev's
-/// #3862 rule): `φ` along it certified on one side of the plane, and the
-/// wall's slope across it, `across`, certified to move it further that
-/// way inward. The one test [`Pass::side_region`] decides a side by and
-/// [`side_stretch`] decides each piece of a stretch by, each with
-/// `across` read over its own region beside the side: the pass over its
-/// rung's strip along the whole side, the side arm over the window cut
-/// to the piece. Either way a clear reading certifies no zero in that
-/// region, but the two regions differ, so the two can read one stretch
-/// differently.
+/// **Whether a side is clear of the plane** (the exact empty answer):
+/// `φ` along it certified on one side of the plane, and the wall's
+/// slope across it, `across`, certified to move it further that way
+/// inward, so the region `across` was read over holds no zero. The pass
+/// reads it over a rung's strip along the whole side, the side arm over
+/// a window cut to each piece of a stretch ([`stretch_clear`]). A side
+/// whose distance is in band is decided by it; one decided Zero is never
+/// refused by it, and reads it only as the proof that no zero beside it
+/// reads apart from it ([`Pass::side_region`]).
 pub(crate) fn clears(side: ChartSide, side_of_plane: Option<bool>, across: Interval) -> bool {
     one_signed(across) && side_of_plane == Some(sign(across) == Some(inward(side.end) > 0.0))
 }
@@ -1198,28 +1282,13 @@ fn nth_piece(along: (f64, f64), count: u32, k: u32) -> (f64, f64) {
 /// A stretch of a side as the boundary pass reads it ([`read_stretch_by`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Reading {
-    /// A piece of it [`clears`]: no zero lies along it or beside it.
-    Clear,
-    /// `φ` along a piece is refused, or the pieces' signs were not
-    /// resolved within the side's halvings.
-    Refused,
-    /// `|φ|` along it is not certified within ε: no side's piece, and
-    /// the clear test is not read.
-    Beyond,
-    /// `|φ| ≤ ε` along it, at most this many metres, and no piece clears.
+    /// `φ` along a piece is refused, or `|φ|` along the stretch is not
+    /// certified within ε: no side's piece, and no certificate that the
+    /// stretch stands past ε either.
+    Unread,
+    /// `|φ| ≤ ε` along it, at most this many metres: decided Zero, so
+    /// its sign is never read.
     Within(f64),
-}
-
-/// [`read_stretch_by`] against the partner's form.
-#[cfg(test)]
-pub(crate) fn read_stretch<T: CertifiedBounds>(
-    boxes: &NurbsBoxes<'_, T>,
-    form: &ImplicitForm,
-    reader: &super::section::SectionReader,
-    (side, r): (ChartSide, UvRect),
-    eps: f64,
-) -> Reading {
-    stretch_within(boxes, form, reader, (side, r), (eps, SIDE_SIGN_HALVINGS))
 }
 
 /// A partner's partial of `φ` along `u` (`true`) or `v` over a window of
@@ -1231,83 +1300,55 @@ pub(crate) type Across<'f> = &'f dyn Fn(Option<UvWindow>, bool) -> Interval;
 /// is a window with an edge on `side`, and `reader` reads `φ` along that
 /// side ([`super::section::SectionReader`], the boundary section's own
 /// arithmetic). The stretch is cut into `2^`[`STRIP_PIECES_LOG2`]
-/// pieces, each read for `φ` along it; where `|φ|` over them is within
-/// `eps`, each piece where `φ` is one-signed (on the refined hull the
-/// boundary section reads a whole side's sign by) is read for the slope
-/// across `r` beside it too, and a piece that [`clears`] (the side's own
-/// test) makes the stretch [`Reading::Clear`]. The pieces' signs share
-/// one side's halvings ([`SIDE_SIGN_HALVINGS`]), as the boundary
-/// section's whole side does. `across` reads the partner's slope across
-/// the side ([`Across`]).
+/// pieces, each read for `φ` along it, and `|φ|` over them read against
+/// `eps` in metres ([`super::section::SectionReader::metres`]); the
+/// bound it answers ([`Reading::Within`]) is in `φ`'s own units, the
+/// units a partner's slope across the side is read in.
 pub(crate) fn read_stretch_by(
-    across: Across<'_>,
     reader: &super::section::SectionReader,
     (side, r): (ChartSide, UvRect),
     eps: f64,
 ) -> Reading {
-    stretch_by(across, reader, (side, r), (eps, SIDE_SIGN_HALVINGS))
+    let (a, b) = along(side, r);
+    let count = 1u32 << STRIP_PIECES_LOG2;
+    let mut sup = 0.0_f64;
+    for k in 0..count {
+        let m = magnitude(reader.stretch(nth_piece((a, b), count, k)).distance());
+        if !m.is_finite() {
+            return Reading::Unread;
+        }
+        sup = max_bound(sup, m);
+    }
+    if reader.metres(sup) > eps {
+        return Reading::Unread;
+    }
+    Reading::Within(sup)
 }
 
-/// [`read_stretch`], its pieces' signs read within `halvings`.
-#[cfg(test)]
-pub(super) fn stretch_within<T: CertifiedBounds>(
-    boxes: &NurbsBoxes<'_, T>,
-    form: &ImplicitForm,
-    reader: &super::section::SectionReader,
-    (side, r): (ChartSide, UvRect),
-    (eps, halvings): (f64, usize),
-) -> Reading {
-    stretch_by(
-        &|w, along_u| super::enclose::ChartPhi(form).partial(boxes, w, along_u),
-        reader,
-        (side, r),
-        (eps, halvings),
-    )
-}
-
-/// A stretch read against any partner, its partial `across`, its pieces' signs
-/// read within `halvings`. `|φ|`
-/// along the stretch is read against `eps` in metres
-/// ([`super::section::SectionReader::metres`]); the bound it answers
-/// ([`Reading::Within`]) is in `φ`'s own units, the units `across` reads
-/// its slope in.
-fn stretch_by(
+/// **Whether the window `r` beside a stretch of `side` holds no zero**:
+/// every piece of the stretch ([`read_stretch_by`]'s schedule) reads `φ`
+/// one-signed along it, on the refined hull the boundary section reads
+/// a whole side's sign by, and [`clears`] with the slope across `r`
+/// beside it. The pieces' signs share `halvings`, one side's
+/// ([`SIDE_SIGN_HALVINGS`]) at the side arm; a sign not resolved within
+/// them proves nothing, and the window is not read clear.
+pub(super) fn stretch_clear(
     across: Across<'_>,
     reader: &super::section::SectionReader,
     (side, r): (ChartSide, UvRect),
-    (eps, mut halvings): (f64, usize),
-) -> Reading {
+    mut halvings: usize,
+) -> bool {
     let (a, b) = along(side, r);
     let across_u = side.fixed == ChartAxis::U;
     let count = 1u32 << STRIP_PIECES_LOG2;
-    let mut sup = 0.0_f64;
-    let mut pieces = Vec::with_capacity(count as usize);
-    for k in 0..count {
+    (0..count).all(|k| {
         let piece = nth_piece((a, b), count, k);
-        let stretch = reader.stretch(piece);
-        let m = magnitude(stretch.distance());
-        if !m.is_finite() {
-            return Reading::Refused;
-        }
-        sup = max_bound(sup, m);
-        pieces.push((piece, stretch));
-    }
-    if reader.metres(sup) > eps {
-        return Reading::Beyond;
-    }
-    for (piece, stretch) in pieces {
-        let Ok(side_of_plane) = stretch.sign(&mut halvings) else {
-            return Reading::Refused;
+        let Ok(side_of_plane) = reader.stretch(piece).sign(&mut halvings) else {
+            return false;
         };
-        if side_of_plane.is_some() {
-            let q = cut_along(side, r, piece);
-            let across = across(q.window(), across_u);
-            if clears(side, side_of_plane, across) {
-                return Reading::Clear;
-            }
-        }
-    }
-    Reading::Within(sup)
+        let q = cut_along(side, r, piece);
+        clears(side, side_of_plane, across(q.window(), across_u))
+    })
 }
 
 /// Whether the side's cover over `r` cannot come within `eps`, read
@@ -1355,9 +1396,10 @@ fn beyond_reach<T: CertifiedBounds>(
 
 /// **The side arm's door**: the window `r`, with an edge on `side` of
 /// `domain`, holds a stretch of that side as its piece where the
-/// stretch reads `|φ| ≤ ε` along it and no piece clear
-/// ([`Reading::Within`]), and the side's cover over `r` holds every zero
-/// in it within ε of the side ([`side_cover`]).
+/// stretch reads `|φ| ≤ ε` along it, decided Zero whatever its sign
+/// ([`Reading::Within`]), and no zero in the window reads apart from
+/// it: the side's cover over `r` holds every zero in it within ε of the
+/// side ([`side_cover`]), or the window holds none ([`stretch_clear`]).
 pub(crate) fn side_stretch<T: CertifiedBounds>(
     boxes: &NurbsBoxes<'_, T>,
     across: Across<'_>,
@@ -1366,23 +1408,24 @@ pub(crate) fn side_stretch<T: CertifiedBounds>(
     r: UvRect,
     band: Band,
 ) -> bool {
-    if beyond_reach(boxes, across, reader, (side, r), band.zero()) {
+    let Reading::Within(sup) = read_stretch_by(reader, (side, r), band.zero()) else {
         return false;
-    }
-    match read_stretch_by(across, reader, (side, r), band.zero()) {
-        Reading::Within(sup) => matches!(
-            side_cover(
-                boxes,
-                &|w, along_u| across(Some(w), along_u),
-                (side, domain),
-                r,
-                sup,
-                band
-            ),
-            SideCover::Within { .. }
-        ),
-        Reading::Clear | Reading::Refused | Reading::Beyond => false,
-    }
+    };
+    let covered = || {
+        !beyond_reach(boxes, across, reader, (side, r), band.zero())
+            && matches!(
+                side_cover(
+                    boxes,
+                    &|w, along_u| across(Some(w), along_u),
+                    (side, domain),
+                    r,
+                    sup,
+                    band
+                ),
+                SideCover::Within { .. }
+            )
+    };
+    covered() || stretch_clear(across, reader, (side, r), SIDE_SIGN_HALVINGS)
 }
 
 /// What a strip beside a side of the wall's domain certifies of the
@@ -1396,9 +1439,12 @@ pub(crate) enum SideCover {
         /// The certified distance, in metres.
         distance: f64,
     },
-    /// Every zero lies inside the strip, but none is certified within ε
-    /// of the side.
-    Apart,
+    /// Every zero lies inside the strip, at most `distance > ε` metres
+    /// from the side, and none is certified within ε of it.
+    Apart {
+        /// The certified distance, in metres.
+        distance: f64,
+    },
     /// No cover: the slope across the side is not one-signed over some
     /// piece of the strip, or the cover reaches the strip's far face.
     Spills,
@@ -1433,7 +1479,7 @@ pub(crate) fn side_cover<T: CertifiedBounds>(
     let inside = depth < (across.1 - across.0).next_down() || far == opposite;
     match (inside, distance <= band.zero()) {
         (true, true) => SideCover::Within { distance },
-        (true, false) => SideCover::Apart,
+        (true, false) => SideCover::Apart { distance },
         (false, _) => SideCover::Spills,
     }
 }
