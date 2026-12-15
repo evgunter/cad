@@ -165,3 +165,26 @@ its pin `["cup"]`.
 
 **Siblings** (the sweep, PR body):
 `work/onecopy/two-readers-still-form-a-run-from-a-roots-copy-at-the-spans-antipode.md`.
+
+### 2026-12-15 — measured: the tie also decides an outcome (a design fork, reported)
+
+Measured with hosted `probe.yml`, base `b9c2d658f` against head `fa9babffc`:
+- Over `geom`, `topo` and `editor-core` at both ε, and `sweep` at default ε, with the slow set on: red→green are
+  the parity row and `the_lanes_record_alike_at_the_nominal_interval::cut_cylinder`.
+- Three `topo` `chord_join::torus_ring_rows` winding-count pins move, the
+  winding recording the new reading (+9.5%).
+- Two `sweep` rows go
+  **built→refused**: `a_closed_conic_in_the_partners_face::short_arcs_at_a_crescents_tip`
+  and `::a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip`. Each `A ∪ B` now refuses
+  `CurvedSectorSideUnsupported`.
+
+There the span is a near-full turn, `(0, 2π − 6e-6)` at `0.1` m/rad. The
+middle's antipode is the middle of a gap of about `6e-7` m. Both outward
+runs lie on the surface, so the copy decides the end rule's answer:
+- the lower copy (f64's pick by rounding today) reads `Joined(Start)`;
+- the upper copy reads `Joined(Stop)`, which the section then refuses.
+
+So at a genuine antipode tie the end rule's **outcome** rests on the copy.
+It is not only its trail, which is all it is on `cut_cylinder`. What the end
+rule owes such a root is not settled by C5's text as it reads today. Reported
+to the orchestrator with the options; the PR holds the evidence.
