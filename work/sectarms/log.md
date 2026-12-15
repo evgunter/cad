@@ -1554,3 +1554,5 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   The osc3 lane is closed. **9303**: slow set red only on the square-wall fuzz row (5th seed `0x5b399a4c672c6527`); merge on kernel green. Record seeds 4 and 5 on the item.
 
 - 2026-12-15 — **9303 merged** (`74b5d014fc`): CI was green except the main-red square-wall fuzz row (seeds 4 and 5 go onto the item via the regate lane). The regate lane is told to merge main into 9319. **The rimzero build lane is dispatched** (Opus, `lane-rimzero.md`, `rimzero/`) to build PR 9337: Zero-first in the boundary pass and the side arm, and the structural row arm on an implicit partner. Ev's bar: sound to ε or refuse typed. The corner arm is to be measured.
+
+- 2026-12-15 — **9319**: the slow-set red `offer_rows::every_withdrawn_tolerance_stays_withdrawn` is inherited. It matches word for word the open item `main-red-a-withdrawn-offer-meets-a-march-refusal-…` (P3, 2026-12-11). The lane didn't answer two status requests, so I verified it myself and told it to finish and hand back for review.
