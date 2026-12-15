@@ -1333,3 +1333,10 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 ## 2026-12-15 00:01Z
 - Fork 12: 43 answered. A yes (single threshold 2^-20 + rounding clause, residue stated). B no: part 1 sixteenth as own constant 1/(2N); part 2 K allowances (2^10); withdraws fraction. Addendum 44 sent (problem @ 4803cca470). Record @ c94f112275. Lane: switches TAU {2^-20,1/16,1/8} x R2 {K1,K16,K1024,FRAC}; State 1 = (2^-20, FRAC), State 2 = (1/16, K1024); tangent cell, two-ends cell, small far rim, stand-off.
 - I keep writing send times a minute ahead of the clock: read date -u BEFORE writing a time, in the same command that writes it.
+
+## 2026-12-15 00:07Z (after a compaction)
+- Reading list re-read from main 915202a74c: no drift in memories/, docs/prompts/, CLAUDE.md, work/README.md, protocols vs 14916f859e. No tracker commit on work/tesslane beyond 401fe516a2.
+- Fork 12: 44 answered, CROSSED a third time (A -> 1/16 + K 2^10; B -> 2^-20 OR K on both parts). Addendum 45 sent to both (problem @ ccf3480173) with B's text as the one text. Lane re-pointed (priority now): State 3 (2^-20 or K; K 16, 1024) + State 2 full; deciding cells first. Next addendum = 46.
+- PR 9299 head 232429d94ac: slow-set red = inherited prose census again (already annotated; no second comment). kernel/app tests in progress. Fix-pass lane still running (polling CI).
+- PR 9312 review running. Cone-apex subagent running. Check-in re-armed for 00:38Z (trig_01Yb4EUkxdcFKZb5qhWX9THG).
+- NEXT: write docs/prompts/ev-pr.md on tesslane/ev-diagram-guidance (PR 9304), merge main in first.
