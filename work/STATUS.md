@@ -6405,7 +6405,6 @@ No open items.
 | 49 | `the-face-extent-gate-is-spelled-twice-under-two-predicate-names` | quad | open | props: the face-extent gate is spelled twice, curved::require_extent (props_face_extent) and quad::run::face_extent (props_quad_face_extent) |
 | 49 | `the-patch-lanes-spell-their-derivative-grid-ladder-twice` | quad | open | patch.rs and trimmed.rs each spell the chart's derivative-grid ladder by hand (PatchGrid::deriv_u/deriv_v chains) |
 | 49 | `the-trimmed-area-rule-squares-its-chord-trapezoid-in-rounded-f64` | quad | open | quad: chord_polygon_area's trapezoid-equals-rectangle step reads um, hu, slope and ell(um) in f64, so a first-order rounding term sits outside the mismatch pad |
-| 49 | `the-unverdicted-operand-gate-reports-no-unresolved-sign-bracket` | quad | open | An unresolved sign met at the unverdicted operand gate carries no bracket until its doors may spell Bounds |
 | 48 | `C15` | instr | open | The budget gate's per-face join has no stable face identity — the same-shape face pairs the CSV cannot tell apart |
 | 48 | `C23` | chord | open | Decide whether RATIONAL_CERT_SPLITS and geom's RATIONAL_METER_SPLITS are one schedule at 16, then sync or separate |
 | 48 | `D300` | chord | open | Give nurbs_cert.rs's hessian-hull domination row a measured ceiling and anti-vacuity floor at more than one epsilon |
@@ -7529,7 +7528,6 @@ No open items.
 | 25 | `D385` | fixture | open | Replace hand-written NURBS and profile-vertex payload lifts in test crates with map_scalar, deciding per file |
 | 25 | `D386` | fixture | open | The locate-and-read-a-literal composite is implemented twice and has already drifted; test_utils::source has no home for it |
 | 25 | `D72` | ciw | open | Re-mine the epsilon-keyed conditioning pin in profile/tests/review_s2.rs so its building bands exercise the collapse |
-| 25 | `G4` | ciw | open | Retire profile's blanket-implemented fifth lane trait ArcCarrierScalar, landing with Track K's allowlist answer |
 | 25 | `S113` | bind | open | Counts and enumerations stated in prose, already drifted (roll-up) |
 | 25 | `S133` | bind | open | The consolidation-deletes-its-own-evidence sweep was run over one crate, and the mechanism is not crate-specific |
 | 25 | `S41` | ciw | open | The clamping idiom that turns a poisoned enclosure into its own clamping window |
@@ -8207,7 +8205,6 @@ No open items.
 | 24 | `vertex-on-edge-is-answered-from-the-claim-not-from-coordinates` | partframes | open | Check 3 and the join's zip re-read coordinates where the claim already says which edge a vertex is on |
 | 24 | `whole-period-integers-read-off-a-value-outside-the-s1-sweep` | pcert | open | Whole-period integers read off a value by round, floor or periodic_branch, outside B2b's S1 sweep: three C4 violations, the rest renames no reader tells apart |
 | 23 | `C18` | ciw | open | Close the three residues of H12's own enumeration left open by #734, all coverage or prose |
-| 23 | `D212` | ciw | open | The gate-side half of ArcCarrierScalar's retirement — GAP 3's text, the arc_fillet.rs filter, and the roster entry |
 | 23 | `D380` | ciw | open | Rename the band-keyed test rows whose names assert the arm the default epsilon does not take |
 | 23 | `S210` | ciw | open | The sole-`T: Bounds` class has a rule, no instrument, and no census outside `geom` |
 | 23 | `S230` | ciw | open | Put a measured ceiling on the certified widths in editor-core, pncad-py and sweep test rows, on the tightness home |
@@ -8896,7 +8893,6 @@ No open items.
 | 15 | `a-seam-pair-near-a-node-at-a-shallow-angle-faults-at-the-split-edges-end` | tang | open | Two seams near a node of a shallow equal pair, neither through it: A∩B ends in CrossingInsertion(DescriptionUncertified), a kernel fault, where B∩A refuses Containment |
 | 15 | `a-short-near-collinear-overlap-is-recorded-as-a-crossing-not-an-overlap` | censusread | open | Census: two near-collinear line edges overlapping over a short stretch within the band are given a crossing at a point, not an overlap |
 | 15 | `a-smooth-joint-whose-walls-part-in-band-refuses-sliver-join` | lathe | open | A smooth (wedge-pi) profile joint whose walls' relative curvature is in band refuses SliverJoin at extrude |
-| 15 | `a-spanning-faces-run-is-raised-by-the-question-and-not-kept-by-tier-3` | embed | open | A spanning face's run is raised by the question and not kept by tier 3 |
 | 15 | `a-split-refusal-cites-keys-with-no-site-accessor` | splitdoor | open | a split's refusal cites the operand's entities by key, and no accessor reads them out for a node's site |
 | 15 | `a-split-sides-refused-finding-set-leaves-out-its-carried-records` | embed | open | A split side whose completion refuses answers its finding set before its carry runs, so a record the carry would refuse is not in the list |
 | 15 | `a-step-chord-on-one-plane-record-never-rejoins` | tang | open | A STEP chord between two faces on coincident plane records imports as two one-record Chart pieces that the join never rejoins |
