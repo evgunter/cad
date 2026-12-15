@@ -1,0 +1,7 @@
+# Second-reviewer draw — TESSLANE: one division of the turn about a face's axis (PR 9351)
+
+- Unit: `work/tesslane/a-thin-torus-less-a-box-folds-past-its-rim-chord.md`, PR 9351, branch `tesslane/one-division` (stacked on PR 9335's `tesslane/ev-one-division`).
+- Letter H; tier: dual review, a concurrent pair (logged in `work/tesslane/log.md`, 2026-12-15, "The one division's difficulty letter is H, logged ahead of its review", before this draw).
+- Protocol: f8f4ecb124.
+- Drawn 2026-12-15T13:59Z, at the first review's dispatch: one `/dev/urandom` byte = **124** → arm **FO** (R1 is Fable 5.2; R2 is an Opus 5.5).
+- Frozen head `e59df314664b8107edaf11f982f15a62336cf182`, base `c717fb3e60`, both named in the brief; brief `briefs/PR-9351-review-brief.md` @ 45b30d6c10 on `tesslane/review-brief-lens`, identical for both slots, with the implementer's three reports beside it.
