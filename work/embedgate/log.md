@@ -331,3 +331,12 @@
   - 3 refuse Departure, all one class: a straight corner whose two line carriers are one line only to a rounding (keel fate corner turned about z; union_flush pinch_line and every_tied_strut). EMBEDCHART tracks them in `a-straight-corner-of-two-stored-lines-one-only-to-a-rounding-is-read-as-two-pieces` (P2, a design question).
   Of my four targets, 1 builds after both changes and 3 sit on that EMBEDCHART row.
 - 2026-12-15 (orchestrator): the every_pose pair is green on the gate at 2cbeae2f3a: f64 3,533 s and Interval 3,599 s, at opt 0 (it was 17,462 s before the cut). The gate lane now takes the 33 sweep closure reds to main adb627477f, sorting each into red on main too or gate-only (with its refusal and whether the body is valid). This is input to the landing census.
+- 2026-12-15 (orchestrator): the landing census of the 33 sweep::all closure reds (gate lane, CI's closure config: opt 1, nextest ci). All 33 pass on main adb627477f and fail on gate 2cbeae2f3a, so all are gate-only and all block landing. By class:
+  - A: CollapsedChart at the loft/sweep finish, 8;
+  - B: Budget Pairs, 7;
+  - C: Budget Depth, 1;
+  - D: Uncertified Departure at a shared vertex, 4;
+  - E: BoundaryMeetsItself at 0–1e-9 m, 10, 5 of which want a different refusal;
+  - F: SelfContactUnread EdgeCurve, 2;
+  - G: bool3 predicate-count pin, 1; the body builds.
+  On main's evidence the bodies are valid; that is not independently certified. Next, the gate lane maps each class to its owning row. Gate-owned causes get evidence or new EMBEDGATE rows on the gate branch; other programs' causes I relay.
