@@ -953,6 +953,66 @@ fn a_loop_round_a_ridges_top_declines() {
     );
 }
 
+/// **A ridge's top and an apex within the band's zero are no certified
+/// empty.** A tent creased along `x = ½`, its ridge rising to `z = 0.3`
+/// at the middle of its run, and a pyramid creased along `x = ½` and
+/// `y = ½`, its apex `z = 0.3` at their crossing, each half the band's
+/// zero below the unit sphere, a sphere of radius 100 and a plane. The
+/// ridge's top is read by the crease pass along its line, the apex at
+/// the crossing of two; each declines at a floor whose `φ` is decided
+/// Zero, and the whole reading excludes every cell on its exact test, so
+/// the floor's escalation answers the empty. Red against either crease
+/// mint of [`super::Declined::Floor`] carrying no escalation where `φ`
+/// is decided Zero (`Ok(Counted([]))`).
+#[test]
+fn a_ridges_top_and_an_apex_within_the_zero_band_are_no_certified_empty() {
+    let one = KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
+    // The ridge's quadratic rises to its middle control height's mean
+    // with its ends': 0.3 at `y = ½`.
+    let top = 0.3;
+    let ridge = [0.2, 0.4, 0.2];
+    let grid = |z: &dyn Fn(usize, usize) -> f64| {
+        (0..3)
+            .flat_map(|i| (0..3).map(move |j| (i, j)))
+            .map(|(i, j)| {
+                #[allow(clippy::cast_precision_loss)]
+                let (x, y) = (0.5 * i as f64, 0.5 * j as f64);
+                (pt(x, y, z(i, j)), 1.0)
+            })
+            .unzip::<_, _, Vec<_>, Vec<_>>()
+    };
+    let (control, weights) = grid(&|i, j| if i == 1 { ridge[j] } else { 0.0 });
+    let tent = wall(NurbsSurface::new(one.clone(), span(2), control, weights).unwrap());
+    let (control, weights) = grid(&|i, j| if (i, j) == (1, 1) { top } else { 0.0 });
+    let pyramid = wall(NurbsSurface::new(one.clone(), one, control, weights).unwrap());
+    let gap = 0.5 * band().zero();
+    for (shape, a) in [("tent's ridge top", &tent), ("pyramid's apex", &pyramid)] {
+        for (what, partner) in [
+            ("sphere r 1", sphere(pt(0.5, 0.5, top + 1.0 + gap), 1.0)),
+            (
+                "sphere r 100",
+                sphere(pt(0.5, 0.5, top + 100.0 + gap), 100.0),
+            ),
+            (
+                "plane",
+                Surface::Plane {
+                    frame: geom::Frame::new(
+                        pt(0.5, 0.5, top + gap),
+                        Vec3::unit_z(),
+                        Vec3::unit_x(),
+                    ),
+                },
+            ),
+        ] {
+            let got = read(a, &partner);
+            assert!(
+                !certified_empty(&got),
+                "a {shape} half the zero band below a {what} reads {got:?}"
+            );
+        }
+    }
+}
+
 /// **A pose the sweep decides needs no march tolerance.** The flat unit
 /// plate against the sphere of radius 10⁶ centred at `(0.3 − 10⁶, ½, 0)`:
 /// the sphere's equator crosses the plate as a near-straight arc from

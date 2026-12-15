@@ -1,7 +1,7 @@
 ---
-id: a-flat-walls-corner-or-side-in-band-of-a-sphere-answers-the-certified-empty
+id: a-walls-side-or-corner-approach-in-band-that-the-sweep-reads-regular-answers-the-certified-empty
 kind: issue
-title: a flat NURBS wall whose corner, or a point inside one of its sides, is the nearest point to a sphere within the escalation band answers the certified empty
+title: a NURBS wall whose side or corner is its nearest approach to the partner, within the escalation band, while the partner's form slopes across that side off zero, answers the certified empty
 status: open
 opened: 2026-12-15
 priority: P1
@@ -12,7 +12,14 @@ Found by PR 9281's delta re-review (probe rows, not committed).
 
 ## What happens
 
-The bilinear flat wall `z = 0` over the unit square, against a sphere
+The class: a wall whose nearest approach to the partner lies on one of
+its sides, or at a corner, within the band, while `φ`'s slope across
+that side is off zero. The sweep then reads every cell there regular
+or excluded and answers `LoopFree([])`, and the pose answers the
+certified empty. The wall's shape does not matter; flat and curved
+walls both do it.
+
+**Flat walls.** The bilinear flat wall `z = 0` over the unit square, against a sphere
 whose nearest point on the wall is a corner, or a point inside one of
 its sides, at a gap of 0.05 to 0.95 of the band's escalation:
 
@@ -26,6 +33,19 @@ answers `Ok(Counted([]))`, the certified empty. At `−0.5` of the
 escalation (the sphere through the wall) the same poses answer a
 `Reaching` component, so the reading decides sharply inside the band.
 The behaviour is the same on main `fbe59ffdf6`.
+
+**A curved wall.** The dome `z = −(x − ½)² − (y − ½)²` over the unit
+square against a sphere whose nearest point on the dome is the side
+point `(0.5, 0, −0.25)`, approached obliquely: centred at
+`(0.5, −0.5, −0.15)` with radius `√0.26 − gap`, and also a sphere of
+radius near 99 through the same point. At 0.5 of the band's zero, and
+at 0.5 and 1 of the escalation, the sweep reads `LoopFree([])` and the
+pose answers `Ok(Counted([]))` (PR 9281's focused re-review, at
+`3e0b99e562`). Main answers the same empty at 0.05, 0.5 and 0.95 of
+the escalation.
+
+Not yet probed: a side that is a crease-free knot line shared with a
+neighbouring face, and the plane lane against the oblique side.
 
 ## Why it matters
 
@@ -46,4 +66,5 @@ graze at the side.
 
 Find where the boundary pass reads a side's nearest approach to the
 partner, and make an approach within the band escalate rather than read
-clear. Pin both poses at 0.5 of the escalation: not `Ok(Counted([]))`.
+clear. Pin the flat corner, the flat side and the dome's oblique side
+at 0.5 of the escalation: not `Ok(Counted([]))`.

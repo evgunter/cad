@@ -110,6 +110,11 @@ pub(crate) struct Box3 {
 }
 
 impl Box3 {
+    /// Whether every axis of the box is certified.
+    pub(crate) fn is_certified(self) -> bool {
+        self.x.is_certified() && self.y.is_certified() && self.z.is_certified()
+    }
+
     /// **The box's centre, and how far every point of it may stand from
     /// that centre**, in metres: its half-widths summed, each rounded up,
     /// which bounds the half-diagonal. A spline witness's point and pad
@@ -118,7 +123,7 @@ impl Box3 {
     /// enclosure can carry point ends, which would read a near-zero
     /// reach) or the reach is not finite.
     pub(crate) fn centre_and_reach(self) -> Option<(Point3<f64>, f64)> {
-        if !(self.x.is_certified() && self.y.is_certified() && self.z.is_certified()) {
+        if !self.is_certified() {
             return None;
         }
         let centre = |x: Interval| geom::mid_param(x.lo(), x.hi());
@@ -1329,7 +1334,7 @@ impl<T: CertifiedBounds> RectRead<'_, '_, T> {
         // Both readings are of the same cut nets, so a window the
         // first-order box certifies has certified points too.
         debug_assert!(
-            !(certified(self.first) && !certified(points)),
+            !(self.first.is_certified() && !points.is_certified()),
             "the first-order box certifies over {w:?} where the points refuse"
         );
         self.first.meet_sound(points)
@@ -2559,11 +2564,6 @@ fn translate(
 }
 
 /// The box every reading over a window that names no region answers.
-/// Whether every axis of `b` is certified.
-fn certified(b: Box3) -> bool {
-    b.x.is_certified() && b.y.is_certified() && b.z.is_certified()
-}
-
 pub(crate) fn refused_box() -> Box3 {
     Box3 {
         x: Interval::refused(),
@@ -2688,7 +2688,6 @@ pub(super) mod tests {
     fn a_nan_or_inverted_window_is_not_a_window() {
         let s = multiplicity_2_patch();
         let boxes = NurbsBoxes::new(&s);
-        let certified = |b: Box3| b.x.is_certified() && b.y.is_certified() && b.z.is_certified();
         let ok = win((0.2, 0.8, 0.0, 1.0));
         for (which, b) in [
             ("deriv_box u", boxes.deriv_box(ok, true)),
@@ -2696,7 +2695,7 @@ pub(super) mod tests {
             ("rect_box", boxes.rect_box(ok)),
         ] {
             assert!(
-                certified(b),
+                b.is_certified(),
                 "CONTROL: {which} over an ordered window refused"
             );
         }
@@ -2740,7 +2739,7 @@ pub(super) mod tests {
         );
         let x = b.rect_box(win((1.2, 1.5, 0.0, 1.0)));
         assert!(
-            x.x.is_certified() && x.y.is_certified() && x.z.is_certified(),
+            x.is_certified(),
             "an ordered window past the end refused: {x:?}"
         );
     }
@@ -2772,7 +2771,7 @@ pub(super) mod tests {
         for along_u in [true, false] {
             let d = boxes.deriv_box(win((u0, u1, v0, v1)), along_u);
             assert!(
-                d.x.is_certified() && d.y.is_certified() && d.z.is_certified(),
+                d.is_certified(),
                 "deriv box (along_u = {along_u}) refused across the empty cell"
             );
         }
