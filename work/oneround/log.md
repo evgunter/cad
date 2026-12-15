@@ -2438,3 +2438,5 @@ Two classes the review found, which bear on your rows:
 - 2026-12-15T12:09Z — PR 9030 (chart-turns) merged as c460cd0d68 at 87d24e63fe, gate ok green. D4 measured: the cone-graze row (`a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded`) at the slow job's settings, fresh targets, alone on 4 cores, takes 2,059.0 s on the head and 2,160.4 s on main parent c7aaae1b81c. So the hosted 1,738 → 2,884 s is main's or the runner's, not this PR's.
 
 - 2026-12-15T12:29Z — Main's geom-brep roster red (`posed` from our PR 9005's fix pass a17a79bdb53, `unread` from c04d77147c1) fixed on PR 9389 (`oneround/roster-posed-unread`); the row passes locally with `--profile ci`. Instance of CIW's class row `main-red-the-geom-brep-roster-trails-every-merge-that-adds-a-name-site`. Merges on `gate ok`.
+
+- 2026-12-15T13:03Z — PR 9389 (roster: `posed`, `unread`) merged at e3fe7d7602 on `gate ok`; the merge call read merged. 9031's only red (the roster) is now gone from main.
