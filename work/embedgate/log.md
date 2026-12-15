@@ -552,3 +552,4 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - The question: E's rim is cut on both faces, and F gets a plane-only puncture.
   - Kernel limits: EdgeFacePointOnCurvedFace, EdgePointOffCylinders, EdgeFaceNotOneTouch.
   - Order: the crossing unit, the cylinder widening, this unit (with or just after the widening), then the touch line.
+- 2026-12-15 18:58Z (orchestrator): EMBEDCHART PR 9422 (spiric-exit's Form::Cap fix) carries the gate-blocker section on EMBEDWALK's unplaced-coordinate-line row, for the notch's second exit.
