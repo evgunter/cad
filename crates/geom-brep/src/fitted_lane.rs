@@ -145,6 +145,9 @@ pub struct FittedLane<T: geom_core::Certifies> {
     ) -> Result<ProjectedHull, PcurveCertifyError>,
 }
 
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: the fitted door value FittedLane::certified,
+// the certification right its value stands for; holds four pcurve_cache pointers and reads no
+// bracket
 impl<T: geom_core::Certifies + geom_core::CertifiedBounds> FittedLane<T> {
     /// The certified fitted-pcurve door — the whole inventory of this
     /// door, and the only constructor there is. Every field holds the
@@ -471,6 +474,8 @@ mod wiring_rows {
 
     /// `Ok(())` when every field holds its shared body; otherwise the
     /// name of the first field that does not.
+    // bounds: rung3 — M6-2, the SSI rung-3 certificate: the wiring row forming
+    // FittedLane::certified, restating its bound in a cfg(test) module
     fn holds_the_certified_fitted_lane<T: geom_core::Certifies + geom_core::CertifiedBounds>()
     -> Result<(), &'static str> {
         let lane = FittedLane::<T>::certified();

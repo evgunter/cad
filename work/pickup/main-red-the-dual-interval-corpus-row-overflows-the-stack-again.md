@@ -2,9 +2,11 @@
 id: main-red-the-dual-interval-corpus-row-overflows-the-stack-again
 kind: issue
 title: Main red (slow set): editor-core's dual-scalar rows overflow the test thread's stack (the Dual<Interval> corpus row again, and three dual-slot rows)
-status: open
+status: closed
 opened: 2026-12-15
 priority: P2
+closed: 2026-12-15
+pr: 9396
 ---
 
 
@@ -52,3 +54,7 @@ fresh worktree, the same three overflow identically (0.81 s, 8.39 s,
 22.7 s), and the suite's other three rows pass. The suite came with the
 dual-slots work of 2026-12-13 (`ef3ee0b5c`). Whether these share a cause
 with the corpus row is unmeasured.
+
+## Closed
+
+Closed with PICKUP's `main-red-a-holed-cylinder-walls-interval-trim-overflows-its-stack`, whose Closed section has the measurement. The rows overflow only at the PR job's opt 0. The nightly at opt 2 passes the corpus row on the default stack, and at opt 0 the rows pass at 4 MiB. So the overflow is opt-0 frame size, not depth. The opt-0 test job's threads now get 8 MiB (`scripts/rustc-test-crates-opt0.sh`, THE STACK). Rows here: `m10_di_dual_corpus::dual_interval_evaluates_with_the_interval_value_channel`, `dual_slots_counts::five_parameters_refuse_at_four_slots_and_bind_at_eight`, `dual_slots_counts::slot_i_of_an_eight_slot_build_is_its_one_slot_build_past_the_fourth_slot`, `dual_slots_counts::a_prior_under_another_seeding_order_or_length_serves_only_like_slots`.
