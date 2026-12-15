@@ -431,7 +431,11 @@ impl BlendDecision {
     pub const fn of_wedge(rung: geom_brep::WedgeRung) -> Self {
         match rung {
             geom_brep::WedgeRung::Arm => Self::ChainArm,
-            geom_brep::WedgeRung::Wedge | geom_brep::WedgeRung::Sign => Self::ConvexitySign,
+            geom_brep::WedgeRung::Normal
+            | geom_brep::WedgeRung::Image
+            | geom_brep::WedgeRung::Span
+            | geom_brep::WedgeRung::Wedge
+            | geom_brep::WedgeRung::Sign => Self::ConvexitySign,
             geom_brep::WedgeRung::Pairing => Self::MaterialSide,
             geom_brep::WedgeRung::Bend => Self::LinkBend,
             geom_brep::WedgeRung::End => Self::KnifeEnd,
@@ -2899,13 +2903,22 @@ impl BlendError {
                 let at_station = escalation
                     .station()
                     .map_or_else(String::new, |i| format!(" at sample {i}"));
+                // A limit of the kernel's chart reading is no margin of
+                // the wedge's: no size or tolerance is offered for it.
+                let ending = door.map(|door| {
+                    if escalation.rung().is_chart_limit() {
+                        geom_brep::recourse::not_yet(RefusedArm::Undecided(&diag), door)
+                    } else {
+                        decision.recourse(RefusedArm::Undecided(&diag), door)
+                    }
+                });
                 write!(
                     f,
                     "{}",
                     geom_brep::recourse::undecided_at(
                         &diag,
                         format_args!("{}{at_station}", decision.subject()),
-                        door.map(|door| decision.recourse(RefusedArm::Undecided(&diag), door)),
+                        ending,
                     )
                 )
             }
@@ -3316,6 +3329,10 @@ mod recourse_tests {
                 })
             }
             BlendError::FaceClearance { .. } => Recourse::Exactly(FILLET3_CLEARANCE_RECOURSE),
+            BlendError::WedgeUnsettled {
+                wedge: UnsettledWedge::InBand(escalation),
+                ..
+            } if escalation.rung().is_chart_limit() => Recourse::None,
             BlendError::WedgeUnsettled {
                 wedge: UnsettledWedge::InBand(escalation),
                 ..
