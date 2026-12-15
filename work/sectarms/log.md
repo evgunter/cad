@@ -1537,3 +1537,10 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - items: the axial shared-`q` subtraction (P2) and the in-band side/corner approach (P1).
   
   The enc lane is closed. **9354**: kernel red only on the main-red thin-lemon 1e-12 row (three open items), noted on the PR; merge on lint green.
+
+- 2026-12-15 — **7537 ruling** (census at 1e-12). The split fits at default ε (173–459 s hosted), but the dearest cases take ~25 min per op at 1e-12. Ruled:
+  - at 1e-12 the dearest cases run one op per row, without the shared O∩B prefix, in the existing nightly tier;
+  - cheap cases stay per PR; no case is dropped;
+  - the cost is filed as a P2 performance item.
+  
+  The spiric cause is confirmed (852 of 867 s is 9 new builds); (b) is filed as P2. Teapot wall 3 now builds at 1e-12 and its pin was retired (`5f8070b833`); I asked for the new body's validation and volume, and why it builds now. Head is f9a1430602 (main merged).
