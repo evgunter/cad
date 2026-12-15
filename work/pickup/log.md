@@ -33,3 +33,4 @@
 - 2026-12-15 — Closed `the-certified-endpoint-census-is-red-on-main-at-spline-face-after-pr-9281` (PR 9403): `window_harmonics` asks its window's certification by name, and the row is re-pinned with its note. The census is still red on three topo files, noted on GREEN's census row.
 - 2026-12-15 — Took GERM's `the-endpoint-census-reads-seven-undispositioned-reads-in-germs-files` (P1, E) and closed it: the seven reads are argued in the census notes. Branch `pickup/germ-census-reads`.
 - 2026-12-15 — Took GREEN's `main-red-a-spline-capped-boxs-shell-door-rows-red-again-on-e9e7d098f` (P1) by `git mv`; note left on GREEN's log. Branch `pickup/spline-capped`.
+- 2026-12-15 — Closed `main-red-a-spline-capped-boxs-shell-door-rows-red-again-on-e9e7d098f` (PR 9415): bisected to PR 9132, whose fit isos let the moved box and the sealed shell weigh their closed forms; both rows restated.

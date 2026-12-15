@@ -2,10 +2,12 @@
 id: main-red-a-spline-capped-boxs-shell-door-rows-red-again-on-e9e7d098f
 kind: issue
 title: main red: sweep shell_general_door's two spline-capped-box rows fail again on e9e7d098f
-status: open
+status: closed
 opened: 2026-12-14
 priority: P1
 cost: M
+closed: 2026-12-15
+pr: 9415
 ---
 
 
