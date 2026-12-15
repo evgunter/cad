@@ -24861,3 +24861,246 @@ mod edge_halves_rows {
         assert!(read(to_t1).is_err(), "three quarters: 1.8e-9, in band");
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod edges_meet_rows {
+    use geom_core::{Band, Decide, Point3, Tol, Vec3};
+
+    use super::{EdgesMeeting, EdgesUnread, Meeting, edges_meet, ee_meeting, segment, snapshot};
+    use crate::EdgeCurveSpec;
+    use crate::body::Body;
+    use crate::construction::MevSite;
+    use crate::entity::EdgeKey;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// A lone edge of `body` on `curve` over `(t0, t1)`.
+    fn lone<T: Decide + crate::props::AtRestPolicy>(
+        body: &mut Body<T>,
+        curve: &geom::Curve3<T>,
+        (t0, t1): (f64, f64),
+    ) -> EdgeKey {
+        let (t0, t1) = (T::from_f64(t0), T::from_f64(t1));
+        let born = body.mvfs(curve.eval(t0), true).unwrap();
+        let spec = match curve {
+            geom::Curve3::Line(_) => EdgeCurveSpec::line_between(curve.eval(t0), curve.eval(t1)),
+            _ => EdgeCurveSpec::arc_of_circle(curve.clone(), t0, t1).unwrap(),
+        };
+        body.mev(
+            MevSite::Lone {
+                r#loop: born.r#loop,
+            },
+            curve.eval(t1),
+            spec,
+            Tol::witness(),
+        )
+        .unwrap()
+        .edge
+    }
+
+    fn line<T: Decide>(o: [f64; 3], d: [f64; 3]) -> geom::Curve3<T> {
+        let v = |c: [f64; 3]| (T::from_f64(c[0]), T::from_f64(c[1]), T::from_f64(c[2]));
+        let (o, d) = (v(o), v(d));
+        geom::Curve3::Line(geom::Line {
+            origin: Point3::new(o.0, o.1, o.2),
+            dir: geom_core::UnitVec3::squared(Vec3::new(d.0, d.1, d.2)),
+        })
+    }
+
+    /// The reading as words: its kind, and a point meeting's place and
+    /// parameter on each edge, the pair's edges named by `names`.
+    fn said<T: Decide + geom_core::Bounds>(
+        read: Result<super::EdgePairReading<T>, EdgesUnread>,
+        names: impl Fn(EdgeKey) -> &'static str,
+    ) -> String {
+        match read {
+            Ok(read) => match read.meeting {
+                EdgesMeeting::Nowhere => "nowhere".into(),
+                EdgesMeeting::Along(_) => "along".into(),
+                EdgesMeeting::Point(met) => {
+                    let mut on: Vec<(&str, [f64; 2])> = read
+                        .edges
+                        .iter()
+                        .zip(met.params)
+                        .map(|(&e, t)| (names(e), [t.lo(), t.hi()]))
+                        .collect();
+                    on.sort_by(|x, y| x.0.cmp(y.0));
+                    let p = met.point;
+                    format!("point at {:?} {on:?}", [p.x.lo(), p.y.lo(), p.z.lo()])
+                }
+            },
+            Err(EdgesUnread::NotOne) => "not one".into(),
+            Err(EdgesUnread::Finding(f)) => format!("finding {f:?}"),
+        }
+    }
+
+    /// **A pair is read in key order, whichever order it is asked in.**
+    /// The edge–edge lane reads two segments differently in the two
+    /// orders at the band's edge (a unit segment crossed at right angles
+    /// by one `3e-9` long), which is why [`edges_meet`] takes the pair in
+    /// key order. A body holds no edge that short (its span is in band at
+    /// its birth), so the reading is pinned on a unit edge crossed by one
+    /// `3e-8` long: asked either way, at `f64` and at `Interval`, it names
+    /// the pair lesser key first and answers alike. Red where the reading
+    /// takes the pair in the order it is asked.
+    #[test]
+    fn a_pair_is_read_in_key_order_whichever_order_it_is_asked_in() {
+        fn rows<T: Decide + crate::props::AtRestPolicy + geom_core::Bounds>() -> [String; 2] {
+            let mut body = Body::<T>::new();
+            let long = lone(
+                &mut body,
+                &line::<T>([-0.5, 0.0, 0.0], [1.0, 0.0, 0.0]),
+                (0.0, 1.0),
+            );
+            let short = lone(
+                &mut body,
+                &line::<T>([0.0, -1.5e-8, 0.0], [0.0, 1.0, 0.0]),
+                (0.0, 3e-8),
+            );
+            let names = |e| if e == long { "long" } else { "short" };
+            let geo = snapshot(&body);
+            let key_order = if long < short {
+                [long, short]
+            } else {
+                [short, long]
+            };
+            [(long, short), (short, long)].map(|pair| {
+                let read = edges_meet(&body, &geo, pair, band());
+                if let Ok(read) = &read {
+                    assert_eq!(read.edges, key_order, "the pair is named lesser key first");
+                }
+                said(read, names)
+            })
+        }
+        let lane = |x: [[f64; 3]; 2], y: [[f64; 3]; 2]| {
+            let p = |c: [f64; 3]| Point3::new(c[0], c[1], c[2]);
+            let mut errors = Vec::new();
+            match ee_meeting(
+                &segment((p(x[0]), p(x[1]))),
+                &segment((p(y[0]), p(y[1]))),
+                band(),
+                &mut errors,
+            ) {
+                Some(Some(Meeting::Cross(_))) => "point",
+                Some(Some(Meeting::Overlap(..))) => "along",
+                Some(None) => "nowhere",
+                None => "escalated",
+            }
+        };
+        let (l, s) = (
+            [[-0.5, 0.0, 0.0], [0.5, 0.0, 0.0]],
+            [[0.0, -1.5e-9, 0.0], [0.0, 1.5e-9, 0.0]],
+        );
+        assert_ne!(
+            lane(l, s),
+            lane(s, l),
+            "the lane answers the two orders differently there"
+        );
+        let (f, i) = (rows::<f64>(), rows::<geom_core::Interval>());
+        assert_eq!(f[0], f[1], "f64: one reading in either order");
+        assert_eq!(i[0], i[1], "Interval: one reading in either order");
+        assert!(
+            f[0].starts_with("point"),
+            "the unit edge and the short one cross: {}",
+            f[0]
+        );
+    }
+
+    /// **The reading names exactly one interior meeting, or refuses.** A
+    /// half circle of radius 1 against a line crossing it once (a chord
+    /// from inside to past the arc) reads a point on both carriers, its
+    /// parameters each carrier's own; a secant crossing it twice reads
+    /// `NotOne`. Red where a second meeting is dropped for the first.
+    #[test]
+    fn two_edges_meet_at_one_point_or_the_reading_refuses() {
+        let circle = geom::Curve3::<f64>::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let meet = |o: [f64; 3], d: [f64; 3], len: f64| {
+            let mut body = Body::<f64>::new();
+            let arc = lone(&mut body, &circle, (0.0, core::f64::consts::PI));
+            let chord = lone(&mut body, &line::<f64>(o, d), (0.0, len));
+            let read = edges_meet(&body, &snapshot(&body), (arc, chord), band());
+            (body, arc, chord, read)
+        };
+        // From (0, 0.5) straight up, out past the arc at (0, 1).
+        let (body, arc, chord, read) = meet([0.0, 0.5, 0.0], [0.0, 1.0, 0.0], 1.0);
+        let read = read.unwrap();
+        let EdgesMeeting::Point(met) = read.meeting else {
+            panic!("a chord crossing the arc once reads a point");
+        };
+        assert!(
+            (met.point - Point3::new(0.0, 1.0, 0.0)).norm() < 1e-12,
+            "the point is where the chord leaves the circle: {:?}",
+            met.point
+        );
+        for (e, t) in read.edges.into_iter().zip(met.params) {
+            assert!(
+                e == arc || e == chord,
+                "the reading names the pair's two edges"
+            );
+            let on = body.stored_curve(e).unwrap().carrier().eval(t);
+            assert!(
+                (on - met.point).norm() < 1e-12,
+                "each parameter is on its own edge's carrier: {on:?}"
+            );
+        }
+        // Along y = 0.5, across both of the arc's sides.
+        let (.., read) = meet([-1.5, 0.5, 0.0], [1.0, 0.0, 0.0], 3.0);
+        assert!(
+            matches!(read, Err(EdgesUnread::NotOne)),
+            "a secant meets the arc twice: not one point"
+        );
+    }
+
+    /// **The confirm and the carry read a pair through [`edges_meet`]
+    /// alone.** The record's confirm (`confirm_edge_edge`) dispatches
+    /// through it and spells neither lane; the carry's placement
+    /// (`boolean::records::landings`) reads two minted edges through the
+    /// confirm's door to it; the boolean's door reads none. Red where a
+    /// reader spells the lanes again.
+    #[test]
+    fn the_confirm_and_the_carry_read_an_edge_pair_through_one_function() {
+        let body_of = |src: &'static str, start: &str| -> &'static str {
+            let at = src.find(start).unwrap_or_else(|| panic!("no `{start}`"));
+            let end = src[at..].find("\n}\n").unwrap();
+            &src[at..at + end]
+        };
+        let lanes = [
+            "ee_meeting(",
+            "interior_meeting",
+            "interiors_meeting(",
+            "interior_meetings(",
+        ];
+        let census = include_str!("census.rs");
+        let confirm = body_of(census, "fn confirm_edge_edge<");
+        assert!(
+            confirm.contains("edges_meet(body, geo"),
+            "the confirm dispatches through the one reading"
+        );
+        let records = include_str!("boolean/records.rs");
+        let landings = body_of(records, "pub(in crate::boolean) fn landings<");
+        assert!(
+            landings.contains(".edges_meet(x, y)"),
+            "the carry reads two minted edges through it"
+        );
+        let ops = include_str!("boolean/ops.rs");
+        for lane in lanes {
+            assert!(
+                !confirm.contains(lane),
+                "the confirm spells no lane: {lane}"
+            );
+            assert!(!landings.contains(lane), "the carry spells no lane: {lane}");
+            assert!(
+                !ops.contains(lane),
+                "the boolean's door spells no lane: {lane}"
+            );
+        }
+    }
+}
