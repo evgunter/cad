@@ -224,6 +224,8 @@ impl Factor {
 
     /// `|canonical| / factor`, exactly, for a finite nonzero `canonical`.
     fn over(self, canonical: f64) -> Real {
+        // Its own decode: this crate sits below `geom-core`, whose
+        // `exact::decompose` is the one home, and reads nothing.
         let bits = canonical.abs().to_bits();
         let (field, fraction) = ((bits >> 52) as i64, bits & ((1 << 52) - 1));
         let (mantissa, exponent) = if field == 0 {

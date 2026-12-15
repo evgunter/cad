@@ -155,14 +155,16 @@ fn a_split_document_read_by_port_round_trips_byte_identical() {
 /// Both moved again at PR 9108, on
 /// `work/boxfinish/the-seat-digests-of-four-documents-moved-at-9108-and-are-pinned-unjudged.md`,
 /// and `cut_cylinder` once more at PR 9159, on
-/// `work/conic/cut-cylinders-seat-digest-moved-again-at-9159-and-is-pinned-unjudged.md`.
+/// `work/conic/cut-cylinders-seat-digest-moved-again-at-9159-and-is-pinned-unjudged.md`,
+/// and at PR 9006, on
+/// `work/oneround/the-seat-digests-of-die-chamfer-and-cut-cylinder-moved-at-9006-and-are-pinned-unjudged.md`.
 /// `part_select` is judged.
 #[test]
 fn the_split_documents_evaluate_to_their_committed_digests() {
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in [
         // This and `kitchen_sink`: pinned unjudged (the doc's `Pinned, unjudged` paragraph).
-        ("cut_cylinder", 0xcb26_7475_659e_a4fa_u64),
+        ("cut_cylinder", 0xf03d_a07d_3174_c8c9_u64),
         // Re-cut: PR 7471's along-edge chord keeps the edge's own description, so the cut box's rim lines name the surface record their edges carried in.
         // Re-pinned: a family is fed `fixture::digest`'s word `family`, where
         // its `Instances` value fed `instances` (every per-member node is

@@ -220,9 +220,7 @@ fn both_sweeps_evaluate_in_one_document() {
 ///
 /// **Pinned, unjudged** in
 /// [`the_sweep_documents_evaluate_to_their_committed_digests`]:
-/// `corner_table`, on
-/// `work/cleavetail/corner-tables-body-moved-at-5848-and-is-pinned-unjudged.md`,
-/// and `boss_union`, on
+/// `boss_union`, on
 /// `work/onecopy/boss-unions-body-moved-at-6710-and-is-pinned-unjudged.md`
 /// and, for PR 7354's later move,
 /// `work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section.md`.
@@ -234,8 +232,13 @@ fn both_sweeps_evaluate_in_one_document() {
 /// All three moved again at PR 9108, on
 /// `work/boxfinish/the-seat-digests-of-four-documents-moved-at-9108-and-are-pinned-unjudged.md`,
 /// and `cut_cylinder` once more at PR 9159, on
-/// `work/conic/cut-cylinders-seat-digest-moved-again-at-9159-and-is-pinned-unjudged.md`.
-/// `die` is judged.
+/// `work/conic/cut-cylinders-seat-digest-moved-again-at-9159-and-is-pinned-unjudged.md`,
+/// and at PR 9006, on
+/// `work/oneround/the-seat-digests-of-die-chamfer-and-cut-cylinder-moved-at-9006-and-are-pinned-unjudged.md`.
+/// `die` and `corner_table` are judged. `corner_table`'s body is the
+/// table's exact point set (volume 4, area 35.5, the oracles in
+/// `corpus/table.rs`), and each of its four merged side faces wears the
+/// top's plane, the first-written operand's (`[coincidence.booleans]`).
 ///
 /// `boss_union` moved again when an arc's carrier and wall frames turned
 /// onto the radial its construction recorded
@@ -251,7 +254,7 @@ fn the_sweep_documents_evaluate_to_their_committed_digests() {
         ("die", 0xb452_9986_25d0_1cab),
         ("corner_table", 0x79a8_e5ee_1be4_a914),
         // This and the two below: pinned unjudged (the doc's `Pinned, unjudged` paragraph).
-        ("cut_cylinder", 0xcb26_7475_659e_a4fa),
+        ("cut_cylinder", 0xf03d_a07d_3174_c8c9),
         ("boss_union", 0x9af2_d73e_091f_b731),
         ("kitchen_sink", 0x839c_73b9_6345_e555),
     ];

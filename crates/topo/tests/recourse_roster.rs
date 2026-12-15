@@ -213,8 +213,6 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     ("sector_apex_tilt_straddle", &BOOLEAN),
     ("sector_apex_window", &BOOLEAN),
     ("sector_apex_window_straddle", &BOOLEAN),
-    ("session_box_point", &BOOLEAN),
-    ("session_box_reach", &BOOLEAN),
     ("spline_pair_shared_corner", &BOOLEAN),
     // Whether a crossing or meeting a spline edge or face found lies on
     // the face (`boolean::reduce`, SCALAR's `113470b685`), the boolean's
@@ -439,8 +437,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("SECTOR_APEX_TILT_STRADDLE"),
     NameCarrier::Const("SECTOR_APEX_WINDOW"),
     NameCarrier::Const("SECTOR_APEX_WINDOW_STRADDLE"),
-    NameCarrier::Const("SESSION_BOX_POINT"),
-    NameCarrier::Const("SESSION_BOX_REACH"),
     NameCarrier::Const("CELL_REGION_SINGULAR"),
     NameCarrier::Const("SELF_INTERSECTION_SPAN"),
     NameCarrier::Const("SPAN_ORDER_CHARGED"),
@@ -531,7 +527,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Call("ahead_of"),
     NameCarrier::Call("on_the_sheet"),
     NameCarrier::Call("enclosure_sign_as"),
-    NameCarrier::Call("past_as"),
     NameCarrier::Const("PLANE_END_TANGENCY"),
     NameCarrier::Const("RIDER_CLOSED_DISC"),
     NameCarrier::Const("SELF_INTERSECTION_PENCIL"),
@@ -1154,7 +1149,6 @@ const INDIRECT: &[(&str, &str)] = &[
         "revolved_notch_bodies/rows.rs: the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses: ",
         SAME_NAMED_SINE,
     ),
-    ("session_box.rs: past_as: name", FORWARDS),
     ("solid_contain.rs: ahead_of: site", FORWARDS),
     ("torus_region.rs: on_the_sheet: row", FORWARDS),
     ("validate.rs: decide: (a, b)", NOT_FIRST),
