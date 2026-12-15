@@ -1598,3 +1598,9 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - RULED E: D1 stands (line_side decides past overflow via det3::<Dyadic>, None only non-finite). D2 = (c): det3<R> is dot-of-cross (mesh back to main's form and speed); triple_product KEEPS its six-term body untouched; (b) (one body everywhere, re-baseline enclosures) FILED as its own P3/M item by the lane. Reason: (a) costs mesh 20-40%; (b) right final state but unmeasured blast radius = own unit; main has the two forms today in two crates, this leaves them in one module, stated and filed.
 - Review claim to adjust: "one body per determinant" -> det3 one generic body; triple_product's second form named, doc'd, differential row, item.
 - LOG at state-sync: rulings A, B, C, bounds-row, D (superseded in part), E; alternative and reason for E.
+
+## 2026-12-15 04:46Z — check-in
+- No comment from Ev since 03:17Z. Main 79fbd73d9e unchanged: no drift vs acf0db7e0a, no incoming.
+- PR 9329 head 86d6ab9f0c (six-term body, both merges of main): hosted run in progress, nothing red yet. Implementer building ruling E; not frozen.
+- PR 9312: delta read running on frozen dc7151ffdb; fix-pass report and answers relayed (review-brief-lens @ a248ce06dd).
+- PR 9335 waits on Ev.
