@@ -1341,3 +1341,24 @@ designer the questions the other's state raises.
   corrected-clause results would go to the designers with the final
   text. They went with addendum 49 instead.
 - Next addendum = 50.
+
+## Addendum 49: A's answer; addendum 50 (2026-12-15 01:03Z)
+
+- A (01:02Z, `…-add49-A.md`): the cell falls under no clause of the
+  principle (the first corner is a chord point of a curve that holds
+  neither coordinate, standing inside the strip between the end's
+  line and the division point); the two-ends part of addendum 45
+  stands; the part for a division point beside an end is refuted as
+  argued and held only pending the gap sweep: back to a sixteenth
+  derived from the cap if that cures it with no fold above, else the
+  cause is not a threshold and the question is what the division owes
+  a section chord point between two of its lines. Four further
+  measurements, handed to the lane as written (01:03Z).
+- B: not in yet.
+- Lane 01:02Z (`…-fold-anatomy-lane.md`): the section edge bows
+  0.058° into the face; the fold's triangle with the rim's end in the
+  division point's place is the right way round; main lays no column
+  at −315° on that face.
+- Addendum 50 (problem branch @ b59f016122): that report, the
+  controls and the 1v11 clearance answer, as data to both. Sent
+  01:03Z. Next addendum = 51.
