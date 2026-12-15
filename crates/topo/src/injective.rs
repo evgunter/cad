@@ -45600,6 +45600,43 @@ mod presentation_rows {
         let _ = cap;
     }
 
+    /// Review probe (A, delta): the cap's bound contains `Psi::value` at
+    /// its own points, against a carrier tilted toward `y`.
+    #[test]
+    fn review_a_cap_bound_contains_the_value() {
+        let ey = Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0));
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::new(iv0(OFF), iv0(0.0), iv0(0.0)), ex(), ey),
+        };
+        let span = (-3.0, 3.0);
+        let row = geom_brep::chart_pcurve_over(&spiric(), iv0(span.0), iv0(span.1), &plane, band())
+            .expect("the cap's row");
+        let chart = ChartCurve::of(row, span, false).expect("its chart curve");
+        let Some(Form::Cap { image, .. }) = Form::of(&plane, chart) else {
+            panic!("a cap");
+        };
+        let th = 1e-3f64;
+        let psi = Psi::Carrier(Implicit::Torus {
+            c: origin(),
+            axis: geom_core::UnitVec3::checked(Vec3::new(iv0(0.0), iv0(th.sin()), iv0(th.cos()))),
+            major: iv0(2.0),
+            minor: iv0(0.5),
+        });
+        for k in 0..=12 {
+            let t = -3.0 + 0.5 * f64::from(k);
+            let ti = iv0(t);
+            let (sn, cs) = ti.sin_cos();
+            let f = ((iv0(2.0) + iv0(0.5) * cs).powi(2) - iv0(OFF).powi(2)).sqrt();
+            let p = image.q + image.m * f + image.a * sn;
+            let truth = psi.value(p).expect("a torus");
+            let bound = image.psi(&psi, ti).expect("reads");
+            assert!(
+                bound.lo() <= truth.lo() && truth.hi() <= bound.hi(),
+                "t {t}: truth {truth:?} outside {bound:?}"
+            );
+        }
+    }
+
     /// Its wall image on [`ring`]: `u = atan2(f(t), 0.3)`, `v = t`.
     fn wall() -> Wall {
         Wall {
