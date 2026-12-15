@@ -1,0 +1,4 @@
+Item 4, measured (probe 8a… pushed; switch LANE_SPLIT): it is the RIM POINT, not the column.
+- State 3 corrected with the rim declining any point within 1/16 of a step of its own end, the face columns unchanged (LANE_SPLIT=col): MESHES at δ 1e9 and 1, 108 triangles, canonical bytes identical to State 2's (c4f5eff2…). Rim 5v3 holds −44.427 (end), −90, −135, −180, −225, −270.
+- State 2 with the rim forced to take every division point (LANE_SPLIT=rim): REFUSES FoldedTriangle on 8v1 at δ 1e9 and 1, on the same triangles (B17, N10, B32) and (B23, N4, B31). Rim 5v3 holds −44.427, −45, …, −315.
+- In both, 8v1's laid nodes (COLS) are −270 … −90. The −315° column carries no node on this face under either state: the clearance drops its nodes beside the section edge 13v1 at −315.53°. So the column alone has nothing laid to fold with. Measured.
