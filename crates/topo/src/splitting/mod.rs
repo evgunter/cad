@@ -1592,10 +1592,11 @@ mod every_cell_accounted {
     /// The unit cube cut along the diagonal plane `x = y`, through its
     /// two vertical edges there: each edge's two faces leave to opposite
     /// sides, so one side keeps it and the join mints a copy of it on the
-    /// other, bounding a face the cut does not divide. Every cell either
-    /// side holds is accounted for; with one copy row dropped, that copy
-    /// is no cell the lineage names, and the check refuses it. Red where
-    /// the check passes a side whatever its lineage says.
+    /// other. Every cell either side holds is accounted for; with any one
+    /// copy row dropped, that copy is no cell the lineage names (a copy
+    /// is stated by its row alone, never as a cell minted in a face's
+    /// division), and the check refuses it. Red where the check passes a
+    /// side whatever its lineage says, or where a division names a copy.
     #[test]
     fn a_side_holding_a_copy_no_row_states_refuses() {
         let tol = Tol::witness();
@@ -1632,39 +1633,30 @@ mod every_cell_accounted {
             .accounted(&cube)
         };
         assert_eq!(check(&naming), Ok(()), "every cell is accounted for");
-        // The copy that bounds a face the cut does not divide: no
-        // division names it.
-        let lineage = Sides {
-            above: Some(&above),
-            below: Some(&below),
-            naming: &naming,
-        }
-        .lineage();
-        let chord = |e| {
-            lineage.stated().any(|c| {
-                lineage
-                    .fate(c)
-                    .division()
-                    .is_some_and(|d| d.minted.contains(&Cell::Edge(e)))
-            })
-        };
-        let lone: Vec<usize> = (0..rows.len()).filter(|&i| !chord(rows[i].0)).collect();
-        let [k] = lone[..] else {
-            panic!("one copy bounds an undivided face: {rows:?}, {lineage:?}");
-        };
-        let mut dropped = crate::lineage::EdgeCopies::new(crate::lineage::LineageRows::EdgeCopies);
-        dropped.push(rows[1 - k]).unwrap();
-        naming.edge_copies = dropped;
-        match check(&naming) {
-            Err(FinishDesync::CellUnstated { cell, .. }) => {
-                assert_eq!(
-                    cell,
-                    Cell::Edge(rows[k].0),
-                    "the copy whose row was dropped"
-                );
+        let all = core::mem::replace(
+            &mut naming.edge_copies,
+            crate::lineage::EdgeCopies::new(crate::lineage::LineageRows::EdgeCopies),
+        );
+        for (k, &(copy, _)) in rows.iter().enumerate() {
+            let mut kept = crate::lineage::EdgeCopies::new(crate::lineage::LineageRows::EdgeCopies);
+            for (i, &row) in rows.iter().enumerate() {
+                if i != k {
+                    kept.push(row).unwrap();
+                }
             }
-            other => panic!("a copy no row states: {other:?}"),
+            naming.edge_copies = kept;
+            match check(&naming) {
+                Err(FinishDesync::CellUnstated { cell, .. }) => {
+                    assert_eq!(
+                        cell,
+                        Cell::Edge(copy),
+                        "row {k}: the copy whose row was dropped"
+                    );
+                }
+                other => panic!("row {k} dropped: a copy no row states: {other:?}"),
+            }
         }
+        naming.edge_copies = all;
     }
 }
 

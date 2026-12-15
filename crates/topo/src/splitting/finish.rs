@@ -657,6 +657,12 @@ impl<'a, T: Real> Sides<'a, T> {
             .iter()
             .copied()
             .filter(|&(new, from)| !section(new) && !section(from))
+            // A fragment the join killed again is no piece: what it held
+            // is its holder's, and a row dividing a face off it divides
+            // it off that holder.
+            .filter(|&(new, _)| self.naming.face_absorbed.get(new).is_none())
+            .map(|(new, from)| (new, self.naming.face_absorbed.survivor(from)))
+            .filter(|&(new, from)| new != from)
             .collect();
         for root in roots(&fragments) {
             let pieces: Vec<FaceKey> = Descent::of(root, &fragments).cells().collect();
@@ -677,9 +683,13 @@ impl<'a, T: Real> Sides<'a, T> {
                         continue;
                     };
                     let (f0, f1) = sides.faces();
+                    // A copy of an edge lying in the plane is stated as a
+                    // copy, by its row, never as a cell minted between a
+                    // face's pieces.
+                    let copy = self.naming.edge_copies.from(g).is_some();
                     let chord =
                         (section(f0) && held.contains(&f1)) || (section(f1) && held.contains(&f0));
-                    if chord && !minted.contains(&Cell::Edge(g)) {
+                    if chord && !copy && !minted.contains(&Cell::Edge(g)) {
                         minted.push(Cell::Edge(g));
                     }
                 }
@@ -742,6 +752,12 @@ pub struct SplitNaming {
     /// log). Section faces appear here too (they are minted by the
     /// same mefs); consumers exclude the keys listed in `sections`.
     pub face_fragments: crate::lineage::FaceDivisions,
+    /// The fragments the join killed again, `(killed face, face holding
+    /// its region)` ([`crate::chord_join`]'s `ChordJoiner` log): a sliver
+    /// its `kef` merged into a neighbour, a hole it made a ring. A face
+    /// a fragment row names that a row here killed is no piece of the
+    /// face it was divided from.
+    pub face_absorbed: crate::lineage::Substitutions<FaceKey>,
     /// Crossing-split piece rows: `(new edge, divided-from edge)` in
     /// mint order, call-time keys ([`crate::Body::split_edge`](crate::construction::Construct::split_edge) keeps the
     /// divided edge's key on the piece from its start), each checked as
@@ -1042,6 +1058,9 @@ impl Default for SplitNaming {
             sections: Default::default(),
             face_fragments: crate::lineage::FaceDivisions::new(
                 crate::lineage::LineageRows::FaceDivisions,
+            ),
+            face_absorbed: crate::lineage::Substitutions::new(
+                crate::lineage::LineageRows::Substitutions,
             ),
             edge_pieces: crate::lineage::SplitEdgeDivisions::new(
                 crate::lineage::LineageRows::EdgeDivisions(None),
@@ -1944,6 +1963,7 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
     }
     let super::join::JoinRows {
         fragments: face_fragments,
+        absorbed: face_absorbed,
         copies: edge_copies,
     } = joined;
     // Each edge the cut copied, read where a copy of it stands: its ends
@@ -1997,6 +2017,7 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
     let mut naming = SplitNaming {
         sections: Vec::with_capacity(completed.len() * 2),
         face_fragments,
+        face_absorbed,
         edge_pieces: red.edge_pieces,
         vertex_copies,
         edge_copies,

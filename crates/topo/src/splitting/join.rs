@@ -265,17 +265,22 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
     st.joiner.finish(&red.body)?;
     let rows = JoinRows {
         fragments: st.joiner.take_fragments(),
+        absorbed: st.joiner.take_absorbed(),
         copies: st.joiner.take_copies(),
     };
     Ok((st.completed, rows))
 }
 
 /// **What the split's join logged of what it minted**: each face its
-/// chords divided off another, and each chord it minted as a copy of an
+/// chords divided off another, each such face it killed again, and each
+/// chord it minted as a copy of an
 /// edge lying in the plane ([`ChordJoiner`]'s rows).
 pub(in crate::splitting) struct JoinRows {
     /// `(new face, divided-from face)`, in mint order.
     pub(in crate::splitting) fragments: FragmentRows,
+    /// `(killed face, face holding its region)`: each fragment the join
+    /// unmade again.
+    pub(in crate::splitting) absorbed: crate::lineage::Substitutions<FaceKey>,
     /// `(copy, edge it copies)`, in mint order.
     pub(in crate::splitting) copies: crate::lineage::EdgeCopies,
 }
@@ -1052,12 +1057,12 @@ impl<T: Decide> Sweep<T> {
     ///
     /// # Errors
     ///
-    /// Corruption on a torn loop.
+    /// Corruption on a torn loop; [`Tree::slit`]'s refusal.
     ///
     /// # Panics
     ///
-    /// Where the other loop is not the tree's slit, which the two
-    /// coincident loops of one trace cannot fail to be ([`Tree::slit`]).
+    /// Where the other loop runs over more than the tree's slit, which the
+    /// two coincident loops of one trace cannot.
     fn section_kind(
         &self,
         body: &Body<T>,
@@ -1244,13 +1249,13 @@ impl<T: Decide> Sweep<T> {
     ///
     /// # Errors
     ///
-    /// The strut kill's refusal; corruption on a torn loop.
+    /// The strut kill's refusal; corruption on a torn loop;
+    /// [`Tree::slit`]'s refusal.
     ///
     /// # Panics
     ///
-    /// Where a tree has no slit on the other loop ([`Tree::slit`]), or a
-    /// tree edge left has no free end: a tree pruned from its free ends
-    /// ends at the loop's cycle.
+    /// Where a tree edge left has no free end: a tree pruned from its free
+    /// ends ends at the loop's cycle.
     fn strip_spurs(
         &self,
         body: &mut Body<T>,
@@ -1357,16 +1362,12 @@ impl Tree {
     ///
     /// # Errors
     ///
-    /// Corruption on a torn loop.
-    ///
-    /// # Panics
-    ///
-    /// Where `l` does not run over a tree edge in exactly two distinct
-    /// copies of it: the two coincident loops of one polygon trace one
-    /// tree, the side holding it in its edges and the other in its slit,
-    /// each slit edge a chord whose segment the tree edge already lay on,
-    /// and a contact the plane only touches mints no null edge to trace
-    /// one without the other ([`Sweep::strip_spurs`]).
+    /// Corruption on a torn loop; [`JoinError::SectionInvariant`] where
+    /// the copy rows state other than two distinct copies of a tree edge
+    /// on `l`: the two coincident loops of one polygon trace one tree, the
+    /// side holding it in its edges and the other in its slit, each slit
+    /// edge a chord whose segment the tree edge already lay on, so a
+    /// shortfall is a copy the join minted and did not state.
     fn slit<T: Decide>(
         &self,
         body: &Body<T>,
@@ -1388,11 +1389,13 @@ impl Tree {
                 .collect();
             match over.as_slice() {
                 [(a, ea), (b, eb)] if ea != eb => slit.push([*a, *b]),
-                _ => unreachable!(
-                    "section polygon {face:?}: tree edge {edge:?} has {over:?} over it on the \
-                     coincident loop {l:?}, not two distinct copies of it: the two loops of one \
-                     polygon trace one tree"
-                ),
+                _ => {
+                    return Err(JoinError::SectionInvariant {
+                        face,
+                        what: "a tree edge of a section loop has other than two distinct copies \
+                               of it stated over it on the coincident loop",
+                    });
+                }
             }
         }
         Ok(slit)
