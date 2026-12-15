@@ -1340,3 +1340,8 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - PR 9299 head 232429d94ac: slow-set red = inherited prose census again (already annotated; no second comment). kernel/app tests in progress. Fix-pass lane still running (polling CI).
 - PR 9312 review running. Cone-apex subagent running. Check-in re-armed for 00:38Z (trig_01Yb4EUkxdcFKZb5qhWX9THG).
 - NEXT: write docs/prompts/ev-pr.md on tesslane/ev-diagram-guidance (PR 9304), merge main in first.
+
+## 2026-12-15 00:11Z
+- PR 9304: docs/prompts/ev-pr.md written and pushed (branch head 844db922a9a, main merged in); CLAUDE.md "Asking Ev", ev-profile, designer.md, prompts README point at it; log entry with the survey evidence; title/body rewritten to the file's own rules; reply to Ev posted (issuecomment-7718339596). Waits for Ev.
+- Fork 12: BOTH YES to the one text (addendum 45): lines closer than NAME (2^-20) of the division's step, or within K allowances in space, are one line; end serves; division point that close not laid; two ends -> each rim's own end on its rim, lesser coordinate elsewhere. B's clause: both thresholds apply to both parts alike. A: residue (tangent < 1e-8 rad AND small far rim) = one line of the PR body. Record @ 3b6d870bd0. Lane on State 3 full runs (K 1024; 16 beside). [ev] PR opens after the runs are clean; body must follow docs/prompts/ev-pr.md (on PR 9304's branch).
+- PR 9299 head 232429d: reds = prose census (slow set) + thin lemon's lune at 1e-12 (kernel), both inherited and already annotated at 20:52Z. Fix-pass lane still running.
