@@ -2,7 +2,8 @@
 id: a-concave-crease-between-a-cylinder-and-a-plane-beside-a-seams-vertex-refuses-departure
 kind: issue
 title: A concave crease between a cylinder and a plane beside a seam's vertex refuses Departure once the seam is read
-status: open
+status: dispatched
+branch: embedchart/concave-crease
 opened: 2026-12-10
 priority: P0
 cost: M
