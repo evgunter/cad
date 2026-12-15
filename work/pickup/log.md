@@ -36,3 +36,4 @@
 - 2026-12-15 — Closed `main-red-a-spline-capped-boxs-shell-door-rows-red-again-on-e9e7d098f` (PR 9415): bisected to PR 9132, whose fit isos let the moved box and the sealed shell weigh their closed forms; both rows restated.
 - 2026-12-15 — Took GREEN's edge-view census row (P2) and fixed it. Branch `pickup/edge-view-census`.
 - 2026-12-15 — Took GREEN's `main-red-a-rim-arc-beside-a-bent-spline-wall-stops-describing-its-rim-edge-at-tube-transversality` (P1) by `git mv`; note left on GREEN's log. Branch `pickup/rim-arc-tube`.
+- 2026-12-15 — Closed `main-red-a-rim-arc-beside-a-bent-spline-wall-stops-describing-its-rim-edge-at-tube-transversality` (PR 9424): bisected to PR 8922, whose straddle rule escalates this edge's tube enclosure; the row's matcher now reads that class. Green on probes at all three ε.

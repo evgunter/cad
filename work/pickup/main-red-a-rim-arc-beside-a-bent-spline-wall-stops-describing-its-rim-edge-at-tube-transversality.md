@@ -2,10 +2,12 @@
 id: main-red-a-rim-arc-beside-a-bent-spline-wall-stops-describing-its-rim-edge-at-tube-transversality
 kind: issue
 title: Main red (slow set): a rim arc beside a bent spline wall stops describing its top-disc edge at the tube transversality straddle
-status: open
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: M
+closed: 2026-12-15
+pr: 9424
 ---
 
 Red on a clean checkout of `origin/main` at `0d4a962126` (2026-12-13),
