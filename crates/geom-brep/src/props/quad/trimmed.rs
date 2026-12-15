@@ -203,7 +203,6 @@ const MONOTONE_BISECTIONS: usize = 4;
 /// `area.lo()` goes negative and the extent gate answers
 /// `DegenerateFace`.
 const CHORD_AREA_CELLS: usize = 64;
-std::thread_local! { static ZZ_CELLS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) }; } // ZZTEMP
 
 /// A chart-space point bracket (`(u, v)`).
 type RPt2 = (Interval, Interval);
@@ -1993,8 +1992,6 @@ fn chord_area_cuts(lo: f64, hi: f64, knots: &[f64], pieces: usize) -> Vec<f64> {
 /// least one. A reach that is not a positive number gives every chord
 /// the whole count.
 fn chord_u_pieces(width: f64, reach: f64) -> usize {
-    static ZZOLD: std::sync::OnceLock<bool> = std::sync::OnceLock::new(); // ZZTEMP
-    if *ZZOLD.get_or_init(|| std::env::var_os("ZZOLD").is_some()) { return CHORD_AREA_CELLS; } // ZZTEMP
     if !(reach > 0.0) || !(width < reach) {
         return CHORD_AREA_CELLS;
     }
@@ -2116,7 +2113,6 @@ fn chord_polygon_area(
                 };
                 let hv = c1 - c0;
                 let vm = geom::mid_param(c0, c1);
-                ZZ_CELLS.with(|c| c.set(c.get() + 1)); // ZZTEMP
                 read += 1;
                 let (cell_g, cell_gu, cell_gv) = cell_reading(sub, cell_v);
                 let mean = widen(g_at(um, vm), 0.5 * hu * cell_gu + 0.5 * hv * cell_gv)
@@ -2346,7 +2342,6 @@ pub fn trimmed_patch_face_rounds<T: Decide>(
     // whatever round the flux converges at.
     let mut area_at_first: Option<Interval> = None;
     loop {
-        let zz_t0 = std::time::Instant::now(); // ZZTEMP
         let cells = trim_cells::<T>(chords, pieces, &chart, band)?;
         if cells.len() < 3 {
             return Err(PropsError::QuadratureUnsupported {
@@ -2448,9 +2443,6 @@ pub fn trimmed_patch_face_rounds<T: Decide>(
             + gap_u * col_f * v_reach
             + boundary_defect * p_bound;
         let flux = widen(flux_raw, pad_f);
-        let zz_t1 = std::time::Instant::now(); // ZZTEMP
-        let zz_first = area_at_first.is_none(); // ZZTEMP
-        ZZ_CELLS.with(|c| c.set(0)); // ZZTEMP
         let area = match area_at_first {
             Some(area) => area,
             None => {
@@ -2492,9 +2484,6 @@ pub fn trimmed_patch_face_rounds<T: Decide>(
                 area
             }
         };
-        if std::env::var_os("ZZA").is_some() { // ZZTEMP
-            eprintln!("ZZA round={round} chords={} images={images:?} rational={} flux_ms={} area_ms={} area_cells={} first={zz_first} cost={}", cells.len(), matches!(chart, Chart::Rational(_)), (zz_t1 - zz_t0).as_millis(), zz_t1.elapsed().as_millis(), ZZ_CELLS.with(core::cell::Cell::get), cost(round)); // ZZTEMP
-        } // ZZTEMP
         let bounds = FaceCutBounds { flux, area };
         // The lunes, widening the flux both ways, and the composite
         // arm's remainders are the part of its width a later round
@@ -2709,6 +2698,32 @@ mod tests {
             }
         }
         (ku, kvv, control, vec![1.0; nu * nv])
+    }
+
+    #[test]
+    #[ignore]
+    fn zzprobe_area_cell_cost() { // ZZTEMP
+        for (pu, pv) in [(1usize, 1usize), (2, 2), (3, 3), (4, 4), (2, 5)] {
+            let (ku, kvv, control, w) = curved_chart(pu, pv);
+            let net = patch(&ku, &kvv, &control, &w);
+            let Chart::Polynomial(c) = Chart::of(&net, Interval::from_bounds(0.0, 1.0), Interval::from_bounds(0.0, 1.0)).unwrap() else { panic!() };
+            let (su, sv) = (c.su.as_ref(), c.sv.as_ref());
+            let (suu, suv, svv) = (c.suu.as_ref(), c.suv.as_ref(), c.svv.as_ref());
+            let cell = |a, b| TrimCell { edge: 0, a, b, hull: None, lune_area: 0.0, var: (0.0, 0.0), slack: 0.0 };
+            let n = 64u32;
+            let mut cells = vec![cell((0.0, 0.0), (1.0, 0.0)), cell((1.0, 0.0), (1.0, 0.9))];
+            cells.extend((0..n).map(|i| { let (a, b) = (f64::from(n - i) / f64::from(n), f64::from(n - i - 1) / f64::from(n)); cell((a, 0.9 - 0.3 * a * a), (b, 0.9 - 0.3 * b * b)) }));
+            cells.push(cell((0.0, 0.9), (0.0, 0.0)));
+            let t = std::time::Instant::now();
+            let mut read = 0;
+            for _ in 0..5 {
+                read += chord_polygon_area(
+                    &|u, v| area_cell(su, sv, suu, suv, svv, Collapse::Over(u), Collapse::Over(v)),
+                    &|u, v| area_at(su, sv, Collapse::At(u), Collapse::At(v)),
+                    &ku, &kvv, &cells).1;
+            }
+            eprintln!("ZZP ({pu},{pv}) cells={read} us/cell={:.2}", t.elapsed().as_secs_f64() * 1e6 / read as f64);
+        }
     }
 
     /// The rectangle certificate on the same chart — the independent
