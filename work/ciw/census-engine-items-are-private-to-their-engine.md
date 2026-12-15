@@ -39,3 +39,13 @@ already; the gate's counts are its list.
 Cargo fact as well, but the homes the clause names change, and a
 crate-root reading both engines share would have to move to a third
 crate. The designers leaned to visibility.
+
+**Ev's answer (PR 8990, 2026-12-12): visibility, approved.** "concept is
+good; that is an intimidating number of outside mentions, but hey, at
+least that'll be something compute-light for your subagents to work on.
+(but if it seems like there aren't a few nice patterns to make those go
+through instead, we might need to reconsider)". So the unit's first step
+is to sort the 1,818 outside mentions by the route each would take
+(into the engine, through a door, a crate-root reading) and check that a
+few patterns carry most of them. If they do not, the unit goes back to
+Ev before any code moves.
