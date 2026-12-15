@@ -13,9 +13,6 @@ crates/geom-brep/src/edge_nurbs.rs 1
 # half_angle: the noise meter's reading in the gap runs the ladder, which
 # then reads (and keeps) its own margins; no search passes over it.
 crates/geom-brep/src/half_angle.rs 1
-# ssi/boundary: an in-band corner distance falls through to the corner's
-# class, the next reading of the same corner; a poisoned one refuses.
-crates/geom-brep/src/ssi/boundary.rs 1
 # profile seg: a poisoned straightness reading falls through to the
 # carrier's checks after it, which read the same segment.
 crates/profile/src/seg.rs 1
