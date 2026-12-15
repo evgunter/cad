@@ -1523,3 +1523,8 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - 2026-12-15 — **Closure deaths explained** (closure-mem lane, `closure-mem/`): the hosted runner (16 GB) runs out of memory whenever `topo` is in the closure scope. topo's lib-test harness peaks at ≥7 GB, editor-core all.rs at 6.1 GB, sweep all.rs at 5.5 GB, and at 4 parallel jobs they can overlap. Without topo, 70/70 builds passed; every death had topo in scope, one of them a non-enclosure PR. The enclosure PRs are innocent (head vs base within 4%). Earlier I called these deaths "infrastructure"; they are a scope/parallelism issue. **PR 9354** opened: `--build-jobs 2` when topo is in scope. Merge on green.
 
 - 2026-12-15 — **9325 review fixes in** (9a0a043ca0, main merged). There is one `Certification::meet_sound` in geom-core, which I read myself: all four arms, a debug_assert on a disjoint pair, NaI when neither side is certified. 9281's `Box3::meet_sound` reads it, and the other three copies are listed on the scalar meet item. The unbounded-box row goes red under a plain meet. The axial shared-`q` item is filed (P2). Local results: geom-core+geom-brep 4410/4410, topo 5185/5185, cylinder+enclose 194/194. Merge on hosted green. 9313 merges second and must convert its private copy.
+
+- 2026-12-15 — **9313 delta re-review: MERGE-WITH-NITS** (Fable, `rerev9313/`): fuzz of 37.8k windows, 0 misses; one home confirmed; the Krawczyk arithmetic unchanged; the read bound goes red at 4×. Fix pass sent to osc3:
+  - after 9325 merges, convert to `Certification::meet_sound`, ordered so that a disjoint pair asserts;
+  - `about_middle` returns None for a zero-width window on a crease; file main's `deriv_box_closed` one-side miss as P2;
+  - body and item text corrections.
