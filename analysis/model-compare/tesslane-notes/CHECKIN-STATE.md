@@ -1553,3 +1553,10 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - 2026-12-15 03:07Z — B's yes to "the node not laid" in (ev12/B-add70b.md): fork 12 fully agreed as PR 9335 carries it. PR 9329 @cd561eb214 test (kernel) RED on its OWN new row geom-core exact::dyadic::tests::bounds_enclose_the_exact_value_at_every_magnitude in two of three ε passes (+ the inherited football row at 1e-12); implementer told 03:08Z (I read FAIL lines only). PR 9304 CI on 5b26298709 no failure.
 
 - 2026-12-15 03:08Z — EV's 4th comment on PR 9304 (03:07:19Z, id 7721920296): drop the phone mention; say Ev does not want to read into the body to decipher why choices were made. DONE: commit 790b36c60f (ev-pr.md "What each decision carries" + designer.md §5 sentence; the phone mention was only in designer.md and already gone in c19a4bcbe5), body updated, reply posted. NOTE for PR 9335's body: check it meets this — each decision's reason at the top (it has the two decisions in two sentences at top, decision 2 with its reason; decision 1's top line has no "because").
+
+## 2026-12-15 03:11Z — after compaction
+- Re-read orchestration-model.md from origin/main 6750cd3dee in full; no drift vs 5e22e81862 in memories/, docs/prompts/, CLAUDE.md, work/README.md, protocols. incoming: only my own 5b9e9315be.
+- PR 9335 body v3 (ev12/pr/body-v3.md): decision 1's reason now stands beside it at the top.
+- PR 9329 head 4a9dc2562d: NO CI run — merge ref failed, branch conflicts with main. Implementer told to merge main and report conflicts + the dyadic bounds row answer.
+- PR 9312 head dc7151ffdb: hosted run in progress; fix pass not yet reported frozen.
+- Background agent done: ev12/pr/reconciliation-30-70.md and log-bullets-30-70.md both written (bullets optional; log entry already on PR 9335).
