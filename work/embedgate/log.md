@@ -563,3 +563,4 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - The PR body states the refusal→answer move near band zero.
   The fix pass went to the gate lane.
 - 2026-12-15 19:51Z (orchestrator): the crossing unit is at 91ff81e6bf, with gate 9cc11090d2 merged in. The cut used to read the moved `at`; it now sits at the edge's own carrier at the read parameter, and `at` is read only at the gate for the runs. The 22 topo tie tests pass. Waiting on 9386.
+- 2026-12-15 20:06Z (orchestrator): the 9426 belly_graze fork. Every pose hit comes from the at-rest walk's inner-equator legs, against meridians (belly, 113) and spirics (plane_parallel, 15); their margins equal R − r only because of an unrecorded plane geometry, and they only set a path aside, never refusing. Ruling: (b) argued in the row, with the pin's exact counts for the boolean's walk only; (a1)–(a3) go to a P3 follow-up row, (a3) being the cheap circle_frame one.
