@@ -547,3 +547,18 @@ PR 5568's fix pass.
 - 2026-12-14 — Slab P1 finding: the certificate is honest, with the pad 64× the miss. "plate, rod, slab" leaves the rod wall's large piece with 6 edges, not 7, so its round 0 is coarser. Since widest-first that round 0 already meets the whole-surface resolution, so it never refines. The 7.5e-9 the other orders read was luck, not a promise; this is the P2 cut-dependence row showing through. The rows ask for a 1e-7 window that `pinned_resolution` does not promise. Ruled B with no `[ev]`, since DESIGN.md's ratified `[tolerance.measure]` already says a consumer comparing a result passes the comparison as its predicate, so this is a test out of contract. The lane rewrites both rows as predicate questions, unwraps the pinned reds, and closes the P1 as a test out of contract, with the evidence moved onto the P2.
 - 2026-12-14 — PR 9323 merged. It is test-only: both slab rows now ask `Settle::Contains` of the closed form within 2Kε·A, and the pinned reds are unwrapped. The P1 is closed as a test out of contract, the evidence is on the P2 cut-dependence row, and a new P3 counts the suite-wide shape (629 `pinned_volume` sites, untriaged). Review tier: my read. The change touches only a test, follows ratified `[tolerance.measure]`, and CI is green. The window is wider than the old 1e-7 because a ±1e-7 claim sits inside the band and cannot settle (by arithmetic, not run). The second row no longer asserts that the orders agree; that is now the P2's.
 - 2026-12-15 — Dispatched the pad-ceilings P1 (`quad/pad-ceilings`). It checks first whether each pad is honest, then whether the ceiling is a promise the kernel makes or a test out of contract like the slab rows. The endpoint-census P1 waits for the P0 lane: three of its reads are in trimmed.rs, which that lane is changing.
+
+## 2026-12-15 — pads P1 merged (PR 9333)
+
+Merged PR 9333 at 7ca626bd0f on my own read (test-only, CI green). Every
+pad held its closed form; both ceilings were measured numbers no design
+text promises, so the rows were out of contract under
+`[tolerance.measure]`, the same ruling as the slab rows. They went red at
+PR 7884 (resolution read over the whole surface). cert5 now asks a
+`Settle::Contains` within its own `4·QUAD_TARGET_LEN_FACTOR·ε` window:
+accepted over 9323's `2·K·ε·A` because it is the row's existing accuracy
+claim and halves the debug cost. The grazing split reads each half Met
+through `pinned_volume`. Accepted the lane's out-of-brief `pinned_red` on
+the grazing boolean row: it is GREEN's open three-sweep item 1, which no
+pin held. New P3 filed on the cut-cylinder pad converging an order slower
+than its error; the pad-ceiling hit list went to the fixed-window P3.
