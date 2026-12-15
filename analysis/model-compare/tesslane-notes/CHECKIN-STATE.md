@@ -1721,3 +1721,4 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Unsubscribed? 8761 auto on merge. Subscribed now: 8752, 9329, 9335, 9351.
 - Check-in re-armed ~07:42Z. Incoming baseline now 312d3c0e3b.
 - Refs I cannot delete, add: tesslane/ev-rim-chord-fold (after 9335 no longer needs it: 9335 now targets main), tesslane/probe-queue-second-reading.
+- 07:20Z: PR 9351 merge-ref red at c990e8483e was a REAL conflict (.config/nextest.toml default-filter, both sides added slow-set lines), not only the log. I merged ev-one-division 1d201285f5 into the lane's head in wt-9351-merge (kept all five lines; cargo check -p mesh --tests clean; nextest list parses the filter; NO test run) and pushed 94d7c4b76e. PR now mergeable; CI/closure/merge ref runs queued. Implementer told to merge origin before its next push and re-run mesh rows on the merged tree. Build dir used: ~/.local/share/cad-work/target-cone-apex-row.
