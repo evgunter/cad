@@ -976,6 +976,7 @@ fn the_mitre_folded_back_through_the_wall_is_told_it_crosses() {
         &report,
         &injectivity_of_a_sheet(&twin, "MixedDihedral", Some(twin_faces), true, BUDGET, tol),
     );
+    println!("[mitre] the folded mitre: {:?}", report.verdict);
     let BoundVerdict::Crossed(side_change) = report.verdict else {
         panic!(
             "the band crosses the wall and is told so: {:?} {:?}",
