@@ -5670,9 +5670,10 @@ fn a_kernel_built_oblique_cut_holds_across_its_curved_corners() {
     ) {
         // A floor, not a count: more certificates read a corner where the
         // walk splits finer, and fewer (none, with the corner presentation
-        // withdrawn) is what this row guards. A wall half read from both
-        // ends of its arc (`injective::far_through`) certifies whole, so
-        // the walk certifies twelve pairs, six of them at a corner.
+        // withdrawn) is what this row guards. A wall half, a cylinder's,
+        // read from both ends of its arc (`injective::far_through`)
+        // certifies whole, so fewer pairs certify at a corner (six, at the
+        // count this floor was taken at).
         assert!(
             report.cornered >= 6,
             "the corners are certified by the corner presentation: {}",

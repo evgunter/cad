@@ -1264,12 +1264,16 @@ fn a_short_near_edge_refuses_foot_inside_a_face_for_the_fillet_too() {
 /// **The needle's fillet is embedded wherever it builds**: at `10°`,
 /// `3°` and `1°` the built body, asked whole at the gate's budgets
 /// (`clearance::embedded`, depth [`topo::clearance::DEFAULT_MAX_CELL_DEPTH`],
-/// 65,536 pairs), is `Embedded`. All three build at the default band; at
-/// another, one that does not is stood down. At `1°` the fillet's
-/// cylinder meets the near band's plane across an ellipse arc `6e-6`
-/// long, a corner at each end in one cell, read on both faces from both
-/// ends of the arc (`topo`'s `injective::far_through`). Red if either
-/// face of that pair reads the arc from one end alone.
+/// 65,536 pairs), is `Embedded`. All three build at the default band and
+/// at a finer one; at a coarser band one that does not build is stood
+/// down, and at least one must build. At `1°` the fillet's cylinder meets
+/// the near band's plane across an ellipse arc `6e-6` long, a corner at
+/// each end in one cell. The cylinder's side reads that cell from both
+/// ends of the arc (`topo`'s `injective::far_through`), and its corner at
+/// the arc's far end is not typed `Structural` (`injective::far_read`);
+/// the plane's side is read by the corner readings it had before. Red at
+/// `1°` (`Uncertified { Departure }` at the arc) if the cylinder reads the
+/// arc from one end alone, or types that corner `Structural`.
 #[test]
 fn the_needles_fillet_is_embedded_wherever_it_builds() {
     let band = geom_core::Band::linear(tol()).expect("the run's band");
@@ -1277,6 +1281,7 @@ fn the_needles_fillet_is_embedded_wherever_it_builds() {
         max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 65_536,
     };
+    let mut asked = 0;
     for eps in [10.0, 3.0, 1.0] {
         let e = f64::to_radians(eps);
         let (body, edges) = corner(&Cone::of(
@@ -1289,7 +1294,7 @@ fn the_needles_fillet_is_embedded_wherever_it_builds() {
             Ok(out) => out,
             // A coarser band may escalate the build, as the needle's own
             // row pins at the default band alone.
-            Err(e) if band.zero() != 1e-9 => {
+            Err(e) if band.zero() > 1e-9 => {
                 test_utils::vacuity::stood_down(
                     &what,
                     &format!(
@@ -1314,7 +1319,9 @@ fn the_needles_fillet_is_embedded_wherever_it_builds() {
             "{what}: {:?}",
             report.receipt
         );
+        asked += 1;
     }
+    assert!(asked >= 1, "some angle of the needle builds and is asked");
 }
 
 /// **The needle through the surgery**: two requested edges turning

@@ -8812,13 +8812,20 @@ fn beside_read(
 
 /// **Whether the corner at `v` may be read from the far end of a curve
 /// ending there** ([`far_through`]): one of the walls `at_v`, `E`, is a
-/// shared open curve with a form past its span whose other end `V` makes
-/// a corner with its one other edge `O` that the curve reading reads from
-/// `E` ([`Reading::Curve`]), and the face's one other edge at `v` is
-/// neither `O`, closed, nor shared. A cell holding `V` too may then be
-/// read from `V`, `v` its far end, so the corner is not one no cell
-/// reads ([`unread_corners`]), though a cell holding `v` alone is read by
-/// none of this.
+/// shared curve with a form past its span whose other end `V` makes a
+/// corner with its one other edge `O` that the curve reading reads from
+/// `E` ([`Reading::Curve`]), and `v` is the far end [`far_end_of`] admits
+/// from that corner, which is the far end [`far_through`] reads. A cell
+/// holding `V` too may then be read from `V`, `v` its far end, so the
+/// corner is not one no cell reads ([`unread_corners`]).
+///
+/// It does not ask whether a cell holds `V`, nor whether that reading
+/// succeeds in one: it only keeps `v` from being typed `Structural`. Where
+/// no cell holding both ends reads it (`O` decided a run at `V`, the face's
+/// other edge at `v` decided reflex, a curve too long for one graph), the
+/// corner is `Local` at every depth and the walk splits there to its
+/// depth floor, where before it was typed `Structural` at once. That cost
+/// is not measured.
 #[allow(clippy::too_many_arguments)]
 fn far_read(
     s: &Surface<Interval>,
@@ -8830,23 +8837,19 @@ fn far_read(
     v: VertexKey,
     band: Band,
 ) -> bool {
-    let others = |w: usize, x: VertexKey| -> Vec<usize> {
-        b.edges
+    at_v.iter().any(|&w| {
+        let Some(e) = b.edges.get(w) else {
+            return false;
+        };
+        let Some(far) = far_end(e, v).filter(|&far| far != v) else {
+            return false;
+        };
+        let mut at_far = b
+            .edges
             .iter()
             .enumerate()
-            .filter(|&(i, r)| i != w && r.ends.contains(&x))
-            .map(|(i, _)| i)
-            .collect()
-    };
-    at_v.iter().any(|&w| {
-        let Some(e) = b.edges.get(w).filter(|e| e.ends[0] != e.ends[1]) else {
-            return false;
-        };
-        let Some(far) = far_end(e, v) else {
-            return false;
-        };
-        let (at_far, at_near) = (others(w, far), others(w, v));
-        let (&[o], &[o2]) = (at_far.as_slice(), at_near.as_slice()) else {
+            .filter(|&(i, r)| i != w && r.ends.contains(&far));
+        let (Some((o, _)), None) = (at_far.next(), at_far.next()) else {
             return false;
         };
         let past = matches!(e.uses.as_slice(), [u] if chart_curve(s, e, u, band)
@@ -8854,9 +8857,7 @@ fn far_read(
         let (near_at_far, shared_far) = near_at(b, near_edges, near_vertices, &far);
         near_edges.contains(&w)
             && past
-            && o2 != o
-            && !near_edges.contains(&o2)
-            && b.edges.get(o2).is_some_and(|r| r.ends[0] != r.ends[1])
+            && far_end_of(b, w, (far, o), near_edges).is_some_and(|(x, _)| x == v)
             && corner_of(b, &[w, o], &near_at_far, shared_far, &[far]).is_some_and(|c| {
                 c.read == w
                     && c.on == OnShared::Read
@@ -8864,6 +8865,33 @@ fn far_read(
                     && matches!(reading_in(s, b, whole, c, band), Some(Reading::Curve))
             })
     })
+}
+
+/// **The far end a curve read through a corner is read to**, and the
+/// face's one other edge there ([`far_through`], [`far_read`], one test for
+/// both so the two cannot drift): the edge `b.edges[ei]` read through its
+/// vertex `vertex`, `other` the corner's other edge there. Its far end
+/// `V′` is not `vertex`, and exactly one other edge `O′` of the face ends
+/// at `V′`: not `other` (two edges between the ends bound a lens, read by
+/// the lens readings), not closed, and not shared. The last two are
+/// defence: [`graph_read`]'s checks do not rest on them.
+fn far_end_of(
+    b: &Boundary,
+    ei: usize,
+    (vertex, other): (VertexKey, usize),
+    near_edges: &[usize],
+) -> Option<(VertexKey, usize)> {
+    let e = b.edges.get(ei)?;
+    let far = far_end(e, vertex).filter(|&v| v != vertex)?;
+    let mut at = b
+        .edges
+        .iter()
+        .enumerate()
+        .filter(|&(i, r)| i != ei && r.ends.contains(&far));
+    let (Some((o2, rim)), None) = (at.next(), at.next()) else {
+        return None;
+    };
+    (o2 != other && rim.ends[0] != rim.ends[1] && !near_edges.contains(&o2)).then_some((far, o2))
 }
 
 /// **A wall beside a run read through the vertex `v` that is told by
@@ -9088,7 +9116,10 @@ fn at_its_pole(b: &Boundary, walls: &[usize]) -> bool {
 /// that vertex alone, nor from the far end of a curve ending there
 /// ([`far_read`]), is read by no presentation, at any depth; a curved
 /// edge no presentation reads, when shared, is not either; otherwise a
-/// smaller cell may hold the curve alone, or the corner alone.
+/// smaller cell may hold the curve alone, or the corner alone, or, where
+/// [`far_read`] holds, both ends of the curve. A corner [`far_read`]
+/// admits is `Local` even where no cell reads it, so the walk splits there
+/// to its depth floor ([`far_read`]'s cost).
 fn beside_curve(
     piece: &Piece<'_>,
     walls: &[usize],
@@ -9243,14 +9274,19 @@ fn through_of(
 /// ([`graph_read`]): the curve `E` (`b.edges[ei]`) read through `th`'s
 /// vertex `V` alone, from the shared edge to its other edge `O`, with its
 /// other end `V′` read as a second corner, the one other edge `O′` of the
-/// face at `V′` leaving it as `O` leaves `V`. Its span is continued past
-/// both ends by a quarter of what a turn leaves, so the curve and its
-/// continuations together are short of a turn, as [`through_of`]'s cap
-/// keeps one continuation.
+/// face at `V′` ([`far_end_of`]) leaving it as `O` leaves `V`. Its span is
+/// continued past both ends by a quarter of what a turn leaves, so the
+/// curve and its continuations together are short of a turn. That is
+/// [`through_of`]'s turn cap halved for two continuations; unlike
+/// [`through_of`], it does not also cap each continuation at the edge's
+/// own length, so a short arc is continued about a quarter turn each way.
 ///
 /// **Why the face's part of the cell is on the curve's face side**:
 /// [`present_corner`]'s steps 1 to 3, from both ends. The curve's graph
-/// runs across every column past both `V` and `V′`. Nothing in reach of
+/// runs across every column past both `V` and `V′`, monotone, the one run
+/// in the cell: a continuation that leaves the columns and comes back into
+/// `R` is a second run holding neither end, which `apart` refuses
+/// ([`graph_read`]; that refusal is load-bearing here). Nothing in reach of
 /// `R` bounds the face but `E`, `O`, `O′` and walls beside decided
 /// strictly on the face's side of the graph ([`graph_beside`]); `O` and
 /// `O′` each leave their end strictly into that side and stay there
@@ -9260,17 +9296,20 @@ fn through_of(
 /// too. So `D`, the part of `R` across the graph, holds no boundary, nor
 /// do the continuations past `V` and past `V′`; `D` is connected; and
 /// near each end the face is the part of a small disc between `E` and
-/// that end's other edge on the face's side, which `D` does not meet. `O`
-/// read as one run with the curve through `V` is not read so: the curve
-/// continued past `V` then bounds nothing on the run's far side.
+/// that end's other edge on the face's side, which `D` does not meet.
+///
+/// The steps need `O` read alone at `V`, and [`graph_read`] refuses a far
+/// end where `O` is read as one run with the curve. That refusal is
+/// defence: the run arm re-clears its grown `R` admitting no far end
+/// (`clear(.., None, None)`), so `O′`, in reach wherever `V′` is, is a wall
+/// beside that does not end at `V`, which the run arm refuses anyway.
 ///
 /// [`present_curved`] asks it only where the reading from the corner
 /// alone is `Local`, and its own refusal leaves that one standing.
 /// `None` but at a corner whose shared edge is the curve alone
-/// ([`OnShared::Read`]), `O′` not shared (the curve's zero would not name
-/// it), read alone and not on the curve's own conic, the curve open with
-/// a form past its span, and `O′` neither closed nor `O` (two edges
-/// between `V` and `V′` bound a lens, which no far end reads).
+/// ([`OnShared::Read`]), read alone and not on the curve's own conic, the
+/// curve open with a form past its span, and a far end [`far_end_of`]
+/// admits.
 fn far_through(
     b: &Boundary,
     ei: usize,
@@ -9288,18 +9327,7 @@ fn far_through(
         return None;
     }
     let e = b.edges.get(ei)?;
-    let vertex = far_end(e, th.corner.vertex).filter(|&v| v != th.corner.vertex)?;
-    let mut at = b
-        .edges
-        .iter()
-        .enumerate()
-        .filter(|&(i, r)| i != ei && r.ends.contains(&vertex));
-    let (Some((other, rim)), None) = (at.next(), at.next()) else {
-        return None;
-    };
-    if other == th.corner.other || rim.ends[0] == rim.ends[1] || near_edges.contains(&other) {
-        return None;
-    }
+    let (vertex, other) = far_end_of(b, ei, (th.corner.vertex, th.corner.other), near_edges)?;
     let end = End::of(e, vertex)?;
     let ext = (TURN - (t1 - t0)) * 0.25;
     if ext.is_nan() || ext <= 0.0 {
@@ -12865,7 +12893,11 @@ fn line_onward(
 /// the way. A run stopping inside the columns stops
 /// at the edge's far vertex, then in `R`, which [`alone`] refuses unless
 /// it is the curve's other end, which the curve's own run puts past a
-/// column end ([`monotone_run`]).
+/// column end ([`monotone_run`]). Read from both ends ([`far_through`]),
+/// the curve's other end is inside the columns; [`graph_read`] then reads
+/// no run (its far end refuses where `O` is a run), and the run arm's
+/// re-clear, admitting no far end, refuses the far end's other edge in
+/// reach as a wall beside that does not end at the vertex.
 ///
 /// `Structural` where the piece at the vertex is decided to run back,
 /// which no smaller cell changes: the pieces are the edge's own, and the
@@ -40267,39 +40299,106 @@ mod presentation_rows {
         read(present_plane(&piece, near, &ends, band()))
     }
 
-    /// **A plane's short curved edge between two corners is read from both
-    /// its ends** ([`far_through`]): [`short_arc`] over `0.02`, the cell
-    /// `(0.995, 1.002) × (−0.003, 0.023)` holding `V` and `V′`, its three
-    /// walls read by [`beside_wall`]'s corner of the arc and `O` at `V`.
+    /// Whether the rectangle `r` holds the floor point `p`.
+    fn holds((u, v): ((f64, f64), (f64, f64)), p: (f64, f64)) -> bool {
+        u.0 <= p.0 && p.0 <= u.1 && v.0 <= p.1 && p.1 <= v.1
+    }
+
+    /// A circle arc on [`floor`] leaving `from` along the unit direction
+    /// `d`, of radius `r`, turning clockwise (`cw`) or counter-clockwise
+    /// over `sweep`, from vertex `ends[0]` to `ends[1]`.
+    fn arc_leaving(
+        n: u64,
+        ends: [u64; 2],
+        from: (f64, f64),
+        d: (f64, f64),
+        r: f64,
+        cw: bool,
+        sweep: f64,
+    ) -> Rim {
+        // The centre is on the side the arc turns to; the circle's point at
+        // `t` is `c + r·(cos t, ±sin t)`, `−` about `−z`.
+        let (side, up) = if cw {
+            ((d.1, -d.0), -1.0)
+        } else {
+            ((-d.1, d.0), 1.0)
+        };
+        let c = (from.0 + r * side.0, from.1 + r * side.1);
+        let back = ((from.0 - c.0) / r, (from.1 - c.1) / r);
+        let t0 = (up * back.1).atan2(back.0);
+        floor_arc(n, ends, c, r, (t0, t0 + sweep), (up, 1.0, 0.0))
+    }
+
+    /// **A plane's curved edge between two corners in one cell is read
+    /// from both its ends** ([`far_through`]): [`short_arc`] over `0.02`,
+    /// the cell `(0.995, 1.002) × (−0.003, 0.023)` holding `V` and `V′`,
+    /// its three walls read by [`beside_wall`]'s corner of the arc and `O`
+    /// at `V`.
     ///
-    /// - `O` and `O′` both leaving into the circle: read, `R` holding both
-    ///   ends. Red if the curve is read from `V` alone.
+    /// - `O` and `O′` both leaving into the circle, `O′` straight or an
+    ///   arc of radius `0.3` bending further in: read, in an `R` holding
+    ///   both ends. Red if the curve is read from `V` alone (`far_through`
+    ///   withdrawn).
     /// - `O′` turned to leave `V′` out of the circle, a reflex corner
-    ///   there: not read. Red if `O′` is admitted without being read from
-    ///   `V′`.
-    /// - `O` turned out of the circle at `V`: not read. Red if the far
-    ///   end is read where `O` is not read alone.
-    /// - The arc run on to all but `0.02` of a turn, its two ends again in
-    ///   the cell, the arc's lift passing the cell twice: not read.
+    ///   there, straight or an arc of radius `0.3`: `Local`. Red if `O′`
+    ///   is admitted without being read leaving `V′` ([`leaving`],
+    ///   [`leaves_curve`] at the far end).
+    /// - `O′` an arc of radius `0.0049` leaving `V′` `10°` inside the
+    ///   curve's tangent and curling clockwise out across the curve's
+    ///   continuation inside `R` (cell `(0.999, 1.0003) × (−0.001,
+    ///   0.0225)`): `Local`. Red if [`leaves_curve`] is not asked at the
+    ///   far end: `O′` leaves onto the face's side, and only its walk over
+    ///   `R` sees it cross.
     /// - A wall crossing the arc's continuation past `V′` inside the cell,
-    ///   from `(0.99, 0.0215)` to `(1.01, 0.0215)`: not read. Red if the
-    ///   walls beside are not read off the curve continued past `V′`.
-    /// - `O′` shared too: not read, as the curve's zero would not name
-    ///   it. Red if [`far_through`] reads a shared `O′`.
+    ///   from `(0.99, 0.0215)` to `(1.01, 0.0215)`: `Local`. Red if the
+    ///   walls beside are not read off the curve continued past `V′`
+    ///   ([`graph_beside`]).
+    /// - The arc over `60°`, `O` from `(0.5, 0)`, `O′` from `V′` along
+    ///   `−u`: in the cell `(−0.5, 1.002) × (−0.003, 0.9659)` the curve
+    ///   continued past `V′` leaves the columns at the top and comes back
+    ///   into `R` (from `105°` to `120°`), a run holding neither end:
+    ///   `Local`. Red if `apart` is not asked of a far reading. In
+    ///   `(0.2, 1.002) × (−0.003, 0.9659)`, which that run does not reach:
+    ///   read.
+    /// - Defence, no check alone turning them red: `O` turned out of the
+    ///   circle at `V` (the corner at `V` is reflex), and `O′` shared too
+    ///   ([`far_end_of`]): `Local`.
     #[test]
     fn a_planes_short_arc_between_two_corners_is_read_from_both_ends() {
         let cell = ((0.995, 1.002), (-0.003, 0.023));
         let inward = (0.5, 0.0);
-        let delta = 0.02;
+        let delta: f64 = 0.02;
+        let ends = [(1.0, 0.0), (delta.cos(), delta.sin())];
+        let both = |r: &Read| match r {
+            Read::Of(u, v) => ends.iter().all(|&p| holds((*u, *v), p)),
+            _ => false,
+        };
         let read = on_short_arc(
             &short_arc(delta, inward, (0.5, 0.3), Vec::new()),
             vec![0, 1, 2],
             &[0],
             cell,
         );
+        assert!(both(&read), "both edges leaving into the circle: {read:?}");
+        // The arc's tangent at `V′`, and its inward normal.
+        let tangent = (-delta.sin(), delta.cos());
+        let inside = (-delta.cos(), -delta.sin());
+        let curved = |d: (f64, f64), r: f64, cw: bool, sweep: f64| {
+            let mut b = short_arc(delta, inward, (0.5, 0.3), Vec::new());
+            if let Some(e) = b.edges.get_mut(2) {
+                *e = arc_leaving(32, [3, 6], ends[1], d, r, cw, sweep);
+                if let Some((k, (_, t1))) = &e.arc {
+                    b.vertices.insert(vertex(6), k.eval(*t1));
+                }
+            }
+            b.with_runs()
+        };
+        // Leaving inward along the normal and turning clockwise, away from
+        // `O` and further into the face.
+        let bending_in = on_short_arc(&curved(inside, 0.3, true, 1.0), vec![0, 1, 2], &[0], cell);
         assert!(
-            matches!(read, Read::Of(..)),
-            "both edges leaving into the circle: {read:?}"
+            both(&bending_in),
+            "O′ an arc bending into the circle: {bending_in:?}"
         );
         let reflex = on_short_arc(
             &short_arc(delta, inward, (1.5, 0.3), Vec::new()),
@@ -40307,32 +40406,32 @@ mod presentation_rows {
             &[0],
             cell,
         );
-        assert!(
-            !matches!(reflex, Read::Of(..)),
-            "O′ leaving out of the circle: {reflex:?}"
+        assert_eq!(reflex, Read::Local, "O′ leaving out of the circle");
+        let outward = (-inside.0, -inside.1);
+        let reflex_curved =
+            on_short_arc(&curved(outward, 0.3, true, 1.0), vec![0, 1, 2], &[0], cell);
+        assert_eq!(
+            reflex_curved,
+            Read::Local,
+            "O′ an arc leaving out of the circle"
         );
-        let back = on_short_arc(
-            &short_arc(delta, (1.5, 0.0), (0.5, 0.3), Vec::new()),
+        let ten = 10f64.to_radians();
+        let (c10, s10) = (ten.cos(), ten.sin());
+        // The tangent turned `10°` towards the face (counter-clockwise).
+        let into = (
+            tangent.0 * c10 - tangent.1 * s10,
+            tangent.0 * s10 + tangent.1 * c10,
+        );
+        let curl = on_short_arc(
+            &curved(into, 0.0049, true, core::f64::consts::PI),
             vec![0, 1, 2],
             &[0],
-            cell,
+            ((0.999, 1.0003), (-0.001, 0.0225)),
         );
-        assert!(
-            !matches!(back, Read::Of(..)),
-            "O leaving out of the circle: {back:?}"
-        );
-        let long = TURN - 0.02;
-        let (c, s) = (long.cos(), long.sin());
-        let around = on_short_arc(
-            &short_arc(long, inward, (0.5, -0.3), Vec::new()),
-            vec![0, 1, 2],
-            &[0],
-            ((0.995, 1.002), (s - 0.003, 0.003)),
-        );
-        assert!(c > 0.995, "the long arc's far end is in the cell");
-        assert!(
-            !matches!(around, Read::Of(..)),
-            "the arc all but a sliver of a turn: {around:?}"
+        assert_eq!(
+            curl,
+            Read::Local,
+            "O′ curling out across the continuation inside R"
         );
         let crossing = on_short_arc(
             &short_arc(
@@ -40350,13 +40449,139 @@ mod presentation_rows {
             Read::Local,
             "a wall across the arc's continuation past V′"
         );
+        let sixty = TURN / 6.0;
+        let returning = short_arc(sixty, inward, (-1.5, sixty.sin()), Vec::new());
+        let back_in = on_short_arc(
+            &returning,
+            vec![0, 1, 2],
+            &[0],
+            ((-0.5, 1.002), (-0.003, 0.9659)),
+        );
+        assert_eq!(
+            back_in,
+            Read::Local,
+            "the continuation past V′ back in R as a third run"
+        );
+        let short_of_it = on_short_arc(
+            &returning,
+            vec![0, 1, 2],
+            &[0],
+            ((0.2, 1.002), (-0.003, 0.9659)),
+        );
+        assert!(
+            matches!(short_of_it, Read::Of(..)),
+            "the 60° arc in a cell its continuation does not come back into: {short_of_it:?}"
+        );
+        let back = on_short_arc(
+            &short_arc(delta, (1.5, 0.0), (0.5, 0.3), Vec::new()),
+            vec![0, 1, 2],
+            &[0],
+            cell,
+        );
+        assert_eq!(back, Read::Local, "O leaving out of the circle");
         let shared = on_short_arc(
             &short_arc(delta, inward, (0.5, 0.3), Vec::new()),
             vec![0, 1, 2],
             &[0, 2],
             cell,
         );
-        assert!(!matches!(shared, Read::Of(..)), "O′ shared too: {shared:?}");
+        assert_eq!(shared, Read::Local, "O′ shared too");
+    }
+
+    /// A ruling of [`cylinder`] at `u` from `v.0` up to `v.1`, between
+    /// `ends`.
+    fn ruling_at(n: u64, ends: [u64; 2], u: f64, v: (f64, f64)) -> Rim {
+        Rim {
+            stated: None,
+            key: edge(n),
+            arc: Some((
+                Curve3::line(on_cyl(u, v.0), geom_core::UnitVec3::exact_z()),
+                (iv0(0.0), iv0(v.1 - v.0)),
+            )),
+            ends: ends.map(vertex),
+            uses: vec![Use {
+                plus: true,
+                image: Some([p2((u, v.0)), p2((u, v.1))]),
+                iso: Some(Iso {
+                    held: Axis::U,
+                    at: iv0(u),
+                    full: false,
+                }),
+                curve: None,
+            }],
+        }
+    }
+
+    /// **A cylinder's curved edge between two corners in one cell is read
+    /// from both its ends, and a reflex far corner is not** ([`far_through`]
+    /// on a periodic chart): on [`cylinder`], the plane section
+    /// `u = 1 + t`, `v = 0.2 + 0.3·cos t` over `t ∈ (0, 0.02)` (edge 0, from
+    /// `V = (1, ½)`, vertex 1, to `V′`, vertex 3), the face above it; `O`
+    /// (edge 1) the ruling `u = 1` up from `V`, and `O′` (edge 2) the ruling
+    /// `u = 1.02` at `V′`; the cell `(0.995, 1.025) × (0.49, 0.51)` holding
+    /// both ends.
+    ///
+    /// - `O′` up from `V′`, into the face: read, in an `R` holding both
+    ///   ends. Red if the curve is read from `V` alone.
+    /// - `O′` down to `V′` from `v = 0`, a reflex corner there: `Local`.
+    ///   Red if `O′` is admitted without being read leaving `V′`
+    ///   ([`leaving`] at the far end), on a chart with a periodic axis.
+    #[test]
+    fn a_cylinders_short_section_between_two_corners_is_read_from_both_ends() {
+        let t1 = 0.02_f64;
+        let far = (1.0 + t1, 0.2 + 0.3 * t1.cos());
+        let section = harmonic_rim(
+            10,
+            [1, 3],
+            harmonic([1.0, 0.2], 1.0, (0.3, 0.0, 0.0)),
+            (0.0, t1),
+        );
+        let o = ruling_at(11, [1, 5], 1.0, (0.5, 1.0));
+        let on = |o2: Rim, o2_end: (f64, f64)| {
+            let b = Boundary {
+                closes: false,
+                unmet: None,
+                loops: [None; 2],
+                corners: Vec::new(),
+                sense: true,
+                edges: vec![section.clone(), o.clone(), o2],
+                vertices: BTreeMap::from([
+                    (vertex(1), on_cyl(1.0, 0.5)),
+                    (vertex(3), on_cyl(far.0, far.1)),
+                    (vertex(5), on_cyl(1.0, 1.0)),
+                    (vertex(6), on_cyl(o2_end.0, o2_end.1)),
+                ]),
+                extent: Some([(0.7, 1.3), (0.0, 1.0)]),
+                outer: None,
+                facts: None,
+            }
+            .with_runs();
+            let s = cylinder();
+            let ends = vec![vertex(1), vertex(3)];
+            let local = Local {
+                edges: vec![0, 1, 2],
+                vertices: ends.clone(),
+            };
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: (0.995, 1.025),
+                v: (0.49, 0.51),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            read(present_chart(&piece, &[0], &ends, band()))
+        };
+        let up = on(ruling_at(12, [3, 6], far.0, (far.1, 1.0)), (far.0, 1.0));
+        assert!(
+            matches!(up, Read::Of(u, v)
+                if holds((u, v), (1.0, 0.5)) && holds((u, v), far)),
+            "O′ up from V′, into the face: {up:?}"
+        );
+        let down = on(ruling_at(12, [6, 3], far.0, (0.0, far.1)), (far.0, 0.0));
+        assert_eq!(down, Read::Local, "O′ down to V′, a reflex far corner");
     }
 
     /// **A ruling's corner whose ruling is short is read from both its
