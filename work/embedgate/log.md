@@ -400,3 +400,4 @@
   - wedge_end_doors: main's build is invalid per TANG's nested-kiss row, so the gate's SecondOrder refusal is right. It gets a re-pin on the gate, and is not a blocker.
   - Our cavity row (gate 02521bcdfc): sf2b and shell7 now refuse Budget(Pairs) at the cavity finish.
   Landing tally: 51 sweep reds, 50 of them valid bodies. Gate-owned, unfixed: the crossing reading (2), G torus ring (1), cavity (2). The rest sit with EMBED, EMBEDWALK, EMBEDCHART, EMBEDCORNER and HELDRECORDS.
+- 2026-12-15 (orchestrator): EMBEDCHART dispatched lane embedchart/concave-crease on its P0 row, covering both of our late witnesses (bore-rim split, verbs_germarms bar). It measures on main merged with the gate and will send witness results to me.
