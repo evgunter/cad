@@ -310,7 +310,7 @@ pub(crate) fn sliver_text(
         ),
         WedgeRung::Span => format!(
             "whether {what} meets its spline face the same way between the points it is read \
-             at, which the kernel does not yet bound"
+             at, which its normal bound does not carry there"
         ),
         WedgeRung::Sign => format!("whether the corner at {what} is convex or concave{at}"),
         WedgeRung::Pairing => {
