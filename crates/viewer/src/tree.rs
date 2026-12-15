@@ -590,7 +590,7 @@ pub fn witness_pair(
         O::Within(pair) | O::Violated(pair) => Some(pair),
         O::Holds
         | O::Exceeded
-        | O::Crosses { .. }
+        | O::Crosses(_)
         | O::Refused { .. }
         | O::OverMembers { .. }
         | O::Unanswered { .. } => None,
@@ -616,7 +616,7 @@ impl Cleared {
             Certified::Answered(answer) => match answer {
                 O::Holds => "Holds",
                 O::Within(_) => "Within",
-                O::Violated(_) | O::Crosses { .. } => "Violated",
+                O::Violated(_) | O::Crosses(_) => "Violated",
                 O::Exceeded => "Exceeded",
                 O::Refused { .. } | O::OverMembers { .. } => "Refused",
                 O::Unanswered { .. } => "Unevaluated",
@@ -648,7 +648,7 @@ impl Cleared {
             Certified::Answered(O::Exceeded) => {
                 Some("every pair is farther apart than the upper bound".to_owned())
             }
-            Certified::Answered(O::Crosses { .. }) => {
+            Certified::Answered(O::Crosses(_)) => {
                 Some("the body crosses itself: a face passes through another".to_owned())
             }
             Certified::Certifying
@@ -675,7 +675,7 @@ impl Cleared {
             Certified::OutOfBudget { sentence } => Some(sentence.clone()),
             Certified::Certifying
             | Certified::Answered(
-                O::Holds | O::Within(_) | O::Violated(_) | O::Crosses { .. } | O::Exceeded,
+                O::Holds | O::Within(_) | O::Violated(_) | O::Crosses(_) | O::Exceeded,
             ) => None,
         }
     }
@@ -695,9 +695,7 @@ impl Cleared {
     pub fn tone(&self) -> Tone {
         use pncad::analysis::ClearanceOutcome as O;
         match &self.answer {
-            Certified::Answered(O::Violated(_) | O::Crosses { .. } | O::Exceeded) => {
-                Tone::Actionable
-            }
+            Certified::Answered(O::Violated(_) | O::Crosses(_) | O::Exceeded) => Tone::Actionable,
             Certified::Certifying
             | Certified::Stopped
             | Certified::OutOfBudget { .. }

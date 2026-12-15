@@ -17599,11 +17599,12 @@ fn through_read(v: VertexKey, against: Option<&Presented<'_>>) -> bool {
 /// inside its own face; the path's pieces not decided past the band,
 /// which hold every point where it can meet that carrier, are placed in
 /// the other face's chart and inside the other face, so off what the two
-/// cells share ([`where_it_meets`]). `inside(side_b, u, v)` places a rectangle of
-/// `a`'s chart (`false`) or `b`'s (`true`) in its face. Read each way
-/// round; `None` where neither shows it: no closed-form side or chart
-/// placement for the other face's carrier, no two stations past the band
-/// on opposite sides, or a placement not decided inside.
+/// cells share ([`where_it_meets`]). `inside(side_b, u, v)` places a
+/// rectangle of `a`'s chart (`false`) or `b`'s (`true`) in its face. Read
+/// each way round; `None` where neither shows it: the crossed face not a
+/// plane or a cylinder ([`chart_placement`]), no two stations past the
+/// band on opposite sides, or a placement not decided inside. Only the
+/// shortest path between opposite stations is read.
 pub(crate) fn shown_to_cross(
     a: &Piece<'_>,
     b: &Piece<'_>,
@@ -17617,6 +17618,14 @@ pub(crate) fn shown_to_cross(
 /// crossed; `x_is_b` is which side of the pair `x` is. `x`'s cell is
 /// placed inside its face, so every path in it is; the path read is the
 /// shortest between two stations decided on opposite sides.
+///
+/// The crossed face is a plane or a cylinder: [`chart_placement`] places
+/// a box in no other chart, so no side is read for any other carrier.
+/// Such a face's window holds more than the face (never
+/// `Region::Whole`, which reads every cell inside, its boundary's
+/// included), so `inside` decides the meeting set's placement against
+/// the face's trim. A carrier admitted here whose window is the face
+/// would place a meeting set on its boundary.
 fn passes(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -17624,10 +17633,14 @@ fn passes(
     band: Band,
     inside: &mut dyn FnMut(bool, (f64, f64), (f64, f64)) -> bool,
 ) -> Option<crate::clearance::SideChange> {
-    let psi = Psi::Carrier(implicit_of(y, band)?);
     if !matches!(y.surface, Surface::Plane { .. } | Surface::Cylinder { .. }) {
         return None;
     }
+    debug_assert!(
+        !y.whole,
+        "a plane's or a cylinder's window holds more than its face"
+    );
+    let psi = Psi::Carrier(implicit_of(y, band)?);
     let (u, v) = (x.u, x.v);
     let m = |(l, h): (f64, f64)| geom::mid_param(l, h);
     let stations = [
@@ -17677,12 +17690,20 @@ fn passes(
     let enc = x
         .surface
         .rect_enclosure((a.0.min(b.0), a.0.max(b.0)), (a.1.min(b.1), a.1.max(b.1)));
+    if ![enc.x, enc.y, enc.z].iter().all(|c| c.is_certified()) {
+        return None;
+    }
+    let place = [
+        [enc.x.lo(), enc.y.lo(), enc.z.lo()],
+        [enc.x.hi(), enc.y.hi(), enc.z.hi()],
+    ];
     let at = chart_placement(y.surface, enc, about_u)?;
     inside(!x_is_b, at.0, at.1).then_some(crate::clearance::SideChange {
         faces: (x.face, y.face),
         path: [p, q],
-        sides: [dp, dq],
+        distances: [dp, dq],
         at,
+        place,
     })
 }
 
@@ -17691,9 +17712,8 @@ fn passes(
 /// pieces not decided past the band: `Ok(None)` where every piece is
 /// decided past it, `Err(())` where a value does not certify. A piece
 /// not decided is kept whole where its value lies within the band (all
-/// of it can meet the carrier) or spans no more than the band (halving
-/// it moves the hull's end by less than a band's worth), and is halved
-/// otherwise, until its parameters no longer halve.
+/// of it can meet the carrier) or spans no more than the band, and is
+/// halved otherwise, until its parameters no longer halve.
 fn where_it_meets(
     x: &Piece<'_>,
     psi: &Psi,
@@ -17714,6 +17734,8 @@ fn where_it_meets(
     ) {
         return Ok(None);
     }
+    // These read the band only to stop halving: a piece kept whole
+    // widens the hull, and decides no side.
     let within = value.lo() > -band.escalate() && value.hi() < band.escalate();
     let mid = geom::mid_param(s.0, s.1);
     if within || value.hi() - value.lo() <= band.escalate() || !(s.0 < mid && mid < s.1) {

@@ -396,7 +396,7 @@ pub enum ClearanceVerdict {
     /// The strict bound over one body is violated: two of its cells are
     /// shown to cross ([`topo::clearance::SideChange`]), with no pair of
     /// points within the bound to show.
-    Crosses(Box<PassageWitness>),
+    Crosses(Box<SideChangeWitness>),
     /// The upper bound is violated: every pair of the two scopes is
     /// certified clear of it.
     Exceeded,
@@ -427,34 +427,36 @@ impl ClearanceVerdict {
     }
 }
 
-/// **Two cells shown to cross**, where in the parameter box: the path of
-/// one face through the other ([`topo::clearance::SideChange`]).
+/// **Two cells shown to cross by a change of side**, where in the
+/// parameter box: the path of one face through the other
+/// ([`topo::clearance::SideChange`]).
 #[derive(Debug, Clone, PartialEq)]
-pub struct PassageWitness {
+pub struct SideChangeWitness {
     /// The parameter point the sweep read.
     pub param: ParamWitness,
-    /// The path, its two sides and where it crosses.
-    pub passage: topo::clearance::SideChange,
+    /// The path, the signed distance at each of its ends and where it
+    /// crosses.
+    pub side_change: topo::clearance::SideChange,
     /// The body each face is of, as [`Witness::sides`].
     pub sides: [(RecipeNodeId, u32); 2],
 }
 
-impl PassageWitness {
-    /// The goldening lines of this passage.
+impl SideChangeWitness {
+    /// The goldening lines of this side change.
     fn serialize(&self, s: &mut String) {
         use core::fmt::Write as _;
-        let p = &self.passage;
+        let p = &self.side_change;
         let (first, second) = p.faces;
         let bits = |x: f64| format!("{:016x}", x.to_bits());
         let uv = |(u, v): (f64, f64)| format!("{},{}", bits(u), bits(v));
         let _ = writeln!(s, "verdict crosses faces=first:{first:?}/second:{second:?}");
         let _ = writeln!(
             s,
-            "passage path={}/{} sides={}/{} at={}x{}",
+            "side_change path={}/{} distances={}/{} at={}x{}",
             uv(p.path[0]),
             uv(p.path[1]),
-            bits(p.sides[0]),
-            bits(p.sides[1]),
+            bits(p.distances[0]),
+            bits(p.distances[1]),
             uv(p.at.0),
             uv(p.at.1)
         );
@@ -1240,13 +1242,14 @@ impl ClearanceReport {
                 w.render(&mut s);
             }
             ClearanceVerdict::Crosses(w) => {
-                let p = &w.passage;
+                let p = &w.side_change;
                 let (through, crossed) = p.faces;
                 let _ = writeln!(
                     s,
                     "VIOLATED: the body crosses itself: face {through:?} passes through face \
                      {crossed:?}, from {:.3e} m on one side of it to {:.3e} m on the other",
-                    p.sides[0], p.sides[1]
+                    p.distances[0].abs(),
+                    p.distances[1].abs()
                 );
             }
             ClearanceVerdict::Exceeded => {
@@ -1350,12 +1353,14 @@ impl ClearanceReport {
 /// two that do share a point are certified by a local certificate. A
 /// pair no certificate reads refuses typed, naming the two faces, the
 /// shared cell and the arm ([`topo::clearance::Sweep::run`]). A crossing
-/// between two faces that share an edge is refused, not told.
+/// between two faces that share an edge is told by a change of side
+/// where the crossed face is a plane or a cylinder (`Crosses`), and
+/// refused elsewhere.
 ///
 /// It ends one of three ways: it proves the boundary clean (`Holds`);
 /// it finds and verifies a place where the boundary meets itself (a
-/// crossing, `Violated`); or it cannot decide a pair of faces
-/// (`Refused`). It ends at the first crossing or refusal it meets, and
+/// coincidence, `Violated`, or a change of side, `Crosses`); or it
+/// cannot decide a pair of faces (`Refused`). It ends at the first crossing or refusal it meets, and
 /// that is the leaf's verdict: the pairs after it are not read. A boundary that crosses itself and also holds a place the
 /// engine cannot read is told whichever the walk meets first, which
 /// moves with the body's pose and its faces' order; it is never told
@@ -2350,11 +2355,13 @@ pub(crate) fn verdict_of(
         BoundVerdict::Holds => ClearanceVerdict::Holds,
         BoundVerdict::Within(geometry) => ClearanceVerdict::Within(at(geometry)),
         BoundVerdict::Violated(geometry) => ClearanceVerdict::Violated(at(geometry)),
-        BoundVerdict::Crossed(passage) => ClearanceVerdict::Crosses(Box::new(PassageWitness {
-            param: param(),
-            passage,
-            sides,
-        })),
+        BoundVerdict::Crossed(side_change) => {
+            ClearanceVerdict::Crosses(Box::new(SideChangeWitness {
+                param: param(),
+                side_change,
+                sides,
+            }))
+        }
         BoundVerdict::Exceeded => ClearanceVerdict::Exceeded,
         BoundVerdict::Refused(r) => ClearanceVerdict::Refused(refused(r)),
     }

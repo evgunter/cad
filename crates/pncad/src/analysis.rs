@@ -156,7 +156,8 @@ pub use editor_core::report::{
 /// [`crate::document::Claim`] and its bounds
 /// [`crate::document::ClearanceBounds`].
 pub use editor_core::clearance::{
-    ClearanceRefusal, ClearanceReport, ClearanceVerdict, GeometryWitness, ParamWitness, Witness,
+    ClearanceRefusal, ClearanceReport, ClearanceVerdict, GeometryWitness, ParamWitness,
+    SideChangeWitness, Witness,
 };
 
 /// **What the report's payloads carry**, so a consumer can match each
@@ -261,12 +262,8 @@ pub enum ClearanceOutcome {
     /// Violated: this pair is closer than the lower bound.
     Violated(PairOfPoints),
     /// Violated: the body crosses itself, a face passing through another
-    /// from one side of it to the other, standing `sides[0]` metres on
-    /// one and `sides[1]` on the other where it was shown.
-    Crosses {
-        /// The two sides' signed distances, metres.
-        sides: [f64; 2],
-    },
+    /// from one side of it to the other ([`SideChange`]).
+    Crosses(SideChange),
     /// Violated: every pair is certified clear of the upper bound.
     Exceeded,
     /// The third state: the engine's typed refusal, in words with its
@@ -316,14 +313,50 @@ impl ClearanceOutcome {
             ClearanceVerdict::Holds => Self::Holds,
             ClearanceVerdict::Within(w) => Self::Within(PairOfPoints::of(w)),
             ClearanceVerdict::Violated(w) => Self::Violated(PairOfPoints::of(w)),
-            ClearanceVerdict::Crosses(w) => Self::Crosses {
-                sides: w.passage.sides,
-            },
+            ClearanceVerdict::Crosses(w) => Self::Crosses(SideChange::of(w)),
             ClearanceVerdict::Exceeded => Self::Exceeded,
             ClearanceVerdict::Refused(r) => Self::Refused {
                 name: r.name(),
                 sentence: crate::document::Said(r, by).sentence(),
             },
+        }
+    }
+}
+
+/// **Where a face passes through another, and from which side to
+/// which**: a path in the first face from one side of the second's
+/// carrier to the other, and the box holding every point where it can
+/// meet that carrier, in the frame the pair was decided in, at `f64`
+/// ([`SideChangeWitness`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SideChange {
+    /// The face that passes through, then the face it passes through.
+    pub faces: [topo::FaceKey; 2],
+    /// The path's two ends, each a `(u, v)` of the first face's chart.
+    pub path: [(f64, f64); 2],
+    /// The second face's carrier's signed distance at each end, metres:
+    /// the first positive, the second negative.
+    pub distances: [f64; 2],
+    /// Where the path can meet the second face's carrier, a rectangle
+    /// of its chart.
+    pub at: ((f64, f64), (f64, f64)),
+    /// The box in space holding every point where the path can meet the
+    /// second face's carrier.
+    pub place: [[f64; 3]; 2],
+    /// Which body each face is of, as [`PairOfPoints::bodies`].
+    pub bodies: [(crate::document::RecipeNodeId, u32); 2],
+}
+
+impl SideChange {
+    fn of(w: &SideChangeWitness) -> Self {
+        let c = &w.side_change;
+        Self {
+            faces: [c.faces.0, c.faces.1],
+            path: c.path,
+            distances: c.distances,
+            at: c.at,
+            place: c.place,
+            bodies: w.sides,
         }
     }
 }
@@ -361,5 +394,54 @@ impl PairOfPoints {
             face_b: g.b,
             bodies: w.sides,
         }
+    }
+}
+
+#[cfg(test)]
+mod side_change_rows {
+    use super::{ClearanceOutcome, ParamWitness, SideChange, SideChangeWitness};
+
+    /// A side change made by hand, as the walk would hand it up.
+    pub(crate) fn witness() -> SideChangeWitness {
+        SideChangeWitness {
+            param: ParamWitness::nominal(),
+            side_change: topo::clearance::SideChange {
+                faces: (topo::FaceKey::default(), topo::FaceKey::default()),
+                path: [(0.25, 0.5), (0.75, 0.5)],
+                distances: [0.02, -0.03],
+                at: ((1.0, 1.5), (2.0, 2.5)),
+                place: [[0.0, 0.1, 0.2], [0.3, 0.4, 0.5]],
+            },
+            sides: [
+                (
+                    crate::document::RecipeNodeId(editor_core::MintId::new(1, 7)),
+                    0,
+                ),
+                (
+                    crate::document::RecipeNodeId(editor_core::MintId::new(2, 9)),
+                    1,
+                ),
+            ],
+        }
+    }
+
+    /// **A crossing reads back where it crosses**: the outcome carries
+    /// the side change's faces, path, distances, chart rectangle and box
+    /// in space, and which body each face is of. Red if `Crosses` drops
+    /// any of them.
+    #[test]
+    fn a_crossing_reads_back_its_faces_path_and_where() {
+        let w = witness();
+        let got = ClearanceOutcome::Crosses(SideChange::of(&w));
+        let ClearanceOutcome::Crosses(c) = got else {
+            unreachable!()
+        };
+        let s = &w.side_change;
+        assert_eq!(c.faces, [s.faces.0, s.faces.1]);
+        assert_eq!(c.path, s.path);
+        assert_eq!(c.distances, s.distances);
+        assert_eq!(c.at, s.at);
+        assert_eq!(c.place, s.place);
+        assert_eq!(c.bodies, w.sides);
     }
 }

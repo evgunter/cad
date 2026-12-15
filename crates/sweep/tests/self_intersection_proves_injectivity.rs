@@ -567,8 +567,8 @@ fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
         .expect("the carvetail lofts")
 }
 
-/// **The carvetail fold is refused on its two walls at their seam, and
-/// never read as holding.** In the [`carvetail`] loft wall 0 is the
+/// **The carvetail fold is refused on its two walls, at their seam or at
+/// the pair budget, and never read as holding.** In the [`carvetail`] loft wall 0 is the
 /// plane `y = 0` over `0 ≤ x ≤ 2`, and wall 1 is the ruled patch
 /// `(2 − 1.97 s, 0.347 s (1 − 2t), t)`, whose `y` changes sign at `t = ½`
 /// for every `s > 0`. So wall 1 crosses wall 0 transversally along the
@@ -583,11 +583,11 @@ fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
 /// walls (`Budget { Pairs }`, the cost
 /// `work/embed/a-routed-pair-the-certificate-never-certifies-walks-to-the-pair-budget.md`).
 /// The change of side (`topo::injective::shown_to_cross`) does not
-/// convict it: the walls are NURBS, with no closed-form side to decide a
-/// cell's ends against
+/// convict it: the crossed wall is NURBS, not a plane or a cylinder, so
+/// no side of it is read
 /// (`work/embed/a-crossing-between-free-form-faces-that-meet-has-no-side-to-read.md`).
 #[test]
-fn the_carvetail_fold_is_refused_at_its_seam_and_never_holds() {
+fn the_carvetail_fold_is_refused_at_its_seam_or_the_pair_budget_and_never_holds() {
     fn fold<T: Scalar>() -> (sweep::Lofted<T, Body<T>>, Vec<FaceKey>) {
         let lofted = carvetail::<T>();
         // Walls 0 and 1: the two whose boundary holds the seam over (2, 0).
@@ -3261,7 +3261,7 @@ fn a_closed_spine_reads_violated_top_against_bottom() {
 }
 
 /// **The carvetail loft reads `Violated` over the whole body**: the fold
-/// of [`the_carvetail_fold_is_refused_at_its_seam_and_never_holds`], every
+/// of [`the_carvetail_fold_is_refused_at_its_seam_or_the_pair_budget_and_never_holds`], every
 /// face asked. Wall 0 crosses wall 3.
 #[test]
 fn the_carvetail_loft_reads_violated_over_every_face() {
@@ -3581,7 +3581,7 @@ fn a_conical_and_a_toroidal_wall_hold_within_the_default_budget() {
 /// share the strut, so the cells about the crossing are read by distance
 /// only to clear them; the angle reading does not certify them, and a
 /// pair of their cells about the crossing is shown to cross by a change
-/// of side: the wall and the flap are told `Crossed`, with the passage.
+/// of side: the wall and the flap are told `Crossed`, with the side change.
 /// Red too if such a pair is certified without being asked: it then
 /// `Holds`.
 #[test]
@@ -3702,16 +3702,16 @@ fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
         "[selfx] the seam-crossing wall and its flap: {:?} {:?}",
         report.verdict, report.receipt
     );
-    let BoundVerdict::Crossed(passage) = report.verdict else {
+    let BoundVerdict::Crossed(side_change) = report.verdict else {
         panic!(
-            "the flap crosses the wall at u = 5 and is told so by a passage: {:?} {:?}",
+            "the flap crosses the wall at u = 5 and is told so by a change of side: {:?} {:?}",
             report.verdict, report.receipt
         )
     };
-    let (a, b) = passage.faces;
+    let (a, b) = side_change.faces;
     assert!(
         (a, b) == (wall, flap) || (a, b) == (flap, wall),
-        "the passage is the wall's {wall:?} and the flap's {flap:?}: {passage:?}"
+        "the side change is the wall's {wall:?} and the flap's {flap:?}: {side_change:?}"
     );
 }
 
@@ -11145,7 +11145,7 @@ fn tipped_about<T: Scalar>(
 /// the wall share the rim, so their cells are read by distance only to
 /// clear them; the crossing is neither cleared nor certified, and a pair
 /// of their cells is shown to cross by a change of side: the lifted base
-/// is told `Crossed` on the base and the wall, with the passage, at both
+/// is told `Crossed` on the base and the wall, with the side change, at both
 /// scalars.
 /// No reading convicts
 /// it yet (`work/embed/` "a real crossing between faces that meet is
@@ -11213,8 +11213,8 @@ fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
                  told a crossing: {w:?}",
                 w.a, w.b
             ),
-            BoundVerdict::Crossed(passage) => {
-                let (a, b) = passage.faces;
+            BoundVerdict::Crossed(side_change) => {
+                let (a, b) = side_change.faces;
                 (a == base && wall(b)) || (b == base && wall(a))
             }
             _ => false,

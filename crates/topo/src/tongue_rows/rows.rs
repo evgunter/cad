@@ -379,6 +379,8 @@ const fn census(read: usize, unbuilt: [usize; 4]) -> Census {
 
 /// What the verdict door tells the pair `A`, `B` of the body `build`
 /// makes; the named failure where the body does not build.
+/// A skip is named by a substring of its panic's message, so a reworded
+/// message turns the skip red, never a red into a skip.
 fn the_pair_read(
     build: impl FnOnce() -> Built,
 ) -> Result<crate::clearance::EmbeddingReport, Unbuilt> {
@@ -590,7 +592,8 @@ const DIPS: [(f64, f64, f64, f64); 8] = [
     (0.5, 1e-3, 1e-3, 2e-3),
 ];
 
-/// What the dip rows assert of one setting read: refused.
+/// What the dip rows assert of one setting read: told it crosses, by a
+/// change of side.
 fn assert_the_dip_crosses(
     (t, y0, d, g): (f64, f64, f64, f64),
     name: &str,
@@ -648,10 +651,14 @@ fn a_dip_through_a_neighbour_past_their_edge_is_told_it_crosses() {
 /// `A`, and a path of `A`'s across `y = 0` whose ends stand past the
 /// band on either side of `B`'s plane meets it within the band out to
 /// `y = −band/t`, past `B`'s edge at `y = −d`, so that meeting is not
-/// placed inside `B`. Red if a side is read inside the band, if one side
-/// only is read past it, or if the meeting is placed at one point. Every
-/// setting that builds is read; the census of those that do not is
-/// pinned at each ε measured.
+/// placed inside `B`. Red if a side is read inside the band on both
+/// sides, or if the meeting is placed at one point; it is the only row
+/// either is red on. It is not red if one side only is read inside the
+/// band (`work/embed/the-band-on-the-sides-of-a-change-of-side-is-unguarded.md`).
+/// Every setting that builds is read; the census of those that do not is
+/// pinned at each ε measured. Each setting walks the whole pair budget to
+/// say "not `Crosses`", and at ε 1e-6 no setting builds, so there it
+/// guards nothing.
 #[test]
 fn a_dip_no_deeper_than_the_band_is_never_told_it_crosses() {
     let (y0, g) = (1e-2, 2e-2);
@@ -689,8 +696,8 @@ fn a_dip_no_deeper_than_the_band_is_never_told_it_crosses() {
 /// **The fast gate's guard on a crossing through a face's inside**: the
 /// face-through row's setting `t = 0.5`, `y0 = 0.2`, `xt = 2.5`, as
 /// built, where `B` runs down through `A`'s inside from about `x = 2.5`
-/// to `x = 4`, is told it crosses, with the passage of one face's cell
-/// through the other. Red if a routed pair is certified without being
+/// to `x = 4`, is told it crosses, with the side change of one face's
+/// cell through the other. Red if a routed pair is certified without being
 /// asked where either cell holds no boundary of its face (the crossing
 /// then reads `Embedded`), or if a crossing between faces that share an
 /// edge is not shown by a change of side.

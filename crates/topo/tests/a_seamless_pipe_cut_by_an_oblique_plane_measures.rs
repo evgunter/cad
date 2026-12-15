@@ -976,20 +976,20 @@ fn the_mitre_folded_back_through_the_wall_is_told_it_crosses() {
         &report,
         &injectivity_of_a_sheet(&twin, "MixedDihedral", Some(twin_faces), true, BUDGET, tol),
     );
-    let BoundVerdict::Crossed(passage) = report.verdict else {
+    let BoundVerdict::Crossed(side_change) = report.verdict else {
         panic!(
             "the band crosses the wall and is told so: {:?} {:?}",
             report.verdict, report.receipt
         )
     };
-    let (a, b) = passage.faces;
+    let (a, b) = side_change.faces;
     assert!(
         faces.contains(&a) && faces.contains(&b) && a != b,
-        "the passage is on the wall and the band {faces:?}: {passage:?}"
+        "the side change is on the wall and the band {faces:?}: {side_change:?}"
     );
     assert!(
-        passage.sides[0] * passage.sides[1] < 0.0,
-        "the passage's two ends lie on opposite sides: {passage:?}"
+        side_change.distances[0] * side_change.distances[1] < 0.0,
+        "the side change's two ends lie on opposite sides: {side_change:?}"
     );
 }
 

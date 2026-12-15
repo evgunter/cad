@@ -1951,7 +1951,7 @@ impl Sweep {
                 lower_refusal: None,
                 upper_refusal: None,
                 violation: None,
-                passage: None,
+                side_change: None,
                 within: None,
                 box_dependent: core::cell::Cell::new(None),
                 verify,
@@ -2084,7 +2084,7 @@ impl Sweep {
                 lower_refusal,
                 upper_refusal,
                 violation,
-                passage,
+                side_change,
                 within,
                 ..
             } = q;
@@ -2095,7 +2095,7 @@ impl Sweep {
             let decided = region.decided();
 
             let verdict = match (
-                passage,
+                side_change,
                 violation,
                 lower_refusal,
                 self.bound.upper(),
@@ -2313,7 +2313,7 @@ struct Bound<'q, W, F> {
     /// The lower bound's verified violation, which ends the sweep.
     violation: Option<W>,
     /// Two cells shown to cross, which ends the sweep.
-    passage: Option<SideChange>,
+    side_change: Option<SideChange>,
     /// The upper bound's verified proof, which closes its question.
     within: Option<W>,
     /// The verifier's word on the last offer ([`Enclosure::box_dependent`]).
@@ -2399,7 +2399,7 @@ impl<W, F> Bound<'_, W, F> {
     /// violation, or an upper bound's proof where there is no lower one.
     fn answered(&self) -> bool {
         self.violation.is_some()
-            || self.passage.is_some()
+            || self.side_change.is_some()
             || (self.sweep.bound.lower().is_none() && self.within.is_some())
     }
 
@@ -2718,9 +2718,9 @@ where
                     } else {
                         injective::certify_pair_in(&px, &py, near, band, faces)
                     };
-                    // A pair of two faces the certificate splits may be shown
-                    // to cross instead: read only there, where no certificate
-                    // holds, so a body the certificate certifies pays nothing.
+                    // A pair of two faces the certificate splits may be
+                    // shown to cross instead; no pair the certificate
+                    // certifies or refuses is asked.
                     if !same && matches!(read, Outcome::Split { .. }) {
                         let region = &mut self.region;
                         let mut inside = |side_b: bool, u: (f64, f64), v: (f64, f64)| {
@@ -2772,7 +2772,7 @@ where
                     }
                     Outcome::Crosses(p) => {
                         walk.receipt.violated += 1;
-                        self.passage = Some(p);
+                        self.side_change = Some(p);
                         return ControlFlow::Break(());
                     }
                     Outcome::Cusp { .. } => {
@@ -6886,7 +6886,7 @@ pub enum Embedding {
     /// (a coincidence; a separation in the band is declined, and two faces
     /// that share an edge are never told one, since distance only clears
     /// their pairs), or a pair of cells shown to cross by a change of side
-    /// (a passage).
+    /// ([`SideChange`]).
     Crosses(Crossing),
     /// The engine could not certify the scope embedded: never read as
     /// [`Self::Embedded`].
@@ -6894,7 +6894,7 @@ pub enum Embedding {
 }
 
 /// **A verified self-intersection**: the verdict door's witness.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Crossing {
     /// Two points of pieces that do not meet, decided within ε of each
     /// other: the verifier's.
@@ -6909,9 +6909,9 @@ pub enum Crossing {
         /// [`SELF_INTERSECTION_GAP`].
         distance: f64,
     },
-    /// A passage: a path of one face through another, shown by a change
-    /// of side; the walk's ([`SideChange`]).
-    SideChange(SideChange),
+    /// A path of one face through another, shown by a change of side:
+    /// the walk's ([`SideChange`]).
+    SideChange(Box<SideChange>),
 }
 
 impl Crossing {
@@ -6928,8 +6928,9 @@ impl Crossing {
 
 /// **Two cells shown to cross** (`[topology.tiers]`): a path in one
 /// face's cell from one side of the other face's carrier to the other,
-/// each side decided past the band, the path inside its face, and every
-/// point where the path can meet that carrier inside the other face.
+/// each side decided past the band, the path's cell inside its face, and
+/// every point where the path can meet that carrier inside the other
+/// face.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SideChange {
     /// The face whose path crosses, then the face it crosses.
@@ -6939,11 +6940,14 @@ pub struct SideChange {
     /// The other face's carrier's signed distance at each end, metres:
     /// its end nearest zero, past the band, the first positive and the
     /// second negative.
-    pub sides: [f64; 2],
+    pub distances: [f64; 2],
     /// Where it crosses: a rectangle of the second face's chart holding
     /// every point where the path can meet its carrier, decided inside
     /// the face.
     pub at: ((f64, f64), (f64, f64)),
+    /// The same points in space: a box, its low corner then its high
+    /// one, holding every point of the path that can meet the carrier.
+    pub place: [[f64; 3]; 2],
 }
 
 /// [`embedded`]'s answer and the cells it rests on.
@@ -7056,7 +7060,7 @@ pub fn embedded<
     let verdict = match report.verdict {
         BoundVerdict::Holds => Embedding::Embedded,
         BoundVerdict::Violated(crossing) => Embedding::Crosses(crossing),
-        BoundVerdict::Crossed(passage) => Embedding::Crosses(Crossing::SideChange(passage)),
+        BoundVerdict::Crossed(c) => Embedding::Crosses(Crossing::SideChange(Box::new(c))),
         BoundVerdict::Refused(refusal) => Embedding::Refused(refusal),
         BoundVerdict::Within(_) | BoundVerdict::Exceeded => {
             unreachable!("the strict question has no upper bound")
@@ -10875,7 +10879,7 @@ mod first_finding_rows {
                 lower_refusal: None,
                 upper_refusal: None,
                 violation: None,
-                passage: None,
+                side_change: None,
                 within: None,
                 box_dependent: core::cell::Cell::new(None),
                 verify: |_: Candidate<'_, '_, Interval>| Err::<(), _>("declined".to_owned()),
@@ -10943,7 +10947,7 @@ mod first_finding_rows {
             lower_refusal: None,
             upper_refusal: None,
             violation: None,
-            passage: None,
+            side_change: None,
             within: None,
             box_dependent: core::cell::Cell::new(None),
             verify: |_: Candidate<'_, '_, Interval>| Err::<(), _>("declined".to_owned()),
@@ -12200,7 +12204,7 @@ mod pole_part_rows {
             lower_refusal: None,
             upper_refusal: None,
             violation: None,
-            passage: None,
+            side_change: None,
             within: None,
             box_dependent: core::cell::Cell::new(None),
             verify: |_: Candidate<'_, '_, f64>| Err::<(), _>("unasked".to_owned()),

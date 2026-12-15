@@ -66,6 +66,11 @@ pair whose cell is decided past
 the band on both sides of the other face's surface, with the path's
 meeting point placed inside the other face's trim. The witness is
 `Crossing::SideChange`. The tipped base, the seam cylinder, the mitre and
-the tongue crossings are told `Crosses` with a passage. Free-form
-carriers have no side and still refuse; that is
+the tongue crossings are told `Crosses` with a side change. What it
+does not show still refuses: a crossed face that is not a plane or a
+cylinder (the placement is `chart_placement`'s; a cone, sphere or
+torus face is crossed only the other way round, and two such faces or
+a spline or fit not at all), a pair the certificate answers `Cusp` or
+`Refuse` (never asked), and a crossing only a longer path among the
+nine stations shows (only the shortest opposite pair is read). That is
 `a-crossing-between-free-form-faces-that-meet-has-no-side-to-read`.

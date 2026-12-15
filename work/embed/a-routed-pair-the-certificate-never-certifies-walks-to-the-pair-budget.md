@@ -38,7 +38,7 @@ crossing no deeper than the band), and what no reading presents:
 | topo `tongue_rows::…::the_control_tongue_is_never_told_it_crosses` (valid, uncertified) | refused | 76 to 78 s |
 | sweep `self_intersection_proves_injectivity::a_flat_cone_on_its_base_is_never_told_it_crosses` (valid, uncertified) | refused | 80 s |
 | topo `tongue_rows::…::a_dip_no_deeper_than_the_band_is_never_told_it_crosses` (half a band deep) | `Budget{Pairs}` | 59 / 62 s |
-| sweep `self_intersection_proves_injectivity::the_carvetail_fold_is_refused_at_its_seam_and_never_holds` (NURBS walls, no side) | `Budget{Pairs}` below ε 1e-7 | 7 s |
+| sweep `self_intersection_proves_injectivity::the_carvetail_fold_is_refused_at_its_seam_or_the_pair_budget_and_never_holds` (NURBS walls, no side) | `Budget{Pairs}` below ε 1e-7 | 7 s |
 
 **Why no stop is kept.** A stop at pair depth 40 refused PR 9056's body
 row (`topo a_thin_faces_middle_is_read_as_its_strip::the_corners_bodies_read_their_thin_faces_middles_just_under_its_offer`),
