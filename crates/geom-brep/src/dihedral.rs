@@ -121,6 +121,46 @@
 //! an escalation, never a class. The two faces' arms and the reach are
 //! folded in one place for both doors
 //! ([`crate::ReachBounds::folded`]).
+//!
+//! # A spline face's jet
+//!
+//! The whole-edge fold reads a spline face beside an edge as it reads an
+//! analytic one, off the face's jet at each station: an analytic face by
+//! its carrier's implicit form at the point, a spline face by its chart's
+//! jet at the station's parameters on the face's own sheet, read off the
+//! edge's pcurve on that face (C4). Both are one `FaceJet`. Its normal is
+//! the implicit gradient or the chart's `S_u × S_v`; its bend along a
+//! direction `d̂` of its tangent plane is `d̂ᵀ∇²F d̂ / |∇F|` or
+//! `−II(d̂,d̂)/I(d̂,d̂)`, one quantity — the normal curvature along `d̂`
+//! toward the normal's negation — so `κ_rel` ([`crate::tangent_jet`]) and
+//! the first-order wedge are one reading at a station whichever kinds
+//! meet.
+//!
+//! What the stations read is not yet what an analytic pair's walk
+//! certifies. No drift bound covers a walk beside a spline face, so its
+//! second-order walk never reads `Determinate`: a seam or an end beside
+//! one carries `Bend::UnderDetermined` and is never marked tangent, and a
+//! crease is read at the stations alone, with nothing bounding the
+//! dihedral's sign between them (tier 3 then certifies no class for it;
+//! `work/embedsmooth/a-spline-faces-smooth-edge-walk-carries-no-drift-bound.md`).
+//!
+//! The chart's normal is read only where the chart has one. A station
+//! escalates at [`WedgeRung::Normal`] where its chart point is within the
+//! band of an irregular point by a one-point estimate of the distance to
+//! one (`"dihedral_side_regular"`: the estimate extrapolates `S_u × S_v`
+//! linearly and is no bound), or where `S_u` and `S_v` are within the
+//! band of parallel over the reach (`"wedge_chart_conditioning"`); a
+//! spline face given no image of the edge escalates at
+//! [`WedgeRung::Image`]. Where the station's own chart parameter lies on
+//! a line the normal may break across (a crease run, a closed seam), it
+//! reads the face at the line on the side the walk comes from and the
+//! side it leaves on, and pairs the two faces side by side: an edge
+//! crossing the line meets one normal on both sides, since both are
+//! normal to the edge's tangent and the line's; an edge along it meets
+//! the side its loop's material lies on. Its curvature arm is the radius
+//! of the chart's largest principal curvature at the jet, read at the
+//! point as an analytic face's is, not bracketed as the seam's door
+//! brackets it: the arm meters the station's own wedge.
 
 use core::ops::ControlFlow;
 
@@ -389,7 +429,19 @@ pub(crate) fn classify_levered<T: Decide>(
     reach: ReachBounds<'_, T>,
     band: Band,
 ) -> Result<(Dihedral<T>, geom_core::MarginDiag), LeverEscalation> {
-    read_dihedral(s1, s2, p, reach, band).map_err(FirstOrderEscalation::into_lever)
+    classify_faces(FaceJet::Implicit(s1), FaceJet::Implicit(s2), p, reach, band)
+}
+
+/// [`classify_levered`] of two faces each read by its kind
+/// ([`FaceJet`]): the whole-edge fold's class reading.
+pub(crate) fn classify_faces<T: Decide>(
+    f1: FaceJet<'_, T>,
+    f2: FaceJet<'_, T>,
+    p: Point3<T>,
+    reach: ReachBounds<'_, T>,
+    band: Band,
+) -> Result<(Dihedral<T>, geom_core::MarginDiag), LeverEscalation> {
+    read_faces(f1, f2, p, reach, band).map_err(FirstOrderEscalation::into_lever)
 }
 
 /// The first-order reading at `p` as its token, with the wedge
@@ -402,8 +454,21 @@ fn read_dihedral<T: Decide>(
     reach: ReachBounds<'_, T>,
     band: Band,
 ) -> Result<(Dihedral<T>, geom_core::MarginDiag), FirstOrderEscalation> {
-    let (g1, g2) = (implicit_gradient(s1, p), implicit_gradient(s2, p));
-    let arm = folded_lever_arm(s1, s2, p, reach);
+    read_faces(FaceJet::Implicit(s1), FaceJet::Implicit(s2), p, reach, band)
+}
+
+/// [`read_dihedral`] of two faces each read by its kind ([`FaceJet`]):
+/// each face's chart normal, levered over the reach folded with both
+/// faces' curvature arms ([`folded_lever_arm`]'s fold).
+fn read_faces<T: Decide>(
+    f1: FaceJet<'_, T>,
+    f2: FaceJet<'_, T>,
+    p: Point3<T>,
+    reach: ReachBounds<'_, T>,
+    band: Band,
+) -> Result<(Dihedral<T>, geom_core::MarginDiag), FirstOrderEscalation> {
+    let (g1, g2) = (f1.normal(p), f2.normal(p));
+    let arm = reach.folded(f1.arm(p)).folded(f2.arm(p));
     let (class, margin) = wedge_of(g1, g2, arm, band)?;
     let reading = Reading {
         gradients: [g1, g2],
@@ -654,6 +719,7 @@ impl<T: Real> Reading<T> {
 /// direction cannot be paired with a point it was not read at.
 #[derive(Clone, Copy, Debug)]
 pub struct Station<T: Real> {
+    t: T,
     p: Point3<T>,
     tau: geom_core::Vec3<T>,
 }
@@ -666,7 +732,13 @@ impl<T: Real> Station<T> {
         T: Decide,
     {
         let (p, tau) = carrier.ders1(t);
-        Self { p, tau }
+        Self { t, p, tau }
+    }
+
+    /// The carrier's parameter at the point.
+    #[must_use]
+    pub const fn param(&self) -> T {
+        self.t
     }
 
     /// The point.
@@ -682,11 +754,91 @@ impl<T: Real> Station<T> {
     }
 }
 
+/// **One face of a wedge at a point**, as the wedge's readers take it
+/// (module docs, "A spline face's jet"): an analytic face by its
+/// carrier's implicit form at the point, a spline face by its chart's
+/// jet at the point's parameters on its own sheet. Either reads the
+/// face's chart normal, its curvature arm and its bend along a direction
+/// of its tangent plane, so the first-order wedge and `κ_rel` are one
+/// reading whichever kinds meet.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum FaceJet<'a, T: Real> {
+    /// An analytic face, read off its implicit form at the point.
+    Implicit(&'a Surface<T>),
+    /// A spline face, read off its chart's jet at the point's parameters.
+    Chart(geom::SurfaceJet<T>),
+}
+
+impl<T: Real> FaceJet<'_, T> {
+    /// The face's chart normal at `p`, unnormalized: the implicit
+    /// gradient, or `S_u × S_v`.
+    pub(crate) fn normal(&self, p: Point3<T>) -> geom_core::Vec3<T> {
+        match self {
+            Self::Implicit(s) => implicit_gradient(s, p),
+            Self::Chart(jet) => jet.du.cross(jet.dv),
+        }
+    }
+
+    /// The face's curvature arm at `p`: its kind's own length scale
+    /// ([`curvature_lever_arm`]), or the radius of a chart's largest
+    /// principal curvature at the jet
+    /// ([`crate::curvature_arm::chart_jet_arm`]).
+    pub(crate) fn arm(&self, p: Point3<T>) -> geom_core::Lever<T> {
+        match self {
+            Self::Implicit(s) => curvature_lever_arm(s, p),
+            Self::Chart(jet) => {
+                crate::curvature_arm::chart_jet_arm(jet, geom_core::Lever::session_box())
+            }
+        }
+    }
+
+    /// The face's bend at `p` along the unit direction `d_hat`, against
+    /// its own normal ([`Self::normal`], of length `length`): on an
+    /// implicit form `d̂ᵀ∇²F d̂ / |∇F|`, on a chart `−II(d̂,d̂)/I(d̂,d̂)`
+    /// with `d̂` taken into the chart's tangent plane. The two are one
+    /// quantity, the normal curvature along `d̂` measured toward the
+    /// normal's negation, so a sphere read either way bends `+1/r` about
+    /// its outward normal.
+    pub(crate) fn bend(&self, p: Point3<T>, d_hat: geom_core::Vec3<T>, length: T) -> T {
+        match self {
+            Self::Implicit(s) => crate::implicit::implicit_hessian_form(s, p, d_hat) / length,
+            Self::Chart(jet) => {
+                let forms = crate::shape_operator::FundamentalForms::of_jet(jet);
+                let (along_u, along_v) = (d_hat.dot(jet.du), d_hat.dot(jet.dv));
+                let a = (forms.g * along_u - forms.f * along_v) / forms.a;
+                let b = (forms.e * along_v - forms.f * along_u) / forms.a;
+                let two = T::from_f64(2.0);
+                let (aa, bb) = (a.powi(2), b.powi(2));
+                let second = aa * forms.l + two * a * b * forms.m + bb * forms.n;
+                let first = aa * forms.e + two * a * b * forms.f + bb * forms.g;
+                -(second / first)
+            }
+        }
+    }
+}
+
 /// **Which decision of an edge's wedge could not be taken**: the one
 /// rung vocabulary of [`classify_dihedral`], its tokens' questions and
 /// the whole-edge fold ([`crate::edge_wedge_over`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WedgeRung {
+    /// A spline face's normal at a station: the station's chart point
+    /// within the band of an irregular point of the chart, its tangents
+    /// too near parallel, a line the normal may break across read on no
+    /// one side, or another sheet of the chart within the band
+    /// ([`mod@crate::dihedral_side`]'s station reader).
+    Normal,
+    /// A spline face given no image of the station on its chart
+    /// (`"wedge_chart_image"`): the kernel holds no chart point to read
+    /// its normal at, which no band decides.
+    Image,
+    /// What a spline face's stations agree on, carried across the spans
+    /// between them (`"wedge_chart_span"`): a crease's class and sign, or
+    /// a smooth join, read at every station beside a spline face, which
+    /// no drift bound yet carries from one station to the next
+    /// (`work/embedsmooth/a-spline-faces-smooth-edge-walk-carries-no-drift-bound.md`).
+    /// The kernel certifies no class there; no band decides it.
+    Span,
     /// The folded lever arm the wedge is metered over
     /// ([`DIHEDRAL_ARM`], `"dihedral_arm"`).
     Arm,
@@ -704,6 +856,18 @@ pub enum WedgeRung {
     /// Which end of the wedge, 0 or 2π, opposed faces make
     /// (`"material_cusp_side"`).
     End,
+}
+
+impl WedgeRung {
+    /// **Whether the rung is a limit of the kernel's reading of a
+    /// spline face** ([`Self::Normal`], [`Self::Image`], [`Self::Span`])
+    /// rather than a decision on a margin of the wedge: no size of the
+    /// wedge and no tolerance moves it, so a refusal at it ends in no
+    /// way through yet, not in a sized or levered recourse.
+    #[must_use]
+    pub const fn is_chart_limit(self) -> bool {
+        matches!(self, Self::Normal | Self::Image | Self::Span)
+    }
 }
 
 /// An escalation of an edge's wedge, with the rung that raised it and,
@@ -1327,7 +1491,7 @@ pub(crate) fn interior_stations<T: Decide>(
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct JetStation<T: Real> {
     /// The pair's jet at the point along the carrier tangent
-    /// ([`crate::tangent_jet`]).
+    /// ([`crate::tangent_jet`], each face read by its kind).
     pub(crate) jet: crate::TangentJet<T>,
     /// The folded lever arm at the point ([`folded_lever_arm`]).
     pub(crate) arm: geom_core::Lever<T>,
@@ -1390,27 +1554,34 @@ pub(crate) enum SecondOrderWalk<B> {
 /// `κ_rel` can drift between a station and the points it stands for, and
 /// the span's end samples, which no station reads.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct WalkSpan<T: Real> {
+pub(crate) struct WalkSpan<'f, T: Real> {
     /// [`crate::TangentSpanBounds::kappa_drift`] at the walk's step;
     /// `None` outside the tangency certificate's lane.
     drift: Option<T>,
-    /// The span's two ends, where it has ends.
-    ends: Option<[Station<T>; 2]>,
+    /// The span's two ends with the faces read there, where it has ends.
+    ends: Option<[ReadStation<'f, T>; 2]>,
 }
 
-impl<T: Decide> WalkSpan<T> {
+/// A station with the two faces read at it.
+type ReadStation<'f, T> = (Station<T>, [FaceJet<'f, T>; 2]);
+
+impl<'f, T: Decide> WalkSpan<'f, T> {
     /// An edge's span `[t0, t1]` on `carrier`, read at the certification
     /// schedule ([`interior_stations`]), its two ends included.
     pub(crate) fn along(
-        s1: &Surface<T>,
-        s2: &Surface<T>,
+        s1: &'f Surface<T>,
+        s2: &'f Surface<T>,
         carrier: &geom::Curve3<T>,
         t0: T,
         t1: T,
     ) -> Self {
+        let faces = [FaceJet::Implicit(s1), FaceJet::Implicit(s2)];
         Self {
             drift: crate::tangent_span_bounds(s1, s2, carrier, t0, t1).map(|b| b.kappa_drift),
-            ends: Some([Station::on(carrier, t0), Station::on(carrier, t1)]),
+            ends: Some([
+                (Station::on(carrier, t0), faces),
+                (Station::on(carrier, t1), faces),
+            ]),
         }
     }
 
@@ -1424,6 +1595,17 @@ impl<T: Decide> WalkSpan<T> {
         Self {
             drift: crate::tangent::tangent_step_bounds(s1, s2, carrier, step)
                 .map(|b| b.kappa_drift),
+            ends: None,
+        }
+    }
+
+    /// A span no drift bound covers: a pair with a spline face, which
+    /// the tangency certificate's lane declines
+    /// ([`crate::tangent_span_bounds`]), so its bend is never certified
+    /// along the span.
+    pub(crate) const fn undrifted() -> Self {
+        Self {
+            drift: None,
             ends: None,
         }
     }
@@ -1501,19 +1683,17 @@ fn least_station<'r, T: Real>(
 ///
 /// The walk assumes the caller has established the contact as smooth
 /// first-order at every station; it does not gate.
-pub(crate) fn second_order_walk<T: Decide, H: StationHook<T>>(
-    s1: &Surface<T>,
-    s2: &Surface<T>,
-    stations: impl IntoIterator<Item = (Station<T>, H::Item)>,
-    span: &WalkSpan<T>,
+pub(crate) fn second_order_walk<'f, T: Decide, H: StationHook<T>>(
+    stations: impl IntoIterator<Item = (Station<T>, [FaceJet<'f, T>; 2], H::Item)>,
+    span: &WalkSpan<'f, T>,
     reach: ReachBounds<'_, T>,
     band: Band,
     hook: &mut H,
 ) -> SecondOrderWalk<H::Break> {
-    let read = |station: &Station<T>| {
-        let arm = folded_lever_arm(s1, s2, station.p, reach);
+    let read = |station: &Station<T>, [f1, f2]: [FaceJet<'f, T>; 2]| {
+        let arm = reach.folded(f1.arm(station.p)).folded(f2.arm(station.p));
         let jet = JetStation {
-            jet: crate::tangent::tangent_jet(s1, s2, station.p, station.tau),
+            jet: crate::tangent::jet_of(f1, f2, station.p, station.tau),
             arm: arm.below(),
         };
         (jet, arm)
@@ -1523,8 +1703,8 @@ pub(crate) fn second_order_walk<T: Decide, H: StationHook<T>>(
     // The first station whose bend read in band: the walk reads on past
     // it, so the stations after it are read too.
     let mut in_band = None;
-    for (station, item) in stations {
-        let read_at = read(&station);
+    for (station, faces, item) in stations {
+        let read_at = read(&station, faces);
         let station = &read_at.0;
         if let ControlFlow::Break(b) = hook.before_decision(station, &item) {
             return SecondOrderWalk::Stopped(b);
@@ -1553,20 +1733,24 @@ pub(crate) fn second_order_walk<T: Decide, H: StationHook<T>>(
     if least.is_none() {
         return SecondOrderWalk::Determinate;
     }
-    for end in span.ends.iter().flatten() {
-        let (station, arm) = read(end);
+    // Only a drift bound certifies the span, so the ends are read only
+    // under one.
+    let Some(drift) = span.drift else {
+        return SecondOrderWalk::Separated;
+    };
+    for &(end, faces) in span.ends.iter().flatten() {
+        let (station, arm) = read(&end, faces);
         least = least_station(least, station.jet.kappa_rel.abs(), arm);
     }
-    match (least, span.drift) {
-        (Some((kappa_min, arm)), Some(drift)) => match tube_separation(kappa_min, drift, arm, band)
-        {
+    match least {
+        Some((kappa_min, arm)) => match tube_separation(kappa_min, drift, arm, band) {
             Ok(Decided {
                 sign: Sign::Positive,
                 ..
             }) => SecondOrderWalk::Determinate,
             Ok(_) | Err(_) => SecondOrderWalk::Separated,
         },
-        _ => SecondOrderWalk::Separated,
+        None => SecondOrderWalk::Separated,
     }
 }
 
@@ -1715,8 +1899,9 @@ pub fn must_carry_over_edge<T: Decide>(
     reach: ReachBounds<'_, T>,
     band: Band,
 ) -> MustCarryVerdict {
-    let stations = interior_stations(carrier, t0, t1);
-    let reads = match crate::edge_wedge::class_pass(s1, s2, stations, reach, band) {
+    let faces = [FaceJet::Implicit(s1), FaceJet::Implicit(s2)];
+    let stations = interior_stations(carrier, t0, t1).map(|(i, station)| (i, station, faces));
+    let reads = match crate::edge_wedge::class_pass(stations, reach, band) {
         Ok(reads) => reads,
         Err((i, escalation)) => {
             return MustCarryVerdict::InBand(MustCarryEscalation::from(escalation).at_station(i));
@@ -1731,9 +1916,7 @@ pub fn must_carry_over_edge<T: Decide>(
             .map_or(MustCarryVerdict::Transverse, MustCarryVerdict::Mixed);
     }
     let bend = match second_order_walk(
-        s1,
-        s2,
-        reads.into_iter().map(|read| (read.station, ())),
+        reads.into_iter().map(|read| (read.station, read.faces, ())),
         &WalkSpan::along(s1, s2, carrier, t0, t1),
         reach,
         band,
@@ -3307,10 +3490,9 @@ mod tests {
             geom_core::UnitVec3::exact_y(),
         );
         let (s1, s2) = (cylinder(1.0), cylinder(r2));
+        let faces = [FaceJet::Implicit(&s1), FaceJet::Implicit(&s2)];
         second_order_walk(
-            &s1,
-            &s2,
-            interior_stations(&axis, f(0.0), f(1.0)).map(|(_, station)| (station, ())),
+            interior_stations(&axis, f(0.0), f(1.0)).map(|(_, station)| (station, faces, ())),
             &WalkSpan::along(&s1, &s2, &axis, f(0.0), f(1.0)),
             crate::ReachBounds::exact(fixture_lever(f(1.0))),
             band(),
