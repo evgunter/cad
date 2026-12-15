@@ -33,8 +33,9 @@ use geom_core::{Band, Decide, Margin, Real};
 
 use crate::dihedral::{
     Convexity, Dihedral, FaceJet, JetStation, MaterialPairing, MixedStations, SecondOrderWalk,
-    Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung, classify_faces,
-    decide_nonzero_reported, interior_stations, material_kappa_rel, second_order_walk,
+    SpanBend, Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung,
+    classify_faces, decide_nonzero_reported, interior_stations, material_kappa_rel,
+    second_order_walk,
 };
 
 /// Whether two faces that meet smoothly along an edge separate at second
@@ -193,6 +194,9 @@ pub struct WedgeWalk<'a, T: Real> {
     /// the face is a spline face: the chart parameters its jet is read at,
     /// station by station ([`Self::on_charts`]).
     images: [Option<SideImage<T>>; 2],
+    /// The reader of a spline face's chart curvature over each span's
+    /// image ([`Self::bounded_by`]); `None` where the walk has none.
+    reader: Option<crate::WindowReader<T>>,
     /// Whether plus's half-edge walks the carrier's increasing parameter
     /// and minus's the other way, as an edge's walk does; a rim's faces
     /// ride it on their own edges, whose ways the walk does not know.
@@ -228,6 +232,7 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
             span: (t0, t1),
             around: None,
             images: [None, None],
+            reader: None,
             walked: true,
             first,
             rest,
@@ -246,6 +251,78 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
             images: [plus, minus],
             ..self
         }
+    }
+
+    /// **The walk with its spline faces' curvature bounded over every
+    /// span**, an edge's from its start through its stations to its end
+    /// and a rim's from phase to phase, read through `lane` on each face's image
+    /// ([`Self::on_charts`], whose images it reads, so it is called after
+    /// them): the chart's certified curvature over the image's box of
+    /// the span ([`crate::NurbsLane::window_curvatures`]). Without it, or
+    /// where a span's image has no box or no bound, what the stations
+    /// agree on beside a spline face certifies nothing
+    /// ([`WedgeRung::Span`]).
+    #[must_use]
+    pub fn bounded_by(self, lane: Option<impl crate::NurbsLaneOf<T>>) -> Self {
+        Self {
+            reader: lane.map(crate::NurbsLaneOf::window_reader),
+            ..self
+        }
+    }
+
+    /// One face's bend over `span`, its chart cut into cells at
+    /// `resolution` ([`crate::CellResolution`]): `None` where the face is
+    /// analytic, the walk has no reader, the face no image, or the span's
+    /// image no box or no bound.
+    fn chart_bend(
+        &self,
+        face: crate::SideFace<'a, T>,
+        image: Option<&SideImage<T>>,
+        resolution: crate::CellResolution,
+        span: &WalkSpanEnds<T>,
+    ) -> Option<SpanBend<T>> {
+        let (chart, image, reader) = (face.surface.spline_chart()?, image?, self.reader?);
+        let bound = reader(chart, &[image.window(span)?], resolution)
+            .into_iter()
+            .next()??;
+        // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_bend:
+        //   a chart's certified curvature bound over a span, entering T
+        let lift = T::from_computed;
+        // The cells read `κ = II/I` about `S_u × S_v`; the walk's bend is
+        // its negation about the same normal.
+        Some(SpanBend {
+            sum_lo: -lift(bound.sum_hi),
+            sum_hi: -lift(bound.sum_lo),
+            torsion: lift(bound.torsion),
+        })
+    }
+
+    /// **The walk's spans**: each pair of neighbouring points of its
+    /// schedule, with the stations among them. An edge's run from its
+    /// start through its stations to its end, so its first and last span
+    /// each have one station; a rim's go from each phase to the next all
+    /// the way round, the last back to the first a turn on.
+    fn spans(&self) -> Vec<WalkSpanEnds<T>> {
+        let stations: Vec<_> = self.stations().collect();
+        let between = |a: (Option<u32>, Station<T>), b: (Option<u32>, Station<T>)| WalkSpanEnds {
+            ends: [a.1, b.1],
+            read: [a.0, b.0],
+        };
+        let read = |&(i, station): &(u32, Station<T>)| (Some(i), station);
+        let mut points: Vec<_> = stations.iter().map(read).collect();
+        match self.around {
+            None => {
+                let (t0, t1) = self.span;
+                points.insert(0, (None, Station::on(self.carrier, t0)));
+                points.push((None, Station::on(self.carrier, t1)));
+            }
+            Some(step) => {
+                let (first, _) = stations[0];
+                let (_, last) = stations[stations.len() - 1];
+                points.push((Some(first), Station::on(self.carrier, last.param() + step)));
+            }
+        }
+        points.windows(2).map(|w| between(w[0], w[1])).collect()
     }
 
     /// **A closed rim's walk**: the circle `circle` at `n` uniform phases
@@ -275,6 +352,7 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
             span: (T::from_f64(0.0), T::from_f64(core::f64::consts::TAU)),
             around: Some(at(1)),
             images: [None, None],
+            reader: None,
             walked: false,
             first: (0, phase(0)),
             rest: (1..n.get()).map(|i| (i, phase(i))).collect(),
@@ -290,16 +368,49 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
     /// at the certification schedule, ends included; a rim's at its
     /// phases' own step, all the way round.
     /// A walk with a spline face is outside the certificate's lane, so
-    /// no drift bound covers its span.
-    fn walk_span(&self) -> WalkSpan<'a, T> {
+    /// no drift bound covers its span: its faces' bends enclosed over
+    /// each span do ([`WalkSpan::enclosed`], [`Self::span_bends`]).
+    fn walk_span(&self) -> WalkSpan<'_, T> {
         let (s1, s2) = (self.plus.surface, self.minus.surface);
         if s1.spline_chart().is_some() || s2.spline_chart().is_some() {
-            return WalkSpan::undrifted();
+            return WalkSpan::enclosed(self);
         }
         match self.around {
             None => WalkSpan::along(s1, s2, self.carrier, self.span.0, self.span.1),
             Some(step) => WalkSpan::around(s1, s2, self.carrier, step),
         }
+    }
+
+    /// Both faces' bends over `span`, plus's first: an analytic face's its
+    /// kind's ([`SpanBend::of_implicit`]), a spline face's its chart's at
+    /// `resolution` ([`Self::chart_bend`]). `None` where a face has none
+    /// there.
+    fn span_bend(
+        &self,
+        span: &WalkSpanEnds<T>,
+        resolution: crate::CellResolution,
+    ) -> Option<[SpanBend<T>; 2]> {
+        let side = |face: crate::SideFace<'a, T>, image: &Option<SideImage<T>>| match face
+            .surface
+            .spline_chart()
+        {
+            None => SpanBend::of_implicit(face.surface),
+            Some(_) => self.chart_bend(face, image.as_ref(), resolution, span),
+        };
+        Some([
+            side(self.plus, &self.images[0])?,
+            side(self.minus, &self.images[1])?,
+        ])
+    }
+
+    /// Both faces' bends over every span ([`Self::spans`],
+    /// [`crate::dihedral::SpanBends`]); `None` where a face has none over
+    /// some span.
+    fn span_bends(&self, resolution: crate::CellResolution) -> Option<Vec<[SpanBend<T>; 2]>> {
+        self.spans()
+            .iter()
+            .map(|span| self.span_bend(span, resolution))
+            .collect()
     }
 
     /// The two faces at `station`, each read by its kind
@@ -391,6 +502,12 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
     }
 }
 
+impl<T: Decide> crate::dihedral::SpanBends<T> for WedgeWalk<'_, T> {
+    fn span_bends(&self, resolution: crate::CellResolution) -> Option<Vec<[SpanBend<T>; 2]>> {
+        Self::span_bends(self, resolution)
+    }
+}
+
 /// **A spline face's image of a walk's locus on its chart**, the chart
 /// parameters a station's jet is read at ([`WedgeWalk::on_charts`]): the
 /// face's pcurve of the walk's own edge, on the carrier's parameter
@@ -426,6 +543,19 @@ impl<T: Decide> SideImage<T> {
         }
     }
 
+    /// The image's box of `span` on the chart ([`crate::Pcurve::chart_box`]):
+    /// over the parameters between its two ends', on the walk's carrier or
+    /// on the face's own. `None` where an end's point has no parameter on
+    /// the face's own carrier.
+    fn window(&self, span: &WalkSpanEnds<T>) -> Option<crate::ChartWindow<T>> {
+        let [a, b] = span.ends.map(|end| match &self.own {
+            None => Some(end.param()),
+            Some((carrier, near)) => carrier.param_near(end.point(), *near),
+        });
+        let (a, b) = (a?, b?);
+        Some(self.pcurve.chart_box(a.min(b), a.max(b)))
+    }
+
     /// The chart parameters at `station`; `None` where its point has no
     /// parameter on the face's own carrier.
     fn at(&self, station: &Station<T>) -> Option<(T, T)> {
@@ -436,6 +566,14 @@ impl<T: Decide> SideImage<T> {
         let q = self.pcurve.eval(t);
         Some((q.x, q.y))
     }
+}
+
+/// **One span of a walk** ([`WedgeWalk::spans`]): its two ends, each
+/// with its station's sample where it is one.
+#[derive(Clone, Copy, Debug)]
+struct WalkSpanEnds<T: Real> {
+    ends: [Station<T>; 2],
+    read: [Option<u32>; 2],
 }
 
 /// One station's first-order read: a signed corner, or a tangency with
@@ -541,46 +679,22 @@ fn fold<T: Decide>(
     side: Role,
     in_band: BendInBand,
 ) -> WedgeVerdict {
-    walk.spanned(station_fold(walk, reach, band, side, in_band), band)
+    let stations = match read_stations(walk, reach, band) {
+        Ok(stations) => stations,
+        Err(escalation) => return WedgeVerdict::InBand(escalation),
+    };
+    let verdict = station_fold(walk, &stations, reach, band, side, in_band);
+    walk.spanned(verdict, &stations, reach, band)
 }
 
-impl<T: Real> WedgeWalk<'_, T> {
-    /// **What the stations' reading certifies of the whole walk.** A
-    /// station's reading proves what it sees there: a sign or class that
-    /// changes between stations is mixed, a lamina is one, an escalation
-    /// is the station's. A reading the stations agree on is a class of
-    /// the whole edge only where a bound carries it across the spans
-    /// between them; beside a spline face none does yet, so a crease, a
-    /// seam or a wedge end read there escalates at [`WedgeRung::Span`]
-    /// and certifies nothing.
-    fn spanned(&self, verdict: WedgeVerdict, band: Band) -> WedgeVerdict {
-        let spline_beside = self.plus.surface.spline_chart().is_some()
-            || self.minus.surface.spline_chart().is_some();
-        match verdict {
-            WedgeVerdict::Crease { .. } | WedgeVerdict::Seam { .. } | WedgeVerdict::End { .. }
-                if spline_beside =>
-            {
-                WedgeVerdict::InBand(WedgeEscalation::at(
-                    WedgeRung::Span,
-                    crate::dihedral_side::unread("wedge_chart_span", band),
-                ))
-            }
-            verdict => verdict,
-        }
-    }
-}
-
-/// The fold's reading at the stations alone, before [`WedgeWalk::spanned`]
-/// asks what it certifies of the spans between them.
-fn station_fold<T: Decide>(
-    walk: &WedgeWalk<'_, T>,
+/// The faces at every station of `walk`, in schedule order
+/// ([`WedgeWalk::faces_at`]); the first station whose faces are not read
+/// stops it with its escalation.
+fn read_stations<'a, T: Decide>(
+    walk: &WedgeWalk<'a, T>,
     reach: crate::ReachBounds<'_, T>,
     band: Band,
-    side: Role,
-    in_band: BendInBand,
-) -> WedgeVerdict {
-    let (plus, minus) = (walk.plus, walk.minus);
-    let senses = [plus.sense, minus.sense];
+) -> Result<Vec<StationRead<'a, T>>, WedgeEscalation> {
     let stations: Result<Vec<_>, WedgeEscalation> = walk
         .stations()
         .map(|(i, station)| {
@@ -589,11 +703,169 @@ fn station_fold<T: Decide>(
                 .map_err(|stop| stop.escalation(band).at_station(i))
         })
         .collect();
-    let stations: Vec<_> = match stations {
-        Ok(stations) => stations.into_iter().flatten().collect(),
-        Err(escalation) => return WedgeVerdict::InBand(escalation),
-    };
-    let classes = match class_pass(stations.into_iter(), reach, band) {
+    Ok(stations?.into_iter().flatten().collect())
+}
+
+/// The faces read at a station, with its sample: two entries for one
+/// station where it lies on a line a spline face's normal may break
+/// across ([`WedgeWalk::faces_at`]).
+type StationRead<'f, T> = (u32, Station<T>, [FaceJet<'f, T>; 2]);
+
+/// What a span carries from its stations ([`WedgeWalk::spanned`]).
+#[derive(Clone, Copy)]
+enum Carried {
+    /// A crease's class and sign: `(n₊ × n₋)·τ̂`, the sine of the
+    /// dihedral.
+    Sine,
+    /// A tangency's pairing: `n₊·n₋`, its cosine.
+    Cosine,
+}
+
+impl<T: Decide> WedgeWalk<'_, T> {
+    /// **What the stations' reading certifies of the whole walk.** A
+    /// station's reading proves what it sees there: a sign or class that
+    /// changes between stations is mixed, a lamina is one, an escalation
+    /// is the station's. Beside a spline face a reading the stations
+    /// agree on is a class of the whole walk only where the faces'
+    /// curvature bounds carry it across every span between them
+    /// ([`Self::covers`]); where they do not, a crease, a seam or a wedge
+    /// end read there escalates at [`WedgeRung::Span`] and certifies
+    /// nothing. Beside analytic faces alone the stations' reading stands.
+    fn spanned(
+        &self,
+        verdict: WedgeVerdict,
+        stations: &[StationRead<'_, T>],
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> WedgeVerdict {
+        let spline_beside = self.plus.surface.spline_chart().is_some()
+            || self.minus.surface.spline_chart().is_some();
+        let carried = match verdict {
+            WedgeVerdict::Crease { .. } => Carried::Sine,
+            WedgeVerdict::Seam { .. } | WedgeVerdict::End { .. } => Carried::Cosine,
+            verdict => return verdict,
+        };
+        if !spline_beside {
+            return verdict;
+        }
+        match self.covers(carried, stations, reach, band) {
+            Ok(()) => verdict,
+            Err(cause) => WedgeVerdict::InBand(cause),
+        }
+    }
+
+    /// **Whether the faces' curvature carries the stations' reading across
+    /// every span** ([`Self::spans`]). Along a curve on both faces each
+    /// face's normal turns about the curve's tangent at the curve's
+    /// geodesic torsion on that face, at most half its principal
+    /// curvatures' spread ([`SpanBend::torsion`]), so the dihedral `θ`
+    /// turns by at most `L·(τ₊ + τ₋)` over a span of length at most `L`
+    /// ([`geom::carrier_speed::length_hi`]), and its sine and cosine by
+    /// no more. A crease carries its sine's magnitude from a station into
+    /// the span, a tangency its cosine's, each as the least over the
+    /// station's reads: a span ending at one station keeps `|x| − L·τ`, and
+    /// one between two keeps the larger of `(|a| + |b| − L·τ)/2` and
+    /// `max(|a|, |b|) − L·τ`. Where that is decided positive at the
+    /// stations' least arm (`"wedge_chart_span"`), the sign of the sine,
+    /// or of the cosine, holds over the span, and with it the crease's
+    /// class and turn or the tangency's pairing.
+    ///
+    /// Each span is read on the ladder of the charts' cells
+    /// ([`crate::CellResolution::LADDER`], [`geom_core::ladder::climb`]):
+    /// one cell per knot-span cell first, and finer pieces only where the
+    /// coarser do not carry it.
+    ///
+    /// # Errors
+    ///
+    /// [`WedgeRung::Span`] at the first span not carried, with its
+    /// margin, or unread where a face has no bound over the span.
+    fn covers(
+        &self,
+        carried: Carried,
+        stations: &[StationRead<'_, T>],
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> Result<(), WedgeEscalation> {
+        use geom_core::ladder::{Answering, Climb, Rung, climb};
+        let unread = || crate::dihedral_side::unread("wedge_chart_span", band);
+        let reading = |station: &Station<T>, [f1, f2]: [FaceJet<'_, T>; 2]| {
+            let p = station.point();
+            let (n1, n2) = (f1.normal(p).normalize(), f2.normal(p).normalize());
+            let x = match carried {
+                Carried::Sine => n1.cross(n2).dot(station.tangent().normalize()),
+                Carried::Cosine => n1.dot(n2),
+            };
+            (x.abs(), reach.folded(f1.arm(p)).folded(f2.arm(p)))
+        };
+        let at = |sample: u32| {
+            stations
+                .iter()
+                .filter(|&&(i, ..)| i == sample)
+                .map(|&(_, station, faces)| reading(&station, faces))
+                .reduce(|(x, a), (y, b)| (x.min(y), a.least(b)))
+        };
+        let ladder = crate::CellResolution::LADDER;
+        for span in &self.spans() {
+            let [a, b] = span.ends;
+            let length = geom::carrier_speed::length_hi(self.carrier, a.param(), b.param());
+            let ends: Vec<_> = span.read.iter().flatten().map(|&i| (i, at(i))).collect();
+            let (sample, carried, arm) = match ends[..] {
+                [(i, Some((x, arm)))] => (i, (x, None), arm),
+                [(i, Some((x, a))), (_, Some((y, b)))] => (i, (x, Some(y)), a.least(b)),
+                _ => return Err(WedgeEscalation::at(WedgeRung::Span, unread())),
+            };
+            let climbed = climb(
+                Answering::Any,
+                ladder.iter().enumerate(),
+                |(rung, &resolution)| {
+                    // Past the second rung a span is cut finer only where the
+                    // rung before bounded it: a cell refused there (a normal
+                    // not bounded from zero) is not cut again for nothing.
+                    let read = rung < 2 || self.span_bend(span, ladder[rung - 1]).is_some();
+                    let Some([plus, minus]) =
+                        read.then(|| self.span_bend(span, resolution)).flatten()
+                    else {
+                        return Rung::kept(unread());
+                    };
+                    let turn = length * (plus.torsion + minus.torsion);
+                    let lower = match carried {
+                        (x, None) => x - turn,
+                        (x, Some(y)) => ((x + y - turn) / T::integer(2)).max(x.max(y) - turn),
+                    };
+                    match crate::dihedral::decide_positive(
+                        "wedge_chart_span",
+                        Margin::levered(lower, arm.below()),
+                        band,
+                    ) {
+                        Ok(()) => Rung::Answers(()),
+                        Err(cause) => Rung::kept(cause),
+                    }
+                },
+            );
+            let cause = match climbed {
+                Climb::Answered { .. } => continue,
+                Climb::Undecided(cause) => cause,
+                Climb::Passed => unread(),
+            };
+            return Err(WedgeEscalation::at(WedgeRung::Span, cause).at_station(sample));
+        }
+        Ok(())
+    }
+}
+
+/// The fold's reading at the stations alone, before [`WedgeWalk::spanned`]
+/// asks what it certifies of the spans between them.
+fn station_fold<T: Decide>(
+    walk: &WedgeWalk<'_, T>,
+    stations: &[StationRead<'_, T>],
+    reach: crate::ReachBounds<'_, T>,
+    band: Band,
+    side: Role,
+    in_band: BendInBand,
+) -> WedgeVerdict {
+    let (plus, minus) = (walk.plus, walk.minus);
+    let senses = [plus.sense, minus.sense];
+    let classes = match class_pass(stations.iter().copied(), reach, band) {
         Ok(classes) => classes,
         Err((i, escalation)) => {
             return WedgeVerdict::InBand(WedgeEscalation::from(escalation).at_station(i));
@@ -1242,22 +1514,26 @@ mod tests {
     /// reading certifies across the spans ([`WedgeWalk::spanned`]): what a
     /// spline face's station reader reads.
     fn stations_over(walk: &WedgeWalk<'_, f64>) -> WedgeVerdict {
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let stations = read_stations(walk, reach, band()).expect("every station read");
         station_fold(
             walk,
-            crate::ReachBounds::exact(fixture_lever(1.0)),
+            &stations,
+            reach,
             band(),
             Role::Check,
             BendInBand::SeamStands,
         )
     }
 
-    /// **What a spline face's stations agree on certifies no class.** A
-    /// spline floor's edge against the wall `+y`, which its stations read
-    /// convex as the block's top front edge, escalates whole at the span:
-    /// no bound carries the stations' agreement across the spans between
-    /// them. The plane in its place certifies the crease.
+    /// **What a spline face's stations agree on certifies a class only
+    /// under its chart's curvature bound.** A spline floor's edge against
+    /// the wall `+y`, which its stations read convex as the block's top
+    /// front edge, escalates whole at the span, unread, where the walk
+    /// holds no bound; bounded, the flat chart carries the crease over
+    /// every span, as the plane in its place does.
     #[test]
-    fn a_spline_faces_agreeing_stations_certify_no_class() {
+    fn a_spline_faces_agreeing_stations_certify_a_class_only_under_its_bound() {
         let wall = plane(Vec3::unit_y());
         let edge = line(1.0, -1.0);
         let reach = crate::ReachBounds::exact(fixture_lever(1.0));
@@ -1274,9 +1550,16 @@ mod tests {
             WedgeVerdict::InBand(stop) => {
                 assert_eq!(stop.rung(), WedgeRung::Span);
                 assert_eq!(stop.diag().predicate, Some("wedge_chart_span"));
+                assert!(stop.diag().margin.is_invalid(), "unread: {stop:?}");
             }
-            other => panic!("a spline face's crease certified: {other:?}"),
+            other => panic!("a spline face's crease certified unbounded: {other:?}"),
         }
+        let bounded = walk.bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+        assert_eq!(
+            crease(edge_wedge_over(&bounded, reach, band())),
+            Some(Convexity::Convex),
+            "the bound carries the crease"
+        );
         let flat = plane(Vec3::unit_z());
         let walk = WedgeWalk::along_edge(face(&flat, true), face(&wall, true), &edge, 0.0, 1.0);
         assert_eq!(
@@ -1569,5 +1852,316 @@ mod tests {
                 "{wall:?}: {read:?}"
             );
         }
+    }
+
+    /// A bilinear chart: `A(u) = a0 + u·(a1 − a0)` along `v = 0` and
+    /// `B(u)` likewise along `v = 1`, each row straight.
+    fn bilinear(a: [Point3<f64>; 2], b: [Point3<f64>; 2]) -> Surface<f64> {
+        let k = || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control = vec![a[0], b[0], a[1], b[1]];
+        Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(k(), k(), control, vec![1.0; 4]).unwrap(),
+        ))
+    }
+
+    /// The bend a face reads along `d` at `p`, in its own normal's sense
+    /// ([`crate::dihedral::FaceJet::bend`]).
+    fn bend_at(face: crate::dihedral::FaceJet<'_, f64>, p: Point3<f64>, d: Vec3<f64>) -> f64 {
+        let n = face.normal(p);
+        face.bend(p, d.normalize(), n.norm())
+    }
+
+    /// The sum and the half-difference of `face`'s bends at `p` along
+    /// two orthogonal directions of its tangent plane, the first `k/12`
+    /// of a turn round from a fixed one: Euler's, `κ₁ + κ₂` whatever the
+    /// pair, and at most `|κ₁ − κ₂|/2`.
+    fn euler_pair(face: crate::dihedral::FaceJet<'_, f64>, p: Point3<f64>, k: u32) -> (f64, f64) {
+        let n = face.normal(p).normalize();
+        let e = n.cross(Vec3::new(0.3, 0.5, 0.8)).normalize();
+        let f = n.cross(e);
+        let a = f64::from(k) * core::f64::consts::PI / 12.0;
+        let (d, d_perp) = (e * a.cos() + f * a.sin(), f * a.cos() - e * a.sin());
+        let (x, y) = (bend_at(face, p, d), bend_at(face, p, d_perp));
+        (x + y, (x - y).abs() / 2.0)
+    }
+
+    /// **An analytic face's bend over a span holds every bend it reads**
+    /// ([`SpanBend::of_implicit`]): at points of a plane, a sphere, a
+    /// cylinder and a torus, the sum of [`crate::dihedral::FaceJet::bend`]
+    /// along any two orthogonal directions lies in the kind's range, and
+    /// half their difference within its torsion, which the readings reach.
+    #[test]
+    fn an_analytic_faces_span_bend_holds_its_read_bends() {
+        use crate::dihedral::FaceJet;
+        let frame = geom::Frame::new(Point3::new(0.3, -0.2, 0.1), Vec3::unit_z(), Vec3::unit_x());
+        let tol = geom_core::Tol::witness();
+        let sphere = Surface::Sphere {
+            frame,
+            radius: geom::Radius::fixture(2.0, tol),
+        };
+        let cylinder = Surface::Cylinder {
+            frame,
+            radius: geom::Radius::fixture(0.5, tol),
+        };
+        let torus = Surface::Torus {
+            frame,
+            ring: geom::RingTorus::fixture(3.0, 1.0, tol),
+        };
+        let flat = plane(Vec3::new(1.0, 2.0, 2.0).normalize());
+        for surface in [&flat, &sphere, &cylinder, &torus] {
+            let bend = SpanBend::of_implicit(surface).expect("a bound");
+            let (mut sums, mut halves) = (Vec::new(), Vec::new());
+            for (s, t) in [(0.1, 0.2), (1.3, 0.7), (2.9, 2.5), (4.4, 3.1), (5.8, 0.0)] {
+                let p = surface.eval(s, t);
+                for k in 0..12 {
+                    let (sum, half) = euler_pair(FaceJet::Implicit(surface), p, k);
+                    assert!(
+                        bend.sum_lo - 1e-12 <= sum && sum <= bend.sum_hi + 1e-12,
+                        "{:?} at ({s}, {t}) along {k}: {sum} outside {bend:?}",
+                        surface.kind()
+                    );
+                    assert!(
+                        half <= bend.torsion + 1e-12,
+                        "{:?}: {half} past {bend:?}",
+                        surface.kind()
+                    );
+                    sums.push(sum);
+                    halves.push(half);
+                }
+            }
+            let reached = halves.iter().copied().fold(0.0, f64::max);
+            assert!(
+                reached >= bend.torsion * 0.75 - 1e-12,
+                "{:?}: the torsion is read, not padded: {reached} in {bend:?}",
+                surface.kind()
+            );
+        }
+    }
+
+    /// **A spline wall's bound over a span holds every bend its chart
+    /// reads there, in the walk's sense, and encloses its analytic
+    /// twin's**: the rational spline cylinder's top rim against the plane
+    /// `z = 1` it meets square reads, span by span, a principal sum and a
+    /// torsion holding the chart's own at points of the span and, turned
+    /// into the cylinder's outward sense, the analytic cylinder's `1` and
+    /// `½`; both walks certify one crease.
+    #[test]
+    fn a_spline_cylinder_bounds_its_rim_as_its_analytic_twin() {
+        use crate::dihedral::FaceJet;
+        let geom::Surface::Nurbs(chart) = spline_cylinder() else {
+            panic!("a spline");
+        };
+        let wall = spline_cylinder();
+        let twin = Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 1.0),
+                Vec3::unit_x(),
+                Vec3::new(0.0, 0.0, -1.0),
+            ),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let cap = Surface::Plane {
+            frame: geom::Frame::new(Point3::new(0.0, 1.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let rim = geom::Curve3::line(
+            Point3::new(-1.0, 1.0, 1.0),
+            geom::stated_direction(Vec3::unit_x()),
+        );
+        let image = SideImage::of_edge(crate::Pcurve::iso_row(1.0, (0.0, 1.0), (0.0, 2.0)));
+        // The chart normal's sense against the cylinder's outward one: the
+        // spline face is turned outward by it, as its twin is.
+        let sigma = {
+            let jet = chart.ders(0.5, 1.0);
+            let p = jet.point;
+            FaceJet::Chart(jet)
+                .normal(p)
+                .dot(FaceJet::Implicit(&twin).normal(p))
+                .signum()
+        };
+        let lane = || Some(crate::NurbsLane::<f64>::certified());
+        let spline =
+            WedgeWalk::along_edge(face(&wall, sigma > 0.0), face(&cap, true), &rim, 0.0, 2.0)
+                .on_charts(Some(image), None)
+                .bounded_by(lane());
+        let analytic = WedgeWalk::along_edge(face(&twin, true), face(&cap, true), &rim, 0.0, 2.0)
+            .bounded_by(lane());
+        for resolution in crate::CellResolution::LADDER {
+            let (bends, twins) = (
+                spline.span_bends(resolution).expect("bounded"),
+                analytic.span_bends(resolution).expect("an analytic pair"),
+            );
+            for (k, (span, ([b, _], [t, _]))) in spline
+                .spans()
+                .iter()
+                .zip(bends.iter().zip(&twins))
+                .enumerate()
+            {
+                let (lo, hi) = if sigma > 0.0 {
+                    (b.sum_lo, b.sum_hi)
+                } else {
+                    (-b.sum_hi, -b.sum_lo)
+                };
+                let at = format!("{resolution:?} span {k}: {b:?} against {t:?}");
+                assert!(lo <= t.sum_lo && t.sum_hi <= hi, "{at}");
+                assert!(b.torsion >= t.torsion, "{at}");
+                let [a, z] = span.ends.map(|e| e.param());
+                for j in 0..=4 {
+                    let x = -1.0 + a + (z - a) * f64::from(j) / 4.0;
+                    let jet = chart.ders(0.5 * (x + 1.0), 1.0);
+                    for turn in 0..6 {
+                        let (sum, half) = euler_pair(FaceJet::Chart(jet), jet.point, turn);
+                        assert!(
+                            b.sum_lo - 1e-12 <= sum && sum <= b.sum_hi + 1e-12,
+                            "{at} at {x}: {sum}"
+                        );
+                        assert!(half <= b.torsion + 1e-12, "{at} at {x}: {half}");
+                    }
+                }
+            }
+        }
+        // The span cell whole bounds the chart too loosely to carry the
+        // rim's right angle over a span; a finer rung carries it.
+        let spans = spline.spans();
+        let [coarse, _] = spline
+            .span_bend(&spans[0], crate::CellResolution::Span)
+            .expect("a coarse bound");
+        let length = spans[0].ends[1].param() - spans[0].ends[0].param();
+        assert!(
+            length * coarse.torsion > 1.0,
+            "the coarse rung is kept: {coarse:?}"
+        );
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let (a, b) = (
+            crease(edge_wedge_over(&spline, reach, band())),
+            crease(edge_wedge_over(&analytic, reach, band())),
+        );
+        assert!(a.is_some(), "the spline rim certifies a crease");
+        assert_eq!(a, b, "and its twin's");
+    }
+
+    /// **A bend the coarsest cells cannot read is read on finer ones.**
+    /// A cubic wall leaving the floor along the `x` axis and turning back
+    /// over it, `(y, z)` through `(0, 0)`, `(1, 0)`, `(1, 1)`, `(0, 1)`:
+    /// its tangent's hull over the whole span cell reaches zero, so the
+    /// span cell bounds no curvature, and the walk reads the cusp's bend
+    /// determinate on finer cells, where the wall's principal sum clears
+    /// zero.
+    #[test]
+    fn a_bend_the_span_cell_cannot_read_is_read_on_finer_cells() {
+        let ku = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let kv =
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+                .unwrap();
+        let profile = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let control = [-1.0, 1.0]
+            .into_iter()
+            .flat_map(|x| profile.map(|(y, z)| Point3::new(x, y, z)))
+            .collect();
+        let wall = Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(ku, kv, control, vec![1.0; 8]).unwrap(),
+        ));
+        let floor = plane(Vec3::unit_z());
+        let axis = line(-1.0, 1.0);
+        let walk = WedgeWalk::along_edge(face(&wall, true), face(&floor, false), &axis, 0.0, 2.0)
+            .on_charts(Some(floor_row()), None)
+            .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+        assert!(
+            walk.span_bends(crate::CellResolution::Span).is_none(),
+            "the span cell bounds no curvature"
+        );
+        match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
+            WedgeVerdict::End { bend, .. } => assert_eq!(bend, Bend::Determinate),
+            other => panic!("a cusp: {other:?}"),
+        }
+    }
+
+    /// **A spline wall tangent to the floor along a ruling bends as its
+    /// analytic twin does.** The rational spline cylinder leaves the floor
+    /// along the `x` axis: the faces' principal sums, `1` and `0`, put
+    /// `κ_rel` at `1` over every span, so the bounded walk certifies the
+    /// cusp's bend determinate, as the analytic cylinder's drift bound
+    /// does; unbounded, the walk certifies nothing.
+    #[test]
+    fn a_spline_wall_tangent_along_a_ruling_bends_as_its_twin() {
+        let floor = plane(Vec3::unit_z());
+        let axis = line(-1.0, 1.0);
+        let wall = spline_cylinder();
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let bend = |walk: &WedgeWalk<'_, f64>| match edge_wedge_over(walk, reach, band()) {
+            WedgeVerdict::End { end, bend, .. } => (end, bend),
+            other => panic!("a cusp: {other:?}"),
+        };
+        let walk = |lane: Option<crate::NurbsLane<f64>>| {
+            WedgeWalk::along_edge(face(&wall, true), face(&floor, false), &axis, 0.0, 2.0)
+                .on_charts(Some(floor_row()), None)
+                .bounded_by(lane)
+        };
+        let (end, bounded) = bend(&walk(Some(crate::NurbsLane::certified())));
+        assert_eq!(bounded, Bend::Determinate, "{end:?}");
+        assert!(
+            matches!(
+                edge_wedge_over(&walk(None), reach, band()),
+                WedgeVerdict::InBand(stop) if stop.rung() == WedgeRung::Span
+            ),
+            "unbounded, the cusp certifies nothing"
+        );
+        let twin = Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 1.0),
+                Vec3::unit_x(),
+                Vec3::new(0.0, 0.0, -1.0),
+            ),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let analytic =
+            WedgeWalk::along_edge(face(&twin, false), face(&floor, false), &axis, 0.0, 2.0);
+        assert_eq!(bend(&analytic), (end, Bend::Determinate), "the twin");
+    }
+
+    /// **A span whose normal turns past the dihedral's sign is not
+    /// covered.** A ruled wall on the floor along the `x` axis leans
+    /// across it by `z = x − 0.05` at its far row, so its dihedral with
+    /// the floor is negative before `x = 0.05` and positive after: every
+    /// station, the first at `x = 0.125`, reads one crease. The wall's
+    /// twist bounds its normal's turn over the first span by more than
+    /// the first station's sine, so the walk escalates at that station's
+    /// span and certifies nothing; the same wall leaning by `z = x + 0.05`,
+    /// whose sign holds, certifies its crease.
+    #[test]
+    fn a_span_whose_normal_turns_past_the_sign_is_not_covered() {
+        let floor = plane(Vec3::unit_z());
+        let edge = line(0.0, 1.0);
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let walk_over = |lean: f64| {
+            let wall = bilinear(
+                [Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)],
+                [
+                    Point3::new(0.0, 1.0, -lean),
+                    Point3::new(1.0, 1.0, 1.0 - lean),
+                ],
+            );
+            let image = SideImage::of_edge(crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0)));
+            let walk =
+                WedgeWalk::along_edge(face(&wall, true), face(&floor, true), &edge, 0.0, 1.0)
+                    .on_charts(Some(image), None)
+                    .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+            (
+                crease(stations_over(&walk)),
+                edge_wedge_over(&walk, reach, band()),
+            )
+        };
+        let (stations, turned) = walk_over(0.05);
+        assert!(stations.is_some(), "every station reads one crease");
+        match turned {
+            WedgeVerdict::InBand(stop) => {
+                assert_eq!(stop.rung(), WedgeRung::Span, "{stop:?}");
+                assert_eq!(stop.station(), Some(1), "{stop:?}");
+                assert!(!stop.diag().margin.is_invalid(), "a margin read: {stop:?}");
+            }
+            other => panic!("a turn past the sign certified: {other:?}"),
+        }
+        let (stations, held) = walk_over(-0.05);
+        assert!(stations.is_some());
+        assert_eq!(crease(held), stations, "a sign that holds certifies");
     }
 }

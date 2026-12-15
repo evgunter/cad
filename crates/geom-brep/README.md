@@ -1856,17 +1856,28 @@ the rolling ball's exact contact cannot read a corner anywhere along
 it. Each face's unit normal and its normal curvature along the edge
 are read from the face's parametric jet at the edge's pcurve point
 (`S_u × S_v` normalised, and `II(d̂,d̂)/I(d̂,d̂)`), whatever the
-surface's kind. Beside a `Nurbs` or `Approx` face what the stations
-prove is found as it is beside an analytic face: a mixed edge, a
-lamina, and a station the band does not decide refuse at rest. What
-they only agree on is not a class of the edge, because no bound yet
-carries a station's reading across the span to the next one on a
-spline face's image (`WedgeRung::Span`): such an edge earns no class
-and no mark, and is never marked `Tangent`, so D1's jet-determinate
-test is not yet applied there
-(`work/embedsmooth/a-spline-faces-smooth-edge-walk-carries-no-drift-bound.md`).
-The shared-rim routing reads a spline face the same way, and refuses
-where it reads no class. Curved
+surface's kind: an edge beside a `Nurbs` or `Approx` face is classed
+and marked as one beside an analytic face is, so D1's jet-determinate
+test is applied there, and an in-band κ_rel, a lamina or a mixed edge
+beside a spline face refuses at rest as it does beside an analytic
+one. The shared-rim routing reads a spline face the same way. What
+lets a spline face's stations stand for the spans between them is a
+certified bound on its chart's curvature over each span's image, its
+cells' principal curvatures (today's means: the quotient statement's
+cells on each span cell the image's box meets, cut coarsest first and
+finer only where the coarser do not carry the span,
+`NurbsLane::window_curvatures` and `CellResolution::LADDER`): along a
+curve on both faces
+the dihedral turns at no more than the sum of the faces' geodesic
+torsions, each at most half the face's principal spread, so a crease's
+sine and a tangency's cosine carry from a station across a span its
+turn does not exhaust; and along a tangency the faces' normal
+curvatures along the edge agree, so `κ_rel` is the difference of their
+principal sums (twice their mean curvatures), which over a span lies in
+the difference of the faces' ranges and certifies the bend where that
+clears zero. A span the bound does not carry leaves what the
+stations agree on unclassed (`WedgeRung::Span`): the edge earns no
+class and no mark, and the routing reads its rim unread. Curved
 contact census is CONTACT-DESIGN's, at `crates/topo/README.md`.
 
 ### Fillets
@@ -2386,8 +2397,8 @@ re-runs the O3 derivation on an `Approx` face through
 `geom_brep::OffsetFitLane::recertify`, the door the pass takes as a
 parameter (`ApproxCertification` on failure; `ApproxLaneUnsupported`
 where the scalar's seam hands the pass no door). An `Approx`
-face's dihedral is read from its fit's parametric jet, as a `Nurbs`
-face's is (C7).
+face's dihedral marks are read from its fit's parametric jet, as a
+`Nurbs` face's are (C7).
 
 **O6 — Sequencing and the demo gates.** The units are landed in the
 order O1 → O3 meters and fit → O2 storage → face replacement and shell.

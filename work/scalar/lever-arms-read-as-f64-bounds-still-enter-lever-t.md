@@ -44,3 +44,17 @@ row in `crates/geom-brep/src/within_band.rs`: the one site of the
 pierce's arm left here. The sector charges still compute with the arm
 as a scalar (at the value scalar now), which is what this row's lever
 door would change.
+
+## A chart's curvature bound over a span, 2026-12-15
+
+From EMBEDSMOOTH's `a-spline-faces-smooth-edge-walk-carries-no-drift-bound`.
+`geom_brep::WedgeWalk::bounded_by` enters a spline chart's certified
+curvature over each span of a walk (`NurbsLane::window_curvatures`, an
+`f64` bound: the principal sum's range and the torsion, reciprocal
+lengths) through `T::from_computed`, because the margin it bounds is
+formed at `T` with the stations' own readings (`|sin θ| − L·(τ₊ + τ₋)`,
+levered at the stations' `T` arm), and the bend's floor folds it with an
+analytic face's `T` curvature. One `Margin::less` allowance does not
+express a bound multiplied by a `T` length; this row's lever door
+would, with the curvature carried as the allowance's scale.
+

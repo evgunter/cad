@@ -436,18 +436,22 @@ fn a_tilted_d_whose_arc_rows_step_back_builds_unless_its_wall_turns_through_its_
     }
 }
 
-/// **A tilted D whose crease turns between stations builds unmarked.**
-/// The D of the row above at θ 0.7, h 0.1, arc side down: its base arc
-/// edge reads a concave crease at every one of its stations, and is
-/// convex at the D's corner, so the edge is mixed between its vertex
-/// and its first station, where no station sees it. Beside a spline wall
-/// no bound carries the stations' agreement across a span, so the edge
-/// certifies no class and no mark: the body builds with its base arc
-/// `Unmarked`, which is no false `Crease`, though tier 3 does not see
-/// the mix either
-/// (`work/embedsmooth/a-spline-faces-smooth-edge-walk-carries-no-drift-bound.md`).
+/// **A tilted D whose crease turns between a vertex and its first
+/// station leaves that edge unmarked, and creases its straight base
+/// edge.** The D of the row above at θ 0.7, h 0.1, arc side down. The
+/// quarter of its base arc leaving the D's corner at `(0, −1)` reads one
+/// crease at every one of its stations and the other turn at the
+/// corner, so the edge is mixed between its vertex and its first
+/// station, where no station sees it. The wall's curvature bound over
+/// that span does not carry the first station's reading back to the
+/// vertex, so the edge escalates there (`WedgeRung::Span`, at its first
+/// station) and the body builds with it `Unmarked`: no false `Crease`,
+/// though tier 3 does not see the mix either. The straight base edge,
+/// between the base and the flat wall the D's straight side lofts, has
+/// one dihedral all along it, and the bound carries its stations' convex
+/// crease over every span.
 #[test]
-fn a_tilted_d_with_a_crease_hidden_between_stations_builds_unmarked() {
+fn a_tilted_d_with_a_crease_hidden_between_stations_leaves_that_edge_unmarked() {
     let tol = Tol::witness();
     let d = vec![bulge_loop(vec![
         (Point2::new(0.0, -1.0), 0.0),
@@ -461,36 +465,64 @@ fn a_tilted_d_with_a_crease_hidden_between_stations_builds_unmarked() {
         tol,
     );
     let built = loft_body::<f64>(&vec![d; 2], &ps, 1, tol).expect("the tilted D builds");
-    let walls: Vec<_> = built.side_faces[0][1]
-        .iter()
-        .flatten()
-        .flatten()
-        .copied()
-        .collect();
     let marks = topo::contact_marks(&built.body, tol).expect("valid");
     let rest = topo::geometric(&built.body, tol).expect("valid");
-    let arc: Vec<_> = built
+    let carrier = |edge| {
+        built
+            .body
+            .edge(edge)
+            .and_then(|e| e.certified())
+            .map(|c| (c.carrier().clone(), c.params()))
+            .expect("a certified edge")
+    };
+    let base: Vec<_> = built
         .body
         .edges()
         .map(|(edge, _)| edge)
-        .filter(|&edge| {
-            let [a, b] = topo::edge_faces(&built.body, edge);
-            [a, b].contains(&built.bottom) && (walls.contains(&a) || walls.contains(&b))
-        })
+        .filter(|&edge| topo::edge_faces(&built.body, edge).contains(&built.bottom))
         .collect();
-    assert!(!arc.is_empty(), "the base arc has edges");
-    for edge in arc {
-        assert_eq!(
-            marks.get(edge),
-            Some(&topo::ContactMark::Unmarked),
-            "{edge:?}"
-        );
-        assert_eq!(
-            rest.facts().class(edge),
-            None,
-            "{edge:?} certifies no class"
-        );
+    let (arc, straight): (Vec<_>, Vec<_>) = base
+        .iter()
+        .partition(|&&edge| !matches!(carrier(edge).0, geom::Curve3::Line(_)));
+    assert_eq!((arc.len(), straight.len()), (2, 1), "the base: {base:?}");
+    let corner = Point3::new(0.0, -1.0, 0.0);
+    let hiding = arc
+        .iter()
+        .copied()
+        .find(|&edge| {
+            let (curve, (t0, t1)) = carrier(edge);
+            (curve.eval(t0) - corner).norm() < 1e-9 || (curve.eval(t1) - corner).norm() < 1e-9
+        })
+        .expect("an arc quarter leaves the D's corner at (0, -1)");
+    let band = geom_core::Band::linear(tol).expect("a band");
+    match topo::edge_wedge(&built.body, hiding, band) {
+        Some(geom_brep::WedgeVerdict::InBand(stop)) => {
+            assert_eq!(stop.rung(), geom_brep::WedgeRung::Span, "{stop:?}");
+            assert_eq!(stop.station(), Some(1), "the corner's span: {stop:?}");
+        }
+        other => panic!("the hiding quarter escalates at its corner's span: {other:?}"),
     }
+    assert_eq!(
+        marks.get(hiding),
+        Some(&topo::ContactMark::Unmarked),
+        "{hiding:?}"
+    );
+    assert_eq!(
+        rest.facts().class(hiding),
+        None,
+        "{hiding:?} certifies no class"
+    );
+    let straight = straight[0];
+    assert_eq!(
+        marks.get(straight),
+        Some(&topo::ContactMark::Transverse),
+        "{straight:?}"
+    );
+    assert_eq!(
+        rest.facts().class(straight),
+        Some(topo::EdgeClass::Crease(geom_brep::Convexity::Convex)),
+        "{straight:?} is a convex crease"
+    );
 }
 
 /// **A tight-bend tube sweeps whatever vertex its circle starts at,

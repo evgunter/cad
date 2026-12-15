@@ -3065,8 +3065,9 @@ pub enum WedgeCheck {
     /// ([`geom_brep::WedgeRung::Image`]): a kernel gap, not a defect.
     Image,
     /// What every station beside a spline face agrees on, carried across
-    /// the spans between them, which no drift bound yet does
-    /// ([`geom_brep::WedgeRung::Span`]): a kernel gap. Check 4 reads it
+    /// the spans between them, where the faces' curvature bound does not
+    /// carry it over some span ([`geom_brep::WedgeRung::Span`]): a kernel
+    /// gap, the bound's slack or a turn between stations. Check 4 reads it
     /// as no class and no finding (the edge stays unmarked); a door that
     /// needs the class refuses with it.
     Span,
@@ -8118,9 +8119,10 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
 /// (`work/select/a-wedge-end-is-legal-by-its-stations-not-certified-along-the-edge.md`). A mixed edge refuses rather than falls
 /// silent: silence would validate a wedge end on an edge whose own
 /// stations disagreed. A reading every station beside a spline face
-/// agrees on, which no bound yet carries across the spans between them
-/// ([`geom_brep::WedgeRung::Span`]), is unmarked and raises nothing: the
-/// stations prove no defect, and the edge earns no class.
+/// agrees on, which the faces' curvature bound does not carry across
+/// some span between them ([`geom_brep::WedgeRung::Span`]), is unmarked
+/// and raises nothing: the stations prove no defect, and the edge earns
+/// no class.
 pub(crate) fn wedge_reading(
     verdict: geom_brep::WedgeVerdict,
     edge: EdgeKey,
@@ -8864,10 +8866,11 @@ pub(crate) fn tier3_local_checks_marked<
         // off its chart's jet at the edge's image on it (C7): what its
         // stations prove, a sign or class that changes between them, a
         // lamina, an escalation, is found as an analytic face's is. What
-        // they agree on is no class of the edge, since no drift bound
-        // carries it across the spans between them
-        // (`geom_brep::WedgeRung::Span`): such an edge stays `Unmarked`
-        // with no class kept. The prefer-intrinsic demand stays off
+        // they agree on is a class of the edge where the faces' curvature
+        // bound carries it across every span between them, and is marked
+        // as an analytic face's is; where it does not
+        // (`geom_brep::WedgeRung::Span`) the edge stays `Unmarked` with no
+        // class kept. The prefer-intrinsic demand stays off
         // them: their wall junctions keep the conventional descriptions
         // their loft and sweep builders mint (the README's
         // prefer-intrinsic paragraph).

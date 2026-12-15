@@ -617,6 +617,45 @@ pub struct PatchCollapse {
     pub headroom: f64,
 }
 
+/// One cell's two fundamental forms as enclosures ([`cell_curvature`]'s
+/// reading), or `None` when its normal could not be bounded away from
+/// zero or a partial's ball is refused.
+fn cell_forms(cell: &PatchCell) -> Option<FundamentalForms<Interval>> {
+    let n = cell_normal(cell);
+    #[allow(clippy::neg_cmp_op_on_partial_ord)]
+    if !(n.floor > 0.0) || !cell.m_sup.is_finite() {
+        return None;
+    }
+    // Every form is read from the partials as BALLS about their
+    // coefficient vectors (`PatchCell::balls`), never from per-coordinate
+    // boxes folded into a dot product or a norm, so a rotation moves the
+    // curvature range only by rounding (DESIGN `[tolerance.residuals]`).
+    let [b_u, b_v, b_uu, b_uv, b_vv] = cell.balls;
+    if !cell.balls.iter().all(Ball::is_certified) {
+        return None;
+    }
+    // `L = (m·S_uu)/‖m‖` and its two siblings, `m = S_u × S_v`, with
+    // `‖m‖ ∈ [floor, sup]` — meter 1's floor is exactly what makes this
+    // division legal (interval arithmetic refuses a zero-touching
+    // divisor).
+    let mag = Interval::from_bounds(n.floor, cell.m_sup);
+    let m_ball = b_u.cross(&b_v);
+    let (l, m, nn) = (
+        m_ball.dot(&b_uu) / mag,
+        m_ball.dot(&b_uv) / mag,
+        m_ball.dot(&b_vv) / mag,
+    );
+    Some(FundamentalForms {
+        e: b_u.norm_sq(),
+        f: b_u.dot(&b_v),
+        g: b_v.norm_sq(),
+        l,
+        m,
+        n: nn,
+        a: Interval::from_bounds(n.floor, cell.m_sup).sqr(),
+    })
+}
+
 /// One cell's certified principal-curvature range, or `None` when its
 /// normal could not be bounded away from zero (meter 1's refusal is
 /// the caller's, and it fires first).
@@ -664,39 +703,7 @@ pub struct PatchCollapse {
 /// cancel in interval arithmetic and the floor is the tighter — and
 /// already certified — fact.
 fn cell_curvature(cell: &PatchCell) -> Option<(f64, f64)> {
-    let n = cell_normal(cell);
-    #[allow(clippy::neg_cmp_op_on_partial_ord)]
-    if !(n.floor > 0.0) || !cell.m_sup.is_finite() {
-        return None;
-    }
-    // Every form is read from the partials as BALLS about their
-    // coefficient vectors (`PatchCell::balls`), never from per-coordinate
-    // boxes folded into a dot product or a norm, so a rotation moves the
-    // curvature range only by rounding (DESIGN `[tolerance.residuals]`).
-    let [b_u, b_v, b_uu, b_uv, b_vv] = cell.balls;
-    if !cell.balls.iter().all(Ball::is_certified) {
-        return None;
-    }
-    // `L = (m·S_uu)/‖m‖` and its two siblings, `m = S_u × S_v`, with
-    // `‖m‖ ∈ [floor, sup]` — meter 1's floor is exactly what makes this
-    // division legal (interval arithmetic refuses a zero-touching
-    // divisor).
-    let mag = Interval::from_bounds(n.floor, cell.m_sup);
-    let m_ball = b_u.cross(&b_v);
-    let (l, m, nn) = (
-        m_ball.dot(&b_uu) / mag,
-        m_ball.dot(&b_uv) / mag,
-        m_ball.dot(&b_vv) / mag,
-    );
-    let forms = FundamentalForms {
-        e: b_u.norm_sq(),
-        f: b_u.dot(&b_v),
-        g: b_v.norm_sq(),
-        l,
-        m,
-        n: nn,
-        a: Interval::from_bounds(n.floor, cell.m_sup).sqr(),
-    };
+    let forms = cell_forms(cell)?;
     // Assembly A — the closed form `κ± = H ± √(H² − K)`.
     let (h, k) = (forms.mean(), forms.gauss());
     // **The refusal is asked here, not left to the finiteness check at
@@ -896,6 +903,197 @@ fn cell_distance(
     ];
     let d = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt();
     if d.is_nan() { 0.0 } else { d }
+}
+
+/// **A spline chart's certified curvature over a window of its
+/// parameters**, in the chart-normal sign convention (meter 2): at every
+/// point of the window the principal curvatures' sum, twice the mean
+/// curvature, lies in `[sum_lo, sum_hi]`, and half their difference is at
+/// most `torsion`, the bound on the geodesic torsion of every curve on
+/// the chart there, `|τ_g| = |κ₁ − κ₂|·|sin φ cos φ| ≤ |κ₁ − κ₂|/2`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowCurvature {
+    /// Certified lower bound on `κ₁ + κ₂` (1/m).
+    pub sum_lo: f64,
+    /// Certified upper bound on `κ₁ + κ₂` (1/m).
+    pub sum_hi: f64,
+    /// Certified upper bound on `|κ₁ − κ₂|/2` at a point (1/m).
+    pub torsion: f64,
+}
+
+/// **How finely [`window_curvatures`] cuts a chart's span cells into
+/// pieces**, the quotient statement's on each
+/// ([`crate::patch_bound::span_cell_quotients_of`]). Each resolution's
+/// cells enclose the chart; a finer one encloses it more tightly, at more
+/// cost.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CellResolution {
+    /// One piece per span cell.
+    Span,
+    /// Four pieces per span direction.
+    Quarters,
+    /// Eight pieces per span direction.
+    Eighths,
+}
+
+impl CellResolution {
+    /// **The ladder a reader climbs**, coarsest first: each rung's cells
+    /// cost more than the last's and enclose the chart more tightly, so
+    /// a reading the coarser cells carry never pays for the finer. It
+    /// stops short of [`chart_arm`]'s
+    /// [`crate::patch_bound::RATIONAL_CERT_SPLITS`] pieces, whose cells
+    /// cost a validation seconds on a sweep's wall for spans the eighths
+    /// do not already carry.
+    pub const LADDER: [Self; 3] = [Self::Span, Self::Quarters, Self::Eighths];
+
+    /// The pieces per span direction.
+    const fn splits(self) -> usize {
+        match self {
+            Self::Span => 1,
+            Self::Quarters => 4,
+            Self::Eighths => 8,
+        }
+    }
+}
+
+/// A chart's data, bit for bit: its degrees, knots, control points and
+/// weights, the key every memo of a reading of it is held under.
+fn chart_key(net: &geom::surfaces::NurbsSurface<f64>) -> Vec<u64> {
+    let (ku, kv) = (net.knot_values_u(), net.knot_values_v());
+    let mut key = vec![
+        ku.degree() as u64,
+        kv.degree() as u64,
+        ku.values().len() as u64,
+    ];
+    key.extend(ku.values().iter().chain(kv.values()).map(|k| k.to_bits()));
+    key.extend(
+        net.control()
+            .iter()
+            .flat_map(|p| [p.x, p.y, p.z])
+            .chain(net.weights().iter().copied())
+            .map(f64::to_bits),
+    );
+    key
+}
+
+/// The cells of the span cell `cell` of a chart at `resolution`
+/// ([`crate::patch_bound::span_cell_quotients_of`]), `None` where the
+/// patch bound refuses it: through a bounded thread-local memo keyed by
+/// the chart ([`chart_key`]), the resolution and the span cell, so a span
+/// cell read beside each edge of the chart, at each validation, is cut
+/// once, and one no window meets never is. A pure function of the key
+/// ([`crate::memo`]).
+fn span_cell_cells(
+    net: &geom::surfaces::NurbsSurface<f64>,
+    chart: &[u64],
+    resolution: CellResolution,
+    cell: (usize, usize),
+) -> Option<std::rc::Rc<Vec<PatchCell>>> {
+    type Cells = Option<std::rc::Rc<Vec<PatchCell>>>;
+    std::thread_local! {
+        static MEMO: core::cell::RefCell<crate::memo::Memo<Vec<u64>, Cells>> =
+            core::cell::RefCell::new(crate::memo::Memo::new());
+    }
+    let mut key = vec![resolution.splits() as u64, cell.0 as u64, cell.1 as u64];
+    key.extend_from_slice(chart);
+    crate::memo::read(&MEMO, key, || {
+        crate::patch_bound::span_cell_quotients_of(net, resolution.splits(), cell)
+            .ok()
+            .map(std::rc::Rc::new)
+    })
+}
+
+/// **[`WindowCurvature`] over each of `windows`** (`[u_lo, u_hi, v_lo,
+/// v_hi]`), read off the chart's cells once for every window: the union
+/// of the cells' `2H` enclosures over the cells that meet the window
+/// ([`cell_forms`]), and the largest half-spread of their principal
+/// ranges ([`cell_curvature`]). A cell's enclosure holds every value on
+/// the cell, so the union holds every one on the window.
+///
+/// The cells are the quotient statement's on each span cell the window
+/// meets, cut at `resolution` ([`CellResolution`]).
+///
+/// `None` for a window no bound covers: one that does not meet the
+/// cells' domain,
+/// one a crease value of the chart's knots lies in (the normal is not
+/// continuous across it), one meeting a cell whose forms the bound
+/// refuses, or one not finite. Every window is `None` where the patch
+/// bound refuses the chart.
+pub(crate) fn window_curvatures(
+    net: &geom::surfaces::NurbsSurface<f64>,
+    windows: &[[f64; 4]],
+    resolution: CellResolution,
+) -> Vec<Option<WindowCurvature>> {
+    let Ok(span_cells) = crate::patch_bound::quotient_span_cells(net) else {
+        return vec![None; windows.len()];
+    };
+    let chart = chart_key(net);
+    let (crease_u, crease_v) = (
+        net.knot_values_u().crease_values(),
+        net.knot_values_v().crease_values(),
+    );
+    let domain = span_cells.iter().fold(
+        [
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        ],
+        |[u0, u1, v0, v1], &(_, u, v)| [u0.min(u.0), u1.max(u.1), v0.min(v.0), v1.max(v.1)],
+    );
+    windows
+        .iter()
+        .map(|&[u_lo, u_hi, v_lo, v_hi]| {
+            // The box is clipped to the domain: the image lies on the
+            // chart, so in its domain, and a box past it by its own
+            // rounding holds no point of the image there. A box that does
+            // not meet the domain is read off the chart, which no cell
+            // covers.
+            let (u_lo, u_hi, v_lo, v_hi) = (
+                u_lo.max(domain[0]),
+                u_hi.min(domain[1]),
+                v_lo.max(domain[2]),
+                v_hi.min(domain[3]),
+            );
+            let creased = |c: &[f64], lo: f64, hi: f64| c.iter().any(|&k| lo <= k && k <= hi);
+            #[allow(clippy::neg_cmp_op_on_partial_ord)]
+            let empty = !(u_lo <= u_hi && v_lo <= v_hi);
+            if empty || creased(&crease_u, u_lo, u_hi) || creased(&crease_v, v_lo, v_hi) {
+                return None;
+            }
+            let mut read = WindowCurvature {
+                sum_lo: f64::INFINITY,
+                sum_hi: f64::NEG_INFINITY,
+                torsion: 0.0,
+            };
+            let meets = |u: (f64, f64), v: (f64, f64)| {
+                u.0 <= u_hi && u.1 >= u_lo && v.0 <= v_hi && v.1 >= v_lo
+            };
+            let mut cells = Vec::new();
+            for &(at, ..) in span_cells.iter().filter(|&&(_, u, v)| meets(u, v)) {
+                cells.push(span_cell_cells(net, &chart, resolution, at)?);
+            }
+            for cell in cells
+                .iter()
+                .flat_map(|c| c.iter())
+                .filter(|c| meets(c.u, c.v))
+            {
+                let (lo, hi) = cell_curvature(cell)?;
+                let h = cell_forms(cell)?.mean();
+                if !h.is_certified() {
+                    return None;
+                }
+                // `2H`'s ends, doubled exactly.
+                read = WindowCurvature {
+                    sum_lo: read.sum_lo.min(2.0 * h.lo()),
+                    sum_hi: read.sum_hi.max(2.0 * h.hi()),
+                    torsion: max_bound(read.torsion, add_up(hi, -lo) / 2.0),
+                };
+            }
+            (read.sum_lo.is_finite() && read.sum_hi.is_finite() && read.torsion.is_finite())
+                .then_some(read)
+        })
+        .collect()
 }
 
 /// Meter 2, whole patch: the certified curvature range and the

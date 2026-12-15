@@ -1550,7 +1550,7 @@ impl SplitFinishError {
                     }
                     geom_brep::WedgeRung::Span => {
                         "whether a spline face along the cut meets its neighbour the same way \
-                         between the points it is read at, which the kernel does not yet bound"
+                         between the points it is read at, which its curvature bound does not carry there"
                     }
                     geom_brep::WedgeRung::Arm | geom_brep::WedgeRung::Wedge => {
                         "the angle between two faces along the cut"

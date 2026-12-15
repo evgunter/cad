@@ -9757,6 +9757,7 @@ fn rim_routing<T: crate::props::AtRestPolicy>(
         },
         rim,
         images,
+        T::nurbs_lane(),
         reach.bounds(),
         band,
     )
