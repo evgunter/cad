@@ -350,8 +350,10 @@ minted are that step's rows (above).
 
 **A decision has one form.** A fold step handed a pair's verdicts builds
 the body and rows that deciding them would, so a decision reads the same
-whether a step made it or was handed it; today the verdict carries its
-deciding reading, the kept carrier included.
+whether a step made it or was handed it; today the verdict carries the
+margin it was decided on (and a coaxial circle's parting radius), and a
+handed one-carrier pair's use is its orientation restated on the step's
+faces, read over none of them.
 
 **A row names member cells.** A coincidence is judged between two members,
 so its row sites both of its sides at member cells, and a row a fold step
