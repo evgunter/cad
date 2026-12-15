@@ -5066,6 +5066,23 @@ pub(super) mod tests {
             "steps doubled, no correction round: the face refuses typed, got {:?}",
             uncorrected.map(|m| m.patches.len())
         );
+        // The refusal comes on the second reading, the face raised on the
+        // first, and on no third.
+        let readings = pool.install(|| {
+            crate::tessellate::patch_tests::READINGS.with(|r| r.set(0));
+            let (refused, _) = crate::correction::tests::forced(2.0, Some(0), || {
+                crate::tessellate(&body, 1e-2, Tol::witness())
+            });
+            (
+                matches!(refused, Err(TessellateError::CertificateExceeded { .. })),
+                crate::tessellate::patch_tests::READINGS.with(core::cell::Cell::get),
+            )
+        });
+        assert_eq!(
+            readings,
+            (true, 2),
+            "steps doubled, no correction round: refused typed on exactly the second reading"
+        );
         let (corrected, rounds) = run(2.0, None, None, 1e-2);
         sound(
             &corrected.expect("steps doubled: the correction brings every triangle within δ"),

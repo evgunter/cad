@@ -1083,7 +1083,7 @@ fn faces_using(mesh: &Mesh, (a, b): (u32, u32)) -> Vec<FaceKey> {
 // which runs in every profile.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod patch_tests {
+pub(crate) mod patch_tests {
     //! Placing a patch: shared corners keep their mesh ids, local ones
     //! take the base, and the interior lands at the base.
     //!

@@ -506,8 +506,11 @@ fn the_n_gon_far_from_the_origin_meshes_at_n_or_one_more_chords() {
     }
     // Past the box at ε 1e-12 its edge certification refuses it first
     // (`work/oneround/a-body-past-the-session-box-refuses-at-certifications-residual-first-by-its-spelling.md`).
+    let far = try_far_cylinder(1e6).map(|_| "a body");
+    let refused = format!("{far:?}");
     assert!(
-        try_far_cylinder(1e6).is_err(),
-        "1e6 m out, past the session box: refused at its revolve"
+        refused.contains("OutsideSessionBox") || refused.contains("DescriptionUncertified"),
+        "1e6 m out, past the session box: refused at its revolve by the box or by its \
+         edge's certification, got {refused}"
     );
 }
