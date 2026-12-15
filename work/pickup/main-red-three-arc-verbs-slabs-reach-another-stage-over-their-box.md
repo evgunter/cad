@@ -2,10 +2,12 @@
 id: main-red-three-arc-verbs-slabs-reach-another-stage-over-their-box
 kind: issue
 title: Main red (slow set): each_arc_verbs_slab_over_a_box_reaches_its_pinned_stage, three verbs (split circle, bulge cw, fillet) reach another stage than pinned
-status: open
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: E
+closed: 2026-12-15
+branch: pickup/arc-verbs-slab-stages
 ---
 
 
@@ -25,3 +27,11 @@ fillet ±1.0000000000000002e-6: pinned validation "gate: CarrierLineCircle", got
 
 Which merge moved them is not bisected. The row costs ~530 s locally,
 so it is also far past the slow set's budget.
+
+## Closed (2026-12-15, PR 9321)
+
+Bisected on hosted `probe.yml` (the row alone, default ε) to merge 49 `06d3bd1b3`, **PR 8960** (`sym/lowterms`, the lowest-terms normal form); merge 47 is green and 48 is a STATUS render. All three cells moved there together and stayed put through `ee132aa551`.
+- The clockwise bulge's narrow-box door now decides its mapped-source residual and the slab **finishes**. Its cell is pinned `finished`, so the unit-theorem and member assertions now run on it, and they hold.
+- Two wide-box refusals stop at another reading. The split circle stops at an edge description's chart residual, escalated in band. The fillet stops at its first line's span, which joins the beside-a-line class.
+
+No verb moved from finished to a refusal. The three cells were re-pinned and the table's doc comment says why. Green at default ε, 1e-6, 1e-9 and 1e-12.

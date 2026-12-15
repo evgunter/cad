@@ -2040,12 +2040,17 @@ dependencies = [
 name = "mesh"
 version = "0.0.0"
 dependencies = [
+ "bvh",
  "geom",
  "geom-brep",
  "geom-core",
+ "interval-transcendentals",
  "libm",
+ "num-bigint",
+ "num-integer",
  "profile",
  "rayon",
+ "slotmap",
  "spade",
  "sweep",
  "test-utils",
@@ -3795,6 +3800,7 @@ dependencies = [
  "mesh",
  "profile",
  "quantity",
+ "slotmap",
  "step-export",
  "sweep",
  "test-utils",
