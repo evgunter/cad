@@ -546,3 +546,9 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - Condition 1: the meeting's point and parameters must come from the one shared reader (edges_meet_at_a_point, widened through HELDRECORDS 9386). The census's curved lane can feed that reader, but there must be no second meeting reader beside it.
   - Condition 2: the two unverified items (the presentation of an iso use on a sub-span piece, and lies_in_face giving one overlap) are the build's first checks.
   - The build starts after the crossing unit lands; the spec goes onto the row then.
+- 2026-12-15 18:36Z (orchestrator): the curved edge–face point spec (the gate lane) is accepted.
+  - Tier 3′ dispatches on point::edge_face's typed Pose (Lies is a slit; Tangent Inside is a point touch). The point and parameter come from that confirm's solved meeting: one reader, and if 9386's reader takes the edge–face arm, it lives inside that reader.
+  - MeetingTie generalises to edge–edge or edge–face under TiePoint::Meeting. The side fact is a sign. EdgeFaceTouchUndecided applies when no decision is cited.
+  - The question: E's rim is cut on both faces, and F gets a plane-only puncture.
+  - Kernel limits: EdgeFacePointOnCurvedFace, EdgePointOffCylinders, EdgeFaceNotOneTouch.
+  - Order: the crossing unit, the cylinder widening, this unit (with or just after the widening), then the touch line.
