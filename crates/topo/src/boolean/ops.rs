@@ -1424,14 +1424,17 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         &read_back,
     )?;
     body.sweep_and_close();
+    // The interior-loop guard rides the held records into the gate
+    // (`Held::guarded`), which raises it in place of the finish's
+    // findings: a surgery it refuses reaches the caller as that limit,
+    // not as a finding the finish reads on its body.
     let body = gate(
         finished,
-        &Held::of((&contacts, &coincidences), decls),
+        &Held::of((&contacts, &coincidences), decls).guarded(interior_loops),
         &decls.operands,
         band,
         tol,
     )?;
-    interior_loops?;
     let (graft_vertices, graft_edges, graft_dead_edges, mut graft_faces) = graft_rows(&fin.graft);
     // The naming's face divisions: the cut-ins', then the join's.
     let [mut face_fragments_a, face_fragments_b] =
@@ -2042,8 +2045,17 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
 ///
 /// Decided on the unmutated reduction and raised on the built body,
 /// so every refusal the join and the build meet first stands verbatim.
-/// It is raised after `gate`, whose tiers hold for a correct surgery
-/// whatever the classification.
+/// It is raised inside the result gate ([`gate`]), in place of
+/// every finding the finish reads there: the early findings
+/// [`crate::finish::fed`] reads for the pieces sort, and the final
+/// finish's tiers and embedding question. Those hold only for a correct
+/// surgery, and the guard's refusal says this surgery is one the kernel
+/// cannot vouch for: a finish finding read on its body would tell the
+/// caller their geometry is at fault (the boundary meeting itself, say)
+/// where the fault is the kernel's limit. The gate's own reads (the row
+/// desync, the pieces sort's read error, the held-apart records, the
+/// coincident lines' overlap) stand ahead of the guard. That order is
+/// chosen, and no row pins it.
 fn guard_refusal(op: BooleanOp, p: &PairVerdict) -> BooleanError {
     let (operand, face, kind, other_face, other_kind) = p.named();
     BooleanError::CurvedPairUnsupported {
@@ -7175,6 +7187,10 @@ pub(super) struct Held<'a> {
     /// cite ([`crate::Backing::Decided`]).
     rows: usize,
     records: [&'a OperandRecords; 2],
+    /// **A limit the op decided before its surgery**, the interior-loop
+    /// guard's answer ([`guard_refusal`]), which [`gate`] raises in place
+    /// of every finding the finish reads on the body.
+    guard: Result<(), BooleanError>,
 }
 
 #[cfg(test)]
@@ -7185,6 +7201,7 @@ impl Held<'static> {
             contacts: Box::leak(Box::default()),
             rows: 0,
             records: [Box::leak(Box::default()), Box::leak(Box::default())],
+            guard: Ok(()),
         }
     }
 }
@@ -7200,7 +7217,14 @@ impl<'a> Held<'a> {
             contacts,
             rows: rows.len(),
             records: [&decls.records_a, &decls.records_b],
+            guard: Ok(()),
         }
+    }
+
+    /// The same records, with the interior-loop guard's answer for
+    /// [`gate`] to raise ([`Held::guard`]).
+    pub(super) fn guarded(self, guard: Result<(), BooleanError>) -> Self {
+        Self { guard, ..self }
     }
 
     /// **No shell holds both faces of a carried area record**
@@ -7264,12 +7288,26 @@ impl<'a> Held<'a> {
 /// check 7 certified in band passes: how thin a result is gets judged by
 /// its pairs alone (D10, Booleans).
 ///
+/// **A limit the op decided before its surgery** ([`Held::guard`], the
+/// interior-loop guard's answer, [`guard_refusal`]) stands in place of
+/// every finish finding the gate meets: the findings
+/// [`crate::finish::fed`] reads early for the pieces sort (tiers 1 and
+/// 2 where completion runs, the whole finding set where completion
+/// refuses), and the final [`AtRestPolicy::finish`]'s tiers and
+/// embedding question. Those read a body only a correct surgery built.
+/// The gate's own reads of the body come first, and the guard's refusal
+/// stands only where they pass: the row desync, the pieces sort's read
+/// error, the held-apart records, and the coincident lines' overlap.
+/// That order is chosen, and no row pins it: each of these reads is a
+/// limit of the door, not a finding about the caller's geometry.
+///
 /// # Errors
 ///
 /// [`BooleanError::Pieces`] where the body's pieces cannot be read;
 /// [`coincident_wedges_disjoint`]'s overlap; [`BooleanError::ResultInvalid`]
 /// carrying the gate's findings; [`coincident_wedges_disjoint`]'s other
-/// refusals.
+/// refusals; the held guard's refusal in place of every finish finding,
+/// where the gate's own reads pass.
 pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     body: Body<T>,
     held: &Held<'_>,
@@ -7277,6 +7315,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<T::Finished, BooleanError> {
+    let guard = &held.guard;
     // A record cites a row the op hands back beside the body, which the
     // carry renumbered it onto.
     if held.contacts.cites_past(held.rows).is_some() {
@@ -7296,9 +7335,14 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     crate::finish::fed(&mut body, Some(held.contacts), tol, |body| {
         crate::pieces::sort_into_pieces(body, band, tol, T::quad_lane(), Some(&face_box))
     })
-    .map_err(|fed| match fed {
-        crate::finish::Fed::NotFinished(findings) => BooleanError::ResultInvalid { findings },
-        crate::finish::Fed::Read(e) => BooleanError::Pieces(e),
+    .map_err(|fed| match (fed, guard) {
+        // The finish's findings, read early where completion refused or
+        // tiers 1 and 2 did: a guarded surgery's are not worth reporting.
+        (crate::finish::Fed::NotFinished(_), Err(limit)) => limit.clone(),
+        (crate::finish::Fed::NotFinished(findings), Ok(())) => {
+            BooleanError::ResultInvalid { findings }
+        }
+        (crate::finish::Fed::Read(e), _) => BooleanError::Pieces(e),
     })?;
     held.apart(&body)?;
     // A wrong-side pair the line read finds refuses as the limit it is
@@ -7314,6 +7358,7 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     {
         return Err(overlap);
     }
+    guard.clone()?;
     #[cfg(feature = "door-tier3-meter")]
     let from = std::time::Instant::now();
     #[cfg(any(test, feature = "test-support"))]
@@ -10048,6 +10093,71 @@ mod tests {
         };
         assert!(errors.iter().all(want), "{what}: {errors:?}");
         errors.len()
+    }
+
+    /// **A limit the op decided before its surgery stands in place of the
+    /// final finish's findings.** The lamina of
+    /// [`the_result_gate_refuses_what_only_tier_3_sees`] passes tiers 1
+    /// and 2, so the pieces sort reads it, and only the final finish
+    /// refuses it (`LaminaWedge`). Gated holding an interior-loop guard's
+    /// refusal ([`Held::guarded`]), the gate answers that refusal, not
+    /// the finish's finding; holding none, the finish's. Red if the guard
+    /// is raised after the finish again, which tells the caller a finding
+    /// about their geometry (the boundary meeting itself, say) where the
+    /// fault is the kernel's limit. That the pipeline hands its guard to
+    /// the gate at all is held by the six `sweep` guard rows:
+    /// `germ_interior_oval`, the two `germ_interior_saddle` rows,
+    /// `germ_tilted_rod`, `m5_pr9c_sphere_doors`' die pips and
+    /// `a_crossings_path_cut_in_is_made_only_where_its_closing_is_total`'s
+    /// die slab.
+    #[test]
+    fn a_guarded_surgery_is_refused_as_that_limit_not_as_the_finishs_finding() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (pillow, split) = crate::tier3_tests::coplanar_pillow(tol);
+        let lamina = pillow
+            .flipped_face_sense_for_tests(split.face, geom_core::Tol::witness())
+            .unwrap();
+        assert_eq!(
+            crate::validate_closed(&lamina),
+            Ok(()),
+            "tiers 1 and 2 pass"
+        );
+        let guard = BooleanError::CurvedPairUnsupported {
+            op: Some(crate::BooleanOp::Union),
+            site: crate::PairRefusalSite::InteriorLoopGuard,
+            operand: crate::Operand::A,
+            face: split.face,
+            kind: geom::SurfaceKind::Plane,
+            other_face: split.face,
+            other_kind: geom::SurfaceKind::Plane,
+        };
+        match gate(
+            lamina.clone(),
+            &Held::nothing().guarded(Err(guard)),
+            &[],
+            band,
+            tol,
+        ) {
+            Err(BooleanError::CurvedPairUnsupported {
+                site: super::super::PairRefusalSite::InteriorLoopGuard,
+                ..
+            }) => {}
+            other => panic!(
+                "the guard's refusal, not the finish's: {:?}",
+                other.map(drop)
+            ),
+        }
+        match gate(lamina, &Held::nothing(), &[], band, tol) {
+            Err(BooleanError::ResultInvalid { findings }) => assert!(
+                findings
+                    .as_slice()
+                    .iter()
+                    .all(|e| matches!(e, crate::ValidationError::LaminaWedge { .. })),
+                "unguarded, the finish's LaminaWedge: {findings:?}"
+            ),
+            other => panic!("unguarded, the finish refuses: {:?}", other.map(drop)),
+        }
     }
 
     /// **The result gate is tier 3, not tiers 1 and 2 with the scaffold
