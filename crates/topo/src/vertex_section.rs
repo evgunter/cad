@@ -280,51 +280,66 @@ fn least_posed<T: Decide>(
     Ok(least)
 }
 
-/// Why a section's sine did not stand apart ([`ApartSine::posed`]).
-#[derive(Debug)]
-enum SinePose {
-    /// Zero at the face's reach: the plane is tangent to the face.
-    Zero,
-    /// Undecided at the face's reach.
-    Undecided(Indeterminate),
-}
+use apart_sine::{ApartSine, SinePose};
 
-/// **A section's sine posed apart from its tangency**: built only by
-/// [`ApartSine::posed`], so the reading divides only by a sine decided
-/// past the band at its face's reach.
-#[derive(Clone, Copy, Debug)]
-struct ApartSine<T>(T);
+/// The posed sine, in a module of its own so that its one constructor is
+/// the pose: the field is private here, so nothing in `vertex_section`
+/// builds an [`ApartSine`] without deciding it.
+mod apart_sine {
+    use geom_core::{Band, Decide, Indeterminate, Margin, Sign};
 
-impl<T: Decide> ApartSine<T> {
-    /// `sine`, the dihedral between the plane and a face at the vertex,
-    /// decided past the band levered at `lever`, the face's reach from
-    /// the vertex.
-    ///
-    /// # Errors
-    ///
-    /// The [`SinePose`] where it does not stand apart.
-    fn posed(sine: T, lever: geom_brep::LeverBounds<T>, band: Band) -> Result<Self, SinePose> {
-        let decided = geom_brep::decide_at_lever(
-            (VERTEX_SECTION_SINE, VERTEX_SECTION_SINE_STRADDLE),
-            lever,
-            |arm| Margin::levered(sine, arm),
-            band,
-        )
-        .map_err(SinePose::Undecided)?;
-        if decided.sign == Sign::Zero {
-            return Err(SinePose::Zero);
+    use super::{VERTEX_SECTION_SINE, VERTEX_SECTION_SINE_STRADDLE};
+
+    /// Why a section's sine did not stand apart ([`ApartSine::posed`]).
+    #[derive(Debug)]
+    pub(super) enum SinePose {
+        /// Zero at the face's reach: the plane is tangent to the face.
+        Zero,
+        /// Undecided at the face's reach.
+        Undecided(Indeterminate),
+    }
+
+    /// **A section's sine posed apart from its tangency**: built only by
+    /// [`ApartSine::posed`], so the reading divides only by a sine decided
+    /// past the band at its face's reach.
+    #[derive(Clone, Copy, Debug)]
+    pub(super) struct ApartSine<T>(T);
+
+    impl<T: Decide> ApartSine<T> {
+        /// `sine`, the dihedral between the plane and a face at the vertex,
+        /// decided past the band levered at `lever`, the face's reach from
+        /// the vertex.
+        ///
+        /// # Errors
+        ///
+        /// The [`SinePose`] where it does not stand apart.
+        pub(super) fn posed(
+            sine: T,
+            lever: geom_brep::LeverBounds<T>,
+            band: Band,
+        ) -> Result<Self, SinePose> {
+            let decided = geom_brep::decide_at_lever(
+                (VERTEX_SECTION_SINE, VERTEX_SECTION_SINE_STRADDLE),
+                lever,
+                |arm| Margin::levered(sine, arm),
+                band,
+            )
+            .map_err(SinePose::Undecided)?;
+            if decided.sign == Sign::Zero {
+                return Err(SinePose::Zero);
+            }
+            Ok(Self(sine))
         }
-        Ok(Self(sine))
-    }
 
-    /// The lesser of two posed sines.
-    fn least(self, other: Self) -> Self {
-        Self(self.0.min(other.0))
-    }
+        /// The lesser of two posed sines.
+        pub(super) fn least(self, other: Self) -> Self {
+            Self(self.0.min(other.0))
+        }
 
-    /// `length` over the sine.
-    fn divide(self, length: T) -> T {
-        length / self.0
+        /// `length` over the sine.
+        pub(super) fn divide(self, length: T) -> T {
+            length / self.0
+        }
     }
 }
 
@@ -731,7 +746,7 @@ mod tests {
         )
         .unwrap()
         .expect("two faces read");
-        assert_eq!(both.0, 0.1, "the least of the two sines");
+        assert_eq!(both.divide(1.0), 10.0, "the least of the two sines");
     }
 
     /// **A corner refusal keeps its kind through the split**: a star fault
