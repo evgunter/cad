@@ -19121,9 +19121,6 @@ fn first_order(
             refine,
         };
     };
-    let apart = |qx: &Presented<'_>, qy: &Presented<'_>, sep: (Psi, On)| {
-        read_apart(qx, qy, sep, extent, band)
-    };
     // Every piece of one face against every piece of the other, each
     // pair under a separator of its own. A separator through a shared
     // edge lists the edge's ends, so it holds the corner of a piece off
@@ -19135,6 +19132,28 @@ fn first_order(
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
         };
+    }
+    // A piece whose zero is a shared vertex alone, beside a shared edge,
+    // the vertex decided on both faces' carriers: parted at that vertex,
+    // every other piece as above.
+    if !near.edges.is_empty() {
+        let at_vertex = |q: &Presented<'_>| match q.zero {
+            Zero::Point(_, _, v)
+                if near.vertices.contains(&v) && on_both_carriers(x, y, v, band) =>
+            {
+                Some(v)
+            }
+            _ => None,
+        };
+        let tx: Vec<_> = qxs.iter().map(|&q| (q, at_vertex(q))).collect();
+        let ty: Vec<_> = qys.iter().map(|&q| (q, at_vertex(q))).collect();
+        if parted_at_its_vertex(x, y, near, &tx, &qys, Which::First, extent, band).is_some()
+            || parted_at_its_vertex(x, y, near, &ty, &qxs, Which::Second, extent, band).is_some()
+        {
+            return Outcome::Certified {
+                corner: corner(&qxs) || corner(&qys),
+            };
+        }
     }
     // The pair's one shared vertex `v`, with shared edges near: the plane
     // through `v` alone, each face presented against `v` alone. Its own
@@ -19194,29 +19213,19 @@ fn first_order(
     if !near.edges.is_empty()
         && let Some(v) = one_shared_vertex(&near.vertices)
     {
-        let alone = Near {
-            edges: Vec::new(),
-            vertices: vec![v],
-        };
-        // The faces are re-presented against `v` on their stored charts
+        // Each face is re-presented against `v` on its stored chart
         // only, never in a pose: no review has read a posed presentation
         // re-presented against `{v}`
         // (`work/embedcorner/the-one-shared-vertex-arm-reads-no-posed-presentation`).
         let unposed = FacePoses::default();
-        let (nx, ny) = (Poses::none(&unposed), Poses::none(&unposed));
-        let (rx, ry) = (
-            present(x, &[], &alone.vertices, band, &nx),
-            present(y, &[], &alone.vertices, band, &ny),
-        );
-        if let (Ok(rx), Ok(ry)) = (&rx, &ry) {
-            let (rxs, rys) = (rx.pieces(), ry.pieces());
-            if every_piece_pair(&rxs, &rys, |rx, ry| {
-                planes_through(x, y, &alone, rx, ry)
-                    .into_iter()
-                    .any(|sep| apart(rx, ry, sep))
-            }) {
+        if let Ok(rx) = present(x, &[], &[v], band, &Poses::none(&unposed)) {
+            let rxs = rx.pieces();
+            let tagged: Vec<_> = rxs.iter().map(|&q| (q, Some(v))).collect();
+            if let Some(corner_y) =
+                parted_at_its_vertex(x, y, near, &tagged, &[], Which::First, extent, band)
+            {
                 return Outcome::Certified {
-                    corner: corner(&rxs) || corner(&rys),
+                    corner: corner(&rxs) || corner_y,
                 };
             }
         }
@@ -19301,16 +19310,9 @@ fn pieces_parted(
 }
 
 /// **A torus face at a notch parted from its partner piece by piece**
-/// ([`present_notch`]), where nothing above parted the pair: the first
-/// piece from every piece of the partner's presentation
-/// ([`pieces_parted`]), the second, whose zero is the shared vertex `v`
-/// alone, from every piece of the partner presented against `v` alone,
-/// by a plane through `v` ([`planes_through`]). A coincidence with the
-/// face in the cell is one with a piece, and each presentation of the
-/// partner holds its part of the cell. The partner against `v` is
-/// presented unposed, as the one-shared-vertex arm's is, while the first
-/// piece is read against the posed presentation
-/// (`work/embedcorner/the-one-shared-vertex-arm-reads-no-posed-presentation.md`).
+/// ([`present_notch`]), where nothing above parted the pair: its two
+/// pieces under [`parted_at_its_vertex`], the second, whose zero is the
+/// shared vertex `v` alone, tagged with `v`.
 ///
 /// **Each check is all but redundant on a valid pair.** The partner is
 /// a plane ([`first_order`]'s wall-image gate refuses a shared spiric
@@ -19338,40 +19340,145 @@ fn notch_apart(
     let Some(v) = one_shared_vertex(&near.vertices).filter(|_| near.edges.len() == 1) else {
         return false;
     };
-    let alone = Near {
-        edges: Vec::new(),
-        vertices: vec![v],
-    };
+    [(x, ex, Which::First, py), (y, ey, Which::Second, px)]
+        .into_iter()
+        .any(|(face, e, which, theirs)| {
+            present_notch(face, e, &near.vertices, band).is_some_and(|(p1, p2)| {
+                theirs.as_ref().is_ok_and(|t| {
+                    parted_at_its_vertex(
+                        x,
+                        y,
+                        near,
+                        &[(&p1, None), (&p2, Some(v))],
+                        &t.pieces(),
+                        which,
+                        extent,
+                        band,
+                    )
+                    .is_some()
+                })
+            })
+        })
+}
+
+/// **One face's pieces parted from its partner, each at what its zero
+/// is on** ([`first_order`], [`notch_apart`], and the one-shared-vertex
+/// arm). `mine` are the pieces of `x` where `which` is [`Which::First`],
+/// else of `y`, each with a tag. A piece tagged with a shared vertex `v`
+/// is parted from every piece of the partner presented against `v`
+/// alone, by a plane through `v` ([`planes_through`] on `{v}`); every
+/// other piece from every piece of `theirs`, the partner's presentation
+/// against the shared cell ([`pieces_parted`]). `None` where no piece
+/// is tagged, or a piece is not parted; else whether a piece of the
+/// partner against `v` was read at a corner.
+///
+/// **The rule is general.** [`first_order`] tags any piece whose zero is
+/// a shared vertex alone ([`Zero::Point`]) beside a shared edge: a
+/// two-line corner's piece off the shared edge, at any angle the
+/// presentation reads as two pieces (obtuse, reflex, or straight only to
+/// a rounding; a straight corner of one stored line is one side,
+/// [`present_plane`]), and a chart's corner of two clips. No angle is
+/// read.
+///
+/// **Why it is sound.** The face's part of the cell is in the union of
+/// its pieces, and each presentation of the partner holds the partner's
+/// part of the cell, up to the module's ε concessions (the touch, the
+/// cover and the sheet's overlap, as in any presentation). So a common
+/// point of the two parts lies in some piece and some piece of each
+/// presentation of the partner, and that pair is signed apart off its
+/// zero sets by [`read_apart`]. Against `{v}` those zero sets meet at
+/// `v` alone: a zero carrying an edge reads nothing under a plane that
+/// lists `v` alone ([`On::holds`]).
+///
+/// **Where membership at `v` is relied on.** The plane through `v` is
+/// built on `v`'s stored point and lists `v`, so a zero at `v`, a
+/// corner's point ([`Zero::Point`]), a side through `v`
+/// ([`Zero::Through`]) or a collapsed side, is read as `ψ = 0` by
+/// membership, not by its value. That holds only where the face's corner
+/// at `v` is `v`'s stored point. A vertex may lie off a face's carrier
+/// by up to its tolerance, and then the corner the chart presents sits
+/// that far off `v`, where `ψ` is not zero, and two faces meeting beside
+/// the shared edge within that distance can be signed apart. So
+/// [`first_order`] tags a piece only where `v` is decided on both faces'
+/// carriers ([`on_both_carriers`]), and the pair refuses otherwise. The
+/// one-shared-vertex arm and [`notch_apart`] tag as they did before
+/// this rule, without that decision
+/// (`work/embedsmooth/the-vertex-arms-read-a-corner-at-v-by-membership-where-v-is-off-a-carrier.md`).
+///
+/// The partner against `v` is presented unposed, as the
+/// one-shared-vertex arm's is, while the untagged pieces are read
+/// against its posed presentation
+/// (`work/embedcorner/the-one-shared-vertex-arm-reads-no-posed-presentation.md`).
+#[allow(clippy::too_many_arguments)]
+fn parted_at_its_vertex(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    mine: &[(&Presented<'_>, Option<VertexKey>)],
+    theirs: &[&Presented<'_>],
+    which: Which,
+    extent: Option<Lever<Interval>>,
+    band: Band,
+) -> Option<bool> {
+    if mine.is_empty() || mine.iter().all(|(_, tag)| tag.is_none()) {
+        return None;
+    }
+    let first = matches!(which, Which::First);
+    let other = if first { y } else { x };
     let unposed = FacePoses::default();
     let unposed = Poses::none(&unposed);
-    let wedge = |a: &Presented<'_>, b: &Presented<'_>| {
-        planes_through(x, y, &alone, a, b)
-            .into_iter()
-            .any(|sep| read_apart(a, b, sep, extent, band))
-    };
-    let every = |p: &Result<Presentation<'_>, Unpresented>, f: &dyn Fn(&Presented<'_>) -> bool| {
-        p.as_ref().is_ok_and(|p| {
-            let ps = p.pieces();
-            !ps.is_empty() && ps.iter().all(|q| f(q))
-        })
-    };
-    if let Some((p1, p2)) = present_notch(x, ex, &near.vertices, band)
-        && every(py, &|q| pieces_parted(x, y, near, &p1, q, extent, band))
-        && every(&present(y, &[], &alone.vertices, band, &unposed), &|r| {
-            wedge(&p2, r)
-        })
-    {
-        return true;
+    let mut cornered = false;
+    for &(q, tag) in mine {
+        let parted = match tag {
+            Some(v) => {
+                let alone = Near {
+                    edges: Vec::new(),
+                    vertices: vec![v],
+                };
+                present(other, &[], &alone.vertices, band, &unposed).is_ok_and(|p| {
+                    let rs = p.pieces();
+                    cornered |= rs.iter().any(|r| r.corner);
+                    every_piece(&rs, |r| {
+                        let (a, b) = if first { (q, r) } else { (r, q) };
+                        planes_through(x, y, &alone, a, b)
+                            .into_iter()
+                            .any(|sep| read_apart(a, b, sep, extent, band))
+                    })
+                })
+            }
+            None => every_piece(theirs, |r| {
+                let (a, b) = if first { (q, r) } else { (r, q) };
+                pieces_parted(x, y, near, a, b, extent, band)
+            }),
+        };
+        if !parted {
+            return None;
+        }
     }
-    if let Some((p1, p2)) = present_notch(y, ey, &near.vertices, band)
-        && every(px, &|q| pieces_parted(x, y, near, q, &p1, extent, band))
-        && every(&present(x, &[], &alone.vertices, band, &unposed), &|r| {
-            wedge(r, &p2)
-        })
-    {
-        return true;
-    }
-    false
+    Some(cornered)
+}
+
+/// **Whether a shared vertex is decided on both faces' carriers**: each
+/// carrier's implicit ([`implicit_of`]) at `v`'s stored point does not
+/// exclude zero, and its enclosure there is no wider than [`few_ulps`]
+/// of the point's scale. A vertex a tolerance off a carrier reads a value
+/// of one sign there, and is not decided on it. The width bound keeps
+/// "does not exclude zero" a rounding's claim: a family body whose
+/// vertex or carrier is enclosed wider could hold `v` that far off the
+/// carrier and still not exclude zero, so it decides nothing. A face
+/// with no implicit decides nothing either.
+fn on_both_carriers(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, band: Band) -> bool {
+    [x, y].into_iter().all(|f| {
+        let (Some(p), Some(imp)) = (f.boundary.vertices.get(&v), implicit_of(f, band)) else {
+            return false;
+        };
+        let scale = [p.x, p.y, p.z]
+            .iter()
+            .fold(0.0_f64, |m, c| m.max(c.lo().abs()).max(c.hi().abs()));
+        Psi::Carrier(imp)
+            .value(*p)
+            .is_some_and(|w| w.lo() <= 0.0 && 0.0 <= w.hi() && w.hi() - w.lo() <= few_ulps(scale))
+    })
 }
 
 /// **Two pieces read apart under one separator** ([`first_order`]):
@@ -27451,7 +27558,7 @@ mod presentation_rows {
             ..
         } = pose;
         let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
-        let (n, a, b, t) = (r(normal), r(d1), r(d2), r(toward));
+        let (n, a, b, t) = (pose.normal(normal), r(d1), r(d2), r(toward));
         let (_, mut bd) = straight_at_vertex_1(n, a, b, keys, t);
         let at = origin() + v3(p);
         bd.edges[0].arc = Some(if reverse0 {
@@ -27602,6 +27709,17 @@ mod presentation_rows {
         reversed: bool,
     }
 
+    impl StraightPose {
+        /// A face's normal posed: turned, and reversed by a mirror, so the
+        /// sector round it stays on the posed rims' face side.
+        fn normal(self, n: [f64; 3]) -> [f64; 3] {
+            let r = self.turn;
+            let ([a, b, c], [d, e, f], [g, h, i]) = (r(PX), r(PY), r(PZ));
+            let det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+            r(n).map(|x| x * det)
+        }
+    }
+
     /// **Two straight faces sharing both rims and lying on one side of
     /// the line overlap, and are never parted, in any pose.** The face
     /// `y ≥ 0` of `z = 0` against the same half-plane traversed the other
@@ -27649,7 +27767,7 @@ mod presentation_rows {
     #[test]
     fn a_partner_overlapping_a_straight_face_across_one_rim_is_never_parted() {
         for pose in straight_poses() {
-            let (w, r, p, rev) = (pose.what, pose.turn, pose.at, pose.reversed);
+            let (w, p, rev) = (pose.what, pose.at, pose.reversed);
             let f = straight_posed(PZ, PX, MX, (1, 2), PY, pose);
             assert_eq!(
                 reads_one_side(&f, &[1]),
@@ -27657,23 +27775,7 @@ mod presentation_rows {
                 "{w} {p:?} rev {rev}: the face's reading"
             );
             // Quadrant x ≥ 0, y ≥ 0: rims +x (key 1) and +y (key 3).
-            let q = |d2: [f64; 3]| {
-                let (n, a, b) = (r(PZ), r(PX), r(d2));
-                let (_, mut bd) = sector_at_vertex_1(n, a, b, (1, 3));
-                let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
-                let at = origin() + v3(p);
-                bd.edges[0].arc = Some(chord_segment(at, at + v3(b) * iv0(4.0)));
-                bd.edges[1].arc = Some(chord_segment(at, at + v3(a) * iv0(4.0)));
-                for v in bd.vertices.values_mut() {
-                    *v = *v + v3(p);
-                }
-                (
-                    Surface::Plane {
-                        frame: geom::Frame::new(at, v3(n), v3(a)),
-                    },
-                    bd.with_runs().with_vertex_runs(&[vertex(1)]),
-                )
-            };
+            let q = |d2: [f64; 3]| sector_posed(PZ, PX, d2, (1, 3), pose);
             for (what, d2) in [
                 ("quadrant", PY),
                 ("three quadrants", MY),
@@ -27683,6 +27785,225 @@ mod presentation_rows {
                 assert!(
                     !parted_either_way_at(&f, &g, &[(1, 1)], p),
                     "{w} {p:?} rev {rev}: {what} over the straight face parted"
+                );
+            }
+        }
+    }
+
+    /// [`sector_at_vertex_1`] posed as [`straight_posed`] poses its face:
+    /// every vector through the pose's signed permutation, the whole moved
+    /// to its offset.
+    fn sector_posed(
+        normal: [f64; 3],
+        d1: [f64; 3],
+        d2: [f64; 3],
+        keys: (u64, u64),
+        pose: StraightPose,
+    ) -> (Surface<Interval>, Boundary) {
+        let (r, p) = (pose.turn, pose.at);
+        let (n, a, b) = (pose.normal(normal), r(d1), r(d2));
+        let (_, mut bd) = sector_at_vertex_1(n, a, b, keys);
+        let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let at = origin() + v3(p);
+        bd.edges[0].arc = Some(chord_segment(at, at + v3(b) * iv0(4.0)));
+        bd.edges[1].arc = Some(chord_segment(at, at + v3(a) * iv0(4.0)));
+        for v in bd.vertices.values_mut() {
+            *v = *v + v3(p);
+        }
+        (
+            Surface::Plane {
+                frame: geom::Frame::new(at, v3(n), v3(a)),
+            },
+            bd.with_runs().with_vertex_runs(&[vertex(1)]),
+        )
+    }
+
+    /// **A straight corner sharing one edge is parted from a real corner
+    /// on that edge, in every pose, straight as values or only to a
+    /// rounding.** The face from `+x` round to `-x`, or to `1e-12°` either
+    /// side of it, in `z = 0`, its `+x` rim shared with the quadrant
+    /// `x ≥ 0, y ≤ 0` beside it, or with the quarter wall `x, z ≥ 0` of
+    /// `y = 0` standing on it. Posed as [`straight_poses`]. A corner a
+    /// rounding off straight is a corner's two pieces, and its piece
+    /// across the unshared rim, its zero the vertex alone, is parted from
+    /// the partner re-presented against the vertex by a plane through it
+    /// ([`parted_at_its_vertex`]); so is a straight corner whose carriers
+    /// are one line only to a rounding (the non-dyadic offset). Then at
+    /// the origin: designer legs `±1e-7°`, `±1e-13°`; two rims parallel a
+    /// millimetre apart; and a corner along `z` whose two stored
+    /// directions are `(3.06e-17, 0, 1)` and `(0, 0, -1)`, a turn's
+    /// rounding against an exact one. Red if the off-edge piece is read
+    /// against the shared cell only: it has no rate along the unshared
+    /// rim.
+    #[test]
+    fn a_straight_corner_sharing_one_edge_is_parted_in_every_pose() {
+        for pose in straight_poses() {
+            let (w, p, rev) = (pose.what, pose.at, pose.reversed);
+            for (end, d2) in [
+                ("straight", MX),
+                ("1e-12° past", heading(180.0 + 1e-12)),
+                ("1e-12° short", heading(180.0 - 1e-12)),
+            ] {
+                let f = straight_posed(PZ, PX, d2, (1, 2), PY, pose);
+                let quadrant = sector_posed(PZ, MY, PX, (3, 1), pose);
+                let wall = sector_posed(MY, PX, PZ, (1, 3), pose);
+                for (what, g, edges) in [("quadrant", quadrant, (1, 0)), ("wall", wall, (1, 1))] {
+                    assert!(
+                        parted_either_way_at(&f, &g, &[edges], p),
+                        "{w} {p:?} rev {rev}, {end}: the {what} on the shared rim"
+                    );
+                }
+            }
+        }
+        for delta in [1e-7, -1e-7, 1e-13, -1e-13] {
+            let f = straight_at_vertex_1(PZ, PX, heading(180.0 + delta), (1, 2), PY);
+            let quadrant = straight_at_vertex_1(PZ, MY, PX, (3, 1), MY);
+            let wall = straight_at_vertex_1(MY, PX, PZ, (1, 3), PZ);
+            assert!(
+                parted_at_vertex_1(&f, &quadrant, &[(1, 0)]),
+                "{delta}° off straight: the quadrant"
+            );
+            assert!(
+                parted_at_vertex_1(&f, &wall, &[(1, 1)]),
+                "{delta}° off straight: the wall"
+            );
+        }
+        // Two rims along `+x` and `-x` a millimetre apart: one direction,
+        // not one line, a corner's two pieces.
+        let (surface, mut boundary) = sector_at_vertex_1(PZ, PX, MX, (1, 2));
+        let off = |x: f64| Point3::new(iv0(x), iv0(1e-3), iv0(0.0));
+        boundary.edges[0].arc = Some(chord_segment(off(0.0), off(-4.0)));
+        let parallel = (surface, boundary.with_runs().with_vertex_runs(&[vertex(1)]));
+        let quadrant = straight_at_vertex_1(PZ, MY, PX, (3, 1), MY);
+        assert!(
+            parted_at_vertex_1(&parallel, &quadrant, &[(1, 0)]),
+            "two rims parallel a millimetre apart: the quadrant"
+        );
+        // A generic turn, 37° about `z`, at the origin and at a non-dyadic
+        // offset: each rim's direction is its own heading, so the two
+        // are opposed only to a rounding, as a turned body's are.
+        for at in [[0.0; 3], [0.1, 0.3, -0.7]] {
+            let pose = StraightPose {
+                what: "37° about z",
+                turn: pose_as_built,
+                at,
+                reversed: false,
+            };
+            let f = straight_posed(
+                PZ,
+                heading(37.0),
+                heading(217.0),
+                (1, 2),
+                heading(127.0),
+                pose,
+            );
+            let quadrant = sector_posed(PZ, heading(-53.0), heading(37.0), (3, 1), pose);
+            let wall = sector_posed(heading(-53.0), heading(37.0), PZ, (1, 3), pose);
+            for (what, g, edges) in [("quadrant", quadrant, (1, 0)), ("wall", wall, (1, 1))] {
+                assert!(
+                    parted_either_way_at(&f, &g, &[edges], at),
+                    "37° about z at {at:?}: the {what} on the shared rim"
+                );
+            }
+        }
+        // A turn's rounding against an exact direction, along `z`.
+        let f = straight_at_vertex_1(PY, PZ, [-3.06e-17, 0.0, -1.0], (1, 2), PX);
+        let quadrant = sector_at_vertex_1(PY, MX, PZ, (3, 1));
+        let wall = sector_at_vertex_1(MX, PZ, PY, (1, 3));
+        assert!(
+            parted_at_vertex_1(&f, &quadrant, &[(1, 0)]),
+            "a turn's rounding: the quadrant"
+        );
+        assert!(
+            parted_at_vertex_1(&f, &wall, &[(1, 1)]),
+            "a turn's rounding: the wall"
+        );
+    }
+
+    /// **A shared vertex is decided on a carrier only as a rounding**
+    /// ([`on_both_carriers`]): the face `y ≥ 0` of `z = 0` and its
+    /// quadrant partner, both through vertex 1. With the vertex stored on
+    /// the plane it is decided. Stored `1e-9` off the plane it is not. Stored
+    /// as an enclosure `1e-9` wide that holds the plane, it is not either:
+    /// "does not exclude zero" is a rounding's claim only. Red if the width
+    /// bound is dropped (the wide enclosure is admitted) or the sign test is
+    /// (the vertex off the plane is).
+    #[test]
+    fn a_shared_vertex_is_decided_on_a_carrier_only_as_a_rounding() {
+        let f = straight_at_vertex_1(PZ, PX, heading(180.0 + 1e-7), (1, 2), PY);
+        let g = straight_at_vertex_1(PZ, MY, PX, (3, 1), MY);
+        let local = both_rims_and_vertex_1();
+        let about = (-0.5, 0.5);
+        let decided = |at: Point3<Interval>| {
+            let (mut f, mut g) = (f.clone(), g.clone());
+            f.1.vertices.insert(vertex(1), at);
+            g.1.vertices.insert(vertex(1), at);
+            let (x, y) = (
+                cell_keyed(1, &f, &local, about, about),
+                cell_keyed(2, &g, &local, about, about),
+            );
+            on_both_carriers(&x, &y, vertex(1), band())
+        };
+        assert!(decided(origin()), "the vertex on the plane");
+        let off = Point3::new(iv0(0.0), iv0(0.0), iv0(1e-9));
+        assert!(!decided(off), "the vertex 1e-9 off the plane");
+        let wide = Point3::new(iv0(0.0), iv0(0.0), Interval::from_bounds(-0.5e-9, 0.5e-9));
+        assert!(!decided(wide), "an enclosure 1e-9 wide holding the plane");
+    }
+
+    /// **A corner past straight is never parted from a coplanar partner
+    /// whose far rim lies in its reflex sliver.** The face from `+x`
+    /// round to `180° + δ` in `z = 0`, its `+x` rim shared with the
+    /// partner from `180° + δ/2` round to `+x`: the two overlap in the
+    /// sliver between `180° + δ/2` and `180° + δ`, off the shared cell.
+    /// `δ` is `1°` and `1e-3°` (slivers far thicker than the band over
+    /// the reach), `1e-6°` (deeper than ε), `1e-7°`, and a rounding (rim
+    /// directions `(-1, -2e-15, 0)` and `(-1, -1e-15, 0)`); the `1e-7°`
+    /// and `1e-3°` legs also in every pose. Control: the same face against a
+    /// partner from `190°` round to `+x`, which it does not reach, is
+    /// parted. Red if a straight corner is read to the band (the
+    /// half-plane misses the sliver), or the off-edge piece is parted
+    /// against the partner's presentation through the shared cell.
+    #[test]
+    fn a_corner_a_rounding_past_straight_is_never_parted_from_a_partner_in_its_sliver() {
+        let legs = [
+            ("1°", heading(181.0), heading(180.5)),
+            ("1e-3°", heading(180.0 + 1e-3), heading(180.0 + 0.5e-3)),
+            ("1e-6°", heading(180.0 + 1e-6), heading(180.0 + 0.5e-6)),
+            ("1e-7°", heading(180.0 + 1e-7), heading(180.0 + 0.5e-7)),
+            ("a rounding", [-1.0, -2e-15, 0.0], [-1.0, -1e-15, 0.0]),
+        ];
+        for (what, end, inside) in legs {
+            let f = straight_at_vertex_1(PZ, PX, end, (1, 2), PY);
+            let g = straight_at_vertex_1(PZ, inside, PX, (3, 1), MY);
+            assert!(
+                !parted_at_vertex_1(&f, &g, &[(1, 0)]),
+                "{what}: a partner in the sliver parted"
+            );
+            let clear = straight_at_vertex_1(PZ, heading(190.0), PX, (3, 1), MY);
+            assert!(
+                parted_at_vertex_1(&f, &clear, &[(1, 0)]),
+                "{what}: the control, clear of the sliver"
+            );
+        }
+        for pose in straight_poses() {
+            let (w, p, rev) = (pose.what, pose.at, pose.reversed);
+            for (what, end, inside) in [
+                (1e-7, 180.0 + 1e-7, 180.0 + 0.5e-7),
+                (1e-3, 180.0 + 1e-3, 180.0 + 0.5e-3),
+            ]
+            .map(|(d, e, i)| (d, heading(e), heading(i)))
+            {
+                let f = straight_posed(PZ, PX, end, (1, 2), PY, pose);
+                let g = sector_posed(PZ, inside, PX, (3, 1), pose);
+                assert!(
+                    !parted_either_way_at(&f, &g, &[(1, 0)], p),
+                    "{w} {p:?} rev {rev}, {what}°: a partner in the sliver parted"
+                );
+                let clear = sector_posed(PZ, heading(190.0), PX, (3, 1), pose);
+                assert!(
+                    parted_either_way_at(&f, &clear, &[(1, 0)], p),
+                    "{w} {p:?} rev {rev}, {what}°: the control, clear of the sliver"
                 );
             }
         }
