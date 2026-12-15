@@ -1712,3 +1712,12 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - wt-ev-rim-chord-fold LOCAL (unpushed) = eb97e1ff23 = 94872fec08 + tracker correction 2d3f27a324 + merge of main 248be86ebf (clean, no mesh files from main; lint ok). Push only when the run on 94872fec08 finishes.
 - 8761 run at 06:46Z: python suite, mesh budget meter, tools now green; in progress corrupt input, test (app), demos 1e-12; queued lint, sym.
 - 06:55Z check-in: no comment from Ev; no drift, no incoming (main 248be86ebf). 8761 run: lint, test (app), corrupt input, sym, demos 1e-12 all in progress; only red = inherited football row. 9329 head 9490e5fa58, 9351 head 00c04a00ca: neither moved, no reports. Re-armed for ~07:13Z.
+
+## 2026-12-15 07:17Z PR 8761 MERGED to main (0a0b0a967e), head aa2c6e8fbd
+- Hosted run on 94872fec08: only red = test (kernel) football row (inherited). All else green; gate ok still queued at merge. Merged head = + tip-on-chord correction + landing log entry + clean merge of main 248be86ebf. Body Checks line filled (ev12/pr/8761-body-final.md).
+- PR 9335 retargeted to main; branch ev-one-division = 1d201285f5 (main merged, lint ok). One-division implementer told (head c990e8483e, still not mergeable).
+- Lens implementer + reviewer ARCHIVED. Final costs as get_session read at archive: implementer 49.75 USD / 326,173 output tokens (Opus 5.5); reviewer 26.93 USD / 160,463 (Fable 5.2). (Log on main says implementer 40.99 before its second fix pass.)
+- PR 9357 MERGED (312d3c0e3b), orchestrator's read: second runner-queue reading on CIW's row + notes on HELDRECORDS and EMBEDWALK logs. At 07:16Z: 8 probes running (6 heldrecords, 2 embedwalk; five since 05:41-05:48Z), 8 queued; 9329's CI created 06:17:26Z still 10 gate jobs queued.
+- Unsubscribed? 8761 auto on merge. Subscribed now: 8752, 9329, 9335, 9351.
+- Check-in re-armed ~07:42Z. Incoming baseline now 312d3c0e3b.
+- Refs I cannot delete, add: tesslane/ev-rim-chord-fold (after 9335 no longer needs it: 9335 now targets main), tesslane/probe-queue-second-reading.
