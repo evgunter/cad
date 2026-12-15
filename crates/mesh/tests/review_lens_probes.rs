@@ -599,3 +599,35 @@ fn probe_q_tee() {
     }
     println!("PROBE|Q|pockets|1e9|{n}");
 }
+
+/// Pockets on an obliquely cut cylinder's wall at 1 to 3 sagittas from
+/// the rim's arc, under three places of each chord: the gap between the
+/// read's sagitta condition and the cull's box.
+#[test]
+fn probe_r_sagitta_gap() {
+    let z0 = 1.5 / 3f64.sqrt();
+    let cylinder = tilted_revolve(&[(0.0, 0.0), (0.5, 0.0), (0.5, 3.0), (0.0, 3.0)]);
+    let cut = less(cylinder, (-5.0, 5.0), (-5.0, 5.0), (z0, 5.0)).expect("cut");
+    let rim = polyline(&cut, |p| p.z == z0);
+    for (j, w) in rim.windows(2).enumerate() {
+        for frac in [0.5, 0.25, 0.75] {
+            let m = w[0] + (w[1] - w[0]) * frac;
+            let wall = at_radius(m, 0.5);
+            let e = wall + axis() * ((z0 - wall.z) / axis().z);
+            let mid = w[0] + (w[1] - w[0]) * 0.5;
+            let wmid = at_radius(mid, 0.5);
+            let sag = (wmid + axis() * ((z0 - wmid.z) / axis().z) - mid).norm();
+            for k in [1.05, 1.3, 1.7, 2.2, 3.0] {
+                let c = e - axis() * (k * sag).max(0.004);
+                match pocketed(cut.clone(), c) {
+                    Err(_) => println!("PROBE|R|chord{j}-frac{frac}-k{k}|-|NOBODY"),
+                    Ok(body) => {
+                        for delta in [1e9, 0.1] {
+                            read("R", &format!("chord{j}-frac{frac}-k{k}"), &body, delta, &[], true);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
