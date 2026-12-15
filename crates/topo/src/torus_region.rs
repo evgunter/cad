@@ -329,8 +329,8 @@ impl<T: Decide> TorusFaceRegion<T> {
     /// the tube side `p` lies on
     /// ([`Section::TubeSide`](geom_brep::curve_pair::on_surface::Section::TubeSide)).
     fn parallel(&self, p: QueryFoot<T>, forward: bool) -> Result<Leg<T>, Fault> {
-        let curve =
-            SurfaceCurve::parallel(&self.charted, p.uv(), forward).map(|c| c.starting_at(p.at()));
+        let curve = SurfaceCurve::parallel(&self.charted, p.uv(), forward)
+            .and_then(|c| c.starting_at(p.at()));
         Ok(Leg::whole(Round::on(region::built(curve)?)))
     }
 
@@ -339,8 +339,8 @@ impl<T: Decide> TorusFaceRegion<T> {
     /// ring torus and up to the apex it runs into on a sheet, an open end
     /// ([`End::open`]): past it the circle is on the spindle's other sheet.
     fn meridian(&self, p: QueryFoot<T>, forward: bool) -> Result<Leg<T>, Fault> {
-        let curve =
-            SurfaceCurve::meridian(&self.charted, p.uv(), forward).map(|c| c.starting_at(p.at()));
+        let curve = SurfaceCurve::meridian(&self.charted, p.uv(), forward)
+            .and_then(|c| c.starting_at(p.at()));
         let course = Round::on(region::built(curve)?);
         Ok(Leg {
             course,
@@ -369,7 +369,7 @@ impl<T: Decide> TorusFaceRegion<T> {
     }
 }
 
-impl<T: Decide> Region<T> for TorusFaceRegion<T> {
+impl<T: geom::StoresFoot> Region<T> for TorusFaceRegion<T> {
     fn edges(&self) -> &[Edge<T>] {
         &self.edges
     }
@@ -403,7 +403,7 @@ impl<T: Decide> Region<T> for TorusFaceRegion<T> {
     }
 }
 
-impl<T: Decide> Paths<T> for TorusFaceRegion<T> {
+impl<T: geom::StoresFoot> Paths<T> for TorusFaceRegion<T> {
     /// `p`'s parallel, or its meridian.
     fn single(
         &self,
@@ -479,7 +479,7 @@ fn on_the_sheet<T: Decide>(margin: T, row: &'static str, band: Band) -> Result<(
     }
 }
 
-impl<T: Decide> Legs<T> for TorusFaceRegion<T> {
+impl<T: geom::StoresFoot> Legs<T> for TorusFaceRegion<T> {
     type Course = Round<T>;
 
     const AT: &'static str = "bool_torus_region_at";
@@ -1191,7 +1191,7 @@ mod tests {
             let got = region::landings(&region, &top, &leg, b).unwrap();
             assert_eq!(got.len(), 1, "u {u}: {got:?}");
             assert!(
-                (got[0].0 - at(u, FRAC_PI_2)).norm() < 1e-12,
+                (got[0].0.into_parts().0 - at(u, FRAC_PI_2)).norm() < 1e-12,
                 "u {u}: {got:?}"
             );
         }
@@ -1218,7 +1218,7 @@ mod tests {
                 };
                 assert_eq!(got.len(), 1, "v {v}, u {u}: {got:?}");
                 assert!(
-                    (got[0].0 - at(u, v)).norm() < 1e-12,
+                    (got[0].0.into_parts().0 - at(u, v)).norm() < 1e-12,
                     "v {v}, u {u}: {got:?}"
                 );
             }
@@ -1242,7 +1242,10 @@ mod tests {
             let leg = region.parallel(foot(&region, at(0.2, v)), true).unwrap();
             let got = region::landings(&region, &side, &leg, b).unwrap();
             assert_eq!(got.len(), 1, "v {v}: {got:?}");
-            assert!((got[0].0 - at(1.0, v)).norm() < 1e-12, "v {v}: {got:?}");
+            assert!(
+                (got[0].0.into_parts().0 - at(1.0, v)).norm() < 1e-12,
+                "v {v}: {got:?}"
+            );
         }
     }
 
@@ -1267,16 +1270,19 @@ mod tests {
                 panic!("d {d:e}: the parallel reads the meridian: {got:?}")
             };
             assert_eq!(got.len(), 1, "d {d:e}: {got:?}");
-            assert!((got[0].0 - at(1.0, v)).norm() < 1e-12, "d {d:e}: {got:?}");
+            assert!(
+                (got[0].0.into_parts().0 - at(1.0, v)).norm() < 1e-12,
+                "d {d:e}: {got:?}"
+            );
         }
     }
 
-    /// **A leg ending in band of an edge's plane lands nowhere.** A
+    /// **A leg ending in band of an edge's plane sets the path aside.** A
     /// parallel leg read across a meridian arc's plane, bounded so its end
-    /// lies `5e-9` (in the band's gap) short of that plane: the crossing
-    /// reading leaves a window at the leg's end, which is undecided and
-    /// sets the path aside on its margin, never a landing at the window's
-    /// centre.
+    /// lies `5e-9` (in the band's gap) short of that plane: the leg's
+    /// crossing is read round its whole turn, and where it stands against
+    /// the leg's end is the path's one reading ([`region::Leg::place`]),
+    /// in band, never placed short of the end or past it.
     #[test]
     fn a_leg_ending_in_band_of_an_edges_plane_sets_the_path_aside() {
         let b = Band::new(1e-9, 1e-8).unwrap();
@@ -1290,10 +1296,17 @@ mod tests {
             row: <TorusFaceRegion<f64> as Legs<f64>>::AT,
             open: false,
         });
-        let got = region::landings(&region, &side, &leg, b);
+        let got = region::landings(&region, &side, &leg, b).unwrap();
+        let [(at, _, _)] = &got[..] else {
+            panic!("one landing: {got:?}")
+        };
+        let (y, reach) = at.into_parts();
+        let placed = leg
+            .values()
+            .place(y, reach, <TorusFaceRegion<f64> as Legs<f64>>::AT, b);
         assert!(
-            matches!(&got, Err(crate::ray_walk::RayFault::InBand(_))),
-            "{got:?}"
+            matches!(&placed, Err(crate::ray_walk::RayFault::InBand(_))),
+            "{placed:?}"
         );
     }
 
@@ -1357,7 +1370,7 @@ mod tests {
             let got = region::landings(&region, &oval, &leg, b).unwrap();
             assert_eq!(got.len(), 1, "{p:?}: {got:?}");
             assert!(
-                got[0].0.y > 0.0 && (got[0].0.x - 1.0).abs() < 1e-12,
+                got[0].0.into_parts().0.y > 0.0 && (got[0].0.into_parts().0.x - 1.0).abs() < 1e-12,
                 "{p:?}: {got:?}"
             );
         }
@@ -1522,7 +1535,7 @@ mod tests {
     /// each a frame that answers where another refuses: none answers
     /// against another; with the plane door's roots read from the extreme
     /// that has crossed the less, 25; with those roots posed from the
-    /// belly ([`geom::Height::roots_from`]), 19; and with each leg's plane
+    /// belly ([`geom::ConicPoly::roots_from`]), 19; and with each leg's plane
     /// holding its curve's normal rather than squaring it again
     /// ([`KEPT_TORUS`]) beside that, 20 on one machine: 55 of the 480
     /// queries enter or leave the count on one ulp of one coordinate of
@@ -1567,7 +1580,7 @@ mod tests {
     /// (`SurfaceCurve::plane_surface`), 33 with the normal held as the
     /// curve's frame holds it; either re-square (the whole frame, or the
     /// normal alone) puts it back to 35. With the plane door's roots
-    /// posed from the belly ([`geom::Height::roots_from`]) beside it,
+    /// posed from the belly ([`geom::ConicPoly::roots_from`]) beside it,
     /// 20 (the roots alone gave 19) on the system's `hypot` and sines;
     /// 19 with both from the pinned `libm`; 28 since the patch's frames'
     /// seams are squared as `a × (u × a)`: the 19 stand, and nine more
@@ -1875,7 +1888,9 @@ mod tests {
         let mut keep =
             |what: String, got: Result<Vec<region::Landing<f64>>, Fault>, want: Point3<f64>| {
                 if let Ok(got) = got
-                    && !got.iter().any(|l| (l.0 - want).norm() <= b.escalate())
+                    && !got
+                        .iter()
+                        .any(|l| (l.0.into_parts().0 - want).norm() <= b.escalate())
                 {
                     lost.push(format!("{what}: landings {got:?}"));
                 }

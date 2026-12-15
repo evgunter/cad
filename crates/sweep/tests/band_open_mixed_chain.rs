@@ -133,15 +133,31 @@ pub(crate) fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolic
 }
 
 /// **A slanted section's shared row at `Interval` at the tightest ε**:
-/// where a junction's straight link runs off the axes, the section's
-/// admission as the shared row of its two bands does not certify at
-/// the certified scalar at ε = 1e-12, before its touch is read, on a
-/// closed rim as on an open one
+/// where a junction's straight link runs off the axes, the section does
+/// not stand as the shared row of its two bands at the certified scalar
+/// at ε = 1e-12, before its touch is read, on a closed rim as on an open
+/// one
 /// (`work/band/every-mixed-rims-section-escalates-its-touch-reading-at-interval-at-eps-1e-12.md`).
+/// Either the pick's reading of it as a row of both bands is undecided
+/// (unbuilt), or the pick reads it and the shared row's certificate
+/// reads one band's image in band, at the contact edge's description: a
+/// finding, never another description put in its place.
 pub(crate) fn assert_shared_row_unadmitted(what: &str, e: &BlendError) {
+    let unread = matches!(e, BlendError::UnsupportedGeometry { detail, .. }
+        if *detail == "a junction's section is not read as a row of both its bands at this tolerance");
+    let refused = matches!(e, BlendError::Op { source, .. }
+    if matches!(
+        source.as_ref(),
+        topo::EulerOpError::DescriptionUncertified {
+            error: geom_brep::CertifyError::Row {
+                refusal: geom_brep::RowRefusal::ImageEscalated { .. },
+                ..
+            },
+            ..
+        }
+    ));
     assert!(
-        matches!(e, BlendError::UnsupportedGeometry { detail, .. }
-            if *detail == "a junction's section does not certify as the shared row of its two bands"),
+        unread || refused,
         "{what}: at Interval at ε 1e-12 a slanted section's shared row does not admit, got {e:?}"
     );
 }

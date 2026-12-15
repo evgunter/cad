@@ -564,6 +564,14 @@ fn a_mid_surgery_body_cannot_reach_the_writer() {
 /// lines in `swept_elbow`, each a 6.1e-17 component moved by an ulp or
 /// two. The arm's former spelling on the same head writes every fixture
 /// back byte for byte.
+/// **Regenerated when the cylinder's tilted section was held on its arc**
+/// (CONIC, `a-section-conic-is-anchored-at-a-general-point-of-its-arc`):
+/// `cut_cylinder`'s two `ELLIPSE`s are written major-first along the
+/// stored principal direction, `(0.9553, 0, −0.2955)` with semi-axes
+/// `(1.0468, 1)`, where they were `(0, ∓1, 0)` with `(1, 1.0468)`: the
+/// same ellipse a quarter turn round. Their centre, derived from the
+/// anchor, moves by `1.1e-16` m in `x`, one rounding. Every other fixture
+/// is byte for byte what it was.
 #[test]
 fn committed_fixtures_are_byte_golden() {
     for (name, body) in common::fixture_corpus() {
@@ -706,4 +714,100 @@ fn boss_union_seam_vertices_are_exactly_on_the_plate_top() {
         }
     }
     assert_eq!(found, 3, "all three boss corners cross the plate's top");
+}
+
+/// The `ELLIPSE` entities of `text`, each with its placement resolved
+/// through `AXIS2_PLACEMENT_3D` to its `CARTESIAN_POINT` and two
+/// `DIRECTION`s, one line each, entity numbers dropped.
+fn ellipses_resolved(text: &str) -> Vec<String> {
+    let entity: std::collections::HashMap<&str, &str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix('#')?.split_once(" = "))
+        .collect();
+    let args = |body: &str| -> Vec<String> {
+        let inner = &body[body.find('(').unwrap() + 1..body.rfind(')').unwrap()];
+        inner.split(", ").map(str::to_owned).collect()
+    };
+    let at = |r: &str| entity[r.trim_start_matches('#')];
+    entity
+        .values()
+        .filter(|b| b.starts_with("ELLIPSE("))
+        .map(|b| {
+            let e = args(b);
+            let p = args(at(&e[1]));
+            format!(
+                "ELLIPSE {} {} at {} axis {} ref {}",
+                e[2],
+                e[3].trim_end_matches(';'),
+                at(&p[1]),
+                at(&p[2]),
+                at(&p[3])
+            )
+        })
+        .collect()
+}
+
+/// **An ellipse held on its arc is written about its derived centre**:
+/// the corpus cone cut by a tilted plane, whose wall's section
+/// `plane_cone_section` mints on its arc (its stored point an
+/// [`geom::CurveDatum::Anchor`]). STEP's `ELLIPSE` is placed at a
+/// centre, so the writer states it about the centre derived from that
+/// anchor (crate docs, the entity table). The resolved entities are
+/// pinned as written. A section held on its arc is not re-seamed
+/// ([`geom::Ellipse::seamed_across`]), so the first semi-axis written is
+/// along its principal direction as minted (the major here), and `ref`
+/// is that direction; a section
+/// half turned would write `ref` negated, the same ellipse, and one
+/// seamed a quarter turn on its semi-axes in the other order.
+#[test]
+fn a_tilted_cut_of_the_cone_writes_its_arc_held_ellipses_about_their_derived_centres() {
+    use geom_core::{Point3, Vec3};
+    let plane = topo::test_support::split_plane(
+        Point3::new(0.0, 0.4, 0.0),
+        Vec3::new(0.3, 1.0, 0.2),
+        Tol::witness(),
+    );
+    let cut = topo::split(&common::at_rest(&common::cone()), &plane, Tol::witness())
+        .expect("the corpus cone splits on a tilted plane through its wall");
+    let mut written = Vec::new();
+    for (side, part) in [("above", &cut.above), ("below", &cut.below)] {
+        let body = part.body().unwrap_or_else(|| panic!("{side}: material"));
+        let anchored = body
+            .edges()
+            .filter_map(|(_, e)| body.get_curve_geom(e.curve)?.certified())
+            .filter(|c| matches!(c.carrier(), geom::Curve3::Ellipse(_)))
+            .filter(|c| match c.carrier().data() {
+                geom::CurveData::Analytic(data) => data
+                    .into_iter()
+                    .any(|(d, _)| matches!(d, geom::CurveDatum::Anchor)),
+                _ => false,
+            })
+            .count();
+        assert_eq!(anchored, 1, "{side}: one section ellipse, held on its arc");
+        let text = step_string(
+            body,
+            &StepOptions {
+                product_name: side.to_owned(),
+                uncertainty_m: Some(1e-9),
+                ..StepOptions::default()
+            },
+            Tol::witness(),
+        )
+        .expect("the side exports");
+        written.extend(ellipses_resolved(&text));
+    }
+    let placed = |sign: &str| {
+        format!(
+            "ELLIPSE 0.7331135043265272 0.6432675209026767 at CARTESIAN_POINT('', \
+             (0.2068965517241378, 0.3103448275862071, 0.1379310344827585)); axis \
+             DIRECTION('', ({sign}0.28221626051507914, {sign}0.9407208683835973, \
+             {sign}0.18814417367671946)); ref DIRECTION('', (-0.7827270754283241, \
+             0.3391817326856071, -0.5218180502855494));"
+        )
+    };
+    assert_eq!(
+        written,
+        [placed(""), placed("-")],
+        "each side's section ellipse, about its derived centre"
+    );
 }

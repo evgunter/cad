@@ -1,6 +1,6 @@
 # CONIC — the plan
 
-No orchestrator holds the track. Live state is `work/conic/log.md`'s tail and the item files beside this plan.
+An orchestrator holds the track (since 2026-12-13). Live state is `work/conic/log.md`'s tail and the item files beside this plan.
 
 Branch prefix **`conic/`**; away-channel tag `(CONIC orchestrator)`.
 

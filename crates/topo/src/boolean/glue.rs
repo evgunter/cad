@@ -325,35 +325,27 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                 }
             })
     };
+    // A coaxial circle glued on its faces is unglued where an edge of
+    // either operand crosses it within the carriers' parting reach, or
+    // runs beside a torus: one guard, on the circle and parting the
+    // deciding reading took.
+    let circle_unglued = |fa: FaceKey, fb: FaceKey, curve, parting| match curve {
+        Some(crate::rim_wedge::Locus::Rim(rim)) => {
+            crossed(fa, fb, rim, reach(parting)) || curve_beside_a_torus(fa, fb)
+        }
+        _ => false,
+    };
     let unglued = |fa: FaceKey, fb: FaceKey, glue: &super::DistinctGlue<T>| match glue {
-        super::DistinctGlue::Tangent(t) => match t.curve {
-            Some(crate::rim_wedge::Locus::Rim(rim)) => {
-                crossed(fa, fb, rim, reach(t.parting)) || curve_beside_a_torus(fa, fb)
-            }
-            _ => false,
-        },
+        super::DistinctGlue::Tangent(t) => circle_unglued(fa, fb, t.curve, t.parting),
         super::DistinctGlue::Junction(_) => false,
     };
-    // A fold step's given circle is read under the same guard: the
-    // accumulation may hold an earlier member's edge the judgement that
-    // gave the circle never saw. The radius is the pair's own reading
-    // again; one that does not read is unbounded.
+    // A fold step's given circle is read under the same guard against
+    // its own faces: the accumulation may hold an earlier member's edge
+    // the judgement that gave the circle never saw.
     if decls.verdicts == super::Verdicts::Given {
         let guarded = |d: &GluedPair<T>| match d.given() {
-            Some(super::GivenDecision::Tangent {
-                locus: Some(crate::rim_wedge::Locus::Rim(rim)),
-                ..
-            }) => {
-                let (sa, sb) = (
-                    a.proven_face(d.a).expect_described().clone(),
-                    b.proven_face(d.b).expect_described().clone(),
-                );
-                let parting = super::coaxial_circle((a, d.a, &sa), (b, d.b, &sb), None, band)
-                    .ok()
-                    .and_then(Result::ok)
-                    .flatten()
-                    .and_then(|(_, _, parting)| parting);
-                crossed(d.a, d.b, rim, reach(parting)) || curve_beside_a_torus(d.a, d.b)
+            Some(super::GivenDecision::Tangent { locus, parting, .. }) => {
+                circle_unglued(d.a, d.b, locus, parting)
             }
             _ => false,
         };
