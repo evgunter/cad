@@ -27604,6 +27604,37 @@ mod presentation_rows {
         );
     }
 
+    /// **A shared vertex is decided on a carrier only as a rounding**
+    /// ([`on_both_carriers`]): the face `y ≥ 0` of `z = 0` and its
+    /// quadrant partner, both through vertex 1. With the vertex stored on
+    /// the plane it is decided. Stored `1e-9` off the plane it is not. Stored
+    /// as an enclosure `1e-9` wide that holds the plane, it is not either:
+    /// "does not exclude zero" is a rounding's claim only. Red if the width
+    /// bound is dropped (the wide enclosure is admitted) or the sign test is
+    /// (the vertex off the plane is).
+    #[test]
+    fn a_shared_vertex_is_decided_on_a_carrier_only_as_a_rounding() {
+        let f = straight_at_vertex_1(PZ, PX, heading(180.0 + 1e-7), (1, 2), PY);
+        let g = straight_at_vertex_1(PZ, MY, PX, (3, 1), MY);
+        let local = both_rims_and_vertex_1();
+        let about = (-0.5, 0.5);
+        let decided = |at: Point3<Interval>| {
+            let (mut f, mut g) = (f.clone(), g.clone());
+            f.1.vertices.insert(vertex(1), at);
+            g.1.vertices.insert(vertex(1), at);
+            let (x, y) = (
+                cell_keyed(1, &f, &local, about, about),
+                cell_keyed(2, &g, &local, about, about),
+            );
+            on_both_carriers(&x, &y, vertex(1), band())
+        };
+        assert!(decided(origin()), "the vertex on the plane");
+        let off = Point3::new(iv0(0.0), iv0(0.0), iv0(1e-9));
+        assert!(!decided(off), "the vertex 1e-9 off the plane");
+        let wide = Point3::new(iv0(0.0), iv0(0.0), Interval::from_bounds(-0.5e-9, 0.5e-9));
+        assert!(!decided(wide), "an enclosure 1e-9 wide holding the plane");
+    }
+
     /// **A corner past straight is never parted from a coplanar partner
     /// whose far rim lies in its reflex sliver.** The face from `+x`
     /// round to `180° + δ` in `z = 0`, its `+x` rim shared with the
