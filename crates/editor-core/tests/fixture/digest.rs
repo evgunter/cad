@@ -155,7 +155,7 @@ pub fn canonical(debug: &str) -> String {
             let finite = value.parse::<f64>().is_ok_and(f64::is_finite);
             out.push(if finite { "finite" } else { "not-finite" }.to_owned());
         } else if !field {
-            out.push(token);
+            out.push(if token == "-0.0" { "0.0".to_owned() } else { token });
         }
     }
     out.join(" ")
@@ -373,7 +373,7 @@ impl<'b> KeyFree<'b> {
 
 /// A point by its coordinates' bits.
 fn point(p: geom_core::Point3<f64>) -> String {
-    let [x, y, z] = p.to_array().map(f64::to_bits);
+    let [x, y, z] = p.to_array().map(|c| (c + 0.0).to_bits());
     format!("({x:016x} {y:016x} {z:016x})")
 }
 
