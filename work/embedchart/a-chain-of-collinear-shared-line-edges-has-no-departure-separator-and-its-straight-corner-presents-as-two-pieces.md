@@ -2,10 +2,11 @@
 id: a-chain-of-collinear-shared-line-edges-has-no-departure-separator-and-its-straight-corner-presents-as-two-pieces
 kind: issue
 title: A chain of collinear shared line edges (a 180° cut, flush prisms across EMBEDGATE's span ties) gets no departure separator: planes_through's d×e vanishes and three pieces match no arm, and present_plane presents the straight corner as two pieces
-status: review
+status: closed
 branch: embedchart/collinear-chain
 pr: 9317
 opened: 2026-12-14
+closed: 2026-12-15
 priority: P1
 cost: M
 ---
