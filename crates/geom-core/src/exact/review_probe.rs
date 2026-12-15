@@ -16,6 +16,8 @@ fn big(k: u64) -> BigInt {
     BigInt::from(1) << k
 }
 
+static NORMAL2: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static NORMAL: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 static UNDER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 fn steps(lo: f64, hi: f64) -> u32 {
@@ -79,6 +81,8 @@ fn check_bounds(v: &Dyadic) -> u32 {
         }
     }
     let w = steps(alo, ahi);
+    if alo >= f64::MIN_POSITIVE && w >= 2 { NORMAL2.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }
+    if alo >= f64::MIN_POSITIVE { NORMAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed); }
     let allowed = if alo >= f64::MIN_POSITIVE { 2 } else { 3 };
     assert!(w <= allowed, "{w} steps wide, {allowed} promised: {what}");
     w
@@ -119,7 +123,7 @@ fn probe_bounds_structured() {
             }
         }
     }
-    eprintln!("structured: {n} values, widths {widest:?}, under-range two-step {UNDER:?}");
+    eprintln!("structured: {n} values, widths {widest:?}, under-range two-step {UNDER:?}, normal inexact {NORMAL:?} of them two-step {NORMAL2:?}");
 }
 
 #[test]
@@ -146,7 +150,7 @@ fn probe_bounds_random() {
         let w = check_bounds(&v);
         widest[w as usize] += 1;
     }
-    eprintln!("random widths {widest:?}, under-range two-step {UNDER:?}; {}", test_utils::fuzz::replay());
+    eprintln!("random widths {widest:?}, under-range two-step {UNDER:?}, normal inexact {NORMAL:?} of them two-step {NORMAL2:?}; {}", test_utils::fuzz::replay());
 }
 
 /// Every f64 is its own point bound, and `exponent` brackets it.
