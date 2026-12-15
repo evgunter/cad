@@ -548,7 +548,7 @@ fn a_clearance_seat_and_its_third_state_are_stable() {
     let said = refusal.to_string();
     assert!(crate::errors::reads_as_prose(&said), "{said}");
     // The recourse is IN the refusal: it names the lane that answers.
-    assert!(said.contains("interval lane"), "{said}");
+    assert!(said.contains("certify it at Sym<Interval>"), "{said}");
 }
 
 /// LIB-B-MEASURES: an assertion's three relations, and the symbols a
@@ -2180,14 +2180,13 @@ fn the_frame_doors_band_arm_is_construction_only() {
     );
 }
 
-/// The STL writers' four arms, by construction: none is reachable
+/// The STL writers' three arms, by construction: none is reachable
 /// from Python.
 ///
 /// `Mesh.to_stl_ascii` and `Mesh.to_stl_binary` write into a `Vec<u8>`
 /// and tessellate their own mesh, so `io` has no failing sink,
-/// `degenerate_triangle` and `index_out_of_range` need a mesh that
-/// broke its own contract, and `too_many_triangles` needs more than
-/// `u32::MAX` facets. The two OPTION refusals are the reachable half
+/// `degenerate_triangle` needs a mesh that broke its own contract, and
+/// `too_many_triangles` needs more than `u32::MAX` facets. The two OPTION refusals are the reachable half
 /// and are driven through the real doors in `tests/test_mesh.py`.
 #[test]
 fn the_stl_writers_arms_are_construction_only() {
@@ -2199,10 +2198,6 @@ fn the_stl_writers_arms_are_construction_only() {
             triangle: [0, 1, 2]
         }),
         "degenerate_triangle"
-    );
-    assert_eq!(
-        stl_error_tag(&StlError::IndexOutOfRange { index: 9 }),
-        "index_out_of_range"
     );
     assert_eq!(
         stl_error_tag(&StlError::TooManyTriangles { count: 1 << 33 }),
@@ -2596,6 +2591,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     // ---- the node roles ----
     carries(&E::UnknownNode { id: sp(1) }, &["node"]);
     carries(&E::WouldCycle { at: sp(1) }, &["node"]);
+    carries(&E::ReadsItsReader { at: sp(1) }, &["node"]);
     carries(&E::ReadSiteMissingNode { at: sp(1) }, &["node"]);
     carries(&E::SetMembersOnNonList { node: sp(1) }, &["node"]);
     carries(&E::SetLoftSectionsOnNonLoft { node: sp(1) }, &["node"]);
@@ -2614,6 +2610,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         &["node", "index"],
     );
     carries(&E::SetProgramOnNonProfile { node: sp(1) }, &["node"]);
+    carries(&E::SetDrawnOnNonProfile { node: sp(1) }, &["node"]);
     carries(
         &E::StepIdsRefused {
             node: sp(1),
@@ -3465,7 +3462,8 @@ fn a_blend_escalation_reads_as_prose_for_every_decision() {
     for decision in BlendDecision::ALL {
         let refused = BlendError::Escalated {
             site: BlendSite::Link {
-                edge: EdgeKey::default(),
+                meet: sweep::blend::Meet::Edge(EdgeKey::default()),
+                crescent: sweep::blend::Crescent::First,
             },
             decision,
             source: Indeterminate {

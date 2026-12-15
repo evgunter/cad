@@ -539,11 +539,15 @@ impl Rim {
             conic_k.frame().u_ref(),
         );
         let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
+        // The frame's parameter is the principal anomaly: the edge's own
+        // turned by an arc-held anchor's.
+        let (s0, c0) = geom::Conic::principal_anomaly(conic_k, 0.0);
+        let turn = s0.atan2(c0);
         let spline = conic_arc_segments(
             center,
             (u_ref, axis.cross(u_ref)),
             (semi_u, semi_v),
-            self.params,
+            (self.params.0 + turn, self.params.1 + turn),
             n,
             domain,
         );

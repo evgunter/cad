@@ -324,7 +324,7 @@ pub fn documents() -> Vec<CorpusDoc> {
         // (every ε, the Interval lane under DM1c, persistence, latency).
         face_sketch::document(),
         // `part_select` (DOCM-2): a split's two halves read by port and
-        // a pattern's middle instance selected by a `Node::Part`, each
+        // a row's middle member read as `row[1]` and placed, each
         // consumed downstream, so every standard row (every ε, the
         // Interval lane, persistence, latency) runs both.
         part_select::document(),
@@ -488,6 +488,24 @@ pub fn body_of<T: Decide + topo::AtRestPolicy>(ev: &Evaluation<T>, id: RecipeNod
         ValuePayload::Boolean(BooleanValue::Body { body, .. }) => crate::fixture::in_space(body),
         other => panic!("expected a single body, got {}", other.kind_name()),
     }
+}
+
+/// **The finished body node `id` holds, with its records**, in its own
+/// coordinates: for a reader of what is frame-free (its volume, its
+/// entity counts), which a body re-finished without its records cannot
+/// stand for.
+pub fn finished_of<T: Decide + topo::AtRestPolicy>(
+    ev: &Evaluation<T>,
+    id: RecipeNodeId,
+) -> std::sync::Arc<T::Finished> {
+    let held = match &ev.value(id).expect("node evaluated to a value").payload {
+        ValuePayload::Body(b) | ValuePayload::Boolean(BooleanValue::Body { body: b, .. }) => {
+            b.holding()
+        }
+        other => panic!("expected a single body, got {}", other.kind_name()),
+    };
+    held.finished(geom_core::Tol::witness())
+        .unwrap_or_else(|e| panic!("the node's body is finished: {e:?}"))
 }
 
 /// The single body a read holds: its output's body
@@ -760,6 +778,7 @@ pub fn edit_kind(edit: &DocEdit<ProfileProgram>) -> &'static str {
         DocEdit::SetYields { .. } => "SetYields",
         DocEdit::SetLoftSections { .. } => "SetLoftSections",
         DocEdit::SetProgram { .. } => "SetProgram",
+        DocEdit::SetDrawnOn { .. } => "SetDrawnOn",
         DocEdit::SetParam { .. } => "SetParam",
         DocEdit::SetStructuralParam { .. } => "SetStructuralParam",
         DocEdit::SetExpression { .. } => "SetExpression",

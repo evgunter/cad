@@ -27,47 +27,7 @@ pub(super) fn zero() -> f64 {
 }
 
 pub(super) fn lift_pcurve(p: &Pcurve<f64>) -> Pcurve<Interval> {
-    let f = Interval::from_f64;
-    match *p {
-        Pcurve::Harmonic { u, v: w } => {
-            let lift = |c: Channel<f64>| match c {
-                Channel::Angle { phase, winding } => Channel::Angle {
-                    phase: f(phase),
-                    winding,
-                },
-                Channel::Free { c, a, b, l } => Channel::Free {
-                    c: f(c),
-                    a: f(a),
-                    b: f(b),
-                    l: f(l),
-                },
-            };
-            Pcurve::Harmonic {
-                u: lift(u),
-                v: lift(w),
-            }
-        }
-        Pcurve::FocalSection(FocalImage {
-            u0,
-            t0,
-            v0,
-            va,
-            vb,
-            vl,
-            beta,
-            sense,
-        }) => Pcurve::FocalSection(FocalImage {
-            u0: f(u0),
-            t0: f(t0),
-            v0: f(v0),
-            va: f(va),
-            vb: f(vb),
-            vl: f(vl),
-            beta: f(beta),
-            sense: f(sense),
-        }),
-        _ => unreachable!("the rows store harmonic and focal-section images"),
-    }
+    p.map_scalar(geom_core::lift::Embed)
 }
 
 /// The sampled `max |S(P(t)) − C(t)|` of `stored` against `carrier`
@@ -206,16 +166,32 @@ fn plane_a_skew_unequal_pair_reads_its_singular_value() {
         frame: geom::Frame::new(origin, normal, u_ref),
     };
     let carrier = circle(origin, normal, 0.5, u_ref);
-    let Some((p0, pa, pb, pl)) = chart_pcurve(&carrier, &plane, band())
-        .unwrap()
-        .harmonic_form()
+    let Pcurve::Harmonic {
+        u: Channel::Along(fu),
+        v: Channel::Along(fv),
+    } = chart_pcurve(&carrier, &plane, band()).unwrap()
     else {
-        panic!("a circle on a plane images harmonic")
+        panic!("a circle on a plane images as its two heights")
     };
-    let (da, db) = (Vec2::new(1.0, 0.0), Vec2::new(0.8, 0.3));
     let sigma = harmonic_sup(Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.8, 0.3, 0.0));
     let k = 0.8 * zero() / sigma;
-    let stored = Pcurve::free_harmonic(p0, pa + da * k, pb + db * k, pl);
+    // `cos t` and `sin t` as the circle's own heights over its radius
+    // (centred at the origin): `pa` moves by `(1, 0)·k`, `pb` by
+    // `(0.8, 0.3)·k`.
+    let Some(conic) = carrier.conic() else {
+        unreachable!("a circle")
+    };
+    let position = conic.position();
+    let (cos, sin) = (
+        position.height(origin, u_ref).scaled(1.0 / 0.5),
+        position
+            .height(origin, normal.cross(u_ref))
+            .scaled(1.0 / 0.5),
+    );
+    let stored = Pcurve::Harmonic {
+        u: Channel::Along(fu.sum(&cos.scaled(k)).sum(&sin.scaled(0.8 * k))),
+        v: Channel::Along(fv.sum(&sin.scaled(0.3 * k))),
+    };
     certifies("plane, skew pair", &stored, (0.0, TAU), &carrier, &plane);
 }
 
@@ -394,14 +370,14 @@ fn fidelity_a_drifted_pair_reads_once() {
     certifies("fidelity v", &stored, (0.0, PI), &carrier, &cyl);
 }
 
-/// `vector` and `scalar`, a cone's focal section with its stored `va`
-/// and `vb` each moved `h/√2`: the harmonic part reads the move at
-/// `cos α` through a parallel pair, the Kepler remainder at `sin α`,
-/// so the envelope is `(cos α + sin α)·h` and either sum adds a
-/// `√2` to its share. The two shares peak at different `t`, so the
-/// residual sits under the envelope by more than an under-read of the
-/// remainder alone: the under-reading scalar forms die on the other
-/// scalar rows, not here.
+/// `vector` and `scalar`, a cone's focal section with its slant moved
+/// `h/√2` along `cos t` and along `sin t`, held as the section is: the
+/// harmonic part reads the move at `cos α` through a parallel pair, the
+/// Kepler remainder at `sin α`, so the envelope is `(cos α + sin α)·h`
+/// and either sum adds a `√2` to its share. The two shares peak at
+/// different `t`, so the residual sits under the envelope by more than
+/// an under-read of the remainder alone: the under-reading scalar forms
+/// die on the other scalar rows, not here.
 #[test]
 fn focal_cone_a_drifted_slant_pair_reads_once() {
     let half_angle: f64 = 0.45;
@@ -425,11 +401,9 @@ fn focal_cone_a_drifted_slant_pair_reads_once() {
         panic!("a cone's ellipse images as a focal section")
     };
     let h = 0.7 * zero() * FRAC_1_SQRT_2;
-    let stored = Pcurve::FocalSection(FocalImage {
-        va: image.va + h,
-        vb: image.vb + h,
-        ..image
-    });
+    let mut moved = image;
+    moved.second.moved_along(&carrier, (0.0, h, h));
+    let stored = Pcurve::FocalSection(moved);
     certifies("focal cone", &stored, (0.3, 4.0), &carrier, &cone);
 }
 
@@ -454,11 +428,12 @@ fn focal_torus_a_drifted_meridional_pair_reads_once() {
         panic!("a Villarceau circle images as a focal section")
     };
     let h = 0.8 * zero() * FRAC_1_SQRT_2 / minor;
-    let stored = Pcurve::FocalSection(FocalImage {
-        va: image.va + h,
-        vb: image.vb + h,
-        ..image
+    let mut moved = image;
+    moved.second.with_coefficients(|k| {
+        k[1] += h;
+        k[2] += h;
     });
+    let stored = Pcurve::FocalSection(moved);
     certifies("focal torus", &stored, (0.0, PI), &carrier, &torus);
 }
 

@@ -47,7 +47,7 @@ fn a_sphere_remnant_walks_its_seam_twice(body: &Body<f64>) -> bool {
 /// `body` meshes at each δ, passes `check_mesh`, and encloses `volume`
 /// to within the mesh's deviation over its curved surface (`δ·area`,
 /// `area` that surface's, bounded above): a planar face meshes exactly.
-fn meshes_at_its_volume(what: &str, body: &Body<f64>, volume: f64, area: f64) {
+fn meshes_at_its_volume(what: &str, body: &topo::AtRestBody<f64>, volume: f64, area: f64) {
     assert!(
         a_sphere_remnant_walks_its_seam_twice(body),
         "{what}: a sphere remnant keeps its seam, walked both ways"

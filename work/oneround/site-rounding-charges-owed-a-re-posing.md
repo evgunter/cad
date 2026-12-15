@@ -54,8 +54,8 @@ re-posing that empties a file lowers or drops its row in the same change.
   `denom` (a near-grazing ray), the wall roots' `over_root_slope`, and the
   torus roots' slack.
 - `geom_brep::curve_face::conic_quadric`, `ellipse_torus`, `circle_torus`,
-  `reduce` (harmonic rungs): `rounding_charge(h.terms) / h.per`, a
-  harmonic residual's noise over its per-metre rate.
+  `reduce` (harmonic rungs): the form's noise (`geom::ConicPoly::noise`)
+  over its per-metre rate.
 - `geom_brep::curve_face::pose` (the first-harmonic lane, moved there
   from `conic_quadric`): `fn conic_quadric`'s circle × sphere extremes
   charged the frame's defect (`lo`/`hi.with_charge(h.frame_error)`),
@@ -69,7 +69,7 @@ re-posing that empties a file lowers or drops its row in the same change.
 - `geom_brep::implicit`: `sample_rounding`'s squares over `2r` (its
   point's far-centre share is below, under "Not this row"), and the
   harmonic machinery's `noise` (`conic_residual_harmonics`,
-  `conic_torus_harmonics`, `CEILING_PAD`), which the arc enclosure's
+  `conic_torus_form`, `CEILING_PAD`), which the arc enclosure's
   Bernstein bound reads; the residual is the squared form, so a distance
   form changes the enclosure's function.
 - `geom_brep::pair_section::ruling`'s cone side (`RuledCone`: the
@@ -80,6 +80,24 @@ re-posing that empties a file lowers or drops its row in the same change.
   section value (`sectcone`, the section certificate's cone-pair unit).
   The re-posing is the cone sweep's: a distance form for the cone's
   clearance, the ruling's quadratic read in a frame at its foot.
+- `geom::curves::conic::polynomial` (`re-pose,far-centre`; the one
+  polynomial along a conic, PR 9150): the running bounds a coefficient
+  carries from its formation (`Position::height`'s compensated constant
+  and its pair, `Position::squared_distance`'s dots), the evaluation's
+  (`ConicPoly::jet_at`, `half_angle_rounded`), the first degree's
+  (`extremes_rounded`'s swing and sum, and about an anchor a short
+  chain's charge of the swing at the phase's reach), and
+  `split_second`'s amplitude: each a squared or cancelling form's
+  rounding, carried, owed the distance form (a degree-two reading
+  posed as a distance about the point it is decided at). Its
+  whole-turn readings' slack (`ConicPoly::noise`, read by
+  `range_over_turn`, `derivative_bound` and `sup` over harmonics
+  re-expanded about the centre) is a `far-centre` charge, below.
+- `geom::curves::conic` (`far-centre`): beside `running_point` (below),
+  the running offsets and sines (`running_offsets`, `running_sin_cos`,
+  `transcendental`'s ulp per sine), which the polynomial's jets read;
+  `transcendental`'s ulp is the libm's own and owes nothing, the offsets'
+  differences wait with `running_point`.
 - `geom_brep::curve_pair::pose` and `pose::window`
   (`pose`'s sites are the gate's row for it; its line router's two
   world-origin mints are scheduled by
@@ -167,8 +185,12 @@ re-posing that empties a file lowers or drops its row in the same change.
   semi-axes; `pose`'s row is `re-pose,far-centre`),
   `geom_brep::implicit::sample_rounding`'s point term `|C₀| + speed_hi`
   (a conic point summed from its stored centre and semi-axes; the row is
-  `re-pose,far-centre`), and `geom::curves::conic`'s `running_point`
-  (the same evaluation, `Rounded`).
+  `re-pose,far-centre`), `geom::curves::conic`'s `running_point`
+  (the same evaluation, `Rounded`), and `geom::curves::conic::polynomial`'s
+  whole-turn slack (`ConicPoly::noise` over the harmonics `harmonics()`
+  re-expands about the centre, read by `range_over_turn`,
+  `derivative_bound`, `sup` and every whole-turn reader in `geom_brep`;
+  `work/conic/` holds that reading's own row).
 - `geom_brep::ssi::compensated` (`exact-arith`) and
   `editor-core::test_support` (`fixture`): not charges.
 - `geom_core::one_line`'s charge (inside geom-core): its precision arm is
@@ -268,7 +290,7 @@ Correction (2026-12-01, PR 7928's review): the struck pick bullet's
 (a ray meets a face at every slope, at a point of its triangle), and
 the gate rows are gone all the same.
 
-- 2026-12-06 — a re-pose for the torus's own charge (SPLICE, PR 8520's sweep). `geom_brep::implicit::conic_form_sup` charges the torus's degree-four `F` at `R⁴·ε` of its terms ("the torus's degree-four form cancels to `R⁴·ε`", `ConicTorusHarmonics::terms`). PR 8520 poses the curve and piece composites of the same form about a point `k` of the tube's core (`geom_core::spline::compose::TorusPose`). With `q = k + p`, `F = (C + 2k·p + |p|²)² + 4R²(p_z² − r²)`, `C = |k|² − R² − r²`. That is the same polynomial with no `R⁴` term, and on a span near the tube its terms are of size `R²r²`. A conic's harmonics about such a `k` (the conic's centre pushed to the core, where it is near the tube) would carry the charge at `R²r²·ε` instead. Not done there: `implicit.rs` is GERM's, and the charge is this row's.
+- 2026-12-06 — a re-pose for the torus's own charge (SPLICE, PR 8520's sweep). `geom_brep::implicit::conic_form_sup` charges the torus's degree-four `F` at `R⁴·ε` of its terms ("the torus's degree-four form cancels to `R⁴·ε`"; since PR 9167 the range over the turn of `ConicTorusForm`'s polynomial, its coefficients each charged). PR 8520 poses the curve and piece composites of the same form about a point `k` of the tube's core (`geom_core::spline::compose::TorusPose`). With `q = k + p`, `F = (C + 2k·p + |p|²)² + 4R²(p_z² − r²)`, `C = |k|² − R² − r²`. That is the same polynomial with no `R⁴` term, and on a span near the tube its terms are of size `R²r²`. A conic's harmonics about such a `k` (the conic's centre pushed to the core, where it is near the tube) would carry the charge at `R²r²·ε` instead. Not done there: `implicit.rs` is GERM's, and the charge is this row's.
 
 ## The track's main line (2026-12-11)
 
@@ -432,3 +454,26 @@ length differences; its vanishing sine is the tangent pose). And the
 ellipse against a torus (`ellipse_torus::torus_walk_metered`) does not
 read the jet at all: it reads the quartic's values off the harmonics
 with `noise` (`work/germ/conic-doors-walk-their-taylor-terms-through-the-harmonics-noise.md`).
+
+## After the first unit landed (2026-12-11, 20:58Z)
+
+**PR 8987 (U0) is on main** (`af9b6b44ea`): the rounding doors and readers no production code called are deleted, with the `rounded-bound-reads` gate. Names this row cites above that are gone with it: `geom_brep::implicit::sample_rounding`, `conic_residual_harmonics`, `conic_residual_extremes`, `conic_arc_residual_range`, `torus_curvature_bound`, and `unit_defect`. What reads the conic harmonics now is `curve_face`'s conic root doors (`conic_sphere_harmonics`, `conic_cylinder_harmonics`, `circle_sphere_harmonic`), which are sites of the torus-walk question below.
+
+**What the deleted gate registered and nothing now names by door:** the calls of `running`'s doors in `curve_pair::circle_roots`, `curve_face::pose`, `implicit`, `pcurve_cache` (`spline_incidence`, `spline_trim`), and `vertex_section`'s read of a `Rounded`'s `.error`. The bare-rounding gate counts them as sites of their files (its header says what it cannot see); each is in a unit of the cut or behind a question.
+
+**Corrections to the census, from the units so far.**
+- `Rounded::abs` keeps a production caller (`implicit::conic_cone_residual`, read by `curve_face::conic_quadric`); `running::euclidean` keeps `Tracked::net_drift` until the spline-drift unit retires it; `Tracked::rounding` has no reader and goes with that unit.
+- `Rounded::{quotient, select_le_zero, divisor}`, `direction_rounding` and `validate::resolved_as` keep callers (the sine-pose lane's finding); `fan::conditioned` had a second caller in `join.rs`.
+- `running::distance_toward_zero` is read by `topo::cover::holds_points`; the census's U8 ends that caller.
+
+**Q1 answered: a plane's stand-off from a point is its one posed reading.** Two designers agreed on their first reports. The census read the needle cone's apex gap as well conditioned over an ill conditioned sine; it is the reverse. `(apex − q)·n` with `q` far along the plane cancels terms the size of `|apex − q|`, so it loses digits exactly where the gap is decided, and its re-posing is already on main: `geom::plane_offset` on `Real::difference_dot` (PR 7411), which `intersect.rs` was never swept onto. Unit: `a-planes-stand-off-from-a-point-is-its-one-posed-reading-in-every-section-arm` (`oneround/apex-gap`, dispatched). **The class**, for every unit after it: a far-stated datum's offset spelled by hand, over a definite but small sine, is not a site with no re-posing; the offset is read through the door. Two other sites of the shape were found this week (a vertex on a grazing section plane; `torus_arms::{square_pose, square_folds}`'s fold drift) and the sine-pose lane is asked which reading each takes.
+
+**Q5 (what a conic's walk against a torus reads): five rounds, converged to a trade.** Agreed: nothing reads a whole-turn expansion's value; the torus quartic is never expanded about the torus's centre; signs, roots and margins are in metres from the distance read at the point; a crossing too shallow to place is the tangent pose, decided first; the half-angle ladder leaves these doors; main answers carriers that wind round the tube today (measured by both on the crate), so the answer keeps them, and the distance bounded at second order is rejected by both. What is left is what the walk steps over a cell: the distance itself (one function, any torus) or the surface's own form about a point of the carrier (the fewest cells; two functions in step). The last report is awaited before it is stated for Ev. `conic_torus_jet`'s charge is load-bearing until the torus is re-posed, and no unit deletes it first.
+
+**Q7 (a rigid motion from twelve numbers): round 2.** Three designers; after round 2 two of them meet on: the columns kept, no door from twelve numbers in production (STEP by `build_axes`, the editor's and viewer's frames a `RigidMotion` end to end), every product at a point scalar re-squared by one polar step with nothing measured. The third's round 2 is awaited.
+
+**Q8 and Q9 (where an iteration stops at the spacing of floats): round 2.** Three designers meet on the stop (observed progress; no count of spacings) and on reading a refusal's reason from an enclosure; they differ on details in reconciliation.
+
+**A question the census did not ask** (a designer's finding on Q7): `UnitVec3::measured` and its doors (`kept_or_squared`, `checked`, `held`, `stated`, `through_isometry`, `half_turned`) make the keep / square / poison decision on `rounding_charge` and `SQUARING_REACH` for one direction, at dozens of sites; and `topo::transform::map_carrier_stretched` reads the length `through_isometry` divided by, to rescale a line's parameter, span, chart image and pcurve rows. It is Q7's shape one dimension down and takes Q7's answer once that is settled, as a unit of its own.
+
+**What a gate cannot see** (a designer's finding on Q9): a count of float spacings (`n · finest_at(x).width()`) is not an `EPSILON` multiple or a `running` door, so the bare-rounding gate has no row for `ssi/march.rs`. The unit that removes the counts says whether a pattern for the shape is worth a gate row.

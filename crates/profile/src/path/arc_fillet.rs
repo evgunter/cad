@@ -136,8 +136,8 @@ pub(crate) struct ArcFilletTrims<T: Real> {
     /// The fillet arc's own carrier.
     pub arc: ArcData<T>,
     /// What the offset construction proved of the centre
-    /// ([`crate::sugar::ArcFilletCandidate::centre_facts`]).
-    pub centre_facts: crate::Facts,
+    /// ([`crate::sugar::ArcFilletCandidate::centre_held`]).
+    pub centre_held: crate::Held,
     /// The fillet's turn sense, the corner's decided turn
     /// ([`crate::sugar::ArcFilletCandidate::sense`]).
     pub sense: ArcSweep,
@@ -146,12 +146,12 @@ pub(crate) struct ArcFilletTrims<T: Real> {
 impl<T: Real> ArcFilletTrims<T> {
     /// The fillet arc as this resolution built it, from `t1` — or from
     /// the chain head the exact fit absorbed `t1` into — to `t2`
-    /// ([`super::fillet_arc`], [`super::fillet_facts`]).
+    /// ([`super::fillet_arc`], [`super::fillet_held`]).
     pub(crate) fn fillet(&self) -> crate::BuiltArc<T> {
         super::fillet_arc(
             self.arc,
             self.bulge,
-            super::fillet_facts(self.centre_facts, self.fit_in),
+            crate::Facts::minted(super::fillet_held(self.centre_held, self.fit_in)),
         )
         .sensed(self.sense)
     }
@@ -1089,7 +1089,7 @@ pub(crate) fn resolve<T: Decide + Bounds>(
             center: c.center,
             radius,
         },
-        centre_facts: c.centre_facts,
+        centre_held: c.centre_held,
         sense: c.sense,
     })
 }

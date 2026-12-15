@@ -1,0 +1,43 @@
+window 1400 930
+settle
+click "Add feature"
+click "New profile"
+settle
+click "Add rectangle loop"
+settle
+click "0.01" 0
+key A ctrl
+type "80 mm"
+key Enter
+settle
+click "0.01" 0
+key A ctrl
+type "50 mm"
+key Enter
+settle
+click "Extrude*"
+settle
+click "0.02" 0
+key A ctrl
+type "10 mm"
+key Enter
+settle
+click "Reshape a body"
+settle
+click "Blend tool…"
+settle
+clickat 671 640
+settle
+click "Commit blend"
+settle
+click "Fit"
+settle
+click "\"Fillet 1\"*" 0
+settle
+clickat 1000 695
+key A ctrl
+type "60 mm"
+key Enter
+settle
+dump
+picture shot.png

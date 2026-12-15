@@ -84,7 +84,8 @@ fn corner_tag_valence_carries_its_vertex_and_valence() {
         .expect("a valence-four vertex");
     let req = BlendRequest {
         body: &chamfered,
-        edges: vec![edge],
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(vec![edge]),
         size: geom_core::Size::fixture(0.02),
     };
     match run_battery(&req, band()) {
@@ -173,7 +174,8 @@ fn a_same_surface_smooth_split_is_a_smooth_seam_left_as_it_is() {
         .expect("a wall-to-wall seam on one cylinder");
     let req = BlendRequest {
         body: &body,
-        edges: vec![wall_edge],
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(vec![wall_edge]),
         size: geom_core::Size::fixture(0.05),
     };
     let verdict = run_battery(&req, band()).expect("a smooth seam is no refusal");
@@ -231,7 +233,8 @@ fn a_planar_chain_ending_at_a_curved_neighbour_refuses_its_curved_end_face() {
     for k in planar {
         let req = BlendRequest {
             body: &body,
-            edges: vec![k],
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(vec![k]),
             size: geom_core::Size::fixture(0.05),
         };
         match run_battery(&req, band()) {
@@ -267,7 +270,8 @@ fn spine_unsupported_names_the_canal_surface_unit() {
         .expect("a plane–torus rim edge");
     let req = BlendRequest {
         body: &body,
-        edges: vec![rim],
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(vec![rim]),
         size: geom_core::Size::fixture(0.05),
     };
     match run_battery(&req, band()) {
@@ -304,7 +308,7 @@ fn trio_spine_regularity() {
     let b = band();
     let size = |x: f64| geom_core::Size::new(x).unwrap();
     let spine = sweep::blend::arms::Spine::Circle;
-    let b = (topo::EdgeKey::default(), b);
+    let b = (sweep::blend::Meet::Edge(topo::EdgeKey::default()), b);
     // Definitely negative: r = 1, spine radius 1/2 ⇒ 1 − 2 = −1.
     let definite = spine_regularity(spine(0.5), size(1.0), b).unwrap_err();
     // Exactly on: s = r ⇒ margin exactly 0 — a refusal, not a pass.
@@ -515,7 +519,8 @@ fn trio_convexity_sign() {
     let (_, _, e) = keys(&body);
     let req = BlendRequest {
         body: &body,
-        edges: vec![e],
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(vec![e]),
         size: geom_core::Size::fixture(0.1),
     };
     let bracket = geom_core::k_stats::Bracket::open();
@@ -792,7 +797,8 @@ fn tilted_rim_verdict_for(departure: f64, kind: BlendKind) -> Result<(), BlendEr
     run_battery_for(
         &BlendRequest {
             body: &body,
-            edges: arcs,
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(arcs),
             size: geom_core::Size::fixture(0.05),
         },
         band(),

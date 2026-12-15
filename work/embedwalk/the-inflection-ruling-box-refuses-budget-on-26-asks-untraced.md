@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-10
 priority: P1
 cost: M
-blocked_on: [a-plane-cell-holding-a-line-arc-vertex-is-read-whole-on-the-distance-path, curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented]
+blocked_on: [curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented]
 ---
 
 
@@ -96,3 +96,15 @@ cell of the cylinder `6v1` the trace logged reads a part that covers
 the cell: the ruling's vertex `25v1` sits at the cell's corner and the
 face fills it (run 48638536048). The gap is the concave wall's sag,
 not a part: `curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented`.
+
+## Measured on EMBED's corner-order-up (2026-12-12, EMBEDCORNER lane corner-unshared)
+
+The fired trigger `a-plane-cell-holding-a-line-arc-vertex-is-read-whole-on-the-distance-path` is pruned: that row closed.
+
+On EMBED's `embed/corner-order-up` (`42d8d1c18d`), with EMBEDWALK's gate log cherry-picked on (MEASUREMENT ONLY, locally, default ε), `a_box_along_an_inflection_ruling` refuses **no** `Budget`. Its 454 asks read:
+- 370 Embedded;
+- 20 Crosses, all Plane/Cylinder at `6v1`;
+- 40 `Departure` at an edge;
+- 24 `Departure` at a vertex.
+
+The unit `a-plane-corner-is-read-whatever-the-pair-shares` stacked on it gives the same, ask for ask. Whether main still refuses Budget here is not measured.

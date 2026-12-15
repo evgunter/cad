@@ -2,10 +2,11 @@
 id: tessellation-chart-frame-is-a-hand-rolled-undecided-triple
 kind: issue
 title: planar.rs chart_frame builds the whole tessellation triple by hand, with no length decided
-status: open
+status: closed
 opened: 2026-09-15
 priority: P1
 cost: E
+closed: 2026-12-13
 ---
 
 
