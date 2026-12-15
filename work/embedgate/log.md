@@ -554,3 +554,11 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - Order: the crossing unit, the cylinder widening, this unit (with or just after the widening), then the touch line.
 - 2026-12-15 18:58Z (orchestrator): EMBEDCHART PR 9422 (spiric-exit's Form::Cap fix) carries the gate-blocker section on EMBEDWALK's unplaced-coordinate-line row, for the notch's second exit.
 - 2026-12-15 19:34Z (orchestrator): crossing unit census, d927946e3e against a628ec3cfe. Nothing moves from built to refused, and there are no new reds. Only the three face_face_touch kinds change, EdgeCrossing→EdgeMeetingUndecided. at and params live only in the per-gate Tier3Facts; moved/turned carry them under an isometry, accepted on condition that downstream reads params, not the point. Idle until 9386.
+- 2026-12-15 19:40Z (orchestrator): the PR 9426 review (one Opus reviewer) says fix, then merge. Nothing is blocking, and the guard skip is entailed by RingTorus.
+  - I took back my acceptance of the bool3 subset check, which can never fail. The boolean-only direction comes back as exact counts per predicate, with tier 3 admitting circle_frame only.
+  - belly_graze on the inner equator reads the same R − r. Expected fix: the leg on a held ring cites the ring, rather than admitting the predicate by name.
+  - The door takes the chart point and derives q itself, so there is one argument, the place-step classification settles, and the near-copy of placement_decided folds in.
+  - A pin for a wrong or swapped uv (the reviewer's mutant M1 survives).
+  - Stale docs.
+  - The PR body states the refusal→answer move near band zero.
+  The fix pass went to the gate lane.
