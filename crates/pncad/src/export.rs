@@ -18,10 +18,10 @@
 //!
 //! # Scope
 //!
-//! STEP only. The STL writers consume a [`mesh::Mesh`], not a body, so
-//! an STL door needs the tessellation layer threaded through the
-//! document surface — a further curation step, recorded rather than
-//! rushed. Single-body values only (`Body`, or a non-empty `Boolean`):
+//! STEP only. The STL writers take a mesh that passed
+//! [`mesh::read_bounds`], not a body, so an STL door needs the
+//! tessellation layer threaded through the document surface — a further
+//! curation step, recorded rather than rushed. Single-body values only (`Body`, or a non-empty `Boolean`):
 //! a `Split` value or a family denotes SEVERAL bodies and gets a
 //! typed refusal naming its kind, not a silent first-element pick.
 //!

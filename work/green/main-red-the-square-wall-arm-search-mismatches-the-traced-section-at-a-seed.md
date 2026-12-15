@@ -83,3 +83,7 @@ Seed `0x3109468b72109f20` (PR 9303 at `eebe108b19`) fails the same way:
 one mismatch, "a strip crossing at a tube circle's top", read `R-tan`
 `section_torus_square_wall_fold_half`, R 0.1018, r 0.0942. Main
 `b88f36e7e5` built locally reports it identically.
+
+Seed `0x0b9be76382298aa0` (PR 9303's hosted slow set at `48f3705268`) gives three mismatches. Main `b88f36e7e5` reports them line-identically, with the same tally from the search (PR 9303's delta re-review).
+
+And `CAD_FUZZ_SEED=0x4941bd15b5bb3ba2` (2026-12-14, `heldrecords/one-foot-parity`'s hosted probe of topo at 1e-12, slow set on), red at the head only. The branch does not touch `section_cert`.
