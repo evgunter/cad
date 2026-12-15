@@ -176,16 +176,17 @@ pub struct Tier3Facts<T: geom_core::Real> {
     vertex_runs: SecondaryMap<FaceKey, BTreeMap<VertexKey, Lever<T>>>,
     singular: SecondaryMap<FaceKey, Vec<VertexKey>>,
     ties: SecondaryMap<VertexKey, Vec<TiedVertex<T>>>,
-    records: RecordTies,
+    records: RecordTies<T>,
 }
 
 /// **The ties a solid's confirmed records make, as the injectivity
 /// question reads them** (`[topology.tiers]`, the finished body): two
 /// vertices one shared vertex, line edges tied end to end one shared
 /// edge. Derived at each finish from the records it confirmed; the
-/// records store no witness.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct RecordTies {
+/// records store no witness, and the one point kept here, a meeting's,
+/// is the confirm's own reading of the record's cells.
+#[derive(Clone, Debug)]
+pub(crate) struct RecordTies<T: geom_core::Real> {
     pub(crate) vertices: Vec<[VertexKey; 2]>,
     /// **Each class of line edges tied end to end**, the least edge first,
     /// each with whether it runs the other way from the least. Every pair
@@ -213,6 +214,72 @@ pub(crate) struct RecordTies {
     /// question reads the overlap as a slit of the face, a rim of no loop
     /// with a use each way (`clearance::PointTies::slits`).
     pub(crate) slits: Vec<SlitTie>,
+    /// **Each pair of line edges a record ties at one point inside
+    /// both**, no vertex there, the record citing the door's decision of
+    /// the meeting: the question cuts each edge's rim at the point and
+    /// reads the two cuts as one shared vertex, named
+    /// [`TiePoint::Meeting`] by its place here
+    /// (`clearance::PointTies::cuts`).
+    pub(crate) meetings: Vec<MeetingTie<T>>,
+}
+
+impl<T: geom_core::Real> Default for RecordTies<T> {
+    fn default() -> Self {
+        Self {
+            vertices: Vec::new(),
+            edges: Vec::new(),
+            on_edges: Vec::new(),
+            on_faces: Vec::new(),
+            spans: Vec::new(),
+            slits: Vec::new(),
+            meetings: Vec::new(),
+        }
+    }
+}
+
+/// **A point a solid's ties name** (`[topology.tiers]`): a vertex, read
+/// by its class (alone, or with the vertices a point key or a
+/// vertex–vertex, vertex–edge or vertex–face record ties to it), or a
+/// point a record names where its two cells' interiors meet with no
+/// vertex there ([`RecordTies::meetings`]). The question reads either as
+/// one shared vertex of the faces that hold it, and tier 3′ keeps each
+/// face's run from it under its key ([`Self::key`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum TiePoint {
+    /// A vertex of the body.
+    Vertex(VertexKey),
+    /// The meeting at this place of [`RecordTies::meetings`].
+    Meeting(usize),
+}
+
+impl TiePoint {
+    /// **The vertex key the point is read by**: a vertex's own; a
+    /// meeting's on a slot past `2³¹`, its place above it, so no vertex
+    /// of `body` shares it. `None` where that slot could be one `body`
+    /// holds, or the place is too large to name so.
+    pub(crate) fn key<T: geom_core::Real>(self, body: &Body<T>) -> Option<VertexKey> {
+        const FIRST: u64 = 1 << 31;
+        match self {
+            Self::Vertex(v) => Some(v),
+            Self::Meeting(i) => {
+                let idx = FIRST.checked_add(u64::try_from(i).ok()?)?;
+                let held = u64::try_from(body.vertices.capacity()).ok()?;
+                (held < FIRST && idx < u64::from(u32::MAX))
+                    .then(|| slotmap::KeyData::from_ffi((1 << 32) | idx).into())
+            }
+        }
+    }
+}
+
+/// **Two line edges a record ties at one point inside both**
+/// ([`RecordTies::meetings`]): the point as tier 3′'s confirm reads the
+/// record's cells meeting, and its parameter on each edge's carrier, the
+/// first edge's first. The question cuts each rim at its own parameter.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MeetingTie<T: geom_core::Real> {
+    pub(crate) edges: [EdgeKey; 2],
+    pub(crate) at: geom_core::Point3<T>,
+    pub(crate) params: [T; 2],
 }
 
 /// A line edge a record ties along part of a planar face's interior, and
@@ -364,11 +431,13 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     /// other's there with no edge, as at a shared point key
     /// ([`Self::keep_fan_runs`]). A vertex tied inside an edge or a face
     /// is met there by the edge's faces or the face too, so each keeps its
-    /// run from the vertex's point under the vertex's key.
+    /// run from the vertex's point under the vertex's key; and each face
+    /// of a meeting's two edges keeps its run from the meeting's point
+    /// under the meeting's key ([`TiePoint::key`]).
     pub(crate) fn keep_record_ties(
         &mut self,
         body: &Body<T>,
-        ties: RecordTies,
+        ties: RecordTies<T>,
         band: geom_core::Band,
     ) where
         T: geom_core::Decide,
@@ -377,6 +446,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             || !ties.on_edges.is_empty()
             || !ties.on_faces.is_empty()
             || !ties.slits.is_empty()
+            || !ties.meetings.is_empty()
         {
             let wedges = crate::WedgeReach::new(body, band);
             let at = |v: VertexKey| -> Vec<FaceKey> {
@@ -418,12 +488,32 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                     self.keep_edge_run(slit.face, slit.edge, run);
                 }
             }
+            // A meeting's four faces (three where one face holds both
+            // edges) meet there with no edge they share: each runs from the
+            // point, under the meeting's key.
+            for (i, meeting) in ties.meetings.iter().enumerate() {
+                let Some(key) = TiePoint::Meeting(i).key(body) else {
+                    continue; // the question names no point there and refuses
+                };
+                let mut faces: Vec<FaceKey> = meeting
+                    .edges
+                    .iter()
+                    .filter_map(|&e| body.edges.get(e))
+                    .flat_map(|edge| [edge.he_plus, edge.he_minus])
+                    .filter_map(|he| body.face_of_half_edge(he))
+                    .collect();
+                faces.sort_unstable();
+                faces.dedup();
+                for face in faces {
+                    self.keep_vertex_run(face, key, wedges.run_from_vertex(face, meeting.at));
+                }
+            }
         }
         self.records = ties;
     }
 
     /// Tier 3′'s ties ([`Self::keep_record_ties`]).
-    pub(crate) fn record_ties(&self) -> &RecordTies {
+    pub(crate) fn record_ties(&self) -> &RecordTies<T> {
         &self.records
     }
 
@@ -498,10 +588,16 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                 runs.iter().map(|(&e, &run)| (edge(e), run)).collect(),
             );
         }
+        // A run under a meeting's key ([`TiePoint::key`]) names no vertex
+        // of `src`: it is the records' reading, re-derived with them at the
+        // graft's gate.
         for (f, runs) in &self.vertex_runs {
             grafted.vertex_runs.insert(
                 face(f),
-                runs.iter().map(|(&v, &run)| (vertex(v), run)).collect(),
+                runs.iter()
+                    .filter(|&(&v, _)| src.vertices.contains_key(v))
+                    .map(|(&v, &run)| (vertex(v), run))
+                    .collect(),
             );
         }
         for (f, at) in &self.singular {
@@ -593,6 +689,9 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             let v = map.transform_vec(v);
             if reflected { -v } else { v }
         };
+        for meeting in &mut moved.records.meetings {
+            meeting.at = map.transform_point(meeting.at);
+        }
         for (_, ties) in &mut moved.ties {
             for tie in ties {
                 tie.ray = map.transform_vec(tie.ray);
@@ -623,6 +722,9 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     /// nothing can refuse.
     pub(crate) fn turned(&self, map: &geom_core::Affine3<T>) -> Self {
         let mut turned = self.clone();
+        for meeting in &mut turned.records.meetings {
+            meeting.at = map.transform_point(meeting.at);
+        }
         for (_, ties) in &mut turned.ties {
             for tie in ties {
                 tie.ray = map.transform_vec(tie.ray);

@@ -111,7 +111,7 @@ fn verdict(body: &Body<f64>, tied: &[[VertexKey; 2]]) -> Embedding {
 
 /// The question the gate asks of `body`'s one solid over `ties`, kept as
 /// tier 3′ keeps a confirmed record's.
-fn verdict_tied(body: &Body<f64>, ties: RecordTies) -> Embedding {
+fn verdict_tied(body: &Body<f64>, ties: RecordTies<f64>) -> Embedding {
     let fixture = crate::Geometric::fixture(body);
     let mut facts = fixture.facts().clone();
     facts.keep_record_ties(body, ties, band());
@@ -1088,7 +1088,7 @@ fn two_edges_tied_along_part_of_one_line_are_one_edge_over_the_span_only() {
             x1,
         }
     };
-    let embedded = |s: &Scene, ties: RecordTies| verdict_tied(&s.body, ties);
+    let embedded = |s: &Scene, ties: RecordTies<f64>| verdict_tied(&s.body, ties);
     // The partial part, (1/2, 0, 0) to (13/10, 0, 0): its corner inside the
     // cube's edge, the cube's corner at x = 1 inside its edge.
     let partial = |s: &Scene, reversed: bool| {
@@ -1487,7 +1487,7 @@ fn a_spans_ends_are_named_by_records_on_the_other_edge_or_by_a_key() {
     let read = |body: &Body<f64>, r: &crate::ContactRecords| {
         crate::census::self_ties(body, r, false, band())
     };
-    let kinds = |r: &crate::census::SelfTies| r.unread.iter().map(|u| u.2).collect::<Vec<_>>();
+    let kinds = |r: &crate::census::SelfTies<f64>| r.unread.iter().map(|u| u.2).collect::<Vec<_>>();
     // One-sided, the corner on the cube's point key at the origin.
     let (mut body, corners, cube) = cube_and_parts(&[low([0.0, 0.0, 0.0], 0.5)]);
     let origin = at(&body, [0.0, 0.0, 0.0], &corners);
@@ -2651,5 +2651,185 @@ fn a_cusp_is_read_only_on_an_edge_both_faces_hold() {
         !matches!(got, Embedding::Embedded)
             && !matches!(&got, Embedding::Refused(r) if second_order(r)),
         "the fold across a slit reads embedded, or as a cusp: {got:?}"
+    );
+}
+
+/// **The unit cube and a part whose edge crosses the cube's edge
+/// `y = z = 0` at `(1/2, 0, 0)`**, one solid ([`cube_and_parts`]): the
+/// part's edge runs along `(1/2, t, −t)` from `t = −0.3 + lift` to
+/// `t = 0.3 + lift`, its material on the side `y + z < lift` of it, so
+/// at `lift = 0` the two solids' closures meet at the crossing alone,
+/// with a block's `extra` parts beside. Returns the body, the cube's edge
+/// and the part's.
+fn crossing_parts(lift: f64, extra: &[Part]) -> (Body<f64>, [crate::EdgeKey; 2]) {
+    let o = [0.5, -0.3 + lift, 0.3];
+    let mut parts = vec![(o, [0.0, 0.6, -0.6], [0.2, -0.2, -0.2], [-0.2, -0.2, -0.2])];
+    parts.extend_from_slice(extra);
+    let (body, corners, cube_edge) = cube_and_parts(&parts);
+    let end = Point3::new(o[0], o[1] + 0.6, o[2] - 0.6);
+    let part_edge = body
+        .edges()
+        .map(|(e, _)| e)
+        .find(|&e| {
+            let (s, t) = crate::query::edge_ends(&body, e);
+            let at = |v| {
+                body.vertex_points()
+                    .find(|&(w, _)| w == v)
+                    .map(|(_, p)| p)
+                    .expect("a live vertex")
+            };
+            (s == corners[0] && at(t).equals_exactly(end))
+                || (t == corners[0] && at(s).equals_exactly(end))
+        })
+        .expect("the part's edge along (1/2, t, −t)");
+    (body, [cube_edge, part_edge])
+}
+
+/// The meeting of `edges` at `at`, each edge's parameter its carrier's
+/// at `at` (`params` where given), kept as tier 3′ keeps a confirmed
+/// record's whose door decision it cites.
+fn met(
+    body: &Body<f64>,
+    edges: [crate::EdgeKey; 2],
+    at: Point3<f64>,
+    params: Option<[f64; 2]>,
+) -> RecordTies<f64> {
+    let param = |e| {
+        body.edge(e)
+            .and_then(|e| e.certified())
+            .and_then(|c| c.carrier().as_line())
+            .map(|l| l.param(at))
+            .expect("a certified line edge")
+    };
+    RecordTies {
+        meetings: vec![crate::rest_facts::MeetingTie {
+            edges,
+            at,
+            params: params.unwrap_or_else(|| edges.map(param)),
+        }],
+        ..RecordTies::default()
+    }
+}
+
+/// **Two line edges a decided record ties at a point inside both are one
+/// shared vertex there, and only there.** The unit cube and a part whose
+/// edge crosses the cube's edge `y = z = 0` at `(1/2, 0, 0)`, the two
+/// solids' closures meeting there alone, one solid
+/// ([`crossing_parts`]), the meeting kept as tier 3′ keeps a decided
+/// edge–edge record's, asked of the question directly:
+///
+/// - tied: `Embedded`, each edge's rim cut at the point on its two faces
+///   under one name;
+/// - untied: a meeting no tie states (`Crosses`);
+/// - tied, and a block through the cube's face `y = 0` away from the
+///   crossing: `Crosses`, the tie excusing its own point and nothing
+///   else;
+/// - tied, the part turned into the cube's material at the point: not
+///   `Embedded`;
+/// - tied at the right point but with the parameter tier 3′ read past
+///   the cube edge's end: the cut does not read and the question refuses
+///   naming it. The question cuts at the parameter the reading gave,
+///   never at a foot of its own.
+#[test]
+fn two_edges_tied_at_a_decided_crossing_are_one_vertex_there_and_only_there() {
+    let at = Point3::new(0.5, 0.0, 0.0);
+    let (body, edges) = crossing_parts(0.0, &[]);
+    let tied = verdict_tied(&body, met(&body, edges, at, None));
+    assert!(matches!(tied, Embedding::Embedded), "tied: {tied:?}");
+    let untied = verdict_tied(&body, RecordTies::default());
+    assert!(
+        matches!(untied, Embedding::Crosses(_)),
+        "untied: {untied:?}"
+    );
+    let block = (
+        [0.8, -0.1, 0.3],
+        [0.1, 0.0, 0.0],
+        [0.0, 0.3, 0.0],
+        [0.0, 0.0, 0.2],
+    );
+    let (beside, edges_beside) = crossing_parts(0.0, &[block]);
+    let elsewhere = verdict_tied(&beside, met(&beside, edges_beside, at, None));
+    assert!(
+        matches!(elsewhere, Embedding::Crosses(_)),
+        "tied, and a block through the face y = 0: {elsewhere:?}"
+    );
+    let into = {
+        let o = [0.5, -0.3, 0.3];
+        let (b, corners, cube_edge) =
+            cube_and_parts(&[(o, [0.0, 0.6, -0.6], [0.2, 0.2, 0.2], [-0.2, 0.2, 0.2])]);
+        let end = Point3::new(0.5, 0.3, -0.3);
+        let part_edge = b
+            .edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                let (s, t) = crate::query::edge_ends(&b, e);
+                let p = |v| b.vertex_points().find(|&(w, _)| w == v).map(|(_, p)| p);
+                (s == corners[0] && p(t).is_some_and(|q| q.equals_exactly(end)))
+                    || (t == corners[0] && p(s).is_some_and(|q| q.equals_exactly(end)))
+            })
+            .expect("the turned part's edge");
+        verdict_tied(&b, met(&b, [cube_edge, part_edge], at, None))
+    };
+    assert!(
+        !matches!(into, Embedding::Embedded),
+        "tied, the part turned into the cube: {into:?}"
+    );
+    let past = {
+        let [_, part] = met(&body, edges, at, None).meetings[0].params;
+        let line = body
+            .edge(edges[0])
+            .and_then(|e| e.certified())
+            .and_then(|c| c.carrier().as_line())
+            .expect("the cube's edge is a line");
+        let beyond = line.param(Point3::new(1.5, 0.0, 0.0));
+        verdict_tied(&body, met(&body, edges, at, Some([beyond, part])))
+    };
+    assert!(
+        matches!(
+            past,
+            Embedding::Refused(crate::clearance::EngineRefusal::Unsupported {
+                carrier: "a face whose rim a tie cuts where the cut does not read",
+                ..
+            })
+        ),
+        "a parameter past the edge's end: {past:?}"
+    );
+}
+
+/// **Tier 3′ reads a decided crossing's point, and refuses one it does
+/// not read** (`census::self_ties`): the crossing of [`crossing_parts`]
+/// with a decided edge–edge record is a meeting tie at `(1/2, 0, 0)`,
+/// each edge's parameter there, nothing refused and its sides read one
+/// material; the part moved off the cube's edge, the record and its
+/// decision kept, the census finds no meeting and the record refuses
+/// `EdgeMeetingUnread`: the decision is stale.
+#[test]
+fn a_decided_crossing_is_read_at_its_point_and_a_stale_one_refuses() {
+    let read = |lift: f64| {
+        let (body, [a, b]) = crossing_parts(lift, &[]);
+        let records = decided(&[(crate::Cell::Edge(a), crate::Cell::Edge(b))]);
+        (
+            crate::census::self_ties(&body, &records, false, band()),
+            [a, b],
+        )
+    };
+    let (crossing, edges) = read(0.0);
+    assert!(
+        crossing.unread.is_empty() && crossing.sides.is_empty(),
+        "a decided crossing reads, its sides one material: {crossing:?}"
+    );
+    let [m] = crossing.ties.meetings.as_slice() else {
+        panic!("one meeting tie: {crossing:?}");
+    };
+    assert_eq!(m.edges, edges, "the record's edges, in its order");
+    assert!(
+        (m.at - Point3::new(0.5, 0.0, 0.0)).norm() < 1e-12,
+        "at the crossing: {m:?}"
+    );
+    let (stale, _) = read(-0.1);
+    assert_eq!(
+        stale.unread.first().map(|&(_, _, kind)| kind),
+        Some(crate::UnreadTie::EdgeMeetingUnread),
+        "a decision the edges no longer meet at: {stale:?}"
     );
 }

@@ -1635,17 +1635,24 @@ fn meeting_point<T: Real>(geo: &Geo<T>, (p, q): (EntityId, EntityId)) -> Option<
     match (p, q) {
         (EntityId::Vertex(v), _) | (_, EntityId::Vertex(v)) => geo.vmap.get(&v).copied(),
         (EntityId::Edge(a), EntityId::Edge(b)) => {
-            let (a, b) = (line_edge(geo, a)?, line_edge(geo, b)?);
-            let k = a.dir.get().dot(b.dir.get());
-            let w = a.p0 - b.p0;
-            let s = (k * b.dir.get().dot(w) - a.dir.get().dot(w)) / (T::one() - k.powi(2));
-            bounded(a.p0 + a.dir.get() * s)
+            cross_point(line_edge(geo, a)?, line_edge(geo, b)?)
         }
         (EntityId::Edge(e), EntityId::Face(f)) | (EntityId::Face(f), EntityId::Edge(e)) => {
             line_plane(e, f)
         }
         _ => None,
     }
+}
+
+/// **Where two line edges cross**: the point of `a`'s line nearest
+/// `b`'s, the one place two lines a crossing reading met
+/// ([`Meeting::Cross`]) are read to meet. `None` where it is unbounded
+/// (two parallel lines).
+fn cross_point<T: Real>(a: &EdgeGeo<T>, b: &EdgeGeo<T>) -> Option<Point3<T>> {
+    let k = a.dir.get().dot(b.dir.get());
+    let w = a.p0 - b.p0;
+    let s = (k * b.dir.get().dot(w) - a.dir.get().dot(w)) / (T::one() - k.powi(2));
+    bounded(a.p0 + a.dir.get() * s)
 }
 
 /// `p` where its coordinates are bounded: a division by a parallel pair's
@@ -9736,15 +9743,77 @@ fn self_touch_verdict<T: geom_brep::ScalarLanes>(
     at: Point3<T>,
     band: Band,
 ) -> TouchVerdict {
-    let holds = match gather(body, geo, ties, s, keys) {
-        Ok(holds) => holds,
-        Err(why) => return why.into(),
-    };
-    match Link::planar_of(body, geo, &holds, at, band) {
+    match gather(body, geo, ties, s, keys) {
+        Ok(holds) => held_verdict(body, geo, &holds, at, band),
+        Err(why) => why.into(),
+    }
+}
+
+/// **The link of the faces holding `at` as `holds` say, read for one
+/// material**: the planar link, or where a curved face or edge takes
+/// part, the link of their tangent cones. The one reading of a tied
+/// point's link, at a vertex ([`self_touch_verdict`]) and at two edges'
+/// meeting ([`edge_meeting_sides`]).
+fn held_verdict<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    holds: &std::collections::BTreeMap<FaceKey, Vec<Held>>,
+    at: Point3<T>,
+    band: Band,
+) -> TouchVerdict {
+    match Link::planar_of(body, geo, holds, at, band) {
         Ok(link) => rest::one_material(&link, band),
-        Err(why) if why.curved_unread() => Link::tangent_of(body, geo, &holds, at, band)
+        Err(why) if why.curved_unread() => Link::tangent_of(body, geo, holds, at, band)
             .map_or_else(TouchVerdict::from, |link| rest::one_material(&link, band)),
         Err(why) => why.into(),
+    }
+}
+
+/// **Solid `s`'s whole link where two of its edges' interiors meet at
+/// `at`**, a point a record ties (`ties::self_ties`): each face of
+/// either edge holds the point inside that edge, and the link is read
+/// for one material ([`held_verdict`]), as at a vertex tied inside an
+/// edge. The finding where the sides cross or do not read, naming `s`.
+fn edge_meeting_sides<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    s: crate::SolidKey,
+    edges: [EdgeKey; 2],
+    at: Point3<T>,
+    band: Band,
+) -> Option<ValidationError> {
+    let mut holds: std::collections::BTreeMap<FaceKey, Vec<Held>> =
+        std::collections::BTreeMap::new();
+    let mut corrupt = false;
+    for e in edges {
+        match body.get_edge(e) {
+            Some(edge) => {
+                for he in [edge.he_plus, edge.he_minus] {
+                    match body.face_of_half_edge(he) {
+                        Some(f) => holds.entry(f).or_default().push(Held::Edge(e)),
+                        None => corrupt = true,
+                    }
+                }
+            }
+            None => corrupt = true,
+        }
+    }
+    let verdict = if corrupt {
+        TouchVerdict::Unread(TouchUnread::Corrupt)
+    } else {
+        held_verdict(body, geo, &holds, at, band)
+    };
+    match verdict {
+        TouchVerdict::Rest(_) => None,
+        TouchVerdict::Crossing => Some(ValidationError::BoundaryCrossesItself {
+            solid: s,
+            witness: witness(at),
+        }),
+        TouchVerdict::Unread(why) => Some(ValidationError::BoundaryCrossesItselfUndecided {
+            solid: s,
+            witness: witness(at),
+            why,
+        }),
     }
 }
 

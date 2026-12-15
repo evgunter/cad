@@ -2994,8 +2994,9 @@ impl fmt::Display for CensusContact {
 /// at one point as one shared vertex, a vertex inside a planar face, or
 /// inside a line edge between planar faces, as one shared vertex with the
 /// point it rests on, two line edges end to end on one segment as one
-/// shared edge, and two line edges between planar faces along part of
-/// one line as one shared edge over the span they share.
+/// shared edge, two line edges between planar faces along part of one
+/// line as one shared edge over the span they share, and two such edges
+/// crossing at a point a decision names as one shared vertex there.
 ///
 /// **Not carried to the façade's curated list, by decision**
 /// (`scripts/payload-rung-sweep.py` names this rung, and its
@@ -3022,13 +3023,18 @@ pub enum UnreadTie {
     /// not cut.
     VertexTiedEdge,
     /// A point meeting of two edge interiors (a crossing, or a touch: a
-    /// line tangent to an arc, say) whose record cites no meeting decision
-    /// the gate reads.
-    EdgeCrossing,
-    /// A point meeting of two edge interiors whose record cites no
-    /// decision of the operation that carries it, only records carried in:
-    /// nothing names the point.
+    /// line tangent to an arc, say) whose record cites no decision of the
+    /// operation that carries it, only records carried in: nothing names
+    /// the point.
     EdgeMeetingUndecided,
+    /// A decided point meeting of two edge interiors where either edge is
+    /// no line between two planar faces: the question cuts only such an
+    /// edge's rim at the point.
+    EdgePointOffPlanes,
+    /// A decided point meeting of two line edges where either is tied end
+    /// to end, along a span or as a slit: the edge is read as pieces of a
+    /// class, and is not cut at the point.
+    EdgeMeetingOnTiedEdge,
     /// Two line edges along part of one line whose records name more than
     /// two ends of the span they share: no reading of one span. Two
     /// segments' overlap has two ends, so only records that contradict
@@ -3094,9 +3100,11 @@ impl UnreadTie {
                 "a point meeting of two edge interiors whose record cites no decision of the \
                  operation that carries it"
             }
-            Self::EdgeCrossing => {
-                "a point meeting of two edge interiors whose record cites no meeting decision the \
-                 gate reads"
+            Self::EdgePointOffPlanes => {
+                "a decided point meeting of two edges where an edge is no line between planar faces"
+            }
+            Self::EdgeMeetingOnTiedEdge => {
+                "a decided point meeting of two edges where an edge is already tied to another"
             }
             Self::EdgeSpan => {
                 "two edges along part of one line whose records name more than two ends of it"
