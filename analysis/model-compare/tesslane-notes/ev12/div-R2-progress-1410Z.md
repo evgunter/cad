@@ -1,0 +1,1 @@
+PR 9351 second reviewer, progress: code read (division.rs, tessellate passes, decline read, memo key); base and head built; running my own differential probes (torus/revolved-chain bodies less a box, base vs head) and a two-declines-on-one-rim search now. No MAJOR demonstrated yet. Report within ~60 min.
