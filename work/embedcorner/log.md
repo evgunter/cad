@@ -1982,6 +1982,10 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - `corner_read` / `unread_corners`, read by `beside_curve`, therefore no longer type such a vertex `Structural` at once: it is presented, or `Local` where a cell does not read it, and splits deeper.
   - `unsigned_against` is unchanged (it reads only `Reading::Conic`).
   - Measured: the pencil's 14 refusals turn `Embedded`. Fat bar, cone files and wall + cap verdicts are unchanged.
+- 2026-12-08 — **EMBEDCHART's four-walls reading lands in PR 8776** (`embedchart/plane-four-walls-land`, row `a-planes-four-walls-at-one-vertex-are-read-by-no-presentation`, closed), the reading logged parked on 2026-12-07 above, merged with PR 8747's.
+  - From the parked reading: `beside_wall`'s 3-or-4-wall arm, `unread_corners`' `beside_read`, and `graph_read`'s walls-beside told by `beside_leave`. After review, all three read only a plane's lines ending at the vertex (`ends_at`), and the lens and notch arms refuse one. No reading this track's code chose before chooses differently.
+  - The retyping is not neutral. A vertex `beside_read` admits is no longer `Structural` at once, so `stuck` no longer holds it as a stuck locus. Through `stuck_together`, a pair the lens's pencil (`first_order`) used to certify there may now split to the depth floor and refuse (a lost certificate, never a false one), and `Refine::of` may split another side. Nothing moved on the tour walk, where splits fell.
+  - Measured on main with 8747: wall + cap hold at `Interval` in all 10 poses. topo's injective suite passes 639 / 639. On the tour walk no verdict moved.
 
 - 2026-12-08 23:30Z — **8188 re-run against EMBEDCHART's PR 8747 (`periodic-both-shared`), which landed on main at 05:27Z after 8188's green head `0171960325`.**
   - The merge itself was clean, so the hourly merge-tree check passed, but that check could not see that a heads-up branch reaching 8188's own `corner_read`/`unread_corners` path had landed. **CLASS:** a shepherding check tests whether every announced heads-up branch has landed, not only whether the PR still merges. Hourly check-ins from 06:00Z to 21:45Z missed it; the 22:45Z check caught it.
@@ -2411,3 +2415,9 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - The program is set to `ready`; the P2/P3 rows are the successor's.
 - Lanes, designers and reviewers this sitting are all archived.
 - Scratch branches Ev may delete: `embedcorner/coincident-tie-to-gate-*` probes, `embedcorner/strip-middle-measure` and the other strip-middle measurement branches.
+
+## 2026-12-14 — from EMBEDCHART: a straight corner is one side (PR 9317)
+
+- `present_plane` reads two line edges on one stored line (`one_stored_line`, decided from the carriers, never by an angle) that leave their vertex in opposite directions, one or both shared, as one side over both. The zero is `Zero::Side` over both where the pair shares both, and `Zero::Past` on the shared one where it shares one. Shared at the vertex alone, it is still the corner's two pieces. A slit or spike (both along one ray) is still the corner's.
+- The doc's "which side of straight the corner lies on is never asked" now excepts the stored lines' straight decide.
+- Moved pin: `a_two_line_corner_is_two_pieces_that_cover_its_sector`, renamed `a_straight_sector_is_one_side_on_a_shared_edge_and_two_pieces_at_its_vertex` (re-derived in the PR body). Filed on this slate: `a-partner-crossing-the-other-piece-is-vacuous-at-a-straight-corner`.

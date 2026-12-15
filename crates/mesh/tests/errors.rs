@@ -88,7 +88,6 @@ test_utils::f6_variants! {
         ResolutionOverflow,
         StepNotPositive,
         CertificateExceeded,
-        RoundingUnresolved,
         Triangulation,
         SelfTouchingTrimLoop,
         PinchWedge,
@@ -99,6 +98,7 @@ test_utils::f6_variants! {
         TrimLoopOrientation,
         TieChainsApart,
         FoldedTriangle,
+        ChordLensUncut,
         UnresolvedWinding,
         SphereTrimShape,
     ];
@@ -212,21 +212,6 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
             vec!["2e0", "1e0", "uncertified"],
         ),
         (
-            TessellateError::RoundingUnresolved {
-                face,
-                bound: 1.000_000_000_000_001e-3,
-                requested: 1e-3,
-                allowance: 2e-12,
-            },
-            vec![
-                "1e-3",
-                "2e-12",
-                "rounding",
-                "nearer the origin",
-                "coarser δ",
-            ],
-        ),
-        (
             TessellateError::Triangulation { face },
             vec!["CDT", "corrupt"],
         ),
@@ -275,6 +260,10 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
                 edges: [edge, edge],
             },
             vec!["tie", "bitwise", "chorded alike"],
+        ),
+        (
+            TessellateError::ChordLensUncut { face, edge },
+            vec!["lens read", "between a chord", "cut rounds"],
         ),
         (
             TessellateError::FoldedTriangle { face },

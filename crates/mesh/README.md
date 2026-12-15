@@ -30,13 +30,13 @@ Outward is each triangle against its own face. It does not say that
 the mesh as a whole encloses the body.
 
 - **One definition.** A triangle is resolved when its cross product
-  exceeds `cert::rounding_allowance` at its coordinate scale times its
+  exceeds `validate::rounding_allowance` at its coordinate scale times its
   longest side. It lives in `mesh::validate`.
 - **Read where faces join the mesh.** `tessellate` reads it for every
   triangle of every face, on every lane and for a memo hit too. A face
-  with an unresolved triangle refuses typed, under its own variant.
-  This is the same rule as the certificate's: what f64 cannot stand
-  behind is refused, not returned.
+  with an unresolved triangle refuses typed, under its own variant,
+  rather than returning a triangle whose winding its corners' rounding
+  decides.
 - **No ε is read.** The mesh stays a function of (body, δ), as
   `[tolerance.chordal]` rules. Whether a feature is large beside ε is
   a question about the body, and its validation answers it. The
@@ -106,8 +106,10 @@ more than the work of running it.
   cell: a point the grid did not place (a trim or chord point) can
   join nodes further off. So every triangle is held to its
   certificate, and where one reads over δ the lane adds a point there
-  and triangulates the face again. It refuses typed when its round
-  budget ends.
+  and triangulates the face again. Today that is also one chord more
+  on each curved edge of every face read over δ, all such faces in one
+  pass, and one reading more; a face still over δ then refuses. It
+  refuses typed when its round budget ends.
 - **A lane that can prove its first guess is never corrected says
   so**, in closed form, pinned beside its step function. The shape to
   follow is `torus_grid_steps_meet_the_bound_with_equality`. Such a
@@ -146,6 +148,33 @@ more than the work of running it.
   (`schedule.rs`), so a boundary is chorded finely only where its
   image is fast. The image is the face's stored row, whose speed is
   `geom_brep::Pcurve::speed_bound`.
+  On a plane, cylinder or cone face no boundary point stands in the
+  lens of a chord of the same face, between the chord and its arc.
+  Where one does, the chord takes a point at its foot, until none
+  stands in a lens. The read is in space, and today's means is three
+  conditions (`lens`): the triangle of the chord and the point is wound
+  against the face, by the one fold read; the point of the chord's arc
+  nearest it, its foot, is strictly inside the arc; and the point is
+  within the chord's sagitta of its foot, to rounding. Every point of the
+  closed lens meets the last; on a curved face the first two do not
+  imply it, since a triangle long beside the curvature reads folded at
+  its far corner. On a plane such
+  a point lies outside what the face's chords bound, though the face
+  holds it: the chorded boundary crosses itself, or its loops no
+  longer nest as the face's do, and no triangulation of that boundary
+  is the face's. On a cylinder or cone the chord leaves the surface,
+  and its triangle with such a point is wound against the face even
+  where the unrolled boundary does not cross. The rule names these
+  three surfaces on a measurement (`lens::reads` is its one list):
+  `lens::tests::the_lens_finds_no_point_on_faces_that_mesh_right`
+  holds bodies on which a weaker read finds a point and the three
+  conditions find none, among them an oblique rim's chord against a
+  point across its curved face. On torus faces, counted at five
+  pieces a turn by an earlier read without the sagitta's condition,
+  points are found far across faces that mesh right, and no other
+  surface was read. Every face is read against the same chords and
+  the cuts of a round are applied together, so no order of edges is
+  read.
 - **The lattice keeps clear of the boundary.** The relation between a
   face's boundary and its lattice runs both ways. A boundary chord
   spans at most one lattice step (the rim-chord rule above). A lattice
