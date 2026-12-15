@@ -282,6 +282,7 @@
 // half, so a build without the feature exports the measurement types,
 // a `const fn armed()` answering `false`, and no way to arm anything.
 mod boundary;
+mod bounds;
 pub mod budget;
 mod cdt;
 pub mod cert;
@@ -316,6 +317,7 @@ mod trimmed;
 pub mod types;
 pub mod validate;
 
+pub use bounds::{BoundaryFailure, Bounds, Unbounded, read_bounds};
 pub use memo::{PatchDigest, PatchKeys, PatchMemo, StoredPatchId};
 pub use tessellate::{Tessellation, tessellate, tessellate_with};
 pub use types::{BoundaryPolyline, FacePatch, Mesh, TessellateError};

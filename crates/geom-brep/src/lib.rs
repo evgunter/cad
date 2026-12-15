@@ -210,8 +210,8 @@ pub use edge_nurbs::{
     sub_arc_joint_part, sub_arc_tan_quarter,
 };
 pub use edge_wedge::{
-    Bend, WedgeClass, WedgeRefusal, WedgeVerdict, WedgeWalk, edge_wedge_over, edge_wedge_over_as,
-    rim_routing_wedge,
+    Bend, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict, WedgeWalk, edge_wedge_over,
+    edge_wedge_over_as, rim_routing_wedge,
 };
 pub use enters::{
     ENTERS_MATERIAL_ROWS, EntersMaterial, LeverEscalation, LeverRung, NormalAlignment,
