@@ -993,12 +993,14 @@ const TAPER_IN_BAND: InBand = &[("S", &["S4", "S3-S4"])];
 
 /// The tongue's `T` (`Tb–Te`) and the edge down to it, of `B`, of the
 /// wall `F` under it and of the triangle `G` at its start; and `F`'s foot
-/// `Ga–Fa` on `A`, under `B` by `h·(1 + w)`.
+/// `Ga–Fa` on `A`, under `B` by `h·(1 + w)`, with the edge `U1–Fa` that
+/// runs into it, of `A` and of the end wall `right` that holds it.
 const TONGUE_IN_BAND: InBand = &[
     ("B", &["Tb", "Te", "Tb-Te", "Te-K1"]),
     ("F", &["Tb", "Te", "Tb-Te"]),
     ("G", &["Tb"]),
     ("A", &["Ga", "Fa", "Ga-Fa", "U1-Fa"]),
+    ("right", &["Fa", "U1-Fa"]),
 ];
 
 /// The notched tongue's: the tongue's, with `N–Tb` reaching `T`'s start
@@ -1008,12 +1010,16 @@ const NOTCHED_TONGUE_IN_BAND: InBand = &[
     ("F", &["Tb", "Te", "Tb-Te"]),
     ("W2", &["Tb", "N-Tb"]),
     ("A", &["Ga", "Fa", "Ga-Fa", "U1-Fa", "M-Ga"]),
+    ("right", &["Fa", "U1-Fa"]),
 ];
 
-/// The sliver's far edge `P0–P1`, of `B` and of the wall `C` under it.
+/// The sliver's far edge `P0–P1`, of `B` and of the wall `C` under it,
+/// and its ends, of the end triangles `left` and `right`.
 const SLIVER_IN_BAND: InBand = &[
     ("B", &["P0", "P1", "P0-P1"]),
     ("C", &["P0", "P1", "P0-P1"]),
+    ("left", &["P0"]),
+    ("right", &["P1"]),
 ];
 
 /// Whether `verdict` refuses a part within the band by name, at a
