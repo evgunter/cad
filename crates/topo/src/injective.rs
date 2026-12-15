@@ -18723,9 +18723,19 @@ fn on_both_carriers(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, band: Band) -> b
         let (Some(p), Some(imp)) = (f.boundary.vertices.get(&v), implicit_of(f, band)) else {
             return false;
         };
-        Psi::Carrier(imp)
-            .value(*p)
-            .is_some_and(|w| w.lo() <= 0.0 && 0.0 <= w.hi())
+        let val = Psi::Carrier(imp).value(*p);
+        if std::env::var_os("TMP_VLOG").is_some() {
+            eprintln!(
+                "TMPV face {:?} v {:?} p ({:e},{:e},{:e}) value {:?}",
+                f.face,
+                v,
+                p.x.lo(),
+                p.y.lo(),
+                p.z.lo(),
+                val.map(|w| (w.lo(), w.hi()))
+            );
+        }
+        val.is_some_and(|w| w.lo() <= 0.0 && 0.0 <= w.hi())
     })
 }
 
