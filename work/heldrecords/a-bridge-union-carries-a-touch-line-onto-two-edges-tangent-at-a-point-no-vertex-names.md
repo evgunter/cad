@@ -35,32 +35,23 @@ The at-rest gate names tie points only by records or keys (the tie rule, `[ev]` 
 
 P1: EMBEDGATE's gate landing waits on it (its P1 row above).
 
-## 2026-12-15 — where the point is named: a fork, not settled by ratified text
+## 2026-12-15 — no vertex; the carry decides the meeting
 
-Ratified text does not say a face pinched at a point, or a carried record's end, gets a vertex. What it does say points the other way:
+**Ruling** (HELDRECORDS' orchestrator, from ratified text). The point needs no vertex. It stays a meeting of two edge interiors, backed by its edge–edge record:
 
-- The carry (`crates/topo/README.md`, "One carry", from `[ev]` PR 4749, commit `a2090eeb4d`): two cells an op minted on a record's two cells that meet at a point take the record's landing, and the boolean's tool decides each such meeting at its door and cites that decision beside the record. The landing on `EdgeEdge(31v3, 42v1)` is that case. Nothing in the text mints a vertex there.
-- D1's records (the same README): "a crossing of two edge interiors has no bound, and its edge–edge record backs it".
-- The vertex case does not mint a vertex either. The touch line's other end, `(0, 2, 0.25)`, is the rod's bottom cap circle touching the plate face inside the circle's arc: an edge–face record, with no vertex. A vertex there would be `JoinableVertexAtRest` under maximal edges (tier 3): the circle's two halves carry one curve between the same two faces. So a rule that names every touch end by a vertex cannot hold for this sibling.
+- the carry (`crates/topo/README.md`, "One carry", from `[ev]` PR 4749): two cells an op minted on a record's two cells that meet at a point take the record's landing, and the boolean's tool decides each such meeting at its door and cites that decision beside the record;
+- D1: "a crossing of two edge interiors has no bound, and its edge–edge record backs it".
 
-The options:
+So the gate's reading of the meeting is EMBEDGATE's, under its crossing row (`the-gate-has-no-tie-reading-for-two-edges-crossing-inside-a-solid`).
 
-- **A. The gate reads a point meeting of two edge interiors that their record names.** This is EMBEDGATE's crossing row (`the-gate-has-no-tie-reading-for-two-edges-crossing-inside-a-solid`), widened to tangent meetings and curved edges. Each edge's rim would be cut at the meeting for the question alone, as the vertex-in-an-edge reading already does. The edge–face point end (`(0, 2, 0.25)`) needs the matching reading. The bodies stay as ratified text describes them. The open question is whether the record names the point well enough for the tie rule ("named by a record or a key, never by where it lies"), since the gate has to locate the meeting itself.
-- **B. The boolean mints one shared vertex at the meeting.** It splits both minted edges there: four edges, which is not joinable. The pinched face either visits the vertex twice or splits into its two lobes. The record then lands as face–face plus structure. This is a new rule for the boolean. It does not reach the edge–face end, and it moves bodies that every door builds.
-- **C. The carry mints the vertex where it lands the record.** The carry is ratified as placement only, so this changes what the carry is. It has B's edge–face gap too.
+**This row's part.** The carry did not treat the meeting as the text says. `Landing::minted` (`records::landings`) counted a minted pair as meeting at a point only where one cell is a vertex. So the landing on `EdgeEdge(31v3, 42v1)` cited the carried record alone, and two minted edges meeting at a point slipped past:
 
-Recommended: A.
+- `placed`'s `MintedMeeting` refusal;
+- the boolean's door decision (`minted_meeting` in `ops.rs` had no edge–edge arm);
+- the guards in the merge after the parting, the reduction's ring tie and `slit.rs`.
 
-### A gap on the boolean side, whichever option is chosen
+Two minted edges are now a minted meeting where they meet at a point. Point against span is the census's own reading of the pair (`RecordConfirm::edges_meet_at_a_point`, `census::edges_meet_at_a_point`): a line crossing (`Meeting::Cross`) or a curved meeting off one carrier (`Interior::overlap` false). Two edges along one line or one curve stay a plain landing. The door decision's margin is the one that reading decided the meeting by.
 
-The landing on `EdgeEdge(31v3, 42v1)` cites the carried record alone (`Cites([Carried { .. }])`), not a door decision. The cause is `Landing::minted` in `records::landings` (`crates/topo/src/boolean/records.rs`), which is `(a_point || b_point) && a_minted && b_minted`: only a pair with a vertex counts as a minted meeting. Two minted edges meeting at a point do not count. So:
+**Sweep.** I searched for `l.minted` / `landing.minted` and for every caller of `landings` and `carried_onto` / `carried_through`. All of them read the one predicate, so the fix covers each door.
 
-- the boolean's carry (`ops.rs`, the `l.minted` arm that calls `minted_meeting`) cites no decision for them;
-- `CarryRefusals::placed` (split, shell and replace-face, the blend's naming) never refuses them `MintedMeeting` where the lineage is not one cut's;
-- the guards in the merge after the parting, the reduction's ring tie and `slit.rs` never see them.
-
-`minted_meeting` (`ops.rs`) has no edge–edge arm. This follows option A: under B the meeting becomes structure, and the gap goes away.
-
-**Sweep.** I searched for `l.minted` / `landing.minted` and for every caller of `landings` and `carried_onto` / `carried_through`. All the doors read the one predicate.
-
-**Blind spot.** The predicate reads the cells' dimensions, not how the cells meet. It cannot tell two minted edges meeting at a point from two meeting along a span. I could not search for this statically: telling them apart needs the census's reading of the pair.
+**Blind spot.** A minted pair holding a conventional vertex already counted as a point meeting and keeps its old reading. Pairs of one edge and one face never count, because a division mints no face (`ops.rs` refuses one).
