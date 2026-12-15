@@ -5678,7 +5678,7 @@ mod ending_tests {
                 "side coincidence",
                 SsiError::SideCoincidence {
                     side: bottom,
-                    verdict: BandVerdict::Undecided(in_band.clone()),
+                    verdict: BandVerdict::Undecided(in_band),
                 },
             ),
             (
