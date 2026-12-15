@@ -80,6 +80,7 @@ dependencies = [
  "geom",
  "geom-core",
  "libm",
+ "num-bigint",
  "slotmap",
  "strum",
 ]
