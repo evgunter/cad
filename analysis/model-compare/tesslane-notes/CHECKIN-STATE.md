@@ -1390,3 +1390,6 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 
 ## 2026-12-15 00:41Z
 - Fork 12: 47 answered: both YES to the clause; both anchor clusters at the least line. Addendum 48 (problem @ ddc571ae4a) asks A for a yes on B's three points (scan starts after the widest gap; division point near ANY member not laid; page phrase "within NAME of the division's step of one of them ... from it"). Next addendum = 49. On A's yes: tell the lane the cluster rule (anchored; widest-gap start; any-member), update README draft + v9.
+
+## 2026-12-15 00:42Z
+- Fork 12: AGREED again (addendum 48: A yes to 1-3; B nothing to add + wrap reading). Page text and unit-docs rule recorded on the fork record. README draft updated (ev12/README-draft-v10.diff; 7 lines over 74 to rewrap before commit). Lane told the cluster rule 00:42Z (now). [ev] PR waits on: forced cell under the corrected clause, the 4 cluster rows, controls re-run, regression cell + sweep, tangent cell, notched pipe, ci set, pole map. v9 draft: update the two-constants bullet wording ("within ... of one of them") and add the regression RESULT when in.
