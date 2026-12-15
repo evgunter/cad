@@ -175,10 +175,11 @@ pub struct LaneRun {
     pub rounds: usize,
     /// Why the call ended.
     pub end: LaneEnd,
-    /// The work the call's rounds spent.
+    /// The work the call spent: its rounds, and what it spent on
+    /// entering the face.
     pub spent: usize,
-    /// The work of the round after the last one the call ran: what a
-    /// caller resuming the face admits.
+    /// The work of the round after the last one the call ran, with what
+    /// entering the face costs: what a caller resuming the face admits.
     pub next_cost: usize,
     /// The part of the last round's flux width a later round removes
     /// (the rule's remainder): what refining the face further buys.
@@ -304,6 +305,8 @@ pub(in crate::props) struct Run<'c> {
     window: RoundWindow,
     work: Work,
     cost: &'c dyn Fn(usize) -> usize,
+    /// Work spent once per call beside its rounds ([`Run::charge_entry`]).
+    entry: usize,
     narrowest: Option<(usize, FaceCutBounds)>,
     removable: f64,
 }
@@ -316,6 +319,7 @@ impl<'c> Run<'c> {
             window,
             work: Work::new(window.budget),
             cost,
+            entry: 0,
             narrowest: None,
             removable: 0.0,
         }
@@ -324,6 +328,17 @@ impl<'c> Run<'c> {
     /// The round the call starts at.
     pub(in crate::props) fn first(&self) -> usize {
         self.window.first
+    }
+
+    /// **Work the call spends once, beside its rounds**: a pass a lane
+    /// runs on entering a face, whose size it knows only once the
+    /// entering round's cells are built. It is spent with the rounds,
+    /// and it rides in [`LaneRun::next_cost`], since a caller resuming
+    /// the face enters it again.
+    pub(in crate::props) fn charge_entry(&mut self, work: usize) {
+        self.entry = self.entry.saturating_add(work);
+        self.work.spend(work);
+        WORK_SPENT.with(|spent| spent.set(spent.get().wrapping_add(work)));
     }
 
     /// **The stop `round` ends on**, its work spent and its enclosure
@@ -389,8 +404,11 @@ impl<'c> Run<'c> {
         bounds: FaceCutBounds,
     ) -> Option<LaneRun> {
         let rounds = round + 1;
-        let (spent, next_cost, removable) =
-            (self.work.spent(), (self.cost)(round + 1), self.removable);
+        let (spent, next_cost, removable) = (
+            self.work.spent(),
+            (self.cost)(round + 1).saturating_add(self.entry),
+            self.removable,
+        );
         if accepted {
             return Some(LaneRun {
                 bounds,
