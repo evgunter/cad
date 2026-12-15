@@ -394,3 +394,11 @@ Ev: "nice, sounds good! no opinion on ordering, as long as it doesn't get droppe
 ## 2026-12-14 — a current row reaches K's tie (from EMBEDCHART)
 
 Lane `embedchart/plane-curve-past-reflex` traced the notched half donut's four unmirrored `Interval` `T − P` refusals to `the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again`: the parallel `9v1`'s end at `10v1` is enclosed `6e-16` past the cell's inward side under the reach, while the touch reads the meridian's held value. Annotated on the row with the numbers; the pins stay. The row's priority is EMBEDSMOOTH's to revisit now that a body reaches it.
+
+## 2026-12-14/15 — tier 3 reads a spline wedge off its jet (PR 9264, merged)
+
+- The spline-jet lane stopped at its census: lofts pinned as building turned mixed under the jet reading. The lane probed each one and found the sign genuinely changes, so D1 refuses them. Ruled not a fork: the rows were re-pinned to MixedDihedral. The door question was filed as P1 `carverest/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam`, with its remedy (refuse at the door, or split the seam) left open for designers.
+- Dual Opus review. A found a false certification: agreeing stations certified Crease while a sign change sat between the vertex and station 1. The fix: agreeing stations beside a spline face certify nothing (`WedgeRung::Span`; the edge stays Unmarked). C7 was reworded to describe this interim state. Ev ruled on PR 9264 on 12-14: A, merge with C7 describing the interim. The drift row was raised to P1 and now covers class, sign and bend.
+- A delta review found `one_surface_seam` reading a spline wrap edge by identity; it was fixed. The delta was then merged.
+- CI: the slow-set build died to runner shutdowns (memory), on PR 9264 and on other PRs; this is owned by `ciw/main-push-ci-dies-priming-the-build-cache-on-every-run-today`. The kernel red `a_thin_lemons_lune_and_half_take_no_row` at 1e-12 is main's (filed under green/). Once the slow set built (662e163d49), its one red of our own (the rim_wedge surface door scan) was fixed. Merged at 4ad107c571 over main's filed reds.
+- Next: the drift-bound P1 (`a-spline-faces-smooth-edge-walk-carries-no-drift-bound`). The second-order arm still waits on EMBED's PR 8634 (open).
