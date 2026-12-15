@@ -7122,6 +7122,8 @@ impl std::error::Error for BooleanError {}
 ///
 /// [`BooleanError`] — see each variant; the first failure wins and the
 /// operands are never mutated (the clones are dropped).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a door of the reduction, sweeping
+// through the certified face boxes the driver reads
 pub fn boolean_reduce<F: crate::FinishedBody>(
     op: BooleanOp,
     a_operand: &F,
@@ -7161,6 +7163,8 @@ where
 ///
 /// [`BooleanError`] — the same gates and sweep refusals as
 /// [`boolean_reduce`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a door of the reduction, sweeping
+// through the certified face boxes the driver reads
 #[cfg(feature = "sweep-testing")]
 #[allow(clippy::type_complexity)] // (A→B, B→A) traces
 pub fn sweep_traces<T: Decide + Bounds + crate::props::AtRestPolicy>(
@@ -7190,6 +7194,8 @@ pub fn sweep_traces<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// # Errors
 ///
 /// [`BooleanError`] as [`sweep_traces`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a door of the reduction, sweeping
+// through the certified face boxes the driver reads
 #[cfg(feature = "sweep-testing")]
 #[allow(clippy::type_complexity)] // (A→B, B→A) traces
 pub fn sweep_traces_with_pad<T: Decide + Bounds + crate::props::AtRestPolicy>(
@@ -7492,6 +7498,8 @@ const WALL_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite:
 /// the idealized/realized door (PERF-PLAN §4.4): production always
 /// runs `Realized`; the differential suite runs both and pins
 /// bit-equality. Reached via [`boolean_op_with`] for full ops.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a door of the reduction, sweeping
+// through the certified face boxes the driver reads
 pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
     a_operand: &Body<T>,

@@ -480,6 +480,7 @@ impl std::error::Error for MassPropsError {}
 /// resolves. A test whose subject is the walk on a body tier 3 refuses
 /// measures through `topo::test_support::measure_unvalidated`, and says
 /// why.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 pub fn mass_properties<F: crate::FinishedBody>(
     body: &F,
     tol: Tol,
@@ -515,6 +516,7 @@ pub(crate) mod raw_door {
     /// # Errors
     ///
     /// As [`mass_properties`].
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     #[cfg_attr(not(any(test, feature = "test-support")), allow(unreachable_pub))]
     pub fn measure_body<T: CertifiedPolicy + geom_core::CertifiedBounds>(
         body: &Body<T>,
@@ -550,6 +552,7 @@ pub(crate) mod raw_door {
     /// # Errors
     ///
     /// As [`classify_shells`].
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     #[cfg_attr(not(any(test, feature = "test-support")), allow(unreachable_pub))]
     pub fn classify_body<T: CertifiedPolicy + geom_core::CertifiedBounds>(
         body: &Body<T>,
@@ -565,6 +568,7 @@ pub(crate) mod raw_door {
     /// # Errors
     ///
     /// As [`classify_shells_of`].
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     #[cfg_attr(not(any(test, feature = "test-support")), allow(unreachable_pub))]
     pub fn classify_body_of<T: CertifiedPolicy + geom_core::CertifiedBounds>(
         body: &Body<T>,
@@ -632,6 +636,7 @@ fn resolution_len(len: Length, tol: Tol) -> Result<f64, MassPropsError> {
 /// over three times their summed area (`[tolerance.measure]`: a
 /// resolution is read over the measured surface as a whole, so a face
 /// cut into tiles meets it exactly where the whole face does).
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 fn whole_width_len<T: Decide + geom_core::Bounds>(runs: &[FaceRun<T>]) -> Result<f64, PropsError> {
     let whole = fold_runs(runs);
     let flux = (Interval::from_bounds(whole.volume_pad, whole.volume_pad)
@@ -652,6 +657,7 @@ fn whole_width_len<T: Decide + geom_core::Bounds>(runs: &[FaceRun<T>]) -> Result
 /// outright, or whose kept enclosure has no width to meter
 /// ([`FaceRun::width_len`]), is the refusal, and otherwise why the walk
 /// stopped ([`SignCertificate::ran_out`]). `None` while it can refine.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 fn resolution_stop<T: AtRestPolicy + geom_core::Bounds>(
     certificate: &SignCertificate<'_, T>,
     len: f64,
@@ -680,6 +686,7 @@ fn resolution_stop<T: AtRestPolicy + geom_core::Bounds>(
 /// **A resolution's walk**: the question's faces refined widest first
 /// ([`walk_set`]) until the measured surface as a whole meets `len`, or
 /// the question can refine no further ([`resolution_stop`]).
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 fn resolution_walk<T: AtRestPolicy + geom_core::Bounds>(
     certificate: &mut SignCertificate<'_, T>,
     len: f64,
@@ -797,6 +804,7 @@ fn round_hook<T: AtRestPolicy>(
 /// [`MassPropsError`] where a face has no enclosure at all, a
 /// predicate's margin is poisoned, a resolution is finer than ε, which
 /// the model defines no measure to, or the budget is under one reading.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 pub(crate) fn measure_to<'b, T: AtRestPolicy + geom_core::Bounds>(
     body: &'b Body<T>,
     faces: &[FaceKey],
@@ -2582,6 +2590,8 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
     }
 }
 
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: SignCertificate::measure, whose
+// refusal REPORTS the enclosure's ends and never branches on them
 impl<T: AtRestPolicy + geom_core::Bounds> SignCertificate<'_, T> {
     /// The faces walked on under `settle` from where they stand: refined
     /// widest first until the measured surface meets a resolution, or a
@@ -4369,6 +4379,7 @@ pub struct ClosedFormRead {
 /// # Errors
 ///
 /// The walk's refusal of a face.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub fn closed_form_reads<T: CertifiedPolicy + geom_core::CertifiedBounds>(
@@ -4415,6 +4426,7 @@ pub fn closed_form_reads<T: CertifiedPolicy + geom_core::CertifiedBounds>(
 /// # Errors
 ///
 /// The walk's refusal of a face, at round 0 or in the re-derivation.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub fn volume_role_reading<T: CertifiedPolicy + geom_core::CertifiedBounds>(
@@ -7050,6 +7062,7 @@ impl std::error::Error for ShellClassifyError {}
 /// a sign it reads is walked within the kernel's fixed constant
 /// (`geom_brep::props::quad::KERNEL_QUESTION_WORK`), as the validity gate
 /// walks check 7's, not within a budget the caller states.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 pub fn classify_shells<F: crate::FinishedBody>(
     body: &F,
     tol: Tol,
@@ -7107,6 +7120,7 @@ pub fn classify_shells_structural<F: crate::FinishedBody>(
 ///
 /// A kernel question, as [`classify_shells`] is: its signs are walked
 /// within the kernel's fixed constant.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 pub fn classify_shells_of<F: crate::FinishedBody>(
     body: &F,
     shells: &[ShellKey],
@@ -7618,6 +7632,8 @@ pub struct QuadLane<T: geom_core::Certifies> {
     ) -> Result<geom_brep::props::MaterialSign, PropsError>,
 }
 
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: QuadLane::certified, the
+// certification right the lane value stands for
 impl<T: geom_core::Certifies + geom_core::CertifiedBounds> QuadLane<T> {
     /// The certified quadrature — the whole inventory of this door, and
     /// the only constructor there is. Its body is
@@ -7926,6 +7942,8 @@ pub struct ShellDoor<T: geom_core::Certifies + AtRestPolicy> {
     open: fn(&T::Finished, T, &[FaceKey], Tol) -> Result<Shelled<T>, ShellError<T>>,
 }
 
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: ShellDoor's constructor,
+// QuadLane::certified's header for the same reason; reads no bracket
 impl<T: CertifiedPolicy + geom_core::CertifiedBounds> ShellDoor<T> {
     /// The certified hollowing door — the whole inventory of this
     /// door, and the only constructor there is. Its body is
@@ -8031,6 +8049,7 @@ mod wiring_rows {
     /// `quad_lane::cut_face_rounds`, `quad_lane::closed_form` and
     /// `quad_lane::material_sign`;
     /// otherwise the name of the field that moved.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     fn holds_the_certified_quadrature<T: geom_core::Certifies + geom_core::CertifiedBounds>()
     -> Result<(), &'static str> {
         if !std::ptr::fn_addr_eq(
@@ -8074,6 +8093,7 @@ mod wiring_rows {
 
     /// `Ok(())` when the shell door holds `shell_open`; otherwise the
     /// name of the field that moved.
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     fn holds_the_certified_shell_door<
         T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds,
     >() -> Result<(), &'static str> {
@@ -9294,6 +9314,8 @@ impl AtRestPolicy for geom_core::interval::Interval {
 /// validated at rest exactly as it was before the tier existed —
 /// demoting to the dual's replay here would quietly drop the validator
 /// from the one replay that certifies.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing (SYMCLEAR): the symbolic arm
+// answers where its base scalar's does; asks the base's policy and reads no bracket
 impl<T> AtRestPolicy for geom_core::Sym<T>
 where
     geom_core::Sym<T>: Decide<Value = geom_core::Sym<T>> + geom_core::Bounds,
@@ -9880,6 +9902,7 @@ mod at_rest_policy_tests {
         b
     }
 
+    // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
     fn certifying_arms_are_the_doors<
         T: super::CertifiedPolicy
             + AtRestPolicy<Finished = AtRestBody<T>, ShellDoor = super::ShellDoor<T>>

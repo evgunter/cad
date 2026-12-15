@@ -898,6 +898,7 @@ impl core::fmt::Display for PlaneNurbsRefusal {
 ///     let _ = geom_brep::plane_nurbs_limbs(carrier, params, plane, wall, extent, band);
 /// }
 /// ```
+// bounds: edge-lane — M7-8, the declare-and-check edge lane; necessity in geom-core real.rs
 pub fn plane_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -1061,6 +1062,8 @@ pub(crate) fn is_residual_partner<T: Real>(s: &Surface<T>) -> bool {
 ///     let _ = geom_brep::curved_nurbs_limbs(carrier, params, partner, wall, extent, band);
 /// }
 /// ```
+// bounds: edge-lane — M7-8, the declare-and-check edge lane: the curved-partner twin at
+// plane_nurbs_limbs' bound, 2026-11-12 under the M7-8 / C2 precedent, retroactive Ev review
 pub fn curved_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -1087,6 +1090,8 @@ pub fn curved_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
 ///
 /// [`PlaneNurbsRefusal::WrongLane`] for any other partner, and
 /// otherwise as its two doors.
+// bounds: edge-lane — M7-8, the declare-and-check edge lane: the body the two twins share at
+// plane_nurbs_limbs' bound, 2026-11-12 under the M7-8 / C2 precedent, retroactive Ev review
 pub(crate) fn residual_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -1672,6 +1677,8 @@ pub fn first_within<C, T: Decide>(
 /// not fit, and either limb's refusal with its measured bound;
 /// [`PlaneNurbsRefusal::ArcRim`] for a circle carrier whose exact image
 /// refused definitely and whose fitted path refused at a limb.
+// bounds: edge-lane — M7-8, the declare-and-check edge lane: its incidence alone for OnPair, at the
+// same bound
 pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -1849,6 +1856,8 @@ fn exact_arc_rim<T: Decide>(
 /// charts are not definitely transverse, and a limb's refusal with its
 /// measured bound ([`PlaneNurbsRefusal::ArcRim`] after an exact image
 /// refused definitely).
+// bounds: edge-lane — M7-8, the declare-and-check edge lane: its NURBS x NURBS twin, at the same
+// bound
 pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -2221,6 +2230,8 @@ pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
 /// the tube's verdict, an operand whose distance bound has no
 /// certificate, an operand the tube has no enclosure of, a spline operand, or an interval the carrier cannot be
 /// cut to.
+// bounds: edge-lane — M7-8, the declare-and-check edge lane: the rung-3 tube body at M6-2, handing
+// the carrier to ssi::certify::certify_branch; its bound is its callee's
 pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     carrier: &NurbsCurve3<T>,
     params: (T, T),
@@ -2295,6 +2306,8 @@ pub fn analytic_rung3<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
 /// no certificate, a carrier with no certified enclosing net over a span
 /// of the interval ([`AnalyticRung3Refusal::CarrierEnclosure`]), or a
 /// spline operand.
+// bounds: limbs — C2 2026-10-24 (PR 5652), the analytic limbs for every carrier kind, at
+// analytic_rung3's bound; necessity in geom-core real.rs
 pub fn analytic_edge_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -2330,6 +2343,8 @@ pub fn analytic_edge_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
 ///
 /// The reader's, in [`analytic_edge_limbs`]' vocabulary, or a spline
 /// operand.
+// bounds: limbs — 2026-11-29 under the C2 precedent (C7: the tangent witness reads limb 2),
+// retroactive Ev review: the tangent witness limb 2, at the analytic limbs' bound
 pub(crate) fn tangent_witness_limb<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -2359,6 +2374,8 @@ pub(crate) fn tangent_witness_limb<T: Decide + Bounds + geom_core::CertifiedEncl
 /// [`AnalyticRung3Refusal::NoOffsetBound`] (or an escalation, or the
 /// carrier's enclosure) naming the operand whose signed distance has no
 /// certified enclosure; a spline operand.
+// bounds: limbs — 2026-11-29 under the C2 precedent (C7: the tangent witness reads limb 2),
+// retroactive Ev review: the tangent touch, at the analytic limbs' bound
 pub(crate) fn tangent_touch_limb<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -3348,6 +3365,7 @@ impl<'a, T: geom_core::CertifiedEnclosure> Schedule<'a, T> {
 ///
 /// The carrier enters as its [`Schedule`]: `net_schedule` for a
 /// spline, its own knot domain and held ends.
+// bounds: edge-lane — M7-8, the declare-and-check edge lane; necessity in geom-core real.rs
 pub(crate) fn chart_image<T, F>(
     schedule: Schedule<'_, T>,
     wall: &NurbsSurface<T>,
@@ -3425,6 +3443,7 @@ where
 ///
 /// [`PlaneNurbsRefusal::FootPointInconclusive`] when the projection
 /// will not converge (never a best-effort foot).
+// bounds: edge-lane — M7-8, the declare-and-check edge lane; necessity in geom-core real.rs
 pub(crate) fn chart_foot<T>(
     point: Point3<T>,
     wall: &NurbsSurface<T>,
@@ -3493,6 +3512,8 @@ where
 /// would have ended unsettled, also "not yet".
 ///
 /// `per_sample` is [`chart_image`]'s hook, run at the first rung's feet.
+// bounds: edge-lane — PR 6532 under the M7-8 / C2 precedent, retroactive Ev review: the pcurve
+// mint's image of every carrier on a spline chart, at chart_image's bound
 pub(crate) fn general_chart_image<T, F>(
     schedule: Schedule<'_, T>,
     wall: &NurbsSurface<T>,

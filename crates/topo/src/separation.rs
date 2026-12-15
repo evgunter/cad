@@ -271,6 +271,8 @@ pub struct Separation<'b, T: geom_core::Real> {
     tree: Bvh,
 }
 
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: Separation::of, apart and may_meet,
+// reading the prototype's face boxes through image; none reads a bracket of its own
 impl<'b, T: Decide + Bounds + AtRestPolicy> Separation<'b, T> {
     /// Builds the prototype's boxes and tree.
     ///
@@ -425,6 +427,8 @@ fn relative<T: Decide>(mi: &RigidMotion<T>, mj: &RigidMotion<T>) -> Option<Rigid
 /// hulled, then every side is pushed outward by a relative pad that
 /// dominates the three-term dot product's rounding. Non-finite input
 /// yields the poison box, which overlaps everything.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: image, a seam the ledger entry
+// enumerates
 fn image<T: Decide + Bounds>(b: &Aabb, m: &RigidMotion<T>) -> Aabb {
     let m = m.to_affine();
     let br = |v: T| (v.lo(), v.hi());
@@ -582,6 +586,8 @@ pub struct SolidSeparation<'b, T: geom_core::Real> {
     index: slotmap::SecondaryMap<SolidKey, usize>,
 }
 
+// bounds: unledgered — rests on SolidSeparation's own doc (INHERITANCE from Separation, a
+// dual-admission argument, not the necessity standard) and OWES a ledger row
 impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
     /// Builds every solid's boxes and tree, once.
     ///

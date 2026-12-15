@@ -1563,6 +1563,8 @@ pub struct ShellRetired {
 /// rights cannot form the call — there is no arm and no refusal — and
 /// the recourse is not a weaker shell but the ordinary one, built at a
 /// certifying scalar.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: the bound of the door the shell
+// calls (shell_open_at); reads no bracket
 pub fn shell<F: crate::FinishedBody>(
     body: &F,
     thickness: F::Scalar,
@@ -1595,6 +1597,8 @@ where
 /// must resolve, be named once, leave a nonempty and connected
 /// remainder) and the rim surgery's own refusal.
 /// The certification bound is [`shell`]'s, for [`shell`]'s reason.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: the bound of the door the shell
+// calls (shell_open_at); reads no bracket
 pub fn shell_open<F: crate::FinishedBody>(
     body: &F,
     thickness: F::Scalar,
@@ -1609,6 +1613,8 @@ where
 
 /// [`shell_open`] at its scalar: the body of the door
 /// ([`crate::ShellDoor`] holds it).
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: the shell door at the certified
+// lanes' bound
 pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     operand: &T::Finished,
     thickness: T,
@@ -4601,6 +4607,8 @@ const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
 /// tier 3's local battery is run over it here ([`crate::geometric`]). A
 /// cavity the battery refuses is [`ShellError::NotValid`] with its
 /// findings: the assembled body holds these faces and would not finish.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: asks the clearance verdict door of
+// the moved clone; the bound is the door's own and reads no bracket
 fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     cavity: &Body<T>,
     scope: &mut crate::offset_together::Scope,

@@ -544,6 +544,7 @@ fn frame_direction(d: [(f64, f64); 3]) -> Option<([f64; 3], f64)> {
 /// distance from the operand, read from below, so a station decided past
 /// the band is a miss of the carrier and one within it proves nothing
 /// limb 2 does not.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate
 fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -670,6 +671,7 @@ fn offset_refusal(e: crate::PcurveCertifyError) -> SsiError {
 }
 /// Limb 1 + limb 2 against a **NURBS** operand, using the traced
 /// pcurve as the parameter map (module docs).
+// bounds: rung3 — M6-2, the SSI rung-3 certificate
 fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -1309,6 +1311,8 @@ pub(crate) fn hull_limb<T: Decide>(
 /// [`SsiError::CertificateLimb`] for an escape past the band, its
 /// escalation for one in it, and [`SsiError::UnsupportedCertificate`]
 /// for an image whose enclosures refuse.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: limb 2's hold of the image to its chart knot
+// rectangle, read by limb 2 and the fitted pcurve door, at the same bound
 pub(crate) fn chart_domain_limb<T: Decide + Bounds + CertifiedEnclosure>(
     image: (&KnotVector, &[f64], &[Vec<Interval>]),
     span: (f64, f64),
@@ -1604,6 +1608,7 @@ struct CoverBase<'a, T: CertifiedBounds> {
     spans: Vec<SpanRows>,
 }
 
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: the R3 chain's builder, on CoverBase's block
 impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
     /// A refused insertion chain gives an EMPTY cover, which limb 3
     /// reads as a definite refusal (no box, so nothing banked).
@@ -1895,6 +1900,7 @@ fn box_graph_margin<T: CertifiedBounds>(
 ///
 /// `None` when the chain is empty or broken, a definite structural
 /// refusal; [`Rung::unmeasured`] where a box's transversality enclosure is.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate
 fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
     base: &CoverBase<'_, T>,
     (s1, s2): (&Surface<T>, &Surface<T>),
@@ -2191,6 +2197,7 @@ fn pcurve_end<T: geom_core::CertifiedBounds>(
 /// [`SsiError::TubeDegenerate`] when a window's transverse stretch is
 /// zero, or the pcurve's tangent at a span midpoint is zero or not
 /// finite: neither depends on the pad, so no smaller rung cures it.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate
 fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
     pcurve: &NurbsCurve2<T>,
     boxes: &NurbsBoxes<'_, T>,
@@ -2338,6 +2345,7 @@ type PairPads = ((f64, f64), (f64, f64));
 /// `None` when either pcurve has no windows, the two disagree on their
 /// spans, or a tangent is unusable: a definite structural refusal at
 /// this rung. [`Rung::unmeasured`] where a box's margin is.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: its two-chart tube, at the same bound
 fn probe_tube_pair<T: Decide + Bounds + CertifiedEnclosure>(
     (pa, pb): (&NurbsCurve2<T>, &NurbsCurve2<T>),
     (na, nb): (&super::ChartedNurbs<'_, T>, &super::ChartedNurbs<'_, T>),
@@ -2895,6 +2903,8 @@ pub(crate) enum IncidenceOperand<'a, T: geom_core::CertifiedBounds> {
 /// # Errors
 ///
 /// Either limb's refusal with its measured bound.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: its limbs 1-2 alone, which certify_branch
+// calls, at the same bound
 pub(crate) fn incidence_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -3112,6 +3122,7 @@ pub(crate) fn certify_located(
 /// the carrier-enclosure door. The ℝ³ tube of two analytic operands
 /// reads a spline's control net ([`CoverBase`]) and refuses any other
 /// carrier ([`BOX_CHAIN_NEEDS_SPLINE`]).
+// bounds: rung3 — M6-2, the SSI rung-3 certificate
 pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),

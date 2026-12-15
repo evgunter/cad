@@ -4327,6 +4327,7 @@ fn trace_plane_nurbs_within(
 /// radians, and this door would then floor the tube ladder in radians.
 /// Every caller passes a linear band today; the door is `pub`, so this
 /// is a stated contract, not a proof.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate
 pub fn certify_rung3<T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
     carrier: &NurbsCurve3<T>,
     pcurve_b: Option<&NurbsCurve2<T>>,

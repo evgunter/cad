@@ -604,6 +604,8 @@ pub(super) fn extent_of<T: Decide>(carrier: &Curve3<T>, t0: T, t1: T) -> Lever<T
 /// [`BlendError::Escalated`] in band or on poison;
 /// [`BlendError::BodyNotIntact`] when the face or its stored surface
 /// does not resolve.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 pub fn radius_headroom<T: Decide + Bounds>(
     body: &Body<T>,
     face: FaceKey,
@@ -699,6 +701,8 @@ pub fn radius_headroom<T: Decide + Bounds>(
 /// rides into the refusal, whose recourse then names the SPLIT that
 /// re-meters each chain against the face the previous carve actually
 /// left (#935's boundary).
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 pub fn face_clearance<T: Decide + Bounds>(
     face: FaceKey,
     gap: T,
@@ -743,6 +747,8 @@ pub(crate) fn scaling_size<T: Real>(arm: BlendArm, record: &ArmRecord<T>) -> Opt
 /// # Errors
 ///
 /// As [`face_clearance`].
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 pub(crate) fn face_clearance_margin<T: Decide + Bounds>(
     face: FaceKey,
     margin: T,
@@ -932,6 +938,8 @@ impl ClearanceScreen {
 /// one. This door asks it of bare numbers and the battery of each
 /// link's own record ([`ArmRecord::regulated`]); both are
 /// [`super::arms::regular_spine`], told by [`NotRegulated::refusal`].
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 pub fn spine_regularity<T: Decide + Bounds>(
     spine: Spine<T>,
     radius: Size<T>,
@@ -976,6 +984,8 @@ pub fn spine_regularity<T: Decide + Bounds>(
 /// [`BlendError::KnifeEdge`] at a knife and
 /// [`BlendError::BallDoesNotFit`] at a rim, on a definite
 /// `Zero`/`Negative`; [`BlendError::Escalated`] in band or on poison.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 fn room_at<T: Decide + Bounds>(
     at: LinkAt,
     branch: &Branch<T>,
@@ -1122,6 +1132,8 @@ fn junction_arm<T: Decide>(links: &[(&Curve3<T>, (T, T))], at: Option<Point3<T>>
 /// # Errors
 ///
 /// [`BlendError::ChainNotG1`] / [`BlendError::Escalated`].
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 pub fn chain_g1<T: Decide + Bounds>(
     tau_in: Vec3<T>,
     tau_out: Vec3<T>,
@@ -1242,6 +1254,8 @@ pub(crate) enum Resolved<T: Real> {
 /// Resolve one link: supports, arm, blend, convexity. Refuses typed
 /// on any support pair the analytic arms do not cover — naming the
 /// canal-surface unit as the missing front door.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
     body: &Body<T>,
     edge: EdgeKey,
@@ -1539,6 +1553,8 @@ fn support_coaxiality<T: Decide>(
 ///
 /// A curved row also returns the margin its coaxiality was decided on
 /// ([`support_coaxiality`]); the planar rows decide none.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 #[allow(clippy::too_many_arguments)]
 pub(super) fn classify_arm<T: Decide + Bounds>(
     sa: &Surface<T>,
@@ -1836,6 +1852,8 @@ fn ruling_arm<T: Real>(sa: &Surface<T>, sb: &Surface<T>) -> Option<BlendArm> {
 /// cylinder–cylinder row carves a parallel rod pair on both sides, the
 /// waist's concave creases and the lens's convex ones
 /// (`a_rod_pair_fillets_its_cylinder_cylinder_creases`).
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 #[allow(clippy::too_many_arguments)]
 #[expect(
     clippy::disallowed_methods,
@@ -1935,6 +1953,8 @@ fn curved_arm<T: Decide + Bounds>(
 /// [`BlendError::ChainNotG1`] at a curved junction,
 /// [`BlendError::Escalated`], and [`BlendError::ChainNotConnected`]
 /// when a link has no carrier.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 fn chain_turns<T: Decide + Bounds, B: Banded<T>>(
     body: &Body<T>,
     chain: &Chain<T, B>,
@@ -2191,6 +2211,8 @@ fn feet_apart<T: Real, B: Banded<T>>(
 /// chain broken at every turn
 /// ([`break_at_turns`]), so a multi-link chain spans only junctions one
 /// band runs through; with the rows of those junctions, in walk order.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 pub(crate) fn split_at_decided_turns<T: Decide + Bounds, B: Banded<T>>(
     body: &Body<T>,
     chains: Vec<Chain<T, B>>,
@@ -2216,6 +2238,8 @@ pub(crate) fn split_at_decided_turns<T: Decide + Bounds, B: Banded<T>>(
 ///
 /// Any of [`BlendError`]'s predicate arms, or
 /// [`BlendError::Escalated`] with the offending margin as payload.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 pub fn run_battery<T: topo::AtRestPolicy + Bounds>(
     req: &BlendRequest<'_, T>,
     band: Band,
@@ -2242,6 +2266,8 @@ pub fn run_battery<T: topo::AtRestPolicy + Bounds>(
 ///
 /// Any of [`BlendError`]'s predicate arms, or
 /// [`BlendError::Escalated`] with the offending margin as payload.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
     req: &BlendRequest<'_, T>,
     band: Band,
@@ -2640,6 +2666,8 @@ fn is_seam_vertex<T: Decide>(
 /// other two, or a vertex or a face does not read;
 /// [`BlendError::UnsupportedGeometry`] when a trimline is not a line or
 /// a band is neither a plane nor a cylinder.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 fn turn_at<T: Decide + Bounds, B: Banded<T>>(
     body: &Body<T>,
     vertex: VertexKey,
@@ -2947,6 +2975,8 @@ pub(crate) fn turn_reading<T: Decide, B: Banded<T>>(
 /// semi-axis is the radius `fillet3_radius_headroom` decided definitely
 /// positive (its margin `(1 − r·κ)·r` is), and the major that radius
 /// over the cosine `fillet3_corner_independence` keeps off zero.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 pub fn cap_transverse<T: Decide + Bounds>(
     vertex: VertexKey,
     cap_normal: Vec3<T>,
@@ -3265,6 +3295,8 @@ fn point_at<T: Decide>(body: &Body<T>, vertex: VertexKey) -> Result<Point3<T>, B
 /// the odd edge with one other chamfers there as a turn whose overrun
 /// cuts the other strip off in the odd strip's plane; and the fillet's
 /// odd edge with one other refuses the run-out ([`mixed_end_is_built`]).
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 fn corner_at<T: topo::AtRestPolicy + Bounds, B: Banded<T>>(
     body: &Body<T>,
     vertex: VertexKey,
@@ -3681,6 +3713,8 @@ fn mixed_end_is_built<T: Real>(
 ///
 /// [`cap_transverse`]'s; [`BlendError::SurgeryInvariant`] where a
 /// fillet's band is not a cylinder, the verdict disagreeing with itself.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 fn cut_off_section<T: Decide + Bounds, B: Banded<T>>(
     vertex: VertexKey,
     link: &Link<T, B>,
@@ -3706,6 +3740,8 @@ fn cut_off_section<T: Decide + Bounds, B: Banded<T>>(
 
 /// Predicate 2's sweep: for each support face, every pair of its
 /// boundary edges, with the blended ones carrying their setbacks.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 fn consumption_sweep<T: Decide + Bounds>(
     body: &Body<T>,
     chains: &[Chain<T, ArmRecord<T>>],
@@ -3867,6 +3903,8 @@ fn consumption_sweep<T: Decide + Bounds>(
 // radius `r < ρ/2` (predicate 3, spine regularity), so each link's band
 // stays inside its own window and no spindle torus reaches back across
 // its wedge's planes.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 fn chain_apart<T: Decide + Bounds>(
     body: &Body<T>,
     chains: &[Chain<T, ArmRecord<T>>],
@@ -3945,6 +3983,8 @@ fn chain_apart<T: Decide + Bounds>(
 /// refuses one crossing, measured (`surgery::ring_clearance_pass`, arm
 /// (a)); a ring it reads neither way, or one beside a band of another
 /// shape, is screened as before.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
 fn strip_decided<T: Decide + Bounds>(
     body: &Body<T>,
     chains: &[Chain<T, ArmRecord<T>>],

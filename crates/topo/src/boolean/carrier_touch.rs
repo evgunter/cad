@@ -102,6 +102,8 @@ const CLUSTER_BUDGET: usize = 8;
 ///
 /// The placement's escalation, a stale face, and an edge of the face
 /// with no certified carrier.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading;
+// the bound is not a certifying one, its reads prune and stop a bisection
 pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
     y: &Body<T>,
     face: FaceKey,
@@ -239,6 +241,8 @@ pub(super) struct Walk<'a, T: geom_core::Real> {
     band: Band,
 }
 
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading;
+// the bound is not a certifying one, its reads prune and stop a bisection
 impl<'a, T: geom_brep::ScalarLanes + Bounds> Walk<'a, T> {
     /// The walk over `span`'s carrier against `surface`, of reach `rho`.
     fn over(
@@ -460,6 +464,8 @@ pub(super) fn gap_clears<T: Decide>(gap: T, radius: T, band: Band) -> bool {
 ///
 /// [`BooleanError::ClassificationInvariant`] for an edge with no
 /// certified carrier.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the crossing layer's touch reading;
+// the bound is not a certifying one, its reads prune and stop a bisection
 pub(super) fn edge_clear_of_ball<T: Decide + Bounds>(
     y: &Body<T>,
     edge: EdgeKey,
