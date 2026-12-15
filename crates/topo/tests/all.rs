@@ -101,10 +101,14 @@ mod a_keel_on_the_floor_subtracts_as_a_slit;
 mod a_keel_wrapped_at_both_ends_splits_as_a_ring;
 #[path = "a_rim_moved_down_a_chain_keeps_its_arm.rs"]
 mod a_rim_moved_down_a_chain_keeps_its_arm;
+#[path = "a_rotation_squares_a_line_direction_how_often.rs"]
+mod a_rotation_squares_a_line_direction_how_often;
 #[path = "a_slit_tip_at_a_cone_apex_reads_its_full_turn.rs"]
 mod a_slit_tip_at_a_cone_apex_reads_its_full_turn;
 #[path = "a_spline_faces_stated_image_ends_by_its_carriers_incidence.rs"]
 mod a_spline_faces_stated_image_ends_by_its_carriers_incidence;
+#[path = "a_thin_faces_middle_is_read_as_its_strip.rs"]
+mod a_thin_faces_middle_is_read_as_its_strip;
 #[path = "a_trace_reads_a_piece_against_its_carrier.rs"]
 mod a_trace_reads_a_piece_against_its_carrier;
 #[path = "a_verdict_moves_only_the_faces_it_read.rs"]
@@ -147,6 +151,8 @@ mod cell_pair_records;
 mod census_g2_carrier;
 #[path = "census_records_what_it_decides.rs"]
 mod census_records_what_it_decides;
+#[path = "census_words.rs"]
+mod census_words;
 #[path = "clearance_windows_on_a_spline_chart.rs"]
 mod clearance_windows_on_a_spline_chart;
 #[path = "coincident_line_wedges.rs"]
@@ -407,6 +413,8 @@ mod stated_general_image_mint;
 mod surgery_carries_records;
 #[path = "the_given_channel_is_the_nary_doors_own.rs"]
 mod the_given_channel_is_the_nary_doors_own;
+#[path = "two_long_tops_beside_a_wall.rs"]
+mod two_long_tops_beside_a_wall;
 #[path = "union_flush_onto_edge_contact.rs"]
 mod union_flush_onto_edge_contact;
 #[path = "vertex_on_edge_records.rs"]
@@ -452,6 +460,8 @@ mod replace_face_band_probes;
 
 #[path = "a_corner_flat_at_its_short_bounds.rs"]
 mod a_corner_flat_at_its_short_bounds;
+#[path = "a_gather_carries_its_finished_members_verdicts.rs"]
+mod a_gather_carries_its_finished_members_verdicts;
 #[path = "a_leafs_take_relogs_what_its_finish_records.rs"]
 mod a_leafs_take_relogs_what_its_finish_records;
 #[path = "a_meridian_witness_contradicts_only_off_its_locus.rs"]

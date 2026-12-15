@@ -2,10 +2,12 @@
 id: the-work-in-progress-reads-as-an-error
 kind: issue
 title: checks are loud - a feature made one click ago turns the toolbar red as unused, and the toolbar fills with Add-to-the-product buttons
-status: review
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: M
+closed: 2026-12-11
+pr: 8956
 ---
 
 ## Finding

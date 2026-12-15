@@ -701,7 +701,7 @@ pub(crate) fn loop_circle<T: Decide>(
 /// # Errors
 ///
 /// [`ContainError`] — sliver escalations or unwalkable topology.
-pub(super) fn curved_boundary_containment<T: Decide>(
+pub(super) fn curved_boundary_containment<T: geom::StoresFoot>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
@@ -795,7 +795,7 @@ pub(crate) fn placed_within_reach<V, E>(
 /// holder and no later cell answers past it: a vertex's escalation
 /// refuses ahead of every edge, and one loop's ahead of every later loop,
 /// as [`crate::splitting::containment::CarrierLoop::place_off`] refuses ahead of a later edge.
-fn boundary_pre_pass<T: Decide>(
+fn boundary_pre_pass<T: geom::StoresFoot>(
     loops: &AreaLoops<'_, T>,
     q: Point3<T>,
     band: Band,
@@ -807,7 +807,7 @@ fn boundary_pre_pass<T: Decide>(
 /// [`boundary_pre_pass`] over `cycles` and the lone-vertex rings `lone`,
 /// whatever face they bound: a face's whole boundary, or one loop of it
 /// ([`loop_placement`]).
-fn cycles_pre_pass<T: Decide>(
+fn cycles_pre_pass<T: geom::StoresFoot>(
     cycles: &[CycleLoop<'_, T>],
     lone: &[crate::live::LoneRing<T>],
     q: Point3<T>,
@@ -1268,7 +1268,8 @@ fn region_placement(
         Err(
             e @ (RegionRefusal::RayExhausted
             | RegionRefusal::WoundPastPeriod
-            | RegionRefusal::Unreadable(_)),
+            | RegionRefusal::Unreadable(_)
+            | RegionRefusal::CrossingUnread { .. }),
         ) => Err(solid_err(e.of_face(face))),
     }
 }

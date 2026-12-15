@@ -145,8 +145,10 @@ impl Out {
         let options = pncad::stl::BinaryOptions {
             header: pncad::stl::BinaryHeader::new(name.to_string()).expect("an STL header"),
         };
+        let bounds = pncad::mesh::read_bounds(&mesh)
+            .unwrap_or_else(|e| panic!("{name}: the mesh is not written: {e}"));
         let mut buf = Vec::new();
-        pncad::stl::write_binary(&mesh, &options, &mut buf).expect("the STL writes");
+        pncad::stl::write_binary(&bounds, &options, &mut buf).expect("the STL writes");
         std::fs::write(self.dir.join(format!("{name}.stl")), buf).expect("write the STL");
         println!("wrote {name}.stl");
     }

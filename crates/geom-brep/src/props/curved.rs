@@ -2859,8 +2859,10 @@ fn require_cone_circle<T: Decide>(
 ///
 /// On a piece, with `δ = t − t_m`, the carrier is
 /// `W + A·x + B·y`, where `x = cos δ − 1`, `y = sin δ`, `W` the
-/// midpoint's offset, and `A`, `B` the ellipse's axis vectors turned to
-/// `t_m`. Since `x² + 2x + y² = 0`, `Q` is
+/// midpoint's offset from the apex, read from the point the ellipse
+/// stores ([`geom::Conic::point_at`]), and `A = −P″(t_m)`,
+/// `B = P′(t_m)` the ellipse's axis vectors turned to `t_m`, which read
+/// no position. Since `x² + 2x + y² = 0`, `Q` is
 /// `k₀ + k_x·x + k_y·y + k_xx·x² + k_xy·x·y`, whose five coefficients are
 /// unique — all zero for an ellipse on the cone — and are read off the
 /// quadratic form at the midpoint, so they carry the rounding of points
@@ -2885,10 +2887,6 @@ fn require_cone_circle<T: Decide>(
 /// the axis less what `A` and `B` can move it over the piece. The bound
 /// over-reads the elevation by the spread of `ρ` and `|h|` across a
 /// piece and by the triangle inequality over the five terms.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn require_cone_ellipse<T: Decide>(
     apex: Point3<T>,
     axis: UnitVec3<T>,
@@ -2898,10 +2896,8 @@ fn require_cone_ellipse<T: Decide>(
     e: &LoopEdge<T>,
     band: Band,
 ) -> Result<(), PropsError> {
+    use geom::Conic;
     let axis = axis.get();
-    let (center, n, u_ref) = (conic_k.frame().origin(), conic_k.axis(), conic_k.u_ref());
-    let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
-    let (a, b) = (u_ref * semi_u, n.cross(u_ref) * semi_v);
     let (cos2, sin2) = (cos_a.powi(2), sin_a.powi(2));
     let perp = |p: Vec3<T>| p - axis * p.dot(axis);
     let m = |p: Vec3<T>, q: Vec3<T>| perp(p).dot(perp(q)) * cos2 - p.dot(axis) * q.dot(axis) * sin2;
@@ -2912,9 +2908,12 @@ fn require_cone_ellipse<T: Decide>(
     let mut middle = T::from_f64(0.5);
     let (mut h_low, mut elevation) = (T::zero(), T::zero());
     for k in 0..128 {
-        let (st, ct) = (e.t0 + piece * middle).sin_cos();
-        let (am, bm) = (a * ct + b * st, b * ct - a * st);
-        let w = (center - apex) + am;
+        let t_m = e.t0 + piece * middle;
+        let (am, bm) = (
+            -conic_k.second_derivative_at(t_m),
+            conic_k.derivative_at(t_m),
+        );
+        let w = conic_k.point_at(t_m) - apex;
         let (hm, ha, hb) = (w.dot(axis), am.dot(axis), bm.dot(axis));
         let h = (hm.abs() - ha.abs() * x_max - hb.abs() * y_max)
             .max((hm - ha).abs() - (ha.powi(2) + hb.powi(2)).sqrt());
@@ -3671,7 +3670,7 @@ struct ConeWinding<T: Real> {
 /// from every start: every joint off the apex is still read, cyclically.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a rim's turn is carried to the axis about the centre a circle stores: owed a reading as a datum (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn cone_loop_winding<T: Decide>(
     cone: &Surface<T>,
@@ -3751,8 +3750,7 @@ fn cone_loop_winding<T: Decide>(
             // The stored turn about the rim's own centre, carried to the
             // axis at each end.
             Curve3::Circle(the_circle @ geom::Circle { .. }) => {
-                let frame = the_circle.frame();
-                let (n, center) = (frame.axis(), frame.origin());
+                let (n, center) = (the_circle.axis(), the_circle.frame().origin());
                 let own = sense(n, ends_arm)? * (e.t1 - e.t0);
                 let own = if e.forward { own } else { -own };
                 Turn::Carried(EdgeTurn::carried(
@@ -3765,8 +3763,7 @@ fn cone_loop_winding<T: Decide>(
                 ))
             }
             Curve3::Ellipse(the_ellipse @ geom::Ellipse { .. }) => {
-                let frame = the_ellipse.frame();
-                let n = frame.axis();
+                let n = the_ellipse.axis();
                 let third = (e.t1 - e.t0) / T::from_f64(3.0);
                 let (q1, q2) = (e.carrier.eval(e.t0 + third), e.carrier.eval(e.t1 - third));
                 let (m1, m2) = (radial(q1), radial(q2));
@@ -5034,6 +5031,8 @@ pub fn sphere_region_cover<T: Decide>(
         census = census + claimed_area(region.center, loops, *sense);
     }
     // Above the threshold `c` spheres, below it, or in its band.
+    // from_computed: owed(constants-spelled-through-from-computed) — sphere_region_cover: a census
+    //   threshold (a count and a half), a constant spelled as computed
     let above = |c: f64| match classify_as(
         "props_sphere_region_cover",
         Margin::levered(census - T::from_computed(c) * sphere, region.arm),

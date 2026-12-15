@@ -5,7 +5,7 @@
 //! Along an ellipse the torus's implicit is a trigonometric polynomial of
 //! degree four (`geom_brep::curve_face::ellipse_torus`, "Against a torus"), and
 //! the crossing layer must decide the rim against the torus face by its
-//! certified roots wherever the rim's arc enclosure cannot clear it.
+//! certified roots wherever the rim's pose cannot clear it.
 //!
 //! The rows read the reduction sweep (`sweep_traces`): whether it
 //! refuses, and which (rim, torus face) pairs the exact predicates

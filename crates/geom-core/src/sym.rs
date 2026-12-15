@@ -1323,7 +1323,7 @@ struct SymNode {
 
 impl SymNode {
     /// **The one spelling of a literal's node**: what `Sym::literal`
-    /// interns ([`Real::from_f64`], `zero`, `one`, `chosen_point`), and
+    /// interns ([`Real::from_f64`], `zero`, `one`), and
     /// what [`SpanLocate::plain_constant`] recomputes to recognise one.
     fn literal(x: f64) -> Self {
         SymNode {
@@ -1397,16 +1397,18 @@ pub struct SymBudget {
 const WORK_PER_TERM: usize = 128;
 
 impl SymBudget {
-    /// **The WORK bound**: the most term pairs one product may form, the
-    /// most terms a root substitution's running sum may reach, the
-    /// coefficient operations one gcd or square-free split may spend,
-    /// and the steps one exact division may take — a cost, where
-    /// [`SymBudget::max_terms`] is the REACH, the size a held form may
-    /// keep per half after its cancellations. A product or a
-    /// substitution past it fails and the node freezes typed `Budget`;
-    /// a gcd or a division past it makes no cancellation, and the node
-    /// is marked as the budget's ([`form::fell_short`]), so a decision
-    /// it leaves unproven reads `Budget` too. A form in
+    /// **The WORK bound**: the most term pairs one product or one root
+    /// substitution may form, the coefficient operations one gcd or
+    /// square-free split may spend, and the steps one exact division
+    /// may take — a cost, where [`SymBudget::max_terms`] is the REACH,
+    /// the size a held form may keep per half after its cancellations.
+    /// A product past it is refused before it is built and its node
+    /// freezes typed `Budget`; so is a root substitution, except inside
+    /// a sum or a product, where its power is held instead. A held
+    /// power, and a gcd or a division past the bound, which makes no
+    /// cancellation, mark the node as the budget's
+    /// ([`form::fell_short`]), so a decision such a form leaves
+    /// unproven reads `Budget` too. A form in
     /// lowest terms passes through products far larger than itself on
     /// its way back down (the box mitre's largest is 30 810 pairs for
     /// forms held at 395 terms), so the product is not gated on
@@ -3009,12 +3011,8 @@ impl Drop for NodeGuard {
 /// a part's run, the product's gather. Opened over no identity, it
 /// decides and counts apart from every node, and the record it leaves
 /// goes where the unit's result goes, so that every decision of a
-/// replay is on a record some reader of its result receives.
-///
-/// The product's gather reads no registration this way, though the
-/// instances it gathers feed it: its doors hold pieces and no node
-/// value
-/// (`work/boxfinish/a-documents-registrations-do-not-reach-its-products-gather`).
+/// replay is on a record some reader of its result receives. What the
+/// unit reads, it reads inside `work` ([`reads`]).
 pub fn apart<R>(work: impl FnOnce() -> R) -> (R, NodeRecord) {
     node_scope([], work)
 }
@@ -3641,6 +3639,65 @@ impl Aside {
         #[cfg(feature = "sym-revalue-testing")]
         revalue::truncate(self.decisions);
     }
+}
+
+/// **A trial run whose symbolic footprint is dropped whole**: `work` in a
+/// mint scope of its own under the open one (`words` name it), so it
+/// takes none of the open scope's names, and in a node state of its own,
+/// opened over the registry the open node reads, so its forms resolve as
+/// the node's own would. On the way out the state is dropped, not
+/// absorbed: what the trial registered, bracketed, read and counted
+/// reaches no record, and the per-decision logs are cut back
+/// ([`Aside::discard`]). What it leaves is what no record reads: forms
+/// and atoms in the session's content-keyed tables, its mint scope's
+/// count, and in a deferring session list entries whose numbers only
+/// the trial's dropped margins carry. Outside a session it is `work`
+/// with its logs set aside.
+///
+/// For a run the caller makes to learn something it then states in its
+/// own words, at a size or a place nobody asked for (the blend door's
+/// tries of sizes under a refused one): its decisions are not the
+/// node's. The k_stats channels have their own frame
+/// (`k_stats::trial` holds both).
+pub fn trial<R>(words: &[u64], work: impl FnOnce() -> R) -> R {
+    /// Closes a trial's node state on every way out, unwinding included.
+    struct Close(Option<usize>);
+    impl Drop for Close {
+        fn drop(&mut self) {
+            let Some(depth) = self.0 else {
+                return;
+            };
+            SESSION.with(|s| {
+                let mut slot = s.borrow_mut();
+                let Some(sess) = slot.as_mut() else {
+                    return;
+                };
+                debug_assert_eq!(sess.outer.len(), depth, "a trial was closed out of turn");
+                if sess.outer.len() == depth
+                    && let Some(outer) = sess.outer.pop()
+                {
+                    drop(core::mem::replace(&mut sess.node, outer));
+                }
+            });
+        }
+    }
+    let _named = mint::MintScope::current().child(words).enter();
+    let opened = SESSION.with(|s| {
+        let mut slot = s.borrow_mut();
+        let sess = slot.as_mut()?;
+        let own = NodeState {
+            registry: sess.node.registry.clone(),
+            ..NodeState::default()
+        };
+        let outer = core::mem::replace(&mut sess.node, own);
+        sess.outer.push(outer);
+        Some(sess.outer.len())
+    });
+    let close = Close(opened);
+    let (out, logs) = aside(work);
+    logs.discard();
+    drop(close);
+    out
 }
 
 /// Records `node` in the installed session and answers its id. Outside a
@@ -5434,7 +5491,7 @@ impl<T: Real> Real for Sym<T> {
 
     /// The lane scalar's: the tier changes how a margin decides, not
     /// whether the scalar certifies.
-    type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = T::Carries<C>;
+    type Carries<C: Clone + core::fmt::Debug + Send + Sync + 'static> = T::Carries<C>;
 
     /// The lane scalar's door, handed the half as it runs at `Sym<T>`.
     /// The half is a `CertifyHalf<Sym<T>>` and runs at the tier, not at
@@ -5483,27 +5540,8 @@ impl<T: Real> Real for Sym<T> {
     }
 
     fn from_computed(x: f64) -> Self {
+        // from_computed: scalar — Sym's impl: an opaque unknown over its numeric scalar's
         Self::opaque(T::from_computed(x))
-    }
-
-    /// **The lane scalar's point, as a literal.** The value channel's
-    /// [`Real::chosen_point`], so a run at `Sym<T>` anchors where one at
-    /// `T` does and its value channel stays the `T` run's bit for bit
-    /// (`work/onehome/moved-sym-interval-door-bodies-walk-wider-boxes-than-they-lift-since-7659.md`).
-    /// Where that point is an exact `f64` other than the value, the
-    /// result is that `f64`'s literal: the point is a choice, not a
-    /// function of the expression. A stated point `x` is `T`'s
-    /// `from_f64(x)`, so the literal numbers it as `T` chose it.
-    /// Unchanged where the value is a point already or `T` chooses no
-    /// exact one (a point scalar, a poisoned enclosure).
-    fn chosen_point(self) -> Self {
-        if self.value().stated_point().is_some() {
-            return self;
-        }
-        match self.value().chosen_point().stated_point() {
-            Some(x) => Self::literal(x),
-            None => self,
-        }
     }
 
     /// The lane scalar's.
@@ -5650,13 +5688,13 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
         self.value().certified_bracket()
     }
 
-    fn carried<C: Copy + core::fmt::Debug + Send + Sync + 'static>(
+    fn carried<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
         record: C,
     ) -> <Self as Real>::Carries<C> {
         T::carried(record)
     }
 
-    fn held<C: Copy + core::fmt::Debug + Send + Sync + 'static>(
+    fn held<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
         held: &<Self as Real>::Carries<C>,
     ) -> &C {
         T::held(held)
@@ -7933,34 +7971,6 @@ mod tests {
             sess.reductions[&f.digest()].len(),
             1,
             "it was replaced, not kept"
-        );
-    }
-
-    /// **A `Sym<Interval>`'s chosen point is its value channel's**: the
-    /// value is `Interval`'s chosen point bit for bit, and its node is
-    /// that point's literal, so a face anchored at `Sym<Interval>` sits
-    /// where its `Interval` lift's does
-    /// (`work/onehome/moved-sym-interval-door-bodies-walk-wider-boxes-than-they-lift-since-7659.md`).
-    /// A value already a point keeps its node.
-    #[test]
-    fn a_sym_interval_chooses_its_value_channels_point() {
-        let wide = crate::Interval::from_bounds(1.0, 1.5);
-        let x = Sym::opaque(wide);
-        let chosen = x.chosen_point();
-        let want = wide.chosen_point();
-        let ends = |v: crate::Interval| (v.lo().to_bits(), v.hi().to_bits());
-        assert_eq!(ends(chosen.value()), ends(want));
-        assert_ne!(ends(chosen.value()), ends(wide), "a point inside");
-        assert_eq!(
-            chosen.node(),
-            Sym::<crate::Interval>::from_f64(want.lo()).node(),
-            "its node is the chosen point's literal"
-        );
-        let point = Sym::opaque(crate::Interval::from_bounds(2.0, 2.0));
-        assert_eq!(
-            point.chosen_point().node(),
-            point.node(),
-            "a point keeps its node"
         );
     }
 }

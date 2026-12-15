@@ -14,7 +14,7 @@ use sweep::{Revolution, RevolveAxis, revolve};
 
 /// A unit ball whose sketch plane sits at `(d, d, d)`: its two bands are
 /// rimless pole-to-pole loops, whose meridians the chart lane reads off the lift.
-fn placed_ball(d: f64) -> Result<topo::Body<f64>, String> {
+fn placed_ball(d: f64) -> Result<topo::AtRestBody<f64>, String> {
     let plane =
         profile::SketchPlane::from_frame(RigidMotion::axes_xy(geom_core::Point3::new(d, d, d)));
     let lp = bulge_loop(vec![
@@ -33,7 +33,7 @@ fn placed_ball(d: f64) -> Result<topo::Body<f64>, String> {
         sweep::Revolution::Full,
         geom_core::Tol::witness(),
     )
-    .map(|r| r.body.into_body())
+    .map(|r| r.body)
     .map_err(|e| format!("revolve: {e:?}"))
 }
 
@@ -93,7 +93,7 @@ fn the_ball_meshes_the_same_volume_at_every_placement_the_doors_admit() {
 }
 
 /// A unit-scaled ball of radius `r` on a sketch plane at `(d, d, d)`.
-fn placed_ball_r(d: f64, r: f64) -> Result<topo::Body<f64>, String> {
+fn placed_ball_r(d: f64, r: f64) -> Result<topo::AtRestBody<f64>, String> {
     let plane =
         profile::SketchPlane::from_frame(RigidMotion::axes_xy(geom_core::Point3::new(d, d, d)));
     let lp = bulge_loop(vec![
@@ -112,7 +112,7 @@ fn placed_ball_r(d: f64, r: f64) -> Result<topo::Body<f64>, String> {
         sweep::Revolution::Full,
         geom_core::Tol::witness(),
     )
-    .map(|r| r.body.into_body())
+    .map(|r| r.body)
     .map_err(|e| format!("revolve: {e:?}"))
 }
 
