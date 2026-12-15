@@ -19024,41 +19024,25 @@ fn notch_apart(
     let Some(v) = one_shared_vertex(&near.vertices).filter(|_| near.edges.len() == 1) else {
         return false;
     };
-    let (theirs_x, theirs_y) = (
-        px.as_ref().map(|p| p.pieces()).unwrap_or_default(),
-        py.as_ref().map(|p| p.pieces()).unwrap_or_default(),
-    );
-    if let Some((p1, p2)) = present_notch(x, ex, &near.vertices, band)
-        && parted_at_its_vertex(
-            x,
-            y,
-            near,
-            &[(&p1, None), (&p2, Some(v))],
-            &theirs_y,
-            Which::First,
-            extent,
-            band,
-        )
-        .is_some()
-    {
-        return true;
-    }
-    if let Some((p1, p2)) = present_notch(y, ey, &near.vertices, band)
-        && parted_at_its_vertex(
-            x,
-            y,
-            near,
-            &[(&p1, None), (&p2, Some(v))],
-            &theirs_x,
-            Which::Second,
-            extent,
-            band,
-        )
-        .is_some()
-    {
-        return true;
-    }
-    false
+    [(x, ex, Which::First, py), (y, ey, Which::Second, px)]
+        .into_iter()
+        .any(|(face, e, which, theirs)| {
+            present_notch(face, e, &near.vertices, band).is_some_and(|(p1, p2)| {
+                theirs.as_ref().is_ok_and(|t| {
+                    parted_at_its_vertex(
+                        x,
+                        y,
+                        near,
+                        &[(&p1, None), (&p2, Some(v))],
+                        &t.pieces(),
+                        which,
+                        extent,
+                        band,
+                    )
+                    .is_some()
+                })
+            })
+        })
 }
 
 /// **One face's pieces parted from its partner, each at what its zero
@@ -27572,6 +27556,33 @@ mod presentation_rows {
             parted_at_vertex_1(&parallel, &quadrant, &[(1, 0)]),
             "two rims parallel a millimetre apart: the quadrant"
         );
+        // A generic turn, 37° about `z`, at the origin and at a non-dyadic
+        // offset: each rim's direction is its own heading, so the two
+        // are opposed only to a rounding, as a turned body's are.
+        for at in [[0.0; 3], [0.1, 0.3, -0.7]] {
+            let pose = StraightPose {
+                what: "37° about z",
+                turn: pose_as_built,
+                at,
+                reversed: false,
+            };
+            let f = straight_posed(
+                PZ,
+                heading(37.0),
+                heading(217.0),
+                (1, 2),
+                heading(127.0),
+                pose,
+            );
+            let quadrant = sector_posed(PZ, heading(-53.0), heading(37.0), (3, 1), pose);
+            let wall = sector_posed(heading(-53.0), heading(37.0), PZ, (1, 3), pose);
+            for (what, g, edges) in [("quadrant", quadrant, (1, 0)), ("wall", wall, (1, 1))] {
+                assert!(
+                    parted_either_way_at(&f, &g, &[edges], at),
+                    "37° about z at {at:?}: the {what} on the shared rim"
+                );
+            }
+        }
         // A turn's rounding against an exact direction, along `z`.
         let f = straight_at_vertex_1(PY, PZ, [-3.06e-17, 0.0, -1.0], (1, 2), PX);
         let quadrant = sector_at_vertex_1(PY, MX, PZ, (3, 1));
@@ -27634,6 +27645,11 @@ mod presentation_rows {
                 assert!(
                     !parted_either_way_at(&f, &g, &[(1, 0)], p),
                     "{w} {p:?} rev {rev}, {what}°: a partner in the sliver parted"
+                );
+                let clear = sector_posed(PZ, heading(190.0), PX, (3, 1), pose);
+                assert!(
+                    parted_either_way_at(&f, &clear, &[(1, 0)], p),
+                    "{w} {p:?} rev {rev}, {what}°: the control, clear of the sliver"
                 );
             }
         }
