@@ -95,6 +95,26 @@ fn rect() -> Vec<(f64, f64)> {
     vec![(0.0, 0.0), (2e-2, 0.0), (2e-2, 1e-2), (0.0, 1e-2)]
 }
 
+/// A square ring 1 cm across, its wall 2 mm thick, cut through at one
+/// side by a slit `w` wide: the slit's two faces are parallel planes `w`
+/// apart that share nothing, and no edge is shorter than the slit's.
+fn slit_ring(w: f64) -> Vec<(f64, f64)> {
+    let mm = 1e-3;
+    [
+        (10.0, 5.0),
+        (8.0, 5.0),
+        (8.0, 2.0),
+        (2.0, 2.0),
+        (2.0, 8.0),
+        (8.0, 8.0),
+    ]
+    .into_iter()
+    .map(|(x, y)| (x * mm, y * mm))
+    .chain([(8.0 * mm, 5.0 * mm + w), (10.0 * mm, 5.0 * mm + w)])
+    .chain([(10.0, 10.0), (0.0, 10.0), (0.0, 0.0), (10.0, 0.0)].map(|(x, y)| (x * mm, y * mm)))
+    .collect()
+}
+
 /// Whether `refusal` is the band's finding on the two caps, its bracket
 /// read by `holds`.
 fn caps_at_band(got: &Embedding, caps: [FaceKey; 2], holds: impl Fn((f64, f64)) -> bool) -> bool {
@@ -162,13 +182,23 @@ fn slab_table() {
         ($t:ty, $name:literal) => {{
             let k = band().escalate();
             for pose in Pose::ALL {
+                for f in [0.5, 1.0, 2.0] {
+                    let got = std::panic::catch_unwind(|| {
+                        let (got, r, _) = asked!($t, slit_ring(f * k), 1e-2, pose, false);
+                        format!("splits={} cand={} -> {got:?}", r.splits, r.candidates)
+                    });
+                    out += &format!("SLIT {} {pose:?} f={f} {got:?}\n", $name);
+                }
                 for f in [1.0, 1.0 + 1e-9, 1.01, 2.0] {
                     for only in [true, false] {
-                        let (got, r, caps) = asked!($t, rect(), f * k, pose, only);
-                        out += &format!(
-                            "SLAB {} {pose:?} f={f} caps_only={only} caps={caps:?} splits={} cand={} -> {got:?}\n",
-                            $name, r.splits, r.candidates
-                        );
+                        let got = std::panic::catch_unwind(|| {
+                            let (got, r, caps) = asked!($t, rect(), f * k, pose, only);
+                            format!(
+                                "caps={caps:?} splits={} cand={} -> {got:?}",
+                                r.splits, r.candidates
+                            )
+                        });
+                        out += &format!("SLAB {} {pose:?} f={f} caps_only={only} {got:?}\n", $name);
                     }
                 }
             }
