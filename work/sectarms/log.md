@@ -1506,3 +1506,5 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - site 6's reason corrected; the shared-`q` subtraction in `axial_split`/`Axial::apply` filed as a P2 item;
   - item contradictions fixed;
   - the cylinder gradient through `Radial` if cheap.
+
+- 2026-12-15 — **Ev approved both questions on PR 9337, which is merged (`8e7ac6897f`).** Q1: Ev asked whether this is "within eps, consider to be zero"; answered that it is the same rule (D4's Zero), and C2/C3 re-worded in D4's terms. Q2: "yes, assuming that's localized enough that we can do it in a way we're sure is right up to eps", so the build's bar is sound up to ε or refuse typed, with its review fuzzing the certificate just inside and outside ε. The fork-log row carries the decision and the mapping (A = Opus 5.5, B = Fable 5.2, no draw). **Next:** the build lane, after 9303 merges. It also strips 9303's far-side README sentence and `SideRow`, if 9303 doesn't drop them itself.
