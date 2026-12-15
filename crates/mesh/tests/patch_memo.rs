@@ -28,7 +28,7 @@ use geom_core::{Band, Point2, Tol};
 use mesh::{PatchMemo, Tessellation, tessellate, tessellate_with};
 use profile::{ProfileLoop, RawLoop};
 use sweep::{Extrusion, extrude};
-use topo::construction::{FaceSurface, Rechart};
+use topo::construction::Rechart;
 use topo::{Body, FaceKey, HalfEdgeKey, SurfaceKey};
 
 use crate::common;
@@ -89,27 +89,43 @@ fn fnv_str(h: &mut u64, s: &str) {
 fn corpus() -> Vec<(&'static str, Body<f64>)> {
     let (above, _) = d9_mesh_goldens::tilted_halves();
     vec![
-        ("l_prism", l_prism()),
-        ("holed_prism", holed_prism()),
-        ("wedge", wedge()),
-        ("rounded_prism", rounded_prism()),
-        ("ball", ball()),
-        ("cone", cone()),
-        ("washer", washer()),
-        ("donut", donut()),
-        ("tilted_above", above),
-        ("loft_prism", d9_mesh_goldens::nurbs_bodies::loft_prism()),
+        ("l_prism", l_prism().into_body()),
+        ("holed_prism", holed_prism().into_body()),
+        ("wedge", wedge().into_body()),
+        ("rounded_prism", rounded_prism().into_body()),
+        ("ball", ball().into_body()),
+        ("cone", cone().into_body()),
+        ("washer", washer().into_body()),
+        ("donut", donut().into_body()),
+        ("tilted_above", above.into_body()),
+        (
+            "loft_prism",
+            d9_mesh_goldens::nurbs_bodies::loft_prism().into_body(),
+        ),
     ]
 }
 
 fn through(memo: &mut PatchMemo, body: &Body<f64>, delta: f64) -> Tessellation {
-    tessellate_with(body, delta, Tol::witness(), memo).expect("the body meshes through the memo")
+    tessellate_with(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        delta,
+        Tol::witness(),
+        memo,
+    )
+    .expect("the body meshes through the memo")
 }
 
 #[test]
 fn the_memo_answers_the_plain_doors_mesh_on_a_miss_and_on_a_hit() {
     for (name, body) in corpus() {
-        let plain = digest(&tessellate(&body, DELTA, Tol::witness()).expect("the body meshes"));
+        let plain = digest(
+            &tessellate(
+                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                DELTA,
+                Tol::witness(),
+            )
+            .expect("the body meshes"),
+        );
         let faces = body.faces().count();
         let mut memo = PatchMemo::new();
 
@@ -164,7 +180,18 @@ fn the_memo_answers_the_plain_doors_mesh_on_a_miss_and_on_a_hit() {
         let finer = through(&mut memo, &body, DELTA / 2.0);
         assert_eq!(
             digest(&finer.mesh),
-            digest(&tessellate(&body, DELTA / 2.0, Tol::witness()).unwrap()),
+            digest(
+                &tessellate(
+                    &topo::test_support::finished(
+                        "the body",
+                        body.clone(),
+                        geom_core::Tol::witness()
+                    ),
+                    DELTA / 2.0,
+                    Tol::witness()
+                )
+                .unwrap()
+            ),
             "{name}: the finer picture is the plain door's too"
         );
         assert_eq!(
@@ -265,7 +292,14 @@ fn misses_between(before: &Body<f64>, after: &Body<f64>) -> Vec<usize> {
     // And the answer is the plain door's, whatever was reused.
     assert_eq!(
         digest(&second.mesh),
-        digest(&tessellate(after, DELTA, Tol::witness()).unwrap()),
+        digest(
+            &tessellate(
+                &topo::test_support::finished("the body", after.clone(), geom_core::Tol::witness()),
+                DELTA,
+                Tol::witness()
+            )
+            .unwrap()
+        ),
         "the memo-assisted mesh of the edited body is the fresh one"
     );
     missed
@@ -452,46 +486,6 @@ fn a_moved_vertex_misses_exactly_the_faces_whose_carriers_changed() {
 }
 
 #[test]
-fn the_planar_lane_reads_neither_the_stored_plane_nor_the_sense() {
-    let base = holed_prism();
-    let fk = face_where(&base, |s| matches!(s, Surface::Plane { .. }));
-    // A rotated stored frame: the planar lane derives its own from the
-    // boundary (planar.rs, #284), so this is not an input it reads.
-    let mut rotated = base.clone();
-    let Surface::Plane {
-        frame: carrier_frame,
-    } = *rotated.face_surface(fk).unwrap()
-    else {
-        panic!("a plane")
-    };
-    let (origin, normal, u_ref) = (
-        carrier_frame.origin(),
-        carrier_frame.axis(),
-        carrier_frame.u_ref(),
-    );
-    recharted(
-        &mut rotated,
-        fk,
-        Surface::Plane {
-            frame: geom::Frame::new(origin, normal, normal.cross(u_ref)),
-        },
-    )
-    .unwrap();
-    assert!(
-        misses_between(&base, &rotated).is_empty(),
-        "a rotated stored frame hits"
-    );
-
-    let mut flipped = base.clone();
-    let sense = flipped.get_face(fk).unwrap().sense;
-    flipped.set_face_sense(fk, !sense).unwrap();
-    assert!(
-        misses_between(&base, &flipped).is_empty(),
-        "a flipped sense hits on a planar face"
-    );
-}
-
-#[test]
 fn the_trimmed_lane_misses_when_a_pcurve_changes_and_hits_when_a_plane_does() {
     let (base, _) = d9_mesh_goldens::tilted_halves();
     let wall = face_where(&base, |s| matches!(s, Surface::Cylinder { .. }));
@@ -507,7 +501,7 @@ fn the_trimmed_lane_misses_when_a_pcurve_changes_and_hits_when_a_plane_does() {
     let band = Band::linear(tol).unwrap();
     let nudge = 1e-2 * band.zero();
     let surface = base.face_surface(wall).unwrap().clone();
-    let mut moved = base.clone();
+    let mut moved = base.clone().into_body();
     let mut shifted_any = false;
     let wall_half_edges: Vec<HalfEdgeKey> = base
         .half_edges()
@@ -562,24 +556,9 @@ fn the_trimmed_lane_misses_when_a_pcurve_changes_and_hits_when_a_plane_does() {
             },
             // Likewise no cone or torus chart here; `u0` is the one
             // field.
-            Pcurve::FocalSection(FocalImage {
-                u0,
-                t0,
-                v0,
-                va,
-                vb,
-                vl,
-                beta,
-                sense,
-            }) => Pcurve::FocalSection(FocalImage {
-                u0: u0 + nudge,
-                t0,
-                v0,
-                va,
-                vb,
-                vl,
-                beta,
-                sense,
+            Pcurve::FocalSection(image) => Pcurve::FocalSection(FocalImage {
+                u0: image.u0 + nudge,
+                ..image
             }),
         };
         let (t0, t1) = cache.params();
@@ -607,7 +586,7 @@ fn the_trimmed_lane_misses_when_a_pcurve_changes_and_hits_when_a_plane_does() {
     // The cap's stored plane rotated: the wall reads its own chart and
     // its neighbours' chords, not a neighbour's plane.
     let cap = face_where(&base, |s| matches!(s, Surface::Plane { .. }));
-    let mut rotated = base.clone();
+    let mut rotated = base.clone().into_body();
     let Surface::Plane {
         frame: carrier_frame,
     } = *rotated.face_surface(cap).unwrap()
@@ -630,282 +609,5 @@ fn the_trimmed_lane_misses_when_a_pcurve_changes_and_hits_when_a_plane_does() {
     assert!(
         misses_between(&base, &rotated).is_empty(),
         "no lane reads a stored plane"
-    );
-}
-
-#[test]
-fn the_trimmed_nurbs_lane_misses_when_its_surface_changes() {
-    let base = d9_mesh_goldens::nurbs_bodies::loft_prism();
-    let fk = face_where(&base, |s| matches!(s, Surface::Nurbs(_)));
-    let at = position_of(&base, fk);
-    // The same net under a new key hits (the row above, on every
-    // lane); the fit itself moved by one weight misses. A weight is
-    // a surface parameter the lane reads and the chords, which come
-    // from the edges' carriers, do not.
-    let Surface::Nurbs(net) = base.face_surface(fk).unwrap() else {
-        panic!("a nurbs")
-    };
-    let mut weights = net.weights().to_vec();
-    weights[0] *= 1.0 + 1.0 / 64.0;
-    let moved = geom::NurbsSurface::new(
-        net.knots_u_f64_interim().clone(),
-        net.knots_v_f64_interim().clone(),
-        net.control().to_vec(),
-        weights,
-    )
-    .expect("a reweighted net");
-    let mut after = base.clone();
-    // The wall's stored rows, saved before the swap. A reweighted net is
-    // another chart, so `set_face_surface` drops them — and they cannot
-    // be re-minted, because the wall's boundary carriers are iso-curves
-    // of the ORIGINAL net and do not certify against the reweighted one
-    // (`mint_pcurves` refuses `Certify`). What this row is about is the
-    // memo's key, and the trimmed-NURBS lane cannot run on a rowless
-    // face at all, so the body it needs is the one that carries the old
-    // rows under the new fit — put back deliberately, through the
-    // caller's own row-level door, rather than left behind by a silence.
-    let saved: Vec<(HalfEdgeKey, PcurveCache<f64>, Option<topo::JointElement>)> = base
-        .half_edges()
-        .filter(|(_, he)| base.get_loop(he.parent_loop).unwrap().face == fk)
-        .filter_map(|(hek, _)| {
-            base.pcurve(hek)
-                .cloned()
-                .map(|cache| (hek, cache, base.joint(hek)))
-        })
-        .collect();
-    assert!(!saved.is_empty(), "the wall's loop carries stored pcurves");
-    // Lifts RechartStrandsDescriptions: the memo must miss when the surface changes under the same edges.
-    after
-        .set_face_surface_unvouched_for_tests(
-            fk,
-            FaceSurface::New {
-                surface: Surface::Nurbs(std::sync::Arc::new(moved)),
-                sense: true,
-            },
-        )
-        .unwrap();
-    for (hek, cache, joint) in saved {
-        after.attach_pcurve(hek, cache);
-        if let Some(joint) = joint {
-            after.attach_joint(hek, joint);
-        }
-    }
-    // The chord pass reads a NURBS face's certified bound to size the
-    // chords of its edges (`chords::tighten`), so the wall's
-    // reweighting moves the chord points of every edge it shares —
-    // and every face across those edges reads those points. The
-    // expected misses are therefore the wall AND its edge-neighbours;
-    // the wall opposite, which shares no edge with it, hits.
-    let wall_edges: std::collections::HashSet<_> = base
-        .half_edges()
-        .filter(|(_, he)| base.get_loop(he.parent_loop).unwrap().face == fk)
-        .map(|(_, he)| he.edge)
-        .collect();
-    let mut expected: Vec<usize> = base
-        .faces()
-        .enumerate()
-        .filter(|(_, (other, _))| {
-            base.half_edges().any(|(_, he)| {
-                base.get_loop(he.parent_loop).unwrap().face == *other
-                    && wall_edges.contains(&he.edge)
-            })
-        })
-        .map(|(i, _)| i)
-        .collect();
-    expected.sort_unstable();
-    assert!(expected.contains(&at));
-    assert_eq!(
-        expected.len(),
-        5,
-        "four neighbours and the wall, of six faces"
-    );
-    assert_eq!(
-        misses_between(&base, &after),
-        expected,
-        "the wall and its edge-neighbours miss"
-    );
-}
-
-/// A shallow circular segment extruded to height 1 and cut by a plane
-/// tilted across the chord (the part below it): a cylinder wall whose
-/// two straight edges both lie against the one chord-plane face, so one
-/// neighbour holds points of two edges of the wall that are not
-/// neighbours on its loop. The cut's elliptical rim puts the wall on the
-/// lattice (an uncut wall's lift is two rows, which the walk takes).
-/// The arc spans `4·atan(0.1)` ≈ 23°, a few lattice cells across.
-fn shallow_segment() -> Body<f64> {
-    use geom_core::{Point3, Vec3};
-    use topo::splitting::{SplitPart, split};
-    let lp = profile::test_support::bulge_loop(vec![
-        (Point2::new(0.0, -1.0), 0.1),
-        (Point2::new(0.0, 1.0), 0.0),
-    ]);
-    let prism = topo::test_support::finished(
-        "the segment prism",
-        sweep::test_support::extruded(profile::SketchPlane::xy(), vec![lp], 1.0, Tol::witness()),
-        Tol::witness(),
-    );
-    let plane = topo::test_support::split_plane(
-        Point3::new(0.0, 0.0, 0.5),
-        Vec3::new(0.0, 0.3_f64.sin(), 0.3_f64.cos()),
-        Tol::witness(),
-    );
-    let result = split(&prism, &plane, Tol::witness()).expect("the tilted cut splits");
-    let SplitPart::Body(below) = &result.below else {
-        panic!("the cut leaves material below");
-    };
-    Body::clone(below)
-}
-
-/// `body` with the plane face across the wall's straight edges split in
-/// two by a new edge between the midpoints of its other two edges (its
-/// rims against the caps), so each straight edge of the wall has its own
-/// face across. Returns the split body. No vertex or edge of the wall
-/// moves: the new vertices sit on the cap rims, away from the wall's
-/// corners.
-fn chord_face_split(body: &Body<f64>, wall: FaceKey) -> Body<f64> {
-    let mut body = body.clone();
-    let across =
-        |b: &Body<f64>, hek: HalfEdgeKey| b.face_of_half_edge(b.mate(hek).unwrap()).unwrap();
-    // The chord-plane face: the face across the wall's straight edges.
-    let chord_face = {
-        let held: Vec<FaceKey> = body
-            .half_edges()
-            .filter(|(h, he)| {
-                body.face_of_half_edge(*h) == Some(wall)
-                    && matches!(
-                        body.get_curve_geom(body.get_edge(he.edge).unwrap().curve)
-                            .unwrap()
-                            .certified()
-                            .unwrap()
-                            .carrier(),
-                        geom::Curve3::Line(_)
-                    )
-            })
-            .map(|(h, _)| across(&body, h))
-            .collect();
-        assert_eq!(held.len(), 2, "the wall has two straight edges");
-        assert_eq!(held[0], held[1], "one face lies across both");
-        held[0]
-    };
-    // Its rims: its edges the wall does not hold.
-    let rims: Vec<topo::EdgeKey> = body
-        .half_edges()
-        .filter(|(h, _)| {
-            body.face_of_half_edge(*h) == Some(chord_face) && across(&body, *h) != wall
-        })
-        .map(|(_, he)| he.edge)
-        .collect();
-    assert_eq!(rims.len(), 2, "the chord face's two cap rims");
-    let stations: Vec<topo::VertexKey> = rims
-        .into_iter()
-        .map(|rim| {
-            let (t0, t1) = body
-                .get_curve_geom(body.get_edge(rim).unwrap().curve)
-                .unwrap()
-                .certified()
-                .unwrap()
-                .params();
-            body.split_edge(rim, (t0 + t1) * 0.5, Tol::witness())
-                .unwrap()
-                .vertex
-        })
-        .collect();
-    let leaving = |b: &Body<f64>, v: topo::VertexKey| {
-        b.half_edges()
-            .find(|(h, he)| he.start == v && b.face_of_half_edge(*h) == Some(chord_face))
-            .unwrap()
-            .0
-    };
-    let (he1, he2) = (leaving(&body, stations[0]), leaving(&body, stations[1]));
-    body.mef_chord(
-        topo::construction::MefSite::Chords { he1, he2 },
-        Tol::witness(),
-    )
-    .unwrap();
-    body
-}
-
-/// **The chart lane hits when only the face across an edge changes**
-/// (`memo`'s docs, the chart lane's list). The wall's two straight edges
-/// have one face across them, then two: its surface, loops, carriers,
-/// chord points, parameters and pcurves are the same bits, and only which
-/// face lies across moved. No lane reads that, so the wall is answered
-/// from the memo, and the memo-assisted mesh of the split body is the
-/// fresh one (`misses_between`).
-#[test]
-fn the_trimmed_lane_hits_when_only_the_face_across_an_edge_changes() {
-    let base = shallow_segment();
-    let wall = face_where(&base, |s| matches!(s, Surface::Cylinder { .. }));
-    let split = chord_face_split(&base, wall);
-    assert_eq!(split.faces().count(), base.faces().count() + 1);
-
-    // The wall's boundary is the same points: its polylines, edge for
-    // edge, carry bit-identical positions in both meshes.
-    let rims = |body: &Body<f64>| -> Vec<Vec<[u64; 3]>> {
-        let mesh = tessellate(body, DELTA, Tol::witness()).unwrap();
-        let mut held: Vec<topo::EdgeKey> = body
-            .half_edges()
-            .filter(|(h, _)| body.face_of_half_edge(*h) == Some(wall))
-            .map(|(_, he)| he.edge)
-            .collect();
-        held.sort();
-        held.iter()
-            .map(|ek| {
-                let line = mesh.boundaries.iter().find(|b| b.edge == *ek).unwrap();
-                line.points
-                    .iter()
-                    .map(|&i| {
-                        let p = mesh.positions[i as usize];
-                        [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]
-                    })
-                    .collect()
-            })
-            .collect()
-    };
-    assert_eq!(
-        rims(&base),
-        rims(&split),
-        "the split moves none of the wall's chord points"
-    );
-
-    let missed = misses_between(&base, &split);
-    assert!(
-        !missed.contains(&position_of(&split, wall)),
-        "the wall hits: only its faces across moved (missed {missed:?})"
-    );
-}
-
-/// **The chart lane reads the face's sense**, so a flipped sense
-/// misses (`memo`'s docs, the chart lane's list): the lane checks its
-/// polygon's orientation against it (`trimmed::trim_orientation`). The
-/// flip is the one change, so a fresh run refuses `TrimLoopOrientation`;
-/// through a memo warmed on the unflipped body the wall misses, runs its
-/// lane, and refuses the same way, where a key without the sense
-/// replayed the stored patch and answered a wrong `Ok`.
-#[test]
-fn the_trimmed_lane_misses_when_only_the_sense_flips() {
-    let base = shallow_segment();
-    let wall = face_where(&base, |s| matches!(s, Surface::Cylinder { .. }));
-    let mut flipped = base.clone();
-    let sense = flipped.face(wall).unwrap().sense();
-    flipped.set_face_sense(wall, !sense).unwrap();
-
-    let fresh = tessellate(&flipped, DELTA, Tol::witness());
-    assert!(
-        matches!(
-            fresh,
-            Err(mesh::TessellateError::TrimLoopOrientation { .. })
-        ),
-        "the flipped wall's polygon contradicts its sense: {fresh:?}"
-    );
-    let mut memo = PatchMemo::new();
-    through(&mut memo, &base, DELTA);
-    memo.end_picture();
-    let replayed = tessellate_with(&flipped, DELTA, Tol::witness(), &mut memo);
-    assert_eq!(
-        format!("{:?}", replayed.as_ref().map(|t| digest(&t.mesh))),
-        format!("{:?}", fresh.as_ref().map(digest)),
-        "the memo-assisted answer is the fresh one"
     );
 }

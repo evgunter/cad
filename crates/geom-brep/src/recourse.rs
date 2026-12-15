@@ -1097,6 +1097,8 @@ pub(crate) enum Lever {
     Tolerance,
     /// A band its caller built is refused: its own recourse.
     Band(&'static str),
+    /// A surface's stored frame read past the rounding's reach.
+    PastReach,
 }
 
 impl Lever {
@@ -1104,11 +1106,15 @@ impl Lever {
     /// parameter range is the geometry's, in band; a door only another
     /// scalar holds is a lane this one does not run (row 2); a band that
     /// cannot form, and an image handed to the wrong door, are the
-    /// caller's invalid input (row 1(a)).
+    /// caller's invalid input (row 1(a)); a frame read past its reach is
+    /// the kernel's band-dependent limit.
     pub(crate) const fn standing(self) -> Standing {
         match self {
             Self::CarrierDomain => Ok(Refusal::InBand),
             Self::FittedDoor => Ok(Refusal::Limit),
+            // The reach grows with the tolerance: a band-dependent limit,
+            // as the kernel's own.
+            Self::PastReach => Ok(Refusal::Unsettled),
             Self::FittedGradeDoor | Self::Tolerance | Self::Band(_) => Err(Aborts),
         }
     }
@@ -1120,6 +1126,7 @@ impl Lever {
             Self::FittedGradeDoor => FITTED_GRADE_DOOR_RECOURSE.to_owned(),
             Self::Tolerance => BAND_TOLERANCE_RECOURSE.to_owned(),
             Self::Band(recourse) => recourse.to_owned(),
+            Self::PastReach => PAST_REACH_RECOURSE.to_owned(),
         }
     }
 }
@@ -1146,10 +1153,14 @@ pub fn fitted_door_recourse(at: impl Into<ReadAt>) -> String {
     }
 }
 
+/// The recourse for a surface whose stored frame a reading reaches past
+/// the rounding's reach ([`crate::AnalyticRung3Refusal::PastReach`]).
+pub const PAST_REACH_RECOURSE: &str = geom_core::kernel_limit_recourse!();
+
 /// The recourse for a fitted-grade image handed to the closed-form door
 /// ([`crate::PcurveCertifyError::FittedGradeAtClosedFormDoor`]).
 pub const FITTED_GRADE_DOOR_RECOURSE: &str =
-    "Recourse: hand a Fitted or General image to certify_fitted or certify_general";
+    "Recourse: hand a Fitted or General image to certify_fitted or certify_stated_image";
 
 /// The recourse for a face whose surface is still pending
 /// ([`crate::SurfaceMiss::Pending`]).

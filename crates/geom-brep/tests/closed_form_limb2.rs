@@ -508,13 +508,15 @@ fn an_edge_across_the_box_refuses_as_the_kernel_limit_on_the_stall() {
 }
 
 /// **A Villarceau arc the rounds cannot finish stops on the work, and its
-/// story says so**: `R = 500`, `r = 0.05`, over `(0.25, 1.75)` at the
+/// story says so**: `R = 800`, `r = 0.05`, over `(0.25, 1.75)` at the
 /// least admitted ε. The work budget (`SSI_HULL_WORK`) ends the rounds
 /// before they stall, and the kernel limit carries that stop to its
-/// story. Red if the payload drops the stop the rounds returned.
+/// story. Red if the payload drops the stop the rounds returned. Which
+/// of the two stops ends a refused arc turns on its nets (`R = 500`
+/// stalls), so a change to the nets may move this row to another arc.
 #[test]
 fn a_thin_torus_villarceau_arc_refuses_as_the_kernel_limit_on_the_work() {
-    let (big, small) = (500.0_f64, 0.05_f64);
+    let (big, small) = (800.0_f64, 0.05_f64);
     let torus = Surface::Torus {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),

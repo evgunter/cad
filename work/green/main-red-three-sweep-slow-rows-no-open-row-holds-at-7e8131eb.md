@@ -64,3 +64,22 @@ row's memberships are now read from closed-form predicates, checked
 against the operands. Reproduced on main `fb1154b5c`; passes on the
 branch.
 
+
+**2026-12-14 (PR 9159).** Under the arc-held section the grazing split's
+pads clear at the default ε (`work/quad/two-volume-pads-pass-their-ceilings-at-the-default-eps`).
+So `sweep::a_vertex_on_a_grazing_plane::the_split_reads_a_grazing_vertex_against_its_section`
+now stops first, at the default ε and at 1e-6, on this item's ψ 3° straddle
+(`φ 0.9 ψ 3° δ +0.900ε: refused: 2 section ends found no partner`). Both
+trees refuse there alike, the base of that PR included, and the row pins
+that stop.
+
+**2026-12-15 (PR 9333).** With the split's pad ceiling
+gone, `the_split_reads_a_grazing_vertex_against_its_section` stops at
+1e-12 too on this item's ψ 3° `+0.900ε` straddle, with the same text.
+The row's pin now holds it at 1e-12, 1e-9 and 1e-6.
+Item 1, `the_boolean_reads_a_grazing_vertex_against_its_section`, is red
+on main at 1e-12, 1e-9 and 1e-6 with the text above (origin/main
+`78dbf2472c`). It turned the slow-set gate of PR 9333 red, which edits
+the file. It is now held by `test_utils::pinned_red::row` at those three
+ε, pinned to that text and citing this item. Unwrap it when the
+straddle is fixed.

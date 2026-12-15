@@ -83,7 +83,7 @@ use geom_core::{Affine3, Arc2, Point2, Point3, Real, Vec3};
 /// profile's arc, whose consistency validation holds (checked for a
 /// table, by construction for a constructed loop:
 /// `crates/profile/README.md`, "Where an arc's consistency is decided").
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub enum SketchSegment<T: Real> {
     /// The straight chord from `a` to `b`; `s` sweeps it affinely.
     Line {
@@ -135,7 +135,7 @@ impl<T: Real> SketchSegment<T> {
 /// [`MappedCurve::restrict`] narrows the range and leaves the sketch
 /// datum and the placement as built, so however often an edge is split
 /// its evaluation reads the authored source once.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct MappedCurve<T: Real> {
     /// The authoritative sketch entity under its map, whole.
     pub source: MappedSource<T>,
@@ -164,7 +164,7 @@ pub struct MappedCurve<T: Real> {
 /// so a mirrored body's descriptions carry a `place` of determinant −1.
 /// A reader that derives an orientation from `place` (an arc's sense, a
 /// strut's side) reads it reflected on such a body.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub enum MappedSource<T: Real> {
     /// A sketch segment under a placement — cap rims, revolve
     /// meridians (any sweep rotation/translation is pre-composed into
@@ -221,7 +221,7 @@ pub enum MappedSource<T: Real> {
 /// range: an unrestricted description evaluates in exactly the
 /// unrestricted form at every scalar, and a caller can tell an exact
 /// start from a computed one.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct SubRange<T: Real> {
     start: Option<T>,
     span: Option<T>,

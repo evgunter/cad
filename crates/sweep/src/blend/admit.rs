@@ -94,7 +94,7 @@ impl<'a, T: Real> AdmittedOpen<'a, T> {
 
     /// The blended edge.
     pub(super) fn edge(&self) -> EdgeKey {
-        self.link.edge
+        self.link.edge()
     }
 
     /// The link's convexity — either sign, under either band.
@@ -235,12 +235,12 @@ impl<'a, T: Decide> OpenBand<'a, T> {
         // Every junction through the one reading of a junction inside a
         // mixed or open chain ([`junction::admit_chain`]).
         let junction::ChainPassages { junctions, runs } =
-            junction::admit_chain(body, chain, chain.first().edge)?;
+            junction::admit_chain(body, chain, chain.first().edge())?;
         let junctions: Vec<HostJunction> =
             junctions.into_iter().map(HostJunction::admitted).collect();
         let at_junction = |v: VertexKey| junctions.iter().any(|j| j.vertex == v);
         for link in chain.links() {
-            open_link(link, at_junction(link.start) && at_junction(link.end))?;
+            open_link(link, at_junction(link.start()) && at_junction(link.end()))?;
         }
         let first = AdmittedOpen::admitted(chain.first());
         let rest = chain.rest().iter().map(AdmittedOpen::admitted).collect();
@@ -298,7 +298,7 @@ pub(super) fn open_link<T: Real, B>(link: &Link<T, B>, between: bool) -> Result<
         return Ok(());
     }
     Err(unbuilt_chain(
-        link.edge,
+        link.edge(),
         "an open chain link is not plane–plane, ruled, or a band of revolution between two \
          junctions",
     ))
@@ -325,7 +325,7 @@ impl<'a, T: Real> CornerLinks<'a, T> {
     /// with itself.
     fn incident(vertex: VertexKey, link: AdmittedOpen<'a, T>) -> Result<(), BlendError> {
         let l = link.link();
-        if l.start == vertex || l.end == vertex {
+        if l.start() == vertex || l.end() == vertex {
             return Ok(());
         }
         Err(disagrees(
@@ -934,12 +934,12 @@ mod tests {
                     .first()
             })
             .collect();
-        let vertex = links[0].start;
+        let vertex = links[0].start();
         let stranger = *admitted
             .iter()
             .find(|o| {
                 let l = o.link();
-                l.start != vertex && l.end != vertex
+                l.start() != vertex && l.end() != vertex
             })
             .expect("a cube has links touching neither end of a given vertex");
         assert!(
@@ -951,7 +951,7 @@ mod tests {
         );
         let seed = *admitted
             .iter()
-            .find(|o| o.link().start == vertex || o.link().end == vertex)
+            .find(|o| o.link().start() == vertex || o.link().end() == vertex)
             .expect("a link at this vertex");
         let mut c = CornerLinks::seed(vertex, seed).expect("the seed terminates here");
         assert!(
@@ -962,7 +962,7 @@ mod tests {
 
     /// One open chain per link, so the door has something to admit.
     fn open_chain(link: Link<f64>) -> Chain<f64> {
-        let (head, tail) = (link.start, link.end);
+        let (head, tail) = (link.start(), link.end());
         Chain::new(
             link,
             Vec::new(),
@@ -978,7 +978,7 @@ mod tests {
     #[test]
     fn distinct_faces_is_pairwise() {
         let body = cube(L, Tol::witness());
-        let vertex = all_links(&body, Tol::witness())[0].start;
+        let vertex = all_links(&body, Tol::witness())[0].start();
         let faces = CornerFaces::admit(&body, vertex).expect("a cube corner is trivalent");
         let [f0, f1, f2] = match faces.as_slice() {
             [a, b, c] => [*a, *b, *c],
@@ -1006,7 +1006,7 @@ mod tests {
     #[test]
     fn admission_makes_the_third_support_total() {
         let body = cube(L, Tol::witness());
-        let vertex = all_links(&body, Tol::witness())[0].start;
+        let vertex = all_links(&body, Tol::witness())[0].start();
         let faces = CornerFaces::admit(&body, vertex).expect("a cube corner is trivalent");
         let [f0, f1, f2] = match faces.as_slice() {
             [a, b, c] => [*a, *b, *c],

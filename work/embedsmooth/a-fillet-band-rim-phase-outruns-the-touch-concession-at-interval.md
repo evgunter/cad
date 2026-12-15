@@ -2,12 +2,13 @@
 id: a-fillet-band-rim-phase-outruns-the-touch-concession-at-interval
 kind: issue
 title: A fillet band's rim phase at Interval is wider than the touch concession, so the filleted drum's injectivity check refuses Budget at Interval and holds at f64
-status: review
+status: closed
 opened: 2026-10-30
 priority: P2
 cost: M
 branch: embedsmooth/rim-phase
 pr: 8902
+closed: 2026-12-10
 ---
 
 
