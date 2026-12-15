@@ -3240,6 +3240,22 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
+    /// **`pow2` is exact across `f64`'s range and saturates past it**:
+    /// the least subnormal, the least normal, one and the largest power,
+    /// then `0` below the least subnormal and `∞` above the largest.
+    #[test]
+    fn pow2_is_exact_across_the_range_and_saturates_past_it() {
+        assert_eq!(super::pow2(-1074), f64::from_bits(1));
+        assert_eq!(super::pow2(-1073), f64::from_bits(2));
+        assert_eq!(super::pow2(-1022), f64::MIN_POSITIVE);
+        assert_eq!(super::pow2(0), 1.0);
+        assert_eq!(super::pow2(1023), f64::from_bits(0x7fe0_0000_0000_0000));
+        assert_eq!(super::pow2(-1075), 0.0);
+        assert_eq!(super::pow2(i32::MIN), 0.0);
+        assert_eq!(super::pow2(1024), f64::INFINITY);
+        assert_eq!(super::pow2(i32::MAX), f64::INFINITY);
+    }
+
     /// **`libm`'s trig is `<f64 as Real>`'s, bit for bit.** The
     /// certification files, which may not name `Real`, spell trig at
     /// `f64` as `libm::sin`/`cos`/`atan2` (`system_libm_census.py`'s
