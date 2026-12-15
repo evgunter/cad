@@ -18249,7 +18249,7 @@ fn first_order(
     }
     // A piece whose zero is a shared vertex alone, beside a shared edge:
     // parted at that vertex, every other piece as above.
-    if !near.edges.is_empty() {
+    if !near.edges.is_empty() && std::env::var_os("TMP_NOS3").is_none() {
         let at_vertex = |q: &Presented<'_>| match q.zero {
             Zero::Point(_, _, v) if near.vertices.contains(&v) => Some(v),
             _ => None,
