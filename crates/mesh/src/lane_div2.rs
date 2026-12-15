@@ -20,6 +20,7 @@ pub(crate) static FACE_COLS: Mutex<Option<HashMap<FaceKey, Vec<f64>>>> = Mutex::
 thread_local! {
     static DROPPED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static FRAC_SERVED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static OWNED_SKIP: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 pub(crate) static FACE_STEP: Mutex<Option<HashMap<FaceKey, f64>>> = Mutex::new(None);
@@ -137,6 +138,7 @@ pub(crate) fn divide(
             }
         }
     }
+    if std::env::var_os("LANE_REV").is_some() { rims.reverse(); }
     // Runs over shared rim edges; root = least key.
     let mut faces: Vec<FaceKey> = rims.iter().map(|r| r.fk).collect::<HashSet<_>>().into_iter().collect();
     faces.sort();
@@ -264,6 +266,85 @@ pub(crate) fn divide(
     // Each face's columns: the division and its extras, laid once.
     let mut cols: HashMap<FaceKey, Vec<f64>> = HashMap::new();
     let mut merged_cols = 0usize;
+    // LANE_R2C: the corrected clause. Undroppable lines (rim ends, floor
+    // points) are clustered ONCE per run, in the run's angle theta = u - off;
+    // each cluster is one line, at its least member (ties by rim index), on
+    // every face of the run.
+    let r2c = std::env::var_os("LANE_R2C").is_some();
+    // Per face tol_u (allowance / least rim radius), for the run threshold.
+    let mut face_tol: HashMap<FaceKey, f64> = HashMap::new();
+    for &f in &faces {
+        let (mut rho, mut scale) = (f64::INFINITY, 0.0f64);
+        for &i in &by_face[&f] {
+            let ids = &chords.ids[&rims[i].ek];
+            for &id in [ids[0], ids[ids.len() - 1]].iter() { scale = scale.max((positions[id as usize] - Point3::origin()).norm()); }
+            let curve = crate::boundary::edge_curve(body, rims[i].ek)?;
+            if let Curve3::Circle(..) = curve.carrier() { rho = rho.min(crate::chords::circle_radius(curve.carrier())); }
+        }
+        face_tol.insert(f, crate::cert::rounding_allowance(scale) / rho);
+    }
+    // (theta, u in the source chart incl. turn, source face, source rim index, edge)
+    type Member = (f64, f64, FaceKey, usize, EdgeKey);
+    let mut run_clusters: HashMap<FaceKey, Vec<Vec<Member>>> = HashMap::new();
+    let mut run_r2: HashMap<FaceKey, f64> = HashMap::new();
+    if r2c {
+        let mut members: HashMap<FaceKey, Vec<Member>> = HashMap::new();
+        for (ri, r) in rims.iter().enumerate() {
+            let ts = &chords.params[&r.ek];
+            let mut us = vec![r.joined[0].unwrap_or(r.pcurve.eval(ts[0]).x), r.joined[1].unwrap_or(r.pcurve.eval(ts[ts.len() - 1]).x)];
+            if let Some(fp) = floor_pts.get(&r.ek) && by_edge[&r.ek][0] == ri { us.extend(fp.iter().copied()); }
+            for u in us {
+                // One copy per member, its angle taken into [0, 2π).
+                let th = u - off[&r.fk];
+                let k = (th / TAU).floor();
+                let uu = u - k * TAU;
+                members.entry(run_of[&r.fk]).or_default().push((th - k * TAU, uu, r.fk, ri, r.ek));
+            }
+        }
+        for (root, mut ms) in members {
+            ms.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.3.cmp(&b.3)));
+            ms.dedup_by(|a, b| a.0.to_bits() == b.0.to_bits() && a.4 == b.4);
+            // Start just after the widest gap round the turn (the least
+            // angle breaks a tie), and read the turn from there.
+            if ms.len() > 1 {
+                let nm = ms.len();
+                let mut best = (f64::NEG_INFINITY, 0usize);
+                for k in 0..nm {
+                    let next = (k + 1) % nm;
+                    let gap = if next == 0 { ms[0].0 + TAU - ms[nm - 1].0 } else { ms[next].0 - ms[k].0 };
+                    if gap > best.0 { best = (gap, next); }
+                }
+                let start = best.1;
+                let mut rot: Vec<Member> = ms[start..].to_vec();
+                rot.extend(ms[..start].iter().map(|c| (c.0 + TAU, c.1 + TAU, c.2, c.3, c.4)));
+                ms = rot;
+            }
+            #[allow(clippy::cast_precision_loss)]
+            let step = TAU / run_n[&root].0 as f64;
+            let tol = faces.iter().filter(|f| run_of[*f] == root).map(|f| face_tol[f]).fold(0.0f64, f64::max);
+            let r2 = r2_tol_u(tol, step);
+            run_r2.insert(root, r2);
+            let mut cls: Vec<Vec<Member>> = Vec::new();
+            let mut i = 0;
+            let chained = std::env::var_os("LANE_R2C_CHAIN").is_some();
+            while i < ms.len() {
+                let mut j = i;
+                // Anchored: every later line within r2 of the FIRST (chained only under LANE_R2C_CHAIN).
+                while j + 1 < ms.len() && ms[j + 1].0 - if chained { ms[j].0 } else { ms[i].0 } <= r2 { j += 1; }
+                let cl = ms[i..=j].to_vec();
+                if cl.iter().any(|c| c.0 != cl[0].0 || c.3 != cl[0].3) && cl[0].0.abs() < TAU {
+                    log(&format!("DIV2CLUSTER\trun={root:?}\tline_theta={:e}\tline_src={:?}/{:?}\twidth_theta={:e}\tmembers={}", cl[0].0, cl[0].2, cl[0].4, cl[cl.len() - 1].0 - cl[0].0,
+                        cl.iter().map(|c| format!("{:e}@{:?}/{:?}", c.0, c.2, c.4)).collect::<Vec<_>>().join(",")));
+                }
+                for m in -2..=2 {
+                    let sh = f64::from(m) * TAU;
+                    cls.push(cl.iter().map(|c| (c.0 + sh, c.1 + sh, c.2, c.3, c.4)).collect());
+                }
+                i = j + 1;
+            }
+            run_clusters.insert(root, cls);
+        }
+    }
     for &f in &faces {
         let n = run_n[&run_of[&f]].0;
         let o = off[&f];
@@ -293,7 +374,18 @@ pub(crate) fn divide(
         // R2: undroppable lines within r2 of each other are one line: this
         // face's own if it owns one, else the lesser coordinate.
         let mut lines: Vec<f64> = Vec::new();
-        let mut i = 0;
+        let r2 = if r2c { run_r2.get(&run_of[&f]).copied().unwrap_or(r2) } else { r2 };
+        if r2c {
+            und.clear();
+            for cl in run_clusters.get(&run_of[&f]).map(Vec::as_slice).unwrap_or(&[]) {
+                let rep_m = &cl[0];
+                let line = rep_m.1 + (off[&f] - off[&rep_m.2]);
+                if cl.len() > 1 { merged_cols += 1; }
+                lines.push(line);
+                for c in cl { und.push((c.1 + (off[&f] - off[&c.2]), false, false)); }
+            }
+        }
+        let mut i = if r2c { und.len() } else { 0 };
         while i < und.len() {
             let mut j = i;
             while j + 1 < und.len() && und[j + 1].0 - und[j].0 <= r2 { j += 1; }
@@ -357,11 +449,19 @@ pub(crate) fn divide(
         let e0 = positions[ids[0] as usize];
         let e1 = positions[ids[ids.len() - 1] as usize];
         let mut us: Vec<f64> = Vec::new();
+        // Lines of clusters this rim owns a member of, in this rim's chart.
+        let owned_lines: Vec<f64> = if r2c {
+            run_clusters.get(&run_of[&r.fk]).map(Vec::as_slice).unwrap_or(&[]).iter()
+                .filter(|cl| cl.iter().any(|c| c.4 == r.ek))
+                .map(|cl| cl[0].1 + (off[&r.fk] - off[&cl[0].2])).collect()
+        } else { Vec::new() };
+        let rr2 = run_r2.get(&run_of[&r.fk]).copied().unwrap_or(0.0);
         for &j in &by_edge[&r.ek] {
             let f = rims[j].fk;
             let shift = off[&r.fk] - off[&f];
             for &c in &cols[&f] {
                 let u = c + shift;
+                if r2c && owned_lines.iter().any(|&l| (u - l).abs() <= rr2) { OWNED_SKIP.with(|d| d.set(d.get() + 1)); continue; }
                 if u > lo && u < hi { us.push(u); }
             }
         }
@@ -416,7 +516,7 @@ pub(crate) fn divide(
     log(&format!("DIV2BODY\truns={}\trims={}\tfaces={}\troute_disagree={disagree}\tnonaffine={nonaffine}\tend_served={end_served}\tlaid_once={once}\tcols_merged={merged_cols}", faces.iter().filter(|f| run_of[f] == **f).count(), rims.len(), faces.len()));
     #[allow(clippy::cast_precision_loss)]
     let steps: HashMap<FaceKey, f64> = faces.iter().map(|f| (*f, TAU / run_n[&run_of[f]].0 as f64)).collect();
-    log(&format!("DIV2RULE\tdropped={}\tfrac_served={}", DROPPED.with(|d| d.replace(0)), FRAC_SERVED.with(|d| d.replace(0))));
+    log(&format!("DIV2RULE\tdropped={}\tfrac_served={}\towned_skip={}", DROPPED.with(|d| d.replace(0)), FRAC_SERVED.with(|d| d.replace(0)), OWNED_SKIP.with(|d| d.replace(0))));
     *FACE_STEP.lock().unwrap() = Some(steps);
     *FACE_COLS.lock().unwrap() = Some(cols);
     Ok(())

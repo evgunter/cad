@@ -8318,7 +8318,14 @@ mod lane_scratch {
                                 let mut h: u64 = 0xcbf29ce484222325;
                                 for p in &m.positions { for x in [p.x, p.y, p.z] { h = (h ^ x.to_bits()).wrapping_mul(0x100000001b3); } }
                                 for pt in &m.patches { for t in &pt.triangles { for &i in t { h = (h ^ u64::from(i)).wrapping_mul(0x100000001b3); } } }
-                                format!("meshes, check_mesh ok, tris {} hash {h:016x}", m.patches.iter().map(|p| p.triangles.len()).sum::<usize>())
+                                let mut tris: Vec<[[u64; 3]; 3]> = m.patches.iter().flat_map(|pt| pt.triangles.iter().map(|t| {
+                                    let mut c = t.map(|i| { let p = m.positions[i as usize]; [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()] });
+                                    let k = (0..3).min_by_key(|&k| c[k]).unwrap(); c.rotate_left(k); c
+                                })).collect();
+                                tris.sort();
+                                let mut g: u64 = 0xcbf29ce484222325;
+                                for t in &tris { for c in t { for x in c { g = (g ^ x).wrapping_mul(0x100000001b3); } } }
+                                format!("meshes, check_mesh ok, tris {} hash {h:016x} canon {g:016x}", m.patches.iter().map(|p| p.triangles.len()).sum::<usize>())
                             }
                             Err(e) => format!("check_mesh {e:?}"),
                         },
