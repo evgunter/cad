@@ -30,13 +30,13 @@ Outward is each triangle against its own face. It does not say that
 the mesh as a whole encloses the body.
 
 - **One definition.** A triangle is resolved when its cross product
-  exceeds `cert::rounding_allowance` at its coordinate scale times its
+  exceeds `validate::rounding_allowance` at its coordinate scale times its
   longest side. It lives in `mesh::validate`.
 - **Read where faces join the mesh.** `tessellate` reads it for every
   triangle of every face, on every lane and for a memo hit too. A face
-  with an unresolved triangle refuses typed, under its own variant.
-  This is the same rule as the certificate's: what f64 cannot stand
-  behind is refused, not returned.
+  with an unresolved triangle refuses typed, under its own variant,
+  rather than returning a triangle whose winding its corners' rounding
+  decides.
 - **No ε is read.** The mesh stays a function of (body, δ), as
   `[tolerance.chordal]` rules. Whether a feature is large beside ε is
   a question about the body, and its validation answers it. The
@@ -106,8 +106,10 @@ more than the work of running it.
   cell: a point the grid did not place (a trim or chord point) can
   join nodes further off. So every triangle is held to its
   certificate, and where one reads over δ the lane adds a point there
-  and triangulates the face again. It refuses typed when its round
-  budget ends.
+  and triangulates the face again. Today that is also one chord more
+  on each curved edge of every face read over δ, all such faces in one
+  pass, and one reading more; a face still over δ then refuses. It
+  refuses typed when its round budget ends.
 - **A lane that can prove its first guess is never corrected says
   so**, in closed form, pinned beside its step function. The shape to
   follow is `torus_grid_steps_meet_the_bound_with_equality`. Such a

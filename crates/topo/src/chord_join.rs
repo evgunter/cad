@@ -1897,7 +1897,7 @@ fn plane_wall_case<T: Decide>(
     // closed form exactly where the value and the join's frame do.
     if let geom::Surface::Torus { frame, ring, .. } = *wall {
         let (center, axis) = (frame.origin(), frame.axis());
-        let Some((_, normal)) = plane_s.site() else {
+        let Some(normal) = plane_s.site().map(|site| site.normal()) else {
             return Err(invariant("the pair normalization put no plane first"));
         };
         let section = geom_brep::plane_torus_closed_form(plane_s, wall, band).map_err(table)?;
@@ -2797,10 +2797,7 @@ pub(crate) fn cone_apex_plane_section<T: geom_brep::ScalarLanes>(
             what: "a cone apex's plane section read on a face that is not a cone",
         });
     };
-    let plane_s = geom_brep::PlaneSite {
-        origin,
-        normal: normal.get(),
-    };
+    let plane_s = geom_brep::PlaneSite::new(origin, normal);
     geom_brep::plane_cone_section(&plane_s, &wall, &reach, band).map_err(|e| match e {
         geom_brep::SectionError::Escalated(diag) => JoinError::Escalated { face, diag },
         other => JoinError::Section {
@@ -2854,10 +2851,7 @@ pub(crate) fn wall_section<T: geom_brep::ScalarLanes>(
             });
         }
     }
-    let plane_s = geom_brep::PlaneSite {
-        origin,
-        normal: normal.get(),
-    };
+    let plane_s = geom_brep::PlaneSite::new(origin, normal);
     let case = plane_wall_case(
         face,
         band,
@@ -7135,7 +7129,8 @@ mod tests {
 
     /// **A one-sided face is levered from the rulings' hinge station
     /// either way.** A wall of radius `r` whose face is the lone ruling
-    /// `(r, 0, 0)` to `(r, 0, e)`, `e` = 1 mm, cut by the plane through the
+    /// `(r, 0, 0)` to `(r, 0, e)`, `e` = 1 mm (less at a fine band, where
+    /// the wall would stand past the session box), cut by the plane through the
     /// vertex tilted to `sin β = c`. The rulings this lane mints stand on
     /// the hinge through the foot's projection, `r·c` up the axis: with
     /// `r·c = e/2` the face reaches `e/2` from that station either way, so
@@ -7146,7 +7141,10 @@ mod tests {
     #[test]
     fn a_one_sided_face_is_levered_from_the_hinge_station_either_way() {
         let band = geom_core::Band::linear(Tol::witness()).expect("a linear band");
-        let e = 1e-3;
+        // The wall's radius is `e² / (2.4·Kε)`; `e` is shortened where a
+        // millimetre would put the wall past the session box (at 1e-12,
+        // 42 km), so the wall stands within 800 m.
+        let e = 1e-3_f64.min((800.0 * 2.4 * band.escalate()).sqrt());
         let c: f64 = 1.2 * band.escalate() / e;
         let r = e / (2.0 * c);
         let base = Point3::new(r, 0.0, 0.0);

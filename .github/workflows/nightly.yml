@@ -453,18 +453,15 @@ jobs:
         run: scripts/tess_budget_sweep.sh target/tess-budget-fresh.csv --sizing-only
       - name: tessellation-budget lint (gate — a grown budget fails this row)
         if: matrix.row == 'release-budget'
-        # Two findings, pinned red at main's reading while their rows
-        # stay open:
-        # - work/lathe/the-klein-loops-tess-budget-rows-want-a-re-cut-at-their-sub-arc-walls.md:
-        #   klein/klein_loop's face 2 is a different face since PR 7478 cut
-        #   the loop's walls at their sub-arc joints;
+        # One finding, pinned red at main's reading while its row stays
+        # open:
         # - work/instr/the-teapot-vessels-tess-budget-rows-want-a-re-cut-at-its-sphere-face.md:
         #   teapot/teapotvessel's face 0 is a sphere where the baseline
         #   holds a NURBS face.
-        # The gate passes as pinned only when those findings are its ONLY
-        # ones and each is there; any other finding is a plain red, and a
-        # pinned finding gone means its row's re-cut landed: drop its pin
-        # (the last one gone, this step goes back to a plain gate).
+        # The gate passes as pinned only when the pinned findings are its
+        # ONLY ones and each is there; any other finding is a plain red,
+        # and a pinned finding gone means its row's re-cut landed: drop
+        # its pin (the last one gone, this step goes back to a plain gate).
         run: |
           set +e -uo pipefail
           cd tools/tess-lint && cargo run -- \
@@ -473,7 +470,6 @@ jobs:
             2>&1 | tee ../../tess-lint-gate.out
           status=${PIPESTATUS[0]}
           pinned=(
-            'FINDING klein/klein_loop face 2: a different face: nu 44.0 -> 22.0'
             'FINDING teapot/teapotvessel face 0: a different face: chart nurbs -> sphere'
           )
           drop=()
@@ -492,7 +488,7 @@ jobs:
                 echo "::error title=tess-budget pin gone::a pinned finding is gone, so its row's re-cut landed: drop its pin and close its row:$gone"
                 exit 1
               else
-                echo "::warning title=tess-budget gate pinned red::fails on the pinned findings alone (the klein_loop and teapotvessel rows named in this step)"
+                echo "::warning title=tess-budget gate pinned red::fails on the pinned findings alone (the teapotvessel row named in this step)"
               fi
               ;;
             0)

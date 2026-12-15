@@ -95,8 +95,16 @@
 //! node's point, its tube is graded toward the node and ends in the
 //! node's own box, kept whole among its cells, and the ray it names is
 //! the one whose sector holds its tube's last box ([`ray_at`]). A
-//! loop on the chart ([`super::NoCarrier::ChartLoop`]) is listed with no
-//! carrier.
+//! `Side` region is carried as the branch along its side: the side's
+//! row of the net, certified on the chart lane with the side's own line
+//! as its pcurve ([`crate::ImplicitSection::region_rows`]), limb 3
+//! holding it by its side arm, and read on its cells as an open branch
+//! is ([`Whole`]). A row limb 3 does not hold (a stretch of it within ε
+//! of the plane on the side the wall rises away from, where the wall
+//! meets the plane nowhere) carries its certificate's refusal
+//! ([`super::CarryRefusal::SideRow`]). A `Corner` region ([`super::NoCarrier::WallRegion`])
+//! and a loop on the chart ([`super::NoCarrier::ChartLoop`]) are listed
+//! with no carrier.
 //!
 //! A refusal maps by name: a tangency the reading reports (the march's
 //! transversality, a graze of a side, a side held tangent) is a pinch
@@ -124,7 +132,9 @@ use crate::ssi::boundary::BoundaryPass;
 use crate::ssi::enclose::{Box3, NurbsBoxes, UvWindow};
 use crate::ssi::exhaust::UvRect;
 use crate::ssi::residual::ImplicitForm;
-use crate::ssi::{BranchEnd, BranchTip, SsiBoundaryContact, SsiBranch, SsiDomain, SsiTube};
+use crate::ssi::{
+    BranchEnd, BranchTip, RegionRow, SsiBoundaryContact, SsiBranch, SsiDomain, SsiTube,
+};
 
 #[cfg(test)]
 mod carry_rows;
@@ -538,16 +548,12 @@ impl Bracketed<'_> {
     }
 
     /// At the wall's point `p`: the stored surface's `φ` in metres there,
-    /// bounded above, the gradient whose chart image the bracket steps
-    /// along, and the least step's floor, in metres, below which `φ`
-    /// reads as no distance: the rounding of the coordinates `φ` is read
-    /// in, about the plane's origin or the partner's centre or axis.
-    fn at(self, p: Point3<f64>) -> (f64, Vec3<f64>, f64) {
-        let q = self.form.framed_point(p);
+    /// bounded above, and the gradient whose chart image the bracket
+    /// steps along.
+    fn at(self, p: Point3<f64>) -> (f64, Vec3<f64>) {
         (
             crate::implicit_residual(self.surface, p).abs() + self.form.lift().abs().hi(),
             crate::implicit_gradient(self.surface, p),
-            f64::EPSILON * geom_core::interval::norm_sup(&[q.x, q.y, q.z]),
         )
     }
 }
@@ -596,12 +602,20 @@ const BRACKET_DOUBLINGS: u32 = 64;
 /// `f64` parameter has no more bits to halve.
 const BRACKET_HALVINGS: u32 = 64;
 
+/// The least first step of [`bracket`]'s doubling, as a power of two of
+/// the window's narrower side: where `φ` reads zero (the wall's point on
+/// the partner) its own step is none, and from this one the doublings
+/// reach the window's width inside [`BRACKET_DOUBLINGS`].
+const BRACKET_SEED: i32 = -32;
+const _: () = assert!(BRACKET_SEED.unsigned_abs() < BRACKET_DOUBLINGS);
+
 /// **The wall's point at `at`, bracketed on the section inside `window`**:
 /// `q`, an enclosure's centre of `S(at)`, and a metre bound on its
 /// distance from a point of the section on the wall, or `None`.
 ///
 /// The segment through `at` along the plane height's chart gradient
-/// is doubled from the height's own step until the stored plane's
+/// is doubled from the height's own step (at least [`BRACKET_SEED`] of
+/// the window) until the stored plane's
 /// height ([`Bracketed::sign`]) is certified negative at one end and positive
 /// at the other (the wall's certified box at a point), then halved
 /// about the sign change for as long as the height's sign at the middle
@@ -622,12 +636,13 @@ fn bracket(
     window: UvRect,
 ) -> Option<(Point3<f64>, f64)> {
     let jet = net.ders(at.0, at.1);
-    let (phi, m, least) = partner.at(jet.point);
+    let (phi, m) = partner.at(jet.point);
     let (gu, gv) = (m.dot(jet.du), m.dot(jet.dv));
     let (d, g) = Vec2::new(gu, gv).checked_direction().ok()?;
     let (du, dv) = (d.x, d.y);
     let point = |t: f64| (at.0 + du * t, at.1 + dv * t);
-    let base = phi.max(least) / g;
+    let narrower = (window.u.1 - window.u.0).min(window.v.1 - window.v.0);
+    let base = (phi / g).max(narrower * 2f64.powi(BRACKET_SEED));
     let (u_domain, v_domain) = (net.knot_values_u().domain(), net.knot_values_v().domain());
     let inside = |(u, v): (f64, f64)| {
         window.holds((u, v))
@@ -759,7 +774,7 @@ pub(super) fn section(
             return Err(SectionError::Escalated(why));
         }
         sweep::Sweep::Declined(declined) => {
-            let out = reading.all().map_err(super::whole_reading_refused)?;
+            let out = Whole::read(reading, |r| r.all().map_err(super::whole_reading_refused))?;
             let section = listed(
                 pose,
                 Bracketed {
@@ -807,9 +822,10 @@ pub(super) fn section(
 pub(super) fn read_listing(
     reading: crate::ImplicitSection<'_>,
     decided: &[sweep::Critical],
-) -> Result<(crate::ssi::SsiOutcome, Witnesses), SectionError> {
+) -> Result<(Whole, Witnesses), SectionError> {
     let witnesses = Witnesses(witnesses(reading.boxes(), decided));
-    Ok((read_crossing(reading, decided)?, witnesses))
+    let whole = Whole::read(reading, |r| read_crossing(r, decided))?;
+    Ok((whole, witnesses))
 }
 
 /// The decided points' witnesses a crossing reading kept
@@ -1036,7 +1052,7 @@ pub(super) fn whole(
         None => reading,
     };
     let form = reading.form().clone();
-    let out = reading.all().map_err(super::whole_reading_refused)?;
+    let out = Whole::read(reading, |r| r.all().map_err(super::whole_reading_refused))?;
     listed(
         pose.clone(),
         Bracketed {
@@ -1062,6 +1078,47 @@ fn contact_reach(region: &SsiBoundaryContact) -> ChartReach {
 /// along").
 pub(super) const NODE_RAY: &str = "spline_node_ray";
 
+/// **The whole reading's outcome, each boundary region beside its row**
+/// ([`listed`]'s input): the branches the reading certified, and each
+/// region its boundary pass reported with its row
+/// ([`crate::ImplicitSection::region_rows`]), read off the one pass the
+/// outcome was.
+pub(super) struct Whole {
+    /// The outcome, its regions moved to `regions`.
+    out: crate::ssi::SsiOutcome,
+    /// Each region with its row, in the pass's order.
+    regions: Vec<RegionRow>,
+}
+
+impl Whole {
+    /// `reading`'s regions with their rows, then its outcome, read by
+    /// `all`, which consumes it.
+    ///
+    /// # Errors
+    ///
+    /// The pass's refusal, mapped ([`super::whole_reading_refused`]);
+    /// `all`'s; [`SectionError::Unaccounted`] where the outcome's
+    /// regions are not the ones the rows were read off.
+    pub(super) fn read<'a>(
+        reading: crate::ImplicitSection<'a>,
+        all: impl FnOnce(crate::ImplicitSection<'a>) -> Result<crate::ssi::SsiOutcome, SectionError>,
+    ) -> Result<Self, SectionError> {
+        let regions = reading
+            .region_rows()
+            .map_err(super::whole_reading_refused)?;
+        let mut out = all(reading)?;
+        let boundary = std::mem::take(&mut out.boundary);
+        if !boundary.iter().eq(regions.iter().map(|r| &r.region)) {
+            return Err(SectionError::Unaccounted {
+                cause: "the boundary regions' rows were read off another pass than the \
+                        outcome's"
+                    .to_owned(),
+            });
+        }
+        Ok(Self { out, regions })
+    }
+}
+
 /// **The whole reading's outcome as the section's components** (module
 /// docs), with the decided points it was handed, if any ([`Listing`]):
 ///
@@ -1079,17 +1136,21 @@ pub(super) const NODE_RAY: &str = "spline_node_ray";
 ///
 /// - each open branch carried as the reading fitted it, on its cells
 ///   ([`cells`]), an arc to a node carried on to it; a loop with no
-///   carrier.
+///   carrier;
+/// - each `Side` region's certified row an open arc along its side,
+///   carried as an open branch is ([`Whole`]); a region whose row
+///   refused carries that refusal ([`super::CarryRefusal::SideRow`]),
+///   and a `Corner` region no carrier.
 ///
 /// # Errors
 ///
 /// [`SectionError::Unaccounted`] for a branch that ends off the wall's
-/// rectangle; [`SectionError::Pinched`] as above, and
-/// [`SectionError::Escalated`] for a ray read in the band.
+/// rectangle; [`SectionError::Pinched`] as above, and [`SectionError::Escalated`]
+/// for a ray read in the band.
 fn listed(
     pose: SplineImplicitPose<f64>,
     partner: Bracketed<'_>,
-    out: crate::ssi::SsiOutcome,
+    Whole { out, regions }: Whole,
     listing: Option<&Listing<'_>>,
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
@@ -1170,6 +1231,19 @@ fn listed(
         };
         read.push((b, shape, minted));
     }
+    let mut unread = Vec::new();
+    for RegionRow { region, row } in regions {
+        match row {
+            Some(Ok(b)) => read.push((b, open(contact_reach(&region)), Ok([None, None]))),
+            Some(Err(e)) => unread.push((
+                region,
+                ClassCarrier::Fitted(Box::new(Err(super::CarryError::Refused(
+                    super::CarryRefusal::SideRow(e),
+                )))),
+            )),
+            None => unread.push((region, ClassCarrier::Unminted(super::NoCarrier::WallRegion))),
+        }
+    }
     for (n, ends) in at_node.iter().enumerate() {
         let mut claimed = [false; 4];
         for &(k, start, ray) in ends {
@@ -1211,7 +1285,7 @@ fn listed(
         })
         .collect();
     let meets = cells::apart(&mut arcs, band);
-    let mut components = Vec::with_capacity(read.len() + out.boundary.len());
+    let mut components = Vec::with_capacity(read.len() + unread.len());
     for (((b, shape, _), arc), meet) in read.iter().zip(arcs).zip(meets) {
         let witness = witness(b, pose.net(), partner);
         let carrier = match (arc, meet) {
@@ -1232,14 +1306,18 @@ fn listed(
             cut_ends: None,
         });
     }
-    components.extend(out.boundary.iter().map(|region| SectionComponent {
-        shape: open(contact_reach(region)),
-        winds: [false, false],
-        witness: None,
-        pad: 0.0,
-        carrier: ClassCarrier::Unminted(super::NoCarrier::WallRegion),
-        cut_ends: None,
-    }));
+    components.extend(
+        unread
+            .into_iter()
+            .map(|(region, carrier)| SectionComponent {
+                shape: open(contact_reach(&region)),
+                winds: [false, false],
+                witness: None,
+                pad: 0.0,
+                carrier,
+                cut_ends: None,
+            }),
+    );
     for (c, &witness) in decided.iter().zip(witnesses) {
         if c.kind == sweep::Kind::Touch {
             components.push(SectionComponent {
@@ -1641,6 +1719,40 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    /// The ramp `z = x/2`, `x = 2u − 1`, `y = v − ½` over `[0, 1]²`: its
+    /// point at the chart's middle is the origin.
+    fn centred_ramp() -> NurbsSurface<f64> {
+        let k = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control = [-1.0, 1.0]
+            .iter()
+            .flat_map(|&x| [Point3::new(x, -0.5, 0.5 * x), Point3::new(x, 0.5, 0.5 * x)])
+            .collect();
+        NurbsSurface::new(k.clone(), k, control, vec![1.0; 4]).unwrap()
+    }
+
+    /// **A wall point on the partner, at the origin, is bracketed.** The
+    /// plane `z = 0` through the centred ramp's middle point, which is the
+    /// origin: `φ` there is zero, so the height's own first step is none,
+    /// and the doubling starts from the window's seed. The bracket closes
+    /// in on the point itself. Red against a seed read off `φ` alone, or
+    /// off the point's distance from the plane's origin (both zero here).
+    #[test]
+    fn a_wall_point_on_the_partner_at_the_origin_is_bracketed() {
+        let through = (Point3::origin(), Vec3::new(0.0, 0.0, 1.0));
+        let (q, pad) = bracket(
+            &centred_ramp(),
+            on(&plane(through)),
+            (0.5, 0.5),
+            everywhere(),
+        )
+        .expect("the plane crosses the wall at the point");
+        assert!(
+            q.distance(Point3::origin()) <= 1e-15,
+            "the witness is the wall's point: {q:?}"
+        );
+        assert!(pad < 1e-6, "the bracket closes in on the point: {pad:e}");
     }
 
     /// The dome `z = −(x − ½)² − (y − ½)²` over `[0, 1]²`, its top `z = 0`
