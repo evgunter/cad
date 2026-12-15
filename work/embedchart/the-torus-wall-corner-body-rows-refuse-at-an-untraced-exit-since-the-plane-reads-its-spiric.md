@@ -2,9 +2,10 @@
 id: the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric
 kind: issue
 title: The torus-wall-corner body rows still refuse Departure on a plane cap against its torus after the plane reads its spiric (PR 8050), at an exit no one has traced, and the lens now takes 74 s at opt-level 1
-status: open
+status: dispatched
+branch: embedchart/spiric-exit
 opened: 2026-12-03
-priority: P2
+priority: P0
 cost: M
 pr: 9422
 ---
