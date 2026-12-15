@@ -28,3 +28,4 @@
 - 2026-12-15 — Took GREEN's `main-red-a-holed-cylinder-walls-interval-trim-overflows-its-stack` (P1, E) by `git mv`; note left on GREEN's log. Branch `pickup/holed-cylinder-stack`.
 - 2026-12-15 — Closed `main-red-a-holed-cylinder-walls-interval-trim-overflows-its-stack` and GREEN's dual-overflow row (PR 9396). Opt-0 kernel frames, not depth: the holed row's 78-frame stack is 2.09 MB, and `split_edge_landing` alone takes 538 KB. The opt-0 test job's threads now get 8 MiB.
 - 2026-12-15 — Took SECTARMS' `the-certified-endpoint-census-is-red-on-main-at-spline-face-after-pr-9281` (P0, E) by `git mv`. Branch `pickup/endpoint-census-spline-face`.
+- 2026-12-15 — Closed `the-certified-endpoint-census-is-red-on-main-at-spline-face-after-pr-9281` (PR 9403): `window_harmonics` asks its window's certification by name, and the row is re-pinned with its note. The census is still red on three topo files, noted on GREEN's census row.

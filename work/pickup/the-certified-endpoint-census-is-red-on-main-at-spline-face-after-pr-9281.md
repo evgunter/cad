@@ -2,10 +2,12 @@
 id: the-certified-endpoint-census-is-red-on-main-at-spline-face-after-pr-9281
 kind: issue
 title: The certified-endpoint census is red on main: spline_face.rs reads 42/41 against its pinned 36/35 since PR 9281
-status: open
+status: closed
 opened: 2026-12-15
 priority: P0
 cost: E
+closed: 2026-12-15
+pr: 9403
 ---
 
 
