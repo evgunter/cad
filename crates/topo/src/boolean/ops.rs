@@ -6822,12 +6822,14 @@ fn met_at_the_door(
 /// cells meet by**, decided at the carry's door: two vertices by their
 /// gap ([`vertices_meet`]), a vertex inside an edge by the census's own
 /// reading of a vertex on an edge's interior
-/// ([`crate::census::on_edge_interior_margin`]).
+/// ([`crate::census::on_edge_interior_margin`]), two edges by its reading
+/// of them meeting at a point ([`crate::census::edges_meet_at_a_point`]).
 ///
 /// # Errors
 ///
 /// As [`vertices_meet`]; [`BooleanError::JoinDesync`] for a meeting
-/// that is neither, or one this reading does not put on the other cell.
+/// that is none of these, or one this reading does not put where the
+/// carry did.
 /// The carry's placement confirmed the landing by this same reading at
 /// `band`, and refused it `Unread` wherever the reading escalated, so a
 /// vertex on an edge the door reads otherwise is a kernel defect.
