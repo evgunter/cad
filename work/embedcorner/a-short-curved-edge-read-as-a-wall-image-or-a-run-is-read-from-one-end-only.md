@@ -32,3 +32,10 @@ still stop at `E`'s other end `V′` when `V′` is in the cell:
 No witness reaches either: no measured body holds a cell with both ends of
 a short wall image, or of a short curve whose corner is a run. A fix is
 owed only when one does.
+
+No row pins the run arm's refusal either. With `run.is_some()` dropped
+from the far end's refusal in `graph_read`, every `topo` `injective::`
+row stays green, and so do the needle and oblique-cut rows (hosted
+probes 49629494127 and 49630686631, mutant MF2 of PR 9420). A
+run's far reading, if one is written, owes a row where `O` reads as a
+run and `O′` leaves `V′`. That row would also pin this refusal.
