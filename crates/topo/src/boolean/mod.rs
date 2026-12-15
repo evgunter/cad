@@ -4494,7 +4494,9 @@ pub enum BooleanError {
     /// blocker left is a JOIN lane, not `revert`:
     ///
     /// - **Sphere**: not gated here — the `(Plane, Sphere)` germ arm
-    ///   (exact C5 Circle) plus the extent-certified fallback cut-in.
+    ///   (exact C5 Circle) plus the extent-certified fallback cut-in
+    ///   against a plane or a sphere; on the fallback its pairs with a
+    ///   cylinder, torus, cone or NURBS face are the section pass's.
     /// - **Torus**: not gated up front — its pairs meet the same typed
     ///   doors under ∖ and ∩ as under ∪: the crossing layer's, the
     ///   no-crossings section pass, the join catch-all below, and this
@@ -4535,13 +4537,14 @@ pub enum BooleanError {
     ///   not change this).
     /// - **NURBS**: not gated up front, as the torus. Its pairs meet
     ///   typed doors under every op — the spline crossing lanes', the
-    ///   germ frame's, the held pierce's, and the fallback's extent
-    ///   test, which is unwritable for the kind
-    ///   ([`BooleanError::NurbsExtentUnsupported`]) — though not always
-    ///   the same door under ∖ and ∩ as under ∪: the classification is
-    ///   op-dependent (an on-sector's Eq. 15.3 lump), so a cap shared
-    ///   with or stacked on the partner reaches the crossings path under
-    ///   one op and the extent re-gate under another.
+    ///   germ frame's, the held pierce's, and the fallback's section
+    ///   pass ([`BooleanError::FallbackExtentUnsupported`]), which reads
+    ///   a NURBS face against a plane, another spline face, a cylinder,
+    ///   a sphere or a torus and refuses it against a cone — though not
+    ///   always the same door under ∖ and ∩ as under ∪: the
+    ///   classification is op-dependent (an on-sector's Eq. 15.3 lump),
+    ///   so a cap shared with or stacked on the partner reaches the
+    ///   crossings path under one op and the fallback under another.
     ///
     /// **Two sites raise it, and [`PairRefusalSite`] says which.** The
     /// operand gate refuses UP FRONT, on the operands' kinds and boxes.
@@ -4577,32 +4580,6 @@ pub enum BooleanError {
         other_face: FaceKey,
         /// That face's kind: the other half of the germ pair.
         other_kind: geom::SurfaceKind,
-    },
-    /// The containment fallback's curved-EXTENT scan (M5 S13) met a
-    /// NURBS face. The extent test is UNWRITABLE for the kind with
-    /// what exists — `implicit_residual` is poison on a NURBS surface
-    /// and the only foot-point projection
-    /// (`NurbsSurface::project`) had no lane off `f64`. **Half of that
-    /// is now false**: M6-2 lifted the projection to any
-    /// bracket-carrying scalar (`impl<T: Bounds> NurbsSurface<T>`), so
-    /// the Interval-lane objection is retired. What still blocks the
-    /// extent test is the test ITSELF: `implicit_residual` is poison on
-    /// a NURBS surface, so a certified extent needs a written
-    /// projection-based extent argument — a foot point plus a bound on
-    /// how far the patch can reach past it — which nothing has
-    /// derived. The class stays RE-GATED at the fallback, explicitly
-    /// and pinned, reach first: a NURBS face whose certified box (its
-    /// control net's hull) meets no face of the other operand is
-    /// certified disjoint from it by the box, and a NURBS face that may
-    /// meet one refuses here, never the vertex-probe silence the S12
-    /// finding executed.
-    ///
-    /// A limit: an extent not built (row 2).
-    NurbsExtentUnsupported {
-        /// The operand carrying the NURBS face.
-        operand: Operand,
-        /// The face.
-        face: FaceKey,
     },
     /// The containment fallback's curved-extent scan (M5 S13) met a
     /// configuration it cannot certify: the no-crossings question
@@ -5373,8 +5350,6 @@ pub enum BooleanErrorKind {
     CrossingInsertion,
     /// [`BooleanError::CurvedPairUnsupported`].
     CurvedPairUnsupported,
-    /// [`BooleanError::NurbsExtentUnsupported`].
-    NurbsExtentUnsupported,
     /// [`BooleanError::FallbackExtentUnsupported`].
     FallbackExtentUnsupported,
     /// [`BooleanError::SpheresMeet`].
@@ -5672,7 +5647,6 @@ impl BooleanError {
             Self::ClassificationInvariant { .. } => BooleanErrorKind::ClassificationInvariant,
             Self::CrossingInsertion { .. } => BooleanErrorKind::CrossingInsertion,
             Self::CurvedPairUnsupported { .. } => BooleanErrorKind::CurvedPairUnsupported,
-            Self::NurbsExtentUnsupported { .. } => BooleanErrorKind::NurbsExtentUnsupported,
             Self::FallbackExtentUnsupported { .. } => BooleanErrorKind::FallbackExtentUnsupported,
             Self::SpheresMeet { .. } => BooleanErrorKind::SpheresMeet,
             Self::GermFrameUnsupported { .. } => BooleanErrorKind::GermFrameUnsupported,
@@ -5817,7 +5791,6 @@ impl BooleanError {
             | Self::CrossingsAlongAContactLine { .. }
             | Self::PartnerAlongFace { .. }
             | Self::CurvedPairUnsupported { .. }
-            | Self::NurbsExtentUnsupported { .. }
             | Self::FallbackExtentUnsupported { .. }
             | Self::SpheresMeet { .. }
             | Self::GermFrameUnsupported { .. }
@@ -6334,15 +6307,6 @@ impl BooleanError {
                 other_kind.word(),
                 op.map_or(String::new(), |op| format!(" {}", op_noun(op))),
                 meeting_recourse(kind.word()),
-            ),
-            Self::NurbsExtentUnsupported { operand, .. } => write!(
-                f,
-                "the Boolean found no crossing between the two solids and cannot yet \
-                 check whether the {} operand's spline (NURBS) face lies inside or \
-                 outside the other, so it refuses rather than guess. Recourse: make \
-                 the solids' boundaries cross, or build that face from planes, \
-                 cylinders or spheres",
-                operand_word(*operand),
             ),
             // No operand is named: the raise sites pass the operand being
             // scanned, which is not always the one whose face the refusal cites.
@@ -11402,10 +11366,6 @@ mod tests {
                 other_face: face,
                 other_kind: geom::SurfaceKind::Plane,
             },
-            BooleanError::NurbsExtentUnsupported {
-                operand: Operand::A,
-                face,
-            },
             BooleanError::FallbackExtentUnsupported {
                 operand: Operand::A,
                 face,
@@ -11604,7 +11564,6 @@ mod tests {
                 BooleanErrorKind::ClassificationInvariant => "ClassificationInvariant",
                 BooleanErrorKind::CrossingInsertion => "CrossingInsertion",
                 BooleanErrorKind::CurvedPairUnsupported => "CurvedPairUnsupported",
-                BooleanErrorKind::NurbsExtentUnsupported => "NurbsExtentUnsupported",
                 BooleanErrorKind::FallbackExtentUnsupported => "FallbackExtentUnsupported",
                 BooleanErrorKind::SpheresMeet => "SpheresMeet",
                 BooleanErrorKind::GermFrameUnsupported => "GermFrameUnsupported",

@@ -4346,8 +4346,9 @@ fn meeting_on_rim<T: geom::StoresFoot>(
 ///   [`CurvedEvent::Pierce`]: the first, the sweep reading the fragments
 ///   again. A meeting outside the trim is no event of this face.
 /// - With no meeting on the face, each end is placed on it
-///   ([`crate::contain::placement_on_carrier`]) and recorded
-///   where it lies: on a vertex, on an edge (split there), or inside.
+///   ([`crate::contain::placement_unheld`]) and recorded where it lies:
+///   on a vertex, on an edge (split there), or inside, citing the
+///   in-trim foot its distance was decided Zero from.
 ///
 /// # Errors
 ///
@@ -4449,7 +4450,7 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
     }
     let mut recorded = false;
     for (w, pw) in ends {
-        let (placement, on, chart) = crate::contain::placement_unheld(y, face, pw, band)
+        let (placement, on, foot) = crate::contain::placement_unheld(y, face, pw, band)
             .map_err(|e| esc(e, x_is.other(), face))?;
         match placement {
             CurvedPlacement::Trim(Some(FaceContainment::OnVertex(vy))) => {
@@ -4469,10 +4470,13 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
                 push_vv(contacts, x_is, w, wy, on);
             }
             CurvedPlacement::Trim(Some(FaceContainment::In)) => {
-                push_vf(contacts, x_is, w, face, on);
-                if let Some(uv) = chart {
-                    contacts.chart_point(x_is, w, face, uv);
-                }
+                let Some(foot) = foot else {
+                    return Err(BooleanError::ClassificationInvariant {
+                        what: "spline face: an end placed in the trim names no foot",
+                    });
+                };
+                push_vf(contacts, x_is, w, face, Some(foot.margin));
+                contacts.chart_point(x_is, w, face, foot.uv);
             }
             // OffCarrier → Out (a reading: an edge's end is not held on the
             // face's carrier, and one off it is not on the face).
@@ -7187,8 +7191,8 @@ fn vertex_on_curved_face_at<T: Decide + crate::props::AtRestPolicy>(
         // planar sweep writes ([`vertex_on_face`]).
         Some(FaceContainment::In) => {
             push_vf(contacts, x_is, vx, face, on_carrier);
-            if let Some(uv) = chart {
-                contacts.chart_point(x_is, vx, face, uv);
+            if let Some(foot) = chart {
+                contacts.chart_point(x_is, vx, face, foot.uv);
             }
             return Ok((Placement::Recorded, None));
         }

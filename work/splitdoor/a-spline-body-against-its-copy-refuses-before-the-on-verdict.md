@@ -23,4 +23,4 @@ Probe: `curved_copy_against_itself::curved_copy_sweep` (ignored), its three spli
 
 ## Owed
 
-A spline carrier the ladder can compare (`coincide/the-carrier-ladder-cannot-read-a-spline-carrier-so-coincident-spline-faces-never-merge`), then the same path the analytic copies take: the pair settled one carrier and held for the shells' `On` verdict. The NURBS re-gate in `boolean::ops::sphere_extent_scan` and the pair-scoped gate would each have to admit a settled spline pair.
+A spline carrier the ladder can compare (`coincide/the-carrier-ladder-cannot-read-a-spline-carrier-so-coincident-spline-faces-never-merge`), then the same path the analytic copies take: the pair settled one carrier and held for the shells' `On` verdict. The pair-scoped gate would have to admit a settled spline pair. (The fallback's NURBS re-gate this sentence also named is retired, 2026-12-14, `sectarms/flush-regate`: a NURBS face's fallback pairs are the section pass's, which holds a settled pair for the shells' `On` verdict.)
