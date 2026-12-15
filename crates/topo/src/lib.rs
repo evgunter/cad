@@ -152,6 +152,8 @@ pub(crate) mod carve;
 mod cell;
 pub mod cell_region;
 pub(crate) mod census;
+#[allow(dead_code)]
+pub(crate) mod review_probe;
 pub(crate) mod chain_parity;
 pub mod chart;
 pub(crate) mod chart_groups;

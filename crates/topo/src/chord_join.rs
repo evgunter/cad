@@ -5786,6 +5786,17 @@ impl ChordJoiner {
             self.place_strut(body, oldf, lone, kept, tol)?;
             return Ok(minted);
         }
+        crate::review_probe::log(
+            "join",
+            &format!(
+                "first={} second={} strut={} stands_in={:?} minted={}",
+                plan.first.is_some(),
+                plan.second.is_some(),
+                plan.strut.is_some(),
+                plan.stands_in,
+                minted.len()
+            ),
+        );
         self.log_mints(plan, &minted, &divided)?;
         // Ring re-homing (`laringmv`, the lkemr/ring-placement mirror
         // site): whenever the FIRST mef divided a face that still owns
@@ -5820,6 +5831,14 @@ impl ChordJoiner {
         divided: &[FaceKey],
     ) -> Result<(), JoinError> {
         if let (Some(edge), &[copy]) = (plan.stands_in, minted) {
+            if crate::review_probe::drop_copy() {
+                crate::review_probe::log("copy-dropped", &format!("{copy:?} of {edge:?}"));
+                if std::env::var("REVIEW_MISFILE").is_ok() {
+                    self.chords.push((copy, divided[0]));
+                }
+                return Ok(());
+            }
+            crate::review_probe::log("copy", &format!("{copy:?} of {edge:?}"));
             return self
                 .copies
                 .push((copy, edge))

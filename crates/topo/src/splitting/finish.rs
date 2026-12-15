@@ -336,7 +336,14 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
         rows: &mut Vec<crate::Coincidence>,
         band: geom_core::Band,
     ) -> Result<SplitContacts, SplitFinishError> {
-        let mut out = self.edge_pairs(copied, rows)?;
+        let mut out = match self.edge_pairs(copied, rows) {
+            Ok(out) => out,
+            Err(e) => {
+                crate::review_probe::log("pairs-err", &format!("{e:?}"));
+                return Err(e);
+            }
+        };
+        crate::review_probe::log("pairs", &format!("{out:?} ROWS {rows:?}"));
         self.one_run_vertices(one_run, rows, band, &mut out)?;
         Ok(out)
     }
@@ -680,8 +687,18 @@ impl<'a, T: Real> Sides<'a, T> {
                 .any(|&(n, f)| n == e || f == e),
             _ => false,
         };
+        for r in roots(&edge_rows) {
+            if pieced(r) {
+                crate::review_probe::log("pieced-copy-root", &format!("{r:?}"));
+            }
+        }
+        if self.naming.sections.is_empty() && !self.naming.edge_pieces.rows().is_empty() {
+            crate::review_probe::log("uncut-pieces", &format!("{:?} joins {:?}", self.naming.edge_pieces.rows(), self.naming.edge_joins));
+        }
         lineage = copied(lineage, cells(self.naming.vertex_copies.rows()), &|_| false);
-        lineage = copied(lineage, edge_rows.clone(), &pieced);
+        if std::env::var("REVIEW_NO_EDGE_LINEAGE").is_err() {
+            lineage = copied(lineage, edge_rows.clone(), &pieced);
+        }
         for root in roots(self.naming.edge_pieces.rows()) {
             // Each piece and the copies the cut made of it.
             let pieces: Vec<EdgeKey> = Descent::of(root, self.naming.edge_pieces.rows())
@@ -718,6 +735,7 @@ impl<'a, T: Real> Sides<'a, T> {
                     && !minted.contains(&Cell::Vertex(j.vertex))
                 {
                     minted.push(Cell::Vertex(j.vertex));
+                    crate::review_probe::log("tangency-minted", &format!("{:?} sections {}", j.vertex, self.naming.sections.len()));
                 }
             }
             lineage = stated(
@@ -744,6 +762,29 @@ impl<'a, T: Real> Sides<'a, T> {
             .map(|(new, from)| (new, self.naming.face_absorbed.survivor(from)))
             .filter(|&(new, from)| new != from)
             .collect();
+        {
+            let rs = roots(&fragments);
+            for &(new, from) in self.naming.face_fragments.rows() {
+                if section(new) || section(from) { continue; }
+                let sv = self.naming.face_absorbed.survivor(from);
+                if sv != from {
+                    crate::review_probe::log("remap-from", &format!("{new:?} from {from:?} -> {sv:?} section={} newabsorbed={}", section(sv), self.naming.face_absorbed.get(new).is_some()));
+                }
+            }
+            for r in roots(self.naming.face_fragments.rows()) {
+                if !section(r) && !rs.contains(&r) {
+                    crate::review_probe::log("undivided-touch", &format!("{r:?}"));
+                }
+            }
+            for &(chord, face) in &self.naming.section_chords {
+                let at = lineage.joined(Cell::Edge(chord));
+                let held = bodies.iter().any(|b| at.held_by(b));
+                let r = self.naming.face_fragments.root(face);
+                if held && !rs.contains(&r) {
+                    crate::review_probe::log("chord-root-miss", &format!("{chord:?} face {face:?} root {r:?} section_root={}", section(r)));
+                }
+            }
+        }
         for root in roots(&fragments) {
             let pieces: Vec<FaceKey> = Descent::of(root, &fragments).cells().collect();
             // The section chords the join minted dividing the face or one

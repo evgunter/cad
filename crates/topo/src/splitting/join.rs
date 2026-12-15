@@ -131,6 +131,7 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<(Vec<CompletedSection>, JoinRows), JoinError> {
+    crate::review_probe::log("split-begin", "");
     let exact = order::exact_band().map_err(JoinError::Band)?;
 
     // The null edges' above ends (role resolution is key membership).
@@ -269,6 +270,7 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
         copies: st.joiner.take_copies(),
         chords: st.joiner.take_chords(),
     };
+    crate::review_probe::log("split-copies", &format!("{}", rows.copies.rows().len()));
     Ok((st.completed, rows))
 }
 
@@ -1394,6 +1396,7 @@ impl Tree {
             match over.as_slice() {
                 [(a, ea), (b, eb)] if ea != eb => slit.push([*a, *b]),
                 _ => {
+                    crate::review_probe::log("slit-refused", &format!("{}", over.len()));
                     return Err(JoinError::SectionInvariant {
                         face,
                         what: "a tree edge of a section loop has other than two distinct copies \

@@ -1509,6 +1509,8 @@ where
     // Every cell each side holds is one the split's lineage states.
     sides
         .accounted(operand)
+        .inspect(|()| crate::review_probe::log("accounted", "ok"))
+        .inspect_err(|e| crate::review_probe::log("accounted", &format!("{e:?}")))
         .map_err(|desync| SplitError::from(SplitFinishError::Desync(desync)))?;
     // The operand's records ride each side through the split's lineage,
     // a record the cut parts across the cut retired, and each side's gate
