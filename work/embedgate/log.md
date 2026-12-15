@@ -366,3 +366,7 @@
   - Gate side: retype the refusal truthfully, as a point meeting no vertex names, and pin both tests to it. The row drops to P3, since its own case occurs in no measured body.
   - Door side: I asked HELDRECORDS to own minting the vertex in the carry.
 - 2026-12-15 (orchestrator): HELDRECORDS owns the door fix as `work/heldrecords/a-bridge-union-carries-a-touch-line-onto-two-edges-tangent-at-a-point-no-vertex-names` (P1, PR 9371), with lane heldrecords/bridge-touch-end started. This is a gate-landing blocker on their slate.
+- 2026-12-15 (orchestrator): my edge-curve ruling is revised from (B) to a record-named point. HELDRECORDS showed, and I verified on main (crates/topo/README.md ~1055, the carry paragraph), that ratified text has a crossing of two edge interiors backed by its EE record. No door mints a vertex there (one would be JoinableVertexAtRest); the boolean decides the meeting at its door and the landing cites that decision.
+  - The meeting point is therefore named by the record plus the door's cited decision, not by a position the gate reads.
+  - Unit: retargeted at `the-gate-has-no-tie-reading-for-two-edges-crossing-inside-a-solid`, widened to tangent meetings and lines/circles. A record without a cited decision refuses typed. The census may only check the decision, never supply it.
+  - HELDRECORDS' carry fix (Landing::minted citing the door's meeting decision) is the supply side.
