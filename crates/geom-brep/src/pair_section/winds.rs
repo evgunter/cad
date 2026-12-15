@@ -211,6 +211,8 @@ enum Channel {
 /// of a computed value (`Real::from_computed`, the point itself on the
 /// interval lane).
 fn lift(v: f64) -> Interval {
+    // from_computed: owed(constants-spelled-through-from-computed) — lift: exact f64 values lifted
+    //   to concrete Interval, a constant embed spelled as computed
     <Interval as geom_core::Real>::from_computed(v)
 }
 

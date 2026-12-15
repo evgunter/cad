@@ -36,7 +36,8 @@ fn verdict(body: &Body<f64>, edges: &[EdgeKey]) -> BatteryVerdict<f64> {
     run_battery(
         &BlendRequest {
             body,
-            edges: edges.to_vec(),
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(edges.to_vec()),
             size: geom_core::Size::fixture(RHO),
         },
         Band::linear(tol()).unwrap(),
@@ -120,7 +121,7 @@ fn a_disc_rim_records_its_joints_and_its_supports() {
     let expected: Vec<[RowCell; 2]> = chain
         .junctions
         .iter()
-        .map(|j| [walk[j.arriving()].edge, walk[j.leaving()].edge].map(edge))
+        .map(|j| [walk[j.arriving()].edge(), walk[j.leaving()].edge()].map(edge))
         .collect();
     assert_eq!(
         joints.iter().map(|r| r.cells).collect::<Vec<_>>(),

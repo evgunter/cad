@@ -32,19 +32,43 @@ fn fnv(bytes: &[u8]) -> u64 {
 fn meshes() -> Vec<(&'static str, mesh::Mesh)> {
     common::acceptance_bodies()
         .into_iter()
-        .map(|(name, body, delta)| (name, tessellate(&body, delta, Tol::witness()).unwrap()))
+        .map(|(name, body, delta)| {
+            (
+                name,
+                tessellate(
+                    &topo::test_support::finished(
+                        "the body",
+                        body.clone(),
+                        geom_core::Tol::witness(),
+                    ),
+                    delta,
+                    Tol::witness(),
+                )
+                .unwrap(),
+            )
+        })
         .collect()
 }
 
 fn binary_of(mesh: &mesh::Mesh) -> Vec<u8> {
     let mut out = Vec::new();
-    write_binary(mesh, &BinaryOptions::default(), &mut out).unwrap();
+    write_binary(
+        &mesh::read_bounds(mesh).expect("the mesh bounds a region"),
+        &BinaryOptions::default(),
+        &mut out,
+    )
+    .unwrap();
     out
 }
 
 fn ascii_of(mesh: &mesh::Mesh) -> Vec<u8> {
     let mut out = Vec::new();
-    write_ascii(mesh, &AsciiOptions::default(), &mut out).unwrap();
+    write_ascii(
+        &mesh::read_bounds(mesh).expect("the mesh bounds a region"),
+        &AsciiOptions::default(),
+        &mut out,
+    )
+    .unwrap();
     out
 }
 
@@ -281,7 +305,7 @@ fn the_acceptance_exports_agree_are_honest_and_are_byte_identical() {
     let named = {
         let mut out = Vec::new();
         write_ascii(
-            by_name("l_prism"),
+            &mesh::read_bounds(by_name("l_prism")).expect("the mesh bounds a region"),
             &AsciiOptions {
                 solid_name: SolidName::new("widget-7").unwrap(),
             },
@@ -327,7 +351,7 @@ fn the_acceptance_exports_agree_are_honest_and_are_byte_identical() {
         match SolidName::new(name) {
             Ok(validated) => {
                 write_ascii(
-                    by_name("l_prism"),
+                    &mesh::read_bounds(by_name("l_prism")).expect("the mesh bounds a region"),
                     &AsciiOptions {
                         solid_name: validated,
                     },
@@ -370,7 +394,12 @@ fn the_acceptance_exports_agree_are_honest_and_are_byte_identical() {
         // against this freshly rebuilt one — the single retessellation
         // here serves both writers, and comparing a writer's output to
         // itself would assert nothing.
-        let rebuilt_mesh = tessellate(&body, delta, Tol::witness()).unwrap();
+        let rebuilt_mesh = tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            delta,
+            Tol::witness(),
+        )
+        .unwrap();
         let rebuilt = binary_of(&rebuilt_mesh);
         let first = by_name(name);
         let a = binary_of(first);
@@ -403,10 +432,20 @@ fn the_acceptance_exports_agree_are_honest_and_are_byte_identical() {
 fn coarse_cone_apex_fan_writes() {
     for k in 0..400 {
         let delta = 0.2 * 0.985f64.powi(k);
-        let mesh = tessellate(&common::cone(), delta, Tol::witness()).unwrap();
+        let mesh = tessellate(
+            &topo::test_support::finished("the body", common::cone(), geom_core::Tol::witness()),
+            delta,
+            Tol::witness(),
+        )
+        .unwrap();
         let mut out = Vec::new();
         assert!(
-            write_binary(&mesh, &BinaryOptions::default(), &mut out).is_ok(),
+            write_binary(
+                &mesh::read_bounds(&mesh).expect("the mesh bounds a region"),
+                &BinaryOptions::default(),
+                &mut out
+            )
+            .is_ok(),
             "the cone at δ {delta} carries a degenerate triangle again"
         );
     }
@@ -414,25 +453,74 @@ fn coarse_cone_apex_fan_writes() {
 
 #[test]
 fn degenerate_mesh_is_refused_typed() {
-    // Hand-build a mesh with a geometrically degenerate triangle
-    // (distinct indices, collinear points): the writer must fail loud.
+    // Hand-build a closed mesh, a tetrahedron, and add a triangle with two
+    // corners at one position (distinct indices): no edge, so the read
+    // passes it, and no normal, so the writer must fail loud.
+    let p = |x: f64, y: f64, z: f64| geom_core::Point3::new(x, y, z);
     let mesh = mesh::Mesh {
         positions: vec![
-            geom_core::Point3::new(0.0, 0.0, 0.0),
-            geom_core::Point3::new(1.0, 0.0, 0.0),
-            geom_core::Point3::new(2.0, 0.0, 0.0),
+            p(0.0, 0.0, 0.0),
+            p(1.0, 0.0, 0.0),
+            p(0.0, 1.0, 0.0),
+            p(0.0, 0.0, 1.0),
+            p(0.0, 0.0, 0.0),
         ],
         patches: vec![mesh::FacePatch {
+            solid: Default::default(),
             face: Default::default(),
-            triangles: vec![[0, 1, 2]],
+            triangles: vec![[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2], [0, 4, 1]],
         }],
         boundaries: vec![],
+        chordal: 1.0,
     };
+    let bounds = mesh::read_bounds(&mesh).expect("the tetrahedron bounds a region");
     let mut out = Vec::new();
-    match write_binary(&mesh, &BinaryOptions::default(), &mut out) {
+    match write_binary(&bounds, &BinaryOptions::default(), &mut out) {
         Err(stl::StlError::DegenerateTriangle { triangle }) => {
-            assert_eq!(triangle, [0, 1, 2]);
+            assert_eq!(triangle, [0, 4, 1]);
         }
+        other => panic!("expected DegenerateTriangle, got {other:?}"),
+    }
+}
+
+/// **A triangle of three distinct corners on one line passes the read and
+/// is refused by the writers**: a tetrahedron whose edge `a → b` carries
+/// its midpoint `m`, one face split there and the other closed by the
+/// filler `(a, b, m)`, which has no area. By coordinate every edge
+/// balances, so the read passes it (no area, no winding); its normal is
+/// zero in f64 too, so the writers refuse it typed rather than write a
+/// zeroed one.
+#[test]
+fn a_collinear_triangle_passes_the_read_and_the_writers_refuse_it() {
+    let p = |x: f64, y: f64, z: f64| geom_core::Point3::new(x, y, z);
+    // a, b, c, d, then m, the midpoint of a → b.
+    let mesh = mesh::Mesh {
+        positions: vec![
+            p(0.0, 0.0, 0.0),
+            p(2.0, 0.0, 0.0),
+            p(0.0, 2.0, 0.0),
+            p(0.0, 0.0, 2.0),
+            p(1.0, 0.0, 0.0),
+        ],
+        patches: vec![mesh::FacePatch {
+            solid: Default::default(),
+            face: Default::default(),
+            triangles: vec![
+                [0, 2, 4],
+                [4, 2, 1],
+                [0, 1, 3],
+                [1, 2, 3],
+                [0, 3, 2],
+                [0, 4, 1],
+            ],
+        }],
+        boundaries: vec![],
+        chordal: 1.0,
+    };
+    let bounds = mesh::read_bounds(&mesh).expect("the filler has no area and balances");
+    let mut out = Vec::new();
+    match write_binary(&bounds, &BinaryOptions::default(), &mut out) {
+        Err(stl::StlError::DegenerateTriangle { triangle }) => assert_eq!(triangle, [0, 4, 1]),
         other => panic!("expected DegenerateTriangle, got {other:?}"),
     }
 }

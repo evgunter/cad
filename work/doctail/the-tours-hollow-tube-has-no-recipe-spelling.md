@@ -2,10 +2,13 @@
 id: the-tours-hollow-tube-has-no-recipe-spelling
 kind: issue
 title: The tour's hollow tube is built only through the sweep door: no scene authors Node::HollowTube
-status: open
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: M
+closed: 2026-12-11
+pr: 8978
+branch: doctail/tour-hollow-tube
 ---
 
 
@@ -34,3 +37,14 @@ made visible"), so they are not wrong to call it.
    for face, the way `tubewall` already holds the hollow door's outer
    walls equal to the solid door's.
 3. Failing that, a new montage stop.
+
+## Closed (2026-12-11, PR 8978)
+
+Option 2: `tubewall`'s windowed hollow elbow gains a recipe twin,
+`tubewall::recipe_elbow`, one placed `Node::HollowTube` held equal to
+the sweep door's body (census, stored bits, triangle counts per face
+class, corners, V and A to the bit). Option 1 was declined: the only
+document scene with a hand-built hollow tube is `ring`, whose subject
+is the profile door's holed revolve. The prelude's `TubeWindow`
+awkwardness is filed as
+`work/pydoor/the-preludes-tube-window-is-not-the-tube-nodes.md`.

@@ -42,7 +42,9 @@ pub(crate) fn loop_half_edges(
         .get_loop(lk)
         .ok_or(TessellateError::MissingEntity { what: "loop" })?;
     let LoopBoundary::Cycle { first } = lp.boundary else {
-        return Err(TessellateError::EmptyLoop { face });
+        unreachable!(
+            "face {face:?} of a finished body has an empty loop, which tier 2 refuses at rest"
+        );
     };
     let cycle = body
         .loop_cycle(first)
@@ -66,23 +68,29 @@ pub(crate) fn loop_half_edges(
 /// the two in [`mod@crate::tessellate`], the pole/seam one in
 /// [`crate::trimmed`], `planar`'s crossing
 /// bookkeeping and [`crate::validate::check_mesh`]'s manifoldness
-/// census. The censuses themselves are deliberately NOT unified: they
-/// ask different questions (which edges to count at all, what count is
-/// legal, whether winding is tracked), and folding them together would
-/// state a shared conclusion they do not share. What they do share is
-/// this key.
+/// census. `check_mesh` and the cross-face census where the patches
+/// join (`tessellate::joined`, and `join::census`'s trigger) ask one
+/// question of each edge they count, read from
+/// [`crate::validate::EdgeUses`]; the others ask different ones (which
+/// edges to count at all, what count is legal, whether winding is
+/// tracked), and folding them together would state a shared conclusion
+/// they do not share. What they all share is this key.
 pub(crate) const fn edge_key(a: u32, b: u32) -> (u32, u32) {
     if a < b { (a, b) } else { (b, a) }
 }
 
-/// A triangle's three sides, each as its [`edge_key`]: the one spelling
-/// of "the sides of a triangle" every census of side uses reads.
+/// A triangle's three sides as it traverses them, in its winding: the
+/// one spelling of "the sides of a triangle", for a census that reads
+/// direction.
+pub(crate) const fn directed_sides(t: [u32; 3]) -> [(u32, u32); 3] {
+    [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])]
+}
+
+/// A triangle's three sides, each as its [`edge_key`]: [`directed_sides`]
+/// for a census that does not read direction.
 pub(crate) const fn sides(t: [u32; 3]) -> [(u32, u32); 3] {
-    [
-        edge_key(t[0], t[1]),
-        edge_key(t[1], t[2]),
-        edge_key(t[2], t[0]),
-    ]
+    let [x, y, z] = directed_sides(t);
+    [edge_key(x.0, x.1), edge_key(y.0, y.1), edge_key(z.0, z.1)]
 }
 
 /// The edge incident to an IDENTIFIED vertex that this patch uses more
@@ -126,8 +134,8 @@ pub(crate) fn overused_identified_edge_in(
 /// raw through [`Body::get_curve_geom`] rather than through
 /// [`topo::EdgeView`], whose curve link panics:
 /// [`TessellateError::MissingEntity`] for a stale edge (`"edge"`) or a
-/// curve key it names that does not resolve (`"edge curve"`), and
-/// [`TessellateError::NullScaffoldEdge`] for null scaffolding.
+/// curve key it names that does not resolve (`"edge curve"`). A finished
+/// body holds no null scaffolding (tier 2 refuses it at rest).
 pub(crate) fn edge_curve(
     body: &Body<f64>,
     ek: EdgeKey,
@@ -138,7 +146,10 @@ pub(crate) fn edge_curve(
     body.get_curve_geom(edge.curve)
         .ok_or(TessellateError::MissingEntity { what: "edge curve" })?
         .certified()
-        .ok_or(TessellateError::NullScaffoldEdge { edge: ek })
+        .map_or_else(
+            || unreachable!("a finished body's edge {ek:?} is null scaffolding"),
+            Ok,
+        )
 }
 
 #[cfg(all(test, debug_assertions))]

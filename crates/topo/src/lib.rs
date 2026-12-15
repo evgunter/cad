@@ -164,6 +164,7 @@ pub mod construction;
 pub mod contact;
 mod contain;
 mod contain_loop;
+pub mod copy_out;
 pub mod cover;
 pub mod entity;
 pub mod euler;
@@ -182,6 +183,7 @@ pub(crate) mod fuse;
 pub mod geometry;
 pub(crate) mod glue;
 pub(crate) mod injective;
+pub(crate) mod order_two;
 pub(crate) mod region;
 mod rim_wedge;
 pub(crate) mod ruled_region;
@@ -371,6 +373,88 @@ pub mod test_support {
     use geom_core::Real;
 
     use crate::body::Body;
+
+    /// **How many approximating slots' certificates the finish read, and
+    /// how many it derived, since the last call** (O5,
+    /// [`crate::SurfaceSlot::offset`]); the call resets both. Counted on
+    /// this thread: a row reads it about the finish it just ran.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn offset_reads() -> (usize, usize) {
+        crate::validate::offset_read_tally::take()
+    }
+
+    /// **An approximating slot at `T` holding the `f64` fit's
+    /// certificate as a stale one** ([`crate::SurfaceSlot::stale_for_tests`]):
+    /// `approx`'s spec read at `T`, the certificate the `f64` fit derived
+    /// held as `T` holds a record (nothing at a dual), with a support
+    /// that is not the slot's surface, so a finish derives. A row's
+    /// fixture for an approximating face at any scalar, a scalar that
+    /// holds no fit included.
+    #[cfg(any(test, feature = "test-support"))]
+    #[allow(clippy::panic)]
+    pub fn stale_approx_slot<T: Real>(
+        approx: &geom_brep::CertifiedOffset,
+        tol: geom_core::Tol,
+    ) -> crate::SurfaceSlot<T> {
+        struct Stamped(geom::OffsetCertificate);
+        impl<T: Real> geom_core::CertifyHalf<T> for Stamped {
+            type Record = geom::OffsetCertificate;
+            type Finding = core::convert::Infallible;
+            fn run(self) -> Result<geom::OffsetCertificate, core::convert::Infallible> {
+                Ok(self.0)
+            }
+        }
+        fn hold<T: Real>(
+            stamp: geom::OffsetCertificate,
+            classified: geom::OffsetClassification,
+        ) -> Result<(crate::HeldOffset<T>, geom::OffsetClassification), core::convert::Infallible>
+        {
+            Ok((T::certified(Stamped(stamp))?, classified))
+        }
+        let classified = geom_brep::run_classification(tol)
+            .unwrap_or_else(|e| panic!("the run's band forms: {e:?}"));
+        let (held, classified) = match hold::<T>(*approx.certificate(), classified) {
+            Ok(pair) => pair,
+            Err(never) => match never {},
+        };
+        let spec = approx
+            .surface()
+            .spec_at(geom_core::test_support::fixture::<T>);
+        crate::SurfaceSlot::stale_for_tests(spec, held, classified)
+    }
+
+    /// **The class reading of two faces of two bodies**
+    /// (`[topo.one-record.token]`, [`crate::one_record::mint_across`]):
+    /// `candidate`'s record listed first, each face moving with its
+    /// closure under same-record adjacency. `Ok` where a record holds the
+    /// class; the first listed's refusal where none does. A row's window
+    /// onto the reading where no operation reaches it (two tori the
+    /// glue's pair reading never proposes).
+    ///
+    /// # Errors
+    ///
+    /// [`crate::ClassUnheld`] against `candidate`'s record, where no
+    /// record holds.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn class_reading<T: geom_brep::ScalarLanes>(
+        candidate: (&Body<T>, crate::FaceKey),
+        moving: (&Body<T>, crate::FaceKey),
+        band: geom_core::Band,
+    ) -> Result<(), crate::ClassUnheld> {
+        let wearer = |(body, f): (&Body<T>, crate::FaceKey)| {
+            let face = body.proven_face(f).record();
+            crate::one_record::Wearer {
+                record: face.surface,
+                face: f,
+                facing: face.sense,
+                moves: crate::one_record::moved_closure(body, &[f]),
+            }
+        };
+        let class = [(0, wearer(candidate)), (1, wearer(moving))];
+        crate::one_record::mint_across(&[candidate.0, moving.0], &class, band)
+            .map(drop)
+            .map_err(|unheld| unheld.refusal)
+    }
 
     #[cfg(any(test, feature = "test-support"))]
     pub use crate::validate::unconfirmed;
@@ -789,6 +873,7 @@ pub mod test_support {
     /// a datum no construction mints (a cone's seam off square to its
     /// axis) builds the body and then restates its carrier. Returns
     /// whether `key` was live.
+    #[allow(clippy::panic)]
     pub fn restate_surface<T: Real>(
         body: &mut Body<T>,
         key: crate::SurfaceKey,
@@ -796,7 +881,10 @@ pub mod test_support {
     ) -> bool {
         body.surfaces
             .get_mut(key)
-            .map(|s| *s = surface.into())
+            .map(|s| {
+                *s = crate::SurfaceSlot::plain(surface)
+                    .unwrap_or_else(|e| panic!("a test's plain surface: {e}"));
+            })
             .is_some()
     }
 
@@ -924,7 +1012,8 @@ pub mod test_support {
     /// A replay is a dual's finished body and a box scalar's leaf
     /// ([`crate::AtRestPolicy::leaf`]): taken through the one taker door
     /// ([`crate::take`]), which at a dual passes it through and at the
-    /// box scalars runs tier 3.
+    /// box scalars finishes it (a `⊔`'s gate once per value, relogged at
+    /// each take).
     impl<T: crate::AtRestPolicy<Leaf = crate::Replay<T>>> Finishing for crate::Replay<T>
     where
         T::Finished: Clone,
@@ -1722,6 +1811,23 @@ pub mod test_support {
         };
         crate::solid_contain::point_in_face(body, face, normal, p, band)
     }
+
+    /// **The general lane's refusal of a carrier in band of its wall**,
+    /// as the mint's derivation answers it: the image's door refused, and
+    /// the refusal ends as the wall's incidence read, undecided in the
+    /// band (never definite). A fitted image is admitted where it is
+    /// derived, so a carrier the band cannot place on its wall reads this,
+    /// never an image handed back unadmitted. The one home of the
+    /// predicate the in-band derivation rows of `topo` and `sweep` pin.
+    pub fn refused_in_band<T: Real>(
+        got: &Result<geom_brep::Pcurve<T>, crate::PcurveMintError>,
+    ) -> bool {
+        matches!(
+            got,
+            Err(crate::PcurveMintError::Certify { error, .. })
+                if geom_brep::IncidenceRead::of(error).is_some_and(|read| !read.is_definite())
+        )
+    }
 }
 mod edge_wedge;
 #[cfg(test)]
@@ -1838,7 +1944,10 @@ pub use geom_brep::{
     EdgeDescription, EdgeDescriptionSpec, Pcurve, PcurveCache, PcurveCertifyError, SharedRow,
     Structural, SurfacePair,
 };
-pub use geometry::{CurveKey, Pending, PointKey, SurfaceKey, SurfaceMiss, SurfaceSlot};
+pub use geometry::{
+    ApproxRead, CurveKey, HeldOffset, Pending, PointKey, SurfaceKey, SurfaceMiss, SurfaceSlot,
+    UncertifiedApprox,
+};
 pub use instance::{
     GraftKeys, graft_disjoint, graft_disjoint_all, graft_disjoint_all_keyed, per_part_gate_owed,
 };
@@ -1849,8 +1958,8 @@ pub use merge_faces::{
 pub use null::CurveGeom;
 pub use offset_axial::{is_axial, offset_charts_together};
 pub use offset_derive::{
-    CornerVerdict, SectionLane, SectionLaneOf, SectionVerdict, ValueAnswer, root_along,
-    section_near,
+    CornerVerdict, LevelRow, SectionLane, SectionLaneOf, SectionVerdict, ValueAnswer,
+    plane_wall_level_row, root_along, section_near,
 };
 pub use offset_general::offset_surfaces_together;
 pub use offset_nappe::{Nappe, face_nappe, group_nappe};
@@ -1905,14 +2014,14 @@ pub use chord_join::{
     SectionPinMiss, TangentArc,
 };
 pub use face_boxes::{FaceBox, FaceBoxes};
-#[cfg(debug_assertions)]
-pub use finish::finishes_on_this_thread;
 pub use finish::{
-    AssembleError, Assembled, Built, CensusDecision, CensusEscalation, Censused, CensusedLeaf,
-    Completed, CompletedAssembled, FindingFamily, FinishedBody, HeldKind, KernelOnly, LeafBody,
-    MoveError, NotFinished, Replay, finish, finish_assembled, points_in_session_box,
-    session_box_at, take,
+    AssembleError, Assembled, BOX_SCALAR_LEAVES_ARE_FINISHED, Built, CensusDecision,
+    CensusEscalation, Censused, CensusedLeaf, Completed, CompletedAssembled, FindingFamily,
+    FinishedBody, HeldKind, KeptVerdict, KernelOnly, LeafBody, LeafCensus, MoveError, NotFinished,
+    Replay, finish, finish_assembled, points_in_session_box, session_box_at, take,
 };
+#[cfg(debug_assertions)]
+pub use finish::{finishes_on_this_thread, gates_on_this_thread};
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use mirror::{Reflection, mirror_body};
@@ -1959,6 +2068,8 @@ pub use validate::{
     validate_pseudomanifold, validate_pseudomanifold_certificate,
     validate_pseudomanifold_certificate_structural, validate_pseudomanifold_structural,
 };
+#[cfg(test)]
+mod narrow_faces_rows;
 #[cfg(test)]
 mod pending_face_rows;
 #[cfg(test)]

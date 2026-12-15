@@ -377,11 +377,11 @@ fn a_boundary_past_undecided_ground_is_proven_different() {
     assert_eq!(different.kind(), DifferenceKind::BuildsDifferently);
     let named: Vec<_> = different
         .evidence()
-        .verdicts
-        .nodes
-        .values()
-        .flat_map(|d| d.flip)
-        .map(|f| (f.predicate, f.from, f.to))
+        .turns()
+        .filter_map(|t| match t {
+            editor_core::Turn::Verdict { flip, .. } => Some((flip.predicate, flip.from, flip.to)),
+            editor_core::Turn::Structure(_) => None,
+        })
         .collect();
     assert!(
         named.iter().any(|(p, from, to)| *p == "path_junction_turn"
@@ -447,11 +447,11 @@ fn a_gap_between_two_lines_is_proven_different_below_the_crossing() {
     );
     let named: Vec<_> = different
         .evidence()
-        .verdicts
-        .nodes
-        .values()
-        .flat_map(|d| d.flip)
-        .map(|f| (f.predicate, f.from, f.to))
+        .turns()
+        .filter_map(|t| match t {
+            editor_core::Turn::Verdict { flip, .. } => Some((flip.predicate, flip.from, flip.to)),
+            editor_core::Turn::Structure(_) => None,
+        })
         .collect();
     assert!(
         named.iter().any(|(p, from, to)| *p == "segment_gap"
@@ -943,7 +943,7 @@ fn the_directed_search_proves_ground_on_the_plate_the_level_drive_cannot() {
 /// Red where the `f64` lane's interval re-read of a curved face runs on
 /// the log (`topo::props`' `lifted_closed_form` without its `unlogged`
 /// scope): the witness records each premise once more than the leaf,
-/// and the leaf is refused `flip_crossing` with no turn named.
+/// and the leaf is refused `parted`.
 #[test]
 fn the_plates_narrow_hole_radius_leaves_certify_against_their_witness() {
     let (doc, field, _) = plate();

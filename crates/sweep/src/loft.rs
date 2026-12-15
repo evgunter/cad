@@ -856,18 +856,15 @@ impl<T: Decide, L: SectionLoop<T>> SectionsAtT<'_, T, L> {
     /// point is finite.
     fn first_not_finite(&self) -> Option<usize> {
         match self {
-            Self::Loops(sections) => sections.iter().position(|loops| {
-                !loops
-                    .iter()
-                    .all(|lp| loop_all(lp.as_profile_loop(), T::is_bounded))
-            }),
+            Self::Loops(sections) => sections
+                .iter()
+                .position(|loops| !loops.iter().all(|lp| loop_all(lp, T::is_bounded))),
             Self::Validated(sections) => {
                 sections.iter().position(|p| !profile_all(p, T::is_bounded))
             }
-            Self::Swept(profile) => (!profile
-                .iter()
-                .all(|lp| loop_all(lp.as_profile_loop(), T::is_bounded)))
-            .then_some(0),
+            Self::Swept(profile) => {
+                (!profile.iter().all(|lp| loop_all(lp, T::is_bounded))).then_some(0)
+            }
         }
     }
 }
@@ -1146,6 +1143,9 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
         profile::SegmentKind::Line { .. } => {
             // A crease value is structure: the strip's `u` knots are the
             // sections' sub-arc breaks `k/m`, unioned, so a constant.
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: a crease value of the compatible strip's u knots (the sections' sub-arc
+            //   breaks k/m and a line's 0 and 1, unioned), where a line section is cut
             let at = |u: f64| seg.a + (seg.b - seg.a) * T::from_f64(u);
             let points: Vec<Point2<T>> = core::iter::once(seg.a)
                 .chain(cuts.iter().map(|&u| at(u)))
@@ -1181,6 +1181,9 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
                 }
                 // `s` is `u·m − k` on structure (`u` a break of the strip's
                 // knots), a constant.
+                // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+                //   place: a crease's place on its sub-arc, u·m − k, arithmetic at f64 on the
+                //   strip's u knots
                 let from_middle = geom_brep::sub_arc_angle_at_fraction(T::from_f64(s), tan_q);
                 let into = T::integer(k) + T::lit(geom_core::lit!(0.5)) + from_middle / delta;
                 Ok(into / steps)
@@ -1766,11 +1769,11 @@ pub(crate) fn loft_profiles_construction<T: Decide + topo::AtRestPolicy>(
 }
 
 /// Whether `holds` of every value of `lp`.
-fn loop_all<T: Real>(lp: &profile::ProfileLoop<T>, holds: impl Fn(T) -> bool + Copy) -> bool {
+fn loop_all<T: Decide, L: SectionLoop<T>>(lp: &L, holds: impl Fn(T) -> bool + Copy) -> bool {
     lp.vertices().iter().all(|p| point_all(p, holds))
-        && lp.segments().iter().all(|s| match s {
+        && lp.stored_segments().all(|s| match s {
             profile::Segment::Line => true,
-            profile::Segment::Arc(arc) => arc_all(arc, holds),
+            profile::Segment::Arc(arc) => arc_all(&arc, holds),
         })
 }
 

@@ -37,7 +37,6 @@ use crate::common;
 use common::*;
 use geom_core::Tol;
 use std::time::Instant;
-use topo::Body;
 
 /// Reps per row after a warm-up (S65's own option-B pricing used 40).
 const REPS: u32 = 40;
@@ -51,7 +50,7 @@ fn issue897_guard_cost_report() {
     if !armed() {
         return;
     }
-    let bodies: Vec<(&str, Body<f64>)> = vec![
+    let bodies: Vec<(&str, topo::AtRestBody<f64>)> = vec![
         ("ball", ball()),
         ("cone", cone()),
         ("l_prism", l_prism()),
