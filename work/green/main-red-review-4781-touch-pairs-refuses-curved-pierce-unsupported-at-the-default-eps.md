@@ -37,6 +37,10 @@ orders (`-y` and `full height`), each of its four ops refused
 EdgeKey(2v1), .. }`. The row admits that refusal only for a `cyl ` pair
 past its headroom (`review_4781_r1_probes.rs:447`), so a box on a seam at
 300 m falls outside what it admits.
+At 1e-12 the lines read `past_headroom=true`. The four ops refused are
+`Union`, `AMinusB`, `BMinusA` and `Meet`, in both orders (`ab`, `ba`):
+`full height` refuses on `EdgeKey(1v1)`, `-y` on `EdgeKey(2v1)`, and
+the face is `FaceKey(2v1)` in every line.
 
 ## Done when
 
