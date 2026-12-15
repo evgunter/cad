@@ -178,6 +178,18 @@ impl Rows {
     }
 }
 
+/// Whether this run is the ε 1e-12 row. There a census's dearest cases
+/// run one op per row, because one op of theirs alone takes tens of
+/// minutes
+/// (`work/sectarms/the-lofted-cylinders-cut-booleans-take-minutes-each-at-eps-1e-12.md`).
+pub fn at_1e_12() -> bool {
+    test_utils::kernel_limit::at_row(Tol::witness().eps(), &[1e-12])
+}
+
+/// Each op alone, as one-op parts ([`Rows::Part`]): [`SIX`]' names in
+/// the order of the rows that run them at ε 1e-12.
+pub const ONE_OP: [&[&str]; 6] = [&["O∩B"], &["B∩O"], &["O∪B"], &["B∪O"], &["O∖B"], &["B∖O"]];
+
 /// How far a volume `v` may read from its oracle beyond the brackets.
 pub fn band(v: f64) -> f64 {
     1e-6 * v.abs().max(1.0)

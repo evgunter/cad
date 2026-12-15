@@ -54,8 +54,8 @@ use geom_core::Tol;
 use topo::AtRestBody;
 
 use crate::common::op_census::{
-    COARSE, PARTS, Rows, Run, Stops, Unmeasured, assert_one_meet, band, kernel_invariant, measure,
-    names_its_own_face, result_volume, runs,
+    COARSE, ONE_OP, PARTS, Rows, Run, Stops, Unmeasured, assert_one_meet, at_1e_12, band,
+    kernel_invariant, measure, names_its_own_face, result_volume, runs,
 };
 use crate::common::torus_walls::vessel_cavity;
 use sweep::test_support::{finished, loft_prism, lofted_cylinder};
@@ -372,46 +372,94 @@ fn all_three(rows: &Rows) {
     }
 }
 
-/// Every op of every placement of the three operands but [`DEAREST`].
+/// The cases that run one op per row at ε 1e-12 ([`at_1e_12`]), where
+/// one op of theirs alone takes many minutes: [`DEAREST`], and the loft
+/// prism's slab, whose ops build or refuse in seconds at the default ε
+/// and take five to eight minutes each at 1e-12
+/// (`work/sectarms/the-lofted-cylinders-cut-booleans-take-minutes-each-at-eps-1e-12.md`).
+const DEAR_AT_1E_12: [&str; 2] = [DEAREST, "loft prism / slab through the walls"];
+
+/// Every op of every placement of the three operands but [`DEAREST`] (at
+/// ε 1e-12, but [`DEAR_AT_1E_12`]).
 #[test]
 fn no_spline_or_spiric_operand_builds_wrong() {
-    all_three(&Rows::Cases {
-        whole: &[],
-        except: &[DEAREST],
-    });
+    let except: &'static [&'static str] = if at_1e_12() {
+        &DEAR_AT_1E_12
+    } else {
+        &[DEAREST]
+    };
+    all_three(&Rows::Cases { whole: &[], except });
 }
 
-/// [`DEAREST`], one row per part ([`PARTS`]).
+/// [`DEAREST`], one row per part ([`PARTS`]), but at ε 1e-12, where
+/// [`a_slab_through_the_lofted_cylinders_wall_at_1e_12`] runs it.
 mod a_slab_through_the_lofted_cylinders_wall {
-    use super::{DEAREST, PARTS, Rows, all_three};
+    use super::{DEAREST, PARTS, Rows, all_three, at_1e_12};
+    fn part(ops: &'static [&'static str]) {
+        if !at_1e_12() {
+            all_three(&Rows::Part { case: DEAREST, ops });
+        }
+    }
     #[test]
     fn o_union_b() {
-        all_three(&Rows::Part {
-            case: DEAREST,
-            ops: PARTS[0],
-        });
+        part(PARTS[0]);
     }
     #[test]
     fn b_union_o() {
-        all_three(&Rows::Part {
-            case: DEAREST,
-            ops: PARTS[1],
-        });
+        part(PARTS[1]);
     }
     #[test]
     fn o_less_b() {
-        all_three(&Rows::Part {
-            case: DEAREST,
-            ops: PARTS[2],
-        });
+        part(PARTS[2]);
     }
     #[test]
     fn b_meet_o_and_b_less_o() {
-        all_three(&Rows::Part {
-            case: DEAREST,
-            ops: PARTS[3],
-        });
+        part(PARTS[3]);
     }
+}
+
+/// At ε 1e-12 only, one row per op ([`ONE_OP`]) of each of
+/// [`DEAR_AT_1E_12`]: each builds its op's two operands and that op.
+macro_rules! one_op_rows {
+    ($($module:ident => $case:expr;)*) => {$(
+        mod $module {
+            use super::{ONE_OP, Rows, all_three, at_1e_12};
+            fn one(ops: &'static [&'static str]) {
+                if at_1e_12() {
+                    all_three(&Rows::Part { case: $case, ops });
+                }
+            }
+            #[test]
+            fn o_meet_b() {
+                one(ONE_OP[0]);
+            }
+            #[test]
+            fn b_meet_o() {
+                one(ONE_OP[1]);
+            }
+            #[test]
+            fn o_union_b() {
+                one(ONE_OP[2]);
+            }
+            #[test]
+            fn b_union_o() {
+                one(ONE_OP[3]);
+            }
+            #[test]
+            fn o_less_b() {
+                one(ONE_OP[4]);
+            }
+            #[test]
+            fn b_less_o() {
+                one(ONE_OP[5]);
+            }
+        }
+    )*};
+}
+
+one_op_rows! {
+    a_slab_through_the_lofted_cylinders_wall_at_1e_12 => super::DEAR_AT_1E_12[0];
+    a_slab_through_the_loft_prisms_walls_at_1e_12 => super::DEAR_AT_1E_12[1];
 }
 
 /// **A poke into the cavity's torus band builds**: the brick's wall
