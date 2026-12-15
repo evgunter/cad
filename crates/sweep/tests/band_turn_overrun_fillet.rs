@@ -1264,11 +1264,12 @@ fn a_short_near_edge_refuses_foot_inside_a_face_for_the_fillet_too() {
 /// **The needle's fillet is embedded wherever it builds**: at `10°`,
 /// `3°` and `1°` the built body, asked whole at the gate's budgets
 /// (`clearance::embedded`, depth [`topo::clearance::DEFAULT_MAX_CELL_DEPTH`],
-/// 65,536 pairs), is `Embedded`. At `1°` the fillet's cylinder meets the
-/// near band's plane across an ellipse arc `6e-6` long, a corner at each
-/// end in one cell, read on both faces from both ends of the arc
-/// (`topo`'s `injective::far_through`). Red if either face of that pair
-/// reads the arc from one end alone.
+/// 65,536 pairs), is `Embedded`. All three build at the default band; at
+/// another, one that does not is stood down. At `1°` the fillet's
+/// cylinder meets the near band's plane across an ellipse arc `6e-6`
+/// long, a corner at each end in one cell, read on both faces from both
+/// ends of the arc (`topo`'s `injective::far_through`). Red if either
+/// face of that pair reads the arc from one end alone.
 #[test]
 fn the_needles_fillet_is_embedded_wherever_it_builds() {
     let band = geom_core::Band::linear(tol()).expect("the run's band");
@@ -1284,12 +1285,25 @@ fn the_needles_fillet_is_embedded_wherever_it_builds() {
             [-e.cos(), e.sin(), 0.0],
         ));
         let what = format!("the needle at {eps}°");
-        let out = filleted(&body, &edges, D, &what).unwrap_or_else(|e| {
-            panic!(
+        let out = match filleted(&body, &edges, D, &what) {
+            Ok(out) => out,
+            // A coarser band may escalate the build, as the needle's own
+            // row pins at the default band alone.
+            Err(e) if band.zero() != 1e-9 => {
+                test_utils::vacuity::stood_down(
+                    &what,
+                    &format!(
+                        "it does not build at this band, so its embedding is not asked: {}",
+                        e.render(geom_brep::recourse::Reading::Build)
+                    ),
+                );
+                continue;
+            }
+            Err(e) => panic!(
                 "{what}: builds, got {e_at}",
                 e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        });
+            ),
+        };
         let of = topo::geometric(&out.body, tol())
             .unwrap_or_else(|findings| panic!("{what}: tier 3 refuses the body: {findings:?}"));
         let faces = out.body.faces().map(|(k, _)| k).collect();
