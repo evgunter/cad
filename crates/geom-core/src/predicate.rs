@@ -1973,6 +1973,23 @@ pub const UNREADABLE_FILE_MARGIN_NOTE: &str = concat!(
     crate::to_the_files_writer!()
 );
 
+/// **A decision's story** (DESIGN `[tolerance.recourse]` (i)), written
+/// once per decision in the kernel that decides it: the *headline*, one
+/// line in the decision's lever comparing things the person made; the
+/// *account*, the mechanism, beside it; and the *levers*, the closed
+/// set of things the person can change, first the one the headline is
+/// in, as data each door spells for itself. Its numbers are told
+/// quantities, said in whatever notation the reader's door chooses.
+#[derive(Clone, Debug)]
+pub struct Story<L> {
+    /// The one line.
+    pub headline: crate::told::Sentence,
+    /// The mechanism.
+    pub account: crate::told::Sentence,
+    /// What can be changed, the headline's lever first.
+    pub levers: Vec<L>,
+}
+
 /// **The recourse, labelled**: `Recourse: {action}`, the one spelling
 /// of the label a refusal's way through opens with.
 #[derive(Clone, Copy, Debug)]
@@ -2495,6 +2512,17 @@ impl MarginDiag {
         }
     }
 
+    /// **[`Self::worst`] over readings either of which may be absent**:
+    /// the one present, or the worst of both; `None` where neither is.
+    /// The fold a decision that notes its Zeros one by one keeps.
+    #[must_use]
+    pub fn worst_of(held: Option<Self>, other: Option<Self>) -> Option<Self> {
+        match (held, other) {
+            (Some(held), Some(other)) => Some(held.worst(other)),
+            (held, other) => held.or(other),
+        }
+    }
+
     /// **The larger of two misses**, each a reading of a distance (a
     /// quantity never below zero), as one reading of the larger quantity:
     /// the larger of two values, each within its reading, lies at or above
@@ -2521,6 +2549,17 @@ impl MarginDiag {
                 }
             }
             _ => Self::INVALID,
+        }
+    }
+
+    /// **Whether the reading reaches zero**: a value at it, or an
+    /// enclosure from at or below it to at or above it. A question of the
+    /// reading's sign, never its number; `false` where it was poisoned.
+    pub(crate) fn holds_zero(self) -> bool {
+        match self.0 {
+            Reading::Value(m, ..) => m == 0.0,
+            Reading::Enclosure { lo, hi, .. } => lo <= 0.0 && 0.0 <= hi,
+            Reading::Invalid => false,
         }
     }
 

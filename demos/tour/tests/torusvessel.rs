@@ -19,8 +19,12 @@ mod the_sectioned_vessel {
     fn the_sectioned_vessel_meshes_to_its_measured_volume() {
         let tol = Tol::witness();
         let body = sectioned(tol);
-        let mesh = pncad::mesh::tessellate(&body, SCENE_DELTA, tol)
-            .unwrap_or_else(|e| panic!("the sectioned vessel meshes: {e:?}"));
+        let mesh = pncad::mesh::tessellate(
+            &demo_tour::booleans::at_rest(&body, pncad::geom_core::Tol::witness()),
+            SCENE_DELTA,
+            tol,
+        )
+        .unwrap_or_else(|e| panic!("the sectioned vessel meshes: {e:?}"));
         pncad::mesh::validate::check_mesh(&mesh)
             .unwrap_or_else(|e| panic!("the sectioned vessel's mesh: {e:?}"));
         let props = pncad::topo::mass_properties(

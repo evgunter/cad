@@ -2169,6 +2169,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::OneRecordUncertified
         | BooleanErrorKind::Join
         | BooleanErrorKind::GraftRecertify
+        | BooleanErrorKind::KnownRowUncertified
         | BooleanErrorKind::Pieces
         | BooleanErrorKind::Revert
         | BooleanErrorKind::EdgeInFace
@@ -2731,12 +2732,6 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "planar_lane_rows.rs",
         "two_roots_within_the_band_of_each_other_on_the_face_refuse",
         "BooleanDecision::of_plane_coincidence",
-        1,
-    ),
-    (
-        "face_reading_rows.rs",
-        "a_spline_crossing_within_its_reach_of_the_trim_refuses",
-        "BooleanDecision::Containment",
         1,
     ),
     ("recl.rs", "recl_edges", "Coincide::EdgeOnEdge", 2),

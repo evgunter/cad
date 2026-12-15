@@ -926,7 +926,11 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    of two edges overlapping along one line or one curve it reads their
    two material wedges as tier 3′ does, and refuses them overlapping or
    unread; a record of two edges crossing at a point is read for the
-   meeting alone. A record no census lane
+   meeting alone. Two edges tier 3 finds leaving a vertex along one
+   line or one curve are a coincidence it hands to the gate, which
+   refuses the pair `UnrecordedContact` where no edge–edge record of it
+   is handed over, and otherwise reads its sides as it confirms the
+   record. A record no census lane
    can read (the lane says so where it declines:
    `ContactReach::NoLane`) is held on its citation only where no
    reading decides its two cells apart. The tangent locus reads a face
@@ -1051,12 +1055,18 @@ reparents only within one shell (`EulerOpError::CrossShell`).
      inferred), a curved one as a curve touch; a crossing of two edge
      interiors has no bound, and its edge-edge record backs it. Every op carries the records through
      one lineage, which states for each cell what the op made of it:
-     kept; substituted by a cell that holds its interior (a merge's
-     face, a join's edge, a seam); divided, into its pieces and the
-     cells the op minted between them, and the cells it removed, each
-     named; or removed whole. One carry, for the boolean and
-     every surgery verb alike, lands a record whose two cells the op kept
-     or substituted on their images by lineage, unread, each image on
+     held whole, by each of the cells it names, every one holding its
+     interior: the cell itself, its copies, or a cell that took it in (a
+     merge's face, a join's edge, a seam); divided, into its pieces and
+     the cells the op minted between them, and the cells it removed,
+     each named; or removed whole. A cut copies each cell lying on it
+     once per run of material it bounds there (a vertex on the plane, or
+     an edge lying in it, copied onto each side whose material reaches
+     it, and twice onto a side whose material lies on both sides of it),
+     and states each copy where it mints it; the cell is held by each
+     copy. One carry, for the boolean and
+     every surgery verb alike, lands a record whose two cells the op held
+     on their images by lineage, unread, each image on
      its cell's carrier and holding its old interior and the record read
      where it was minted; it puts each pair drawn from a divided cell's
      images, or from an image that does not hold its cell's geometry (a
@@ -1219,9 +1229,9 @@ reparents only within one shell (`EulerOpError::CrossShell`).
   stores what the must-carry rule reads over its span. The iso-family
   arm and the carrier reading each read a carrier, so a boolean whose
   join makes two of its input edges one on either records that
-  reading's Zero, the most a carrier misses its family or the other
-  carrier by, as one coincidence row naming the two
-  (`DecisionSite::CarrierJoin`, one carrier
+  reading's Zero, the largest its class gates decided on the family or
+  the most a carrier misses the other carrier by, as one coincidence
+  row naming the two (`DecisionSite::CarrierJoin`, one carrier
   continuing) for the `unproven-coincidence` lint ([coincidence]); a
   join of two pieces of one input edge is that edge read twice, and a
   join of two edges whose descriptions name one surface pair that
@@ -2131,7 +2141,8 @@ reads no extent.
   each side in the order of its pairs, then the runs' records in arena
   order; for a merge, the run's arena-first member's record first; for
   the n-ary fold, member order, each member's records in its face order;
-  for a half revolve, the first cap's. One reading computes it for every
+  for a half revolve, the first cap's; for import, the file's order. One
+  reading computes it for every
   act (`one_record::mint`, `one_record::mint_across`), in list order,
   stopping at the first record that holds. A record also worn by a face
   outside the class is not preferred: the act moves only the class's
