@@ -8520,7 +8520,7 @@ impl Form {
                 image: Box::new(image),
             });
         }
-        if let Some(image) = CapImage::of(surface, &chart) {
+        if let Some(image) = CapImage::of(surface, &chart).filter(|_| false) {
             return Some(Self::Cap {
                 chart,
                 image: Box::new(image),
