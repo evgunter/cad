@@ -43,7 +43,7 @@ failure-output = "immediate-final"
 #    1.6 s  sweep::all wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_off_the_grid_at_both_scalars (local dev, two grids at both scalars)
 #    2.6 s  sweep::all wedge_end_doors::a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt (local dev, three bodies in six poses and three tilts)
 #            sweep::all wedge_end_doors::the_moved_tie_fact_matches_a_fresh_read_of_the_image (a boolean, five motions and five tier 3 reads; untimed)
-#  256 s    sweep::all wedge_end_doors::a_nested_aligned_touch_answers_every_op (CI's closure config, opt 1; its `fat ∖ thin` spends the pair budget, work/embedgate/the-nested-kiss-pair-spends-the-pair-budget-where-it-refused-second-order-at-once)
+#    0.26–0.40 s  sweep::all wedge_end_doors::a_nested_aligned_touch_answers_every_op (CI's closure config, opt 1, this box and PR 9405's review; four booleans, `fat ∖ thin` refused SecondOrder at its cusp across a tie)
 #   25 s    sweep::all a_tied_vertex_is_kept_as_a_fact::a_solid_holding_a_tied_vertex_is_read_at_second_order (local dev; both halves read, half 0's crease by the tie reading's same-side case, and its shared arcs asked alone)
 #    5.1 s dev   sweep::all a_tied_vertex_is_kept_as_a_fact::a_bore_rims_cap_and_wall_asked_alone_are_embedded_at_their_touch (the cap and the wall alone: two azimuths × two normals × every pose)
 #    3.4 s  sweep::all a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it (local dev, five poses of six booleans)

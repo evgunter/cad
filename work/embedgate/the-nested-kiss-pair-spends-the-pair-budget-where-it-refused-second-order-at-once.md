@@ -2,10 +2,11 @@
 id: the-nested-kiss-pair-spends-the-pair-budget-where-it-refused-second-order-at-once
 kind: issue
 title: Since the cusp reads only an edge both faces own (PR 9341), a pair of curved faces across an edge-edge tie with opposed normals splits to the pair budget, about 256 s, where it refused SecondOrder at once
-status: open
+status: closed
 opened: 2026-12-15
 priority: P2
 cost: M
+closed: 2026-12-15
 ---
 
 
@@ -54,3 +55,25 @@ corner-to-corner case 9341 guards), keep going to the separators.
 Until then, `wedge_end_doors::a_nested_aligned_touch_answers_every_op`
 is pinned to any one embedding refusal on `3v1`/`8v3`, and sits in the
 slow set at 256 s.
+
+## Resolution (2026-12-15)
+
+Across a tie, the cusp is now read where the two faces leave the tied
+line on one side (`one_side_across_a_tie`, `crates/topo/src/injective.rs`).
+The name must be a tie whose faces own different edges of it, neither a
+slit, and each face must be presented by a side on the name. Then each
+face's own chart is read leaving its side into the face
+(`Presented::leaving`), and the cusp fires only where the two
+directions' dot product is decided positive. That reads the record's
+tie and each face's lift; nothing is sampled. A negative product is
+9341's corner-to-corner case, and it goes on to the separators as
+before.
+
+The pins:
+- `wedge_end_doors::a_nested_aligned_touch_answers_every_op` refuses
+  `Uncertified { 3v1, 8v3, Edge(3v1), SecondOrder }` again, in 0.26 s,
+  and leaves the slow set.
+- `record_ties::a_cusp_is_read_only_on_an_edge_both_faces_hold`'s
+  checkerboard still refuses `Departure` at a piece of the cut edge.
+- With the one-side check dropped, that checkerboard refuses
+  `SecondOrder` instead, and its row goes red (mutant run, 2026-12-15).
