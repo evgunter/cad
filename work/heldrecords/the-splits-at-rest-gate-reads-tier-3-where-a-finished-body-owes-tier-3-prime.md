@@ -276,3 +276,12 @@ that waits on it):
   `a-split-side-whose-census-escalates-in-band-refuses-as-not-at-rest`;
 - the verdict log's class:
   `a-census-run-at-a-door-moves-a-nodes-verdict-log-diagnoses-and-witness-replay-parity`.
+
+## 2026-12-15 — the figure-eight blocker closed (`heldrecords/edge-copies`, PR 9340)
+
+`the-figure-eight-plate-fixture-touches-itself-along-its-pinch-and-is-finished-with-no-record`
+is closed: the split now states the copies it makes of an edge lying in
+its plane, and the figure-eight's two sides pass the census on their
+records. The split also refuses a side holding a cell its lineage does
+not name (`FinishDesync::CellUnstated`). The other blockers listed
+above are untouched.
