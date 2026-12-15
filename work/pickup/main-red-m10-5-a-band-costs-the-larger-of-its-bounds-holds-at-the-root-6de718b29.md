@@ -2,10 +2,12 @@
 id: main-red-m10-5-a-band-costs-the-larger-of-its-bounds-holds-at-the-root-6de718b29
 kind: issue
 title: main red: editor-core m10_5_clearance_interval::a_band_costs_the_larger_of_its_bounds_not_their_sum at 6de718b29, the lower bound holds at the root where the row asks a depth refusal
-status: open
+status: closed
 opened: 2026-12-12
 priority: P2
 cost: C
+closed: 2026-12-15
+pr: 9430
 ---
 
 Found by the one-walk unit (PR 8456) running `editor-core`'s whole suite

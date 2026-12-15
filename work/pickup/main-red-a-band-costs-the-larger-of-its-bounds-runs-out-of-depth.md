@@ -2,9 +2,11 @@
 id: main-red-a-band-costs-the-larger-of-its-bounds-runs-out-of-depth
 kind: issue
 title: main red: editor-core m10_5_clearance_interval::a_band_costs_the_larger_of_its_bounds_not_their_sum panics, the lower bound running out of depth
-status: open
+status: closed
 opened: 2026-12-12
 priority: P1
+closed: 2026-12-15
+pr: 9430
 ---
 
 
