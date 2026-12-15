@@ -2635,7 +2635,7 @@ where
                         (pair.a.u.0.min(pair.b.u.0), pair.a.u.1.max(pair.b.u.1)),
                         (pair.a.v.0.min(pair.b.v.0), pair.a.v.1.max(pair.b.v.1)),
                     );
-                    if injective::monotone(&x.surface, hull.0, hull.1, band) {
+                    if injective::monotone(&x.surface, hull.0, hull.1) {
                         Outcome::Certified { corner: false }
                     } else {
                         Outcome::Split {
@@ -4142,6 +4142,7 @@ fn sheet_latitude(major_radius: Interval, minor_radius: Interval) -> (f64, f64) 
 fn measured_allowance<T: geom_core::Certifies>(
     body: &Body<T>,
     f: FaceView<'_, T>,
+    envelope: impl Fn(&geom_brep::PcurveCache<T>) -> T,
 ) -> crate::cover::RowAllowance<T> {
     let envelope = f
         .boundary_by_loop()
@@ -4150,9 +4151,7 @@ fn measured_allowance<T: geom_core::Certifies>(
             BoundaryMember::Edge { he, .. } => body.pcurve(he),
             BoundaryMember::Isolated { .. } => None,
         })
-        .fold(T::zero(), |widest, row| {
-            widest.max(row.certificate().envelope)
-        });
+        .fold(T::zero(), |widest, row| widest.max(envelope(row)));
     crate::cover::RowAllowance::measured(envelope)
 }
 
@@ -4273,7 +4272,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
         return unsupported("a face whose carrier does not certify");
     };
     let superset = |u, v| (u, v, Region::Trimmed);
-    let allowance = measured_allowance(body, f);
+    let allowance = measured_allowance(body, f, |row| row.certificate().envelope);
     // The chart window a torus, sheet, cylinder or sphere face's
     // boundary reads, in the channels its carrier reads; `None` off
     // those.
@@ -5212,6 +5211,7 @@ fn monotone_axes<T: CertifiedBounds>(p: &Pcurve<T>) -> [bool; 2] {
     let moves_monotone = |ch: &Channel<T>| match *ch {
         Channel::Angle { .. } => true,
         Channel::Free { a, b, .. } => zero(a) && zero(b),
+        Channel::Along(_) => false,
     };
     match p {
         Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => [true; 2],
@@ -6271,10 +6271,12 @@ fn turn_along<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> f64 {
 const LEAN: f64 = 2.0;
 
 /// **Where a touching split of two cells cuts `cell` of `root` on the axis it
-/// halves**: at the line on that axis of one of the
-/// face's reflex chart corners the cell holds strictly inside
-/// ([`injective::corner_cut`]), and at the midpoint where it holds none,
-/// or where that line does not strictly split the cell.
+/// halves**: at the line on that axis of one of the face's reflex
+/// chart corners the cell holds, inside it or on a side that line
+/// crosses, the line enclosed within the touch of the cut
+/// ([`injective::corner_cut`]), and at the midpoint where it holds
+/// none, where that line is enclosed wider, or where it does not
+/// strictly split the cell.
 ///
 /// No presentation reads a cell with a reflex corner strictly inside:
 /// the face's part of it is the cell less a quadrant
@@ -6283,8 +6285,10 @@ const LEAN: f64 = 2.0;
 /// halves each hold it on their common side, where the open-side
 /// reading presents them. One axis only: cut on both, the corner is at
 /// the four quarters' common corner, and each quarter holds the face
-/// opposite it across a vertex alone. The axis is the one halving
-/// would take ([`Axes::Metric`]).
+/// opposite it across a vertex alone. A corner on a side is cut across
+/// it the same way, at its line on the axis halving takes; a later split
+/// of a half may cut it again on the other axis, as a cell is halved.
+/// The axis is the one halving would take ([`Axes::Metric`]).
 ///
 /// Where it holds no such corner, at [`shared_cut`]'s place where there
 /// is one, `shared` the cell's face's edges the pair is near.
@@ -7573,10 +7577,12 @@ mod extent_rows {
         Pcurve::FocalSection(geom_brep::FocalImage {
             u0: 0.4,
             t0: 0.0,
-            v0: 2.0,
-            va: -0.6,
-            vb: 0.0,
-            vl: 0.0,
+            second: geom_brep::Channel::Free {
+                c: 2.0,
+                a: -0.6,
+                b: 0.0,
+                l: 0.0,
+            },
             beta: 0.3,
             sense,
         })
@@ -8857,8 +8863,11 @@ mod trv_rows {
         };
         for axis in 0..3 {
             let carrier = refusal(&|b| {
-                let Some(crate::SurfaceSlot::Described(Surface::Plane { frame, .. })) =
-                    b.surfaces.values_mut().next()
+                let Some(Surface::Plane { frame, .. }) = b
+                    .surfaces
+                    .values_mut()
+                    .next()
+                    .and_then(crate::SurfaceSlot::plain_mut_for_tests)
                 else {
                     panic!("a brick's faces are planes");
                 };

@@ -25,7 +25,7 @@ use editor_core::{
     FreeVar, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, UnitSym, VarName,
     evaluate, run_checks,
 };
-use geom_core::{Interval, Tol};
+use geom_core::{Interval, Sym, Tol};
 
 /// The slab's depth parameter, uniform over `1 ± half`.
 fn depth(r: &mut Recorder, half: f64) {
@@ -119,7 +119,7 @@ fn a_slab_placed_then_unioned_certifies_in_one_leaf() {
 }
 
 /// **A boxed loft's placements finish at the connectedness walk's take.**
-/// At `Interval` a loft over NURBS walls is a tier-2 leaf, and the shell
+/// At `Sym<Interval>` a loft over NURBS walls is a tier-2 leaf, and the shell
 /// door's take runs tier 3 on it. Its wall rims read their chart ends as
 /// their mints placed them, so check 7's rectangle certificate takes every
 /// wall and neither placement is a `NotAtRest` finding.
@@ -129,7 +129,9 @@ fn a_boxed_lofts_placements_finish_at_the_walks_take() {
     let (doc, loft) = crate::eval10_section_reads_the_nominal::square_loft_doc(0.5);
     let (doc, first) = crate::fixture::place(doc, loft);
     let (doc, second) = crate::fixture::place(doc, loft);
-    let w = Tol::witness().get().eps / 256.0;
+    // ±1 cm on the half-metre section, as `eval10`'s row widens the
+    // same loft (ε/256 at plain `Interval`; holds to about 7 cm here).
+    let w = 0.01;
     let mut axes = std::collections::BTreeMap::new();
     axes.insert(
         crate::eval10_section_reads_the_nominal::var(&doc),
@@ -139,7 +141,17 @@ fn a_boxed_lofts_placements_finish_at_the_walks_take() {
         param_box: Some(std::sync::Arc::new(ParamBox::from_axes(axes))),
         ..EvalOptions::default()
     };
-    let ev: Evaluation<Interval> = evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
+    crate::fixture::in_session(|| placements_body(&doc, loft, [first, second], &opts));
+}
+
+fn placements_body(
+    doc: &editor_core::ProfileDoc,
+    loft: editor_core::RecipeNodeId,
+    placements: [editor_core::RecipeNodeId; 2],
+    opts: &EvalOptions,
+) {
+    let ev: Evaluation<Sym<Interval>> =
+        evaluate(doc, None, &CancelToken::new(), opts, Tol::witness());
     assert!(
         ev.node_error(loft).is_none(),
         "the loft's leaf builds: {:?}",
@@ -155,14 +167,14 @@ fn a_boxed_lofts_placements_finish_at_the_walks_take() {
         ..ChecksConfig::default()
     };
     let report = run_checks(
-        &doc,
+        doc,
         &ev,
         &cfg,
         &editor_core::Stop::default(),
         Tol::witness(),
     )
     .expect("the walk runs");
-    for placement in [first, second] {
+    for placement in placements {
         let findings: Vec<_> = report
             .findings
             .iter()
@@ -212,7 +224,7 @@ fn review_probe_6371_union_after_a_box_extrude() {
 }
 
 /// **A union of a placed block and a placed boxed loft evaluates** at
-/// `Interval`: the union takes each member, and both finish, the loft's
+/// `Sym<Interval>`: the union takes each member, and both finish, the loft's
 /// walls reading their rims' chart ends as their mints placed them.
 #[test]
 fn a_union_of_a_block_and_a_boxed_loft_evaluates() {
@@ -240,7 +252,9 @@ fn a_union_of_a_block_and_a_boxed_loft_evaluates() {
     );
     let (doc, loft_copy) = crate::fixture::place(doc, loft);
     let (doc, union) = crate::fixture::union_over(doc, &[block_copy, loft_copy]);
-    let w = Tol::witness().get().eps / 256.0;
+    // ±1 cm on the half-metre section, as `eval10`'s row widens the
+    // same loft (ε/256 at plain `Interval`; holds to about 7 cm here).
+    let w = 0.01;
     let mut axes = std::collections::BTreeMap::new();
     axes.insert(
         crate::eval10_section_reads_the_nominal::var(&doc),
@@ -250,7 +264,7 @@ fn a_union_of_a_block_and_a_boxed_loft_evaluates() {
         param_box: Some(std::sync::Arc::new(ParamBox::from_axes(axes))),
         ..EvalOptions::default()
     };
-    let ev: Evaluation<Interval> = evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
+    let ev = crate::fixture::run_over(&doc, &opts);
     assert!(
         ev.node_error(block_copy).is_none(),
         "the block's copy builds"

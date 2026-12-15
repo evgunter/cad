@@ -1390,7 +1390,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 a: editor_core::VarId::new(0, tagged(7)),
                 b: editor_core::VarId::new(0, tagged(8)),
             },
-            vec!["width is held by two variables, #0:0000000000070000 and #0:0000000000080000"],
+            vec!["width is held by two variables (#0:0000000000070000) (#0:0000000000080000)"],
         ),
         (
             SnapshotError::ReaderOfUnmintedVar {
@@ -1554,7 +1554,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             },
             vec![
                 "Profile 000000000005's step ids",
-                "step id 000000000003 stands for two steps",
+                "the profile step 000000000003's id stands for two steps",
             ],
         ),
         (
@@ -1565,8 +1565,8 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 },
             },
             vec![
-                "Loft 000000000005's section id 000000000003",
-                "stands for a second section in the document",
+                "Loft 000000000005 holds the loft section 000000000003",
+                "as a second section in the document",
             ],
         ),
         (
@@ -1644,7 +1644,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             },
             vec![
                 "of \"base plate\" (000000000005) spells",
-                "profile step id 000000000008",
+                "spells the profile step 000000000008",
                 "mint log does not hold",
             ],
         ),
@@ -3187,7 +3187,7 @@ fn a_step_id_fault_names_the_id_or_the_count() {
                 step: StepId::new(0, tagged(9)),
             },
             vec![
-                "step id 000000000009",
+                "the profile step 000000000009",
                 "not a step of the program this node holds",
             ],
         ),
@@ -3195,14 +3195,14 @@ fn a_step_id_fault_names_the_id_or_the_count() {
             StepIdFault::Repeated {
                 step: StepId::new(0, tagged(4)),
             },
-            vec!["step id 000000000004 stands for two steps"],
+            vec!["the profile step 000000000004's id stands for two steps"],
         ),
         (
             StepIdFault::NotMinted {
                 step: StepId::new(0, tagged(12)),
             },
             vec![
-                "step id 00000000000c",
+                "the profile step 00000000000c",
                 "not in the document's mint log",
                 "never minted it",
             ],
@@ -3218,7 +3218,7 @@ fn a_step_id_fault_names_the_id_or_the_count() {
         },
         &[
             "Profile 000000000004's program cannot take the step ids given",
-            "step id 000000000002 stands for two steps",
+            "the profile step 000000000002's id stands for two steps",
         ],
         &["StepIdsRefused", "Repeated"],
     );
@@ -3245,7 +3245,7 @@ fn a_step_id_fault_names_the_id_or_the_count() {
         &[
             "the end rim edge over the profile step 000000000009 of Extrude \
              000000000003",
-            "profile step id 000000000009",
+            "spells the profile step 000000000009",
             "never minted",
             "mint log does not hold it",
         ],

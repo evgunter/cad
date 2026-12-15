@@ -260,7 +260,10 @@ impl<V: Decide<Value = V>> WallPath<V> {
         arcs: &[SplineArc<V>],
         arrives_on: Option<usize>,
         band: Band,
-    ) -> Result<Option<bool>, PathRefusal> {
+    ) -> Result<Option<bool>, PathRefusal>
+    where
+        V: geom::StoresFoot,
+    {
         let ends = self.pieces.iter().flat_map(|piece| {
             let (start, stop) = piece.ends();
             [start, stop]

@@ -1207,9 +1207,12 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         (30.0, 0.85),
         (34.0, 1.00),
     ] {
-        let body = bulb::<f64>(
-            band::<f64>(&meridian_at(alpha_deg * PI / 180.0, RF, rim, RLOOP), tol),
-            Revolution::Full,
+        let body = crate::booleans::at_rest(
+            &bulb::<f64>(
+                band::<f64>(&meridian_at(alpha_deg * PI / 180.0, RF, rim, RLOOP), tol),
+                Revolution::Full,
+                tol,
+            ),
             tol,
         );
         let m = pncad::mesh::tessellate(&body, 1e-2, tol).unwrap_or_else(|e| {

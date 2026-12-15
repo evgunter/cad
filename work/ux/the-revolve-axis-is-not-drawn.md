@@ -2,10 +2,12 @@
 id: the-revolve-axis-is-not-drawn
 kind: issue
 title: a revolve's axis is only numbers in Properties - not drawn, not pickable, and not re-pointable at a datum once made
-status: open
+status: parked
 opened: 2026-12-10
 priority: P1
 cost: H
+blocked_on: [a-revolves-axis-line-holds-a-point2-and-a-direction2]
+refs: [a-profile-cannot-be-re-seated-on-a-datum]
 ---
 
 ## Finding
@@ -138,3 +140,28 @@ profile from a face to a datum waits on nothing; from free, on the
 editor-core door above. A path sweep's
 `heading`, a bare `Angle` in the profile's plane, is the same class
 and wants a `Direction2` read; it needs its own row.
+
+## State (2026-12-13)
+
+The axis is drawn by PR 8981 (`ux/viewport`). The re-seat on a datum,
+which waits on nothing, is its own row,
+`a-profile-cannot-be-re-seated-on-a-datum`. What is left here (the
+axis as a line of the profile, its pick, re-pointing, no default axis)
+waits on SELFREF's chain ending in
+`work/selfref/a-revolves-axis-line-holds-a-point2-and-a-direction2.md`,
+so the row is parked on it.
+
+## Landed: the display half, on today's stored axis (PR 8981)
+
+While a revolve, or a profile a revolve reads, is the selection, its
+axis is drawn in the construction lane (`sketch::revolve_axes`). It is
+read from the node's axis-kind output in the profile's space, so on a
+profile drawn on a face it stands on that face. It spans the profile's
+extent along the axis with a margin, as a dash-dot line with an
+arrowhead at its head and a three-quarter arc about the head arrowed
+the way the revolve's evaluated angle turns (right-handed for a
+positive angle, as the kernel turns it). It is sized on screen, not
+picked, and hidden with the profile's outline.
+
+Still open: the axis as a line of the profile (the design above), the
+kernel half, and the pick.
