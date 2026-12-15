@@ -499,9 +499,15 @@ struct Link {
 ///
 /// # Errors
 ///
-/// [`UnreadTie::EdgeCurve`] where either edge is curved,
-/// [`UnreadTie::EdgeCrossing`] for two lines that cross at a point, and
-/// [`UnreadTie::EdgeSpan`] for two lines not end to end on one segment.
+/// - [`UnreadTie::EdgeCurve`] where either edge is curved and the two run
+///   along one carrier;
+/// - [`UnreadTie::EdgeCrossing`] where the two meet at a point inside
+///   both (lines crossing, or a curved pair crossing or touching there):
+///   a point meeting whose record cites no meeting decision the gate
+///   reads;
+/// - [`UnreadTie::EdgeSpan`] for two lines along part of one segment;
+/// - [`UnreadTie::EdgeMeetingUnread`] where the census reads no meeting,
+///   or cannot decide one.
 fn end_to_end<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     (a, b): (EdgeKey, EdgeKey),
@@ -510,7 +516,17 @@ fn end_to_end<T: crate::props::AtRestPolicy>(
 ) -> Result<bool, UnreadTie> {
     let line = |e| edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
     let (Some(ga), Some(gb)) = (line(a), line(b)) else {
-        return Err(UnreadTie::EdgeCurve);
+        // A curved pair, read by the census's own curved meeting: along one
+        // carrier, meeting at a point inside both edges (a crossing, or a
+        // touch), or not read.
+        let mut errors = Vec::new();
+        return Err(
+            match super::curved::interiors_meeting(body, a, b, band, &mut errors) {
+                Some(Some(super::curved::Interior { overlap: true, .. })) => UnreadTie::EdgeCurve,
+                Some(Some(_)) => UnreadTie::EdgeCrossing,
+                Some(None) | None => UnreadTie::EdgeMeetingUnread,
+            },
+        );
     };
     let one = |v, w| one_point(body, pairs, v, w);
     if one(ga.v0, gb.v0) && one(ga.v1, gb.v1) {
@@ -610,7 +626,8 @@ mod kind_rows {
     /// naming their kind; on a drum, a vertex on its other rim, a
     /// circle, refuses `VertexEdgeOffPlanes`; two lines bounding a
     /// cylinder sheet refuse `EdgeSpanOffPlanes`, and a line on it as a
-    /// slit `EdgeFaceOffPlanes`; an edge on a face with no end named
+    /// slit `EdgeFaceOffPlanes`; two arcs of one circle overlapping
+    /// along it refuse `EdgeCurve`; an edge on a face with no end named
     /// refuses `EdgeFaceEndUnrecorded`, one crossing its rim
     /// `EdgeFaceAcrossRim`, and one with three ends named `EdgeFace`; and
     /// where the
@@ -750,6 +767,40 @@ mod kind_rows {
             super::slit_ends(&sheet, (r0, wall), &[], &[], &[], &[]),
             Err(UnreadTie::EdgeFaceOffPlanes),
             "a line on a curved face"
+        );
+        // Two arcs along one circle: two sheets of one cylinder whose
+        // azimuth ranges overlap, their bottom rims overlapping over
+        // `[0.8, 1.4]`.
+        let mut arcs = Body::<f64>::new();
+        for u in [(0.2, 1.4), (0.8, 2.0)] {
+            crate::test_support_fixtures::cyl_wall_sheet(
+                &mut arcs,
+                crate::test_support_fixtures::CylFrame::canonical(1.0),
+                u,
+                (0.0, 1.0),
+                Tol::witness(),
+            );
+        }
+        let low: Vec<_> = arcs
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                !super::edge_is_line(&arcs, e)
+                    && <[_; 2]>::from(crate::query::edge_ends(&arcs, e))
+                        .iter()
+                        .all(|&v| {
+                            arcs.vertex_points()
+                                .any(|(w, p)| w == v && p.z.abs() < 1e-12)
+                        })
+            })
+            .collect();
+        let [a0, a1] = low[..] else {
+            panic!("each sheet has one bottom arc: {low:?}");
+        };
+        assert_eq!(
+            super::end_to_end(&arcs, (a0, a1), &[], band),
+            Err(UnreadTie::EdgeCurve),
+            "two arcs along one circle"
         );
         // The cube's edge `ox` against the face `far` off `o`: its end `x`
         // is a corner of `far` or not, so one end is named at most; a

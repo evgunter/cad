@@ -304,6 +304,47 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
     }
 }
 
+/// **A touch no vertex names refuses as what it is.** The rod on the plate
+/// ([`a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it`]), bridged
+/// holding only its face–face record ([`bridge_posed`]): the bridge's floor `z = 0.6`,
+/// pinched where the rod's wall meets the plate's face, has two rim edges
+/// tangent at (0, 2, 0.6), the plate's line and the rod's arc, inside both
+/// and at no vertex. The record the bridge carries ties them there, and
+/// the gate refuses it `SelfContactUnread { kind: EdgeCrossing }`, a point
+/// meeting it does not name, not `EdgeCurve`: the two run along no one
+/// carrier. The point is named by the record plus the meeting decision
+/// of the door that carries it, which this carry does not cite yet
+/// (`work/heldrecords/a-bridge-union-carries-a-touch-line-onto-two-edges-tangent-at-a-point-no-vertex-names.md`;
+/// the gate's reading of it,
+/// `work/embedgate/the-gate-has-no-tie-reading-for-two-edges-crossing-inside-a-solid.md`).
+/// The gate reports one finding per solid; behind this one the landed
+/// touch line's `FaceFace` is unread too. The crossing unit retires this
+/// pin, moving it to its own undecided refusal.
+#[test]
+fn a_bridges_floor_pinched_at_the_rods_touch_refuses_as_an_unnamed_point_meeting() {
+    let got = bridge_posed(1.0, 0.0, 0.0, false, true);
+    let kinds: Vec<topo::UnreadTie> = match &got {
+        Err(topo::BooleanError::ResultInvalid { findings }) => findings
+            .as_slice()
+            .iter()
+            .filter_map(|f| match f {
+                topo::ValidationError::SelfContactUnread { kind, .. } => Some(*kind),
+                _ => None,
+            })
+            .collect(),
+        other => panic!(
+            "∪ bridge refuses at the gate: {:?}",
+            other.as_ref().map(|_| ())
+        ),
+    };
+    assert_eq!(
+        kinds,
+        [topo::UnreadTie::EdgeCrossing],
+        "∪ bridge: the tangent touch refuses as a point meeting: {:?}",
+        got.as_ref().map(|_| ())
+    );
+}
+
 /// The ends of `e`, from its half-edges' starts.
 fn edge_ends(body: &Body<f64>, e: topo::EdgeKey) -> Vec<[f64; 3]> {
     body.half_edges()

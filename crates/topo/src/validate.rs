@@ -3021,15 +3021,17 @@ pub enum UnreadTie {
     /// end to another: the edge is read as one with the other, and is
     /// not cut.
     VertexTiedEdge,
-    /// Two edges whose interiors cross at a point.
+    /// A point meeting of two edge interiors (a crossing, or a touch: a
+    /// line tangent to an arc, say) whose record cites no meeting decision
+    /// the gate reads.
     EdgeCrossing,
     /// Two line edges along part of one line whose records name more than
     /// two ends of the span they share: no reading of one span. Two
     /// segments' overlap has two ends, so only records that contradict
     /// each other name a third; it refuses rather than pick two.
     EdgeSpan,
-    /// Two line edges whose record the census, read again at the tie,
-    /// finds neither crossing nor overlapping, or cannot decide: no
+    /// Two edges whose record the census, read again at the tie, finds
+    /// neither meeting at a point nor overlapping, or cannot decide: no
     /// reading of the meeting the record states.
     EdgeMeetingUnread,
     /// Two line edges along part of one line where an end of the span
@@ -3084,7 +3086,10 @@ impl UnreadTie {
             Self::VertexEdgeOffPlanes => "a vertex on an edge that is no line between planar faces",
             Self::VertexCurvedFace => "a vertex on a curved face",
             Self::VertexTiedEdge => "a vertex on an edge tied end to end to another",
-            Self::EdgeCrossing => "two edges crossing at a point",
+            Self::EdgeCrossing => {
+                "a point meeting of two edge interiors whose record cites no meeting decision the \
+                 gate reads"
+            }
             Self::EdgeSpan => {
                 "two edges along part of one line whose records name more than two ends of it"
             }
