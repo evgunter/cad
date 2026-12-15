@@ -517,3 +517,4 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - NOTES: a duplicated precondition helper, and the undecided branch and a unit row are unpinned.
   - The reviewer also saw a red that cannot come from this diff (a_tied_vertex bore rims, Departure 6v1). The lane confirms it on the base.
   The fix pass went to the gate lane. CI on 474d7b6d7e was cancelled, so it reruns on the new head.
+- 2026-12-15 15:14Z (orchestrator): the cap-circle false-Ok row is P1, at edge-point-ties 86f0d864cd. The crossing unit's step 1 (EdgeMeetingUndecided) is at 91643329d9, built against 9386's signature behind a stub. PR 9394's mesh red is the base needle funnel; kernel and closure are still running.
