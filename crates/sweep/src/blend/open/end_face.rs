@@ -96,6 +96,8 @@ pub(in crate::blend) struct EndCut<T: Real> {
     pub(in crate::blend) sliver: CapSliver<T>,
 }
 
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
 impl<T: Decide + Bounds> EndCut<T> {
     /// **Plan one cut-off end** of the band over `crease` between
     /// `face_a` and `face_b`, whose trimlines on those faces pass
@@ -478,6 +480,8 @@ impl<T: Bounds> SectionFrame<T> {
     }
 }
 
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
 impl<T: Decide + Bounds> CapSliver<T> {
     /// **How clear one end-face edge is of the sliver**: the `carrier`
     /// over `window` misses `Ω` when this is positive. `None` for a
@@ -657,6 +661,8 @@ impl<T: Decide + Bounds> CapSliver<T> {
 /// ([`rounds_apart`]). Two segments are read by each one's line: two
 /// segments that do not meet always leave one of them wholly on one
 /// side of the other's line.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
 fn apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>, n: Vec3<T>) -> Option<T> {
     let side = |(x, _): Piece<'_, T>, (y, window): Piece<'_, T>| {
         let geom::Line { origin, dir } = x.as_line()?;
@@ -694,6 +700,8 @@ fn conic_off_segment<T: Bounds>(
 /// least `near − radius` from it outside and `radius − far` inside. An
 /// ellipse is read the same way through the disc of its major
 /// semi-axis, which holds it, and the disc of its minor, which it holds.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
 #[expect(
     clippy::disallowed_methods,
     reason = "two conics compared through one's centre: owed one's level along the other's position (work/conic/two-conics-are-compared-through-three-doors.md)"
@@ -710,6 +718,8 @@ fn rounds_apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>) -> Option<
     Some(about(round(a.0)?, b)?.max(about(round(b.0)?, a)?))
 }
 
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
 impl<T: Decide + Bounds> CapSliver<T> {
     /// **How surely the point `p` of the end plane lies inside `S`**:
     /// positive when it certainly does; `None` on a chord end whose rims
@@ -1035,6 +1045,8 @@ impl<T: Decide + Bounds> CapSliver<T> {
 /// [`BlendError::UnbuiltEnd`] for a foot off its rim's span;
 /// [`BlendError::UnsupportedGeometry`] / [`BlendError::BodyNotIntact`]
 /// from the read ([`split_param_in_span`]).
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
 pub(in crate::blend) fn foot_param<T: Decide + Bounds>(
     body: &Body<T>,
     rim: EdgeKey,
@@ -1068,6 +1080,8 @@ pub(in crate::blend) fn foot_param<T: Decide + Bounds>(
 /// [`BlendError::Escalated`] for feet apart within the band;
 /// [`BlendError::UnsupportedGeometry`] / [`BlendError::BodyNotIntact`]
 /// from a rim's read.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
 pub(in crate::blend) fn shared_rims_clear<T: Decide + Bounds>(
     body: &Body<T>,
     feet: impl IntoIterator<Item = (EdgeKey, VertexKey, Point3<T>)>,
@@ -1159,6 +1173,8 @@ pub(in crate::blend) fn feet_in_order<T: Decide>(
 /// [`BlendError::UnbuiltEnd`] from the foot's parameter
 /// ([`foot_param`]); [`BlendError::BodyNotIntact`] when the rim does not
 /// resolve, carries no certified carrier, or does not end at `vertex`.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
 fn rim_piece<T: Decide + Bounds>(
     body: &Body<T>,
     rim: EdgeKey,
@@ -1220,6 +1236,8 @@ pub(in crate::blend) fn end_rims<T: Decide>(
 /// and [`retire_fragment`]'s, shared with the ladder rim phase's
 /// meridian splits. The `near` piece always dies here: it is the remnant
 /// the end face's `kev` folds away with the sliver.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
 #[allow(clippy::too_many_arguments)]
 fn split_rim<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
@@ -1263,6 +1281,8 @@ pub(in crate::blend) struct CutRims {
 /// leave no route to; [`BlendError::UnsupportedGeometry`] from a rim's
 /// read; [`BlendError::BodyNotIntact`] where a cycle read disagrees with
 /// the plan.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the shared
+// cut-off, reading brackets only through the piece meters and seam_split_param's window test
 pub(in crate::blend) fn cut_off<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     end: &EndCut<T>,

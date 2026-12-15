@@ -1211,6 +1211,7 @@ fn straight_corner<T: Decide>(
     run: Leaving<T>,
 ) -> (Leaving<T>, Leaving<T>) {
     let ends = if forward { (start, end) } else { (end, start) };
+    // cover-reader: refuses — a straight corner's two bounds reach, each its own half, along the line edge from the cut point to each end, read as bounds, and the corner holds only where both bounds agree (decide_levered); the margin is monotone in the arm, so a bigger cover can only turn agreement into a straddle, which refuses, never a different sign
     let reaches = crate::cover::halves_reach(carrier, (at, (t0, t1)), p, ends);
     Leaving::halves(run.dir(), run.bend(), reaches, forward)
 }

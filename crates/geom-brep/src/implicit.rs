@@ -636,6 +636,7 @@ fn quadric_form<T: Real>(
     axis: Option<geom_core::UnitVec3<T>>,
 ) -> ConicForm<T> {
     let per = T::from_f64(2.0) * r;
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let f = conic
         .position()
         .squared_distance(origin, axis)
@@ -801,6 +802,7 @@ pub(crate) fn conic_axis_distance_floor<T: Real>(conic: &dyn Conic<T>, axis: geo
 /// The conic's running point at `theta` ([`Conic::running_point`]) less
 /// `origin`, taken as exact.
 fn running_offset<T: Real>(conic: &dyn Conic<T>, theta: T, origin: Point3<T>) -> [Rounded<T>; 3] {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let o = geom_core::running::exact_vec(Vec3::new(origin.x, origin.y, origin.z));
     let p = conic.running_point(theta);
     core::array::from_fn(|i| p[i] - o[i])
@@ -827,7 +829,9 @@ pub fn conic_cone_residual<T: Real>(
     let (sin_a, cos_a) = half_angle.sin_cos();
     let (sin_a, cos_a) = (geom::transcendental(sin_a), geom::transcendental(cos_a));
     let q = running_offset(conic, theta, apex);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let axis = exact_vec(c_axis.get());
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let h = dot(q, axis);
     let w: [Rounded<T>; 3] = core::array::from_fn(|i| q[i] - axis[i] * h);
     let rho = (w[0].square() + w[1].square() + w[2].square()).sqrt();
@@ -953,6 +957,7 @@ impl<T: Real> ConicTorusForm<T> {
         let two = T::from_f64(2.0);
         let rest = e * (two * p1.sup() + e + self.four_rr.magnitude());
         TorusDegreeTwo {
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             f: self.of(&first),
             rest: rest + rounding_charge(rest),
         }
@@ -1008,9 +1013,11 @@ pub fn conic_torus_form<T: Real>(
     let position = conic.position();
     let s = position.squared_distance(t_center, None);
     let h = position.height(t_center, t_axis.get());
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let (big, small) = (Rounded::exact(major_radius), Rounded::exact(minor_radius));
     let rr = big.square();
     let form = ConicTorusForm {
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         f: s,
         f_per_metre_hi: T::zero(),
         f_per_metre_surface: T::zero(),
@@ -1079,7 +1086,9 @@ pub fn conic_torus_residual<T: Real>(
     theta: T,
 ) -> Rounded<T> {
     let (rho, h) = conic_torus_split(conic, torus, theta);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let d = rho - Rounded::exact(major_radius);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let r = Rounded::exact(minor_radius);
     (d.square() + h.square() - r.square()).div_exact(T::from_f64(2.0) * minor_radius)
 }
@@ -1103,6 +1112,7 @@ pub fn conic_torus_implicit<T: Real>(
     theta: T,
 ) -> Rounded<T> {
     let (rho, h) = conic_torus_split(conic, torus, theta);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let (big, r) = (Rounded::exact(major_radius), Rounded::exact(minor_radius));
     let (hh, rr) = (h.square(), r.square());
     ((rho - big).square() + hh - rr) * ((rho + big).square() + hh - rr)
@@ -1142,6 +1152,7 @@ pub fn conic_torus_jet<T: Real>(
     } = torus;
     let position = conic.position();
     let jet = |n: Vec3<T>| Jet(position.height(t_center, n).jet_at(theta));
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let zero = Jet([Rounded::exact(T::zero()); 4]);
     let s = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()]
         .map(jet)
@@ -1150,8 +1161,11 @@ pub fn conic_torus_jet<T: Real>(
             Jet(core::array::from_fn(|i| acc.0[i] + q.square().0[i]))
         });
     let h = jet(t_axis.get());
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let big = Rounded::exact(major_radius);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let k = big.square() - Rounded::exact(minor_radius).square();
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let four_rr = Rounded::exact(T::from_f64(4.0)) * big.square();
     torus_implicit(&s, &h, k, four_rr).0
 }
@@ -1170,7 +1184,9 @@ fn conic_torus_split<T: Real>(
     } = torus;
     use geom_core::running::{dot, exact_vec};
     let q = running_offset(conic, theta, t_center);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let axis = exact_vec(t_axis.get());
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let h = dot(q, axis);
     let w: [Rounded<T>; 3] = core::array::from_fn(|i| q[i] - axis[i] * h);
     let rho = (w[0].square() + w[1].square() + w[2].square()).sqrt();
@@ -1199,11 +1215,14 @@ pub fn conic_quadric_residual<T: Real>(
     let w = match axis {
         None => q,
         Some(axis) => {
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             let axis = exact_vec(axis.get());
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             let h = dot(q, axis);
             core::array::from_fn(|i| q[i] - axis[i] * h)
         }
     };
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let r = Rounded::exact(radius);
     (w[0].square() + w[1].square() + w[2].square() - r.square())
         .div_exact(T::from_f64(2.0) * radius)
@@ -1286,12 +1305,17 @@ pub fn circle_sphere_harmonic<T: Real>(
     let radius = conic_k.radius();
     use geom_core::running::{cross, dot, exact_vec};
     let two = T::from_f64(2.0);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let [cx, cy, cz] = exact_vec(Vec3::new(center.x, center.y, center.z));
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let [sx, sy, sz] = exact_vec(Vec3::new(s_center.x, s_center.y, s_center.z));
     let e = [cx - sx, cy - sy, cz - sz];
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let (n, u) = (exact_vec(axis), exact_vec(u_ref));
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let (e_u, e_v, e_n) = (dot(e, u), dot(e, cross(n, u)), dot(e, n));
     let offset = e_u.hypot(e_v);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let (rho, r) = (Rounded::exact(radius), Rounded::exact(s_radius));
     let extreme = |d: Rounded<T>| ((d - r) * (d + r)).div_exact(two * s_radius);
     let lo = extreme((offset - rho).hypot(e_n));
@@ -1311,9 +1335,11 @@ pub fn circle_sphere_harmonic<T: Real>(
     let c = d_n + d_u + d_n * d_u;
     let middle = a + b + a * b + c.powi(2);
     let defect = (a.max(b) + c).max(middle);
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let defect = defect + geom_core::rounding_charge(defect);
     let e_sq = e.map(|x| x.value.powi(2));
     CircleSphereHarmonic {
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         e_u: e_u.value,
         e_v: e_v.value,
         lo,
