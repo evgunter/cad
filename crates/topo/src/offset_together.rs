@@ -695,6 +695,7 @@ fn corner_arms<T: Decide>(
         .map(|he| {
             let key = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
             let edge = body.linked_edge(key, EntityId::HalfEdge(he), "edge");
+            // cover-reader: two-sided — each edge's reach from the corner, from below, levers the corner's determinant, which resolves only on a definite sign: on a line edge the cover is the reach itself, so a looser one lengthens the arm and resolves a corner sooner
             crate::cover::edge_reach_bounds(body, edge, here)
                 .map(geom_brep::LeverBounds::below)
                 .ok_or(ReplaceFaceError::CarrierLaneUnsupported {

@@ -28,3 +28,28 @@ before the self-pair at `Interval` (an ordering change), or the pair
 refuses where it should hold. The row
 `work/embed/a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate.md`
 names this test as one that turns with that certificate.
+
+## Which merge (PICKUP, 2026-12-15)
+
+Bisected on hosted probes (`probe.yml`, package `sweep`, the row's exact
+name, slow set, default ε), one per first-parent merge of main from
+PR 8720's merge (`eb3ce4a2f6`, where the row was added, green) on: green
+at `c9785445b4` (PR 8839, run 49616011102), red at `be5b39f569`, the
+merge of **PR 8893** (`embedsmooth/spline-pole`, run 49616024741), with
+this row's payload, `Uncertified { a: 3, b: 6, shared: Vertex(1), arm:
+Departure }`.
+
+PR 8893 makes the departure arm read a spline net's collapsed side as a
+collapsed side of the chart (`injective.rs` `singular_ends`' spline
+arm), as it reads a sphere's pole. Its own witness moved the same way:
+pairs of the dome's quarters sharing a meridian went from
+`Budget(Pairs)` to `Uncertified { Edge, Departure }`. So the pinned
+corner's two-face pair at the pole is now presented and asked, and at
+`Interval` it refuses before the walk reaches the wall's self-pair
+(`CollapsedChart`). The `f64` sibling still ends at `CollapsedChart`.
+
+Still open, and the reason PICKUP did not take the row: whether `Interval`
+failing to hold that pair is the honest kernel limit of a wider lane at
+a point where the chart's derivative vanishes (re-pin the row, naming
+it), or the departure arm should hold it as `f64` does (a defect PR
+8893's lane owes). A note is on EMBEDSMOOTH's log.

@@ -368,6 +368,7 @@ fn three_figures_down(x: f64) -> f64 {
 /// [`fillet_edges`] behind the door: the whole request, refusing
 /// through the shared verb-neutral vocabulary. The door above is the
 /// one place the fillet's verb is attached.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery
 fn fillet_edges_inner<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &T::Finished,
     meets: &[Meet],
@@ -516,6 +517,8 @@ pub(super) fn face_cycle_edges<T: Decide>(body: &Body<T>, face: FaceKey) -> Opti
 /// corner's three; [`BlendError::UnsupportedGeometry`] when a support
 /// of this corner is not a plane; [`corner_frame_refused`]'s where a
 /// candidate's frame does not mint.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the build's
+// octant chart, at the battery's seam
 pub(super) fn octant_chart<T: Decide + Bounds>(
     body: &Body<T>,
     faces: &CornerFaces,
@@ -696,6 +699,7 @@ where
 /// [`chamfer_edges`] behind the door: the whole request, refusing
 /// through the shared verb-neutral vocabulary. The door above is the
 /// one place the chamfer's verb is attached.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery
 fn chamfer_edges_inner<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &T::Finished,
     meets: &[Meet],
