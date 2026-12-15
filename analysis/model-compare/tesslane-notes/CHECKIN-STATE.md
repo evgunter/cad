@@ -1816,3 +1816,10 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - PR 9329 run on 415258be0f: ALL jobs green except test (kernel) = only the inherited football row at 1e-12 (I read the log: default 15097/15097, 1e-6 15097/15097, 1e-12 15096+1). LAST job still running: demos (tour walk at eps 1e-12), started 12:04Z (took 29.6 min green on 9490e5fa58). State-sync committed LOCALLY in wt-9329-merge as ac73b3ec9c (NOT pushed: a push cancels the run). Body draft has CHECKS filled, TOUR_LINE left. Background poll b28qdamx2.
 - PR 9351 lane was IDLE at 12:32Z with unpushed work and detached local checks -> told at 12:43Z to push now, poll in foreground, then send the merge section. Its cost so far 56.64 USD / 420,748 out.
 - 12:43Z check-in re-armed trig_015PWqCdMMNVajKRpJ6VvdGh (13:14Z).
+
+## 2026-12-15 12:46Z PR 9329 MERGED
+- Run on 415258be0f concluded 12:43:40Z: all green except test (kernel) = inherited football row only; tour walk at 1e-12 passed in 39.2 min. Pushed state-sync ac73b3ec9c, body set, MERGED 12:44Z as 27acc2e1f7. Unsubscribed. Reviewer + implementer sessions ARCHIVED. Implementer FINAL totals 84.51 USD / 638,119 out -> this unit 52.09 USD / 320,124 (log entry said 30.99: corrected by PR 9392, merged 77f68a2ee9, which also corrects the lens implementer's cost -> that hand-back note is DONE).
+- PR 9391 merged (d0c4f8d8bb): filed work/ciw/the-tour-walk-job-at-1e-12-takes-thirty-to-forty-minutes.md (P2, M) + log line with exact merge time.
+- LESSON: get_session usage updates only at turn end; read a lane's cost after its last turn ends.
+- Subscribed PRs now: 8752, 9335, 9351. Incoming baseline now main d1737acf69 (my own commits only since 68fafd4dfd — verify at next check-in). Refs I cannot delete, added: tesslane/one-exact-dyadic, tesslane/tour-walk-job-over-bar, tesslane/cost-corrections.
+- P1 rows of the sitting: exact arithmetic DONE. Remaining in flight: one division (PR 9351 -> 9335).
