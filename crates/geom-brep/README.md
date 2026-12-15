@@ -1213,7 +1213,13 @@ carrier within the band's zero, its along-residual decided zero
 stands past, never a witness the padded band reads on: a reading that
 cannot decide it escalates. A spline wall against a plane, cylinder, sphere or
 ring torus is carried from its whole reading: each branch between two
-rim ends as the reading fitted and certified it, its pad the farthest
+rim ends as the reading fitted and certified it, and each `Side` region
+as the row along its side, the wall's net's row verbatim with the
+side's own line as its pcurve, certified on the chart lane as a branch
+is (C2's limb 3 holds it by its side arm, each box's piece a stretch of
+the side) and carried as a branch is; a `Corner` region carries none
+(`NoCarrier::WallRegion`). A row limb 3 does not hold carries its
+certificate's refusal (`CarryRefusal::SideRow`). Each arc's pad is the farthest
 from its carrier that the cells of its chart tube's windows stand, cut
 to the knot rectangle, less those the partner's form clears of the
 band, imaged on the wall, refined until the section's arcs read apart.
@@ -2127,10 +2133,13 @@ measurement door reads the same seam regions without tier 3
 refuses, and a region whose faces' bits disagree, which tier 3 refuses
 as check 4's lamina. A loop with a pole off it on each side
 encodes no side: under either sense its face holds a pole, which is
-validity's to refuse. Nor does a loop whose poles both read undecided: a
-pole within the ambiguity band of a great or near-great carrier's plane
-has its antipode there too, so a face whose loop passes that close to a
-pole is measured under its bit alone. A face with holes reads its side
+validity's to refuse. Nor does a loop whose poles both read undecided,
+each within the ambiguity band of an arc of the loop: such a face is
+measured under its bit alone. A pole within the band of an arc's circle
+and clear of the arc is read: whether a pole stands on an arc is its
+distance to the arc's circle along the sphere and its foot's place in
+the arc's span, so a pole's antipode in band of a great circle reads
+unless its foot is in the arc's span as well. A face with holes reads its side
 off the sign of its own Gauss–Bonnet area. (8) In-house SVD and
 least-squares solvers with fixed elimination order
 (`geom-core/src/linalg`). (9) The curvo audit is `docs/CURVO-AUDIT.md`
