@@ -388,3 +388,116 @@ fn a_wedge_with_a_latitude_rim_raises_its_runs_count_off_678s_shape() {
         }
     }
 }
+
+/// **A run whose faces' charts start at different angles, or wind
+/// opposite ways, reads one division**: the torus of tube 0.3 (two
+/// half-tubes) turned about `y`, or turned over and then turned about
+/// `y`, united with the unit ball poled on `y`, less a box. The ball's
+/// faces and the torus's share latitude rims, so one run holds charts
+/// whose angle origins differ by the turn and, turned over, whose senses
+/// differ; every rim of the run still takes its chord points on the run's
+/// one set of lines, and the body meshes closed and wound.
+///
+/// *Breaks if* a face of a run reads the division in the run's first
+/// face's chart and not through its own map (reviewer's mutant: every
+/// map the identity).
+#[test]
+fn a_run_whose_charts_start_or_wind_differently_reads_one_division() {
+    use sweep::test_support::turn_about;
+    let tol = Tol::witness();
+    let fin = |what: &str, b: topo::Body<f64>| sweep::test_support::finished(what, b, tol);
+    let over = turn_about([0.0; 3], [1.0, 0.0, 0.0], std::f64::consts::PI);
+    for (what, pose) in [
+        ("turned 0.37", turn_about([0.0; 3], [0.0, 1.0, 0.0], 0.37)),
+        ("turned over", over),
+        (
+            "turned over, then 1.1",
+            turn_about([0.0; 3], [0.0, 1.0, 0.0], 1.1) * over,
+        ),
+    ] {
+        let torus = fin(
+            "the torus",
+            sweep::test_support::revolved_about_y(
+                vec![(Point2::new(1.0, -0.3), 1.0), (Point2::new(1.0, 0.3), 1.0)],
+                sweep::Revolution::Full,
+                tol,
+            ),
+        );
+        let torus = fin(
+            "the torus, posed",
+            topo::transform_rigid(&torus, &geom_core::test_support::rigid(&pose, tol)).unwrap(),
+        );
+        let ball = fin(
+            "the ball",
+            sweep::test_support::ball_poled_y(1.0, geom_core::Vec3::new(0.0, 0.0, 0.0), tol),
+        );
+        let both = topo::union(&torus, &ball, tol)
+            .unwrap()
+            .body()
+            .expect("a body")
+            .body
+            .clone();
+        let notch = fin(
+            "the box",
+            sweep::test_support::brick::<f64>((0.55, 3.0), (-3.0, 3.0), (-3.0, 3.0), tol),
+        );
+        let body = topo::boolean::subtract(&both, &notch, tol)
+            .unwrap()
+            .body()
+            .expect("a body")
+            .body
+            .clone();
+        for delta in [1e9, 0.05] {
+            // Not `divided`: at δ 0.05 the correction adds two points to a
+            // torus face off the run's lines, which `holds_the_division`
+            // reads as lattice points. What is read here is the rims: every
+            // rim's chord points stand on the run's lines, so none stands
+            // strictly inside another rim's chord.
+            let mesh = check_mesh_acceptance(&body, delta, None);
+            let rims: Vec<Vec<f64>> = mesh
+                .boundaries
+                .iter()
+                .map(|b| {
+                    b.points
+                        .iter()
+                        .map(|&i| mesh.positions[i as usize])
+                        .collect::<Vec<_>>()
+                })
+                .filter(|pts| {
+                    pts.len() > 2
+                        && pts.iter().all(|p| (p.y - pts[0].y).abs() < 1e-9)
+                        && pts
+                            .iter()
+                            .all(|p| (p.x.hypot(p.z) - pts[0].x.hypot(pts[0].z)).abs() < 1e-9)
+                })
+                .map(|pts| pts.iter().map(|&p| azimuth(p)).collect())
+                .collect();
+            assert!(rims.len() >= 2, "{what}: the run's rims");
+            let mut read = 0;
+            for (k, rim) in rims.iter().enumerate() {
+                for (j, other) in rims.iter().enumerate() {
+                    if j == k {
+                        continue;
+                    }
+                    for &a in other {
+                        for w in rim.windows(2) {
+                            let (lo, hi) = if (w[1] - w[0]).rem_euclid(TAU) < TAU / 2.0 {
+                                (w[0], w[1])
+                            } else {
+                                (w[1], w[0])
+                            };
+                            let span = (hi - lo).rem_euclid(TAU);
+                            let at = (a - lo).rem_euclid(TAU);
+                            assert!(
+                                !(at > 1e-9 && at < span - 1e-9),
+                                "{what} at δ {delta}: a rim's point at azimuth {a} inside another's chord ({lo}, {hi})"
+                            );
+                            read += 1;
+                        }
+                    }
+                }
+            }
+            assert!(read > 0, "{what}: a rim read against another");
+        }
+    }
+}
