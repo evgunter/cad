@@ -45531,6 +45531,54 @@ mod presentation_rows {
         }
     }
 
+    /// **A spiric's cap bounds its torus's value at each of its points**
+    /// ([`CapImage::psi`]): [`spiric`]'s cap on the plane `x = 0.3` over
+    /// `t ∈ [−3, 3]`, against [`ring`]`(2)`'s carrier with its axis
+    /// tilted 1e-3 toward `y`, so every drift term is non-zero. At each
+    /// `t` of a half-step grid, the bound read over the point `t` holds
+    /// the carrier's own value ([`Psi::value`]) at the cap's point there.
+    /// A zero test cannot see a drift term dropped where the other terms
+    /// still read non-zero; this row can. Red if the height's `f` drift
+    /// (`h_m·f`) is dropped: at `t = −3` the value `−2.7376e-4` then
+    /// falls outside the bound `±2.7188e-4`.
+    #[test]
+    fn a_spirics_cap_bounds_its_toruss_value_at_each_point() {
+        let ey = Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0));
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::new(iv0(OFF), iv0(0.0), iv0(0.0)), ex(), ey),
+        };
+        let span = (-3.0, 3.0);
+        let row = geom_brep::chart_pcurve_over(&spiric(), iv0(span.0), iv0(span.1), &plane, band())
+            .expect("the cap's row");
+        let chart = ChartCurve::of(row, span, false).expect("its chart curve");
+        let Some(Form::Cap { image, .. }) = Form::of(&plane, chart) else {
+            panic!("the spiric's row on its plane is read as a cap");
+        };
+        let tilt = 1e-3_f64;
+        let psi = Psi::Carrier(Implicit::Torus {
+            c: origin(),
+            axis: geom_core::UnitVec3::checked(Vec3::new(
+                iv0(0.0),
+                iv0(tilt.sin()),
+                iv0(tilt.cos()),
+            )),
+            major: iv0(2.0),
+            minor: iv0(0.5),
+        });
+        for k in 0..=12 {
+            let t = -3.0 + 0.5 * f64::from(k);
+            let (s, c) = iv0(t).sin_cos();
+            let f = ((iv0(2.0) + iv0(0.5) * c).powi(2) - iv0(OFF).powi(2)).sqrt();
+            let point = image.q + image.m * f + image.a * s;
+            let value = psi.value(point).expect("a torus's value");
+            let bound = image.psi(&psi, iv0(t)).expect("a torus reads");
+            assert!(
+                bound.lo() <= value.lo() && value.hi() <= bound.hi(),
+                "t {t}: the value {value:?} lies outside the bound {bound:?}"
+            );
+        }
+    }
+
     /// Its wall image on [`ring`]: `u = atan2(f(t), 0.3)`, `v = t`.
     fn wall() -> Wall {
         Wall {
