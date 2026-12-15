@@ -1893,3 +1893,17 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - No Ev comment since 14:02Z on 8752/9335/9351. PR 9351 head still e59df31466; PR 9335 c717fb3e60. Main f8ea7ac5a1: no rule drift vs acf0db7e0a, nothing incoming on work/tesslane since a240093559.
 - Implementer RUNNING (claude-opus-5-5), "F1-F11 fixed and pinned; checking slow-set test times"; nothing pushed in 64 min -> nudged 16:06Z to push now and after each item (a correction to the brief's "push when coherent", not a relaxation).
 - Re-armed for ~16:36Z.
+
+## 2026-12-15 16:38Z — check-in (the 16:37Z trigger); fix pass pushed, my delta read
+- No Ev comment since 14:02Z. Main 00bf4c5b75: no drift, nothing incoming. PR 9335 c717fb3e60.
+- PR 9351 head f360d6043b: fix pass commits 2b6d857fdd (merge of R2's row, 15:02), d20cfc663d (15:35, F1/F2/F3 + own-point rule), 51907ba7fc (15:53, F4/F5/F7), 9d52aacbef (15:56, F8 rim home, F9 reason at claim sites, F10, F11), f360d6043b (16:34, a literal 6.28 -> TAU). R1's row 0bdbbb9103 is in. 11 files +787 -132 vs e59df31466. Items filed: bodies-the-one-divisions-rows-do-not-build, ...frustum-and-wide-notch-moves-are-untraced; the spline-ask item widened.
+- MY DELTA READ of the production diff (division.rs, tessellate.rs, trimmed.rs, types.rs, correction.rs, README) at 16:40Z: 
+  - lines_at: chain test is against the previous member; line stands at the cluster's least rim END in reading order, else least member (before: first member, end or not); Line.members added. 
+  - DivisionPoint{run,n,k}; lines_at matches a decline only at its own count.
+  - lay_run: loop — settle with , rim_points, then every absent point (at this count) inside a rim piece longer than rim_bound stands again; absent only shrinks, so it ends; order-free. rim_bound factored out (same formula as ruled). 
+  - rim_points: a rim's own point is a chord point once per line, none where the line holds its own end (bitwise theta match to fixed_of, else typed MissingEntity).
+  - runs: the rims' re-sort removed (order by construction, comment says why). rim_of reads trimmed::held_axis (one home with straight_row).
+  - tessellate::touched takes the declining faces (always meshed again) -> the fold's unreachable! is now held by construction. New row a_face_whose_division_moved_is_touched_though_no_chord_did.
+  - README: cert::rounding_allowance -> validate::rounding_allowance (the symbol's real path); + "No row re-takes that window: ... the mesher holds no switch to turn its merge off" + pointer to the read's own threshold row. Approved-text edits to carry into PR 9335's body.
+  - Nothing wrong found by reading. Reviewer delta read NOT planned (a wrong division still meets the certificate and winding read: cost is a refusal, not a wrong mesh) unless the report shows outcomes moved.
+- Lane RUNNING at 16:37Z ("clippy fix committing; mesh suite 603/607, 4 failures on main"). Re-armed ~17:10Z.
