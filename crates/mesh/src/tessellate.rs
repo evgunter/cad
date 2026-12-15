@@ -315,6 +315,9 @@ pub(crate) struct FaceRoute {
 /// it again from the surface ([`Routes::lane`]).
 pub(crate) struct Routes {
     lanes: HashMap<FaceKey, Option<Lane>>,
+    /// The band every face was routed at, which the passes after the
+    /// routing decide at too.
+    band: Band,
 }
 
 impl Routes {
@@ -339,7 +342,12 @@ impl Routes {
             .iter()
             .map(|r| (r.face, r.route.as_ref().ok().map(Route::lane)))
             .collect();
-        (Self { lanes }, routed)
+        (Self { lanes, band }, routed)
+    }
+
+    /// The band the faces were routed at.
+    pub(crate) fn band(&self) -> Band {
+        self.band
     }
 
     /// Face `fk`'s lane this run: `Some` where its route chose one, so
@@ -742,8 +750,15 @@ fn tessellate_impl(
                     });
                     break;
                 }
+                let Some(solid) = body.solid_of_face(face.face) else {
+                    refusal = Some(TessellateError::MissingEntity {
+                        what: "a face's solid",
+                    });
+                    break;
+                };
                 patches.push(FacePatch {
                     face: face.face,
+                    solid,
                     triangles,
                 });
             }
@@ -781,6 +796,7 @@ fn tessellate_impl(
             positions,
             patches,
             boundaries,
+            chordal,
         },
         shared_below as u32,
         eps,

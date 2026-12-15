@@ -1,7 +1,7 @@
 //! The [`Mesh`] value and the typed tessellation error.
 
 use geom_core::Point3;
-use topo::{EdgeKey, FaceKey, VertexKey};
+use topo::{EdgeKey, FaceKey, SolidKey, VertexKey};
 
 /// A tessellated body: one shared position buffer, per-face triangle
 /// patches, and per-edge boundary polylines.
@@ -42,6 +42,10 @@ pub struct Mesh {
     pub patches: Vec<FacePatch>,
     /// One polyline per edge, in edge-arena iteration order.
     pub boundaries: Vec<BoundaryPolyline>,
+    /// δ, the chordal tolerance the mesh was tessellated at: what a
+    /// refusal of [`crate::read_bounds`] names (`crates/mesh/README.md`
+    /// `[mesh.boundary]`).
+    pub chordal: f64,
 }
 
 /// One face's triangles (indices into [`Mesh::positions`]).
@@ -49,6 +53,9 @@ pub struct Mesh {
 pub struct FacePatch {
     /// The source face (picking back-reference).
     pub face: FaceKey,
+    /// The solid the face bounds: [`crate::read_bounds`] reads each
+    /// solid's patches apart (`crates/mesh/README.md` `[mesh.boundary]`).
+    pub solid: SolidKey,
     /// Triangles with **outward** winding (counterclockwise viewed
     /// from outside the material, per the D1 loop conventions), each
     /// **resolved above the rounding of its own positions**
@@ -281,9 +288,8 @@ pub enum TessellateError {
     /// the sag of a chord beside it can land outside its outer loop's
     /// polygon, or inside another ring's, where the fill meshes its
     /// inside as face. A finer δ chords the loops closer to the curves
-    /// and is the lever. Where this is read on a planar face whose ring
-    /// is wound with its outer loop, the face refuses
-    /// [`Self::TrimLoopOrientation`] instead.
+    /// and is the lever. A ring wound with its outer loop refuses
+    /// [`Self::TrimLoopOrientation`] before the fill, on either lane.
     ChordedLoopsDoNotBoundFace {
         /// The face whose chorded loops do not bound it.
         face: FaceKey,
@@ -332,16 +338,19 @@ pub enum TessellateError {
     /// complement; or, on any chart, a ring is wound with its outer
     /// loop, against the rule that a ring bounds its face from inside and
     /// winds the other way, so the face's loops contradict each other (on
-    /// a planar face too, read where its fill does not bound it,
-    /// `planar::triangulate_chart`);
-    /// or, on any chart, a loop whose signed area reads neither way while
+    /// a planar face too: both lanes read it before they fill,
+    /// `region::require_ring_against_outer`, on loops that have an
+    /// orientation); or, on a trimmed face's chart, a loop whose signed
+    /// area reads neither way while
     /// the loops bound a region, so it has no orientation to wind the
-    /// face by: decided on the polygon's shoelace sum being exactly zero
-    /// or NaN, after the boundary's parities have found a side of odd
-    /// count (`trimmed`'s `attempt`). Meshing it
-    /// would ship the complement, or the face wound inward, as a closed
-    /// manifold mesh, so it refuses. A valid body does not reach it; a
-    /// face whose `sense` disagrees with its loops does.
+    /// face by: decided on the polygon's area reading no sign
+    /// (`PolygonOrientation::of_polygon`), after the
+    /// boundary's parities have found a side of odd count (`trimmed`'s
+    /// `attempt`). Meshing it would ship the complement, or the face
+    /// wound inward, as a closed manifold mesh, so it refuses. A valid
+    /// body does not reach it; a trimmed face on an analytic chart whose
+    /// `sense` disagrees with its loops does (a planar face winds by its
+    /// loops, and tier 3's `LoopRoleInverted` is the guard there).
     TrimLoopOrientation {
         /// The face whose trim polygon was refused.
         face: FaceKey,
@@ -364,12 +373,26 @@ pub enum TessellateError {
     /// normal points into the surface it stands for. The CDT runs in
     /// the chart, so a lattice point inside the UV trim polygon but
     /// past the 3-D chord beside it (within the boundary arc's sagitta)
-    /// makes a triangle that folds over that chord. The mesh would
+    /// makes a triangle that folds over that chord (and the chord pass
+    /// cuts a chord a boundary point stands in the lens of on the faces
+    /// `lens::reads` names). The mesh would
     /// still be closed and manifold, so the per-triangle winding census
-    /// refuses it.
+    /// refuses it, where the chart lane's fold cure spends its rounds or
+    /// at once on a walked face.
     FoldedTriangle {
         /// The face whose patch folds.
         face: FaceKey,
+    },
+    /// The chord pass's lens read (`crates/mesh/README.md`
+    /// `[mesh.sizing]`, the rim-chord rule, on the faces `lens::reads`
+    /// names) still finds a boundary point in the lens of a chord of its
+    /// face, between the chord and its arc, once its cut rounds are spent
+    /// (`lens::MAX_LENS_ROUNDS`).
+    ChordLensUncut {
+        /// The first face, in arena order, holding such a point.
+        face: FaceKey,
+        /// The edge whose chord the point stands beside.
+        edge: EdgeKey,
     },
     /// A face's patch holds a triangle whose winding is inside the
     /// rounding of its own corner positions: its height over its longest
@@ -675,10 +698,15 @@ impl TessellateError {
                  there do not pair up with its neighbours' — the tie's edges are not \
                  yet chorded alike, so the mesh is refused rather than returned open",
             ),
+            Self::ChordLensUncut { .. } => f.write_str(
+                "tessellate: the chord pass's lens read still finds a boundary point \
+                 between a chord of its face and the chord's arc once its cut rounds \
+                 are spent",
+            ),
             Self::FoldedTriangle { .. } => f.write_str(
                 "tessellate: a trimmed face's triangle folds over the chord beside \
                  it and is wound against the face in 3-D — the mesh would be \
-                 closed and wrong, so it is refused; a finer δ may clear it",
+                 closed and wrong, so it is refused",
             ),
             Self::UnresolvedWinding { unresolved, .. } => {
                 let crate::validate::Unresolved {
