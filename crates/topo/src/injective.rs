@@ -18169,9 +18169,6 @@ fn first_order(
             refine,
         };
     };
-    let apart = |qx: &Presented<'_>, qy: &Presented<'_>, sep: (Psi, On)| {
-        read_apart(qx, qy, sep, extent, band)
-    };
     // Every piece of one face against every piece of the other, each
     // pair under a separator of its own. A separator through a shared
     // edge lists the edge's ends, so it holds the corner of a piece off
@@ -18184,17 +18181,22 @@ fn first_order(
             corner: corner(&qxs) || corner(&qys),
         };
     }
-    // A piece whose zero is a shared vertex alone, beside a shared edge:
-    // parted at that vertex, every other piece as above.
+    // A piece whose zero is a shared vertex alone, beside a shared edge,
+    // the vertex decided on both faces' carriers: parted at that vertex,
+    // every other piece as above.
     if !near.edges.is_empty() {
         let at_vertex = |q: &Presented<'_>| match q.zero {
-            Zero::Point(_, _, v) if near.vertices.contains(&v) => Some(v),
+            Zero::Point(_, _, v)
+                if near.vertices.contains(&v) && on_both_carriers(x, y, v, band) =>
+            {
+                Some(v)
+            }
             _ => None,
         };
-        let tagged = |qs: &[&Presented<'_>]| qs.iter().map(|q| at_vertex(q)).collect::<Vec<_>>();
-        let (tx, ty) = (tagged(&qxs), tagged(&qys));
-        if parted_at_its_vertex(x, y, near, (&qxs, &tx), &qys, Which::First, extent, band)
-            || parted_at_its_vertex(x, y, near, (&qys, &ty), &qxs, Which::Second, extent, band)
+        let tx: Vec<_> = qxs.iter().map(|&q| (q, at_vertex(q))).collect();
+        let ty: Vec<_> = qys.iter().map(|&q| (q, at_vertex(q))).collect();
+        if parted_at_its_vertex(x, y, near, &tx, &qys, Which::First, extent, band).is_some()
+            || parted_at_its_vertex(x, y, near, &ty, &qxs, Which::Second, extent, band).is_some()
         {
             return Outcome::Certified {
                 corner: corner(&qxs) || corner(&qys),
@@ -18259,29 +18261,19 @@ fn first_order(
     if !near.edges.is_empty()
         && let Some(v) = one_shared_vertex(&near.vertices)
     {
-        let alone = Near {
-            edges: Vec::new(),
-            vertices: vec![v],
-        };
-        // The faces are re-presented against `v` on their stored charts
+        // Each face is re-presented against `v` on its stored chart
         // only, never in a pose: no review has read a posed presentation
         // re-presented against `{v}`
         // (`work/embedcorner/the-one-shared-vertex-arm-reads-no-posed-presentation`).
         let unposed = FacePoses::default();
-        let (nx, ny) = (Poses::none(&unposed), Poses::none(&unposed));
-        let (rx, ry) = (
-            present(x, &[], &alone.vertices, band, &nx),
-            present(y, &[], &alone.vertices, band, &ny),
-        );
-        if let (Ok(rx), Ok(ry)) = (&rx, &ry) {
-            let (rxs, rys) = (rx.pieces(), ry.pieces());
-            if every_piece_pair(&rxs, &rys, |rx, ry| {
-                planes_through(x, y, &alone, rx, ry)
-                    .into_iter()
-                    .any(|sep| apart(rx, ry, sep))
-            }) {
+        if let Ok(rx) = present(x, &[], &[v], band, &Poses::none(&unposed)) {
+            let rxs = rx.pieces();
+            let tagged: Vec<_> = rxs.iter().map(|&q| (q, Some(v))).collect();
+            if let Some(corner_y) =
+                parted_at_its_vertex(x, y, near, &tagged, &[], Which::First, extent, band)
+            {
                 return Outcome::Certified {
-                    corner: corner(&rxs) || corner(&rys),
+                    corner: corner(&rxs) || corner_y,
                 };
             }
         }
@@ -18405,12 +18397,13 @@ fn notch_apart(
             x,
             y,
             near,
-            (&[&p1, &p2], &[None, Some(v)]),
+            &[(&p1, None), (&p2, Some(v))],
             &theirs_y,
             Which::First,
             extent,
             band,
         )
+        .is_some()
     {
         return true;
     }
@@ -18419,12 +18412,13 @@ fn notch_apart(
             x,
             y,
             near,
-            (&[&p1, &p2], &[None, Some(v)]),
+            &[(&p1, None), (&p2, Some(v))],
             &theirs_x,
             Which::Second,
             extent,
             band,
         )
+        .is_some()
     {
         return true;
     }
@@ -18432,15 +18426,22 @@ fn notch_apart(
 }
 
 /// **One face's pieces parted from its partner, each at what its zero
-/// is on** ([`first_order`], [`notch_apart`]). A piece tagged with a
-/// shared vertex `v`, its zero `v` alone, is parted from every piece of
-/// the partner presented against `v` alone, by a plane through `v`
-/// ([`planes_through`]); every other piece from every piece of
-/// `theirs`, the partner's presentation against the shared cell
-/// ([`pieces_parted`]). `mine` are the pieces of `x` where `which` is
-/// [`Which::First`], else of `y`, with their tags. Nothing is read
-/// where no piece is tagged: the pieces then are the pair's own,
-/// which [`first_order`]'s planes have read.
+/// is on** ([`first_order`], [`notch_apart`], and the one-shared-vertex
+/// arm). `mine` are the pieces of `x` where `which` is [`Which::First`],
+/// else of `y`, each with a tag. A piece tagged with a shared vertex `v`
+/// is parted from every piece of the partner presented against `v`
+/// alone, by a plane through `v` ([`planes_through`] on `{v}`); every
+/// other piece from every piece of `theirs`, the partner's presentation
+/// against the shared cell ([`pieces_parted`]). `None` where no piece
+/// is tagged, or a piece is not parted; else whether a piece of the
+/// partner against `v` was read at a corner.
+///
+/// **The rule is general.** [`first_order`] tags any piece whose zero is
+/// a shared vertex alone ([`Zero::Point`]) beside a shared edge: a
+/// two-line corner's piece off the shared edge, at any angle the
+/// presentation reads as two pieces (straight, straight to a rounding,
+/// reflex, or obtuse), and a chart's corner of two clips. No angle is
+/// read.
 ///
 /// **Why it is sound.** The face's part of the cell is in the union of
 /// its pieces, and each presentation of the partner holds the partner's
@@ -18448,12 +18449,24 @@ fn notch_apart(
 /// cover and the sheet's overlap, as in any presentation). So a common
 /// point of the two parts lies in some piece and some piece of each
 /// presentation of the partner, and that pair is signed apart off its
-/// zero sets. Against `{v}` those meet at `v` alone, as on the
-/// one-shared-vertex arm: a zero carrying an edge reads nothing under a
-/// plane that lists `v` alone ([`On::holds`]). No angle is read: a
-/// corner a rounding past straight keeps its sliver inside the piece
-/// across its unshared edge, and a partner reaching into it shares that
-/// piece's ray to a rounding, which no plane through `v` signs off both.
+/// zero sets by [`read_apart`]. Against `{v}` those zero sets meet at
+/// `v` alone: a zero carrying an edge reads nothing under a plane that
+/// lists `v` alone ([`On::holds`]).
+///
+/// **Where membership at `v` is relied on.** The plane through `v` is
+/// built on `v`'s stored point and lists `v`, so a zero at `v`, a
+/// corner's point ([`Zero::Point`]), a side through `v`
+/// ([`Zero::Through`]) or a collapsed side, is read as `ψ = 0` by
+/// membership, not by its value. That holds only where the face's corner
+/// at `v` is `v`'s stored point. A vertex may lie off a face's carrier
+/// by up to its tolerance, and then the corner the chart presents sits
+/// that far off `v`, where `ψ` is not zero, and two faces meeting beside
+/// the shared edge within that distance can be signed apart. So
+/// [`first_order`] tags a piece only where `v` is decided on both faces'
+/// carriers ([`on_both_carriers`]), and the pair refuses otherwise. The
+/// one-shared-vertex arm and [`notch_apart`] tag as they did before
+/// this rule, without that decision
+/// (`work/embedchart/the-vertex-arms-read-a-corner-at-v-by-membership-where-v-is-off-a-carrier.md`).
 ///
 /// The partner against `v` is presented unposed, as the
 /// one-shared-vertex arm's is, while the untagged pieces are read
@@ -18464,38 +18477,63 @@ fn parted_at_its_vertex(
     x: &Piece<'_>,
     y: &Piece<'_>,
     near: &Near,
-    (mine, tags): (&[&Presented<'_>], &[Option<VertexKey>]),
+    mine: &[(&Presented<'_>, Option<VertexKey>)],
     theirs: &[&Presented<'_>],
     which: Which,
     extent: Option<Lever<Interval>>,
     band: Band,
-) -> bool {
-    if mine.is_empty() || tags.iter().all(Option::is_none) {
-        return false;
+) -> Option<bool> {
+    if mine.is_empty() || mine.iter().all(|(_, tag)| tag.is_none()) {
+        return None;
     }
     let first = matches!(which, Which::First);
     let other = if first { y } else { x };
     let unposed = FacePoses::default();
     let unposed = Poses::none(&unposed);
-    mine.iter().zip(tags).all(|(q, tag)| match *tag {
-        Some(v) => {
-            let alone = Near {
-                edges: Vec::new(),
-                vertices: vec![v],
-            };
-            present(other, &[], &alone.vertices, band, &unposed).is_ok_and(|p| {
-                every_piece(&p.pieces(), |r| {
-                    let (a, b) = if first { (*q, r) } else { (r, *q) };
-                    planes_through(x, y, &alone, a, b)
-                        .into_iter()
-                        .any(|sep| read_apart(a, b, sep, extent, band))
+    let mut cornered = false;
+    for &(q, tag) in mine {
+        let parted = match tag {
+            Some(v) => {
+                let alone = Near {
+                    edges: Vec::new(),
+                    vertices: vec![v],
+                };
+                present(other, &[], &alone.vertices, band, &unposed).is_ok_and(|p| {
+                    let rs = p.pieces();
+                    cornered |= rs.iter().any(|r| r.corner);
+                    every_piece(&rs, |r| {
+                        let (a, b) = if first { (q, r) } else { (r, q) };
+                        planes_through(x, y, &alone, a, b)
+                            .into_iter()
+                            .any(|sep| read_apart(a, b, sep, extent, band))
+                    })
                 })
-            })
+            }
+            None => every_piece(theirs, |r| {
+                let (a, b) = if first { (q, r) } else { (r, q) };
+                pieces_parted(x, y, near, a, b, extent, band)
+            }),
+        };
+        if !parted {
+            return None;
         }
-        None => every_piece(theirs, |r| {
-            let (a, b) = if first { (*q, r) } else { (r, *q) };
-            pieces_parted(x, y, near, a, b, extent, band)
-        }),
+    }
+    Some(cornered)
+}
+
+/// **Whether a shared vertex is decided on both faces' carriers**: each
+/// carrier's implicit ([`implicit_of`]) at `v`'s stored point does not
+/// exclude zero. A vertex a tolerance off a carrier reads a value of one
+/// sign there, and is not decided on it; a face with no implicit decides
+/// nothing.
+fn on_both_carriers(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, band: Band) -> bool {
+    [x, y].into_iter().all(|f| {
+        let (Some(p), Some(imp)) = (f.boundary.vertices.get(&v), implicit_of(f, band)) else {
+            return false;
+        };
+        Psi::Carrier(imp)
+            .value(*p)
+            .is_some_and(|w| w.lo() <= 0.0 && 0.0 <= w.hi())
     })
 }
 
