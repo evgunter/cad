@@ -1195,3 +1195,22 @@ designer the questions the other's state raises.
   near-tangent section).
 - Correction to the previous heading: addendum 44 went out at 00:01Z
   by the clock, not 00:02Z.
+
+## Addendum 45 answered: both yes to the one text (2026-12-15 00:11Z)
+
+- A (00:07Z, `tesslane-which-folds-give-up-a-lattice-node-add45-A.md`): yes to the text and its means; nothing
+  else holds it to the sixteenth; B's tangent argument stands. What is
+  left needs both at once (a tangent under about 1e-8 rad on a rim
+  small and far enough that the fraction is inside K allowances): one
+  line of the PR body, not the page.
+- B (00:07Z, `tesslane-which-folds-give-up-a-lattice-node-add45-B.md`): yes to the text as written; holds it
+  and moves only on a measurement (a piece between 2⁻²⁰ and a
+  sixteenth of a step costing a round or an outcome under this text;
+  or the tangent cell failing above the fraction at an angle a body
+  can have). One clause for today's means: "both thresholds apply to
+  a division point beside a line that cannot be dropped and to two
+  such lines alike."
+- Agreed, subject to the lane's runs under this text. Lane told at
+  00:11Z: State 3 in full (K 1024, with 16 beside it on the small
+  sets), State 2 as data only, and to report B's two reopening
+  conditions explicitly.
