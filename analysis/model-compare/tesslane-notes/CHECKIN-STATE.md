@@ -1604,3 +1604,9 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - PR 9329 head 86d6ab9f0c (six-term body, both merges of main): hosted run in progress, nothing red yet. Implementer building ruling E; not frozen.
 - PR 9312: delta read running on frozen dc7151ffdb; fix-pass report and answers relayed (review-brief-lens @ a248ce06dd).
 - PR 9335 waits on Ev.
+
+## 2026-12-15 04:48Z — PR 9312 DELTA READ IN (lens/review-delta-0446Z.md): APPROVE-WITH-FIXES
+- Reviewer ran: 1,740 readings at dc7151ffdb vs 2eaba27a07: 1,738 identical, 2 moved (M-tip-on-chord k2 at 1e9 and 0.1, Triangulation -> OK, the tie); "cull removed" mutant: readings identical, only the count row reds; 16 mutants; cost release base -> new: 1.2-1.5x (400 holes d0.001 0.2646 -> 0.3264 s; was 9.06), linear. NOT done by it: sweep, pncad-py, spline/spiric carriers, cover_over_at's enclosure, full slow set.
+- Findings: MINOR A foot.seed() on non-circle carriers (accessor documented as certifying nothing; Held::Seed(None) taken as a foot); unpinned (a) sagitta condition in in_lens pinned from below only; (b) region reach halved reds nothing; hair: region allowance at box scale vs read's at triangle scale; note: faces_read AnalyticRow::of(...)? is a new refusal site; Pass.read kept for one row; 3 rows to slow set.
+- ADJUDICATED, second fix list F1-F5 sent to implementer (F1 seed; F2 keep condition + direct row + rod row doc; F3 property row both arms + allowance scale; F4 trace AnalyticRow::of; F5 merge main, run, push, say frozen). Accepted: 1.2-1.5x cost (state both tables in PR body), Pass.read. Reviewer told: one short read of the F1-F4 delta when frozen.
+- Stacking: 9312, 9308, 9335 all base tesslane/ev-rim-chord-fold (PR 8761, base main). Landing route still to settle at 9312 state-sync.
