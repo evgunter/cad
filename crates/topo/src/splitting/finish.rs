@@ -666,34 +666,19 @@ impl<'a, T: Real> Sides<'a, T> {
             .collect();
         for root in roots(&fragments) {
             let pieces: Vec<FaceKey> = Descent::of(root, &fragments).cells().collect();
-            // Each piece as the side's merges leave it: a chord between a
-            // section face and a piece a merge took in bounds the face
-            // that merge kept.
-            let held: Vec<FaceKey> = pieces
+            // The section chords the join minted dividing the face or one
+            // of its fragments, each a side holds as its joins leave it.
+            let minted: Vec<Cell> = self
+                .naming
+                .section_chords
                 .iter()
-                .filter_map(|&p| match lineage.joined(Cell::Face(p)) {
-                    Cell::Face(f) => Some(f),
-                    _ => None,
+                .filter(|&&(_, face)| self.naming.face_fragments.root(face) == root)
+                .map(|&(chord, _)| Cell::Edge(chord))
+                .filter(|&c| {
+                    let at = lineage.joined(c);
+                    bodies.iter().any(|b| holds(b, at))
                 })
                 .collect();
-            let mut minted = Vec::new();
-            for body in &bodies {
-                for (g, _) in body.edges() {
-                    let Ok(sides) = crate::readback::edge_sides(body, g) else {
-                        continue;
-                    };
-                    let (f0, f1) = sides.faces();
-                    // A copy of an edge lying in the plane is stated as a
-                    // copy, by its row, never as a cell minted between a
-                    // face's pieces.
-                    let copy = self.naming.edge_copies.from(g).is_some();
-                    let chord =
-                        (section(f0) && held.contains(&f1)) || (section(f1) && held.contains(&f0));
-                    if chord && !copy && !minted.contains(&Cell::Edge(g)) {
-                        minted.push(Cell::Edge(g));
-                    }
-                }
-            }
             lineage = stated(
                 lineage,
                 Cell::Face(root),
@@ -758,6 +743,11 @@ pub struct SplitNaming {
     /// a fragment row names that a row here killed is no piece of the
     /// face it was divided from.
     pub face_absorbed: crate::lineage::Substitutions<FaceKey>,
+    /// Every section chord the join minted, `(chord, face it divided)`,
+    /// in mint order, call-time keys: each chord other than a copy of an
+    /// edge lying in the plane ([`Self::edge_copies`]). A chord is one or
+    /// the other where it is minted, never both.
+    pub section_chords: Vec<(EdgeKey, FaceKey)>,
     /// Crossing-split piece rows: `(new edge, divided-from edge)` in
     /// mint order, call-time keys ([`crate::Body::split_edge`](crate::construction::Construct::split_edge) keeps the
     /// divided edge's key on the piece from its start), each checked as
@@ -1062,6 +1052,7 @@ impl Default for SplitNaming {
             face_absorbed: crate::lineage::Substitutions::new(
                 crate::lineage::LineageRows::Substitutions,
             ),
+            section_chords: Default::default(),
             edge_pieces: crate::lineage::SplitEdgeDivisions::new(
                 crate::lineage::LineageRows::EdgeDivisions(None),
             ),
@@ -1965,6 +1956,7 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
         fragments: face_fragments,
         absorbed: face_absorbed,
         copies: edge_copies,
+        chords: section_chords,
     } = joined;
     // Each edge the cut copied, read where a copy of it stands: its ends
     // as the operand's vertices, and the decision that put it in the
@@ -2018,6 +2010,7 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
         sections: Vec::with_capacity(completed.len() * 2),
         face_fragments,
         face_absorbed,
+        section_chords,
         edge_pieces: red.edge_pieces,
         vertex_copies,
         edge_copies,

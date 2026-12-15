@@ -1310,6 +1310,10 @@ pub(crate) struct ChordJoiner {
     /// edge: `(copy, edge it copies)`, in mint order, at call-time keys.
     /// A slit's or a ring's two edges over an edge are both copies of it.
     copies: crate::lineage::EdgeCopies,
+    /// Every other chord the join minted, with the face it divided, in
+    /// mint order, at call-time keys: a chord is a copy or a section
+    /// chord, never both ([`Self::log_mints`]).
+    chords: Vec<(EdgeKey, FaceKey)>,
     /// The run band (ring re-homing containment).
     band: Band,
     /// Pierce rings a division left unplaced: every vertex on the run,
@@ -1332,6 +1336,7 @@ impl ChordJoiner {
                 crate::lineage::LineageRows::Substitutions,
             ),
             copies: crate::lineage::EdgeCopies::new(crate::lineage::LineageRows::EdgeCopies),
+            chords: Vec::new(),
             band,
             pending: SecondaryMap::new(),
             completed: SecondaryMap::new(),
@@ -1412,6 +1417,12 @@ impl ChordJoiner {
     /// docs).
     pub(crate) fn copies(&self) -> &crate::lineage::EdgeCopies {
         &self.copies
+    }
+
+    /// Consumes the recorded `(section chord, face it divided)` rows (see
+    /// the field docs).
+    pub(crate) fn take_chords(&mut self) -> Vec<(EdgeKey, FaceKey)> {
+        core::mem::take(&mut self.chords)
     }
 
     /// Consumes the recorded `(copy, edge it copies)` rows (see the
@@ -5674,6 +5685,8 @@ impl ChordJoiner {
         }
         let (h2, oldf) = (plan.halves.1, plan.face);
         let mut minted = Vec::new();
+        // The face each chord divided, beside it.
+        let mut divided: Vec<FaceKey> = Vec::new();
         let mut newf = None;
         let mut second = None;
         if let Some(chord) = &plan.first {
@@ -5712,6 +5725,7 @@ impl ChordJoiner {
                         .push((created.face, oldf))
                         .map_err(JoinError::LineageRow)?;
                     minted.push(created.edge);
+                    divided.push(oldf);
                     newf = Some((created.face, outside));
                 }
                 ChordSite::Mekr(site) => {
@@ -5722,6 +5736,7 @@ impl ChordJoiner {
                             .map_err(refused)?,
                     };
                     minted.push(made.edge);
+                    divided.push(oldf);
                 }
             }
         }
@@ -5755,6 +5770,7 @@ impl ChordJoiner {
                 .push((created.face, owner))
                 .map_err(JoinError::LineageRow)?;
             minted.push(created.edge);
+            divided.push(owner);
             second = Some(created.face);
         }
         // A placeholder's strut (no curve) keeps the re-homing below.
@@ -5766,14 +5782,11 @@ impl ChordJoiner {
                 Lone::First => (first, e2),
                 Lone::Second => (second, e1),
             };
+            self.log_mints(plan, &minted, &divided)?;
             self.place_strut(body, oldf, lone, kept, tol)?;
             return Ok(minted);
         }
-        if let (Some(edge), &[copy]) = (plan.stands_in, &minted[..]) {
-            self.copies
-                .push((copy, edge))
-                .map_err(JoinError::LineageRow)?;
-        }
+        self.log_mints(plan, &minted, &divided)?;
         // Ring re-homing (`laringmv`, the lkemr/ring-placement mirror
         // site): whenever the FIRST mef divided a face that still owns
         // rings. PR 3 shipped this call *inside* the second-chord
@@ -5794,6 +5807,27 @@ impl ChordJoiner {
             self.rehome_rings(body, oldf, newf, remainder, tol)?;
         }
         Ok(minted)
+    }
+
+    /// **What a join minted, each stated once**: the one chord minted
+    /// where the plan's `stands_in` edge stood in for the other is a copy
+    /// of that edge ([`Self::copies`]); every other chord is a section
+    /// chord, with the face it divided ([`Self::chords`]).
+    fn log_mints(
+        &mut self,
+        plan: &JoinPlan,
+        minted: &[EdgeKey],
+        divided: &[FaceKey],
+    ) -> Result<(), JoinError> {
+        if let (Some(edge), &[copy]) = (plan.stands_in, minted) {
+            return self
+                .copies
+                .push((copy, edge))
+                .map_err(JoinError::LineageRow);
+        }
+        self.chords
+            .extend(minted.iter().copied().zip(divided.iter().copied()));
+        Ok(())
     }
 
     /// **Where a null strut's lone face goes** ([`Self::join`]): `lone`

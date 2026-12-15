@@ -267,13 +267,14 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
         fragments: st.joiner.take_fragments(),
         absorbed: st.joiner.take_absorbed(),
         copies: st.joiner.take_copies(),
+        chords: st.joiner.take_chords(),
     };
     Ok((st.completed, rows))
 }
 
 /// **What the split's join logged of what it minted**: each face its
-/// chords divided off another, each such face it killed again, and each
-/// chord it minted as a copy of an
+/// chords divided off another, each such face it killed again, each
+/// section chord with the face it divided, and each chord it minted as a copy of an
 /// edge lying in the plane ([`ChordJoiner`]'s rows).
 pub(in crate::splitting) struct JoinRows {
     /// `(new face, divided-from face)`, in mint order.
@@ -283,6 +284,9 @@ pub(in crate::splitting) struct JoinRows {
     pub(in crate::splitting) absorbed: crate::lineage::Substitutions<FaceKey>,
     /// `(copy, edge it copies)`, in mint order.
     pub(in crate::splitting) copies: crate::lineage::EdgeCopies,
+    /// `(section chord, face it divided)` for every other chord, in mint
+    /// order.
+    pub(in crate::splitting) chords: Vec<(EdgeKey, FaceKey)>,
 }
 
 /// The edge of a half-edge.
