@@ -1570,3 +1570,9 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 ## 2026-12-15 03:23Z — PR 9329 implementer report (twohomes/impl-0322Z.md), head 6a6b14fe48
 - Lane says: red row was the test's tightness claim (2 steps), not enclosure; subnormal range gives 3 steps; bounds kept, claim corrected, counterexample pinned. Rulings B and C applied. Next: A, two items, cost table.
 - My adjudication sent: (1) merge main FIRST (still dirty, no run); (2) bounds kept ACCEPTED on scope grounds, not on "moves mesh's values"; doc the promise per range; trace the extra step. OWED BY ME at state-sync: issue "dyadic bounds are three steps wide below the normal range" (P4); log rulings A/B/C + this one. (3) fuzz row must report its seed; (4) Q::to_f64_report finding.
+
+## 2026-12-15 03:42Z — check-in
+- No comment from Ev since 03:17Z on 8752, 8761, 9308, 9312, 9329, 9335. Main 79fbd73d9e: no rule drift vs acf0db7e0a, no incoming on work/tesslane.
+- PR 9329 head still 6a6b14fe48 (no run; conflicts with main); implementer told twice to merge main (03:11Z, 03:23Z).
+- PR 9312 head dc7151ffdb: full hosted run in, only the two inherited reds. Asked implementer at 03:33Z whether frozen; no answer yet (session connected, working; its usage figures update only at turn end, so they say nothing about liveness).
+- PR 9335 clean, waits on Ev. PR 9304 merged.
