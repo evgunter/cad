@@ -691,6 +691,9 @@ rows! {
 /// just after it, and the comparison falls back to the in-step move. At
 /// 1e-6 and 1e-12 the move keeps the zero and the row holds
 /// (`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`).
+/// The in-step comparison's count includes the session box's ask of
+/// each certified edge: 2569 compared, 2537 before certification asked
+/// it (PR 7272; main's tip reads 2537).
 #[test]
 fn revalue_cut_cylinder() {
     test_utils::pinned_red::row(
@@ -699,7 +702,7 @@ fn revalue_cut_cylinder() {
         "revalue_cut_cylinder",
         &[
             "cut_cylinder: the row compared under another move than its pin",
-            "compared: 2537,",
+            "compared: 2569,",
             "left: Some(InStep)",
             "right: Some(Apart)",
         ],
