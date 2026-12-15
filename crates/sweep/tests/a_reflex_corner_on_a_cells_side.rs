@@ -557,3 +557,12 @@ fn the_notched_half_donut_is_embedded_at_f64() {
         at_interval(&["T − P"], PLANE_TORUS, unmirrored_or_tight),
     );
 }
+
+#[test]
+fn tmp_band_probe() {
+    for (op, body) in &bar_ops::<Interval>() {
+        for (pose, b) in poses(body) {
+            eprintln!("TMP_V {op} {pose}: {:?}", verdict("probe", &b));
+        }
+    }
+}

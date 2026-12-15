@@ -4309,6 +4309,11 @@ fn face_extent(
     };
     let periodic = periodic_axes(surface);
     if wraps(periodic, extent) {
+        if std::env::var_os("TMP_EXT").is_some() {
+            let seams = b.edges.iter().filter(|e| seam(e)).count();
+            let isos: Vec<String> = b.edges.iter().flat_map(|e| e.uses.iter().map(move |u| format!("{:?}@{:?}/{:?}", u.iso.map(|i| i.held), u.iso.map(|i| i.at), e.ends))).collect();
+            eprintln!("TMP_EXT wraps extent {extent:?} closes {} loops {:?} seams {seams} edges {} uses {isos:?}", b.closes, b.loops, b.edges.len());
+        }
         let regular = chart_has_no_singular_set(surface);
         let closed = if b.closes && on_nappe(surface, b, band, extent) {
             reaching_its_singular_points(surface, b, band, extent)
@@ -4318,7 +4323,9 @@ fn face_extent(
         };
         let within = [0, 1].map(|k| {
             if periodic[k] {
-                None
+                // A loop that closes in the chart bounds its face on a
+                // periodic axis its hull spans less than a turn of.
+                (b.closes && !whole_turn(extent[k].0, extent[k].1)).then_some(extent[k])
             } else if regular {
                 b.loops[k]
             } else {
@@ -4789,6 +4796,27 @@ fn sheets(
         Extent::Wraps(extent) => {
             for axis in [Axis::U, Axis::V] {
                 if let Some(e) = extent[axis.index()] {
+                    if periodic(surface, axis) {
+                        let (lo, hi) = e;
+                        let (clo, chi) = axis.of(cell);
+                        let slack = chart_slack(&[lo, hi, clo, chi]);
+                        let (k0, k1) = (((clo - hi) / TURN).floor(), ((chi - lo) / TURN).ceil());
+                        if !(k0.is_finite() && k1.is_finite()) {
+                            return Err(Unpresented::Structural(Stuck::Face));
+                        }
+                        let copies: Vec<(f64, f64)> = core::iter::successors(Some(k0), |k| Some(k + 1.0))
+                            .take_while(|&k| k <= k1)
+                            .map(|k| (lo + k * TURN, hi + k * TURN))
+                            .filter(|&c| overlaps(c, (clo, chi), slack))
+                            .take(2)
+                            .collect();
+                        match copies.as_slice() {
+                            [] => return Ok(Sheets::Missed),
+                            [one] => on[axis.index()] = Sheet::Copy(one.0, one.1),
+                            _ => return Err(Unpresented::Local(None)),
+                        }
+                        continue;
+                    }
                     let Some(sheet) = within(e, axis) else {
                         return Ok(Sheets::Missed);
                     };
