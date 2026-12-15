@@ -651,8 +651,8 @@ fn a_lofted_cylinder_within_eps_of_a_brick_builds_both_unions() {
     let eps = Band::linear(t).unwrap().zero();
     let lcyl = finished("the lofted cylinder", lofted_cylinder(2.0, t), t);
     let vc = 2.0 * PI;
-    let axis = geom_core::UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "x", Band::linear(t).unwrap())
-        .unwrap();
+    let axis =
+        geom_core::UnitVec3::new(Vec3::new(1.0, 0.0, 0.0), "x", Band::linear(t).unwrap()).unwrap();
     let mut poses: Vec<(String, topo::Body<f64>)> = [-1e-16, -1e-13, -0.9 * eps]
         .into_iter()
         .map(|dz| {
@@ -695,7 +695,12 @@ fn a_lofted_cylinder_within_eps_of_a_brick_builds_both_unions() {
 /// A loft of the circle of radius `r0` at `z = 0` to the one of radius
 /// `r1` at `z = h`, and its volume.
 fn flared(r0: f64, r1: f64, h: f64) -> (topo::Body<f64>, f64) {
-    let circle = |r: f64| bulge_loop(vec![(Point2::new(r, 0.0), 1.0), (Point2::new(-r, 0.0), 1.0)]);
+    let circle = |r: f64| {
+        bulge_loop(vec![
+            (Point2::new(r, 0.0), 1.0),
+            (Point2::new(-r, 0.0), 1.0),
+        ])
+    };
     let body = sweep::loft_body::<f64>(
         &[vec![circle(r0)], vec![circle(r1)]],
         &stacked_at(&[0.0, h]),
