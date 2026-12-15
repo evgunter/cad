@@ -306,7 +306,7 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
 
 /// **A touch no vertex names refuses as what it is.** The rod on the plate
 /// ([`a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it`]), bridged
-/// holding only its face–face record: the bridge's floor `z = 0.6`,
+/// holding only its face–face record ([`bridged_rod_union`]): the bridge's floor `z = 0.6`,
 /// pinched where the rod's wall meets the plate's face, has two rim edges
 /// tangent at (0, 2, 0.6), the plate's line and the rod's arc, inside both
 /// and at no vertex. The record the bridge carries ties them there, and
@@ -317,30 +317,12 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
 /// (`work/heldrecords/a-bridge-union-carries-a-touch-line-onto-two-edges-tangent-at-a-point-no-vertex-names.md`;
 /// the gate's reading of it,
 /// `work/embedgate/the-gate-has-no-tie-reading-for-two-edges-crossing-inside-a-solid.md`).
+/// The gate reports one finding per solid; behind this one the landed
+/// touch line's `FaceFace` is unread too. The crossing unit retires this
+/// pin, moving it to its own undecided refusal.
 #[test]
 fn a_bridges_floor_pinched_at_the_rods_touch_refuses_as_an_unnamed_point_meeting() {
-    let plate = finished(
-        "plate",
-        brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0), tol()),
-        tol(),
-    );
-    let rod = ext("rod", vec![circle(0.0, 2.5, 0.5, 0.0)], 0.25, 0.5);
-    let u = match topo::union(&plate, &rod, tol()) {
-        Ok(BooleanResult::Body(u)) => u,
-        other => panic!("plate ∪ rod: {:?}", other.map(|_| ())),
-    };
-    let bridge = finished(
-        "bridge",
-        brick::<f64>((-1.0, 1.0), (1.0, 2.5), (0.6, 1.6), tol()),
-        tol(),
-    );
-    let got = topo::boolean_op_with(
-        topo::BooleanOp::Union,
-        &keeping(&u.body, face_face(u.contacts())),
-        &bridge,
-        topo::SweepStrategy::Realized,
-        tol(),
-    );
+    let got = bridged_rod_union(1.0, 0.0, 0.0, false, true);
     let kinds: Vec<topo::UnreadTie> = match &got {
         Err(topo::BooleanError::ResultInvalid { findings }) => findings
             .as_slice()
@@ -961,6 +943,23 @@ fn bridged_rod_posed(
     rod_first: bool,
     carry: bool,
 ) -> topo::BooleanBody<f64> {
+    match bridged_rod_union(s, d, gap, rod_first, carry) {
+        Ok(BooleanResult::Body(r)) => {
+            assert_eq!(r.body.solids().count(), 1, "∪ bridge, gap {gap}: one solid");
+            r
+        }
+        other => panic!("∪ bridge, gap {gap}: {:?}", other.map(|_| ())),
+    }
+}
+
+/// [`bridged_rod_posed`]'s bridge union as it answers, built or refused.
+fn bridged_rod_union(
+    s: f64,
+    d: f64,
+    gap: f64,
+    rod_first: bool,
+    carry: bool,
+) -> Result<BooleanResult<f64>, topo::BooleanError> {
     let at = |lo: f64, hi: f64| (s * lo + d, s * hi + d);
     let plate = finished(
         "plate",
@@ -1002,19 +1001,13 @@ fn bridged_rod_posed(
     } else {
         topo::ContactRecords::default()
     };
-    match topo::boolean_op_with(
+    topo::boolean_op_with(
         topo::BooleanOp::Union,
         &keeping(&u.body, records),
         &bridge,
         topo::SweepStrategy::Realized,
         tol(),
-    ) {
-        Ok(BooleanResult::Body(r)) => {
-            assert_eq!(r.body.solids().count(), 1, "∪ bridge, gap {gap}: one solid");
-            r
-        }
-        other => panic!("∪ bridge, gap {gap}: {:?}", other.map(|_| ())),
-    }
+    )
 }
 
 /// The two faces a finding pairs, as their carriers' kinds, plane first.
