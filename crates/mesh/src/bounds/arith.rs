@@ -118,19 +118,19 @@ impl Ring for Dy {
     }
 
     fn add(&self, o: &Self) -> Self {
-        self + o
+        self.plus(o)
     }
 
     fn sub(&self, o: &Self) -> Self {
-        self - o
+        self.minus(o)
     }
 
     fn mul(&self, o: &Self) -> Self {
-        self * o
+        self.times(o)
     }
 
     fn neg(&self) -> Self {
-        -self
+        self.negated()
     }
 }
 

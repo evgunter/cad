@@ -8,7 +8,6 @@
 //! an exact value in.
 
 use core::cmp::Ordering;
-use core::ops::{Add, Mul, Neg, Sub};
 
 use num_bigint::{BigInt, BigUint, Sign};
 use num_integer::Integer;
@@ -114,13 +113,10 @@ impl Dyadic {
     /// `|self|`.
     #[must_use]
     pub fn abs(&self) -> Self {
-        Self {
-            m: if self.m.sign() == Sign::Minus {
-                -&self.m
-            } else {
-                self.m.clone()
-            },
-            e: self.e,
+        if self.m.sign() == Sign::Minus {
+            self.negated()
+        } else {
+            self.clone()
         }
     }
 
@@ -130,6 +126,49 @@ impl Dyadic {
         Self {
             m: self.m.clone(),
             e: self.e + n,
+        }
+    }
+
+    /// `self + o`, exactly.
+    #[must_use]
+    pub fn plus(&self, o: &Self) -> Self {
+        if self.is_zero() {
+            return o.clone();
+        }
+        if o.is_zero() {
+            return self.clone();
+        }
+        let e = self.e.min(o.e);
+        let lift = |v: &Self| {
+            &v.m << u64::try_from(v.e - e).unwrap_or_else(|_| unreachable!("e is the least"))
+        };
+        Self {
+            m: lift(self) + lift(o),
+            e,
+        }
+    }
+
+    /// `self − o`, exactly.
+    #[must_use]
+    pub fn minus(&self, o: &Self) -> Self {
+        self.plus(&o.negated())
+    }
+
+    /// `self · o`, exactly.
+    #[must_use]
+    pub fn times(&self, o: &Self) -> Self {
+        Self {
+            m: &self.m * &o.m,
+            e: self.e + o.e,
+        }
+    }
+
+    /// `−self`.
+    #[must_use]
+    pub fn negated(&self) -> Self {
+        Self {
+            m: -&self.m,
+            e: self.e,
         }
     }
 
@@ -167,91 +206,6 @@ fn bits_as_i64(n: u64) -> i64 {
     i64::try_from(n).unwrap_or_else(|_| unreachable!("a big integer's bit count"))
 }
 
-impl Add for &Dyadic {
-    type Output = Dyadic;
-
-    // Aligning the exponents is a shift by their difference.
-    #[allow(clippy::suspicious_arithmetic_impl)]
-    fn add(self, o: &Dyadic) -> Dyadic {
-        if self.is_zero() {
-            return o.clone();
-        }
-        if o.is_zero() {
-            return self.clone();
-        }
-        let e = self.e.min(o.e);
-        let lift = |v: &Dyadic| {
-            &v.m << u64::try_from(v.e - e).unwrap_or_else(|_| unreachable!("e is the least"))
-        };
-        Dyadic {
-            m: lift(self) + lift(o),
-            e,
-        }
-    }
-}
-
-impl Sub for &Dyadic {
-    type Output = Dyadic;
-
-    fn sub(self, o: &Dyadic) -> Dyadic {
-        self + &-o
-    }
-}
-
-impl Mul for &Dyadic {
-    type Output = Dyadic;
-
-    fn mul(self, o: &Dyadic) -> Dyadic {
-        Dyadic {
-            m: &self.m * &o.m,
-            e: self.e + o.e,
-        }
-    }
-}
-
-impl Neg for &Dyadic {
-    type Output = Dyadic;
-
-    fn neg(self) -> Dyadic {
-        Dyadic {
-            m: -&self.m,
-            e: self.e,
-        }
-    }
-}
-
-impl Add for Dyadic {
-    type Output = Self;
-
-    fn add(self, o: Self) -> Self {
-        &self + &o
-    }
-}
-
-impl Sub for Dyadic {
-    type Output = Self;
-
-    fn sub(self, o: Self) -> Self {
-        &self - &o
-    }
-}
-
-impl Mul for Dyadic {
-    type Output = Self;
-
-    fn mul(self, o: Self) -> Self {
-        &self * &o
-    }
-}
-
-impl Neg for Dyadic {
-    type Output = Self;
-
-    fn neg(self) -> Self {
-        -&self
-    }
-}
-
 impl PartialEq for Dyadic {
     fn eq(&self, o: &Self) -> bool {
         self.cmp(o) == Ordering::Equal
@@ -268,7 +222,7 @@ impl PartialOrd for Dyadic {
 
 impl Ord for Dyadic {
     fn cmp(&self, o: &Self) -> Ordering {
-        (self - o).sign()
+        self.minus(o).sign()
     }
 }
 
@@ -423,7 +377,7 @@ mod tests {
     /// **The ring agrees with integer arithmetic**: on integers scaled by
     /// drawn powers of two, `a + b`, `a − b`, `a · b` and `−a` are the
     /// values `i128` computes at a common scale, and `cmp` is theirs.
-    /// Red with `add`'s lift shifting by the wrong side's exponent.
+    /// Red with `plus`'s lift shifting by the wrong side's exponent.
     #[test]
     fn the_ring_agrees_with_integer_arithmetic() {
         let mut rng = test_utils::fuzz::start("dyadic-ring");
@@ -444,21 +398,21 @@ mod tests {
             let of = |v: i128, e: i64| Dyadic::from_parts(BigInt::from(v), e);
             let why = test_utils::fuzz::replay();
             assert_eq!(
-                &a + &b,
+                a.plus(&b),
                 of(ia + ib, -10),
                 "{ma}·2^{ea} + {mb}·2^{eb}; {why}"
             );
             assert_eq!(
-                &a - &b,
+                a.minus(&b),
                 of(ia - ib, -10),
                 "{ma}·2^{ea} − {mb}·2^{eb}; {why}"
             );
             assert_eq!(
-                &a * &b,
+                a.times(&b),
                 of(ia * ib, -20),
                 "{ma}·2^{ea} · {mb}·2^{eb}; {why}"
             );
-            assert_eq!(-&a, of(-ia, -10), "−{ma}·2^{ea}; {why}");
+            assert_eq!(a.negated(), of(-ia, -10), "−{ma}·2^{ea}; {why}");
             assert_eq!(
                 a.cmp(&b),
                 ia.cmp(&ib),
@@ -475,8 +429,8 @@ mod tests {
     fn a_cancellation_rounding_hides_is_decided_exactly() {
         let h = of(2f64.powi(-53));
         let one = of(1.0);
-        let v = &(&(&one + &h) * &(&one - &h)) - &one;
-        assert_eq!(v, -Dyadic::from_parts(BigInt::from(1), -106));
+        let v = one.plus(&h).times(&one.minus(&h)).minus(&one);
+        assert_eq!(v, Dyadic::from_parts(BigInt::from(-1), -106));
         assert_eq!(v.sign(), Ordering::Less);
     }
 
@@ -507,8 +461,8 @@ mod tests {
             values.push(Dyadic::from_parts(m, e));
         }
         let least = of(f64::from_bits(1));
-        values.push(&least * &least);
-        values.push(-(&least * &least));
+        values.push(least.times(&least));
+        values.push(least.times(&least).negated());
         for v in &values {
             let (lo, hi) = v.bounds();
             let why = test_utils::fuzz::replay();
@@ -546,7 +500,7 @@ mod tests {
         // Under the subnormal range: (0, one step]; past the range, [MAX, ∞).
         let tiny = Dyadic::from_parts(BigInt::from(1), -1100);
         assert_eq!(tiny.bounds(), (0.0, f64::from_bits(1)));
-        assert_eq!((-&tiny).bounds(), (-f64::from_bits(1), 0.0));
+        assert_eq!(tiny.negated().bounds(), (-f64::from_bits(1), 0.0));
         let huge = Dyadic::from_parts(BigInt::from(7), 2000);
         assert_eq!(huge.bounds(), (f64::MAX, f64::INFINITY));
     }
@@ -570,8 +524,8 @@ mod tests {
             );
             let (lo, hi) = ratio(&num, &den);
             let why = test_utils::fuzz::replay();
-            let below = lo == f64::NEG_INFINITY || &of(lo) * &den <= num;
-            let above = hi == f64::INFINITY || num <= &of(hi) * &den;
+            let below = lo == f64::NEG_INFINITY || of(lo).times(&den) <= num;
+            let above = hi == f64::INFINITY || num <= of(hi).times(&den);
             assert!(below && above, "{num:?} / {den:?}: [{lo:e}, {hi:e}]; {why}");
         }
         let d = |m: i64, e: i64| Dyadic::from_parts(BigInt::from(m), e);
@@ -589,7 +543,7 @@ mod tests {
         );
         let (lo, hi) = ratio(&num, &den);
         assert!(
-            &of(lo) * &den < num && num < &of(hi) * &den,
+            of(lo).times(&den) < num && num < of(hi).times(&den),
             "a quotient whose remainder alone is inexact: [{lo:e}, {hi:e}]"
         );
         let exact = ratio(&d(1, -1120), &d(1, -1100));
