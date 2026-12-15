@@ -1424,3 +1424,7 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 
 ## 2026-12-15 01:05Z
 - Fork 12: both answered 50 (crossing 51): A now reads the cause as B does (dropped first-row node; rim point over a row edge), adds cell 5 (section crossing a division column near a row, rim end a step away) -> sent to lane with (a). B: answer to 49 stands; main divides the window so no line can stand within a step of a rim's end on main. Saved ev12/A-add50-0103Z.md, B-add50-0103Z.md; on the record. Waiting: both on 51; lane on (1),(2),(A),(a)+5,...
+
+## 2026-12-15 01:06Z
+- PR 9299 head 1121ca3005: slow set RED = only pncad-py prose_census::no_display_impl_renders_a_brace_shaped_payload_through_debug (inherited main red, already annotated 20:52Z; no second comment). Other jobs running. Implementer still on the six-item commit.
+- Fork 12: both answered 51 (ev12/A-add51-0104Z.md, B-add51-0104Z.md). Mechanism SETTLED between them. Apart: (1) where the cure belongs (A: c-ii at the mechanism + fraction-or-K if the slanted cut regresses; B: waits on data); (2) whose constant a sixteenth is (A: 1/(2N), B: BOUNDARY_CLEARANCE). Addendum 52 (problem @ f9844994cf) sent 01:06Z + my note that the section edge never crosses the -315 line so c-ii as worded has no crossing on this very cell. Lane told to build c-ii first of (c), after (1),(2),(A),(a)+5, and to say how before building. Next addendum = 53.
