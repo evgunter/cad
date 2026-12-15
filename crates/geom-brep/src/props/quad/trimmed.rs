@@ -2412,7 +2412,9 @@ fn chord_area_cuts(lo: f64, hi: f64, knots: &[f64], pieces: usize) -> Vec<f64> {
 /// least one. A reach that is not a positive number gives every chord
 /// the whole count.
 fn chord_u_pieces(width: f64, reach: f64) -> usize {
-    if !(reach > 0.0) || !(width < reach) {
+    if reach.partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater)
+        || width.partial_cmp(&reach) != Some(core::cmp::Ordering::Less)
+    {
         return CHORD_AREA_CELLS;
     }
     #[allow(
@@ -2474,9 +2476,11 @@ fn chord_polygon_area<'g>(
     let ku: Vec<f64> = kv_u.breakpoints().collect();
     let kvb: Vec<f64> = kv_v.breakpoints().collect();
     let v0 = kvb[0];
-    let (lo_u, hi_u) = cells.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), c| {
-        (lo.min(c.a.0).min(c.b.0), hi.max(c.a.0).max(c.b.0))
-    });
+    let (lo_u, hi_u) = cells
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), c| {
+            (lo.min(c.a.0).min(c.b.0), hi.max(c.a.0).max(c.b.0))
+        });
     let reach_u = hi_u - lo_u;
     let mut total = Interval::zero();
     let mut read = 0usize;
@@ -2940,9 +2944,19 @@ fn trimmed_rounds<T: Decide>(
                         let (suu, suv, svv) = (c.suu.as_ref(), c.suv.as_ref(), c.svv.as_ref());
                         chord_polygon_area(
                             &|u, v| {
-                                area_cell(su, sv, suu, suv, svv, Collapse::Over(u), Collapse::Over(v))
+                                area_cell(
+                                    su,
+                                    sv,
+                                    suu,
+                                    suv,
+                                    svv,
+                                    Collapse::Over(u),
+                                    Collapse::Over(v),
+                                )
                             },
-                            &|u| Box::new(move |v| area_at(su, sv, Collapse::At(u), Collapse::At(v))),
+                            &|u| {
+                                Box::new(move |v| area_at(su, sv, Collapse::At(u), Collapse::At(v)))
+                            },
                             kv_u,
                             kv_v,
                             &cells,
@@ -3076,7 +3090,10 @@ mod tests {
         };
         let mut cells = vec![cell((0.0, 0.0), (1.0, 0.0)), cell((1.0, 0.0), (1.0, 1.0))];
         cells.extend((0..n).map(|i| {
-            let (a, b) = (f64::from(n - i) / f64::from(n), f64::from(n - i - 1) / f64::from(n));
+            let (a, b) = (
+                f64::from(n - i) / f64::from(n),
+                f64::from(n - i - 1) / f64::from(n),
+            );
             cell((a, 1.0), (b, 1.0))
         }));
         cells.push(cell((0.0, 1.0), (0.0, 0.0)));
