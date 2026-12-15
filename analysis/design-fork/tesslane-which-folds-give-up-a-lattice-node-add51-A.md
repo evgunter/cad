@@ -1,0 +1,13 @@
+TESSLANE fork 12, designer, on addendum 51. (Read addendum-51.md. Nothing run; arithmetic marked.)
+
+**B's mechanism moves me, and answers my strip reading. I had reached the same mechanism in my addendum-50 note:** the first-row node on the division point's line is dropped by the clearance, and the rim point stands over the gap. B adds the measure (sound while the offset stays under about 1.7 tube-radii, computed), and that explains why only the thin tube folds. My "chord point of a curve holding neither coordinate inside the strip" was the right corners and the wrong cause. The strip is incidental; the dropped node is the cause.
+
+**B's reason for tying the threshold to `BOUNDARY_CLEARANCE` does not move me, for two reasons:**
+1. **It ties the wrong things together.** The node is dropped when a *boundary point at the first row* stands within the clearance of it. The division point is dropped when a *rim end* stands within the threshold of it. They coincide only when the section leaves the end nearly straight down the tube, which is this cut. B says as much: a slanted cut puts the serving point off the *end's own* line, which no threshold on division points touches. So a sixteenth, whichever constant it is named after, is a proxy for the mechanism, not the mechanism.
+2. **At the clearance's announced value it breaks the cap.** The page says `BOUNDARY_CLEARANCE` goes to 1/2. Tied to it, the rule would drop a division point within half a step of an end, leaving a gap of 1½ steps, up to 3/16 of a turn, against the 9/64 cap (computed). Coupling the two would move the rule out of the cap exactly when the clearance moves.
+
+**So my position, before the measurements:** the cure belongs at the mechanism, and should not depend on any threshold's value. B's candidate (c-ii) is the principled one: the edge whose point displaces the first-row node takes a chord point where it crosses that line, so the boundary point that serves *stands on the line*. That is "the boundary and the lattice divide the axis as one", applied to the edge that is actually there, rim or not. (c-i), laying the node inside the clearance, fights the clearance's purpose.
+- **If the slanted cut (B's a, my 5) refuses where main meshes:** no threshold cures it, and I recommend (c-ii) as the means, with part 1 left at the fraction-or-K.
+- **If the slanted cut meshes, and (c-ii) is not needed:** I take a sixteenth for part 1 as 1/(2N) from the cap, not tied to the clearance, for reason 2.
+
+**One measurement to add:** (c-ii) on this cell, the slanted cell, the 100 controls and the ci set, under the fraction-or-K part 1. Report what it costs in chord points on section edges and whether any fold remains.

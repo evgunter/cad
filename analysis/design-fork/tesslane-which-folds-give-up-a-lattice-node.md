@@ -1407,3 +1407,29 @@ Both answers crossed addendum 51 (sent before it reached them).
   neither from the other. Open between them: whether a sixteenth is
   the cure (and whose constant), which both make wait on the same
   kind of cell (A's cell 5, B's slanted cut).
+
+## Addendum 51 answered; addendum 52, a round (2026-12-15 01:06Z)
+
+- A (01:04Z, `…-add51-A.md`): B's mechanism moves it and answers its
+  strip reading. Not moved on the constant, for two reasons (the
+  threshold on a rim end's distance is a proxy for the first-row
+  boundary point's distance; tied to the clearance, at its announced
+  value of 1/2 the rule leaves a gap of 1½ steps, over the cap). Puts
+  the cure at the mechanism: B's candidate c-ii, with the fraction or
+  K kept, if the slanted cut refuses where main meshes; else a
+  sixteenth as 1/(2N). Adds: c-ii on the cell, the slanted cell, the
+  controls and the ci set (handed to the lane 01:06Z).
+- B (01:04Z, `…-add51-B.md`): the two readings are one fact; takes
+  A's statement of the condition, keeps its own for why it folds and
+  how thin. The pole-map row is kin, to cross-reference. Predicts
+  main with only the column forced meshes unchanged. Holds that the
+  threshold is the clearance's own constant.
+- Positions moved (both on the mechanism) and did not meet (where the
+  cure belongs; whose constant). Addendum 52 (problem branch @
+  f9844994cf) hands each the other's answer and asks each about the
+  other's reasons. Sent 01:06Z.
+- The orchestrator's note to both (01:06Z): in the refusing cell the
+  section edge never crosses the division point's line (−315.573° to
+  −315.515° against −315°, the lane's dump), so c-ii as worded has no
+  crossing to take there. Asked the lane whether "where it crosses"
+  is well defined before it builds c-ii. Next addendum = 53.
