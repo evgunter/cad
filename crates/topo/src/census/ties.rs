@@ -99,6 +99,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     let on_faces_of: Vec<(VertexKey, crate::FaceKey)> = own
         .iter()
         .filter_map(|(_, row)| match row.record.kind() {
+            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             ContactKind::VertexFace(v, f) => Some((v, f)),
             _ => None,
         })
@@ -107,6 +108,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     let crossing: Vec<[EdgeKey; 2]> = own
         .iter()
         .filter_map(|(_, row)| match row.record.kind() {
+            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             ContactKind::EdgeEdge(a, b) => Some([a, b]),
             _ => None,
         })
