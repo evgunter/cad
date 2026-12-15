@@ -1616,6 +1616,7 @@ fn line_conic<T: geom::StoresFoot>(
     // charges the carrier origin's metres once, where a read from the
     // span's start would charge both ends' evaluation, twice as many
     // (`work/cpair/the-line-conic-router-reads-its-projections-from-the-lines-carrier-origin`).
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let at = OnOneLine::of(
         on_line(unit, ends_a),
         extent,
@@ -2048,6 +2049,7 @@ pub(super) fn one_curve<T: Decide>(
 /// [`geom_core::rounding_charge`]`(m_e + m_f + g)`.
 pub(super) fn one_curve_gap<T: Decide>(e: &dyn Conic<T>, f: &dyn Conic<T>) -> T {
     let gap = e.pairing_gap(f);
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     gap + geom_core::rounding_charge(e.speed_hi() + f.speed_hi() + gap)
 }
 
@@ -2334,6 +2336,7 @@ fn coplanar_ellipses<T: Decide>(
     };
     // Read exact, as the window reads it: its rounding read as a length
     // fits the headroom within the rounding reach ([`Level`]).
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let jet = |theta: T| level.jet_at(theta).map(geom_core::Rounded::exact);
     let local = Local {
         at: &jet,
@@ -2445,6 +2448,7 @@ impl<T: Decide> Level<'_, T> {
 /// `(N + 1)·u ≤ ½`. At an enclosure `c` is a point and the product is
 /// outward already, so this only widens it.
 pub(super) fn up<const N: u32, T: Decide>(x: T) -> T {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     x * T::from_f64(1.0 + f64::EPSILON * (N + 1) as f64)
 }
 
@@ -2468,6 +2472,7 @@ pub(super) fn level_on<'k, T: Decide>(ka: &'k dyn Conic<T>, kb: &'k dyn Conic<T>
         // speed for the rounded quarter turns (`Level::fourth`).
         let offset = x + y + big_a + big_b + kb.height_of(p).abs();
         let terms = two * offset + ka.speed_hi();
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let charge = px.error + py.error + pz.error + geom_core::rounding_charge(terms);
         (x, y, charge)
     };
@@ -2480,6 +2485,7 @@ pub(super) fn level_on<'k, T: Decide>(ka: &'k dyn Conic<T>, kb: &'k dyn Conic<T>
     );
     // `ρ`'s dot products cancel where `a`'s axis lies along `b`'s: their
     // rounding is absolute, at `a`'s semi-axes' scale.
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let rho_charge = geom_core::rounding_charge(ka.speed_hi());
     let side = |axis: Vec3<T>, x0: T, square: T| {
         let rho = (ua.dot(axis).powi(2) + va.dot(axis).powi(2)).sqrt() + rho_charge;

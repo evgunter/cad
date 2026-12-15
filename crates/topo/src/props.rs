@@ -1929,6 +1929,7 @@ fn rounding_bound<T: Decide>(
             bound = bound + terms * reach * spread.powi(2);
         }
     }
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     Ok(bound * T::from_f64(ROUNDING_TERMS * f64::EPSILON * 0.5))
 }
 
@@ -4052,6 +4053,7 @@ pub type FaceTerm = (FaceKey, f64, f64);
 #[doc(hidden)]
 #[must_use]
 pub fn fold_order_bound(terms: &[FaceTerm]) -> (f64, f64) {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let u = f64::EPSILON / 2.0;
     #[allow(clippy::cast_precision_loss)]
     let k = terms.len().saturating_sub(1) as f64;

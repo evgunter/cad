@@ -2261,6 +2261,7 @@ fn resolution<T: Real>(points: &[Point3<T>]) -> T {
     let far = points
         .iter()
         .fold(T::zero(), |m, &x| m.max((x - at).norm()));
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     far * T::from_f64(4.0 * f64::EPSILON)
 }
 
@@ -2298,6 +2299,7 @@ fn path_resolution<T: Decide>(path: &Path<T>, arcs: &[LoopArc<T>]) -> T {
     }
     let carriers = arcs.iter().filter_map(|arc| match arc {
         LoopArc::Conic(c) => {
+            // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
             geom_brep::carrier_resolution::resolution(&c.carrier, c.span.0, c.span.1)
         }
         _ => None,

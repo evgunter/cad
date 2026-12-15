@@ -1069,6 +1069,7 @@ pub(super) fn plane_conic<T: ScalarLanes>(
         Ok(turn.near(at, near))
     };
     let graze = |at: T| Graze {
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         at,
         form: Rounded::exact(depth),
         bend: r,
@@ -1432,6 +1433,7 @@ impl<T: Decide> LineQuadric<T> {
         T: ScalarLanes,
     {
         let graze = |at, value, bend, radius| Graze {
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
             at,
             form: Rounded::exact(value),
             bend,
@@ -1942,6 +1944,7 @@ fn line_cone<T: ScalarLanes>(
             confirm,
         } => {
             let graze = Graze {
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 at,
                 form: Rounded::exact(value),
                 bend,
@@ -2067,6 +2070,7 @@ fn sphere_first<T: Decide>(
 ) -> super::circle_roots::FirstHarmonic<T> {
     let h = crate::circle_sphere_harmonic(circle, center, radius);
     super::circle_roots::FirstHarmonic {
+        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         lo: h.lo.with_charge(h.frame_error),
         hi: h.hi.with_charge(h.frame_error),
         cos_part: h.e_u,
@@ -2170,6 +2174,7 @@ pub(crate) fn lane_first_as<T: Decide>(
             let (lo, hi) = first.extremes_rounded();
             let (cos_part, sin_part) = first.pair();
             Some(super::circle_roots::FirstHarmonic {
+                // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
                 lo: lo.with_charge(rest),
                 hi: hi.with_charge(rest),
                 cos_part,

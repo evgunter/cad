@@ -2578,6 +2578,7 @@ const PIECES: usize = 64;
 /// a rounding. Every reading that grants it is an ε concession and says
 /// so where it does (the module docs list them).
 pub(crate) fn few_ulps(x: f64) -> f64 {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     8.0 * f64::EPSILON * x.abs().max(1.0)
 }
 

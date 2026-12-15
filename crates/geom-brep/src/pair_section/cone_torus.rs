@@ -395,6 +395,7 @@ fn apex_on_torus<T: Decide>(
     let (perp, s) = square_part(q, ring.axis());
     let h = q.dot(ring.axis());
     let off = Vec2::new(s - big_r, h).norm() - r;
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
     let (sign, _) = decide_across_reported(
         APEX_ON_TORUS,
         off,
