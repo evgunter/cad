@@ -691,8 +691,14 @@ fn a_section_edge_read_in_band_of_its_face_refuses_typed() {
 /// the cube face's corner there as zero only where the vertex is decided
 /// on its carrier, so these refuse (`injective::on_both_carriers`). The
 /// apart bodies, `prism ∩ cube` of an [`EDGE_ON_FACES`] pose and of a
-/// [`BAND_EDGE_RUNS`] pose, are `Embedded`. Red if the vertex rule reads
-/// a corner at a vertex off its face's carrier by membership.
+/// [`BAND_EDGE_RUNS`] pose, are `Embedded` on main too, without the
+/// rule. So this row pins only that the rule certifies no meeting: it is
+/// red if the vertex rule reads a corner at a vertex off its face's
+/// carrier by membership. What the rule alone certifies is pinned in
+/// topo's `injective::presentation_rows`
+/// (`a_straight_corner_sharing_one_edge_is_parted_in_every_pose`, red with
+/// the rule deleted or its vertex decision always refusing, and
+/// `a_shared_vertex_is_decided_on_a_carrier_only_as_a_rounding`).
 #[test]
 fn the_door_refuses_the_bodies_whose_faces_meet_off_the_shared_edge() {
     let tol = Tol::witness();
