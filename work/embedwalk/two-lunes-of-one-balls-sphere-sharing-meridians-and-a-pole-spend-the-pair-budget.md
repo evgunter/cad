@@ -253,7 +253,9 @@ boundary must be the row of an edge both faces bound, read as a
 meridian spanning the band, and each column between those meridians
 has one face's station placed off it. What it concedes is a few ulps
 of the chart beside a shared meridian, and a pole's sliver where the
-pole is a vertex of both faces. Not used: `monotone` over the hull.
+pole is a vertex of both faces. That is modulo premise P: the rows lie
+on their edges only within the joint concession's `4ε`, which is the
+worst case. Not used: `monotone` over the hull.
 On a sphere the chart's injectivity is the carrier's own (`by_kind`),
 and `monotone` cannot hold over a hull that reaches a pole.
 
@@ -283,7 +285,7 @@ departure does not part the pair either. Every cell that near the pole
 and the meridian is within the band of the meridian, so no smaller cell
 helps.
 
-**Owed.** A reading that places a column off a face by the chart rather than by the point
-door in space, e.g. the ray parity over the lifted rows' chart boxes that
-places a ring (`pcurves_rings`). It would decide a column within the
-band of a shared meridian near a pole. The row stays open.
+**Owed.** A reading that places a column off a face by the chart rather
+than by the point door in space, filed as its own row:
+`a-column-beside-a-shared-meridian-near-a-pole-is-placed-only-by-the-point-door`.
+This row stays open until the witnesses embed.
