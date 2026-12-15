@@ -2,10 +2,9 @@
 id: the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric
 kind: issue
 title: The torus-wall-corner body rows still refuse Departure on a plane cap against its torus after the plane reads its spiric (PR 8050), at an exit no one has traced, and the lens now takes 74 s at opt-level 1
-status: review
-branch: embedchart/spiric-exit
+status: open
 opened: 2026-12-03
-priority: P0
+priority: P3
 cost: M
 pr: 9422
 ---
@@ -155,3 +154,15 @@ negatives); four mutants red.
 
 Still owed here: the pierced ring's one 1e-12 `Interval` exit; the notch
 waits on EMBEDWALK's row.
+
+## Landed (2026-12-15): PR 9422 at c4d182b58a
+
+`Form::Cap` merged after dual Opus review: the tie bar's ops and the
+pierced ring's moved poses are Embedded and re-pinned; the gate witness
+now waits on EMBEDWALK's
+`a-coordinate-line-on-a-face-of-unknown-extent-is-unplaced`, so this row
+no longer blocks the gate (P0 → P3). What stays open here is the one
+residue: the pierced ring turned about a generic axis at `Interval`,
+ε 1e-12, refuses Departure on plane × torus (pinned by
+`waits_on_the_plane`, untraced).
+
