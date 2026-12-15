@@ -259,3 +259,8 @@
   - kernel 16, which is the known 13 plus the arrivals from main (notch thirtieth ×2, since re-pinned in cbcc4a4b83);
   - slow 2, record_ties, re-pinned in 91b51a556a;
   - mesh 3, as known.
+- 2026-12-15 (orchestrator): the gate lane measured revolved_notch every_pose on gate cbcc4a4b83.
+  - 0.03 band, f64, in all 5 poses: the finish refuses BoundaryMeetsItself on P/stepR at ≤3e-10 m, fast.
+  - 0.3 band, f64, as built: the finish refuses EmbeddingUncertified Budget{Pairs 65,536} on P (4v1) against 7v1. It took ~20 minutes of a lane box.
+  This is evidence for EMBEDWALK's `a-refusing-departure-ask-spends-minutes-before-it-refuses` (the same price class: a budget refusal that spends minutes first).
+  My ruling: (a). The row pins the 0.03 band's finish refusal and the 5.0 control's finish in every pose. The 0.3 band keeps its old asks over the unfinished body at the row's own budgets() and is never finished; its doc states the measured finish refusal and cites the EMBEDWALK row.
