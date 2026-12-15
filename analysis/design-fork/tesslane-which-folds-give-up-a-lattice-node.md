@@ -1214,3 +1214,18 @@ designer the questions the other's state raises.
   00:11Z: State 3 in full (K 1024, with 16 beside it on the small
   sets), State 2 as data only, and to report B's two reopening
   conditions explicitly.
+
+## The lane's runs under the agreed text; the owns-neither branch does not hold; addendum 46 sent (2026-12-15 00:38Z)
+
+- Lane reports filed beside this file: `tesslane-which-folds-give-up-a-lattice-node-M3-lane.md` (the "boolean
+  panic" is a typed refusal; the pole map's nine cells are pinned by a
+  row on main and have a tracker item), `tesslane-which-folds-give-up-a-lattice-node-farrim-lane.md`,
+  `tesslane-which-folds-give-up-a-lattice-node-twoends-lane.md`, `tesslane-which-folds-give-up-a-lattice-node-controls-state3-lane.md`,
+  `tesslane-which-folds-give-up-a-lattice-node-ownsneither-lane.md`.
+- Clean under the text: small far rim, two ends, the 100 controls.
+- Not clean: a full-circle rim shared between a face that owns an end
+  and a face that owns neither takes both positions of a merged line
+  (run with a forced threshold on the split-equator cell; no physical
+  body with this topology built).
+- Addendum 46 (problem branch @ 68db30ba6c) sent to both at 00:38Z
+  with the runs and that one question.
