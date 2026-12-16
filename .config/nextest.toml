@@ -1320,8 +1320,8 @@ failure-output = "immediate-final"
 # hosted probe's full parallel pass read it 0.20 to 0.33 s:
 #    0.33 s  sweep::all a_cone_apex_on_an_edge::an_edge_ending_just_off_the_apex_refuses_box_first_and_builds_cone_first
 # The verdict door asked of five near-tangent bodies, and six poses of them
-# past ε asked to build (local dev, alone; measured before the six were added):
-#    4.5 s   sweep::all near_tangent_pierce_poses::the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face
+# past ε asked to build (local dev, alone, the fastest of three; PR 9461):
+#    0.95 s  sweep::all near_tangent_pierce_poses::the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face
 # The pole-climb row whose arc sweeps under four thirds of a turn, past
 # the bar alone when PR 8997's markers edited its file (hosted, alone):
 #    0.435 s geom-brep props::curved::pole_climb_rows::an_arc_whose_circulation_is_unread_sweeps_under_four_thirds_of_a_turn

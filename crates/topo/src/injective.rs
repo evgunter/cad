@@ -219,27 +219,42 @@
 //! faces hold as a vertex. Its station placement is the point door's, as
 //! [`sphere_pole_slivers`]' is.
 //!
-//! A separator concedes once more, at a vertex it lists ([`On`]): a
-//! corner presented there ([`Zero::Point`]). A shared vertex lies on
-//! each of its faces' carriers only to within its residual, so the
-//! corner a face presents at it may sit off the vertex's stored point,
-//! and off a separator listing the vertex. Under a plane or a sphere
-//! (a plane through the shared cell, or a conic's own plane or sphere
-//! listing its arcs' ends, [`planes_through`]) the corner is read zero by
-//! `ψ`'s value at the corner as presented, over `|∇ψ|`, decided within
-//! ε ([`sign_on`]): DESIGN's "A side, and the order it is read at", in
-//! which order zero is among the lower orders. Two faces may then meet
-//! unread within a crossing no deeper than ε off the separator, beside
-//! the vertex, held within ε on its own, beside the vertex's own error
-//! and not summed with it. The graph separator at a vertex the pair
-//! shares alone ([`graphs_of`]) lists that vertex, the end of the arc it
-//! is built over, and has no closed-form value: it vanishes exactly on
-//! the carrier at the end's parameter, and the stored vertex lies off it
-//! by up to the edge's certified tolerance (`EdgeCurve::certify`'s end
-//! check), no wider. A partner presented with its corner at that vertex
-//! reads `ψ` zero there by membership, so its sign may be misread within
-//! that tolerance, over `ψ`'s lean across the partner, of the vertex:
-//! the stored vertex's own tolerance, not a new one.
+//! **A corner at a listed vertex.** A separator concedes once more, at
+//! a vertex it lists ([`On`]): a corner presented there ([`Zero::Point`]).
+//! A shared vertex lies on each of its faces' carriers only to within its
+//! residual, so the corner a face presents at it may sit off the vertex's
+//! stored point, off the carrier and within it, and so off a separator
+//! built on that point. Under a plane or a sphere (a plane through the
+//! shared cell or through a shared vertex alone, or a conic's own plane or
+//! sphere listing its arcs' ends, [`planes_through`]) the corner is read
+//! zero by `ψ`'s value at the corner as presented, over `|∇ψ|`, decided
+//! within ε ([`sign_on`]), never by membership: DESIGN's "A side, and the
+//! order it is read at", in which order zero is among the lower orders.
+//! Each piece leaves its corner by a decided sign, so it lies on its side
+//! of the separator but where it dips across by at most the corner's own
+//! offset, under ε. Two faces may then meet unread only within a slab no
+//! deeper than ε off the separator, about the presented corner, held
+//! within ε on its own and not summed with the vertex's residual; along
+//! the separator it reaches no farther than ε over the lesser departure
+//! sine from that corner. The vertex must still be listed, or held to the
+//! band: that is what puts the corner's zero on a cell the pair shares,
+//! so that a common point on both zero sets is on the shared cell
+//! ([`read_apart`]'s argument), and a corner at a vertex the separator
+//! does not list is read nowhere, however near it lies.
+//!
+//! The graph separator at a vertex the pair shares alone ([`graphs_of`])
+//! lists that vertex, the end of the arc it is built over, and has no
+//! closed-form value, so a corner there is still read zero by
+//! membership. The graph vanishes exactly on the carrier at the end's
+//! parameter, and the stored vertex lies off it by up to the edge's
+//! certified tolerance (`EdgeCurve::certify`'s end check). The corner the
+//! partner presents may sit off the stored vertex by the vertex's
+//! residual on the partner's carrier too, and membership sees neither,
+//! so the two offsets can sum: the partner's sign may be misread within
+//! their sum, over `ψ`'s lean across the partner, which the clause's
+//! "not summed" does not cover. Scheduling the graph under the value
+//! reading:
+//! `work/embedchart/the-graph-separator-reads-a-corner-at-its-listed-vertex-by-membership.md`.
 //!
 //! A plane concedes the band on a shared edge it holds only to the band
 //! ([`Banded`]): a second shared line whose direction's enclosure may
@@ -286,8 +301,8 @@
 //! distance off the separator, or off the other curve, is less than they
 //! add over its distance from the shared cell.
 //!
-//! The same membership reads a collapsed side ([`Along::at`]) zero under
-//! a plane through the stored vertex: the side's image is the cone's
+//! Membership at a listed vertex, not a value, reads a collapsed side
+//! ([`Along::at`]) zero under a plane through the stored vertex: the side's image is the cone's
 //! apex, the sphere's pole or a spline net's one stored point, which the
 //! vertex is within the band of (`vertex_at_singular_point`, the one
 //! reading of each), so `ψ` is
@@ -18626,9 +18641,13 @@ impl On {
 /// the conceded strip of the shared edge.
 ///
 /// **Where `ψ` is zero.** A separator the engine builds carries the
-/// cells it vanishes on (`on`), and a zero side, corner point or curve
-/// is zero under it where it lies on those cells: membership, no value
-/// read, and:
+/// cells it vanishes on (`on`). A corner point ([`Zero::Point`]) is read
+/// by its value under every separator but the graph: zero where it lies
+/// at a vertex the separator lists, or holds to the band, and `ψ`'s value
+/// at the corner as presented, over `|∇ψ|`, is decided zero within ε
+/// ([`is_zero`]); under the graph, where it lies at the listed vertex
+/// (the module docs, "A corner at a listed vertex"). A zero side or curve
+/// is zero where it lies on those cells: membership, no value read, and:
 /// - **a side on its edges** ([`Along::on_edges`]) needs nothing more
 ///   under a plane;
 /// - **a side or curve that may run past its edges** (a corner
@@ -18639,12 +18658,12 @@ impl On {
 ///   whose edges cover it in the rectangle ([`Along::on_edges`]) is on
 ///   them, and is zero under a plane listing them as a side on its edges
 ///   is, whatever its chart line;
-/// - **a side, corner point or corner on a cell a plane holds only to
-///   the band** ([`Banded`]), a side on its edges ([`Zero::Side`]), a
-///   corner point ([`Zero::Point`]), or a regular side on its edges
-///   beside a collapsed side at a listed vertex ([`Zero::Corner`]), is
-///   zero where `ψ`'s value over the side or point, a distance, is
-///   decided zero at the band ([`side_on`]), as in the carrier arm. A
+/// - **a side or corner on a cell a plane holds only to the band**
+///   ([`Banded`]), a side on its edges ([`Zero::Side`]) or a regular side
+///   on its edges beside a collapsed side at a listed vertex
+///   ([`Zero::Corner`]), is zero where `ψ`'s value over the side, a
+///   distance, is decided zero at the band ([`side_on`]), as in the
+///   carrier arm. A
 ///   side that may run past its edges is not read there: [`past_read`]'s
 ///   argument holds a side past a cell the separator vanishes on, not one
 ///   it is only near;
@@ -18807,21 +18826,15 @@ fn sign_on(
             departs(*s)
         }
         Zero::Point(s, t, v) => {
-            // The corner is read where the face presents it, by `ψ`'s
-            // value there over `|∇ψ|`, a distance decided zero within ε
-            // ([`is_zero`]): the lower orders zero only to within the
-            // stored data, which DESIGN's "A side, and the order it is
-            // read at" concedes ("Order zero is among the lower orders").
-            // Listing `v` places the corner's zero on the separator's
-            // cells; it proves no value. The graph's `ψ` has no closed
-            // form, and its listed vertex is its own arc's end, read by
-            // membership as the module's ε concessions state.
+            // The corner as presented, by `ψ`'s value over `|∇ψ|` decided
+            // within ε, at a vertex the separator lists; the graph's by
+            // membership (the module docs, "A corner at a listed vertex").
             let zero = match on {
                 Some(on) => {
                     let at_v = Along::at(*v);
                     match psi {
                         Psi::Graph { .. } => on.holds(&at_v, false),
-                        _ => {
+                        Psi::Linear { .. } | Psi::Carrier(_) => {
                             (on.holds(&at_v, false) || on.banded(&at_v))
                                 && psi
                                     .value(p.corner(*s, *t))
@@ -19808,18 +19821,12 @@ fn notch_apart(
 /// lists `v` alone ([`On::holds`]).
 ///
 /// **How a corner at `v` is read zero.** The plane through `v` is built
-/// on `v`'s stored point and lists `v`. A vertex lies on a face's
-/// carrier only to within its residual, so the corner the chart presents
-/// at `v` may sit off `v`'s stored point, off the carrier and within it.
-/// A corner's point ([`Zero::Point`]) is read zero by `ψ`'s value at the
-/// corner as presented, over `|∇ψ|`, decided within ε ([`sign_on`]), not
-/// by membership: DESIGN's "A side, and the order it is read at" ("Order
-/// zero is among the lower orders"). So two faces may meet unread only
-/// within a crossing no deeper than ε off the separator, beside `v`,
-/// which the clause concedes on its own, not summed with `v`'s
-/// residual; along the separator it reaches no farther than ε over the
-/// lesser departure sine from `v`. All three callers read it alike. A
-/// side through `v` ([`Zero::Through`]) and a collapsed side at `v` are
+/// on `v`'s stored point and lists `v`. A corner's point
+/// ([`Zero::Point`]) is read zero by `ψ`'s value at the corner as
+/// presented, decided within ε ([`sign_on`]), not by membership; what
+/// that concedes, a slab no deeper than ε about the presented corner, is
+/// the module docs' "A corner at a listed vertex". All three callers read
+/// it alike. A side through `v` ([`Zero::Through`]) and a collapsed side at `v` are
 /// still read by membership: the first under the separator holding its
 /// whole line or circle, the second under its own concession (the
 /// module's last, `vertex_at_singular_point`).
@@ -28403,7 +28410,9 @@ mod presentation_rows {
     /// wherever its corner is read zero: at `k = 0` and `0.5`, at every
     /// length of `n`, and not at `k = 2`. Red if the value is not divided
     /// by `|∇ψ|` (at `10⁻³` the `2` leg reads zero, at `10³` the `0.5` leg
-    /// does not), or if a listed vertex is read zero by membership.
+    /// does not), or if a listed vertex is read zero by membership. Under
+    /// the plane through the corner listing vertex 2 instead, it is not
+    /// signed: red if the listing is not asked.
     #[test]
     fn a_corner_point_is_read_zero_by_its_distance_off_a_plane_listing_its_vertex() {
         let eps = Tol::witness().eps();
@@ -28445,6 +28454,20 @@ mod presentation_rows {
                 );
             }
         }
+        // The plane through the corner, listing another vertex: the
+        // corner's zero is on no cell it lists, and is not read.
+        let through = Psi::Linear {
+            n: Vec3::new(iv0(1.0), iv0(1.0), iv0(0.0)),
+            q: origin(),
+        };
+        let elsewhere = On {
+            vertices: vec![vertex(2)],
+            ..On::default()
+        };
+        assert!(
+            sign_on(&through, Some(&elsewhere), &quadrant, None, band()).is_none(),
+            "a corner on the plane at a vertex the plane does not list"
+        );
     }
 
     /// **A corner past straight is never parted from a coplanar partner
@@ -28460,9 +28483,10 @@ mod presentation_rows {
     /// along `±y`, so the plane through it reads the corner by its value
     /// ([`sign_on`]): never parted. Control: the same face against a
     /// partner from `190°` round to `+x`, which it does not reach, is
-    /// parted, and at `2ε` is not: the corner is read off the plane. Red if a straight corner is read to the band (the
-    /// half-plane misses the sliver), or the off-edge piece is parted
-    /// against the partner's presentation through the shared cell.
+    /// parted, and at `2ε` is not: the corner is read off the plane. Red
+    /// if a straight corner is read to the band (the half-plane misses the
+    /// sliver), or the off-edge piece is parted against the partner's
+    /// presentation through the shared cell.
     #[test]
     fn a_corner_a_rounding_past_straight_is_never_parted_from_a_partner_in_its_sliver() {
         let legs = [
