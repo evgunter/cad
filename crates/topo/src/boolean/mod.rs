@@ -11573,9 +11573,9 @@ mod tests {
     /// z ∈ [0, 0.3], tangent along the equator. Both sheets hold `top`
     /// north of the circle, and the run is `top`: the zone has a boundary on
     /// both sides and reaches no pole. The cap below the same rim, one
-    /// loop, reads the same run, and the door reads the two alike: at
-    /// `top` = 5e-5 the sagitta is in band and it refuses, at 1e-3 it
-    /// glues. Against the wall over z ∈ [−0.3, 0] the run is the wall's.
+    /// loop, reads the same run, and the door reads the two alike: where
+    /// the sagitta, `top²/2`, is in band it refuses (5e-5 at the default
+    /// ε), and where it is definite it glues. Against the wall over z ∈ [−0.3, 0] the run is the wall's.
     /// Red where a loop that winds the turn reads its pole: the zone runs
     /// the wall's 0.3 and glues a touch whose sheets part under a band.
     #[test]
@@ -11592,11 +11592,13 @@ mod tests {
                 let (w, fw) = coaxial_wall(1.0, (-0.5, 0.5), (0.0, 0.3), false);
                 let run = far_end(what, run_across((&s, fs), (&w, fw), &circle));
                 assert!(
-                    (run - top).abs() < 1e-6,
+                    (run - top).abs() < 1e-6 + 4.0 * band.zero(),
                     "{what} to {top}: its rim's run, read {run}"
                 );
                 let door = verify_distinct(&s, fs, &w, fw, DeclarationRead::Moot, band);
-                if top < 1e-4 {
+                // The sagitta at the rim, top²/2 at κ_rel = 1: in band at
+                // the default ε and at 1e-6, definite at 1e-12 and at 1e-3.
+                if top.powi(2) / 2.0 < band.escalate() {
                     assert!(
                         refused_in_band(&door, None),
                         "{what} to {top}: the sagitta in band refuses: {}",
@@ -11612,7 +11614,7 @@ mod tests {
                 let (w, fw) = coaxial_wall(1.0, (-0.5, 0.5), (-0.3, 0.0), false);
                 let run = far_end(what, run_across((&s, fs), (&w, fw), &circle));
                 assert!(
-                    (run - 0.3).abs() < 1e-6,
+                    (run - 0.3).abs() < 1e-6 + 4.0 * band.zero(),
                     "{what} to {top}, the wall below: {run}"
                 );
             }
@@ -11637,6 +11639,7 @@ mod tests {
     fn a_torus_patch_and_its_complement_each_read_the_side_they_hold() {
         use crate::boxes::tests::{torus_wall, torus_wall_clockwise};
         use geom_core::Vec3;
+        let band = Band::linear(Tol::witness()).unwrap();
         let circle = geom::Curve3::circle(
             Point3::origin(),
             Vec3::unit_z(),
@@ -11667,7 +11670,10 @@ mod tests {
         };
         let near = |what: &str, run, want: f64| {
             let run = far_end(what, run);
-            assert!((run - want).abs() < 1e-6, "{what}: {want}, read {run}");
+            assert!(
+                (run - want).abs() < 1e-6 + 4.0 * band.zero(),
+                "{what}: {want}, read {run}"
+            );
         };
         near("the patch above", read(false, (0.0, 0.3), &above), 0.15);
         assert!(
@@ -11687,7 +11693,8 @@ mod tests {
             geom_brep::SharedRun::Arm(arm) => {
                 let (lo, hi) = arm.beside().expect("a definite run");
                 assert!(
-                    (lo.length() - 0.05).abs() < 1e-6 && (hi.length() - 0.2).abs() < 1e-6,
+                    (lo.length() - 0.05).abs() < 1e-6 + 4.0 * band.zero()
+                        && (hi.length() - 0.2).abs() < 1e-6 + 4.0 * band.zero(),
                     "the complement of a patch off the circle: from 0.05 to 0.2, read {lo:?} {hi:?}"
                 );
             }
