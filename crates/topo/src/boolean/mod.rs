@@ -144,8 +144,6 @@ mod fan;
 mod fate;
 mod finish;
 mod fragments;
-#[cfg(any(test, feature = "test-support"))]
-pub mod levers;
 mod glue;
 #[cfg(test)]
 mod glued_pair_rows;
@@ -154,6 +152,8 @@ mod holdings;
 mod holdings_rows;
 pub(crate) mod insert;
 mod join;
+#[cfg(any(test, feature = "test-support"))]
+pub mod levers;
 mod nary;
 mod node;
 mod ops;
