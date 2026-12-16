@@ -4423,6 +4423,13 @@ fn least_distance<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// boxes' separation and the supports' gap along the best of
 /// [`support_separation`]'s directions, each a bound on the cells' least
 /// distance. `None` where the boxes' separation does not certify.
+///
+/// Each is taken at its low end: the gap's high end is no bound on the
+/// least distance. No built pair yet tells the two ends of the supports'
+/// gap apart. On the plane pairs, coaxial walls and revolved notch the
+/// rows read, they agree to within their reads' rounding, so a lower end
+/// taken off the high end reads the same verdict there; the low end is
+/// held by its argument, not by a row.
 fn lower_end(x: &Surface<Interval>, a: Cell, y: &Surface<Interval>, b: Cell) -> Option<f64> {
     let boxed = separation(&a.enc, &b.enc);
     if !boxed.is_certified() || !boxed.lo().is_finite() {
@@ -11624,10 +11631,8 @@ mod bracket_rows {
 
     /// **Coaxial cylinder walls a gap in the band apart are never
     /// parted by their bracket.** Radius 1 and `1 + g`, `g` midway
-    /// through the band: a curved pair, whose cells' support gaps read
-    /// with a low end well under their high end. Red where the bracket's
-    /// lower end is taken off a gap's high end, or the pair is otherwise
-    /// parted.
+    /// through the band, a curved pair that shares nothing. Red where the
+    /// bracket parts the pair.
     #[test]
     fn coaxial_walls_in_the_band_are_not_parted_by_their_bracket() {
         let b = band();
