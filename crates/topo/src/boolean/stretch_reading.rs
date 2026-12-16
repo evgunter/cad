@@ -403,6 +403,10 @@ fn run_side<T: geom_brep::ScalarLanes>(
                     what: "a run's foot read by a placement that aborts",
                 });
             }
+            // discard: not-a-search — a placement that reads the foot on the trim or in band (a
+            // refusal of the placement's, never an abort, which fails loud) moves to the next piece
+            // of the same run, which reads the same side; where no piece places, the run is
+            // `Unplaced`, and its reader refuses by its own why.
             Ok(_) | Err(_) => {}
         }
     }

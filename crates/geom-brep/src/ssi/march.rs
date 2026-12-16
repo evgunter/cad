@@ -1279,6 +1279,7 @@ where
         let svd = Svd::<M, N>::new(a);
 
         // ---- 2. ssi_transversality (the σ₂ sliver band ⇒ C7) ----
+        // question-mark: not-a-search — each step's transversality is the premise of the next step.
         decide_transversality(sys, &x, svd.sigma_min(), ctx.extent, band)?;
 
         // ---- 3. the tangent, oriented along the march ----
@@ -1511,6 +1512,7 @@ where
         }
 
         // ---- the lane's exit ----
+        // question-mark: not-a-search — each step's read is the next one's premise.
         if let Some(end) = exit.after_step(sys, &mut states, x, next, &ctx, band)? {
             return Ok(Trace {
                 states,
