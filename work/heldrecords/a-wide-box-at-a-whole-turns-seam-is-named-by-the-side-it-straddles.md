@@ -19,7 +19,8 @@ The review probe `probe_interval_copies_agree_at_wide_boxes` (branch
 `e0e77e767` and after fix pass 1.
 
 Each case is the same. A circle's whole-turn span `(0, 2π)` holds a root
-box `3e-9` wide (about `0.6ζ` in arc at radius 2) straddling the seam. The
+box `±3e-9` in parameter, which is `±6ζ` in arc at radius 2 (`12ζ` wide,
+wider than ε), straddling the seam. The
 object holds the arc just past the seam.
 
 `Span::place_root` names the box on the turn from the start
@@ -37,7 +38,8 @@ root on a whole turn reads one region. So the readings are not merged. The
 copy-dependence is in the box's naming at the seam.
 
 `f64` and point enclosures are unaffected: the probe's narrow boxes, and
-its 33,280 copy and lane cases, agree.
+its 33,280 copy and lane cases, agree. `origin/main` reads the same 36 of
+44,280 by copy (PR 9336's delta review), so this predates PR 9336.
 
 ## Owed
 

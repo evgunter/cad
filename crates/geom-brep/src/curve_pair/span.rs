@@ -23,7 +23,8 @@
 //!   ([`Span::place_param`], [`Span::place`], [`Span::witness_params`])
 //!   is named within half a turn of the span's middle ([`Span::branch`]),
 //!   its one copy inside the span, its only tie a parameter at the
-//!   middle's antipode, past the span on either copy;
+//!   middle's antipode: past the span on either copy, except on a span of
+//!   a whole turn, where the antipode is the seam and so the ends;
 //! - a root the end rule reads runs from ([`Span::place_root`]) is named
 //!   on the turn from the start ([`Span::on_turn`]), a window cut at an
 //!   end, where that end's chord and side decide, so no run passes the
@@ -75,10 +76,17 @@
 //! - in a closed span's gap (past both ends, its start copy a turn back),
 //!   its runs are the gap's two halves.
 //!
+//! A span of a whole turn leaves no gap: a root at its seam is inside,
+//! beside its two ends, one point. Whether a closed span is a whole turn
+//! is the turn rule's (`Period::whole_turn`, `curve_pair_span_whole_turn`),
+//! asked only where an undecided side would open a gap region.
+//!
 //! Where a side is undecided, the root is read in each region that side
-//! allows (on a closed carrier at the start, on both copies), and the
-//! place is answered only where the readings agree; otherwise it
-//! escalates on the side. Each certified run ([`EndRun`]) is the one door
+//! allows (on a closed carrier at the start, on both copies, unless the
+//! span is a whole turn), and the place is answered only where the
+//! readings agree; otherwise it escalates on the side. A whole turn the
+//! rule cannot settle escalates on the rule, the undecided sides on the
+//! log beside it. Each certified run ([`EndRun`]) is the one door
 //! a reader takes a joined root's extent from, so no extent rests on
 //! which copy names the root.
 //!
@@ -769,10 +777,14 @@ impl<'a, T: Decide> Span<'a, T> {
     /// a span's turn is read by, on its extent at its carrier's speed
     /// bounds over the turn's defect (`geom::carrier_speed::
     /// turn_defect_rate`; a circle's radius both ways), the rate `certify`
-    /// reads an ellipse's or a spiric's turn at. Decided at the band, it reads a span
-    /// minted `t1 = t0 + P` whole in either lane and at any rounding of
-    /// its period, and a span short of a turn by a gap the model holds
-    /// short.
+    /// reads an ellipse's or a spiric's turn at. Decided at the band, it
+    /// reads a span minted `t1 = t0 + P` whole in either lane and at any
+    /// rounding of its period, and a span short of a turn by a gap the
+    /// model holds short. That holds while the period's rounding at the
+    /// carrier's rate, about `ulp(τ)·r`, is under the band's zero: on a
+    /// circle of radius `3·10⁶` and more, an `Interval` replay leaves a
+    /// span of exactly `τ` undecided where `f64` reads it whole
+    /// (`work/heldrecords/a-whole-turn-is-undecided-at-interval-on-a-circle-past-a-few-megametres.md`).
     ///
     /// # Errors
     ///
@@ -813,10 +825,13 @@ impl<'a, T: Decide> Span<'a, T> {
     /// ends, so its middle alone: the overlap with an ended span is that
     /// span, whose own middle holds it.
     ///
-    /// The naming's one tie is a foot at the middle's antipode, past the
-    /// span on either copy, where no overlap ends; a foot at an end, where
-    /// a shared vertex's feet land, is named alike in every lane. A naming
-    /// cut at the ends (the end rule's) would put the tie there instead.
+    /// The naming's one tie is a foot at the middle's antipode. On a span
+    /// short of a turn that is past the span on either copy; a foot at an
+    /// end, where a shared vertex's feet land, is named alike in every
+    /// lane, which a naming cut at the ends (the end rule's) would not be.
+    /// On a span of a whole turn the antipode is the seam, so a foot at an
+    /// end can be named a turn apart by lane, as on main
+    /// (`work/onecopy/witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane.md`).
     pub fn witness_params(&self, feet: impl IntoIterator<Item = T>) -> Vec<T> {
         let mut ts = vec![geom::mid_param(self.t0, self.t1)];
         if !self.ended {
@@ -1002,7 +1017,9 @@ impl<'a, T: Decide> Span<'a, T> {
     ///
     /// # Errors
     ///
-    /// The undecided side's straddle where the regions disagree; an end's
+    /// The undecided side's straddle where the regions disagree; the turn
+    /// rule's undecided reading (`curve_pair_span_whole_turn`) where an
+    /// undecided side asks whether a closed span leaves a gap; an end's
     /// chord in the band's gap where the root is not that end's.
     pub fn place_root(
         &self,
@@ -1053,64 +1070,75 @@ impl<'a, T: Decide> Span<'a, T> {
         // The regions the sides allow, each with the turns from `a` its
         // start and stop copies are named at.
         let mut regions: Vec<(Region, Copies)> = Vec::new();
-        match period {
-            None => {
-                let (s, e) = (
-                    side(a - self.t0, start_chord),
-                    side(self.t1 - a, stop_chord),
-                );
-                for s in s.map_or(vec![Side::Clear, Side::Past], |s| vec![s]) {
-                    for e in e.map_or(vec![Side::Clear, Side::Past], |e| vec![e]) {
-                        // Past both ends is no place on an open carrier.
-                        if let Some(region) = match (s, e) {
-                            (Side::Clear, Side::Clear) => Some(Region::Inside),
-                            (Side::Past, Side::Clear) => Some(Region::PastStart),
-                            (Side::Clear, Side::Past) => Some(Region::PastStop),
-                            (Side::Past, Side::Past) => None,
-                        } {
-                            regions.push((region, Copies::OWN));
-                        }
-                    }
-                }
-            }
-            Some(p) => {
-                // A span of a whole turn leaves no gap: a root at its seam
-                // is inside, beside its two ends, one point. Asked only
-                // where an undecided side would open a gap region.
-                let mut whole = None;
-                let mut whole_turn = || -> Result<bool, Indeterminate> {
-                    if whole.is_none() {
-                        whole = Some(self.whole_turn(p, band)?);
-                    }
-                    Ok(whole == Some(true))
-                };
-                let stop = side(self.t1 - a, stop_chord);
-                if stop != Some(Side::Past) {
-                    // Inside on `a`; or, on `a` within the band of the
-                    // start, in the gap a turn up.
-                    match side(a - self.t0, start_chord) {
-                        Some(Side::Clear) => regions.push((Region::Inside, Copies::OWN)),
-                        _ => {
-                            regions.push((Region::Inside, Copies::OWN));
-                            if !whole_turn()? {
-                                regions.push((Region::Gap, Copies::GAP_UP));
+        // The regions the sides allow; an undecided whole turn escalates,
+        // its undecided sides' records spliced as on every refusing path.
+        let built = (|| -> Result<(), Indeterminate> {
+            match period {
+                None => {
+                    let (s, e) = (
+                        side(a - self.t0, start_chord),
+                        side(self.t1 - a, stop_chord),
+                    );
+                    for s in s.map_or(vec![Side::Clear, Side::Past], |s| vec![s]) {
+                        for e in e.map_or(vec![Side::Clear, Side::Past], |e| vec![e]) {
+                            // Past both ends is no place on an open carrier.
+                            if let Some(region) = match (s, e) {
+                                (Side::Clear, Side::Clear) => Some(Region::Inside),
+                                (Side::Past, Side::Clear) => Some(Region::PastStart),
+                                (Side::Clear, Side::Past) => Some(Region::PastStop),
+                                (Side::Past, Side::Past) => None,
+                            } {
+                                regions.push((region, Copies::OWN));
                             }
                         }
                     }
                 }
-                if stop == Some(Side::Past) || (stop.is_none() && !whole_turn()?) {
-                    // In the gap on `a`, its start copy a turn back; or,
-                    // within the band of the start from the gap, inside a
-                    // turn back.
-                    match side(a - p.length() - self.t0, start_chord) {
-                        Some(Side::Past) => regions.push((Region::Gap, Copies::GAP)),
-                        _ => {
-                            regions.push((Region::Gap, Copies::GAP));
-                            regions.push((Region::Inside, Copies::INSIDE_BACK));
+                Some(p) => {
+                    // A span of a whole turn leaves no gap: a root at its seam
+                    // is inside, beside its two ends, one point. Asked only
+                    // where an undecided side would open a gap region.
+                    let mut whole = None;
+                    let mut whole_turn = || -> Result<bool, Indeterminate> {
+                        if whole.is_none() {
+                            whole = Some(self.whole_turn(p, band)?);
+                        }
+                        Ok(whole == Some(true))
+                    };
+                    let stop = side(self.t1 - a, stop_chord);
+                    if stop != Some(Side::Past) {
+                        // Inside on `a`; or, on `a` within the band of the
+                        // start, in the gap a turn up.
+                        match side(a - self.t0, start_chord) {
+                            Some(Side::Clear) => regions.push((Region::Inside, Copies::OWN)),
+                            _ => {
+                                regions.push((Region::Inside, Copies::OWN));
+                                if !whole_turn()? {
+                                    regions.push((Region::Gap, Copies::GAP_UP));
+                                }
+                            }
+                        }
+                    }
+                    if stop == Some(Side::Past) || (stop.is_none() && !whole_turn()?) {
+                        // In the gap on `a`, its start copy a turn back; or,
+                        // within the band of the start from the gap, inside a
+                        // turn back.
+                        match side(a - p.length() - self.t0, start_chord) {
+                            Some(Side::Past) => regions.push((Region::Gap, Copies::GAP)),
+                            _ => {
+                                regions.push((Region::Gap, Copies::GAP));
+                                regions.push((Region::Inside, Copies::INSIDE_BACK));
+                            }
                         }
                     }
                 }
             }
+            Ok(())
+        })();
+        if let Err(why) = built {
+            for (_, record) in undecided {
+                k_stats::splice(record);
+            }
+            return Err(why);
         }
         if regions.is_empty() {
             // Past both ends of an open carrier's span: no run to either.

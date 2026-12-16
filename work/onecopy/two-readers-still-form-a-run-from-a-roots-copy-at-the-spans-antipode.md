@@ -52,7 +52,7 @@ answer rests on the copy there.
 
 ## 2026-12-16 — closed by PR 9336 (`heldrecords/mirrored-cross`)
 
-Both readers now take their extents from the end rule's door.
+`curve_face::cross::place` now takes its extents from the end rule's door; `Span::witness_params` keeps main's naming, and its residue is filed.
 - `curve_face::cross::place` takes a joined end's hull from its certified
   run (`curve_pair::EndRun`), and names a refused root's window on the turn
   from the start (`Span::on_turn`).

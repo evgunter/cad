@@ -22,9 +22,19 @@ enclosure straddling it takes the upper copy. So the two lanes name such
 a foot a turn apart, read other witnesses, and a two-span meet's verdict
 logs can part.
 
-The foot is past the span on either copy, where no overlap ends, so no
-answer is known to rest on it. It is the reading `Period::near`'s span
-argument (F31) does not cover.
+On a span short of a turn, the foot is past the span on either copy,
+where no overlap ends. On a span of a **whole turn**, the middle's
+antipode is the seam, so it is a foot at an end, where a shared vertex's
+feet land, that is named a turn apart: the end feet part by lane, on main
+as here. Whether an answer rests on it is not traced. It is the reading
+`Period::near`'s span argument (F31) does not cover.
+
+The demonstrating pose is `geom-brep`
+`curve_pair::span_rows::a_whole_turns_end_feet_give_the_same_witnesses_in_both_lanes`
+(ignored, red until this row closes). On the circle over `(0, τ)` and
+`(0.3, 0.3 + τ)`, a foot at each end and an ulp either side of it
+witnesses differently at `f64`, at an `Interval` point and at an
+`8e-15` box (the delta review's `probe_delta_witness_params_on_a_whole_turn`).
 
 PR 9336 first moved this naming to the end rule's windows, cut at the
 ends. The review measured 113 two-arc meets parting there, because a

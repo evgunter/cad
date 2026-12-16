@@ -27,10 +27,28 @@ The review's reading list, each to be classified:
   against the span);
 - `crates/geom-brep/src/half_angle.rs` (the roots reported about the
   middle, and the readers of the window around them, ~lines 879-922);
-- `crates/geom-brep/src/curve_face.rs` (`period.at_or_above(hi, t0) -
-  turn`, ~line 531);
+
 - `crates/geom-brep/src/curve_face/circle_roots.rs` (the harmonic roots);
 - `crates/geom-brep/src/curve_face/conic_quadric.rs` `near_mid`.
+
+**The `at_or_above` hits are matched by PR 9336's sweep**, not this
+blind spot. Their dispositions:
+- **`curve_face.rs` ~531** (`period.at_or_above(hi, t0) - turn`): the
+  window's copies are walked from the first one whose end reaches the
+  span, one period on at a time, and "a copy one period short of the
+  span is read too". So both namings at the cut are read. Not this class.
+- **`pair_section.rs` ~2614**: a periodic spline component's span is
+  named on its loop's base turn. The extent is a whole turn,
+  `(at, at + turn)`, the same arc on either copy, and the base turn is
+  where the clamped view is cut. Not this class.
+- **`pair_section.rs` ~4165** (`within_span`): a site is read in the turn
+  at or above the span's start, a window cut at an end, the end rule's
+  pattern. Its straddle at the start is pinned
+  (`section_site_in_span_past_straddle`). Not this class.
+- **`chart_singularity.rs` ~714** (`foot`): a foot's parameter is
+  brought into `[from, from + τ)` about its own seed, so the tie is at
+  the foot itself, and a point a hair behind reads `from` (documented
+  there). It names a point, not an extent off a span. Not this class.
 
 ## Owed
 
