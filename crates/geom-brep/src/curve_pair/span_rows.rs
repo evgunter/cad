@@ -1434,7 +1434,11 @@ fn a_root_at_a_whole_turns_seam_reads_inside_and_does_not_escalate() {
     let z = band().zero();
     let c = circle();
     let span = Span::new(&c, (0.0, TAU));
-    let got = span.place_root(2.5 * z, |_, (a, b): (f64, f64)| (a - b).abs() < 1e-3, band());
+    let got = span.place_root(
+        2.5 * z,
+        |_, (a, b): (f64, f64)| (a - b).abs() < 1e-3,
+        band(),
+    );
     assert_eq!(
         root_read(got, |x| x),
         "Joined(Start (0.000000, 0.000000))",
