@@ -866,8 +866,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          join a cell's cover's range along `n` into one enclosure, its low end's low and its \
          high end's high, outward; `overlap`'s 4 \
          intersect two rows' readings of one joint's coordinate, values `certified_lift` \
-         crossed, for `extent_of`, whose hull asks each end; `split_axis`'s 4 are a selection, \
-         where the halves cover the cell on either axis; `min_separation`'s admission (2), \
+         crossed, for `extent_of`, whose hull asks each end; `split_axis`'s 2 are a selection, \
+         where the halves cover the cell on either axis, and so are `singular_lines`'s 2, a \
+         sheet apex's latitude read only to choose that axis; `min_separation`'s admission (2), \
          `pair`'s (2), `witness`'s (2) and `overflow`'s (1) read a separation `poisoned` has \
          passed; `window_of`'s windows (6) and `row_at_interval`'s span (2, outward) read values `certified_lift` crossed, which refuses the face unless every crossing \
          certifies, and `window_of`'s two support ends (2) read the boundary's cover, which \
