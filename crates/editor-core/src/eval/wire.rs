@@ -419,6 +419,9 @@ impl<T: geom_core::Real> OpInput<'_, T> {
 
 /// Runs one node's op against its (already Ok) inputs and evaluated
 /// slots, emitting the node's name table alongside the payload.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
 pub(crate) fn run_op<T>(
     id: RecipeNodeId,
     input: &OpInput<'_, T>,
@@ -1315,6 +1318,9 @@ struct FoldOut<T: geom_core::Real> {
 /// shared, under its frame moved by the instance's map. The copy is an
 /// ordinary `Body` value — one solid or N, under ONE rigid map — so the
 /// product gather and the export door consume it with no new arms.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
 fn wire_instantiate_part<T>(
     id: RecipeNodeId,
     doc_ref: &crate::ident::DocRef,
@@ -2238,6 +2244,9 @@ fn lane_replay_refusal<T: geom_core::Real>(
 /// The naming is pass 1's verbatim (PP4): names are canonical indices,
 /// and the canonical permutation they hang off is pinned by the record,
 /// so `T`-valued geometry changes no name.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
 pub(crate) fn lane_profile<T: Decide + geom_core::Bounds>(
     resolved: &crate::ResolvedProgram<T>,
     plane: profile::SketchPlane<T>,
@@ -2263,6 +2272,9 @@ pub(crate) fn lane_profile<T: Decide + geom_core::Bounds>(
         .map_err(|error| validation_refusal(error, &resolved.written))
 }
 
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
 fn wire_profile<T: crate::mate::SolveScalar + geom_core::Bounds + super::ProfileLane>(
     id: RecipeNodeId,
     program: &ProfileProgram,
@@ -2376,6 +2388,9 @@ fn edge_radii(program: &ProfileProgram, pre: &ProfilePre) -> Vec<Vec<Option<crat
 /// The body and the name table (profile refs in canonical numbering).
 /// The body stands in the profile's frame, `lift` along the profile's
 /// `z` where it is lifted ([`super::ProfileValue::lifted`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
 fn wire_swept<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPolicy, A, P, R>(
     verb: &crate::verbs::sweep::ProfileVerb<T, A, P, R>,
     args: A,
@@ -2414,6 +2429,9 @@ fn wire_swept<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPoli
 /// negative, the extrude is the sweep of `|d|` whose start cap sits `d`
 /// along the profile's `z`. Its zero and its band are the sweep's to
 /// refuse.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
 fn wire_extrude<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPolicy>(
     id: RecipeNodeId,
     profile: RecipeNodeId,
@@ -2445,6 +2463,9 @@ fn wire_extrude<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPo
 /// — the document semantics (the axis slots, the full-vs-partial
 /// classification), and the generic lowering from there. The axis's
 /// lift, the node's `axis` output, is read by the pose evaluator.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
 fn wire_revolve<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPolicy>(
     id: RecipeNodeId,
     profile: RecipeNodeId,
@@ -2643,6 +2664,9 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
 /// never matching geometry. The role vocabulary is SHARED by the two
 /// verbs; which node minted a strip tells a chamfer from a fillet
 /// (RECIPE-DOORS D3).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
 #[allow(clippy::too_many_arguments)] // `verb` is the correspondence that makes this one function
 fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     verb: &crate::verbs::blend::BlendVerb<T>,
@@ -2735,6 +2759,9 @@ fn wire_blend<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
 ///
 /// The record is written by the doors as they act; the emitter
 /// translates every row.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
 fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     id: RecipeNodeId,
     open: &Selected<topo::FaceKey>,
@@ -3677,6 +3704,9 @@ fn wire_assertion<T: topo::AtRestPolicy + Decide>(
 /// [`NodeErrorKind::Split`] through [`verb_refused`]; nothing here
 /// re-derives the plane. An operand record the carry onto the sides
 /// refuses is [`NodeErrorKind::ContactCarry`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
 fn wire_split<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     id: RecipeNodeId,
     (target_read, target): (crate::VarId, RecipeNodeId),
@@ -4448,6 +4478,9 @@ impl<T: Decide + topo::AtRestPolicy> MemberRead<T> {
 /// intersect and the subtract), so a tool added or dropped renames
 /// nothing the other tools' cuts made. A `from` that holds pieces is
 /// cut piece by piece ([`distribute`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
 fn wire_subtract<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     id: RecipeNodeId,
     (from_read, from_at, results): (crate::VarId, RecipeNodeId, &View<'_, T>),
@@ -4535,6 +4568,9 @@ fn wire_subtract<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
 /// computes in its `from`'s frame, or the tool's where only that one is
 /// in its space's coordinates, and reads the other into it
 /// ([`super::Framed::relative`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
 fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     id: RecipeNodeId,
     (from, body_a): (&distribute::Operand<T>, Option<Arc<T::Finished>>),
@@ -4671,7 +4707,10 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
 /// **One row a fold step returned**, until the records are recited.
 enum FoldRow {
     /// It restates given pairs' decisions: the judged rows of their
-    /// verdicts, by place ([`topo::NaryStep::restates`]).
+    /// verdicts, by place ([`topo::NaryStep::restates`]), each about
+    /// the members' faces as they stand. A subtract's step reads a
+    /// tool's face turned, so its one-carrier row states the turned
+    /// relation of the judged row it restates.
     Restates(Vec<usize>),
     /// The step decided it, in member space ([`in_member_space`]).
     Decided(crate::coincide::NamedCoincidence),
@@ -4883,6 +4922,9 @@ fn in_member_space(
 /// result. A union fold step that returns empty from two real bodies is
 /// a kernel bug, at every step including the last: it panics and names
 /// no member, since each one is fine.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
 #[allow(clippy::too_many_arguments)] // one parameter per named input, as `wire_subtract`
 fn wire_combine<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     (op, node, bodies): (
@@ -5063,6 +5105,9 @@ struct MemberReads<T: topo::AtRestPolicy + Decide> {
 /// ([`distribute`]): the first such member's pieces each take its place
 /// in turn, and what each intersect made is assembled. Every other
 /// combine folds its members ([`fold_members`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
 fn combine_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     op: BooleanOp,
     id: RecipeNodeId,
@@ -5119,6 +5164,9 @@ fn combine_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
 /// separation certificate ([`topo::Separation`]) holds apart, read in
 /// `computing`'s coordinates. Each such pair cannot meet, so the n-ary
 /// pass judges only the rest (DM4's pairwise pass).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
 fn images_apart<T: topo::AtRestPolicy + Decide + geom_core::Bounds>(
     members: &[MemberRead<T>],
     computing: &super::Frame<T>,
@@ -5173,6 +5221,9 @@ fn images_apart<T: topo::AtRestPolicy + Decide + geom_core::Bounds>(
 
 /// The fold of a union's or an intersect's members ([`wire_combine`]), or of a
 /// subtract's body kept and its tools ([`wire_subtract`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a lowering at the boolean lane's
+// header, ratified for the sweep's BVH brackets; a caller spelling the verb's header, reading no
+// bound of its own
 fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     op: BooleanOp,
     id: RecipeNodeId,
@@ -5319,17 +5370,15 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             .judged(j.a, j.b, &j.body.naming, &j.body.body)
             .map_err(NodeErrorKind::Naming)?;
     }
-    // One row per statement: two pairs that state one thing (a member
-    // read twice, beside a third) publish it once. `published[j][r]` is
-    // where judgement `j`'s row `r` is published, once it is: a
-    // subtract's two tools are judged for their verdicts alone (as a
-    // union, `topo::NaryOp::Subtract`), so their rows are about no cut,
-    // and one is published only where a fold step restates it, as the
-    // chain of pair cuts decides it ([`publishes_judged`]).
+    // Every judged pair's rows are the node's own (DM4), a subtract's
+    // two tools' included: they are judged in the union's sense
+    // (`topo::NaryOp::Subtract`), and their contact is published whole
+    // whichever tool is cut first, so the rows are order-free in the
+    // tools. One row per statement: two pairs that state one thing (a
+    // member read twice, beside a third) publish it once.
+    // `published[j][r]` is where judgement `j`'s row `r` is published.
     let mut coincidences = Vec::new();
-    let mut published: Vec<Vec<Option<usize>>> = Vec::with_capacity(judged.len());
-    let mut held_back: Vec<Vec<crate::coincide::NamedCoincidence>> =
-        Vec::with_capacity(judged.len());
+    let mut published: Vec<Vec<usize>> = Vec::with_capacity(judged.len());
     for (j, rows) in judgements.iter().zip(&judged) {
         let pair = [members[j.a.min(j.b)].place, members[j.a.max(j.b)].place];
         let rows: Vec<crate::coincide::NamedCoincidence> = rows
@@ -5339,17 +5388,11 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 ..row.clone()
             })
             .collect();
-        if publishes_judged(op, j.a, j.b) {
-            published.push(
-                rows.into_iter()
-                    .map(|row| Some(judged_at(&mut coincidences, row)))
-                    .collect(),
-            );
-            held_back.push(Vec::new());
-        } else {
-            published.push(vec![None; rows.len()]);
-            held_back.push(rows);
-        }
+        published.push(
+            rows.into_iter()
+                .map(|row| judged_at(&mut coincidences, row))
+                .collect(),
+        );
     }
     let mut last: Option<(topo::BooleanResultKind, Arc<topo::ContactRecords>)> = None;
     // What the end pass reads of every step: each step's discards, and
@@ -5423,9 +5466,7 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
                 if let Some(restated) = stepped.restates(k) {
                     let mut at = Vec::new();
                     for r in restated {
-                        let i = *published[r.judgement][r.row].get_or_insert_with(|| {
-                            judged_at(&mut coincidences, held_back[r.judgement][r.row].clone())
-                        });
+                        let i = published[r.judgement][r.row];
                         if !at.contains(&i) {
                             at.push(i);
                         }
@@ -5700,18 +5741,6 @@ fn member_ranks(reads: &[crate::VarId]) -> Result<Vec<u32>, NodeErrorKind> {
             names::narrow(at, names::Numbered::InputPosition).map_err(NodeErrorKind::Naming)
         })
         .collect()
-}
-
-/// **Whether a judged pair's rows are the node's own** (DM4): a union's
-/// and an intersect's every pair, and a subtract's pairs of its kept
-/// body (member 0) and a tool. A subtract's two tools are judged only
-/// for their verdicts, in the union's sense, which says nothing about
-/// the cut: such a row is published only where a fold step restates it.
-fn publishes_judged(op: BooleanOp, a: usize, b: usize) -> bool {
-    match op {
-        BooleanOp::Union | BooleanOp::Intersect => true,
-        BooleanOp::Subtract => a == 0 || b == 0,
-    }
 }
 
 /// **An n-ary refusal, in the node's terms**: the pair boolean's or the

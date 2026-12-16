@@ -146,7 +146,11 @@ macro_rules! narrow_faces_at {
             // walls, which do not meet, read within the band.
             let got = asked!($t, dip_to_the_base(half_eps()), pose, 65_536);
             assert!(
-                matches!(&got, Ok(Embedding::Crosses(c)) if c.distance <= band().zero()),
+                matches!(
+                    &got,
+                    Ok(Embedding::Crosses(crate::clearance::Crossing::Coincidence { distance, .. }))
+                        if *distance <= band().zero()
+                ),
                 "{what}: a dip ε/2 over its base crosses it by their distance: {got:?}"
             );
             // A dip to `3ε` and to `0.7Kε`, in the band: no reading

@@ -17,7 +17,9 @@
 //! - **regular** where the wall's slope off the partner along `u` or
 //!   `v`, `∇f·S_d / (sup‖∇f‖·sup‖S_d‖)` on the closed cell's derivative
 //!   boxes ([`NurbsBoxes::deriv_box_closed`], [`NurbsBoxes::speed_sup`])
-//!   and `∇f` over the cell's box (the plane's unit normal), levered by the feature extent, is decided off
+//!   and `∇f` over the cell's box (the plane's unit normal), its
+//!   numerator met with its readings about the cell's middle
+//!   ([`ChartPhi::partial_closed`]), levered by the feature extent, is decided off
 //!   zero (`spline_sweep_regular`), as the march decides
 //!   transversality;
 //! - **claimed** where a decided critical point's region holds it;
@@ -83,27 +85,29 @@
 //!   further;
 //! - its value decided past the band, it is no section point, and the
 //!   cell is halved on, as where nothing is proved;
-//! - otherwise (its value in band but not decided zero, or its Hessian's
-//!   determinant straddling zero) the sweep declines at
-//!   [`Declined::Floor`], and a plane's pose falls to C3's whole reading.
+//! - its value in band but not decided zero, the sweep declines at
+//!   [`Declined::InBand`], and the pose escalates;
+//! - otherwise (its Hessian's determinant straddling zero) the sweep
+//!   declines at [`Declined::Floor`], and the pose falls to C3's whole
+//!   reading.
 //!
 //! A cell still unread at the floor declines the sweep there too.
 
-use std::cell::{Cell, OnceCell, RefCell};
+use std::cell::{Cell, RefCell};
 
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
-use geom_core::k_stats::decide;
-use geom_core::{Band, Interval, Margin, Sign, Vec3};
+use geom_core::k_stats::{decide, decide_reported, gate_rejection};
+use geom_core::{Band, Interval, Margin, Sign, SizedPass, Vec3};
 
 use crate::ssi::SsiError;
-use crate::ssi::enclose::{NurbsBoxes, UvWindow};
+use crate::ssi::enclose::{ChartPhi, NurbsBoxes};
 use crate::ssi::exhaust::{SweepFloor, UvRect, sweep_chart_regular};
 use crate::ssi::residual::ImplicitForm;
 
 mod critical;
 
+use critical::Point;
 pub(in crate::pair_section) use critical::{Critical, Kind, NODE_BOX, NodeFrame};
-use critical::{Jets, Point};
 
 /// **The partner the sweep reads `φ` of**: its form, a plane's read at
 /// its pivot.
@@ -136,10 +140,16 @@ pub(super) enum Declined {
     Crease,
     /// A cell neither regular nor excluded at the floor, at its centre; a
     /// critical point proved alone but not decided, at the point: its
-    /// Hessian's determinant straddling zero, or its value in band but
-    /// not decided zero; or a piece of a crease line, or a crossing of
-    /// two, neither regular along the line nor excluded.
-    Floor((f64, f64)),
+    /// Hessian's determinant straddling zero, or its value or determinant
+    /// not certified; or a piece of a crease line, or a crossing of two,
+    /// neither regular along the line nor excluded. With the band's
+    /// escalation where the cell's `φ` in metres reads within the band
+    /// there, decided Zero or in band.
+    Floor((f64, f64), Option<geom_core::Indeterminate>),
+    /// A critical point proved alone, its value in band but not decided
+    /// zero, at the point: the band's escalation, which the pose answers
+    /// (`crates/geom-brep/README.md`, anything in band escalates).
+    InBand((f64, f64), geom_core::Indeterminate),
     /// The shared recursion's cell budget ran out.
     Budget,
     /// A cell that is not regular, excluded on one side, and joined to
@@ -194,36 +204,24 @@ pub(super) fn sweep(
             Ok(Sign::Positive | Sign::Negative)
         )
     };
-    // `∇f` over a window, and an upper bound on its length there.
-    let gradient = |w: UvWindow| {
-        let q = phi.framed(boxes.rect_box(w));
-        (
-            phi.gradient(q),
-            Interval::from_certified(phi.gradient_sup(q)),
-        )
-    };
-    // The wall's slope off the partner along `u` (`along_u`) or `v` over
-    // a window, decided off zero.
-    let slope_off = |w: UvWindow, along_u: bool| {
-        let (n, length) = gradient(w);
-        let speed = boxes.speed_sup(w, along_u);
-        if !(speed.is_finite() && speed > 0.0) {
-            return false;
-        }
-        let d = boxes.deriv_box_closed(w, along_u);
-        let slope = sine(
-            n,
-            length,
-            Vec3::new(d.x, d.y, d.z),
-            Interval::from_certified(speed),
-        );
-        off_as("spline_sweep_regular", Margin::levered(slope, extent))
-    };
+    // Whether the wall's slope off the partner along `u` or `v` over a
+    // cell is decided off zero: `φ`'s partial over the closed cell
+    // ([`ChartPhi::partial_closed`]), over the upper bounds of `‖∇f‖` and
+    // `‖S_d‖` there.
+    let chart = ChartPhi(phi);
     let regular = |cell: UvRect| {
         cell.window().is_some_and(|w| {
-            [true, false]
-                .into_iter()
-                .any(|along_u| slope_off(w, along_u))
+            let at = chart.closed(boxes, w);
+            let length = Interval::from_certified(at.length);
+            [true, false].into_iter().any(|along_u| {
+                let speed = boxes.speed_sup(w, along_u);
+                if !(speed.is_finite() && speed > 0.0) {
+                    return false;
+                }
+                let slope = ChartPhi::partial_closed(boxes, &at, along_u)
+                    / (length * Interval::from_certified(speed));
+                off_as("spline_sweep_regular", Margin::levered(slope, extent))
+            })
         })
     };
     // `φ` over a cell, in metres: a floor on its distance, signed.
@@ -251,11 +249,25 @@ pub(super) fn sweep(
         }
         .filter(|_| cell.window().is_some())
     };
+    // Why a cell's `φ` in metres is not excluded: the band's escalation,
+    // where it reads within the band, decided Zero or in band. A cell
+    // decided within zero of the partner is nearer than one in band.
+    let in_band =
+        |metres: Interval| match decide_reported("spline_sweep_excluded", Margin::of(metres), band)
+        {
+            Ok(d) if d.sign == Sign::Zero => Some(gate_rejection(
+                "spline_sweep_excluded",
+                d,
+                band,
+                SizedPass::NonZero,
+            )),
+            Ok(_) => None,
+            Err(why) => Some(why),
+        };
+    let cell_in_band = |cell: UvRect| value(cell).ok().and_then(in_band);
     let excluded = RefCell::new(Vec::new());
-    // The points decided so far; the wall's jet, read once; why the
-    // sweep stopped, once it has.
+    // The points decided so far; why the sweep stopped, once it has.
     let decided: RefCell<Vec<Critical>> = RefCell::new(Vec::new());
-    let jets: OnceCell<Option<Jets>> = OnceCell::new();
     let stopped: Cell<Option<Declined>> = Cell::new(None);
     let claimed = |cell: UvRect| decided.borrow().iter().any(|d| cell.contained_in(d.region));
     // A cell neither excluded nor regular, read for a critical point
@@ -265,20 +277,20 @@ pub(super) fn sweep(
         if stopped.get().is_some() {
             return false;
         }
-        let Some(jets) = jets.get_or_init(|| Jets::of(net)) else {
-            stopped.set(Some(Declined::Unread));
-            return false;
-        };
         let (hu, hv) = (WIDEN * (cell.u.1 - cell.u.0), WIDEN * (cell.v.1 - cell.v.0));
         let x = UvRect {
             u: ((cell.u.0 - hu).max(sub.u.0), (cell.u.1 + hu).min(sub.u.1)),
             v: ((cell.v.0 - hv).max(sub.v.0), (cell.v.1 + hv).min(sub.v.1)),
         };
-        let read = critical::decide(jets, phi, (x, sub), band, &decided.borrow());
+        let read = critical::decide(boxes, phi, (x, sub), band, &decided.borrow());
         match read {
             Point::Open => false,
             Point::Undecided(at) => {
-                stopped.set(Some(Declined::Floor(at)));
+                stopped.set(Some(Declined::Floor(at, cell_in_band(cell))));
+                false
+            }
+            Point::InBand(at, why) => {
+                stopped.set(Some(Declined::InBand(at, why)));
                 false
             }
             Point::Decided(c) => {
@@ -319,28 +331,29 @@ pub(super) fn sweep(
             &|cell| claimed(cell) || regular(cell) || point(cell, sub),
             &|cell| {
                 if stopped.get().is_none() {
-                    stopped.set(Some(Declined::Floor((
-                        geom::mid_param(cell.u.0, cell.u.1),
-                        geom::mid_param(cell.v.0, cell.v.1),
-                    ))));
+                    stopped.set(Some(Declined::Floor(
+                        (
+                            geom::mid_param(cell.u.0, cell.u.1),
+                            geom::mid_param(cell.v.0, cell.v.1),
+                        ),
+                        cell_in_band(cell),
+                    )));
                 }
             },
         );
+        // Why the sweep stopped outranks how the walk to the floor ended.
+        if let Some(declined) = stopped.get() {
+            return Sweep::Declined(declined);
+        }
         match read {
             Err(SsiError::CellBudget { .. }) => return Sweep::Declined(Declined::Budget),
             Err(_) => return Sweep::Declined(Declined::Unread),
             Ok(()) => {}
         }
-        if let Some(declined) = stopped.get() {
-            return Sweep::Declined(declined);
-        }
     }
     let decided = decided.into_inner();
     // The crease pass: each crease line read along itself, and each
     // crossing of two read as a point.
-    let jets = (!cu.is_empty() || !cv.is_empty())
-        .then(|| jets.get_or_init(|| Jets::of(net)).as_ref())
-        .flatten();
     let iv = |r: (f64, f64)| Interval::from_bounds(r.0, r.1);
     let lines = cu
         .iter()
@@ -373,9 +386,6 @@ pub(super) fn sweep(
             roots,
             &mut Budget::new(crate::ssi::exhaust::SSI_MAX_CELLS),
             |piece| {
-                let Some(jets) = jets else {
-                    return Step::Stop(Sweep::Declined(Declined::Unread));
-                };
                 let open = |(a, b): (f64, f64)| {
                     let a = if cuts.contains(&a) { a.next_up() } else { a };
                     let b = if cuts.contains(&b) { b.next_down() } else { b };
@@ -386,7 +396,7 @@ pub(super) fn sweep(
                 } else {
                     (iv(piece.u), open(piece.v))
                 };
-                let (metres, slope) = critical::along_line(jets, phi, at, along_u);
+                let (metres, slope) = critical::along_line(boxes, phi, at, along_u);
                 // A reading that does not certify is halved as an undecided
                 // one is, down to the floor.
                 let read = metres.is_certified() && slope.is_certified();
@@ -404,10 +414,13 @@ pub(super) fn sweep(
                 }
                 let (a, b) = if along_u { piece.u } else { piece.v };
                 if b - a <= floor.width() {
-                    return Step::Stop(Sweep::Declined(Declined::Floor((
-                        geom::mid_param(piece.u.0, piece.u.1),
-                        geom::mid_param(piece.v.0, piece.v.1),
-                    ))));
+                    return Step::Stop(Sweep::Declined(Declined::Floor(
+                        (
+                            geom::mid_param(piece.u.0, piece.u.1),
+                            geom::mid_param(piece.v.0, piece.v.1),
+                        ),
+                        metres.is_certified().then(|| in_band(metres)).flatten(),
+                    )));
                 }
                 let m = geom::mid_param(a, b);
                 Step::Halve(if along_u {
@@ -429,10 +442,12 @@ pub(super) fn sweep(
                 u: (ku, ku),
                 v: (kv, kv),
             };
-            let read =
-                jets.map(|j| critical::along_line(j, phi, (iv(point.u), iv(point.v)), true).0);
-            let Some(above) = read.and_then(|m| side(point, m)) else {
-                return Sweep::Declined(Declined::Floor((ku, kv)));
+            let read = critical::at_crossing(boxes, phi, (ku, kv));
+            let Some(above) = side(point, read) else {
+                return Sweep::Declined(Declined::Floor(
+                    (ku, kv),
+                    read.is_certified().then_some(read).and_then(in_band),
+                ));
             };
             excluded.borrow_mut().push(Excluded {
                 cell: point,

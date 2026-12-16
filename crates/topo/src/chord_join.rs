@@ -1202,15 +1202,18 @@ fn section_reach<T: geom_brep::ScalarLanes>(
     Ok(match wall {
         geom::Surface::Cylinder { frame, .. } => {
             let axis = frame.axis();
+            // cover-reader: two-sided — the section table's plane-cylinder, plane-cone and plane-torus arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
             let (below, above) =
                 crate::cover::face_axial_range(body, face, p, axis, band).map_err(uncovered)?;
             SectionReach::Cylinder(WallReach {
+                // cover-reader: two-sided — the section table's plane-cylinder and plane-cone arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
                 at: p,
                 below,
                 above,
                 across: crate::cover::face_reach_from(body, face, p, band).map_err(uncovered)?,
             })
         }
+        // cover-reader: two-sided — the section table's plane-cylinder, plane-cone and plane-torus arms read the face's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
         geom::Surface::Cone { .. } => SectionReach::Cone(
             crate::cover::cone_face_reach(body, face, p, (wall, within), band)
                 .map_err(uncovered)?,
@@ -1304,6 +1307,16 @@ pub(crate) struct ChordJoiner {
     /// op lost. Checked where each row is added: the killed face dies
     /// with its row and its holder is live, so the list runs one way.
     absorbed: crate::lineage::Substitutions<FaceKey>,
+    /// Every chord the join minted along a section segment an edge
+    /// already lies on, where the adjacency skip let that edge stand in
+    /// for the segment's other chord ([`JoinPlan`]), paired with that
+    /// edge: `(copy, edge it copies)`, in mint order, at call-time keys.
+    /// A slit's or a ring's two edges over an edge are both copies of it.
+    copies: crate::lineage::EdgeCopies,
+    /// Every other chord the join minted, with the face it divided, in
+    /// mint order, at call-time keys: a chord is a copy or a section
+    /// chord, never both ([`Self::log_mints`]).
+    chords: crate::lineage::SectionChords,
     /// The run band (ring re-homing containment).
     band: Band,
     /// Pierce rings a division left unplaced: every vertex on the run,
@@ -1325,6 +1338,8 @@ impl ChordJoiner {
             absorbed: crate::lineage::Substitutions::new(
                 crate::lineage::LineageRows::Substitutions,
             ),
+            copies: crate::lineage::EdgeCopies::new(crate::lineage::LineageRows::EdgeCopies),
+            chords: crate::lineage::SectionChords::new(),
             band,
             pending: SecondaryMap::new(),
             completed: SecondaryMap::new(),
@@ -1398,6 +1413,27 @@ impl ChordJoiner {
         core::mem::replace(
             &mut self.fragments,
             FragmentRows::new(crate::lineage::LineageRows::FaceDivisions),
+        )
+    }
+
+    /// The `(copy, edge it copies)` rows logged so far (see the field
+    /// docs).
+    pub(crate) fn copies(&self) -> &crate::lineage::EdgeCopies {
+        &self.copies
+    }
+
+    /// Consumes the recorded `(section chord, face it divided)` rows (see
+    /// the field docs).
+    pub(crate) fn take_chords(&mut self) -> crate::lineage::SectionChords {
+        core::mem::take(&mut self.chords)
+    }
+
+    /// Consumes the recorded `(copy, edge it copies)` rows (see the
+    /// field docs).
+    pub(crate) fn take_copies(&mut self) -> crate::lineage::EdgeCopies {
+        core::mem::replace(
+            &mut self.copies,
+            crate::lineage::EdgeCopies::new(crate::lineage::LineageRows::EdgeCopies),
         )
     }
 
@@ -1897,7 +1933,7 @@ fn plane_wall_case<T: Decide>(
     // closed form exactly where the value and the join's frame do.
     if let geom::Surface::Torus { frame, ring, .. } = *wall {
         let (center, axis) = (frame.origin(), frame.axis());
-        let Some((_, normal)) = plane_s.site() else {
+        let Some(normal) = plane_s.site().map(|site| site.normal()) else {
             return Err(invariant("the pair normalization put no plane first"));
         };
         let section = geom_brep::plane_torus_closed_form(plane_s, wall, band).map_err(table)?;
@@ -2408,6 +2444,7 @@ fn section_pin_refusal<T: Decide>(
     let EulerOpError::DescriptionUncertified { error, .. } = &refusal else {
         return refusal.into();
     };
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     let Some(rho) =
         geom_brep::carrier_resolution::resolution(&spec.carrier, spec.param_start, spec.param_end)
     else {
@@ -2797,10 +2834,7 @@ pub(crate) fn cone_apex_plane_section<T: geom_brep::ScalarLanes>(
             what: "a cone apex's plane section read on a face that is not a cone",
         });
     };
-    let plane_s = geom_brep::PlaneSite {
-        origin,
-        normal: normal.get(),
-    };
+    let plane_s = geom_brep::PlaneSite::new(origin, normal);
     geom_brep::plane_cone_section(&plane_s, &wall, &reach, band).map_err(|e| match e {
         geom_brep::SectionError::Escalated(diag) => JoinError::Escalated { face, diag },
         other => JoinError::Section {
@@ -2854,10 +2888,7 @@ pub(crate) fn wall_section<T: geom_brep::ScalarLanes>(
             });
         }
     }
-    let plane_s = geom_brep::PlaneSite {
-        origin,
-        normal: normal.get(),
-    };
+    let plane_s = geom_brep::PlaneSite::new(origin, normal);
     let case = plane_wall_case(
         face,
         band,
@@ -5076,8 +5107,8 @@ fn closed_chord_runs_forward<T: Decide>(
 /// so the site is one point held by several vertices.
 ///
 /// The split states the same relation a second way once its null edges
-/// are gone: each copy's null-pair row names the vertex it was minted
-/// at, and [`crate::splitting::SplitNaming::original_of`] chases a copy
+/// are gone: each copy's row names the vertex it was minted at, and
+/// [`crate::Minted::root`] over [`crate::splitting::SplitNaming::vertex_copies`] chases a copy
 /// to the operand vertex. Two vertices one site ties here are two that
 /// read back to one original there.
 ///
@@ -5318,6 +5349,10 @@ pub(crate) struct JoinPlan {
     /// Where the halves are a null strut's, the chord that walls off a
     /// face alone ([`Lone`]).
     strut: Option<Lone>,
+    /// The edge the skip let stand in for a chord it dropped, where it
+    /// dropped one and the edge is not null scaffolding: the chord the
+    /// join mints in its place is a copy of it.
+    stands_in: Option<EdgeKey>,
 }
 
 impl JoinPlan {
@@ -5364,6 +5399,20 @@ impl JoinPlan {
             },
             None => (None, plan(None)?),
         };
+        let (h1, _) = halves;
+        let half = |he: HalfEdgeKey| body.get_half_edge(he).ok_or_else(|| corrupt_he(he));
+        let skipped = match (&first, &second) {
+            (None, Some(_)) => Some(half(half(h1)?.prev)?.edge),
+            (Some(_), None) => Some(half(half(h1)?.next)?.edge),
+            _ => None,
+        };
+        let stands_in = match skipped {
+            Some(edge) => {
+                let data = body.edge(edge).ok_or_else(|| corrupt_edge(edge))?;
+                matches!(data.curve(), CurveGeom::Certified(_)).then_some(edge)
+            }
+            None => None,
+        };
         Ok(Self {
             halves,
             face,
@@ -5372,6 +5421,7 @@ impl JoinPlan {
             locus,
             closed,
             strut,
+            stands_in,
         })
     }
 
@@ -5638,7 +5688,8 @@ impl ChordJoiner {
             return self.join_lone_ring(body, plan, ring, curve, tol);
         }
         let (h2, oldf) = (plan.halves.1, plan.face);
-        let mut minted = Vec::new();
+        // Each chord minted, with the face it divided.
+        let mut made: Vec<(EdgeKey, FaceKey)> = Vec::new();
         let mut newf = None;
         let mut second = None;
         if let Some(chord) = &plan.first {
@@ -5676,17 +5727,17 @@ impl ChordJoiner {
                     self.fragments
                         .push((created.face, oldf))
                         .map_err(JoinError::LineageRow)?;
-                    minted.push(created.edge);
+                    made.push((created.edge, oldf));
                     newf = Some((created.face, outside));
                 }
                 ChordSite::Mekr(site) => {
-                    let made = match spec {
+                    let ring = match spec {
                         None => body.mekr_chord(site, tol)?,
                         Some(spec) => body
                             .mekr(site, NewCurve::keeping(spec, curve.kept.clone()), tol)
                             .map_err(refused)?,
                     };
-                    minted.push(made.edge);
+                    made.push((ring.edge, oldf));
                 }
             }
         }
@@ -5719,9 +5770,10 @@ impl ChordJoiner {
             self.fragments
                 .push((created.face, owner))
                 .map_err(JoinError::LineageRow)?;
-            minted.push(created.edge);
+            made.push((created.edge, owner));
             second = Some(created.face);
         }
+        let minted: Vec<EdgeKey> = made.iter().map(|&(e, _)| e).collect();
         // A placeholder's strut (no curve) keeps the re-homing below.
         if let Some(lone) = plan.strut
             && curve.spec.is_some()
@@ -5731,9 +5783,11 @@ impl ChordJoiner {
                 Lone::First => (first, e2),
                 Lone::Second => (second, e1),
             };
+            self.log_mints(plan, &made)?;
             self.place_strut(body, oldf, lone, kept, tol)?;
             return Ok(minted);
         }
+        self.log_mints(plan, &made)?;
         // Ring re-homing (`laringmv`, the lkemr/ring-placement mirror
         // site): whenever the FIRST mef divided a face that still owns
         // rings. PR 3 shipped this call *inside* the second-chord
@@ -5754,6 +5808,36 @@ impl ChordJoiner {
             self.rehome_rings(body, oldf, newf, remainder, tol)?;
         }
         Ok(minted)
+    }
+
+    /// **What a join minted, each stated once**: `made`, each chord with
+    /// the face it divided. Where the plan's `stands_in` edge stood in for
+    /// one chord, the one chord minted is a copy of that edge
+    /// ([`Self::copies`]); otherwise every chord is a section chord
+    /// ([`Self::chords`]).
+    ///
+    /// # Errors
+    ///
+    /// [`JoinError::LineageRow`] where a list refuses its row, and
+    /// [`JoinError::SectionInvariant`] where the plan dropped a chord for
+    /// an edge standing in and the join minted other than the one chord
+    /// left.
+    fn log_mints(&mut self, plan: &JoinPlan, made: &[(EdgeKey, FaceKey)]) -> Result<(), JoinError> {
+        match (plan.stands_in, made) {
+            (Some(edge), &[(copy, _)]) => self
+                .copies
+                .push((copy, edge))
+                .map_err(JoinError::LineageRow),
+            (Some(_), _) => Err(JoinError::SectionInvariant {
+                face: plan.face,
+                what: "a join whose plan let an edge stand in for one chord minted other than \
+                       the one chord left",
+            }),
+            (None, _) => made
+                .iter()
+                .try_for_each(|&row| self.chords.push(row))
+                .map_err(JoinError::LineageRow),
+        }
     }
 
     /// **Where a null strut's lone face goes** ([`Self::join`]): `lone`
@@ -7135,7 +7219,8 @@ mod tests {
 
     /// **A one-sided face is levered from the rulings' hinge station
     /// either way.** A wall of radius `r` whose face is the lone ruling
-    /// `(r, 0, 0)` to `(r, 0, e)`, `e` = 1 mm, cut by the plane through the
+    /// `(r, 0, 0)` to `(r, 0, e)`, `e` = 1 mm (less at a fine band, where
+    /// the wall would stand past the session box), cut by the plane through the
     /// vertex tilted to `sin β = c`. The rulings this lane mints stand on
     /// the hinge through the foot's projection, `r·c` up the axis: with
     /// `r·c = e/2` the face reaches `e/2` from that station either way, so
@@ -7146,7 +7231,10 @@ mod tests {
     #[test]
     fn a_one_sided_face_is_levered_from_the_hinge_station_either_way() {
         let band = geom_core::Band::linear(Tol::witness()).expect("a linear band");
-        let e = 1e-3;
+        // The wall's radius is `e² / (2.4·Kε)`; `e` is shortened where a
+        // millimetre would put the wall past the session box (at 1e-12,
+        // 42 km), so the wall stands within 800 m.
+        let e = 1e-3_f64.min((800.0 * 2.4 * band.escalate()).sqrt());
         let c: f64 = 1.2 * band.escalate() / e;
         let r = e / (2.0 * c);
         let base = Point3::new(r, 0.0, 0.0);

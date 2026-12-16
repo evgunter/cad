@@ -282,13 +282,16 @@
 // half, so a build without the feature exports the measurement types,
 // a `const fn armed()` answering `false`, and no way to arm anything.
 mod boundary;
+mod bounds;
 pub mod budget;
 mod cdt;
 pub mod cert;
 mod chart_table;
 mod chords;
 mod correction;
+mod division;
 mod join;
+mod lens;
 // The per-face patch memo behind `tessellate_with`: its key, stated
 // per lane, and its eviction rule. Public for the memo type and the
 // digests a caller keeps alive; the key itself is crate-private.
@@ -316,6 +319,7 @@ mod trimmed;
 pub mod types;
 pub mod validate;
 
+pub use bounds::{BoundaryFailure, Bounds, Unbounded, read_bounds};
 pub use memo::{PatchDigest, PatchKeys, PatchMemo, StoredPatchId};
 pub use tessellate::{Tessellation, tessellate, tessellate_with};
 pub use types::{BoundaryPolyline, FacePatch, Mesh, TessellateError};

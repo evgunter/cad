@@ -150,6 +150,7 @@ pub(crate) mod bound_side;
 pub(crate) mod boxes;
 mod carry;
 pub(crate) mod carve;
+mod cell;
 pub mod cell_region;
 pub(crate) mod census;
 pub(crate) mod chain_parity;
@@ -185,6 +186,8 @@ pub mod geometry;
 pub(crate) mod glue;
 pub(crate) mod injective;
 pub(crate) mod order_two;
+#[cfg(test)]
+mod polyhedron_by_euler_ops;
 pub(crate) mod region;
 mod rim_wedge;
 pub(crate) mod ruled_region;
@@ -192,6 +195,8 @@ pub mod solid_contain;
 #[cfg(test)]
 pub(crate) mod source_walk;
 pub(crate) mod tied_vertex;
+#[cfg(test)]
+mod tongue_rows;
 pub use tied_vertex::{TieGap, TieRefused};
 
 #[cfg(any(test, feature = "test-support"))]
@@ -378,6 +383,27 @@ pub mod test_support {
     use geom_core::Real;
 
     use crate::body::Body;
+
+    /// **Where two edges' interiors meet at one point, by the census's one
+    /// reading of the pair** ([`crate::census::RecordConfirm::edges_meet`]):
+    /// `None` where they meet nowhere, along a run, at more than one
+    /// point, or the reading does not settle.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn edges_meet_at_a_point(
+        body: &Body<f64>,
+        a: crate::EdgeKey,
+        b: crate::EdgeKey,
+        tol: geom_core::Tol,
+    ) -> Option<geom_core::Point3<f64>> {
+        use crate::props::AtRestPolicy;
+        let band = geom_core::Band::linear(tol).ok()?;
+        let confirm =
+            crate::census::RecordConfirm::of(body, band, <f64 as AtRestPolicy>::region_lane());
+        match confirm.edges_meet(a, b).ok()?.meeting {
+            crate::census::EdgesMeeting::Point(met) => Some(met.point),
+            crate::census::EdgesMeeting::Nowhere | crate::census::EdgesMeeting::Along(_) => None,
+        }
+    }
 
     /// **How many approximating slots' certificates the finish read, and
     /// how many it derived, since the last call** (O5,
@@ -739,7 +765,7 @@ pub mod test_support {
         describe_as_intersections, drill_hole, every_chord_stated_as_its_pair, face_facing,
         fresh_keyed_body, geometric_cube, holed_block, identity_map, kill_under_a_null_strut, line,
         mapped_cube, plane, plane_every_face, plant_disc_face, plant_ring_face, prism, prism_ops,
-        prism_z, set_sheet_sense, split_plane, straddle_seat, tool_on_a_block_corner,
+        prism_z, set_sheet_sense, split_plane, straddle_seat, tool_on_a_block_corner, turned_brick,
         wedge_on_a_block_top,
     };
     pub use crate::test_support_fixtures::{Stored, seamless_drum};
@@ -1363,10 +1389,9 @@ pub mod test_support {
         tol: geom_core::Tol,
     ) -> Result<(crate::Stop, crate::VolumeEnclosure<f64>), String> {
         let band = geom_core::Band::linear(tol).map_err(|e| format!("{e:?}"))?;
-        let lane = Some(crate::props::QuadLane::certified());
         let faces = crate::query::all_faces(body);
         let question = settle.within(pinned_budget());
-        crate::props::measure_to(body, &faces, band, tol, (lane, lane), question)
+        crate::props::measure_to(body, &faces, band, tol, question)
             .map(|(stop, certificate)| (stop, certificate.enclosure()))
             .map_err(|refusal| format!("{refusal:?}"))
     }
@@ -1900,6 +1925,8 @@ mod edge_wedge;
 #[cfg(test)]
 mod r2_probes;
 #[cfg(test)]
+mod role_battery_tests;
+#[cfg(test)]
 mod tier3_tests;
 pub(crate) mod torus_region;
 pub mod transform;
@@ -1948,8 +1975,9 @@ pub use cover::{
 pub use geom_brep::rest_locus;
 pub use joint::{Deck, JointElement};
 pub use lineage::{
-    ConeCopies, Division, FaceDivisions, Fate, Lineage, LineageError, LineageKey, LineageRows,
-    Minted, RowDefect, RowRefusal, SourceGeometry, SplitEdgeDivisions, Substitutions,
+    ConeCopies, Division, EdgeCopies, FaceDivisions, Fate, Holders, Lineage, LineageError,
+    LineageKey, LineageRows, Minted, RowDefect, RowRefusal, SectionChords, SourceGeometry,
+    SplitEdgeDivisions, Substitutions, VertexCopies,
 };
 pub use side_reader::{SIDE as SIDE_AT_INFINITY, SetAside, SetAsideWhy};
 pub use solid_contain::{
