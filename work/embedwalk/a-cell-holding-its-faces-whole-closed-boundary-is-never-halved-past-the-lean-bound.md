@@ -136,7 +136,7 @@ part below the cut (`2v1`/`4v3`) refused `Budget(Pairs)`:
 - at the default ε, at 3°, tilt 1.5, spin 0;
 - at `1e-12`, on every pose.
 
-Each such split had `refine` `None`, and its cone cell was 10² to 10⁶
+Each such split had `refine` `None`, and its cone cell was 10² to 10⁸
 times the disc's. Those cone cells ran 10⁴ to 10⁶ bands down the ruling
 and one to a hundred round the cone. They were halved round the cone
 about as often as down it. The cone's speed round the cell varies more
