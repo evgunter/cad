@@ -66558,3 +66558,85 @@ mod one_sphere_steps {
         );
     }
 }
+
+/// Review probe (PR 9472, reviewer A): `Psi::corner_value` across a run's
+/// junction encloses a brute-force `ψ` for every `s*` between the roots.
+#[cfg(test)]
+mod rj_review_probe {
+    use super::*;
+
+    fn iv(x: f64) -> Interval {
+        Interval::from_bounds(x, x)
+    }
+
+    #[test]
+    fn the_junction_hull_encloses_psi_for_every_step() {
+        let mut seed: u64 = 0x9472;
+        let mut rnd = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((seed >> 11) as f64) / ((1u64 << 53) as f64) * 2.0 - 1.0
+        };
+        let mut checked = 0usize;
+        let mut zeroed_wrong = 0usize;
+        for _case in 0..4000 {
+            let t = Vec3::new(rnd(), rnd(), rnd());
+            let m = Vec3::new(rnd(), rnd(), rnd());
+            let (s0, s1) = (rnd() * 0.5, rnd() * 0.5);
+            let slope = Interval::from_bounds(s0.min(s1), s0.max(s1));
+            let onward = if rnd() > 0.0 { 1.0 } else { -1.0 };
+            let pt = |s: f64| Point3::new(s * 1e-3 * rnd(), 1e-3 * rnd(), 1e-3 * rnd());
+            let _ = pt;
+            let from = Point3::new(1e-3 * rnd(), 1e-3 * rnd(), 1e-3 * rnd());
+            let onto = Point3::new(1e-3 * rnd(), 1e-3 * rnd(), 1e-3 * rnd());
+            let lift3 = |p: Point3<f64>| Point3::new(iv(p.x), iv(p.y), iv(p.z));
+            let psi = Psi::Graph {
+                m: Vec3::new(iv(m.x), iv(m.y), iv(m.z)),
+                t: Vec3::new(iv(t.x), iv(t.y), iv(t.z)),
+                slope,
+                piece: (0.0, 1.0),
+                root: lift3(from),
+                run: Some(Junction {
+                    from: lift3(from),
+                    onto: lift3(onto),
+                    onward,
+                }),
+            };
+            let sv = |p: Point3<f64>| t.x * p.x + t.y * p.y + t.z * p.z;
+            let mv = |p: Point3<f64>| m.x * p.x + m.y * p.y + m.z * p.z;
+            // A box: a centre near the roots, half-widths up to 2e-3.
+            let c = Point3::new(1.5e-3 * rnd(), 1.5e-3 * rnd(), 1.5e-3 * rnd());
+            let h = [2e-3 * rnd().abs(), 2e-3 * rnd().abs(), 1e-3 * rnd().abs()];
+            let bx = Point3::new(
+                Interval::from_bounds(c.x - h[0], c.x + h[0]),
+                Interval::from_bounds(c.y - h[1], c.y + h[1]),
+                Interval::from_bounds(c.z - h[2], c.z + h[2]),
+            );
+            let Some(v) = psi.corner_value(bx) else { continue };
+            for _k in 0..40 {
+                let a = slope.lo() + (slope.hi() - slope.lo()) * (rnd() * 0.5 + 0.5);
+                let b = slope.lo() + (slope.hi() - slope.lo()) * (rnd() * 0.5 + 0.5);
+                let lam = rnd() * 0.5 + 0.5;
+                let star = sv(from) + lam * (sv(onto) - sv(from));
+                let ge = |s: f64| mv(from) + a * (s - sv(from));
+                let go = |s: f64| mv(onto) + b * (s - sv(onto));
+                for _j in 0..10 {
+                    let p = Point3::new(
+                        c.x + h[0] * rnd(),
+                        c.y + h[1] * rnd(),
+                        c.z + h[2] * rnd(),
+                    );
+                    let s = sv(p);
+                    let g = if (s - star) * onward <= 0.0 { ge(s) } else { go(s) };
+                    let truth = mv(p) - g;
+                    checked += 1;
+                    let tol = 1e-15;
+                    if !(truth >= v.lo() - tol && truth <= v.hi() + tol) {
+                        zeroed_wrong += 1;
+                    }
+                }
+            }
+        }
+        assert!(checked > 100_000, "checked {checked}");
+        assert_eq!(zeroed_wrong, 0, "points outside the enclosure, of {checked}");
+    }
+}
