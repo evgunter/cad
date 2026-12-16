@@ -1,0 +1,31 @@
+# at-rest-table-reach: fix pass 2 on the shared run (PR 9314, from 67bd06e373)
+
+The second delta review (session_01BJC3B1Sh663nVLYFW8udkW) found it NOT MERGEABLE. Probe branch `heldrecords/review-at-rest-shared-run-d2a9c4` (73881a1f8) holds Q1 to Q5, with REVIEW_MUT switches; port them as pins.
+
+What holds: the cylinder side of the old MAJOR-1 (90 wrapping-wall poses refuse correctly), the quarter cap (sound from above, uniform, matching 9384), and MINOR-1 to MINOR-6.
+
+What fails: `cover::chart_hull`, the unguarded hull my ruling (c) asked for, lets a far extent stand in again, and it can also read Zero where the faces part. Both errors glue, so the run must be read from both sides.
+
+**Ruling: the run is an enclosure, decided agree-or-escalate.** This is not a design question: it reads 9384's "how far its own sheet runs from the locus" soundly, as 9359's undecided side was read.
+1. **First exit.** On each side s of the locus, a face's run at a locus point is the chart distance from the locus, along the chart direction across it, to the first boundary crossing on side s: the first exit. It is capped at the quarter turn, where the sheet turns back. A side with no boundary before the cap reads the cap; for a sphere, the pole is reached at the cap.
+2. **The enclosure.** Read it over the whole locus from the boundary steps' `chart_box`es, each loop lifted to the copy nearest the locus (unwrapped relative to the locus coordinate, not each loop on its own).
+   - lo(s) = the least chart distance from the locus of any boundary step on side s. Any first exit lies at least that far, and a boundary touching the locus gives 0.
+   - hi(s) = the farthest boundary extent on side s reached without crossing the locus, capped at the quarter turn.
+   - lo and hi bound the true run from below and above. No pole rule beyond (1): a zone between two rims has a boundary on both sides and reaches no pole (MAJOR-1). No sense is needed: a side the face does not hold has a boundary at the locus, so its run reads 0.
+3. **The arm.**
+   - Per side, take the lesser of the two faces' lo, and the lesser of their hi.
+   - The arm's enclosure is the greater side of each: [arm_lo, arm_hi].
+   - Decide the verdict (Zero → LocusOnly / sliver / definite → sagitta) at arm_lo and at arm_hi. Answer only where both agree, including that the sagitta's sign and band agree. Otherwise refuse typed (`RunUnread`, or a named "run straddles" kind) at the run's decide site.
+4. **MAJOR-2, the wrap-back wall (Q5).** Under (1) to (3) the wall's side next to the ruling reads 0, so the pair reads LocusOnly at the locus, and that is right for the locus itself. The wall's wrapped strip lying 4.5e-9 beside the bore, 0.0032 rad off the locus, is a separate near-coincidence. It is not this door's to guard. Run Q5 end to end: does the boolean ship a body there with two sheets under a band apart and no record or refusal? If it does, file a heldrecords row with the pose (cite the reviewer's Q5) and say so in the PR body. Do not fix it here.
+5. **MINOR-1 (the complement, Q1)** and **MINOR-2** (rings; bands with complementary bands; trims that vary along the locus): each must read correctly or refuse under (1) to (3). Pin Q1's complement reading. The along-locus doc (mod.rs:9168) must say the enclosure covers the variation.
+6. **One reader.** Retire `chart_hull`'s unguarded use, or make it the enclosure's input only. `bounded_chart_window` / `periodic_chart_window` and the new reader must not be two answers to one question: merge them, or say in the doc why each exists (S1). Keep the window reading in one crate: the sphere pole rule beside of_window (S4).
+7. **MINOR-3.** Make the whole-turn pin discriminate: a wall over (0, 2π) with the ruling on its seam, as Q3 built it. Add a pin that goes red with the quarter cap removed. Each pin must go red under its natural mutation and no other.
+8. **Style:**
+   - S2, S3: stale docs.
+   - S5: a float equality on ε, and the rods skipping 1e-6 silently. Pin them at 1e-6 or say why in an assertion message, not only in a comment.
+   - S6: typed reasons, not string equality.
+   - S8: a locus outside the hull.
+   - S9: the test name.
+9. **Evidence.** Re-probe the slow set: all four slices, both ε, base the current merge base. Round 8's four groups must still build. Report every built→refused by name, with what its enclosure read. If any appears, stop and report.
+
+Do not merge; PR 9314 still waits on Ev's 9384. Report to session_01BJC3B4hMz7j6aCEF4MEnj2 by send_message: the head, a line per item, the measurement and the rows.
