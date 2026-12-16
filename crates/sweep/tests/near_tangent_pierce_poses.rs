@@ -681,3 +681,75 @@ fn a_section_edge_read_in_band_of_its_face_refuses_typed() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// **The verdict door refuses the near-tangent bodies whose faces meet
+/// off their shared edge, and certifies one apart body from each pose
+/// set.** In each of the first three bodies the shared vertex lies ε off
+/// the cube face's plane, and the cube face and the prism's face meet
+/// 1.0–2.1e-9 off the shared edge, along a segment 1.87e-9 long (checked
+/// outside the kernel at 50 digits). A plane through the vertex reads
+/// the cube face's corner there as zero only where the vertex is decided
+/// on its carrier, so these refuse (`injective::on_both_carriers`). The
+/// apart bodies, `prism ∩ cube` of an [`EDGE_ON_FACES`] pose and of a
+/// [`BAND_EDGE_RUNS`] pose, are `Embedded` on main too, without the
+/// rule. So this row pins only that the rule certifies no meeting: it is
+/// red if the vertex rule reads a corner at a vertex off its face's
+/// carrier by membership. What the rule alone certifies is pinned in
+/// topo's `injective::presentation_rows`
+/// (`a_straight_corner_sharing_one_edge_is_parted_in_every_pose`, red with
+/// the rule deleted or its vertex decision always refusing, and
+/// `a_shared_vertex_is_decided_on_a_carrier_only_as_a_rounding`).
+#[test]
+fn the_door_refuses_the_bodies_whose_faces_meet_off_the_shared_edge() {
+    let tol = Tol::witness();
+    if (tol.eps() - 1e-9).abs() > 1e-18 {
+        println!("SKIPPED at this ε: the bodies are poses of ε = 1e-9");
+        return;
+    }
+    let prisms = nt_prisms();
+    let door = |name: &str, edge: usize, a: f64, d: f64, op: &str| {
+        let pr = prisms.iter().find(|p| p.name == name).unwrap();
+        let body = pr.body(tol);
+        let cube = nt_cube(pr.v, pr.near_normal(edge, a, d), tol);
+        let r = match op {
+            "prism ∪ cube" => topo::union(&body, &cube, tol),
+            "prism ∩ cube" => topo::intersect(&body, &cube, tol),
+            "cube ∖ prism" => topo::subtract(&cube, &body, tol),
+            other => panic!("no such op {other}"),
+        };
+        let built = r.unwrap_or_else(|e| panic!("{name} e{edge} a{a} d{d:e} {op}: builds: {e:?}"));
+        let bb = built.body().expect("a body");
+        let geometric = topo::geometric(&bb.body, tol).expect("tier 3");
+        topo::clearance::embedded(
+            &geometric,
+            bb.body.faces().map(|(k, _)| k).collect(),
+            geom_core::Band::linear(tol).expect("a linear band"),
+            topo::clearance::Budgets {
+                max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 1 << 16,
+            },
+        )
+        .verdict
+    };
+    for (name, edge, a, d, op) in [
+        ("Ltop", 2, 13.0, -1e-9, "cube ∖ prism"),
+        ("Lbot", 2, 9.0, 1e-9, "prism ∪ cube"),
+        ("Lmirror", 2, 9.0, -1e-9, "cube ∖ prism"),
+    ] {
+        let v = door(name, edge, a, d, op);
+        assert!(
+            matches!(v, topo::clearance::Embedding::Refused(_)),
+            "{name} e{edge} a{a} d{d:e} {op}: faces meeting off the shared edge read {v:?}"
+        );
+    }
+    for (name, edge, a, d, op) in [
+        ("Ltop", 2, 13.0, -1e-9, "prism ∩ cube"),
+        ("Ltop", 0, 12.0, 1e-9, "prism ∩ cube"),
+    ] {
+        let v = door(name, edge, a, d, op);
+        assert!(
+            matches!(v, topo::clearance::Embedding::Embedded),
+            "{name} e{edge} a{a} d{d:e} {op}: an apart body read {v:?}"
+        );
+    }
+}

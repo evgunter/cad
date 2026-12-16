@@ -4,7 +4,6 @@
 
 use std::collections::BTreeMap;
 
-use crate::cert;
 use crate::types::Mesh;
 use geom::Surface;
 use geom_core::{Point3, Vec3};
@@ -166,8 +165,9 @@ pub enum MeshError {
 ///
 /// The check is **combinatorial only** — it inspects indices and
 /// counts, never positions: geometrically-zero-area slivers (distinct
-/// indices, coincident points) and globally-inverted shells both pass;
-/// [`signed_volume`] is the orientation backstop.
+/// indices, coincident points), globally-inverted shells and sheets that
+/// cross all pass. Whether each solid's mesh bounds a region is
+/// [`crate::read_bounds`]'s question.
 ///
 /// # Errors
 ///
@@ -217,8 +217,11 @@ pub fn check_mesh(mesh: &Mesh) -> Result<(), MeshError> {
 
 /// The mesh's signed volume by the divergence theorem,
 /// `V = (1/6)·Σ det[a−o, b−o, c−o]` over all triangles, with `o` the
-/// positions' bbox centre — positive for outward-wound closed meshes
-/// (the global orientation invariant).
+/// positions' bbox centre: the volume of the region a closed mesh bounds
+/// where it bounds one ([`crate::read_bounds`]). Its sign is no reading of
+/// that: a mesh within δ of a body thinner than δ can cross itself and
+/// sum to either sign, and two sheets can cross while the sum stays
+/// positive (`crates/mesh/README.md` `[mesh.boundary]`).
 ///
 /// Two distinct properties, with distinct premises:
 ///
@@ -302,6 +305,12 @@ pub struct VolumeMismatch {
 /// What this sees that [`check_mesh`] cannot is GEOMETRY: a face meshed
 /// as its complement, or wound inward, is a closed manifold mesh whose
 /// volume misses by a face's worth.
+///
+/// **What it admits widens as `delta · area` nears `volume`**, a body
+/// thinner than δ. The band is two-sided, `|got − volume| ≤ delta · area`:
+/// once `delta · area` reaches `volume` it admits a mesh that encloses
+/// nothing, and once it reaches `2 · volume` one turned inside out. Whether
+/// a mesh bounds a region is [`crate::read_bounds`]'s question.
 pub fn check_volume(mesh: &Mesh, volume: f64, area: f64, delta: f64) -> Result<(), VolumeMismatch> {
     let got = signed_volume(mesh);
     let bound = delta * area;
@@ -316,6 +325,26 @@ pub fn check_volume(mesh: &Mesh, volume: f64, area: f64, delta: f64) -> Result<(
     }
 }
 
+/// How far a winding's normal is held above the rounding of its own
+/// corners ([`resolved_normal`]), in f64 epsilons of their largest norm.
+/// A charge owed a re-posing
+/// (`work/oneround/the-winding-read-charges-its-normal-at-the-corners-distance-from-the-origin.md`).
+pub const ROUNDING_ULPS: f64 = 8.0;
+
+/// [`ROUNDING_ULPS`] epsilons of `scale`.
+pub(crate) fn rounding_allowance(scale: f64) -> f64 {
+    // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+    ROUNDING_ULPS * f64::EPSILON * scale
+}
+
+/// **A triangle's coordinate scale**: the largest of its three corners'
+/// norms (each corner's distance from the origin, not its largest
+/// coordinate), the magnitude a stored corner rounds at.
+pub(crate) fn coordinate_scale(tri: [Point3<f64>; 3]) -> f64 {
+    let norm = |p: Point3<f64>| (p - Point3::origin()).norm();
+    norm(tri[0]).max(norm(tri[1])).max(norm(tri[2]))
+}
+
 /// **A triangle whose winding is inside the rounding of its own
 /// positions** ([`resolved_normal`]): what it is, in the numbers the one
 /// definition reads.
@@ -326,7 +355,7 @@ pub struct Unresolved {
     /// Its height over its longest side: its cross product over that
     /// side's length.
     pub height: f64,
-    /// The height it would have to exceed: [`cert::ROUNDING_ULPS`] f64
+    /// The height it would have to exceed: [`ROUNDING_ULPS`] f64
     /// epsilons of the largest of its corners' norms.
     pub allowance: f64,
 }
@@ -334,8 +363,8 @@ pub struct Unresolved {
 /// **A triangle's normal as wound, `(b − a) × (c − a)`, where its
 /// winding is resolved above the rounding of its own positions**
 /// (`crates/mesh/README.md` `[mesh.winding]`, the one definition): its
-/// cross product exceeds [`cert::rounding_allowance`] at its coordinate
-/// scale ([`cert::coordinate_scale`]) times its longest side. The cross
+/// cross product exceeds [`rounding_allowance`] at its coordinate
+/// scale ([`coordinate_scale`]) times its longest side. The cross
 /// product is the longest side times the height over it, so this holds
 /// the height against the allowance.
 ///
@@ -362,18 +391,15 @@ pub(crate) fn resolved_normal(tri: [Point3<f64>; 3]) -> Result<Vec3<f64>, Unreso
 }
 
 /// **The rounding of a triangle's normal**, as its two factors:
-/// [`cert::rounding_allowance`] at its coordinate scale
-/// ([`cert::coordinate_scale`]), and its longest side. Their product
+/// [`rounding_allowance`] at its coordinate scale
+/// ([`coordinate_scale`]), and its longest side. Their product
 /// bounds how far the cross product of its stored corners moves when each
 /// coordinate moves by its rounding: [`resolved_normal`] holds the normal's
 /// length above it, and [`folded`] each dot with its face's normal.
 fn normal_rounding(tri: [Point3<f64>; 3]) -> (f64, f64) {
     let [a, b, c] = tri;
     let longest = (b - a).norm().max((c - b).norm()).max((a - c).norm());
-    (
-        cert::rounding_allowance(cert::coordinate_scale(tri)),
-        longest,
-    )
+    (rounding_allowance(coordinate_scale(tri)), longest)
 }
 
 /// [`normal_rounding`]'s bound: its two factors' product.
@@ -452,7 +478,7 @@ pub struct UnresolvedWinding {
 
 /// Whether **every triangle's winding is resolved above the rounding of
 /// its own positions** (`crates/mesh/README.md` `[mesh.winding]`): its
-/// height over its longest side exceeds [`cert::ROUNDING_ULPS`] f64
+/// height over its longest side exceeds [`ROUNDING_ULPS`] f64
 /// epsilons of the largest of its corners' norms (its cross product
 /// exceeds that allowance times the side). Shape is not otherwise read:
 /// a thin triangle passes, and so does one small beside the kernel's ε.
@@ -553,6 +579,7 @@ mod tests {
             .chain([Point3::new(0.875, 1e-9, 0.0)])
             .collect();
         let patch = |triangles: Vec<[u32; 3]>| FacePatch {
+            solid: Default::default(),
             face: FaceKey::default(),
             triangles,
         };
@@ -560,6 +587,7 @@ mod tests {
             positions,
             patches: vec![patch(vec![[0, 1, 2]]), patch(vec![[0, 1, 4]])],
             boundaries: Vec::new(),
+            chordal: 1.0,
         };
         assert_eq!(check_winding(&mesh), Ok(()), "thin, and resolved");
         mesh.patches[1].triangles.push([0, 1, 3]);

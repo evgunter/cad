@@ -55,8 +55,9 @@ question — is a PR titled `[ev] ...` ("Ev's channel" in
   `memories/orchestration-model.md`.
 
 - The PR states the question by editing the doc it concerns, and is
-  updated in place with the answer. Its body is a decision document
-  (`memories/ev-profile.md`).
+  updated in place with the answer. **Before you open or rewrite one,
+  read `docs/prompts/ev-pr.md` in full**: it says what to ask and how
+  the body and the diff read.
 - Ev answers in the PR's comments, so arrange to be woken by them (a PR
   subscription on a remote box, the away-channel monitor locally).
   Never ask on a merged PR: Ev does not scan them.

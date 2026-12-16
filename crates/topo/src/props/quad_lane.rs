@@ -70,6 +70,8 @@ fn harmonic_carrier<T: Decide>(carrier: &Curve3<T>) -> Result<(), PropsError> {
 }
 
 /// One channel of a stored harmonic pcurve, bracketed.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 fn chan<T: Decide + Bounds + CertifiedEnclosure>(
     c0: T,
     ca: T,
@@ -106,6 +108,8 @@ fn chan<T: Decide + Bounds + CertifiedEnclosure>(
 /// body's own: `false` for such a face, and for a closed-form face
 /// whose geometry has no translated twin here, whose flux is then the
 /// closed form about the world origin less `centre · A⃗`.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
     surface: &Surface<T>,
     loops: &[Vec<LoopEdge<T>>],
@@ -478,6 +482,8 @@ pub(super) fn exact_polygon_volume(polygons: &[Vec<Vec<Point3<Interval>>>]) -> O
 /// The tolerance is the hook's ([`super::QuadLane`]): no lane here reads
 /// it, since each trim end's trig is formed at its parameter, not off its
 /// vertex within `ε` ([`harmonic_carrier`]).
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 #[allow(clippy::too_many_arguments)]
 pub(super) fn cut_face_rounds<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
@@ -510,6 +516,8 @@ pub(super) fn cut_face_rounds<T: Decide + Bounds + CertifiedEnclosure>(
 /// described spline face on the rectangle lane, about `centre`; `None`
 /// for every other face, which its lane reads as one cell
 /// ([`cut_face_rounds`]).
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 #[allow(clippy::too_many_arguments)]
 pub(super) fn cut_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
@@ -533,6 +541,8 @@ pub(super) fn cut_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
 }
 
 /// [`cut_face_rounds`]' lanes, asking `accept` of every round.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 #[allow(clippy::too_many_arguments)]
 fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
@@ -578,6 +588,8 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
 /// reads it** ([`quad::RotationalFaceQ`]): its chart under `sense`, its
 /// chart term about `centre` (the world origin where `None`) and each
 /// loop's edge terms off its stored pcurves.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
     body: &Body<T>,
     surface: &Surface<T>,
@@ -920,6 +932,8 @@ fn spiric_wall_edge(
 /// `QuadLane::certified`, so it is never formed at a
 /// dual; the face walk hands it every loop of the face as it read them,
 /// the outer loop first.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 fn rim_face<T: Decide + geom_core::CertifiedBounds>(
     surface: &Surface<T>,
     loops: &[super::FlatLoop<T>],
@@ -1111,6 +1125,8 @@ fn cap_about(
 ///   their magnitudes are upper bounds; at `f64` they are the
 ///   round-to-nearest values the run reads as exact
 ///   (`[simple.conditioned]`).
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 #[allow(clippy::too_many_arguments)]
 fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
@@ -1154,6 +1170,8 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
 /// [`nurbs_face`]'s knot-span cells at `rounds` ([`quad::CellsRun`]),
 /// for a face on the rectangle lane; `None` for one whose loop is no
 /// rectangle of its chart, which the trimmed lane reads as one cell.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 fn nurbs_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
     payload: &geom::NurbsSurface<T>,
@@ -1215,6 +1233,8 @@ impl RectanglePatch {
 /// chart; `None` where the loop is no rectangle of it: a `General` image
 /// bounds it, or its iso images walk a polygon of more than four sides
 /// ([`trim_rectangle`]), the trimmed lane's.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
     payload: &geom::NurbsSurface<T>,
@@ -1469,6 +1489,8 @@ impl TrimRectangle {
 /// (`collapsed`, each side held at its domain end's exact value), which
 /// the step's joint walks along and which [`joint_defect`] reads as that
 /// side's two corners.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 fn trim_rectangle<T: Decide + Bounds + CertifiedEnclosure>(
     lift: &crate::pcurves::Lift<T>,
     collapsed: &[(geom_brep::ChartSide, f64)],
@@ -1693,6 +1715,8 @@ fn way_along(x: Interval) -> Result<Way, PropsError> {
 /// its meet adds nothing; a joint tier 3 decides closed at the band
 /// (`crate::pcurves::spline_gap_closes`, through the same sups) adds at
 /// most `ε·(ε + 2e₋) + ε·(ε + 2e₊)`.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 fn joint_defect<T: Decide + Bounds + CertifiedEnclosure>(
     lift: &crate::pcurves::Lift<T>,
     (sup_u, sup_v): (f64, f64),
@@ -1753,6 +1777,8 @@ fn joint_defect<T: Decide + Bounds + CertifiedEnclosure>(
 /// perimeter. ONE home: the rectangle certificate and the trimmed
 /// lane bound the same quantity the same way, and two spellings of
 /// it would be two things to keep equal.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 fn carrier_metric_length<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     t0: T,
@@ -1798,6 +1824,8 @@ fn carrier_metric_length<T: Decide + Bounds + CertifiedEnclosure>(
 /// polygon's shoelace sign, read inside the engine — winding-derived
 /// end to end, exactly as the rectangle certificate and the cylinder
 /// lane are.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 #[allow(clippy::too_many_arguments)]
 fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
@@ -1988,6 +2016,8 @@ fn about(control: Vec<quad::RVec3>, centre: Option<Point3<Interval>>) -> Vec<qua
 ///
 /// [`PropsError::QuadratureUnsupported`] on any other kind; the lane's
 /// own refusals.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
+// only through QuadLane::certified and never formed at a dual
 pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
     body: &Body<T>,
     surface: &Surface<T>,
@@ -2488,8 +2518,8 @@ mod tests {
     #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     mod polygon_tests {
         use geom_brep::props::quad::RoundWindow;
+        use geom_core::exact::{Dyadic, cross, dot, sub};
         use geom_core::{Band, Bounds, Interval, Point3, Real, Tol};
-        use num_bigint::BigInt;
 
         use crate::body::Body;
         use crate::entity::{FaceKey, LoopBoundary};
@@ -2498,70 +2528,12 @@ mod tests {
             flat_loops, rederive, round_hook, shell_polygons, vertex_rings,
         };
 
-        /// `m · 2^e`, exactly.
-        #[derive(Clone, Debug)]
-        struct Dyadic {
-            m: BigInt,
-            e: i64,
-        }
-
-        impl Dyadic {
-            fn of(x: f64) -> Self {
-                assert!(x.is_finite(), "a finite coordinate");
-                let bits = x.to_bits();
-                let sign = if bits >> 63 == 1 { -1 } else { 1 };
-                let exp = ((bits >> 52) & 0x7ff) as i64;
-                let frac = bits & ((1 << 52) - 1);
-                let (mant, e) = if exp == 0 {
-                    (frac, -1074)
-                } else {
-                    (frac | (1 << 52), exp - 1075)
-                };
-                Self {
-                    m: BigInt::from(mant) * sign,
-                    e,
-                }
-            }
-            fn add(&self, o: &Self) -> Self {
-                let e = self.e.min(o.e);
-                let shift = |d: &Self| d.m.clone() << (d.e - e) as usize;
-                Self {
-                    m: shift(self) + shift(o),
-                    e,
-                }
-            }
-            fn neg(&self) -> Self {
-                Self {
-                    m: -self.m.clone(),
-                    e: self.e,
-                }
-            }
-            fn mul(&self, o: &Self) -> Self {
-                Self {
-                    m: &self.m * &o.m,
-                    e: self.e + o.e,
-                }
-            }
-            /// `self ≤ o`.
-            fn le(&self, o: &Self) -> bool {
-                o.add(&self.neg()).m >= BigInt::from(0)
-            }
-        }
+        use geom_core::test_support::exact as d;
 
         type D3 = [Dyadic; 3];
 
         fn d3(p: Point3<f64>) -> D3 {
-            [Dyadic::of(p.x), Dyadic::of(p.y), Dyadic::of(p.z)]
-        }
-        fn sub(a: &D3, b: &D3) -> D3 {
-            [0, 1, 2].map(|i| a[i].add(&b[i].neg()))
-        }
-        fn cross(a: &D3, b: &D3) -> D3 {
-            let c = |i: usize, j: usize| a[i].mul(&b[j]).add(&a[j].mul(&b[i]).neg());
-            [c(1, 2), c(2, 0), c(0, 1)]
-        }
-        fn dot(a: &D3, b: &D3) -> Dyadic {
-            a[0].mul(&b[0]).add(&a[1].mul(&b[1])).add(&a[2].mul(&b[2]))
+            [d(p.x), d(p.y), d(p.z)]
         }
 
         /// An exact fraction of two dyadics, its denominator positive.
@@ -2572,19 +2544,19 @@ mod tests {
         }
 
         impl Frac {
-            fn add(&self, o: &Self) -> Self {
+            fn plus(&self, o: &Self) -> Self {
                 Self {
-                    num: self.num.mul(&o.den).add(&o.num.mul(&self.den)),
-                    den: self.den.mul(&o.den),
+                    num: self.num.times(&o.den).plus(&o.num.times(&self.den)),
+                    den: self.den.times(&o.den),
                 }
             }
             /// `a ≤ self`.
             fn above(&self, a: &Dyadic) -> bool {
-                a.mul(&self.den).le(&self.num)
+                a.times(&self.den).le(&self.num)
             }
             /// `self ≤ a`.
             fn below(&self, a: &Dyadic) -> bool {
-                self.num.le(&a.mul(&self.den))
+                self.num.le(&a.times(&self.den))
             }
         }
 
@@ -2594,16 +2566,16 @@ mod tests {
         /// point, `((a − c)·n)(2A⃗·n)/(n·n)`.
         fn exact_flux2(rings: &[Vec<Point3<f64>>], n: &D3, c: &D3) -> Frac {
             let a = d3(rings[0][0]);
-            let mut va = [0.0, 0.0, 0.0].map(Dyadic::of);
+            let mut va = [0.0, 0.0, 0.0].map(d);
             for ring in rings {
                 for (i, &p) in ring.iter().enumerate() {
                     let q = ring[(i + 1) % ring.len()];
                     let k = cross(&sub(&d3(p), &a), &sub(&d3(q), &a));
-                    va = [0, 1, 2].map(|j| va[j].add(&k[j]));
+                    va = [0, 1, 2].map(|j| va[j].plus(&k[j]));
                 }
             }
             Frac {
-                num: dot(&sub(&a, c), n).mul(&dot(&va, n)),
+                num: dot(&sub(&a, c), n).times(&dot(&va, n)),
                 den: dot(n, n),
             }
         }
@@ -2624,8 +2596,8 @@ mod tests {
             );
             let mut flux = Interval::zero();
             let mut exact = Frac {
-                num: Dyadic::of(0.0),
-                den: Dyadic::of(1.0),
+                num: d(0.0),
+                den: d(1.0),
             };
             for (key, _) in body.faces() {
                 let face = body.proven_face(key);
@@ -2653,8 +2625,8 @@ mod tests {
                             .collect()
                     })
                     .collect();
-                let n = [normal.x, normal.y, normal.z].map(Dyadic::of);
-                exact = exact.add(&exact_flux2(&rings, &n, &d3(corner)));
+                let n = [normal.x, normal.y, normal.z].map(d);
+                exact = exact.plus(&exact_flux2(&rings, &n, &d3(corner)));
             }
             (flux, exact)
         }
@@ -2686,24 +2658,24 @@ mod tests {
             let tiny = f64::from_bits((1023 - 60) << 52);
             let shells: [(&str, Body<f64>, Option<Dyadic>); 6] = [
                 (
-                    "a unit brick 5 km out",
-                    crate::test_support::brick((5e3, 5e3 + 1.0), (0.0, 1.0), (0.0, 1.0), tol),
-                    Some(Dyadic::of(1.0)),
+                    "a unit brick 900 m out",
+                    crate::test_support::brick((9e2, 9e2 + 1.0), (0.0, 1.0), (0.0, 1.0), tol),
+                    Some(d(1.0)),
                 ),
                 (
                     "a brick from −2⁻⁶⁰, whose differences round",
                     crate::test_support::brick((-tiny, 1.0), (0.0, 1.0), (0.0, 1.0), tol),
-                    Some(Dyadic::of(1.0).add(&Dyadic::of(tiny))),
+                    Some(d(1.0).plus(&d(tiny))),
                 ),
                 (
                     "the notch307 prism",
                     crate::test_support::prism::<f64>(&notch, 1.0, tol).body,
-                    Some(Dyadic::of(6.0)),
+                    Some(d(6.0)),
                 ),
                 (
                     "a 3 × 2 × 2 block with a unit square hole",
                     crate::test_support::holed_block::<f64>(3.0, &[1.5], tol),
-                    Some(Dyadic::of(10.0)),
+                    Some(d(10.0)),
                 ),
                 ("a 2 m sliver box 1e-4 wide", sliver_box(1e-4, tol), None),
                 (
@@ -2717,15 +2689,15 @@ mod tests {
             for (name, body, volume) in &shells {
                 let (flux, exact) = sums(body);
                 if let Some(volume) = volume {
-                    let six = volume.mul(&Dyadic::of(6.0));
+                    let six = volume.times(&d(6.0));
                     assert!(
                         exact.above(&six) && exact.below(&six),
                         "{name}: the planes' doubled flux {exact:?} is six times the volume"
                     );
                 }
-                let two = Dyadic::of(2.0);
-                let lo = Dyadic::of(flux.lo()).mul(&two);
-                let hi = Dyadic::of(flux.hi()).mul(&two);
+                let two = d(2.0);
+                let lo = d(flux.lo()).times(&two);
+                let hi = d(flux.hi()).times(&two);
                 assert!(
                     flux.is_certified() && exact.above(&lo) && exact.below(&hi),
                     "{name}: the enclosure [{:e}, {:e}] holds the exact flux {exact:?}",

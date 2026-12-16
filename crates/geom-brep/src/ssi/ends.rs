@@ -853,7 +853,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     }
 
     /// The certificate on a fitted triple, and the branch.
-    fn certified(
+    pub(crate) fn certified(
         &self,
         carrier: NurbsCurve3<f64>,
         pa: Option<NurbsCurve2<f64>>,

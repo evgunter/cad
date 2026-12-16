@@ -731,6 +731,7 @@ pub struct RegionLane<T: geom_core::Certifies> {
     ) -> Result<ChartOverlap, ChartRegionError>,
 }
 
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 impl<T: geom_core::Certifies + CertifiedBounds + geom_brep::ScalarLanes> RegionLane<T> {
     /// The certified chart-region doors — the whole inventory of this
     /// value, and the only constructor there is.
@@ -880,6 +881,7 @@ mod wiring_rows {
 
     /// `Ok(())` when both fields hold their door; otherwise the name of
     /// the first field that does not, so a red says which pointer moved.
+    // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
     fn holds_the_certified_region_doors<
         T: geom_core::Certifies + geom_core::CertifiedBounds + geom_brep::ScalarLanes,
     >() -> Result<(), &'static str> {
@@ -981,6 +983,7 @@ mod wiring_rows {
 ///     let _ = chart_region_overlap(b, f, b, f, band);
 /// }
 /// ```
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 pub fn chart_region_overlap<T: Decide + CertifiedBounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
@@ -1095,6 +1098,7 @@ fn in_band_premise(band: Band) -> Band {
 ///
 /// [`ChartRegionError`], as [`chart_region_overlap`], plus
 /// [`ChartRegionError::CarrierTilt`].
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 pub fn glued_pair_overlap<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
@@ -1186,6 +1190,7 @@ enum ChartRead {
 /// The pipeline below the chart-authority gate (fixed order, D9:
 /// identity → inventory → arms → seam → machinery), run on whichever
 /// chart the authority produced.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn overlap_on<T: Decide + Bounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
@@ -1203,6 +1208,7 @@ fn overlap_on<T: Decide + Bounds>(
 }
 
 /// The pipeline below the loop extraction: arms, seam, machinery.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 #[allow(clippy::too_many_arguments)] // the pipeline's whole state, no less
 fn overlap_of_uv<T: Decide + Bounds>(
     body_a: &Body<T>,
@@ -1315,6 +1321,7 @@ fn overlap_of_uv<T: Decide + Bounds>(
 /// The `divergence` it was handed, for any pair that is not
 /// plane-on-plane; [`ChartRegionError::Corrupt`] for unwalkable
 /// topology.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn world_carrier<T: Decide + Bounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
@@ -1368,6 +1375,7 @@ fn pair_cover<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<geom::cover::Cover<T>, ChartRegionError> {
     body.face(face).ok_or(ChartRegionError::Corrupt)?;
+    // cover-reader: refuses — each face's cover read along the planes' normals and the cylinders' axes lengthens the margin and transfer lever: the pair declines or escalates more, never accepts
     crate::cover::face_cover(body, face, band).map_err(ChartRegionError::FaceUncovered)
 }
 
@@ -1460,6 +1468,7 @@ fn face_area<T: geom_core::Real>(
 ///
 /// [`ChartRegionError`] — the tilt refusal, an escalation, or
 /// unwalkable topology.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn carrier_agreement<T: geom_brep::ScalarLanes + Bounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
@@ -1710,6 +1719,7 @@ fn cyl_frame<T: Decide>(
 /// [`ChartRegionError`] — the carrier-gate refusals and escalations,
 /// the fold decline, and everything the shared pipeline
 /// ([`overlap_of_uv`]) can refuse.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
@@ -1738,6 +1748,7 @@ fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
     let read = |(body, face, pivot): (&Body<T>, FaceKey, geom_core::Point3<T>)| {
         let up = geom_brep::ExtentBall::of_cover_from(Some(&pair_cover(body, face, band)?), pivot)
             .lever();
+        // cover-reader: two-sided — each face's boundary reach from either frame origin, read from below, levers the axis-sense cosine, which acts on either definite sign: on a line or circle edge the bound is the cover's own and exact, elsewhere the samples, so a looser cover could only lengthen an exact kind's arm and read a definite sign sooner
         let down = crate::cover::boundary_reach_below(body, face, pivot)
             .map_err(|_| ChartRegionError::Corrupt)?;
         Ok::<_, ChartRegionError>((up, down))
@@ -1921,6 +1932,7 @@ fn period_fold_as<T: Decide>(gap: T, radius: T, band: Band) -> Result<Fold<T>, C
 /// index i of the one is the chart image of index i of the other. A
 /// length mismatch means the two walks diverged and is a kernel
 /// invariant violation, not a geometric answer.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn transfer_residual<T: Decide + Bounds>(
     body: &Body<T>,
     face: FaceKey,
@@ -1945,6 +1957,7 @@ fn transfer_residual<T: Decide + Bounds>(
 }
 
 /// The azimuth midpoint of a face's chart window (all loops).
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn window_mid<T: Decide + Bounds>(uv: &FaceUv<T>) -> T {
     let mut lo: Option<T> = None;
     let mut hi: Option<T> = None;
@@ -1984,6 +1997,7 @@ fn window_mid<T: Decide + Bounds>(uv: &FaceUv<T>) -> T {
 /// [`ChartRegionError::Escalated`] when the span sits in the sliver
 /// band — a nearly-full wrap is neither a band nor a general window
 /// and must not be silently classified as either.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 pub(crate) fn wrap_band<T: Decide + Bounds>(
     outer: &[Point2<T>],
     radius: T,
@@ -2055,6 +2069,7 @@ pub(crate) fn wrap_band<T: Decide + Bounds>(
 /// The band arm's decision (doc at [`cylinder_pair_overlap`]): axial
 /// interval overlap of two full-period bands, then the mean-width
 /// area claim with the module's standard conservative ring deduction.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn band_overlap<T: Decide + Bounds>(
     uv_a: &FaceUv<T>,
     uv_b: &FaceUv<T>,
@@ -2191,6 +2206,7 @@ fn band_overlap<T: Decide + Bounds>(
 /// certifiable and no piece to be built. Per-piece centroids would not
 /// have sufficed even where the clip does run: a non-convex piece's
 /// centroid need not lie in the piece.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 #[allow(clippy::too_many_arguments)] // the rung's whole state, no less
 fn interior_witness<T: geom_brep::ScalarLanes + Bounds>(
     body_a: &Body<T>,
@@ -2388,6 +2404,7 @@ pub const WITNESS_CELL_CAP: usize = 4096;
 ///   face's plane. Certified answers are frame-invariant
 ///   ([`world_carrier`]'s lemma); which candidate certifies them is
 ///   not, and never was.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn decomposition_witness<T: Decide + Bounds>(
     uv_a: &FaceUv<T>,
     uv_b: &FaceUv<T>,
@@ -2524,6 +2541,7 @@ impl NominalSeg {
 /// poisoned trim, and its own gates refuse first. It is guarded rather
 /// than asserted unreachable because that argument is about a caller,
 /// and this function should not need one.)
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn boundary_segments<T: Decide + Bounds>(
     uv_a: &FaceUv<T>,
     uv_b: &FaceUv<T>,
@@ -2603,6 +2621,7 @@ fn candidate_points<T: Decide>(poly: &[Point2<T>]) -> Vec<Point2<T>> {
 /// [`surface_bits_equal`], the bracketed exact comparator — one chart,
 /// not two charts that decide one carrier. Anything weaker escalates
 /// typed rather than certify overlap in an arbitrarily chosen chart.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn declared_chart<T: Decide + Bounds>(
     body_a: &Body<T>,
     face_a: FaceKey,
@@ -2644,6 +2663,7 @@ fn exact_pair<T: Bounds>(a: T, b: T) -> bool {
 /// object) — an independent cross-body pair conservatively fails and
 /// takes the typed divergence, which costs nothing the arm gate would
 /// not refuse anyway. Different kinds are never identical.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 pub(crate) fn surface_bits_equal<T: Decide + Bounds>(a: &Surface<T>, b: &Surface<T>) -> bool {
     use geom::SurfacePairing as P;
     match a.paired_with(b) {
@@ -2693,6 +2713,7 @@ fn exact_zero<T: Bounds>(x: T) -> bool {
 /// value where it enters. The joint replaces the image's own end: that
 /// end may stand off the joint by more than a rounding, and nothing
 /// here or in the lift bounds how far.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn pcurve_entry<T: Decide + Bounds>(
     pcurve: &geom_brep::Pcurve<T>,
     (t0, t1): (T, T),
@@ -2755,6 +2776,7 @@ fn pcurve_entry<T: Decide + Bounds>(
 /// cache (minting charts, and only under [`ChartRead::Minted`]) or the
 /// derive-on-demand affine image (plane charts), then the
 /// variant-gated entry vertex.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn loop_uv_polygon<T: Decide + Bounds>(
     body: &Body<T>,
     face: FaceKey,
@@ -2827,6 +2849,7 @@ fn loop_uv_polygon<T: Decide + Bounds>(
 }
 
 /// Extracts a face's outer + ring polygons (fixed order, D9).
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn extract_face_uv<T: Decide + Bounds>(
     body: &Body<T>,
     face: FaceKey,
@@ -2906,6 +2929,7 @@ fn extract_face_uv<T: Decide + Bounds>(
 ///   zero-crossing net arrives with a zero per-axis inf and refuses
 ///   at the first gate, and a folded chart with healthy per-axis
 ///   infs refuses at the discount.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn certified_arms<T: Decide + Bounds>(
     surface: &Surface<T>,
     v_lo: T,
@@ -3108,6 +3132,7 @@ fn arm_values<T: geom_core::Real, E>(
 /// vertex of both faces is inside it by construction, so an arm that
 /// lower-bounds the stretch across it lower-bounds it everywhere
 /// either region lives.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn v_window<T: Decide + Bounds>(a: &FaceUv<T>, b: &FaceUv<T>) -> Option<(T, T)> {
     let mut reach: Option<(T, T)> = None;
     for face in [a, b] {
@@ -3128,6 +3153,7 @@ fn v_window<T: Decide + Bounds>(a: &FaceUv<T>, b: &FaceUv<T>) -> Option<(T, T)> 
 /// (span ≤ τ admits the exact full-wrap wall; a definite excess means
 /// the loops sit on different pinned branches): the span's hull against
 /// one turn at the azimuth arm, the turn rule ([`Period::turn`]).
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn seam_gate<T: Decide + Bounds>(
     surface: &Surface<T>,
     a: &FaceUv<T>,
@@ -3207,6 +3233,7 @@ struct ScaledFace<T: Decide> {
     rings: Vec<(T, T)>,
 }
 
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 impl<T: Decide + Bounds> ScaledFace<T> {
     fn build(
         body: &Body<T>,
@@ -3265,6 +3292,7 @@ impl<T: Decide + Bounds> ScaledFace<T> {
 /// product of rung-2 pairs; anything weaker falls through to the
 /// numeric machinery and may honestly escalate as a touching
 /// boundary).
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn bit_equal_cyclic<T: Decide + Bounds>(a: &[Point2<T>], b: &[Point2<T>]) -> bool {
     if a.len() != b.len() {
         return false;
@@ -3650,6 +3678,7 @@ fn proper_crossings<T: Decide>(
 /// certificate, the walk's enter/exit alternation, parity and
 /// consumption checks remain the fail-loud backstop: an adjacent
 /// mis-sort breaks alternation and lands in `Corrupt`.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn intersection_pieces<T: Decide + Bounds>(
     a: &[Point2<T>],
     b: &[Point2<T>],
@@ -3812,6 +3841,7 @@ fn intersection_pieces<T: Decide + Bounds>(
 /// The overlap verdict on two scaled faces (module docs). `same_face`
 /// marks the degenerate self-query (one face against itself), whose
 /// rings must not be double-subtracted.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn overlap_of_regions<T: Decide + Bounds>(
     a: &ScaledFace<T>,
     b: &ScaledFace<T>,
@@ -6808,11 +6838,13 @@ mod from_computed_rows {
         // each) and 29 fewer opaque `point_in_loop_*` steps than one
         // picked in a chart off the world axes (1189 kept, 186 opaque).
         // The plane mint reads each trim's incidence before it images it,
-        // and those reads re-value with the scale too: 12 kept.
+        // and those reads re-value with the scale too: 12 kept. Each
+        // edge's certification asks the session box of the edge first,
+        // and those decisions re-value with the scale: 36 kept.
         assert_eq!(
             found,
             Revalued {
-                kept: 1181,
+                kept: 1217,
                 opaque: 117,
                 laundered: 0,
             },

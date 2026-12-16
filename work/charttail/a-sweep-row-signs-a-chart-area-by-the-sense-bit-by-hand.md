@@ -19,7 +19,7 @@ answers a lifted polygon's equal-area and whether it is polar) ends
 `Some((if record.sense { area } else { -area }, polar))`: a chart polygon's
 signed area turned into the face's area by the bit, by hand. The same spelling
 in `mesh::trimmed`'s test `the_tilted_pairs_faces_keep_their_poles_as_sides`
-now reads `PolygonOrientation::of_signed_area(area) == Some(PolygonOrientation::of_face(sense))`.
+reads `PolygonOrientation::of_polygon(&equal_area) == Some(PolygonOrientation::of_face(sense))`.
 
 The row reads the stored lift (`topo::pcurves`' `Lift`), which is this program's
 ground; `work.py territory` names S-TCOST and S-TINT for every test file, and

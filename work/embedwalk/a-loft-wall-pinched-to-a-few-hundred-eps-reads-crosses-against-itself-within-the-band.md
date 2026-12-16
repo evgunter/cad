@@ -18,7 +18,7 @@ run 48704418242 (`sweep`, slow set, default ε; the test ran whole in
 288 s). Run 48707744177 traced more and timed out at 360 s.
 
 **The body.** `sweep`
-`pinned_corners_at_the_loft_door::a_tilted_circle_elbow_just_clear_of_its_tangent_builds`:
+`pinned_corners_at_the_loft_door::a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns`:
 `loft_body` between the unit circle and the same circle turned by
 `0.1`, `0.4` or `1.2` rad about an axis through `(1 + d, 0, 0)`, tilted
 `0` to `1` rad out of the plane, with `d` of 300, 1000 and 3000 ε. The

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # bare-rounding-allowlist.sh — a bare `f64::EPSILON`, or a use of one of
-# geom-core's rounding-charge doors, outside `geom-core` is a finding,
-# and each is a listed site. ONE home; ci.yml's `lint` job runs every
-# gate in this directory.
+# geom-core's rounding-charge doors, in production code outside
+# `geom-core` is a finding, and each carries its decision at the site.
+# ONE home; ci.yml's `lint` job runs every gate in this directory.
 #
 # THE RULE (DESIGN `[simple.conditioned]`; `crates/geom-core/README.md`,
 # "Float rounding"). Every computation is posed well-conditioned where
@@ -11,11 +11,15 @@
 # (`geom_core::tolerance::admissible`), and no site charges, pads or
 # estimates rounding. A site that names the unit roundoff is therefore
 # either a test's oracle or a formula or stored form owed a re-posing.
-# This gate is the backstop: it cannot tell a charge from an oracle, so
-# it makes every site a listed decision, and refuses a new one.
+# This gate is the backstop: it makes every production site a marked
+# decision. Test code reads the unit roundoff as a test's oracle and is
+# not scanned.
 #
-# THE SCAN is every `.rs` file under `crates/*/` (but `crates/geom-core/`),
-# `demos/*/`, `tools/*/`, `benches/` and `interval-transcendentals/`,
+# THE SCAN is production code (`scripts/gates/README.md`, "What a census
+# compares the tree against"): every `.rs` file under `crates/*/src`
+# (but `crates/geom-core/`) and `interval-transcendentals/src`, less the
+# files a `#[cfg(test)] mod` mounts (`lib.sh`'s `gate_production_sources`)
+# and the lines of `#[cfg(test)]` items (`gate_rust_code --skip-cfg-test`),
 # comments and string literals stripped. A site is `f64::EPSILON` (any
 # path ending in it), a call of `carrier_resolution::resolution(`,
 # geom-brep's charge for a carrier's stored terms, or a use of one of
@@ -42,64 +46,45 @@
 # binds it (its block, or the file for a top-level one; an `as` rename
 # and a glob bind too), and anywhere if no other item of the tree shares
 # its name; a generic name (`dot`, `cross`) counts only where bound. The
-# `use` itself is not a site. `BARE_ROUNDING_LINES=a.rs,b.rs` prints
-# those files' sites. Each file's sites are
-# counted in two scopes: `test`, for a file under a `tests/`, `benches/`
-# or `examples/` directory, under `demos/`, `tools/` or `benches/`, a
-# file a `#[cfg(test)] mod` mounts (`lib.sh`'s `gate_test_only_mounts`),
-# or a site inside a `#[cfg(test)] mod { … }` block; and `prod`
-# otherwise.
+# `use` itself is not a site.
 #
-# THE LIST is `bare-rounding-sites.tsv` beside this file, one row per
-# (file, scope): file, scope, count, reason. The reason is one word, or
-# for a file whose sites are of more than one kind, its words joined by
-# commas (`re-pose,far-centre`). Every `prod` row other than
-# `exact-arith` and `fixture` is scheduled by
+# THE MARKER. Each site carries
+#
+#   // bare-rounding: <class> — <reason>
+#
+# on its line or on the comment lines above it in the same statement
+# (`measure_door_census.py`'s `marker_line` walk), so one marker heads a
+# statement however many sites it holds. Every `re-pose` and `pose`
+# site is scheduled by
 # `work/oneround/site-rounding-charges-owed-a-re-posing.md`, which lists
-# its file (a `far-centre` site there points on to the far-centre conic
-# row); `oracle` rows are a test's own reading of the unit roundoff,
-# not a charge, and are not expected to shrink.
+# its file; a `far-centre` site by the far-centre conic row. The classes:
 #
-#   oracle      a test's expectation, a fixture's pose or a probe's
-#               scale (`test` scope only);
-#   re-pose     a production formula or stored form that charges its own
-#               rounding, owed a re-posing (a distance form, a pose
-#               decided first) so that the charge can go;
-#   pose        a production pose decision reading rounding as its zero
-#               (a sign of an exact value), owed a decision at the band;
-#   far-centre  a production charge for a conic stored far from the arc
-#               it serves, which waits on
+#   re-pose     a formula or stored form that charges its own rounding,
+#               owed a re-posing (a distance form, a pose decided first)
+#               so that the charge can go;
+#   pose        a pose decision reading rounding as its zero (a sign of
+#               an exact value), owed a decision at the band;
+#   far-centre  a charge for a conic stored far from the arc it serves,
+#               which waits on
 #               `work/oneround/a-conics-point-is-evaluated-from-its-far-centre-not-its-vertex.md`;
 #   exact-arith an error-free transformation (a compensated sum or
 #               product), which reads the unit roundoff to compute
-#               exactly, not to charge;
-#   fixture     test-support code compiled into the library (`prod`
-#               scope only).
+#               exactly, not to charge.
 #
-# A use of one of `running`'s doors is counted as a site like any
-# other, and no reason is a door's own: its row carries the reasons
-# above that its file's sites have.
+# A use of one of `running`'s doors is a site like any other, and no
+# class is a door's own: it carries the class of what its statement
+# computes.
 #
 # WHAT REDS:
 #
-#   UNLISTED  a (file, scope) holding more sites than its row says, or
-#             holding sites with no row;
-#   STALE     a row whose (file, scope) holds fewer sites than it says
-#             (a site went: lower or drop the row in the same change, so
-#             the fall is recorded);
+#   UNMARKED  a production site with no marker over it;
+#   CLASS     a marker whose class is not one of the four, or that gives
+#             no reason after its class;
+#   ORPHAN    a marker in a production file with no site under it (the
+#             site went: the marker goes with it);
 #   UNRECOGNISED  a `pub` item of `running`, or a root re-export under
 #             it, that is no door kind the gate reads, and any `pub`
-#             inside a macro's body in `running`;
-#   REASON    a row whose reason (or one of its words) is not one of
-#             the six, `oracle` on a `prod` row, or `fixture` on a `test`
-#             row.
-#
-# The counts are compared with the tree, not with the merge base, so a
-# change may raise a row beside the site it adds: the gate records falls,
-# and a rise is a reviewed diff to the list carrying its reason. A base
-# ratchet is declined for its friction (a split credit in another gate's
-# pins turned main red after its own PR passed), and no rise here has been
-# recorded as wrong.
+#             inside a macro's body in `running`.
 #
 # KNOWN GAPS. A token scan sees spellings, not values: a literal
 # `2.220446049250313e-16`, `2f64.powi(-52)`, `f64::EPSILON` re-exported
@@ -116,34 +101,35 @@ set -euo pipefail
 # shellcheck source=scripts/gates/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-LIST=scripts/gates/bare-rounding-sites.tsv
-
 gate() {
-  gate_require_file "$LIST"
   gate_require_crate_sources
-  local mounts report
-  mounts=$(mktemp)
-  gate_test_only_mounts "${GATE_SOURCE_FILES[@]}" > "$mounts"
-  if [ -e "$GATE_MATCHER_FAILED" ]; then
-    rm -f "$GATE_MATCHER_FAILED" "$mounts"
-    gate_error "$(gate_name): the test-only mounts were not decided (diagnosed above) — that is not a pass"
+  local extra report live=$GATE_VIEW_FILE.live
+  mapfile -t extra < <(find interval-transcendentals/src -type f -name '*.rs' 2>/dev/null | sort)
+  GATE_SOURCE_FILES+=(${extra[@]+"${extra[@]}"})
+  gate_production_sources
+  # The production lines: a site on no line here is in a `#[cfg(test)]` item.
+  if ! (gate_rust_code --skip-cfg-test "${GATE_PRODUCTION_FILES[@]}") | cut -d: -f1,2 > "$live"; then
+    gate_error "$(gate_name): the production view could not be read under $PWD — the gate could not read its subject, which is not a pass"
     exit 1
   fi
-  if ! report=$(python3 - "$LIST" "$mounts" <<'PY'
+  if ! report=$(python3 - "$live" "${GATE_PRODUCTION_FILES[@]}" <<'PY'
 import functools, glob, os, re, sys
 
 sys.path.insert(0, os.environ["GATE_LIB_DIR"])
 import rust_strip  # noqa: E402
+from measure_door_census import marker_line  # noqa: E402
 
-list_path, mounts_path = sys.argv[1], sys.argv[2]
+live_path, production = sys.argv[1], sys.argv[2:]
 RUNNING, LIB = "crates/geom-core/src/running.rs", "crates/geom-core/src/lib.rs"
 FIXED = re.compile(r"\bf64::EPSILON\b|\bcarrier_resolution::resolution\s*\(")
 USE = re.compile(r"\buse\s+([^;]*);")
-REASONS = {"oracle", "re-pose", "pose", "far-centre", "exact-arith", "fixture"}
+CLASSES = ("re-pose", "pose", "far-centre", "exact-arith")
+MARKER = "// bare-rounding:"
+MARKED = re.compile(r"//\s*bare-rounding:\s*(\S+)\s+—\s*\S")
 
 
 def strip(text):
-    return rust_strip.strip(text, literal_newlines=False)
+    return rust_strip.strip(text, literal_newlines=True)
 
 
 def matching(text, at):
@@ -156,16 +142,6 @@ def matching(text, at):
             if depth == 0:
                 return i
     return len(text) - 1
-
-
-mounts = [l.strip() for l in open(mounts_path, encoding="utf-8") if l.strip()]
-
-
-def test_only(path):
-    parts = path.split("/")
-    if parts[0] in ("demos", "tools", "benches") or any(p in ("tests", "benches", "examples") for p in parts[1:]):
-        return True
-    return any(path.startswith(m) if m.endswith("/") else path == m for m in mounts)
 
 
 @functools.lru_cache(maxsize=None)
@@ -457,94 +433,69 @@ def sites(text):
     return sorted(at)
 
 
-def test_spans(text):
-    """The spans of a file's `#[cfg(test)] mod { … }` blocks."""
-    out, at = [], 0
-    for m in re.finditer(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{", text):
-        if m.start() < at:
-            continue
-        at = matching(text, m.end() - 1) + 1
-        out.append((m.start(), at))
-    return out
-
-
-paths = set()
-for pattern in ("crates/*/**/*.rs", "demos/*/**/*.rs", "tools/*/**/*.rs", "benches/**/*.rs",
-                "interval-transcendentals/**/*.rs"):
-    paths.update(glob.glob(pattern, recursive=True))
-counts = {}
-for path in sorted(paths):
-    if path.startswith("crates/geom-core/") or "/target/" in path:
+live = set(l.strip() for l in open(live_path, encoding="utf-8"))
+bad, total = [], 0
+for path in production:
+    if path.startswith("crates/geom-core/"):
         continue
+    with open(path, encoding="utf-8") as fh:
+        lines = fh.read().split("\n")
     text = read_stripped(path)
-    found = sites(text)
-    if not found:
-        continue
-    if path in os.environ.get("BARE_ROUNDING_LINES", "").split(","):
-        for k in found:
-            print(f"LINES {path}: {text[k:k + 40].splitlines()[0]}")
-    tests = [] if test_only(path) else test_spans(text)
-    for k in found:
-        scope = "test" if test_only(path) or any(lo <= k < hi for lo, hi in tests) else "prod"
-        counts[(path, scope)] = counts.get((path, scope), 0) + 1
-
-rows, bad = {}, []
-for k, line in enumerate(open(list_path, encoding="utf-8"), 1):
-    if not line.strip() or line.startswith("#"):
-        continue
-    cols = line.rstrip("\n").split("\t")
-    if len(cols) != 4 or not cols[2].isdigit():
-        bad.append(f"REASON {list_path}:{k}: not `file<TAB>scope<TAB>count<TAB>reason`: {line.strip()}")
-        continue
-    path, scope, n, reason = cols
-    words = reason.split(",")
-    if any(w not in REASONS for w in words) or scope not in ("prod", "test") or ("oracle" in words and scope == "prod") or ("fixture" in words and scope == "test"):
-        bad.append(f"REASON {path} ({scope}): `{reason}` is not a reason this scope may carry")
-    rows[(path, scope)] = int(n)
-
-for key in sorted(set(counts) | set(rows)):
-    now, was = counts.get(key, 0), rows.get(key, 0)
-    if now > was:
-        bad.append(f"UNLISTED {key[0]} ({key[1]}): {now} rounding sites, listed {was}")
-    elif now < was:
-        bad.append(f"STALE {key[0]} ({key[1]}): {now} rounding sites, listed {was}")
+    claimed = set()
+    for k in sites(text):
+        ln = text.count("\n", 0, k) + 1
+        if f"{path}:{ln}" not in live:
+            continue
+        total += 1
+        at = marker_line(lines, ln, MARKER)
+        if at is None:
+            bad.append(f"UNMARKED {path}:{ln}: {lines[ln - 1].strip()}")
+            continue
+        claimed.add(at)
+        m = MARKED.search(lines[at])
+        if not m or m.group(1) not in CLASSES:
+            bad.append(f"CLASS {path}:{at + 1}: {lines[at].strip()}")
+    for at, line in enumerate(lines):
+        if MARKER in line and at not in claimed:
+            bad.append(f"ORPHAN {path}:{at + 1}: {line.strip()}")
 for b in ODD + bad:
     print(b)
-print(f"TOTAL {sum(counts.values())} {sum(v for (p, s), v in counts.items() if s == 'prod')}")
+print(f"TOTAL {total}")
 PY
   ); then
-    rm -f "$mounts"
     gate_error "$(gate_name): the counter failed under $PWD (its own message is above, if it had one) — the gate could not read its subject, which is not a pass"
     exit 1
   fi
-  rm -f "$mounts"
-  grep '^LINES ' <<<"$report" || true
   if grep -q '^UNRECOGNISED ' <<<"$report"; then
     grep '^UNRECOGNISED ' <<<"$report"
     gate_error "geom_core::running declares or re-exports an item this gate cannot classify as a door (above): a door it cannot classify would go uncounted, so teach \`doors\` its kind"
     exit 1
   fi
-  if grep -q '^UNLISTED \|^REASON ' <<<"$report"; then
-    grep '^UNLISTED \|^REASON ' <<<"$report"
-    gate_error "a bare f64::EPSILON / UNIT_ROUNDOFF or a rounding charge outside geom-core: no site charges rounding ([simple.conditioned]). Re-pose the formula (a distance form, a pose decided first), or, for a test's oracle, list it in $LIST with its one-word reason"
-    exit 1
+  local failed=0
+  if grep -q '^UNMARKED ' <<<"$report"; then
+    grep '^UNMARKED ' <<<"$report"
+    gate_error "a bare f64::EPSILON / UNIT_ROUNDOFF or a rounding charge in production code outside geom-core (above): no site charges rounding ([simple.conditioned]). Re-pose the formula (a distance form, a pose decided first); a site that stays carries '// bare-rounding: <class> — <reason>' on its line or above it in the same statement"
+    failed=1
   fi
-  if grep -q '^STALE ' <<<"$report"; then
-    grep '^STALE ' <<<"$report"
-    gate_error "bare rounding sites fell — lower or drop the row in $LIST, so a fall is recorded (a rise is a reviewed edit to the list, with its reason)"
-    exit 1
+  if grep -q '^CLASS ' <<<"$report"; then
+    grep '^CLASS ' <<<"$report"
+    gate_error "a bare-rounding marker (above) must read '// bare-rounding: <class> — <reason>', its class one of: re-pose, pose, far-centre, exact-arith"
+    failed=1
   fi
-  local total prod
-  read -r total prod < <(sed -n 's/^TOTAL //p' <<<"$report")
-  gate_ok "bare f64::EPSILON / UNIT_ROUNDOFF and rounding charges outside geom-core at their listed counts ($total sites, $prod in production code)"
+  if grep -q '^ORPHAN ' <<<"$report"; then
+    grep '^ORPHAN ' <<<"$report"
+    gate_error "a bare-rounding marker with no rounding site under it (above): the site went, so the marker goes with it"
+    failed=1
+  fi
+  [ "$failed" -eq 0 ] || exit 1
+  gate_ok "every bare f64::EPSILON / UNIT_ROUNDOFF and rounding charge in production code outside geom-core carries its marker ($(sed -n 's/^TOTAL //p' <<<"$report") sites)"
 }
 
 # The fixture's geom-core: the doors as `running` declares them, a
 # generic `dot` declared again outside it, and the root's re-exports.
 gate_plant_clean() {
   gate_plant_clean_sources "$1"
-  mkdir -p "$1/scripts/gates" "$1/crates/geom-core/src"
-  printf '# file\tscope\tcount\treason\n' > "$1/$LIST"
+  mkdir -p "$1/crates/geom-core/src"
   {
     printf 'pub const UNIT_ROUNDOFF: f64 = f64::EPSILON * 0.5;\npub const DIRECTION_UNITS: f64 = 4.0;\n'
     printf 'pub fn rounding_charge(t: f64) -> f64 { t }\npub fn direction_rounding(t: f64) -> f64 { t }\n'
@@ -555,8 +506,8 @@ gate_plant_clean() {
   printf 'pub fn dot(a: f64, b: f64) -> f64 { a + b }\npub fn use_it() -> f64 { dot(1.0, 2.0) }\n' >> "$1/crates/clean/src/lib.rs"
 }
 
-listed_at() { printf 'crates/clean/src/lib.rs\tprod\t%s\tre-pose\n' "$2" >> "$1/$LIST"; }
 add_clean() { printf '%s\n' "$2" >> "$1/crates/clean/src/lib.rs"; }
+mark() { add_clean "$1" "// bare-rounding: ${2:-re-pose} — a probe's charge."; }
 
 plant_new_site() {
   printf 'pub fn pad(x: f64) -> f64 { x * (1.0 + 4.0 * f64::EPSILON) }\n' >> "$1/crates/clean/src/lib.rs"
@@ -566,24 +517,49 @@ plant_new_roundoff() {
   printf 'pub fn pad(x: f64) -> f64 { x * geom_core::UNIT_ROUNDOFF }\n' >> "$1/crates/clean/src/lib.rs"
 }
 
-plant_listed() {
-  printf 'crates/clean/src/lib.rs\tprod\t1\tre-pose\n' >> "$1/$LIST"
-  plant_new_site "$1"
+plant_marked() { mark "$1"; plant_new_site "$1"; }
+plant_marked_on_its_line() { add_clean "$1" 'pub const U: f64 = f64::EPSILON; // bare-rounding: exact-arith — a compensated sum'"'"'s split.'; }
+# A marker heads its statement, the site on a continuation line.
+plant_marked_over_lines() {
+  add_clean "$1" 'pub fn pad(x: f64) -> f64 {'
+  add_clean "$1" '    // bare-rounding: pose — the sign of an exact value.'
+  add_clean "$1" '    let t = x'
+  add_clean "$1" '        * f64::EPSILON;'
+  add_clean "$1" '    t'
+  add_clean "$1" '}'
 }
-
-plant_stale() {
-  printf 'crates/clean/src/lib.rs\tprod\t2\tre-pose\n' >> "$1/$LIST"
-  plant_new_site "$1"
+# A marker over the statement before does not cover the next one.
+plant_marker_on_another_statement() {
+  add_clean "$1" 'pub fn pad(x: f64) -> f64 {'
+  add_clean "$1" '    // bare-rounding: re-pose — a probe.'
+  add_clean "$1" '    let y = x * f64::EPSILON;'
+  add_clean "$1" '    y * f64::EPSILON'
+  add_clean "$1" '}'
 }
+plant_unknown_class() { mark "$1" oracle; plant_new_site "$1"; }
+plant_no_reason() { add_clean "$1" '// bare-rounding: re-pose'; plant_new_site "$1"; }
+plant_orphan() { mark "$1"; add_clean "$1" 'pub fn pad(x: f64) -> f64 { x }'; }
+plant_orphan_in_a_test() { printf '#[cfg(test)]\nmod tests {\n    // bare-rounding: re-pose — a probe.\n    const U: f64 = f64::EPSILON;\n}\n' >> "$1/crates/clean/src/lib.rs"; }
 
-plant_oracle_in_prod() {
-  printf 'crates/clean/src/lib.rs\tprod\t1\toracle\n' >> "$1/$LIST"
-  plant_new_site "$1"
-}
-
-plant_test_module_as_prod() {
-  printf 'crates/clean/src/lib.rs\tprod\t1\tre-pose\n' >> "$1/$LIST"
+# Test code is not scanned: a test module, a `#[cfg(test)]` item, a
+# mounted test file and a crate's tests/ directory.
+plant_test_module() {
   printf '#[cfg(test)]\nmod tests {\n    const U: f64 = f64::EPSILON;\n}\n' >> "$1/crates/clean/src/lib.rs"
+}
+plant_cfg_test_item() {
+  printf '#[cfg(test)]\nfn oracle() -> f64 {\n    f64::EPSILON\n}\n' >> "$1/crates/clean/src/lib.rs"
+}
+plant_mounted_test_file() {
+  printf '#[cfg(test)]\nmod probe;\n' >> "$1/crates/clean/src/lib.rs"
+  printf 'pub const U: f64 = f64::EPSILON;\n' > "$1/crates/clean/src/probe.rs"
+}
+plant_tests_dir() {
+  mkdir -p "$1/crates/clean/tests"
+  printf 'pub const U: f64 = f64::EPSILON;\n' > "$1/crates/clean/tests/t.rs"
+}
+plant_interval_site() {
+  mkdir -p "$1/interval-transcendentals/src"
+  printf 'pub const U: f64 = f64::EPSILON;\n' > "$1/interval-transcendentals/src/lib.rs"
 }
 
 # A comment, a string and geom-core itself are not sites.
@@ -597,17 +573,6 @@ plant_new_running() {
 
 plant_new_carrier_charge() {
   printf 'pub fn pad(c: &C) -> f64 { geom_brep::carrier_resolution::resolution(c, 0.0, 1.0) }\n' >> "$1/crates/clean/src/lib.rs"
-}
-
-plant_compound_reason() {
-  printf 'crates/clean/src/lib.rs\tprod\t2\tre-pose,far-centre\n' >> "$1/$LIST"
-  plant_new_site "$1"
-  plant_new_charge "$1"
-}
-
-plant_bad_compound_reason() {
-  printf 'crates/clean/src/lib.rs\tprod\t1\tre-pose,oracle\n' >> "$1/$LIST"
-  plant_new_site "$1"
 }
 
 plant_not_sites() {
@@ -628,7 +593,7 @@ plant_glob() { add_clean "$1" 'mod g { use geom_core::running::*; pub fn pad(x: 
 # A generic door name counts only under an import in scope: `a`'s two,
 # not `b`'s, a method or the file's own `dot`.
 plant_scoped_import() {
-  listed_at "$1" 2
+  mark "$1"
   add_clean "$1" 'pub fn a(x: f64, v: V) -> f64 { use geom_core::running::{dot, exact_vec}; v.dot(x); dot(exact_vec(x), x) }'
   add_clean "$1" 'pub fn b(x: f64, v: V) -> f64 { v.dot(x); dot(x, x) }'
 }
@@ -647,7 +612,6 @@ plant_type_alias() { add_clean "$1" 'type R = geom_core::Rounded;'; add_clean "$
 plant_qualified() { add_clean "$1" 'pub fn pad() -> f64 { <geom_core::running::Rounded>::exact(0.0).value }'; }
 # Doors of each kind `running` may declare, and the root's spellings.
 plant_const_fn_door() {
-  listed_at "$1" 1
   printf 'pub const fn fresh(t: f64) -> f64 { t }\n' >> "$1/crates/geom-core/src/running.rs"
   add_clean "$1" 'pub fn pad(x: f64) -> f64 { geom_core::running::fresh(x) }'
 }
@@ -682,12 +646,6 @@ plant_alias_out_of_scope() {
 plant_running_unbound() { add_clean "$1" 'pub fn pad(x: f64) -> f64 { crate::running::exact_vec(x) }'; }
 # A crate alias through another crate's re-export of geom_core.
 plant_indirect_crate_alias() { add_clean "$1" 'use pncad::geom_core as gc;'; add_clean "$1" 'pub fn pad(x: f64) -> f64 { gc::rounding_charge(x) }'; }
-# A path read two ways is one site: listed at 1, it passes.
-plant_path_read_twice() {
-  listed_at "$1" 1
-  add_clean "$1" 'pub fn pad(x: f64) -> f64 { use geom_core::running; geom_core::running::exact_vec(x) }'
-}
-
 # A one-line attributed re-export is read like any other.
 plant_attributed_reexport() {
   printf '#[doc(hidden)] pub use running::DIRECTION_UNITS as HIDDEN_UNITS;\n' >> "$1/crates/geom-core/src/lib.rs"
@@ -705,44 +663,36 @@ plant_unrecognised_root() { printf 'pub use running::private_helper;\n' >> "$1/c
 
 gate_selftest() {
   gate_selftest_clean
-  gate_selftest_case "UNLISTED" plant_new_site
-  gate_selftest_case "UNLISTED" plant_new_roundoff
-  gate_selftest_case "UNLISTED" plant_new_charge
-  gate_selftest_case "UNLISTED" plant_new_running
-  gate_selftest_case "UNLISTED" plant_new_carrier_charge
-  gate_selftest_case "UNLISTED" plant_direction_charge
-  gate_selftest_case "UNLISTED" plant_door_declared
-  gate_selftest_case "UNLISTED" plant_door_constant
-  gate_selftest_case "UNLISTED" plant_alias
-  gate_selftest_case "UNLISTED" plant_module_alias
-  gate_selftest_case "UNLISTED" plant_glob
   local p
-  for p in plant_self_as plant_root_glob plant_running_alias plant_crate_alias plant_type_alias plant_qualified \
-      plant_type_door plant_renamed_root plant_crate_path_root; do
-    gate_selftest_case "UNLISTED" "$p"
+  for p in plant_new_site plant_new_roundoff plant_new_charge plant_new_running plant_new_carrier_charge \
+      plant_direction_charge plant_door_declared plant_door_constant plant_alias plant_module_alias plant_glob \
+      plant_self_as plant_root_glob plant_running_alias plant_crate_alias plant_type_alias plant_qualified \
+      plant_type_door plant_renamed_root plant_crate_path_root plant_const_fn_door plant_attributed_door \
+      plant_charging_method plant_indirect_crate_alias plant_attributed_reexport plant_interval_site \
+      plant_marker_on_another_statement; do
+    gate_selftest_case "UNMARKED" "$p"
   done
-  gate_selftest_passes "a const fn door at its count" plant_const_fn_door
-  gate_selftest_case "UNLISTED" plant_attributed_door
-  gate_selftest_case "UNLISTED" plant_charging_method
   gate_selftest_case "UNRECOGNISED" plant_macro_rules_door
   gate_selftest_case "UNRECOGNISED" plant_macro_call_door
-  gate_selftest_passes "an alias used outside its own scope" plant_alias_out_of_scope
-  gate_selftest_passes "another crate's running module" plant_running_unbound
-  gate_selftest_case "UNLISTED" plant_indirect_crate_alias
-  gate_selftest_case "UNLISTED" plant_attributed_reexport
-  gate_selftest_passes "a path read two ways, at its count of one" plant_path_read_twice
   gate_selftest_case "UNRECOGNISED" plant_unrecognised_item
   gate_selftest_case "UNRECOGNISED" plant_unrecognised_root
-  gate_selftest_passes "a generic door name under its import, at its count" plant_scoped_import
+  gate_selftest_case "CLASS" plant_unknown_class
+  gate_selftest_case "CLASS" plant_no_reason
+  gate_selftest_case "ORPHAN" plant_orphan
+  gate_selftest_case "ORPHAN" plant_orphan_in_a_test
+  gate_selftest_passes "a marked site" plant_marked
+  gate_selftest_passes "a site marked on its own line" plant_marked_on_its_line
+  gate_selftest_passes "a marker heading a statement split over lines" plant_marked_over_lines
+  gate_selftest_passes "an alias used outside its own scope" plant_alias_out_of_scope
+  gate_selftest_passes "another crate's running module" plant_running_unbound
+  gate_selftest_passes "a generic door name under its import, marked" plant_scoped_import
   gate_selftest_passes "an import and a type in a signature" plant_import_only
-  gate_selftest_case "REASON" plant_bad_compound_reason
-  gate_selftest_passes "a compound reason" plant_compound_reason
-  gate_selftest_case "STALE" plant_stale
-  gate_selftest_case "REASON" plant_oracle_in_prod
-  gate_selftest_case "UNLISTED crates/clean/src/lib.rs (test)" plant_test_module_as_prod
-  gate_selftest_passes "a listed site" plant_listed
   gate_selftest_passes "a comment, a string and geom-core's own" plant_not_sites
-  printf '%s selftest OK: passes a clean fixture, a listed site, a compound reason, comments, strings and geom-core itself, a generic door name counted only under its import in scope (a method of that name inside the scope not counted), and an import, a restricted item or a door type named in a signature, a generic list or <Vec<Rounded>>:: or a turbofish alone; fires on an unlisted site of each spelling (bare f64::EPSILON and UNIT_ROUNDOFF, a rounding_charge call, a Rounded path, a carrier_resolution call, direction_rounding and a constant the gate never names, a door declared in the fixture running module as a fn or a type alias), passing a const fn door at its exact count and a path read two ways at a count of one, an alias used outside its scope and the running module of another crate not counted, through each binding (a door alias, a running module alias, {self as r}, a running glob, a root glob, a crate alias, a type alias, a qualified path), through each root spelling (a re-export, renamed, through crate::), on an attributed one-line door and re-export, a charging method call, an indirect crate alias, on an unrecognised running item or root re-export, a pub item made by macro_rules! or a macro call, an oracle inside a compound reason, a stale row, an oracle in production and a test module counted as production\n' "$(gate_name)"
+  gate_selftest_passes "a site in a test module" plant_test_module
+  gate_selftest_passes "a site in a #[cfg(test)] item" plant_cfg_test_item
+  gate_selftest_passes "a site in a file a test module mounts" plant_mounted_test_file
+  gate_selftest_passes "a site under a crate's tests/" plant_tests_dir
+  printf '%s selftest OK: passes a clean fixture, a site marked above or on its line or over a statement split across lines, comments, strings and geom-core itself, a generic door name counted only under its import in scope, an import or a door type named in a signature, an alias used outside its scope and another crate'"'"'s running module, and test code (a test module, a #[cfg(test)] item, a mounted test file, tests/); fires UNMARKED on a production site of each spelling (bare f64::EPSILON and UNIT_ROUNDOFF, a rounding_charge call, a Rounded path, a carrier_resolution call, doors the gate never names, each binding and root spelling, a const fn, attributed or type-alias door, a charging method, interval-transcendentals) and on a marker over the statement before; fires CLASS on an unknown class or a marker with no reason, ORPHAN on a marker with no site (in production or in a test), UNRECOGNISED on a running item it cannot classify\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

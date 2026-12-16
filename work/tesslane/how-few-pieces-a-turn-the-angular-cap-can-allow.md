@@ -6,12 +6,20 @@ status: open
 opened: 2026-12-07
 priority: P2
 cost: M
-design: true
 refs: [8683, 8752]
 ---
 
 
 Ev, on PR 8683 (2026-12-07), having asked what the reason for 8 was: "merging now and then looking to decrease N sounds good!" This row is the second half.
+
+## Decided (Ev, PR 8752, 2026-12-09 and 2026-12-15)
+
+Both questions are answered as recommended, with one N for the whole mesh.
+
+- **How round a thing looks, where δ asks nothing of it, is no concern of the certified mesher.** Ev, 2026-12-09: "agreed, no: as with eps, the only guarantee is that it's within delta of the surface (as represented up to eps)".
+- **N is computed from the widths the lanes state, and a refusal some body reaches at every N is a defect, not a width.** Ev, 2026-12-09: "this broadly makes sense, but which lanes need different values of N?"; told that one lane states a width today (the walk's quarter turn, which gives 5), that it is one N and not one a lane, and that a per-lane N had not been weighed, Ev, 2026-12-15: "ok cool, 5 works; 8 or whatever is also fine if there's a specific reason it needs to be increased". So a count above 5 is acceptable where a stated width, with its reason, asks for it, which is the rule; a per-lane N is not wanted.
+
+**What is left is the unit**: state the walk's width as a named constant beside `trimmed::walk_face`, compute `PIECES_PER_TURN` as the least count of three or more whose piece is under every stated width, make the count pins follow N, and re-word the docs that spell 8 (the list is in "What reads a piece's width" below). `crates/mesh/README.md`'s `MAX_ANGULAR_TURNS` clause is written and rides PR 8752, which stays open to carry it until the unit's code lands with it. The unit waited on the two rim-chord fold cures, since a smaller N meets both folds more often; both have landed (the chord lens cut, PR 9312 through PR 8761; the one division of the turn, PR 9351 through PR 9335), so the row is open.
 
 ## What is known
 
@@ -359,3 +367,5 @@ The hypothesis tested, from the orchestrator: the N = 5 torus refusal is not a w
 ## The cure of the rim-chord fold is weighed (2026-12-08): `[ev]` PR 8761
 
 The two fold defects this row waits on (`a-shallow-frustum-walks-into-a-fold`, `a-thin-torus-less-a-box-folds-past-its-rim-chord`) were weighed as design fork 11 and are before Ev as PR 8761; the answer is in those rows. It leaves the clause on PR 8752 as it is: the walked cylinder's quarter turn still binds. On the N = 5 torus face two nodes stand past a chord (trace 7b), and whether the face meshes with them taken out is being measured; "5 is expected" waits on that.
+
+- 2026-12-15 — (TESSLANE orchestrator) PR 9299 renamed `snowman::a_cap_thinner_than_delta_encloses_its_volume`, cited above, to `snowman::a_cap_thinner_than_delta_bounds_a_region`. It now asserts `mesh::read_bounds`' verdict on each cell and no share of the body's volume, so the 0.5 bound in the table is gone and the "two volume rows assert what is promised" item above is done for this row.
