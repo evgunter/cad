@@ -620,6 +620,11 @@ fn piece_of(
 /// the ask refuses as [`CellBudget::WitnessCells`].
 pub(crate) const WITNESS_CELLS: u32 = RUN_CUTS;
 
+/// Review probe: whether mutant `n` is on (`NRR_MUT`).
+fn nrr_mutant(n: &str) -> bool {
+    std::env::var("NRR_MUT").is_ok_and(|v| v.split(',').any(|x| x == n))
+}
+
 /// **How far the part `at` stands from the face of window `face`**,
 /// bounded from below over the face's kept cells and from above by
 /// points certainly on it ([module docs](self)). `boundary` is that
@@ -935,10 +940,11 @@ fn a_point_clear_of(
     // cell read on the face: a face small in its window lies where its
     // boundary is.
     let toward_the_face = |cell: &Cell| {
-        -boundary
+        let near = boundary
             .iter()
             .map(|p| lo(separation(&cell.enc, p)))
-            .fold(f64::INFINITY, f64::min)
+            .fold(f64::INFINITY, f64::min);
+        if nrr_mutant("toward_flipped") { near } else { -near }
     };
     if boundary
         .iter()
@@ -1014,7 +1020,7 @@ fn a_point_clear_of(
         } else {
             region.station(mine_w, uv)
         };
-        let on = matches!(at_station, Some(FaceContainment::In));
+        let on = nrr_mutant("on_forced") || matches!(at_station, Some(FaceContainment::In));
         if at_station.is_none() {
             count!(station_unplaced);
         } else if !on {
@@ -1043,7 +1049,7 @@ fn a_point_clear_of(
             }
         };
         let bound = bound.min(stands_within(cell, other, region, band));
-        let key = if on {
+        let key = if on && !nrr_mutant("key_dropped") {
             let floor = carrier_floor(other.surface, &station);
             farthest.0 = farthest.0.max(floor);
             #[cfg(test)]
@@ -1054,6 +1060,9 @@ fn a_point_clear_of(
         } else {
             key.min(toward_the_face(&cell))
         };
+        if nrr_mutant("band_stop") && !past_the_band(w, band) {
+            continue;
+        }
         if !past_the_band(bound, band) {
             count!(dropped_bound);
             farthest.1 = farthest.1.max(bound);
@@ -1118,7 +1127,7 @@ fn stands_within(cell: Cell, other: &FaceRead<'_>, region: &mut Regions<'_>, ban
     let (Some(u), Some(v)) = (within(u, root.u), within(v, root.v)) else {
         return f64::INFINITY;
     };
-    if region.ask(other, (other.cell_on)(u, v)) != CellRegion::Inside {
+    if !nrr_mutant("foot_unchecked") && region.ask(other, (other.cell_on)(u, v)) != CellRegion::Inside {
         return f64::INFINITY;
     }
     hi(d).max(-lo_signed(d))
@@ -1283,6 +1292,7 @@ pub(super) fn ask(
                 .collect();
             let stop = match a_point_clear_of(own, &at, face, theirs, region, band) {
                 Whole::Found => continue,
+                Whole::WithinBand(_) if nrr_mutant("within_as_clear") => continue,
                 Whole::WithinBand(length) => {
                     return Some(EngineRefusal::Sliver {
                         predicate: SELF_INTERSECTION_GAP,

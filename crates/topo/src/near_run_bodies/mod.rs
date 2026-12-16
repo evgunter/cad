@@ -216,6 +216,61 @@ mod cap_rows {
         }
     }
 
+
+    /// Review probe (delta 2, claim 2): caps over fresh tilted charts and
+    /// depths down to one band, read at the budget /4, ×1 and ×16. Prints
+    /// a line per chart (C clear, S spent, F floor, N named within band,
+    /// U unbuilt) and fails on any count that moves a verdict, or a cap
+    /// past one band that refuses.
+    #[test]
+    fn review_probe_cap_scan_fresh_charts_and_budgets() {
+        use crate::clearance::witness_stats;
+        let mut frames: Vec<(String, Frame<f64>)> = Vec::new();
+        let mut x = 0.613_f64;
+        let mut next = || {
+            x = (x * 5.371 + 0.271).fract();
+            2.0 * x - 1.0
+        };
+        for k in 0..20 {
+            let axis = Vec3::new(next(), next(), next() + 0.03);
+            let r = Vec3::new(next() + 0.01, next(), next());
+            frames.push((format!("fresh{k}"), Frame::new(Point3::origin(), axis, r)));
+        }
+        let base = witness_stats::budget();
+        let mark = |read: &Option<[Option<EngineRefusal>; 2]>| -> String {
+            let Some(read) = read else { return "U".into() };
+            read.iter()
+                .map(|r| match r {
+                    None => "C",
+                    Some(EngineRefusal::Budget { stop: CellBudget::WitnessCells { .. }, .. }) => "S",
+                    Some(EngineRefusal::Budget { .. }) => "F",
+                    Some(EngineRefusal::Sliver { .. }) => "N",
+                    _ => "?",
+                })
+                .collect()
+        };
+        let mut wrong = Vec::new();
+        for (name, frame) in &frames {
+            let mut line = format!("{name}:");
+            for k in [0.5, 0.95, 1.01, 1.02, 1.05, 1.1, 1.3, 1.7, 2.5, 3.0, 10.0, 300.0] {
+                let at = |b: u32| witness_stats::with_budget(b, || asks_if_built(k * band(), *frame));
+                let (q, one, x16) = (mark(&at(base / 4)), mark(&at(base)), mark(&at(base * 16)));
+                line.push_str(&format!(" {k}:{q}/{one}/{x16}"));
+                if one != "U" && (q != one || one != x16) {
+                    wrong.push(format!("{name} {k}: /4 {q}, x1 {one}, x16 {x16}"));
+                }
+                if one != "U" && k >= 1.01 && one != "CC" {
+                    wrong.push(format!("{name} {k}: refuses {one}"));
+                }
+                if one != "U" && k < 1.0 && one.contains('C') {
+                    wrong.push(format!("{name} {k}: clears within the band {one}"));
+                }
+            }
+            println!("{line}");
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
     /// **The cap scan** (its slow form): every chart [`scan_charts`]
     /// gives (R2's twelve, R1's seven, seventeen in all), at 0.5 to 3000
     /// bands, disc first and cap first, at the run's ε. On each chart:
