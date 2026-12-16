@@ -154,3 +154,14 @@ The PR's pins pass at the default ε, 1e-6 and 1e-12 on the final head.
 The h = 3e-5 rods are read at the default ε, where they refuse at the
 lump, and at 1e-12, where they build. At 1e-6 the strip is about 30ε long,
 a pose of its own, and is not read.
+
+A window's run on each side is its arc up to the quarter turn, and a
+whole-turn hull runs a quarter turn either way. That is one rule for every
+windowed face. Off the locus the tangent-plane distance, `r·sin Δ`, peaks
+at the quarter turn, where the sheet turns back.
+
+No pose's verdict differs between the quarter and the half. Two near-equal
+sheets read a tangent locus only where their offset δ is definite, and
+their sagitta at the quarter turn, about 1.23δ, is then definite too. At δ
+half a band, the tangent-locus reading refuses first (`tangent_locus_side`).
+
