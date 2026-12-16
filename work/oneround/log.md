@@ -2499,3 +2499,20 @@ Two classes the review found, which bear on your rows:
 - 2026-12-16T07:05Z — **PR 9349 merged by Ev** (07:04Z, 898416f9b4). CLAUDE.md's "Git workflow" now holds "A PR is its body and its comments": whoever reads a PR to act on it reads its comments and review threads as well, oldest to newest. Struck from plan.md's "With Ev" line, and the local worktree removed. Nothing is with Ev now: 9001's `[ev]` is off until round 15.
 
 - 2026-12-16T07:07Z — **Ev on PR 9001** (07:06Z, 07:07Z): COMB's `double-double-arithmetic-is-spelled-in-five-places` raised P3 → P1, since five copies are evidence a shared type is worth its complexity. Row updated, with Ev's words quoted. It stays COMB's row; ONEROUND does not take it up this sitting.
+
+- 2026-12-16T07:31Z — **Loop-stops measurements in** (lane, 07:31Z), measurement only. The probes are on `oneround/loop-stops-wip` at cee4d7e019, and PR 9446's branch is untouched. These are facts for Friday's D1/D2 design round. Width is in floats of the parameter.
+  - **MAJOR 1 (what an exact repeat establishes).**
+    - Curve battery: 4 curves, 138 404 runs. Off-curve, 6201 cycle exits, of which 6183 are clamp-closed (an iterate at a domain end) with periods 2 up to the whole budget, and 18 are interior macro cycles; none is narrow. On-curve, 9910 exits: 8998 clamp-closed, 34 interior macro, 723 interior at 2–16 floats, 155 at ≤1 float.
+    - Head's pick, the shortest-step iterate, is a local minimum of distance in 878 of 878 cycles of ≤16 floats, but in only 546 of 15 233 macro cycles.
+    - All three of the reviewer's rows reproduce. The parabola's 2-cycle spans the whole of [0, 1].
+    - Suite: 111 of 1674 rows settle on a cycle at least once, mostly ≤16 floats. 104 surface clamp-closed exits are wider than 1e6.
+    - Rows the cycle rule rescues: 7 go red when every cycle stops short (not ~15, which came from a wider run). Rows still red when only cycles of ≤ N floats are allowed to settle: 5 at N=1, 3 at N=4, 1 at N=8 (carried-rim), 0 at N=16.
+  - **MAJOR 2 (points 1e-12 to 1e-3 m off a surface at 100–400 m).**
+    - At shift 0, no run hits Budget. At shift 100, 328–348 of 361 hit Budget at every offset; at shift 400, 345–352.
+    - Tails wander among hundreds to thousands of floats and never repeat. The cos floor scales as coordinate spacing over offset, so the 1e-12 test is out of reach below about 1e-3 m at these poses. The distance stays steady: the branch_at row at shift 300 holds 9.9552e-7 to about 3e-15 m.
+  - **Candidate rule R_k** (settle at the shortest-step iterate once the shortest step, in floats, has not fallen for k iterations).
+    - It settles every MAJOR 2 Budget run within 3e-14 m (100 m) and 8.4e-14 m (400 m) of the offset.
+    - On MAJOR 1 macro cycles it picks a local minimum only rarely: 68 of 8832 at R2, 14 of 2044 at R4.
+    - It fires early on runs that would converge: R2 on 16 962 (16 532 non-minimum), R4 on 2769. Newton's early steps do not shorten monotonically.
+    - Step length was measured in floats of the parameter, not in metres.
+  - **Reading for the round, not a ruling:** narrow cycles (≤16 floats) settle at a true local minimum and are the ones the suite needs. Macro and clamp-closed cycles do not, so a width bound is one candidate for D1. R_k is wrong as stated for D2: it rescues MAJOR 2 but misfires on MAJOR 1 and on early Newton steps.
