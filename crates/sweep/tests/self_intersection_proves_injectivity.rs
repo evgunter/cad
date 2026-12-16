@@ -5779,9 +5779,12 @@ fn a_kernel_built_oblique_cut_holds_across_its_curved_corners() {
     ) {
         // A floor, not a count: more certificates read a corner where the
         // walk splits finer, and fewer (none, with the corner presentation
-        // withdrawn) is what this row guards.
+        // withdrawn) is what this row guards. A wall half, a cylinder's,
+        // read from both ends of its arc (`injective::far_through`)
+        // certifies whole, so fewer pairs certify at a corner (six, at the
+        // count this floor was taken at).
         assert!(
-            report.cornered >= 10,
+            report.cornered >= 6,
             "the corners are certified by the corner presentation: {}",
             report.cornered
         );
@@ -6288,24 +6291,6 @@ fn the_crossing_rods_booleans_are_embedded_in_every_pose_at_a_vertex_alone() {
 /// the sweep calls.
 #[test]
 fn a_folded_oblique_cut_reads_violated_off_its_corners() {
-    // Pinned red at 1e-12: the f64 body spends its budget where the
-    // Interval body reads the fold
-    // (`work/germ/main-red-the-folded-oblique-cut-spends-its-f64-budget-at-1e-12-since-the-posed-belly.md`).
-    test_utils::pinned_red::row(
-        tol().eps(),
-        &[1e-12],
-        "the folded oblique cut",
-        &[
-            "the folded cut: the Interval body reads the f64 body's verdict class",
-            "left: \"Violated\"",
-            "right: \"Budget\"",
-        ],
-        a_folded_oblique_cut_reads_violated_off_its_corners_row,
-    );
-}
-
-/// The row [`a_folded_oblique_cut_reads_violated_off_its_corners`] runs, under its pin.
-fn a_folded_oblique_cut_reads_violated_off_its_corners_row() {
     fn folded_at<T: Scalar>() -> Body<T> {
         use geom_core::{Affine3, Vec3};
         let cut = oblique_cut::<T>();
@@ -8965,22 +8950,6 @@ fn a_budget_refusal_names_its_two_faces_and_ends_the_ask() {
 /// refusal as the embedding question does.
 #[test]
 fn a_metric_bound_reads_a_violation_past_a_refusal() {
-    // Pinned red at 1e-12: the walk meets no refusal on this body there
-    // (`work/embedwalk/a-metric-bound-meets-no-refusal-on-its-body-at-1e-12.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-12],
-        "a metric bound past a refusal",
-        &[
-            "a refusal is met, and the walk ends after the violation",
-            "refused: 0",
-        ],
-        a_metric_bound_reads_a_violation_past_a_refusal_row,
-    );
-}
-
-/// The row [`a_metric_bound_reads_a_violation_past_a_refusal`] runs, under its pin.
-fn a_metric_bound_reads_a_violation_past_a_refusal_row() {
     fn at<T: Scalar>() -> String {
         use sweep::test_support::{brick, finished};
         let mut plate = void_touching_plate::<T>().into_body();

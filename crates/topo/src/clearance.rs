@@ -68,8 +68,8 @@
 //! # Where a verdict is loose, stated at the door
 //!
 //! A verdict is loose in two places: the window, read one way, and a
-//! face's part of a cell (a plane face's, or a sphere cell's slivers at
-//! its poles), read the other.
+//! face's part of a cell (a plane face's, a sphere cell's slivers at its
+//! poles, or two faces of one sphere read as one chart), read the other.
 //!
 //! The inner subdivision runs over each face's **carrier window** — the
 //! rectangle of surface parameters derived in `window_of`. A window
@@ -126,6 +126,16 @@
 //! true separation is that gap less those few ε. Nothing in this reading checks the
 //! concessions: they are the presentation's, granted there, and a
 //! touching pair's certificate leans on them the same way.
+//!
+//! Two faces of one sphere are read last as one chart ([`one_sphere`],
+//! [`crate::injective::one_sphere_meets_on_shared`]), and that arm
+//! decides no gap: it shows the faces meet in the pair's cells only
+//! within a few ulps of the chart of an edge or a pole both hold, and
+//! sets the reading `Reading::Clear` on that alone. Its concessions are
+//! its clusters' widths beside a shared meridian, the polar slivers at a
+//! shared pole, and the station's placement by the point door, at the
+//! band. A touching pair of those faces that the departure splits is
+//! certified on the same reading.
 //!
 //! # No ε here, and the funnelled compares
 //!
@@ -1456,7 +1466,9 @@ pub struct BoundReport<W> {
     pub widths: DischargeWidths,
     /// **The certified cell pairs whose two cells are on DIFFERENT
     /// faces, per face pair** — departure across an edge or vertex the
-    /// two faces share — keyed by the pair's faces in key order. A
+    /// two faces share, or, for a pair the departure splits on two faces
+    /// of one sphere, the one-chart reading (`one_sphere`) — keyed by the
+    /// pair's faces in key order. A
     /// sub-count of [`CellReceipt::certified`]. A row that pins a count
     /// for every face pair that shares a vertex goes red when the sweep
     /// stops examining any one such pair, which neither the monotone
@@ -1738,6 +1750,28 @@ impl<T: Decide + CertifiedBounds> Candidate<'_, '_, T> {
             b.push(q);
         }
         (a, b)
+    }
+
+    /// **The walk's point door as an [`Off`]**: whether the face's point
+    /// door places a station of the window of side b (`side_b`) or side a
+    /// off its face ([`RegionMemo::station`]), for the task `task` of the
+    /// windows `x` and `y`. Borrows only the region, beside the walk's
+    /// other fields.
+    fn station_off<'r>(
+        region: &'r mut RegionMemo,
+        task: &'r Task,
+        (x, y): (&'r Window<'_, T>, &'r Window<'_, T>),
+    ) -> impl FnMut(bool, (f64, f64)) -> bool + 'r
+    where
+        T: geom_brep::ScalarLanes,
+    {
+        move |side_b, p| {
+            let (index, w) = if side_b { (task.j, y) } else { (task.i, x) };
+            matches!(
+                region.station(side_b, index, w, p),
+                Some(FaceContainment::Out)
+            )
+        }
     }
 
     /// Whether the point door places `(u, v)` of window `index` on its
@@ -2665,8 +2699,8 @@ where
             // whether it is routed: its cells touch through a shared
             // cell, or it is routed as above. A pair is routed only where
             // none of the distance path's clears (`parted_in_depth` at the
-            // root, `parted_on_faces`, `parted_about_loci`) clears it: what
-            // distance clears is no crossing.
+            // root, `parted_on_faces`, `one_sphere`, `parted_about_loci`)
+            // clears it: what distance clears is no crossing.
             let near = if meet || sh.is_empty() || apart {
                 None
             } else {
@@ -2732,7 +2766,23 @@ where
                             injective::certify_pair_in(&px, &py, near, band, faces)
                         })
                     } else {
-                        injective::certify_pair_in(&px, &py, near, band, faces)
+                        // Two faces of one sphere the departure does not
+                        // part may still be read as one chart: where they
+                        // meet only on what they share ([`one_sphere`]),
+                        // the pair is certified. A refusal stands.
+                        match injective::certify_pair_in(&px, &py, near, band, faces) {
+                            Outcome::Split { .. }
+                                if one_sphere(
+                                    &mut self.locals,
+                                    &task,
+                                    (x, y),
+                                    &mut Candidate::station_off(&mut self.region, &task, (x, y)),
+                                ) =>
+                            {
+                                Outcome::Certified { corner: false }
+                            }
+                            other => other,
+                        }
                     };
                     // A pair of two faces the certificate splits may be
                     // shown to cross instead; no pair the certificate
@@ -2874,56 +2924,65 @@ where
         // split has made (`depth` counts the splits above a pair). The
         // injectivity question then reads a plane face's part of its cell,
         // and a sphere cell holding its face at most at its poles as its
-        // slivers there ([`parted_on_faces`]). Last, the two cells' depths about a
-        // curved carrier's locus ([`parted_about_loci`]), which part a
-        // pair whose cells sag past their gap along every direction.
+        // slivers there ([`parted_on_faces`]). Then two faces of one
+        // sphere as one chart ([`one_sphere`]), which decides no gap: it
+        // shows the faces meet in the two cells only on what they share,
+        // and sets the reading `Reading::Clear` on that alone. Last, the
+        // two cells' depths about a curved carrier's locus
+        // ([`parted_about_loci`]), which part a pair whose cells sag past
+        // their gap along every direction.
         let root = pair.depth == 0;
         let support = |c: Interval| {
             (root && parted_in_depth(x, y, c, band, Interval::from_certified))
                 || separated_by_support(pair, x, y, c, band, floor)
         };
-        let region = &mut self.region;
-        let mut off = |side_b: bool, p: (f64, f64)| {
-            let (index, w) = if side_b { (task.j, y) } else { (task.i, x) };
-            matches!(
-                region.station(side_b, index, w, p),
-                Some(FaceContainment::Out)
-            )
-        };
-        if let (Some(Reading::Undecided(source)), Some(lo)) = (&r.below, bound.lower())
-            && !source.margin.is_invalid()
-            && (along.unwrap_or_else(|| support(lo))
-                || (self.injective
-                    && parted_on_faces(&mut self.locals, &task, (x, y), lo, band, floor, &mut off))
-                || parted_about_loci(
-                    &mut self.locals,
-                    &task,
-                    (x, y),
-                    lo,
-                    band,
-                    self.injective,
-                    &mut off,
-                ))
         {
-            r.below = Some(Reading::Clear);
-        }
-        if let (Some(Reading::Undecided(source)), Some(hi)) = (&r.above, bound.upper())
-            && !source.margin.is_invalid()
-            // `self.injective` is always false here: the injectivity
-            // question is the strict bound, which asks no upper one
-            // (`ClearanceBound::upper`), so no part is read above.
-            && (support(hi)
-                || parted_about_loci(
-                    &mut self.locals,
-                    &task,
-                    (x, y),
-                    hi,
-                    band,
-                    self.injective,
-                    &mut off,
-                ))
-        {
-            r.above = Some(Reading::Clear);
+            // The door's borrow of the region ends with this block.
+            let mut off = Candidate::station_off(&mut self.region, &task, (x, y));
+            if let (Some(Reading::Undecided(source)), Some(lo)) = (&r.below, bound.lower())
+                && !source.margin.is_invalid()
+                && (along.unwrap_or_else(|| support(lo))
+                    || (self.injective
+                        && parted_on_faces(
+                            &mut self.locals,
+                            &task,
+                            (x, y),
+                            lo,
+                            band,
+                            floor,
+                            &mut off,
+                        ))
+                    || (self.injective && one_sphere(&mut self.locals, &task, (x, y), &mut off))
+                    || parted_about_loci(
+                        &mut self.locals,
+                        &task,
+                        (x, y),
+                        lo,
+                        band,
+                        self.injective,
+                        &mut off,
+                    ))
+            {
+                r.below = Some(Reading::Clear);
+            }
+            if let (Some(Reading::Undecided(source)), Some(hi)) = (&r.above, bound.upper())
+                && !source.margin.is_invalid()
+                // `self.injective` is always false here: the injectivity
+                // question is the strict bound, which asks no upper one
+                // (`ClearanceBound::upper`), so no part is read above.
+                && (support(hi)
+                    || parted_about_loci(
+                        &mut self.locals,
+                        &task,
+                        (x, y),
+                        hi,
+                        band,
+                        self.injective,
+                        &mut off,
+                    ))
+            {
+                r.above = Some(Reading::Clear);
+            }
         }
         let at = Offer {
             x,
@@ -3255,6 +3314,8 @@ struct LocalMemo {
     /// Each sphere face's pole slivers of a cell ([`LocalMemo::poles`]),
     /// read once.
     poles: BTreeMap<CellKey, Option<Rc<Vec<Rect>>>>,
+    /// Each sphere window's frontier ([`LocalMemo::frontier`]), read once.
+    frontiers: BTreeMap<(bool, usize), Option<Rc<Vec<injective::Mark>>>>,
 }
 
 /// A cell of one side's window: the side, the window's index on it, and
@@ -3337,6 +3398,77 @@ impl LocalMemo {
             })
             .clone()
     }
+
+    /// A sphere face's frontier in its chart
+    /// ([`injective::sphere_frontier`]), read once per window; `None` off
+    /// a sphere and where that reader reads none.
+    fn frontier<T: Real>(
+        &mut self,
+        side_b: bool,
+        index: usize,
+        w: &Window<'_, T>,
+    ) -> Option<Rc<Vec<injective::Mark>>> {
+        if !matches!(w.surface, Surface::Sphere { .. }) {
+            return None;
+        }
+        self.frontiers
+            .entry((side_b, index))
+            .or_insert_with(|| injective::sphere_frontier(&w.boundary).map(Rc::new))
+            .clone()
+    }
+}
+
+/// **Whether two faces of one sphere meet in the pair's cells only on
+/// what they share** ([`injective::one_sphere_meets_on_shared`], whose
+/// docs carry the argument): the injectivity question's reading of two
+/// faces whose carriers are one sphere, as one chart. The two carriers
+/// are one sphere as values ([`one_sphere_value`]), so `S` is one map of
+/// `(u, v)` for both. The injectivity question reads one body through no
+/// motion, so each window's carrier is the one its boundary is lifted on
+/// and its point door reads. `false` for one face, a capped cell (its
+/// enclosure holds a cap the chart does not), and two carriers that are
+/// not one sphere as values.
+fn one_sphere<T: Real>(
+    locals: &mut LocalMemo,
+    task: &Task,
+    (x, y): (&Window<'_, T>, &Window<'_, T>),
+    off: Off<'_>,
+) -> bool {
+    debug_assert!(
+        x.placed.is_none() && y.placed.is_none(),
+        "the injectivity question reads one body through no motion"
+    );
+    let pair = task.pair;
+    if x.face == y.face || pair.a.capped || pair.b.capped {
+        return false;
+    }
+    if !one_sphere_value(&x.surface, &y.surface) {
+        return false;
+    }
+    let (Some(fa), Some(fb)) = (
+        locals.frontier(false, task.i, x),
+        locals.frontier(true, task.j, y),
+    ) else {
+        return false;
+    };
+    injective::one_sphere_meets_on_shared(
+        (&fa, &fb),
+        ((pair.a.u, pair.a.v), (pair.b.u, pair.b.v)),
+        off,
+    )
+}
+
+/// **Whether two carriers are one sphere as values**: two spheres whose
+/// data are bit for bit one, as [`crate::chart_region::surface_bits_equal`]
+/// reads two descriptions (every datum a finite point enclosure, the same
+/// in both), and every datum of each certified.
+fn one_sphere_value(a: &Surface<Interval>, b: &Surface<Interval>) -> bool {
+    use geom::SurfacePairing as P;
+    matches!(a, Surface::Sphere { .. })
+        && crate::chart_region::surface_bits_equal(a, b)
+        && matches!(a.paired_with(b), P::Analytic(data) if data.pairs().all(|(_, x, y)| {
+            x.scalars().chain(y.scalars()).all(Interval::is_certified)
+        }))
 }
 
 /// One window's cell, as the injectivity arms read it.
@@ -5425,6 +5557,8 @@ fn iso_of<T: CertifiedBounds>(p: &Pcurve<T>, lift: Lift<'_, T>) -> Option<IsoIma
 ///   [`Cell::on`], so a child at the pole is capped again.
 /// - The witness search ([`coincidence`]'s Gauss–Newton steps over the
 ///   cells' station lattices) proposes a candidate and decides nothing.
+/// - The one-chart reading of two faces of one sphere ([`one_sphere`])
+///   reads both rectangles as chart regions, and refuses a capped cell.
 #[derive(Debug, Clone, Copy)]
 struct Cell {
     u: (f64, f64),
@@ -5627,9 +5761,11 @@ fn apart_by_support(
 /// Whether one of the distance path's clears past the box and the
 /// support clears the pair of `task` against `c`: the two faces' depths at
 /// the root ([`parted_in_depth`]), the injectivity question's part of each
-/// cell ([`parted_on_faces`]), and the cells' depths about a curved
-/// carrier's locus ([`parted_about_loci`]). `search` is the walk's floor,
-/// `lift` the scalar's enclosure and `off` the station test, as there.
+/// cell ([`parted_on_faces`]), two faces of one sphere read as one chart
+/// ([`one_sphere`]), and the cells' depths about a curved carrier's locus
+/// ([`parted_about_loci`]): the distance path's own, so a pair it clears
+/// is not routed to the certificate. `search` is the walk's floor, `lift` the scalar's
+/// enclosure and `off` the station test, as there.
 fn distance_clears<T: geom_brep::ScalarLanes>(
     locals: &mut LocalMemo,
     task: &Task,
@@ -5641,6 +5777,7 @@ fn distance_clears<T: geom_brep::ScalarLanes>(
 ) -> bool {
     (task.pair.depth == 0 && parted_in_depth(x, y, c, band, lift))
         || parted_on_faces(locals, task, (x, y), c, band, search, off)
+        || one_sphere(locals, task, (x, y), off)
         || parted_about_loci(locals, task, (x, y), c, band, true, off)
 }
 
@@ -5689,7 +5826,8 @@ fn parted_on_faces<T: Real>(
 
 /// **Whether the face's point door places a station `(u, v)` of a
 /// side's window off the face** (`true` for side b): the walk's
-/// [`RegionMemo::station`], which [`LocalMemo::poles`] reads.
+/// [`RegionMemo::station`] ([`Candidate::station_off`]), which [`LocalMemo::poles`]
+/// and [`one_sphere`] read.
 type Off<'a> = &'a mut dyn FnMut(bool, (f64, f64)) -> bool;
 
 /// **What the walk reads of a pair's two cells past the box margin**
@@ -7229,6 +7367,10 @@ pub fn embedded<
             return Err("no station of either cell is on its face".into());
         }
         for (stations, distance) in pairs {
+            // question-mark: not-a-search — the station pairs are read in order of their
+            // separation's upper end, and the strict site answers only an upper end within the
+            // band's zero, so a pair it does not answer is followed by none it answers; the `?`
+            // returns the closest unjoined pair's reading, the verifier's answer.
             ask.confirms(distance, band)?;
             if !over.joins(stations[0], stations[1], band) {
                 return Ok(Crossing::Coincidence {
@@ -12197,7 +12339,7 @@ mod pole_part_rows {
     type Rects = Option<Vec<((f64, f64), (f64, f64))>>;
 
     /// The south end of a cell at the pole: a whole window's, an ulp past.
-    fn south_end() -> f64 {
+    pub(super) fn south_end() -> f64 {
         (-FRAC_PI_2).next_down()
     }
     /// The north end likewise.
@@ -12214,7 +12356,7 @@ mod pole_part_rows {
     /// azimuths `2.5` and `2.5 + π`) lie in the rest of the sphere, the
     /// face on the far side of a loop that does not wind the chart's
     /// axis, and the lune's rows are not coordinate lines.
-    fn lune_tilted(tilt: f64) -> (crate::Body<f64>, crate::FaceKey, crate::FaceKey) {
+    pub(super) fn lune_tilted(tilt: f64) -> (crate::Body<f64>, crate::FaceKey, crate::FaceKey) {
         let tol = Tol::witness();
         let toward = Vec3::new((2.5f64).cos(), (2.5f64).sin(), 0.0);
         let axis = Vec3::unit_z() * tilt.cos() + toward * tilt.sin();
@@ -12232,7 +12374,7 @@ mod pole_part_rows {
     }
 
     /// [`lune_tilted`] untilted, the chart's poles the lune's.
-    fn lune() -> (crate::Body<f64>, crate::FaceKey, crate::FaceKey) {
+    pub(super) fn lune() -> (crate::Body<f64>, crate::FaceKey, crate::FaceKey) {
         let (body, face, other) = lune_tilted(0.0);
         let place = |f, u: f64| station_region(&body, f, (u, -0.9), band());
         assert_eq!(
@@ -12253,12 +12395,12 @@ mod pole_part_rows {
         (body, face, other)
     }
 
-    fn band() -> Band {
+    pub(super) fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
     }
 
     /// Whether the face's point door places the station `p` off `face`.
-    fn off(body: &crate::Body<f64>, face: crate::FaceKey, p: (f64, f64)) -> bool {
+    pub(super) fn off(body: &crate::Body<f64>, face: crate::FaceKey, p: (f64, f64)) -> bool {
         matches!(
             station_region(body, face, p, band()),
             Some(FaceContainment::Out)
@@ -12270,7 +12412,7 @@ mod pole_part_rows {
         sphere_pole_slivers(&w.surface, boundary, (u, v), |p| off(w.body, w.face, p))
     }
 
-    fn task(i: usize, j: usize, a: Cell, b: Cell) -> Task {
+    pub(super) fn task(i: usize, j: usize, a: Cell, b: Cell) -> Task {
         Task {
             k: 0,
             i,
@@ -12386,40 +12528,22 @@ mod pole_part_rows {
         );
     }
 
-    /// **The two lunes' pair at the budget is discharged by the walk.**
-    /// The cells `the_door_reads_seam_regions_as_tier_3_does`'s union
-    /// refused on, on the lune sheet: the lune's cell
-    /// `u ∈ [2.63845, 2.64458]` from the window's south end to
-    /// `v = −1.56466`, holding the lune only at the pole, and the rest of
-    /// the sphere's cell over the same `u` at `v ∈ [−1.56773, −1.56466]`,
-    /// inside its rectangle, `3.07e-3` off the pole and holding nothing
-    /// shared. Asked of the injectivity walk as one task, the pair is
-    /// settled with nothing split; the cells overlap on the one carrier,
-    /// so read whole the pair splits, at every depth.
-    ///
-    /// *Breaks if* the walk reads the lune's cell whole on its distance
-    /// path.
-    #[test]
-    fn the_two_lunes_pair_at_the_budget_is_discharged_unsplit() {
+    /// **The injectivity walk on one task**, `(a of w[i], b of w[j])`, at
+    /// depth 20 (so nothing above it is asked): whether the walk went on,
+    /// its receipt, and whether it queued nothing. The walk's own [`Bound`], as [`Sweep::run`]
+    /// builds it for one body under the strict bound.
+    pub(super) fn walk_one(
+        w: &super::Windows<'_, f64>,
+        (i, j): (usize, usize),
+        (a, b): (Cell, Cell),
+    ) -> (bool, super::CellReceipt, bool) {
         use std::collections::BTreeMap;
 
         use super::{
             AtRefusal, Bound, Candidate, CellReceipt, ClearanceBound, DischargeWidths, Question,
-            RegionMemo, Shared, Side, Sweep, Walk, WindowFaces,
+            RegionMemo, Shared, Sweep, Walk, WindowFaces,
         };
-        let (body, face, other) = lune();
-        let w = Side {
-            body: &body,
-            faces: vec![face, other],
-        }
-        .windows(Which::First)
-        .unwrap();
-        let at = |f| w.of.iter().position(|w| w.face == f).unwrap();
-        let (i, j) = (at(face), at(other));
         let (x, y) = (&w.of[i], &w.of[j]);
-        let u = (2.63845, 2.64458);
-        let pole = Cell::on(x, u, (x.v.0, -1.56466));
-        let near = Cell::on(y, u, (-1.56773, -1.56466));
         let sweep = Sweep {
             bound: ClearanceBound::StrictlyPositive,
             band: band(),
@@ -12457,12 +12581,45 @@ mod pole_part_rows {
             left: 0,
             next: Vec::new(),
         };
-        let mut t = task(i, j, pole, near);
+        let mut t = task(i, j, a, b);
         t.pair.depth = 20;
-        assert!(q.pair(&mut walk, t, x, y).is_continue(), "the walk goes on");
-        let r = walk.receipt;
+        let went_on = q.pair(&mut walk, t, x, y).is_continue();
+        (went_on, walk.receipt, walk.next.is_empty())
+    }
+
+    /// **The two lunes' pair at the budget is discharged by the walk.**
+    /// The cells `the_door_reads_seam_regions_as_tier_3_does`'s union
+    /// refused on, on the lune sheet: the lune's cell
+    /// `u ∈ [2.63845, 2.64458]` from the window's south end to
+    /// `v = −1.56466`, holding the lune only at the pole, and the rest of
+    /// the sphere's cell over the same `u` at `v ∈ [−1.56773, −1.56466]`,
+    /// inside its rectangle, `3.07e-3` off the pole and holding nothing
+    /// shared. Asked of the injectivity walk as one task, the pair is
+    /// settled with nothing split; the cells overlap on the one carrier,
+    /// so read whole the pair splits, at every depth.
+    ///
+    /// *Breaks if* the walk reads the lune's cell whole on its distance
+    /// path.
+    #[test]
+    fn the_two_lunes_pair_at_the_budget_is_discharged_unsplit() {
+        use super::Side;
+        let (body, face, other) = lune();
+        let w = Side {
+            body: &body,
+            faces: vec![face, other],
+        }
+        .windows(Which::First)
+        .unwrap();
+        let at = |f| w.of.iter().position(|w| w.face == f).unwrap();
+        let (i, j) = (at(face), at(other));
+        let (x, y) = (&w.of[i], &w.of[j]);
+        let u = (2.63845, 2.64458);
+        let pole = Cell::on(x, u, (x.v.0, -1.56466));
+        let near = Cell::on(y, u, (-1.56773, -1.56466));
+        let (went_on, r, queued_none) = walk_one(&w, (i, j), (pole, near));
+        assert!(went_on, "the walk goes on");
         assert!(
-            r.splits == 0 && walk.next.is_empty() && r.discharged + r.outside >= 1,
+            r.splits == 0 && queued_none && r.discharged + r.outside >= 1,
             "settled unsplit: {r:?}"
         );
     }
@@ -12796,6 +12953,387 @@ mod pole_part_rows {
             matches!(below.as_deref(), Some(&[_])),
             "below the rim, the south sliver: {below:?}"
         );
+    }
+}
+
+/// **Two faces of one sphere are read as one chart**
+/// ([`one_sphere`], [`injective::one_sphere_meets_on_shared`]): the lune
+/// sheet's two faces, the lune `u ∈ [0.3, 1.9]` and the rest of the
+/// sphere, sharing both meridians and both poles.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod one_chart_rows {
+    use core::f64::consts::{FRAC_PI_2, TAU};
+
+    use geom_core::interval::Interval;
+    use geom_core::{Bounds, Real, Vec3};
+
+    use super::pole_part_rows::{lune, lune_tilted, off, south_end, task, walk_one};
+    use super::{
+        Cell, CellReceipt, LocalMemo, Side, Which, Window, Windows, one_sphere, window_of,
+    };
+    use crate::injective::{Axis, Iso};
+
+    /// Whether [`one_sphere`] reads the pair `(a of x, b of y)` as
+    /// meeting only on what the faces share, the stations placed by
+    /// `place(side_b, p)`.
+    fn read(
+        x: &Window<'_, f64>,
+        y: &Window<'_, f64>,
+        (a, b): (Cell, Cell),
+        place: &mut dyn FnMut(bool, (f64, f64)) -> bool,
+    ) -> bool {
+        one_sphere(&mut LocalMemo::default(), &task(0, 1, a, b), (x, y), place)
+    }
+
+    /// The lune sheet's two faces' windows, and the two windows' indices.
+    fn sides(
+        body: &crate::Body<f64>,
+        (fx, fy): (crate::FaceKey, crate::FaceKey),
+    ) -> (Windows<'_, f64>, (usize, usize)) {
+        let w = Side {
+            body,
+            faces: vec![fx, fy],
+        }
+        .windows(Which::First)
+        .unwrap();
+        let at = |f| w.of.iter().position(|w| w.face == f).unwrap();
+        let ij = (at(fx), at(fy));
+        (w, ij)
+    }
+
+    /// The lune's cell `[1.85, 1.95] × [−0.5, −0.4]` and the rest's cell
+    /// `[1.88, 1.92] × [−0.48, −0.44]`, inside it: both straddle the
+    /// meridian `u = 1.9`, across which the two faces continue each other.
+    fn meridian_cells(x: &Window<'_, f64>, y: &Window<'_, f64>) -> (Cell, Cell) {
+        (
+            Cell::on(x, (1.85, 1.95), (-0.5, -0.4)),
+            Cell::on(y, (1.88, 1.92), (-0.48, -0.44)),
+        )
+    }
+
+    /// The walk on the meridian pair, each window given empty tier-3
+    /// facts where `facts`.
+    fn walk_meridian(facts: bool) -> (bool, CellReceipt) {
+        let (body, face, other) = lune();
+        let (mut w, (i, j)) = sides(&body, (face, other));
+        if facts {
+            for window in &mut w.of {
+                window.boundary.facts = Some(crate::injective::Facts::default());
+            }
+        }
+        let cells = meridian_cells(&w.of[i], &w.of[j]);
+        let (went_on, r, _) = walk_one(&w, (i, j), cells);
+        (went_on, r)
+    }
+
+    /// **A meridian pair of the two faces is read, and so is a pair at
+    /// the pole they share.**
+    /// - The meridian cells ([`meridian_cells`]): each column beside the
+    ///   meridian holds one face only.
+    /// - The two faces' cells at the south pole, `[1.8, 2.0]` and
+    ///   `[1.85, 2.0]` from the window's south end, both hold the pole
+    ///   and the meridian into it.
+    ///
+    /// *Breaks if* two faces of one sphere across a shared meridian, or
+    /// at a shared pole, are not read through their one chart.
+    #[test]
+    fn a_meridian_pair_of_two_faces_on_one_sphere_is_read() {
+        let (body, face, other) = lune();
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        let y = window_of(&body, other, Which::Second, None).unwrap();
+        let mut place = |b: bool, p| off(&body, if b { other } else { face }, p);
+        assert!(
+            read(&x, &y, meridian_cells(&x, &y), &mut place),
+            "the meridian pair"
+        );
+        let pole = (
+            Cell::on(&x, (1.8, 2.0), (south_end(), -1.4)),
+            Cell::on(&y, (1.85, 2.0), (south_end(), -1.45)),
+        );
+        assert!(
+            read(&x, &y, pole, &mut place),
+            "the pair at the shared pole"
+        );
+    }
+
+    /// **The walk certifies the meridian pair unsplit, on the touching
+    /// path.** The meridian cells asked of the injectivity walk as one
+    /// task: the departure splits them, and the one-chart reading
+    /// certifies them, nothing split.
+    ///
+    /// The walk runs with empty tier-3 facts (`Facts::default()`) on each
+    /// window: the departure refuses a face with none read
+    /// (`Unsupported`), and the sheet does not pass tier 3, whose
+    /// adjacency check fails on the meridians described as the sphere cut
+    /// by a plane. Empty facts are those of a face tier 3 kept nothing on.
+    ///
+    /// *Breaks if* the touching path does not read a pair the departure
+    /// splits through the one chart.
+    #[test]
+    fn the_walk_certifies_the_meridian_pair_unsplit() {
+        let (went_on, r) = walk_meridian(true);
+        assert!(went_on, "the walk goes on");
+        assert!(
+            r.splits == 0 && r.certified == 1,
+            "certified unsplit: {r:?}"
+        );
+    }
+
+    /// **The departure's refusal stands.** The meridian pair with no
+    /// tier-3 facts on its windows: the departure refuses it
+    /// (`Unsupported`), and the one-chart reading, which would read it,
+    /// is not asked.
+    ///
+    /// *Breaks if* the one-chart reading overrides an outcome other than
+    /// a split.
+    #[test]
+    fn the_departures_refusal_stands() {
+        let (_, r) = walk_meridian(false);
+        assert!(
+            r.refused == 1 && r.certified == 0,
+            "refused, not certified: {r:?}"
+        );
+    }
+
+    /// **On the distance path, the one-chart reading parts a pair no
+    /// other arm does.** The lune's cell `[1.85, 2.2] × [−0.5, −0.4]`
+    /// straddles the meridian `u = 1.9`, and the rest's cell
+    /// `[2.1, 2.15] × [−0.47, −0.43]`, inside it, lies `0.2` east of the
+    /// meridian, its ball clear of every shared edge and vertex: the pair
+    /// does not touch, and the cells overlap on the carrier. Asked of the
+    /// walk as one task, it is discharged with nothing split.
+    ///
+    /// *Breaks if* the distance path does not read two faces of one
+    /// sphere through their one chart.
+    #[test]
+    fn the_distance_path_reads_the_one_chart() {
+        let (body, face, other) = lune();
+        let (w, (i, j)) = sides(&body, (face, other));
+        let cells = (
+            Cell::on(&w.of[i], (1.85, 2.2), (-0.5, -0.4)),
+            Cell::on(&w.of[j], (2.1, 2.15), (-0.47, -0.43)),
+        );
+        let (went_on, r, queued_none) = walk_one(&w, (i, j), cells);
+        assert!(went_on, "the walk goes on");
+        assert!(
+            r.splits == 0 && queued_none && r.discharged == 1 && r.certified == 0,
+            "discharged unsplit: {r:?}"
+        );
+    }
+
+    /// **Two faces of one carrier that overlap, or cells the chart folds,
+    /// are not read.**
+    /// - The rest of the sphere read as a second copy of the lune (its
+    ///   boundary and its point door the lune's): the two faces overlap,
+    ///   so the column of the lune's side holds both, and the meridian
+    ///   pair is not read.
+    /// - Every station placed on both faces: no column is shown to hold
+    ///   one face only.
+    /// - Cells reaching `0.2` past the south pole: the chart folds there
+    ///   (`S(u, v) = S(u + π, −π − v)`), off the canonical sheet.
+    ///
+    /// *Breaks if* the reading certifies a pair without a column shown
+    /// off one face, or past a pole.
+    #[test]
+    fn overlapping_faces_and_a_folded_chart_are_not_read() {
+        let (body, face, other) = lune();
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        let y = window_of(&body, other, Which::Second, None).unwrap();
+        let meridian = meridian_cells(&x, &y);
+        let mut twin = x.clone();
+        twin.face = other;
+        let mut as_lune = |_: bool, p| off(&body, face, p);
+        assert!(
+            !read(&x, &twin, meridian, &mut as_lune),
+            "two copies of the lune overlap"
+        );
+        assert!(
+            !read(&x, &y, meridian, &mut |_, _| false),
+            "no station off either face"
+        );
+        let mut place = |b: bool, p| off(&body, if b { other } else { face }, p);
+        let folded = (
+            Cell::on(&x, (1.85, 1.95), (-FRAC_PI_2 - 0.2, -1.4)),
+            Cell::on(&y, (1.88, 1.92), (-FRAC_PI_2 - 0.2, -1.45)),
+        );
+        assert!(!read(&x, &y, folded, &mut place), "past the pole");
+    }
+
+    /// **Two carriers that are not one sphere as values are not read**,
+    /// on the meridian pair: the rest's carrier with its radius `1e-9`
+    /// larger, its centre moved `1e-9`, its axis flipped, its seam turned
+    /// `0.1`, and its centre the same points but one not certified.
+    ///
+    /// *Breaks if* a datum of the two frames or radii is not compared, or
+    /// an uncertified datum is read as a value.
+    #[test]
+    fn two_carriers_not_one_sphere_are_not_read() {
+        let (body, face, other) = lune();
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        let y = window_of(&body, other, Which::Second, None).unwrap();
+        let meridian = meridian_cells(&x, &y);
+        let mut place = |b: bool, p| off(&body, if b { other } else { face }, p);
+        let geom::Surface::Sphere { frame, radius } = y.surface else {
+            panic!("the lune sheet is on a sphere")
+        };
+        let p = |x: f64| Interval::from_bounds(x, x);
+        let (o, axis, seam) = (frame.origin(), frame.axis(), frame.u_ref());
+        let sphere = |frame, r: Interval| geom::Surface::Sphere {
+            frame,
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+        };
+        // `[0, 0]`, its decoration lost to a square root out of domain.
+        let uncertified = Interval::from_bounds(-1.0, 1.0).sqrt().powi(0) - p(1.0);
+        assert!(!uncertified.is_certified() && (uncertified.lo(), uncertified.hi()) == (0.0, 0.0));
+        assert!(
+            (o.x.lo(), o.x.hi()) == (0.0, 0.0),
+            "the lune's sphere is centred at the origin"
+        );
+        let carriers = [
+            ("a radius 1e-9 larger", sphere(frame, p(1.0 + 1e-9))),
+            (
+                "the centre moved",
+                sphere(
+                    geom::Frame::new(o + Vec3::new(p(1e-9), p(0.0), p(0.0)), axis, seam),
+                    radius.get(),
+                ),
+            ),
+            (
+                "the axis flipped",
+                sphere(geom::Frame::new(o, -axis, seam), radius.get()),
+            ),
+            (
+                "the seam turned",
+                sphere(
+                    geom::Frame::new(o, axis, Vec3::new(p(0.1f64.cos()), p(0.1f64.sin()), p(0.0))),
+                    radius.get(),
+                ),
+            ),
+            (
+                "an uncertified centre",
+                sphere(
+                    geom::Frame::new(geom_core::Point3::new(uncertified, o.y, o.z), axis, seam),
+                    radius.get(),
+                ),
+            ),
+        ];
+        assert!(
+            read(&x, &y, meridian, &mut place),
+            "the one sphere, as a control"
+        );
+        for (what, surface) in carriers {
+            let mut moved = y.clone();
+            moved.surface = surface;
+            assert!(!read(&x, &moved, meridian, &mut place), "{what}");
+        }
+    }
+
+    /// **One face, or a capped cell, is not read.** The lune against
+    /// itself on the cells `[2.0, 2.1] × [−0.5, −0.4]`, off it, which the
+    /// chart alone would read; and the meridian pair with either cell
+    /// capped.
+    ///
+    /// *Breaks if* one face's pair, or a cell whose enclosure holds a cap
+    /// the chart does not, is read as two faces' chart regions.
+    #[test]
+    fn one_face_and_capped_cells_are_not_read() {
+        let (body, face, other) = lune();
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        let y = window_of(&body, other, Which::Second, None).unwrap();
+        let off_lune = Cell::on(&x, (2.0, 2.1), (-0.5, -0.4));
+        let mut on_lune = |_: bool, p| off(&body, face, p);
+        assert!(
+            !read(&x, &x.clone(), (off_lune, off_lune), &mut on_lune),
+            "one face"
+        );
+        let mut place = |b: bool, p| off(&body, if b { other } else { face }, p);
+        let (a, b) = meridian_cells(&x, &y);
+        let capped = |c: Cell| Cell { capped: true, ..c };
+        assert!(!read(&x, &y, (capped(a), b), &mut place), "a capped");
+        assert!(!read(&x, &y, (a, capped(b)), &mut place), "b capped");
+    }
+
+    /// **Each kind of row is read as its frontier.**
+    /// - The lune's meridians read by their closed forms alone (each
+    ///   use's coordinate line dropped): the meridian pair is read.
+    /// - The lune charted `0.3` off its own axis, its rows no coordinate
+    ///   lines: the faces' cells over every `u` at `v ∈ [−0.3, 0.3]`
+    ///   hold the rows, and are not read.
+    /// - A zone between the latitudes `±0.5236` beside the rest of its
+    ///   sphere: the cells `[1.0, 1.1] × [0.45, 0.6]` hold the rim, read
+    ///   by its closed form as piece boxes, and are not read; nor are
+    ///   they with the rim read as its latitude line alone (each rim
+    ///   use's closed form dropped).
+    ///
+    /// *Breaks if* a closed-form meridian is not read as one, or a row
+    /// box or a latitude line is dropped from the frontier.
+    #[test]
+    fn each_kind_of_row_is_read_as_its_frontier() {
+        let (body, face, other) = lune();
+        let mut x = window_of(&body, face, Which::First, None).unwrap();
+        let mut y = window_of(&body, other, Which::Second, None).unwrap();
+        for w in [&mut x, &mut y] {
+            for e in &mut w.boundary.edges {
+                for us in &mut e.uses {
+                    us.iso = None;
+                }
+            }
+        }
+        let mut place = |b: bool, p| off(&body, if b { other } else { face }, p);
+        assert!(
+            read(&x, &y, meridian_cells(&x, &y), &mut place),
+            "the closed-form meridians"
+        );
+
+        let (body, face, other) = lune_tilted(0.3);
+        let x = window_of(&body, face, Which::First, None).unwrap();
+        let y = window_of(&body, other, Which::Second, None).unwrap();
+        let mut place = |b: bool, p| off(&body, if b { other } else { face }, p);
+        let around = (
+            Cell::on(&x, (0.0, TAU), (-0.3, 0.3)),
+            Cell::on(&y, (0.0, TAU), (-0.3, 0.3)),
+        );
+        assert!(!read(&x, &y, around, &mut place), "the tilted rows");
+
+        let tol = geom_core::Tol::witness();
+        let (mut body, zone) =
+            crate::boxes::sphere_rect_rows::sphere_zone_sheet((0.3, 1.9), (-0.5, 0.5), tol);
+        let rest = body
+            .faces()
+            .map(|(k, _)| k)
+            .find(|&k| k != zone)
+            .expect("the sheet's second face");
+        body.set_face_sense(rest, false).unwrap();
+        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        assert!(
+            !off(&body, zone, (1.05, 0.0))
+                && off(&body, rest, (1.05, 0.0))
+                && off(&body, zone, (1.05, 0.55))
+                && !off(&body, rest, (1.05, 0.55)),
+            "the zone holds the equator at u = 1.05, the rest above its rim"
+        );
+        let mut x = window_of(&body, zone, Which::First, None).unwrap();
+        let mut y = window_of(&body, rest, Which::Second, None).unwrap();
+        let mut place = |b: bool, p| off(&body, if b { rest } else { zone }, p);
+        let rim = (
+            Cell::on(&x, (1.0, 1.1), (0.45, 0.6)),
+            Cell::on(&y, (1.0, 1.1), (0.45, 0.6)),
+        );
+        assert!(!read(&x, &y, rim, &mut place), "the rim's piece boxes");
+        let mut lines = 0;
+        for w in [&mut x, &mut y] {
+            for e in &mut w.boundary.edges {
+                for us in &mut e.uses {
+                    if matches!(us.iso, Some(Iso { held: Axis::V, .. })) {
+                        us.curve = None;
+                        lines += 1;
+                    }
+                }
+            }
+        }
+        assert!(lines >= 4, "both rims, a use in each face: {lines}");
+        assert!(!read(&x, &y, rim, &mut place), "the rim's latitude line");
     }
 }
 

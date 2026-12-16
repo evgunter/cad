@@ -882,11 +882,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        417,
-        176,
+        429,
+        182,
         "Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
          c460cd0d68): 11 new reads are not yet dispositioned \
-         (`work/green/main-red-the-endpoint-census-reads-382-in-topo-injective-against-a-pin-of-372`). \
+         (`work/green/main-red-the-endpoint-census-reads-382-in-topo-injective-against-a-pin-of-372`, \
+         that row's to say; the eleven are inside this count). \
          the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
          (`present_plane`, `lines_within`, `along`, `forward`; a strip middle's cap height \
@@ -904,19 +905,24 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          exact-zero step (`stays_behind`) and the corner stop's readings of the other edges \
          (`PastVertex::off_strip`), a spline side's point read as one real only where each \
          coordinate certifies and its ends are one value (`spline_ends`), and an edge end's \
-         reach of a collapsed side's line (`ends_on_collapse`, both asked), and a sphere \
-         cell's pole slivers (`sphere_pole_slivers` and `pole_boxes`: the turn copies, the \
-         twin latitudes, and the boundary's joints, piece boxes and latitude lines, each \
-         behind its own ask; the gate's four pole-latitude reads are a cost-only selection, \
-         whose refusal reads the cell whole, and the pieces' two ends are parameter reads, \
-         as in (2)), and a spline edge's chosen plane (`spline_plane`'s normal norm, its \
-         low end read behind its own ask, so a normal whose enclosure may hold zero is \
-         no plane), a strip's rectangle (`strip_rect`, an edge end's place in the chart, no \
-         rectangle where it does not certify), and the change of side's readings (`passes`' \
-         stations and `where_it_meets`' pieces, a value that does not certify read as no \
-         side and no meeting, and `chart_placement`'s place in the other chart, none where \
-         it does not certify, and the box in space it places, read only where its three \
-         coordinates certify). The others are \
+         reach of a collapsed side's line (`ends_on_collapse`, both asked), a sphere \
+         cell's pole slivers and two faces of one sphere read as one chart \
+         (`sphere_pole_slivers`, `pole_boxes`, `sphere_frontier` and \
+         `one_sphere_meets_on_shared`, through their shared `pole_band`, `turned_by` and \
+         `chart_range`: the pole latitudes' `s.hi()` and `n.lo()`, the twin latitudes, the \
+         turn copies, and the boundary's joints, meridian lines, piece boxes and latitude \
+         lines, each behind its own ask; the slivers' gate's four pole-latitude reads are a \
+         cost-only selection, whose refusal reads the cell whole, and the pieces' two ends \
+         are parameter reads, as in (2)), and a spline edge's chosen plane \
+         (`spline_plane`'s normal norm, its low end read behind its own ask, so a normal \
+         whose enclosure may hold zero is no plane), a strip's rectangle (`strip_rect`, an \
+         edge end's place in the chart, no rectangle where it does not certify), and the \
+         change of side's readings (`passes`' stations and `where_it_meets`' pieces, a value \
+         that does not certify read as no side and no meeting, and `chart_placement`'s place \
+         in the other chart, none where it does not certify, and the box in space it places, \
+         read only where its three coordinates certify), and a shared vertex decided on \
+         both carriers (`on_both_carriers`: the implicit's value at the vertex, no decision \
+         where it does not certify, and the scale read off the same point). The others are \
          safe at their sites by four classes. \
          (1) BEHIND AN ASK WHERE THE VALUE WAS MADE: `present_chart_in` reads only lines \
          `placed_line` admits (`Unplaced::Uncertified` refuses the cell), and a singular \
@@ -938,7 +944,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          `monotone_run`, `ChartCurve::reduced`, `wedge_advances`, an arc's outer ends \
          (`graph_pieces`, `present_curved_as`, `lens_leaves` (2), `lens_graph` (2)), a closed edge's half point (`join_smooth` (2)), and a \
          lens's two runs (`lens_runs` (2)), each from the span's end to its last piece's far \
-         end. \
+         end, and a run's next edge's own image (`next_image` (2)), over its whole lifted \
+         span. \
          (3) A CHART ROW'S IMAGE OR RATE: `ChartCurve::at` and `rate` read a box `bounds` \
          refused as the whole line, which no strict read passes (`present_walls`' far ends, \
          `runs`, `Ends::before`); its one reader that would admit on it, a lean, asks. The \
@@ -954,7 +961,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          (4) SELECTIONS, SEEDS AND CONSTANTS, which choose what is examined and decide \
          nothing (`mid`, `overlap`, `graph_read`'s nearest run, which `apart` then decides, \
          `shared_line`'s 6, which choose where a split cuts), \
-         choose between two refusals (`pencil`), read a constant latitude \
+         choose between two refusals (`pencil`), admit a spiric cap's form \
+         (`CapImage::of` (2), whose `psi` names all three radii and is decided through `over`, \
+         which asks, or `is_zero`'s `decide`, which refuses) or choose its height's sign \
+         (`CapImage::psi` (2): `e2` names the height, and `over(spine, small)` refuses it where \
+         it does not certify), read a constant latitude \
          (`chart_regular`), or choose between a refusal and a decision (`join_smooth` (1), the \
          end directions read as not opposed: false, `join_of` finds no join, and at the vertex \
          alone `vertex_alone` guarantees, with no shared edge, `present_curved_as`'s \

@@ -1000,6 +1000,8 @@ pub(crate) fn read_back_arc<T: Decide>(
             Ok(Sign::Positive | Sign::Negative) => {}
             Ok(Sign::Zero) => return Ok(()),
             Err(_) if !bow.is_poison() => return Ok(()),
+            // discard: not-a-search — a poisoned straightness reading falls through to the
+            // carrier's checks after it, which read the same segment.
             Err(_) => {}
         }
     }

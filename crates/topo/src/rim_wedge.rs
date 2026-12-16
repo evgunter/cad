@@ -532,7 +532,11 @@ pub(crate) fn touch<T: geom_brep::ScalarLanes>(
             continue;
         }
         let mid = geom::mid_param(s0, s1);
+        // question-mark: which — the first piece whose covers settle the kind (EdgeKindUnread,
+        // Mixed, NoEdge) answers, and pieces can answer different kinds (QML T4).
         let ca = ra.at((a, fa, PairSide::First), locus, mid, scale, band)?;
+        // question-mark: which — the first piece whose covers settle the kind (EdgeKindUnread,
+        // Mixed, NoEdge) answers, and pieces can answer different kinds (QML T4).
         let cb = rb.at((b, fb, PairSide::Second), locus, mid, scale, band)?;
         if !(ca.contains() && cb.contains()) {
             continue;
@@ -714,6 +718,7 @@ fn sort_params<T: Decide>(params: &mut Vec<T>, scale: T, band: Band) -> Result<(
     for &p in params.iter() {
         let mut at = out.len();
         for (i, &q) in out.iter().enumerate() {
+            // question-mark: not-a-search — sort_params is a sort, which needs every comparison.
             if crate::validate::decide("seam_cover_order", Margin::of((p - q) * scale), band)?
                 == geom_core::Sign::Negative
             {
@@ -796,6 +801,9 @@ impl<T: Decide> FaceOnLocus<T> {
         // refuse where its end alone would have passed it.
         let ride = |&(lo, hi, sign): &(T, T, geom_core::Sign), k: i32| {
             let s = s + tau * T::integer(k);
+            // question-mark: premise — the end (`hi - s`) is read only where the start decided
+            // inside, and is the rung's last read; the start's own refusal is an `and_then`, not a
+            // `?`.
             let covers = inside(s - lo).and_then(|lo_in| Ok(lo_in && inside(hi - s)?));
             Rung::of_reading(covers.map(|covers| covers.then_some(sign)))
         };
@@ -927,10 +935,12 @@ fn reach_as<T: Decide>(
         let (p0, p1) = (curve.carrier().eval(t0), curve.carrier().eval(t1));
         // Each end on the locus is a cut.
         for p in [p0, p1] {
+            // question-mark: not-a-search — reach reads every arc's traversal.
             if on_locus(locus, p, band)? {
                 out.cuts.push(locus_param(locus, p));
             }
         }
+        // question-mark: not-a-search — reach reads every arc's traversal.
         if rides(curve, locus, band)? {
             let mid = geom::mid_param(t0, t1);
             let p = curve.carrier().eval(mid);
@@ -946,6 +956,7 @@ fn reach_as<T: Decide>(
             };
             // A riding edge runs the locus one way or the other: a
             // traversal decided square to it has no direction to read.
+            // question-mark: not-a-search — reach reads every arc's traversal.
             let sign: geom_core::Sign =
                 crate::validate::decide_nonzero(name, Margin::of(cos), band)?.into();
             let span = match locus {
@@ -957,6 +968,7 @@ fn reach_as<T: Decide>(
                 // traversal against the rim's tangent says it starts.
                 Locus::Rim(_) => {
                     let len = t1 - t0;
+                    // question-mark: not-a-search — reach reads every arc's traversal.
                     let start = match curve_sense(curve, locus, band)? {
                         geom_core::Sign::Negative => locus_param(locus, p1),
                         _ => locus_param(locus, p0),
@@ -971,6 +983,7 @@ fn reach_as<T: Decide>(
             continue;
         }
         // A non-riding edge: where its interior crosses the locus.
+        // question-mark: not-a-search — reach reads every arc's traversal.
         let Some(points) = crossings(curve, locus, band)? else {
             return Ok(None);
         };

@@ -838,6 +838,9 @@ pub(crate) fn chart_station_jets<T: Decide>(
             })
         } else {
             let far = (on_line(c0) - at).norm().max((on_line(c1) - at).norm());
+            // question-mark: not-a-search — every crease run the station is not on must lie off it
+            // in space, in both chart directions (another sheet escalates); every line is needed,
+            // so the first refusal is as good as any.
             crate::dihedral::decide_positive("dihedral_side_crease", Margin::of(far), band)?;
             None
         };

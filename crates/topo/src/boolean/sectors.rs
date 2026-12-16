@@ -2234,9 +2234,11 @@ fn closed_reach<T: crate::props::AtRestPolicy>(
     let p = curve.mid_point();
     let (mut reach, mut unread) = (ClosedReach::Off, false);
     for &face in faces {
+        // question-mark: which — closed_reach names which face holds the reach.
         match super::slit::carrier_on_surface(body, curve.carrier(), curve.params(), face, band)? {
             super::slit::Placed::Unread(_) => unread = true,
             super::slit::Placed::Off => {}
+            // question-mark: which — closed_reach names which face holds the reach.
             super::slit::Placed::On(_) => match in_trim(body, face, p, band)? {
                 Some(PlaneRead::Inside) => {
                     return Ok(Some(ClosedReach::On(Touch::Face, Some(face))));

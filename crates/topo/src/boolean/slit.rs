@@ -985,9 +985,11 @@ fn line_backing(
 /// # Errors
 ///
 /// [`BooleanError::CarryRefused`] ([`super::RefusedRow::PartingReread`]) for a
-/// record the carry refuses, a stale one among them;
-/// [`BooleanError::JoinDesync`] where a landing pairs two of the
-/// parting's own cells, which no record here names.
+/// record the carry refuses, a stale one among them, and, as
+/// [`super::CarryRefusal::MintedMeeting`], for a landing on two cells
+/// partings minted that meet at a point (each rode face's kept edge and
+/// its twin, or an end): the re-read decides no meeting, and no one cut
+/// made both.
 fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     parted: &[Parted],
@@ -1042,12 +1044,17 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
     landed
         .into_iter()
         .map(|l| {
+            let index = rows[l.row].1;
             if l.minted {
-                return Err(BooleanError::JoinDesync {
-                    what: "a record read on a parted face landed on two of the parting's cells",
+                return Err(BooleanError::CarryRefused {
+                    row: super::RefusedRow::PartingReread,
+                    refusal: super::CarryRefusal::MintedMeeting {
+                        record: super::reduce::index(index),
+                        cells: l.pair.cells(),
+                    },
                 });
             }
-            Ok((l.pair, rows[l.row].1))
+            Ok((l.pair, index))
         })
         .collect()
 }
@@ -1518,6 +1525,8 @@ pub(super) fn close_cuts<T: Decide + crate::props::AtRestPolicy>(
             continue;
         }
         let face = one_face(first);
+        // question-mark: not-a-search — every piece of a cut is closed, so a refusal on one is the
+        // op's.
         part_cut(body, first, (section, pieces), band, tol)?;
         closed.push(ClosedStrut::Parted { face, edge: first });
     }
@@ -3887,6 +3896,7 @@ fn slot_from_far_end<T: Decide>(
 ) -> Result<usize, BooleanError> {
     let mut count = 0;
     for (k, at) in placed.enumerate() {
+        // question-mark: which — slot_from_far_end names which slot.
         if parting_order(carrier, (t, at), band, &at_one_point)? {
             return Ok(k);
         }
