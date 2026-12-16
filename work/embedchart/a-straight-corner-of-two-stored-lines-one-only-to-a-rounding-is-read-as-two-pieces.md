@@ -2,12 +2,13 @@
 id: a-straight-corner-of-two-stored-lines-one-only-to-a-rounding-is-read-as-two-pieces
 kind: issue
 title: A straight corner whose two line edges are one line only to a rounding (a turned pose) is read as a corner's two pieces, and a flush pair across it refuses Departure
-status: open
+status: closed
 opened: 2026-12-14
+closed: 2026-12-16
 priority: P1
 cost: M
-design: true
 pr: 9408
+branch: embedchart/keel-e
 ---
 
 ## Finding
@@ -47,3 +48,14 @@ Review B's measurement of the residue (PR 9408 at `2f94fa1358`):
 - The false certificates the decision stops sit about `1e-9` off, 7 orders of magnitude above it.
 - The open question is the scale: `few_ulps` of `|V|` or of 1 (`work/embed/few-ulps-is-taken-at-several-scales-across-injectives-readings.md`).
 - PR 9408's width bound on the decision already takes `few_ulps` of `V`'s coordinate scale (`on_both_carriers`). A membership concession would be the same scale question, read on the value rather than on the width.
+
+## Closed (2026-12-16, lane `embedchart/keel-e`)
+
+Ev ratified the reading on PR 9439: order zero is among the lower orders, so a shared vertex is on a separator through it where its offset is decided within ε (DESIGN, "A side, and the order it is read at"). Both designers converged on it (E: `notes/design-keel-1.md`, `notes/design-keel-2.md` on their branches).
+
+- **The reading** (`sign_on`'s `Zero::Point` arm, `crates/topo/src/injective.rs`). Under a plane or a sphere listing the vertex, a corner is read zero by `ψ`'s value at the corner as presented, over `|∇ψ|`, decided within ε (`is_zero`). It is not read by membership, and not by V's stored point. Every caller reads it alike: `first_order`'s vertex rule, the one-shared-vertex arm and `notch_apart` (all through `parted_at_its_vertex`), and a plane through a shared edge listing its ends. `on_both_carriers` and its `few_ulps` width bound are retired. The module's conic-end concession now reads by value too; only the graph separator, which has no closed form, still reads its listed vertex by membership.
+- **The keel's turned pose builds** on the gate merge (PR 9408's `straight-rounding-measure2-gate` tree with E applied): `a_fate_corner_inside_an_edge_of_its_faces_division_builds` passes in every pose. It failed before, with `7v5/19v1 @2147486081v1`, `Departure`. Both union-flush witnesses still build.
+- **The three sweep bodies certify**, as the clause concedes: `near_tangent_pierce_poses::the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face`. The same poses past ε (`d = ±1.5e-9`, `±3e-9`) do not build: the Boolean refuses them typed (`Coincidence(VertexOnFace, _)`), so no body whose vertex lies past ε reaches the door.
+- **Rows**: `a_corner_at_a_shared_vertex_is_read_on_the_plane_through_it_within_the_band` (the stored vertex moved in-plane, `0.4` ulp, `ε/2`, `2ε`, `3ε`, and off the faces' plane by `3ε`); `a_corner_point_is_read_zero_by_its_distance_off_a_plane_listing_its_vertex` (the plane's normal `10⁻³`, `1` and `10³` long); and the sliver negative at `ε/2` and `2ε`.
+- **Census at the door**: the PR body has the measurements, before and after.
+

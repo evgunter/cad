@@ -28308,7 +28308,23 @@ mod presentation_rows {
     }
 
     /// **A corner at a shared vertex is read on the plane through it by
-    /// its value, within ε** ([`sign_on`]'s [`Zero::Point`]).
+    /// its value, within ε** ([`sign_on`]'s [`Zero::Point`]): the face
+    /// `y ≥ 0` of `z = 0`, a corner `1e-7°` past straight at vertex 1, and
+    /// its quadrant partner, the vertex's stored point moved in both. The
+    /// plane through the vertex ([`parted_at_its_vertex`]) is built on the
+    /// stored point, and each face's corner is presented where its rims
+    /// meet, at the origin. Moved within the faces' plane, `k·ε` along
+    /// `±x` or `±y`, the corner lies off the plane through the vertex:
+    /// parted at `k = 0`, at `0.4` ulp (the keel's measured residual) and
+    /// at `0.5`; not parted at `2` and `3`. Moved off the faces' plane,
+    /// `3ε` along `±z`, the plane through the vertex still holds the
+    /// corner: parted, for it is the corner that is read, not the vertex.
+    /// An enclosure `ε` wide about the plane holds the corner within ε:
+    /// parted. Red if the corner is read by membership, or at the
+    /// vertex's stored point, where the plane through it is zero by its
+    /// construction (the `2` and `3` legs part); by a rounding's width
+    /// (the `0.4`-ulp and `0.5` legs refuse); or if the vertex is decided
+    /// on the faces' carriers instead (the `±z` legs refuse).
     #[test]
     fn a_corner_at_a_shared_vertex_is_read_on_the_plane_through_it_within_the_band() {
         let eps = Tol::witness().eps();
@@ -28320,21 +28336,90 @@ mod presentation_rows {
             g.1.vertices.insert(vertex(1), at);
             parted_at_vertex_1(&f, &g, &[(1, 0)])
         };
-        let pt = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
-        for k in [0.0, 8.8e-17 / eps, 0.5, 0.9, 1.1, 2.0, 3.0] {
-            for (what, at) in [
-                ("z", pt(0.0, 0.0, k * eps)),
-                ("-z", pt(0.0, 0.0, -k * eps)),
-                ("y", pt(0.0, k * eps, 0.0)),
-                ("-y", pt(0.0, -k * eps, 0.0)),
-                ("x", pt(k * eps, 0.0, 0.0)),
-                ("-x", pt(-k * eps, 0.0, 0.0)),
-            ] {
-                eprintln!("PROBE k={k} {what}: parted {}", stored_at(at));
+        let pt = |[x, y, z]: [f64; 3]| Point3::new(iv0(x), iv0(y), iv0(z));
+        let ulp_04 = 8.8e-17;
+        for (k, parted) in [
+            (0.0, true),
+            (ulp_04 / eps, true),
+            (0.5, true),
+            (2.0, false),
+            (3.0, false),
+        ] {
+            for d in [PX, MX, PY, MY] {
+                let at = pt(d.map(|c| c * k * eps));
+                assert_eq!(
+                    stored_at(at),
+                    parted,
+                    "the vertex {k}ε along {d:?} in the faces' plane"
+                );
             }
         }
-        let wide = Point3::new(iv0(0.0), iv0(0.0), Interval::from_bounds(-0.5e-9, 0.5e-9));
-        eprintln!("PROBE wide: parted {}", stored_at(wide));
+        for d in [PZ, MZ] {
+            assert!(
+                stored_at(pt(d.map(|c| c * 3.0 * eps))),
+                "the vertex 3ε along {d:?}, off the faces' plane"
+            );
+        }
+        let wide = Point3::new(
+            iv0(0.0),
+            iv0(0.0),
+            Interval::from_bounds(-0.5 * eps, 0.5 * eps),
+        );
+        assert!(stored_at(wide), "an enclosure ε wide about the plane");
+    }
+
+    /// **A corner point is read zero under a plane listing its vertex by
+    /// its distance off the plane** ([`sign_on`]'s [`Zero::Point`]): the
+    /// quadrant `x, y ∈ [0, 0.02]` of `z = 0`, cornered at the origin, its
+    /// corner vertex 1, under the plane `n·(p − q) = 0` with `n` along
+    /// `(1, 1, 0)` stored `10⁻³`, `1` and `10³` long, listing vertex 1 and
+    /// nothing else, `q` set so the corner lies `k·ε` off it. The quadrant
+    /// leaves the plane on one side along both axes, so it is signed
+    /// wherever its corner is read zero: at `k = 0` and `0.5`, at every
+    /// length of `n`, and not at `k = 2`. Red if the value is not divided
+    /// by `|∇ψ|` (at `10⁻³` the `2` leg reads zero, at `10³` the `0.5` leg
+    /// does not), or if a listed vertex is read zero by membership.
+    #[test]
+    fn a_corner_point_is_read_zero_by_its_distance_off_a_plane_listing_its_vertex() {
+        let eps = Tol::witness().eps();
+        let surface = Surface::Plane {
+            frame: geom::Frame::new(
+                origin(),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+        };
+        let quadrant = Presented {
+            surface: &surface,
+            map: Map::Affine {
+                o: [iv0(0.0), iv0(0.0)],
+                a: [iv0(1.0), iv0(0.0)],
+                b: [iv0(0.0), iv0(1.0)],
+            },
+            x: (0.0, 0.02),
+            y: (0.0, 0.02),
+            zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
+            corner: true,
+            cache: Cache::default(),
+        };
+        let on = On {
+            vertices: vec![vertex(1)],
+            ..On::default()
+        };
+        for length in [1e-3, 1.0, 1e3] {
+            for (k, zero) in [(0.0, true), (0.5, true), (2.0, false)] {
+                let off = k * eps / std::f64::consts::SQRT_2;
+                let psi = Psi::Linear {
+                    n: Vec3::new(iv0(length), iv0(length), iv0(0.0)),
+                    q: Point3::new(iv0(-off), iv0(-off), iv0(0.0)),
+                };
+                assert_eq!(
+                    sign_on(&psi, Some(&on), &quadrant, None, band()).is_some(),
+                    zero,
+                    "the corner {k}ε off the plane, n {length} long"
+                );
+            }
+        }
     }
 
     /// **A corner past straight is never parted from a coplanar partner
@@ -28345,9 +28430,12 @@ mod presentation_rows {
     /// `δ` is `1°` and `1e-3°` (slivers far thicker than the band over
     /// the reach), `1e-6°` (deeper than ε), `1e-7°`, and a rounding (rim
     /// directions `(-1, -2e-15, 0)` and `(-1, -1e-15, 0)`); the `1e-7°`
-    /// and `1e-3°` legs also in every pose. Control: the same face against a
+    /// and `1e-3°` legs also in every pose; the `1e-7°` and rounding legs
+    /// again with vertex 1 stored `ε/2` and `2ε` off the presented corner
+    /// along `±y`, so the plane through it reads the corner by its value
+    /// ([`sign_on`]): never parted. Control: the same face against a
     /// partner from `190°` round to `+x`, which it does not reach, is
-    /// parted. Red if a straight corner is read to the band (the
+    /// parted, and at `2ε` is not: the corner is read off the plane. Red if a straight corner is read to the band (the
     /// half-plane misses the sliver), or the off-edge piece is parted
     /// against the partner's presentation through the shared cell.
     #[test]
@@ -28372,23 +28460,34 @@ mod presentation_rows {
                 "{what}: the control, clear of the sliver"
             );
         }
-        // Vertex 1 stored off `z = 0` in both faces, within ε and past
-        // it: the plane through the vertex reads each corner by its
-        // value, so a corner within ε of it is read zero there, and the
-        // sliver, a crossing along the whole reach, is never parted.
+        // Vertex 1 stored `k·ε` off the corner the faces present, along
+        // `±y` in their plane: the plane through the vertex reads each
+        // corner by its value. At `ε/2` the corner is read zero there and
+        // the sliver, a crossing along the whole reach, is never parted,
+        // while the control is. At `2ε` the corner is read off the plane,
+        // and neither is.
         let eps = Tol::witness().eps();
-        for k in [0.5, 2.0] {
-            for (what, end, inside) in [legs[3], legs[4]] {
-                let off = Point3::new(iv0(0.0), iv0(0.0), iv0(k * eps));
+        for (k, control) in [(0.5, true), (2.0, false)] {
+            for d in [PY, MY] {
+                let off = Point3::new(iv0(0.0), iv0(d[1] * k * eps), iv0(0.0));
                 let stored = |mut s: (Surface<Interval>, Boundary)| {
                     s.1.vertices.insert(vertex(1), off);
                     s
                 };
-                let f = stored(straight_at_vertex_1(PZ, PX, end, (1, 2), PY));
-                let g = stored(straight_at_vertex_1(PZ, inside, PX, (3, 1), MY));
-                eprintln!("PROBE sliver k={k} {what}: parted {}", parted_at_vertex_1(&f, &g, &[(1, 0)]));
-                let clear = stored(straight_at_vertex_1(PZ, heading(190.0), PX, (3, 1), MY));
-                eprintln!("PROBE sliver-control k={k} {what}: parted {}", parted_at_vertex_1(&f, &clear, &[(1, 0)]));
+                for (what, end, inside) in [legs[3], legs[4]] {
+                    let f = stored(straight_at_vertex_1(PZ, PX, end, (1, 2), PY));
+                    let g = stored(straight_at_vertex_1(PZ, inside, PX, (3, 1), MY));
+                    assert!(
+                        !parted_at_vertex_1(&f, &g, &[(1, 0)]),
+                        "{what}, the vertex {k}ε along {d:?}: a partner in the sliver parted"
+                    );
+                    let clear = stored(straight_at_vertex_1(PZ, heading(190.0), PX, (3, 1), MY));
+                    assert_eq!(
+                        parted_at_vertex_1(&f, &clear, &[(1, 0)]),
+                        control,
+                        "{what}, the vertex {k}ε along {d:?}: the control"
+                    );
+                }
             }
         }
         for pose in straight_poses() {
