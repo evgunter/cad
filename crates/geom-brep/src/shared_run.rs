@@ -147,7 +147,15 @@ impl<T: Decide> FaceRun<T> {
     /// on the hull's branch and `toward` the chart's direction of
     /// increasing parameter there. Each side's run is its arc, `radius·Δ`,
     /// up to the quarter turn past which the sheet turns back; a hull a
-    /// whole turn wide or more runs that quarter turn either way. The
+    /// whole turn wide or more runs that quarter turn either way. One rule
+    /// for every windowed face: off a locus on a circle of the chart, the
+    /// distance in the tangent plane, `radius·sin Δ`, peaks at the quarter
+    /// turn, and past it the sheet comes back toward the locus, so its run
+    /// beside the locus ends there (the arc, `radius·π/2`, bounds it from
+    /// above). Where both sheets of a pair run past the quarter turn, the
+    /// cap is not what decides the second order: two near-equal sheets read
+    /// a tangent locus only where their offset is definite, and their
+    /// sagitta at the quarter turn is already above that offset. The
     /// chord slack in metres, `radius` times the widening, is the
     /// allowance it states.
     ///
