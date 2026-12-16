@@ -739,7 +739,12 @@ fn the_clear_tongues_cost_by_ask() {
         let parts = crate::clearance::part_stats::take();
         let whole = crate::clearance::witness_stats::take();
         let t = std::time::Instant::now();
-        let got = crate::clearance::embedded(&geometric, faces.to_vec(), Band::linear(tol()).unwrap(), budgets());
+        let got = crate::clearance::embedded(
+            &geometric,
+            faces.to_vec(),
+            Band::linear(tol()).unwrap(),
+            budgets(),
+        );
         let all = t.elapsed();
         println!(
             "y0 {y0} xt {xt} at {SCALAR}: asks {asks:.1?} ({asked:?}); the door {all:.1?} ({:?}); parts {parts:?}; wholeness {}",
