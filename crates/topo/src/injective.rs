@@ -12241,12 +12241,10 @@ fn reading_in(
     // first-order reading parts; it is left unread. Where the lean is
     // undecided within the band (a straight angle, or a G1 joint), the
     // two curves are read as one run ([`runs_through`]; on a cylinder or
-    // a cone, two conics, [`ruled_run`]). Two guards type what no cell reads
-    // as `Structural` rather than `Local`: a chart that reads no such run,
-    // and a next edge lying back over the curve. The wall-image guard is
-    // scope only: a torus's two shared walls are left to
-    // [`present_wall`]'s readings, none of which takes them (the fat
-    // corner bar's, `work/embedchart/a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run.md`).
+    // a cone, two conics, [`ruled_run`]; on a torus, two wall images,
+    // [`walls_run`]). Two guards type what no cell reads as `Structural`
+    // rather than `Local`: a chart that reads no such run, and a next edge
+    // lying back over the curve.
     if c.on == OnShared::Both {
         let run = curved(e)
             && reads_curve(s, e, band)
@@ -18330,9 +18328,13 @@ impl On {
 /// [`Curved`]) is read under the same guard, [`past_read`], which holds
 /// its argument. Anywhere else either answers nothing. A curve run on
 /// along the face's next edge ([`RunOn`]) is zero only under the graph
-/// separator whose graph runs on along that edge ([`On::run`]): a plane
-/// holding the curve's conic does not hold the next edge, and a graph
-/// that stops at the vertex is the conic continued past it.
+/// separator whose graph runs on along that edge ([`On::run`]), or in the
+/// carrier arm where the carrier vanishes along the next edge's own image
+/// too ([`Curved::run_zero`]): a plane holding the curve's conic does not
+/// hold the next edge, and a graph that stops at the vertex is the conic
+/// continued past it. In the carrier arm the zero set is the two edges,
+/// each read on the carrier, and the side is read off `ψ`'s rate across
+/// the rectangle as for any curve.
 fn sign_on(
     psi: &Psi,
     on: Option<&On>,
@@ -46402,6 +46404,92 @@ mod presentation_rows {
         }
     }
 
+    /// The cap of the spiric `curve` on the plane `x = 0.3` over `span`
+    /// (`geom_brep`'s row, read as a [`Form::Cap`]).
+    fn cap_over(curve: &Curve3<Interval>, span: (f64, f64)) -> Form {
+        let ey = Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0));
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::new(iv0(OFF), iv0(0.0), iv0(0.0)), ex(), ey),
+        };
+        let row = geom_brep::chart_pcurve_over(curve, iv0(span.0), iv0(span.1), &plane, band())
+            .expect("the cap's row");
+        let chart = ChartCurve::of(row, span, false).expect("its chart curve");
+        let form = Form::of(&plane, chart).expect("a form");
+        assert!(matches!(form, Form::Cap { .. }), "read as a cap");
+        form
+    }
+
+    /// **A curve run on along its next edge is zero under a carrier only
+    /// where the next edge's own image is too** ([`Curved::run_zero`],
+    /// the carrier arm's read of a [`RunOn`]): [`spiric`]'s cap over
+    /// `[0.2, 1.5]`, run on at `t = 1.5` along a next edge, against
+    /// [`ring`]`(2)`'s carrier. With the next edge the same spiric over
+    /// `[1.5, 3]` the run is zero; with no image of the next edge, or with
+    /// the cap of the spiric of the same torus raised `1e-3` along its
+    /// axis, or of the torus whose tube is `1e-3` thicker (runs that leave
+    /// the carrier past the vertex, their first arc still on it), it is
+    /// not. The curve alone, with no run, is zero. Red if the next edge is not read (the raised run, and the
+    /// run with no image, read zero), if the curve's own image is read
+    /// over the next edge's span in its place, or if the next edge is read
+    /// at a band of `1e-2`.
+    #[test]
+    fn a_run_is_zero_under_a_carrier_only_where_its_next_edge_is_too() {
+        let torus = Psi::Carrier(Implicit::Torus {
+            c: origin(),
+            axis: geom_core::UnitVec3::checked(ez()),
+            major: iv0(2.0),
+            minor: iv0(0.5),
+        });
+        let raised = Curve3::Spiric {
+            frame: geom::Frame::new(Point3::new(iv0(0.0), iv0(0.0), iv0(1e-3)), ez(), ex()),
+            ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
+            offset: iv0(OFF),
+        };
+        let thicker = Curve3::Spiric {
+            frame: geom::Frame::new(origin(), ez(), ex()),
+            ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.501), geom_core::Tol::witness()),
+            offset: iv0(OFF),
+        };
+        let first = (0.2, 1.5);
+        let curved = |run: bool, next: Option<(Form, (f64, f64))>| Curved {
+            form: cap_over(&spiric(), first),
+            t: first,
+            along: Along::default(),
+            past: None,
+            run: run.then_some(RunOn {
+                edge: edge(2),
+                end: End::Finish,
+            }),
+            next: next.map(Box::new),
+        };
+        let on = (1.5, 3.0);
+        for (what, c, zero) in [
+            ("the curve alone", curved(false, None), true),
+            (
+                "run on along the same spiric",
+                curved(true, Some((cap_over(&spiric(), on), on))),
+                true,
+            ),
+            (
+                "run on along an edge with no image",
+                curved(true, None),
+                false,
+            ),
+            (
+                "run on along the raised spiric",
+                curved(true, Some((cap_over(&raised, on), on))),
+                false,
+            ),
+            (
+                "run on along the spiric of a tube 1e-3 thicker",
+                curved(true, Some((cap_over(&thicker, on), on))),
+                false,
+            ),
+        ] {
+            assert_eq!(c.run_zero(&torus, band()), zero, "{what}: zero {zero}");
+        }
+    }
+
     /// Its wall image on [`ring`]: `u = atan2(f(t), 0.3)`, `v = t`.
     fn wall() -> Wall {
         Wall {
@@ -47401,6 +47489,44 @@ mod presentation_rows {
         );
         b.extent = Some([(g(1.0) - 0.6, g(1.0) + 0.6), (-0.5, 2.5)]);
         b
+    }
+
+    /// **A torus's corner of two shared wall images at a straight angle
+    /// is read as one run** ([`reading_in`]'s both-shared arm,
+    /// [`walls_run`]): [`wall`] over `[1, 2]` and before it the same oval
+    /// over `[0, 1]`, both edges on the shared cell, is a
+    /// [`Reading::Curve`] at their vertex. Where the other arc leaves the
+    /// vertex the way the wall does along `v` (a cusp), the lean is
+    /// decided and it is read by no run. Red if two shared wall images
+    /// are left to no reading, as a corner of a periodic chart that reads
+    /// no run.
+    #[test]
+    fn a_toruss_corner_of_two_shared_wall_images_is_read_as_one_run() {
+        let s = ring(2.0);
+        let c = Corner {
+            vertex: vertex(1),
+            read: 0,
+            other: 1,
+            on: OnShared::Both,
+            lens: false,
+        };
+        let one_oval = walls_corner(wall_rim(2, [3, 1], (0.0, 1.0), true), on_ring(g(0.0), 0.0));
+        assert!(
+            matches!(
+                reading_in(&s, &one_oval, false, c, band()),
+                Some(Reading::Curve)
+            ),
+            "one oval: read as one run"
+        );
+        let [u, v] = ChartCurve::wall_for_tests(second_spiric().1).at(iv0(1.6));
+        let cusp = walls_corner(
+            second_rim(2, [1, 3], (1.0, 1.6), false),
+            on_ring(mid(u), mid(v)),
+        );
+        assert!(
+            reading_in(&s, &cusp, false, c, band()).is_none(),
+            "a cusp in v: no reading"
+        );
     }
 
     /// **A corner of two wall images is read as one run over `v`**

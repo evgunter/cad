@@ -84,6 +84,32 @@ fn ring<T: Scalar>(big_r: f64, r: f64) -> AtRestBody<T> {
     taken::<T>(ring, tol()).expect("the torus is a finished body")
 }
 
+/// The one-face ring torus `(big_r, r)` about `y`: the one-segment
+/// circle about `(big_r, 0)`, its vertex at profile angle `phase`,
+/// revolved whole (`germ_plane_torus_frame`'s `one_face_torus`).
+fn one_face_ring<T: Scalar>(big_r: f64, r: f64, phase: f64) -> AtRestBody<T> {
+    let lp: profile::ProfileLoop<T> = profile::RawLoop::new([(
+        Point2::new(big_r + r * phase.cos(), r * phase.sin()).map(T::from_f64),
+        profile::Segment::Arc(geom_core::Arc2 {
+            centre: Point2::new(big_r, 0.0).map(T::from_f64),
+            radius: T::from_f64(r),
+            sweep: T::from_f64(core::f64::consts::TAU),
+        }),
+    )]);
+    let profile = Profile::new(SketchPlane::<T>::xy(), vec![lp])
+        .validate(tol())
+        .unwrap();
+    let a = crate::revolve_common::axis_y();
+    let axis = RevolveAxis {
+        origin: a.origin.map(T::from_f64),
+        dir: a.dir.map(T::from_f64),
+    };
+    let ring = revolve(&profile, axis, Revolution::Full, tol())
+        .unwrap()
+        .body;
+    taken::<T>(ring, tol()).expect("the one-face torus is a finished body")
+}
+
 /// A box, at rest.
 fn boxed<T: Scalar>(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> AtRestBody<T> {
     finished("the box", brick::<T>(x, y, z, tol()), tol())
@@ -385,4 +411,45 @@ fn the_fat_rings_narrow_bar_notch_is_embedded_in_every_pose() {
         let v = verdict(&what, &body);
         assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
     }
+}
+
+/// **The fat one-face ring with its vertex on the inner equator holds
+/// against its corner bars in every pose, at both scalars**: the
+/// one-face ring `(1, 0.6)` whose vertex is at profile angle `π`, united
+/// with its corner bar of half-width `0.1` and of `0.3` (either order)
+/// and less it. The face closes on itself across the parallel through
+/// its vertex, the inner equator, and a bar side's spiric crossing it is
+/// split there: the plane and the torus share both of its arcs at that
+/// vertex, at a straight angle. The torus reads its corner of two shared
+/// wall images as one run (`injective`'s `walls_run`), and the torus's
+/// carrier signs the plane's cap run on along its next arc, whose own
+/// cap image it vanishes on too (`Curved::run_zero`). The census's
+/// spelling of these bodies is `germ_plane_torus_spiric`'s fat one-face
+/// torus with its vertex at `π`. Red if either reading is dropped: each
+/// body then refuses `Departure`, a plane against the torus, at that
+/// vertex.
+#[test]
+fn the_fat_one_face_ring_holds_its_corner_bars_at_its_vertex_in_every_pose() {
+    fn each<T: Scalar + Real + geom_core::Certifies>(scalar: &str) {
+        let (big_r, r) = (1.0_f64, 0.6_f64);
+        for w in [0.1, 0.3] {
+            let rho = big_r - (r * r - w * w).sqrt();
+            let z = (rho * rho - w * w).sqrt();
+            let t = one_face_ring::<T>(big_r, r, core::f64::consts::PI);
+            let bar = boxed::<T>((-w, w), (-w, w), (-z, z));
+            for (op, body) in [
+                ("T ∪ P", built(topo::union(&t, &bar, tol()))),
+                ("P ∪ T", built(topo::union(&bar, &t, tol()))),
+                ("T ∖ P", built(topo::subtract(&t, &bar, tol()))),
+            ] {
+                for (pose, body) in poses(&body) {
+                    let what = format!("w {w}, {op}, {pose} at {scalar}");
+                    let v = verdict(&what, &body);
+                    assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
+                }
+            }
+        }
+    }
+    each::<f64>("f64");
+    each::<Interval>("Interval");
 }
