@@ -65,7 +65,7 @@ pub mod conic_bend;
 pub mod curvature_arm;
 pub mod curve_face;
 pub mod curve_pair;
-pub(crate) mod descent;
+pub mod descent;
 pub mod description;
 pub mod dihedral;
 pub mod dihedral_side;
