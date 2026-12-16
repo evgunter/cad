@@ -34,8 +34,11 @@ refuses `Budget(Pairs)` between those two faces:
 | `1e-6` | the same 1 of 8 | 49708944118 |
 | `1e-12` | 7 of 8: every pose but 3°, tilt 1.5, spin 2 | 49694642374 |
 
-PR `embedwalk/funnel-rest` leaves these as they are (runs 49703046433,
-49708955153 and 49703053743 on its head).
+Halving long cone cells by reach rather than window fraction (a probe;
+see EMBEDWALK's
+`a-cone-cell-whose-speed-varies-eightfold-is-halved-by-window-fraction-so-a-long-cell-beside-a-cut-near-the-apex-is-halved-round-the-cone`)
+leaves these as they are (runs 49703046433, 49708955153 and
+49703053743).
 
 **What the walk splits.** Every split of these asks is a `Departure`
 split at the shared ellipse with `refine` `None`. Both faces' readings
@@ -68,22 +71,14 @@ otherwise, whether the pair is typed (stuck, or in band) before the
 pair budget, as `a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget`
 asks for its own pairs.
 
-**The part below the cut at `1e-12`.** The cone `2v1` against the cut
-ellipse `4v3` refuses on every pose but 3°, tilt 1.5, spin 2: 7 of 8
-asks.
-- On main it refuses `Budget(Pairs)`. Its cone cells are halved round
-  the cone while their length down the ruling stays 10⁴ to 10⁶ bands.
-- PR `embedwalk/funnel-rest` halves such cells along the ruling. The 7
-  asks then refuse `Uncertified { Departure }` at the edge, in 17 to 85 s
-  rather than about 190 s (run 49703053743). The refusal comes where the
-  cone's cells reach the depth floor, with both cells about ten bands
-  across and both presented.
-- Moving the halving to the partner once a cell is at its floor (a probe,
-  run 49710582244) turns those refusals back into `Budget(Pairs)` at
-  about 310 s each. That is the same class as the tip.
+**The part below the cut at `1e-12`.** On main, the cone `2v1` against
+the cut ellipse `4v3` refuses `Budget(Pairs)` on all 8 poses. Its long
+cone cells are halved round the cone by window fraction (EMBEDWALK's
+`a-cone-cell-whose-speed-varies-eightfold-…`). Halved by reach instead,
+3°, tilt 1.5, spin 2 embeds. The other 7 refuse `Uncertified { Departure }` at the depth
+floor in cells about ten bands across, both presented (run 49703053743).
+That is this row's class.
 
-At the default ε and `1e-6`, the same PR embeds every part below the
-cut. The default ε's 3°, tilt 1.5, spin 0 refused `Budget(Pairs)` on
-main (run 49696768737) and is pinned by `sweep`
-`the_walk_cuts_where_its_cells_read::a_needle_cone_cut_near_its_apex_is_embedded_below_the_cut`.
-
+Moving the halving to the partner once a cell is at its floor (a probe,
+run 49710582244) turns those 7 back into `Budget(Pairs)` at about 310 s
+each.

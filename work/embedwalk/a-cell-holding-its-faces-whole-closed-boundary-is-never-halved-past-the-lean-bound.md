@@ -128,48 +128,26 @@ cherry-picked) plus a census of every touching split: faces, arm,
 `Refine`, both sides' readings, each cell's size against the band, and
 the halved cell's reach and axis. Both ran on probe branches only. The
 `1e-12` needle cone, which ran past the old 900 s cap, was traced in
-full under a 3,000 s cap. Only one remainder is a choice of where the
-walk splits. It is fixed here, and the rest is filed elsewhere.
+full under a 3,000 s cap. None of what refuses is this row's class, a
+side the lean bound starves. Each part is filed where it belongs:
 
-**Fixed: the axis a long cone cell is halved on.** The cut needle cone's
-part below the cut (`2v1`/`4v3`) refused `Budget(Pairs)`:
-- at the default ε, at 3°, tilt 1.5, spin 0;
-- at `1e-12`, on every pose.
-
-Each such split had `refine` `None`, and its cone cell was 10² to 10⁸
-times the disc's. Those cone cells ran 10⁴ to 10⁶ bands down the ruling
-and one to a hundred round the cone. They were halved round the cone
-about as often as down it. The cone's speed round the cell varies more
-than eightfold along it, so `split_axis` took the axis of larger window
-fraction, which reads nothing of the cell's metres. The walk now takes
-the axis of greatest reach (its width times the most speed at the nine
-stations). Effects:
-- At the default ε, every part below the cut embeds. The pose that
-  refused takes 7.4 s, against 185 s spent refusing. Most other cut
-  halves cost less, by up to 15 times; one costs a little more, 5.7 s
-  to 6.5 s (run 49703046433, against 49696768737).
-- At `1e-6`, the verdicts are as on main (49708955153, against
-  49708944118).
-- At `1e-12`, 3°, tilt 1.5, spin 2 embeds. The other 7 refuse
-  `Uncertified { Departure }` at the depth floor, in cells about ten
-  bands across, in 17 to 85 s rather than about 190 s (49703053743,
-  against 49694642374).
-
-**Not this row's class, filed:**
-- The cut tips (`1v3`/`5v1`) refuse `Budget(Pairs)`:
-  - 3°, tilt 1.5, spin 0 at the default ε and `1e-6`;
-  - 7 of 8 poses at `1e-12`.
-
-  Their cells are one to ten bands across, both presented, and halved
-  evenly. The `1e-12` below-cut refusals are the same reading's. Filed
-  on EMBEDCONE:
+- **The cut needle cone below the cut** (`2v1`/`4v3`): `Budget(Pairs)`
+  at the default ε (3°, tilt 1.5, spin 0) and on all 8 poses at
+  `1e-12`. Every split has `refine` `None`, so no lean rule reaches it.
+  Its long cone cells are halved round the cone by window fraction.
+  Halving them by reach embeds them at the default ε, but it turns five
+  cone-apex rows red. Filed P1 with `design`:
+  `a-cone-cell-whose-speed-varies-eightfold-is-halved-by-window-fraction-so-a-long-cell-beside-a-cut-near-the-apex-is-halved-round-the-cone`.
+- **The cut tips** (`1v3`/`5v1`): `Budget(Pairs)` at 3°, tilt 1.5,
+  spin 0 at the default ε and `1e-6`, and on 7 of 8 poses at `1e-12`.
+  The cells are one to ten bands across, both presented, and halved
+  evenly. Filed on EMBEDCONE:
   `a-needle-cone-cut-a-hundred-thousand-eps-from-its-apex-is-refused-against-its-cut-ellipse-in-cells-a-few-bands-across`.
-- The needle funnel at `1e-6` (the unit funnel now embeds all 127 asks)
-  is cut where the funnel is a few bands across. It refuses
-  `Budget(Pairs)` under the disc lean, under a disc lean bounded at the
-  band, and under the reach rule. A dated section is added to EMBEDCONE's
+- **The needle funnel at `1e-6`**: the unit funnel now embeds all 127
+  asks. The needle funnel is cut where it is a few bands across. Its
+  refusals are dominated by the disc lean, which halves disc cells to
+  10⁻⁴ bands, but bounding the lean at the band does not move them. A
+  dated section is on EMBEDCONE's
   `a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget`.
-  The floor fallback that row's 2026-12-10 note raised is also measured
-  there: it moves no verdict.
-- PR 9027's `Sliver` on the tip (`1v3`/`5v1`) at the default ε now
-  reads `Budget(Pairs)` on main. It is the tip row's pair.
+- PR 9027's `Sliver` on the tip at the default ε now reads
+  `Budget(Pairs)` on main. It is the tip row's pair.

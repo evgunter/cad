@@ -133,18 +133,17 @@ Parked on EMBEDWALK's `a-cell-holding-its-faces-whole-closed-boundary-is-never-h
 
 ## Closed (2026-12-15, EMBEDWALK lane `embedwalk/funnel-rest`)
 
-The trigger fired. EMBEDWALK's lean row closed after PR 9027 (`Refine::disc`)
-and `embedwalk/funnel-rest`. Both funnels were re-measured with the
-gate-log harness on `embedwalk/funnel-rest`'s head (main `2bc8597ba0`
-plus that PR's split-axis change):
+The trigger fired. EMBEDWALK's lean row closed after PR 9027
+(`Refine::disc`). Both funnels were re-measured with the gate-log
+harness on main `2bc8597ba0`:
 
 | ε | refused asks | run |
 |---|---|---|
-| default | 0 of 168 (needle 30, unit 138) | 49719157099 |
-| `1e-12` | 0 of 168 | 49719168240 |
-| `1e-6` | unit funnel 0 of 127; needle funnel 13 of 14 before the 3,000 s cap | 49704862461 |
+| default | 0 of 168 (needle 30, unit 138) | 49728811387 |
+| `1e-12` | 0 of 168 | 49728818593 |
+| `1e-6` | unit funnel 0 of 127; needle funnel 10 of 11 before the 3,000 s cap | 49704990225 |
 
-The `1e-6` needle refusals are a cut where the funnel is a few bands
-across. No split choice moves them. They are traced on
-`a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget`,
+The `1e-6` needle refusals come from a cut where the funnel is a few
+bands across. No split choice that was probed moves them. They are
+traced on `a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget`,
 dated section of 2026-12-15.

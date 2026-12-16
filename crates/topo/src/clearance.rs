@@ -6371,15 +6371,15 @@ enum Axes {
     Relative,
     /// A touching pair's rule. Where the cell's chart line turns a
     /// [`TURN_FLOOR`] or more along one axis only, that axis, whatever its
-    /// metres: this outranks the rules below, and is what narrows the
-    /// turn the certificates need. Else, where an axis's speed at one of
-    /// the cell's nine stations is under an eighth of its most, as toward
-    /// a cone's apex, the axis of greatest reach: its width times the
-    /// most of its speeds at those stations, since there neither the
-    /// speed at the centre nor the cell's fraction of the window reads
-    /// its metres. Else the axis of greatest extent in metres at the
-    /// cell's centre, since the certificates mostly fail on what the
-    /// surface does along its length, not across a narrow strip.
+    /// metres: this outranks the collapse rule below. Else, where the
+    /// chart collapses in the cell — an axis whose speed at one of the
+    /// cell's nine stations is under an eighth of its most, as at a
+    /// cone's apex — the relative rule: there the length across shrinks
+    /// with the length along, so metres alone would only ever halve
+    /// toward the collapse and never narrow the turn the certificates
+    /// need. Else the axis of greatest extent in metres at the cell's
+    /// centre, since the certificates mostly fail on what the surface
+    /// does along its length, not across a narrow strip.
     Metric,
 }
 
@@ -6478,10 +6478,7 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
                 return if axis_v { Axis::V } else { Axis::U };
             }
             if 8.0 * u_least < u_most || 8.0 * v_least < v_most {
-                (
-                    u_most * (cell.u.1 - cell.u.0),
-                    v_most * (cell.v.1 - cell.v.0),
-                )
+                cell.relative(root)
             } else {
                 let j = &jets[1][1];
                 (

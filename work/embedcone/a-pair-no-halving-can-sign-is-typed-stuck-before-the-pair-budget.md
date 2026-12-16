@@ -98,8 +98,9 @@ Two other ways of splitting were probed; both still refuse every ask:
 - Bounding the disc lean at the band (lean past `LEAN` only while the
   disc's cell is wider than the band) leaves both cells about a tenth of
   a band across, both presented with `refine` `None` (run 49696775641).
-- Halving across a cell's greatest reach (PR `embedwalk/funnel-rest`)
-  also refuses every ask (run 49704862461).
+- Halving a long cell across its greatest reach (EMBEDWALK's
+  `a-cone-cell-whose-speed-varies-eightfold-…` probe) also refuses
+  every ask (run 49704862461).
 
 So no split choice reaches these pairs. What would reach them is typing
 them in the band, as the slab caps' row does for faces that share
@@ -108,7 +109,8 @@ nothing
 
 **The floor fallback, re-measured.** The 2026-12-10 note above asked
 whether `split_by` should halve the partner once a cell is at the floor.
-On the `1e-12` needle cone cut `10⁵ ε` from its apex, it turns the part
-below the cut's `Uncertified { Departure }` refusals at the floor into
-`Budget(Pairs)` refusals, at about 310 s each (run 49710582244, against
-49703053743). It moves no verdict and costs more, so it was not built.
+It was probed on the `1e-12` needle cone cut `10⁵ ε` from its apex, with
+long cells halved by reach. There it turns the part below the cut's
+`Uncertified { Departure }` refusals at the floor into `Budget(Pairs)`
+refusals, at about 310 s each (run 49710582244, against 49703053743). It
+moves no verdict and costs more, so it was not built.
