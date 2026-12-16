@@ -623,3 +623,6 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - The carvetail fixture can't pass main's dihedral checks: its walls fold. A fold-free pentagon fixture reaches the gate, but then the cap isn't carried (28/28 asked, probably carry::same_face's vertex_run seeing the swung rulings). Ruling: a 45-minute search for a run-keeping top, else re-pin to the crossing with the cap asked, plus a P3 carry row.
   - Classification: the lily ×2 and the teapot at 1e-12 are known; mesh division end_line is a main-new test the gate refuses (landing census); traced_profile is gate-caused, since main's python job is green.
   - The nextest merge dropped no slow-set line.
+- 2026-12-16 08:02Z (orchestrator): gate lane's sweep on 9444 e099c63643, against the gate 1d77c0819f on the same scope (topo whole plus editor-core's 4 named groups, slow set included): 70 → 43 reds, 0 new, 27 green (the implementer's 26 plus euler).
+  - The flush-line row's census is 10 of 15 green. Still red: three_solids ×4 (moved bridge, moved prism, crossing both wedges, recourse) and the keel fate corner. The row stays open.
+  - Fixture ruling (c) re-sent: re-pin to the fold-free crossing with the cap asked, and a P3 carry row (cause unidentified; not vertex_run).
