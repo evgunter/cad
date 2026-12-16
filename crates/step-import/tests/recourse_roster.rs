@@ -29,6 +29,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("STEP_COLLAPSED_SIDE"),
     NameCarrier::Const("STEP_BAND_SEAM_VERTEX"),
     NameCarrier::Const("STEP_BUILT_SENSE"),
+    NameCarrier::Const("STEP_SPLINE_FOOT"),
     NameCarrier::Const("STEP_EDGE_ON_DESCRIPTION"),
     NameCarrier::Const("STEP_ISO_CIRCLE"),
     NameCarrier::Const("STEP_ISO_ENDS"),

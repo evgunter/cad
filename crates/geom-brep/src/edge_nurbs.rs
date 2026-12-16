@@ -3732,6 +3732,11 @@ fn crossings(
                     far = node;
                 }
             }
+            #[cfg(test)]
+            if crate::pcurve_cache::mutants::crossing_unheld() {
+                found.push(far);
+                continue;
+            }
             let mut on = far;
             if axis == 0 {
                 on.foot.x = k;
@@ -4048,6 +4053,61 @@ mod tests {
     use crate::recourse::Reading;
 
     use super::*;
+
+    /// **A crossing node stands on its knot line.** The path's feet run
+    /// across `u = 0.4` with a crease there (slope 1 before it, 3 after),
+    /// as a carrier crossing a C0 knot line of a spline wall does. The
+    /// halving's far foot stands a float or more past the line, and the
+    /// node `crossings` hands back holds the line's own coordinate across
+    /// it (`u = 0.4` exactly, the other coordinate its foot's), at the
+    /// path fraction the halving found. A node a float off the line
+    /// breaks the image a float short of the knot, and the piece then
+    /// crosses the crease inside it (mutant `crossing-unheld`).
+    #[test]
+    fn a_crossing_node_stands_on_its_knot_line() {
+        let k = 0.4;
+        for axis in [0, 1] {
+            let foot = |at: f64| -> Result<Point2<f64>, PlaneNurbsRefusal> {
+                let d = at - 0.5;
+                let across = k + if d > 0.0 { 3.0 * d } else { d };
+                Ok(if axis == 0 {
+                    Point2::new(across, 0.3)
+                } else {
+                    Point2::new(0.3, across)
+                })
+            };
+            let path: Vec<PathFoot> = [0.0, 1.0]
+                .into_iter()
+                .map(|at| PathFoot {
+                    at,
+                    foot: foot(at).unwrap(),
+                })
+                .collect();
+            let found = crossings(&foot, &path, &[(axis, k)]).unwrap();
+            assert_eq!(found.len(), 1, "axis {axis}: {found:?}");
+            let node = found[0];
+            let far = foot(node.at).unwrap();
+            let (on, other, far_on, far_other) = if axis == 0 {
+                (node.foot.x, node.foot.y, far.x, far.y)
+            } else {
+                (node.foot.y, node.foot.x, far.y, far.x)
+            };
+            assert!(
+                far_on > k,
+                "axis {axis}: the far foot {far_on:e} is past the line"
+            );
+            assert!(
+                on.to_bits() == k.to_bits(),
+                "axis {axis}: the node stands at {on:e}, not on the line {k:e}"
+            );
+            assert!(other.to_bits() == far_other.to_bits(), "axis {axis}");
+            assert!(
+                node.at > 0.5 && node.at - 0.5 < 1e-15,
+                "axis {axis}: {}",
+                node.at
+            );
+        }
+    }
 
     /// **The sub-arc locator reads every joint exactly.** For `m` from 1
     /// to 12 uniform sub-arcs: each joint `k/m` ([`sub_arc_joint`]) reads
