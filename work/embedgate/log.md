@@ -637,3 +637,6 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - Tally: 39 gate-before; 1 merge-new, the crossing-lofts carvetail pin, fixed on 9444 with the fold-free swung notch; 25 main-new tests the gate refuses; 3 unfinished on the gate after 40 minutes or more.
   - The kernel job lost its runner a 4th time. Cause: a main-merge diff runs the whole kernel partition, 15,177 tests, on one runner, and it dies at 80–85 minutes; the partial run had covered 9,027.
   - Instead I dispatched the nightly at a5e6247f6d (run 49857756573: ref input, force, writes nothing), for the full suite sharded, to diff against main's 05:23Z nightly.
+- 2026-12-16 18:16Z (orchestrator): the gate lane found why the kernel runner is lost. sweep a_rigid_turn_keeps_a_slivers_volume::a_turned_sliver_validates_and_measures_its_own_volume grows without bound under the gate, ~1.3 GB/min, OOM at 13.7 GB locally; green on main.
+  - It was already SIGKILLed in 9426's kernel job (153029733005, 2273/8224 run), so the gate's 'finished' kernel jobs since then were partial, and my k26n baseline is partial. I'm re-basing on the dispatched nightly.
+  - Ruling: a P1 row (unbounded growth is a fail-loud defect: limits refuse typed); no skip or slow-set hiding. The lane digs to find the pose and the structure; a small bounded fix goes on 9444, otherwise its own unit.
