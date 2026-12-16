@@ -13600,7 +13600,10 @@ pub(crate) fn tmp_gate<
     door: &str,
 ) {
     let body = of.body();
-    let scalar = std::any::type_name::<T>().rsplit("::").next().unwrap_or("?");
+    let scalar = std::any::type_name::<T>()
+        .rsplit("::")
+        .next()
+        .unwrap_or("?");
     let test = std::thread::current().name().unwrap_or("?").to_string();
     for (solid, _) in body.solids() {
         let faces = body.faces_of_solid(solid).unwrap_or_default();

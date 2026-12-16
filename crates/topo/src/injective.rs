@@ -18891,9 +18891,32 @@ fn sign_on(
                                     unreachable!()
                                 };
                                 listed
-                                    && psi.graph_value(*root).is_some_and(|x| {
-                                        is_zero(x / psi.gradient_norm(), band)
-                                    })
+                                    && psi
+                                        .graph_value(*root)
+                                        .is_some_and(|x| is_zero(x / psi.gradient_norm(), band))
+                            }
+                            "midslope" | "noslope" => {
+                                let Psi::Graph {
+                                    m,
+                                    t: tt,
+                                    slope,
+                                    root,
+                                    ..
+                                } = *psi
+                                else {
+                                    unreachable!()
+                                };
+                                let w = p.corner(*s, *t) - root;
+                                let sl = if mutant == "midslope" {
+                                    at(mid(slope))
+                                } else {
+                                    at(0.0)
+                                };
+                                listed
+                                    && is_zero(
+                                        (m.dot(w) - tt.dot(w) * sl) / psi.gradient_norm(),
+                                        band,
+                                    )
                             }
                             _ => by_value,
                         }
@@ -21757,6 +21780,11 @@ fn graph_pieces<'a>(
                 .min_by(|a, b| a.1.total_cmp(&b.1))
         })
         .map_or(middle, |(u, _)| at(u));
+    let root = if std::env::var("TMP_MUTANT").as_deref() == Ok("middle") {
+        middle
+    } else {
+        root
+    };
     let root = carrier.eval(root);
     let d = arc_deriv(carrier, piece);
     // The graph over `t`: `t` is a choice, not a premise. Whichever it
@@ -37579,6 +37607,8 @@ mod presentation_rows {
             })
         };
         for (&(d, apart), surface) in legs.iter().zip(&surfaces) {
+            eprintln!("TMPLEG d={d:e} parted={} want={apart}", parted(&quadrant(surface)));
+            if std::env::var("TMP_LEGS").is_ok() { continue; }
             assert_eq!(
                 parted(&quadrant(surface)),
                 apart,
