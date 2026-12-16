@@ -39,9 +39,14 @@ fn wedge(theta: f64) -> Vec<LoopEdge<f64>> {
 /// The azimuthal width the arm answered, read back from the area
 /// (`area = 2R²·Δu` for a pole-to-pole lune).
 fn du_of(edges: &[LoopEdge<f64>], sense: bool) -> f64 {
-    curved_face(&sphere(), edges, sense, band())
-        .expect("measured")
-        .area
+    curved_face(
+        &sphere(),
+        edges,
+        crate::FaceSense::of_same_sense(sense),
+        band(),
+    )
+    .expect("measured")
+    .area
         / (2.0 * RS * RS)
 }
 
@@ -136,7 +141,12 @@ fn the_two_lunes_of_a_split_ball_sum_to_the_whole_ball() {
         );
         let v: f64 = [&fwd, &rev]
             .into_iter()
-            .map(|e| curved_face(&sphere(), e, true, band()).unwrap().flux / 3.0)
+            .map(|e| {
+                curved_face(&sphere(), e, crate::FaceSense::ALONG, band())
+                    .unwrap()
+                    .flux
+                    / 3.0
+            })
             .sum();
         let exact = 4.0 / 3.0 * PI * RS.powi(3);
         assert!(
@@ -194,7 +204,7 @@ fn an_off_origin_tilted_ball_of_another_radius_reads_the_same_width() {
                 great_on(c, r, axis, u_ref, theta, -FRAC_PI_2, FRAC_PI_2, 1, 0),
             ];
             let want = if sense { theta } else { TAU - theta };
-            let got = curved_face(&s, &edges, sense, band())
+            let got = curved_face(&s, &edges, crate::FaceSense::of_same_sense(sense), band())
                 .expect("measured")
                 .area
                 / (2.0 * r * r);
@@ -218,7 +228,7 @@ fn the_hairline_ladder_is_decided_by_the_cusp_alone() {
     let mut seen = Vec::new();
     for f in [0.25_f64, 0.5, 1.0, 2.0, 5.0, 9.0, 10.0, 11.0, 20.0, 1e3] {
         let theta = f * z;
-        let got = curved_face(&sphere(), &wedge(theta), true, band());
+        let got = curved_face(&sphere(), &wedge(theta), crate::FaceSense::ALONG, band());
         let tag = match &got {
             Ok(fc) => {
                 let du = fc.area / (2.0 * RS * RS);
@@ -274,7 +284,7 @@ fn a_hairline_wedge_and_a_slit_refuse_as_cusps() {
     let delta = 0.5 * eps() / RS;
     for theta in [delta, TAU - delta] {
         assert_eq!(
-            curved_face(&sphere(), &wedge(theta), true, band()).map(|_| ()),
+            curved_face(&sphere(), &wedge(theta), crate::FaceSense::ALONG, band()).map(|_| ()),
             Err(PropsError::SphereLoop {
                 what: "props_sphere_loop_cusp"
             }),
@@ -294,7 +304,7 @@ fn meridian_arcs_that_never_reach_the_poles_refuse_as_an_open_loop() {
         great(FRAC_PI_2, -FRAC_PI_4, FRAC_PI_4, 1, 0),
     ];
     assert_eq!(
-        curved_face(&sphere(), &edges, true, band()).map(|_| ()),
+        curved_face(&sphere(), &edges, crate::FaceSense::ALONG, band()).map(|_| ()),
         Err(PropsError::SphereLoop {
             what: "props_loop_closed"
         })
@@ -313,7 +323,7 @@ fn a_wedge_whose_meridians_are_split_measures_the_lune() {
         great(FRAC_PI_2, -FRAC_PI_2, 0.0, 2, 3),
         great(FRAC_PI_2, 0.0, FRAC_PI_2, 3, 0),
     ];
-    let area = curved_face(&sphere(), &four, true, band())
+    let area = curved_face(&sphere(), &four, crate::FaceSense::ALONG, band())
         .expect("the quarter lune")
         .area;
     let exact = 2.0 * RS * RS * FRAC_PI_2;

@@ -1189,7 +1189,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
                 Wearer {
                     record: record.surface,
                     face: f,
-                    facing: record.sense,
+                    facing: record.sense.same_sense(),
                     moves: moved_closure(self, &[f]),
                 }
             })
@@ -1304,7 +1304,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
                 None => class.push(Wearer {
                     record: record.surface,
                     face: f,
-                    facing: record.sense,
+                    facing: record.sense.same_sense(),
                     moves: moved_closure(self, &on),
                 }),
             }

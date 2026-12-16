@@ -2670,7 +2670,7 @@ pub(crate) fn selection_ball<T: geom_brep::ScalarLanes>(
 /// k-lint. `Zero` is fixed: a grazing incidence grazes from either
 /// side, so the retry it triggers is sense-independent.
 const fn oriented(sign: Sign, sense: geom_brep::FaceSense) -> Sign {
-    if sense {
+    if sense.same_sense() {
         sign
     } else {
         match sign {

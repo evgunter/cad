@@ -758,7 +758,7 @@ pub(super) fn bisector_datum<T: Decide>(
     let grows = (other == Sign::Positive) == (piercing == Operand::A);
     Ok(Some(geom_brep::OutwardNormal::from_chart(
         on.1,
-        grows == outward,
+        geom_brep::FaceSense::of_same_sense(grows == outward),
     )))
 }
 

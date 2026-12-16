@@ -642,7 +642,7 @@ impl End {
 
 /// **A face's boundary, lifted**: its sense, its edges with their chart
 /// images, its vertices, and its own extent in its chart.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub(crate) struct Boundary {
     pub(crate) sense: geom_brep::FaceSense,
     pub(crate) edges: Vec<Rim>,
@@ -761,6 +761,26 @@ pub(crate) struct Boundary {
     /// reaches no reading that asks one): a reading that asks then
     /// decides nothing.
     pub(crate) facts: Option<Facts>,
+}
+
+/// The empty boundary a row builds from: no edges, no extent, and the
+/// reversed sense the `bool` field defaulted to before it was a
+/// [`geom_brep::FaceSense`].
+impl Default for Boundary {
+    fn default() -> Self {
+        Self {
+            sense: geom_brep::FaceSense::AGAINST,
+            edges: Vec::new(),
+            vertices: BTreeMap::new(),
+            extent: None,
+            unmet: None,
+            loops: [None, None],
+            closes: false,
+            corners: Vec::new(),
+            outer: None,
+            facts: None,
+        }
+    }
 }
 
 /// **Tier 3's facts on one face, as the question reads them**
@@ -19665,7 +19685,7 @@ fn first_order(
     if classes.iter().all(|(_, class)| class.is_none())
         && let Some(shared) = qxs.iter().find_map(|qx| {
             qys.iter()
-                .find_map(|qy| cusp(x, near, qx, qy, y.boundary.sense, band))
+                .find_map(|qy| cusp(x, near, qx, qy, y.boundary.sense.same_sense(), band))
         })
     {
         return Outcome::Cusp { shared };
@@ -21887,7 +21907,7 @@ fn cusp(
         return None;
     };
     let nx = px.shared_normal(x.boundary.sense)?;
-    let ny = py.shared_normal(y_sense)?;
+    let ny = py.shared_normal(geom_brep::FaceSense::of_same_sense(y_sense))?;
     let gap = lift(nx + ny).norm() * x.ball.reach();
     if !matches!(
         decide(SELF_INTERSECTION_CUSP, Margin::of(gap), band),

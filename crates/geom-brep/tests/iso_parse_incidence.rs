@@ -422,7 +422,7 @@ fn a_cone_sector_through_its_apex_measures() {
             "the sector's iso parse at {scalar}"
         );
         assert_eq!(
-            curved_face_loops(&surface, &[&edges], true, band()).map(|_| ()),
+            curved_face_loops(&surface, &[&edges], crate::FaceSense::ALONG, band()).map(|_| ()),
             Ok(()),
             "the sector's flux at {scalar}"
         );

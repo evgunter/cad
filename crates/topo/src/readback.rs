@@ -292,7 +292,7 @@ pub fn face_pose<T: Real>(body: &Body<T>, face: FaceKey) -> Result<Pose<T>, Read
         origin,
         axis,
         u_ref: Some(u_ref),
-        sense,
+        geom_brep::FaceSense::of_same_sense(sense),
     };
     match surface {
         Surface::Plane {
@@ -580,7 +580,7 @@ pub fn edge_pose<T: Real>(body: &Body<T>, edge: EdgeKey) -> Result<Pose<T>, Read
             origin: *origin,
             axis: dir.get(),
             u_ref: None,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         }),
         ellipse @ Curve3::Ellipse(the_ellipse @ geom::Ellipse { .. }) => {
             let geom::Line { origin, dir } = the_ellipse.centre().axis_line();
@@ -588,7 +588,7 @@ pub fn edge_pose<T: Real>(body: &Body<T>, edge: EdgeKey) -> Result<Pose<T>, Read
                 origin,
                 axis: dir.get(),
                 u_ref: ellipse.major_frame().map(|f| f.major_dir),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             })
         }
         Curve3::Circle(circle) => {
@@ -597,7 +597,7 @@ pub fn edge_pose<T: Real>(body: &Body<T>, edge: EdgeKey) -> Result<Pose<T>, Read
                 origin,
                 axis: dir.get(),
                 u_ref: Some(circle.u_ref()),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             })
         }
         // The spiric's frame is a canonical one: the torus centre, its
@@ -607,7 +607,7 @@ pub fn edge_pose<T: Real>(body: &Body<T>, edge: EdgeKey) -> Result<Pose<T>, Read
             origin: frame.origin(),
             axis: frame.axis(),
             u_ref: Some(frame.u_ref()),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         }),
         Curve3::Nurbs(_) | Curve3::Periodic(_) => Err(ReadbackError::NoCanonicalFrame {
             carrier: "nurbs curve",

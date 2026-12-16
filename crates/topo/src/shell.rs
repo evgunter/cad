@@ -5572,7 +5572,7 @@ fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: Band) -> boo
 /// read out of its walk.
 #[track_caller]
 fn inward<T: Real>(body: &Body<T>, face: FaceKey, thickness: T) -> T {
-    if proven(&body.faces, face, EntityId::Face).sense {
+    if (proven(&body.faces, face, EntityId::Face).sense).same_sense() {
         -thickness
     } else {
         thickness

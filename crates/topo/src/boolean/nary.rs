@@ -965,7 +965,7 @@ fn one_description_per_class<T: Decide + AtRestPolicy>(
             .entry(nb)
             .or_default()
             .extend(crate::one_record::moved_closure(bodies[v.b], &[fb]));
-        let agree = crate::one_record::charts_agree(aligned, [a.sense, b.sense]);
+        let agree = crate::one_record::charts_agree(aligned, [a.sense.same_sense(), b.sense]);
         links.push((na, nb, agree, (v.a, fa), (v.b, fb)));
     }
     // Each member's records in its face order.

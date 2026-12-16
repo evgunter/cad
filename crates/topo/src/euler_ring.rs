@@ -996,7 +996,8 @@ impl<T: Decide> Body<T> {
         let described = vouch(self, &kill)?;
         let ring_halves = kill.moving;
         let f1_sense = crate::live::proven(&self.faces, f1, EntityId::Face).sense;
-        let stand = one_payload && self.sides_agree(f1_surface, f2_data.sense, f1_sense);
+        let stand =
+            one_payload && self.sides_agree.same_sense()(f1_surface, f2_data.sense, f1_sense);
         let rows = self.plan_moved_rows(
             &ring_halves,
             stand,
@@ -1186,7 +1187,7 @@ impl<T: Decide> Body<T> {
         let to_data = lookup(&self.faces, to_face, EntityId::Face, Arg("to_face"))?;
         let to_surface = to_data.surface;
         let stand = self.same_chart(from_surface, to_surface)
-            && self.sides_agree(to_surface, from_data.sense, to_data.sense);
+            && self.sides_agree.same_sense()(to_surface, from_data.sense, to_data.sense);
         if to_data.shell != from_shell {
             return Err(EulerOpError::CrossShell {
                 f1: from_face,

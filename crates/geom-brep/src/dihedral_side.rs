@@ -1212,12 +1212,21 @@ mod tests {
         let uv = (0.25, 0.5);
         let p = chart.eval(uv.0, uv.1);
         let reach = fixture_lever(1.0);
-        let at_f64 = chart_point_normal_at(&chart, true, uv, p, reach, "a_row", band()).unwrap();
+        let at_f64 = chart_point_normal_at(
+            &chart,
+            crate::FaceSense::ALONG,
+            uv,
+            p,
+            reach,
+            "a_row",
+            band(),
+        )
+        .unwrap();
         let seeded = |x: f64| Dual64::new(x, 1e3 * (0.37 - x) * (0.9 + x));
         let dual = chart.map_scalar(seeded);
         let (normal, arm): (OutwardNormal<f64>, Lever<f64>) = chart_point_normal_at(
             &dual.value_view(),
-            true,
+            crate::FaceSense::ALONG,
             uv,
             p.map(seeded).map(Real::without_tangent),
             reach,
@@ -1236,7 +1245,7 @@ mod tests {
         );
         let frozen = chart_point_normal(
             &dual,
-            true,
+            crate::FaceSense::ALONG,
             (Dual64::constant(uv.0), Dual64::constant(uv.1)),
             p.map(seeded),
             fixture_lever(Dual64::constant(1.0)),
@@ -1404,7 +1413,12 @@ mod tests {
             // walks `−x`.
             for (sense, t) in [(true, X), (false, -X)] {
                 assert_eq!(
-                    side(face(&w, sense), face(&floor, true), ON_EDGE, t),
+                    side(
+                        face(&w, crate::FaceSense::of_same_sense(sense)),
+                        face(&floor, crate::FaceSense::ALONG),
+                        ON_EDGE,
+                        t
+                    ),
                     Ok(want),
                     "rise {rise}, wall sense {sense}"
                 );
@@ -1414,7 +1428,12 @@ mod tests {
                 FaceSide::Material => FaceSide::Outside,
             };
             assert_eq!(
-                side(face(&w, true), face(&floor, false), ON_EDGE, X),
+                side(
+                    face(&w, crate::FaceSense::ALONG),
+                    face(&floor, crate::FaceSense::AGAINST),
+                    ON_EDGE,
+                    X
+                ),
                 Ok(flipped),
                 "rise {rise}, floor sense false"
             );
@@ -1429,8 +1448,8 @@ mod tests {
         let read = |half| {
             let walk = EdgeWalk::of_half(X, half);
             dihedral_side(
-                face(&w, true),
-                face(&floor, true),
+                face(&w, crate::FaceSense::ALONG),
+                face(&floor, crate::FaceSense::ALONG),
                 ON_EDGE,
                 walk,
                 fixture_lever(1.0),
@@ -1450,12 +1469,22 @@ mod tests {
     fn a_plane_reads_its_side_of_a_spline_wall() {
         let (floor, w) = (floor(), floor_wall(1.0));
         assert_eq!(
-            side(face(&floor, true), face(&w, true), ON_EDGE, X),
+            side(
+                face(&floor, crate::FaceSense::ALONG),
+                face(&w, crate::FaceSense::ALONG),
+                ON_EDGE,
+                X
+            ),
             Ok(FaceSide::Material),
             "the strip under the wall"
         );
         assert_eq!(
-            side(face(&floor, true), face(&w, true), ON_EDGE, -X),
+            side(
+                face(&floor, crate::FaceSense::ALONG),
+                face(&w, crate::FaceSense::ALONG),
+                ON_EDGE,
+                -X
+            ),
             Ok(FaceSide::Outside),
             "the strip behind it"
         );
@@ -1469,7 +1498,12 @@ mod tests {
         for (flare, want) in [(1.0, FaceSide::Outside), (-1.0, FaceSide::Material)] {
             let w = ruling_wall(flare);
             assert_eq!(
-                side(face(&w, true), face(&cyl, true), ON_RULING, Z),
+                side(
+                    face(&w, crate::FaceSense::ALONG),
+                    face(&cyl, crate::FaceSense::ALONG),
+                    ON_RULING,
+                    Z
+                ),
                 Ok(want),
                 "flare {flare}"
             );
@@ -1480,12 +1514,22 @@ mod tests {
         // does not.
         let w = ruling_wall(1.0);
         assert_eq!(
-            side(face(&cyl, true), face(&w, true), ON_RULING, Z),
+            side(
+                face(&cyl, crate::FaceSense::ALONG),
+                face(&w, crate::FaceSense::ALONG),
+                ON_RULING,
+                Z
+            ),
             Ok(FaceSide::Material),
             "the cylinder toward −y"
         );
         assert_eq!(
-            side(face(&cyl, true), face(&w, true), ON_RULING, -Z),
+            side(
+                face(&cyl, crate::FaceSense::ALONG),
+                face(&w, crate::FaceSense::ALONG),
+                ON_RULING,
+                -Z
+            ),
             Ok(FaceSide::Outside),
             "the cylinder toward +y"
         );
@@ -1499,7 +1543,12 @@ mod tests {
         let floor = floor();
         assert!(
             matches!(
-                side(face(&floor_wall(0.0), true), face(&floor, true), ON_EDGE, X),
+                side(
+                    face(&floor_wall(0.0), crate::FaceSense::ALONG),
+                    face(&floor, crate::FaceSense::ALONG),
+                    ON_EDGE,
+                    X
+                ),
                 Err(SideEscalation::Tangent(_))
             ),
             "a tangent wall"
@@ -1509,8 +1558,8 @@ mod tests {
         // the unit reach is about the rise: placed inside the band.
         let rise = in_band();
         match side(
-            face(&floor_wall(rise), true),
-            face(&floor, true),
+            face(&floor_wall(rise), crate::FaceSense::ALONG),
+            face(&floor, crate::FaceSense::ALONG),
             ON_EDGE,
             X,
         ) {
@@ -1532,7 +1581,13 @@ mod tests {
         let rise = in_band();
         let reach = 10.0 * band().escalate() / rise;
         let near = floor_wall(rise);
-        match side_at(face(&near, true), face(&floor(), true), ON_EDGE, X, reach) {
+        match side_at(
+            face(&near, crate::FaceSense::ALONG),
+            face(&floor(), crate::FaceSense::ALONG),
+            ON_EDGE,
+            X,
+            reach,
+        ) {
             Err(SideEscalation::Lever(e)) => {
                 assert_eq!(e.rung(), crate::LeverRung::Reading, "the reading escalates");
             }
@@ -1549,7 +1604,12 @@ mod tests {
         let off = Point3::new(0.3, -in_band(), 0.0);
         assert!(
             matches!(
-                side(face(&floor_wall(1.0), true), face(&floor(), true), off, X),
+                side(
+                    face(&floor_wall(1.0), crate::FaceSense::ALONG),
+                    face(&floor(), crate::FaceSense::ALONG),
+                    off,
+                    X
+                ),
                 Err(SideEscalation::FootUndecided {
                     role: SideRole::Departing,
                     ..
@@ -1566,7 +1626,12 @@ mod tests {
         let off = Point3::new(0.3, -0.2, 0.0);
         assert!(
             matches!(
-                side(face(&floor_wall(1.0), true), face(&floor(), true), off, X),
+                side(
+                    face(&floor_wall(1.0), crate::FaceSense::ALONG),
+                    face(&floor(), crate::FaceSense::ALONG),
+                    off,
+                    X
+                ),
                 Err(SideEscalation::OffFace {
                     role: SideRole::Departing,
                     ..
@@ -1584,8 +1649,8 @@ mod tests {
         let walk = EdgeWalk::of_half(X, EdgeHalf::HePlus);
         assert_eq!(
             dihedral_side(
-                face(&floor, true),
-                face(&w, true),
+                face(&floor, crate::FaceSense::ALONG),
+                face(&w, crate::FaceSense::ALONG),
                 ON_EDGE,
                 walk,
                 fixture_lever(1.0),
@@ -1597,8 +1662,8 @@ mod tests {
         let tilted = plane(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, -1.0, 1.0), X);
         assert_eq!(
             dihedral_side(
-                face(&tilted, true),
-                face(&floor, true),
+                face(&tilted, crate::FaceSense::ALONG),
+                face(&floor, crate::FaceSense::ALONG),
                 ON_EDGE,
                 walk,
                 fixture_lever(1.0),
@@ -1618,7 +1683,12 @@ mod tests {
     fn each_half_of_a_creased_carrier_escalates_on_the_crease() {
         let (c, floor) = (creased(), floor());
         for (half, walk) in [("lower", -X), ("upper", X)] {
-            let got = side(face(&c, true), face(&floor, true), ON_EDGE, walk);
+            let got = side(
+                face(&c, crate::FaceSense::ALONG),
+                face(&floor, crate::FaceSense::ALONG),
+                ON_EDGE,
+                walk,
+            );
             assert!(
                 matches!(
                     got,
@@ -1643,7 +1713,14 @@ mod tests {
         // The lower half's outward normal is ∝ (0, 1, 1), so walking
         // (0, −1, 1) its interior lies toward +x.
         let t = Vec3::new(0.0, -1.0, 1.0);
-        let read = |t| side(face(&c, true), face(&cut, true), p, t);
+        let read = |t| {
+            side(
+                face(&c, crate::FaceSense::ALONG),
+                face(&cut, crate::FaceSense::ALONG),
+                p,
+                t,
+            )
+        };
         assert_eq!(read(t), Ok(FaceSide::Outside), "toward +x");
         assert_eq!(read(-t), Ok(FaceSide::Material), "toward −x");
     }
@@ -1658,8 +1735,18 @@ mod tests {
         // the band of the lower face too, so a point of its rim edge.
         let a = band().zero() / 10.0;
         let p = Point3::new(0.3, a, a);
-        let knot = side(face(&creased(), true), face(&floor, true), p, -X);
-        let kink = side(face(&kinked(), true), face(&floor, true), p, -X);
+        let knot = side(
+            face(&creased(), crate::FaceSense::ALONG),
+            face(&floor, crate::FaceSense::ALONG),
+            p,
+            -X,
+        );
+        let kink = side(
+            face(&kinked(), crate::FaceSense::ALONG),
+            face(&floor, crate::FaceSense::ALONG),
+            p,
+            -X,
+        );
         assert!(is_crease(knot), "the knot-run fold read {knot:?}");
         assert!(is_crease(kink), "the coincident-row fold read {kink:?}");
     }
@@ -1670,7 +1757,12 @@ mod tests {
     #[test]
     fn a_point_on_a_kinked_chart_is_not_refused_off_it() {
         let on = Point3::new(0.3, 1e-3, 1e-3);
-        let got = side(face(&kinked(), true), face(&floor(), true), on, X);
+        let got = side(
+            face(&kinked(), crate::FaceSense::ALONG),
+            face(&floor(), crate::FaceSense::ALONG),
+            on,
+            X,
+        );
         assert!(is_crease(got), "a point on the chart read {got:?}");
     }
 
@@ -1698,7 +1790,12 @@ mod tests {
     #[test]
     fn a_closed_charts_seam_escalates() {
         let fin = ruled(quadratic(), &[(0.0, 0.0), (1.0, 1.0), (0.0, 0.0)]);
-        let got = side(face(&fin, true), face(&floor(), true), ON_EDGE, X);
+        let got = side(
+            face(&fin, crate::FaceSense::ALONG),
+            face(&floor(), crate::FaceSense::ALONG),
+            ON_EDGE,
+            X,
+        );
         assert!(is_crease(got), "the seam read {got:?}");
     }
 
@@ -1721,7 +1818,12 @@ mod tests {
             ],
         );
         let cut = plane(Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 1.0), X);
-        let got = side(face(&loop_, true), face(&cut, true), ON_EDGE, X);
+        let got = side(
+            face(&loop_, crate::FaceSense::ALONG),
+            face(&cut, crate::FaceSense::ALONG),
+            ON_EDGE,
+            X,
+        );
         assert!(is_crease(got), "the C1 seam read {got:?}");
     }
 
@@ -1754,7 +1856,7 @@ mod tests {
         let arm = crate::sector_shape::CornerArm::of(ro, rn);
         chart_normal_beside(
             chart,
-            true,
+            crate::FaceSense::ALONG,
             (u, v),
             [&a, &b],
             ((own, next), arm),

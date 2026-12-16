@@ -7108,7 +7108,7 @@ impl GluedClasses {
                 };
                 let agree = crate::one_record::charts_agree(
                     glue.aligned() != subtracts,
-                    [fa.sense, b_sense],
+                    [fa.sense.same_sense(), b_sense],
                 );
                 let lowered = |side: Operand, operand: &Body<T>, f: FaceKey, record| {
                     crate::one_record::moved_closure(operand, &[f])
@@ -7147,7 +7147,7 @@ impl GluedClasses {
             let sense = result
                 .faces()
                 .find(|(_, g)| g.surface == first)
-                .is_none_or(|(f, _)| result.proven_face(f).record().sense);
+                .is_none_or(|(f, _)| result.proven_face(f).record().sense.same_sense());
             facing.insert(first, sense);
             let mut members = vec![first];
             let mut pending = vec![first];

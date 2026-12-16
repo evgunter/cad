@@ -113,8 +113,13 @@ fn the_natural_wedge_measures_at_four_angles_both_senses_both_directions() {
             for sense in [true, false] {
                 let du = covered(theta, reversed, sense);
                 let kind = format!("theta = {theta:.6}, reversed = {reversed}, sense = {sense}");
-                let fc = curved_face(&sphere::<f64>(), &wedge(theta, reversed), sense, band)
-                    .unwrap_or_else(|e| panic!("{kind}: refused: {e:?}"));
+                let fc = curved_face(
+                    &sphere::<f64>(),
+                    &wedge(theta, reversed),
+                    crate::FaceSense::of_same_sense(sense),
+                    band,
+                )
+                .unwrap_or_else(|e| panic!("{kind}: refused: {e:?}"));
                 let area = 2.0 * RS * RS * du;
                 let rel = (fc.area - area).abs() / area;
                 assert!(
@@ -156,7 +161,13 @@ fn the_covered_arc_is_the_one_the_loops_vector_area_points_into() {
                 let kind = format!("theta = {theta:.6}, reversed = {reversed}, sense = {sense}");
                 let edges = wedge::<f64>(theta, reversed);
                 // The arm's Δu, read back from its area.
-                let fc = curved_face(&sphere::<f64>(), &edges, sense, band).unwrap();
+                let fc = curved_face(
+                    &sphere::<f64>(),
+                    &edges,
+                    crate::FaceSense::of_same_sense(sense),
+                    band,
+                )
+                .unwrap();
                 let du = fc.area / (2.0 * RS * RS);
                 let (u0, u1) = covered_interval(theta, reversed, sense);
                 assert!(
@@ -206,7 +217,8 @@ fn a_split_meridian_wedge_measures_the_quarter_lune() {
         great(0.0, 0.0, -FRAC_PI_2, 1, 2),
         great(FRAC_PI_2, -FRAC_PI_2, FRAC_PI_2, 2, 0),
     ];
-    let fc = curved_face(&sphere::<f64>(), &three, true, band).expect("the quarter lune");
+    let fc = curved_face(&sphere::<f64>(), &three, crate::FaceSense::ALONG, band)
+        .expect("the quarter lune");
     let exact = 2.0 * RS * RS * FRAC_PI_2;
     assert!(
         (fc.area - exact).abs() / exact < 1e-12,
@@ -231,7 +243,8 @@ fn three_coplanar_meridians_still_measure_the_hemisphere() {
         great(0.0, 0.0, -FRAC_PI_2, 1, 2),
         great(PI, -FRAC_PI_2, FRAC_PI_2, 2, 0),
     ];
-    let fc = curved_face(&sphere::<f64>(), &three, true, band).expect("the two-band face");
+    let fc = curved_face(&sphere::<f64>(), &three, crate::FaceSense::ALONG, band)
+        .expect("the two-band face");
     let exact = 2.0 * PI * RS * RS;
     assert!(
         (fc.area - exact).abs() / exact < 1e-12,
@@ -286,7 +299,13 @@ fn a_coplanar_slit_refuses_typed_in_both_senses() {
     ];
     for sense in [true, false] {
         assert_eq!(
-            curved_face(&sphere::<f64>(), &slit, sense, band).map(|_| ()),
+            curved_face(
+                &sphere::<f64>(),
+                &slit,
+                crate::FaceSense::of_same_sense(sense),
+                band
+            )
+            .map(|_| ()),
             Err(PropsError::SphereLoop {
                 what: "props_sphere_loop_cusp"
             }),
@@ -309,7 +328,13 @@ fn the_hemisphere_at_pi_measures_bitwise() {
         (false, 0xbeda5a84d380747e_u64),
     ] {
         for reversed in [false, true] {
-            let fc = curved_face(&sphere::<f64>(), &wedge(PI, reversed), sense, band).unwrap();
+            let fc = curved_face(
+                &sphere::<f64>(),
+                &wedge(PI, reversed),
+                crate::FaceSense::of_same_sense(sense),
+                band,
+            )
+            .unwrap();
             assert_eq!(
                 fc.area.to_bits(),
                 0x3f4496b7c53c5b02,
@@ -370,7 +395,7 @@ fn a_meridian_carrier_within_the_closure_slack_measures_and_past_it_escalates() 
         great::<f64>(0.0, FRAC_PI_2, -FRAC_PI_2, 0, 1),
         leaned_meridian(theta, within, 1, 0),
     ];
-    let fc = curved_face(&sphere::<f64>(), &edges, true, band)
+    let fc = curved_face(&sphere::<f64>(), &edges, crate::FaceSense::ALONG, band)
         .expect("a lean inside the coincidence band is a meridian");
     let exact = 2.0 * RS * RS * theta;
     let rel = (fc.area - exact).abs() / exact;
@@ -384,7 +409,7 @@ fn a_meridian_carrier_within_the_closure_slack_measures_and_past_it_escalates() 
         great::<f64>(0.0, FRAC_PI_2, -FRAC_PI_2, 0, 1),
         leaned_meridian(theta, past, 1, 0),
     ];
-    match curved_face(&sphere::<f64>(), &edges, true, band) {
+    match curved_face(&sphere::<f64>(), &edges, crate::FaceSense::ALONG, band) {
         Err(PropsError::Escalated { cause, .. }) => assert_eq!(
             cause.predicate,
             Some("props_loop_closed"),
@@ -408,8 +433,13 @@ fn the_wedge_arm_encloses_the_closed_form_at_interval() {
                 let du = covered(theta, reversed, sense);
                 let kind = format!("theta = {theta:.6}, reversed = {reversed}, sense = {sense}");
                 let edges: Vec<LoopEdge<Interval>> = wedge(theta, reversed);
-                let fc = curved_face(&sphere::<Interval>(), &edges, sense, band)
-                    .unwrap_or_else(|e| panic!("{kind}: refused at interval: {e:?}"));
+                let fc = curved_face(
+                    &sphere::<Interval>(),
+                    &edges,
+                    crate::FaceSense::of_same_sense(sense),
+                    band,
+                )
+                .unwrap_or_else(|e| panic!("{kind}: refused at interval: {e:?}"));
                 let exact = 2.0 * RS * RS * du;
                 let (lo, hi) = (fc.area.lo(), fc.area.hi());
                 assert!(

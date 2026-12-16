@@ -7526,7 +7526,7 @@ fn one_record_overlap<T: geom_brep::ScalarLanes>(
 ) -> Result<crate::chart_region::ChartOverlap, ChartRegionError> {
     use crate::chart_region::ChartOverlap;
     let sense = |f| proven(&body.faces, f, EntityId::Face).sense;
-    let facing = Facing::of_senses(sense(fa), sense(fb));
+    let facing = (Facing::of_senses).same_sense()(sense(fa), sense(fb));
     match read {
         Err(refusal @ (ChartRegionError::Escalated(_) | ChartRegionError::Corrupt)) => Err(refusal),
         Err(refusal) => match face_interiors_meet(body, geo, fa, fb, facing, band) {

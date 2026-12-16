@@ -1551,7 +1551,7 @@ impl<T: Decide> Body<T> {
                 proven(&self.faces, f1, EntityId::Face),
                 proven(&self.faces, f2, EntityId::Face),
             );
-            !self.sides_agree(surviving.surface, dying.sense, surviving.sense)
+            !self.sides_agree.same_sense()(surviving.surface, dying.sense, surviving.sense)
         };
         // `b = next(he)` is the cycle's second member, so the walk
         // proved it and it wants no check of its own — and it is
@@ -1940,8 +1940,12 @@ impl<T: Decide> Body<T> {
         // normal (interior-left), and as an outer loop it winds
         // counter-clockwise about the new face's, so on the parent's
         // chart the new face takes the parent's bit negated.
-        let resolved =
-            self.resolve_face_surface(&surface, old_face, (inherit_surface, inherit_sense), side)?;
+        let resolved = self.resolve_face_surface(
+            &surface,
+            old_face,
+            (inherit_surface, inherit_sense.same_sense()),
+            side,
+        )?;
         let ring_halves = self.whole_cycle(ring);
         self.vouch_move(
             door,
@@ -1953,7 +1957,7 @@ impl<T: Decide> Body<T> {
             None,
         )?;
         let stand = resolved.on_parent_chart
-            && self.sides_agree(inherit_surface, inherit_sense, resolved.sense);
+            && self.sides_agree.same_sense()(inherit_surface, inherit_sense, resolved.sense);
         let rows = self.plan_moved_rows(
             &ring_halves,
             stand,

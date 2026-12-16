@@ -462,7 +462,7 @@ fn leave_on<T: Decide>(
         .start;
     let out = geom_brep::implicit_outward_normal(
         wall,
-        sense,
+        geom_brep::FaceSense::of_same_sense(sense),
         body.resolve_vertex_point(start, crate::live::Proven),
     );
     // A wall with no normal at the site (a cone's apex, where the half

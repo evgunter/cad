@@ -1058,7 +1058,7 @@ fn meeting_lines_hold<T: geom_brep::ScalarLanes>(
         else {
             continue;
         };
-        let out = if body.proven_face(face).record().sense {
+        let out = if body.proven_face(face).record().sense.same_sense() {
             T::one()
         } else {
             -T::one()

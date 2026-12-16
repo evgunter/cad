@@ -612,7 +612,7 @@ fn tangent_pass<T: Decide>(
             s1,
             s2,
             p,
-            [sense1, sense2],
+            [geom_brep::FaceSense::of_same_sense(sense1), sense2],
             extent,
             band,
         )
@@ -750,8 +750,13 @@ fn tangent_pass<T: Decide>(
                 sign: Sign::Positive,
                 ..
             }) if claim == Claim::Contact => {
-                let crescent =
-                    Margin::sagitta(geom_brep::material_kappa_rel(jet.kappa_rel, sense1), arm);
+                let crescent = Margin::sagitta(
+                    geom_brep::material_kappa_rel(
+                        jet.kappa_rel,
+                        geom_brep::FaceSense::of_same_sense(sense1),
+                    ),
+                    arm,
+                );
                 match crate::validate::decide_reported("contact_tangent_overlap", crescent, band) {
                     Ok(Decided {
                         sign: Sign::Negative,
@@ -819,7 +824,8 @@ fn touching<T: Decide>(
     band: Band,
 ) -> Result<T, Unsettled> {
     let height = |r: T, sense: geom_brep::FaceSense| sense.signed(r);
-    let separation = height(r1, sense1) + height(r2, sense2);
+    let separation = height(r1, geom_brep::FaceSense::of_same_sense(sense1))
+        + height(r2, geom_brep::FaceSense::of_same_sense(sense2));
     match crate::validate::decide_reported("contact_tangent_gap", Margin::of(separation), band) {
         Ok(Decided {
             sign: Sign::Zero, ..

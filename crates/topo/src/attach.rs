@@ -89,8 +89,12 @@ impl<T: Decide> Body<T> {
     ) -> Result<SurfaceKey, EulerOpError> {
         let face_data = lookup(&self.faces, face, EntityId::Face, Arg("face"))?;
         let old = face_data.surface;
-        let resolved =
-            self.resolve_face_surface(&surface, face, (old, face_data.sense), ParentSide::With)?;
+        let resolved = self.resolve_face_surface(
+            &surface,
+            face,
+            (old, face_data.sense.same_sense()),
+            ParentSide::With,
+        )?;
         self.vouch_move(
             RechartDoor::SetFaceSurface,
             face,
@@ -110,7 +114,7 @@ impl<T: Decide> Body<T> {
         // ---- Mutation (infallible from here on). ----
         let new = self.mint_face_surface(surface, old);
         self.drop_rows(dropped);
-        self.rechart_in_place(face, (new, resolved.sense));
+        self.rechart_in_place(face, (new, resolved.sense.same_sense()));
 
         #[cfg(debug_assertions)]
         self.assert_tier1_postcondition("set_face_surface");
@@ -133,7 +137,7 @@ impl<T: Decide> Body<T> {
             unreachable!("rechart_in_place: {face:?} was resolved by its caller")
         };
         let old = f.surface;
-        f.sense = sense;
+        f.sense = geom_brep::FaceSense::of_same_sense(sense);
         if new != old {
             f.surface = new;
             self.remove_surface_if_orphaned(old);
@@ -158,13 +162,17 @@ impl<T: Decide> Body<T> {
         let mut wearers = moved
             .iter()
             .filter_map(|&f| self.get_face(f).map(|face| (f, face)))
-            .filter_map(|(f, face)| agree(face.surface).map(|a| (f, face.sense == a)));
+            .filter_map(|(f, face)| {
+                agree(face.surface)
+                    .map(|a| (f, face.sense == geom_brep::FaceSense::of_same_sense(a)))
+            });
         let Some((first, sense)) = wearers.next() else {
             return Ok(());
         };
-        let chart = wearers.fold(Rechart::shared(kept, first, sense), |chart, (f, s)| {
-            chart.with(f, s)
-        });
+        let chart = wearers.fold(
+            Rechart::shared(kept, first, geom_brep::FaceSense::of_same_sense(sense)),
+            |chart, (f, s)| chart.with(f, geom_brep::FaceSense::of_same_sense(s)),
+        );
         let on_kept: std::collections::BTreeSet<FaceKey> =
             chart.faces.iter().map(|w| w.face).collect();
         let charts = vec![chart];
@@ -594,7 +602,7 @@ impl<T: Decide> Body<T> {
                 let resolved = self.resolve_face_surface(
                     &chart.wearer_surface(wearer.sense),
                     face,
-                    (old, face_data.sense),
+                    (old, face_data.sense.same_sense()),
                     ParentSide::With,
                 )?;
                 faces.push(MovedFace {
@@ -1118,9 +1126,9 @@ impl<T: Decide> Body<T> {
         {
             let same = match sides.repoint(*surface) {
                 Slot::Kept(k) => self.same_chart(*surface, k),
-                Slot::Minted(chart) => charts
-                    .get(chart)
-                    .is_some_and(|c| self.same_chart_spec(*surface, &c.wearer_surface(true))),
+                Slot::Minted(chart) => charts.get(chart).is_some_and(|c| {
+                    self.same_chart_spec(*surface, &c.wearer_surface(geom_brep::FaceSense::ALONG))
+                }),
             };
             if !same {
                 *image = None;
@@ -1189,7 +1197,7 @@ impl<T: Decide> Body<T> {
         // face's side, and which joints those are is a band's decision:
         // a flipped face's rows are about the other side, and go as rows
         // about another chart go ([`Body::drop_rows`]).
-        if !self.sides_agree(f.surface, f.sense, sense) {
+        if !self.sides_agree.same_sense()(f.surface, f.sense, sense) {
             let halves: Vec<_> = self
                 .proven_face(face)
                 .cycles()

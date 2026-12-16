@@ -2184,8 +2184,8 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
         // `RechartUndescribed`.
         let promoted = body.mfkrh_minting(ring, FaceSurface::Inherit, tol)?;
         let charts = vec![
-            Rechart::new(plane_for(ring_side), promoted.face, ring_sense),
-            Rechart::new(plane_for(other_side), section.face, outer_sense),
+            Rechart::new(plane_for(ring_side), promoted.face, geom_brep::FaceSense::of_same_sense(ring_sense)),
+            Rechart::new(plane_for(other_side), section.face, geom_brep::FaceSense::of_same_sense(outer_sense)),
         ];
         let stranded = body.stranded_by(&charts)?;
         let mut restated = section_plane_restatements(&body, promoted.face, &stranded);
@@ -2332,7 +2332,7 @@ fn nest_hole_sections<T: Decide + crate::props::AtRestPolicy>(
             let data = body
                 .get_face(face)
                 .ok_or(unresolved(EntityId::Face(face)))?;
-            if data.sense {
+            if data.sense.same_sense() {
                 outlines.push((face, data.outer));
             } else {
                 holes.push(((face, data.outer), data.outer));
@@ -2422,7 +2422,7 @@ fn ring_into<T: Decide + crate::props::AtRestPolicy>(
         .get_face(parent)
         .ok_or(unresolved(EntityId::Face(parent)))?
         .surface;
-    let charts = vec![Rechart::shared(chart, face, false)];
+    let charts = vec![Rechart::shared(chart, face, geom_brep::FaceSense::AGAINST)];
     let stranded = body.stranded_by(&charts)?;
     let restated = section_plane_restatements(body, face, &stranded);
     rechart_section(body, charts, &restated, tol)?;

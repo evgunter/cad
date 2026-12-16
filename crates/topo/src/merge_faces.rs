@@ -2671,7 +2671,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             unreachable!("kept_description: the group {group:?} holds a live face")
         };
         let face = proven(&self.faces, face, EntityId::Face);
-        (face.surface, face.sense)
+        (face.surface, face.sense.same_sense())
     }
 
     /// **Re-charts the survivor `rep` onto the group's kept description**

@@ -135,7 +135,7 @@ fn plus_loop(
 /// closed form is a product of stored quantities).
 fn accepts_exactly(kind: &str, s: &Surface<f64>, edges: &[LoopEdge<f64>], exact_area: f64) {
     let band = band();
-    match curved_face(s, edges, true, band) {
+    match curved_face(s, edges, crate::FaceSense::ALONG, band) {
         Ok(fc) => {
             let rel = (fc.area - exact_area).abs() / exact_area;
             assert!(
@@ -151,7 +151,7 @@ fn accepts_exactly(kind: &str, s: &Surface<f64>, edges: &[LoopEdge<f64>], exact_
 /// A cylinder domain bounded by rims and rulings measures at its exact
 /// chart area, scaled by the radius.
 fn measures_exactly(kind: &str, s: &Surface<f64>, edges: &[LoopEdge<f64>], exact_area: f64) {
-    let fc = curved_face(s, edges, true, band())
+    let fc = curved_face(s, edges, crate::FaceSense::ALONG, band())
         .unwrap_or_else(|e| panic!("{kind}: the rim-and-ruling domain was refused: {e:?}"));
     let rel = (fc.area - exact_area).abs() / exact_area;
     assert!(
@@ -583,7 +583,7 @@ fn a_rim_free_cone_refuses_at_both_doors() {
     );
     assert!(
         matches!(
-            curved_face(&s, &edges, true, band),
+            curved_face(&s, &edges, crate::FaceSense::ALONG, band),
             Err(PropsError::ChartLoopOpen)
         ),
         "and so must the flux lane"
@@ -649,9 +649,10 @@ fn the_rimless_band_measures_the_hemisphere_it_is_written_for() {
     // ignored its sense argument would pass the row above and red
     // here. Asserted as an EXACT negation because a conditional
     // negation is exact — the bit selects, it does not scale.
-    let out = curved_face(&s, &hemisphere, true, band()).expect("the outward hemisphere measures");
-    let inward =
-        curved_face(&s, &hemisphere, false, band()).expect("the inward hemisphere measures");
+    let out = curved_face(&s, &hemisphere, crate::FaceSense::ALONG, band())
+        .expect("the outward hemisphere measures");
+    let inward = curved_face(&s, &hemisphere, crate::FaceSense::AGAINST, band())
+        .expect("the inward hemisphere measures");
     assert_eq!(
         inward.area.to_bits(),
         out.area.to_bits(),
@@ -705,7 +706,7 @@ fn a_lune_on_two_great_circles_is_not_a_rimless_band() {
         great(half, half, -half, 1, 0),
     ];
     for (sense, du) in [(true, 3.0 * half), (false, half)] {
-        let fc = curved_face(&s, &lune, sense, band())
+        let fc = curved_face(&s, &lune, crate::FaceSense::of_same_sense(sense), band())
             .expect("a lune on two great circles measures at its own width");
         let exact = 2.0 * rs * rs * du;
         assert!(

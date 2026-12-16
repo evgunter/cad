@@ -614,7 +614,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                 center,
                 quad::RotationalChartQ::Sphere {
                     radius: iv(radius.get()),
-                    outward: sense,
+                    outward: sense.same_sense(),
                 },
             )
         }
@@ -627,7 +627,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                 quad::RotationalChartQ::Torus {
                     major: iv(major_radius),
                     minor: iv(minor_radius),
-                    outward: sense,
+                    outward: sense.same_sense(),
                 },
             )
         }
@@ -2049,7 +2049,7 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
         }
         _ => None,
     };
-    let face = rotational_face(body, surface, true, loops, None)?;
+    let face = rotational_face(body, surface, geom_brep::FaceSense::ALONG, loops, None)?;
     quad::rotational_material_sign::<T>(&face, poles, band)
 }
 

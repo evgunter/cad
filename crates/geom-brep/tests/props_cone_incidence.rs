@@ -214,7 +214,13 @@ fn build<T: Real>(spec: &Spec) -> Vec<LoopEdge<T>> {
 
 fn measure<T: Decide>(c: &Cone, spec: &Spec) -> Result<(), PropsError> {
     let edges = build::<T>(spec);
-    curved_face_loops(&c.surface::<T>(), &[&edges], true, band()).map(|_| ())
+    curved_face_loops(
+        &c.surface::<T>(),
+        &[&edges],
+        crate::FaceSense::ALONG,
+        band(),
+    )
+    .map(|_| ())
 }
 
 /// The flux lane at `f64` and at the interval scalar, and the material
@@ -773,7 +779,7 @@ mod between_samples {
             frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
             half_angle: geom::HalfAngle::fixture(T::from_f64(alpha)),
         };
-        curved_face_loops(&s, &[&edges], true, band()).map(|_| ())
+        curved_face_loops(&s, &[&edges], crate::FaceSense::ALONG, band()).map(|_| ())
     }
 
     /// The tilt whose far vertex is `ratio` times as high as the near.

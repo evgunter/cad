@@ -197,7 +197,7 @@ impl<T: Real> Reversal<T> {
 /// flipped where the face does.
 pub(crate) fn reverted_sense<T: Real>(surface: &Surface<T>, sense: geom_brep::FaceSense) -> bool {
     match Reversal::of(surface) {
-        Reversal::Chart(_) => sense,
+        Reversal::Chart(_) => sense.same_sense(),
         Reversal::Sense => !sense,
     }
 }
@@ -414,7 +414,7 @@ impl<T: Real> Body<T> {
             // A pending face carries the reversal itself, as a spline
             // face does.
             reverted.sense = match face.surface() {
-                Ok(surface) => reverted_sense(surface, reverted.sense),
+                Ok(surface) => geom_brep::FaceSense::of_same_sense(reverted_sense(surface, reverted.sense)),
                 Err(_) => !reverted.sense,
             };
         }

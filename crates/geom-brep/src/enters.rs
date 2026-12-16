@@ -1110,7 +1110,7 @@ mod tests {
                 } else {
                     want
                 };
-                let n_out = OutwardNormal::from_chart(g, sense);
+                let n_out = OutwardNormal::from_chart(g, crate::FaceSense::of_same_sense(sense));
                 let got = bends_into_material(
                     surface,
                     p,
@@ -1190,7 +1190,7 @@ mod tests {
                 (true, WallBend::IntoMaterial),
                 (false, WallBend::OutOfMaterial),
             ] {
-                let n_out = OutwardNormal::from_chart(g, sense);
+                let n_out = OutwardNormal::from_chart(g, crate::FaceSense::of_same_sense(sense));
                 let got = bends_into_material(
                     surface,
                     *p,
@@ -1222,7 +1222,7 @@ mod tests {
                 (true, ParallelSense::Exits, 1.0),
                 (false, ParallelSense::Enters, -1.0),
             ] {
-                let n = OutwardNormal::from_chart(up, bit);
+                let n = OutwardNormal::from_chart(up, crate::FaceSense::of_same_sense(bit));
                 let NormalAlignment::Parallel(p) =
                     normal_alignment("t", up, n, fixture_lever(2.0), band).unwrap()
                 else {

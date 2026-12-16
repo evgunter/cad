@@ -9745,11 +9745,11 @@ fn rim_routing<T: crate::props::AtRestPolicy>(
     crate::rim_wedge::classify_shared_rim(
         geom_brep::SideFace {
             surface: sa,
-            sense: sense_a,
+            sense: geom_brep::FaceSense::of_same_sense(sense_a),
         },
         geom_brep::SideFace {
             surface: sb,
-            sense: sense_b,
+            sense: geom_brep::FaceSense::of_same_sense(sense_b),
         },
         rim,
         images,

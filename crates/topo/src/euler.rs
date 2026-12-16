@@ -3034,7 +3034,7 @@ impl<T: Decide> Body<T> {
         let resolved = self.resolve_face_surface(
             &surface,
             face_key,
-            (inherit_surface, inherit_sense),
+            (inherit_surface, inherit_sense.same_sense()),
             ParentSide::With,
         )?;
         let carried = resolved.on_parent_chart;
@@ -3218,7 +3218,7 @@ impl<T: Decide> Body<T> {
         let resolved = self.resolve_face_surface(
             &surface,
             face_key,
-            (inherit_surface, inherit_sense),
+            (inherit_surface, inherit_sense.same_sense()),
             ParentSide::With,
         )?;
         let after = Slot::of_spec(&surface, inherit_surface);
@@ -4156,14 +4156,14 @@ impl<T: Decide> Body<T> {
             | FaceSurface::Slot { sense, .. }
             | FaceSurface::Shared { sense, .. }
             | FaceSurface::Pending { sense } => {
-                if on_parent_chart && sense != derived {
+                if on_parent_chart && sense != geom_brep::FaceSense::of_same_sense(derived) {
                     return Err(EulerOpError::SenseContradictsChart {
                         face: parent,
-                        stated: sense,
+                        stated: sense.same_sense(),
                         derived,
                     });
                 }
-                sense
+                sense.same_sense()
             }
         };
         Ok(ResolvedFace {

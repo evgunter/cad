@@ -472,7 +472,7 @@ pub mod test_support {
             crate::one_record::Wearer {
                 record: face.surface,
                 face: f,
-                facing: face.sense,
+                facing: face.sense.same_sense(),
                 moves: crate::one_record::moved_closure(body, &[f]),
             }
         };

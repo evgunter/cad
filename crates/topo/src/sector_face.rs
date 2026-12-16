@@ -268,7 +268,7 @@ impl<T: Decide> ConeApex<T> {
     /// face's sense keeps the chart normal. Inside, the cone bends into
     /// its material along every ruling.
     pub(crate) const fn material_inside(&self) -> bool {
-        self.sense
+        self.sense.same_sense()
     }
 }
 
@@ -390,7 +390,7 @@ pub(crate) fn resolve<T: Decide>(
     let charted = |chart, carrier| {
         Ok(SectorFace {
             face,
-            at_vertex: VertexFace::Tangent(OutwardNormal::from_chart(chart, sense)),
+            at_vertex: VertexFace::Tangent(OutwardNormal::from_chart(chart, geom_brep::FaceSense::of_same_sense(sense))),
             carrier,
         })
     };
@@ -450,7 +450,7 @@ pub(crate) fn resolve<T: Decide>(
                     face,
                     at_vertex: VertexFace::NearAxis(OutwardNormal::from_chart(
                         geom_brep::implicit_gradient(s, p).normalize(),
-                        sense,
+                        geom_brep::FaceSense::of_same_sense(sense),
                     )),
                     carrier: SectorCarrier::Cone,
                 }),
@@ -459,7 +459,7 @@ pub(crate) fn resolve<T: Decide>(
                     at_vertex: VertexFace::Apex(ConeApex {
                         frame,
                         half_angle,
-                        sense,
+                        geom_brep::FaceSense::of_same_sense(sense),
                     }),
                     carrier: SectorCarrier::Cone,
                 }),
@@ -542,7 +542,7 @@ fn spline_normal<T: Decide>(
     // normal from the edge leaving the vertex to the one arriving.
     geom_brep::chart_normal_beside(
         chart,
-        sense,
+        geom_brep::FaceSense::of_same_sense(sense),
         uv,
         [&arriving, &leaving],
         (

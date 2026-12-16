@@ -459,7 +459,7 @@ fn the_cone_flux_lane_decides_lengths_at_both_scales() {
         for face in faces(scale) {
             let loops: Vec<&[LoopEdge<Probe>]> = face.iter().map(Vec::as_slice).collect();
             k_stats::start_recording();
-            let got = curved_face_loops(&s, &loops, true, band());
+            let got = curved_face_loops(&s, &loops, crate::FaceSense::ALONG, band());
             samples.extend(k_stats::take_samples());
             got.unwrap_or_else(|e| panic!("a face at {scale:e} measures: {e:?}"));
         }
