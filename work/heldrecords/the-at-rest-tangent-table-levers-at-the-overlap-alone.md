@@ -165,3 +165,47 @@ sheets read a tangent locus only where their offset δ is definite, and
 their sagitta at the quarter turn, about 1.23δ, is then definite too. At δ
 half a band, the tangent-locus reading refuses first (`tangent_locus_side`).
 
+
+## 2026-12-16: the second delta review's fix pass
+
+The second delta review (NOT MERGEABLE at `e7aba47244`) found that the
+unguarded chart hull over-reads. A sphere zone read to both poles, a
+wrap-back wall read beside the bore, and a complement read the patch's
+hull. Fix pass 2 (`briefs/at-rest-shared-run-fix2.md`, with the rulings on
+round 10 appended) reads each face's run as an enclosure `[lo, hi]` of its
+first exit (`geom_brep::FaceRun::of_chart`, off `cover::chart_boundary`):
+- capped at the quarter turn;
+- the side a face holds read off its step on the locus;
+- a seam's two sides read as one place of the turn;
+- a face off the locus running nowhere;
+- the locus's ends read off each face's own crossings of the line
+  (`boolean::line_runs_through_both_faces`, the one core behind the door's
+  gate).
+
+The run is decided at both ends of the enclosure, and the table answers
+only where they agree (`Uncertified::RunStraddles` otherwise). The earlier
+paragraph on the 1.23δ sagitta no longer stands as a claim of the code:
+where the drift keeps the sagitta in band at the cap, the table refuses in
+band.
+
+Round 10's measurement found built→refused twice, and the orchestrator
+ruled each time:
+- a face off the locus refused; it now runs nowhere;
+- the slanted and elliptical rims straddled at the box overlap's ends;
+  the ends are now the faces' own crossings.
+
+Measured with hosted probes, slow set, at the default ε and 1e-12: head
+`ca0c78464b` against its merge base `fa80041d69` (`arr-r11-measure-*`
+against `arr-r10-base-*`). Sweep `[b-g]` and `[r-z]` at 1e-12 ran past the
+job's three hours and were read on the fast set instead (`arr-r11f-*`).
+- No test went built → refused or refused → built.
+- Head's one new red was a new pin at 1e-12, its expectation fixed after
+  (`90c93e3db4`).
+- One fuzz seed red at head only, `link::cone_fuzz` at
+  `0xbabd2f0ed9117af1`, fails alike at the base locally. It is noted on
+  `splitdoor/the-cone-fuzz-draws-a-cone-bounding-no-one-material-at-a-seed`.
+
+Filed `a-short-rod-touching-along-a-ruling-refuses-classification-invariant-at-1e-6`
+(P2) and `the-tangent-table-is-read-over-the-box-overlap-where-the-faces-share-no-run-of-the-line`
+(P3). Noted the Q5 end-to-end reading on
+`reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results`.
