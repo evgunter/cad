@@ -985,7 +985,7 @@ impl FaceInputs {
         // The chart lane reads the sense for its polygon's orientation
         // check (`trimmed::trim_orientation`) and its outward normal.
         if trimmed {
-            w.bool(self.sense);
+            w.bool(self.sense.same_sense());
         }
         // The identity relabeling over the whole face's sequence.
         let mut label: HashMap<u32, u32> = HashMap::new();

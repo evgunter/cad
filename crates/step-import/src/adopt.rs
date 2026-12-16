@@ -275,11 +275,11 @@ fn attach_surfaces(
         let surface = match attached.get(&spec.record) {
             Some(&key) => FaceSurface::Shared {
                 key,
-                sense: spec.sense,
+                sense: geom_brep::FaceSense::of_same_sense(spec.sense),
             },
             None => FaceSurface::New {
                 surface: solid.surfaces[&spec.record].surface.clone(),
-                sense: spec.sense,
+                sense: geom_brep::FaceSense::of_same_sense(spec.sense),
             },
         };
         let key = body.set_face_surface(fk, surface).map_err(op_err)?;

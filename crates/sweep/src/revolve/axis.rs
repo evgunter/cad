@@ -749,8 +749,9 @@ pub(super) fn classify_segment<T: Decide>(
             let Arc2 { centre, radius, .. } = arc;
             // Arc walls' sense (doc above), through the shared rule —
             // the same body extrude's cylinder walls read.
-            let sense =
-                crate::swept::centre_on_material_side(if reverse { turn.reversed() } else { turn });
+            let sense = geom_brep::FaceSense::of_same_sense(crate::swept::centre_on_material_side(
+                if reverse { turn.reversed() } else { turn },
+            ));
             let rc = frame.r(centre);
             // The arc's interior against the axis: whether it reaches
             // `m = c − r·ê_r`, its circle's point of least radius

@@ -401,7 +401,7 @@ pub(in crate::blend) struct ContactCarve {
     rehomed: Vec<(EdgeKey, FaceKey)>,
     /// The supports' sheets, each a stored surface and its sense: a source
     /// face the annulus holds lies on one of them.
-    sheets: Vec<(topo::SurfaceKey, bool)>,
+    sheets: Vec<(topo::SurfaceKey, geom_brep::FaceSense)>,
     /// The supports' rest faces step 6 merges.
     rest: Vec<FaceKey>,
 }
