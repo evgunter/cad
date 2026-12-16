@@ -2914,6 +2914,7 @@ fn shell_side<T: Decide>(
             }
         }
     }
+    // any-climb: pin — an_in_band_edge_refuses_typed_only_where_no_edge_decides
     match climb(
         Answering::Any,
         vertices.into_iter().chain(edges),

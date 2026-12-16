@@ -178,6 +178,7 @@ pub(crate) fn walk<R, V, E>(
     mut read: impl FnMut(R) -> Result<V, RayFault<E>>,
     exhausted: impl FnOnce() -> E,
 ) -> Result<V, E> {
+    // any-climb: pin — a_deciding_ray_answers_past_one_in_band_and_a_limit_outranks_it
     match climb(Answering::Any, rays, |ray| match read(ray) {
         Ok(verdict) => Rung::Answers(Ok(verdict)),
         Err(RayFault::Graze | RayFault::Unread) => Rung::Passes,
@@ -572,6 +573,7 @@ where
     // Any segment holding `q` puts it on the boundary, whatever an
     // earlier segment read ([`climb`], [`Answering::Any`]): a segment read
     // in band is kept, refusing only where no segment holds `q`.
+    // any-climb: pin — a_segment_holding_the_point_answers_past_one_in_band
     climb(Answering::Any, 0..n, |i| {
         Rung::of_reading(
             on_segment(verts[i], verts[(i + 1) % n], q, &rows.segment_rows(), band)

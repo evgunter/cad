@@ -1610,6 +1610,7 @@ fn unanimous_rim_side<T: Decide, L: RimLevel<T>>(
     // on which rim the walk hands over first. A rim read in band is
     // kept, and refuses only where no other rim decides; a degenerate
     // face stops the read.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let climbed = climb_agreeing(
         &b.rims,
         |rim| match rim_side(rim, lo, hi, b.arms, band) {
@@ -4889,6 +4890,7 @@ pub fn sphere_region_material_sign<T: Decide>(
         // theorem, the boundary holds that pole whichever arc it lies on),
         // so an arc read in band is kept and refuses only where no other
         // arc holds the pole.
+        // any-climb: pin — a_member_arc_holding_the_pole_answers_past_one_in_band
         let held = climb(
             Answering::Any,
             region.members.iter().flat_map(|m| &m.arcs),
@@ -5192,6 +5194,7 @@ fn pole_side<T: Decide>(
     // [`Answering::Any`]: a theorem, whichever arc holds it), so an arc
     // read in band is kept and refuses only where no other arc holds the
     // pole; every arc off it adds its circulation.
+    // any-climb: pin — an_arc_holding_the_pole_answers_past_an_arc_in_band
     let on_an_arc = climb(Answering::Any, &lp.arcs, |arc| {
         let on = pole_against_arc(center, radius, arc, p, band).map(|at| match at {
             AgainstArc::Circulates(side) => {

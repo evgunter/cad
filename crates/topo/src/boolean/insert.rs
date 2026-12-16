@@ -1487,6 +1487,7 @@ fn blocked<T: Decide>(
         }
         reads.extend(plans[i].runs.iter().map(|r| (r[slot], cuts.clone())));
     }
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     climb(Answering::Any, reads, |(run, cuts)| {
         Rung::answers(held_cut(secs, run, &cuts, band), BooleanError::refusal)
     })
@@ -1666,6 +1667,7 @@ fn held_cut<T: Decide>(
             _ => true,
         })
     };
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     climb(Answering::Any, cuts.iter().copied(), |cut| {
         Rung::holds(holds(cut), cut.owner, BooleanError::refusal)
     })
@@ -1693,6 +1695,7 @@ fn unheld_walk(
     }
     let (mut nests, mut walk) = (Some(nests), Some(walk));
     let mut walked = None;
+    // any-climb: pin — a_walk_off_the_run_answers_past_a_nesting_in_band_never_past_a_fault
     let climbed = climb(Answering::Any, [Reading::Nests, Reading::Walk], |reading| {
         let off = match reading {
             Reading::Nests => nests.take().map_or(Ok(false), |nests| nests()),

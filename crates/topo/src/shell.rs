@@ -2897,6 +2897,7 @@ fn band_seam<T: Decide>(
     // Both sides wind once, an identity: any side not winding answers
     // `false`, whatever the other read ([`climb`], [`Answering::Any`]); a
     // side read in band is kept, refusing only where the other winds.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let unwound = climb(Answering::Any, sides, |side| {
         let mut points = oriented_points(body, side);
         let Some(&first) = points.first() else {
@@ -3022,6 +3023,7 @@ fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
     // Any cycle winding once wraps the period, whatever another read
     // ([`climb`], [`Answering::Any`]); a cycle read in band is kept,
     // refusing only where no cycle winds.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     climb(Answering::Any, &cycles, |points| {
         Rung::of_reading(winds_once(&chart, points, band).map(|winds| winds.then_some(())))
     })
@@ -5072,6 +5074,7 @@ fn walls_cross<T: Decide>(
     // names it): Positive is a crossing; Zero, a touch away from every
     // joint, is a contact and refuses too. A piece read in band refuses
     // only where no other piece crosses.
+    // any-climb: pin — a_piece_crossing_answers_past_a_piece_in_band
     climb(Answering::Any, pieces, |(lo, hi)| {
         let overlap = hi - lo;
         Rung::decide(

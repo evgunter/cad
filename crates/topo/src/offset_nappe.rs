@@ -150,7 +150,7 @@ pub(crate) fn face_nappe_reading<T: Decide>(
     // station_max`; [`climb`], [`Answering::Any`]). Only where neither
     // does are both read together.
     //
-    // any-climb-pins: proof min-le-max — no reading answers past a kept
+    // The proof `min-le-max`: no reading answers past a kept
     // rung here. The min is read first: it answers only decided above,
     // and it is kept only in band. The max answers only decided below
     // (`max < −escalate`), and then `min ≤ max` decides the min below
@@ -160,6 +160,8 @@ pub(crate) fn face_nappe_reading<T: Decide>(
         (station_min, Sign::Positive, Nappe::Opening),
         (station_max, Sign::Negative, Nappe::Mirror),
     ];
+    // any-climb: proof — min-le-max: the proof stated above `signs` (a kept min is never followed
+    // by an answer).
     let alone = climb(
         Answering::Any,
         extremes.into_iter().enumerate(),
@@ -213,6 +215,7 @@ pub fn group_nappe<T: Decide>(
     // agree ([`climb_agreeing`]): a face read in band is kept, and
     // refuses only where no other face decides; one that does not resolve
     // or straddles the apex stops the read.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let climbed = climb_agreeing(
         faces,
         |&face| match face_nappe(body, face, band) {
