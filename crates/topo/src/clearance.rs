@@ -14083,8 +14083,22 @@ mod one_chart_rows {
     #[test]
     fn a_meridian_pair_of_two_faces_on_one_sphere_is_read() {
         let (body, face, other) = lune();
-        let x = window_of(&body, face, Which::First, None).unwrap();
-        let y = window_of(&body, other, Which::Second, None).unwrap();
+        let x = window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
+        let y = window_of(
+            &body,
+            other,
+            Which::Second,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
         let mut place = |b: bool, p| off(&body, if b { other } else { face }, p);
         assert!(
             read(&x, &y, meridian_cells(&x, &y), &mut place),
@@ -14181,8 +14195,22 @@ mod one_chart_rows {
     #[test]
     fn overlapping_faces_and_a_folded_chart_are_not_read() {
         let (body, face, other) = lune();
-        let x = window_of(&body, face, Which::First, None).unwrap();
-        let y = window_of(&body, other, Which::Second, None).unwrap();
+        let x = window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
+        let y = window_of(
+            &body,
+            other,
+            Which::Second,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
         let meridian = meridian_cells(&x, &y);
         let mut twin = x.clone();
         twin.face = other;
@@ -14213,8 +14241,22 @@ mod one_chart_rows {
     #[test]
     fn two_carriers_not_one_sphere_are_not_read() {
         let (body, face, other) = lune();
-        let x = window_of(&body, face, Which::First, None).unwrap();
-        let y = window_of(&body, other, Which::Second, None).unwrap();
+        let x = window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
+        let y = window_of(
+            &body,
+            other,
+            Which::Second,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
         let meridian = meridian_cells(&x, &y);
         let mut place = |b: bool, p| off(&body, if b { other } else { face }, p);
         let geom::Surface::Sphere { frame, radius } = y.surface else {
@@ -14282,8 +14324,22 @@ mod one_chart_rows {
     #[test]
     fn one_face_and_capped_cells_are_not_read() {
         let (body, face, other) = lune();
-        let x = window_of(&body, face, Which::First, None).unwrap();
-        let y = window_of(&body, other, Which::Second, None).unwrap();
+        let x = window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
+        let y = window_of(
+            &body,
+            other,
+            Which::Second,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
         let off_lune = Cell::on(&x, (2.0, 2.1), (-0.5, -0.4));
         let mut on_lune = |_: bool, p| off(&body, face, p);
         assert!(
@@ -14314,8 +14370,22 @@ mod one_chart_rows {
     #[test]
     fn each_kind_of_row_is_read_as_its_frontier() {
         let (body, face, other) = lune();
-        let mut x = window_of(&body, face, Which::First, None).unwrap();
-        let mut y = window_of(&body, other, Which::Second, None).unwrap();
+        let mut x = window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
+        let mut y = window_of(
+            &body,
+            other,
+            Which::Second,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
         for w in [&mut x, &mut y] {
             for e in &mut w.boundary.edges {
                 for us in &mut e.uses {
@@ -14330,8 +14400,22 @@ mod one_chart_rows {
         );
 
         let (body, face, other) = lune_tilted(0.3);
-        let x = window_of(&body, face, Which::First, None).unwrap();
-        let y = window_of(&body, other, Which::Second, None).unwrap();
+        let x = window_of(
+            &body,
+            face,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
+        let y = window_of(
+            &body,
+            other,
+            Which::Second,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
         let mut place = |b: bool, p| off(&body, if b { other } else { face }, p);
         let around = (
             Cell::on(&x, (0.0, TAU), (-0.3, 0.3)),
@@ -14356,8 +14440,22 @@ mod one_chart_rows {
                 && !off(&body, rest, (1.05, 0.55)),
             "the zone holds the equator at u = 1.05, the rest above its rim"
         );
-        let mut x = window_of(&body, zone, Which::First, None).unwrap();
-        let mut y = window_of(&body, rest, Which::Second, None).unwrap();
+        let mut x = window_of(
+            &body,
+            zone,
+            Which::First,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
+        let mut y = window_of(
+            &body,
+            rest,
+            Which::Second,
+            None,
+            &crate::clearance::PointTies::of(&body),
+        )
+        .unwrap();
         let mut place = |b: bool, p| off(&body, if b { rest } else { zone }, p);
         let rim = (
             Cell::on(&x, (1.0, 1.1), (0.45, 0.6)),
