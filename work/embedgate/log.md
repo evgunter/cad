@@ -644,3 +644,6 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - Budgets: one arc walk is bounded (PIECE_BUDGET) and the sweep by GATE_BUDGETS, but nothing bounds one pair's presentation work, and nothing bounds the log.
   - P1 row filed (the-at-rest-gate-grows-without-bound-on-a-near-tangent-sliver), on 9444's branch. 9444 merges with it once the nightly diff is clean; the f1e25b9739 changes since are tracker-only.
   - Next for the gate lane: (a) a verdict-discarding bracket, as its own gate PR so CI jobs survive (not a fail-loud fix); (b) a spec for a per-pair presentation work budget refusing as Budget, a design fork for two Opus designers.
+- 2026-12-16 20:12Z (orchestrator): the gate lane's (a) is built on embedgate/unlogged-keeps-nothing ed10b4e98f, off 9444. It gives k_stats frames a keep mode; unlogged keeps nothing; detached still keeps all. 3 pins, and a mutant reds 2. The sliver's RSS is 87–93 MB over 280 s. Its PR opens after 9444.
+  - (b)'s draft spec is on the P1 row: 64M decisions per face pair, 16× the valid maximum.
+  - Put before two Opus designers (A, B), with a problem statement only, the draft named as one input.
