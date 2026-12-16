@@ -47,3 +47,14 @@ Do not merge; PR 9314 still waits on Ev's 9384. Report to session_01BJC3B4hMz7j6
   - Soundness check, to state in the PR body and pin: a rim that crosses the locus in its interior still reads lo = 0 and refuses or reads LocusOnly as before. Only the end contact is excluded.
   - If the end vertex's own reading does not cover what the excluded step would have caught (a tangency running to the tip with the faces parting below band near it), say so with a pose, and stop before papering over it.
 - Then finish round 10 on every slice, both ε, and report built→refused by name. Also report refused→built: there should be none beyond what the base refused in band.
+
+## Ruling, 18:35, on the seven rim tests (WIP ec480b9eaf)
+"No second reading" meant no new reader of the line. It did not mean "read the table's box overlap as if it were the locus".
+- **The locus's ends are where each face's own boundary crosses the line.** `line_through_both_faces` (behind `locus_through_both_faces`, mod.rs:10288) already finds these: its boundary pass meets the locus with each face's loops.
+  - Expose that pass's crossings, the face's runs along the line over the overlap, and read touch_reach_of's ends from them.
+  - The locus is the common part of the two faces' interior runs, possibly several segments. A step crossing the line at an end of a segment is that end vertex's. Read its lo away from the end, as you built it.
+  - One reading, shared: the door and the interior gate must read the same crossings. Pin that they agree.
+- Where that pass leaves a crossing unread, the run is unread there (RunUnread), as its own refusals already say.
+- **Soundness, to state and pin:** a transversal boundary crossing of the line is always an end of that face's run along it. So lo = 0 along the interior now means a boundary lying along the locus or touching it tangentially. Pin one of each, and keep the interior-crossing pin you have where it still reads as interior. If it no longer can, say so and replace it with the tangential touch.
+- **If the table elsewhere answers over the box overlap where the faces do not meet the line:** file a heldrecords row with a pose. Do not fix it here unless it is the same change.
+- Then the seven round-8 rim tests, and finish round 10, as before. Stop and report on any built→refused.
