@@ -377,3 +377,7 @@ evidence. (EMBEDCONE orchestrator)
     - a pair beside a shared vertex reaches the depth floor on the distance path.
   - **Filed:** GREEN P2, a nightly red, the strut's B−A volume at 1e-6 (run 49725999592).
   - Dispatched `curved-traces` to trace both classes and file or route them.
+- 2026-12-16 — **PR 9480 merged** (`curved-traces`, tracker only; orchestrator's read). Closes the curved-witnesses umbrella (P1) and the inflection-ruling trace row.
+  - **Class 1, the thin curved sliver:** traced to unpresented `Local` cells read off circumscribed balls, then a straddling carrier sine. Filed P2 `a-thin-curved-sliver-holding-both-shared-edges-…` (`design: true`, three candidate readings, none chosen); evidence added to EMBEDCONE's straddling-rate row.
+  - **Class 2, a pair beside a lone shared vertex reaching the floor on the distance path:** routed to EMBEDCORNER's `valid-fillet-junction-boxes-…`, which is parked on EMBED's three-distances unit.
+  - The P2 `the-box-test-and-curved-faces-read-a-cells-carrier-…` was reopened because its trigger fired. It has no measured witness now, and it is left open at P2.
