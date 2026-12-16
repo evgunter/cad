@@ -1445,3 +1445,297 @@ fn a_root_at_a_whole_turns_seam_reads_inside_and_does_not_escalate() {
         "a whole turn's seam root is the start's, read in one region"
     );
 }
+
+// ===== reviewer probes (review-mirrored-cross-build) =====
+
+fn probe_log<R>(work: impl FnOnce() -> R) -> (R, Vec<String>) {
+    let bracket = geom_core::k_stats::Bracket::open();
+    let got = work();
+    let rec = bracket.finish();
+    let mut log: Vec<String> = rec
+        .verdicts
+        .iter()
+        .map(|v| format!("{}:{:?}", v.predicate, v.sign))
+        .collect();
+    log.extend(rec.escalations.iter().map(|e| format!("ESC {}", e.predicate())));
+    (got, log)
+}
+
+fn probe_read<T: geom_core::Decide>(
+    got: Result<super::RootPlace<T>, geom_core::Indeterminate>,
+    mid: impl Fn(T) -> f64,
+) -> String {
+    match got {
+        Ok(super::RootPlace::Joined(joins)) => {
+            let ends: Vec<String> = joins
+                .ends()
+                .map(|(end, r)| {
+                    format!(
+                        "{end:?} ({:.8}, {:.8}) at {:.8}",
+                        mid(r.run.0),
+                        mid(r.run.1),
+                        mid(r.at)
+                    )
+                })
+                .collect();
+            format!("Joined({})", ends.join(", "))
+        }
+        Ok(super::RootPlace::Inside) => "Inside".into(),
+        Ok(super::RootPlace::Past) => "Past".into(),
+        Ok(super::RootPlace::End(end)) => format!("End({end:?})"),
+        Err(diag) => format!("refused: {}", diag.predicate.unwrap_or("unnamed")),
+    }
+}
+
+/// Whether the run `(a, b)` lies in the arc `[u, v]` modulo a turn.
+fn in_arc(a: f64, b: f64, (u, v): (f64, f64)) -> bool {
+    let (a, b) = (a.min(b), a.max(b));
+    (-4..=4).any(|k| {
+        let s = f64::from(k) * TAU;
+        u + s <= a && b <= v + s
+    })
+}
+
+#[test]
+fn probe_runs_and_sides_are_copy_free_and_lane_alike() {
+    use geom_core::{Bounds, Interval, Real};
+    let z = band().zero();
+    let carriers = [("circle", circle()), ("ellipse", ellipse())];
+    let spans = [
+        (0.0, 1.5 * PI),
+        (0.3, 6.2),
+        (-2.0, 1.0),
+        (1.0, 1.2),
+        (0.1, 0.1 + TAU - 1e-6),
+        (2.3456789, 2.3456789 + 5.0),
+        (0.0, TAU),
+        (-PI, PI),
+    ];
+    let mut copy_diffs = 0usize;
+    let mut log_diffs = 0usize;
+    let mut lane_diffs = 0usize;
+    let mut lane_log_diffs = 0usize;
+    let mut total = 0usize;
+    let mut shown = 0usize;
+    let mut whole_only = 0usize;
+    for (cname, c) in &carriers {
+        let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+        for &(t0, t1) in &spans {
+            let mid = 0.5 * (t0 + t1);
+            let anti = mid + PI;
+            let mut roots: Vec<f64> = (1..97).map(|i| t0 + 0.0123 + TAU * f64::from(i) / 97.0).collect();
+            for base in [anti, t0, t1, mid] {
+                for d in [
+                    0.0, 1e-15, 4e-16, 1.1e-12, 0.123 * z, 0.3123 * z, 0.4123 * z, 1.3123 * z, 2.3123 * z, 4.1123 * z, 6.1123 * z,
+                    20.123 * z, 1.123e-6, 1.123e-3,
+                ] {
+                    roots.push(base + d);
+                    roots.push(base - d);
+                }
+            }
+            let gap_mid = t1 + 0.4137 * (t0 + TAU - t1);
+            let arcs: Vec<Option<(f64, f64)>> = vec![
+                None,
+                Some((-100.0, 100.0)),
+                Some((t1 - 1.7e-3, t0 + TAU + 1.7e-3)),
+                Some((t0 - 1.7e-3, t1 + 1.7e-3)),
+                Some((t0 - 0.2, t0 + 0.2)),
+                Some((t1 - 0.2, t1 + 0.2)),
+                Some((gap_mid, t0 + TAU + 0.5)),
+                Some((t1 - 0.5, gap_mid)),
+                Some((t0 - 20.0 * z, t0 + 20.0 * z)),
+                Some((t1 - 20.0 * z, t1 + 20.0 * z)),
+            ];
+            for arc in &arcs {
+                let on = |a: f64, b: f64| arc.is_some_and(|arc| in_arc(a, b, arc));
+                for &t in &roots {
+                    total += 1;
+                    let span = Span::new(c, (t0, t1));
+                    let (base, base_log) = probe_log(|| {
+                        probe_read(span.place_root(t, |_, (a, b)| on(a, b), band()), |x| x)
+                    });
+                    for k in [-2.0, -1.0, 1.0, 2.0] {
+                        let (got, log) = probe_log(|| {
+                            probe_read(
+                                span.place_root(t + k * TAU, |_, (a, b)| on(a, b), band()),
+                                |x| x,
+                            )
+                        });
+                        if got != base {
+                            copy_diffs += 1;
+                            if shown < 40 {
+                                shown += 1;
+                                println!("COPY {cname} span ({t0},{t1}) arc {arc:?} t={t:e} k={k}: {base} | {got}");
+                            }
+                        } else if log != base_log {
+                            log_diffs += 1;
+                            if shown < 40 {
+                                shown += 1;
+                                println!("COPYLOG {cname} span ({t0},{t1}) arc {arc:?} t={t:e} k={k}: {base}\n   {base_log:?}\n   {log:?}");
+                            }
+                        }
+                    }
+                    let ispan = Span::new(&ci, (Interval::from_f64(t0), Interval::from_f64(t1)));
+                    let m = |x: Interval| 0.5 * (x.lo() + x.hi());
+                    for k in [0.0, 1.0, -1.0] {
+                        let (igot, ilog) = probe_log(|| {
+                            probe_read(
+                                ispan.place_root(
+                                    Interval::from_bounds(t + k * TAU - 1e-13, t + k * TAU + 1e-13),
+                                    |_, (a, b)| on(m(a), m(b)),
+                                    band(),
+                                ),
+                                m,
+                            )
+                        });
+                        if igot != base {
+                            lane_diffs += 1;
+                            if shown < 40 && !igot.starts_with("refused") {
+                                shown += 1;
+                                println!("LANE {cname} span ({t0},{t1}) arc {arc:?} t={t:e} k={k}: f64 {base} | iv {igot}");
+                            }
+                        } else if ilog != base_log {
+                            lane_log_diffs += 1;
+                            let strip = |l: &Vec<String>| l.iter().filter(|x| !x.contains("whole_turn")).cloned().collect::<Vec<_>>();
+                            if strip(&ilog) == strip(&base_log) { whole_only += 1; continue; }
+                            if shown < 40 {
+                                shown += 1;
+                                println!("LANELOG {cname} span ({t0},{t1}) arc {arc:?} t={t:e} k={k}: {base}\n   {base_log:?}\n   {ilog:?}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("total {total} copy_diffs {copy_diffs} log_diffs {log_diffs} lane_diffs {lane_diffs} lane_log_diffs {lane_log_diffs} whole_only {whole_only}");
+    assert_eq!((copy_diffs, log_diffs), (0, 0));
+}
+
+#[test]
+fn probe_interval_copies_agree_at_wide_boxes() {
+    use geom_core::{Bounds, Interval, Real};
+    let z = band().zero();
+    let mut diffs = 0usize;
+    let mut total = 0usize;
+    for (cname, c) in [("circle", circle()), ("ellipse", ellipse())] {
+        let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+        for (t0, t1) in [(0.0, 1.5 * PI), (0.3, 6.2), (2.3456789, 7.3456789), (0.1, 0.1 + TAU - 1e-6), (0.0, TAU)] {
+            let mid = 0.5 * (t0 + t1);
+            let mut roots: Vec<f64> = (1..41).map(|i| t0 + 0.0123 + TAU * f64::from(i) / 41.0).collect();
+            for base in [mid + PI, t0, t1] {
+                for d in [0.0, 1e-15, 0.123 * z, 0.4123 * z, 1.3123 * z, 4.1123 * z, 20.123 * z] {
+                    roots.push(base + d);
+                    roots.push(base - d);
+                }
+            }
+            let gap_mid = t1 + 0.4137 * (t0 + TAU - t1);
+            let arcs = [None, Some((-100.0, 100.0)), Some((t1 - 1.7e-3, t0 + TAU + 1.7e-3)), Some((t0 - 1.7e-3, t1 + 1.7e-3)), Some((gap_mid, t0 + TAU + 0.5)), Some((t1 - 0.5, gap_mid))];
+            for arc in &arcs {
+                let m = |x: Interval| 0.5 * (x.lo() + x.hi());
+                let on = |a: Interval, b: Interval| arc.is_some_and(|arc| in_arc(m(a), m(b), arc));
+                for &t in &roots {
+                    for w in [1e-13, 0.4 * z, 3.0 * z] {
+                        let ispan = Span::new(&ci, (Interval::from_f64(t0), Interval::from_f64(t1)));
+                        let read = |k: f64| probe_log(|| probe_read(ispan.place_root(Interval::from_bounds(t + k * TAU - w, t + k * TAU + w), |_, (a, b)| on(a, b), band()), m));
+                        let base = read(0.0);
+                        for k in [-1.0, 1.0, 2.0] {
+                            total += 1;
+                            let got = read(k);
+                            if (got.0.replace("-0.00000000", "0.00000000"), &got.1) != (base.0.replace("-0.00000000", "0.00000000"), &base.1) {
+                                diffs += 1;
+                                if diffs <= 25 {
+                                    println!("IVCOPY {cname} ({t0},{t1}) arc {arc:?} t={t:e} w={w:e} k={k}:\n  {base:?}\n  {got:?}");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("ivtotal {total} diffs {diffs}");
+    assert_eq!(diffs, 0);
+}
+
+#[test]
+fn probe_witness_params_at_an_end() {
+    use geom_core::{Bounds, Interval, Real};
+    let c = circle();
+    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let (t0, t1) = (0.3, 0.3 + 1.5 * PI);
+    let span = Span::new(&c, (t0, t1));
+    let ispan = Span::new(&ci, (Interval::from_f64(t0), Interval::from_f64(t1)));
+    let m = |x: Interval| 0.5 * (x.lo() + x.hi());
+    let ulp = |x: f64| f64::from_bits(x.to_bits() + 1) - x;
+    for (name, f) in [
+        ("t1-ulp", t1 - ulp(t1)),
+        ("t1", t1),
+        ("t1+ulp", t1 + ulp(t1)),
+        ("t0-ulp", t0 - ulp(t0)),
+        ("t0", t0),
+        ("t0+ulp", t0 + ulp(t0)),
+    ] {
+        let w = span.witness_params([f]);
+        let main = [0.5 * (t0 + t1), 0.5 * (t0 + f), 0.5 * (f + t1)];
+        let ip = ispan.witness_params([Interval::from_f64(f)]);
+        let ib = ispan.witness_params([Interval::from_bounds(f - 4e-15, f + 4e-15)]);
+        println!(
+            "WIT {name}: head f64 {:?} | main-rule f64 {:?} | iv point {:?} | iv box {:?}",
+            w.iter().map(|x| format!("{x:.4}")).collect::<Vec<_>>(),
+            main.iter().map(|x| format!("{x:.4}")).collect::<Vec<_>>(),
+            ip.iter().map(|x| format!("{:.4}", m(*x))).collect::<Vec<_>>(),
+            ib.iter().map(|x| format!("{:.4}", m(*x))).collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn probe_meet_of_two_arcs_of_one_circle_lane_logs() {
+    use geom_core::{Interval, Real};
+    let mut parted = 0usize;
+    let mut total = 0usize;
+    let mut ids: Vec<String> = Vec::new();
+    for i in 0..400 {
+        let t0 = 0.1 + 0.0137 * f64::from(i);
+        let t1 = t0 + 1.5 * PI + 0.001 * f64::from(i % 7);
+        // A second circle, the same locus, its frame turned by `phi`, so a
+        // shared vertex's foot is found by rounding.
+        let phi = 0.4321 + 0.01 * f64::from(i % 11);
+        let c = circle();
+        let d = Curve3::circle(
+            Point3::new(0.0, 0.0, 1.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(2.0),
+            Vec3::new(phi.cos(), phi.sin(), 0.0),
+        );
+        for (b0, b1) in [(t1 - phi, t0 + TAU - phi), (t1 - phi, t1 - phi + 0.5), (t0 - phi - 0.7, t0 - phi)] {
+            total += 1;
+            let (_, flog) = probe_log(|| {
+                super::meet(&Span::new(&c, (t0, t1)), &Span::new(&d, (b0, b1)), band()).is_ok()
+            });
+            let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+            let di: Curve3<Interval> = d.map_scalar(geom_core::lift::Embed);
+            let iv = Interval::from_f64;
+            let (_, ilog) = probe_log(|| {
+                super::meet(
+                    &Span::new(&ci, (iv(t0), iv(t1))),
+                    &Span::new(&di, (iv(b0), iv(b1))),
+                    band(),
+                )
+                .is_ok()
+            });
+            if flog != ilog {
+                ids.push(format!("{i}:{b0:.3}"));
+                parted += 1;
+                if [103, 117, 123].contains(&i) {
+                    println!("MEETLOG i={i} b=({b0},{b1}) f64 {} verdicts, iv {}", flog.len(), ilog.len());
+                    let k = flog.iter().zip(&ilog).position(|(a, b)| a != b).unwrap_or(flog.len().min(ilog.len()));
+                    println!("  first differ at {k}: f64 {:?} | iv {:?}", &flog[k.saturating_sub(4)..(k + 4).min(flog.len())], &ilog[k.saturating_sub(4)..(k + 4).min(ilog.len())]);
+                }
+            }
+        }
+    }
+    println!("PARTEDIDS {}", ids.join(" "));
+    println!("MEET total {total} parted {parted}");
+}
