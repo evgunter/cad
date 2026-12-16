@@ -455,6 +455,7 @@ pub(super) fn partner_side<T: Decide>(
         Err(e) => Rung::refused(e, BooleanError::refusal, Err),
     };
     let across = |a: &Result<SideCode, _>, b: &Result<SideCode, _>| matches!((a, b), (Ok(x), Ok(y)) if *x != SideCode::On && *y != SideCode::On && x != y);
+    // any-climb: pin — a_partners_side_of_a_face_is_read_off_its_bounds
     let codes: Vec<SideCode> = match climb_differing(bounds, read, across) {
         Differing::Differ(_) => return Ok(PartnerRead::Across),
         Differing::Undecided(e) => return Err(e),

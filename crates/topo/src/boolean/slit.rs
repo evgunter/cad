@@ -200,7 +200,7 @@ use geom_brep::variety::{Piece, Variety};
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span, SpanEnd, meet};
-use geom_brep::ladder::{Answering, Climb, Rung, climb};
+use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Tol};
 
 use super::ops::{DoorInBand, PieceRead, ReadBack, piece_reading};
@@ -2074,6 +2074,7 @@ fn pieces_hold<P>(
     mut read: impl FnMut(P) -> Result<PieceRead, BooleanError>,
     unread: impl Fn(Option<ContainError>) -> BooleanError,
 ) -> Climb<Result<(), BooleanError>, BooleanError> {
+    // any-climb: pin — an_unread_piece_refuses_ahead_of_an_earlier_in_band_one
     climb(Answering::Any, pieces, |p| piece_rung(read(p), &unread))
 }
 
@@ -2093,7 +2094,7 @@ fn piece_rung(
         Ok(PieceRead::In) => Rung::Answers(Ok(())),
         Ok(PieceRead::NotIn) => Rung::Passes,
         Ok(PieceRead::Unread(Some(why))) => {
-            geom_brep::ladder::rung_or_abort(why.refusal(), unread(Some(why)), Err)
+            geom_core::ladder::rung_or_abort(why.refusal(), unread(Some(why)), Err)
         }
         Ok(PieceRead::Unread(None)) => Rung::Blocked(unread(None)),
         Err(read) => Rung::refused(read, BooleanError::refusal, Err),
@@ -2975,7 +2976,7 @@ fn spline_floor<T: Decide>(
         Err(why) => {
             return match why.refusal() {
                 Ok(_) => Ok(None),
-                Err(geom_brep::ladder::Aborts) => Err(BooleanError::ClassificationInvariant {
+                Err(geom_core::ladder::Aborts) => Err(BooleanError::ClassificationInvariant {
                     what: "a spline floor's placement of an edge's midpoint refuses the whole query",
                 }),
             };
@@ -2995,7 +2996,7 @@ fn spline_floor<T: Decide>(
         Err(SplineNormalError::NotSpline | SplineNormalError::PlaceholderChart) => Ok(None),
         Err(SplineNormalError::At(why)) => match why.refusal() {
             Ok(_) => Ok(None),
-            Err(geom_brep::ladder::Aborts) => Err(BooleanError::ClassificationInvariant {
+            Err(geom_core::ladder::Aborts) => Err(BooleanError::ClassificationInvariant {
                 what: "a spline floor reads an edge's midpoint off its chart at the foot its \
                        placement read",
             }),

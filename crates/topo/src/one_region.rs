@@ -45,7 +45,7 @@
 //! loops enclose the surface's end rather than its own region reads
 //! inverted there, and this module skips it.
 
-use geom_brep::ladder::{Kept, Rung};
+use geom_core::ladder::{Kept, Rung};
 use geom_core::{Band, Decide};
 
 use crate::body::Body;

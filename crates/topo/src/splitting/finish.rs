@@ -2865,7 +2865,7 @@ impl ShellSides {
 }
 
 /// **The side of a shell no section touches**: every off-plane point of
-/// it reads the same side, so the ladder ([`geom_brep::ladder::climb`],
+/// it reads the same side, so the ladder ([`geom_core::ladder::climb`],
 /// [`Answering::Any`]) reads its cached vertex verdicts (face and cycle
 /// order), then, for a shell whose every vertex is ON, the first curved
 /// edge whose mid-parameter point is off the plane (`split_edge_side`):
@@ -2874,7 +2874,7 @@ impl ShellSides {
 /// where no later reading decides a side. `None` where every reading
 /// is ON.
 ///
-/// [`Answering::Any`]: geom_brep::ladder::Answering::Any
+/// [`Answering::Any`]: geom_core::ladder::Answering::Any
 fn shell_side<T: Decide>(
     body: &Body<T>,
     shell: ShellKey,
@@ -2882,7 +2882,7 @@ fn shell_side<T: Decide>(
     plane: &super::SplitPlane<T>,
     band: geom_core::Band,
 ) -> Result<Option<PlaneSide>, SplitFinishError> {
-    use geom_brep::ladder::{Answering, Climb, Rung, climb};
+    use geom_core::ladder::{Answering, Climb, Rung, climb};
     enum Reading<T: Decide> {
         Vertex(VertexKey),
         Edge(EdgeKey, geom::Curve3<T>, (T, T)),
@@ -2914,6 +2914,7 @@ fn shell_side<T: Decide>(
             }
         }
     }
+    // any-climb: pin — an_in_band_edge_refuses_typed_only_where_no_edge_decides
     match climb(
         Answering::Any,
         vertices.into_iter().chain(edges),
@@ -3932,7 +3933,7 @@ mod whole_body_side_rows {
 
     /// **An offset that is not finite is a limit, not a side**: a plane
     /// whose origin lies at infinity puts every arc's midpoint `+∞` off
-    /// it, which reads no sign ([`geom_brep::ladder::decided`]), so the
+    /// it, which reads no sign ([`geom_core::ladder::decided`]), so the
     /// side refuses on the unreadable margin rather than answering Above.
     #[test]
     fn an_infinite_offset_refuses_on_an_unreadable_margin() {

@@ -465,7 +465,7 @@ pub(crate) enum BoundaryMember<'a, T: Real> {
 /// [`PointInLoopError::LoneLoop`](crate::PointInLoopError::LoneLoop),
 /// [`ChartRegionError::NoOutline`](crate::ChartRegionError::NoOutline)
 /// and the boolean's `ContainError::EmptyLoop` answer it.
-pub(crate) const LONE_LOOP_REFUSAL: geom_brep::ladder::Refusal = geom_brep::ladder::Refusal::Limit;
+pub(crate) const LONE_LOOP_REFUSAL: geom_core::ladder::Refusal = geom_core::ladder::Refusal::Limit;
 
 /// **A loop of a face that is a cycle**, resolved and checked once: the
 /// handle every per-loop reader of a region takes (a loop's edges, its

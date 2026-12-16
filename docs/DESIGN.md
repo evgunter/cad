@@ -1116,7 +1116,7 @@ tiers".
     or edge lies on each of its faces' surfaces only to within its
     residual ([tolerance.residuals]), so the proof reads it as on a
     separator through it where its offset is decided within ε. Today's
-    means: the value of the surface's implicit at the point the corner
+    means: the value of the separator's implicit at the point the corner
     is presented from, over its gradient's length, decided zero at the
     band.
 

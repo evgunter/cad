@@ -60,7 +60,7 @@ use super::march::{
 use super::section::{BandVerdict, band_verdict};
 use super::system::LocalSystem;
 use super::{BranchBound, SSI_FIT_DEGREE, SsiError};
-use crate::ladder::{Answering, Climb, Rung, climb};
+use geom_core::ladder::{Answering, Climb, Rung, climb};
 
 /// Where refinement stopped short of a certificate
 /// ([`SsiError::RefinementExhausted`]).

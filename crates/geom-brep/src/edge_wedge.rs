@@ -839,6 +839,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
             // refused there (a normal not bounded from zero) is not cut
             // again for nothing.
             let mut bounded_before = true;
+            // any-climb: pin — a_spline_cylinder_bounds_its_rim_as_its_analytic_twin
             let climbed = climb(
                 Answering::Any,
                 crate::CellResolution::LADDER.into_iter().enumerate(),

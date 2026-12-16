@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# conic-centre-reads.sh — holds the wiring of the census of production
-# reads of a conic's centre doors. ONE home; ci.yml's `lint` job runs
+# conic-centre-reads.sh — holds the wiring by which every production
+# read of a conic's centre doors carries its reason at its site, and the
+# census of the centre's datum doors. ONE home; ci.yml's `lint` job runs
 # every gate in this directory.
 #
 # THE RULE it serves (`crates/geom-core/README.md`, "Float rounding"):
@@ -11,7 +12,7 @@
 # read, at its semi-axes' rounding, so a reader that takes the centre as
 # a datum states another curve than the one the evaluator draws.
 #
-# WHO COUNTS THE READS: clippy, by type, and not this script.
+# WHO FINDS THE READS: clippy, by type, and not this script.
 # `clippy.toml`'s `disallowed-methods` names the doors that hand out the
 # centre (`Conic::frame`, `Conic::center`, `Conic::plane`, `Circle::frame`,
 # `Ellipse::frame`, `Curve3::frame`), the one that reads a point about
@@ -20,31 +21,29 @@
 # that restate a chart image about the conic's centre, its constant
 # derived where the conic is held on its arc (`geom_brep::Channel::
 # coefficients`, `geom_brep::harmonic_form_of`,
-# `geom_brep::Pcurve::harmonic_form`). The lint job's
-# clippy runs with `--force-warn clippy::disallowed_methods`, which
-# reports every use whatever attribute sits over it, and
-# `scripts/conic_centre_census.py` reads those diagnostics and holds
-# three tallies per file at their pins: the production reads of those
-# doors (`conic-centre-reads.counts`), the uses of the frame mints
-# (`frame-mint-doors.counts`), and the uses of the two doors of the
-# centre as a datum, `Centre::axis_line` and `Centre::coordinates`
-# (`conic-centre-datum.counts`), whose callers are a closed list: a
-# reporter into a centre-form format, or a mint of a new entity's datum.
-# No attribute's text is read anywhere, so no spelling of one hides a
-# read. Run it by hand as the census script's header gives it; with the
-# lint job's arguments it is a replay of clippy's cache.
+# `geom_brep::Pcurve::harmonic_form`), and the frame mints that square
+# raw directions with no decision.
 #
-# The centre doors' pins only fall, and this gate holds that: each is
-# compared with the merge base's (`gate_base_file`), and a pin that rose,
-# or a file the base does not pin, reds.
-#
-# Beside the census, for a reader at the site and for the lint job's
-# one unforced gating clippy: the workspace allows the lint, every
+# THE MARKER IS THE ATTRIBUTE (`scripts/gates/README.md`, "What a census
+# compares the tree against"): the workspace allows the lint, every
 # library and binary root denies it outside `cfg(test)`, and a
-# production function that still reads a door carries
-# `#[expect(clippy::disallowed_methods, reason = "...")]`. The gating
-# run reds a listed use in a scope that has no such attribute, and one
-# whose read has gone.
+# production function that reads a door or uses a mint carries
+# `#[expect(clippy::disallowed_methods, reason = "...")]`, the reason
+# saying why. The lint job's one unforced gating clippy reds a listed use
+# in a scope that has no such attribute, and one whose use has gone.
+# There is no count of these reads.
+#
+# THE CENTRE AS A DATUM: the two doors `Centre::axis_line` and
+# `Centre::coordinates` have a closed list of callers (Ev, PR 7523): a
+# reporter into a centre-form format, or a mint of a new entity's datum.
+# The lint job's forced clippy (`--force-warn
+# clippy::disallowed_methods`, which reports every use whatever attribute
+# sits over it) is read by `scripts/conic_centre_census.py`, which holds
+# those two doors' uses per file at `conic-centre-datum.counts`. Those
+# pins only fall, and this gate holds that: each is compared with the
+# merge base's (`gate_base_file`), and a pin that rose, or a file the
+# base does not pin, reds. Run the census by hand as its header gives
+# it; with the lint job's arguments it is a replay of clippy's cache.
 #
 # WHAT THIS GATE HOLDS (it runs before any toolchain is installed, so it
 # cannot run clippy): that the wiring is there, and the centre doors'
@@ -52,7 +51,7 @@
 # unforced gating clippy in `.github/workflows/ci.yml`, and
 # `--force-warn clippy::disallowed_methods` on every other clippy there,
 # with the census step after them; the workspace `allow` and each root's
-# `deny` line; the three pins files.
+# `deny` line; the centre doors' pins file.
 #
 # WHAT THE CENSUS DOES NOT SEE:
 #  - a centre restated without the doors: `Curve3::data()` walks the
@@ -72,26 +71,27 @@
 #  - `demos/`, `benches/` and `tools/`, roots outside the workspace,
 #    which allow the lint in their manifests and are not in the census;
 #  - a scoped run's unchecked crates: a PR's lint job checks the crates
-#    its diff reaches, and the census holds those; the unscoped run
-#    holds all.
+#    its diff reaches, and both the gating clippy and the census hold
+#    those; the unscoped run holds all;
+#  - a use under an `#[expect]` written for another listed path in the
+#    same scope (`work/ciw/a-disallowed-methods-expect-covers-its-whole-
+#    scope-and-all-features-never-compiles-a-not-feature-arm.md`).
 set -euo pipefail
 # shellcheck source=scripts/gates/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-PINS=scripts/gates/conic-centre-reads.counts
-MINT_PINS=scripts/gates/frame-mint-doors.counts
 CENTRE_PINS=scripts/gates/conic-centre-datum.counts
 CENSUS=scripts/conic_centre_census.py
 WORKFLOW=.github/workflows/ci.yml
 ARMING='#![cfg_attr(not(test), deny(clippy::disallowed_methods))]'
 FORCE='--force-warn clippy::disallowed_methods'
 DOORS=(geom::Conic::frame geom::Conic::center geom::Conic::plane geom::Circle::frame geom::Ellipse::frame geom::Curve3::frame geom::Conic::unit_in_plane geom::Curve3::circle_at geom::cover::Cover::arc geom_brep::Channel::coefficients geom_brep::harmonic_form_of geom_brep::Pcurve::harmonic_form geom::Centre::axis_line geom::Centre::coordinates)
-# The frame mints, whose library uses the census holds at $MINT_PINS.
+# The frame mints, each production use under an `#[expect]` saying why.
 MINTS=(geom::Frame::new geom::Curve3::circle geom::Ellipse::anchored geom_core::RigidMotion::squared geom_core::RigidMotion::squared_about)
 
 gate() {
   local f
-  for f in "$PINS" "$MINT_PINS" "$CENTRE_PINS" "$CENSUS" "$WORKFLOW" clippy.toml Cargo.toml; do gate_require_file "$f"; done
+  for f in "$CENTRE_PINS" "$CENSUS" "$WORKFLOW" clippy.toml Cargo.toml; do gate_require_file "$f"; done
   local bad=0 door root
   for door in "${DOORS[@]}" "${MINTS[@]}"; do
     if ! grep -qF "path = \"$door\"" clippy.toml; then
@@ -131,24 +131,17 @@ gate() {
       bad=1
     fi
   done
-  local pins
-  for pins in "$PINS" "$CENTRE_PINS"; do
-    if grep -vE '^(#.*|crates/[^ ]+\.rs [1-9][0-9]*)$' "$pins" | grep -q .; then
-      printf '%s: a line that is neither a comment nor "<file> <count>"\n' "$pins"
-      bad=1
-    fi
-  done
-  if grep -vE '^(#.*|crates/[^ ]+\.rs [a-z_:]+::[A-Za-z0-9_:]+ [1-9][0-9]*)$' "$MINT_PINS" | grep -q .; then
-    printf '%s: a line that is neither a comment nor "<file> <mint> <count>"\n' "$MINT_PINS"
+  if grep -vE '^(#.*|crates/[^ ]+\.rs [1-9][0-9]*)$' "$CENTRE_PINS" | grep -q .; then
+    printf '%s: a line that is neither a comment nor "<file> <count>"\n' "$CENTRE_PINS"
     bad=1
   fi
   if [ "$bad" -ne 0 ]; then
-    gate_error "the census of a conic's centre reads is not wired (above): clippy counts the reads under $FORCE and $CENSUS holds them at $PINS; without the doors, the flag, the census step or a root's deny line a new read of a derived centre lands unseen"
+    gate_error "the census of a conic's centre reads is not wired (above): the unforced gating clippy reds a door read with no #[expect] saying why, and $CENSUS holds the centre's datum doors at $CENTRE_PINS under $FORCE; without the doors, the flag, the census step or a root's deny line a new read of a derived centre lands unseen"
     exit 1
   fi
   local held
   held=$(centre_pins_against_base)
-  gate_ok "the census of a conic's centre reads is wired: the doors, the lint job's one unforced gating clippy and the forced lint on the rest, the census step, and the deny line in every library and binary root; $held"
+  gate_ok "the census of a conic's centre reads is wired: the doors and mints, the lint job's one unforced gating clippy and the forced lint on the rest, the census step, and the deny line in every library and binary root; $held"
 }
 
 # The centre doors' pins against the merge base's (`gate_base_file`): a
@@ -191,8 +184,6 @@ gate_plant_clean() {
     printf '%s\n' "$ARMING" >> "$root"
   done < <(find "$1/crates" -path '*/src/lib.rs' -type f)
   printf '%s\n' "$ARMING" > "$1/crates/geom/src/lib.rs"
-  printf '# pins\ncrates/geom/src/reader.rs 1\n' > "$1/$PINS"
-  printf '# pins\ncrates/geom/src/frame.rs geom_core::RigidMotion::squared 1\n' > "$1/$MINT_PINS"
   printf '# pins\ncrates/geom/src/writer.rs 2\n' > "$1/$CENTRE_PINS"
   git -C "$1" init -q
   git -C "$1" add -A
@@ -240,10 +231,6 @@ plant_image_door_dropped() {
   mv "$1/clippy.toml.new" "$1/clippy.toml"
 }
 
-plant_pin_malformed() {
-  printf 'crates/geom/src/reader.rs one\n' >> "$1/$PINS"
-}
-
 plant_centre_pin_malformed() {
   printf 'crates/geom/src/writer.rs one\n' >> "$1/$CENTRE_PINS"
 }
@@ -277,10 +264,6 @@ plant_mint_dropped() {
   mv "$1/clippy.toml.new" "$1/clippy.toml"
 }
 
-plant_mint_pin_malformed() {
-  printf 'crates/geom/src/frame.rs 1\n' >> "$1/$MINT_PINS"
-}
-
 gate_selftest() {
   local want="the census of a conic's centre reads is not wired"
   export GATE_BASE=refs/gate-base
@@ -297,13 +280,11 @@ gate_selftest() {
   gate_selftest_case "$want" plant_unarmed_bin
   gate_selftest_case "$want" plant_door_dropped
   gate_selftest_case "$want" plant_image_door_dropped
-  gate_selftest_case "$want" plant_pin_malformed
   gate_selftest_case "$want" plant_mint_dropped
-  gate_selftest_case "$want" plant_mint_pin_malformed
   gate_selftest_case "$want" plant_centre_door_dropped
   gate_selftest_case "$want" plant_centre_pin_malformed
   python3 "$GATE_REPO_ROOT/$CENSUS" --selftest
-  printf '%s selftest OK: passes a clean fixture; fires on a second clippy invocation without the forced lint, on the gating invocation forced, a missing census step, a library and a binary root without the deny line, a door (the centre doors included) or a frame mint dropped from clippy.toml, and a malformed pin of any of the three censuses, and a pin of the centre doors raised or added against the base (passing one that fell, one the base does not hold yet, and no base); the census script passed its own\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture; fires on a second clippy invocation without the forced lint, on the gating invocation forced, a missing census step, a library and a binary root without the deny line, a door (the centre doors included) or a frame mint dropped from clippy.toml, a malformed pin of the centre doors, and a pin of the centre doors raised or added against the base (passing one that fell, one the base does not hold yet, and no base); the census script passed its own\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

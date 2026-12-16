@@ -2926,6 +2926,7 @@ fn wedges_overlap<P, W, D>(
     inside: impl Fn(&W, D) -> Result<bool, WedgeRefusal>,
 ) -> Result<Option<usize>, (usize, WedgeRefusal)> {
     let kept = |e: (usize, WedgeRefusal)| Rung::refused(e, |e| e.1.refusal(), Err);
+    // any-climb: pin — a_pair_whose_wedge_does_not_read_is_kept_and_a_later_pair_answers
     let climbed = climb(Answering::Any, pairs.iter().enumerate(), |(i, pair)| {
         let a = match wedge(pair, 0) {
             Ok(a) => a,
@@ -2939,6 +2940,7 @@ fn wedges_overlap<P, W, D>(
             .into_iter()
             .map(|v| (&a, v))
             .chain(probes(&a).into_iter().map(|v| (&b, v)));
+        // any-climb: pin — a_pair_whose_wedge_does_not_read_is_kept_and_a_later_pair_answers
         let inner = climb(Answering::Any, held, |(w, v)| {
             Rung::holds(inside(w, v).map_err(|r| (i, r)), (), |e| e.1.refusal())
         });
@@ -4621,6 +4623,7 @@ fn span_clear_as<T: geom::StoresFoot>(
     // band is kept with what its reader reported, into its own buffer,
     // so a later member meeting `S` supersedes it; only the ranked kept
     // member's report reaches `errors`, where no member meets `S`.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let met = climb(Answering::Any, members, |member| {
         let mut report = Vec::new();
         let read = match member {
@@ -10583,6 +10586,7 @@ pub(crate) fn probe_vertices<P: Copy>(
     exempt: impl Fn(VertexKey) -> bool,
 ) -> Probe {
     let (mut out_seen, mut any) = (false, false);
+    // any-climb: pin — an_abort_stops_the_probe_and_a_limit_outranks_in_band
     let climbed = climb(Answering::Any, vertices, |&(v, p)| {
         any = true;
         match place(p) {
@@ -13157,6 +13161,7 @@ fn search_meeting<I>(
     probes: impl IntoIterator<Item = I>,
     read: impl FnMut(I) -> Rung<Result<bool, InteriorsUnread>, InteriorsUnread>,
 ) -> Result<bool, InteriorsUnread> {
+    // any-climb: pin — an_unbuilt_reading_outranks_an_undecided_one_in_either_order
     meeting_found(climb(Answering::Any, probes, read))
 }
 
@@ -13503,6 +13508,7 @@ fn arc_interiors_meet<T: geom_brep::ScalarLanes>(
             })
         });
     let steps: Vec<_> = steps.collect();
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let climbed = climb_evidence(Answering::Any, steps, |(side, i, piece)| {
         let (x, y, (e, s)) = match side {
             0 => (fa, fb, &sa[i]),
