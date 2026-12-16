@@ -243,19 +243,19 @@ pub(crate) fn carrier_desc_on<T: Decide>(
         geom::Surface::Sphere { frame, radius, .. } => Some(CarrierDesc::Sphere {
             center: frame.origin(),
             radius: radius.get(),
-            outward.same_sense(),
+            outward: outward.same_sense(),
         }),
         geom::Surface::Cylinder { frame, radius, .. } => Some(CarrierDesc::Cylinder {
             origin: frame.origin(),
             axis: frame.axis_unit(),
             radius: radius.get(),
-            outward.same_sense(),
+            outward: outward.same_sense(),
         }),
         geom::Surface::Torus { frame, ring, .. } => Some(CarrierDesc::Torus {
             center: frame.origin(),
             axis: frame.axis_unit(),
             ring: *ring,
-            outward.same_sense(),
+            outward: outward.same_sense(),
         }),
         geom::Surface::Cone {
             frame, half_angle, ..
@@ -265,7 +265,7 @@ pub(crate) fn carrier_desc_on<T: Decide>(
                 apex,
                 axis,
                 half_angle: half_angle.get(),
-                outward.same_sense(),
+                outward: outward.same_sense(),
             })
         }
         geom::Surface::Spindle { .. } | geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => None,
@@ -728,7 +728,15 @@ pub(crate) fn spline_outward_normal_at<T: Decide>(
     let chart = values.spline_chart().ok_or(SplineNormalError::NotSpline)?;
     let p = p.map(Real::without_tangent);
     placed_normal(chart, p, band, |reach| {
-        geom_brep::chart_point_normal_at(chart, geom_brep::FaceSense::of_same_sense(sense), uv, p, reach, PIERCE_NORMAL_ON_SPLINE, band)
+        geom_brep::chart_point_normal_at(
+            chart,
+            geom_brep::FaceSense::of_same_sense(sense),
+            uv,
+            p,
+            reach,
+            PIERCE_NORMAL_ON_SPLINE,
+            band,
+        )
     })
 }
 
