@@ -66,6 +66,8 @@ pub mod containment;
 pub(crate) mod finish;
 mod insert;
 pub(crate) mod join;
+#[cfg(any(test, feature = "test-support"))]
+pub mod levers;
 pub(crate) mod neighborhood;
 pub(crate) use neighborhood::{EntryFault, bound_side};
 mod order;

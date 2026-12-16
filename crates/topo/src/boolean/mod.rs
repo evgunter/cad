@@ -144,6 +144,8 @@ mod fan;
 mod fate;
 mod finish;
 mod fragments;
+#[cfg(any(test, feature = "test-support"))]
+pub mod levers;
 mod glue;
 #[cfg(test)]
 mod glued_pair_rows;
@@ -7338,7 +7340,7 @@ pub(crate) fn through_the_join(
     a: &Body<f64>,
     b: &Body<f64>,
     tol: Tol,
-) -> Result<Option<crate::test_support::JoinedOperands>, BooleanError> {
+) -> Result<Option<levers::JoinedOperands>, BooleanError> {
     Ok(
         match ops::through_the_join(
             op,
@@ -7354,7 +7356,7 @@ pub(crate) fn through_the_join(
                 red,
                 interior_loops,
                 ..
-            } => Some(crate::test_support::JoinedOperands {
+            } => Some(levers::JoinedOperands {
                 a: red.a,
                 b: red.b,
                 interior_loops,
