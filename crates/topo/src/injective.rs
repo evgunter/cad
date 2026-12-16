@@ -9059,27 +9059,8 @@ impl Curved {
                 form.psi(psi, t).is_some_and(|v| is_zero(v, band))
             })
         };
-        let r = self.psi(psi).is_some_and(|v| is_zero(v, band))
-            && (self.run.is_none() || self.next.as_ref().is_some_and(|n| zero(&n.0, n.1)));
-        if self.run.is_some() && std::env::var_os("TMP_RUN").is_some() {
-            let kind = |f: &Form| match f {
-                Form::Harmonic { .. } => "Harmonic",
-                Form::Wall { .. } => "Wall",
-                Form::Cap { .. } => "Cap",
-                Form::Row(_) => "Row",
-            };
-            let carrier = match psi {
-                Psi::Carrier(i) => format!("{:?}", i).chars().take_while(|c| c.is_alphanumeric()).collect::<String>(),
-                _ => "other".to_string(),
-            };
-            eprintln!(
-                "TMPRUN test={} carrier={carrier} form={} next={} zero={r}",
-                std::thread::current().name().unwrap_or("?"),
-                kind(&self.form),
-                self.next.as_ref().map_or("none", |n| kind(&n.0)),
-            );
-        }
-        r
+        self.psi(psi).is_some_and(|v| is_zero(v, band))
+            && (self.run.is_none() || self.next.as_ref().is_some_and(|n| zero(&n.0, n.1)))
     }
 
     /// `ψ` along the side, bounded ([`Trig::psi`], [`WallImage::psi`]);
