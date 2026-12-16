@@ -149,3 +149,8 @@ the ball with its poles on the circle now stops at `TangencyUnsupported`.
 
 Filed `the-glue-doors-table-levers-a-line-touch-with-no-length-of-overlap-at-the-span`,
 and added a dated note on `honeone/contact-verify-levers-a-tangency-at-the-locus-not-the-faces`.
+
+The PR's pins pass at the default ε, 1e-6 and 1e-12 on the final head.
+The h = 3e-5 rods are read at the default ε, where they refuse at the
+lump, and at 1e-12, where they build. At 1e-6 the strip is about 30ε long,
+a pose of its own, and is not read.
