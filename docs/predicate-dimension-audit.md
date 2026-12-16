@@ -1623,8 +1623,14 @@ Flagged, NOT fixed here (dispositions):
   (`curve_pair::EndRun`) is the arc from the root to an end that passes
   no other end, the same arc on either copy. Its readers take a joined
   root's extent from that run (`curve_face::cross::place`,
-  `topo`'s `face_reading`), and `Span::witness_params` names a foot the
-  same way.
+  `topo`'s `face_reading`). `Span::witness_params` keeps the naming
+  about the span's middle (`Span::branch`): its witnesses are sample
+  points, not an extent an answer rests on, and that naming's one tie is
+  a foot at the middle's antipode, past the span on either copy, where
+  the two lanes can still read other witnesses
+  (`work/onecopy/witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane.md`).
+  A naming cut at the ends would move that tie onto the ends, where a
+  shared vertex's feet land.
 
   **Carried as `k_stats::unlogged("F31", ..)`**, and the window end as
   `k_stats::choose(.., "F31")`, all at `Band::least()`. Their K samples

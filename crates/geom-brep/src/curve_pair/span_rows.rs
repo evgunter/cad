@@ -1383,8 +1383,8 @@ fn a_root_past_an_end_has_one_run_to_that_end() {
 ///   chord and its side both in the band's gap, joined to the start by
 ///   its run and not to the stop: read inside or past the start, it is
 ///   the start's meeting either way, and is;
-/// - on the circle of radius 2 over `(0, 3π/2)`, a root `5ε` past the
-///   stop, the object holding the span and the root's run to the stop but
+/// - on the circle of radius 2 over `(0, 3π/2)`, a root `5ε` in arc
+///   (`2.5ζ` in parameter) past the stop, the object holding the span and the root's run to the stop but
 ///   not the gap: read inside, it is joined to both ends and reads by its
 ///   chords, which escalate; read in the gap, it is the stop's. The two
 ///   readings part, so it escalates on its side.
@@ -1421,7 +1421,7 @@ fn a_root_at_an_undecided_side_is_answered_only_where_its_readings_agree() {
 
 /// **A whole turn leaves no gap** (module docs, "The root's run"; C5):
 /// on the circle of radius 2 over the whole turn `(0, 2π)`, a root `5ε`
-/// past the seam, its chord and its side in the band's gap, joined to the
+/// in arc (`2.5ζ` in parameter) past the seam, its chord and its side in the band's gap, joined to the
 /// start by its run and not by the run round the turn, reads inside, the
 /// start's meeting, and does not escalate. Red where a whole-turn span
 /// opens a gap region beside its seam: there the run to the stop is the
@@ -1444,4 +1444,120 @@ fn a_root_at_a_whole_turns_seam_reads_inside_and_does_not_escalate() {
         "Joined(Start (0.000000, 0.000000))",
         "a whole turn's seam root is the start's, read in one region"
     );
+}
+
+/// A run's answer and its log: the verdicts it recorded, then its
+/// escalations, by predicate.
+fn lane_log<R>(work: impl FnOnce() -> R) -> (R, Vec<String>) {
+    let bracket = geom_core::k_stats::Bracket::open();
+    let got = work();
+    let rec = bracket.finish();
+    let mut log: Vec<String> = rec
+        .verdicts
+        .iter()
+        .map(|v| format!("{}:{:?}", v.predicate, v.sign))
+        .collect();
+    log.extend(
+        rec.escalations
+            .iter()
+            .map(|e| format!("ESC {}", e.predicate())),
+    );
+    (got, log)
+}
+
+/// **A whole turn is read alike in both lanes, trail included, at `τ`
+/// and an ulp either side of it** (`Span::place_root`'s whole-turn read,
+/// the turn rule `Period::whole_turn`): on the circle of radius 2 over
+/// `(0, t1)` for `t1` the `f64` `τ`, an ulp below and above it, and
+/// `360°` in radians, a root `2.3ζ` in parameter from the seam on either
+/// side, its side undecided, joined by its run to the end it lies by.
+/// The `f64` witness and an `Interval` replay answer the same end and
+/// log the same verdicts. Red where the whole turn is read as the exact
+/// identity `t1 = t0 + P` (an enclosure of `τ` decides it at neither lane
+/// alike, and an ulp off it refuses at `f64`).
+#[test]
+fn a_whole_turn_reads_alike_in_both_lanes_at_tau_and_an_ulp_off_it() {
+    use geom_core::{Bounds, Interval, Real};
+    let z = band().zero();
+    let c = circle();
+    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let m = |x: Interval| 0.5 * (x.lo() + x.hi());
+    for (name, t1) in [
+        ("tau", TAU),
+        ("tau - 1 ulp", f64::from_bits(TAU.to_bits() - 1)),
+        ("tau + 1 ulp", f64::from_bits(TAU.to_bits() + 1)),
+        ("360 degrees", 360.0_f64.to_radians()),
+    ] {
+        for t in [2.3123 * z, t1 - 2.3123 * z] {
+            let on = |a: f64, b: f64| (a - b).abs() < 1e-3;
+            let f = lane_log(|| {
+                root_read(
+                    Span::new(&c, (0.0, t1)).place_root(t, |_, (a, b)| on(a, b), band()),
+                    |x| x,
+                )
+            });
+            let i =
+                lane_log(|| {
+                    root_read(
+                        Span::new(&ci, (Interval::from_f64(0.0), Interval::from_f64(t1)))
+                            .place_root(Interval::from_f64(t), |_, (a, b)| on(m(a), m(b)), band()),
+                        m,
+                    )
+                });
+            assert!(f.0.starts_with("Joined("), "{name}, t {t:e}: {f:?}");
+            assert_eq!(f, i, "{name}, t {t:e}: the two lanes");
+        }
+    }
+}
+
+/// **The witnesses of a foot at or an ulp from an end read alike in both
+/// lanes** (`Span::witness_params`, named about the middle): on the circle
+/// over `(0.3, 0.3 + 3π/2)`, a foot at each end and an ulp either side of
+/// it gives the witnesses `mid(t0, f)` and `mid(f, t1)` at `f64`, at an
+/// `Interval` point, and at a box `8e-15` wide. Red where the foot is
+/// named on windows cut at the ends (the end rule's naming): a foot an
+/// ulp past the stop is named a turn back at `f64` and kept by the box,
+/// and a shared vertex's two-arc meets part (PR 9336's review: 113).
+#[test]
+fn a_foot_at_an_end_gives_the_same_witnesses_in_both_lanes() {
+    use geom_core::{Bounds, Interval, Real};
+    let c = circle();
+    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let (t0, t1) = (0.3, 0.3 + 1.5 * PI);
+    let span = Span::new(&c, (t0, t1));
+    let ispan = Span::new(&ci, (Interval::from_f64(t0), Interval::from_f64(t1)));
+    let m = |x: Interval| 0.5 * (x.lo() + x.hi());
+    let ulp = |x: f64| f64::from_bits(x.to_bits() + 1) - x;
+    let show = |w: Vec<f64>| w.iter().map(|x| format!("{x:.6}")).collect::<Vec<_>>();
+    for f in [
+        t1 - ulp(t1),
+        t1,
+        t1 + ulp(t1),
+        t0 - ulp(t0),
+        t0,
+        t0 + ulp(t0),
+    ] {
+        let at = show(span.witness_params([f]));
+        let point = show(
+            ispan
+                .witness_params([Interval::from_f64(f)])
+                .into_iter()
+                .map(m)
+                .collect(),
+        );
+        let boxed = show(
+            ispan
+                .witness_params([Interval::from_bounds(f - 4e-15, f + 4e-15)])
+                .into_iter()
+                .map(m)
+                .collect(),
+        );
+        assert_eq!(at, point, "the foot {f:e}: f64 against an Interval point");
+        assert_eq!(at, boxed, "the foot {f:e}: f64 against an Interval box");
+        assert_eq!(
+            at,
+            show(vec![0.5 * (t0 + t1), 0.5 * (t0 + f), 0.5 * (f + t1)]),
+            "the foot {f:e}: named about the middle"
+        );
+    }
 }

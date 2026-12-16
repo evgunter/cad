@@ -7550,7 +7550,7 @@ fn split_logged_pieces<T: Decide + crate::props::AtRestPolicy>(
 /// ([`geom::Foot::on_carrier`]), and its azimuth is the parameter, as
 /// every other carrier's is [`point_param`]. Either is then read on the
 /// branch within half a turn of the span's middle
-/// ([`geom_brep::curve_pair::Span::branch`]), the one placement of a
+/// ([`geom_brep::curve_pair::Span::branch`]), the naming of a point's
 /// parameter in the span for every kind. The angular half of "on the ARC" is not repeated here: `split_edge`'s
 /// interiority gate is exactly that question, metered in metres at the
 /// radius.

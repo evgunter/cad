@@ -1580,9 +1580,9 @@ surface is that end's meeting and no inside one. The root is read on the
 turn from the span's start (`Span::on_turn`), its sides deciding its
 region; where a side is undecided it is read in each region that side
 allows and answered where they agree, else it escalates on the side.
-Each joined end's run is a `curve_pair::EndRun`, the one door `cross`,
-`topo`'s `face_reading` and `Span::witness_params` take an extent off a
-root's copy from. Two spans' meetings
+Each joined end's run is a `curve_pair::EndRun`, the one door `cross`
+and `topo`'s `face_reading` take a joined root's extent from. A whole
+turn is read by the turn rule (`Period::whole_turn`). Two spans' meetings
 take the rule too (`curve_pair::meet`): a meeting inside one span that a
 run of it, from an end holding a meeting, joins to that end, the run
 certified on the other span's carrier (a line or a circle,

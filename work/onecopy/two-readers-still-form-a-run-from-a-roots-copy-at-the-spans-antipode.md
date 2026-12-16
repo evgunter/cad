@@ -56,8 +56,10 @@ Both readers now take their extents from the end rule's door.
 - `curve_face::cross::place` takes a joined end's hull from its certified
   run (`curve_pair::EndRun`), and names a refused root's window on the turn
   from the start (`Span::on_turn`).
-- `Span::witness_params` names a foot toward each end as the end rule
-  does.
+- `Span::witness_params` keeps main's naming about the middle. Named as
+  the end rule names a root, it parted 113 two-arc meets at the ends
+  (PR 9336's review). Its antipode tie is the residue, filed as
+  `work/onecopy/witness-params-names-a-foot-at-the-antipode-a-turn-apart-by-lane.md`.
 - `topo`'s `face_reading` carries one apex meeting per joined end.
-- F31 states it: no reader forms an extent off a copy named about a
-  reference.
+- F31 states it for the end rule and its readers' extents, and names
+  the witnesses' residue.
