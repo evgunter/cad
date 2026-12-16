@@ -6375,12 +6375,11 @@ enum Axes {
     /// turn the certificates need. Else, where an axis's speed at one of
     /// the cell's nine stations is under an eighth of its most, as toward
     /// a cone's apex, the axis of greatest reach: its width times the
-    /// most of its speeds at those stations. There the speed at the
-    /// centre misreads the cell's metres, and so does its fraction of
-    /// the window. Else
-    /// the axis of greatest extent in metres at the cell's centre, since
-    /// the certificates mostly fail on what the surface does along its
-    /// length, not across a narrow strip.
+    /// most of its speeds at those stations, since there neither the
+    /// speed at the centre nor the cell's fraction of the window reads
+    /// its metres. Else the axis of greatest extent in metres at the
+    /// cell's centre, since the certificates mostly fail on what the
+    /// surface does along its length, not across a narrow strip.
     Metric,
 }
 
@@ -6479,7 +6478,10 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
                 return if axis_v { Axis::V } else { Axis::U };
             }
             if 8.0 * u_least < u_most || 8.0 * v_least < v_most {
-                (u_most * (cell.u.1 - cell.u.0), v_most * (cell.v.1 - cell.v.0))
+                (
+                    u_most * (cell.u.1 - cell.u.0),
+                    v_most * (cell.v.1 - cell.v.0),
+                )
             } else {
                 let j = &jets[1][1];
                 (

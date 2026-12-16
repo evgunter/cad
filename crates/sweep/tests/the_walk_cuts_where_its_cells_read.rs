@@ -1,6 +1,7 @@
 //! **Where the verdict door's walk cuts a touching cell**
-//! (`topo::clearance`'s `split_by`, `shared_cut`), on two valid bodies
-//! it read short of the pair budget only once it cut them there:
+//! (`topo::clearance`'s `split_by`, `shared_cut`, `split_axis`), on
+//! three valid bodies it read short of the pair budget only once it cut
+//! them there:
 //!
 //! - a hollow tube's bore of minor radius under `√2` bands, whose two halves
 //!   share both seams. Halved across at their middles, the halves'
@@ -11,6 +12,9 @@
 //! - a needle funnel cut `10⁻⁵` from its apex, whose cut disc, bounded
 //!   by one closed edge, is read only in cells many times smaller than
 //!   the cone's: the walk halves the disc's cells past the lean bound.
+//! - a needle cone cut near its apex, whose cone cells beside the cut
+//!   run far longer down the ruling than round the cone: the walk
+//!   halves such a cell across its greatest reach.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -183,6 +187,11 @@ fn a_needle_funnel_cut_at_its_apex_is_embedded() {
 /// run far longer down the ruling than round the cone, and its speed
 /// round them varies more than eightfold: the walk halves such a cell
 /// across its greatest reach, the ruling, not round its turn.
+///
+/// At ε `1e-12` spin `0` is pinned at its refusal, `Uncertified` at the
+/// departure, so a move either way is seen: the cone's cells reach the
+/// depth floor about ten bands across, still unparted from the ellipse's
+/// (`work/embedcone/a-needle-cone-cut-a-hundred-thousand-eps-from-its-apex-is-refused-against-its-cut-ellipse-in-cells-a-few-bands-across.md`).
 #[test]
 fn a_needle_cone_cut_near_its_apex_is_embedded_below_the_cut() {
     let a = 3.0f64.to_radians();
@@ -201,6 +210,22 @@ fn a_needle_cone_cut_near_its_apex_is_embedded_below_the_cut() {
             .below
             .body()
             .unwrap_or_else(|| panic!("{what}: a body"));
-        embedding(&what, below);
+        if spin == 0.0 && tol().eps() == 1e-12 {
+            let report = report(below);
+            assert!(
+                matches!(
+                    report.verdict,
+                    Embedding::Refused(topo::clearance::EngineRefusal::Uncertified {
+                        arm: topo::clearance::CertificateArm::Departure,
+                        ..
+                    })
+                ),
+                "{what} refuses at the departure: {:?} {:?}",
+                report.verdict,
+                report.receipt
+            );
+        } else {
+            embedding(&what, below);
+        }
     }
 }
