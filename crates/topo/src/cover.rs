@@ -1863,6 +1863,55 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
     along_sense.structure_positive().then_some(loops)
 }
 
+/// **A face's own chart hull**: the parameter hull of its boundary
+/// loops in its surface's chart, every step's image boxed over its span
+/// (`geom_brep::Pcurve::chart_box`, conservative) and the loops read on
+/// their stored lift, so a channel that crosses the seam is unwrapped. It
+/// does not ask the loops to be iso-lines or the face to be its loop's
+/// bounded side, so a cut piece reads its own hull and an elliptical rim
+/// reads too. With each loop, the turn it winds in `u`: zero for a loop
+/// that closes in the chart, a whole turn either way for one that winds,
+/// which on a sphere is a pole the face holds.
+///
+/// `None` where a boundary step has no chart image to box, or the face
+/// has no loop.
+pub(crate) fn chart_hull<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<ChartHull<T>> {
+    let loops = face_window_steps(body, face);
+    if loops.is_empty() {
+        return None;
+    }
+    let mut hull: Option<((T, T), (T, T))> = None;
+    let mut winds = Vec::with_capacity(loops.len());
+    for lp in &loops {
+        if lp.steps.is_empty() {
+            return None;
+        }
+        let mut travel = T::zero();
+        for step in &lp.steps {
+            let ((t0, t1), image, forward) = step.as_ref()?;
+            let b = image.chart_box(*t0, *t1);
+            let (u, v) = ((b.u_min, b.u_max), (b.v_min, b.v_max));
+            hull = Some(hull.map_or((u, v), |(hu, hv)| (hull_of(hu, u), hull_of(hv, v))));
+            let along = image.eval(*t1).x - image.eval(*t0).x;
+            travel = travel + if *forward { along } else { T::zero() - along };
+        }
+        winds.push(if lp.closes { None } else { Some(travel) });
+    }
+    let (u, v) = hull?;
+    Some(ChartHull { u, v, winds })
+}
+
+/// [`chart_hull`]'s reading.
+pub(crate) struct ChartHull<T> {
+    /// The hull in `u`.
+    pub(crate) u: (T, T),
+    /// The hull in `v`.
+    pub(crate) v: (T, T),
+    /// Each loop's travel in `u` where it winds the chart (does not close
+    /// in it); `None` for a loop that closes.
+    pub(crate) winds: Vec<Option<T>>,
+}
+
 /// **A periodic face's chart window** ([`periodic_chart_window`]) on
 /// the channels its carrier reads ([`ChartChannels::of`]), read only
 /// where the face is its loop's bounded side ([`bounded_side_loops`]).

@@ -28,11 +28,8 @@ use geom::cover::{Around, Core, Cover, ParamWindow};
 use geom_core::k_stats::decide_reported;
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign, Vec3};
 
-/// The predicate the run is decided on.
+/// The predicate the run is decided on, as its refusal names it.
 pub const SHARED_RUN: &str = "contact_tangent_shared_run";
-
-/// The predicate a chart window is decided a whole turn on.
-pub const WINDOW_TURN: &str = "contact_tangent_window_turn";
 
 /// **The arm a face–face touch's second order is levered at**, minted
 /// only by [`shared_run()`]: the faces run beside each other a definite
@@ -143,15 +140,16 @@ impl<T: Decide> FaceRun<T> {
         }
     }
 
-    /// **A curved face's chart window from the locus**: `window` on a
-    /// circle of `radius` (a cylinder's `u`, a torus's or sphere's `v`),
-    /// widened by its chord slack ([`chord_slack`]) at the band's zero
-    /// width, with the locus at `at` on the window's branch and `toward`
-    /// the chart's direction of increasing parameter there. Each side's
-    /// run is its arc, `radius·Δ`, up to the quarter turn past which the
-    /// sheet turns back; a window a whole turn wide runs that quarter turn
-    /// either way. The window's chord slack, `radius` times its widening,
-    /// is the allowance it states.
+    /// **A curved face's chart window from the locus**: `window`, the
+    /// face's own chart hull on a circle of `radius` (a cylinder's `u`, a
+    /// torus's or sphere's `v`), widened here by its chord slack
+    /// ([`chord_slack`]) at the band's zero width, with the locus at `at`
+    /// on the hull's branch and `toward` the chart's direction of
+    /// increasing parameter there. Each side's run is its arc, `radius·Δ`,
+    /// up to the quarter turn past which the sheet turns back; a hull a
+    /// whole turn wide or more runs that quarter turn either way. The
+    /// chord slack in metres, `radius` times the widening, is the
+    /// allowance it states.
     ///
     /// # Errors
     ///
@@ -171,8 +169,13 @@ impl<T: Decide> FaceRun<T> {
         let pad = radius * slack;
         let quarter = radius * T::pi() * T::from_f64(0.5);
         let span = window.hi - window.lo;
+        let window = ParamWindow::new(window.lo - slack, window.hi + slack);
         if periodic {
-            match decide_reported(WINDOW_TURN, Margin::of(radius * (span - T::tau())), band) {
+            match decide_reported(
+                "contact_tangent_window_turn",
+                Margin::of(radius * (span - T::tau())),
+                band,
+            ) {
                 Ok(d) if d.sign == Sign::Negative => {}
                 Ok(_) => {
                     return Ok(Self {
@@ -188,7 +191,7 @@ impl<T: Decide> FaceRun<T> {
                 }
             }
         }
-        let from_lo = at - window.lo;
+        let (span, from_lo) = (window.hi - window.lo, at - window.lo);
         Ok(Self {
             toward,
             runs: (
@@ -242,7 +245,7 @@ pub fn shared_run<T: Decide>(
     let down = net(a_down, a_pad).min(net(b_down, b_pad));
     let run = up.max(down).max(zero);
     let raw = a_up.min(b_up).max(a_down.min(b_down)).max(zero);
-    match decide_reported(SHARED_RUN, Margin::of(run), band) {
+    match decide_reported("contact_tangent_shared_run", Margin::of(run), band) {
         Ok(decided) if decided.sign == Sign::Zero => SharedRun::Arm(SagittaArm(Beside::LocusOnly)),
         Ok(_) => SharedRun::Arm(SagittaArm(Beside::Run(crate::extent::shared_run_lever(
             raw,
@@ -321,7 +324,7 @@ mod tests {
     /// `z = 0.5`, where the meridian is radial. The lower torus's inner top
     /// patch, `v ∈ [π/2, π]`, and the upper's outer bottom patch,
     /// `v ∈ [−π/2, 0]`, end on that circle on opposite sides, each window
-    /// widened by its chord slack ([`chord_slack`]). Each reads its run less
+    /// widened by its chord slack ([`chord_slack`]) in its reading. Each reads its run less
     /// its own slack, and their run is Zero: they meet only on the circle.
     /// A patch's radial row reads its whole tube, so the same patches read
     /// by their rows share the tube's radius, 0.5.
@@ -346,7 +349,7 @@ mod tests {
         // `−r·ρ̂`; the upper from `−π/2` toward `0`, its `∂/∂v` there `r·ρ̂`.
         let lower = FaceRun::of_window(
             Vec3::new(-small, 0.0, 0.0),
-            window((FRAC_PI_2, PI)),
+            ParamWindow::new(FRAC_PI_2, PI),
             (FRAC_PI_2, small),
             true,
             band,
@@ -354,7 +357,7 @@ mod tests {
         .unwrap();
         let upper = FaceRun::of_window(
             Vec3::new(small, 0.0, 0.0),
-            window((-FRAC_PI_2, 0.0)),
+            ParamWindow::new(-FRAC_PI_2, 0.0),
             (-FRAC_PI_2, small),
             true,
             band,

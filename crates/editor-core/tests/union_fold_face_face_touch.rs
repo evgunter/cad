@@ -851,19 +851,24 @@ fn a_disc_on_the_plate_is_confirmed_at_rest_over_the_faces_meet() {
 /// phase, as the pose is one exact external tangency.
 ///
 /// With the second rod 3e-5 tall, the phases whose seam lies on the
-/// ruling, (0, 0) and (0, π/2), still refuse at the sector side reading,
+/// ruling, (0, 0) and (0, π/2), still refuse at the sector side reading
+/// wherever its 1.8e-9 is in band (the default ε; at 1e-12 they build),
 /// which levers its second order at each bound's own reach (the row
 /// `the-tangent-lump-levers-its-second-order-at-a-bounds-own-reach`):
 /// pinned as they stand, so that row's fix moves them.
 #[test]
 fn two_rods_touching_along_a_ruling_build_at_every_seam_phase() {
     use core::f64::consts::FRAC_PI_2;
+    // The lump's second order at the strip's length, κ_rel·h²/2 at
+    // κ_rel = 4: in band at the default ε, definite at 1e-12.
+    let band = geom_core::Band::linear(Tol::witness()).expect("the witness band");
+    let strip_in_band = 2.0 * 3e-5_f64.powi(2) < band.escalate();
     let cases = [
         (1.0, (0.0, 0.0), true),
         (1.0, (0.0, FRAC_PI_2), true),
         (1.0, (FRAC_PI_2, FRAC_PI_2), true),
-        (3e-5, (0.0, 0.0), false),
-        (3e-5, (0.0, FRAC_PI_2), false),
+        (3e-5, (0.0, 0.0), !strip_in_band),
+        (3e-5, (0.0, FRAC_PI_2), !strip_in_band),
         (3e-5, (FRAC_PI_2, FRAC_PI_2), true),
     ];
     for (h, (pa, pb), builds) in cases {

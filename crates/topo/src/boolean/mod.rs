@@ -9242,11 +9242,6 @@ enum RunSite<T: geom_core::Real> {
     Circle(geom::cover::Core<T>),
 }
 
-/// The predicate a face's axis is decided to stand along the locus's
-/// (a cylinder's along a tangent line, a surface of revolution's along a
-/// coaxial circle's) before its chart window is read across it.
-const RUN_AXIS: &str = "contact_tangent_run_axis";
-
 /// **How far one face's own sheet runs off the locus**
 /// ([`geom_brep::FaceRun`]), read at `at` on it with `normal` the pair's
 /// common normal there:
@@ -9282,7 +9277,14 @@ fn face_run<T: geom_brep::ScalarLanes>(
     let along = |axis: geom_core::Vec3<T>, along: geom_core::Vec3<T>| {
         let sin = axis.normalize().cross(along.normalize()).norm();
         matches!(
-            crate::validate::decide(RUN_AXIS, geom_core::Margin::levered(sin, whole), band),
+            // A face's axis along the locus's (a cylinder's along a tangent
+            // line, a surface of revolution's along a coaxial circle's),
+            // before its window or row is read across it.
+            crate::validate::decide(
+                "contact_tangent_run_axis",
+                geom_core::Margin::levered(sin, whole),
+                band,
+            ),
             Ok(geom_core::Sign::Zero)
         )
     };
@@ -9356,16 +9358,18 @@ enum ChartRow {
 }
 
 /// **A face's chart window from the locus at `at`**
-/// ([`geom_brep::FaceRun::of_window`]): its window in `row`
-/// (`crate::cover::bounded_chart_window`, widened by its chord slack at
-/// the band's zero width), the locus's parameter on the branch nearest
-/// the window's middle ([`geom::Azimuth::near`]), and the chart's
-/// direction of increasing parameter there.
+/// ([`geom_brep::FaceRun::of_window`]): the face's own chart hull in
+/// `row` (`crate::cover::chart_hull`, its boundary loops' parameter hull
+/// unwrapped across the seam, and a sphere's pole where a loop winding
+/// the turn says the face holds it), the locus's parameter on the branch
+/// nearest the hull's middle ([`geom::Azimuth::near`]), and the chart's
+/// direction of increasing parameter there. `of_window` widens the hull
+/// by its chord slack.
 ///
 /// # Errors
 ///
-/// [`geom_brep::SharedRun::Unread`] where the face's window does not read,
-/// and as `of_window`.
+/// [`geom_brep::SharedRun::Unread`] where a boundary step's chart image
+/// does not box, and as `of_window`.
 fn chart_window_run<T: geom_brep::ScalarLanes>(
     (body, face): (&Body<T>, FaceKey),
     surface: &geom::Surface<T>,
@@ -9373,28 +9377,43 @@ fn chart_window_run<T: geom_brep::ScalarLanes>(
     row: ChartRow,
     band: Band,
 ) -> Result<geom_brep::FaceRun<T>, geom_brep::SharedRun<T>> {
-    let unread = geom_brep::SharedRun::Unread("a face's chart window does not read");
+    let unread = geom_brep::SharedRun::Unread("a face's chart hull does not read");
     let frame = surface.frame().ok_or(unread)?;
     let channels = crate::cover::ChartChannels::of(surface).ok_or(unread)?;
-    // cover-reader: two-sided — a curved face's chart window is how far its own sheet runs from the locus, the one face's side of the pair's shared run (geom_brep::shared_run) that levers the table's second order: a wider window lengthens the run, reading a sagitta definite sooner and a pair that meets only on the locus as running beside it; a narrower one reads a definite sagitta in band, or a run Zero, and glues a touch the faces leave
-    let window = crate::cover::bounded_chart_window(
-        body,
-        face,
-        crate::cover::RowAllowance::decided_within(band.zero_width()),
-    )
-    .ok_or(unread)?;
+    // cover-reader: two-sided — a curved face's chart hull is how far its own sheet runs from the locus, the one face's side of the pair's shared run (geom_brep::shared_run) that levers the table's second order: a wider hull lengthens the run, reading a sagitta definite sooner and a pair that meets only on the locus as running beside it; a narrower one reads a definite sagitta in band, or a run Zero, and glues a touch the faces leave
+    let hull = crate::cover::chart_hull(body, face).ok_or(unread)?;
+    // A sphere face whose loop winds the turn holds a pole: the north one
+    // where it winds toward +u with the face to its left, under its
+    // sense, the south one the other way. Its hull runs to that pole.
+    let sphere = surface.kind() == geom::SurfaceKind::Sphere;
+    let quarter = T::pi() * T::from_f64(0.5);
+    let mut v_hull = hull.v;
+    if sphere {
+        for travel in hull.winds.iter().flatten() {
+            let north = travel.structure_positive() == body.proven_face(face).sense();
+            if north {
+                v_hull.1 = quarter;
+            } else {
+                v_hull.0 = T::zero() - quarter;
+            }
+        }
+    }
+    let window = (
+        geom::cover::ParamWindow::new(hull.u.0, hull.u.1),
+        geom::cover::ParamWindow::new(v_hull.0, v_hull.1),
+    );
     let (k, x) = (frame.axis_unit().get(), frame.u_ref());
     let d = at - frame.origin();
     let (px, py, h) = (d.dot(x), d.dot(k.cross(x)), d.dot(k));
     let middle = |w: geom::cover::ParamWindow<T>| geom::bracket_mid((w.lo, w.hi));
     let (u_at, v_at, (w, radius, periodic)) = match row {
         ChartRow::U => {
-            let w = window.u.ok_or(unread)?;
+            let w = window.0;
             let u = geom::Azimuth::of(py, px).near(middle(w));
             (u, h, (w, channels.u.ok_or(unread)?, true))
         }
         ChartRow::V => {
-            let w = window.v.ok_or(unread)?;
+            let w = window.1;
             let major = match surface.kind() {
                 geom::SurfaceKind::Torus => surface.revolved_radii().0,
                 _ => T::zero(),
@@ -11107,9 +11126,9 @@ mod tests {
     /// circle's (its pole at the circle's point, either way, and 45°). Its
     /// chart's meridian is not the circle's, so its window is not read
     /// across the circle: the run refuses as unread at the axis's reading,
-    /// and the door refuses the pair typed rather than glue it. Upright, a
-    /// cap holding its pole reads no window either (its window is read off
-    /// its boundary), and refuses the same way.
+    /// and the door refuses the pair typed rather than glue it. Upright, the
+    /// cap's window is its boundary's hull run on to the pole it holds, so
+    /// its run reads, and the shared run is the wall's own.
     #[test]
     fn a_sphere_whose_axis_is_off_the_circles_reads_no_meridian_window() {
         use crate::test_support_fixtures::{CylFrame, CylKey, cyl_wall_sheet_keyed, sphere_cap};
@@ -11136,8 +11155,23 @@ mod tests {
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
         );
+        for zs in [(0.0, 1e-2), (-1e-2, 0.0)] {
+            let (cap, fcap) = sphere_cap(0.5, tol);
+            let (w, fw) = wall(zs);
+            let faces = faces_meet((&cap, fcap), (&w, fw), band).unwrap();
+            let run = touch_reach_of(&faces, &circle, band).unwrap().across;
+            match run {
+                geom_brep::SharedRun::Arm(arm) => {
+                    let run = arm.beside().expect("a definite run").length();
+                    assert!(
+                        (run - 1e-2).abs() < 1e-6,
+                        "upright, wall over z {zs:?}: the wall's run, read {run}"
+                    );
+                }
+                other => panic!("upright, wall over z {zs:?}: the run read {other:?}"),
+            }
+        }
         for (what, turn, why) in [
-            ("upright", 0.0, "a face's chart window does not read"),
             (
                 "its pole at the circle's point",
                 core::f64::consts::FRAC_PI_2,

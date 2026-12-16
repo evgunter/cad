@@ -392,10 +392,12 @@ pub enum Uncertified {
     /// tier 3′). A face's run is its own sheet's (`boolean::face_run`): a
     /// plane's support or radial row, a cylinder's chart window across its
     /// ruling or its support along a coaxial circle's axis, a torus's or
-    /// sphere's chart window along its meridian. Any other face, one whose
-    /// axis is not decided along the locus's, one whose window does not
-    /// read or is not decided a whole turn or less, and a locus that is
-    /// neither a line nor a coaxial circle, read no run.
+    /// sphere's chart window along its meridian, each window its own
+    /// boundary's chart hull (`cover::chart_hull`). Any other face, one
+    /// whose axis is not decided along the locus's, one whose hull does
+    /// not read (a boundary step with no chart image to box) or is not
+    /// decided a whole turn or less, and a locus that is neither a line nor
+    /// a coaxial circle, read no run.
     RunUnread,
 }
 
