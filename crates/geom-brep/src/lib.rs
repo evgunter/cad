@@ -331,7 +331,10 @@ pub use reach::{
     TangentFree, ZeroAsPositive, decide_at_reach, decide_past_a_zero, gate_at_reach,
 };
 pub use row_contact::{RowContact, analytic_row_contact, analytic_shared_row};
-pub use shared_run::{FaceRun, RunLocus, SagittaArm, SharedRun, chord_slack, shared_run};
+pub use shared_run::{
+    AlongDomain, ChartBoundary, ChartStep, FaceRun, RunLocus, RunUnread, SagittaArm, SharedRun,
+    chord_slack, shared_run,
+};
 pub use ssi::{
     BandVerdict, BoundaryChart, BoundaryPoint, BoundarySection, ChartAxis, ChartCorner, ChartEnd,
     ChartSide, ChartSpeedRefusal, ChartedNurbs, DomainField, ExhaustLane, Exhaustiveness,

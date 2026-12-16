@@ -334,37 +334,48 @@ enum SecondArm<T: geom_core::Real> {
 }
 
 /// The caps on the table's lever arms ([`tangent_table`]), `(extent,
-/// second)`: the first caps every arm but the second order's, and the
-/// second is the second order's ([`SecondArm`]). With no `reach` both are
-/// the locus's extent over `[t0, t1]`, which its samples span: the
-/// surface-level door ([`tangent_locus_relation`]), which knows no faces,
-/// the glue door's overlaps that are no length, and its rim arm with the
-/// bend's reading ([`bend_changes_sign`]). With one, `extent` is the
-/// larger of the locus's extent and the meet's diameter, and the second
-/// order is levered at the faces' shared run off the locus ([`TouchReach`]),
-/// each from above over what the verdict is consumed on.
+/// second, far)`: the first caps every arm but the second order's, and
+/// the second is the second order's ([`SecondArm`]), at the near end of
+/// the faces' run where `far` is its far end and they differ. With no
+/// `reach` both are the locus's extent over `[t0, t1]`, which its samples
+/// span: the surface-level door ([`tangent_locus_relation`]), which knows
+/// no faces, the glue door's overlaps that are no length, and its rim arm
+/// with the bend's reading ([`bend_changes_sign`]). With one, `extent` is
+/// the larger of the locus's extent and the meet's diameter, and the
+/// second order is levered at the faces' shared run off the locus
+/// ([`TouchReach`]), each from above over what the verdict is consumed
+/// on, the run at both ends of its enclosure.
 ///
 /// # Errors
 ///
 /// [`Uncertified::RunUnread`] where the faces' run off the locus cannot be
-/// read: no wider extent stands in for it.
+/// read: no wider extent stands in for it; [`Uncertified::RunStraddles`]
+/// where its two ends decide apart.
 fn table_extent<T: Decide>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
     reach: Option<TouchReach<T>>,
-) -> Result<(geom_core::Lever<T>, SecondArm<T>), Uncertified> {
+) -> Result<(geom_core::Lever<T>, SecondArm<T>, Option<SecondArm<T>>), Uncertified> {
     let locus = geom_brep::edge_extent_sup(carrier, t0, t1);
     let Some(reach) = reach else {
-        return Ok((locus, SecondArm::Beside(locus)));
+        return Ok((locus, SecondArm::Beside(locus), None));
     };
-    let second = match reach.across {
-        geom_brep::SharedRun::Arm(arm) => {
-            arm.beside().map_or(SecondArm::LocusOnly, SecondArm::Beside)
-        }
-        geom_brep::SharedRun::InBand(diag) => SecondArm::Sliver(diag),
+    let (second, far) = match reach.across {
+        geom_brep::SharedRun::Arm(arm) => match arm.beside() {
+            None => (SecondArm::LocusOnly, None),
+            Some((near, far)) => {
+                let one = (far.length() - near.length()).structure_bracket() == Some((0.0, 0.0));
+                (
+                    SecondArm::Beside(near),
+                    (!one).then_some(SecondArm::Beside(far)),
+                )
+            }
+        },
+        geom_brep::SharedRun::InBand(diag) => (SecondArm::Sliver(diag), None),
+        geom_brep::SharedRun::Straddles => return Err(Uncertified::RunStraddles),
         geom_brep::SharedRun::Unread(_) => return Err(Uncertified::RunUnread),
     };
-    Ok((locus.max(reach.whole), second))
+    Ok((locus.max(reach.whole), second, far))
 }
 
 /// **Whether the table's in-band reading `diag` is a bend that changes
@@ -398,7 +409,7 @@ pub(in crate::boolean) fn bend_changes_sign<T: Decide>(
     if diag.predicate != Some(SECOND_ORDER) {
         return false;
     }
-    let Ok((_, SecondArm::Beside(across))) = table_extent(carrier, (t0, t1), None) else {
+    let Ok((_, SecondArm::Beside(across), _)) = table_extent(carrier, (t0, t1), None) else {
         unreachable!("a table with no reach levers its second order at the locus's extent")
     };
     signs_both_ways((0..CERT_SAMPLES).map(|i| {
@@ -480,10 +491,67 @@ fn tangent_table<T: Decide + crate::props::AtRestPolicy>(
     // reading's Zero is what verifies the contact; for the second order a
     // longer arm reads definite sooner, so its cap is the region both
     // faces occupy, not either face's reach.
-    let (extent, second) = match table_extent(carrier, (t0, t1), reach) {
+    let (extent, second, far) = match table_extent(carrier, (t0, t1), reach) {
         Ok(caps) => caps,
         Err(why) => return TangentVerdict::NotCertifiable(why),
     };
+    let at = |second| {
+        tangent_table_at(
+            (s1, sense1),
+            (s2, sense2),
+            (carrier, t0, t1),
+            (extent, second),
+            claim,
+            band,
+        )
+    };
+    let Some(far) = far else {
+        return at(second);
+    };
+    // The run is an enclosure: the table is read at both its ends, and
+    // answers only where the two agree. The near end's reading is
+    // superseded where they do; a refusal rests on both.
+    let (near, near_log) = geom_core::k_stats::detached(|| at(second));
+    let far = at(far);
+    if same_answer(&near, &far) {
+        geom_core::k_stats::splice_superseded(near_log);
+        far
+    } else {
+        geom_core::k_stats::splice(near_log);
+        TangentVerdict::NotCertifiable(Uncertified::RunStraddles)
+    }
+}
+
+/// Whether the table read at the two ends of the faces' run answers
+/// alike: the same verdict, ruled on the same row and sign, in band at
+/// both, or refused for the same reason.
+fn same_answer(a: &TangentVerdict, b: &TangentVerdict) -> bool {
+    match (a, b) {
+        (TangentVerdict::Touch(_), TangentVerdict::Touch(_))
+        | (TangentVerdict::InBand(_), TangentVerdict::InBand(_)) => true,
+        (TangentVerdict::NotCertifiable(x), TangentVerdict::NotCertifiable(y)) => x == y,
+        (TangentVerdict::Ruled(x), TangentVerdict::Ruled(y)) => match (x, y) {
+            (
+                TangentRuling::Row { row: r, by: p },
+                TangentRuling::Row { row: q, by: o },
+            ) => r == q && p.sign == o.sign,
+            (TangentRuling::SidesMixed { .. }, TangentRuling::SidesMixed { .. }) => true,
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// [`tangent_table`] at one arm of its second order: its passes, the
+/// witness between samples, and its verdict.
+fn tangent_table_at<T: Decide + crate::props::AtRestPolicy>(
+    (s1, sense1): (&geom::Surface<T>, bool),
+    (s2, sense2): (&geom::Surface<T>, bool),
+    (carrier, t0, t1): (&Curve3<T>, T, T),
+    (extent, second): (geom_core::Lever<T>, SecondArm<T>),
+    claim: Claim,
+    band: Band,
+) -> TangentVerdict {
     // Off the axis of a torus or cone the drift has no argument, so no
     // pass reads it, and no finer schedule is read for it.
     let mut argued = None;

@@ -390,15 +390,21 @@ pub enum Uncertified {
     /// How far the two faces both run off the locus cannot be read across
     /// it, and no wider extent stands in for it (`crates/topo/README.md`,
     /// tier 3′). A face's run is its own sheet's (`boolean::face_run`): a
-    /// plane's support or radial row, a cylinder's chart window across its
+    /// plane's support or radial row, a cylinder's first exit across its
     /// ruling or its support along a coaxial circle's axis, a torus's or
-    /// sphere's chart window along its meridian, each window its own
-    /// boundary's chart hull (`cover::chart_hull`). Any other face, one
-    /// whose axis is not decided along the locus's, one whose hull does
-    /// not read (a boundary step with no chart image to box) or is not
-    /// decided a whole turn or less, and a locus that is neither a line nor
-    /// a coaxial circle, read no run.
+    /// sphere's first exit along its meridian, each first exit read off its
+    /// own boundary in its chart (`cover::chart_boundary`). Any other face,
+    /// one whose axis is not decided along the locus's, one whose boundary
+    /// does not box (a step with no chart image), and a locus that is
+    /// neither a line nor a coaxial circle, read no run.
     RunUnread,
+    /// The faces' run off the locus is an enclosure whose two ends the
+    /// table reads apart (`crates/topo/README.md`, tier 3′): Zero at one
+    /// end and not at the other, or a second order the two ends decide
+    /// differently. The faces' boundaries stand nearer the locus at one
+    /// point of it than at another, and the reading answers only where
+    /// the enclosure's ends agree.
+    RunStraddles,
 }
 
 impl Uncertified {
@@ -420,7 +426,8 @@ impl Uncertified {
             Self::SagUnreached
             | Self::WitnessUnbounded
             | Self::DriftUnargued(_)
-            | Self::RunUnread => ContactReach::Unread,
+            | Self::RunUnread
+            | Self::RunStraddles => ContactReach::Unread,
         }
     }
 
@@ -455,6 +462,11 @@ impl Uncertified {
             Self::RunUnread => {
                 "how far the two faces both run off the locus cannot be read across it, and no \
                  wider extent stands in for it"
+            }
+            Self::RunStraddles => {
+                "how far the two faces both run off the locus reads apart at the two ends of its \
+                 enclosure: their boundaries stand nearer the locus at one point of it than at \
+                 another"
             }
         }
     }

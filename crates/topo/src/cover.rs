@@ -1863,53 +1863,80 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
     along_sense.structure_positive().then_some(loops)
 }
 
-/// **A face's own chart hull**: the parameter hull of its boundary
-/// loops in its surface's chart, every step's image boxed over its span
-/// (`geom_brep::Pcurve::chart_box`, conservative) and the loops read on
-/// their stored lift, so a channel that crosses the seam is unwrapped. It
-/// does not ask the loops to be iso-lines or the face to be its loop's
-/// bounded side, so a cut piece reads its own hull and an elliptical rim
-/// reads too. With each loop, the turn it winds in `u`: zero for a loop
-/// that closes in the chart, a whole turn either way for one that winds,
-/// which on a sphere is a pole the face holds.
+/// **A face's boundary in its chart, as its first exit from a locus
+/// reads it** (`geom_brep::FaceRun::of_chart`), across the locus in
+/// `across_u` (`u` across, `v` along: a cylinder's ruling) or not (`v`
+/// across, `u` along: a parallel of a surface of revolution). Every
+/// step's image is boxed over its span (`geom_brep::Pcurve::chart_box`,
+/// conservative) on the loops' stored lift, so a channel that crosses the
+/// seam is unwrapped; `of_chart` reads a seam's two sides as one place of
+/// the turn the sheet runs on across. It does not ask the loops to be
+/// iso-lines, so a cut piece and an elliptical rim read too.
+///
+/// Where the face stands along the locus is its boundary's hull there
+/// (`geom_brep::AlongDomain::Hull`) for a cylinder's face, which its
+/// boundary bounds along its axis, and for a face that is its one loop's
+/// bounded side ([`bounded_side_loops`]); otherwise, a face whose loops
+/// wind or one that may be its loop's complement, anywhere round the
+/// turn. Material lies to the left of a step seen from the face's normal,
+/// so under the face's sense it lies toward increasing `v` from a step
+/// travelling toward increasing `u`, and toward decreasing `u` from one
+/// travelling toward increasing `v`.
 ///
 /// `None` where a boundary step has no chart image to box, or the face
-/// has no loop.
-pub(crate) fn chart_hull<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<ChartHull<T>> {
+/// has no step.
+///
+/// This is not [`bounded_chart_window`]: that window is a superset of the
+/// face's whole chart region, which the cover's cells are read inside and
+/// which refuses on any face it cannot show to be its loop's bounded
+/// side; this reads how far the face runs from one locus before it first
+/// crosses its boundary, which reads every face, the side it holds read
+/// from its own steps.
+pub(crate) fn chart_boundary<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    across_u: bool,
+    along_tol: T,
+) -> Option<geom_brep::ChartBoundary<T>> {
+    let view = body.proven_face(face);
     let loops = face_window_steps(body, face);
-    if loops.is_empty() {
-        return None;
-    }
-    let mut hull: Option<((T, T), (T, T))> = None;
-    let mut winds = Vec::with_capacity(loops.len());
+    let mut read = Vec::with_capacity(loops.len());
+    let mut winds = false;
     for lp in &loops {
-        if lp.steps.is_empty() {
-            return None;
-        }
-        let mut travel = T::zero();
+        let mut steps = Vec::with_capacity(lp.steps.len());
         for step in &lp.steps {
             let ((t0, t1), image, forward) = step.as_ref()?;
             let b = image.chart_box(*t0, *t1);
             let (u, v) = ((b.u_min, b.u_max), (b.v_min, b.v_max));
-            hull = Some(hull.map_or((u, v), |(hu, hv)| (hull_of(hu, u), hull_of(hv, v))));
-            let along = image.eval(*t1).x - image.eval(*t0).x;
-            travel = travel + if *forward { along } else { T::zero() - along };
+            let (p, q) = (image.eval(*t0), image.eval(*t1));
+            let along = if across_u { q.y - p.y } else { q.x - p.x };
+            let (across, along_box) = if across_u { (u, v) } else { (v, u) };
+            steps.push(geom_brep::ChartStep {
+                across,
+                along: along_box,
+                travel: if *forward { along } else { T::zero() - along },
+            });
         }
-        winds.push(if lp.closes { None } else { Some(travel) });
+        winds |= !lp.closes;
+        read.push(steps);
     }
-    let (u, v) = hull?;
-    Some(ChartHull { u, v, winds })
-}
-
-/// [`chart_hull`]'s reading.
-pub(crate) struct ChartHull<T> {
-    /// The hull in `u`.
-    pub(crate) u: (T, T),
-    /// The hull in `v`.
-    pub(crate) v: (T, T),
-    /// Each loop's travel in `u` where it winds the chart (does not close
-    /// in it); `None` for a loop that closes.
-    pub(crate) winds: Vec<Option<T>>,
+    if read.iter().all(Vec::is_empty) {
+        return None;
+    }
+    let surface = view.surface().ok()?;
+    let sense = view.sense();
+    let along = if across_u || (!winds && bounded_side_loops(body, face).is_some()) {
+        geom_brep::AlongDomain::Hull
+    } else {
+        geom_brep::AlongDomain::Turn
+    };
+    Some(geom_brep::ChartBoundary {
+        loops: read,
+        across_periodic: across_u || surface.kind() == geom::SurfaceKind::Torus,
+        along,
+        along_tol,
+        left_is_plus: if across_u { !sense } else { sense },
+    })
 }
 
 /// **A periodic face's chart window** ([`periodic_chart_window`]) on
