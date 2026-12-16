@@ -87,6 +87,6 @@ their least distance is one bracket at the root
 `(3.000000026176508e-9, 3.420526280799976e-8)`, before the walk reaches
 a terminal sliver (sweep slow run 49675150463). The pin is renamed
 `two_bricks_a_band_apart_refuse_by_their_bracket_and_end_the_ask`.
-The terminal-sliver site is now reached by no built body that this row
-names. It is still reached by pairs that share something. Measured,
-not pinned.
+No built body this row names now reaches the terminal-sliver site.
+Whether a pair that shares something still reaches it was not
+measured.
