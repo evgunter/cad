@@ -611,3 +611,7 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-16 04:33Z (orchestrator): the implementer lane hadn't read its queue and had already merged gate-main into edge-point-ties (f2f7621c94). Accepted undo, merge-only: after 9444 lands, it merges the gate in and checks out the gate's version of every file outside the unit. It verifies with diff --stat against the gate, which must list only the unit's files, and puts that stat in the PR body.
   - Mutants M6 and M7 are red on named pins; M8 and M9 are still running.
 - 2026-12-16 05:24Z (orchestrator): all four swap mutants M6–M9 are red on named pins. M8 needed a new kind_rows pin (meeting_of in both orders on the bowtie), because a Contact's cells are already in canonical order. edge-point-ties is at 599bd1706f. The mutant committed at e9308f9e92 is undone in the next commit: I checked that f2f7621c94..599bd1706f is only the new pin in ties.rs. The lane waits for 9444.
+- 2026-12-16 05:40Z (orchestrator): CI on 9444 59b25c8361. Kernel is k26n plus step-import's 6 known base reds, plus one new red: the carry pin a_crossing_in_a_pair_with_a_new_face_refuses_beside_a_carried_operand now refuses earlier, on main's MixedDihedral and SliverDihedral checks, so it never reaches the crossing; fixture to rebuild.
+  - Python binding census still red.
+  - mesh, demos, eps and app are the classified set only.
+  - Sent to the gate lane; no merge yet.
