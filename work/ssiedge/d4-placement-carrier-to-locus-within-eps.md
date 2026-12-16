@@ -33,3 +33,60 @@ divided by the margin and refused past ε (or past a named multiple of
 ε)? Or should D4 read an edge's placement as "within residual of both
 surfaces"? Either way one of the two texts moves, so this is a design
 fork for Ev.
+
+## Answered for rows (PR 9337's ruling, built on `sectarms/rimzero`)
+
+For one carrier shape, a side row of a spline wall's domain against an
+implicit partner, Ev ruled on PR 9337 how D4 places it: the row is the
+edge where its distance from the partner is decided Zero, the wall's
+slope across it is one-signed with a margin, and no exact branch of the
+pair reads apart from it (C2's structural paragraph,
+`crates/geom-brep/README.md`). So for rows D4 reads the edge's placement
+as within ε of both surfaces, with no exact branch beside it that the
+band cannot read apart: the boundary pass refuses
+`SsiError::SideCoincidence` where the least cover distance beside the
+row, an upper bound on how far its zero set lies from it, is in band.
+Where that bound is past the band nothing certifies the branch apart:
+the pass leaves the side to its own roots, and the body does not
+build. Run by PR 9418's review (a flared loft of slope 0.01, the brick
+`0.2ε` and `0.5ε` above its rim, the branch 20ε and 50ε inside), both
+unions refuse at the join, typed
+(`Join(BooleanJoin(Euler(DescriptionUncertified{Minted,
+ResidualExceeded{EndpointStart}})))`), the same on the base. The
+executed probe above (`h = −2ε·y(1 − y)` on a wall of slope 0.01, its
+arc about 50ε inside) is that case.
+For every other carrier the question stands.
+
+## A region's exclusion zone is measured in chart units (PR 9418's re-review)
+
+A `Side` region (`Pass::side_region`, `crates/geom-brep/src/ssi/boundary.rs`)
+excludes zeros only over its strip, and that strip is measured in chart
+units, not as metres in space. Both region arms are affected:
+
+- the clear arm's strip of a side decided Zero, kept only at a rung of
+  radius `r ≥ Kε`;
+- the cover arm's `Within`, reported at any rung, the 8ε floor rung
+  included.
+
+`ChartSpeeds::pad` turns `r` into the chart depth `r / s_sup`, using the
+sup speed over the whole domain (`crates/geom-brep/src/ssi/enclose.rs:1411`).
+So the strip lies inside the side's `r`-neighbourhood along the wall; it
+does not contain that neighbourhood. A wall point just past the strip is
+certified only `r · (s_inf / s_sup)` from the side along its iso-line.
+Nothing is said about the wall coming back near the side in space. So
+`r ≥ Kε` proves "no zero within Kε of the side" in 3D only on a wall
+whose speed across the side is uniform (a ruled loft is one).
+
+In practice the classifying rung is the widest rung whose slope across
+the side is one-signed. That rung is extent-scale, far wider than the
+band. A gap therefore needs the wall's slope across the rim to turn
+within about `ρ · Kε` of the rim, where `ρ = s_sup / s_inf` is the speed
+ratio: a feature at the band's scale. The re-review could not build a
+valid operand like that at sane extent. No wrong body has been built.
+
+The corner arm's clear cell has the same shape. A corner decided Zero
+whose cell is clear is a `Corner` region of reach ε
+(`Pass::corner_class`), and it has no `radius ≥ Kε` guard like the side
+arm's. A `Corner` region carries no row (`NoCarrier::WallRegion`), so
+nothing is built from it as an edge. Whether the missing guard matters
+is unsure; the re-review could not make it matter.

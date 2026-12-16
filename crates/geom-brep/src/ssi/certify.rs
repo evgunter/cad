@@ -496,6 +496,7 @@ fn refined_net(kv: &KnotVector, weights: &[f64], coords: &[Vec<Interval>]) -> Op
 /// rotation about an ulp wide at each entry, and nothing a computation
 /// widened is this narrow. It is `16·EPSILON`, 32 units in the last
 /// place of an entry below one.
+// bare-rounding: pose — a pose read at rounding's zero, owed a decision at the band.
 const FRAME_ROUNDING: f64 = 16.0 * f64::EPSILON;
 
 /// **A frame direction as `f64` structure**: each component's midpoint,
@@ -544,6 +545,7 @@ fn frame_direction(d: [(f64, f64); 3]) -> Option<([f64; 3], f64)> {
 /// distance from the operand, read from below, so a station decided past
 /// the band is a miss of the carrier and one within it proves nothing
 /// limb 2 does not.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate
 fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -614,7 +616,7 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     let read = read.unwrap_or_else(reader).map_err(offset_refusal)?;
     let arm = &ANALYTIC_HULL;
     let sup = match read.offset {
-        Offset::Bound(sup) => sup,
+        Offset::Bound(sup, _) => sup,
         Offset::Miss { bound, .. } => {
             let floor = read.floor;
             let decided = decide_reported(arm.value, Margin::<T>::bound(floor), band);
@@ -670,6 +672,7 @@ fn offset_refusal(e: crate::PcurveCertifyError) -> SsiError {
 }
 /// Limb 1 + limb 2 against a **NURBS** operand, using the traced
 /// pcurve as the parameter map (module docs).
+// bounds: rung3 — M6-2, the SSI rung-3 certificate
 fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -1086,10 +1089,12 @@ pub const SSI_HULL_CUTS: usize = 1024;
 
 /// Where a hull limb's subdivision stopped.
 pub(crate) enum Subdivided<P = ()> {
-    /// On the bound over the whole carrier: it cleared the band's zero,
-    /// or the budget ran out or the bound stopped falling, first. The
-    /// hull is the round's with the lowest bound.
-    Bound(Hull<P>),
+    /// On the bound over the whole carrier, and what ended the rounds
+    /// there: the bound cleared the band's zero
+    /// ([`crate::HullStop::Cleared`]), or the crate's stop rule ended
+    /// them first ([`crate::HullStop::Stall`], [`crate::HullStop::Work`]).
+    /// The hull is the round's with the lowest bound.
+    Bound(Hull<P>, crate::HullStop),
     /// On a break whose value is certified past the band's zero.
     Value {
         hull: Hull<P>,
@@ -1114,7 +1119,9 @@ pub(crate) enum Subdivided<P = ()> {
 /// the bound over the whole carrier is refused. An idle round takes no
 /// action of its own here: the next round halves the worst spans as any
 /// round does. Every round's bound is certified, so the limb is read on
-/// the lowest. That is a bound which stopped falling, not a floor.
+/// the lowest. That is a bound which stopped falling, not a floor; the
+/// stop that ended the rounds rides the result ([`crate::HullStop`]),
+/// and a refusal on the bound names it.
 /// Every round's hull is the composite's own, cut from each Bézier segment's row
 /// ([`CurveCertData::with_breaks`], the surface residual's extra
 /// breaks), so each piece's coefficients enclose that piece and no cut
@@ -1128,7 +1135,7 @@ pub(crate) enum Subdivided<P = ()> {
 /// own that only this caller reads. A round costs its hull's
 /// [`Hull::work`].
 ///
-/// Three outcomes follow from that and are the code's, not accidents:
+/// Four outcomes follow from that and are the code's, not accidents:
 /// - a first hull whose composite already costs more than
 ///   [`SSI_HULL_WORK`] (its work plus the round's cuts) gets no round at
 ///   all, so a refusal on its bound is a refusal on an unsubdivided
@@ -1151,27 +1158,14 @@ pub(crate) fn subdivide<P, E>(
     hull: impl Fn(&[f64]) -> Result<Hull<P>, E>,
     band: Band,
 ) -> Result<Subdivided<P>, E> {
-    subdivide_until(hull, band, |_| false)
-}
-
-/// [`subdivide`] with one stop more: a round whose hull `floored` calls
-/// at its floor — a bound no halving can take lower, read off the
-/// round's own data — stops on the lowest hull as the other stops do,
-/// so rounds that cannot clear are not spent. It is asked after the
-/// band and the break's value, so a hull that clears or shows a miss
-/// still says so.
-pub(crate) fn subdivide_until<P, E>(
-    hull: impl Fn(&[f64]) -> Result<Hull<P>, E>,
-    band: Band,
-    floored: impl Fn(&Hull<P>) -> bool,
-) -> Result<Subdivided<P>, E> {
+    use crate::HullStop;
     let mut cuts: Vec<f64> = Vec::new();
     let mut descent: Option<Descent<Hull<P>>> = None;
     let mut work = Work::new(SSI_HULL_WORK);
     loop {
         let h = hull(&cuts)?;
         if clears(h.sup, band) {
-            return Ok(Subdivided::Bound(h));
+            return Ok(Subdivided::Bound(h, HullStop::Cleared));
         }
         // Against a NURBS operand the value is the bound's own quantity
         // at a point, a bound on the miss and not the miss: past the
@@ -1185,19 +1179,22 @@ pub(crate) fn subdivide_until<P, E>(
         // Nothing left to halve, or a refused (NaN) bound, which steers
         // nothing: the loop's own exhaustion. A NaN never lowers the
         // lowest bound, so a later round's NaN stops on the earlier
-        // certified hull. A bound at its floor is exhausted the same
-        // way: no round would take it lower.
-        let exhausted = next.is_empty() || h.sup.is_nan() || floored(&h);
+        // certified hull.
+        let exhausted = next.is_empty() || h.sup.is_nan();
         next.truncate(SSI_HULL_CUTS - cuts.len());
         // On the first hull nothing is spent, so a composite over the
         // budget stops here unsubdivided.
         let cost = h.work + next.len();
         let wall = (next.is_empty() || !work.admits(cost)).then_some(());
         let rounds = Descent::after(descent.take(), h.sup, h);
-        // Every stop reads the limb on the lowest hull, so which stop
-        // spoke is not read here.
-        if rounds.stop(exhausted, wall).is_some() {
-            return Ok(Subdivided::Bound(rounds.into_lowest().1));
+        // Every stop reads the limb on the lowest hull; which one spoke
+        // rides the result for the refusal's story.
+        if let Some(stop) = rounds.stop(exhausted, wall) {
+            let stop = match stop {
+                Stop::Stall => HullStop::Stall,
+                Stop::Wall(()) => HullStop::Work,
+            };
+            return Ok(Subdivided::Bound(rounds.into_lowest().1, stop));
         }
         descent = Some(rounds);
         cuts.extend(next.iter().map(|s| s.mid()));
@@ -1257,7 +1254,7 @@ pub(crate) fn hull_limb<T: Decide>(
     at: &mut Refused,
 ) -> Result<T, SsiError> {
     let hull = match stopped {
-        Subdivided::Bound(hull) => hull,
+        Subdivided::Bound(hull, _) => hull,
         Subdivided::Value { hull, at: t, floor } => {
             let decided = decide_reported(arm.value, Margin::<T>::bound(floor), band);
             at.spans.push(RefusedSpan { lo: t, hi: t });
@@ -1309,6 +1306,8 @@ pub(crate) fn hull_limb<T: Decide>(
 /// [`SsiError::CertificateLimb`] for an escape past the band, its
 /// escalation for one in it, and [`SsiError::UnsupportedCertificate`]
 /// for an image whose enclosures refuse.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: limb 2's hold of the image to its chart knot
+// rectangle, read by limb 2 and the fitted pcurve door, at the same bound
 pub(crate) fn chart_domain_limb<T: Decide + Bounds + CertifiedEnclosure>(
     image: (&KnotVector, &[f64], &[Vec<Interval>]),
     span: (f64, f64),
@@ -1318,7 +1317,20 @@ pub(crate) fn chart_domain_limb<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
     at: &mut Refused,
 ) -> Result<f64, SsiError> {
-    let ((over_u, over_v), escaped) = image_escape(image, span, knots_u.domain(), knots_v.domain())
+    let at_up = |x: f64| Interval::from_bounds(x, x);
+    // The chart's sup arms, read once and only where the image escapes.
+    let arms = core::cell::OnceCell::new();
+    let metered = |(over_u, over_v): (f64, f64)| {
+        let &(arm_u, arm_v) = arms.get_or_init(|| {
+            let (arm_u, arm_v) = chart.stretch_sup();
+            (arm_u.get().hi(), arm_v.get().hi())
+        });
+        (at_up(arm_u) * at_up(over_u) + at_up(arm_v) * at_up(over_v)).hi()
+    };
+    let ((over_u, over_v), escaped) =
+        image_escape(image, span, knots_u.domain(), knots_v.domain(), |past| {
+            clears(metered(past), band)
+        })
         .ok_or(SsiError::UnsupportedCertificate {
             what: "the image's coordinates have no certified enclosure over the edge's \
                    interval, so nothing holds it to its chart's knot rectangle",
@@ -1343,10 +1355,7 @@ pub(crate) fn chart_domain_limb<T: Decide + Bounds + CertifiedEnclosure>(
     if over_u == 0.0 && over_v == 0.0 {
         return Ok(0.0);
     }
-    let at_up = |x: f64| Interval::from_bounds(x, x);
-    let (arm_u, arm_v) = chart.stretch_sup();
-    let reach =
-        (at_up(arm_u.get().hi()) * at_up(over_u) + at_up(arm_v.get().hi()) * at_up(over_v)).hi();
+    let reach = metered((over_u, over_v));
     let decided = decide_reported("ssi_chart_domain", Margin::<T>::bound(reach), band);
     if locatable(&decided) {
         let held = |past: f64, over: f64| past > 0.0 && over > 0.0;
@@ -1384,6 +1393,16 @@ struct Escaped {
 /// a piece cut in half while it leaves the rectangle, for
 /// [`ESCAPE_ROUNDS`] rounds. The control hull alone over-states an
 /// escape by the curve's sag, which halving shrinks quadratically.
+/// The rounds also locate a true escape, so a refusal is placed on the
+/// pieces over it. A piece whose escape `clears` (metered, within the
+/// band's zero) is cut again only while its last halving shrank it
+/// below its parent's escape, as [`subdivide`] halves no span that
+/// clears: an image that runs along the rectangle's edge leaves it in
+/// every enclosure by no more than the composite's outward rounding,
+/// which halving does not shrink, and cutting every such piece every
+/// round multiplied the pieces by `2^ESCAPE_ROUNDS` for a bound no
+/// lower. A piece that escapes where its parent did not is not cut
+/// either.
 /// Beside the bounds, the last round's pieces that leave it. `None`
 /// where an enclosure refuses.
 fn image_escape(
@@ -1391,6 +1410,7 @@ fn image_escape(
     (lo, hi): (f64, f64),
     u: (f64, f64),
     v: (f64, f64),
+    clears: impl Fn((f64, f64)) -> bool,
 ) -> Option<((f64, f64), Vec<Escaped>)> {
     let at = |x: f64| Interval::from_bounds(x, x);
     let past = |(d0, d1): (f64, f64), x: Interval| {
@@ -1400,7 +1420,8 @@ fn image_escape(
     };
     let mut cuts = vec![lo, hi];
     let mut over = (0.0_f64, 0.0_f64);
-    let mut escaped = Vec::new();
+    let mut escaped: Vec<Escaped> = Vec::new();
+    let mut parents: Vec<Escaped> = Vec::new();
     for round in 0..=ESCAPE_ROUNDS {
         let data = CurveCertData::new(knots, weights, coords)
             .ok()?
@@ -1408,6 +1429,7 @@ fn image_escape(
         let (breaks, us) = data.coordinate_spans(0);
         let (_, vs) = data.coordinate_spans(1);
         over = (0.0, 0.0);
+        core::mem::swap(&mut parents, &mut escaped);
         escaped.clear();
         for ((ends, eu), ev) in breaks.windows(2).zip(&us).zip(&vs) {
             let (a, b) = (ends[0], ends[1]);
@@ -1433,7 +1455,32 @@ fn image_escape(
         if escaped.is_empty() || round == ESCAPE_ROUNDS {
             break;
         }
-        cuts.extend(escaped.iter().map(|e| geom_core::bracket_mid((e.lo, e.hi))));
+        // A piece that clears is cut again only while it shrank. A round's pieces
+        // each lie inside one of the last round's, and
+        // both lists run in parameter order: the parent is the last of
+        // the previous round's escaped pieces starting at or before it.
+        let shrank = |e: &Escaped| {
+            if round == 0 || !clears(e.past) {
+                return true;
+            }
+            let at = parents.partition_point(|p| p.lo <= e.lo);
+            let parent = at
+                .checked_sub(1)
+                .map(|i| &parents[i])
+                .filter(|p| e.hi <= p.hi)
+                .map_or(0.0, |p| p.past.0.max(p.past.1));
+            e.past.0.max(e.past.1) < parent
+        };
+        let before = cuts.len();
+        cuts.extend(
+            escaped
+                .iter()
+                .filter(|e| shrank(e))
+                .map(|e| geom_core::bracket_mid((e.lo, e.hi))),
+        );
+        if cuts.len() == before {
+            break;
+        }
     }
     Some((over, escaped))
 }
@@ -1604,6 +1651,7 @@ struct CoverBase<'a, T: CertifiedBounds> {
     spans: Vec<SpanRows>,
 }
 
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: the R3 chain's builder, on CoverBase's block
 impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
     /// A refused insertion chain gives an EMPTY cover, which limb 3
     /// reads as a definite refusal (no box, so nothing banked).
@@ -1895,6 +1943,7 @@ fn box_graph_margin<T: CertifiedBounds>(
 ///
 /// `None` when the chain is empty or broken, a definite structural
 /// refusal; [`Rung::unmeasured`] where a box's transversality enclosure is.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate
 fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
     base: &CoverBase<'_, T>,
     (s1, s2): (&Surface<T>, &Surface<T>),
@@ -2191,6 +2240,7 @@ fn pcurve_end<T: geom_core::CertifiedBounds>(
 /// [`SsiError::TubeDegenerate`] when a window's transverse stretch is
 /// zero, or the pcurve's tangent at a span midpoint is zero or not
 /// finite: neither depends on the pad, so no smaller rung cures it.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate
 fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
     pcurve: &NurbsCurve2<T>,
     boxes: &NurbsBoxes<'_, T>,
@@ -2338,6 +2388,7 @@ type PairPads = ((f64, f64), (f64, f64));
 /// `None` when either pcurve has no windows, the two disagree on their
 /// spans, or a tangent is unusable: a definite structural refusal at
 /// this rung. [`Rung::unmeasured`] where a box's margin is.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: its two-chart tube, at the same bound
 fn probe_tube_pair<T: Decide + Bounds + CertifiedEnclosure>(
     (pa, pb): (&NurbsCurve2<T>, &NurbsCurve2<T>),
     (na, nb): (&super::ChartedNurbs<'_, T>, &super::ChartedNurbs<'_, T>),
@@ -2895,6 +2946,8 @@ pub(crate) enum IncidenceOperand<'a, T: geom_core::CertifiedBounds> {
 /// # Errors
 ///
 /// Either limb's refusal with its measured bound.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: its limbs 1-2 alone, which certify_branch
+// calls, at the same bound
 pub(crate) fn incidence_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -3112,6 +3165,7 @@ pub(crate) fn certify_located(
 /// the carrier-enclosure door. The ℝ³ tube of two analytic operands
 /// reads a spline's control net ([`CoverBase`]) and refuses any other
 /// carrier ([`BOX_CHAIN_NEEDS_SPLINE`]).
+// bounds: rung3 — M6-2, the SSI rung-3 certificate
 pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
@@ -3414,10 +3468,10 @@ mod tests {
     }
 
     /// Runs [`super::subdivide`] with round `k`'s hull bounded by
-    /// `bound(k)`, returning the bound it stopped on and how many hulls
-    /// it built.
+    /// `bound(k)`, returning the bound it stopped on, how many hulls it
+    /// built and the stop that ended the rounds.
     #[allow(clippy::panic)]
-    fn subdivided(bound: impl Fn(usize) -> f64) -> (f64, usize) {
+    fn subdivided(bound: impl Fn(usize) -> f64) -> (f64, usize, crate::HullStop) {
         use super::{Subdivided, subdivide};
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap_or_else(|e| panic!("{e}"));
         let calls = core::cell::Cell::new(0);
@@ -3427,82 +3481,33 @@ mod tests {
             Ok::<_, ()>(flat_hull(cuts, bound(k)))
         };
         match subdivide(hull, band) {
-            Ok(Subdivided::Bound(h)) => (h.sup, calls.get()),
+            Ok(Subdivided::Bound(h, stop)) => (h.sup, calls.get(), stop),
             Ok(Subdivided::Value { .. }) => panic!("no break value is certified"),
             Err(()) => panic!("the synthetic hull does not refuse"),
         }
     }
 
-    /// **The rounds stop at the floor their data sets** (limb 2's round
-    /// stop, [`super::subdivide_until`], with limb 2's own predicate,
-    /// [`crate::pcurve_cache::projected::round_floored`]: the bound within
-    /// 16× the net's rounding, that rounding 16× the band's zero, and
-    /// the bound not halved by the last round): with every round's bound at twice a
-    /// rounding that halving does not lower — a family scalar's carrier
-    /// spread over its box — the second hull is the last one built, and
-    /// the limb reads the bound; without the stop the same hulls are
-    /// rebuilt round after round until the stall rule ends them. A bound
-    /// still falling tenfold a round goes on below the rounding, and a
-    /// hull that clears is still read as clearing.
-    #[test]
-    #[allow(clippy::panic)]
-    fn the_rounds_stop_once_the_bound_is_within_the_floor() {
-        use super::{Subdivided, subdivide_until};
-        let band = geom_core::Band::new(1e-9, 1e-8).unwrap_or_else(|e| panic!("{e}"));
-        let run = |stop: bool, sup: &dyn Fn(usize) -> f64, floor: f64| {
-            let calls = core::cell::Cell::new(0);
-            let hull = |cuts: &[f64]| {
-                let k = calls.get();
-                calls.set(k + 1);
-                Ok::<_, ()>(flat_hull(cuts, sup(k)))
-            };
-            let last = core::cell::Cell::new(None::<f64>);
-            let floored = |h: &super::Hull| {
-                let before = last.replace(Some(h.sup));
-                stop && crate::pcurve_cache::projected::round_floored(h.sup, before, floor, band)
-            };
-            match subdivide_until(hull, band, floored) {
-                Ok(Subdivided::Bound(h)) => (h.sup, calls.get()),
-                _ => panic!("the synthetic hull stops on its bound"),
-            }
-        };
-        let flat = |_: usize| 0.8;
-        assert_eq!(run(true, &flat, 0.4), (0.8, 2));
-        let (sup, rounds) = run(false, &flat, 0.4);
-        assert_eq!(sup, 0.8);
-        assert!(rounds > 2, "without the stop the rounds go on: {rounds}");
-        let falling = |k: usize| 1e-3 * 0.1_f64.powi(i32::try_from(k).unwrap_or(0));
-        let (cleared, _) = run(true, &falling, 0.4);
-        assert!(
-            cleared <= band.zero(),
-            "a bound falling tenfold a round goes on below the rounding until it clears: \
-             {cleared:e}"
-        );
-        let (_, near) = run(true, &|_| 2e-9, 1.5e-9);
-        assert!(
-            near > 2,
-            "a rounding near the band leaves the rounds on: {near}"
-        );
-        assert_eq!(
-            run(true, &|_| 1e-12, 0.4),
-            (1e-12, 1),
-            "a hull that clears clears"
-        );
-    }
-
     /// **The subdivision stalls on the second round that does not lower
-    /// the lowest bound,** and reads the limb on that lowest bound:
-    /// round 1 rises, round 2 recovers part of the way, and round 3,
-    /// which would clear, is never built.
+    /// the lowest bound,** reads the limb on that lowest bound and says
+    /// the stall ended it: round 1 rises, round 2 recovers part of the
+    /// way, and round 3, which would clear, is never built. A bound that
+    /// never moves stalls on its third hull, far inside the work budget;
+    /// a hull that clears says so.
     #[test]
     fn the_subdivision_stalls_on_two_idle_rounds_against_the_lowest_bound() {
-        assert_eq!(subdivided(|k| [1.0, 2.0, 1.5, 1e-12][k]), (1.0, 3));
+        use crate::HullStop::{Cleared, Stall};
+        assert_eq!(subdivided(|k| [1.0, 2.0, 1.5, 1e-12][k]), (1.0, 3, Stall));
         // One idle round is let pass.
-        assert_eq!(subdivided(|k| [1.0, 2.0, 0.5, 1e-12][k]), (1e-12, 4));
+        assert_eq!(
+            subdivided(|k| [1.0, 2.0, 0.5, 1e-12][k]),
+            (1e-12, 4, Cleared)
+        );
+        assert_eq!(subdivided(|_| 0.8), (0.8, 3, Stall), "a flat bound stalls");
     }
 
     /// **Unbounded hulls are not idle,** so a run of them halves on
-    /// until a work bound stops it, and reads the first hull's `+∞`.
+    /// until a work bound stops it, reads the first hull's `+∞`, and says
+    /// the work ended it.
     /// Every span is halved each round, so round `k` recomputes `2^k`
     /// spans: rounds 0 to 10 add 1023 cuts, round 10 is held to the one
     /// cut [`super::SSI_HULL_CUTS`] has left, and round 11 has none, so
@@ -3510,7 +3515,10 @@ mod tests {
     /// [`super::SSI_HULL_WORK`].
     #[test]
     fn a_run_of_unbounded_hulls_halves_to_the_cut_cap() {
-        assert_eq!(subdivided(|_| f64::INFINITY), (f64::INFINITY, 12));
+        assert_eq!(
+            subdivided(|_| f64::INFINITY),
+            (f64::INFINITY, 12, crate::HullStop::Work)
+        );
     }
 
     /// **Limb 3's construction site carries the verdict and the margin
@@ -5995,8 +6003,14 @@ mod tests {
                 data: (),
             };
             let mut at = super::Refused::default();
-            let err = hull_limb::<Interval>(arm, Subdivided::Bound(hull), 0.0, band, &mut at)
-                .expect_err("a bound in the band escalates");
+            let err = hull_limb::<Interval>(
+                arm,
+                Subdivided::Bound(hull, crate::HullStop::Stall),
+                0.0,
+                band,
+                &mut at,
+            )
+            .expect_err("a bound in the band escalates");
             let SsiError::CertificateEscalated { ref cause, .. } = err else {
                 panic!("{}: not the escalation: {err:?}", arm.sup);
             };
@@ -6133,7 +6147,7 @@ mod tests {
             };
             read_any += 1;
             match read.offset {
-                Offset::Bound(bound) => {
+                Offset::Bound(bound, _) => {
                     for k in 0..=128 {
                         let t = f64::from(k) / 128.0;
                         let (d, scale) = distance(t);
@@ -6158,6 +6172,80 @@ mod tests {
             2 * read_any >= cases,
             "only {read_any} of {cases} draws read: {replay}"
         );
+    }
+
+    /// The band the escape rows meter against.
+    #[allow(clippy::expect_used)]
+    fn band() -> geom_core::Band {
+        geom_core::Band::new(1e-10, 1e-8).expect("a band")
+    }
+
+    /// A Bézier image over `[0, 1]`, unit weights: `u` and `v` its two
+    /// channels' control enclosures.
+    #[allow(clippy::expect_used)]
+    fn bezier_image(
+        u: &[geom_core::Interval],
+        v: &[geom_core::Interval],
+    ) -> (
+        geom_core::spline::KnotVector,
+        Vec<f64>,
+        Vec<Vec<geom_core::Interval>>,
+    ) {
+        let degree = u.len() - 1;
+        let knots = [vec![0.0; degree + 1], vec![1.0; degree + 1]].concat();
+        let kv = geom_core::spline::KnotVector::clamped(knots, degree).expect("valid knots");
+        (kv, vec![1.0; u.len()], vec![u.to_vec(), v.to_vec()])
+    }
+
+    /// An image along the rectangle's bottom edge whose every enclosure
+    /// leaves it by a rounding: halving shrinks no such escape, so the
+    /// piece is cut once and no more, where every round's halving of
+    /// every piece made `2^ESCAPE_ROUNDS` of them for the same bound.
+    /// The escape is still reported.
+    #[allow(clippy::expect_used)]
+    #[test]
+    fn an_image_on_the_rectangles_edge_is_not_halved_past_a_round_that_shrank_nothing() {
+        let x = |a: f64, b: f64| geom_core::Interval::from_bounds(a, b);
+        let edge = x(-1e-16, 1e-16);
+        let (kv, w, coords) = bezier_image(&[x(0.1, 0.1), x(0.9, 0.9)], &[edge, edge]);
+        let ((over_u, over_v), escaped) = super::image_escape(
+            (&kv, &w, &coords),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            |(pu, pv)| super::clears(pu + pv, band()),
+        )
+        .expect("the image's enclosures certify");
+        assert_eq!(over_u, 0.0);
+        assert!(
+            over_v >= 1e-16,
+            "the rounding's escape is reported: {over_v}"
+        );
+        assert!(
+            escaped.len() <= 2,
+            "a piece whose halving shrank nothing is cut no more: {} pieces",
+            escaped.len()
+        );
+    }
+
+    /// The sag the halving is for: a parabola inside the rectangle whose
+    /// control hull leaves it by 0.005 is cut until no piece leaves.
+    #[allow(clippy::expect_used)]
+    #[test]
+    fn a_sag_that_halving_shrinks_is_cut_until_no_piece_escapes() {
+        let x = |a: f64| geom_core::Interval::from_bounds(a, a);
+        let (kv, w, coords) =
+            bezier_image(&[x(0.1), x(0.5), x(0.9)], &[x(0.01), x(-0.005), x(0.01)]);
+        let (over, escaped) = super::image_escape(
+            (&kv, &w, &coords),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            |(pu, pv)| super::clears(pu + pv, band()),
+        )
+        .expect("the image's enclosures certify");
+        assert_eq!(over, (0.0, 0.0), "the parabola's least height is 0.0025");
+        assert!(escaped.is_empty());
     }
 }
 
@@ -6384,7 +6472,7 @@ mod one_reader_rows {
         let ruling = segment(on(-1.0), on(1.0));
         let carrier =
             limb2_offset_sup(&ruling, (0.0, 1.0), &cone, Limb2Locus::Carrier, band).unwrap();
-        let Offset::Bound(bound) = carrier.offset else {
+        let Offset::Bound(bound, _) = carrier.offset else {
             panic!("the double cone holds the ruling: {carrier:?}");
         };
         assert!(bound <= band.zero(), "the ruling's bound {bound:e} clears");
@@ -6415,7 +6503,7 @@ mod one_reader_rows {
         let segment = segment(off(-1.5), off(-0.5));
         let read =
             limb2_offset_sup(&segment, (0.0, 1.0), &cone, Limb2Locus::Carrier, band).unwrap();
-        let Offset::Bound(bound) = read.offset else {
+        let Offset::Bound(bound, _) = read.offset else {
             panic!("the double cone bounds the segment: {read:?}");
         };
         let distance = delta * half_angle.cos();

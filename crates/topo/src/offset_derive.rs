@@ -1219,6 +1219,7 @@ pub(crate) fn analytic_root<T: Decide>(
 ) -> Result<Result<T, CornerVerdict<T>>, Indeterminate> {
     let ends = (edge.eval(span.0), edge.eval(span.1));
     let read = |sine: T, at: Point3<T>| {
+        // cover-reader: two-sided — the edge's reach from the Newton's point, from below, levers the corner graze, whose Positive takes the point as transversal: a looser cover reaches the samples only, so it does not reach the verdict on an inexact kind, and on a line or circle arc the cover is exact
         let arm = crate::cover::piece_reach_bounds(edge, span, ends, at).below();
         (
             decide("offset_corner_graze", Margin::levered(sine, arm), band),

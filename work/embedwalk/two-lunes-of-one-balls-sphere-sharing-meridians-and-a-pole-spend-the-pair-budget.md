@@ -238,3 +238,83 @@ chart's collapsed side, which are the chart's other singular points.
 Their cells are read whole, as before. These, and the cells beside a
 pole above, are scheduled on
 `the-pole-sliver-reading-stops-at-a-sphere-cell-reaching-its-pole`.
+
+## Two faces of one sphere read as one chart (2026-12-14, `embedwalk/lune-meridian`)
+
+Arm (2) is built, narrowed to a sphere. `clearance::one_sphere` reads a
+pair of cells of two distinct faces whose carriers are one sphere as
+values (one frame, one radius, bit for bit) through their one chart
+(`injective::one_sphere_meets_on_shared`, the argument in its docs). It
+is tried on the touching path after the departure would split, and on
+the distance path after `parted_on_faces`. Off the poles the sphere's
+chart is one to one up to whole turns, so a common point of the two
+cells lies in `ra ∩ (rb + kτ)`. There every mark of either face's
+boundary must be the row of an edge both faces bound, read as a
+meridian spanning the band, and each column between those meridians
+has one face's station placed off it. What it concedes is a few ulps
+of the chart beside a shared meridian, and a pole's sliver where the
+pole is a vertex of both faces. That is modulo premise P: the rows lie
+on their edges only within the joint concession's `4ε`, which is the
+worst case. Not used: `monotone` over the hull.
+On a sphere the chart's injectivity is the carrier's own (`by_kind`),
+and `monotone` cannot hold over a hull that reaches a pole.
+
+**The witnesses now refuse at the depth floor, not on the pair budget.**
+Hosted `probe.yml`, `sweep`, a measurement test asking
+`clearance::embedded` at the gate's budgets (depth 40, 65,536 pairs),
+default ε, main `d210aafd09` against the branch (runs 49469728242 and
+49475165820, MEASUREMENT ONLY):
+
+| ask | main | branch |
+|---|---|---|
+| union | `Budget(Pairs)` `1v3` / `2v1`: 65,526 splits, 47,698 discharged, 11,266 certified, 59.4 s | `Uncertified { Departure }` `1v3` / `2v1` at edge `3v1`: 18,033 splits, 9,090 discharged, 1,779 certified, 37.8 s |
+| unit − off | `Budget(Pairs)` `1v3` / `2v1`: 65,530 splits, 41,790 discharged, 9,908 certified, 130.4 s | `Uncertified { Departure }` `1v3` / `2v1` at edge `3v1`: 6,081 splits, 3,006 discharged, 718 certified, 13.1 s |
+| unit ball alone | `Embedded`, 127 splits | `Embedded`, 63 splits |
+| off ball alone | `Embedded`, 131 splits | `Embedded`, 65 splits |
+
+**What still refuses.** The pair at the floor (run 49478543773, the
+same probe with the refusal traced): `1v3`'s cell
+`u ∈ [−5e−324, 1.198e−5]` from the window's south end to
+`v = −1.5707903`, holding the pole, against `2v1`'s cell
+`u ∈ [1.198e−5, 1.798e−5]`, `v ∈ [−1.5707933, −1.5707903]`. The cells
+meet along one side, beside the shared meridian at `u = 0`, `4.5e−6`
+rad from the pole. The reading's one column there is that side, and its
+station lies about `5e−11` R from the meridian, within the band, so neither
+face's point door places it off the face and the reading declines. The
+departure does not part the pair either. Every cell that near the pole
+and the meridian is within the band of the meridian, so no smaller cell
+helps.
+
+**Owed.** A reading that places a column off a face by the chart rather
+than by the point door in space, filed as its own row:
+`a-column-beside-a-shared-meridian-near-a-pole-is-placed-only-by-the-point-door`.
+This row stays open until the witnesses embed.
+
+## Measured on the gate's landing census (2026-12-15)
+
+The EMBEDGATE landing census of the at-rest gate covered the `sweep::all`
+tests that PR 9341's closure run (run 49464544852) never reached. Each
+test below is green on main `adb627477f` and red on `embedgate/gate`
+`9c2e89f274`, run in CI's closure config (`--profile ci`, opt-level 1).
+So each one is a **gate-landing blocker**. The pair was read off the
+refusal. Kinds and edges come from a probe that was measurement only,
+at the gate's refusal, on the first refusing body. This row's priority
+is left as it is.
+
+- The row's two tests refuse at the union of the two `lunes_poled`
+  balls:
+  - `the_door_reads_seam_regions_as_tier_3_does::an_over_cover_whose_region_encodes_its_side_is_refused_by_the_census`
+    (`crates/sweep/tests/the_door_reads_seam_regions_as_tier_3_does.rs:541`)
+    is refused `Budget(Pairs)` on `1v3`/`2v1`.
+  - `a_corrupt_body_does_not_finish_and_the_raw_door_panics_only_where_it_did`
+    is the same union. Its `g()` turns the refusal into `None`, which
+    panics at `:607`.
+- **Three more tests, of the same shape:**
+  `seam_siblings_flipped_together::a_chain_of_three_siblings_reads_one_side`,
+  `::a_flip_of_one_seam_sibling_is_named_by_the_regions_side` and
+  `::seam_siblings_flipped_together_are_refused_by_name`. Their
+  "#1 union" of two `two_lunes` balls
+  (`crates/sweep/tests/seam_siblings_flipped_together.rs:147-165`) is
+  refused `Budget(Pairs)` on Sphere `4v3` / Sphere `5v3`. Those two
+  faces share three circle edges, `3v5`, `5v3` and `8v3`, and the body
+  is four sphere faces. The ask takes 180 s at opt-level 1.

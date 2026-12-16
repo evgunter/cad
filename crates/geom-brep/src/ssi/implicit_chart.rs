@@ -15,7 +15,8 @@
 //! and the march's tolerance ([`ImplicitWall`]); the boundary pass
 //! (`super::boundary`, against the partner's form) runs once, at the
 //! first reading that needs its crossings or regions. Its two readings
-//! are one contract, as on the NURBS × NURBS lane ([`super::Section`]):
+//! are one contract, as on the NURBS × NURBS lane ([`super::Section`]),
+//! and a third reads the pass's regions for the carry:
 //!
 //! - [`ImplicitSection::branch_at`] answers what holds a seed: a tube
 //!   already certified, a `Side` or `Corner` region the pass reported, or
@@ -25,6 +26,11 @@
 //!   between crossings, each closed loop from the seeds, the pass's
 //!   regions, and the accounting that every cell of the wall's rectangle
 //!   is excluded, in a tube, or in a region.
+//! - [`ImplicitSection::region_rows`] answers each region the pass
+//!   reported with its row: a `Side` region's row of the net certified
+//!   as the branch along it (limb 3's side arm), where no branch above
+//!   is traced, a region's roots being its own; a `Corner` region has
+//!   none.
 //!
 //! **Exclusion.** Seeding and accounting exclude a cell where the
 //! partner's form over the wall's box there is clear of zero: the cell
@@ -60,6 +66,18 @@ pub enum SectionReading<'s> {
     /// holds the settled seed: the section there runs along a side of
     /// the wall's rectangle, or leaves it at a corner, within the band.
     Region(&'s SsiBoundaryContact),
+}
+
+/// **A region the boundary pass reported, beside its row**
+/// ([`ImplicitSection::region_rows`]).
+#[derive(Clone, Debug)]
+pub(crate) struct RegionRow {
+    /// The region.
+    pub(crate) region: SsiBoundaryContact,
+    /// A `Side` region's row certified as the branch along it, or why
+    /// it does not certify; `None` for a `Corner` region, which has no
+    /// row.
+    pub(crate) row: Option<Result<SsiBranch, SsiError>>,
 }
 
 /// **What a boundary pass was run over**: the partner (its `f64`
@@ -431,6 +449,86 @@ impl<'a> ImplicitSection<'a> {
         Ok(SectionReading::Branch(&self.banked.branches[i]))
     }
 
+    /// **Each region the boundary pass reported, beside its row** (C2,
+    /// C3), in the pass's order: a `Side` region's row certified as the
+    /// branch along it ([`ImplicitSection::row_branch`]), or why it does
+    /// not certify; a `Corner` region has no row. Only the pass's own
+    /// `Side` regions are read so: a side the pass decided by its
+    /// crossings, or cleared, has its section traced as any branch is,
+    /// and a row read along it too would be a second carrier for one arc.
+    ///
+    /// # Errors
+    ///
+    /// The boundary pass's refusal.
+    pub(crate) fn region_rows(&self) -> Result<Vec<RegionRow>, SsiError> {
+        Ok(self
+            .pass()?
+            .contacts
+            .iter()
+            .map(|&region| RegionRow {
+                region,
+                row: match region {
+                    SsiBoundaryContact::Side { side, .. } => Some(self.row_branch(side)),
+                    SsiBoundaryContact::Corner { .. } => None,
+                },
+            })
+            .collect())
+    }
+
+    /// **A side's row, certified as a branch** (C2): the row along
+    /// `side` of the wall's net, verbatim, with the side's own line on
+    /// the wall's chart as its pcurve, on the row's parameter, certified
+    /// on the chart lane as a marched branch is; limb 3 holds it by its
+    /// side arm, so it certifies where the boundary pass reads the side
+    /// within ε of the plane, decided Zero whatever its sign, and no zero
+    /// beside it reads apart from it. Its two ends are the side's own. Read for a reported `Side` region only
+    /// ([`ImplicitSection::region_rows`]).
+    ///
+    /// # Errors
+    ///
+    /// The march tolerance's refusal, [`SsiError::ChartRow`] where the
+    /// row does not read, and the certificate's refusal.
+    fn row_branch(&self, side: super::ChartSide) -> Result<SsiBranch, SsiError> {
+        use super::boundary::{BoundaryPoint, ChartEnd, WALL_CHART};
+        let ends = self.lane.ends()?;
+        let wall = self.lane.wall.charted().surface();
+        let row = super::boundary::side_row(wall, side)
+            .map_err(|source| SsiError::ChartRow { source })?;
+        let (lo, hi) = row.knot_values().domain();
+        let at = |(a, b): (f64, f64)| if side.end == ChartEnd::High { b } else { a };
+        let control = match side.fixed {
+            super::ChartAxis::U => {
+                let u = at(wall.knot_values_u().domain());
+                vec![geom_core::Point2::new(u, lo), geom_core::Point2::new(u, hi)]
+            }
+            super::ChartAxis::V => {
+                let v = at(wall.knot_values_v().domain());
+                vec![geom_core::Point2::new(lo, v), geom_core::Point2::new(hi, v)]
+            }
+        };
+        let unbuilt = || SsiError::UnsupportedCertificate {
+            what: "a side region's line on the wall's chart does not build",
+        };
+        let knots = geom_core::spline::KnotVector::bezier(1, (lo, hi)).map_err(|_| unbuilt())?;
+        let pcurve = geom::NurbsCurve2::new(knots, control, vec![1.0; 2]).map_err(|_| unbuilt())?;
+        let end = |t: f64| BoundaryPoint {
+            chart: WALL_CHART,
+            side,
+            t,
+        };
+        let march_tol = super::seam_tol(ends.ctx.tol, ends.band)?;
+        ends.certified(
+            row,
+            None,
+            Some(pcurve),
+            super::BranchEnd::Rim {
+                from: end(lo),
+                to: end(hi),
+            },
+            march_tol,
+        )
+    }
+
     /// **Every branch, and the proof they are all of them** (module
     /// docs). Branches [`ImplicitSection::branch_at`] already certified
     /// are kept, and their crossings are not traced again.
@@ -682,6 +780,187 @@ mod tests {
             (side.fixed, side.end),
             (ChartAxis::V, ChartEnd::Low),
             "the region is the bottom row"
+        );
+    }
+
+    /// **A side region's row certifies as the branch along the side.**
+    /// The plane `z = 0` holds the bottom row of a wall rising from it:
+    /// the pass reports that one `Side` region, and its row, read with the
+    /// side's own line as its pcurve, certifies on the chart lane, runs
+    /// the whole side, and its pcurve holds the side fixed. Red against
+    /// the row read off another side, and against the line put on another
+    /// side of the chart. The top row, a metre off the plane and no
+    /// region of the pass, is refused by its certificate's on-locus limb.
+    #[test]
+    fn a_side_regions_row_certifies_as_the_branch_along_it() {
+        use crate::ssi::{SsiError, SsiLimb};
+        let (plane, wall) = (level(0.0), net(&|_, j| 0.5 * j as f64));
+        let section = ImplicitSection::of(&plane, &wall, domain(), band()).unwrap();
+        let rows = section.region_rows().expect("the pass reads");
+        let [row] = rows.as_slice() else {
+            panic!("one region, the bottom row: {rows:?}");
+        };
+        let SsiBoundaryContact::Side { side, .. } = row.region else {
+            panic!("the bottom row is a side region: {:?}", row.region);
+        };
+        assert_eq!((side.fixed, side.end), (ChartAxis::V, ChartEnd::Low));
+        let branch = row
+            .row
+            .clone()
+            .expect("a side region has a row")
+            .expect("the bottom row certifies");
+        assert_eq!(branch.params, (0.0, 1.0), "the row runs the whole side");
+        for t in [0.0, 0.3, 1.0] {
+            let p = branch.carrier.eval(t);
+            assert!(
+                p.z.abs() <= 1e-12,
+                "the row at {t} lies on the plane: {p:?}"
+            );
+            let foot = branch.pcurve_b.as_ref().expect("a wall pcurve").eval(t);
+            assert_eq!(
+                (foot.x, foot.y),
+                (t, 0.0),
+                "the pcurve at {t} is the side's line"
+            );
+        }
+        let top = crate::ssi::ChartSide {
+            fixed: ChartAxis::V,
+            end: ChartEnd::High,
+        };
+        let refused = section.row_branch(top);
+        assert!(
+            matches!(
+                refused,
+                Err(SsiError::CertificateLimb {
+                    limb: SsiLimb::OnLocus,
+                    ..
+                })
+            ),
+            "the top row stands a metre off the plane, and its on-locus limb refuses it: \
+             {refused:?}"
+        );
+    }
+
+    /// **A side region's row certifies on either side of the plane**
+    /// (C2's side arm, D4). Two walls rise from the plane `z = 0`, each
+    /// bottom row within ε along the whole side and meeting the plane at
+    /// the corner `u = 0`: the pass reports each as a `Side` region. The
+    /// row tilted `1e-10` below the plane at `u = 1` certifies, the wall
+    /// crossing the plane just inside it; so does the row tilted `1e-10`
+    /// above it, on the side the wall rises away from, where the wall
+    /// meets the plane nowhere past the corner and no zero beside the
+    /// row reads apart from it. Red under the side arm reading a stretch
+    /// within ε by its sign.
+    #[test]
+    fn a_side_regions_row_certifies_on_either_side_of_the_plane() {
+        let plane = level(0.0);
+        for dz in [-1e-10, 1e-10] {
+            let wall = net(&|i, j| {
+                if j == 0 {
+                    dz * 0.5 * i as f64
+                } else {
+                    0.5 * j as f64
+                }
+            });
+            let section = ImplicitSection::of(&plane, &wall, domain(), band()).unwrap();
+            let rows = section.region_rows().expect("the pass reads");
+            let [row] = rows.as_slice() else {
+                panic!("dz {dz:e}: one region, the bottom row: {rows:?}");
+            };
+            assert!(
+                matches!(row.region, SsiBoundaryContact::Side { .. }),
+                "dz {dz:e}: the bottom row is a side region: {:?}",
+                row.region
+            );
+            let got = row.row.clone().expect("a side region has a row");
+            assert!(got.is_ok(), "dz {dz:e}: the row certifies: {got:?}");
+        }
+    }
+
+    /// **A rim within ε of the plane certifies as the edge on either side
+    /// of it; one in band past ε stays the exact empty answer** (D4,
+    /// C3). The wall `z = y` rises from the plane `z = 0` through its
+    /// bottom row, set flat `1e-10` and `5e-10` above the plane, tilted
+    /// from `0` to `1e-10` above it, and crossing it from `−0.5e-10` to
+    /// `0.5e-10`: each is decided Zero, a `Side` region, and its row
+    /// certifies. Flat `3e-9` above it is in band and clear of the
+    /// plane: no region, nothing read. Red under a row within ε read by
+    /// its sign.
+    #[test]
+    fn a_rim_within_eps_certifies_on_either_side_and_one_past_it_stays_empty() {
+        let plane = level(0.0);
+        // Each bottom row's height at its `i`-th control point.
+        type Bottom<'a> = &'a dyn Fn(usize) -> f64;
+        // Each bottom row, and whether it is decided Zero (a region).
+        let rows: [(&str, Bottom<'_>, bool); 5] = [
+            ("flat 1e-10 above", &|_| 1e-10, true),
+            ("flat 5e-10 above", &|_| 5e-10, true),
+            ("tilted 0 to 1e-10", &|i| 0.5e-10 * i as f64, true),
+            ("crossing", &|i| -0.5e-10 + 0.5e-10 * i as f64, true),
+            ("flat 3e-9 above", &|_| 3e-9, false),
+        ];
+        for (what, bottom, zero) in rows {
+            let wall = net(&|i, j| if j == 0 { bottom(i) } else { 0.5 * j as f64 });
+            let section = ImplicitSection::of(&plane, &wall, domain(), band()).unwrap();
+            let rows = section.region_rows().expect("the pass reads");
+            if !zero {
+                assert!(rows.is_empty(), "{what}: no region: {rows:?}");
+                continue;
+            }
+            let [row] = rows.as_slice() else {
+                panic!("{what}: one region, the bottom row: {rows:?}");
+            };
+            assert!(
+                matches!(row.region, SsiBoundaryContact::Side { .. }),
+                "{what}: the bottom row is a side region: {:?}",
+                row.region
+            );
+            let got = row.row.clone().expect("a side region has a row");
+            assert!(got.is_ok(), "{what}: the row certifies: {got:?}");
+        }
+    }
+
+    /// **A shallow wall's rim within ε builds on its far side and
+    /// escalates as one coincidence on its near side** (C2's structural
+    /// paragraph). The wall's slope across its bottom row is a tenth, the
+    /// row `1e-10` above the plane `z = 0`. Rising away from the plane,
+    /// the strip beside the row is clear: no zero beside it reads apart
+    /// from it, so it is a `Side` region and its row certifies. Falling
+    /// toward the plane, the exact branch lies about ε inside the row,
+    /// its cover past ε but within the band: the row and that branch do
+    /// not read apart, and the pass refuses
+    /// [`crate::ssi::SsiError::SideCoincidence`] naming the row. Red
+    /// under the far side read empty by its sign, and under the near side
+    /// read as a branch apart from the row.
+    #[test]
+    fn a_shallow_walls_rim_builds_on_its_far_side_and_escalates_on_its_near_side() {
+        use crate::ssi::SsiError;
+        let plane = level(0.0);
+        let far = net(&|_, j| 1e-10 + 0.05 * j as f64);
+        let section = ImplicitSection::of(&plane, &far, domain(), band()).unwrap();
+        let rows = section.region_rows().expect("the far side's pass reads");
+        let [row] = rows.as_slice() else {
+            panic!("the far side: one region, the bottom row: {rows:?}");
+        };
+        let SsiBoundaryContact::Side { side, .. } = row.region else {
+            panic!(
+                "the far side: the bottom row is a side region: {:?}",
+                row.region
+            );
+        };
+        assert_eq!((side.fixed, side.end), (ChartAxis::V, ChartEnd::Low));
+        let got = row.row.clone().expect("a side region has a row");
+        assert!(got.is_ok(), "the far side's row certifies: {got:?}");
+        let near = net(&|_, j| 1e-10 - 0.05 * j as f64);
+        let section = ImplicitSection::of(&plane, &near, domain(), band()).unwrap();
+        let refused = section.region_rows();
+        assert!(
+            matches!(
+                &refused,
+                Err(SsiError::SideCoincidence { side, .. })
+                    if (side.fixed, side.end) == (ChartAxis::V, ChartEnd::Low)
+            ),
+            "the near side escalates as one coincidence with the row: {refused:?}"
         );
     }
 

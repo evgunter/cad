@@ -1256,11 +1256,13 @@ fn a_cusp_revolve_document_gathers_at_the_product_gate() {
 
 /// A `.cusp()` lune LOFTED between two sections gathers — but this row
 /// is **not a validation of the cusp**: loft walls are NURBS, and tier 3
-/// reads a spline face's wedge at its stations alone. The seam at the
-/// cusp joint reads a cusp at every station, and no bound carries that
-/// across the spans between them, so the seam earns no mark and no class
-/// (`geom_brep::WedgeRung::Span`): it is unjudged, and the product passes
-/// because nothing about that seam was certified.
+/// reads a spline face's wedge at its stations. The seam at the cusp
+/// joint reads a cusp at every station, and a tangency beside a spline
+/// face is not carried across the spans between them, so the seam earns
+/// no mark and no class (`geom_brep::WedgeRung::Span`,
+/// `work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`):
+/// it is unjudged, and the product passes because nothing about that
+/// seam was certified.
 #[test]
 fn a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged() {
     let mut doc = ProfileDoc::empty(DocumentId::derive("cusp-loft-lune"), Tol::witness());

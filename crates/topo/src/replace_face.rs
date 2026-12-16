@@ -2940,6 +2940,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
     };
     let mover = match (moved_of(sides[0]), moved_of(sides[1])) {
         (Some(a), Some(b)) if a.old_key != b.old_key => {
+            // cover-reader: two-sided — the old edge's cover is the region the moved pair's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edge reads in band; no cover refuses the edge typed
             return plan_between_moved(
                 (edge, start, end, sides),
                 (
@@ -3128,6 +3129,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
             && matches!(&description, EdgeDescription::Chart(c)
                 if c.surface == other_key && matches!(c.pcurve, geom_brep::Pcurve::IsoLine { .. }));
         if wall_iso || !crate::offset_derive::holds_the_move(old_surface, held, None, d, band) {
+            // cover-reader: two-sided — the old edge's cover is the region the moved pair's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edge reads in band; no cover refuses the edge typed
             return derive_edge(
                 (edge, start, end, sides),
                 (curve.carrier(), &description, (t0, t1)),
@@ -3225,10 +3227,12 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         // The kind pair routes; the arm is asked whether it serves
         // THIS pose — the moved surface against the untouched one,
         // read over the edge's own reach.
+        // cover-reader: two-sided — the moved carrier's cover over its span is the region the moved pair's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edge reads in band; no cover refuses the edge typed
         let reach = region_reach(edge, crate::cover::arc_cover(&carrier, (t0, t1)))?;
         let posed = pose_route(new_surface, other_surface, &reach, band).map_err(
             |e| match e {
-                geom_brep::SectionError::Escalated(source) => {
+                geom_brep::SectionError::Escalated(source)
+                | geom_brep::SectionError::ApexStandOff(source) => {
                     ReplaceFaceError::Escalated { source }
                 }
                 // `route_pose` returns only an escalation or a
@@ -3763,7 +3767,8 @@ fn derive_edge<'w, 's, T: geom::StoresFoot>(
     // pose, over the edge's region.
     let region = region?;
     let posed = pose_route(new_surface, neighbour, &region, band).map_err(|e| match e {
-        geom_brep::SectionError::Escalated(source) => {
+        geom_brep::SectionError::Escalated(source)
+        | geom_brep::SectionError::ApexStandOff(source) => {
             ReplaceFaceError::Escalated { source }
         }
         // As at `neighbour_section`: every other variant is answered
@@ -5529,6 +5534,7 @@ fn end_derived<T: Decide>(
 fn its_own_reach<T: Decide>(
     plan: &EdgePlan<T>,
 ) -> Result<geom_brep::Reach<T>, ReplaceFaceError<T>> {
+    // cover-reader: two-sided — the moved carrier's cover over its own span is read twice, once per use: as the region the moved pair's pose is read over again (pair_over_its_span, Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign (Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edge reads in band); and as the edge the containment holds inside the ball its section was read across (inside_its_reading), where a looser cover only refuses more (MovedEdgeOffRegion); the first use is two-sided, so the door is; no cover refuses the edge typed
     region_reach(
         plan.edge,
         crate::cover::arc_cover(

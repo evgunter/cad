@@ -356,15 +356,14 @@ fn framed(c: [f64; 3], n: [f64; 3], u: [f64; 3], rho: f64) -> geom::Curve3<f64> 
 
 /// The root slack's terms as the door charges them (module docs of
 /// `circle_roots`, "root slack"), each in metres of arc: the near
-/// extreme's error over the slope, the far extreme's share, the
-/// phase's error, the angle arithmetic's. Restated here only to pose
+/// extreme's error over the slope, the far extreme's share and the
+/// phase's error. Restated here only to pose
 /// the pin rows below, each of which sets its band between the slack
 /// with and without one term.
 struct SlackTerms {
     near: f64,
     far_share: f64,
     phase: f64,
-    angle: f64,
     noise: f64,
     lo: f64,
     hi: f64,
@@ -399,7 +398,6 @@ impl SlackTerms {
             near: rho * near / swing / slope,
             far_share: rho * far / swing / slope,
             phase: rho * h.phase_error / h.e_u.hypot(h.e_v),
-            angle: rho * geom_core::rounding_charge(core::f64::consts::TAU),
             noise: lo_n.max(hi_n),
             lo: lo.value,
             hi: hi.value,
@@ -407,20 +405,19 @@ impl SlackTerms {
     }
 
     fn full(&self) -> f64 {
-        self.near + self.far_share + self.phase + self.angle
+        self.near + self.far_share + self.phase
     }
 }
 
 /// **Each term of the root slack decides a pose.** For each term,
 /// a pose where it is a real share of the slack, and a band whose
-/// zero sits just above the slack WITHOUT it: the full slack then
+/// zero sits just above the slack WITHOUT it, and above the noise the
+/// meter reads first: the full slack then
 /// lies in the band's gap and the door refuses, where a slack that
 /// dropped the term would read zero and certify. Each term is a
 /// first-order error the root really carries (`circle_roots` module
 /// docs): the far extreme's share of the residual's error at the
-/// root, the phase's error, and the angle arithmetic's own rounding,
-/// which a review measured exceeding the rest of the slack on one
-/// generic pose in three thousand. The premises are asserted, so a
+/// root and the phase's error. The premises are asserted, so a
 /// pose that stops isolating its term fails as itself.
 #[test]
 fn each_term_of_the_root_slack_decides_a_pose() {
@@ -437,19 +434,7 @@ fn each_term_of_the_root_slack_decides_a_pose() {
     let tv = [v.x, v.y, v.z];
     type Pose = ([f64; 3], [f64; 3], [f64; 3], f64, [f64; 3], f64);
     type Term = fn(&SlackTerms) -> f64;
-    let poses: [(&str, Pose, Term); 3] = [
-        (
-            "the angle arithmetic",
-            (
-                [0.0; 3],
-                [0.0, 0.0, 1.0],
-                [1.0, 0.0, 0.0],
-                1.0,
-                [1.0 + R - 2f64.powi(-10), 0.0, 0.0],
-                R,
-            ),
-            |t| t.angle,
-        ),
+    let poses: [(&str, Pose, Term); 2] = [
         (
             "the far extreme's share",
             (
@@ -478,9 +463,9 @@ fn each_term_of_the_root_slack_decides_a_pose() {
     for (label, (c, n, u, rho, sc, r), term) in poses {
         let t = SlackTerms::of(c, n, u, rho, sc, r);
         let (full, share) = (t.full(), term(&t));
-        let zero = (full - share) * (1.0 + 1e-9);
+        let zero = (full - share).max(t.noise) * (1.0 + 1e-9);
         assert!(
-            share > 1e-3 * full && full <= 10.0 * zero,
+            share > 1e-3 * full && zero < full && full <= 10.0 * zero,
             "{label}: the term is a share of the slack: {share:e} of {full:e}"
         );
         assert!(

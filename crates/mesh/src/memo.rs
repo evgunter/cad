@@ -622,6 +622,46 @@ impl Placement<'_> {
         }
     }
 
+    /// The placement with each shared corner `id` named `renamed[id]`
+    /// (`crate::tessellate`'s second chord pass, which mints the shared
+    /// ids again).
+    ///
+    /// # Panics
+    ///
+    /// Where a corner names an id `renamed` holds no new name for: the
+    /// face holds a chord point the second pass moved, so it is meshed
+    /// again and never renamed.
+    pub(crate) fn renamed(self, renamed: &[u32]) -> Self {
+        let name = |id: u32| {
+            let new = renamed[id as usize];
+            assert!(
+                new != u32::MAX,
+                "shared id {id} was moved by the second chord pass"
+            );
+            new
+        };
+        match self {
+            Self::Lane(patch) => Self::Lane(Patch {
+                interior: patch.interior,
+                triangles: patch
+                    .triangles
+                    .into_iter()
+                    .map(|t| {
+                        t.map(|v| match v {
+                            PatchVertex::Shared(id) => PatchVertex::Shared(name(id)),
+                            local @ PatchVertex::Local(_) => local,
+                        })
+                    })
+                    .collect(),
+                splits: patch.splits,
+            }),
+            Self::Memo { stored, boundary } => Self::Memo {
+                stored,
+                boundary: boundary.into_iter().map(name).collect(),
+            },
+        }
+    }
+
     /// This face's triangles, as mesh ids, with its interior points
     /// appended to `positions` — the one allocation either arm makes —
     /// and, where `split`, its notes for the join's split: moved out of a
@@ -776,6 +816,24 @@ pub(crate) struct FaceInputs {
     /// Outer loop first, then rings in face order; each in walk order. A
     /// lone-vertex ring is a loop with no edges.
     pub(crate) loops: Vec<Vec<EdgeInputs>>,
+    /// The chart lane's reading of the face's run's division
+    /// (`crate::division`), `None` for a face in no run: every line of the
+    /// run, a superset of the columns its window lays.
+    pub(crate) division: Option<DivisionInputs>,
+}
+
+/// What a face of a run reads of its division, without an arena key:
+/// whether it reads the clearance's means, the step, the merge distance,
+/// its chart's map, the run's lines, and the lines each rim of its walk
+/// takes a chord point at, in walk order.
+#[derive(Clone, Debug)]
+pub(crate) struct DivisionInputs {
+    pub(crate) means: bool,
+    pub(crate) step: f64,
+    pub(crate) merge: f64,
+    pub(crate) map: (f64, f64),
+    pub(crate) lines: Vec<crate::division::LineInputs>,
+    pub(crate) carried: Vec<Vec<usize>>,
 }
 
 impl FaceInputs {
@@ -801,10 +859,12 @@ impl FaceInputs {
         chordal: f64,
         tol: Tol,
         domain: Option<&topo::pcurves::FaceLift<f64>>,
+        division: Option<(&crate::division::FaceDivision, crate::trimmed::Means)>,
     ) -> Result<Self, TessellateError> {
         let face = body
             .face(fk)
             .ok_or(TessellateError::MissingEntity { what: "face" })?;
+        let mut carried = Vec::new();
         let mut loops = Vec::new();
         // Each half-edge's image where the chart lane reads it: the
         // face's domain (`trimmed::face_domain`), the one value the lane
@@ -824,6 +884,9 @@ impl FaceInputs {
             let walk = loop_half_edges(body, lk, fk)?;
             let mut edges = Vec::with_capacity(walk.len());
             for (hek, ek, forward) in walk {
+                if let Some((d, _)) = division {
+                    carried.push(d.carried.get(&ek).cloned().unwrap_or_default());
+                }
                 let curve = crate::boundary::edge_curve(body, ek)?;
                 let ids = chords
                     .ids
@@ -860,6 +923,14 @@ impl FaceInputs {
             surface: surface.clone(),
             sense: face.sense(),
             loops,
+            division: division.map(|(d, means)| DivisionInputs {
+                means: means == crate::trimmed::Means::Read,
+                step: d.step,
+                merge: d.merge,
+                map: d.map(),
+                lines: d.line_inputs(fk),
+                carried,
+            }),
         })
     }
 
@@ -951,6 +1022,39 @@ impl FaceInputs {
                                 w.pcurve(p);
                             }
                         }
+                    }
+                }
+            }
+        }
+        // The chart lane's columns and the clearance's means read the
+        // run's division.
+        match &self.division {
+            None => w.u8(0),
+            Some(d) => {
+                w.u8(1);
+                w.bool(d.means);
+                w.f64(d.step);
+                w.f64(d.merge);
+                w.f64(d.map.0);
+                w.f64(d.map.1);
+                w.len(d.lines.len());
+                for l in &d.lines {
+                    w.f64(l.theta);
+                    match l.here {
+                        None => w.u8(0),
+                        Some(u) => {
+                            w.u8(1);
+                            w.f64(u);
+                        }
+                    }
+                    w.bool(l.point);
+                    w.bool(l.declinable);
+                }
+                w.len(d.carried.len());
+                for lines in &d.carried {
+                    w.len(lines.len());
+                    for &l in lines {
+                        w.len(l);
                     }
                 }
             }
@@ -1397,6 +1501,77 @@ mod tests {
             },
             sense: true,
             loops: vec![vec![edge(1.0, [10, 11, 12]), edge(2.0, [12, 13, 10])]],
+            division: None,
+        }
+    }
+
+    /// **The key holds the face's reading of its run's division, each
+    /// field of it** (`crate::division`): the columns the chart lane lays
+    /// and the clearance's means read it, and a neighbour's rim moves it
+    /// without moving any chord of this face. Each field changed singly,
+    /// a line a neighbour's rim brings among them, moves the key; the face
+    /// in no run keys apart from each.
+    #[test]
+    fn the_key_holds_each_field_of_the_faces_division() {
+        let line = |theta: f64, here: Option<f64>, point: bool| crate::division::LineInputs {
+            theta,
+            here,
+            point,
+            declinable: point,
+        };
+        let divided = DivisionInputs {
+            means: true,
+            step: std::f64::consts::FRAC_PI_4,
+            merge: 7.5e-7,
+            map: (1.0, 0.25),
+            lines: vec![
+                line(0.0, None, true),
+                line(0.4, Some(0.65), false),
+                line(0.785, None, true),
+            ],
+            carried: vec![vec![0, 2], vec![]],
+        };
+        let mut base = sample(Lane::Trimmed);
+        base.division = Some(divided.clone());
+        let key = base.key();
+        let mut none = sample(Lane::Trimmed);
+        none.division = None;
+        let mut keys = vec![("no run", none.key())];
+        type Change<'a> = Box<dyn Fn(&mut DivisionInputs) + 'a>;
+        let mutations: Vec<(&str, Change<'_>)> = vec![
+            ("the means", Box::new(|d| d.means = false)),
+            ("the step", Box::new(|d| d.step *= 0.5)),
+            ("the merge", Box::new(|d| d.merge *= 2.0)),
+            ("the map's sign", Box::new(|d| d.map.0 = -1.0)),
+            ("the map's offset", Box::new(|d| d.map.1 += 1e-12)),
+            (
+                "a neighbour rim's end",
+                Box::new(|d| d.lines[1].theta += 1e-12),
+            ),
+            ("a line read here", Box::new(|d| d.lines[1].here = None)),
+            ("a line's kind", Box::new(|d| d.lines[1].point = true)),
+            (
+                "a point's decline",
+                Box::new(|d| d.lines[0].declinable = false),
+            ),
+            (
+                "a line more",
+                Box::new(|d| d.lines.push(line(1.5, None, true))),
+            ),
+            (
+                "a rim's lines",
+                Box::new(|d| d.carried[0].pop().map(|_| ()).unwrap_or(())),
+            ),
+        ];
+        for (what, change) in &mutations {
+            let mut moved = sample(Lane::Trimmed);
+            let mut d = divided.clone();
+            change(&mut d);
+            moved.division = Some(d);
+            keys.push((what, moved.key()));
+        }
+        for (what, k) in &keys {
+            assert_ne!(*k, key, "{what} moves the key");
         }
     }
 

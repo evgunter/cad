@@ -147,8 +147,8 @@ pub use exhaust::{
     SSI_FLOOR, SSI_MAX_CELLS, SSI_SEED_FLOOR,
 };
 pub(crate) use four::{RowCrossing, RowUnreadable, row_crossing, row_piece};
-pub(crate) use implicit_chart::PassKey;
 pub use implicit_chart::{ImplicitSection, SectionReading};
+pub(crate) use implicit_chart::{PassKey, RegionRow};
 pub use march::{
     BranchEnd, BranchTip, ReachBound, SSI_IDEALIZED_STEP, SSI_NEWTON_ITERS, SSI_NEWTON_TOL,
     SSI_QUADRIC_NOISE_ULPS, SSI_SETTLE_MAX, SSI_SPLINE_NOISE_ULPS, SSI_STEP_DEVIATION,
@@ -630,6 +630,20 @@ pub enum SsiError {
         side: ChartSide,
         /// The verdict on the slope across it, levered by the feature
         /// extent.
+        verdict: BandVerdict,
+    },
+    /// A side of the wall is decided Zero against the partner (D4:
+    /// within ε, whatever its sign), and the certified upper bound on how
+    /// far the zero set beside it lies from it is in band
+    /// (`ssi_boundary_side_coincidence`): a zero within reach of the side
+    /// that is neither certified within ε of it nor read past the band.
+    /// The side and that zero are read as one in-band coincidence,
+    /// refused as one.
+    SideCoincidence {
+        /// The side.
+        side: ChartSide,
+        /// The verdict on the upper bound of the zero set's distance from
+        /// the side, in metres.
         verdict: BandVerdict,
     },
     /// A side's plane distance, within the band of the plane, was not
@@ -1115,6 +1129,14 @@ impl core::fmt::Display for SsiError {
                  surfaces may be tangent along that edge, and no region is reported there",
                 verdict.margin_text()
             ),
+            Self::SideCoincidence { side, verdict } => write!(
+                f,
+                "ssi: {side} lies within the tolerance of the partner, and the section beside \
+                 it is bounded within the tolerance band of it but not within the tolerance \
+                 (distance bound margin {} m): the side and that section are one coincidence \
+                 the tolerance cannot read apart",
+                verdict.margin_text()
+            ),
             Self::SideSignBudget { side, halvings } => {
                 match side {
                     Some(side) => write!(f, "ssi: along {side}")?,
@@ -1459,6 +1481,7 @@ impl SsiError {
                        carries",
             },
             E::WrongLane { .. }
+            | E::ApexStandOff(_)
             | E::RoutesToGeneralRung { .. }
             | E::NoRegion { .. }
             | E::BeyondOperandExtent { .. }
@@ -1638,6 +1661,16 @@ impl SsiError {
             // The surfaces' tangency along the side: the march's own
             // transversality decision, read across the wall's edge.
             Self::BoundaryTangent { verdict, .. } => CertCheck::Transversality.end(verdict.arm()),
+            // The zero set's placement beside a side decided Zero: the
+            // boundary section's own placement decision, read across the
+            // strip. `Refused` is a cover distance past ε decided Zero,
+            // which `side_region` asserts never happens: a defect.
+            Self::SideCoincidence { verdict, .. } => match verdict {
+                BandVerdict::Undecided(cause) => {
+                    SsiDecision::Trace(TraceDecision::BoundarySection).end(cause)
+                }
+                BandVerdict::Refused(_) => End::Defect,
+            },
             Self::SideSignBudget { .. } => End::lever(SIDE_SIGN_BUDGET_RECOURSE),
             // The section certified a sign change in the bracket, so a
             // root is there; one that will not settle is the settling's
@@ -4327,6 +4360,7 @@ fn trace_plane_nurbs_within(
 /// radians, and this door would then floor the tube ladder in radians.
 /// Every caller passes a linear band today; the door is `pub`, so this
 /// is a stated contract, not a proof.
+// bounds: rung3 — M6-2, the SSI rung-3 certificate
 pub fn certify_rung3<T: geom_core::Decide + geom_core::Bounds + geom_core::CertifiedEnclosure>(
     carrier: &NurbsCurve3<T>,
     pcurve_b: Option<&NurbsCurve2<T>>,
@@ -5205,7 +5239,7 @@ mod ending_tests {
     }
 
     /// How many arms [`SsiError`] has: [`arm`]'s numbering.
-    const ARMS: usize = 48;
+    const ARMS: usize = 49;
 
     /// Each arm's number. No wildcard: a new arm does not compile until
     /// it is numbered, and [`each_ssi_ending_is_its_decisions`] then
@@ -5260,6 +5294,7 @@ mod ending_tests {
             SsiError::CoincidentTori => 45,
             SsiError::PairRowTangent => 46,
             SsiError::DegenerateCone { .. } => 47,
+            SsiError::SideCoincidence { .. } => 48,
         }
     }
 
@@ -5640,6 +5675,13 @@ mod ending_tests {
                 SsiError::BoundaryTangent {
                     side: bottom,
                     verdict: BandVerdict::Refused(zero),
+                },
+            ),
+            (
+                "side coincidence",
+                SsiError::SideCoincidence {
+                    side: bottom,
+                    verdict: BandVerdict::Undecided(in_band),
                 },
             ),
             (
