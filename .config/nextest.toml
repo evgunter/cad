@@ -1324,6 +1324,9 @@ failure-output = "immediate-final"
 # The pole-climb row whose arc sweeps under four thirds of a turn, past
 # the bar alone when PR 8997's markers edited its file (hosted, alone):
 #    0.435 s geom-brep props::curved::pole_climb_rows::an_arc_whose_circulation_is_unread_sweeps_under_four_thirds_of_a_turn
+# The needle's fillet at 10°, 3° and 1°, built and asked whole at the gate's
+# budgets (local dev, alone):
+#   18.8 s  sweep::all band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds
 default-filter = """
 not (
   (binary_id(sweep::all) & test(=near_tangent_pierce_poses::the_door_refuses_the_bodies_whose_faces_meet_off_the_shared_edge)) |
@@ -1896,7 +1899,8 @@ not (
   (binary_id(topo::all) & (test(=two_long_tops_beside_a_wall::a_cut_between_two_long_tops_that_lean_apart_builds_every_op) | test(=two_long_tops_beside_a_wall::a_short_tool_beside_a_leaning_top_builds_turned_or_not))) |
   (binary_id(sweep::all) & (test(=spline_subtract_intersect_census::a_lofted_cylinder_flush_on_a_brick_builds_every_op) | test(=spline_subtract_intersect_census::a_spline_cap_pierced_inside_a_partners_face_refuses_on_the_fallback) | test(=spline_subtract_intersect_census::a_lofted_cylinder_within_eps_of_a_brick_builds_both_unions) | test(=spline_subtract_intersect_census::a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed) | test(=spline_subtract_intersect_census::a_brick_turned_within_eps_of_a_rims_seam_corners_refuses_at_the_edges_end))) |
   (binary_id(sweep::all) & test(=m5_s11_concave_sense::a_curved_path_swept_body_faces_out_along_the_whole_turn)) |
-  (binary_id(sweep::all) & test(=a_pyramid_apex_touching_a_spline_wall::every_op_builds_with_the_apex_record_citing_its_foot))
+  (binary_id(sweep::all) & test(=a_pyramid_apex_touching_a_spline_wall::every_op_builds_with_the_apex_record_citing_its_foot)) |
+  (binary_id(sweep::all) & test(=band_turn_overrun_fillet::the_needles_fillet_is_embedded_wherever_it_builds))
 )
 """
 
