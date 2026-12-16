@@ -6524,9 +6524,10 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
             if meets_singular_set(cell, root) {
                 cell.relative(root)
             } else {
-                let j = root
-                    .surface
-                    .point_jet(geom::mid_param(cell.u.0, cell.u.1), geom::mid_param(cell.v.0, cell.v.1));
+                let j = root.surface.point_jet(
+                    geom::mid_param(cell.u.0, cell.u.1),
+                    geom::mid_param(cell.v.0, cell.v.1),
+                );
                 (
                     j.du.norm().hi() * (cell.u.1 - cell.u.0),
                     j.dv.norm().hi() * (cell.v.1 - cell.v.0),
@@ -11908,10 +11909,15 @@ mod collapse_rows {
         let tol = Tol::witness();
         let (cone, apex_face) = crate::test_support_fixtures::cone_cap(0.5, 1.0, tol);
         let (ball, pole_face) = crate::test_support_fixtures::sphere_cap(0.5, tol);
-        for (what, body, face) in [("cone apex", &cone, apex_face), ("south pole", &ball, pole_face)]
-        {
+        for (what, body, face) in [
+            ("cone apex", &cone, apex_face),
+            ("south pole", &ball, pole_face),
+        ] {
             let w = window_of(body, face, Which::First, None).unwrap();
-            assert!(!w.singular.is_empty(), "{what}: the window holds its singular point");
+            assert!(
+                !w.singular.is_empty(),
+                "{what}: the window holds its singular point"
+            );
             let (lo, hi) = w.v;
             let at = (lo, lo + (hi - lo) / 32.0);
             let off = (at.1, lo + (hi - lo) / 16.0);

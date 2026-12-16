@@ -860,11 +860,10 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
                     &[Affine3::identity(), turn([1.0 + d, 0.0, 0.0], axis, angle)],
                     tol,
                 );
-                let out =
-                    loft_body::<f64>(&vec![circle(1.0, 45f64.to_radians()); 2], &ps, 1, tol)
-                        .unwrap_or_else(|e| {
-                            panic!("tilt {tilt}, turn {angle}, d {m} ε: the elbow builds: {e:?}")
-                        });
+                let out = loft_body::<f64>(&vec![circle(1.0, 45f64.to_radians()); 2], &ps, 1, tol)
+                    .unwrap_or_else(|e| {
+                        panic!("tilt {tilt}, turn {angle}, d {m} ε: the elbow builds: {e:?}")
+                    });
                 let of = out.body.geometric();
                 let faces = of.body().faces().map(|(k, _)| k).collect();
                 let report = embedded(
@@ -900,7 +899,10 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
             }
         }
     }
-    assert!(wrong.is_empty(), "the valid elbows are embedded: {wrong:#?}");
+    assert!(
+        wrong.is_empty(),
+        "the valid elbows are embedded: {wrong:#?}"
+    );
 }
 
 /// **An elbow's verdict does not depend on its spelling.** The unit
