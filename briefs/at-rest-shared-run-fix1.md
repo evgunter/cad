@@ -34,3 +34,7 @@ Rulings. None of these is a design question: each makes the build read the run t
 10. **Evidence:** MINOR-2 and MINOR-3 refuse where rows used to read, so re-probe the slow set against 609bb72ba9 (or the current merge base) at default and 1e-12, all four slices as before. Report every built→refused by name with its new stop. If any appears, stop and report before going further.
 
 Do not merge; PR 9314 still waits on Ev's 9384. Report to session_01BJC3B4hMz7j6aCEF4MEnj2 by send_message: the head, a line per item, the measurement and the rows.
+
+## Ruling, 2026-12-16 (02:17Z, re-sent 03:05Z and 04:56Z): faces whose window did not read
+
+The fix pass found built→refused on cut cylinder pieces, elliptical rims, sense-less sheets and seamless walls. The cause was that `bounded_chart_window` reads only a loop of iso-lines. The ruling is (c): a face's chart window is the parameter hull of its own boundary loops in the reading's chart, unwrapped across the seam, plus any held pole or apex, read on the face itself. A hull of a whole turn or more counts as a whole turn: half a turn either way. Pad it by chord_slack, plus the hull's own enclosure. A face is RunUnread only where the hull cannot be read. No clamped support. A fixture missing its sense gets one.
