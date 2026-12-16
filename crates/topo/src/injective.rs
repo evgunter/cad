@@ -19861,7 +19861,9 @@ fn parted_at_its_vertex(
 /// "does not exclude zero" a rounding's claim: a family body whose
 /// vertex or carrier is enclosed wider could hold `v` that far off the
 /// carrier and still not exclude zero, so it decides nothing. A face
-/// with no implicit decides nothing either.
+/// with no implicit decides nothing either, nor does a value that does
+/// not certify, whose ends need not enclose `ψ` at `v`; the scale is
+/// read off the same point, whose refusal the value carries.
 fn on_both_carriers(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, band: Band) -> bool {
     [x, y].into_iter().all(|f| {
         let (Some(p), Some(imp)) = (f.boundary.vertices.get(&v), implicit_of(f, band)) else {
@@ -19870,9 +19872,9 @@ fn on_both_carriers(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, band: Band) -> b
         let scale = [p.x, p.y, p.z]
             .iter()
             .fold(0.0_f64, |m, c| m.max(c.lo().abs()).max(c.hi().abs()));
-        Psi::Carrier(imp)
-            .value(*p)
-            .is_some_and(|w| w.lo() <= 0.0 && 0.0 <= w.hi() && w.hi() - w.lo() <= few_ulps(scale))
+        Psi::Carrier(imp).value(*p).is_some_and(|w| {
+            w.is_certified() && w.lo() <= 0.0 && 0.0 <= w.hi() && w.hi() - w.lo() <= few_ulps(scale)
+        })
     })
 }
 
@@ -28326,7 +28328,9 @@ mod presentation_rows {
     /// as an enclosure `1e-9` wide that holds the plane, it is not either:
     /// "does not exclude zero" is a rounding's claim only. Red if the width
     /// bound is dropped (the wide enclosure is admitted) or the sign test is
-    /// (the vertex off the plane is).
+    /// (the vertex off the plane is). Stored on the plane with its height
+    /// refused (`trv`, its ends exactly zero), it is not decided: red if
+    /// the value's `is_certified()` ask is dropped.
     #[test]
     fn a_shared_vertex_is_decided_on_a_carrier_only_as_a_rounding() {
         let f = straight_at_vertex_1(PZ, PX, heading(180.0 + 1e-7), (1, 2), PY);
@@ -28348,6 +28352,11 @@ mod presentation_rows {
         assert!(!decided(off), "the vertex 1e-9 off the plane");
         let wide = Point3::new(iv0(0.0), iv0(0.0), Interval::from_bounds(-0.5e-9, 0.5e-9));
         assert!(!decided(wide), "an enclosure 1e-9 wide holding the plane");
+        let refused = Point3::new(iv0(0.0), iv0(0.0), crate::test_support_fixtures::trv(0.0));
+        assert!(
+            !decided(refused),
+            "a vertex on the plane whose height does not certify"
+        );
     }
 
     /// **A corner past straight is never parted from a coplanar partner
