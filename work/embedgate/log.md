@@ -655,3 +655,8 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-16 21:10Z (orchestrator): designer A is in. The two agree on the premise correction (the cell budget is cumulative; with the arc fix the sliver refuses Pairs deterministically at 112,271 tasks in ~6 min), on the arc-walk speed fix at the root (P1, a class), and on a per-question decision wall (CellBudget::Decisions/Work, a fixed constant, after Ev's PR 6102).
   - Live: (1) is pair (0,2)'s growth honest L/α work (A: a separate completeness fork, a plane and a cylinder sharing a conic) or a mirror-asymmetry defect (B)? (2) the meter: k_stats' frame (B) or a dedicated meter (A)? (3) a DESIGN clause (A) or none (B)?
   - Round 1 sent, each with the other's report.
+- 2026-12-16 21:20Z (orchestrator): designer B, round 1, moves to A on all three points.
+  - (1) The asymmetry is withdrawn: face 0 is one cylinder face across the seam, so (1,2) isn't (0,2)'s mirror, and the growth is honest L/α work.
+  - (2) A dedicated scoped meter, !Send.
+  - (3) The DESIGN clause, for Ev.
+  - It supports A's separate completeness fork. Waiting for A's round 1.
