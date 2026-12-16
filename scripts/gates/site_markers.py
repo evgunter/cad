@@ -1,12 +1,14 @@
 """Each census site's marker: the class and reason written where it stands.
 
-Read by `from-f64-allowlist.sh`, `from-computed-sites.sh` and
-`cover-kind-match.sh`.
+Read by `from-f64-allowlist.sh`, `from-computed-sites.sh`,
+`cover-kind-match.sh`, `bounds-allowlist.sh`,
+`escalation-question-marks.sh` and `escalation-discards.sh`.
 
     site_markers.py NAME SITES LINES FILES
 
 NAME is the marker's word (`from_f64`, `from_computed`,
-`cover-reader`). A marker is an ordinary `//` comment line
+`cover-reader`, `bounds`, `question-mark`, `discard`). A marker is an
+ordinary `//` comment line
 
     // NAME: CLASS — REASON
 
