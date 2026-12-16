@@ -1098,7 +1098,7 @@ mod thin_ellipse_rows {
         let span = (half, 3.0 * half);
         let (p0, p1) = (carrier.eval(span.0), carrier.eval(span.1));
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p0, true).unwrap();
+        let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
         let wall = body.add_surface(Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),

@@ -5026,7 +5026,10 @@ mod tests {
     fn pillow_with_a_placeholder_cap(tol: Tol) -> (Body<f64>, FaceKey, FaceKey) {
         let mut body = Body::<f64>::new();
         let seed = body
-            .mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(
+                geom_core::Point3::new(0.0, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            )
             .expect("mvfs has no preconditions");
         let seg = body
             .mev_line(
@@ -5111,7 +5114,8 @@ mod tests {
                 .expect("the pair reads")
         };
         for f in faces {
-            body.set_face_sense(f, true).expect("a live face");
+            body.set_face_sense(f, geom_brep::FaceSense::ALONG)
+                .expect("a live face");
         }
         let continued = read(&body).expect("one plane facing one way continues");
         let verdict = continued
@@ -5123,7 +5127,8 @@ mod tests {
             faces.map(|f| BTreeSet::from([f])).each_ref(),
             "the verdict is read over both faces"
         );
-        body.set_face_sense(faces[1], false).expect("a live face");
+        body.set_face_sense(faces[1], geom_brep::FaceSense::AGAINST)
+            .expect("a live face");
         assert!(read(&body).is_none(), "a slit does not continue");
     }
 
@@ -5307,7 +5312,7 @@ pub(crate) mod winding_arm_tests {
         [a, b, d]: [Point3<f64>; 3],
         tol: Tol,
     ) -> (LoopKey, geom_brep::SurfaceKey, crate::entity::EdgeKey) {
-        let seed = body.mvfs(a, true).unwrap();
+        let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
         let surface = body
             .set_face_surface(
                 seed.face,
@@ -5435,7 +5440,7 @@ pub(crate) mod winding_arm_tests {
     fn two_semicircle_disc(tol: Tol) -> (Body<f64>, LoopKey, LoopKey) {
         let (a, b) = (Point3::new(1.0, 0.0, 0.0), Point3::new(-1.0, 0.0, 0.0));
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(a, true).unwrap();
+        let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
         let surface = body
             .set_face_surface(
                 seed.face,
@@ -6120,7 +6125,10 @@ pub(crate) mod winding_arm_tests {
         // A zero outline beside an empty ring.
         let mut body = Body::<f64>::new();
         let thin = thin_into(&mut body, 0.0, tol);
-        let lone = body.mvfs(Point3::new(5.0, 5.0, 0.0), true).unwrap().r#loop;
+        let lone = body
+            .mvfs(Point3::new(5.0, 5.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap()
+            .r#loop;
         let face = body.get_loop(thin).unwrap().face;
         body.faces.get_mut(face).unwrap().rings = vec![lone];
         let err = body
@@ -6144,7 +6152,10 @@ pub(crate) mod winding_arm_tests {
             .find(|(_, f)| f.outer != t.r#loop)
             .map(|(k, _)| k)
             .expect("the triangle's second face");
-        let lone = body.mvfs(Point3::new(5.0, 5.0, 0.0), true).unwrap().r#loop;
+        let lone = body
+            .mvfs(Point3::new(5.0, 5.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap()
+            .r#loop;
         body.faces.get_mut(face).unwrap().rings = vec![lone];
         let err = body
             .merged_outline_ring(face, tol)

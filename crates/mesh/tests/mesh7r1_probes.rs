@@ -151,7 +151,7 @@ fn pole_crossing_three_faces() -> (Body<f64>, [FaceKey; 3]) {
     }
     let t_end = g.param_near(a, 0.0).unwrap();
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
@@ -285,7 +285,7 @@ fn pole_crossing_three_faces_with_seam() -> (Body<f64>, [FaceKey; 3]) {
     let t_pole = gd.param_near(s_pole, 0.0).unwrap();
     assert!(t_pole > 0.0 && (gd.eval(t_pole) - s_pole).norm() < 1e-9);
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {

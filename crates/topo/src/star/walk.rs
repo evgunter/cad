@@ -493,7 +493,7 @@ mod tests {
     /// cone to `to` on it: the face's loop walks the edge out and back.
     fn strut_on_cone(alpha: f64, from: Point3<f64>, to: Point3<f64>) -> (Body<f64>, VertexKey) {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(from, true).unwrap();
+        let seed = body.mvfs(from, geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {

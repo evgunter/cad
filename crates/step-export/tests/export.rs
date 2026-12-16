@@ -479,8 +479,11 @@ fn empty_body_refuses_typed() {
 #[test]
 fn a_mid_surgery_body_cannot_reach_the_writer() {
     let mut body = topo::Body::<f64>::new();
-    body.mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
-        .unwrap();
+    body.mvfs(
+        geom_core::Point3::new(0.0, 0.0, 0.0),
+        geom_brep::FaceSense::ALONG,
+    )
+    .unwrap();
     assert!(
         topo::finish(topo::Built::of(body), Tol::witness()).is_err(),
         "a skeleton is not at rest"

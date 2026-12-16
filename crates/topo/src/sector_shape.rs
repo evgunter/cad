@@ -415,7 +415,7 @@ mod tests {
         next: Vec3<f64>,
         full_circle: bool,
     ) -> Result<SectorShape<f64>, SectorFault> {
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
         let (dirs, arm) = corner(own, next);
         sector_shape(dirs, arm, n, full_circle, band())
     }

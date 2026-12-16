@@ -12368,7 +12368,8 @@ mod pole_part_rows {
             .map(|(k, _)| k)
             .find(|&k| k != face)
             .expect("the sheet's second face");
-        body.set_face_sense(other, false).unwrap();
+        body.set_face_sense(other, geom_brep::FaceSense::AGAINST)
+            .unwrap();
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
         (body, face, other)
     }
@@ -13304,7 +13305,8 @@ mod one_chart_rows {
             .map(|(k, _)| k)
             .find(|&k| k != zone)
             .expect("the sheet's second face");
-        body.set_face_sense(rest, false).unwrap();
+        body.set_face_sense(rest, geom_brep::FaceSense::AGAINST)
+            .unwrap();
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
         assert!(
             !off(&body, zone, (1.05, 0.0))

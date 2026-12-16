@@ -749,7 +749,7 @@ fn a_sphere_closed_on_a_slit_has_no_trim() {
             let s = Sph { f, r: 1.0 };
             let mut body = Body::<f64>::new();
             let (a, b) = (s.at(-1.0, z), s.at(1.0, z));
-            let seed = body.mvfs(a, true).unwrap();
+            let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
             let surface = body
                 .set_face_surface(
                     seed.face,

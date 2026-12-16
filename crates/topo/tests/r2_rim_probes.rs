@@ -50,7 +50,7 @@ fn three_arc_rim() -> (Body<f64>, [EdgeKey; 3]) {
     let third = TAU / 3.0;
     let mut body = Body::<f64>::new();
 
-    let seed = body.mvfs(at(0.0), true).unwrap();
+    let seed = body.mvfs(at(0.0), geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {

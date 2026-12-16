@@ -73,7 +73,7 @@ fn spline_sheet_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
     )
     .unwrap();
     let mut body = fresh_keyed_body::<T>();
-    let seed = body.mvfs(at(p0), true).unwrap();
+    let seed = body.mvfs(at(p0), geom_brep::FaceSense::ALONG).unwrap();
     let plane = body
         .set_face_surface(
             seed.face,

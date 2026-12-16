@@ -2687,7 +2687,9 @@ pub(crate) mod face_support_rows {
     /// A face on `surface` whose one loop is a lone vertex at `(1, 0, 0)`.
     pub(crate) fn lone_vertex_face(surface: Surface<f64>) -> (Body<f64>, FaceKey) {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(1.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let key = body.add_surface(surface);
         body.set_face_surface(seed.face, FaceSurface::Shared { key, sense: true })
             .unwrap();

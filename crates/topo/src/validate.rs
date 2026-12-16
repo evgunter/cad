@@ -16462,7 +16462,9 @@ mod tests {
             (1.4, 0.0),
         ];
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(frame.at(walk[0].0, walk[0].1), true).unwrap();
+        let seed = body
+            .mvfs(frame.at(walk[0].0, walk[0].1), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let cyl = body.add_surface(frame.surface(geom_core::Tol::witness()));
         let spec = |body: &mut Body<f64>, (u0, v0): (f64, f64), (u1, v1): (f64, f64)| {
             if v0 != v1 {
@@ -17276,7 +17278,7 @@ mod tests {
     ) -> (Body<f64>, FaceKey) {
         assert!(outer.len() >= 3 && ring.len() >= 3);
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(outer[0], true).unwrap();
+        let seed = body.mvfs(outer[0], geom_brep::FaceSense::ALONG).unwrap();
         let e0 = body
             .mev_line(
                 MevSite::Lone {
@@ -18243,7 +18245,7 @@ mod tests {
         };
         let (p0, p1) = (spiric.eval(-FRAC_PI_2), spiric.eval(FRAC_PI_2));
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p0, true).expect("a seed");
+        let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).expect("a seed");
         let plane = body.add_surface(Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(0.5, 0.0, 0.0),
@@ -19513,7 +19515,7 @@ mod tests {
     #[test]
     fn tier_two_rejects_the_skeletal_mvfs_state() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         assert_eq!(validate(&body), Ok(()), "tier 1 accepts the seed state");
         // The lone vertex has valence 0, not 1, and the dartless
         // empty-outer face is one component — the empty loop is the
@@ -19531,7 +19533,7 @@ mod tests {
         // The segment body: BOTH endpoints have valence 1 (vertex-arena
         // order).
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -19555,7 +19557,7 @@ mod tests {
         // A strut hanging off a CLOSED pillow: exactly the tip (the
         // base has valence 3).
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -19598,7 +19600,7 @@ mod tests {
         // an empty ring's lone vertex (valence 0 — no strut report),
         // and the ring keeps the shell connected. One defect.
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -19644,7 +19646,7 @@ mod tests {
     /// tier-2 rule. Returns (body, shell).
     fn detached_digon_body() -> (Body<f64>, crate::entity::ShellKey) {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -20120,7 +20122,7 @@ mod tests {
                 q,
             ];
             let mut body = Body::<f64>::new();
-            let seed = body.mvfs(poly[0], true).unwrap();
+            let seed = body.mvfs(poly[0], geom_brep::FaceSense::ALONG).unwrap();
             let e0 = body
                 .mev_line(
                     MevSite::Lone {
@@ -20224,7 +20226,7 @@ mod tests {
                 Point3::new(0.0, 1.5, 0.0),
             ];
             let mut body = Body::<f64>::new();
-            let seed = body.mvfs(poly[0], true).unwrap();
+            let seed = body.mvfs(poly[0], geom_brep::FaceSense::ALONG).unwrap();
             let e0 = body
                 .mev_line(
                     MevSite::Lone {

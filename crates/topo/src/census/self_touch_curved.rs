@@ -357,7 +357,7 @@ fn a_cusp_corner_is_read_one_order_down() {
         Point3::new(1.0, 1.0, 0.0),
     );
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     let plane = body.add_surface(geom::Surface::Plane {
         frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
     });
@@ -567,7 +567,7 @@ fn thorn_and_corner(c: Point3<f64>, edges: [Vec3<f64>; 3]) -> (Body<f64>, Vertex
     let mut body = Body::<f64>::new();
     // A tetrahedron by Euler's operators, every edge a chord, then its
     // curved edges and its faces put on their carriers.
-    let seed = body.mvfs(tip, true).unwrap();
+    let seed = body.mvfs(tip, geom_brep::FaceSense::ALONG).unwrap();
     let ab = body
         .mev_line(
             MevSite::Lone {

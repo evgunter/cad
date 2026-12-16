@@ -141,7 +141,7 @@ fn body_with_rung3_edge() -> Rung3Scaffold {
     let (p0, p1) = (carrier.eval(h0), carrier.eval(h1));
 
     let mut body = topo::Body::<f64>::new();
-    let seed = body.mvfs(p0, true).unwrap();
+    let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
     let sph = body
         .set_face_surface(
             seed.face,
@@ -158,7 +158,7 @@ fn body_with_rung3_edge() -> Rung3Scaffold {
             },
         )
         .unwrap();
-    let anchor = body.mvfs(p1, true).unwrap();
+    let anchor = body.mvfs(p1, geom_brep::FaceSense::ALONG).unwrap();
     let cyl = body
         .set_face_surface(
             anchor.face,
@@ -334,7 +334,7 @@ fn a_rational_carrier_splits_with_a_metered_interiority() {
     let (p0, p1) = (carrier.eval(h0), carrier.eval(h1));
 
     let mut body = topo::Body::<f64>::new();
-    let seed = body.mvfs(p0, true).unwrap();
+    let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
     let sph = body
         .set_face_surface(
             seed.face,
@@ -351,7 +351,7 @@ fn a_rational_carrier_splits_with_a_metered_interiority() {
             },
         )
         .unwrap();
-    let anchor = body.mvfs(p1, true).unwrap();
+    let anchor = body.mvfs(p1, geom_brep::FaceSense::ALONG).unwrap();
     let plane = body
         .set_face_surface(
             anchor.face,
@@ -441,7 +441,7 @@ fn a_rational_carrier_splits_with_a_metered_interiority() {
     // whose METERED distance-to-endpoint sits inside the band still
     // refuses, on the rational arm exactly as on the integral one.
     let mut body2 = topo::Body::<f64>::new();
-    let seed2 = body2.mvfs(p0, true).unwrap();
+    let seed2 = body2.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
     let sph2 = body2
         .set_face_surface(
             seed2.face,
@@ -458,7 +458,7 @@ fn a_rational_carrier_splits_with_a_metered_interiority() {
             },
         )
         .unwrap();
-    let anchor2 = body2.mvfs(p1, true).unwrap();
+    let anchor2 = body2.mvfs(p1, geom_brep::FaceSense::ALONG).unwrap();
     let plane2 = body2
         .set_face_surface(
             anchor2.face,

@@ -426,7 +426,7 @@ fn build_lamina<T: Decide + topo::AtRestPolicy>(
     // so a refusal on the way closes the scope by dropping it.
     let mut built = Body::<T>::new();
     let mut body = built.begin_surgery();
-    let seed = body.mvfs(qs[0], true)?;
+    let seed = body.mvfs(qs[0], geom_brep::FaceSense::ALONG)?;
     let lamina = crate::swept::build_chain(
         &mut body,
         frame.motion,
@@ -622,7 +622,7 @@ fn build_turn_lamina<T: Decide + topo::AtRestPolicy>(
     let q = frame.world(seg.a);
     let mut built = Body::<T>::new();
     let mut body = built.begin_surgery();
-    let seed = body.mvfs(q, true)?;
+    let seed = body.mvfs(q, geom_brep::FaceSense::ALONG)?;
     let (turn, swept) = sweep_turn(
         &mut body,
         frame,
@@ -765,7 +765,7 @@ fn build_wire<T: Decide + topo::AtRestPolicy>(
     // One surgery scope for the whole build — see `build_lamina`.
     let mut built = Body::<T>::new();
     let mut body = built.begin_surgery();
-    let seed = body.mvfs(qw[0], true)?;
+    let seed = body.mvfs(qw[0], geom_brep::FaceSense::ALONG)?;
     let mut hes = Vec::with_capacity(k);
     let first = body.mev(
         MevSite::Lone {

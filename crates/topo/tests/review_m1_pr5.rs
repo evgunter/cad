@@ -57,7 +57,9 @@ fn pillow() -> (
     topo::construction::MevCreated,
 ) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(pt(0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(pt(0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -232,7 +234,9 @@ fn nested_detachment_detached_component_with_genus() {
 fn two_solids_validate_independently() {
     let mut body = Body::<f64>::new();
     for i in 0..2 {
-        let seed = body.mvfs(pt(10.0 * f64::from(i), 0.0), true).unwrap();
+        let seed = body
+            .mvfs(pt(10.0 * f64::from(i), 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -263,7 +267,9 @@ fn two_solids_validate_independently() {
 fn per_shell_disconnection_is_attributed_to_the_right_shell() {
     let mut body = Body::<f64>::new();
     // Solid 1: clean pillow.
-    let seed1 = body.mvfs(pt(0.0, 0.0), true).unwrap();
+    let seed1 = body
+        .mvfs(pt(0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg1 = body
         .mev_line(
             MevSite::Lone {
@@ -282,7 +288,9 @@ fn per_shell_disconnection_is_attributed_to_the_right_shell() {
     )
     .unwrap();
     // Solid 2: pillow + promoted detached digon.
-    let seed2 = body.mvfs(pt(10.0, 0.0), true).unwrap();
+    let seed2 = body
+        .mvfs(pt(10.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg2 = body
         .mev_line(
             MevSite::Lone {
@@ -319,7 +327,9 @@ fn per_shell_disconnection_is_attributed_to_the_right_shell() {
 #[test]
 fn empty_outer_with_cycle_ring_is_tier1_legal() {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(pt(0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(pt(0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -830,7 +840,9 @@ fn promoted_empty_ring_still_has_an_empty_loop() {
 #[test]
 fn exhaustive_mutator_sweep_empty_outer_family() {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(pt(0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(pt(0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {

@@ -825,7 +825,7 @@ pub(crate) fn posed_pyramid_kept<T: geom_core::Decide + crate::AtRestPolicy>(
         sense: true,
     };
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(bot[0], true).unwrap();
+    let seed = body.mvfs(bot[0], geom_brep::FaceSense::ALONG).unwrap();
     let mut chain = vec![
         body.mev(
             MevSite::Lone {
@@ -1344,7 +1344,7 @@ fn crown_faces(
         sense: true,
     };
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(c[0], true).unwrap();
+    let seed = body.mvfs(c[0], geom_brep::FaceSense::ALONG).unwrap();
     let mut v = vec![seed.vertex];
     let first = body
         .mev(

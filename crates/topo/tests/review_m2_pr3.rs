@@ -90,7 +90,7 @@ fn triangle_prism<T: Decide + topo::AtRestPolicy>() -> (
         |corners: &[Point3<T>]| newell_plane(corners, corners[1] - corners[0], band()).unwrap();
 
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     let e_ab = body
         .mev(
             MevSite::Lone {
@@ -492,7 +492,9 @@ fn lamina() -> (
     topo::construction::MefCreated,
 ) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::origin(), true).unwrap();
+    let seed = body
+        .mvfs(Point3::origin(), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -647,7 +649,9 @@ fn survives_nurbs_seed_gate_and_clear() {
     // Mid-construction (open) state: tier-3 must surface the TIER-2
     // failures verbatim, not geometric reports.
     let mut body = Body::<f64>::new();
-    let _open_seed = body.mvfs(Point3::origin(), true).unwrap();
+    let _open_seed = body
+        .mvfs(Point3::origin(), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let errs = validate_geometric(&body, Tol::witness()).unwrap_err();
     assert!(
         errs.iter()
@@ -855,7 +859,9 @@ fn fixed_aliased_interval_refused_at_public_setter() {
 #[test]
 fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::origin(), true).unwrap();
+    let seed = body
+        .mvfs(Point3::origin(), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -1179,7 +1185,10 @@ mod interval_lane {
     fn fixed_interval_lane_certifies_self_loop_scaffolding() {
         let mut body = Body::<Interval>::new();
         let seed = body
-            .mvfs(common::identity_map(0.0, 0.0, 0.0), true)
+            .mvfs(
+                common::identity_map(0.0, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            )
             .unwrap();
         let seg = body
             .mev_line(

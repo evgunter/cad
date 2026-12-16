@@ -24257,12 +24257,20 @@ mod presentation_rows {
             curve: None,
         };
         assert_eq!(
-            face_side(&up, iso(Axis::U, 1.0), PolygonOrientation::of_face(true)),
+            face_side(
+                &up,
+                iso(Axis::U, 1.0),
+                PolygonOrientation::of_face(geom_brep::FaceSense::ALONG)
+            ),
             Some(-1.0),
             "v rising at u = 1: face below u"
         );
         assert_eq!(
-            face_side(&up, iso(Axis::U, 1.0), PolygonOrientation::of_face(false)),
+            face_side(
+                &up,
+                iso(Axis::U, 1.0),
+                PolygonOrientation::of_face(geom_brep::FaceSense::AGAINST)
+            ),
             Some(1.0),
             "clockwise"
         );
@@ -24273,7 +24281,11 @@ mod presentation_rows {
             curve: None,
         };
         assert_eq!(
-            face_side(&east, iso(Axis::V, 0.0), PolygonOrientation::of_face(true)),
+            face_side(
+                &east,
+                iso(Axis::V, 0.0),
+                PolygonOrientation::of_face(geom_brep::FaceSense::ALONG)
+            ),
             Some(1.0),
             "u rising at v = 0: face above v"
         );
@@ -24282,7 +24294,11 @@ mod presentation_rows {
             ..east
         };
         assert_eq!(
-            face_side(&back, iso(Axis::V, 0.0), PolygonOrientation::of_face(true)),
+            face_side(
+                &back,
+                iso(Axis::V, 0.0),
+                PolygonOrientation::of_face(geom_brep::FaceSense::ALONG)
+            ),
             Some(-1.0),
             "run backward"
         );
@@ -24293,7 +24309,11 @@ mod presentation_rows {
             curve: None,
         };
         assert_eq!(
-            face_side(&flat, iso(Axis::V, 0.0), PolygonOrientation::of_face(true)),
+            face_side(
+                &flat,
+                iso(Axis::V, 0.0),
+                PolygonOrientation::of_face(geom_brep::FaceSense::ALONG)
+            ),
             None,
             "no direction, no side"
         );

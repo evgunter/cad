@@ -396,7 +396,9 @@ fn a_plane_torus_pair_is_never_framed_by_its_kinds() {
 /// a lone segment from the origin to `to`, a point of the plane.
 fn plane_face(n: Vec3<f64>, to: Point3<f64>) -> (crate::Body<f64>, FaceKey) {
     let mut body = crate::Body::<f64>::new();
-    let seed = body.mvfs(Point3::origin(), true).unwrap();
+    let seed = body
+        .mvfs(Point3::origin(), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.set_face_surface(
         seed.face,
         crate::construction::FaceSurface::New {

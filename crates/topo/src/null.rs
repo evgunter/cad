@@ -654,10 +654,10 @@ mod tests {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
         let p = |x: f64| geom_core::Point3::new(x, 0.0, 0.0);
-        let seg = body.mvfs(p(0.0), true).unwrap();
+        let seg = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let site = MevSite::Lone { r#loop: seg.r#loop };
         body.mev_line(site, p(1.0), tol).unwrap();
-        let lone = body.mvfs(p(5.0), true).unwrap();
+        let lone = body.mvfs(p(5.0), geom_brep::FaceSense::ALONG).unwrap();
         body.null_faces.insert(
             seg.face,
             NullFacePair::Split {

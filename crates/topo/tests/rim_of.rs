@@ -85,7 +85,9 @@ fn half_built() -> (Body<f64>, EdgeKey) {
     let tol = Tol::witness();
     let r = rim_r();
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(r, 0.0, RIM_Z), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(r, 0.0, RIM_Z), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
@@ -195,7 +197,9 @@ fn two_chains_on_one_surface_pair_are_two_rims() {
         core::f64::consts::FRAC_PI_4,
         5.0 * core::f64::consts::FRAC_PI_4,
     );
-    let seed = body.mvfs(point_at(t2), true).unwrap();
+    let seed = body
+        .mvfs(point_at(t2), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::Shared {

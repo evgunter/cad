@@ -16582,7 +16582,7 @@ mod tests {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
         let (p0, p1) = (Point3::new(1.0, 0.0, 0.0), Point3::new(-1.0, 0.0, 0.0));
-        let seed = body.mvfs(p0, true).expect("a seed");
+        let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).expect("a seed");
         // After the seed: a surface on an empty body is an orphan.
         let plane = body.add_surface(Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -19203,7 +19203,7 @@ mod tests {
             (c.eval(50.0_f64.to_radians()), true),
         ] {
             let mut body = Body::<f64>::new();
-            let born = body.mvfs(c.eval(t0), true).unwrap();
+            let born = body.mvfs(c.eval(t0), geom_brep::FaceSense::ALONG).unwrap();
             body.mev(
                 MevSite::Lone {
                     r#loop: born.r#loop,
@@ -19213,7 +19213,7 @@ mod tests {
                 tol,
             )
             .unwrap();
-            body.mvfs(q, true).unwrap();
+            body.mvfs(q, geom_brep::FaceSense::ALONG).unwrap();
             let bracket = Bracket::open();
             let errors = census_and_certify(&body, &ContactRecords::default(), band(), tol, None);
             let reads = bracket
@@ -19751,7 +19751,7 @@ mod tests {
             let tol = Tol::witness();
             let (p0, p1) = (carrier.eval(t0), carrier.eval(t1));
             let mut body = Body::<f64>::new();
-            let seed = body.mvfs(p0, true).expect("a seed");
+            let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).expect("a seed");
             let plane = body.add_surface(Surface::Plane {
                 frame: carrier_frame,
             });
@@ -22440,7 +22440,7 @@ mod curved_edge_edge {
         let tol = Tol::witness();
         let circle = Curve3::circle(center, axis, geom_core::Size::fixture(1.0), u_ref);
         let (p0, p1) = (circle.eval(0.0), circle.eval(std::f64::consts::PI));
-        let seed = body.mvfs(p0, true).expect("a seed");
+        let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).expect("a seed");
         let plane = body.add_surface(Surface::Plane {
             frame: geom::Frame::new(center, axis, u_ref),
         });
@@ -23561,7 +23561,7 @@ mod arc_interiors {
         let tol = Tol::witness();
         let circle = Curve3::circle(center, n, geom_core::Size::fixture(r), u);
         let (p0, p1) = (circle.eval(t0), circle.eval(t1));
-        let seed = body.mvfs(p0, true).expect("a seed");
+        let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).expect("a seed");
         let plane = body.add_surface(Surface::Plane {
             frame: geom::Frame::new(origin, n, u),
         });
@@ -24911,7 +24911,9 @@ mod edges_meet_rows {
         (t0, t1): (f64, f64),
     ) -> EdgeKey {
         let (t0, t1) = (T::from_f64(t0), T::from_f64(t1));
-        let born = body.mvfs(curve.eval(t0), true).unwrap();
+        let born = body
+            .mvfs(curve.eval(t0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let spec = match curve {
             geom::Curve3::Line(_) => EdgeCurveSpec::line_between(curve.eval(t0), curve.eval(t1)),
             _ => EdgeCurveSpec::arc_of_circle(curve.clone(), t0, t1).unwrap(),

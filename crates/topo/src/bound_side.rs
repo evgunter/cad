@@ -1571,7 +1571,13 @@ mod tests {
             far: Point3::new(1.0, 0.0, 0.0),
         };
         let x = Vec3::new(1.0, 0.0, 0.0);
-        let datum = |bend| FaceDatum::of_face(OutwardNormal::from_chart(z, true), bend, 2.0);
+        let datum = |bend| {
+            FaceDatum::of_face(
+                OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
+                bend,
+                2.0,
+            )
+        };
         for (bend, want) in [
             (FaceBend::Plane, Descent::Rides),
             (FaceBend::ball(z, 2.0), Descent::Leaves(Side::Above)),
@@ -1631,7 +1637,7 @@ mod tests {
         let parting_at = |margin: f64| {
             let radius = 0.5 / margin;
             let face = FaceDatum::of_face(
-                OutwardNormal::from_chart(z, true),
+                OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
                 FaceBend::ball(z, radius),
                 radius,
             );
@@ -1664,7 +1670,11 @@ mod tests {
             radius: 1.0,
             round: None,
         };
-        let face = FaceDatum::of_face(OutwardNormal::from_chart(z, true), poisoned, f64::MAX);
+        let face = FaceDatum::of_face(
+            OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
+            poisoned,
+            f64::MAX,
+        );
         assert!(
             matches!(descent(x, face), Err(ReadFault::Parting(_))),
             "a poisoned Hessian refuses"
@@ -1674,7 +1684,10 @@ mod tests {
             half_angle: geom::HalfAngle::fixture(0.5),
         };
         let apex = FaceDatum::of_face(
-            OutwardNormal::from_chart(Vec3::new(0.5f64.cos(), 0.0, -0.5f64.sin()), true),
+            OutwardNormal::from_chart(
+                Vec3::new(0.5f64.cos(), 0.0, -0.5f64.sin()),
+                geom_brep::FaceSense::ALONG,
+            ),
             FaceBend::at(&cone, true, o),
             f64::MAX,
         );
@@ -1723,7 +1736,7 @@ mod tests {
         let descent = |margin: f64, rd: Reading<f64>| {
             let radius = 0.5 / margin;
             let face = FaceDatum::of_face(
-                OutwardNormal::from_chart(z, true),
+                OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
                 FaceBend::ball(z, radius),
                 radius,
             );
@@ -1780,7 +1793,7 @@ mod tests {
         let dir = (far - Point3::origin()).normalize();
         let radius = 0.5 / (3.3 * zero);
         let face = FaceDatum::of_face(
-            OutwardNormal::from_chart(z, true),
+            OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
             FaceBend::ball(z, radius),
             radius,
         );
@@ -1817,7 +1830,7 @@ mod tests {
         let reach = BoundSupport::Extent(fixture_lever(1.0));
         let radius = 6.0 * zero / (slope * slope);
         let hollow = FaceDatum::of_face(
-            OutwardNormal::from_chart(z, true),
+            OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
             FaceBend::ball(-z, radius),
             radius,
         );
@@ -1858,7 +1871,7 @@ mod tests {
         let k14 = Band::new(zero, 1.4 * zero).unwrap();
         let rd = tied_reading(0.9 * zero, k14);
         let plane = FaceDatum::of_plane(geom_brep::ReferenceNormal::of_face_outward(
-            OutwardNormal::from_chart(z, true),
+            OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
         ));
         for m in [1.5, 2.0, 2.6, 2.9, 3.0, 3.1, 3.3, 3.5, 4.0] {
             let far = Point3::new(1.0, 0.0, m * zero);
@@ -1907,7 +1920,7 @@ mod tests {
         let dir = Vec3::new(1.0, 0.0, 5e-5);
         let reach = BoundSupport::Extent(fixture_lever(1e-3));
         let hollow = FaceDatum::of_face(
-            OutwardNormal::from_chart(z, true),
+            OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
             FaceBend::ball(-z, 50.0),
             50.0,
         );
@@ -2178,7 +2191,7 @@ mod tests {
                     (d, r): (Vec3<f64>, BoundSupport<f64>)| {
             let sense = outward.dot(geom_brep::implicit_gradient(s, p)) > 0.0;
             let face = FaceDatum::of_face(
-                OutwardNormal::from_chart(outward, true),
+                OutwardNormal::from_chart(outward, geom_brep::FaceSense::ALONG),
                 FaceBend::at(s, sense, p),
                 f64::MAX,
             );
@@ -2195,7 +2208,7 @@ mod tests {
         let o = pt(0.0, 0.0, 0.0);
         let plane = |(d, r): (Vec3<f64>, BoundSupport<f64>)| {
             let face = FaceDatum::of_face(
-                OutwardNormal::from_chart(z, true),
+                OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
                 FaceBend::Plane,
                 f64::MAX,
             );
@@ -2318,7 +2331,7 @@ mod tests {
         // surface bends down, below its tangent plane.
         let p = pt(0.0, 0.0, 1.0);
         let face = FaceDatum::of_plane(geom_brep::ReferenceNormal::of_face_outward(
-            OutwardNormal::from_chart(z, true),
+            OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
         ));
         for own in [z, -z] {
             let bisector =
@@ -2511,7 +2524,7 @@ mod tests {
             let sin_psi = -(1.0 - cos_psi * cos_psi).sqrt();
             let m = (z * cos_psi + w * sin_psi).normalize();
             let face = FaceDatum::of_plane(geom_brep::ReferenceNormal::of_face_outward(
-                OutwardNormal::from_chart(m, true),
+                OutwardNormal::from_chart(m, geom_brep::FaceSense::ALONG),
             ));
             let bisector =
                 BoundSupport::bisector(fixture_lever(arm), d, z, FaceBend::at(&cylinder, true, p));

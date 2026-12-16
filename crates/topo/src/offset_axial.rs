@@ -5164,7 +5164,7 @@ mod frame_extent_rows {
             Surface::Sphere { frame, radius } => frame.origin() + Vec3::unit_z() * radius.get(),
             _ => unreachable!("the second solid is a sphere"),
         };
-        let seed = body.mvfs(top, true).unwrap();
+        let seed = body.mvfs(top, geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             crate::construction::FaceSurface::New {

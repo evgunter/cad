@@ -1357,7 +1357,10 @@ pub(super) fn hand_sector(
         start_reach: chord(start),
         end_reach: chord(end),
         face: FaceKey::from(key),
-        at_vertex: StarFace::Tangent(OutwardNormal::from_chart(normal, true)),
+        at_vertex: StarFace::Tangent(OutwardNormal::from_chart(
+            normal,
+            geom_brep::FaceSense::ALONG,
+        )),
         arm: geom_core::test_support::fixture_lever(arm),
         bend,
     }
@@ -4077,7 +4080,10 @@ mod tests {
                 far: o + y,
             },
             face: FaceKey::default(),
-            at_vertex: StarFace::Tangent(OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true)),
+            at_vertex: StarFace::Tangent(OutwardNormal::from_chart(
+                Vec3::new(0.0, 0.0, 1.0),
+                geom_brep::FaceSense::ALONG,
+            )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
         };
@@ -4350,7 +4356,7 @@ mod tests {
     /// suspect side of ch. 15 erratum 4, resolved by derivation.
     #[test]
     fn mirror_check_side_codes() {
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
         let b = band();
         assert_eq!(
             side_code(
@@ -4396,7 +4402,10 @@ mod tests {
             start_reach: BoundSupport::Extent(geom_core::test_support::fixture_lever(1.0)),
             end_reach: BoundSupport::Extent(geom_core::test_support::fixture_lever(1.0)),
             face: FaceKey::default(),
-            at_vertex: StarFace::Tangent(OutwardNormal::from_chart(Vec3::from_array(normal), true)),
+            at_vertex: StarFace::Tangent(OutwardNormal::from_chart(
+                Vec3::from_array(normal),
+                geom_brep::FaceSense::ALONG,
+            )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
         }
@@ -4695,7 +4704,7 @@ mod tests {
     #[test]
     fn the_hole_wall_witness_certifies_its_side_near_the_vertex() {
         let b = band();
-        let n = OutwardNormal::from_chart(Vec3::new(-1.0, 0.0, 0.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(-1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG);
         let base = geom_core::Point3::new(1.0, 0.0, 0.0);
         let rho = |d: Vec3<f64>, l: f64| {
             let q = base + d.normalize() * l;
@@ -4773,7 +4782,7 @@ mod tests {
             let (code, tie) = pierce_side(
                 divider.dir.get(),
                 divider.support(),
-                OutwardNormal::from_chart(n, true),
+                OutwardNormal::from_chart(n, geom_brep::FaceSense::ALONG),
                 FaceBend::Plane,
                 NO_CURVATURE(),
                 Reading::plain(b),
@@ -4816,7 +4825,7 @@ mod tests {
                     let boolean = pierce_side(
                         dir,
                         edge.support(),
-                        OutwardNormal::from_chart(n, true),
+                        OutwardNormal::from_chart(n, geom_brep::FaceSense::ALONG),
                         FaceBend::Plane,
                         NO_CURVATURE(),
                         Reading::plain(b),
@@ -4854,7 +4863,7 @@ mod tests {
     #[test]
     fn a_tangent_arc_reads_the_side_it_bends_to() {
         let b = band();
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
         for (bend, want) in [
             (Vec3::new(0.0, 0.0, -1.0), SideCode::In),
             (Vec3::new(0.0, 0.0, 1.0), SideCode::Out),
@@ -4916,7 +4925,7 @@ mod tests {
     #[test]
     fn a_conic_tie_verdict_is_true_of_the_sampled_arc() {
         let b = band();
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
         let base = geom_core::Point3::origin();
         // A margin that decides definite clears the escalation band
         // (less the sampling's own rounding).
@@ -5100,7 +5109,7 @@ mod tests {
     #[test]
     fn a_long_arc_whose_sagitta_is_in_the_band_is_on() {
         let b = band();
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
         let r = 1e3;
         let span = (0.2 * b.zero() / r).sqrt();
         let z = Vec3::new(0.0, 0.0, 1.0);
@@ -5148,7 +5157,7 @@ mod tests {
     #[test]
     fn a_conic_tie_refuses_where_its_bend_certifies_nothing() {
         let b = band();
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
         let conic_bend = |r: &Result<SideCode, BooleanError>| {
             matches!(
                 r,
@@ -5259,7 +5268,7 @@ mod tests {
                 if diag.predicate == Some("bool_pierce_sector_side_curved"))
         };
         let b = band();
-        let n = OutwardNormal::from_chart(Vec3::new(-1.0, 0.0, 0.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(-1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG);
         let (zero, esc) = (b.zero(), b.escalate());
         for r in [0.01_f64, 100.0] {
             // The direction with `d̂·n̂ = s` (an `Exits`), the peak `l*`.
@@ -5354,7 +5363,7 @@ mod tests {
     #[test]
     fn a_charge_tie_refuses_a_descent_that_reads_no_side() {
         let b = band();
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
         let s = 1.5 * b.escalate();
         let d = Vec3::new((1.0 - s * s).sqrt(), 0.0, s);
         let o = Point3::origin();
@@ -5425,7 +5434,7 @@ mod tests {
     #[test]
     fn a_charge_tie_reads_its_jet_on_a_decided_parting() {
         let b = band();
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
         let s = b.zero().sqrt();
         assert!(
             s * s / 4.0 < b.zero() && s / 2.0 > 10.0 * b.escalate(),
@@ -5481,7 +5490,7 @@ mod tests {
         let b = band();
         let mid = (b.zero() + b.escalate()) / 2.0;
         let (p, d) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
         let ball = geom::Surface::Sphere {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, -1.0),
@@ -5553,7 +5562,7 @@ mod tests {
         let b = band();
         let (z, e) = (b.zero(), b.escalate());
         let mid = (z + e) / 2.0;
-        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
         let departure = |extent: f64| Vec3::new(1.0, 0.0, 1.0).normalize().dot(n.vec()) * extent;
         let err = side_code(
             Vec3::new(1.0, 0.0, 1.0),
@@ -5711,7 +5720,7 @@ mod tests {
             end_reach: chord(a),
             at_vertex: StarFace::Tangent(OutwardNormal::from_chart(
                 -va.cross(vb).normalize(),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(vb.norm()),
             ..sector([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
@@ -5828,13 +5837,14 @@ mod tests {
         let b = band();
         let p = geom_core::Point3::new(2.0, 0.5, 1.0);
         // The plate top's outward normal at the touch: +z.
-        let plate_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let plate_out =
+            OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
         let lump = tangent_lump(
             &y_cyl(1.5, 0.5),
             &plate_top(),
             fixture_reach(),
             plate_out,
-            OutwardNormal::from_chart(Vec3::new(0.0, 0.0, -1.0), true),
+            OutwardNormal::from_chart(Vec3::new(0.0, 0.0, -1.0), geom_brep::FaceSense::ALONG),
             p,
             super::super::BooleanOp::Union,
             Operand::B,
@@ -5849,13 +5859,14 @@ mod tests {
         assert_eq!(lump, SideCode::Out);
         // The cylinder wall's outward normal at the bottom ruling: -z
         // (radially away from the axis, solid wall).
-        let wall_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, -1.0), true);
+        let wall_out =
+            OutwardNormal::from_chart(Vec3::new(0.0, 0.0, -1.0), geom_brep::FaceSense::ALONG);
         let lump = tangent_lump(
             &plate_top(),
             &y_cyl(1.5, 0.5),
             fixture_reach(),
             wall_out,
-            OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true),
+            OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG),
             p,
             super::super::BooleanOp::Union,
             Operand::A,
@@ -5880,13 +5891,14 @@ mod tests {
         // Fat solid cylinder r=0.5 about (x=2, z=1.5); thin r=0.25
         // about (x=2, z=1.25); both touch z=1 at the shared ruling.
         let p = geom_core::Point3::new(2.0, 0.5, 1.0);
-        let fat_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, -1.0), true);
+        let fat_out =
+            OutwardNormal::from_chart(Vec3::new(0.0, 0.0, -1.0), geom_brep::FaceSense::ALONG);
         let lump = tangent_lump(
             &y_cyl(1.25, 0.25),
             &y_cyl(1.5, 0.5),
             fixture_reach(),
             fat_out,
-            OutwardNormal::from_chart(Vec3::new(0.0, 0.0, -1.0), true),
+            OutwardNormal::from_chart(Vec3::new(0.0, 0.0, -1.0), geom_brep::FaceSense::ALONG),
             p,
             super::super::BooleanOp::Union,
             Operand::A,
@@ -5908,7 +5920,7 @@ mod tests {
             &y_cyl(1.5, 0.5),
             fixture_reach(),
             fat_out,
-            OutwardNormal::from_chart(Vec3::new(0.0, 0.0, -1.0), true),
+            OutwardNormal::from_chart(Vec3::new(0.0, 0.0, -1.0), geom_brep::FaceSense::ALONG),
             p,
             super::super::BooleanOp::Union,
             Operand::A,
@@ -5949,14 +5961,15 @@ mod tests {
     fn tangent_lump_is_three_outcome_honest_on_the_arm() {
         let b = band();
         let p = geom_core::Point3::new(2.0, 0.5, 1.0);
-        let plate_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let plate_out =
+            OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
         let lump = |bounds: [(Vec3<f64>, geom_core::Lever<f64>); 2], arm: f64| {
             tangent_lump(
                 &y_cyl(1.5, 0.5),
                 &plate_top(),
                 fixture_reach(),
                 plate_out,
-                OutwardNormal::from_chart(Vec3::new(0.0, 0.0, -1.0), true),
+                OutwardNormal::from_chart(Vec3::new(0.0, 0.0, -1.0), geom_brep::FaceSense::ALONG),
                 p,
                 super::super::BooleanOp::Union,
                 Operand::A,
@@ -6021,13 +6034,14 @@ mod tests {
     fn tangent_lump_refuses_typed_off_the_lane() {
         let b = band();
         let p = geom_core::Point3::new(2.0, 0.5, 1.0);
-        let plate_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let plate_out =
+            OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
         match tangent_lump(
             &y_cyl(2.5, 0.5),
             &plate_top(),
             fixture_reach(),
             plate_out,
-            OutwardNormal::from_chart(Vec3::new(0.0, 0.0, -1.0), true),
+            OutwardNormal::from_chart(Vec3::new(0.0, 0.0, -1.0), geom_brep::FaceSense::ALONG),
             p,
             super::super::BooleanOp::Union,
             Operand::A,
@@ -6054,7 +6068,7 @@ mod tests {
             &plate_top(),
             fixture_reach(),
             plate_out,
-            OutwardNormal::from_chart(Vec3::new(0.0, 0.0, -1.0), true),
+            OutwardNormal::from_chart(Vec3::new(0.0, 0.0, -1.0), geom_brep::FaceSense::ALONG),
             p,
             super::super::BooleanOp::Union,
             Operand::A,
@@ -6202,7 +6216,7 @@ mod tests {
         let (rho, reach) = (0.1, 0.08);
         let p = Point3::new(rho, 0.0, rho / alpha.tan());
         let chart = Vec3::new(alpha.cos(), 0.0, -alpha.sin());
-        let normal = OutwardNormal::from_chart(chart, true);
+        let normal = OutwardNormal::from_chart(chart, geom_brep::FaceSense::ALONG);
         let toward_apex = -(p - Point3::origin()).normalize();
         // The charge at slope `s` is `s²·lever/4`: 1.2 escalations at
         // `ρ`, 0.8 of one at `2ρ/3`.
@@ -6660,7 +6674,10 @@ mod spline_charge_rows {
                 at: Point3::new(0.5, 0.5, 1.1),
                 arm: Some(arm),
             })),
-            at_vertex: StarFace::Tangent(OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true)),
+            at_vertex: StarFace::Tangent(OutwardNormal::from_chart(
+                Vec3::new(0.0, 0.0, 1.0),
+                geom_brep::FaceSense::ALONG,
+            )),
             bend: FaceBend::Fitted,
             ..hand_sector(
                 (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)),
@@ -6779,7 +6796,10 @@ mod spline_charge_dual_rows {
             start_reach: chord(start),
             end_reach: chord(end),
             face: FaceKey::from(key),
-            at_vertex: StarFace::Tangent(OutwardNormal::from_chart(normal.map(lift), true)),
+            at_vertex: StarFace::Tangent(OutwardNormal::from_chart(
+                normal.map(lift),
+                geom_brep::FaceSense::ALONG,
+            )),
             arm: geom_core::test_support::fixture_lever(lift(arm)),
             bend,
         }

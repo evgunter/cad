@@ -3672,10 +3672,13 @@ mod tests {
             let b = Band::new(1e-9, 1e-8).unwrap();
             let refused = |theta: f64, arm: f64| {
                 smooth_pairing(
-                    OutwardNormal::from_chart(Vec3::unit_z().map(T::from_f64), true),
+                    OutwardNormal::from_chart(
+                        Vec3::unit_z().map(T::from_f64),
+                        crate::FaceSense::ALONG,
+                    ),
                     OutwardNormal::from_chart(
                         Vec3::new(0.0, theta.sin(), theta.cos()).map(T::from_f64),
-                        true,
+                        crate::FaceSense::ALONG,
                     ),
                     fixture_lever(T::from_f64(arm)),
                     b,

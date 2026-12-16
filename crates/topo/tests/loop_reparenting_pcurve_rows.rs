@@ -165,7 +165,7 @@ fn sheet() -> Sheet {
         at(U0, VM),
     );
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     let cyl = body
         .set_face_surface(
             seed.face,
@@ -2491,7 +2491,9 @@ fn mef_derives_the_parents_bit_on_its_chart_and_writes_the_stated_one_elsewhere(
     for (tied, spec, want) in with_parent_rows() {
         let name = format!("mef {spec:?} tied {tied}");
         let ArcSheet { mut s, keys } = arc_sheet(tied);
-        s.body.set_face_sense(s.low, false).unwrap();
+        s.body
+            .set_face_sense(s.low, geom_brep::FaceSense::AGAINST)
+            .unwrap();
         let (a, c) = (at(U0, V0), at(U1, VM));
         let (he1, he2) = (he_at(&s.body, s.low, a), he_at(&s.body, s.low, c));
         assert!(
@@ -2551,7 +2553,9 @@ fn set_face_surface_keeps_the_bit_on_the_faces_chart_and_writes_the_stated_one_e
     for (tied, spec, want) in with_parent_rows() {
         let name = format!("set_face_surface {spec:?} tied {tied}");
         let ArcSheet { mut s, keys } = arc_sheet(tied);
-        s.body.set_face_sense(s.low, false).unwrap();
+        s.body
+            .set_face_sense(s.low, geom_brep::FaceSense::AGAINST)
+            .unwrap();
         let before = format!("{:?}", s.body);
         // Lifts RechartUnvouched: the row reads the door's writes off the panel's own chart.
         let got = s
@@ -2592,8 +2596,10 @@ fn mef_lone_derives_the_parents_bit_on_its_chart_and_writes_the_stated_one_elsew
         let p = patch();
         let mut body = Body::<f64>::new();
         let origin = Point3::new(0.2, 0.3, 0.0);
-        let seed = body.mvfs(origin, true).unwrap();
-        let other = body.mvfs(Point3::new(0.7, 0.6, 0.0), true).unwrap();
+        let seed = body.mvfs(origin, geom_brep::FaceSense::ALONG).unwrap();
+        let other = body
+            .mvfs(Point3::new(0.7, 0.6, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let own = body
             .set_face_surface(
                 seed.face,

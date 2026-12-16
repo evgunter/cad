@@ -354,7 +354,9 @@ fn far_cone() -> geom::Surface<f64> {
 /// a hundred metres short of the apex.
 fn far_generator_wall() -> (crate::Body<f64>, FaceKey) {
     let mut body = crate::Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(1.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.set_face_surface(
         seed.face,
         crate::construction::FaceSurface::New {

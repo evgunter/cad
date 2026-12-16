@@ -897,7 +897,7 @@ mod tests {
     fn mirror_check_bottom_face() {
         // Bottom face, material above: chart normal +z on a
         // `sense == false` face — the bit is what makes it outward.
-        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), false);
+        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::AGAINST);
         let up = Vec3::new(0.0, 0.0, 1.0);
         let e = enters_material(up, n_out, fixture_lever(1.0), band()).unwrap();
         assert_eq!(e, EntersMaterial::Enters);
@@ -909,7 +909,7 @@ mod tests {
     /// its normal component's sign, metered by the arm.
     #[test]
     fn tangent_and_oblique() {
-        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let t =
             enters_material(Vec3::new(1.0, 2.0, 0.0), n_out, fixture_lever(3.0), band()).unwrap();
         assert_eq!(t, EntersMaterial::Tangent);
@@ -922,7 +922,7 @@ mod tests {
     /// names the arm gate.
     #[test]
     fn collapsed_arm_escalates() {
-        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let err = enters_material(n_out.vec(), n_out, fixture_lever(0.0), band()).unwrap_err();
         assert_eq!(
             (err.rung, err.diag.predicate),
@@ -952,7 +952,7 @@ mod tests {
             crate::dihedral::decide_positive("enters_material_rise", Margin::of(m), band)
                 .unwrap_err()
         };
-        let unit = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let unit = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let unchanged = [
             (
                 "exact zero",
@@ -1003,7 +1003,7 @@ mod tests {
     /// definite `Tangent`.
     #[test]
     fn dir_classifies_by_direction_at_every_finite_magnitude() {
-        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         for k in [1e-310, 1e-170, 1.0, 1e160, 1e200, 1e307] {
             for (dz, want) in [
                 (-1e-3, EntersMaterial::Enters),
@@ -1036,7 +1036,7 @@ mod tests {
     /// through the margin, never classifies.
     #[test]
     fn zero_dir_escalates() {
-        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let n_out = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), crate::FaceSense::ALONG);
         let err = enters_material(Vec3::zero(), n_out, fixture_lever(1.0), band()).unwrap_err();
         assert_eq!(
             (err.rung, err.diag.predicate),
@@ -1126,7 +1126,7 @@ mod tests {
             ring: geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness()),
         };
         let p = Point3::new(2.5, 0.0, 0.0);
-        let n_out = OutwardNormal::from_chart(x, true);
+        let n_out = OutwardNormal::from_chart(x, crate::FaceSense::ALONG);
         assert_eq!(
             bends_into_material(
                 &torus,
@@ -1232,7 +1232,7 @@ mod tests {
                 assert_eq!(p.margin(), MarginDiag::value(0.0));
                 assert_eq!(p.sense().unwrap(), (want, MarginDiag::value(2.0 * cos)));
             }
-            let x = OutwardNormal::from_chart(Vec3::new(1.0, 0.0, 0.0), true);
+            let x = OutwardNormal::from_chart(Vec3::new(1.0, 0.0, 0.0), crate::FaceSense::ALONG);
             assert!(matches!(
                 normal_alignment("t", up, x, fixture_lever(2.0), band).unwrap(),
                 NormalAlignment::Oblique(m) if m == MarginDiag::value(2.0)
@@ -1241,7 +1241,7 @@ mod tests {
         let short = Band::new(1.1, 1.3).unwrap();
         let s = 0.5f64.sqrt();
         let dir = Vec3::new(s, s, 0.0);
-        let x = OutwardNormal::from_chart(Vec3::new(1.0, 0.0, 0.0), true);
+        let x = OutwardNormal::from_chart(Vec3::new(1.0, 0.0, 0.0), crate::FaceSense::ALONG);
         let NormalAlignment::Parallel(p) =
             normal_alignment("t", dir, x, fixture_lever(1.4), short).unwrap()
         else {

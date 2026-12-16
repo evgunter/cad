@@ -616,7 +616,10 @@ mod tests {
     fn lone_face(surface: geom::Surface<f64>, sense: geom_brep::FaceSense) -> crate::Body<f64> {
         let mut body = crate::Body::<f64>::new();
         let seed = body
-            .mvfs(geom_core::Point3::new(1.0, 0.0, 0.0), true)
+            .mvfs(
+                geom_core::Point3::new(1.0, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            )
             .unwrap();
         body.set_face_surface(
             seed.face,
@@ -631,7 +634,10 @@ mod tests {
     fn lone_plane_face() -> crate::Body<f64> {
         let mut plane = crate::Body::<f64>::new();
         let seed = plane
-            .mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(
+                geom_core::Point3::new(0.0, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            )
             .unwrap();
         plane
             .set_face_surface(
@@ -782,7 +788,9 @@ mod tests {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
         };
         let mut body = crate::Body::<f64>::new();
-        let seed = body.mvfs(circle.eval(0.0), true).unwrap();
+        let seed = body
+            .mvfs(circle.eval(0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
@@ -854,7 +862,7 @@ mod tests {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
         };
         let mut body = crate::Body::<f64>::new();
-        let seed = body.mvfs(start, true).unwrap();
+        let seed = body.mvfs(start, geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {

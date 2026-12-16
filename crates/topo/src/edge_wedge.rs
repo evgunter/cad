@@ -248,7 +248,7 @@ mod tests {
             .collect();
         let weights = vec![1.0; control.len()];
         let tube = geom::NurbsSurface::new(ku, kv, control, weights).unwrap();
-        let seed = body.mvfs(p0, true).unwrap();
+        let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
         let wall = body
             .set_face_surface(
                 seed.face,

@@ -7407,7 +7407,7 @@ pub(super) mod tests {
             let face = super::TrimmedFace {
                 fk: FaceKey::default(),
                 sense: true,
-                orientation: Some(PolygonOrientation::of_face(true)),
+                orientation: Some(PolygonOrientation::of_face(geom_brep::FaceSense::ALONG)),
                 metric: k,
                 surface: &sphere,
                 row: &row,
@@ -7530,7 +7530,7 @@ pub(super) mod tests {
             let face = |polygon| TrimmedFace {
                 fk: FaceKey::default(),
                 sense: true,
-                orientation: Some(PolygonOrientation::of_face(true)),
+                orientation: Some(PolygonOrientation::of_face(geom_brep::FaceSense::ALONG)),
                 metric: 1.0,
                 surface: &surface,
                 row: &row,

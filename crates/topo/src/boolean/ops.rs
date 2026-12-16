@@ -11999,7 +11999,9 @@ mod found_on_a_divided_face {
 
     /// A lone vertex at `(x, y, z)`.
     fn lone(body: &mut Body<f64>, x: f64, y: f64, z: f64) -> VertexKey {
-        body.mvfs(Point3::new(x, y, z), true).unwrap().vertex
+        body.mvfs(Point3::new(x, y, z), geom_brep::FaceSense::ALONG)
+            .unwrap()
+            .vertex
     }
 
     /// `vertex` recorded resting on `top`, carried with `top`'s division
@@ -12171,7 +12173,9 @@ mod found_on_a_divided_face {
                     || (at(ends[1], 1.2, 0.2) && at(ends[0], 1.8, 0.2))
             })
             .expect("the stand's edge along y = 0.2 on the top's plane");
-        let taken = body.mvfs(Point3::new(1.5, 0.2, 1.0), true).unwrap();
+        let taken = body
+            .mvfs(Point3::new(1.5, 0.2, 1.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         body.kvfs(taken.solid).unwrap();
         let records: ContactRecords = [crate::Cited::new(
             Contact::of(Cell::Vertex(taken.vertex), Cell::Face(top)).unwrap(),

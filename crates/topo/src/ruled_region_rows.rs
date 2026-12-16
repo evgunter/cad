@@ -421,7 +421,8 @@ fn a_built_wall_reads_its_strut_as_inside_and_its_null_edge_as_nothing() {
     let (mut body, face, _, _, _) =
         crate::test_support_fixtures::kill_under_a_null_strut(geom_core::Tol::witness());
     // The fixture's loop bounds its window on the sense-false side.
-    body.set_face_sense(face, false).unwrap();
+    body.set_face_sense(face, geom_brep::FaceSense::AGAINST)
+        .unwrap();
     let region = ruled_face_region(&body, face).unwrap().expect("a region");
     for z in [0.1, 0.25, 0.4] {
         assert_eq!(

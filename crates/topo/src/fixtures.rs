@@ -637,7 +637,9 @@ pub(crate) fn pillow(tol: Tol) -> NgonPillow {
 /// seed face is the shell's first face.
 pub(crate) fn detached_digons(n: usize) -> (Body<f64>, ShellKey, FaceKey, Vec<FaceKey>) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -1348,7 +1350,9 @@ pub(crate) fn ops_strut_cube(tol: Tol) -> OpsStrutCube {
 /// `Lone` site to `(1, 0, 0)` — one loop `[he_plus, he_minus]`.
 pub(crate) fn ops_segment(tol: Tol) -> (Body<f64>, MvfsCreated, MevCreated) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let site = MevSite::Lone {
         r#loop: seed.r#loop,
     };
@@ -1478,7 +1482,10 @@ pub(crate) fn bowed_offset_fitted() -> geom_brep::CertifiedOffset {
 pub(crate) fn approx_faced_body<T: geom_core::Decide>() -> (Body<T>, FaceKey) {
     let mut body = Body::<T>::new();
     let created = body
-        .mvfs(Point3::new(T::zero(), T::zero(), T::zero()), true)
+        .mvfs(
+            Point3::new(T::zero(), T::zero(), T::zero()),
+            geom_brep::FaceSense::ALONG,
+        )
         .expect("mvfs has no preconditions");
     body.set_face_surface(
         created.face,

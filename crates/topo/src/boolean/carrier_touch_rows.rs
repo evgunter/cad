@@ -214,7 +214,7 @@ fn elliptic_edge(b_in_major: bool) -> (Body<f64>, EdgeKey) {
     let carrier_frame = the_ellipse.frame();
     let (axis, u_ref) = (carrier_frame.axis(), carrier_frame.u_ref());
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(p0, true).unwrap();
+    let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
     let plane = body.add_surface(Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
     });
@@ -428,7 +428,7 @@ fn edge_on(
 ) -> (Body<f64>, EdgeKey) {
     let (p0, p1) = (carrier.eval(t0), carrier.eval(t1));
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(p0, true).unwrap();
+    let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
     let (a, b) = (body.add_surface(a), body.add_surface(b));
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::Intersection {
@@ -889,7 +889,7 @@ fn stepped_sheet(uc: f64, h: f64) -> (Body<f64>, crate::entity::FaceKey) {
     let big_u = FRAC_PI_2;
     let mut body = Body::<f64>::new();
     let a = frame.at::<f64>(0.0, 0.0);
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     let cyl = body
         .set_face_surface(
             seed.face,
@@ -977,7 +977,7 @@ fn lamina(corners: &[Point3<f64>]) -> (Body<f64>, crate::entity::FaceKey) {
     use crate::euler::{FaceSurface, MefSite};
     let tol = Tol::witness();
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(corners[0], true).unwrap();
+    let seed = body.mvfs(corners[0], geom_brep::FaceSense::ALONG).unwrap();
     let plane = body
         .set_face_surface(
             seed.face,

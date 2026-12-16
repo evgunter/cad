@@ -64,7 +64,7 @@ fn notched_cone_built() -> Body<f64> {
     let p = Point3::new(0.0, 1.0, 1.0);
     let (q1, q2) = (Point3::new(0.1, 0.3, 0.6), Point3::new(-0.1, 0.3, 0.6));
     let mut b = Body::<f64>::new();
-    let seed = b.mvfs(a, true).unwrap();
+    let seed = b.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     let f0 = seed.face;
     let e1 = b
         .mev(

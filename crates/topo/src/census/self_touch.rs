@@ -411,7 +411,7 @@ fn crossing_tetrahedra(lift: f64) -> Body<f64> {
 
     let mut body = Body::<f64>::new();
     let r0 = &rings[0];
-    let seed = body.mvfs(r0[0], true).unwrap();
+    let seed = body.mvfs(r0[0], geom_brep::FaceSense::ALONG).unwrap();
     let e01 = body
         .mev(
             MevSite::Lone {

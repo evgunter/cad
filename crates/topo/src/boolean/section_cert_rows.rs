@@ -1508,7 +1508,9 @@ fn seamless_band(z0: f64, z1: f64) -> (Body<f64>, FaceKey) {
     let tol = Tol::witness();
     let frame = CylFrame::canonical(1.0);
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(frame.at(0.0, z0), true).unwrap();
+    let seed = body
+        .mvfs(frame.at(0.0, z0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let cyl = body
         .set_face_surface(
             seed.face,
@@ -1863,7 +1865,7 @@ fn sphere_cut(c: Point3<f64>, k: Vec3<f64>) -> (Body<f64>, [FaceKey; 2], Surface
     let rho = (1.0 - (c - p(0.0, 0.0, 0.0)).norm_squared()).sqrt();
     let start = c + u_ref * rho;
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(start, true).unwrap();
+    let seed = body.mvfs(start, geom_brep::FaceSense::ALONG).unwrap();
     let key = body
         .set_face_surface(
             seed.face,
@@ -2079,7 +2081,9 @@ fn rim_at(t: f64) -> Point3<f64> {
 fn cone_bow_tie() -> (Body<f64>, FaceKey, FaceKey) {
     let tol = Tol::witness();
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(p(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(p(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let cone = body
         .set_face_surface(
             seed.face,
@@ -2265,7 +2269,7 @@ fn chain_sheet(
 ) -> (Body<f64>, FaceKey) {
     let tol = Tol::witness();
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(start, true).unwrap();
+    let seed = body.mvfs(start, geom_brep::FaceSense::ALONG).unwrap();
     let key = body
         .set_face_surface(
             seed.face,

@@ -118,7 +118,9 @@ fn the_curved_ladder_reads_a_reverted_face_as_opposed() {
     );
     let reverted = body.revert().unwrap();
     let mut flipped = body.clone();
-    flipped.set_face_sense(face, false).unwrap();
+    flipped
+        .set_face_sense(face, geom_brep::FaceSense::AGAINST)
+        .unwrap();
     for (name, other, rung) in [
         ("itself", &body, SameOriented),
         ("its reverted body", &reverted, SameOpposite),

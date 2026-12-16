@@ -45,7 +45,9 @@ fn half_cap<T: Real + SpanLocate + AtRestPolicy>(phi: f64) -> Result<Body<T>, St
     );
     let t_end = f(2.0 * core::f64::consts::FRAC_PI_3);
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(a, true).map_err(|e| format!("mvfs {e:?}"))?;
+    let seed = body
+        .mvfs(a, geom_brep::FaceSense::ALONG)
+        .map_err(|e| format!("mvfs {e:?}"))?;
     body.set_face_surface(
         seed.face,
         FaceSurface::New {

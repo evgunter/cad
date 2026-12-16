@@ -7165,7 +7165,7 @@ mod tests {
 
         let mut lone = topo::Body::<f64>::new();
         let seed = lone
-            .mvfs(geom_core::Point3::origin(), true)
+            .mvfs(geom_core::Point3::origin(), geom_brep::FaceSense::ALONG)
             .expect("mvfs seeds a lone vertex");
         let Err(e) = super::chord_site(&lone, seed.face, |_| true, 0, 1) else {
             panic!("a lone-vertex cycle has no chord site");

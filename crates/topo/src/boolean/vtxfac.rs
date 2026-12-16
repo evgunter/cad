@@ -4646,7 +4646,7 @@ mod tests {
         use geom_brep::OutwardNormal;
         use geom_core::{ErrorTextReading, Vec3};
         let band = Band::linear(Tol::witness()).unwrap();
-        let up = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let up = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
         for f in [-0.7, 0.2, 0.9] {
             let rise = f * band.zero();
             let dir = Vec3::new((1.0 - rise * rise).sqrt(), 0.0, rise);
@@ -4764,13 +4764,13 @@ mod tests {
             face: crate::entity::FaceKey::default(),
             at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                 Vec3::new(0.0, -1.0, 0.0),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(l),
             bend: FaceBend::Plane,
         }];
         let datum = PierceDatum {
-            normal: OutwardNormal::from_chart(z, true),
+            normal: OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
             bend: FaceBend::ball(z, radius),
             lever: PierceLever::Everywhere(radius),
         };
@@ -4857,13 +4857,13 @@ mod tests {
             face: crate::entity::FaceKey::default(),
             at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                 Vec3::new(0.0, -1.0, 0.0),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
         }];
         let datum = |bend| PierceDatum {
-            normal: OutwardNormal::from_chart(z, true),
+            normal: OutwardNormal::from_chart(z, geom_brep::FaceSense::ALONG),
             bend,
             lever: PierceLever::Everywhere(NO_CURVATURE()),
         };
@@ -4918,7 +4918,7 @@ mod tests {
             face: crate::entity::FaceKey::default(),
             at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                 Vec3::new(0.0, 0.0, 1.0),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
@@ -4994,7 +4994,7 @@ mod tests {
                     face: crate::entity::FaceKey::from(key(100 + first + k as u64)),
                     at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                         start.cross(end).normalize(),
-                        true,
+                        geom_brep::FaceSense::ALONG,
                     )),
                     arm: geom_core::test_support::fixture_lever(1.0),
                     bend: crate::bound_side::FaceBend::Plane,
@@ -5036,7 +5036,7 @@ mod tests {
             face: crate::entity::FaceKey::from(key(901)),
             at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                 Vec3::new(1.0, 0.0, 0.0),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
@@ -5087,7 +5087,8 @@ mod tests {
         let band = Band::new(zero, 1.4 * zero).unwrap();
         let key = |n: u64| slotmap::KeyData::from_ffi((1 << 32) | n);
         let o = Point3::new(0.0, 0.0, 0.0);
-        let normal = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let normal =
+            OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
         let d = Vec3::new(-1.0, 0.2, 1.5 * zero);
         let own = [BoolSector {
             carried: None,
@@ -5170,7 +5171,7 @@ mod tests {
             face: crate::entity::FaceKey::from(key(900 + n)),
             at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
                 Vec3::new(1.0, 0.0, 0.0),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
@@ -5188,7 +5189,7 @@ mod tests {
             edge(5, Vec3::new(0.0, -1.0, 0.0)),
         ];
         let he: Vec<HalfEdgeKey> = own.iter().map(|s| s.he).collect();
-        let face = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let face = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
         let touched_face = crate::entity::FaceKey::from(key(999));
         // The touched face's datum each edge is read against: its plane,
         // and for the last a ball bending down from it, which a bound
@@ -5273,7 +5274,8 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let z = band.zero();
         let o = Point3::new(0.0, 0.0, 0.0);
-        let normal = OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), true);
+        let normal =
+            OutwardNormal::from_chart(Vec3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
         let cone = |rays: &[[f64; 3]]| -> Vec<BoolSector<f64>> {
             (0..rays.len())
                 .map(|k| {
@@ -5499,7 +5501,10 @@ mod tests {
                 start_reach: chord(start),
                 end_reach: chord(end),
                 face: crate::entity::FaceKey::default(),
-                at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(z, true)),
+                at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                    z,
+                    geom_brep::FaceSense::ALONG,
+                )),
                 arm: geom_core::test_support::fixture_lever(1.0),
                 bend: crate::bound_side::FaceBend::Plane,
             };
@@ -5521,7 +5526,7 @@ mod tests {
                         let c = side_code(
                             d,
                             chord(d),
-                            OutwardNormal::from_chart(n_p, true),
+                            OutwardNormal::from_chart(n_p, geom_brep::FaceSense::ALONG),
                             NO_CURVATURE(),
                             band,
                         )
@@ -5592,7 +5597,7 @@ mod tests {
             for el in [-1.2_f64, -0.5, 0.2, 0.7, 1.3] {
                 let n_p = Vec3::new(el.cos() * az.cos(), el.cos() * az.sin(), el.sin());
                 let label = format!("az {az:.3}, el {el}");
-                let outward = OutwardNormal::from_chart(n_p, true);
+                let outward = OutwardNormal::from_chart(n_p, geom_brep::FaceSense::ALONG);
                 let mut entries: Vec<Entry> = sectors
                     .iter()
                     .map(|s| {

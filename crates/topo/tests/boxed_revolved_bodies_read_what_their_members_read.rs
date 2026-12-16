@@ -60,7 +60,9 @@ fn body<T: Decide + AtRestPolicy>(kind: Kind, a: T, b: T, tol: Tol) -> (Body<T>,
     let (x, z) = (Vec3::new(one, zero, zero), Vec3::new(zero, zero, one));
     let [(z0, r0), (z1, r1)] = rims(kind, a, b);
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(Point3::new(r0, zero, z0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(r0, zero, z0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let wall = match kind {
         Kind::Cylinder => Surface::Cylinder {
             frame: geom::Frame::new(Point3::origin(), z, x),

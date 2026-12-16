@@ -216,7 +216,7 @@ where
     let (p0, p1) = (carrier.eval(t0), carrier.eval(t1));
 
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(p0, true).unwrap();
+    let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
     let cyl_key = body
         .set_face_surface(
             seed.face,
@@ -226,7 +226,7 @@ where
             },
         )
         .unwrap();
-    let anchor = body.mvfs(p1, true).unwrap();
+    let anchor = body.mvfs(p1, geom_brep::FaceSense::ALONG).unwrap();
     let sph_key = body
         .set_face_surface(
             anchor.face,

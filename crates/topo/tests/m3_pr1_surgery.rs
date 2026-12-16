@@ -479,7 +479,8 @@ fn a_declared_pair_with_opposite_senses_refuses_as_opposite_orientation() {
         surface: top_plane(1.0),
         sense: true,
     });
-    body.set_face_sense(twin, false).unwrap();
+    body.set_face_sense(twin, geom_brep::FaceSense::AGAINST)
+        .unwrap();
     assert_eq!(
         validate_closed(&body),
         Ok(()),
@@ -527,7 +528,9 @@ fn a_declared_pair_on_opposite_charts_with_opposite_senses_glues() {
 #[test]
 fn merge_coplanar_refuses_open_input() {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let _ = seed;
     let before = format!("{body:?}");
     let err = body.merge_coplanar_faces(Tol::witness()).unwrap_err();

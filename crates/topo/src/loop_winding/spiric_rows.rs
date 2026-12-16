@@ -151,7 +151,9 @@ fn oval_faces(d: f64) -> (Body<f64>, [LoopKey; 2]) {
         d,
     );
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(carrier.eval(0.0), true).unwrap();
+    let seed = body
+        .mvfs(carrier.eval(0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let plane = body
         .set_face_surface(
             seed.face,

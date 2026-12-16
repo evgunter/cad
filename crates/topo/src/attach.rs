@@ -3154,7 +3154,9 @@ mod tests {
         };
         for describing in [false, true] {
             let mut body = Body::<f64>::new();
-            let seed = body.mvfs(Point3::origin(), true).unwrap();
+            let seed = body
+                .mvfs(Point3::origin(), geom_brep::FaceSense::ALONG)
+                .unwrap();
             let got = if describing {
                 body.set_face_surfaces_describing(
                     vec![Rechart::new(far.clone(), seed.face, true)],
@@ -3685,7 +3687,7 @@ mod tests {
         };
         let mut body = Body::<f64>::new();
         let mut wear = |at: Point3<f64>, surface: &Surface<f64>| {
-            let seed = body.mvfs(at, true).unwrap();
+            let seed = body.mvfs(at, geom_brep::FaceSense::ALONG).unwrap();
             let key = body
                 .set_face_surface(
                     seed.face,
@@ -5036,7 +5038,7 @@ mod tests {
         use crate::euler::MevSite;
         let mut body = Body::<f64>::new();
         let (p0, p1) = (Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 1.0));
-        let seed = body.mvfs(p0, true).unwrap();
+        let seed = body.mvfs(p0, geom_brep::FaceSense::ALONG).unwrap();
         let cyl = body
             .set_face_surface(
                 seed.face,

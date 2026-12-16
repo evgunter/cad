@@ -227,7 +227,9 @@ fn the_whole_torus_is_the_full_turn_torus_face() {
 fn a_lone_strut_plane_face_is_degenerate() {
     use topo::construction::FaceSurface;
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::origin(), true).unwrap();
+    let seed = body
+        .mvfs(Point3::origin(), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {

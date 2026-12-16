@@ -97,7 +97,9 @@ fn seamless_band(
 ) -> Body<f64> {
     let tol = tol();
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(bottom.eval(0.0), true).unwrap();
+    let seed = body
+        .mvfs(bottom.eval(0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let face = FaceSurface::New {
         surface,
         sense: true,

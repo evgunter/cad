@@ -202,7 +202,7 @@
 //! # fn run() -> Result<(), topo::EulerOpError> {
 //! let tol = Tol::witness();
 //! let mut body = Body::<f64>::new();
-//! let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true)?;
+//! let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)?;
 //! let seg = body.mev_line(
 //!     MevSite::Lone { r#loop: seed.r#loop },
 //!     Point3::new(1.0, 0.0, 0.0),
@@ -3067,7 +3067,7 @@ mod tests {
     /// doctest construction): two faces sharing two edges.
     fn ops_pillow() -> (Body<f64>, MvfsCreated, MevCreated, MefCreated) {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(p(0.0), true).unwrap();
+        let seed = body.mvfs(p(0.0), geom_brep::FaceSense::ALONG).unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {
@@ -3208,7 +3208,7 @@ mod tests {
         // A second mvfs is a second solid+shell in the same body:
         // cross-SOLID kfmrh stays a typed error (M3 PR 1 lifted only
         // the same-solid cross-shell case, as shell fusion).
-        let other = body.mvfs(p(9.0), true).unwrap();
+        let other = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
         let expected = EulerOpError::CrossSolid {
             f1: seed.face,
             f2: other.face,
@@ -3234,7 +3234,7 @@ mod tests {
     /// plant their corruption on top of it.
     fn fused_two_shell_body() -> (Body<f64>, MvfsCreated, MvfsCreated) {
         let (mut body, seed, _seg, _split) = ops_pillow();
-        let other = body.mvfs(p(9.0), true).unwrap();
+        let other = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
         let first_solid = body.solid_of_face(seed.face).unwrap();
         crate::fixtures::refile_shells(&mut body, other.solid, first_solid);
         (body, seed, other)
@@ -3405,7 +3405,7 @@ mod tests {
             b.ring_move(kill.ring, dead_face).unwrap_err()
         });
         // Cross-shell destination: a second solid's face.
-        let other = body.mvfs(p(9.0), true).unwrap();
+        let other = body.mvfs(p(9.0), geom_brep::FaceSense::ALONG).unwrap();
         let expected = EulerOpError::CrossShell {
             f1: seed.face,
             f2: other.face,
@@ -3515,7 +3515,9 @@ mod tests {
         // first member, is last and wins.
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let circle = body
             .mef_chord(
                 MefSite::Lone {

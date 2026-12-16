@@ -3916,7 +3916,9 @@ mod whole_body_side_rows {
     fn a_shell_whose_one_vertex_is_lone_reads_that_vertexs_side() {
         let tol = Tol::witness();
         let mut body = Body::new();
-        let seed = body.mvfs(Point3::new(0.0, 1.0, 1.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 1.0, 1.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let mut sides = SecondaryMap::new();
         sides.insert(seed.vertex, PlaneSide::Above);
         match whole_body_side(body, &sides, &plane(Vec3::unit_z(), 0.0, tol), tol) {
@@ -4028,7 +4030,9 @@ mod desync_rows {
             "two solids"
         );
         let mut hollow = Body::<f64>::new();
-        let seed = hollow.mvfs(Point3::new(0.0, 0.0, 1.0), true).unwrap();
+        let seed = hollow
+            .mvfs(Point3::new(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         hollow.solids[seed.solid].shells.clear();
         assert!(
             matches!(
@@ -4047,7 +4051,9 @@ mod desync_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.5), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.5), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let mut sides = SecondaryMap::new();
         sides.insert(seed.vertex, PlaneSide::On);
         let cut = classify_shell(
@@ -4081,7 +4087,9 @@ mod desync_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.5), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.5), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let stale = classify_shell(
             &body,
             ShellKey::default(),

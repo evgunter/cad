@@ -74,7 +74,7 @@ fn holed_sheet(
     let (u_lo, u_hi) = chart.knot_values_u().domain();
     let at = |(u, v): (f64, f64)| chart.eval(u_lo + (u - u_lo).rem_euclid(u_hi - u_lo), v);
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(at(uv[0]), true).unwrap();
+    let seed = body.mvfs(at(uv[0]), geom_brep::FaceSense::ALONG).unwrap();
     let key = body
         .set_face_surface(
             seed.face,

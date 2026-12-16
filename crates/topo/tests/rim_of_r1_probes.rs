@@ -97,7 +97,7 @@ fn at(theta: f64) -> Point3<f64> {
 fn half_built() -> (Body<f64>, EdgeKey) {
     let tol = Tol::witness();
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(at(0.0), true).unwrap();
+    let seed = body.mvfs(at(0.0), geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
@@ -198,7 +198,7 @@ fn an_opposed_winding_arc_is_answered_as_a_rotation_on_a_three_arc_rim() {
     let tol = Tol::witness();
     let (v0, v1, v2) = (0.0, 2.0 * PI / 3.0, 4.0 * PI / 3.0);
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(at(v0), true).unwrap();
+    let seed = body.mvfs(at(v0), geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {

@@ -74,7 +74,7 @@ fn sheet(cfg: Cfg) -> (Body<f64>, FaceKey) {
     .unwrap();
     let uv = [(0.05, 0.05), (0.95, 0.05), (0.95, 0.95), (0.05, 0.95)];
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(on(uv[0]), true).unwrap();
+    let seed = body.mvfs(on(uv[0]), geom_brep::FaceSense::ALONG).unwrap();
     let key = body
         .set_face_surface(
             seed.face,

@@ -83,7 +83,7 @@ fn cut_ball(z: f64, seed_surface: Surface<f64>, made_surface: Option<Surface<f64
     let (a, b) = (Point3::new(r, 0.0, z), Point3::new(-r, 0.0, z));
     let pi = core::f64::consts::PI;
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
@@ -289,7 +289,7 @@ fn a_pole_in_band_of_a_great_circle_cut_is_undecided_on_both_faces() {
     let (a, b) = (Point3::new(0.0, 1.0, 0.0), Point3::new(0.0, -1.0, 0.0));
     let pi = core::f64::consts::PI;
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
@@ -405,7 +405,7 @@ where
     let (pi, tau) = (core::f64::consts::PI, core::f64::consts::TAU);
     let rim = cut_circle(z).map_scalar(geom_core::lift::Stated(lift));
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(point(a), true).unwrap();
+    let seed = body.mvfs(point(a), geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {

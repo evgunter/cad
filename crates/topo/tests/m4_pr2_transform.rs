@@ -219,7 +219,9 @@ fn the_m7_8_cubes_carriers_certify_at_rest_before_and_after_a_move() {
 #[test]
 fn moving_a_body_mid_edit_asks_to_finish_the_edit() {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.set_face_surface(
         seed.face,
         topo::construction::FaceSurface::New {

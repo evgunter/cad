@@ -70,7 +70,7 @@ fn an_indeterminate_minted_after_a_definite_verdict_is_on_the_escalation_log() {
     let bracket = Bracket::open();
     let out = enters_material(
         Vec3::new(1.0f64, 0.0, 0.0),
-        OutwardNormal::from_chart(Vec3::new(0.0f64, 0.0, 1.0), true),
+        OutwardNormal::from_chart(Vec3::new(0.0f64, 0.0, 1.0), geom_brep::FaceSense::ALONG),
         // A collapsed lever arm: the funnel decides Zero DEFINITELY.
         fixture_lever(0.0f64),
         band,

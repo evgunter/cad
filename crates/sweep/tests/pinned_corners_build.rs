@@ -464,7 +464,7 @@ fn an_edge_along_a_side_one_ulp_wide_refuses_at_the_attach_gate() {
         "one ulp wide: no collapsed side"
     );
     let mut body = topo::Body::<f64>::new();
-    let seed = body.mvfs(p, true).unwrap();
+    let seed = body.mvfs(p, geom_brep::FaceSense::ALONG).unwrap();
     let chart = body
         .set_face_surface(
             seed.face,

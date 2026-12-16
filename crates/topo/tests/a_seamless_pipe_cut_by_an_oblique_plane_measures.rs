@@ -157,7 +157,9 @@ fn try_pipe<T: Decide + AtRestPolicy>(
         geom_core::Size::fixture(T::from_f64(r)),
     ));
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(f.p((r, 0.0, z0)), true).unwrap();
+    let seed = body
+        .mvfs(f.p((r, 0.0, z0)), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let cyl = body
         .set_face_surface(
             seed.face,
@@ -710,7 +712,9 @@ fn mitred<T: Decide + AtRestPolicy>(pose: Pose, f: &Frame, drop: f64, tol: Tol) 
         geom_core::Size::fixture(T::from_f64(r)),
     ));
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(f.p((r, 0.0, z0)), true).unwrap();
+    let seed = body
+        .mvfs(f.p((r, 0.0, z0)), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let cyl = body
         .set_face_surface(
             seed.face,
@@ -1016,7 +1020,9 @@ fn across_a_rim<T: Decide + AtRestPolicy>(
         )
     };
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(p(1.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(p(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let plane = body
         .set_face_surface(
             seed.face,

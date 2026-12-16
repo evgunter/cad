@@ -64,7 +64,9 @@ fn lamina_in<T: AtRestPolicy>(
     };
     let pt =
         |(x, y, z): (f64, f64, f64)| Point3::new(T::from_f64(x), T::from_f64(y), T::from_f64(z));
-    let seed = body.mvfs(pt(at(corners[0])), true).unwrap();
+    let seed = body
+        .mvfs(pt(at(corners[0])), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let span = |w: f64| KnotVector::clamped(vec![0.0, 0.0, w, w], 1).unwrap();
     let net = NurbsSurface::new(
         Knots::from(span(width)).lift(Real::from_f64),

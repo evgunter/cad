@@ -324,7 +324,7 @@ fn the_probe_seam_carries_at_the_map_and_refuses_at_the_mint() {
     let c = body
         .mvfs(
             geom_core::Point3::new(Probe::zero(), Probe::zero(), Probe::zero()),
-            true,
+            geom_brep::FaceSense::ALONG,
         )
         .unwrap();
     body.set_face_surface(c.face, FaceSurface::Slot { slot, sense: true })
@@ -346,7 +346,7 @@ fn the_probe_seam_carries_at_the_map_and_refuses_at_the_mint() {
     let c2 = b2
         .mvfs(
             geom_core::Point3::new(Probe::zero(), Probe::zero(), Probe::zero()),
-            true,
+            geom_brep::FaceSense::ALONG,
         )
         .unwrap();
     b2.set_face_surface(

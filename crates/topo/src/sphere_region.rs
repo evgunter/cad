@@ -1318,7 +1318,9 @@ mod tests {
         };
         let mut body = Body::<f64>::new();
         let (r1, upper) = rim(z1);
-        let seed = body.mvfs(Point3::new(r1, 0.0, z1), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(r1, 0.0, z1), geom_brep::FaceSense::ALONG)
+            .unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {

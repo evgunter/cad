@@ -1047,7 +1047,8 @@ mod tests {
             (Point3::new(2.0, 0.0, 5.0), Vec3::new(1.0, 0.0, 0.0)),
             (Point3::new(0.0, -2.0, -1.0), Vec3::new(0.0, -1.0, 0.0)),
         ] {
-            body.set_face_sense(face, true).unwrap();
+            body.set_face_sense(face, geom_brep::FaceSense::ALONG)
+                .unwrap();
             let out = face_outward_normal_at(&body, face, p, band())
                 .unwrap()
                 .unwrap();
@@ -1056,7 +1057,8 @@ mod tests {
                 "outward at {p:?}: {:?}",
                 out.vec()
             );
-            body.set_face_sense(face, false).unwrap();
+            body.set_face_sense(face, geom_brep::FaceSense::AGAINST)
+                .unwrap();
             let inward = face_outward_normal_at(&body, face, p, band())
                 .unwrap()
                 .unwrap();
@@ -1566,7 +1568,10 @@ mod tests {
         let p = Point3::new(0.25, 0.5, 1.0 + 0.4 * 0.25 * 0.75);
         let (mut body, face) = face_on(smooth_bump());
         let mut dual = crate::body::Body::<Dual64>::new();
-        let dual_face = dual.mvfs(Point3::origin().map(seeded), true).unwrap().face;
+        let dual_face = dual
+            .mvfs(Point3::origin().map(seeded), geom_brep::FaceSense::ALONG)
+            .unwrap()
+            .face;
         dual.set_face_surface(
             dual_face,
             FaceSurface::New {

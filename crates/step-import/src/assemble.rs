@@ -837,13 +837,13 @@ fn assemble_solid(
             }
         }
     };
-    let seed =
-        body.mvfs(solid.vertices[&root], true)
-            .map_err(|source| StepImportError::Assembly {
-                id: solid.id,
-                source: source.from_driver(),
-                file,
-            })?;
+    let seed = body
+        .mvfs(solid.vertices[&root], geom_brep::FaceSense::ALONG)
+        .map_err(|source| StepImportError::Assembly {
+            id: solid.id,
+            source: source.from_driver(),
+            file,
+        })?;
     let mut vstate = BTreeMap::new();
     for &v in solid.vertices.keys() {
         vstate.insert(v, VState::Unbuilt);
@@ -1248,7 +1248,9 @@ mod tests {
         // A body with one real half-edge, so `use_he` can hold a key
         // the fan walk reads as built.
         let anchor = |body: &mut Body<f64>| {
-            let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).expect("mvfs");
+            let seed = body
+                .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+                .expect("mvfs");
             body.mev_line(
                 MevSite::Lone {
                     r#loop: seed.r#loop,

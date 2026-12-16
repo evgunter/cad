@@ -45,7 +45,7 @@ fn cone_rim_row() -> Body<f64> {
         Vec3::new(1.0, 0.0, 0.0),
     );
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(a, true).unwrap();
+    let seed = body.mvfs(a, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {

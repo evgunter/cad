@@ -3676,7 +3676,7 @@ mod continuation_refusal_order_tests {
     fn refusal_at(threads: usize) -> MassPropsError {
         let mut body = Body::<f64>::new();
         let skeletal = body
-            .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .expect("the skeletal body builds")
             .face;
         let early = FaceKey::null();
@@ -3740,7 +3740,7 @@ mod continuation_refusal_order_tests {
         };
         let mut body = Body::<f64>::new();
         let face = body
-            .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .expect("a face key")
             .face;
         let mut runs = vec![run_of(face, LaneStop::Refinable)];
@@ -3795,7 +3795,7 @@ mod continuation_refusal_order_tests {
     fn a_later_rounds_outright_refusal_keeps_the_held_enclosure() {
         let mut body = Body::<f64>::new();
         let skeletal = body
-            .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .expect("the skeletal body builds")
             .face;
         let held = run_of(skeletal, LaneStop::Refinable);
@@ -3876,7 +3876,7 @@ mod continuation_refusal_order_tests {
     fn a_face_that_cannot_refine_answers_its_bracket_without_resuming() {
         let mut body = Body::<f64>::new();
         let skeletal = body
-            .mvfs(Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .expect("the skeletal body builds")
             .face;
         let resolution = Settle::Resolution(Length::from_meters(crate::test_support::pinned_len(
@@ -9884,8 +9884,11 @@ mod at_rest_policy_tests {
     /// scalar-generic refusing subject.
     fn refusing_body<T: Decide>() -> Body<T> {
         let mut b = Body::new();
-        b.mvfs(Point3::new(T::zero(), T::zero(), T::zero()), true)
-            .expect("mvfs has no preconditions");
+        b.mvfs(
+            Point3::new(T::zero(), T::zero(), T::zero()),
+            geom_brep::FaceSense::ALONG,
+        )
+        .expect("mvfs has no preconditions");
         b
     }
 

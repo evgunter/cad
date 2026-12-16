@@ -147,7 +147,9 @@ mod tests {
             ),
         ] {
             let mut body = Body::<f64>::new();
-            let seed = body.mvfs(carrier.eval(0.0), true).unwrap();
+            let seed = body
+                .mvfs(carrier.eval(0.0), geom_brep::FaceSense::ALONG)
+                .unwrap();
             body.set_face_surface(
                 seed.face,
                 crate::construction::FaceSurface::New {
@@ -204,7 +206,10 @@ mod tests {
     fn an_unbounded_face_has_no_lever_arm() {
         let mut body = Body::<f64>::new();
         let seed = body
-            .mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(
+                geom_core::Point3::new(0.0, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            )
             .unwrap();
         assert!(matches!(
             body.get_loop(seed.r#loop).unwrap().boundary,

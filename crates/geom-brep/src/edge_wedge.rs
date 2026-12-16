@@ -1218,8 +1218,13 @@ pub fn zero_end_stop(band: Band) -> WedgeEscalation {
         },
         arm,
     };
-    match MaterialReads::new(true, [true, true], band, Role::Choice)
-        .after_positive(&station, &(1, tangency))
+    match MaterialReads::new(
+        crate::FaceSense::ALONG,
+        [crate::FaceSense::ALONG; 2],
+        band,
+        Role::Choice,
+    )
+    .after_positive(&station, &(1, tangency))
     {
         ControlFlow::Break(stop) => stop,
         ControlFlow::Continue(()) => panic!("a zero end stops the walk"),

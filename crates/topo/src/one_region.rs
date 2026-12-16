@@ -590,7 +590,9 @@ mod tests {
         };
         let quarter = core::f64::consts::FRAC_PI_2;
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::origin(), true).expect("the apex");
+        let seed = body
+            .mvfs(Point3::origin(), geom_brep::FaceSense::ALONG)
+            .expect("the apex");
         let cone = body
             .set_face_surface(
                 seed.face,

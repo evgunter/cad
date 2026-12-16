@@ -606,7 +606,7 @@ pub(crate) mod tests {
         (a, b, c): (Point3<f64>, Point3<f64>, Point3<f64>),
     ) -> Result<(Body<f64>, FaceKey), crate::euler::EulerOpError> {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(a, true)?;
+        let seed = body.mvfs(a, geom_brep::FaceSense::ALONG)?;
         let plane = body.add_surface(plane_surface);
         let cyl = body.add_surface(cyl_surface);
         let arc = EdgeCurveSpec {
@@ -762,7 +762,7 @@ pub(crate) mod tests {
     ) -> (Body<f64>, FaceKey) {
         let on = |u: f64, z: f64| Point3::new(rho(z) * u.cos(), rho(z) * u.sin(), z);
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(on(u0, z0), true).unwrap();
+        let seed = body.mvfs(on(u0, z0), geom_brep::FaceSense::ALONG).unwrap();
         // A rim at height `z`: the cylinder cut by the plane there.
         // The descending rim runs on the reversed axis so its own
         // parameters increase, exactly as the split lane mints them.
@@ -1743,7 +1743,7 @@ pub(crate) mod tests {
         // The seed FIRST: a surface added before it has a face is
         // orphan geometry, which `mvfs`'s tier-1 postcondition
         // rejects.
-        let seed = body.mvfs(on(u0, v0), true).unwrap();
+        let seed = body.mvfs(on(u0, v0), geom_brep::FaceSense::ALONG).unwrap();
         let frame = geom::Frame::new(center, axis, u_ref);
         let torus = body.add_surface(if sheet {
             Surface::Spindle {
@@ -2167,7 +2167,7 @@ pub(crate) mod tests {
         let on =
             |u: f64, v: f64| center + e(u) * (major + minor * v.cos()) + axis * (minor * v.sin());
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(on(u0, 0.0), true).unwrap();
+        let seed = body.mvfs(on(u0, 0.0), geom_brep::FaceSense::ALONG).unwrap();
         let torus = body.add_surface(Surface::Torus {
             frame: geom::Frame::new(center, axis, u_ref),
             ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
@@ -4101,7 +4101,7 @@ pub(crate) mod sphere_rect_rows {
             Point3::origin() + radial(u) * rho + Vec3::unit_z() * h
         };
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(at(u0, h0), true).unwrap();
+        let seed = body.mvfs(at(u0, h0), geom_brep::FaceSense::ALONG).unwrap();
         let sphere = body
             .set_face_surface(
                 seed.face,
@@ -4245,7 +4245,8 @@ pub(crate) mod sphere_rect_rows {
             .face;
         // The boundary runs clockwise about the outward normal, so the
         // face's side of it is the sense-false one.
-        body.set_face_sense(face, false).unwrap();
+        body.set_face_sense(face, geom_brep::FaceSense::AGAINST)
+            .unwrap();
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
         (body, face)
     }
@@ -4267,7 +4268,7 @@ pub(crate) mod sphere_rect_rows {
         };
         let north = Point3::new(0.0, 0.0, 1.0);
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(at(u0, h0), true).unwrap();
+        let seed = body.mvfs(at(u0, h0), geom_brep::FaceSense::ALONG).unwrap();
         let sphere = body
             .set_face_surface(
                 seed.face,
@@ -4379,7 +4380,8 @@ pub(crate) mod sphere_rect_rows {
             .face;
         // The boundary runs clockwise about the outward normal, as the
         // zone's does, so the face's side of it is the sense-false one.
-        body.set_face_sense(face, false).unwrap();
+        body.set_face_sense(face, geom_brep::FaceSense::AGAINST)
+            .unwrap();
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
         (body, face)
     }
@@ -4405,7 +4407,7 @@ pub(crate) mod sphere_rect_rows {
         let radial = |u: f64| Vec3::new(u.cos(), u.sin(), 0.0);
         let (south, north) = (Point3::new(0.0, 0.0, -1.0), Point3::new(0.0, 0.0, 1.0));
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(south, true).unwrap();
+        let seed = body.mvfs(south, geom_brep::FaceSense::ALONG).unwrap();
         let sphere = body
             .set_face_surface(
                 seed.face,
@@ -4476,7 +4478,8 @@ pub(crate) mod sphere_rect_rows {
             .face;
         // The boundary runs clockwise about the outward normal, as the
         // zone's does, so the face's side of it is the sense-false one.
-        body.set_face_sense(face, false).unwrap();
+        body.set_face_sense(face, geom_brep::FaceSense::AGAINST)
+            .unwrap();
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
         (body, face)
     }
@@ -4615,7 +4618,7 @@ pub(crate) mod sphere_rect_rows {
     ) -> (Body<f64>, FaceKey, FaceKey) {
         let at = |h: f64| c + x * (r * (1.0 - h * h).sqrt()) + z * (r * h);
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(at(h0), true).unwrap();
+        let seed = body.mvfs(at(h0), geom_brep::FaceSense::ALONG).unwrap();
         let sphere = body
             .set_face_surface(
                 seed.face,

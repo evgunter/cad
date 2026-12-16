@@ -340,7 +340,7 @@ mod tests {
         let alpha: f64 = 0.01;
         let at = |z: f64| Point3::new(z * alpha.tan(), 0.0, z);
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(at(1e-5), true).unwrap();
+        let seed = body.mvfs(at(1e-5), geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {

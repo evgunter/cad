@@ -39,7 +39,9 @@ fn mirror_oval<T: AtRestPolicy>(sigma: f64) -> (Body<T>, [HalfEdgeKey; 2]) {
     )
     .unwrap();
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(carrier.eval(T::zero()), true).unwrap();
+    let seed = body
+        .mvfs(carrier.eval(T::zero()), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let mirror = body
         .set_face_surface(
             seed.face,

@@ -255,7 +255,7 @@ fn hemispheres() -> Body<f64> {
     let z = geom_core::Vec3::new(0.0, 0.0, 1.0);
     let origin = Point3::new(0.0, 0.0, 0.0);
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(origin + x, true).unwrap();
+    let seed = body.mvfs(origin + x, geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
         seed.face,
         topo::construction::FaceSurface::New {

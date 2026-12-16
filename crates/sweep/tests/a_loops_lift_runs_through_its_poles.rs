@@ -81,7 +81,9 @@ struct Lune {
 
 fn lune() -> Lune {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::origin() + z(), true).unwrap();
+    let seed = body
+        .mvfs(Point3::origin() + z(), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
@@ -342,7 +344,8 @@ fn a_move_to_the_opposite_side_decides_the_turns_again() {
 
     // The bit flipped in place: the rows are about the other side of
     // the loop, and go with it.
-    body.set_face_sense(narrow, false).unwrap();
+    body.set_face_sense(narrow, geom_brep::FaceSense::AGAINST)
+        .unwrap();
     assert!(
         body.pcurve(from_north).is_none() && body.joint(from_north).is_none(),
         "a flipped face on a chart with poles keeps no row of its old side"

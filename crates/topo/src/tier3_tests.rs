@@ -32,7 +32,9 @@ use geom_core::Tol;
 /// checks 1–6 pass clean, and the coplanar-split smooth-dihedral case.
 pub(crate) fn coplanar_pillow(tol: Tol) -> (Body<f64>, crate::construction::MefCreated) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {
@@ -162,7 +164,9 @@ fn a_scaffold_at_rest_is_refused_and_the_chart_description_is_not() {
 fn the_scaffolding_door_still_passes_mid_construction() {
     let tol = Tol::witness();
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     body.mev_line(
         MevSite::Lone {
             r#loop: seed.r#loop,
@@ -1874,7 +1878,9 @@ fn cusp_prism_of(r: f64, phi: f64, tol: Tol) -> crate::fixtures::RawPrism {
     // normal is the chart normal reversed — the one sense bit this
     // body needs, and the reason the kissing edge is a cusp rather
     // than a seam.
-    p.body.set_face_sense(p.face_side[2], false).unwrap();
+    p.body
+        .set_face_sense(p.face_side[2], geom_brep::FaceSense::AGAINST)
+        .unwrap();
     for (e, kind) in [
         (p.et[0], Carrier::Arc(r)),
         (p.et[1], Carrier::Segment),
@@ -2601,7 +2607,9 @@ fn kissing_cylinder_pillow(
     r2: f64,
 ) -> (Vec<ValidationError>, [crate::entity::EdgeKey; 2]) {
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+    let seed = body
+        .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
     let seg = body
         .mev_line(
             MevSite::Lone {

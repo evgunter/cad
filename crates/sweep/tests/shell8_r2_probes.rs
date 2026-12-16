@@ -441,7 +441,7 @@ fn r2_no_solid_is_only_the_empty_operand() {
 fn r2_solid_order_assertion_on_a_body_with_a_freed_solid_slot() {
     let mut body = block(2.0, 3.0, 4.0, Tol::witness());
     let lone = body
-        .mvfs(Point3::new(50.0, 50.0, 50.0), true)
+        .mvfs(Point3::new(50.0, 50.0, 50.0), geom_brep::FaceSense::ALONG)
         .expect("a lone-vertex solid");
     let (mut body, third) = beside_raw(
         &body,
