@@ -548,7 +548,7 @@ fn with_reversed_face(
         .filter_map(|(k, f)| match body.face_surface(k) {
             Ok(geom::Surface::Plane {
                 frame: carrier_frame,
-            }) if plane(carrier_frame.origin(), carrier_frame.axis(), f.sense) => {
+            }) if plane(carrier_frame.origin(), carrier_frame.axis(), f.sense.same_sense()) => {
                 let (origin, normal, u_ref) = (
                     carrier_frame.origin(),
                     carrier_frame.axis(),

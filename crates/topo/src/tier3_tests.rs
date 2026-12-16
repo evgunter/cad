@@ -1488,7 +1488,7 @@ fn a_section_rechart_of_an_arc_past_a_turn_is_a_kernel_bug() {
     let (mut body, split) = pillow_with_an_arc_past_a_turn(tol, 10.0 * tol.k() * tol.eps());
     let other = other_face(&body, &split);
     let onto = body.get_face(other).unwrap().surface;
-    let charts = vec![crate::attach::Rechart::shared(onto, split.face, true)];
+    let charts = vec![crate::attach::Rechart::shared(onto, split.face, geom_brep::FaceSense::ALONG)];
     let stranded = body.stranded_by(&charts).unwrap();
     let restated =
         crate::splitting::finish::section_plane_restatements(&body, split.face, &stranded);
@@ -2868,7 +2868,7 @@ fn material_reads_stop_with_their_decided_margin_and_end_as_their_decision() {
         let axis = geom::Curve3::line(origin, geom_core::UnitVec3::exact_y());
         let side = |surface| geom_brep::SideFace {
             surface,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         };
         let walk = geom_brep::WedgeWalk::along_edge(side(&floor), side(&wall), &axis, 0.0, 1.0);
         let geom_brep::WedgeVerdict::InBand(stop) = geom_brep::edge_wedge_over(

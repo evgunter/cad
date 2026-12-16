@@ -43,7 +43,7 @@ fn cylinder<T: Decide + AtRestPolicy>(radius: T, top: T, tol: Tol) -> (Body<T>, 
                 frame: geom::Frame::new(Point3::origin(), z, x),
                 radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

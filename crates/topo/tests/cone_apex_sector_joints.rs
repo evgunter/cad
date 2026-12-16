@@ -36,7 +36,7 @@ fn sector<T: Real + AtRestPolicy>(alpha: f64) -> Result<Body<T>, String> {
                 frame: geom::Frame::new(apex, v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
                 half_angle: geom::HalfAngle::fixture(f(alpha)),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .map_err(|e| format!("surface {e:?}"))?;
@@ -186,7 +186,7 @@ fn truncated<T: Real + AtRestPolicy>(alpha: f64, inner: f64) -> Result<Body<T>, 
                 frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
                 half_angle: geom::HalfAngle::fixture(f(alpha)),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .map_err(|e| format!("surface {e:?}"))?;

@@ -263,7 +263,7 @@ fn the_revolved_notch(a_width: f64, pose: Pose) -> Built {
         built
             .body
             .lifting_rechart_refusals_for_tests(|body| {
-                body.set_face_surface(f, FaceSurface::New { surface, sense })
+                body.set_face_surface(f, FaceSurface::New { surface, geom_brep::FaceSense::of_same_sense(sense) })
             })
             .unwrap_or_else(|e| panic!("surface of {name}: {e:?}"));
     }

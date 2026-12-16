@@ -2154,7 +2154,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                         Some(crate::one_record::Wearer {
                             record: face.surface,
                             face: f,
-                            facing: face.sense,
+                            facing: face.sense.same_sense(),
                             moves: crate::one_record::moved_closure(self, &[f]),
                         })
                     })

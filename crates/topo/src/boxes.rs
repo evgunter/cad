@@ -719,7 +719,7 @@ pub(crate) mod tests {
         // was built on.
         body.lifting_rechart_refusals_for_tests(|body| {
             body.set_face_surfaces_describing(
-                vec![crate::construction::Rechart::new(surface, face, true)],
+                vec![crate::construction::Rechart::new(surface, face, geom_brep::FaceSense::ALONG)],
                 &[],
                 Tol::witness(),
             )
@@ -1884,7 +1884,7 @@ pub(crate) mod tests {
                     he2: e_b.he_plus,
                 },
                 left,
-                FaceSurface::Shared { key: torus, sense },
+                FaceSurface::Shared { key: torus, geom_brep::FaceSense::of_same_sense(sense) },
                 Tol::witness(),
             )
             .unwrap()
@@ -4110,7 +4110,7 @@ pub(crate) mod sphere_rect_rows {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -4277,7 +4277,7 @@ pub(crate) mod sphere_rect_rows {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -4416,7 +4416,7 @@ pub(crate) mod sphere_rect_rows {
                         frame,
                         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -4627,7 +4627,7 @@ pub(crate) mod sphere_rect_rows {
                         frame: geom::Frame::new(c, z, x),
                         radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -4697,8 +4697,8 @@ pub(crate) mod sphere_rect_rows {
             )
             .unwrap();
         let (north, south) = (seed.face, made.face);
-        body.set_face_sense(north, senses.0).unwrap();
-        body.set_face_sense(south, senses.1).unwrap();
+        body.set_face_sense(north, geom_brep::FaceSense::of_same_sense(senses.0)).unwrap();
+        body.set_face_sense(south, geom_brep::FaceSense::of_same_sense(senses.1)).unwrap();
         if zone {
             // Against the base rim's direction, so the seed's loop runs
             // round the zone once.
@@ -4714,10 +4714,10 @@ pub(crate) mod sphere_rect_rows {
                 he1: e_s.he_minus,
                 he2: e_s.he_minus,
             };
-            match body.mef(site, tip.clone(), cap(true), tol) {
+            match body.mef(site, tip.clone(), cap(geom_brep::FaceSense::ALONG), tol) {
                 Ok(_) => {}
                 Err(crate::EulerOpError::SenseContradictsChart { derived, .. }) => {
-                    body.mef(site, tip, cap(derived), tol).unwrap();
+                    body.mef(site, tip, cap(geom_brep::FaceSense::of_same_sense(derived)), tol).unwrap();
                 }
                 Err(e) => panic!("the tip's rim: {e:?}"),
             }
@@ -4735,7 +4735,7 @@ pub(crate) mod sphere_rect_rows {
                 .iter()
                 .find(|e| matches!(e.carrier, Curve3::Circle(circle_2 @ geom::Circle { .. }) if circle_2.frame().axis().dot(z) > 0.5))
                 .expect("the base rim runs about +ẑ");
-            body.set_face_sense(north, base.forward == (hc > h0))
+            body.set_face_sense(north, geom_brep::FaceSense::of_same_sense(base.forward == (hc > h0)))
                 .unwrap();
         }
         (body, north, south)

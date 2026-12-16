@@ -4023,7 +4023,7 @@ mod tests {
             geom_core::UnitVec3::exact_y(),
             h,
             Vec3::new(1.0, 0.0, 0.0),
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         let start = Vec3::new(h.sin(), -h.cos(), 0.0);
         for turn in [0.25, 0.45, 0.75] {
@@ -6110,13 +6110,13 @@ mod tests {
         );
         let vertices: Vec<VertexKey> = body.vertices.keys().collect();
         for sense in [true, false] {
-            body.set_face_sense(face, sense).unwrap();
+            body.set_face_sense(face, geom_brep::FaceSense::of_same_sense(sense)).unwrap();
             let mut read = 0;
             for &v in &vertices {
                 let p = body.resolve_vertex_point(v, Proven);
                 let w = Vec3::new(p.x, p.y, 0.0).normalize();
                 let chart = w * alpha.cos() - Vec3::new(0.0, 0.0, alpha.sin());
-                let want = OutwardNormal::from_chart(chart, sense).vec();
+                let want = OutwardNormal::from_chart(chart, geom_brep::FaceSense::of_same_sense(sense)).vec();
                 for he in body.vertex_orbit_linked(v) {
                     match sector_face(&body, Operand::B, v, he, band()) {
                         Ok((f, n)) if f == face => {
@@ -6181,7 +6181,7 @@ mod tests {
                     frame: geom::Frame::new(apex, axis, edge.normalize()),
                     half_angle: geom::HalfAngle::fixture(0.5),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

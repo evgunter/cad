@@ -713,7 +713,7 @@ fn a_cylinder_island_closed_by_a_ruling_winds_by_a_path() {
             let e2 = body.mev(fan(e1.he_minus), corners[3], last, tol()).unwrap();
             let run = (e0.he_plus, e2.he_plus);
             let radial_ccw = !reverse;
-            let want = if radial_ccw == outward {
+            let want = if radial_ccw == outward.same_sense() {
                 Sign::Positive
             } else {
                 Sign::Negative

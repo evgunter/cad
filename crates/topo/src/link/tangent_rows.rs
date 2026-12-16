@@ -334,7 +334,7 @@ fn a_tangent_link_reads_only_the_coincidences_its_faces_keep() {
     }
     // No reading but the one-material one takes a tangent link.
     let tangent = Link::of(Point3::origin(), corner(&up, true, &k, &[])).unwrap();
-    let ball = Round::of(&sphere(-1.0), true).unwrap();
+    let ball = Round::of(&sphere(-1.0), geom_brep::FaceSense::ALONG).unwrap();
     assert_eq!(
         rest::judge(&tangent, &tangent, band()),
         Unread(TouchUnread::Curved(CurvedUnread::Unreadable)),

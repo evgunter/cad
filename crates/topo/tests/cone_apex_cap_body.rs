@@ -57,7 +57,7 @@ fn cone_rim_row() -> Body<f64> {
                 ),
                 half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -106,8 +106,8 @@ fn the_unbounded_complement_is_caught_by_check_6() {
                 .expect("loop edges");
         let side = geom_brep::props::boundary_material_sign(&surface, &outer, band)
             .expect("the apex cap encodes a side");
-        println!("face {k:?}: sense={} side={side:?}", f.sense);
-        encoded.push((k, f.sense, side));
+        println!("face {k:?}: sense={:?} side={side:?}", f.sense);
+        encoded.push((k, f.sense.same_sense(), side));
     }
     assert_eq!(encoded.len(), 2, "one rim row, two faces");
 

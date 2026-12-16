@@ -17676,7 +17676,7 @@ mod tests {
                 tol,
             );
             crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
-            set_sheet_sense(&mut body, wall, pin, tol);
+            set_sheet_sense(&mut body, wall, geom_brep::FaceSense::of_same_sense(pin), tol);
             // Away from a pin's material along each axis is the normal's
             // sign; away from a bore's, its opposite. `flip_y` turns the
             // y edge the other way.
@@ -20329,7 +20329,7 @@ mod records_by_carrier {
                     let (origin, normal) = (frame.origin(), frame.axis());
                     normal.z.abs() > 0.5
                         && (origin.z - z).abs() < 1e-12
-                        && ((normal.z > 0.0) == f.sense) == up
+                        && ((normal.z > 0.0) == f.sense.same_sense()) == up
                 }
                 _ => false,
             })
@@ -20928,7 +20928,7 @@ mod two_carrier_records {
                     let (origin, normal) = (frame.origin(), frame.axis());
                     normal.z.abs() > 0.5
                         && (origin.z - 1.0).abs() < 1e-12
-                        && ((normal.z > 0.0) == f.sense)
+                        && ((normal.z > 0.0) == f.sense.same_sense())
                 }
                 _ => false,
             })
@@ -21494,7 +21494,7 @@ mod two_carrier_records {
             let bad: Vec<String> = rows
                 .into_iter()
                 .filter_map(|(what, outline, wx, sense, want)| {
-                    let got = reading(&outline, wx, sense);
+                    let got = reading(&outline, wx, geom_brep::FaceSense::of_same_sense(sense));
                     (!got.iter().all(|g| g.starts_with(want)))
                         .then(|| format!("{what}: {got:?}, want {want}"))
                 })
@@ -23421,8 +23421,8 @@ mod same_solid_tangent_lines {
         let (fa, _) = cyl_wall_sheet_keyed(&mut body, a, CylKey::Bare, (-ua, ua), (0.0, 1.0), tol);
         let (fb, _) = cyl_wall_sheet_keyed(&mut body, b, CylKey::Bare, (-ub, ub), (0.2, 0.8), tol);
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
-        crate::test_support_fixtures::set_sheet_sense(&mut body, fa, sense_a, Tol::witness());
-        crate::test_support_fixtures::set_sheet_sense(&mut body, fb, sense_b, Tol::witness());
+        crate::test_support_fixtures::set_sheet_sense(&mut body, fa, geom_brep::FaceSense::of_same_sense(sense_a), Tol::witness());
+        crate::test_support_fixtures::set_sheet_sense(&mut body, fb, geom_brep::FaceSense::of_same_sense(sense_b), Tol::witness());
         if one_solid {
             body.merge_all_solids().unwrap();
         }
@@ -24614,7 +24614,7 @@ mod corner_cause_rows {
             geom_core::UnitVec3::exact_z(),
             0.5_f64,
             Vec3::new(1.0, 0.0, 0.0),
-            true,
+            geom_brep::FaceSense::ALONG,
         ));
         assert!(
             matches!(

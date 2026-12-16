@@ -263,7 +263,7 @@ fn hemispheres() -> Body<f64> {
                 frame: geom::Frame::new(origin, z, x),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

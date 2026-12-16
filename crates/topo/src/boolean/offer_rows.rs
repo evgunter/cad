@@ -1588,7 +1588,7 @@ fn bent_disc(margin: f64) -> Result<(), BooleanError> {
                 along,
                 up * theta.cos() + along.cross(up) * theta.sin(),
             ),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

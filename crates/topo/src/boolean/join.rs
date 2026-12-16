@@ -6097,7 +6097,7 @@ mod holding_rows {
         let band = Band::linear(Tol::witness()).unwrap();
         let (body, top) = domed_cube();
         let reverted = body.revert().unwrap();
-        assert!(
+        a.same_sense()ssert!(
             !reverted.get_face(top).unwrap().sense,
             "the dome is reverted"
         );

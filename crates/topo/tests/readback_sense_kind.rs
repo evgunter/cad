@@ -81,10 +81,10 @@ fn face_pose_reports_the_stored_sense_beside_an_uncorrected_axis() {
         .expect("the seed face is live");
     for (label, b, stored) in [("minted", &body, true), ("flipped", &flipped, false)] {
         let stored_flag = b.get_face(face).expect("live").sense;
-        assert_eq!(stored_flag, stored, "{label}: the fixture's own sense");
+        assert_eq!(stored_flag, geom_brep::FaceSense::of_same_sense(stored), "{label}: the fixture's own sense");
         let pose = face_pose(b, face).expect("a planar carrier");
         assert_eq!(
-            pose.sense, stored,
+            pose.sense, geom_brep::FaceSense::of_same_sense(stored),
             "{label}: the pose copies the stored flag out"
         );
         assert_eq!(
@@ -238,7 +238,7 @@ fn conic_edge(carrier: Curve3<f64>) -> (Body<f64>, EdgeKey) {
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("a live face takes a surface");

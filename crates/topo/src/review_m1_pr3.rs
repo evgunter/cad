@@ -945,7 +945,7 @@ fn raw_self_loop(tol: Tol) -> (Body<f64>, HalfEdgeKey, HalfEdgeKey, VertexKey) {
     );
     let face = body.add_face(
         Face {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             surface,
             outer: lp,
             rings: vec![],
@@ -1427,7 +1427,7 @@ fn raw_shared_curve_chain(
     );
     let face = body.add_face(
         Face {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             surface,
             outer: lp,
             rings: vec![],

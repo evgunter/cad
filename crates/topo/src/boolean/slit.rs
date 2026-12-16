@@ -6220,7 +6220,7 @@ mod reverted_floor {
         let chart = planar_chart(vec![0.0, 0.0, 1.0, 1.0], 1, &[0.0, 1.0]);
         let (body, top) = spline_topped_cube(chart, geom_brep::FaceSense::ALONG);
         let reverted = body.revert().unwrap();
-        assert!(
+        a.same_sense()ssert!(
             !reverted.get_face(top).unwrap().sense,
             "the reverted top is the sense-false one"
         );

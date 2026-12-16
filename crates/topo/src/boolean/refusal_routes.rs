@@ -3318,7 +3318,7 @@ pub(in crate::boolean) mod tests {
                         along,
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

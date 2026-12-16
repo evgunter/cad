@@ -165,7 +165,7 @@ fn oval_faces(d: f64) -> (Body<f64>, [LoopKey; 2]) {
                         Vec3::unit_y(),
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

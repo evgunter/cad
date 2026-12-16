@@ -54,7 +54,7 @@ fn mirror_oval<T: AtRestPolicy>(sigma: f64) -> (Body<T>, [HalfEdgeKey; 2]) {
                     ),
                     ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

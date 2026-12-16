@@ -38,7 +38,7 @@ fn bicylinder(flip: bool) -> Body<f64> {
     let (sa, sb, e1, e2) = pair();
     let mut body = Body::new();
     let (np, nm) = (Point3::new(1.0, 0.0, 0.0), Point3::new(-1.0, 0.0, 0.0));
-    let seed = body.mvfs(np, !flip).unwrap();
+    let seed = body.mvfs(np, geom_brep::FaceSense::of_same_sense(!flip)).unwrap();
     let kb = body
         .set_face_surface(
             seed.face,

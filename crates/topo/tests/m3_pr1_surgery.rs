@@ -383,7 +383,7 @@ fn merge_coplanar_glues_on_the_margin() {
             ],
             Tol::witness(),
         ),
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     });
     let outcome = bit_equal.merge_coplanar_faces(Tol::witness()).unwrap();
     assert_eq!(outcome.groups.len(), 1);
@@ -399,7 +399,7 @@ fn merge_coplanar_glues_on_the_margin() {
                 Point3::new(1.0, 0.0, 0.0) - Point3::new(0.0, 0.0, 0.0),
             ),
         },
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     });
     let outcome = mirrored.merge_coplanar_faces(Tol::witness()).unwrap();
     assert_eq!(outcome.groups, vec![], "a mirrored pair does not glue");
@@ -416,7 +416,7 @@ fn merge_coplanar_glues_on_the_margin() {
             ],
             Tol::witness(),
         ),
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     });
     let pair: Vec<_> = declared
         .faces()
@@ -445,7 +445,7 @@ fn merge_coplanar_glues_on_the_margin() {
                 Point3::new(1.0, 0.0, 0.0) - Point3::new(0.0, 0.0, 0.0),
             ),
         },
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     });
     let outcome = numeric.merge_coplanar_faces(Tol::witness()).unwrap();
     assert_eq!(outcome.groups.len(), 1);

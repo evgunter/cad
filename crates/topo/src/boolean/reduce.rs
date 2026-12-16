@@ -9953,7 +9953,7 @@ mod spline_face_rows {
         let surface = Surface::Nurbs(std::sync::Arc::new(patch));
         body.lifting_rechart_refusals_for_tests(|body| {
             body.set_face_surfaces_describing(
-                vec![crate::construction::Rechart::new(surface, face, true)],
+                vec![crate::construction::Rechart::new(surface, face, geom_brep::FaceSense::ALONG)],
                 &[],
                 tol,
             )
@@ -10170,7 +10170,7 @@ mod spline_face_rows {
                 vec![crate::construction::Rechart::new(
                     Surface::Nurbs(std::sync::Arc::new(patch)),
                     face,
-                    true,
+                    geom_brep::FaceSense::ALONG,
                 )],
                 &[],
                 tol,

@@ -634,7 +634,7 @@ fn survives_sliver_dihedral_isolated_at_rest() {
             },
         )
         .unwrap();
-    body.set_face_surface(split.face, FaceSurface::Shared { key, sense: true })
+    body.set_face_surface(split.face, FaceSurface::Shared { key, sense: geom_brep::FaceSense::ALONG })
         .unwrap();
     describe_every_edge_in(&mut body, key);
     assert_only_its_orientation_unread(&body);
@@ -686,7 +686,7 @@ fn survives_nurbs_seed_gate_and_clear() {
         "{errs:?}"
     );
     // Clearing it through the public setter leaves only check 7's.
-    body.set_face_surface(seed.face, FaceSurface::Shared { key, sense: true })
+    body.set_face_surface(seed.face, FaceSurface::Shared { key, sense: geom_brep::FaceSense::ALONG })
         .unwrap();
     assert_only_its_orientation_unread(&body);
     let _ = seed;

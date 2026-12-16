@@ -59,7 +59,7 @@ fn slit_cap_with(
                     ),
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -349,7 +349,7 @@ pub(crate) fn cylinder_patch_turned(
                     ),
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -452,7 +452,7 @@ pub(crate) fn cone_patch_turned(turn: f64) -> Result<Body<f64>, super::PcurveMin
                     ),
                     half_angle: geom::HalfAngle::fixture(alpha),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1111,7 +1111,7 @@ fn a_sphere_patch_anywhere_in_latitude_reads_in_the_charts_region() {
                     frame: geom::Frame::new(o, z, Vec3::unit_x()),
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

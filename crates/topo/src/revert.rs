@@ -509,13 +509,13 @@ mod tests {
     #[test]
     fn revert_flips_sense_on_non_plane_faces_instead_of_refusing() {
         let cube = declined_cube::<f64>(Tol::witness());
-        let before: Vec<bool> = cube.body.faces().map(|(_, f)| f.sense).collect();
+        let before: Vec<bool> = cube.body.faces().map(|(_, f)| f.sense.same_sense()).collect();
         assert!(
             before.iter().all(|s| *s),
             "the seed states sense: true and every mef derives it"
         );
         let reverted = cube.body.revert().unwrap();
-        let after: Vec<bool> = reverted.faces().map(|(_, f)| f.sense).collect();
+        let after: Vec<bool> = reverted.faces().map(|(_, f)| f.sense.same_sense()).collect();
         assert!(after.iter().all(|s| !*s), "every pending face flipped");
         // The surfaces themselves are untouched (the reversal is on the
         // face, not the chart), and the involution is bitwise.
@@ -632,7 +632,7 @@ mod tests {
                 assert_eq!(
                     reverted.get_face(face.key()).unwrap().sense,
                     door,
-                    "{kind} at sense {sense}: the reverted face's sense is the door's"
+                    "{kind} at sense {sense:?}: the reverted face's sense is the door's"
                 );
             }
         }
@@ -677,7 +677,7 @@ mod tests {
                             geom_core::Vec3::unit_x(),
                         ),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();

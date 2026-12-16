@@ -433,7 +433,7 @@ mod tests {
             geom_core::UnitVec3::exact_z(),
             core::f64::consts::FRAC_PI_4,
             Vec3::new(1.0, 0.0, 0.0),
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         let across = Vec3::new(0.3, 1.0, -0.2);
         let read = |own, next, bounds| {
@@ -505,7 +505,7 @@ mod tests {
             geom_core::UnitVec3::exact_z(),
             core::f64::consts::FRAC_PI_4,
             Vec3::new(1.0, 0.0, 0.0),
-            true,
+            geom_brep::FaceSense::ALONG,
         );
         let arm = CornerArm::fixture(geom_brep::LeverBounds::Between {
             below: geom_core::test_support::fixture_lever(1.0),

@@ -6474,7 +6474,7 @@ mod tests {
         let surface_c = body.add_pending_surface();
         let face_c = body.add_face(
             Face {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 surface: surface_c,
                 outer: loop_c,
                 rings: vec![],

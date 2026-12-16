@@ -295,8 +295,8 @@ fn winds_as_the_oracle(
                     for (name, island) in islands(f) {
                         let island = if back { reversed(island) } else { island };
                         for r in 0..island.edges.len() {
-                            let want = oracle_winding(&surface, sense, &island, r, 1e-4 * f.s);
-                            let (mut body, face, key) = sheet(f, surface.clone(), sense);
+                            let want = oracle_winding(&surface, geom_brep::FaceSense::of_same_sense(sense), &island, r, 1e-4 * f.s);
+                            let (mut body, face, key) = sheet(f, surface.clone(), geom_brep::FaceSense::of_same_sense(sense));
                             let (run, closing) = run_from(&mut body, (face, key), &island, r);
                             let spec = edge_spec(&mut body, key, &closing);
                             let got = path_island_winding(&body, face, run, Some(&spec), band());

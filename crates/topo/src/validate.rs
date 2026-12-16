@@ -13779,7 +13779,7 @@ mod tests {
         );
         let f = body.add_face(
             Face {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 surface,
                 outer: lp,
                 rings: vec![],
@@ -14333,7 +14333,7 @@ mod tests {
             );
             let f = body.add_face(
                 Face {
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                     surface,
                     outer: lp,
                     rings: vec![],
@@ -16256,7 +16256,7 @@ mod tests {
                             ),
                             half_angle: geom::HalfAngle::fixture(alpha),
                         },
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                     },
                 )
             })

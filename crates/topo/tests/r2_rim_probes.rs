@@ -62,7 +62,7 @@ fn three_arc_rim() -> (Body<f64>, [EdgeKey; 3]) {
                 ),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -114,7 +114,7 @@ fn three_arc_rim() -> (Body<f64>, [EdgeKey; 3]) {
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )

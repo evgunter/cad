@@ -36,7 +36,7 @@ fn a_whole_villarceau_circle_closes_one_edge_on_a_torus_face() {
                     frame: geom::Frame::new(Point3::origin(), z, x),
                     ring: geom::RingTorus::fixture(big, r, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

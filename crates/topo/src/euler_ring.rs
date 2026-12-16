@@ -2464,7 +2464,7 @@ mod tests {
         );
         let face = body.add_face(
             Face {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 surface,
                 outer: lp,
                 rings: vec![],
@@ -3175,7 +3175,7 @@ mod tests {
         );
         let face_c = t.body.add_face(
             Face {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 surface,
                 outer: lp,
                 rings: vec![],

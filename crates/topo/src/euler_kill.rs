@@ -3436,7 +3436,7 @@ mod tests {
         edge_data.he_minus = he2;
         let face = body.add_face(
             Face {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 surface,
                 outer,
                 rings: vec![ring],

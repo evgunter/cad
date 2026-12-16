@@ -325,7 +325,7 @@ fn a_spline_wall_island_winds_as_its_corners_turn_about_the_outward_normal() {
         (false, false, Sign::Negative),
         (true, false, Sign::Positive),
     ] {
-        let cfg = Cfg { transposed, sense };
+        let cfg = Cfg { transposed, geom_brep::FaceSense::of_same_sense(sense) };
         let (wound, _) = island(cfg, CORNERS, &[]);
         assert_eq!(
             wound,
@@ -361,7 +361,7 @@ fn a_spline_wall_island_places_its_bystanders() {
     ];
     let want = [true, true, true, false, false, false];
     for (transposed, sense) in [(false, true), (true, false)] {
-        let (_, moved) = island(Cfg { transposed, sense }, CORNERS, &points);
+        let (_, moved) = island(Cfg { transposed, geom_brep::FaceSense::of_same_sense(sense) }, CORNERS, &points);
         assert_eq!(moved, want, "transposed {transposed}, sense {sense}");
     }
 }

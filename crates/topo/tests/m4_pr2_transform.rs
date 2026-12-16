@@ -232,7 +232,7 @@ fn moving_a_body_mid_edit_asks_to_finish_the_edit() {
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

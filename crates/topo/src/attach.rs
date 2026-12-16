@@ -2429,7 +2429,7 @@ mod tests {
     }
 
     fn sense(body: &Body<f64>, face: FaceKey) -> bool {
-        body.get_face(face).unwrap().sense
+        body.get_face(face).unwrap().sense.same_sense()
     }
 
     /// `face`'s own plane, moved by `by` — a fresh payload, so a swap
@@ -2570,7 +2570,7 @@ mod tests {
         let cap = cap_at(&body, top, 0.0);
         let swap = || FaceSurface::New {
             surface: cap.clone(),
-            sense,
+            geom_brep::FaceSense::of_same_sense(sense),
         };
 
         let mut stranded = body.clone();
@@ -2627,7 +2627,7 @@ mod tests {
         let sense = sense(&body, top);
         let old = surf(&body, top);
         let named = edges_naming(&body, old);
-        let onto = |dz: f64, b: &Body<f64>| vec![Rechart::new(cap_at(b, top, dz), top, sense)];
+        let onto = |dz: f64, b: &Body<f64>| vec![Rechart::new(cap_at(b, top, dz), top, geom_brep::FaceSense::of_same_sense(sense))];
 
         assert_err_deep_unchanged(
             &mut body,
@@ -2691,7 +2691,7 @@ mod tests {
         let listed = named[0];
         let mut spec = restated(&body, listed);
         spec.description = EdgeDescriptionSpec::chart(old);
-        let charts = vec![Rechart::new(cap_at(&body, top, 0.0), top, sense)];
+        let charts = vec![Rechart::new(cap_at(&body, top, 0.0), top, geom_brep::FaceSense::of_same_sense(sense))];
         let mut specs = vec![(listed, spec)];
         specs.extend(
             body.carried_redescriptions(&charts)
@@ -2743,13 +2743,13 @@ mod tests {
         let shared = body.add_surface(cap_at(&body, top, 0.0));
         assert_eq!(
             body.clone()
-                .set_face_surface(top, FaceSurface::Shared { key: shared, sense }),
+                .set_face_surface(top, FaceSurface::Shared { key: shared, geom_brep::FaceSense::of_same_sense(sense) }),
             Err(EulerOpError::RechartStrandsDescriptions {
                 door: RechartDoor::SetFaceSurface,
                 edges: named.clone()
             }),
         );
-        let charts = vec![Rechart::shared(shared, top, sense)];
+        let charts = vec![Rechart::shared(shared, top, geom_brep::FaceSense::of_same_sense(sense))];
         let specs = body.carried_redescriptions(&charts).unwrap();
         assert_eq!(
             body.set_face_surfaces_describing(charts, &specs, tol()),
@@ -2798,16 +2798,16 @@ mod tests {
             (
                 FaceSurface::New {
                     surface: far.clone(),
-                    sense,
+                    geom_brep::FaceSense::of_same_sense(sense),
                 },
-                Rechart::new(far.clone(), membrane, sense),
+                Rechart::new(far.clone(), membrane, geom_brep::FaceSense::of_same_sense(sense)),
             ),
             (
                 FaceSurface::Shared {
                     key: surf(&body, front),
-                    sense,
+                    geom_brep::FaceSense::of_same_sense(sense),
                 },
-                Rechart::shared(surf(&body, front), membrane, sense),
+                Rechart::shared(surf(&body, front), membrane, geom_brep::FaceSense::of_same_sense(sense)),
             ),
         ] {
             let mut unvouched = body.clone();
@@ -2862,7 +2862,7 @@ mod tests {
         let rim = edges_of_face(&body, membrane);
         let [copy] = body
             .set_face_surfaces_describing(
-                vec![Rechart::new(cap_at(&body, top, 0.0), membrane, sense)],
+                vec![Rechart::new(cap_at(&body, top, 0.0), membrane, geom_brep::FaceSense::of_same_sense(sense))],
                 &[],
                 tol(),
             )
@@ -2894,14 +2894,14 @@ mod tests {
                     membrane,
                     FaceSurface::New {
                         surface: again,
-                        sense,
+                        geom_brep::FaceSense::of_same_sense(sense),
                     },
                 )
                 .unwrap_err()
             },
         );
         assert_eq!(
-            body.set_face_surface(membrane, FaceSurface::Shared { key: cap, sense }),
+            body.set_face_surface(membrane, FaceSurface::Shared { key: cap, geom_brep::FaceSense::of_same_sense(sense) }),
             Ok(cap)
         );
         assert!(
@@ -2924,7 +2924,7 @@ mod tests {
         let far = plane_moved(&body, membrane, Vec3::new(0.0, 0.0, 4.0));
         let swap = || FaceSurface::New {
             surface: far.clone(),
-            sense,
+            geom_brep::FaceSense::of_same_sense(sense),
         };
         let rim = edges_of_face(&body, membrane);
         let scaffold = |b: &mut Body<f64>, edge: EdgeKey| {
@@ -2947,7 +2947,7 @@ mod tests {
 
         let describe = |b: &mut Body<f64>| {
             b.set_face_surfaces_describing(
-                vec![Rechart::new(far.clone(), membrane, sense)],
+                vec![Rechart::new(far.clone(), membrane, geom_brep::FaceSense::of_same_sense(sense))],
                 &[],
                 tol(),
             )
@@ -3039,7 +3039,7 @@ mod tests {
                         membrane,
                         FaceSurface::New {
                             surface: surface.clone(),
-                            sense,
+                            geom_brep::FaceSense::of_same_sense(sense),
                         },
                     )
                     .unwrap_err()
@@ -3053,7 +3053,7 @@ mod tests {
             };
             assert_err_deep_unchanged(&mut body, &describing, |b| {
                 b.set_face_surfaces_describing(
-                    vec![Rechart::new(surface, membrane, sense)],
+                    vec![Rechart::new(surface, membrane, geom_brep::FaceSense::of_same_sense(sense))],
                     &[],
                     tol(),
                 )
@@ -3081,7 +3081,7 @@ mod tests {
         )
         .unwrap();
         let wall = body.get_surface(cyl).unwrap().clone();
-        let charts = vec![Rechart::new(wall, seed.face, true)];
+        let charts = vec![Rechart::new(wall, seed.face, geom_brep::FaceSense::ALONG)];
         let specs = body.carried_redescriptions(&charts).unwrap();
         assert_eq!(specs.len(), 1, "the rim, restated on the copy");
         let got = body.set_face_surfaces_describing(charts, &specs, tol());
@@ -3117,7 +3117,7 @@ mod tests {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
-        let charts = || vec![Rechart::new(sphere.clone(), seed.face, true)];
+        let charts = || vec![Rechart::new(sphere.clone(), seed.face, geom_brep::FaceSense::ALONG)];
         assert_err_deep_unchanged(
             &mut body,
             &EulerOpError::RechartUndescribed {
@@ -3163,7 +3163,7 @@ mod tests {
                 .unwrap();
             let got = if describing {
                 body.set_face_surfaces_describing(
-                    vec![Rechart::new(far.clone(), seed.face, true)],
+                    vec![Rechart::new(far.clone(), seed.face, geom_brep::FaceSense::ALONG)],
                     &[],
                     tol(),
                 )
@@ -3191,7 +3191,7 @@ mod tests {
         let (mut body, top) = brick_and_top();
         let swap = FaceSurface::New {
             surface: cap_at(&body, top, 0.0),
-            sense: sense(&body, top),
+            sense: geom_brep::FaceSense::of_same_sense(sense(&body, top)),
         };
         let strands = body.set_face_surface(top, swap).unwrap_err();
         assert!(
@@ -3201,7 +3201,7 @@ mod tests {
         let (mut body, _, membrane) = brick_with_inlay();
         let swap = FaceSurface::New {
             surface: plane_moved(&body, membrane, Vec3::new(0.0, 0.0, 4.0)),
-            sense: sense(&body, membrane),
+            sense: geom_brep::FaceSense::of_same_sense(sense(&body, membrane)),
         };
         let unvouched = body.set_face_surface(membrane, swap).unwrap_err();
         assert!(
@@ -3302,8 +3302,8 @@ mod tests {
                 .into_iter()
                 .filter(|(e, _)| *e != shared),
         );
-        let top_chart = || Rechart::new(top_plane.clone(), top, st);
-        let front_chart = || Rechart::new(front_plane.clone(), front, sf);
+        let top_chart = || Rechart::new(top_plane.clone(), top, geom_brep::FaceSense::of_same_sense(st));
+        let front_chart = || Rechart::new(front_plane.clone(), front, geom_brep::FaceSense::of_same_sense(sf));
 
         for flipped in [false, true] {
             let mut both = body.clone();
@@ -3383,8 +3383,8 @@ mod tests {
         let (mut body, top, membrane) = brick_with_inlay();
         let plane = cap_at(&body, top, 0.0);
         let charts = vec![
-            Rechart::new(plane.clone(), top, sense(&body, top)),
-            Rechart::new(plane, membrane, sense(&body, membrane)),
+            Rechart::new(plane.clone(), top, geom_brep::FaceSense::of_same_sense(sense(&body, top))),
+            Rechart::new(plane, membrane, geom_brep::FaceSense::of_same_sense(sense(&body, membrane))),
         ];
         let inlay = edges_of_face(&body, membrane);
         let specs = body.carried_redescriptions(&charts).unwrap();
@@ -3418,7 +3418,7 @@ mod tests {
         let edge = rim[0];
         let cap = cap_at(&body, top, 0.0);
         let own_key = surf(&body, top);
-        let chart = || Rechart::new(cap.clone(), top, sense);
+        let chart = || Rechart::new(cap.clone(), top, geom_brep::FaceSense::of_same_sense(sense));
         let tol = tol();
         let refuses = |b: &mut Body<f64>,
                        charts: Vec<Rechart<f64>>,
@@ -3432,7 +3432,7 @@ mod tests {
             refuses(b, vec![chart(), chart()], &[])
         });
         assert_err_deep_unchanged(&mut body, &moved_twice, |b| {
-            refuses(b, vec![chart().with(top, sense)], &[])
+            refuses(b, vec![chart().with(top, geom_brep::FaceSense::of_same_sense(sense))], &[])
         });
         let twice = vec![(edge, restated(&body, edge)), (edge, restated(&body, edge))];
         assert_err_deep_unchanged(
@@ -3449,7 +3449,7 @@ mod tests {
             |b| {
                 refuses(
                     b,
-                    vec![Rechart::new(cap.clone(), FaceKey::default(), sense)],
+                    vec![Rechart::new(cap.clone(), FaceKey::default(), geom_brep::FaceSense::of_same_sense(sense))],
                     &[],
                 )
             },
@@ -3463,7 +3463,7 @@ mod tests {
             |b| {
                 refuses(
                     b,
-                    vec![Rechart::shared(SurfaceKey::default(), top, sense)],
+                    vec![Rechart::shared(SurfaceKey::default(), top, geom_brep::FaceSense::of_same_sense(sense))],
                     &[],
                 )
             },
@@ -3475,7 +3475,7 @@ mod tests {
                 stated: !sense,
                 derived: sense,
             },
-            |b| refuses(b, vec![Rechart::shared(own_key, top, !sense)], &[]),
+            |b| refuses(b, vec![Rechart::shared(own_key, top, geom_brep::FaceSense::of_same_sense(!sense))], &[]),
         );
         let stale_edge = vec![(EdgeKey::default(), restated(&body, edge))];
         assert_err_deep_unchanged(
@@ -3519,7 +3519,7 @@ mod tests {
         assert_err_deep_unchanged(&mut body, &EulerOpError::NullScaffoldCurve { curve }, |b| {
             refuses(
                 b,
-                vec![Rechart::new(own.clone(), face, face_sense)],
+                vec![Rechart::new(own.clone(), face, geom_brep::FaceSense::of_same_sense(face_sense))],
                 &null_spec,
             )
         });
@@ -3597,7 +3597,7 @@ mod tests {
         let (cap, sense) = (cap_at(&body, top, 0.0), sense(&body, top));
         let swap = || FaceSurface::New {
             surface: cap.clone(),
-            sense,
+            geom_brep::FaceSense::of_same_sense(sense),
         };
 
         let mut lifted = body.clone();
@@ -3644,7 +3644,7 @@ mod tests {
         let sense = sense(&body, membrane);
         let swap = || FaceSurface::New {
             surface: far.clone(),
-            sense,
+            geom_brep::FaceSense::of_same_sense(sense),
         };
 
         let mut lifted = body.clone();
@@ -3844,7 +3844,7 @@ mod tests {
             chord.description = EdgeDescriptionSpec::chart(surf(&body, top));
             let far = FaceSurface::New {
                 surface: plane_moved(&body, membrane, Vec3::new(0.0, 0.0, 4.0)),
-                sense: sense(&body, membrane),
+                sense: geom_brep::FaceSense::of_same_sense(sense(&body, membrane)),
             };
             let edges = if run_is_named { run } else { vec![] };
             let (err, named) = if run_is_named {
@@ -3899,7 +3899,7 @@ mod tests {
         let (ring, edges) = demoted(&mut body, top, membrane);
         let swap = || FaceSurface::New {
             surface: far.clone(),
-            sense,
+            geom_brep::FaceSense::of_same_sense(sense),
         };
         let want = EulerOpError::RechartUnvouched {
             door: RechartDoor::Mfkrh,
@@ -3924,7 +3924,7 @@ mod tests {
         assert_err_deep_unchanged(&mut body, &want, |b| {
             b.mfkrh_minting(ring, swap(), tol()).unwrap_err()
         });
-        let plugged = body.mfkrh_plug(ring, sense);
+        let plugged = body.mfkrh_plug(ring, geom_brep::FaceSense::of_same_sense(sense));
         assert!(
             plugged.is_ok(),
             "the plug's pending face is chartless, so nothing is asked to vouch on it: {plugged:?}"
@@ -3984,7 +3984,7 @@ mod tests {
             chord,
             FaceSurface::New {
                 surface: far.clone(),
-                sense,
+                geom_brep::FaceSense::of_same_sense(sense),
             },
             tol(),
         );
@@ -3996,7 +3996,7 @@ mod tests {
             ring,
             FaceSurface::New {
                 surface: far,
-                sense,
+                geom_brep::FaceSense::of_same_sense(sense),
             },
         );
         assert!(made.is_ok(), "mfkrh: {made:?}");
@@ -4022,7 +4022,7 @@ mod tests {
         // Lifts RechartStrandsDescriptions: a ring on the cap whose edges name `own` is the row's premise.
         let (ring, _) = body.lifting_rechart_refusals_for_tests(|b| demoted(b, top, membrane));
         let made = body
-            .mfkrh(ring, FaceSurface::Shared { key: own, sense })
+            .mfkrh(ring, FaceSurface::Shared { key: own, geom_brep::FaceSense::of_same_sense(sense) })
             .unwrap();
         assert_eq!(surf(&body, made.face), own);
         rests_but_for_its_one_plane(&body);
@@ -4103,7 +4103,7 @@ mod tests {
             })
             .collect();
         body.set_face_surfaces_describing(
-            vec![Rechart::shared(own, membrane, sense)],
+            vec![Rechart::shared(own, membrane, geom_brep::FaceSense::of_same_sense(sense))],
             &specs,
             tol(),
         )
@@ -4313,7 +4313,7 @@ mod tests {
             "{refused:?}"
         );
         let sense = sense(&body, top);
-        body.set_face_surface(top, FaceSurface::Pending { sense })
+        body.set_face_surface(top, FaceSurface::Pending { geom_brep::FaceSense::of_same_sense(sense) })
             .unwrap();
         let fused = body.kef(killed).unwrap();
         assert_eq!(fused.killed_face, front);
@@ -4353,7 +4353,7 @@ mod tests {
         let (site, chord, _) = diagonal(&body, top);
         let new = FaceSurface::New {
             surface: cap_at(&body, top, 0.0),
-            sense: sense(&body, top),
+            sense: geom_brep::FaceSense::of_same_sense(sense(&body, top)),
         };
         let mef_strands = body.mef(site, chord, new, tol()).unwrap_err();
 
@@ -4385,7 +4385,7 @@ mod tests {
         let charts = vec![Rechart::new(
             cap_at(&body, top, 0.0),
             split.face,
-            sense(&body, top),
+            geom_brep::FaceSense::of_same_sense(sense(&body, top)),
         )];
         let specs = body.carried_redescriptions(&charts).unwrap();
         body.set_face_surfaces_describing(charts, &specs, tol())
@@ -4396,7 +4396,7 @@ mod tests {
         let bottom = face_at(&body, 2, 0.0);
         let lid = FaceSurface::New {
             surface: cap_at(&body, top, 1.0),
-            sense: sense(&body, top),
+            sense: geom_brep::FaceSense::of_same_sense(sense(&body, top)),
         };
         let mfkrh_strands = body.mfkrh(ring, lid).unwrap_err();
         let plug_strands = body
@@ -4496,7 +4496,7 @@ mod tests {
             vec![Rechart::shared(
                 pending,
                 made.face,
-                sense(&described, made.face),
+                geom_brep::FaceSense::of_same_sense(sense(&described, made.face)),
             )],
             &[],
             tol(),
@@ -4520,7 +4520,7 @@ mod tests {
         let mut spec = restated(&body, split.edge);
         spec.description = EdgeDescriptionSpec::chart(cap);
         body.set_edge_curve(split.edge, spec, tol()).unwrap();
-        let charts = vec![Rechart::new(cap_at(&body, top, 0.0), split.face, sense)];
+        let charts = vec![Rechart::new(cap_at(&body, top, 0.0), split.face, geom_brep::FaceSense::of_same_sense(sense))];
         let specs = body.carried_redescriptions(&charts).unwrap();
         body.set_face_surfaces_describing(charts, &specs, tol())
             .unwrap();
@@ -4692,7 +4692,7 @@ mod tests {
                 top,
                 FaceSurface::New {
                     surface: nurbs_plane(1.0),
-                    sense,
+                    geom_brep::FaceSense::of_same_sense(sense),
                 },
             )
         })
@@ -4729,7 +4729,7 @@ mod tests {
         let (mut body, top, _, he) = half_cap_on_own_key();
         let sense = sense(&body, top);
         body.lifting_rechart_refusals_for_tests(|b| {
-            b.set_face_surface(top, FaceSurface::Pending { sense })
+            b.set_face_surface(top, FaceSurface::Pending { geom_brep::FaceSense::of_same_sense(sense) })
         })
         .unwrap();
         assert!(body.wears_no_chart(surf(&body, top)));
@@ -4769,7 +4769,7 @@ mod tests {
         let pending = body.add_pending_surface();
         let sense = sense(&body, made.face);
         let moved = body.set_face_surfaces_describing(
-            vec![Rechart::shared(pending, made.face, sense)],
+            vec![Rechart::shared(pending, made.face, geom_brep::FaceSense::of_same_sense(sense))],
             &[],
             tol(),
         );
@@ -4886,7 +4886,7 @@ mod tests {
         let charts = vec![Rechart::new(
             plane_moved(&body, side, normal * 0.01),
             side,
-            sense(&body, side),
+            geom_brep::FaceSense::of_same_sense(sense(&body, side)),
         )];
         super::RECHART_EDGE_VISITS.with(|v| v.set(0));
         let carried = body.carried_redescriptions(&charts).unwrap();
@@ -5055,7 +5055,7 @@ mod tests {
                         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();

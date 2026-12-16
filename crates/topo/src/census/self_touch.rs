@@ -1196,7 +1196,7 @@ fn sheets_crossing_along_a_ray_of_the_link_cross() {
             cone(&[[1.0, 0.0, 0.0], [0.5, 0.8, 0.3], [0.5, 0.6, 0.5]], true),
             cone(
                 &[[-1.0, 0.0, 0.0], [-0.5, 0.8, 0.3], [-0.5, 0.6, 0.5]],
-                geom_brep::FaceSense::ALONG,
+                (geom_brep::FaceSense::ALONG).same_sense(),
             ),
         ]
     };
@@ -1382,7 +1382,7 @@ fn a_face_met_more_than_once_reads_one_sector_per_pass() {
     let mut sunk = gaps();
     sunk.push(cone(
         &[[0.1, 0.9, -1.0], [-0.1, 0.9, -1.0], [0.0, 1.1, -1.0]],
-        geom_brep::FaceSense::ALONG,
+        (geom_brep::FaceSense::ALONG).same_sense(),
     ));
     assert_eq!(
         read_with(holed(), sunk),

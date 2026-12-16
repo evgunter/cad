@@ -164,7 +164,7 @@ fn body_with(slot: topo::SurfaceSlot<f64>) -> (Body<f64>, FaceKey) {
     let created = body
         .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
         .unwrap();
-    body.set_face_surface(created.face, FaceSurface::Slot { slot, sense: true })
+    body.set_face_surface(created.face, FaceSurface::Slot { slot, sense: geom_brep::FaceSense::ALONG })
         .unwrap();
     (body, created.face)
 }

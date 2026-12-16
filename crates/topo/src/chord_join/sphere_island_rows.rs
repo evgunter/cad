@@ -373,7 +373,7 @@ fn a_random_sphere_island_winds_as_its_stereographic_oracle_does() {
                     let m = first.carrier.mid_point(0.0, first.end);
                     let travel = first.carrier.deriv(0.5 * first.end);
                     let radial = (m - f.o) / r;
-                    let outward = geom_brep::OutwardNormal::from_chart(radial, sense).vec();
+                    let outward = geom_brep::OutwardNormal::from_chart(radial, geom_brep::FaceSense::of_same_sense(sense)).vec();
                     let left = outward.cross(travel).normalize();
                     let x = m + left * (1e-4 * r);
                     let x = f.o + (x - f.o).normalize() * r;
@@ -382,7 +382,7 @@ fn a_random_sphere_island_winds_as_its_stereographic_oracle_does() {
                     } else {
                         Sign::Negative
                     };
-                    let (mut body, face, key) = sheet(s, sense);
+                    let (mut body, face, key) = sheet(s, geom_brep::FaceSense::of_same_sense(sense));
                     assert_island_in_face(&body, face, s, &island);
                     let ring = empty_ring(&mut body, face, island.corners[c]);
                     let mut halves: Vec<crate::construction::MevCreated> = Vec::new();
@@ -614,7 +614,7 @@ fn a_winding_no_path_decides_escalates_with_the_first_reading() {
         let (t0, t1) = (closing.param_start, closing.param_end);
         let q = closing.carrier.mid_point(t0, t1);
         let left = quadric
-            .outward(q, true)
+            .outward(q, geom_brep::FaceSense::ALONG)
             .cross(closing.carrier.deriv(geom::mid_param(t0, t1)) * (t1 - t0));
         let mut arcs = run_loop_arcs(
             &body,

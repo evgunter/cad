@@ -326,7 +326,7 @@ fn twin_on_the_carrier(b: &mut Body<f64>, face: FaceKey) -> FaceKey {
     let twin = b.faces().map(|(k, _)| k).find(|&k| k != face).unwrap();
     b.lifting_rechart_refusals_for_tests(|b| {
         b.set_face_surfaces_describing(
-            vec![crate::construction::Rechart::new(carrier, twin, true)],
+            vec![crate::construction::Rechart::new(carrier, twin, geom_brep::FaceSense::ALONG)],
             &[],
             Tol::witness(),
         )

@@ -86,7 +86,7 @@ fn cube_topped(surface: Surface<f64>) -> (Body<f64>, FaceKey) {
                 Tol::witness(),
             )
             .expect("the bowed patch's offset certifies"),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
         _ => FaceSurface::New {
             surface,

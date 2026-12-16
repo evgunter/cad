@@ -837,12 +837,12 @@ mod tests {
             let zone = |hi: f64, lo: f64, u: Vec3<f64>, n: usize| {
                 let mut e = rim(hi, x, 1, f(false), 1);
                 e.extend(rim(lo, u, n, f(true), 10));
-                face(sense, e)
+                face(geom_brep::FaceSense::of_same_sense(sense), e)
             };
             let ringed = |rim_at: f64, pole: Vec3<f64>, ring: f64| {
                 let mut e = rim(rim_at, x, 1, f(true), 1);
                 e.push(circle_arc(pole, ring, z, (0.0, TAU), f(false), 20));
-                face(sense, e)
+                face(geom_brep::FaceSense::of_same_sense(sense), e)
             };
             let mut push = |what: &str, r| shapes.push((format!("sense {sense}: {what}"), r));
             push("zone, seams opposite", zone(0.6, 1.2, mx, 1));
@@ -865,10 +865,10 @@ mod tests {
                 "hemisphere ringed beside its great rim",
                 ringed(FRAC_PI_2, pole_at(1.4, 0.3), 0.1),
             );
-            push("tiny cap", face(sense, rim(1e-4, x, 1, f(true), 1)));
+            push("tiny cap", face(geom_brep::FaceSense::of_same_sense(sense), rim(1e-4, x, 1, f(true), 1)));
             push(
                 "all but a tiny cap",
-                face(sense, rim(1e-4, x, 1, f(false), 1)),
+                face(geom_brep::FaceSense::of_same_sense(sense), rim(1e-4, x, 1, f(false), 1)),
             );
         }
         for (what, region) in shapes {
@@ -1328,7 +1328,7 @@ mod tests {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1793,7 +1793,7 @@ mod tests {
         turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
     ) -> (SphereFaceRegion<T>, faces::Shape) {
         let shape = faces::lune(1.0, w_deg.to_radians(), core::f64::consts::FRAC_PI_2, false);
-        let region = faces::build::<T>(&shape.specs, 0.0, SLIM_CENTRE, SLIM_RADIUS, true, turn);
+        let region = faces::build::<T>(&shape.specs, 0.0, SLIM_CENTRE, SLIM_RADIUS, geom_brep::FaceSense::ALONG, turn);
         (region, shape)
     }
 
@@ -1884,7 +1884,7 @@ mod tests {
             for shape in &shapes {
                 for sense in [true, false] {
                     let region =
-                        faces::build::<T>(&shape.specs, 0.0, SLIM_CENTRE, SLIM_RADIUS, sense, turn);
+                        faces::build::<T>(&shape.specs, 0.0, SLIM_CENTRE, SLIM_RADIUS, geom_brep::FaceSense::of_same_sense(sense), turn);
                     for &q in &queries {
                         let (inside, d) = (shape.truth)(q);
                         if d * SLIM_RADIUS <= 20.0 * band.escalate() {

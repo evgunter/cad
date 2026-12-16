@@ -3339,8 +3339,8 @@ mod smooth_arm_rows {
             panic!("the section face is planar");
         };
         let normal = carrier_frame.axis();
-        let outward_up = (normal.z > 0.0) == sense_self;
-        body.get_face_mut(other).unwrap().sense = outward_up;
+        let outward_up = (normal.z > 0.0) == sense_self.same_sense();
+        body.get_face_mut(other).unwrap().sense = geom_brep::FaceSense::of_same_sense(outward_up);
         let curve = body.get_curve_geom(e.curve).unwrap().certified().unwrap();
         let (t0, t1) = curve.params();
         let (p0, p1) = (curve.carrier().eval(t0), curve.carrier().eval(t1));

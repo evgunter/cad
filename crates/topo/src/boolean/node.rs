@@ -806,7 +806,7 @@ mod tests {
         let axis = frame.axis();
         let w = p - Point3::new(0.0, 0.0, 0.0);
         let radial = w - axis * w.dot(axis);
-        let out = geom_brep::OutwardNormal::from_chart(radial, rod);
+        let out = geom_brep::OutwardNormal::from_chart(radial, geom_brep::FaceSense::of_same_sense(rod));
         let faces = (FaceKey::default(), FaceKey::default());
         bisector_datum(planes, plane, (piercing, faces), p, (pierced, out), band())
             .map(|d| d.map(|d| d.vec()))

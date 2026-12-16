@@ -1258,7 +1258,7 @@ fn spline_wall_face(base: f64) -> (Body<f64>, FaceKey, geom::Surface<f64>) {
             vec![crate::construction::Rechart::new(
                 surface.clone(),
                 face,
-                true,
+                geom_brep::FaceSense::ALONG,
             )],
             &[],
             tol(),

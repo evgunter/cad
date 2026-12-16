@@ -85,7 +85,7 @@ fn cylinder(edges: Vec<Edge<f64>>) -> RuledFaceRegion<f64> {
     RuledFaceRegion {
         charted,
         surface,
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
         reach: reach_of(&surface, 1.0),
         edges,
     }
@@ -266,7 +266,7 @@ fn cone(edges: Vec<Edge<f64>>, scale: f64) -> RuledFaceRegion<f64> {
     RuledFaceRegion {
         charted,
         surface,
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
         reach: reach_of(&surface, scale),
         edges,
     }
@@ -376,7 +376,7 @@ fn cone_faces_read_their_regions_through_the_apex() {
 #[test]
 fn a_reversed_face_reads_the_same_region() {
     let band = RuledFaceRegion {
-        sense: false,
+        sense: geom_brep::FaceSense::AGAINST,
         ..cylinder(vec![
             rim(1, 0.0, 1.0, (0.0, TAU), false),
             rim(2, 1.0, 1.0, (0.0, TAU), true),
@@ -785,7 +785,7 @@ fn cone_window(
     RuledFaceRegion {
         charted,
         surface,
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
         reach: reach_of(&surface, 2.0),
         edges: vec![
             cone_rim(1, vs.0, us, true),
@@ -828,7 +828,7 @@ fn a_ruled_faces_answer_about_the_bands_zero_depends_on_no_chart_frame() {
             RuledFaceRegion {
                 charted,
                 surface,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 reach: reach_of(&surface, 1.0),
                 edges: window(1, us, zs, false),
             }

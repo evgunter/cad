@@ -11699,7 +11699,7 @@ mod tests {
                         ),
                         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -12433,7 +12433,7 @@ mod spline_seam_rows {
             let (body, faces, edge) = two_spline_faces(top);
             let reverted = body.revert().unwrap();
             assert!(
-                faces.iter().all(|&f| !reverted.get_face(f).unwrap().sense),
+                faces.iter().all(|&f| (!reverted.get_face(f).unwrap().sense).same_sense()),
                 "both reverted faces are sense-false"
             );
             assert_eq!(reading(&body, edge), Ok(want), "as built");

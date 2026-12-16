@@ -2453,7 +2453,7 @@ pub(crate) fn oblique_rim_wall_from<T: geom_core::Decide + crate::props::AtRestP
                 ),
                 radius: geom::Radius::fixture(one, tol),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -2968,7 +2968,7 @@ pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>,
             vec![crate::construction::Rechart::new(
                 geom::Surface::Nurbs(std::sync::Arc::new(top)),
                 cube.top_face,
-                true,
+                geom_brep::FaceSense::ALONG,
             )],
             &redescriptions,
             geom_core::Tol::witness(),

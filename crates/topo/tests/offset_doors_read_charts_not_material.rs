@@ -207,7 +207,7 @@ fn moves_by_chart(door: &str, offset: impl Fn(&mut Body<f64>, f64)) {
         let what = format!("{door}, {row}");
         let f = body.get_face(top(&body)).unwrap();
         assert_eq!(
-            (top_normal_z(&body), f.sense),
+            (top_normal_z(&body), f.sense.same_sense()),
             (normal_z, sense),
             "{what}: the top chart's normal and the face's sense"
         );

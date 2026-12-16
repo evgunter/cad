@@ -154,7 +154,7 @@ fn body_with_rung3_edge() -> Rung3Scaffold {
                     ),
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -171,7 +171,7 @@ fn body_with_rung3_edge() -> Rung3Scaffold {
                     ),
                     radius: geom::Radius::fixture(0.08, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -347,7 +347,7 @@ fn a_rational_carrier_splits_with_a_metered_interiority() {
                     ),
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -363,7 +363,7 @@ fn a_rational_carrier_splits_with_a_metered_interiority() {
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -454,7 +454,7 @@ fn a_rational_carrier_splits_with_a_metered_interiority() {
                     ),
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -470,7 +470,7 @@ fn a_rational_carrier_splits_with_a_metered_interiority() {
                         Vec3::new(1.0, 0.0, 0.0),
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

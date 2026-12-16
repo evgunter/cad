@@ -1688,7 +1688,7 @@ mod tests {
                 Vec3::new(0.5f64.cos(), 0.0, -0.5f64.sin()),
                 geom_brep::FaceSense::ALONG,
             ),
-            FaceBend::at(&cone, true, o),
+            FaceBend::at(&cone, geom_brep::FaceSense::ALONG, o),
             f64::MAX,
         );
         assert!(
@@ -2025,7 +2025,7 @@ mod tests {
                     _ => seed,
                 };
                 let p = foot(&s, seed);
-                let n_out = geom_brep::implicit_outward_normal(&s, trial % 2 == 0, p);
+                let n_out = geom_brep::implicit_outward_normal(&s, geom_brep::FaceSense::of_same_sense(trial % 2 == 0), p);
                 let n = n_out.vec();
                 if !n.x.is_finite() || geom_brep::implicit_residual(&s, p).abs() > 1e-13 {
                     continue;
@@ -2033,7 +2033,7 @@ mod tests {
                 let r = Vec3::new(rng(&mut st) - 0.5, rng(&mut st) - 0.5, rng(&mut st) - 0.5);
                 let d = (r - n * r.dot(n)).normalize();
                 let datum =
-                    FaceDatum::of_face(n_out, FaceBend::at(&s, trial % 2 == 0, p), f64::MAX);
+                    FaceDatum::of_face(n_out, FaceBend::at(&s, geom_brep::FaceSense::of_same_sense(trial % 2 == 0), p), f64::MAX);
                 let kind = trial % 3;
                 let (reach, dir, at): (BoundSupport<f64>, Vec3<f64>, PointAt) = match kind {
                     0 => (
@@ -2088,7 +2088,7 @@ mod tests {
                                 fixture_lever(0.5),
                                 d,
                                 own_n,
-                                FaceBend::at(&own, true, p),
+                                FaceBend::at(&own, geom_brep::FaceSense::ALONG, p),
                             ),
                             d,
                             Box::new(move |l| c + ((p + d * l) - c).normalize() * rad),
@@ -2192,7 +2192,7 @@ mod tests {
             let sense = outward.dot(geom_brep::implicit_gradient(s, p)) > 0.0;
             let face = FaceDatum::of_face(
                 OutwardNormal::from_chart(outward, geom_brep::FaceSense::ALONG),
-                FaceBend::at(s, sense, p),
+                FaceBend::at(s, geom_brep::FaceSense::of_same_sense(sense), p),
                 f64::MAX,
             );
             match read_side(d, r, face, Reading::plain(band())).unwrap() {
@@ -2335,7 +2335,7 @@ mod tests {
         ));
         for own in [z, -z] {
             let bisector =
-                BoundSupport::bisector(fixture_lever(0.5), x, own, FaceBend::at(&sph, true, p));
+                BoundSupport::bisector(fixture_lever(0.5), x, own, FaceBend::at(&sph, geom_brep::FaceSense::ALONG, p));
             let FirstOrder::Tied(tie) = read(x, bisector, face, Reading::plain(band())).unwrap()
             else {
                 panic!("a bisector in the tangent plane ties");
@@ -2527,7 +2527,7 @@ mod tests {
                 OutwardNormal::from_chart(m, geom_brep::FaceSense::ALONG),
             ));
             let bisector =
-                BoundSupport::bisector(fixture_lever(arm), d, z, FaceBend::at(&cylinder, true, p));
+                BoundSupport::bisector(fixture_lever(arm), d, z, FaceBend::at(&cylinder, geom_brep::FaceSense::ALONG, p));
             let FirstOrder::Tied(tie) = read(d, bisector, face, Reading::plain(band())).unwrap()
             else {
                 panic!("the bisector lies in the plane at first order");
@@ -2610,11 +2610,11 @@ mod tests {
                     (t.normalize(), Vec3::zero())
                 };
                 let p = o + t * rad + along;
-                let n_out = geom_brep::implicit_outward_normal(&s, sense, p);
+                let n_out = geom_brep::implicit_outward_normal(&s, geom_brep::FaceSense::of_same_sense(sense), p);
                 let n = n_out.vec();
                 let r = Vec3::new(rng(&mut st) - 0.5, rng(&mut st) - 0.5, rng(&mut st) - 0.5);
                 let d = (r - n * r.dot(n)).normalize();
-                let datum = FaceDatum::of_face(n_out, FaceBend::at(&s, sense, p), f64::MAX);
+                let datum = FaceDatum::of_face(n_out, FaceBend::at(&s, geom_brep::FaceSense::of_same_sense(sense), p), f64::MAX);
                 let kn = datum.bend.section(d, n).unwrap();
                 let th = rng(&mut st) * core::f64::consts::TAU;
                 let toward = n * th.cos() + n.cross(d) * th.sin();

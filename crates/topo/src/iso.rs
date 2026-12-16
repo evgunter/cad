@@ -363,7 +363,7 @@ fn face_desc(body: &Body<f64>, face: FaceKey, loop_min: &SecondaryMap<LoopKey, u
 /// A face's orientation sense as a single character (`+` agreeing with
 /// the chart normal, `-` reversed).
 fn sense_token(body: &Body<f64>, face: FaceKey) -> char {
-    if body.get_face(face).expect("face resolves").sense {
+    if (body.get_face(face).expect("face resolves").sense).same_sense() {
         '+'
     } else {
         '-'

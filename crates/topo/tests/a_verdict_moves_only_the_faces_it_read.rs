@@ -80,7 +80,7 @@ fn plane_beyond(body: &topo::Body<f64>, up: bool, x0: f64) -> [f64; 6] {
             continue;
         };
         let (origin, normal) = (frame.origin(), frame.axis());
-        let outward = if face.sense { normal.z } else { -normal.z };
+        let outward = if face.sense.same_sense() { normal.z } else { -normal.z };
         if (outward > 0.9) != up || outward.abs() < 0.9 {
             continue;
         }
@@ -303,7 +303,7 @@ fn a_chain_of_glued_pairs_is_read_as_one_class() {
                         return false;
                     };
                     let normal = frame.axis();
-                    let outward = if face.sense { normal.z } else { -normal.z };
+                    let outward = if face.sense.same_sense() { normal.z } else { -normal.z };
                     (if up { outward > 0.9 } else { outward < -0.9 })
                         && face_points(&u, f)
                             .iter()

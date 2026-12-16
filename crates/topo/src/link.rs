@@ -1820,7 +1820,7 @@ impl<T: Real> FaceSector<T> {
             sector,
             face: LinkFace {
                 surface,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 clear: None,
                 tangent: None,
             },

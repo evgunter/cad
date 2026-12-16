@@ -2304,7 +2304,7 @@ fn beyond(
             // A concave face (a bore) has its material outside the
             // carrier, so the region past it is the solid cylinder; a
             // convex one (a pin) the tube around it.
-            let loops = if sense {
+            let loops = if sense.same_sense() {
                 vec![circle(radius + 2.0 * span), circle(radius)]
             } else {
                 vec![circle(radius)]

@@ -100,7 +100,7 @@ fn sheet_up_to(
         "a sheet's rulings run from {a0} to {a1}, in increasing azimuth"
     );
     // The loop rule ([`super::island_rows`]).
-    let (a0, a1) = if sense { (a0, a1) } else { (a1, a0) };
+    let (a0, a1) = if sense.same_sense() { (a0, a1) } else { (a1, a0) };
     let lo = 0.05;
     let mut body = Body::<f64>::new();
     let start = on_nappe(f, lo, a0);
@@ -320,8 +320,8 @@ fn a_cone_ring_run_winds_its_island_as_the_oracle_does() {
                     for (name, island, step) in islands(f, &surface) {
                         let island = if back { reversed(island) } else { island };
                         for r in 0..island.edges.len() {
-                            let want = oracle_winding(&surface, sense, &island, r, step);
-                            let (mut body, face, key) = sheet(f, surface.clone(), sense);
+                            let want = oracle_winding(&surface, geom_brep::FaceSense::of_same_sense(sense), &island, r, step);
+                            let (mut body, face, key) = sheet(f, surface.clone(), geom_brep::FaceSense::of_same_sense(sense));
                             let (run, closing) =
                                 run_from(&mut body, (face, key), (&island, false), r);
                             let spec = edge_spec(&mut body, key, &closing);
@@ -360,7 +360,7 @@ fn a_cone_ring_run_winds_its_island_as_the_oracle_does() {
 #[test]
 fn an_island_that_leaves_its_face_is_refused() {
     let f = frames()[0];
-    let surface = cone(f, geom_brep::FaceSense::AGAINST);
+    let surface = cone(f, (geom_brep::FaceSense::AGAINST).same_sense());
     let island = lune(f, &surface, 1.0);
     let mut planted = 0;
     for (a, hi) in [
@@ -509,7 +509,7 @@ fn offsets_through_the_band() -> impl Iterator<Item = f64> {
 #[test]
 fn a_path_escalating_by_a_corner_hands_the_winding_to_the_next() {
     let f = frames()[0];
-    let surface = cone(f, geom_brep::FaceSense::AGAINST);
+    let surface = cone(f, (geom_brep::FaceSense::AGAINST).same_sense());
     let island = sector(f, &surface);
     let want = oracle_winding(&surface, geom_brep::FaceSense::ALONG, &island, 2, 1e-4);
     let (h_c, az_c) = height_azimuth(f, island.corners[0]);
@@ -607,7 +607,7 @@ fn wall_off(
 #[test]
 fn a_path_escalating_by_a_corner_hands_re_homing_to_the_next() {
     let f = frames()[0];
-    let surface = cone(f, geom_brep::FaceSense::AGAINST);
+    let surface = cone(f, (geom_brep::FaceSense::AGAINST).same_sense());
     let quadric = Quadric::of(&surface).unwrap();
     let (lune, sector) = (lune(f, &surface, 1.0), sector(f, &surface));
     let mut escalated = [0; 2];
@@ -803,7 +803,7 @@ fn the_arrival_arc_reads_its_second_meeting_with_the_closing_chord() {
         .into_iter()
         .map(|s| frames()[usize::from(s < 1.0)].scaled(s))
     {
-        let surface = cone(f, geom_brep::FaceSense::AGAINST);
+        let surface = cone(f, (geom_brep::FaceSense::AGAINST).same_sense());
         let island = sector(f, &surface);
         let (mut body, face, key) = sheet(f, surface.clone(), geom_brep::FaceSense::ALONG);
         let (run, closing) = run_from(&mut body, (face, key), (&island, false), 3);

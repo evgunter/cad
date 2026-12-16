@@ -21,7 +21,7 @@ fn circle_crossings(
     band: Band,
 ) -> Result<Vec<Crossing<f64>>, TraceFault> {
     let circle = (center, axis, u_ref * radius);
-    circle_crossings_to(surface, sense, circle, band, |_| None)
+    circle_crossings_to(surface, geom_brep::FaceSense::of_same_sense(sense), circle, band, |_| None)
 }
 
 fn band() -> Band {
@@ -82,7 +82,7 @@ fn a_line_enters_and_leaves_a_ball_in_the_faces_sense() {
         )
         .expect("two crossings")
     };
-    let out = ray(true);
+    let out = ray(geom_brep::FaceSense::ALONG);
     assert_eq!(
         out.iter().map(|c| c.passage).collect::<Vec<_>>(),
         [Passage::Enter, Passage::Leave]
@@ -94,7 +94,7 @@ fn a_line_enters_and_leaves_a_ball_in_the_faces_sense() {
         out[0].outward.x < 0.0 && out[1].outward.x > 0.0,
         "out of the ball"
     );
-    let hole = ray(false);
+    let hole = ray(geom_brep::FaceSense::AGAINST);
     assert_eq!(
         hole.iter().map(|c| c.passage).collect::<Vec<_>>(),
         [Passage::Leave, Passage::Enter]

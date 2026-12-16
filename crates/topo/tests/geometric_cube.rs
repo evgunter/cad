@@ -132,7 +132,7 @@ fn without_the_top_cap_tier3_rejects_the_nurbs_seed() {
     let t = geometric_cube::<f64>(Tol::witness());
     let mut body = t.body;
     let seed_face = t.seed.face;
-    body.set_face_surface(seed_face, FaceSurface::Pending { sense: true })
+    body.set_face_surface(seed_face, FaceSurface::Pending { sense: geom_brep::FaceSense::ALONG })
         .unwrap();
     assert_eq!(validate_closed(&body), Ok(()));
     let errs = validate_geometric(&body, Tol::witness()).unwrap_err();
@@ -324,7 +324,7 @@ fn near_tangent_intersection_attachment_escalates() {
                         Vec3::unit_x(),
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             Tol::witness(),
         )
@@ -341,7 +341,7 @@ fn near_tangent_intersection_attachment_escalates() {
                         Vec3::unit_x(),
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -410,7 +410,7 @@ fn a_minted_chords_refusal_names_the_minted_edge() {
                         Vec3::unit_x(),
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             Tol::witness(),
         )

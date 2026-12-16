@@ -37,7 +37,7 @@ fn split_dome() -> (Body<f64>, EdgeKey) {
                 frame: geom::Frame::new(o, x, z),
                 radius: geom::Radius::fixture(1.0, tol),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

@@ -330,7 +330,7 @@ fn ring_split_mef_keeps_the_ring_on_the_old_face() {
     let surface_c = body.add_pending_surface();
     let face_c = body.add_face(
         Face {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             surface: surface_c,
             outer: loop_c,
             rings: vec![],

@@ -562,7 +562,7 @@ pub(crate) fn ngon_pillow(n: usize, tol: Tol) -> NgonPillow {
     );
     let face_a = body.add_face(
         Face {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             surface: surface_a,
             outer: loop_a,
             rings: vec![],
@@ -572,7 +572,7 @@ pub(crate) fn ngon_pillow(n: usize, tol: Tol) -> NgonPillow {
     );
     let face_b = body.add_face(
         Face {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             surface: surface_b,
             outer: loop_b,
             rings: vec![],
@@ -872,7 +872,7 @@ pub(crate) fn raw_prism(n: usize, tol: Tol) -> RawPrism {
     let mut face = |surface: SurfaceKey, outer: LoopKey| {
         body.add_face(
             Face {
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 surface,
                 outer,
                 rings: vec![],
@@ -1007,7 +1007,7 @@ pub(crate) fn mvfs_state() -> MvfsState {
     );
     let face = body.add_face(
         Face {
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             surface,
             outer: lone_loop,
             rings: vec![],
@@ -1498,7 +1498,7 @@ pub(crate) fn approx_faced_body<T: geom_core::Decide>() -> (Body<T>, FaceKey) {
                 &bowed_offset_fitted(),
                 geom_core::Tol::witness(),
             ),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the seed face takes a fresh surface");
@@ -1593,7 +1593,7 @@ mod tests {
                 "face",
                 Box::new(|b| {
                     let face = Face {
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                         surface: s.surface,
                         outer: s.lone_loop,
                         rings: vec![],
