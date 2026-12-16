@@ -17729,14 +17729,32 @@ impl Psi {
                 let Some(j) = run else {
                     return Some(off(root));
                 };
+                let mode = std::env::var("TMP_RJ").unwrap_or_default();
+                let sigma = if mode == "flip" { -j.onward } else { j.onward };
                 let onward = |q: Point3<Interval>| {
-                    enclosure_sign_as(t.dot(p - q) * at(j.onward), SELF_INTERSECTION_GRAPH)
+                    enclosure_sign_as(t.dot(p - q) * at(sigma), SELF_INTERSECTION_GRAPH)
                 };
-                Some(match (onward(j.from), onward(j.onto)) {
-                    (Some(Sign::Negative), Some(Sign::Negative)) => off(root),
-                    (Some(Sign::Positive), Some(Sign::Positive)) => off(j.onto),
-                    _ => hull(off(root), off(j.onto)),
-                })
+                let from_q = if mode == "root_for_from" { root } else { j.from };
+                let (f, o) = (onward(from_q), onward(j.onto));
+                let (n, ps) = (Some(Sign::Negative), Some(Sign::Positive));
+                let (edge_side, run_side) = match mode.as_str() {
+                    "fromonly" => (f == n, f == ps && o == ps),
+                    "ontoonly" => (f == n && o == n, o == ps),
+                    _ => (f == n && o == n, f == ps && o == ps),
+                };
+                let (a, b) = if mode == "swap" { (off(j.onto), off(root)) } else { (off(root), off(j.onto)) };
+                let v = match mode.as_str() {
+                    "conceded" => Some(off(root)),
+                    "refuse" => (onward(root) == n).then(|| off(root)),
+                    "allhull" => Some(hull(off(root), off(j.onto))),
+                    _ => Some(if edge_side { a } else if run_side { b } else { hull(off(root), off(j.onto)) }),
+                };
+                if let Some(path) = std::env::var_os("TMP_LOG") {
+                    use std::io::Write;
+                    let mut fl = std::fs::OpenOptions::new().create(true).append(true).open(path).expect("log");
+                    writeln!(fl, "TMPRJ test={} edge_side={edge_side} run_side={run_side}", std::thread::current().name().unwrap_or("?")).expect("write");
+                }
+                v
             }
             Self::Linear { .. } | Self::Carrier(_) => self.value(p),
         }
@@ -21975,7 +21993,7 @@ fn graph_run(
     Some(RunReach {
         d: arc_deriv(other, reached),
         turn: at(at_vertex.away() * end.onward()),
-        onto: other.eval(at(held_to(u, reached))),
+        onto: other.eval(at(if std::env::var("TMP_RJ").as_deref() == Ok("onto_unheld") { u } else { held_to(u, reached) })),
     })
 }
 
@@ -21987,9 +22005,9 @@ fn graph_run(
 /// parameter.
 fn junction(carrier: &Curve3<Interval>, piece: (f64, f64), end: RunEnd, r: &RunReach) -> Junction {
     Junction {
-        from: carrier.eval(at(held_to(end.at, piece))),
+        from: carrier.eval(at(if std::env::var("TMP_RJ").as_deref() == Ok("from_unheld") { end.at } else { held_to(end.at, piece) })),
         onto: r.onto,
-        onward: end.onward(),
+        onward: if std::env::var("TMP_RJ").as_deref() == Ok("flipbuild") { -end.onward() } else { end.onward() },
     }
 }
 
@@ -28871,6 +28889,8 @@ mod presentation_rows {
         ];
         for length in [1e-3, 1.0, 1e3] {
             for &(what, roots, zero) in &legs {
+                if sign_on(&graph(length, roots), Some(&on), &quadrant, None, band()).is_some() != zero { eprintln!("TMPLEG red: {what}"); }
+                if std::env::var_os("TMP_RJ").is_some() { continue; }
                 assert_eq!(
                     sign_on(&graph(length, roots), Some(&on), &quadrant, None, band()).is_some(),
                     zero,
