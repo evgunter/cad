@@ -16,7 +16,6 @@
 //! - P3: the unbracketed other-crossing build, decoded and measured;
 //! - P6: unequal carriers, where the endorsed bound is a chain.
 #![allow(
-use geom_core::{Notation, Tell};
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
