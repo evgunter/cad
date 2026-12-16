@@ -858,7 +858,7 @@ fn a_boolean_on_a_torus_decides_no_ring() {
 /// `on_surface_circle_frame`, `curve_face_pose_belly_graze`,
 /// `curve_face_pose_plane_parallel`: what the boolean reads beyond tier 3
 /// is its at-rest walk's.
-const READINGS: [[(usize, usize); 3]; 2] = [[(0, 0); 3], [(127, 2), (113, 0), (15, 0)]];
+const READINGS: [[(usize, usize); 3]; 2] = [[(0, 0); 3], [(53, 0), (41, 1), (4, 0)]];
 
 /// **The refusal that stays.** The torus arm retires `KindUnsupported`
 /// for `Torus` and for nothing else; a spindle sheet's kind keeps the
