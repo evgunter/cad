@@ -3907,6 +3907,7 @@ fn coaxial_cone_torus<T: Decide>(
                 Sign::Positive
             ))
         };
+        // question-mark: not-a-search — the reach on each nappe; the section needs both.
         match decide("kot_reach", Margin::of(reach), band).map_err(SectionError::Escalated)? {
             Sign::Positive => {
                 let root = (reach * (r + d)).sqrt();

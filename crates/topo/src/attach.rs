@@ -694,6 +694,7 @@ impl<T: Decide> Body<T> {
                     out.push(edge);
                     break;
                 };
+                // question-mark: not-a-search — unvouched reads every edge.
                 self.edge_on_plane(door, edge, curve, (face, side), (plane, band))?;
             }
         }

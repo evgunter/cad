@@ -7287,6 +7287,8 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
                     margin,
                 }),
                 Ok(false) => out.apart.extend([(fa, fb), (fb, fa)]),
+                // discard: not-a-search — the detector's posture: a pair whose interiors do not
+                // decide is neither overlap nor apart, and the census reports what decided.
                 Err(_) => {}
             }
         }
