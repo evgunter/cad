@@ -635,11 +635,7 @@ This section is where that rule's parts live.
   edge, `u · box`. The check is a comparison against a constant, so the
   least admissible ε follows from K, and K < 2 is allowed at the price
   of a larger least ε. This is the one
-  statement about rounding, and no site charges it. A double-double
-  read, a short chain on stored in-box data rounded once, is admitted
-  as an `f64` read is, one precision up: its floor is the admission
-  floor with u² for u, read through the `Tolerance` door, and its sign
-  is definite only past that floor.
+  statement about rounding, and no site charges it.
 - **Re-posing, never charging.** A quantity a formula would divide by
   that can vanish (a sine, a radius, a determinant) is a pose decided
   first (coaxial, parallel, tangent), and the formula divides only on
@@ -668,9 +664,8 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   because the sum cancels, never from an expansion about a centre. A
   root is
   placed on the definite arm of its crossing's pose at the rounding
-  reach, or where the distance read in double-double on its two sides
-  decides opposite signs past the double-double floor; an unplaced root
-  refuses over the narrowest bracket `Interval` shows. A stored form that loses digits is re-minted in a
+  reach; an unplaced root refuses, as a tangency, over the narrowest
+  bracket `Interval` shows. A stored form that loses digits is re-minted in a
   well-conditioned form: a conic is one of a family of placements
   behind the one `Conic` reading, held about its centre or about a
   point of the arc it serves with its parameter zero there; its
