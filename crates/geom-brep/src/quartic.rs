@@ -433,6 +433,7 @@ pub fn depressed_quartic_roots<T: Decide>(
     let mut found = 0usize;
     for (a, c) in [f0, f1] {
         let inner = a.powi(2) - four * c;
+        // question-mark: not-a-search — both quadratic factors' splits; every root is needed.
         match decide(rows.split(), Margin::over_lever(inner, lever), band)? {
             Sign::Negative => continue,
             Sign::Zero => return Err(Unsettled::Tangency.into()),

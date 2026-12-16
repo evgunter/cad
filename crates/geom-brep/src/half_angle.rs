@@ -321,6 +321,8 @@ fn ladder_roots<T: Decide>(
     // state.
     match decide(rows.noise(), Margin::of(frame.noise_reading()), band) {
         Ok(Sign::Positive) => return Ok(()),
+        // discard: not-a-search — the noise meter's reading in the gap runs the ladder, which then
+        // reads (and keeps) its own margins; no search passes over it.
         Ok(Sign::Zero | Sign::Negative) | Err(_) => {}
     }
     let two = T::from_f64(2.0);

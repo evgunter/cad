@@ -1525,6 +1525,8 @@ pub(super) fn close_cuts<T: Decide + crate::props::AtRestPolicy>(
             continue;
         }
         let face = one_face(first);
+        // question-mark: not-a-search — every piece of a cut is closed, so a refusal on one is the
+        // op's.
         part_cut(body, first, (section, pieces), band, tol)?;
         closed.push(ClosedStrut::Parted { face, edge: first });
     }
@@ -3894,6 +3896,7 @@ fn slot_from_far_end<T: Decide>(
 ) -> Result<usize, BooleanError> {
     let mut count = 0;
     for (k, at) in placed.enumerate() {
+        // question-mark: which — slot_from_far_end names which slot.
         if parting_order(carrier, (t, at), band, &at_one_point)? {
             return Ok(k);
         }

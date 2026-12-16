@@ -828,6 +828,7 @@ fn cycles_pre_pass<T: geom::StoresFoot>(
     let mut read = Vec::new();
     for &cycle in cycles {
         let lk = cycle.key();
+        // question-mark: which — the per-loop place_off (its doc says so).
         let OnLoop { lp, edge: i, on } = match carrier_loop(cycle, ROWS.conic(), band)?
             .place_off(q, ROWS, band)
             .map_err(|e| ContainError::Escalated {

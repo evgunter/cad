@@ -697,6 +697,8 @@ where
         xs.push(P::dot(w, d));
         let y = P::dot(w, side_axis);
         ys.push(y);
+        // question-mark: not-a-search — ray_crossings is a crossing count over every vertex and
+        // edge.
         match decide(rows.side(), Margin::of(y), band)? {
             Sign::Zero => return Ok(None), // vertex on the ray line
             s => sides.push(s),
@@ -711,6 +713,8 @@ where
         }
         // Straddling: the crossing's advance along the ray.
         let advance = Margin::over_lever(xs[i] * ys[j] - xs[j] * ys[i], ys[j] - ys[i]);
+        // question-mark: not-a-search — ray_crossings is a crossing count over every vertex and
+        // edge.
         match decide(rows.advance(), advance, band)? {
             Sign::Positive => crossings += 1,
             Sign::Negative => {}

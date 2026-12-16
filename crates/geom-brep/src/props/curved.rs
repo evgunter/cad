@@ -5295,6 +5295,7 @@ fn pole_turning<T: Decide>(
     };
     let mut turning = lp.corners;
     for (arc, c) in lp.arcs.iter().zip(circulations) {
+        // question-mark: not-a-search — pole_turning sums every arc's turning.
         let full = pole_arc_full(arc.extent, arc.radius, band)?;
         let sweep = match (full, *c) {
             // Whole circulations of a turning, an angle by construction.
@@ -5806,6 +5807,7 @@ fn sphere_boundary<T: Decide>(
                 // alone shrinks by `cos v̄` toward the poles and merges
                 // distinct near-polar rims.
                 let level = UnitLevel(sin_v, cos_v);
+                // question-mark: not-a-search — sphere_boundary decides every edge's rim.
                 rims.push(Rim::decided(e, rim_dir(s, e.forward), level, r_c, band)?);
                 levels.push(level);
                 sides.push(IsoFamily::V);

@@ -640,6 +640,7 @@ fn places<T: Decide>(
                 }
                 tip_wraps((body, operand), (f, h), band)
             };
+            // question-mark: which — the side a corner holds names which corner answers.
             match corner_holds(d.placed_at(at_point), (out, back), wraps, normal, band)? {
                 Holds::Along => found.push(Place::Along(h)),
                 Holds::Tied { along_out } => {
@@ -831,6 +832,7 @@ fn place<T: Decide>(
     let mut corners = Vec::new();
     for (k, d) in readings.into_iter().enumerate() {
         let read = (d, k == 1);
+        // question-mark: which — the side a corner holds names which place answers.
         let Some((found, tied)) = places((body, operand), at, root, divisions, read, band)? else {
             return Ok(None);
         };

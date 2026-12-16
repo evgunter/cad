@@ -3580,6 +3580,9 @@ where
                 0 => first.clone(),
                 _ => match rung_feet(&foot, feet) {
                     Ok(path) => path,
+                    // discard: not-a-search — a finer rung whose foot projection does not converge
+                    // keeps the coarser rung's image, a structure choice the image's certificate
+                    // then reads; the first rung's foot refuses.
                     Err(_) => break,
                 },
             };

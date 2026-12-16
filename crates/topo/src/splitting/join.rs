@@ -804,6 +804,8 @@ fn conic_pairs<T: Decide>(
         let mut cut = None;
         for k in 1..n {
             let step = gap(&walk, order[k], order[k - 1]);
+            // question-mark: which — the first cut rotates the pairing (PR 6553's place_off ruling;
+            // the comment above the loop says so).
             if decide("split_join_line_gap", Margin::of(step), band).map_err(escalate)?
                 != Sign::Zero
             {

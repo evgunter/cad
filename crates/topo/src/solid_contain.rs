@@ -2281,6 +2281,7 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
             //   held as f64): a fixed ray direction of the schedule
             let d = UnitVec3::squared(r.map(T::from_f64));
+            // question-mark: premise — `missed_side` is read only where `cast_ray` found no hit.
             match cast_ray(body, &geos, ball, d, band)? {
                 Some(side) => Ok(side),
                 None => missed_side(body, sel, band, tol, &read),
@@ -4343,6 +4344,8 @@ pub(crate) fn ray_crossings<T: geom_brep::ScalarLanes>(
         // The cosine levered by the selection's ball: how far the ray
         // rises off the plane over every length at which it could meet
         // the face ([`selection_ball`]).
+        // question-mark: not-a-search — ray_crossings' denominator: a crossing count needs every
+        // face (point_in_faces' on-face reads climb).
         let outward = decide(rows.denom(), Margin::levered(denom, arm), band).map_err(escalate)?;
         if outward == Sign::Zero {
             // A ray parallel to the plane within the band rises off it

@@ -1660,6 +1660,9 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     let roots = match plane_roots(&p, &sec.plane, arrival, band) {
                         Ok(PlaneMeet::Meets(roots)) => roots,
                         Ok(PlaneMeet::Along) => {
+                            // question-mark: premise — `misses_in_plane` is read only where
+                            // `plane_roots` found the planes grazing (its apart arm answers past a
+                            // plane meeting in band, with no `?`).
                             if let LoopArc::Conic(conic) = arc
                                 && !arrival
                                 && misses_in_plane(&p, conic, slack, band)?
@@ -1848,6 +1851,8 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     // Either end decided on the plane lets the miss answer
                     // without the other end, so the miss is read before
                     // either end's refusal; past it, both ends are needed.
+                    // question-mark: premise — `segment_misses` is read on an end already decided
+                    // on the plane; an arm that reads a segment's two ends reads them together.
                     if [s0, s1].contains(&Ok(Sign::Zero))
                         && let LoopArc::Conic(conic) = arc
                         && segment_misses((from, to), conic, slack, band)?
@@ -1856,6 +1861,8 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     }
                     let (s0, s1) = (s0?, s1?);
                     if s0 == Sign::Zero && s1 == Sign::Zero {
+                        // question-mark: premise — the lead's length is read on an end already
+                        // decided on the plane.
                         let point =
                             decide_m("split_ring_path_lead_point", Margin::of((to - from).norm()))?
                                 == Sign::Zero;

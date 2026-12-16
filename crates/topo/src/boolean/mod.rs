@@ -2980,6 +2980,7 @@ pub(crate) fn vertex_at<T: Decide>(
     band: Band,
 ) -> Result<Option<(crate::entity::VertexKey, MarginDiag)>, Indeterminate> {
     for (v, q) in body.vertex_points() {
+        // question-mark: which — vertex_at names which vertex is at the point.
         if let Some(margin) = one_vertex_at(p, q, band)? {
             return Ok(Some((v, margin)));
         }

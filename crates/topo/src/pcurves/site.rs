@@ -1070,6 +1070,7 @@ pub(crate) fn site_rows<T: Decide>(
                             ),
                         },
                     };
+                    // question-mark: not-a-search — site_rows reads every half's pcurve.
                     let pcurve = chart_pcurve_over_ends(&carrier, t0, t1, ends, surface, band)?;
                     Ok(WalkItem {
                         image: SiteImage::Derived((carrier, ChartImage::Image { pcurve, t0, t1 })),
