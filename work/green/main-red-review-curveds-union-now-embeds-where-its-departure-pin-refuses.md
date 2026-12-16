@@ -29,3 +29,17 @@ Hosted probes, slow set: run 49573033072 at the default ε, 49573049683 at 1e-12
 - **The strut sibling `a_split_through_a_wrap_edges_vertex::the_strut_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor`** passes at the default ε and at 1e-12. At 1e-6 it now reads `tilt -0.4, offset 9e-7: A ∪ B … Refused(Budget { stop: Depth { max_cell_depth: 40 }, a: 2v1, b: 5v3 })`: back at the depth floor, where EMBED's row has it parted.
 
 So the two pins moved in opposite directions, and EMBED's `a-curved-cell-parted-at-the-depth-floor-leaves-its-union-refusing-departure-at-the-shared-section-edge` needs both read together. PICKUP did not take this: it needs a bisect and a judgment of the support search's reach, which is EMBED's and EMBEDWALK's.
+
+## 2026-12-16 — re-read with the gate's ask logged (EMBEDWALK `curved-remeasure`)
+
+On main `3ca3f2c139` (hosted probe runs 49874311384 at the default
+ε, 49874426253 at 1e-9, 49874476301 at 1e-12, 49874379425 at 1e-6),
+the review pin's 5 asks all read `Embedded` at the default ε, 1e-9
+and 1e-12, and the pin fails as above. At 1e-6 it asks nothing. The
+strut pin passes at all four ε, 1e-6 included: 18 `Embedded` and 6
+`Departure` at Cylinder `2v1` / Plane `5v3`. Its 1e-6 `Budget(Depth)`
+of 2026-12-15 did not recur. Nothing in `review_curved` itself refuses
+at the old floor pair. The witness's own budget refusals are now
+elsewhere, on EMBEDWALK's
+`curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented`.
+
