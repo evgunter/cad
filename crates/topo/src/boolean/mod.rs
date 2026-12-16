@@ -135,6 +135,8 @@ fn pierces_refused(
 
 #[cfg(test)]
 mod cone_frame_rows;
+#[cfg(test)]
+mod cone_fuzz;
 pub mod contact_verify;
 mod discard;
 #[cfg(feature = "door-tier3-meter")]
