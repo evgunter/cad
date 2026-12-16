@@ -2,7 +2,9 @@
 id: a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run
 kind: issue
 title: A periodic chart's corner of two shared arcs of one curve is read as one run on a cylinder (periodic-both-shared), a cone (PR 8806) and a torus (the fat corner bar, fat-bar)
-status: review
+status: closed
+closed: 2026-12-16
+pr: 9443
 branch: embedchart/fat-bar
 opened: 2026-12-03
 priority: P1
@@ -194,7 +196,6 @@ five poses at both scalars
 (`a_torus_wall_corner_against_its_cutting_plane::the_fat_one_face_ring_holds_its_corner_bars_at_its_vertex_in_every_pose`).
 The 12 refusals left are the seamed torus's
 (`two-torus-faces-across-a-seam-in-the-seamed-fat-torus-are-both-unpresented-at-the-seam`).
-The cone half of this row is still open.
 
 ## 2026-12-16: the cone half re-measured
 
@@ -217,3 +218,11 @@ with the carrier arm of main, before this PR. The row's two
 `self_intersection_proves_injectivity` cone witnesses are no longer in
 the tree under those names. So the cone's both-shared corner is read,
 and nothing measured waits on this row. It closes when PR 9443 merges.
+
+## Closed (2026-12-16, PR 9443)
+
+PR 9443 merged at `e905b93a7a` after dual Opus review and one fix pass.
+- The torus half: the guard lift (`walls_run`) and the carrier arm's run read (`Curved::run_zero`, a run signed only where its next edge's own image is zero at the band over its whole span). The fat bar moves from 241 / 24 to 253 / 12, with no `Crosses`.
+- The cone half: landed earlier by PR 8806 (`ruled_run`). Re-measured as byte-identical to main.
+- Every next-image form is pinned with a negative and a crossing (Cap, Wall, Harmonic). Every mutant is red, M1–M7 and M10.
+- Residue: the seamed torus's 12 refusals (`two-torus-faces-across-a-seam-in-the-seamed-fat-torus-are-both-unpresented-at-the-seam`, P2) and the stuck typing (`a-face-whose-both-shared-run-the-carrier-signs-is-still-typed-stuck-by-unsigned-against`, P3).
