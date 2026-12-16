@@ -240,12 +240,12 @@ solid each test builds); `E` is `Embedded`.
   do not build. That is GREEN's
   `main-red-review-curveds-union-now-embeds-where-its-departure-pin-refuses`.
 - **The trimmed vertex** embeds at every ε (PR 8948).
-- **The fillet overrun** embeds at every ε. Bisected (first-parent
-  merges, default ε, the overrun row alone): it still refuses 2 asks at
-  Cylinder `5v3` / Plane `8v1` at PR 8945's merge `d43464bdf1` (run
-  49903030918) and embeds from `e191cbd4b1` on (49903058661). See EMBED's
-  `a-curved-faces-corner-cell-has-no-part-reading-with-nothing-held-out`,
-  closed here, for the merge.
+- **The fillet overrun** embeds at every ε, since PR 8930
+  (`embedcone/cell-floor`). Bisected at the default ε: its merge's
+  parent still refuses 2 asks at Cylinder `5v3` / Plane `8v1` (run
+  49906318061), and the merge embeds all 1,134 (49906614907). EMBED's
+  `a-curved-faces-corner-cell-has-no-part-reading-with-nothing-held-out`
+  is closed here with the full bisect.
 - **The strut and the two chain rows** refuse no `Budget` at any ε.
   What they refuse is `Departure`, at the cylinder's section edge on the
   strut (EMBED's
