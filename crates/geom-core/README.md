@@ -483,9 +483,11 @@ of a closed enum its deciding module declares (`geom_core::decisions!`,
 one enum per door family), never by a string: the decide doors take
 any such variant, and `Indeterminate` holds it as one erased token that
 compares by enum and variant and gives the variant back by its type.
-Its `name()` is the predicate's key in the K stream and the verdict
-channel, and routes nothing; what a refusal says is its door
-decision's. (ii) Error variants may stay distinct as
+The K stream and the verdict channel carry that token, not a string; a
+decision's one text key, `<crate>::<Enum>::<Variant>`, is derived from
+its type and written only where a decision leaves the process (a probe
+CSV, a serialized summary, a script). The key routes nothing; what a
+refusal says is its door decision's. (ii) Error variants may stay distinct as
 data; their user stories converge per decision. `Indeterminate`
 carries data, not a recourse: its Display renders the payload, and
 the site that knows the decision appends the one ending
