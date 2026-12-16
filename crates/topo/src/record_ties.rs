@@ -2517,10 +2517,8 @@ fn a_slit_reads_alike_on_a_face_keyed_after_its_edges_faces() {
 ///   their vertical edges tied along the shorter one's span. Their faces on
 ///   `y = 0` and on `x = 0` are coplanar across the line, with opposed
 ///   normals, and leave it on opposite sides: no wedge, and the question
-///   does not refuse them as one (`SecondOrder`). It refuses at a piece of
-///   the span's cut edge, the separators' (`Departure`), which reading a
-///   straight cut is owed
-///   (`work/embedgate/the-question-refuses-faces-meeting-at-a-cut-or-span-piece-of-a-flush-line.md`).
+///   neither refuses them as one nor at a piece of the span's cut edge.
+///   The checkerboard builds.
 /// - **A fold across a span**, and **across a slit**: the unit cube and a
 ///   part whose face lies back to back on the cube's face `y = 0` (its
 ///   edge tied along part of the cube's edge `y = z = 0`) or on its floor
@@ -2554,24 +2552,9 @@ fn a_cusp_is_read_only_on_an_edge_both_faces_hold() {
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let got = crate::union(&two, &block, tol());
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-    let Err(crate::BooleanError::ResultInvalid { findings }) = &got else {
-        panic!("the checkerboard refuses at the cut: {got:?}");
-    };
-    let piece =
-        |e: &crate::EdgeKey| (slotmap::Key::data(e).as_ffi() & u64::from(u32::MAX)) >= 1 << 31;
     assert!(
-        findings.as_slice().iter().any(|f| matches!(
-            f,
-            crate::ValidationError::EmbeddingUncertified {
-                refusal: crate::clearance::EngineRefusal::Uncertified {
-                    shared: crate::clearance::SharedCell::Edge(e),
-                    arm: crate::clearance::CertificateArm::Departure,
-                    ..
-                },
-                ..
-            } if piece(e)
-        )),
-        "the checkerboard refuses Departure at a piece of the cut edge: {got:?}"
+        matches!(got, Ok(crate::BooleanResult::Body(_))),
+        "the checkerboard builds: {got:?}"
     );
     // The fold: the part `[3/10, 7/10] × [−3/10, 0] × [0, 3/10]`.
     let part: Part = (

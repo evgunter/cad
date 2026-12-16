@@ -53,6 +53,15 @@ PR 8781's `a_prism_whose_face_holds_the_line_builds_in_every_member_order` (memb
   - `14v1` is `Local`: the slit piece `2147484288v1` (uses ±) ends at `10v1`, where the face's own edges `27v1` and `28v1` run straight through.
 - No piece-key separator is involved. It is filed as `the-question-refuses-a-pair-at-a-slits-end-where-its-face-rim-runs-straight-through`. Only one of the four was dumped.
 
+## Measured: main's merge into the gate (PR 9442, 2026-12-16)
+
+With main (2bc8597ba0) merged into the gate, these refusals go green in the named groups with the slow set, against the gate at d927946e3e:
+- `three_solids_on_one_line`: `three_prisms_flush_along_one_line…`, `four_prisms_touching_along_one_line…`, `a_third_prism_crossing_the_wedges…`;
+- `union_pinch_member_order` ×7;
+- `record_ties::a_cusp_is_read_only_on_an_edge_both_faces_hold`'s checkerboard, which now builds; its pin says so.
+
+Not yet re-dumped: which of main's changes reads them (most likely the wedge-clears work, cb4a5182e5), and whether the Next below still describes what remains.
+
 ## Next
 
 The fix is the departure arm's (`injective.rs`), in three parts. Each part is stated as what must read, and none is tried here:
