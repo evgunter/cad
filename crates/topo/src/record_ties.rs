@@ -166,7 +166,7 @@ fn a_recorded_vertex_tie_is_shared_and_only_there() {
         let Embedding::Crosses(crossing) = &one else {
             panic!("tied at one pinch, the {at} one is a meeting no tie states: {one:?}");
         };
-        let (a, b) = crossing.faces;
+        let (a, b) = crossing.faces();
         assert!(
             holds(a, other) && holds(b, other),
             "the crossing is at the untied {at} pinch: {crossing:?}"
