@@ -24,41 +24,51 @@ fn lofted(bottom: [(f64, f64); 5], top: [(f64, f64); 5], tol: Tol) -> topo::Body
         .body
 }
 
-/// The carvetail fold, whose walls 0 and 1 cross, beside a holding loft
-/// on the same bottom pentagon: the bottom cap's own pair is carried.
+/// The notched pentagon: a notch from its top edge dipping to `(2, 1)`.
+const NOTCHED: [(f64, f64); 5] = [(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (2.0, 1.0), (0.0, 3.0)];
+
+/// **Two new walls crossing refuse beside a holding operand.** A loft from
+/// the notched pentagon at `z = 0` to a swung one at `z = 1`. Both are
+/// simple and wound alike, and each corner turns the same way at every
+/// height, so no edge's dihedral changes sign and tiers 1 and 2 pass. Part
+/// way up the sections cross themselves: two walls that share no edge pass
+/// through each other, and the finish refuses them as meeting. Beside it,
+/// a holding loft on the same bottom pentagon.
+///
+/// The bottom cap is not carried here: all 28 of the 7 faces' pairs are
+/// asked, where the same holding loft beside an unswung top (the pentagon
+/// shifted by `1/2`) carries the cap's own pair, 27 of 28. Which input of
+/// the carry's face comparison the swung walls change is open
+/// (`work/embedgate/the-carry-misses-a-loft-cap-whose-new-operands-top-is-swung.md`).
+/// Asking more than it needs costs price, not soundness. A fold through a
+/// corner (the carvetail) would let the cap be carried, but main's
+/// dihedral checks refuse it first, as they should.
 #[test]
 fn a_crossing_in_a_pair_with_a_new_face_refuses_beside_a_carried_operand() {
     let tol = Tol::witness();
-    let bottom = [
-        (0.0, 0.0),
-        (2.0, 0.0),
-        (0.03, 0.347),
-        (-2.0, 1.0),
-        (-2.0, -1.0),
-    ];
-    let shifted = bottom.map(|(x, y)| (x + 0.25, y));
-    let holding = topo::finish(Built::of(lofted(bottom, shifted, tol)), tol)
+    let shifted = NOTCHED.map(|(x, y)| (x + 0.25, y));
+    let holding = topo::finish(Built::of(lofted(NOTCHED, shifted, tol)), tol)
         .expect("the straight loft holds");
-    let carvetail = lofted(
-        bottom,
+    let swung = lofted(
+        NOTCHED,
         [
-            (0.0, 0.0),
-            (2.0, 0.0),
-            (0.03, -0.347),
-            (3.0, -3.0),
-            (3.0, 3.0),
+            (-0.5, 3.5),
+            (0.25, -3.5),
+            (6.0, 2.5),
+            (0.25, -3.0),
+            (3.5, 2.0),
         ],
         tol,
     );
-    let n = carvetail.faces().count();
+    let n = swung.faces().count();
     let before = topo::pairs_asked_on_this_thread();
-    let refused = topo::finish(Built::of(carvetail).built_from([&holding]), tol)
-        .expect_err("the carvetail crosses itself");
+    let refused =
+        topo::finish(Built::of(swung).built_from([&holding]), tol).expect_err("two walls cross");
     let asked = usize::try_from(topo::pairs_asked_on_this_thread() - before).expect("a count");
-    assert!(
-        asked < n * (n + 1) / 2,
-        "the bottom cap's own pair is carried: {asked} of {} asked",
-        n * (n + 1) / 2
+    assert_eq!(
+        (n, asked),
+        (7, 28),
+        "every pair is asked, the bottom cap's own among them"
     );
     assert!(
         refused
