@@ -7108,7 +7108,7 @@ impl GluedClasses {
                 };
                 let agree = crate::one_record::charts_agree(
                     glue.aligned() != subtracts,
-                    [fa.sense.same_sense(), b_sense],
+                    [fa.sense, b_sense],
                 );
                 let lowered = |side: Operand, operand: &Body<T>, f: FaceKey, record| {
                     crate::one_record::moved_closure(operand, &[f])

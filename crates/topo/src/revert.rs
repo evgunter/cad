@@ -195,9 +195,12 @@ impl<T: Real> Reversal<T> {
 /// is reverted** ([`Body::revert`]), on the record the reverted body
 /// holds for it: unchanged where the surface carries the reversal,
 /// flipped where the face does.
-pub(crate) fn reverted_sense<T: Real>(surface: &Surface<T>, sense: geom_brep::FaceSense) -> bool {
+pub(crate) fn reverted_sense<T: Real>(
+    surface: &Surface<T>,
+    sense: geom_brep::FaceSense,
+) -> geom_brep::FaceSense {
     match Reversal::of(surface) {
-        Reversal::Chart(_) => sense.same_sense(),
+        Reversal::Chart(_) => sense,
         Reversal::Sense => !sense,
     }
 }
@@ -414,9 +417,7 @@ impl<T: Real> Body<T> {
             // A pending face carries the reversal itself, as a spline
             // face does.
             reverted.sense = match face.surface() {
-                Ok(surface) => {
-                    geom_brep::FaceSense::of_same_sense(reverted_sense(surface, reverted.sense))
-                }
+                Ok(surface) => reverted_sense(surface, reverted.sense),
                 Err(_) => !reverted.sense,
             };
         }
@@ -601,8 +602,8 @@ mod tests {
                 let door = super::reverted_sense(face.surface().unwrap(), sense);
                 assert_eq!(
                     door,
-                    sense != flips,
-                    "{kind} at sense {sense}: the door's answer"
+                    if flips { !sense } else { sense },
+                    "{kind} at sense {sense:?}: the door's answer"
                 );
                 assert_eq!(
                     reverted.get_face(face.key()).unwrap().sense,

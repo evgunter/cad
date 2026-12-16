@@ -1891,7 +1891,10 @@ fn sphere_cut(c: Point3<f64>, k: Vec3<f64>) -> (Body<f64>, [FaceKey; 2], Surface
                 r#loop: seed.r#loop,
             },
             rim,
-            FaceSurface::Shared { key, sense: true },
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
             tol,
         )
         .unwrap();
@@ -2306,7 +2309,10 @@ fn chain_sheet(
                 he2: last.he_minus,
             },
             spec,
-            FaceSurface::Shared { key, sense: true },
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
             tol,
         )
         .unwrap()

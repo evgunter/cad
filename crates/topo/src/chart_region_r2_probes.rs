@@ -413,7 +413,10 @@ fn probe_replay_determinism() {
         1.0,
         3.0,
         3.0,
-        FaceSurface::Shared { key, sense: true },
+        FaceSurface::Shared {
+            key,
+            sense: geom_brep::FaceSense::ALONG,
+        },
     );
     let first = chart_region_overlap(&body, f1, &body, f2, band()).unwrap();
     for _ in 0..64 {

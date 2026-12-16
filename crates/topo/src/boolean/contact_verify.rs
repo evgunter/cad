@@ -190,9 +190,9 @@ pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
     );
     Ok(tangent_locus_relation(
         face_a.expect_described(),
-        face_a.sense(),
+        face_a.sense().same_sense(),
         face_b.expect_described(),
-        face_b.sense(),
+        face_b.sense().same_sense(),
         carrier,
         t0,
         t1,
@@ -612,7 +612,10 @@ fn tangent_pass<T: Decide>(
             s1,
             s2,
             p,
-            [geom_brep::FaceSense::of_same_sense(sense1), sense2],
+            [
+                geom_brep::FaceSense::of_same_sense(sense1),
+                geom_brep::FaceSense::of_same_sense(sense2),
+            ],
             extent,
             band,
         )

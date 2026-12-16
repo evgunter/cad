@@ -4078,7 +4078,13 @@ pub(crate) fn chart_island_winding<T: geom_brep::ScalarLanes>(
         Margin::over_lever(area * radius * T::from_f64(2.0), length),
         band,
     );
-    Ok(wound.map(|d| if sense { d.sign } else { d.sign.flip() }))
+    Ok(wound.map(|d| {
+        if sense.same_sense() {
+            d.sign
+        } else {
+            d.sign.flip()
+        }
+    }))
 }
 
 /// One edge of a ring-lane island's run, as [`chart_island_winding`]

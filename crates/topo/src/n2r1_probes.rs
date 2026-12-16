@@ -60,7 +60,12 @@ fn probe_class9_tier3_stops_refusing_the_poisoned_face() {
     let with_pending = {
         let mut st = crate::fixtures::mvfs_state();
         st.body
-            .set_face_surface(st.face, FaceSurface::Pending { sense: true })
+            .set_face_surface(
+                st.face,
+                FaceSurface::Pending {
+                    sense: geom_brep::FaceSense::ALONG,
+                },
+            )
             .unwrap();
         let mut marks = slotmap::SecondaryMap::new();
         crate::validate::tier3_local_checks_marked::<f64>(

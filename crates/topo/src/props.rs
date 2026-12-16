@@ -726,7 +726,7 @@ fn round_hook<T: AtRestPolicy>(
 ) -> impl for<'r> Fn(
     &Body<T>,
     &Surface<T>,
-    bool,
+    geom_brep::FaceSense,
     &[FlatLoop<T>],
     Band,
     Tol,
@@ -1954,7 +1954,7 @@ type ClosedFormAt<T> = fn(
     &Surface<T>,
     &[Vec<LoopEdge<T>>],
     &[Point3<T>],
-    bool,
+    geom_brep::FaceSense,
     Band,
     Point3<Interval>,
     Option<((Interval, Interval), Point3<Interval>)>,
@@ -6005,7 +6005,7 @@ pub(crate) fn seam_region<T: Decide>(
             loops.push(edges);
             half_edges.extend(hes);
         }
-        claims.push((view.sense(), first..loops.len()));
+        claims.push((view.sense().same_sense(), first..loops.len()));
         i += 1;
     }
     let mut inside_of = Vec::with_capacity(half_edges.len());

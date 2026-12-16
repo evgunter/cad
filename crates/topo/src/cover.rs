@@ -1153,7 +1153,7 @@ fn sphere_window_read<T: geom_brep::ScalarLanes>(
         Err(LoopEdgesError::NullScaffoldEdge { .. }) => return None,
         Err(refusal @ LoopEdgesError::Corrupt { .. }) => torn_outer_loop(body, f, refusal),
     };
-    let side = if f.sense() {
+    let side = if f.sense().same_sense() {
         Sign::Positive
     } else {
         Sign::Negative
@@ -1862,7 +1862,7 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
         .iter()
         .zip(ends.iter().cycle().skip(1))
         .fold(T::zero(), |acc, (p, q)| acc + (p.x * q.y - q.x * p.y));
-    let along_sense = if body.proven_face(face).sense() {
+    let along_sense = if body.proven_face(face).sense().same_sense() {
         twice
     } else {
         T::zero() - twice
@@ -2692,8 +2692,14 @@ pub(crate) mod face_support_rows {
             .mvfs(Point3::new(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .unwrap();
         let key = body.add_surface(surface);
-        body.set_face_surface(seed.face, FaceSurface::Shared { key, sense: true })
-            .unwrap();
+        body.set_face_surface(
+            seed.face,
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
+        )
+        .unwrap();
         (body, seed.face)
     }
 

@@ -391,10 +391,7 @@ pub(crate) fn resolve<T: Decide>(
     let charted = |chart, carrier| {
         Ok(SectorFace {
             face,
-            at_vertex: VertexFace::Tangent(OutwardNormal::from_chart(
-                chart,
-                geom_brep::FaceSense::of_same_sense(sense),
-            )),
+            at_vertex: VertexFace::Tangent(OutwardNormal::from_chart(chart, sense)),
             carrier,
         })
     };
@@ -454,7 +451,7 @@ pub(crate) fn resolve<T: Decide>(
                     face,
                     at_vertex: VertexFace::NearAxis(OutwardNormal::from_chart(
                         geom_brep::implicit_gradient(s, p).normalize(),
-                        geom_brep::FaceSense::of_same_sense(sense),
+                        sense,
                     )),
                     carrier: SectorCarrier::Cone,
                 }),
@@ -463,7 +460,7 @@ pub(crate) fn resolve<T: Decide>(
                     at_vertex: VertexFace::Apex(ConeApex {
                         frame,
                         half_angle,
-                        sense: geom_brep::FaceSense::of_same_sense(sense),
+                        sense,
                     }),
                     carrier: SectorCarrier::Cone,
                 }),
@@ -502,7 +499,7 @@ fn spline_normal<T: Decide>(
     body: &Body<T>,
     at: geom_core::Point3<T>,
     into: HalfEdgeKey,
-    (face, sense): (FaceKey, bool),
+    (face, sense): (FaceKey, geom_brep::FaceSense),
     (chart, kind): (&geom::NurbsSurface<T>, SurfaceKind),
     band: Band,
 ) -> Result<OutwardNormal<T>, SectorFaceError> {
@@ -546,7 +543,7 @@ fn spline_normal<T: Decide>(
     // normal from the edge leaving the vertex to the one arriving.
     geom_brep::chart_normal_beside(
         chart,
-        geom_brep::FaceSense::of_same_sense(sense),
+        sense,
         uv,
         [&arriving, &leaving],
         (

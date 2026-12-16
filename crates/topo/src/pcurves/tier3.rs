@@ -492,7 +492,7 @@ pub(crate) fn pcurve_pass<T: AtRestPolicy>(body: &Body<T>, band: Band) -> Pcurve
                     periods,
                     band,
                     JointSides::of_halves(
-                        geom_brep::FaceSense::of_same_sense(sense),
+                        sense,
                         JointHalf {
                             carrier: &arrived,
                             entry: *arrived_far,

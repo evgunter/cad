@@ -2332,7 +2332,7 @@ enum Facing {
 
 impl Facing {
     /// Two faces of one surface record, by their senses on it.
-    fn of_senses(a: bool, b: bool) -> Self {
+    fn of_senses(a: geom_brep::FaceSense, b: geom_brep::FaceSense) -> Self {
         if a == b { Self::Same } else { Self::Opposite }
     }
 
@@ -7526,7 +7526,7 @@ fn one_record_overlap<T: geom_brep::ScalarLanes>(
 ) -> Result<crate::chart_region::ChartOverlap, ChartRegionError> {
     use crate::chart_region::ChartOverlap;
     let sense = |f| proven(&body.faces, f, EntityId::Face).sense;
-    let facing = (Facing::of_senses).same_sense()(sense(fa), sense(fb));
+    let facing = Facing::of_senses(sense(fa), sense(fb));
     match read {
         Err(refusal @ (ChartRegionError::Escalated(_) | ChartRegionError::Corrupt)) => Err(refusal),
         Err(refusal) => match face_interiors_meet(body, geo, fa, fb, facing, band) {
@@ -23983,7 +23983,10 @@ mod arc_interiors {
             let key = body.get_face(fa).unwrap().surface;
             body.set_face_surface_unvouched_for_tests(
                 back,
-                FaceSurface::Shared { key, sense: true },
+                FaceSurface::Shared {
+                    key,
+                    sense: geom_brep::FaceSense::ALONG,
+                },
             )
             .expect("the back face on the first piece's record");
             let geo = snapshot(&body);

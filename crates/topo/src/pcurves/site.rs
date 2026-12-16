@@ -231,12 +231,7 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
                 leaving.carrier.eval(leaving.entry),
                 periods,
                 band,
-                JointSides::of_halves(
-                    geom_brep::FaceSense::of_same_sense(sense),
-                    arrived,
-                    leaving,
-                    rest,
-                ),
+                JointSides::of_halves(sense, arrived, leaving, rest),
             )
         };
         let missed = |miss: PinMiss| SplitRowError {

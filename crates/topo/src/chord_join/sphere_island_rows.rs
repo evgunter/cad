@@ -513,7 +513,15 @@ fn a_bystander_of_a_random_sphere_island_is_re_homed_as_its_oracle_says() {
             let chord = back.edge(s, (n - c) % n);
             let cs = spec(&mut body, key, &chord);
             let made = body
-                .mef(site, cs, FaceSurface::Shared { key, sense: true }, tol())
+                .mef(
+                    site,
+                    cs,
+                    FaceSurface::Shared {
+                        key,
+                        sense: geom_brep::FaceSense::ALONG,
+                    },
+                    tol(),
+                )
                 .unwrap();
             let remainder = body.get_half_edge(after).unwrap().parent_loop;
             let mut joiner = ChordJoiner::new(band());
@@ -688,7 +696,10 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
             .mef(
                 MefSite::Chords { he1: h, he2: after },
                 chord,
-                FaceSurface::Shared { key, sense: true },
+                FaceSurface::Shared {
+                    key,
+                    sense: geom_brep::FaceSense::ALONG,
+                },
                 tol(),
             )
             .unwrap();
@@ -841,7 +852,10 @@ fn a_rowless_ring_re_homed_onto_a_minted_island_is_minted_there() {
                 he2: after,
             },
             cs,
-            FaceSurface::Shared { key, sense: true },
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
             tol(),
         )
         .unwrap();

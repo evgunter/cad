@@ -454,7 +454,7 @@ fn leave_on<T: Decide>(
     plane_normal: geom_core::UnitVec3<T>,
     above_set: &SecondaryMap<VertexKey, ()>,
     half: HalfEdgeKey,
-    (wall, sense): (&geom::Surface<T>, bool),
+    (wall, sense): (&geom::Surface<T>, geom_brep::FaceSense),
 ) -> Result<geom_core::Vec3<T>, JoinError> {
     let start = body
         .get_half_edge(half)
@@ -462,7 +462,7 @@ fn leave_on<T: Decide>(
         .start;
     let out = geom_brep::implicit_outward_normal(
         wall,
-        geom_brep::FaceSense::of_same_sense(sense),
+        sense,
         body.resolve_vertex_point(start, crate::live::Proven),
     );
     // A wall with no normal at the site (a cone's apex, where the half

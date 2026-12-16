@@ -3804,8 +3804,12 @@ mod tests {
             }
         }
         for lever in [(b.zero() * b.escalate()).sqrt(), b.zero() * 0.5] {
-            let refused = at(&wall, [crate::FaceSense::ALONG, true], lever)
-                .expect_err("a lever not decided positive");
+            let refused = at(
+                &wall,
+                [crate::FaceSense::ALONG, crate::FaceSense::ALONG],
+                lever,
+            )
+            .expect_err("a lever not decided positive");
             assert_eq!(
                 refused.predicate,
                 Some(GRADIENT_ALIGNMENT_LEVER),
@@ -4076,9 +4080,13 @@ mod tests {
         )
         .unwrap()
         {
-            Dihedral::Tangent(t) => {
-                t.pairing([crate::FaceSense::of_same_sense(sense1), sense2], band())
-            }
+            Dihedral::Tangent(t) => t.pairing(
+                [
+                    crate::FaceSense::of_same_sense(sense1),
+                    crate::FaceSense::of_same_sense(sense2),
+                ],
+                band(),
+            ),
             Dihedral::Corner(_) => panic!("the faces read a corner at {p:?}"),
         }
     }

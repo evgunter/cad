@@ -4952,8 +4952,13 @@ mod tests {
             .map(|(k, _)| k)
             .last()
             .expect("a cube has faces");
-        body.set_face_surface(side, crate::euler::FaceSurface::Pending { sense: true })
-            .expect("a live face takes a surface");
+        body.set_face_surface(
+            side,
+            crate::euler::FaceSurface::Pending {
+                sense: geom_brep::FaceSense::ALONG,
+            },
+        )
+        .expect("a live face takes a surface");
         let outcome = body
             .merge_coplanar_faces(tol)
             .expect("a recorded skip beside a set-aside face is not a refusal");

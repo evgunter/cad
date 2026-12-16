@@ -9163,7 +9163,7 @@ fn coaxial_pair_at_rest<T: geom_brep::ScalarLanes>(
 #[track_caller]
 fn record_face<T: Real>(body: &Body<T>, f: FaceKey) -> (&geom::Surface<T>, bool) {
     let face = body.proven_face(f);
-    (face.expect_described(), face.sense())
+    (face.expect_described(), face.sense().same_sense())
 }
 
 /// A record's tangent line known to run through both faces' interiors
@@ -9229,7 +9229,7 @@ fn glued_face<T: Real>(
     let face = body
         .face(f)
         .ok_or_else(|| invalid("a glued face's key does not resolve"))?;
-    Ok((face.expect_described().clone(), face.sense()))
+    Ok((face.expect_described().clone(), face.sense().same_sense()))
 }
 
 /// **What the glue door glues of two distinct carriers**

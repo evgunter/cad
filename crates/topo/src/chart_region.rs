@@ -5261,7 +5261,10 @@ mod tests {
             1.0,
             3.0,
             3.0,
-            FaceSurface::Shared { key, sense: true },
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
         );
         assert_eq!(
             chart_region_overlap(&body, f1, &body, f2, band()).unwrap(),
@@ -5274,7 +5277,10 @@ mod tests {
             5.0,
             6.0,
             6.0,
-            FaceSurface::Shared { key, sense: true },
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
         );
         assert_eq!(
             chart_region_overlap(&body, f1, &body, f3, band()).unwrap(),

@@ -4490,8 +4490,13 @@ fn a_pending_wall_draws_its_surface_and_its_four_edges() {
         crate::test_support_fixtures::brick::<f64>((0.5, 1.5), (0.0, 1.0), (0.0, 1.0), tol);
     let face = body.faces().next().unwrap().0;
     // Lifts RechartStrandsDescriptions: the pending wall is the checks' input; its edges are the row.
-    body.set_face_surface_unvouched_for_tests(face, FaceSurface::Pending { sense: true })
-        .unwrap();
+    body.set_face_surface_unvouched_for_tests(
+        face,
+        FaceSurface::Pending {
+            sense: geom_brep::FaceSense::ALONG,
+        },
+    )
+    .unwrap();
     let mut edges: Vec<_> = body
         .proven_face(face)
         .boundary()

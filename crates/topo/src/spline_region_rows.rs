@@ -160,7 +160,10 @@ fn holed_sheet(
                     he2: first.he_plus,
                 },
                 side(poly[poly.len() - 1], poly[0]),
-                FaceSurface::Shared { key, sense: true },
+                FaceSurface::Shared {
+                    key,
+                    sense: geom_brep::FaceSense::ALONG,
+                },
                 tol,
             )
             .unwrap()

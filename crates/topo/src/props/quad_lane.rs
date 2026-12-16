@@ -522,7 +522,7 @@ pub(super) fn cut_face_rounds<T: Decide + Bounds + CertifiedEnclosure>(
 pub(super) fn cut_face_cells<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
     surface: &Surface<T>,
-    _sense: bool,
+    _sense: geom_brep::FaceSense,
     loops: &[super::FlatLoop<T>],
     band: Band,
     _tol: Tol,

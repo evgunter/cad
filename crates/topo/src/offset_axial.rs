@@ -5159,7 +5159,10 @@ mod frame_extent_rows {
         for face in rest {
             body.set_face_surface(
                 face,
-                crate::construction::FaceSurface::Shared { key, sense: true },
+                crate::construction::FaceSurface::Shared {
+                    key,
+                    sense: geom_brep::FaceSense::ALONG,
+                },
             )
             .unwrap();
         }

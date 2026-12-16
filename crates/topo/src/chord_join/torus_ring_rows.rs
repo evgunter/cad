@@ -413,7 +413,15 @@ fn wall_off(
     };
     let spec = edge_spec(body, key, &back);
     let made = body
-        .mef(site, spec, FaceSurface::Shared { key, sense: true }, tol())
+        .mef(
+            site,
+            spec,
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
+            tol(),
+        )
         .unwrap();
     let remainder = body.get_half_edge(after).unwrap().parent_loop;
     ChordJoiner::new(band()).rehome_rings(body, face, made.face, remainder, tol())?;

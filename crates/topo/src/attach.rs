@@ -89,12 +89,8 @@ impl<T: Decide> Body<T> {
     ) -> Result<SurfaceKey, EulerOpError> {
         let face_data = lookup(&self.faces, face, EntityId::Face, Arg("face"))?;
         let old = face_data.surface;
-        let resolved = self.resolve_face_surface(
-            &surface,
-            face,
-            (old, face_data.sense.same_sense()),
-            ParentSide::With,
-        )?;
+        let resolved =
+            self.resolve_face_surface(&surface, face, (old, face_data.sense), ParentSide::With)?;
         self.vouch_move(
             RechartDoor::SetFaceSurface,
             face,
@@ -602,7 +598,7 @@ impl<T: Decide> Body<T> {
                 let resolved = self.resolve_face_surface(
                     &chart.wearer_surface(wearer.sense),
                     face,
-                    (old, face_data.sense.same_sense()),
+                    (old, face_data.sense),
                     ParentSide::With,
                 )?;
                 faces.push(MovedFace {
@@ -1197,7 +1193,7 @@ impl<T: Decide> Body<T> {
         // face's side, and which joints those are is a band's decision:
         // a flipped face's rows are about the other side, and go as rows
         // about another chart go ([`Body::drop_rows`]).
-        if !self.sides_agree.same_sense()(f.surface, f.sense, sense) {
+        if !self.sides_agree(f.surface, f.sense, sense) {
             let halves: Vec<_> = self
                 .proven_face(face)
                 .cycles()

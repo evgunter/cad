@@ -445,7 +445,15 @@ fn a_ring_on_a_cone_face_is_re_homed_by_a_path() {
                                 ..closing
                             };
                             let spec = edge_spec(&mut body, key, &back);
-                            body.mef(site, spec, FaceSurface::Shared { key, sense: true }, tol())
+                            body.mef(
+                                site,
+                                spec,
+                                FaceSurface::Shared {
+                                    key,
+                                    sense: geom_brep::FaceSense::ALONG,
+                                },
+                                tol(),
+                            )
                         }
                         None => body.mef_chord(site, tol()),
                     }
@@ -564,7 +572,10 @@ fn wall_off(
             ..closing
         };
         let spec = edge_spec(body, key, &back);
-        let shared = FaceSurface::Shared { key, sense: true };
+        let shared = FaceSurface::Shared {
+            key,
+            sense: geom_brep::FaceSense::ALONG,
+        };
         body.mef(site, spec, shared, tol())
     } else {
         body.mef_chord(site, tol())

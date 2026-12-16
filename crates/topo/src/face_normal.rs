@@ -728,15 +728,7 @@ pub(crate) fn spline_outward_normal_at<T: Decide>(
     let chart = values.spline_chart().ok_or(SplineNormalError::NotSpline)?;
     let p = p.map(Real::without_tangent);
     placed_normal(chart, p, band, |reach| {
-        geom_brep::chart_point_normal_at(
-            chart,
-            geom_brep::FaceSense::of_same_sense(sense),
-            uv,
-            p,
-            reach,
-            PIERCE_NORMAL_ON_SPLINE,
-            band,
-        )
+        geom_brep::chart_point_normal_at(chart, sense, uv, p, reach, PIERCE_NORMAL_ON_SPLINE, band)
     })
 }
 
@@ -747,7 +739,7 @@ const PIERCE_NORMAL_ON_SPLINE: &str = "bool_pierce_normal_on_spline";
 fn charted<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
-) -> Result<(&geom::Surface<T>, bool), SplineNormalError> {
+) -> Result<(&geom::Surface<T>, geom_brep::FaceSense), SplineNormalError> {
     let f = body.face(face).ok_or(SplineNormalError::StaleFace)?;
     let surface = f
         .surface()

@@ -215,7 +215,7 @@ impl std::error::Error for ReadbackError {}
 pub(crate) fn carrier_surface<T: Real>(
     body: &Body<T>,
     face: FaceKey,
-) -> Result<(SurfaceKey, &Surface<T>, bool), ReadbackError> {
+) -> Result<(SurfaceKey, &Surface<T>, geom_brep::FaceSense), ReadbackError> {
     let f = body.face(face).ok_or(ReadbackError::Dangling {
         what: EntityId::Face(face),
     })?;
@@ -292,7 +292,7 @@ pub fn face_pose<T: Real>(body: &Body<T>, face: FaceKey) -> Result<Pose<T>, Read
         origin,
         axis,
         u_ref: Some(u_ref),
-        sense: geom_brep::FaceSense::of_same_sense(sense),
+        sense,
     };
     match surface {
         Surface::Plane {
@@ -379,7 +379,7 @@ pub fn face_stored_surface<T: Real>(
     face: FaceKey,
 ) -> Result<(Surface<T>, bool), ReadbackError> {
     let (_, surface, sense) = carrier_surface(body, face)?;
-    Ok((surface.clone(), sense))
+    Ok((surface.clone(), sense.same_sense()))
 }
 
 /// **A face's carrier kind** — the [`SurfaceKind`] tag of the surface
