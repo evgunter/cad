@@ -1076,7 +1076,7 @@ mod scope_walks {
     use crate::body::Body;
     use crate::entity::{EntityId, HalfEdgeKey, LoopBoundary, ShellKey, SolidKey};
     use crate::replace_face::ReplaceFaceError;
-    use crate::splitting::reassembly::quad_prism;
+    use crate::test_support_fixtures::quad_prism;
     use crate::test_support_fixtures::UNIT_SQUARE;
     use geom_core::{Band, Point3, Tol, Vec3};
 

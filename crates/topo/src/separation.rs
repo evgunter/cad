@@ -803,7 +803,7 @@ mod owner_index {
     use crate::entity::{LoopBoundary, SolidKey, VertexKey};
     use crate::euler::MevSite;
     use crate::offset_together::Scope;
-    use crate::splitting::reassembly::quad_prism;
+    use crate::test_support_fixtures::quad_prism;
     use crate::test_support_fixtures::UNIT_SQUARE;
     use geom_core::{Point3, Tol};
 

@@ -750,6 +750,26 @@ pub fn prism_ops<T: geom_core::Decide + crate::props::AtRestPolicy>(
     }
 }
 
+/// A geometric quad prism (profile in x–y, extruded +z): planar Newell
+/// surfaces, certified chord-line carriers.
+///
+/// [`prism_ops`] at `f64` and `n = 4`,
+/// into a fresh body, keeping none of the operator keys — which is the
+/// whole of what the tests that build one need.
+#[cfg(test)]
+pub(crate) fn quad_prism(profile: &[(f64, f64); 4], height: f64, tol: Tol) -> Body<f64> {
+    let mut body = Body::<f64>::new();
+    prism_ops(
+        &mut body,
+        profile,
+        (0.0, height),
+        Point3::new,
+        FaceGeometry::Certified,
+        tol,
+    );
+    body
+}
+
 /// The unit square, counterclockwise viewed from +z — the profile the
 /// cube doors spell, and the one at which [`prism_ops`] is the cube
 /// sequence.

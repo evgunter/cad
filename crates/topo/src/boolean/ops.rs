@@ -10048,7 +10048,7 @@ mod tests {
         );
     }
     use crate::boolean::{BooleanDecision, BooleanError, LeverArm};
-    use crate::splitting::reassembly::quad_prism;
+    use crate::test_support_fixtures::quad_prism;
     use crate::test_support::finished;
 
     /// The result gate refuses a scaffold at rest: a box whose chords
