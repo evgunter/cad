@@ -1884,9 +1884,10 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
 /// travelling toward increasing `v`.
 ///
 /// Each step is also boxed in [`PIECES`] equal pieces of its span, which
-/// say where along the locus it crosses it, and `locus_ends` are the
-/// locus's ends along it, where it has ends (`geom_brep::FaceRun::of_chart`
-/// reads a step meeting the locus only at an end away from that end).
+/// say where along the locus it crosses it, and `locus_runs` are the
+/// locus's runs along it, each by its two ends, where it has ends
+/// (`geom_brep::FaceRun::of_chart` reads a step meeting the locus only
+/// at a run's end away from that end).
 ///
 /// `None` where a boundary step has no chart image to box, or the face
 /// has no step.
@@ -1901,7 +1902,7 @@ pub(crate) fn chart_boundary<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     across_u: bool,
-    (along_tol, locus_ends): (T, Option<(T, T)>),
+    (along_tol, locus_runs): (T, Vec<(T, T)>),
 ) -> Option<geom_brep::ChartBoundary<T>> {
     let view = body.proven_face(face);
     let loops = face_window_steps(body, face);
@@ -1951,7 +1952,7 @@ pub(crate) fn chart_boundary<T: Decide>(
         along,
         along_tol,
         left_is_plus: if across_u { !sense } else { sense },
-        locus_ends,
+        locus_runs,
     })
 }
 
