@@ -224,3 +224,55 @@ for Ev, not a question.**
   the one-shared-vertex arm and `notch_apart`. It closes EMBEDSMOOTH's
   vertex-arms row; coordinate with EMBEDSMOOTH, which owns the arms.
 - Cost: E (designer 1) plus the corner test and its row, so E to M.
+
+## Round 2 (crossed with designer 1): I move back to E
+
+**1. The marker is debt in both of its classes (sure).**
+- The site's marker (`few_ulps`, `injective.rs:2742`): `// bare-rounding:
+  re-pose — a hand charge of rounding, owed a re-posing.`
+- The class list is the gate's (`scripts/gates/bare-rounding-allowlist.sh`,
+  "THE MARKER"). The README names the classes in prose:
+  - `re-pose`: "a formula or stored form that charges its own rounding,
+    owed a re-posing … so that the charge can go";
+  - `pose`: "a pose decision reading rounding as its zero (a sign of an
+    exact value), **owed a decision at the band**";
+  - `far-centre` and `exact-arith` do not apply here.
+- Every `re-pose` and `pose` site is scheduled for removal by
+  `work/oneround/site-rounding-charges-owed-a-re-posing.md`.
+- So my round-1 reading was wrong. "A pose read at rounding's zero" is
+  not an admitted class. It is debt, and its retirement is named: a
+  decision at the band. That decision is E. K1 under either marker, or
+  respelled with `rounding_charge` (another of `running`'s doors, gated
+  the same way), keeps a scheduled debt.
+
+**2. Refusing the 3 bodies does not contradict a rule, but K1 is
+incomplete (likely).**
+- [topology.tiers] (Ev, PR 8533) says what the proof *may* concede: the
+  lower orders within ε, "beside the error of the shared edge or vertex
+  itself; the two are not summed". It does not oblige a certificate.
+  Refusing more is never unsound, so the pin is not a contradiction of
+  ratified text.
+- It is a contradiction in direction. Two ratified texts point at a
+  decision at the band:
+  - [topology.tiers] names ε as the one scale;
+  - [simple.conditioned] and its gate classes name a rounding-scale pose
+    decision as owed one.
+- K1 is the owed form of E, not a stable final state. That makes it
+  incomplete, not merely conservative.
+- The 3 bodies are the run's own ε-merge (residual ≤ ε, measured). Under
+  ratified text their refusal comes only from the debt.
+
+**3. Final position (likely):** E. Read ψ at the presented corner
+`p.corner(s, t)` by its value over |∇ψ|, decided zero at the band
+(`is_zero`), in `sign_on`'s `Zero::Point` arm, for every caller.
+- This retires `on_both_carriers` and its `few_ulps` charge, which
+  removes one debt site instead of moving it. It also covers the in-plane
+  offset (d).
+- It merges the conic-end concession into the same reading, and closes
+  EMBEDSMOOTH's vertex-arms row.
+- Rows: mine and designer 1's, including the d = ±1.5e-9 and ±3e-9 far
+  side and the ε/2 sliver negative.
+- **Needs Ev:** yes, but only to confirm, with E recommended. E flips
+  PR 9408's merged pin, which review A called false, to `Embedded`. The PR
+  body should give the conceded depth (ε off the separator) and its reach
+  (ε over the departure sine from V). Designer 1 and I now agree.
