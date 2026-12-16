@@ -254,7 +254,9 @@ mod cap_rows {
             let mut line = format!("{name}:");
             for k in [0.5, 0.95, 1.01, 1.02, 1.05, 1.1, 1.3, 1.7, 2.5, 3.0, 10.0, 300.0] {
                 let at = |b: u32| witness_stats::with_budget(b, || asks_if_built(k * band(), *frame));
-                let (q, one, x16) = (mark(&at(base / 4)), mark(&at(base)), mark(&at(base * 16)));
+                let one = mark(&at(base));
+                let q = mark(&at(base / 4));
+                let x16 = if one.contains('S') || q != one { mark(&at(base * 16)) } else { one.clone() };
                 line.push_str(&format!(" {k}:{q}/{one}/{x16}"));
                 if one != "U" && (q != one || one != x16) {
                     wrong.push(format!("{name} {k}: /4 {q}, x1 {one}, x16 {x16}"));

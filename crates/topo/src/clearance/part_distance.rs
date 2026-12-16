@@ -384,6 +384,7 @@ fn by_placement(
     }
     let surface = w.surface;
     let reach = carrier_reach(surface)?;
+    let reach = if nrr_mutant("reach_inf") { f64::INFINITY } else { reach };
     // The caller asks only where `trim_low` is past the band
     // ([`distance_to_face`]); what is left to check is the reach's share.
     if !past_the_band(0.25 * reach, band) {
@@ -658,7 +659,7 @@ pub(super) fn distance_to_face(
     // The whole part past the band from the face's whole carrier (its
     // floor, a distance from below to every point of the carrier) is
     // past it from the face, before the boundary is read.
-    if past_the_band(first.floor, band) {
+    if !nrr_mutant("floor_first_dropped") && past_the_band(first.floor, band) {
         #[cfg(test)]
         part_stats::stop("carrier floor", 0);
         return Read::Clear;
