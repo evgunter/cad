@@ -448,11 +448,7 @@ impl<T: Real> SideRead<T> {
 /// neither side bounds its run. Matched on the values' brackets, and only
 /// where the match is certain: a pair left unmatched reads as a boundary,
 /// which only reads the run shorter.
-fn seam_sides<T: Decide>(
-    boundary: &ChartBoundary<T>,
-    at: T,
-    slack: T,
-) -> Vec<(usize, usize)> {
+fn seam_sides<T: Decide>(boundary: &ChartBoundary<T>, at: T, slack: T) -> Vec<(usize, usize)> {
     let mut seams = Vec::new();
     if !boundary.across_periodic {
         return seams;
@@ -525,9 +521,8 @@ fn nearest_copy<T: Decide>((lo, hi): (T, T), at: T, periodic: bool) -> T {
         return T::zero();
     };
     let distance = |k: f64| (lo + k * turn - at).max(at - hi - k * turn).max(0.0);
-    let best = (-3_i32..=3).min_by(|&a, &b| {
-        distance(f64::from(a)).total_cmp(&distance(f64::from(b)))
-    });
+    let best =
+        (-3_i32..=3).min_by(|&a, &b| distance(f64::from(a)).total_cmp(&distance(f64::from(b))));
     best.map_or(T::zero(), |k| T::integer(k) * T::tau())
 }
 
@@ -539,7 +534,11 @@ fn covers<T: Decide>(stretches: &[(T, T)], domain: Option<(T, T)>) -> bool {
         (Some((_, lo)), Some((hi, _))) => Some((lo, hi)),
         _ => None,
     };
-    let Some(mut spans) = stretches.iter().map(|&s| inner(s)).collect::<Option<Vec<_>>>() else {
+    let Some(mut spans) = stretches
+        .iter()
+        .map(|&s| inner(s))
+        .collect::<Option<Vec<_>>>()
+    else {
         return false;
     };
     let (from, to) = match domain {
@@ -639,9 +638,7 @@ pub fn shared_run<T: Decide>(
     let (far, far_raw) = at_end(|x| x.1, T::one());
     let near = decide_reported("contact_tangent_shared_run", Margin::of(near), band);
     let far = decide_reported("contact_tangent_shared_run", Margin::of(far), band);
-    let zero_run = |d: &Result<geom_core::Decided, Indeterminate>| {
-        matches!(d, Ok(decided) if decided.sign == Sign::Zero)
-    };
+    let zero_run = |d: &Result<geom_core::Decided, Indeterminate>| matches!(d, Ok(decided) if decided.sign == Sign::Zero);
     let zeros = (zero_run(&near), zero_run(&far));
     match (near, far) {
         _ if zeros == (true, true) => SharedRun::Arm(SagittaArm(Beside::LocusOnly)),
@@ -745,10 +742,20 @@ mod tests {
         let near = |x: f64, want: f64| (x - want).abs() <= 2.0 * slack + 1e-15;
         let ((plus_lo, plus_hi), (minus_lo, minus_hi)) = read(&wall_boundary((-0.5, 0.0), false));
         assert_eq!((plus_lo, plus_hi), (0.0, 0.0), "the side it does not hold");
-        assert!(near(minus_lo, 0.5) && near(minus_hi, 0.5), "{minus_lo} {minus_hi}");
+        assert!(
+            near(minus_lo, 0.5) && near(minus_hi, 0.5),
+            "{minus_lo} {minus_hi}"
+        );
         let ((plus_lo, plus_hi), (minus_lo, minus_hi)) = read(&wall_boundary((0.0, 0.3), false));
-        assert_eq!((minus_lo, minus_hi), (0.0, 0.0), "the side it does not hold");
-        assert!(near(plus_lo, 0.3) && near(plus_hi, 0.3), "{plus_lo} {plus_hi}");
+        assert_eq!(
+            (minus_lo, minus_hi),
+            (0.0, 0.0),
+            "the side it does not hold"
+        );
+        assert!(
+            near(plus_lo, 0.3) && near(plus_hi, 0.3),
+            "{plus_lo} {plus_hi}"
+        );
         let ((plus_lo, _), (minus_lo, _)) = read(&wall_boundary((-0.5, 0.5), false));
         assert!(near(plus_lo, 0.5) && near(minus_lo, 0.5));
         let mut leaning = wall_boundary((-0.5, 0.5), false);
@@ -758,7 +765,10 @@ mod tests {
             travel: 1.0,
         };
         let ((plus_lo, plus_hi), _) = read(&leaning);
-        assert!(near(plus_lo, 0.2) && near(plus_hi, 0.5), "{plus_lo} {plus_hi}");
+        assert!(
+            near(plus_lo, 0.2) && near(plus_hi, 0.5),
+            "{plus_lo} {plus_hi}"
+        );
         // A ring beside the locus, over `u ∈ [0.1, 0.2]` and part of the
         // locus's length: the run toward it reads from the ring to the
         // outer loop's far edge.
@@ -775,8 +785,14 @@ mod tests {
             step((0.2, 0.2), (0.4, 0.6), -1.0),
         ]);
         let ((plus_lo, plus_hi), (minus_lo, minus_hi)) = read(&ringed);
-        assert!(near(plus_lo, 0.1) && near(plus_hi, 0.5), "{plus_lo} {plus_hi}");
-        assert!(near(minus_lo, 0.5) && near(minus_hi, 0.5), "{minus_lo} {minus_hi}");
+        assert!(
+            near(plus_lo, 0.1) && near(plus_hi, 0.5),
+            "{plus_lo} {plus_hi}"
+        );
+        assert!(
+            near(minus_lo, 0.5) && near(minus_hi, 0.5),
+            "{minus_lo} {minus_hi}"
+        );
     }
 
     /// **A sheet runs a quarter turn at most**: a seamless wall, whose only

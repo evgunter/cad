@@ -9259,9 +9259,10 @@ fn face_run<T: geom_brep::ScalarLanes>(
     use geom::SurfaceKind;
     use geom_brep::RunUnread;
     let unread = |why| Err(geom_brep::SharedRun::Unread(why));
-    let surface = body.proven_face(face).surface().map_err(|_| {
-        geom_brep::SharedRun::Unread(geom_brep::RunUnread::NoSurface)
-    })?;
+    let surface = body
+        .proven_face(face)
+        .surface()
+        .map_err(|_| geom_brep::SharedRun::Unread(geom_brep::RunUnread::NoSurface))?;
     // Whether `axis` stands along `along`, decided at the meet's diameter.
     let along = |axis: geom_core::Vec3<T>, along: geom_core::Vec3<T>| {
         let sin = axis.normalize().cross(along.normalize()).norm();
@@ -9367,8 +9368,7 @@ fn chart_first_exit<T: geom_brep::ScalarLanes>(
     use geom_brep::RunUnread;
     let unread = |why| geom_brep::SharedRun::Unread(why);
     let frame = surface.frame().ok_or(unread(RunUnread::NoFrame))?;
-    let channels =
-        crate::cover::ChartChannels::of(surface).ok_or(unread(RunUnread::Kind))?;
+    let channels = crate::cover::ChartChannels::of(surface).ok_or(unread(RunUnread::Kind))?;
     let zero = band.zero_width().at::<T>();
     let (k, x) = (frame.axis_unit().get(), frame.u_ref());
     let d = at - frame.origin();
@@ -9388,8 +9388,8 @@ fn chart_first_exit<T: geom_brep::ScalarLanes>(
             let rho = (px.powi(2) + py.powi(2)).sqrt();
             let around = channels.u.ok_or(unread(RunUnread::Kind))?;
             // cover-reader: namesake — the token is the cover module's chord_slack, which wraps geom_brep's one spelling: the allowance along the locus a step at an end of it is read within, no cover of a face
-            let tol = crate::cover::chord_slack(zero, around)
-                .ok_or(unread(RunUnread::Allowance))?;
+            let tol =
+                crate::cover::chord_slack(zero, around).ok_or(unread(RunUnread::Allowance))?;
             (
                 geom::Azimuth::of(py, px).near(T::zero()),
                 geom::Azimuth::of(h, rho - major).near(T::zero()),
@@ -11246,7 +11246,12 @@ mod tests {
 
     /// The wall of radius `radius` about z over angles `us` and heights
     /// `zs`, its sense `sense`.
-    fn coaxial_wall(radius: f64, us: (f64, f64), zs: (f64, f64), sense: bool) -> (Body<f64>, FaceKey) {
+    fn coaxial_wall(
+        radius: f64,
+        us: (f64, f64),
+        zs: (f64, f64),
+        sense: bool,
+    ) -> (Body<f64>, FaceKey) {
         use crate::test_support_fixtures::{CylFrame, CylKey, cyl_wall_sheet_keyed};
         use geom_core::Vec3;
         let tol = Tol::witness();
@@ -11274,26 +11279,27 @@ mod tests {
         use crate::test_support_fixtures::{CylFrame, CylKey, cyl_wall_sheet_keyed};
         use geom_core::Vec3;
         let tol = Tol::witness();
-        let sheet = |x: f64, radius: f64, turn: f64, us: (f64, f64), zs: (f64, f64), sense: bool| {
-            let mut body = Body::<f64>::new();
-            let frame = CylFrame {
-                origin: Point3::new(x, 0.0, 0.0),
-                axis: Vec3::unit_z(),
-                radius,
-                u_ref: Vec3::new(turn.cos(), turn.sin(), 0.0),
+        let sheet =
+            |x: f64, radius: f64, turn: f64, us: (f64, f64), zs: (f64, f64), sense: bool| {
+                let mut body = Body::<f64>::new();
+                let frame = CylFrame {
+                    origin: Point3::new(x, 0.0, 0.0),
+                    axis: Vec3::unit_z(),
+                    radius,
+                    u_ref: Vec3::new(turn.cos(), turn.sin(), 0.0),
+                };
+                let (face, _) = cyl_wall_sheet_keyed(
+                    &mut body,
+                    frame,
+                    CylKey::Bare,
+                    (us.0 - turn, us.1 - turn),
+                    zs,
+                    tol,
+                );
+                crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+                crate::test_support_fixtures::set_sheet_sense(&mut body, face, sense, tol);
+                (body, face)
             };
-            let (face, _) = cyl_wall_sheet_keyed(
-                &mut body,
-                frame,
-                CylKey::Bare,
-                (us.0 - turn, us.1 - turn),
-                zs,
-                tol,
-            );
-            crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
-            crate::test_support_fixtures::set_sheet_sense(&mut body, face, sense, tol);
-            (body, face)
-        };
         (
             sheet(0.0, 1.0, phi, wall, (0.0, 1.0), true),
             sheet(d, 1.0 - d, 0.0, bore, (0.2, 0.8), false),
@@ -11325,12 +11331,11 @@ mod tests {
     /// The far end of a definite run, panicking on any other reading.
     fn far_end(what: &str, run: geom_brep::SharedRun<f64>) -> f64 {
         match run {
-            geom_brep::SharedRun::Arm(arm) => {
-                arm.beside()
-                    .unwrap_or_else(|| panic!("{what}: a definite run, read LocusOnly"))
-                    .1
-                    .length()
-            }
+            geom_brep::SharedRun::Arm(arm) => arm
+                .beside()
+                .unwrap_or_else(|| panic!("{what}: a definite run, read LocusOnly"))
+                .1
+                .length(),
             other => panic!("{what}: a definite run, read {other:?}"),
         }
     }
@@ -11365,7 +11370,10 @@ mod tests {
             ] {
                 let (w, fw) = coaxial_wall(1.0, (-0.5, 0.5), (0.0, 0.3), false);
                 let run = far_end(what, run_across((&s, fs), (&w, fw), &circle));
-                assert!((run - top).abs() < 1e-6, "{what} to {top}: its rim's run, read {run}");
+                assert!(
+                    (run - top).abs() < 1e-6,
+                    "{what} to {top}: its rim's run, read {run}"
+                );
                 let door = verify_distinct(&s, fs, &w, fw, DeclarationRead::Moot, band);
                 if top < 1e-4 {
                     assert!(
@@ -11382,7 +11390,10 @@ mod tests {
                 }
                 let (w, fw) = coaxial_wall(1.0, (-0.5, 0.5), (-0.3, 0.0), false);
                 let run = far_end(what, run_across((&s, fs), (&w, fw), &circle));
-                assert!((run - 0.3).abs() < 1e-6, "{what} to {top}, the wall below: {run}");
+                assert!(
+                    (run - 0.3).abs() < 1e-6,
+                    "{what} to {top}, the wall below: {run}"
+                );
             }
         }
     }
@@ -11412,8 +11423,20 @@ mod tests {
             Vec3::unit_x(),
         );
         let face = |complement: bool, vs: (f64, f64)| {
-            let make = if complement { torus_wall_clockwise } else { torus_wall };
-            make(Point3::origin(), Vec3::unit_z(), Vec3::unit_x(), 2.0, 0.5, (-0.5, 0.5), vs)
+            let make = if complement {
+                torus_wall_clockwise
+            } else {
+                torus_wall
+            };
+            make(
+                Point3::origin(),
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+                2.0,
+                0.5,
+                (-0.5, 0.5),
+                vs,
+            )
         };
         let above = coaxial_wall(2.5, (-0.3, 0.3), (0.0, 0.2), false);
         let below = coaxial_wall(2.5, (-0.3, 0.3), (-0.2, 0.0), false);
@@ -11426,12 +11449,21 @@ mod tests {
             assert!((run - want).abs() < 1e-6, "{what}: {want}, read {run}");
         };
         near("the patch above", read(false, (0.0, 0.3), &above), 0.15);
-        assert!(locus_only(&read(true, (0.0, 0.3), &above)), "the complement above");
-        assert!(locus_only(&read(false, (0.0, 0.3), &below)), "the patch below");
+        assert!(
+            locus_only(&read(true, (0.0, 0.3), &above)),
+            "the complement above"
+        );
+        assert!(
+            locus_only(&read(false, (0.0, 0.3), &below)),
+            "the patch below"
+        );
         near("the complement below", read(true, (0.0, 0.3), &below), 0.2);
         let off = read(false, (0.1, 0.4), &above);
         assert!(
-            matches!(off, geom_brep::SharedRun::Unread(geom_brep::RunUnread::LocusOff)),
+            matches!(
+                off,
+                geom_brep::SharedRun::Unread(geom_brep::RunUnread::LocusOff)
+            ),
             "a patch off the circle reads no run: {off:?}"
         );
         match read(true, (0.1, 0.4), &above) {
@@ -11508,7 +11540,8 @@ mod tests {
             ] {
                 for phi in [0.0, 1.0, -2.0, core::f64::consts::PI] {
                     let ((a, fa), (b, fb)) = seamed_bore(d, (wall, bore), phi);
-                    let what = format!("{bands} bands, wall {wall:?}, bore {bore:?}, seam at {phi}");
+                    let what =
+                        format!("{bands} bands, wall {wall:?}, bore {bore:?}, seam at {phi}");
                     let run = far_end(&what, run_across((&a, fa), (&b, fb), &line));
                     assert!(
                         (run - want * (1.0 - d)).abs() < 1e-3,
@@ -11593,7 +11626,9 @@ mod tests {
         assert!(
             matches!(
                 leaning,
-                crate::contact::TangentVerdict::NotCertifiable(crate::contact::Uncertified::RunStraddles)
+                crate::contact::TangentVerdict::NotCertifiable(
+                    crate::contact::Uncertified::RunStraddles
+                )
             ),
             "a run from 0.05 to 0.4 straddles: {leaning:?}"
         );
@@ -11601,7 +11636,9 @@ mod tests {
         assert!(
             !matches!(
                 square,
-                crate::contact::TangentVerdict::NotCertifiable(crate::contact::Uncertified::RunStraddles)
+                crate::contact::TangentVerdict::NotCertifiable(
+                    crate::contact::Uncertified::RunStraddles
+                )
             ),
             "a run of one length answers: {square:?}"
         );

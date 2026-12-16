@@ -947,7 +947,9 @@ fn two_rods_touching_along_a_ruling_build_at_every_seam_phase() {
             });
             let text = format!("{refused:?}");
             assert!(
-                text.contains("two edges touching along a line are read at other than their two ends"),
+                text.contains(
+                    "two edges touching along a line are read at other than their two ends"
+                ),
                 "{what}: at ε {eps} the strip, three bands long, refuses at the line touch's ends \
                  (a-short-rod-touching-along-a-ruling-refuses-classification-invariant-at-1e-6): {text}"
             );

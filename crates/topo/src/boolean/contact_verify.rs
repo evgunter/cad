@@ -534,10 +534,9 @@ fn same_answer(a: &TangentVerdict, b: &TangentVerdict) -> bool {
         | (TangentVerdict::InBand(_), TangentVerdict::InBand(_)) => true,
         (TangentVerdict::NotCertifiable(x), TangentVerdict::NotCertifiable(y)) => x == y,
         (TangentVerdict::Ruled(x), TangentVerdict::Ruled(y)) => match (x, y) {
-            (
-                TangentRuling::Row { row: r, by: p },
-                TangentRuling::Row { row: q, by: o },
-            ) => r == q && p.sign == o.sign,
+            (TangentRuling::Row { row: r, by: p }, TangentRuling::Row { row: q, by: o }) => {
+                r == q && p.sign == o.sign
+            }
             (TangentRuling::SidesMixed { .. }, TangentRuling::SidesMixed { .. }) => true,
             _ => false,
         },
