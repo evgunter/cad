@@ -868,8 +868,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          join a cell's cover's range along `n` into one enclosure, its low end's low and its \
          high end's high, outward; `overlap`'s 4 \
          intersect two rows' readings of one joint's coordinate, values `certified_lift` \
-         crossed, for `extent_of`, whose hull asks each end; `split_axis`'s 4 are a selection, \
-         where the halves cover the cell on either axis; `min_separation`'s admission (2), \
+         crossed, for `extent_of`, whose hull asks each end; `split_axis`'s 2 are a selection, \
+         where the halves cover the cell on either axis, and so are `singular_lines`'s 2, a \
+         sheet apex's latitude read only to choose that axis; `min_separation`'s admission (2), \
          `Bracket::pair`'s (1), `witness`'s (2) and `overflow`'s (1) read a separation `poisoned` has \
          passed; `window_of`'s windows (6) and `row_at_interval`'s span (2, outward) read values `certified_lift` crossed, which refuses the face unless every crossing \
          certifies, and `window_of`'s two support ends (2) read the boundary's cover, which \
@@ -884,8 +885,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        429,
-        182,
+        423,
+        176,
         "Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
          c460cd0d68): 11 new reads are not yet dispositioned \
          (`work/green/main-red-the-endpoint-census-reads-382-in-topo-injective-against-a-pin-of-372`, \
@@ -922,9 +923,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          change of side's readings (`passes`' stations and `where_it_meets`' pieces, a value \
          that does not certify read as no side and no meeting, and `chart_placement`'s place \
          in the other chart, none where it does not certify, and the box in space it places, \
-         read only where its three coordinates certify), and a shared vertex decided on \
-         both carriers (`on_both_carriers`: the implicit's value at the vertex, no decision \
-         where it does not certify, and the scale read off the same point). The others are \
+         read only where its three coordinates certify). A corner at a shared vertex is \
+         decided on the plane through it by `is_zero`, whose `decide` refuses a value that \
+         does not certify, and reads no endpoint. The others are \
          safe at their sites by four classes. \
          (1) BEHIND AN ASK WHERE THE VALUE WAS MADE: `present_chart_in` reads only lines \
          `placed_line` admits (`Unplaced::Uncertified` refuses the cell), and a singular \

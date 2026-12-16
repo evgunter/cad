@@ -289,14 +289,14 @@ pub enum ContainError {
 
 impl ContainError {
     /// What this refusal is to a ladder over several points
-    /// ([`geom_brep::ladder::Refusal`]), beside the variants it reads:
+    /// ([`geom_core::ladder::Refusal`]), beside the variants it reads:
     /// an escalation by its margin; a schedule no ray settled in band; a
     /// loop the door cannot read a limit; a curved face's refusal as the
     /// solid door states it; a face that does not resolve, or two
     /// definite readings of an arc's end that disagree, a refusal of the
-    /// whole query ([`geom_brep::ladder::Aborts`]).
-    pub(crate) fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
-        use geom_brep::ladder::{Aborts, Refusal};
+    /// whole query ([`geom_core::ladder::Aborts`]).
+    pub(crate) fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::Escalated { diag, .. } => Ok(Refusal::Margin(*diag)),
             Self::RayExhausted(_) => Ok(Refusal::InBand),
