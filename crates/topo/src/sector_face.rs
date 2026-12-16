@@ -1033,8 +1033,8 @@ pub(crate) mod tests {
         let chart = planar_chart(vec![0.0, 0.0, 1.0, 1.0], 1, &[0.0, 1.0]);
         let (body, top) = spline_topped_cube(chart, geom_brep::FaceSense::ALONG);
         let reverted = body.revert().unwrap();
-        a.same_sense()ssert!(
-            !reverted.get_face(top).unwrap().sense,
+        assert!(
+            reverted.get_face(top).unwrap().sense == geom_brep::FaceSense::AGAINST,
             "the reverted top is the sense-false one"
         );
         for (b, z, what) in [(&body, 1.0, "as built"), (&reverted, -1.0, "reverted")] {
@@ -1281,7 +1281,8 @@ mod review_5802 {
         ];
         for (chart, sense) in [(bump.clone(), true), (bump.transposed(), false)] {
             for (on, want) in rows {
-                let (mut body, top) = topped(chart.clone(), geom_brep::FaceSense::of_same_sense(sense));
+                let (mut body, top) =
+                    topped(chart.clone(), geom_brep::FaceSense::of_same_sense(sense));
                 let mid = split_top(&mut body, on);
                 let n = resolve(&body, mid, sector_of(&body, mid, top), band())
                     .unwrap_or_else(|e| panic!("{e:?}"))

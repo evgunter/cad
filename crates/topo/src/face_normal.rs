@@ -1004,7 +1004,8 @@ mod tests {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 3.0), normal, Vec3::new(1.0, 0.0, 0.0)),
         });
         for sense in [true, false] {
-            body.set_face_sense(face, geom_brep::FaceSense::of_same_sense(sense)).unwrap();
+            body.set_face_sense(face, geom_brep::FaceSense::of_same_sense(sense))
+                .unwrap();
             let flat = face_outward_normal(&body, face).unwrap();
             // The flip itself, on the planar door: the chart normal
             // where the bit is set, its negation where it is not.
@@ -1122,7 +1123,11 @@ mod tests {
         };
         body.lifting_rechart_refusals_for_tests(|body| {
             body.set_face_surfaces_describing(
-                vec![crate::construction::Rechart::new(cone, face, geom_brep::FaceSense::ALONG)],
+                vec![crate::construction::Rechart::new(
+                    cone,
+                    face,
+                    geom_brep::FaceSense::ALONG,
+                )],
                 &[],
                 Tol::witness(),
             )
@@ -1154,7 +1159,8 @@ mod tests {
             for (u, z) in [(0.2, 0.6), (0.9, 0.95)] {
                 let (p, chart) = on_wall(u, z);
                 for sense in [true, false] {
-                    body.set_face_sense(face, geom_brep::FaceSense::of_same_sense(sense)).unwrap();
+                    body.set_face_sense(face, geom_brep::FaceSense::of_same_sense(sense))
+                        .unwrap();
                     let got = face_outward_normal_at(&body, face, p, band())
                         .unwrap()
                         .unwrap()
@@ -1380,12 +1386,17 @@ mod tests {
         let p = Point3::new(big_r + r * cv, r * sv, 0.0);
         let tube = Vec3::new(cv, sv, 0.0);
         for sense in [true, false] {
-            body.set_face_sense(face, geom_brep::FaceSense::of_same_sense(sense)).unwrap();
+            body.set_face_sense(face, geom_brep::FaceSense::of_same_sense(sense))
+                .unwrap();
             let n = face_outward_normal_at(&body, face, p, band())
                 .unwrap()
                 .expect("the torus has an arm")
                 .vec();
-            let want = geom_brep::OutwardNormal::from_chart(tube, geom_brep::FaceSense::of_same_sense(sense)).vec();
+            let want = geom_brep::OutwardNormal::from_chart(
+                tube,
+                geom_brep::FaceSense::of_same_sense(sense),
+            )
+            .vec();
             assert!(
                 (n - want).norm() < 1e-12,
                 "sense {sense}: {n:?} is not the tube normal {want:?}"
@@ -1503,7 +1514,8 @@ mod tests {
         let p = Point3::new(0.25, 0.5, 1.0 + 0.4 * 0.25 * 0.75);
         let lean = Vec3::new(-0.2, 0.0, 1.0).normalize();
         for sense in [true, false] {
-            body.set_face_sense(face, geom_brep::FaceSense::of_same_sense(sense)).unwrap();
+            body.set_face_sense(face, geom_brep::FaceSense::of_same_sense(sense))
+                .unwrap();
             let n = super::spline_outward_normal_at(&body, face, uv, p, band())
                 .expect("a spline face reads at its chart point")
                 .vec();
@@ -1536,8 +1548,8 @@ mod tests {
     fn a_reverted_spline_face_reads_its_outward_normal_negated() {
         let (body, face) = face_on(smooth_bump());
         let reverted = body.revert().unwrap();
-        a.same_sense()ssert!(
-            !reverted.get_face(face).unwrap().sense,
+        assert!(
+            reverted.get_face(face).unwrap().sense == geom_brep::FaceSense::AGAINST,
             "the reverted face is the sense-false one"
         );
         let uv = (0.25, 0.5);
@@ -1583,8 +1595,10 @@ mod tests {
         let gap = (band().zero() * band().escalate()).sqrt();
         let mut read = std::collections::BTreeSet::new();
         for sense in [true, false] {
-            body.set_face_sense(face, geom_brep::FaceSense::of_same_sense(sense)).unwrap();
-            dual.set_face_sense(dual_face, geom_brep::FaceSense::of_same_sense(sense)).unwrap();
+            body.set_face_sense(face, geom_brep::FaceSense::of_same_sense(sense))
+                .unwrap();
+            dual.set_face_sense(dual_face, geom_brep::FaceSense::of_same_sense(sense))
+                .unwrap();
             for lift in [0.0, gap, 0.1] {
                 let q = p + Vec3::new(0.0, 0.0, lift);
                 let at_f64 =

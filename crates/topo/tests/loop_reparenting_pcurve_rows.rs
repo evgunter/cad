@@ -449,7 +449,11 @@ fn on_a_key_of_its_own(
     surface: Surface<f64>,
     sense: bool,
 ) -> Result<topo::SurfaceKey, topo::EulerOpError> {
-    let charts = vec![topo::construction::Rechart::new(surface, face, geom_brep::FaceSense::of_same_sense(sense))];
+    let charts = vec![topo::construction::Rechart::new(
+        surface,
+        face,
+        geom_brep::FaceSense::of_same_sense(sense),
+    )];
     let specs = body.carried_redescriptions(&charts)?;
     // Lifts RechartUnvouched: the edge between the panels names the lower panel's key, on a curved chart whose residuals no door reads; the rows across the chart change are the row.
     let keys = body.lifting_rechart_refusals_for_tests(|body| {
@@ -1828,7 +1832,11 @@ fn a_swap_onto_an_equal_surface_on_another_key_reads_as_a_chart_change() {
         .unwrap();
     assert_ne!(second, cyl, "`New` mints a fresh key for an equal surface");
 
-    let charts = vec![topo::construction::Rechart::shared(second, s.low, geom_brep::FaceSense::ALONG)];
+    let charts = vec![topo::construction::Rechart::shared(
+        second,
+        s.low,
+        geom_brep::FaceSense::ALONG,
+    )];
     let specs = s.body.carried_redescriptions(&charts).unwrap();
     // Lifts RechartUnvouched: the edge between the panels names the upper panel's key, on a curved chart whose residuals no door reads; the rows across the chart change are the row.
     s.body
@@ -2251,7 +2259,11 @@ fn ring_move_and_mfkrh_carry_every_row_across_one_payload() {
         s.body
             .lifting_rechart_refusals_for_tests(|b| {
                 b.set_face_surfaces_describing(
-                    vec![topo::construction::Rechart::shared(keys[0], s.up, geom_brep::FaceSense::ALONG)],
+                    vec![topo::construction::Rechart::shared(
+                        keys[0],
+                        s.up,
+                        geom_brep::FaceSense::ALONG,
+                    )],
                     &[],
                     tol(),
                 )
@@ -2275,7 +2287,11 @@ fn ring_move_and_mfkrh_carry_every_row_across_one_payload() {
         s.body
             .lifting_rechart_refusals_for_tests(|b| {
                 b.set_face_surfaces_describing(
-                    vec![topo::construction::Rechart::shared(keys[0], s.up, geom_brep::FaceSense::ALONG)],
+                    vec![topo::construction::Rechart::shared(
+                        keys[0],
+                        s.up,
+                        geom_brep::FaceSense::ALONG,
+                    )],
                     &[],
                     tol(),
                 )
@@ -2406,15 +2422,21 @@ impl Spec {
     ) -> FaceSurface<f64> {
         match self {
             Spec::Inherit => FaceSurface::Inherit,
-            Spec::OwnKey(sense) => FaceSurface::Shared { key: own, geom_brep::FaceSense::of_same_sense(sense) },
-            Spec::SecondKey(sense) => FaceSurface::Shared { key: second, geom_brep::FaceSense::of_same_sense(sense) },
+            Spec::OwnKey(sense) => FaceSurface::Shared {
+                key: own,
+                sense: geom_brep::FaceSense::of_same_sense(sense),
+            },
+            Spec::SecondKey(sense) => FaceSurface::Shared {
+                key: second,
+                sense: geom_brep::FaceSense::of_same_sense(sense),
+            },
             Spec::OwnPayload(sense) => FaceSurface::New {
                 surface: Surface::Nurbs(payload_of(body, own)),
-                geom_brep::FaceSense::of_same_sense(sense),
+                sense: geom_brep::FaceSense::of_same_sense(sense),
             },
             Spec::AnotherPatch(sense) => FaceSurface::New {
                 surface: Surface::Nurbs(patch()),
-                geom_brep::FaceSense::of_same_sense(sense),
+                sense: geom_brep::FaceSense::of_same_sense(sense),
             },
         }
     }
@@ -2757,7 +2779,10 @@ fn mfkrh_rows(base: &Body<f64>, found: Vec<(FaceKey, LoopKey, bool)>, failures: 
             ),
             (
                 "Shared(own key) stating the parent's bit",
-                FaceSurface::Shared { key: own, sense: geom_brep::FaceSense::of_same_sense(p) },
+                FaceSurface::Shared {
+                    key: own,
+                    sense: geom_brep::FaceSense::of_same_sense(p),
+                },
                 Err(p),
             ),
             (
@@ -2765,7 +2790,11 @@ fn mfkrh_rows(base: &Body<f64>, found: Vec<(FaceKey, LoopKey, bool)>, failures: 
                 foreign(geom_brep::FaceSense::AGAINST),
                 Ok(false),
             ),
-            ("New(an equal plane) stating true", foreign(geom_brep::FaceSense::ALONG), Ok(true)),
+            (
+                "New(an equal plane) stating true",
+                foreign(geom_brep::FaceSense::ALONG),
+                Ok(true),
+            ),
         ];
         for (name, spec, want) in rows {
             let name = format!("mfkrh {name} on {parent:?} (sense {p})");

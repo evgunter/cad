@@ -719,7 +719,11 @@ pub(crate) mod tests {
         // was built on.
         body.lifting_rechart_refusals_for_tests(|body| {
             body.set_face_surfaces_describing(
-                vec![crate::construction::Rechart::new(surface, face, geom_brep::FaceSense::ALONG)],
+                vec![crate::construction::Rechart::new(
+                    surface,
+                    face,
+                    geom_brep::FaceSense::ALONG,
+                )],
                 &[],
                 Tol::witness(),
             )
@@ -1884,7 +1888,10 @@ pub(crate) mod tests {
                     he2: e_b.he_plus,
                 },
                 left,
-                FaceSurface::Shared { key: torus, geom_brep::FaceSense::of_same_sense(sense) },
+                FaceSurface::Shared {
+                    key: torus,
+                    sense: geom_brep::FaceSense::of_same_sense(sense),
+                },
                 Tol::witness(),
             )
             .unwrap()
@@ -4697,8 +4704,10 @@ pub(crate) mod sphere_rect_rows {
             )
             .unwrap();
         let (north, south) = (seed.face, made.face);
-        body.set_face_sense(north, geom_brep::FaceSense::of_same_sense(senses.0)).unwrap();
-        body.set_face_sense(south, geom_brep::FaceSense::of_same_sense(senses.1)).unwrap();
+        body.set_face_sense(north, geom_brep::FaceSense::of_same_sense(senses.0))
+            .unwrap();
+        body.set_face_sense(south, geom_brep::FaceSense::of_same_sense(senses.1))
+            .unwrap();
         if zone {
             // Against the base rim's direction, so the seed's loop runs
             // round the zone once.
@@ -4717,7 +4726,13 @@ pub(crate) mod sphere_rect_rows {
             match body.mef(site, tip.clone(), cap(geom_brep::FaceSense::ALONG), tol) {
                 Ok(_) => {}
                 Err(crate::EulerOpError::SenseContradictsChart { derived, .. }) => {
-                    body.mef(site, tip, cap(geom_brep::FaceSense::of_same_sense(derived)), tol).unwrap();
+                    body.mef(
+                        site,
+                        tip,
+                        cap(geom_brep::FaceSense::of_same_sense(derived)),
+                        tol,
+                    )
+                    .unwrap();
                 }
                 Err(e) => panic!("the tip's rim: {e:?}"),
             }
@@ -4735,8 +4750,11 @@ pub(crate) mod sphere_rect_rows {
                 .iter()
                 .find(|e| matches!(e.carrier, Curve3::Circle(circle_2 @ geom::Circle { .. }) if circle_2.frame().axis().dot(z) > 0.5))
                 .expect("the base rim runs about +ẑ");
-            body.set_face_sense(north, geom_brep::FaceSense::of_same_sense(base.forward == (hc > h0)))
-                .unwrap();
+            body.set_face_sense(
+                north,
+                geom_brep::FaceSense::of_same_sense(base.forward == (hc > h0)),
+            )
+            .unwrap();
         }
         (body, north, south)
     }

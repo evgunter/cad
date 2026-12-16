@@ -128,7 +128,9 @@ fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, r: f64, theta: f64, delta: f
         .fold(f64::NEG_INFINITY, f64::max)
         + r;
     let q = Point3::new(p.x, p.y, top);
-    let seed = body.mvfs(np, geom_brep::FaceSense::of_same_sense(!flip)).unwrap();
+    let seed = body
+        .mvfs(np, geom_brep::FaceSense::of_same_sense(!flip))
+        .unwrap();
     let kb = body
         .set_face_surface(
             seed.face,
@@ -245,10 +247,17 @@ fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, r: f64, theta: f64, delta: f
             (kb, false)
         };
         if body.get_face(f).expect("the face").surface == key {
-            body.set_face_sense(f, geom_brep::FaceSense::of_same_sense(sense)).unwrap();
-        } else {
-            body.set_face_surface(f, FaceSurface::Shared { key, geom_brep::FaceSense::of_same_sense(sense) })
+            body.set_face_sense(f, geom_brep::FaceSense::of_same_sense(sense))
                 .unwrap();
+        } else {
+            body.set_face_surface(
+                f,
+                FaceSurface::Shared {
+                    key,
+                    sense: geom_brep::FaceSense::of_same_sense(sense),
+                },
+            )
+            .unwrap();
         }
     }
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();

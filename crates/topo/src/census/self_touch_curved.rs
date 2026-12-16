@@ -683,8 +683,14 @@ fn thorn_and_corner(c: Point3<f64>, edges: [Vec3<f64>; 3]) -> (Body<f64>, Vertex
             ),
             other => panic!("a face of the tetrahedron: {other:?}"),
         };
-        body.set_face_surface(f, FaceSurface::New { surface, geom_brep::FaceSense::of_same_sense(sense) })
-            .unwrap();
+        body.set_face_surface(
+            f,
+            FaceSurface::New {
+                surface,
+                sense: geom_brep::FaceSense::of_same_sense(sense),
+            },
+        )
+        .unwrap();
     }
     let thorn_tip = body
         .vertices

@@ -169,8 +169,8 @@ fn a_vertex_piercing_a_nurbs_wall_reads_its_side_in_either_sense() {
 fn a_vertex_piercing_a_reverted_nurbs_wall_reads_every_edge_swapped() {
     let (cube, top) = bumped_cube(geom_brep::FaceSense::ALONG);
     let reverted = cube.revert().unwrap();
-    a.same_sense()ssert!(
-        !reverted.get_face(top).unwrap().sense,
+    assert!(
+        reverted.get_face(top).unwrap().sense == geom_brep::FaceSense::AGAINST,
         "the reverted wall is the sense-false one"
     );
     for (toward, above) in [(-1.0, true), (1.0, false)] {
@@ -484,8 +484,8 @@ fn a_ring_vertex_in_a_nurbs_wall_leaves_it_minted_in_either_sense() {
     let (cube, top) = domed_cube();
     let p = dome().eval(UV.0, UV.1);
     let reverted = cube.revert().unwrap();
-    a.same_sense()ssert!(
-        !reverted.get_face(top).unwrap().sense,
+    assert!(
+        reverted.get_face(top).unwrap().sense == geom_brep::FaceSense::AGAINST,
         "the reverted wall is the sense-false one"
     );
     rings_as_found(cube, top, p, "sense true");

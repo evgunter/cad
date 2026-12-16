@@ -6097,8 +6097,8 @@ mod holding_rows {
         let band = Band::linear(Tol::witness()).unwrap();
         let (body, top) = domed_cube();
         let reverted = body.revert().unwrap();
-        a.same_sense()ssert!(
-            !reverted.get_face(top).unwrap().sense,
+        assert!(
+            reverted.get_face(top).unwrap().sense == geom_brep::FaceSense::AGAINST,
             "the dome is reverted"
         );
         for (u, v) in [(0.25, 0.5), (1e-4, 0.5), (0.5, 0.5), (0.999, 0.001)] {
