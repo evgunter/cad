@@ -35,10 +35,11 @@
 //! - a point whose chord to an end's point decides zero is at that end;
 //! - a root joined to an end by a run of the carrier everywhere decided
 //!   on the other object is that end's meeting, whatever its chord to the
-//!   end and whichever side of the end it lies on. A root so joined to
-//!   both ends is joined to neither: the span is then on the object from
-//!   end to end, no end owns the root over the other, and it stands
-//!   where its chords put it;
+//!   end and whichever side of the end it lies on. A root inside the span
+//!   so joined to both ends is joined to neither: the span is then on the
+//!   object from end to end, no end owns the root over the other, and it
+//!   stands where its chords put it. A root in a closed span's gap joined
+//!   to both is the meeting of each;
 //! - any other point whose chord to an end is in the band's gap
 //!   escalates on that chord.
 //!
@@ -51,6 +52,23 @@
 //! end would own its chord's whole ball, and a root `9.5ε` along from an
 //! end the object stands `10.5ε` off would be lost to an end that holds
 //! no meeting.
+//!
+//! **The root's run** ([`Span::place_root`]). A root's run to an end is
+//! the arc of the carrier between them that passes no other end, the
+//! same arc however the root's parameter is named. The root is read on
+//! the turn from the start ([`Span::on_turn`]), a window cut at an end,
+//! and its sides decide its region:
+//! - inside the span, its runs are the span's two parts;
+//! - past one end of an open carrier's span, it has one run, to that end;
+//! - in a closed span's gap (past both ends, its start copy a turn back),
+//!   its runs are the gap's two halves.
+//!
+//! Where a side is undecided, the root is read in each region that side
+//! allows (on a closed carrier at the start, on both copies), and the
+//! place is answered only where the readings agree; otherwise it
+//! escalates on the side. Each certified run ([`EndRun`]) is the one door
+//! a reader takes a joined root's extent from, so no extent rests on
+//! which copy names the root.
 //!
 //! **A parameter a turn away.** At an enclosure scalar the parameter's
 //! copy about the middle ([`Period::near`](geom_core::period::Period::near)) is one name for the
@@ -443,6 +461,9 @@ impl<T: Copy> Joins<T> {
             .filter_map(|end| self.get(end).map(|run| (end, run)))
     }
 }
+
+/// The runs [`Span::place_root`] has read, by end and copy turn.
+type RunsRead<T> = Vec<((SpanEnd, i32), Option<EndRun<T>>)>;
 
 /// Where a root's sides put it ([`Span::place_root`]; module docs, "The
 /// root's run"), and so which runs it has.
@@ -947,7 +968,7 @@ impl<'a, T: Decide> Span<'a, T> {
                     (Sign::Zero, Ok(chord)) => {
                         Err(straddle("curve_pair_span_end_straddle", side, *chord, band))
                     }
-                    (Sign::Zero, Err(why)) => Err(why.clone()),
+                    (Sign::Zero, Err(why)) => Err(*why),
                 }
             });
             match read {
@@ -1015,12 +1036,12 @@ impl<'a, T: Decide> Span<'a, T> {
         if regions.is_empty() {
             // Past both ends of an open carrier's span: no run to either.
             return match chords.iter().find_map(|c| c.as_ref().err()) {
-                Some(why) => Err(why.clone()),
+                Some(why) => Err(*why),
                 None => Ok(RootPlace::Past),
             };
         }
         // Each run read once, by its end and its copy's turn.
-        let mut runs: Vec<((SpanEnd, i32), Option<EndRun<T>>)> = Vec::new();
+        let mut runs: RunsRead<T> = Vec::new();
         let mut run = |end: SpanEnd, k: i32| -> Option<EndRun<T>> {
             if let Some((_, got)) = runs.iter().find(|(key, _)| *key == (end, k)) {
                 return *got;
@@ -1051,7 +1072,7 @@ impl<'a, T: Decide> Span<'a, T> {
             answers.push(match joins {
                 Some(joins) => Ok(RootPlace::Joined(joins)),
                 None => match chords.iter().find_map(|c| c.as_ref().err()) {
-                    Some(why) => Err(why.clone()),
+                    Some(why) => Err(*why),
                     None if region == Region::Inside => Ok(RootPlace::Inside),
                     None => Ok(RootPlace::Past),
                 },

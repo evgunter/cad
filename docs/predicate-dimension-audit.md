@@ -1615,6 +1615,17 @@ Flagged, NOT fixed here (dispositions):
   the driver an escalation no box answers, on every angle read half a
   turn from its reference.
 
+  **No reader forms an extent off a copy named about a reference.**
+  `curve_pair::Span::place_root`, the end rule, names a root on the turn
+  from its span's start (`Span::on_turn`, `at_or_above`), a window cut at
+  an end. Where that end's side is undecided, it reads the root on both
+  copies and answers only where they agree. Each run it certifies
+  (`curve_pair::EndRun`) is the arc from the root to an end that passes
+  no other end, the same arc on either copy. Its readers take a joined
+  root's extent from that run (`curve_face::cross::place`,
+  `topo`'s `face_reading`), and `Span::witness_params` names a foot the
+  same way.
+
   **Carried as `k_stats::unlogged("F31", ..)`**, and the window end as
   `k_stats::choose(.., "F31")`, all at `Band::least()`. Their K samples
   still reach the sink under the names above. A

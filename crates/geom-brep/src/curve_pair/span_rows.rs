@@ -1304,3 +1304,117 @@ fn a_foot_held_at_an_end_reads_the_end_rules_chords() {
         );
     }
 }
+
+/// What a root's place reads as, at any scalar: its place, the ends it is
+/// joined to with their runs at `f64`, or the predicate it escalates on.
+fn root_read<T: geom_core::Decide>(
+    got: Result<super::RootPlace<T>, geom_core::Indeterminate>,
+    mid: impl Fn(T) -> f64,
+) -> String {
+    match got {
+        Ok(super::RootPlace::Joined(joins)) => {
+            let ends: Vec<String> = joins
+                .ends()
+                .map(|(end, r)| format!("{end:?} ({:.6}, {:.6})", mid(r.run.0), mid(r.run.1)))
+                .collect();
+            format!("Joined({})", ends.join(", "))
+        }
+        Ok(super::RootPlace::Inside) => "Inside".into(),
+        Ok(super::RootPlace::Past) => "Past".into(),
+        Ok(super::RootPlace::End(end)) => format!("End({end:?})"),
+        Err(diag) => format!("refused: {}", diag.predicate.unwrap_or("unnamed")),
+    }
+}
+
+/// **A root in a closed span's gap joined to both ends is the meeting of
+/// each, in both lanes and on both copies** (module docs, "The root's
+/// run"; C5): on the circle over the span `(0, 3π/2)`, the root at `7π/4`
+/// in the gap, named `7π/4` or `−π/4`, at `f64` and as an enclosure, with
+/// an object holding every run. Its runs are the gap's two halves,
+/// `(−π/4, 0)` to the start and `(3π/2, 7π/4)` to the stop, whichever
+/// copy names it. Red where a gap root joined both ways is neither end's
+/// (it reads `Past`), and where its runs are read from its copy about the
+/// middle (one run passes the other end, and the copies part).
+#[test]
+fn a_gap_root_joined_to_both_ends_is_each_ends_meeting() {
+    use geom_core::{Bounds, Interval, Real};
+    let c = circle();
+    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let (t0, t1) = (0.0, 1.5 * PI);
+    let want = "Joined(Start (-0.785398, 0.000000), Stop (4.712389, 5.497787))";
+    for t in [1.75 * PI, -0.25 * PI] {
+        let f = Span::new(&c, (t0, t1)).place_root(t, |_, _| true, band());
+        assert_eq!(root_read(f, |x| x), want, "f64, the root named {t}");
+        let i = Span::new(&ci, (Interval::from_f64(t0), Interval::from_f64(t1))).place_root(
+            Interval::from_bounds(t - 1e-12, t + 1e-12),
+            |_, _| true,
+            band(),
+        );
+        assert_eq!(
+            root_read(i, |x| 0.5 * (x.lo() + x.hi())),
+            want,
+            "Interval, the root named {t}"
+        );
+    }
+}
+
+/// **A root past an end has one run, to that end, on any carrier**
+/// (module docs, "The root's run"; C5): on the line over `(0, 1)`, an
+/// object holding every run, the root at `1.5` past the stop is the
+/// stop's meeting by the run `(1, 1.5)`, and the root at `−0.5` the
+/// start's. Red where a past root is also asked the run through the span
+/// to the other end: joined to both, it reads `Past` by its chords.
+#[test]
+fn a_root_past_an_end_has_one_run_to_that_end() {
+    let c = line();
+    let span = Span::new(&c, (0.0, 1.0));
+    for (t, want) in [
+        (1.5, "Joined(Stop (1.000000, 1.500000))"),
+        (-0.5, "Joined(Start (-0.500000, 0.000000))"),
+    ] {
+        let got = span.place_root(t, |_, _| true, band());
+        assert_eq!(root_read(got, |x| x), want, "the root at {t}");
+    }
+}
+
+/// **A root at an end whose side is undecided is answered only where
+/// both its readings agree** (module docs, "The root's run"):
+/// - on the line over `(0, 1)`, a root `5ε` along from the start, its
+///   chord and its side both in the band's gap, joined to the start by
+///   its run and not to the stop: read inside or past the start, it is
+///   the start's meeting either way, and is;
+/// - on the circle of radius 2 over `(0, 3π/2)`, a root `5ε` past the
+///   stop, the object holding the span and the root's run to the stop but
+///   not the gap: read inside, it is joined to both ends and reads by its
+///   chords, which escalate; read in the gap, it is the stop's. The two
+///   readings part, so it escalates on its side.
+///
+/// Red where an undecided side escalates whatever its readings say (the
+/// first row refuses), and where one reading is taken (the second
+/// answers `Joined(Stop)` or refuses on the chord).
+#[test]
+fn a_root_at_an_undecided_side_is_answered_only_where_its_readings_agree() {
+    let z = band().zero();
+    let c = line();
+    let span = Span::new(&c, (0.0, 1.0));
+    let got = span.place_root(
+        5.0 * z,
+        |_, (a, b): (f64, f64)| (a - b).abs() < 1e-3,
+        band(),
+    );
+    assert_eq!(
+        root_read(got, |x| x),
+        "Joined(Start (0.000000, 0.000000))",
+        "agreeing readings answer"
+    );
+    let c = circle();
+    let t1 = 1.5 * PI;
+    let span = Span::new(&c, (0.0, t1));
+    let held = |_, (a, b): (f64, f64)| a.min(b) > -1e-6 && a.max(b) < t1 + 1e-6;
+    let got = span.place_root(t1 + 2.5 * z, held, band());
+    assert_eq!(
+        root_read(got, |x| x),
+        "refused: curve_pair_span_end_side",
+        "parting readings escalate on the side"
+    );
+}
