@@ -1178,6 +1178,7 @@ fn sphere_window_read<T: geom_brep::ScalarLanes>(
         Ok((trim, unit))
     })?;
     let pole = |sign: T| (sign * radius.get(), T::zero());
+    // atan2: chart — the chart's own closed form
     let latitude = |(h, rho): (T, T)| h.atan2(rho);
     let lat = ParamWindow::new(
         latitude(trim.south.unwrap_or_else(|| pole(T::zero() - T::one()))),

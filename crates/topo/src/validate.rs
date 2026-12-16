@@ -672,15 +672,15 @@ pub enum EdgeTangentUnread {
     Unwalked(geom::PieceWalkRefusal),
 }
 
-use geom_brep::ladder::Ending;
+use geom_core::ladder::Ending;
 
 impl EdgeTangentUnread {
     /// What this reason is to a ladder, as each variant's docs state it.
     /// It never refuses the whole query.
     #[must_use]
-    pub const fn refusal(self) -> geom_brep::ladder::Refusal {
+    pub const fn refusal(self) -> geom_core::ladder::Refusal {
         match self {
-            Self::NoCurve | Self::NoReach | Self::NoLength => geom_brep::ladder::Refusal::Limit,
+            Self::NoCurve | Self::NoReach | Self::NoLength => geom_core::ladder::Refusal::Limit,
             Self::Unwalked(why) => why.refusal(),
         }
     }
@@ -743,9 +743,9 @@ impl EdgeTangentUnread {
     }
 
     /// The recourse its rendering ends with: its standing's
-    /// ([`geom_brep::ladder::Refusal::recourse`]).
+    /// ([`geom_core::ladder::Refusal::recourse`]).
     #[must_use]
-    pub const fn recourse(self) -> geom_brep::ladder::Ending {
+    pub const fn recourse(self) -> geom_core::ladder::Ending {
         self.refusal().recourse()
     }
 }
@@ -9217,7 +9217,7 @@ pub(crate) fn tier3_local_checks_marked<
         // sense (DESIGN `[topology.tiers]`): there is nothing to read
         // against the bit. A refusal or escalation of the lane leaves
         // the face exempt, as a closed form's does (the posture above;
-        // registered in `scripts/gates/escalation-discards.counts`).
+        // the arm is outside `escalation-discards.sh`'s shape).
         let lane_side = || {
             if flat.is_empty() && matches!(surface, Surface::Sphere { .. }) {
                 return None;
@@ -11590,7 +11590,7 @@ fn ring_nesting<T: geom_brep::ScalarLanes>(
     // in-plane precondition.
     match crate::loop_side::inside_at_every_vertex(&queries, |rv| {
         let Some(rp) = vertex_point(body, rv) else {
-            return geom_brep::ladder::Rung::Passes;
+            return geom_core::ladder::Rung::Passes;
         };
         let placed =
             crate::contain::loop_placement(body, outer, plane.axis(), rp, band).map(|at| {

@@ -780,6 +780,7 @@ pub fn sheet_apex<T: Real>(major_radius: T, minor_radius: T) -> SheetApex<T> {
     let radicand = ((minor_radius - major_radius) * (minor_radius + major_radius)).max(T::zero());
     let height = radicand.sqrt();
     SheetApex {
+        // atan2: upper-half — y is never negative, so the read lies clear of the cut
         height,
         v: height.atan2(-major_radius),
     }

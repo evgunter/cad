@@ -1622,6 +1622,8 @@ fn level_row(
         let (u0, _) = net.knots_u_f64_interim().domain();
         let column = match geom_brep::interior_iso_u(&net, u0) {
             Ok(c) => c,
+            // discard: not-a-search — a net with no interior iso column is no planar-offset
+            // candidate; a structural refusal, not an escalation.
             Err(_) => continue,
         };
         let speed = certified_speed(&column);

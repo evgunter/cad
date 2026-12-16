@@ -13,7 +13,7 @@
 //! spuriously. The sort key is therefore the pair of **in-plane
 //! coordinates** `(w·u, w·v)`, `w = p − origin`, against a
 //! deterministic in-plane frame built from the plane alone: a member
-//! of the fixed [`containment schedule`](super::containment) whose
+//! of the fixed [`containment schedule`](crate::containment) whose
 //! projection into the plane has a definitely-positive length
 //! (**`split_join_frame_arm`**) gives `u`; `v = n × u`. Which members
 //! are eligible depends on the plane:
@@ -98,8 +98,8 @@ use super::SplitPlane;
 use crate::chord_join::OrderDecision;
 use crate::validate::decide;
 use geom_brep::ExtentBall;
-use geom_brep::ladder::{Answering, Climb, Rung, climb};
 use geom_brep::order::insertion_sort_by;
+use geom_core::ladder::{Answering, Climb, Rung, climb};
 
 /// The exact-order band (module docs; identical to profile's).
 ///
@@ -125,7 +125,7 @@ pub(crate) fn exact_band() -> Result<Band, BandError> {
 /// A frame search, not a ray walk: no member is cast from a point, so
 /// nothing grazes and nothing is crossed, and it is not
 /// [`crate::ray_walk::walk`]'s to drive. It is a ladder
-/// ([`geom_brep::ladder::climb`]) whose answer is the first member that
+/// ([`geom_core::ladder::climb`]) whose answer is the first member that
 /// projects ([`Answering::First`]): a member within the band of the
 /// normal is passed over; one in band of it is kept as the refusal
 /// should no member project definitely, and stays live where a later

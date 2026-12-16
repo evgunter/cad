@@ -159,6 +159,7 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
     // off answers `false`, whatever an earlier cluster read ([`climb`],
     // [`Answering::Any`]). A cluster in band is kept by its standing
     // ([`BooleanError::refusal`]), refusing only where every other is off.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let not_off = climb(Answering::Any, clusters, |(a, b)| {
         let Some((foot, radius)) = ball((a, b)) else {
             return Rung::Answers(Ok(()));

@@ -291,6 +291,8 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
     for group in &claims.groups {
         let lead = *group.tags.first().ok_or(desync("a node no contact tags"))?;
         let held = held_of(lead.a_face, lead.b_face)?;
+        // question-mark: not-a-search — mint_nodes reads every recorded node, and every arc of it
+        // is built.
         let (_, node) = listed_node(held, lead.up, band)?;
         let faces = |of: fn(&NodeTag) -> crate::entity::FaceKey| {
             group
@@ -323,6 +325,8 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
                     "a node's arc leaves between two faces the sweep read no crossing of",
                 ))?;
             let held = held_of(fa, fb)?;
+            // question-mark: not-a-search — mint_nodes reads every recorded node, and every arc of
+            // it is built.
             let (n, here) = listed_node(held, tag.up, band)?;
             let listed = held
                 .counted()
@@ -574,6 +578,8 @@ fn listed_node<T: Decide + crate::props::AtRestPolicy>(
         "a node is read on a pair that is not the bisector pose",
     ))?;
     for (n, node) in held.nodes().iter().enumerate() {
+        // question-mark: which — names which listed node stands on a side of the axes' meeting
+        // point, a radius off it; it refuses only an invariant, no band reading.
         if node_side(planes, node.point, band)? == up {
             return Ok((n, node));
         }
