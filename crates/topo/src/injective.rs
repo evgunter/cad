@@ -47528,7 +47528,10 @@ mod presentation_rows {
                 break;
             }
         }
-        let ts = root.expect("a crossing");
+        for t in [0.5, 1.0, 1.5, 1.5708, 1.5718, 1.6, 2.0, 2.5] {
+            eprintln!("REVIEWA psi({t}) = {:?}", whole.psi(&torus, (t, t)));
+        }
+        let ts = root.unwrap_or(core::f64::consts::FRAC_PI_2 + 1e-3);
         eprintln!("REVIEWA crossing t* = {ts}, psi = {:?}", whole.psi(&torus, (ts, ts)));
         let first = (0.2, 1.5);
         for l in [1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7] {

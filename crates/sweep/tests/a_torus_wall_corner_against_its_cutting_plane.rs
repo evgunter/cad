@@ -453,3 +453,78 @@ fn the_fat_one_face_ring_holds_its_corner_bars_at_its_vertex_in_every_pose() {
     each::<f64>("f64");
     each::<Interval>("Interval");
 }
+
+/// REVIEW A ORACLE (measurement only): the turned bodies, as built at
+/// f64, tessellated; each patch classified torus or plane by its
+/// vertices; every plane patch's triangle centroids on one side of the
+/// torus (the signed distance `d_T`), and every torus patch's projected
+/// to the torus and read against the bar box (`d_B`, the box's signed
+/// distance). Prints the extremes.
+#[test]
+fn review_a_fat_one_face_ring_corner_oracle() {
+    let (big_r, r) = (1.0_f64, 0.6_f64);
+    let d_t = |p: Point3<f64>| {
+        let rho = (p.x * p.x + p.z * p.z).sqrt();
+        ((rho - big_r).powi(2) + p.y * p.y).sqrt() - r
+    };
+    for w in [0.1, 0.3] {
+        let rho = big_r - (r * r - w * w).sqrt();
+        let z = (rho * rho - w * w).sqrt();
+        let d_b = |p: Point3<f64>| {
+            let q = [p.x.abs() - w, p.y.abs() - w, p.z.abs() - z];
+            let out = q.iter().map(|v| v.max(0.0).powi(2)).sum::<f64>().sqrt();
+            out + q.iter().cloned().fold(f64::MIN, f64::max).min(0.0)
+        };
+        let t = one_face_ring::<f64>(big_r, r, core::f64::consts::PI);
+        let bar = boxed::<f64>((-w, w), (-w, w), (-z, z));
+        for (op, body) in [
+            ("T ∪ P", built(topo::union(&t, &bar, tol()))),
+            ("P ∪ T", built(topo::union(&bar, &t, tol()))),
+            ("T ∖ P", built(topo::subtract(&t, &bar, tol()))),
+        ] {
+            let v = verdict(op, &body.clone().into_body());
+            let m = mesh::tessellate(&body, 1e-3, tol()).expect("meshes");
+            for patch in &m.patches {
+                let pts: Vec<Point3<f64>> = patch
+                    .triangles
+                    .iter()
+                    .flat_map(|t| t.iter().map(|&i| m.positions[i as usize]))
+                    .collect();
+                let flat = |f: &dyn Fn(Point3<f64>) -> f64, c: f64| {
+                    pts.iter().all(|&p| (f(p).abs() - c).abs() < 1e-9)
+                };
+                let on_torus = !(flat(&|p| p.x, w) || flat(&|p| p.y, w) || flat(&|p| p.z, z));
+                let (mut lo, mut hi) = (f64::MAX, f64::MIN);
+                for tri in &patch.triangles {
+                    let [a, b, c] = tri.map(|i| m.positions[i as usize]);
+                    let cen = Point3::new(
+                        (a.x + b.x + c.x) / 3.0,
+                        (a.y + b.y + c.y) / 3.0,
+                        (a.z + b.z + c.z) / 3.0,
+                    );
+                    let d = if on_torus {
+                        // project onto the torus along its tube normal
+                        let rho = (cen.x * cen.x + cen.z * cen.z).sqrt();
+                        let (dr, dy) = (rho - big_r, cen.y);
+                        let k = r / (dr * dr + dy * dy).sqrt();
+                        let rho2 = big_r + dr * k;
+                        let p = Point3::new(cen.x * rho2 / rho, dy * k, cen.z * rho2 / rho);
+                        d_b(p)
+                    } else {
+                        d_t(cen)
+                    };
+                    lo = lo.min(d);
+                    hi = hi.max(d);
+                }
+                eprintln!(
+                    "REVIEWA w {w} {op} verdict {v:?} face {:?} {} tris {} {} [{lo:.3e}, {hi:.3e}] {}",
+                    patch.face,
+                    if on_torus { "torus d_B" } else { "plane d_T" },
+                    patch.triangles.len(),
+                    if on_torus { "" } else { "" },
+                    if lo < -1e-3 && hi > 1e-3 { "CROSSES" } else { "one side" }
+                );
+            }
+        }
+    }
+}
