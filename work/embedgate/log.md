@@ -590,3 +590,7 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - Closure has the 12 base reds.
   - The slow set's 4 reds are base reds; the gate lane confirmed them on 9cc11090d2.
 - Merged PR 9438 (rows only: the gate's slow-set source-scan reds, P2) into the gate.
+- 2026-12-16 02:06Z (orchestrator): PR 9442 (main merged into the gate, embedgate/gate-main 96fc2dcb6a) is open.
+  - The 5 conflicts are resolved, plus the semantic fixes: SideChange per ruling A, and window_of and the Crossing enum readers.
+  - topo shows 12 of the 13 known reds, with one now green; face_face_touch the 3 known; the SideChange arm is reached 0 times.
+  - It lacks gate 1d77c0819f (9426), so the lane merges that in first.
