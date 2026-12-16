@@ -4,7 +4,7 @@ kind: issue
 title: The graph separator reads a corner at its listed vertex by membership, where the vertex's end tolerance and the corner's residual can sum past the order-zero concession
 status: open
 opened: 2026-12-16
-priority: P2
+priority: P1
 cost: M
 ---
 
