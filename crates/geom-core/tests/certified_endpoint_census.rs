@@ -882,7 +882,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        423,
+        425,
         176,
         "Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
          c460cd0d68): 11 new reads are not yet dispositioned \
@@ -921,8 +921,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          that does not certify read as no side and no meeting, and `chart_placement`'s place \
          in the other chart, none where it does not certify, and the box in space it places, \
          read only where its three coordinates certify). A corner at a shared vertex is \
-         decided on the plane through it by `is_zero`, whose `decide` refuses a value that \
-         does not certify, and reads no endpoint. The others are \
+         decided on the plane through it, and under the graph off its root \
+         (`corner_value`, its root read at V's outer end parameter held to the piece: 2 \
+         parameter reads, as the run's end is, class 2), by `is_zero`, whose `decide` \
+         refuses a value that does not certify; the decision itself reads no \
+         endpoint. The others are \
          safe at their sites by four classes. \
          (1) BEHIND AN ASK WHERE THE VALUE WAS MADE: `present_chart_in` reads only lines \
          `placed_line` admits (`Unplaced::Uncertified` refuses the cell), and a singular \
