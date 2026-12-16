@@ -9219,7 +9219,7 @@ pub(crate) fn tier3_local_checks_marked<
         // sense (DESIGN `[topology.tiers]`): there is nothing to read
         // against the bit. A refusal or escalation of the lane leaves
         // the face exempt, as a closed form's does (the posture above;
-        // registered in `scripts/gates/escalation-discards.counts`).
+        // the arm is outside `escalation-discards.sh`'s shape).
         let lane_side = || {
             if flat.is_empty() && matches!(surface, Surface::Sphere { .. }) {
                 return None;

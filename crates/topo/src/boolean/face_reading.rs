@@ -268,6 +268,8 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
         // one root, a meeting inside the span, is a meeting at its place.
         let (on_span, m) = match m.on_span {
             OnSpan::Joined { end, run, several } => {
+                // question-mark: which — a joined end's run against the boundary: which meeting the
+                // face holds first is the event.
                 match joined_on_face(y, face, surface, span, (end, run, several, &m.place), band)? {
                     JoinedRead::Vertex => (OnSpan::End(end), m),
                     JoinedRead::Inside(place) => (OnSpan::Inside, Meeting { place, ..m }),
@@ -295,6 +297,8 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
                 );
                 let (a, b) = span.params();
                 let inside = (arc.0.max(a.min(b)), arc.1.min(a.max(b)));
+                // question-mark: which — a touch's arc inside the span: which meeting the face
+                // holds first is the event.
                 if inside.0.hi() < inside.1.hi()
                     && !window_off_face(y, face, surface, span, inside, band)?
                 {
@@ -304,6 +308,8 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
                 out.push(FaceMeeting::End);
             }
             (OnSpan::Inside, MeetingKind::Touch { arc }) => {
+                // question-mark: which — an end-touch's arc's stretch inside the span: which
+                // meeting the face holds first is the event.
                 if !window_off_face(y, face, surface, span, arc, band)? {
                     match store(&m.place) {
                         // A touch is the pose's closed form: it has no

@@ -211,6 +211,7 @@ where
             }
         }
         // The fit just read these same points, so this does not refuse.
+        // question-mark: not-a-search — each round's read is the next one's premise.
         let Some(halved) = halve_spans(sys, &states, &at.spans, ctx, band)? else {
             return Err(error);
         };
