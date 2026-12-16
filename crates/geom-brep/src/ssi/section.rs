@@ -817,6 +817,7 @@ fn roots(
         {
             continue;
         }
+        // question-mark: not-a-search — roots decides every cluster's crossing.
         decide_crossing(found, arm, band)?;
         interior.push(found);
     }

@@ -946,6 +946,7 @@ fn walk_order<T: Decide>(
     for i in 0..cuts.len() {
         let mut at = order.len();
         for (p, &j) in order.iter().enumerate() {
+            // question-mark: not-a-search — walk_order's comparison, a sort, needs every pair.
             let before = walks_before(sectors, cuts[i], cuts[j], band)?.ok_or(
                 BooleanError::ClassificationInvariant {
                     what: "two crossing germs of a vertex pair lie along one direction in one \
@@ -1652,11 +1653,15 @@ fn held_cut<T: Decide>(
                 nested(secs, own, cut, band)
             }
         };
+        // question-mark: premise — held_cut's cut: `on_arc` is read past a `nested` in band (no
+        // `?`), then `tied_held` only on the end `on_arc` tied.
         let Some(walk) = unheld_walk(nests, || on_arc(before, [lo, hi], at))? else {
             return Ok(false);
         };
         Ok(match walk {
+            // question-mark: premise — `tied_held` is read only on the end `on_arc` tied.
             [None, _] => tied_held(secs, (lo, true), hi, cut, band)?,
+            // question-mark: premise — `tied_held` is read only on the end `on_arc` tied.
             [_, None] => tied_held(secs, (hi, false), lo, cut, band)?,
             _ => true,
         })

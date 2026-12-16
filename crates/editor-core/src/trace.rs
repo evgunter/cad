@@ -526,6 +526,8 @@ pub(crate) fn resolve_chain<
                 };
                 let len = match target {
                     ProgramTarget::OnTrace { face: at, crossing } => {
+                        // question-mark: not-a-search — resolve_chain's steps are each read from
+                        // the pen the step before left.
                         let hit = ray_to(face(*at)?, pen.at, heading, *crossing, band)
                             .map_err(|fault| refuse(Some(*at), fault))?;
                         reached = Some((*at, hit.outward));
@@ -533,10 +535,14 @@ pub(crate) fn resolve_chain<
                     }
                     ProgramTarget::AtX(x) => {
                         let x = res(x, crate::StepArg::TargetX)?;
+                        // question-mark: not-a-search — resolve_chain's steps are each read from
+                        // the pen the step before left.
                         reach(x - pen.at.x, heading.get().x, band).map_err(|f| refuse(None, f))?
                     }
                     ProgramTarget::AtY(y) => {
                         let y = res(y, crate::StepArg::TargetY)?;
+                        // question-mark: not-a-search — resolve_chain's steps are each read from
+                        // the pen the step before left.
                         reach(y - pen.at.y, heading.get().y, band).map_err(|f| refuse(None, f))?
                     }
                     ProgramTarget::Point(_)
@@ -556,6 +562,8 @@ pub(crate) fn resolve_chain<
                     res(&c[0], crate::StepArg::CenterX)?,
                     res(&c[1], crate::StepArg::CenterY)?,
                 );
+                // question-mark: not-a-search — resolve_chain's steps are each read from the pen
+                // the step before left.
                 let (point, outward) =
                     arc_to(face(*at)?, pen.at, centre, *winding, *crossing, band)
                         .map_err(|fault| refuse(Some(*at), fault))?;
