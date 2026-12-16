@@ -2847,7 +2847,7 @@ pub(crate) fn mass_properties_closed_form_of<T: AtRestPolicy>(
 type QuadHook<'h, T> = dyn for<'r> Fn(
         &Body<T>,
         &Surface<T>,
-        bool,
+        geom_brep::FaceSense,
         &[FlatLoop<T>],
         Band,
         Tol,
