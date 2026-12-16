@@ -652,3 +652,6 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - Two defects found: point_walk bounds a piece by the whole carrier's speed (a 1e5 ellipse, a 140× piece overcharge; the same in Span::new); departure never certifies along edge 14 of pair (0,2) while the mirror pair certifies.
   - Budget: per question (citing Ev's PR 6102 [tolerance.measure], per-question constants, never dependent on how faces are cut), in funnel decisions, as CellBudget::Work.
   - Waiting for designer A.
+- 2026-12-16 21:10Z (orchestrator): designer A is in. The two agree on the premise correction (the cell budget is cumulative; with the arc fix the sliver refuses Pairs deterministically at 112,271 tasks in ~6 min), on the arc-walk speed fix at the root (P1, a class), and on a per-question decision wall (CellBudget::Decisions/Work, a fixed constant, after Ev's PR 6102).
+  - Live: (1) is pair (0,2)'s growth honest L/α work (A: a separate completeness fork, a plane and a cylinder sharing a conic) or a mirror-asymmetry defect (B)? (2) the meter: k_stats' frame (B) or a dedicated meter (A)? (3) a DESIGN clause (A) or none (B)?
+  - Round 1 sent, each with the other's report.
