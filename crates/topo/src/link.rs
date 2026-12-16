@@ -4571,7 +4571,7 @@ pub(crate) mod rest {
     };
     use super::{CurvedUnread, Distance, Germ, LINK_PLANE, LINK_ROUND, Round, metric};
     use super::{ahead, on_plane, pairing, wedge_side, within};
-    use geom_brep::ladder::Evidence;
+    use geom_core::ladder::Evidence;
 
     /// The certificate of a rest: every piece of both links read, on
     /// decided readings, as no crossing.
@@ -4836,7 +4836,7 @@ pub(crate) mod rest {
     #[test]
     fn a_degenerate_note_outranks_a_piece_in_band() {
         let mut pieces = Evidence::default();
-        pieces.keep(geom_brep::ladder::Refusal::InBand, TouchUnread::InBand);
+        pieces.keep(geom_core::ladder::Refusal::InBand, TouchUnread::InBand);
         let notes = Notes {
             in_band: false,
             degenerate: true,
@@ -7804,7 +7804,7 @@ mod no_reference_rows {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod standing_rows {
-    use geom_brep::ladder::{Aborts, Refusal};
+    use geom_core::ladder::{Aborts, Refusal};
     use geom_core::{Band, Indeterminate, MarginDiag, Point3, Vec3};
 
     use super::{Distance, Unread, Unsettled};

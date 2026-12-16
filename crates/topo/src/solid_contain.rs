@@ -210,8 +210,8 @@
 //!   faces' anchor to `q`, before it is read as one of those directions.
 
 pub(crate) use crate::rows::RayRows;
-use geom_brep::ladder::{Answering, Climb, Rung, climb};
 use geom_core::UnitVec3;
+use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::period::{Exact, Extent, Period, TurnRows, Within};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real as _, Sign, Vec3};
 
@@ -520,7 +520,7 @@ impl PointInSolidError {
     }
 
     /// What this refusal is to a ladder over several points
-    /// ([`geom_brep::ladder::Refusal`]), derived from the partition above,
+    /// ([`geom_core::ladder::Refusal`]), derived from the partition above,
     /// the type's one classification: a reading in band is ranked by its
     /// margin where it carries one; a spline crossing the kernel could
     /// not place is unsettled, as `geom_brep::roots::Unsettled::Reach`
@@ -529,13 +529,13 @@ impl PointInSolidError {
     /// not [`Self::inconclusive`] answers the same at any point (a face
     /// kind with no arm, a corrupt or inside-out body, a solid that is
     /// not there), so a ladder over points reading it again gains
-    /// nothing: it aborts ([`geom_brep::ladder::Aborts`]).
+    /// nothing: it aborts ([`geom_core::ladder::Aborts`]).
     ///
     /// # Errors
     ///
-    /// [`geom_brep::ladder::Aborts`], for a refusal of the whole query.
-    pub fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
-        use geom_brep::ladder::{Aborts, Refusal};
+    /// [`geom_core::ladder::Aborts`], for a refusal of the whole query.
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
         if matches!(self, Self::SplineCrossingUnread { .. }) {
             // As `geom_brep::roots::Unsettled::Reach` stands.
             return Ok(Refusal::Unsettled);
@@ -4937,7 +4937,7 @@ fn as_ray_fault(e: PointInSolidError) -> RayFault<PointInSolidError> {
 /// ([`VolumeReads`]); the quadrature's refusal supersedes the closed
 /// form's. An aimed reading in band refuses as the far face's
 /// escalation. Where neither the rays nor the volume read, the refusal
-/// is ranked as a walk ranks ([`geom_brep::ladder::Evidence`]): the first limit
+/// is ranked as a walk ranks ([`geom_core::ladder::Evidence`]): the first limit
 /// an aimed ray met, or the volume's own refusal.
 ///
 /// A selection read as given ([`SolidFaces::read_as_given`]) whose side at
@@ -4982,7 +4982,7 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
                 volume, set_aside, ..
             },
         )) => {
-            let mut kept = geom_brep::ladder::Evidence::default();
+            let mut kept = geom_core::ladder::Evidence::default();
             match as_ray_fault(volume.clone()) {
                 RayFault::Fatal(e) => return Err(RayFault::Fatal(e)),
                 RayFault::InBand(e) => kept.in_band(e),
@@ -5003,11 +5003,11 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
                 }
             }
             return Err(match kept.ranked() {
-                geom_brep::ladder::Ranked::Blocked(e) => RayFault::Blocked(e),
-                geom_brep::ladder::Ranked::InBand(e) | geom_brep::ladder::Ranked::Unsettled(e) => {
+                geom_core::ladder::Ranked::Blocked(e) => RayFault::Blocked(e),
+                geom_core::ladder::Ranked::InBand(e) | geom_core::ladder::Ranked::Unsettled(e) => {
                     RayFault::InBand(e)
                 }
-                geom_brep::ladder::Ranked::Neither => RayFault::Unread,
+                geom_core::ladder::Ranked::Neither => RayFault::Unread,
             });
         }
     };
@@ -5173,7 +5173,7 @@ const AT_INFINITY_ENCLOSURE: crate::props::RoleNames =
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod boundary_pre_pass_climbs {
-    use geom_brep::ladder::{Answering, Climb, Rung, climb};
+    use geom_core::ladder::{Answering, Climb, Rung, climb};
     use geom_core::{Band, Indeterminate, MarginDiag, Point3, Tol};
 
     use super::{PointInSolidError, SolidContainment, point_in_solid};

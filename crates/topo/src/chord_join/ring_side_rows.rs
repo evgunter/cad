@@ -7,7 +7,7 @@
 //! refusal by any table but the error's own, the old "an escalation is
 //! kept, anything else aborts" included, and where that table changes.
 
-use geom_brep::ladder::{Answering, Climb, climb};
+use geom_core::ladder::{Answering, Climb, climb};
 use geom_core::{Band, Indeterminate, MarginDiag};
 
 use super::side_rung;
