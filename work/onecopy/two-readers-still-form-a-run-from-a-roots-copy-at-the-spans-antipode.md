@@ -2,10 +2,11 @@
 id: two-readers-still-form-a-run-from-a-roots-copy-at-the-spans-antipode
 kind: issue
 title: curve_face::cross's place and Span::witness_params still form a run or a middle from a parameter's own copy at the span's antipode, which the two lanes can name a turn apart
-status: open
+status: closed
 opened: 2026-12-15
 priority: P3
 cost: E
+closed: 2026-12-16
 ---
 
 Filed by `heldrecords/mirrored-cross` (2026-12-15), from its sweep.
@@ -48,3 +49,15 @@ A probe of each at `Interval` with roots and feet at the antipode.
 Then either the end rule's naming (`root_branch`, or a door it is
 lifted into) at each site, or a reason, cited at the site, why no
 answer rests on the copy there.
+
+## 2026-12-16 — closed by PR 9336 (`heldrecords/mirrored-cross`)
+
+Both readers now take their extents from the end rule's door.
+- `curve_face::cross::place` takes a joined end's hull from its certified
+  run (`curve_pair::EndRun`), and names a refused root's window on the turn
+  from the start (`Span::on_turn`).
+- `Span::witness_params` names a foot toward each end as the end rule
+  does.
+- `topo`'s `face_reading` carries one apex meeting per joined end.
+- F31 states it: no reader forms an extent off a copy named about a
+  reference.

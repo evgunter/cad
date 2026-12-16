@@ -2,10 +2,11 @@
 id: a-curve-face-cross-on-cut-cylinder-reads-its-ends-mirrored-between-the-lanes
 kind: issue
 title: A curve-face cross on cut_cylinder reads its ends mirrored between the f64 witness and the Interval replay, so the parity pin stays red
-status: open
+status: closed
 opened: 2026-12-14
 priority: P1
 cost: M
+closed: 2026-12-16
 ---
 
 Filed by `heldrecords/one-foot-parity` (2026-12-14). It is the residue
@@ -188,3 +189,23 @@ So at a genuine antipode tie the end rule's **outcome** rests on the copy.
 It is not only its trail, which is all it is on `cut_cylinder`. What the end
 rule owes such a root is not settled by C5's text as it reads today. Reported
 to the orchestrator with the options; the PR holds the evidence.
+
+## 2026-12-16 — closed by PR 9336 (`heldrecords/mirrored-cross`)
+
+PR 9336 builds C5's end rule as amended by `[ev]` PR 9359. A root's run to
+an end is the arc between them that passes no other end, so no answer or
+logged verdict rests on which copy names the root. The root is read on the
+turn from the span's start. Its sides decide its region:
+- inside: the span's two parts;
+- past one end of an open span: one run, to that end;
+- in a closed span's gap: the gap's two halves, and joined to both it is
+  each end's meeting;
+- a whole turn leaves no gap.
+
+An undecided side is answered only where its readings agree.
+`RootPlace::Joined` carries each end's run, the one door `cross`,
+`face_reading` and `witness_params` take extents from.
+
+PR 9336's first fix, the band-decided upper copy, is withdrawn.
+`cut_cylinder`'s two vectors are equal, and both parity pins are green at
+both ε on hosted runs. The sibling ONECOPY row closes with it.
