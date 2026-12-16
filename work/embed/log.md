@@ -1867,3 +1867,82 @@ still calls the bar less the ring untraced — the carrier moves it.
   - All of these go to the fix brief beside the reviewers' findings.
 - Ev approved `[ev]` PR 9184: "a pair of cells shown to cross" (`[topology.tiers]`) is a conviction by a change of side. wedge-clears (PR 8359) is building it from `briefs/build-routed-crossing.md` @ `2e3adf8bd4`, after which its same pair reviews the delta.
 - 2026-12-14 — (from TESSLANE orchestrator) Ev answered `[ev]` PR 8697 on 2026-12-09, both decisions as recommended: a joint that walks a singular line of the chart holds it, and the label is stored with the joint's element and read with no band. That is the answer under which `embed/joint-lift`'s `Lift::joints` keeps its record and loses its band (`work/charttail/a-joint-on-the-singular-set-holds-the-line-it-walks.md`, "Coupled work"). The unit is on CHARTTAIL's slate, dispatchable, not dispatched by TESSLANE.
+
+## 2026-12-14 23:51Z — two delta rounds, one fix pass out, a P0 that was a recorded tie (orchestrator)
+
+- **wedge-clears (PR 8359)** froze at `20c227cfeb`. The last commit drops two slow-set entries that main lists itself. Its hosted gate is a real `gate ok`: every job ran, slow set included. The PR body is the lane's, and the title now names the change of side. The same reviewer pair took a second delta round on it (`briefs/review-wedge-clears-delta-2.md`), covering everything since `29b0908fcb`: fix pass 2, the composition with main, and the change of side Ev approved on PR 9184. One report is in, APPROVE-WITH-FIXES, with one demonstrated MAJOR, a test gap: the mutant "one side only past the band" is red on no row. The other report is still running. The fix brief follows both.
+- **contact-depth (PR 8634)**'s fix pass froze at `1a793f283f`. The hosted gate is red only on reds inherited from near-run: the `StrangerPart` payload rung, its fast-set bars and its slow-set entries listed twice. The same pair took the delta round (`briefs/review-contact-depth-delta.md`).
+  - One report is NOT-MERGEABLE-AS-IS on one demonstrated MAJOR the pass itself introduced. A spline corner on its chart's own boundary refuses at once on a valid tangent contact: the point read's box widens out of the knot domain.
+  - The other is APPROVE-WITH-FIXES with no MAJOR. Both find the corner's point read indistinguishable from the cell's on every row.
+  - The last fix pass is out (`briefs/fix-contact-depth-2.md` @ `a1a28872f0`), with no further review round: I read its delta.
+  - **A class:** a fix that narrows an enclosure to a point builds a degenerate presentation, and a reader written for rectangles widens it out of the domain. The brief asks for that sweep.
+- **The crescent tip is not a live wrong answer.** contact-depth's lane re-banded `a-sound-crescent-tip-body-carries-two-coincident-unshared-edges` P0 on its branch. A trace lane on main (`notes/crescent-tip-trace.md` on `embed/w3-briefs` @ `9125494a81`) found:
+  - main reads all 24 unions `Budget(Pairs)` at a shallow wedge, never `Crosses`;
+  - the two coincident edges at the tip are a confirmed `EdgeEdge` contact record, the representation `[topology.tiers]` tier 3′ chose;
+  - the records-free re-read that read `Crosses` reads every recorded tie as a meeting.
+
+  The row closes as not a defect in contact-depth's last pass, and its two sweep rows go to EMBEDGATE as witnesses for the gate's embedding question.
+  - **A class:** a records-free re-read is no oracle for a body with contact records. A finding built on one has to trace the records before it bands itself.
+- **near-run (PR 8408)** merged main at `6a9e37c9b1`. Its hosted slow-set job died 4 of 4 times on a runner shutdown while compiling `gate-features-app`. Its diff selects editor-core, geom, geom-brep and pncad on top of topo and sweep. wedge-clears' smaller selection finished in 9 min the same day. This is the known class on CI's slate (`work/ciw/main-push-ci-dies-priming-the-build-cache-on-every-run-today`), now reached by a PR's slow-set job. The lane runs the slow-set selection locally on its frozen head and lists it in the body, by the standing rule.
+
+## 2026-12-15 07:23Z — wedge-clears' last pass in, contact-depth done, a mutant table that lied (orchestrator)
+
+- **wedge-clears (PR 8359): the second delta round is adjudicated and fix pass 3 is in.**
+  - The second report arrived at 00:01Z, APPROVE-WITH-FIXES with no MAJOR. Its findings are mostly bilateral with the first report's:
+    - mutant b ("one side only past the band") is red on no row;
+    - one sentence was false;
+    - the carriers left to the budget were understated;
+    - mutant c's argument was wrong;
+    - the change of side had two nouns.
+  - No tally candidate.
+  - Fix pass 3 (`briefs/fix-wedge-clears-3.md` @ `6a01455a13`) took everything, at head `28db26bcaf`:
+    - one noun, "side change";
+    - the witness carried through pncad and pncad-py;
+    - the plane-or-cylinder test read before any side;
+    - the reliance on `Region::Whole` asserted;
+    - the sentences and the mutant table corrected;
+    - main merged twice, with no verdict or census moved.
+  - Letter B was timeboxed: no row could be found red under b, so the gap is filed P2 (`the-band-on-the-sides-of-a-change-of-side-is-unguarded`). The hosted run on `28db26bcaf` is green on every job, the slow set included. I read the delta myself; there is no further review round.
+  - The unit's last commit (`87bf863360`) carries the second-reviewer row and closes the P0 `main-convicts-a-flat-cone-on-its-base-of-crossing-where-its-faces-part-within-the-band`. The flat cone is refused at the pair budget on the merged head and never reads `Crosses`; the turned cone stays open on its own row.
+  - A main red the lane met and did not cause is filed on GREEN: `main-red-a-flap-through-a-pinched-cap-fails-its-fixtures-plane-at-1e-12`.
+- **A class: a review's mutant table claimed a row red under a mutant where it was not** (wedge-clears, mutant b). The table was carried from an earlier definition of the mutant rather than re-run on the final code. A mutant table in a report or a PR body is re-run on the head it describes, or it says which head it was run on.
+- **contact-depth (PR 8634): the last pass is done, frozen at `1b22872a13`.** I read its delta: D1 is fixed at its cause, and `hair` takes its both-ways branch only for a sub-ulp cell. The hosted gate is red only on reds inherited from near-run; the slow set is green. One deviation, which the brief allowed: letter G's tie-bound body was never attempted, and the lane filed it with the candidate. The second-reviewer row is drafted on `analysis/second-reviewer/embed-contact-depth` and rides last on the unit's branch once its base (PR 8537) can merge. The lane holds; no-run-gate follows the third-distance unit.
+- **near-run (PR 8408)** is finishing its freeze: 12 reds of 9,138 at ε 1e-12 and 4 new sweep reds, each being compared against main before it is called a regression.
+
+## 2026-12-15 18:25Z — wedge-clears through two merges of main, near-run's delta round out (orchestrator)
+
+- **wedge-clears (PR 8359)** met main twice after its last review head. Each merge was the lane's, and each was checked again before it was pushed.
+  - **The first merge (main `c2eeeca939`, head `fb8abf6e29`)** needed one code change. PR 9317's collinear chain cuts a pair off a shared line's side (`shared_cut`, in `Bound::pair`'s `split_by(near…)`). A routed pair's near set is its faces' shared edges, read to route it, so the lane filtered routed pairs out of that cut (`644960cbd7`, `crates/topo/src/clearance.rs:2807-2821`). I read it and ruled that it stands. Whether a routed pair should be cut off a shared line is unmeasured and filed P2 (`whether-a-routed-pair-is-shared-cut-is-unmeasured`).
+  - **The second merge (main `745c581352`, head `d209a77ebd`)** needed no code change. Neither merge moved a verdict: the 36 rows at 1e-9 pass, 35/36 pass at 1e-12 (the one failure is GREEN's filed flap fixture), and the tour reads 83/86 as before.
+  - **Main's endpoint census pins are stale, and main's own CI cannot see it.** The census is a slow-set row, and main's kernel shard never runs it.
+    - injective has read 393/152 since PR 9030's eleven non-asking reads, against main's pin of 372/142;
+    - clearance reads 57/14 against 63/20;
+    - separation.rs has no row.
+
+    PR 8359 carries the true counts plus its own. The GREEN row `main-red-the-endpoint-census-reads-382-in-topo-injective-against-a-pin-of-372` records the drift.
+  - **A class: the fast-set bar trips on runner hardware, not on the change.** `a_gap_over_a_metre_is_read_in_metres` read 0.322 s alone on an Intel Xeon 8573C against 0.144 s on an EPYC. The reference workload put the Xeon at factor 0.930, yet sweep construction rows ran 2–3× slower on it. Locally the row is 0.16–0.18 s on every tree. The row went to the slow set (`0b01b6219c`). The finding is filed with GREEN (`the-speed-reference-misses-a-runner-that-runs-sweep-construction-rows-two-to-three-times-slower`, P2).
+  - **A class: a slow-set line a PR adds reds the gate once main adds the same line** ("listed twice"). Main added the same entry in `1a2afba420`. The branch dropped its copy in `930704b12a`. Before pushing a merge of main, check its slow-set list for lines main now carries.
+- **near-run (PR 8408)** froze at `ec90ea2147` (main `00bf4c5b75` merged in).
+  - Every closing re-run that is red on the head is red on main too, and two of main's reds are fixed on it. The tour reads 80/84, as main does, and the local slow-set stand-in passes 184/184.
+  - Its hosted slow-set job died to a runner shutdown (exit 143, the known class), so `gate ok` reads failure. The local stand-in covers the job.
+  - The same reviewer pair took a delta round (`briefs/review-near-run-delta.md` @ `d3618d22e2`), dispatched 17:2xZ with identical text. The lane is re-running gates, the slow set, topo, geom-brep and sweep at 1e-9, and the tour on the frozen head. At merge it merges main after PR 8359 and re-pins its census (+1/+1 at clearance.rs).
+- **Incoming on embed:**
+  - ONEROUND filed P3 `hand-spelled-plane-stand-offs-outside-the-section-arms-are-unjudged-for-a-cancelling-sum`.
+  - EMBEDGATE measured two gate-landing blockers (curved_notch_pinch; m5's f4 trihedron) onto the P2 `a-partner-zero-no-carrier-signs-beside-a-stuck-part-is-not-typed-stuck`. It stays P2: typing refuses earlier and does not build a wrong answer.
+
+## 2026-12-15 20:15Z — wedge-clears merged; main's lily red bisected to PR 9335; near-run's second fix pass out (orchestrator)
+
+- **wedge-clears (PR 8359) merged at `a9b26d2807`** (head `930704b12a`). It closes the P0 `main-convicts-a-flat-cone-on-its-base-of-crossing-where-its-faces-part-within-the-band`.
+  - Every hosted job passed except `demos (tour + wild)`, whose one red is inherited from main (below). It is annotated on the PR, and the merge went over it under the inherited-red rule (`memories/agent-lane-operations.md`, Merging).
+  - The hosted slow set took 2h03m (one long job, as on `87bf863360`).
+  - The lane's own checks agree: slow-set selection 179/179; the 36 rows at 1e-9 36/36; the same rows at 1e-12 35/36, the one failure being GREEN's filed flap fixture; fast set 16251/16251.
+  - Main's endpoint-census pins are corrected by this merge. The GREEN row stays open for PR 9030's eleven reads.
+- **Main red: the lily lantern's tessellation table.** `demos/tour/tests/lily.rs:742` reads 1166/2692 against pins of 826/1860. The wedge lane bisected it to PR 9335's merge `3bb4a9d8fe` (`tesslane/ev-one-division`): its parent passes, and its merge fails.
+  - **Why main didn't see it:** main's push runs skip the demos jobs, and PR 9335's own run skipped them too.
+  - TESSLANE's sitting has ended with every lane archived, so there is no lane to summon. The debt stands on the GREEN row `main-red-the-lily-lanterns-tessellation-table-reads-1166-and-2692-against-826-and-1860` (P1).
+- **near-run (PR 8408): both delta reports in, fix pass 2 out.** Both are NOT-MERGEABLE-AS-IS on one bilateral, demonstrated MAJOR. The wholeness search still lets `WITNESS_CELLS`, and the chart, decide whether a cap with a point past the band is cleared.
+  - R1 found it on the chart about (1,2,3), and R2 on ten seeded tilted charts at three ε.
+  - The refusals are not monotone in depth, and on one chart they are not the count alone.
+  - Nothing that should refuse was cleared. No tally candidate.
+  - The fix brief is `briefs/fix-near-run-2.md` @ `8068d95bfa`, letters A–J. Letter A goes cause first, and STOPs for a design question if no search meets the bar. The same pair reads the delta.
+- **A class: a pin a PR's run never reads goes stale on main.** Both of today's main reds are of this kind: the endpoint census (slow set, never run on main's kernel shard) and the lily table (demos jobs, skipped on PR 9335 and on main's push). Each showed up only on a later PR that ran the job. The census half is CIW's open `dependents-slow-sets-skip-a-kernel-pr`. The demos half has no row; it is noted on the GREEN lily row.

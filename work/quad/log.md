@@ -537,3 +537,74 @@ PR 5568's fix pass.
 - 2026-12-10 — (EMBEDSMOOTH, PR 8898) Your dispatch decision landed on SPIRICARM's `quad_lane.rs`: a NURBS face is dispatched by its loop's shape, an all-iso polygon of more than four sides to the trimmed lane. Details on `work/spiricarm/log.md`.
 - 2026-12-13 — (TESSLIE, PR 8835) `two-volume-pads-pass-their-ceilings-at-the-default-eps`: `a_vertex_on_a_grazing_plane::the_split_reads_a_grazing_vertex_against_its_section`'s pinned pads move in their 8th digit with the narrower `trig_at` (default ε 6.2296817e-7 → 6.2296809e-7; 1e-12 6.0887178e-10 + 4.8795113e-9 → 6.0881627e-10 + 4.8794877e-9). They are still over the ceiling, and the pins take the new digits.
 - 2026-12-14 — (CONIC orchestrator, PR 9159 `conic/anchor`, the arc-held section) A section on `two-volume-pads-pass-their-ceilings-at-the-default-eps`: with the cylinder's tilted section held on its arc the grazing split's pads shrink, each half's volume read against its closed form at 50 digits. Not re-statused; the row is QUAD's to judge.
+
+- 2026-12-14 — **Orchestrator claim (OCH session_01VyvYnLzZxDcUUNCu8MXcCE).** QUAD set `active`. Picked up after BAND's hand-back (PR 9315). The slate: P0 `a-rational-chart-whose-weights-vary-along-v-has-no-trimmed-lane` (lily wall 8; parks SPLICE's curved-demo-joins umbrella), then the P1s: the plate-rod slab volume off by 1.3e-7 since widest-first, two volume pads past their ceilings at the default ε, and the endpoint census's eight undispositioned reads. First dispatch: the P0. Its first step is to read lily wall 8's refusing face and why its weights vary along v, which decides between the row's two routes (a transposed arm, or a composite inner rule).
+- 2026-12-14 — Dispatched two Opus implementer lanes:
+  - the P0 rational-along-v trimmed lane, on `quad/rational-along-v`. It reads wall 8's face first, then builds the route that face needs.
+  - the P1 slab volume, on `quad/slab-volume`. Its first question is whether the measured volume's certified bound is honest, since a bound that claims less than a 1.32e-7 miss would be a lying certificate.
+
+  The two lanes are told about each other's files.
+- 2026-12-14 — Slab P1 finding: the certificate is honest, with the pad 64× the miss. "plate, rod, slab" leaves the rod wall's large piece with 6 edges, not 7, so its round 0 is coarser. Since widest-first that round 0 already meets the whole-surface resolution, so it never refines. The 7.5e-9 the other orders read was luck, not a promise; this is the P2 cut-dependence row showing through. The rows ask for a 1e-7 window that `pinned_resolution` does not promise. Ruled B with no `[ev]`, since DESIGN.md's ratified `[tolerance.measure]` already says a consumer comparing a result passes the comparison as its predicate, so this is a test out of contract. The lane rewrites both rows as predicate questions, unwraps the pinned reds, and closes the P1 as a test out of contract, with the evidence moved onto the P2.
+- 2026-12-14 — PR 9323 merged. It is test-only: both slab rows now ask `Settle::Contains` of the closed form within 2Kε·A, and the pinned reds are unwrapped. The P1 is closed as a test out of contract, the evidence is on the P2 cut-dependence row, and a new P3 counts the suite-wide shape (629 `pinned_volume` sites, untriaged). Review tier: my read. The change touches only a test, follows ratified `[tolerance.measure]`, and CI is green. The window is wider than the old 1e-7 because a ±1e-7 claim sits inside the band and cannot settle (by arithmetic, not run). The second row no longer asserts that the orders agree; that is now the P2's.
+- 2026-12-15 — Dispatched the pad-ceilings P1 (`quad/pad-ceilings`). It checks first whether each pad is honest, then whether the ceiling is a promise the kernel makes or a test out of contract like the slab rows. The endpoint-census P1 waits for the P0 lane: three of its reads are in trimmed.rs, which that lane is changing.
+
+## 2026-12-15 — pads P1 merged (PR 9333)
+
+Merged PR 9333 at 7ca626bd0f on my own read (test-only, CI green). Every
+pad held its closed form; both ceilings were measured numbers no design
+text promises, so the rows were out of contract under
+`[tolerance.measure]`, the same ruling as the slab rows. They went red at
+PR 7884 (resolution read over the whole surface). cert5 now asks a
+`Settle::Contains` within its own `4·QUAD_TARGET_LEN_FACTOR·ε` window:
+accepted over 9323's `2·K·ε·A` because it is the row's existing accuracy
+claim and halves the debug cost. The grazing split reads each half Met
+through `pinned_volume`. Accepted the lane's out-of-brief `pinned_red` on
+the grazing boolean row: it is GREEN's open three-sweep item 1, which no
+pin held. New P3 filed on the cut-cylinder pad converging an order slower
+than its error; the pad-ceiling hit list went to the fixed-window P3.
+
+## 2026-12-15 — P0 PR 9339 reviewed
+
+The FULL Fable review of PR 9339 (head 3d4d670ea3) came back
+MERGEABLE-WITH-NITS. It checked every remainder and normal formula by
+hand, probed 30 charts both ways, and found no soundness defect.
+Planted mutations showed the rows cannot tell an enclosed `f_uu`/`f_vv`
+from a sampled one, and the reference's error estimate never
+subdivides v. Both guard the certificate, so I sent them back to the
+implementer as a fix pass, together with the tautological chord
+transposition row, the stale mod.rs doc, the tracker wording and the
+pricing-row update. I filed the style items as P3
+`the-trimmed-lanes-inner-rule-carries-its-mode-in-an-empty-slice`. The
+fix adds tests only, so I'll re-read it myself rather than send it back
+to the reviewer.
+
+## 2026-12-15 — P0 merged (PR 9339); census P1 dispatched
+
+The fix pass (head 8bd4c4d31b) added a helper-level row that reds under
+either sampled-remainder mutation, cut the reference's v windows so its
+drift sees both directions, wrote the transposed chords out by hand,
+fixed the doc and the tracker, and shared the along-u check. I re-read
+it myself: the change is tests and wording only, and CI is green.
+Merged at a6e4606b58. The P0 is closed, and lily wall 8 builds at 1e-9.
+I dispatched the endpoint-census P1 (`quad/endpoint-census`) to
+re-measure after 9339 and disposition every read. It is the last open
+QUAD P0/P1.
+
+## 2026-12-15 — census P1 merged (PR 9364); hand-back
+
+The lane found the eight reads unchanged after PR 9339. All of them are
+safe by how they are used: weight-channel point brackets in net.rs, an
+assert-only identity check in rotational.rs, and the trim box's
+coverage-only clamp in trimmed.rs. No kernel change was needed. The
+pins citing the row are gone. I merged at 6bc6415b4a with `gate ok` red
+on the census row: its two red lines are other programs' and both are
+red on main (`spline_face.rs` belongs to SECTARMS' P0 from PR 9361;
+`injective.rs` moved with EMBEDCHART's PR 9317). QUAD's three lines
+pass. I didn't pin the other two, because that would hide live main
+reds. I added the injective move to GREEN's open census row.
+
+QUAD has no open P0 or P1 left, so I'm handing it back as `ready`. Open
+below P1: the P2 rows (one-cell lanes spend by how the surface is cut;
+the long rational chart's minute-long area), and the P3s (fixed-window
+volume comparisons, the cut-cylinder pad that converges an order slower
+than its error, 9339's style items).

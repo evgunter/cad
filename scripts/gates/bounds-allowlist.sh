@@ -1,50 +1,82 @@
 #!/usr/bin/env bash
 # bounds-allowlist.sh — the compound `…Bounds`/`…Enclosure` bound gate.
-# ONE home for the FILE LIST; ci.yml's `lint` job runs every gate in this directory.
+# ONE home for the INSTRUMENT; ci.yml's `lint` job runs every gate in
+# this directory. It stays a grep (Ev's ruling on PR 2067: the four
+# load-bearing text-matching gates stay greps, the alias gap registered
+# where it is disclosed, rather than a `dylint` row).
 #
-# THE REASONS ARE NOT HERE, AND ARE NOT RESTATED HERE. The scope rule
-# (a bound states which scalars the code means something at; excluding
-# a scalar is free; what needs an entry is a bracket read in code that
-# also decides), the "brackets never decide" clause that is weighed
-# BEFORE any necessity argument, and the necessity standard — show that
-# the bracket READ is necessary and that it decides nothing, an
-# argument that a bound compiles or that a tighter one breaks a caller
-# not being the argument the rule asks for — are stated at
+# THE SITES CARRY THEIR RULINGS. There is no list of files here. Every
+# record the matcher below reads as a compound bound is a SITE, and each
+# site carries, on its line or on the comment lines above it in the same
+# statement, the one comment grammar every census marker uses
+# (`scripts/gates/README.md`, "What a census compares the tree against",
+# PR 8965):
+#
+#   // bounds: CLASS — REASON
+#
+# CLASS names the ruling that ratified the seam, from BOUNDS_CLASSES
+# below; REASON cites that ruling by its label, date or PR and says what
+# the site reads, or that it reads no bracket and carries the bound to
+# call one that does. A marker covers the statement it heads: the walk up
+# from a site's first line passes comment-only lines and stops where
+# another statement ends (a line ending in `;`, `{` or `}`, a blank
+# line, a `fn` or an attribute line ABOVE the site's own), and the nearest
+# marker it meets is the site's. The walk is `site_markers.py`'s, shared
+# with `from-f64-allowlist.sh` and `from-computed-sites.sh`. A new site
+# carries its marker in the change that writes it; a site that goes takes
+# its marker with it.
+#
+# WHAT REDS, each with its own tag:
+#
+#   UNMARKED  a site no marker covers;
+#   CLASS     a marker whose class is not in BOUNDS_CLASSES, whose reason
+#             is empty, or that does not parse as `CLASS — REASON`;
+#   STALE     a marker no site's walk reaches (its bound went sole, went,
+#             or moved out of the statement the marker heads);
+#
+# and, after those, the ALIAS ROSTER's census and the definition skip's
+# subject check, below.
+#
+# THE REASONS FOR A SEAM ARE NOT HERE, AND ARE NOT RESTATED HERE. The
+# scope rule (a bound states which scalars the code means something at;
+# excluding a scalar is free; what needs a ruling is a bracket read in
+# code that also decides), the "brackets never decide" clause that is
+# weighed BEFORE any necessity argument, and the necessity standard —
+# show that the bracket READ is necessary and that it decides nothing,
+# an argument that a bound compiles or that a tighter one breaks a
+# caller not being the argument the rule asks for — are stated at
 # geom-core/src/real.rs's `Bounds` scope rule. The ratified seams are one
 # entry per ratification in its `bounds_allowlist` module, and every
-# entry in the FILE LIST below cites the ratification that earned it by
-# the RULING'S NAME — its label, its date, or both, whichever names the entry. MOST of
-# the ratifications record no date at their own home; there the label is
-# the whole name, and it is what a reader greps. A name is what survives
-# a move that a line number would not. A new file writing a compound
-# bound fails here until it is ratified into that rule AND cited into the
-# list below.
+# marker cites the ratification that earned its site by the RULING'S
+# NAME. A name is what survives a move that a line number would not. A
+# new site writing a compound bound fails here until it is ratified into
+# that rule AND marked.
 #
-# THE GATE FIRES ON A SPELLING, NOT ON A READ. The rule asks an entry of
+# THE GATE FIRES ON A SPELLING, NOT ON A READ. The rule asks a ruling of
 # "a bracket read in code that also decides". What this instrument can
 # see is a bracket DOOR beside another bound term on one parameter: it
 # does not read bodies, so it fires on a function that names the pair
-# only to call one that does, and a pin moves when such a function
-# gains the name. Several comments below say of a counted bound that it
-# "reads no bracket": that is the argument for the pin, made by a
-# reader of the file, and no check here stands behind it. The rule's
+# only to call one that does. Many markers say of their site that it
+# "reads no bracket": that is the argument for the site, made by a
+# reader of the code, and no check here stands behind it. The rule's
 # text is not to be read as claiming the gate checks reads.
 #
 # NOTHING CHECKS THAT CITATION, and the ledger says the same of itself
 # (`real.rs`: "New entries are appended here, and nothing checks that").
-# An entry naming a ratification that does not exist, or naming the
-# wrong one, reds nothing here or anywhere. What IS checked is only that
-# the entry HAS a ruling field (`gate_allowlist_wellformed`), which is a
-# check on the shape and not on the citation: the correspondence itself
-# is kept by hand, exactly like the ratifications it points at. Said out loud for the reason `real.rs` says the
-# matching thing about `verbs/run.rs`'s abstention: so nobody reads this
-# instrument as stronger than it is.
+# A marker whose class names the wrong ratification, or whose reason
+# cites one that does not exist, reds nothing here or anywhere. What IS
+# checked is that the class is a ruling this gate knows and that the
+# reason is not empty, which is a check on the shape and not on the
+# citation: the correspondence itself is kept by hand, exactly like the
+# ratifications it points at. Said out loud for the reason `real.rs`
+# says the matching thing about `verbs/run.rs`'s abstention: so nobody
+# reads this instrument as stronger than it is.
 #
-# TWO of the list's rulings cite a ratification that is NOT in that
-# ledger, and the two are homed differently rather than alike.
-# `crates/verbs/src/run.rs`'s SEAT-4 is in `real.rs` as well — inside the
+# TWO of the classes cite a ratification that is NOT in that ledger, and
+# the two are homed differently rather than alike. `seat-4`
+# (`crates/verbs/src/run.rs`) is in `real.rs` as well — inside the
 # `Bounds` trait's OWN doc, above the `bounds_allowlist` module that
-# holds the rest. `profile/src/path/arc_fillet.rs`'s LIB-G2 LB3 is not in
+# holds the rest. `lb3` (`profile/src/path/arc_fillet.rs`) is not in
 # `real.rs` at all: it is in that file's own module docs, beside the
 # `fillet_select` rule it rests on. The axis is WHICH HOME, not
 # in-or-out of one file.
@@ -52,44 +84,38 @@
 # WHAT THIS FILE IS THE ONE HOME FOR — three properties of the
 # INSTRUMENT, which no ledger entry states:
 #
-# 1. THE LIST IS PER FILE, AND `…Enclosure` NAMES RIDE IT. WHY a name
-#    ending in `Enclosure` is read exactly as one ending in `Bounds` is
-#    DUAL-DESIGN DL4's argument; not restated here. What has no other
-#    home is the RIDE-ALONG CONSEQUENCE of putting both suffixes against
-#    this one list: a file ratified for its `Bounds` compounds is thereby
-#    exempt for `CertifiedEnclosure` compounds too — a new
-#    `Decide + CertifiedEnclosure` inside an allowlisted file rides that
-#    file's ratification and never fires here, up to the count its
-#    entry pins. The granularity is per FILE
-#    and stays there: separating one ratified bound from another needs
-#    each hit's ENCLOSING ITEM, which is a parser and not a grep, so
-#    what a per-file entry can hold is a COUNT. That is the settled
-#    cost and its residue, written at KNOWN GAP 6.
+# 1. A MARKER IS PER STATEMENT, AND `…Enclosure` NAMES RIDE IT. WHY a
+#    name ending in `Enclosure` is read exactly as one ending in `Bounds`
+#    is DUAL-DESIGN DL4's argument; not restated here. What has no other
+#    home is the consequence of putting both suffixes under one marker: a
+#    marked statement's `CertifiedEnclosure` compound is covered by the
+#    same marker as its `Bounds` one. The granularity is per STATEMENT
+#    (a record), because a statement is what the marker walk reaches;
+#    separating one bound from another inside a signature needs each
+#    bound's own position, which the walk does not keep. That is the
+#    settled cost and its residue, written at KNOWN GAP 6.
 # 2. A CRATE THE RULE NAMES IS NOT A FILTER. The 2026-07-29 amendment
 #    licenses `crates/bvh/` — C10 spatial-index driver code — to write
-#    `T: Decide + Bounds`, and the crate has no entry below, so the
-#    compound form fires there. That absence is deliberate: bvh writes
-#    a bracket bound at exactly ONE site today and it is the SOLE form
-#    (`bvh/src/aabb.rs`'s `from_points`) — the form this gate must NOT
-#    fire on, watched instead by geom-core/tests/bounds_census.rs's
-#    roster — an entry is owed by the first file that writes the
-#    compound one, and until then the red is what puts the amendment's
-#    driver-code scope in front of whoever writes it. A crate-wide
-#    entry would exempt files that do not exist yet.
+#    `T: Decide + Bounds`, and nothing here exempts the crate, so the
+#    compound form is an unmarked site there like anywhere else. bvh
+#    writes a bracket bound at exactly ONE site today and it is the SOLE
+#    form (`bvh/src/aabb.rs`'s `from_points`) — the form this gate must
+#    NOT fire on, watched instead by geom-core/tests/bounds_census.rs's
+#    roster. The first bvh site writing the compound one owes a
+#    `driver` marker, and until then the red is what puts the
+#    amendment's driver-code scope in front of whoever writes it. A
+#    crate-wide exemption would exempt sites that do not exist yet.
 #
-#    THAT RED WOULD BE FALSE, and the cost is recorded here rather than
-#    discovered: the construct it lands on is one the 2026-07-29
-#    amendment ALREADY ratified, so this gate's own message — *ratify
-#    before allowlisting* — would be wrong about it. What is owed there
-#    is an ENTRY, not a ratification. `lib.sh`'s warning applies at full
-#    strength (a false red "is a nudge toward the allowlist rather than
-#    the fix"), and the disposition stands anyway, with its price paid
-#    in one red on the first bvh file that writes the compound form.
+#    THAT RED IS ANSWERED BY A MARKER, NOT A RATIFICATION: the construct
+#    it lands on is one the 2026-07-29 amendment ALREADY ratified, so the
+#    UNMARKED message's "ratify first" is already met there. `lib.sh`'s
+#    warning applies at full strength (a false red "is a nudge toward the
+#    allowlist rather than the fix"), and the disposition stands anyway.
 # 3. THE DEFINITION SKIP IS EXACT TEXT AT ONE PATH, and the two halves
 #    of that are held by two different guards. The PATH is the skip's
 #    own anchor: the two `CertifiedBounds` definition lines are exempt
 #    in `real.rs` and nowhere else, so the same definition written into
-#    any other crate is an ordinary scan hit and a moved `real.rs` reds
+#    any other crate is an ordinary site and a moved `real.rs` reds
 #    on arrival. The TEXT is `gate_exact_skip_subject`'s: it fires when
 #    the file is still there and the lines are not, and when the file
 #    itself is gone — a home the tree does not have is a red and not an
@@ -101,7 +127,8 @@
 #    refuses the same edit one step earlier. The skip stays exact text
 #    because it is the more precise statement of what is exempted; that
 #    guarantee is the check's. Why exact text and which repair is meant
-#    is at that function.
+#    is at that function. The two lines carry no marker: they are the
+#    alias's definition, not a seam.
 #
 # WHAT THE MATCHER IS RUN OVER is `lib.sh`'s shared CODE-ONLY view, never
 # the raw file. Comment text and string-literal bodies are blanked before
@@ -109,7 +136,7 @@
 # one-line `/* … */`, and the spelling inside a `&str` are all invisible
 # to it — each planted below as a must-NOT-fire case, because
 # `\w*Bounds` makes this gate's false-positive surface grow with every
-# alias in the tree and an unearned red is a nudge toward the allowlist
+# alias in the tree and an unearned red is a nudge toward a marker
 # rather than toward the fix. What that reader in turn cannot see is
 # stated at `gate_rust_code` and is not restated here.
 #
@@ -161,10 +188,10 @@
 # bracket read (`real.rs`), and its name ends in neither suffix, so
 # `T: Certifies` and `T: Certifies + AtRestPolicy` are read as any
 # bound without a bracket door is: not at all. Excluding a scalar costs
-# no entry here. BESIDE a bracket door it is a second bound term like
+# no marker here. BESIDE a bracket door it is a second bound term like
 # any other, and a deciding one (`Decide` is its supertrait):
 # `T: Certifies + Bounds` and `T: Certifies + CertifiedBounds` fire, and
-# a ratified file's pin counts them. A sole bracket door stays sole by
+# a marked site's occurrence count takes them. A sole bracket door stays sole by
 # not naming it: `T: CertifiedBounds` already keeps a dual out. Planted
 # in both directions (`plant_certifies_without_a_bracket_door`,
 # `plant_certifies_beside_bounds`,
@@ -219,7 +246,7 @@
 # and, because `impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D>`,
 # that is semantically `impl<T: Bounds + KinkJacobian> Bounds for Dual<T>`
 # at each tangent `D` — a
-# compound bound in a file this allowlist does not name. Written in the
+# compound bound carrying no marker. Written in the
 # equivalent form it FIRES (planted below, so the evasion is a pinned
 # fact rather than a claim). On the RULE's own words the impl is fine:
 # `KinkJacobian` is neither an evaluation nor a decision parameter, so
@@ -228,13 +255,13 @@
 # there. So this is the sanctioned spelling of that one impl, declared
 # here rather than left to read as "satisfied by construction": it is
 # satisfied by the RULE, and it evades the GREP. A second use of the
-# supertrait spelling to dodge this gate is a violation; ratify it here
-# first, exactly as a file entry would be.
+# supertrait spelling to dodge this gate is a violation; ratify it
+# first, exactly as a marked site would be.
 #
 # KNOWN GAP 3, AND THE USES STAY OPEN: a compound bound given a NAME is
 # invisible at its USE sites. arc_fillet.rs declares
-# `trait ArcCarrierScalar: Decide + Bounds`; the DECLARATION fires and is
-# ratified by that file's entry below, while the uses of the name in
+# `trait ArcCarrierScalar: Decide + Bounds`; the DECLARATION is a site and
+# carries its `lb3` marker, while the uses of the name in
 # profile/src/path/{family,program}.rs (grep it; the count moves with the
 # files) are not visible to any grep, and the name is re-exported as far
 # as pncad. Every one of those uses is `T: ArcCarrierScalar` — CHARACTER
@@ -254,7 +281,7 @@
 # It PASSES `plant_sole_bracket_bounds` and its output on this tree is
 # family.rs and program.rs and nothing else. So FOR `ArcCarrierScalar`
 # THE ONLY CLOSE AVAILABLE IS THE ONE S63 FORBIDS — redding those two
-# files and allowlisting them, the cry-wolf-then-allowlist outcome
+# files' uses and marking each, the cry-wolf-then-allowlist outcome
 # recorded at linalg/mat.rs — and NOT "no instrument of this kind can
 # see the sites". Read the narrow claim, not the wide one: an earlier
 # draft of this paragraph wrote the wide one while the roster three
@@ -280,8 +307,8 @@
 #
 # THE INVISIBILITY OF THE SITES TO *THIS* MATCHER IS MEASURED RATHER
 # THAN ASSERTED. The fixture `plant_alias_uses_invisible` plants the
-# declaration in its ratified home and the three use shapes family.rs
-# actually writes in a file that is NOT ratified, and requires this gate
+# declaration in its rostered home and the three use shapes family.rs
+# actually writes, unmarked, and requires this gate
 # to PASS. That case reds the day the matcher is keyed on the roster's
 # names, which is the day this paragraph has to be rewritten.
 #
@@ -317,53 +344,32 @@
 # mitigation is worse than a disclosed hole, because it tells the next
 # author the door is shut.
 #
-# KNOWN GAP 6, NARROWED TO WHAT A COUNT CANNOT SEE. Every entry below is
-# a PATH, while the ratification each one cites is per-seam and often
-# per-function, so an entry cannot say WHICH bounds its file is ratified
-# for — only how many. Each entry therefore PINS ITS FILE'S COUNT OF
-# MATCHER OCCURRENCES, and the gate re-derives that count on every run:
-# a ratified file that gains or loses one reds with the ratification
-# named, so a second bound no longer inherits the first one's argument
-# in silence.
-#
-# OCCURRENCES AND NOT RECORDS, because a record is a STATEMENT and a
+# KNOWN GAP 6, NARROWED TO WHAT A PER-STATEMENT MARKER CANNOT SEE. Every
+# marker answers for one RECORD, while a record is a STATEMENT and a
 # statement holds more than one bound: `fn f<T: Decide + Bounds, U:
-# Decide + CertifiedBounds>` is one record and two bounds, and a pin on
-# records would take the second one for free — the very ride-along this
-# pin exists to refuse, arriving inside a signature instead of on a new
-# one. So the reading is the number of `…Bounds`/`…Enclosure` doors
-# standing in a COMPOUND GROUP on a record, or ONE where the record is
-# caught only as a trait declaration. It is the matcher's own reading
-# counted by the matcher itself — `gate_bound_reader`'s `count` mode —
-# and not a second matcher beside it, which is what a separate regex
-# for the count would be.
+# Decide + CertifiedBounds>` is one record and two bounds, and its one
+# marker covers both. So a second bound written into a signature that
+# already carries a marked one rides that marker's ruling in silence --
+# the ride-along a per-file count used to catch at file grain, now caught
+# at every new STATEMENT (an unmarked one reds) and missed only inside an
+# old one. Planted as `plant_second_bound_on_one_record`, which PASSES.
 #
-# THE PINS GUARD NEITHER THE GROUPING NOR THE DECLARATION TEST, because
-# both have zero population in the 26 files. Every live occurrence is a
-# `+`-adjacent bound in ONE bound list, and every live declaration is
-# also a compound bound on its own record: mutate the grouping to one
-# group per bound list, or stop letting a declaration make a record a
-# hit and an occurrence, and this tree still reads 26 files and 183
-# occurrences. The FIXTURES are the whole guard for both --
-# `plant_where_clause_pair` and `plant_generic_list_and_where` for the
-# grouping, and `plant_sole_supertrait_alias`, `plant_where_self_alias`,
-# `plant_rustfmt_where_block` and `plant_alias_declaration_rustfmt_block`
-# for the declaration test. Delete a fixture here and nothing else
-# notices.
+# THE OK LINE COUNTS OCCURRENCES BESIDE SITES, and the difference is
+# stated rather than left to surprise: the reading is the number of
+# `…Bounds`/`…Enclosure` doors standing in a COMPOUND GROUP on a record,
+# or ONE where the record is caught only as a trait declaration —
+# `gate_bound_reader`'s `count` mode, the matcher's own reading — so
+# `T: Decide + Bounds + CertifiedEnclosure` is ONE site and TWO
+# occurrences. It is a reading and not a budget, and nothing reds on it.
 #
-# THE READING IS NOT "HOW MANY BOUNDS", and the difference is stated
-# rather than left to surprise: `T: Decide + Bounds + CertifiedEnclosure`
-# is ONE parameter's bound and TWO occurrences, so a three-term seam
-# counts two. That is stable and re-derived, which is all a pin needs;
-# what it is NOT is a budget on bounds.
-#
-# What the count cannot see is the SUBSTITUTION — one ratified bound
-# replaced by an unrelated one at the same count — and item 1's
-# `CertifiedEnclosure` ride-along arriving in PLACE of a `Bounds` compound rather
-# than beside it. Separating those needs a per-SYMBOL entry, which needs
-# each hit's enclosing item, which is a parser and not a grep. The same
-# class on the sibling list is `interval-square-allowlist.sh`'s KNOWN
-# GAP 4, and it is not closed there.
+# What a marker cannot see either is the SUBSTITUTION — one ratified
+# bound replaced by an unrelated one in the same statement, under the
+# same marker — and item 1's `CertifiedEnclosure` ride-along arriving in
+# PLACE of a `Bounds` compound rather than beside it. Separating those
+# needs a marker per bound, which needs each bound's own position, which
+# the marker walk does not keep. The same class on the sibling list is
+# `interval-square-allowlist.sh`'s KNOWN GAP 4, and it is not closed
+# there.
 #
 # KNOWN GAP 7, AND IT IS WHAT KEYING ON THE BOUND TARGET COSTS. The
 # reader groups the terms written FOR A TARGET, so a bracket door that
@@ -415,16 +421,14 @@
 # is unresolvable at ANY reader of a `FILE:LINE:TEXT` record, and that
 # the reading takes the shorter path, is registered once at `lib.sh`'s
 # §"THE COLUMNS OF A RECORD" and is not re-argued here. Everything this
-# gate decides about a record — the diagnosis column and both halves of
-# the reader's split — goes through that reading, so the cost lands in
-# two places, neither of them a scan hit going quiet:
+# gate decides about a record — the site's file and line, and both halves
+# of the reader's split — goes through that reading, so the cost lands in
+# two places, neither of them a site going quiet:
 #
-#   * THE DIAGNOSIS NAMES THE WRONG FILE. `…/boxes.rs:12:x.rs` reads as
-#     `…/boxes.rs`, which is an allowlist entry: the record is exempt
-#     from the scan AND counted into that entry's pin, so the pin moves
-#     and reds naming `boxes.rs` -- the entry, not the file that gained
-#     the bound. The exemption and the count stay in step (they are one
-#     anchor); what is lost is the name in the message.
+#   * THE SITE IS PLACED IN THE WRONG FILE. `…/boxes.rs:12:x.rs` reads as
+#     `…/boxes.rs` at line 12, so the marker walk reads `boxes.rs` there:
+#     the red names `boxes.rs` rather than the file that gained the
+#     bound, and a marker standing at that line of `boxes.rs` covers it.
 #   * THE WALK READS A TAIL OF THE PATH AS CODE, because the text half
 #     starts after the shorter split: `x.rs:5: …` is handed to the bound
 #     reader with `x` and `rs` in it. A cry-wolf, and it needs the path
@@ -463,920 +467,80 @@ gate_exact_skip --statements \
   --repair "The alias may have been reformatted, renamed, retired -- or GIVEN a decision bound, which would make every sole \`T: CertifiedBounds\` in the tree a decide-and-bracket parameter. Re-derive the two skip patterns against what real.rs now says; do NOT widen them to a name and do NOT allowlist real.rs" \
   "$DEFINITION_HOME" "$DEFINITION_TRAIT" "$DEFINITION_IMPL"
 
-# THE FILE LIST, one entry per ratified file: PATH, the COUNT of
-# matcher OCCURRENCES that file carries, and the RULING that ratified
-# it. An entry with no ruling to name is not an entry yet, and
-# `gate_allowlist_wellformed` refuses one before any scan runs, so that
-# sentence has a check behind it rather than being a convention.
+BOUNDS_MARKERS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/site_markers.py"
+
+# THE CLASSES, one per RULING a marker may cite: the class word, then the
+# ruling's name at its own home, which is what the gate prints beside a
+# class it does not know. A class is a ratification and not a site, so
+# this list grows when a seam is RATIFIED (an entry in `real.rs`'s
+# `bounds_allowlist`, or the home the ruling names), never when a site is
+# written. A marker's REASON names the ruling's label or PR as the site
+# rests on it, and what the site reads; nothing here checks that it does.
 #
-# THE COUNT IS A READING, NOT A BUDGET, and it is re-derived on every
-# run and compared with the pin (KNOWN GAP 6, where what it counts and
-# what it does not are stated). The entry is per FILE and the argument
-# that earned it is per SEAM, so the number is the only part of "which
-# bounds are ratified here" a grep can hold: it fires when a ratified
-# file gains an occurrence, and when it loses one, because an entry
-# claiming a seam the file no longer carries is as stale as one
-# covering a seam nobody argued. Neither direction is answered by
-# editing the number — the seam is re-argued at `real.rs`'s
-# `bounds_allowlist` (or at whichever home the entry's ruling names),
-# and the pin moves in the change that carries the argument.
-BOUNDS_ALLOWLIST=(
-  # 2026-07-29 (M5 PR 8), the driver amendment: the boolean-sweep and
-  # evaluation-service seams, and `separation` under the same entry.
-  # boxes.rs's two are the box builders (`face_box`, `edge_box`), each
-  # its cover's bracketed box; its point read needs no `Bounds`.
-  'crates/topo/src/boxes.rs 2 2026-07-29 (M5 PR 8), the driver amendment'
-  # carrier_touch.rs's three and face_reading.rs's seven are the crossing
-  # layer's touch reading (SPLICE 8039: the off-face reading's one walk
-  # is carrier_touch's, `Walk`, and its `off_face` is the face reading's
-  # window reader; the edge prune stays in carrier_touch, which names the
-  # splitting engine's distance floor at its base count,
-  # `engine-leaves.sh`): `off_face` and `Walk`, the subdivision
-  # driver (a piece's half-length bracket stops the bisection at the
-  # tangency floor), and `edge_clear_of_ball`, which prunes a boundary
-  # edge by its certified box against the touch's ball before deciding a
-  # distance bound (a box miss is a terminal clear, the disjointness
-  # direction #571 allows); and `ball_off_face` and its boundary half
-  # `ball_clear_of_boundary`, which call it, `cluster_off_face`,
-  # `window_off_face`, `joined_on_face` and its walk `walk_joined` (which
-  # call `Walk::read_run`) and `face_crossings`, which carry the bound to
-  # call them and order a
-  # `Through` apex among the found meetings by their parameters'
-  # brackets' upper ends (an order of points `cross` already placed
-  # apart, read for position only). The bound is not a certifying one: the public
-  # boolean builds at a dual (`crates/topo/tests/inside_out_operand.rs`),
-  # where these reads prune and stop a bisection on the base scalar's
-  # brackets (`real.rs`'s entry).
-  'crates/topo/src/boolean/carrier_touch.rs 3 2026-07-29 (M5 PR 8), the driver amendment'
-  # The joined end's `run_clear_of_boundary` and its generic ball
-  # `ball_clear_at` read no bracket: the run is on the value channel, and
-  # its ball reads each edge's box by `Margin::less` and then its arc's
-  # distance floor.
-  'crates/topo/src/boolean/face_reading.rs 7 2026-07-29 (M5 PR 8), the driver amendment'
-  # mod.rs's four are the reduction's doors: `boolean_reduce`, the
-  # strategy driver it and the ops call (`boolean_reduce_declared_strategy`),
-  # and the two trace doors (`sweep_traces`, `sweep_traces_with_pad`).
-  # Each sweeps through the certified face boxes the driver reads. The
-  # fifth, `boolean_reduce_declared`, went with the declaration channel
-  # (INTENT stage 4 F), its body now `boolean_reduce`'s.
-  'crates/topo/src/boolean/mod.rs 4 2026-07-29 (M5 PR 8), the driver amendment'
-  # glue.rs's three are the glue door's box sweep, the amendment's
-  # funnel shape: `overlapping_pairs` builds each face's certified box
-  # (`boxes::face_box`) and walks the box-overlapping cross pairs, and
-  # its two readers carry the bound to call it: `decided_declarations`,
-  # which hands each pair to the carrier ladder, and `section_door`,
-  # which builds the operation's section table and reads the cylinder
-  # pairs' crossing. None
-  # reads a bracket of its own beyond the box builders'.
-  'crates/topo/src/boolean/glue.rs 3 2026-07-29 (M5 PR 8), the driver amendment'
-  # ops.rs's no-crossings extent checks and its crossings-path guard
-  # are one driver seam: each reads the certified face boxes the sweep
-  # built and decides on them, the amendment's funnel shape. Its
-  # members, by what they do (the pin below counts them; this list
-  # names them and keeps no sum):
-  # - the public and pipeline doors: `union`, `intersect`, `subtract`
-  #   and `boolean_op_with`, `boolean_door` (the front door's
-  #   body, split from `boolean_op_with` so the door can time and meter
-  #   the call around it), `boolean_op_given` (that body with a fold
-  #   step's given pairs, which the n-ary door calls), `boolean_placed`
-  #   (the pair door over placed operands, fork 288 stage 1, which
-  #   `boolean_op_with` is with no motion), `boolean_pipeline` and
-  #   `through_the_join`;
-  # - the section certificate (the section-certificate unit):
-  #   `section_pairs`, the scan over box-overlapping pairs, and its
-  #   callers split so each path and its test door read one walk:
-  #   `interior_loop_verdict` and `crossings_section_pairs` (crossings),
-  #   `section_extent_pass`, `fallback_section_pairs` and
-  #   `no_crossings_pass` (no crossings: the extent scan, then the
-  #   section pass);
-  # - the extent scan, `sphere_extent_scan`, and what rides its seam:
-  #   `face_rows` (each face's certified box, built once), `walk_pairs`
-  #   (the one walker over box-overlapping row pairs), `pair_verdict`
-  #   (the per-pair rule's driver, which builds the pair's reach from
-  #   the two boxes), `sphere_faces_apart` (the face-scoped reading of a
-  #   crossing or touching sphere pair) and `face_boundary_meets` (the
-  #   edge boxes of one face against a region, the plane arm's
-  #   whole-circle membership);
-  # - the result gate's box read (the finished-body door, PR 3987):
-  #   `gate`, which sorts the result into pieces through each face's
-  #   certified box before tier 3 finishes it, and `fallback` and
-  #   `finish_fallback`, the fallback sites that hand it a result;
-  # - ∖'s reading of its operand's coincident edges through
-  #   `census::collinear_overlaps`: `coincident_wedges_disjoint` (the
-  #   seamed result's lines) and `no_unjoined_coincidence` (the fallbacks').
-  # Most of these forward and read no bracket of their own; without
-  # `Bounds` their calls do not compile. `section_cert.rs` itself, the
-  # classifier and the per-pair rule, reads no box and carries no
-  # compound bound, and `section_report` runs at `f64` only.
-  # `section_extent_pass` left the seam: it reads the verdicts
-  # `no_crossings_pass` hands it, no body and no box, so it carries no
-  # bound. 26 − 1 = 25.
-  'crates/topo/src/boolean/ops.rs 25 2026-07-29 (M5 PR 8), the driver amendment'
-  # reduce.rs's four are the sweep's own doors (`first_unsupported_pair`,
-  # `gate_operand_pairs`, `face_tree`, `sweep_direction`); the fifth,
-  # `sweep_and_settle`, is the one driver every boolean sweeps through,
-  # and rides the same seam: it forwards to `sweep_direction` twice and
-  # reads no bracket of its own (`Decide` alone does not compile there).
-  # Six more ride to the touch reading the same way: `curved_face_arm`,
-  # `wall_crossing`, `span_verdict` (the one event reading both lanes
-  # take), `settle_deferred`, and the spline span's `spline_verdict` and
-  # its curved lane `spline_wall_event`, to
-  # `face_reading::face_crossings`; none reads a bracket of its own
-  # (without `Bounds` those calls do not compile). 5 + 6 = 11, and one
-  # test row's generic reader (`end_rule_rows::…_reads_at_a_dual_as_its_base_build`),
-  # which builds the same fixture at `f64` and `Dual64` and calls
-  # `spline_verdict`: 12.
-  'crates/topo/src/boolean/reduce.rs 12 2026-07-29 (M5 PR 8), the driver amendment'
-  # nary.rs's two are `nary_boolean`, the n-ary union and intersect,
-  # and `run_members`, its body: it reads each member's box through
-  # `Separation::of` and runs every judgement and fold step through the
-  # boolean door (`boolean_op_given`), and neither reads a bracket of its
-  # own. It is the fold `editor-core`'s `wire_combine` ran under the same
-  # amendment, moved into the kernel
-  # (`work/flush/a-glue-verdict-is-not-bound-to-the-bodies-it-judged.md`).
-  # The third is `nary_boolean_apart`, `nary_boolean` with the member
-  # pairs a placement's separation certificate certifies apart: it
-  # forwards to `run_members` with those pairs and reads no bracket of
-  # its own. The fourth is `cut_by_material`, a cut whose tool's solids
-  # rest on each other (`crates/topo/README.md`, `[topo.cut-material]`):
-  # it runs the tool's fold through `run_members` and the cut through the
-  # boolean door (`boolean_op_given`), and reads no bracket of its own
-  # (without `Bounds` neither call compiles). 3 + 1 = 4. The fifth is
-  # `nary_placed`, the n-ary door over placed members (fork 288 stage 1),
-  # which `nary_boolean_apart` now is with no motion: it takes each
-  # member into the computing frame (`Placed::taken`) and runs
-  # `run_members` over them, and reads no bracket of its own. 4 + 1 = 5.
-  # The sixth is `tool_material`, `cut_by_material`'s first half split
-  # out so a cut's refusal and the tests read the same material: it runs
-  # the tool's fold through `run_members` and reads no bracket of its
-  # own; `cut_by_material` keeps the cut through `boolean_op_given`.
-  # 5 + 1 = 6.
-  'crates/topo/src/boolean/nary.rs 6 2026-07-29 (M5 PR 8), the driver amendment'
-  # `separation.rs` is THREE. The ledger entry enumerates three seams
-  # (`Separation::of`, the pair certificate, `image`), and the pair
-  # certificate is `Separation::apart`, every pair of placed copies no
-  # face reading parts, with `may_meet`, its per-pair step. `Separation`
-  # borrows its prototype, so `of`, `apart` and `may_meet` take their
-  # bound from the one `impl<'b, T: Decide + Bounds> Separation<'b, T>`
-  # line: they read the prototype's face boxes through `image` and the
-  # tree `of` built, and neither reads a bracket of its own (the face
-  # reading behind a box overlap, `census::faces_apart`, is
-  # `T: Decide`). `image` is the second line. The third,
-  # `SolidSeparation`'s impl (`of`, `certify`), is argued in that
-  # struct's own doc as INHERITANCE from the sibling door — a
-  # dual-admission argument, not the necessity standard the ledger asks
-  # for — so its ledger row is owed and the entry says so rather than
-  # letting the count read as ratified by a ruling that does not mention
-  # it.
-  "crates/topo/src/separation.rs 3 2026-07-29 (M5 PR 8) for three of them; the third line (SolidSeparation's impl) rests on SolidSeparation's own doc and OWES a ledger row"
-  'crates/editor-core/src/eval/mod.rs 7 2026-07-29 (M5 PR 8), the driver amendment'
-  # 15 -> 16: `wire_shell` joined its nine sibling lowerings on the
-  # same header. The shell's seat door stopped being a trait method
-  # of its own and became `Verb::run_shell` on the seat's general
-  # `impl` block, whose header is `Decide + Bounds + AtRestPolicy`
-  # — the header every other verb
-  # in this file already reaches through, ratified for the same
-  # seam. The added occurrence is the caller spelling that header,
-  # not a new bracket read: nothing in `wire_shell` reads a bound.
-  # 17 -> 14: the loft section seam left. `section_of`, `wire_loft`
-  # and `wire_sweep` spelled `Decide + Bounds + SectionScalar`; a loft
-  # now reads its sections' profile values
-  # (`a-loft-is-the-nominal-surface-in-every-generic-lane`), and none of
-  # the three read a bound, so the headers go with the seam.
-  # 14 -> 17: `−` and `∩` distribute over `⊔` (D′3,
-  # `eval/wire/distribute.rs`). The subtract's and the union's
-  # lowerings each split in two around the per-piece recursion:
-  # `wire_subtract` calls `subtract_from`, and `wire_combine` calls
-  # `combine_members`, which calls `fold_members`. The three new
-  # headers are the boolean lane's own, ratified for the sweep's BVH
-  # brackets, and each is a caller spelling the pair verb's header
-  # (`run_pair`); none of them reads a bound.
-  # wire.rs 17 -> 16 (ONEHOME, finished-body doors): `finished_operand`,
-  # the consumer re-gate, is deleted with its bound; no seam moved.
-  'crates/editor-core/src/eval/wire.rs 16 2026-07-29 (M5 PR 8), the driver amendment'
-  # M5 PR 11, the certified-quadrature plumbing.
-  #
-  # 19 -> 23 (TRIM-2 PR-1, the trimmed-region quadrature). The seam is
-  # `quad_lane`, and its own module doc states the invariant the count
-  # stands in for: the module is the certified lanes' plumbing, every
-  # signature in it is `Decide + Bounds + CertifiedEnclosure`, and no
-  # `Dual` implements the third — so the module stays uninstantiable at
-  # a dual whether or not the lane is compiled. The two sites added are
-  # inside that invariant, not beside it:
-  #
-  #   - `trimmed_face` is the trimmed lane's ASSEMBLER, the exact
-  #     sibling of `nurbs_face` which this entry already ratifies. It
-  #     reads stored pcurve caches and certificates channel by channel
-  #     into ring brackets and hands them to
-  #     `geom_brep::props::quad::trimmed_patch_face_rounds`; that is the
-  #     same read of the same scalars for the same reason `nurbs_face`
-  #     was argued for, on a face whose trim region is not a rectangle.
-  #   - `carrier_metric_length` is an EXTRACTION, not a new bound: the
-  #     metric-length bound it computes was written inline inside
-  #     `nurbs_face` under this entry's own count, and it moved into a
-  #     function because the trimmed lane needs the identical bound and
-  #     two spellings of it would be two things to keep equal.
-  #
-  # Neither reaches past the seam: no new public door, no new
-  # instantiation site, and the `Bounds` reads are `from_certified` on
-  # scalars the quadrature already consumed.
-  # 27 -> 28: `ShellDoor`'s constructor block (`Decide +
-  # CertifiedBounds + AtRestPolicy`). It is `QuadLane::certified`'s
-  # header one line up, for the same reason and over the same
-  # seam: the bound is the certification RIGHT the door's value
-  # stands for, so the type cannot be written at a scalar without
-  # it, and no bracket is read here — the door holds a function
-  # pointer and hands its arguments on.
-  # The count includes `wiring_rows::holds_the_certified_shell_door`,
-  # the shell door's pointer-identity helper (`CertifiedBounds +
-  # AtRestPolicy`), for the reason `holds_the_certified_quadrature`'s
-  # header a few lines up is under it: it forms
-  # `ShellDoor::<T>::certified()` at each certifying scalar, so it
-  # restates that constructor's bound (its `Decide` implied by
-  # `AtRestPolicy`) and nothing wider, in a `#[cfg(test)]` module that
-  # reads no bracket.
-  # 29 -> 23 (ATREST-3): the sign-level walk stopped being a
-  # certified-only door. It takes the caller's lane as an argument, as
-  # the reporting walk always has, so its header (`sign_walk`, was
-  # `sign_certified`) and `SignCertificate`'s two impl headers (`Debug`
-  # and the inherent block) are plain `Decide`: a `_structural`
-  # certificate is continued with the closed form it was derived
-  # through, and no bracket is read on either path. `certified_hook`
-  # went with it — `QuadLane` now holds the windowed entry itself — and
-  # so did `quad_lane::cut_face` (`Decide + Bounds + CertifiedEnclosure`,
-  # two occurrences), whose body is `QuadLane::cut_face`'s reading of
-  # that one pointer over the whole schedule. The seam itself is
-  # unmoved: `QuadLane::certified` and the `quad_lane` module still
-  # carry the certification right, at the same headers.
-  # 23 -> 9 + 14: `quad_lane` lives in its own file,
-  # `props/quad_lane.rs`, and its fourteen occurrences are there under
-  # the same ruling; `props.rs` keeps the assemblers, `QuadLane`,
-  # `ShellDoor` and the wiring rows.
-  # 9 -> 11 (FLUX F1, Ev's decision on PR 4822): `mass_properties` and
-  # `classify_shells` take a finished body (`&AtRestBody`), and the
-  # walks they ran move beneath them, unchanged, as `raw_door`'s
-  # `measure_body` and `classify_body` (`Decide + CertifiedBounds`, one
-  # each). They are the same door at the same scalars: the typed door
-  # calls each, and the only other way out of the crate is
-  # `topo::test_support`'s re-exports (the raw door and the transitional
-  # alias), which carry this seam's bound unrestated.
-  # 11 -> 12 (FLUX F1's review, PR 5590): `classify_shells_of`, the
-  # restricted door, takes a finished body too, and its walk moves
-  # beneath it as `raw_door::classify_body_of` (`Decide +
-  # CertifiedBounds`), the same certified lane `classify_shells_through`
-  # reads; the `_structural` twins it moved with are plain `Decide`.
-  # 12 -> 13 (QUAD measure door unit C, PR 5741): `SignCertificate::measure`
-  # is the door at `Decide + Bounds`. A deciding predicate the walk runs
-  # out on is its refusal, and the refusal carries the enclosure's ends
-  # read outward (`undecided_refused`, at `T: Bounds` alone): a bracket
-  # REPORTED, never branched on. The walk beneath it
-  # (`SignCertificate::continued`) stays plain `Decide`.
-  # 13 -> 14 (SYMCLEAR): `impl AtRestPolicy for Sym<T>` adds
-  # `T: AtRestPolicy` beside its `T: CertifiedBounds`, so the symbolic
-  # arm of `clearance_lane` answers exactly where its base scalar's
-  # does. It asks the base's policy and reads no bracket.
-  # props.rs 14 -> 11 (ONEHOME, finished-body doors): `mass_properties`,
-  # `classify_shells` and `classify_shells_of` take the scalar's finished
-  # body (`F: FinishedBody`), so their `Decide + CertifiedBounds` is now
-  # `F::Scalar: CertifiedBounds` in a `where` clause: the same certified
-  # seam, named on the finished body's scalar.
-  # props.rs 11 -> 14 (the lanes over `Certifies`): the three
-  # finished-body doors above name `CertifiedPolicy` beside their
-  # `F::Scalar: CertifiedBounds`, so a sole bracket door became the
-  # compound of the door each calls (`measure_body`, `classify_body`,
-  # `classify_body_of`). `CertifiedPolicy` is what says the lane a
-  # certified door names (`QuadLane::certified`) is the lane the walk's
-  # certificate holds (`AtRestPolicy::QuadLane`). None reads a bracket.
-  # The lane constructors and the doors that were `Decide +
-  # CertifiedBounds` now write `Certifies` or `CertifiedPolicy` in
-  # `Decide`'s place, at the same count.
-  # props.rs 16 -> 17 -> 16: PR 7772's `certified_spline_face_crossings`
-  # retires with the policy's spline reader: the curve × face table reads
-  # a spline span against an analytic face at every deciding scalar, so
-  # no door hands a reader in (INSIDE, the face door's spline arm).
-  # props.rs 16 -> 20: the whole-surface resolution (`[tolerance.measure]`,
-  # `[ev]` PR 6102): `whole_width_len`, `resolution_stop`,
-  # `resolution_walk` and `measure_to` read the fold's area enclosure at
-  # the scalar's bounds, where the per-face meter read each lane's
-  # interval; every caller is a certified door's walk or test vocabulary,
-  # the same plumbing.
-  'crates/topo/src/props.rs 20 M5 PR 11, the certified-quadrature plumbing'
-  # quad_lane.rs 14 -> 15: `closed_form` re-derives a closed-form
-  # face's flux at the interval scalar, lifting the face's geometry
-  # through `Interval::from_certified` (`Decide + CertifiedBounds`), and
-  # a certified read decides on the bracket it returns. That is a
-  # certification act, which is this seam's right:
-  # the function is reached only through `QuadLane::certified`'s second
-  # field, the same door `cut_face_rounds` is, so it is never formed at
-  # a dual.
-  # 15 -> 16: `spiric_face` assembles a spiric-bounded plane cap or
-  # torus wall for `geom_brep::props::spiric`, lifting the face's loops,
-  # lifted images and envelopes through `Interval::from_certified`
-  # (`Decide + CertifiedBounds`). It is reached only from
-  # `cut_face_rounds`, under `QuadLane::certified`'s first field, so it
-  # is the same plumbing at the same door and is never formed at a
-  # dual; it reads no bracket of `T` itself.
-  # 16 -> 18: `cut_face_lane` (`Decide + Bounds + CertifiedEnclosure`,
-  # two occurrences) is `cut_face_rounds`' body with the caller's
-  # per-round question handed in: the lanes no longer read the
-  # reporting target, so `cut_face_rounds` is now the interim adapter
-  # that asks it and `cut_face_lane` the dispatch it wraps. It is
-  # reached only from `cut_face_rounds`, under `QuadLane::certified`'s
-  # first field, so it is the same plumbing at the same door and is
-  # never formed at a dual.
-  # 18 -> 14 (FLUX, PR 5734): `trig_at_start` and `start_point`
-  # (`Decide + Bounds + CertifiedEnclosure`, two occurrences each) are
-  # gone: the cylinder lane forms each trim end's trig at its parameter
-  # (`geom_brep::props::quad::trig_at_limit`) and reads no vertex, and
-  # the carrier-kind refusals they carried are `harmonic_carrier`'s, at
-  # plain `Decide`.
-  # 14 -> 18 (BOXFINISH, the rectangle runs): `trim_rectangle` and
-  # `joint_defect` (`Decide + Bounds + CertifiedEnclosure`, two
-  # occurrences each) are the rectangle certificate `nurbs_face` reads
-  # off its loop's lift: the held values crossed into exact structure
-  # and the joint gaps into certification arithmetic, both through
-  # `Interval::from_certified`. They are reached only from `nurbs_face`,
-  # under `QuadLane::certified`'s first field, so they are the same
-  # plumbing at the same door and are never formed at a dual.
-  # 18 -> 20 (LATHE, the flipped sphere face): `rotational_face`
-  # (`Decide + CertifiedBounds`) is `cut_face_lane`'s rotational arm
-  # moved out whole, the one place the face is assembled from its loops
-  # (assembled once per reader: check 6's side and check 7's volume
-  # each call it, the cost filed at
-  # work/lathe/tier3-lane-side-reading-costs-a-second-per-transversal-body.md);
-  # `material_sign` (`Decide + CertifiedBounds`) hands
-  # that face to `geom_brep::props::quad::rotational_material_sign`, the
-  # side check 6 reads where no closed form reads a face's trims. Both
-  # lift the face's loops through `Interval::from_certified` and are
-  # reached only under `QuadLane::certified`'s fields (`cut_face_rounds`
-  # and `material_sign`), so they are the same plumbing at the same
-  # door and are never formed at a dual.
-  # quad_lane.rs 20 -> 26: the rectangle lane's per-cell door
-  # (`cut_face_cells`, `nurbs_face_cells`) and the setup it shares with
-  # `nurbs_face` (`rectangle_patch`) carry `nurbs_face`'s own bounds,
-  # reached only under `QuadLane::certified`'s `cut_face_cells` field.
-  'crates/topo/src/props/quad_lane.rs 26 M5 PR 11, the certified-quadrature plumbing'
-  # The clearance engine's door, under the same seam and for the same
-  # reason as `QuadLane::certified` (its own ledger paragraph in
-  # `real.rs`, after the M5 PR 11 entry): it reads a `Body<T>` at any
-  # certifying scalar and lifts every surface, curve and point it reads
-  # through `Interval::from_certified`, the certification act this
-  # seam's right is; the cells, the enclosures, the funnelled `d − c`
-  # and the bracket are interval arithmetic, and no bracket of `T` is
-  # branched on. `cell_region.rs` 3: `cell_region` and `station_region`,
-  # whose station is placed at `T` by the point-in-face doors and whose
-  # ball is lifted, and `lift_boundary`, which lifts the boundary
-  # `clear_of_boundary_as` clears (that one now reads only the lift).
-  # 3 -> 4 (SYMCLEAR): `cell_region_lifted`, `cell_region`'s body taking
-  # the carrier's and the boundary's lifts in hand, so the sweep lifts
-  # each window once and places a station at `T` only for a cell
-  # already clear of the boundary. `clearance.rs` 10: `Side::windows` (the windows),
-  # `window_of`, `boundary_of` and `iso_bounded_domain` (the lifts:
-  # the last reads a NURBS face's boundary images at `T` and lifts their
-  # ends), `RegionMemo::ask` and
-  # `station` (the two doors above, memoized), `Candidate`'s block and
-  # `admitted` (a verifier's on-face stations), `Sweep::run` and
-  # `min_separation` (the two walks). 10 -> 12 (SYMCLEAR): the door value
-  # `ClearanceLane::certified`, whose block forms the four doors above
-  # into its fn-pointer fields exactly as `QuadLane::certified` forms
-  # `quad_lane`'s, and its wiring helper, as `QuadLane`'s is; neither
-  # reads a bracket, so it is the same plumbing at the same door.
-  # 12 -> 13 (LOOPS): the two walks share one frontier, and the bound
-  # walk's per-pair body moved out of `Sweep::run` into its `Question`
-  # impl (`Bound`), which asks the same two doors, `RegionMemo::ask`
-  # and the verifier's `Candidate`, that `Sweep::run` asked in place.
-  # One walk in two items; no new bracket read.
-  # 13 -> 16 (TIGHTEN): the minimum walk decides its cells as the bound
-  # walk does. Its `Question` impl (`Bracket`) asks the same two doors,
-  # `RegionMemo::ask` and `station`, through `Bracket::outside` and
-  # `Bracket::witness`, which the root pass shares; no new bracket read.
-  # 16 -> 18 (CLEAR's verdict door): `embedded`, the yes/no door bounded
-  # on certification rights, which asks `Side::windows` and `Sweep::run`
-  # through `ClearanceLane::certified` and reads its witness off the
-  # candidate's already-crossed carriers, and its table helper
-  # (`the_verdict_door_on_a_cube`), as the wiring helper is. Neither
-  # reads a bracket of `T`: the same plumbing at the same door.
-  # 18 -> 19 (EMBEDGATE carry): `embedded_asking`, the verdict door asking
-  # a named set of its face pairs, which `embedded` now is over every
-  # pair: one door in two items, the same bound, asking the same
-  # `Side::windows` and `Sweep::run`; no new bracket read.
-  'crates/topo/src/cell_region.rs 4 M5 PR 11, the certified-quadrature plumbing'
-  'crates/topo/src/clearance.rs 19 M5 PR 11, the certified-quadrature plumbing'
-  # M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery.
-  # 15 -> 17: `chain_turns` is predicate 4's loop moved out of
-  # `run_battery_for` whole (its junction-end pick the one bracket read,
-  # as before), and `face_clearance_margin` is `face_clearance` with its
-  # margin formed by the caller, the door the surgery's strip meter
-  # refuses through; both decide only through `classify`.
-  # 18 -> 20: `turn_at` picks a fillet overrun's far-band section through
-  # `cut_off_section`, which a chain end's cut-off picks its section
-  # through too: both reach `cap_transverse`, the cut-off's own
-  # kind-picker (`classify` and the ellipse door), and read no bracket of
-  # their own.
-  # 20 -> 21: `strip_decided` is the support screen's stand-down: which
-  # ring pairs the screen leaves to the surgery's strip meter, read
-  # through `surgery::strip_reading` (`piece_along` and the reach's
-  # `sure`, the reading arm (a) of the ring pass takes) and the
-  # topology's own edge fans. It reads no bracket of its own, and its
-  # selection only narrows what the screen meters to what the exact
-  # meter downstream meters whole.
-  # 21 -> 23: `knife_end` (a cusp's or slit's end, under
-  # `material_wedge_side`) and `room_at` (`fillet3_knife_room` at a
-  # knife, `fillet3_ball_room` at a rim) are the link's reads of its
-  # ball's side and existence, the same battery seam as
-  # `radius_headroom`: each decides only through `classify`, and reads
-  # a bracket only to report a refusal, the classified margin through
-  # `classified` (whose `measured` is the payload read) and the request
-  # radius through `.lo()` for `KnifeRefusal::NoRoom` and
-  # `BlendError::BallDoesNotFit`. The next tighter
-  # bound, `Decide` alone, fails there: `classified` takes `T: Bounds`.
-  # Neither picks anything from a bracket.
-  # 23 -> 24: `chain_apart`, which takes from the support
-  # screen the pairs of one chain's links joined by a run turning
-  # less than a half turn. Its one bracket read, `(sum - π).hi() < 0`, is
-  # a SELECTION that only narrows the screen: a sum not certainly below
-  # the half turn leaves the pair screened as before, the conservative
-  # reading. `Decide` alone has no bracket to read.
-  # 24 -> 25: `mixed_corner_square`, the all-three mixed corner's
-  # admission, which asks `cap_transverse` whether `E` is square to the
-  # odd edge: the battery's own end-section decision at this seam, made
-  # through `classify`. It reads no bracket of its own; the bound is
-  # `cap_transverse`'s.
-  # 25 -> 23: the link's wedge is read by the edge's wedge fold
-  # (`topo::edge_wedge`), so `wedge_at` and `knife_end` and their bounds
-  # are gone; no bound was added.
-  # 23 -> 22: `corner_config` is gone. Its valence check was dead behind
-  # `corner_at`'s own mint, and its body only delegated to
-  # `corner_independence`, which takes `Decide` alone, so it read no
-  # bracket of its own; no bound was added.
-  # 22 -> 21: `support_coaxiality` reads the margin its refusal carries
-  # off `classify_reported`'s report instead of `measured`, so it takes
-  # `Decide` alone; no bound was added.
-  # 21 -> 20: `mixed_corner_square` decides `E`'s tilt through
-  # `cap_departure` (`classify_reported`, `Decide` alone) and carries
-  # that report, instead of asking `cap_transverse` for an ellipse it
-  # only refused on; no bound was added.
-  'crates/sweep/src/blend/battery.rs 20 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
-  # build.rs 5 -> 3 (ONEHOME, finished-body doors): `fillet_edges` and
-  # `chamfer_edges` take the scalar's finished body (`F: FinishedBody`),
-  # so their `T: Decide + Bounds` is now `F::Scalar: Bounds` in a
-  # `where` clause, which names the same seam and no compound bound.
-  'crates/sweep/src/blend/build.rs 3 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
-  # surgery.rs 14 -> 15: `support_boundary_clearance` is the ring
-  # carry-through pass's support-boundary arm split into its own
-  # function — the same edge-blend seam, reading brackets only where
-  # `ring_clearance` and the piece meters already do, plus one
-  # selection definite by a setback (which side of the trim the rim
-  # lies on; DL5(b), as `CircleFrame::misses`), the precedent
-  # `seam_split_param` set in this file.
-  # 15 -> 17: `split_param_in_span` is `seam_split_param`'s read split
-  # off with its window test returned as the answer (the same DL5(b)
-  # representation pick, now read by a plan to word its own refusal),
-  # and `strip_clearance` is the ring carry-through pass's planar-strip
-  # arm, reading brackets only where `ring_clearance`, `piece_along` and
-  # `boxed_reach` already do, as `support_boundary_clearance` does.
-  # 17 -> 18: `arc_window` is the cut-off arc's window read that
-  # `CapSliver::of` and `attach_contact` share, its one bracket read the
-  # anchor pick: re-read at the half turn where the seam's read spans
-  # half a turn. Both anchors answer a parameter of the same point, so
-  # it is a representation pick (DL5(b), as `seam_split_param`'s branch
-  # shift); its other bracket read refuses a non-finite read, and
-  # whether the window runs forward stays each caller's.
-  # 18 -> 22: `ArcReads::arc_past` reads a circle point's angle past `t`
-  # through `geom::Azimuth::near`, a `Decide` door (the window's cut
-  # side and the rename's half-period mark, both at the least band
-  # outside the log, audit row F31), where it rotated by hand through
-  # `atan2`. So its impl block and the three readers that reach it
-  # (`strip_reading`, `piece_distance`, `piece_along`) name `Decide`
-  # beside `Bounds`. No bracket read is added: the brackets read are
-  # `past_misses`' as before, and the decided rename picks between
-  # names of one angle.
-  # Those four doors left `geom-core/tests/bounds_census.rs`' roster of
-  # sole-`Bounds` doors when they gained `Decide`; their DL5(b)
-  # dispositions move here, unchanged:
-  # - `impl ArcReads for geom::Circle`: an arc's closed-form extremes
-  #   (`arc_distance`, `arc_along`). `arc_misses` reads the stored window's and the angle's
-  #   brackets, asking `geom::periodic_window_may_hold`, to SELECT, per
-  #   extreme, between the arc's two ends and the whole circle's value;
-  #   the result is a margin `ring_clearance` decides, and the branch is
-  #   the value channel's (a dual's bracket is its value's). The branch
-  #   is locally constant off the switch, and AT the switch the two
-  #   candidates agree in value and first-order tangent (the end is the
-  #   point realising the whole circle's extreme, where that extreme is
-  #   stationary), so no seed's tangent depends on the branch. An
-  #   uncertain bracket takes the whole circle's value, a sound bound
-  #   wherever the truth lies. The on-axis `lo() <= 0` guards select the
-  #   whole-circle pair, which bounds the arc's wherever `c` is and
-  #   equals the ends' pair where a point scalar takes it.
-  # - `piece_along`, `piece_distance`: an edge's extent along a
-  #   direction, and its near and far distance from a point, over its own
-  #   window. A segment reads no bracket (its clamped foot is `max`/`min`
-  #   arithmetic); a circle's reads are `ArcReads`', whose
-  #   disposition these inherit.
-  # - `strip_reading`: a support ring's three-way reading against a
-  #   plane–plane band's strip, as `CapSliver::read_cycle` reads an
-  #   end-face cycle: `piece_along`'s extents and the witnesses'
-  #   projections are read through `sure` to SELECT inside, crossing or
-  #   neither. An inside ring joins the request's verdict, whose faces
-  #   the reach must still read inside; a decided ring the screen stands
-  #   down on is left to the ring pass, which meters it whole; any
-  #   reading not certain is neither, metered as before. It inherits
-  #   `ring_clearance`'s DL5(b) disposition and the reach's.
-  # surgery.rs 22 -> 24: the mixed rim's carve and the support-boundary
-  # meter's level, each needing `Bounds` only for callees argued above,
-  # so `Decide` alone fails to compile at those calls:
-  # - `rim_phase_mixed`, `rim_phase_annulus`'s walk with one band face
-  #   per link, calls `seam_split_param`, `split_fragment` and
-  #   `strut_foot`. It reads no bracket of its own.
-  # - `impl StripLevel`, the level `support_boundary_clearance` reads
-  #   each strip through, calls `piece_distance`, `piece_along` and
-  #   `boxed_reach`, and inherits their dispositions. It makes two
-  #   bracket reads, both SELECTIONS. `(rim_at - at_trim).lo() > 0.0`
-  #   picks which side of the trim the rim lies on, definite by a setback
-  #   (DL5(b)); an indefinite read refuses. An arc window's
-  #   `(t1 - t0).lo() > 0` and `(sweep - π).hi() < 0` admit the wedge
-  #   only when it is certainly one, since an uncertain read takes the
-  #   whole circle, a sound bound. Its margins are `max`es of the
-  #   pieces' extents, arithmetic, and `ring_clearance` decides them.
-  # 24 -> 26: `level_clearance` and `cycles_clearance` are
-  # `support_boundary_clearance`'s per-face read split out so the open
-  # band's torus link reads its supports through it too (arm (e) of
-  # `ring_clearance_pass`); they read brackets only through
-  # `StripLevel::clearance` and `ring_clearance`, as that arm did.
-  # 26 -> 27: `impl StripLevel` gained the clip of a line or circle
-  # piece to a wedge (`within`, `arc_within`, `graze`, `missed`,
-  # `settle`), under the impl's own bound. Their bracket reads are
-  # SELECTIONS between sound windows: a line's crossing clips only where
-  # its sign is certain, a circle that may lie wholly inside keeps its
-  # window, and a part is dropped only when certainly short of an edge
-  # by more than the band (`reach::sure`), anything nearer kept as a
-  # superset. No decision is taken there: every reading, a touch's
-  # included, is classified by `ring_clearance`. The new occurrence is
-  # the unit row
-  # `a_piece_beside_a_wedge_reads_clipped_and_a_deciding_touch_escalates`,
-  # generic over the scalar `StripLevel::clearance` takes, reading
-  # brackets only for the midpoint its assertions quote.
-  'crates/sweep/src/blend/surgery.rs 27 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
-  # reach.rs 9 -> 14: `sign` decides a reference point's side of a
-  # bound past its bracket (`±1` decided, `0` -- a vacuous bound --
-  # where not), replacing the self-division `x/|x|` that gave the
-  # poison interval at a zero; `side`, `half_space` and `sheet_fn` are
-  # the bound constructors that call it (the last picks either sign of
-  # a plane by decision, both enclosing); `screened` is the reach's
-  # check of the support screen's premise, one bracket of a strip bound
-  # against `escalate`, as `Least::read` reads a cell's. Each decides
-  # only the meter's own question, and refuses loudly or not at all.
-  # 14 -> 13: `sheet_clip` reads topo's face cover along the sheet
-  # axis and takes no bracket of its own, so it is `Decide` alone.
-  # 13 -> 14: `misses` reads a sheet rectangle's widths against
-  # `escalate` (`sure`), the meter's own question as `Least::read`
-  # reads a cell's, and grants nothing but "nothing here to meter".
-  # 14 -> 15: `mixed_corner_reach` builds a mixed corner's bounds with
-  # the same constructors (`half_space`, `canonical_axis`) and reads no
-  # bracket of its own.
-  'crates/sweep/src/blend/reach.rs 15 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
-  # planar.rs 3 -> 4, ruled.rs 3 -> 2, end_face.rs new at 5: the
-  # cut-off both open bands end in left `ruled.rs` for its own file when
-  # the plane–plane band took it too — the sliver meter's two
-  # constructors and its rim reader, the rim split and the cut-off's
-  # first step, each reading brackets only through the piece meters and
-  # `seam_split_param`'s window test as before — and the planar band's
-  # `cut_off_plan` calls the shared plan. The same seam, and the same
-  # reads, moved and shared; no new decision reads a bracket.
-  # `turn_plan` plans a chamfer overrun's far band through
-  # `cut_off_plan`, for its sliver, and reads no bracket of its own.
-  'crates/sweep/src/blend/open/planar.rs 5 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
-  'crates/sweep/src/blend/open/ruled.rs 2 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
-  # end_face.rs 5 -> 7: `foot_param` is the one read of where a foot
-  # lands on its rim (`split_param_in_span`'s window test, worded as the
-  # run-out), and `shared_rims_clear` meters two cut-offs' feet on one
-  # rim, deciding only through `classify` over a span metered as the
-  # split meters it; the two sliver constructors became one.
-  # 7 -> 9: `CapSliver`'s impl block and `apart` reach
-  # `ArcReads::arc_past` through `piece_along`, so they name `Decide`
-  # beside `Bounds` for the same decided rename (surgery.rs' 18 -> 22);
-  # they read no bracket of their own. Their dispositions, moved here
-  # from `bounds_census`' sole-`Bounds` roster when they gained `Decide`:
-  # - `impl CapSliver`: the end-face sliver meter `clearance` reads no
-  #   bracket itself (its reads are `ArcReads::arc_misses`' and the
-  #   on-axis guards', through `piece_distance` and `piece_along`), and
-  #   its result is the margin `ring_clearance` decides, so it inherits
-  #   that door's DL5(b) disposition and no other.
-  # - `apart`: a lower bound on two end-plane pieces' distance, for the
-  #   sliver's inside reading; it reads no bracket itself (its reads are
-  #   `piece_distance`'s and `piece_along`'s), and its result is one term
-  #   of `CapSliver::inside_point` or `ring_inside`, which only `sure`
-  #   decides, so it inherits that door's disposition and no other.
-  # 9 -> 10: `feet_in_order` is `shared_rims_clear`'s decision split
-  # out so a junction's feet meter decides through it too.
-  # 10 -> 9: `feet_in_order` decides through `classify_reported` and
-  # carries its report on the refusal, so it takes `Decide` alone and
-  # holds no bound; no bound was added.
-  # 9 -> 10: `rounds_apart` is `apart`'s two-conic arm split out, so
-  # `apart`'s segment arm can read the conic's polynomial while two
-  # conics wait on the three-doors door; it reads no bracket itself
-  # (its reads are `piece_distance`'s), and its result is `apart`'s, so
-  # it inherits `apart`'s disposition above and no other.
-  'crates/sweep/src/blend/open/end_face.rs 10 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
-  # junction.rs new at 2: the junction's moves left `surgery.rs`'s
-  # mixed rim for their own file when the open band took them too.
-  # `split_mate` reads brackets only through `seam_split_param`'s window
-  # test, as the mixed rim's split did; `feet_clear` meters a straight
-  # link's two feet along it, deciding only through `classify`, as
-  # `shared_rims_clear` meters two cut-offs'. The same seam and the same
-  # reads, moved and shared; no new decision reads a bracket.
-  # 2 -> 4: `strut_foot` moved here from `surgery.rs` as a junction's
-  # own move, and `split_at` is `split_mate`'s split shared with the
-  # annulus and ladder walks; each reads brackets only through
-  # `seam_split_param`'s window test or not at all, as before the move.
-  # `surgery.rs` 26 holds: it lost `strut_foot` and gained `arc_pieces`,
-  # which reads a sweep's bracket only to select how many pieces to cut
-  # and whether each is certainly under a half turn, an uncertain read
-  # taking the whole circle.
-  'crates/sweep/src/blend/junction.rs 4 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
-  # M6-2, the SSI rung-3 certificate.
-  # The fitted door's fourth body is `projected_hull_lane` (`Decide +
-  # Bounds + CertifiedEnclosure`, the bound its three siblings carry):
-  # a net's projected row's piece hulls and its canonical-composite span
-  # bounds, every value crossing into certification arithmetic through
-  # `Interval::from_certified`. It took the seat of
-  # `sphere_circle_image_lane`, retired with the Hermite image, so the
-  # count is unmoved. Same seam, reached only through
-  # `FittedLane::certified`.
-  # C2 as ratified on PR 5652 (limbs 1 and 2 owed by every carrier)
-  # adds `limb2_offset_sup`, limb 2's one reader for every carrier
-  # (a closed form through its enclosing net), at that limb's bound.
-  # 14 -> 15: `RowAtRest`, a chart row's certification as a certify
-  # half. Its `run` restates the clause the trait declares
-  # (`geom_core::CertifyHalf`, the 2026-12-03 entry) and reads no
-  # bracket: it dispatches on the row door (`RowDoor`: a stored row at
-  # rest, the closed-form door, the stated image's door, `restated`, and
-  # a held record kept by a move) and hands each its arguments, through
-  # `PcurveCache::through_the_door`.
-  'crates/geom-brep/src/pcurve_cache.rs 15 M6-2, the SSI rung-3 certificate; C2 2026-10-24 (PR 5652), limb 2 for every carrier kind at the same bound; the limb 2 per-operand net (Limb2Net) and the tangent touch read on the two operands shared partition (touch_enclosure) at that bound, 2026-11-29 under the C2 precedent (C7: the tangent witness reads limb 2), retroactive Ev review; 2026-12-03 (PR 8100), a certify half at the clause its trait declares (RowAtRest)'
-  # The fitted lane's door value, beside the bodies it holds:
-  # `FittedLane::certified`'s block (`Decide + CertifiedBounds`) is the
-  # certification RIGHT the value stands for, so the type cannot be
-  # written at a scalar without it, and no bracket is read here — the
-  # door holds four `pcurve_cache` function pointers and hands its
-  # arguments on. The second is `wiring_rows::
-  # holds_the_certified_fitted_lane`, which forms that constructor at
-  # each certifying scalar and so restates its bound and nothing wider,
-  # in a `#[cfg(test)]` module that reads no bracket.
-  'crates/geom-brep/src/fitted_lane.rs 2 M6-2, the SSI rung-3 certificate; the fitted door value `FittedLane::certified` and its wiring row at the same bound'
-  'crates/geom-brep/src/ssi.rs 2 M6-2, the SSI rung-3 certificate'
-  # 16 -> 14: the rung-3 witness helper `witness` (`Decide + Bounds +
-  # CertifiedEnclosure`, two occurrences) went: it evaluated the carrier
-  # at its domain middle and read no bracket, and its callers in
-  # `ssi.rs` now take `Curve3::mid_point`, the witness pin's own point.
-  # The seam is unmoved: the branch certificate keeps its bounds.
-  # 20 -> 18: the accounting's reader of a tube's boxes, `tube_boxes`
-  # (`Decide + Bounds + CertifiedEnclosure`, two occurrences), reads at
-  # `f64` alone, as each of its callers does; the ℝ³ chain's builder
-  # keeps its bound, now on `CoverBase`'s block. The seam is unmoved.
-  'crates/geom-brep/src/ssi/certify.rs 18 M6-2, the SSI rung-3 certificate; its two-chart tube (probe_tube_pair, pair_tube_chain) at the same bound; its limbs 1-2 alone (incidence_limbs), which certify_branch now calls, at the same bound; limb 2s hold of the image to its chart knot rectangle (chart_domain_limb), read by limb 2 and by the fitted pcurve door, at the same bound'
-  # M7-8, the declare-and-check edge lane.
-  # 6 -> 8: the edge lane's door value (`NurbsLane`) gained a second
-  # body, `analytic_rung3` (`Decide + Bounds + CertifiedEnclosure`, two
-  # occurrences): the analytic rung-3 carrier's C2 limbs checked at the
-  # edge certificate — its offset from each operand (limbs 1–2, through
-  # `pcurve_cache::limb2_offset_sup`) and the uniqueness tube
-  # (limb 3). It reads no bracket. It hands the carrier and the two
-  # analytic operands to `ssi::certify::certify_branch` (M6-2's seam,
-  # ratified at this bound) with `Limbs::Tube`, and its bound is its
-  # callee's: nothing weaker compiles. The kernel reaches it only through `NurbsLane::certified`;
-  # it is public so the at-rest rows can run the limb directly.
-  # C2 as ratified on PR 5652 adds `analytic_edge_limbs`, the analytic
-  # pair's limbs for a carrier of every kind, at `analytic_rung3`'s bound.
-  # The within-band reader (`[ev]` PR 7898, 2026-11-30): C2 limb 2's
-  # reader under its own name, its measured miss, and its rows' limb 2
-  # alone, at the analytic limbs' bound. 6 -> 8: `stages`, the reader's
-  # body run detached so that only its answer is logged, is `read`'s own
-  # bound split off it (one seam, no new reader).
-  'crates/geom-brep/src/within_band.rs 10 PR 7898 (2026-11-30), the within-band reader at limb 2s bound, bounded on certifying scalars with both bracket doors; necessity in geom-core real.rs; PR 8924 (2026-12-11) adds edge_operand, the edge certificates entry to the same reader at the face locus, whose two bounds are reads own'
-  'crates/geom-brep/src/within_band/rows.rs 2 PR 7898 (2026-11-30), the within-band rows reading limb 2 alone at the readers bound'
-  'crates/geom-brep/src/edge_nurbs.rs 24 M7-8, the declare-and-check edge lane; the rung-3 tube body at M6-2; its NURBS x NURBS twin (nurbs_pair_limbs) at the same bound; its incidence alone for OnPair (plane_nurbs_incidence) at the same bound; C2 2026-10-24 (PR 5652), the analytic limbs for every carrier kind at the same bound; the pcurve mint'"'"'s image of every carrier on a spline chart (general_chart_image) at chart_image'"'"'s bound, PR 6532 under the M7-8 / C2 precedent, retroactive Ev review; the lane'"'"'s curved-partner twin (curved_nurbs_limbs) and the body the two share (residual_nurbs_limbs) at plane_nurbs_limbs'"'"'s bound, 2026-11-12 under the M7-8 / C2 precedent, retroactive Ev review; the tangent witness limb 2 and touch (tangent_witness_limb, tangent_touch_limb) at the analytic limbs bound, 2026-11-29 under the C2 precedent (C7), retroactive Ev review; necessity in geom-core real.rs'
-  # M7-8's 2026-09-02 amendment, the lane's split as a BOUND: the one
-  # DOOR that names the certified body `plane_nurbs_limbs`, the lane's
-  # door value `NurbsLane::certified`'s block (`Decide +
-  # CertifiedBounds`) — the shape `FittedLane::certified` has: the
-  # certification RIGHT the value stands for, so the type cannot be
-  # written at a scalar without it; it holds one function pointer to
-  # `plane_nurbs_limbs` and reads no bracket. The second is
-  # `wiring_rows::holds_the_certified_nurbs_lane`, which forms that
-  # constructor at each certifying scalar and so restates its bound and
-  # nothing wider, in a `#[cfg(test)]` module that reads no bracket.
-  # 2026-10-25 adds the edge door split (Ev's ruling on PR 5689, the
-  # geom-brep README's C2): the certification doors' impl block and the
-  # engine they share (`run_checks`), at the lane's bound, so a scalar
-  # that may not certify cannot name them.
-  # certify.rs 4 -> 6 (the lanes over `Certifies`): `SplineFoot`'s
-  # constructor block, and `wiring_rows::holds_the_certified_spline_foot`,
-  # which forms that constructor and so restates its bound. The type is
-  # declared over `Certifies`, so the two that were a sole
-  # `CertifiedBounds` name it; the block's one read is the seed's bracket
-  # midpoint, as before, and neither decides anything.
-  # certify.rs 6 -> 7: the storing door's admitting side at a `Sym`
-  # (`StoresCrossing for Sym<T>`), which names the lane's bound to call
-  # `NurbsLane::admit_stored`; that function reads the candidate's bracket
-  # midpoint inside the lane's own block and adds no bound.
-  # certify.rs 7 -> 9: the edge door's two certify halves, `EdgeChecks`
-  # (the checks over a minted edge) and `AtRest` (the edge at rest). Each
-  # `run` restates the clause the trait declares (`geom_core::CertifyHalf`,
-  # the 2026-12-03 entry) to name `NurbsLane::certified`, and reads no
-  # bracket: it hands its arguments to the engine or to
-  # `EdgeCurve::recertify_stated`.
-  'crates/geom-brep/src/certify.rs 9 M7-8 2026-09-02, the lane split as a BOUND; the lane door value `NurbsLane::certified` and its wiring row at the same bound; 2026-10-25, the edge door split as a BOUND, the certifying doors and their engine (which reads limb 2 for a net stated on an analytic chart, PR 6826); 2026-12-02, the storing door (GERM U4d, `[ev]` PR 8020) admits at a `Sym` through `NurbsLane::admit_stored`, at the same bound; 2026-12-03 (PR 8100), the edge doors certify halves at the clause their trait declares (EdgeChecks, AtRest)'
-  # 2026-12-03 (Ev's ruling on `[ev]` PR 8100; `geom-core` README DL5.3):
-  # a certify half's `run` is declared `where T: Certifies +
-  # CertifiedBounds`, once on the trait and once on the symbolic tier's
-  # forwarding of a half to the scalar under it. Neither reads a bracket;
-  # the clause is what makes the half no function at a dual. An impl
-  # that calls a certifying routine restates it to make the call, in its
-  # own file at its own pin; the trait's clause, not the impl's, is what
-  # stops the call at a dual.
-  'crates/geom-core/src/certify_half.rs 2 2026-12-03 (PR 8100), the certify half: the clause on CertifyHalf::run and the symbolic tiers forwarding of a half at the same clause'
-  # M9-2 PR-1, the chart-region overlap predicate.
-  'crates/topo/src/chart_region.rs 28 M9-2 PR-1, the chart-region overlap predicate; the region door value `RegionLane::certified` and its wiring row at the same bound'
-  # 2026-08-29, the advisory-check registry. Its bound is the same
-  # registry's door with the coincidence door split off to run at rest
-  # (`run_checks_at_rest_on`): `run_checks_on` is that door with the job
-  # run at once, so the two doors are one registry body at one bound.
-  # The doors read `at_rest::LocalizeLane` (`Decide + AtRestPolicy` and
-  # the overlap's localizing lane) since the at-rest census became a
-  # resident (stage 5 C); the separation resident's bound retired with
-  # it, so the four are the three doors and `connectedness`.
-  'crates/editor-core/src/checks.rs 4 2026-08-29, the advisory-check registry; its at-rest door'
-  # 2026-09-02, the certified at-rest validator and the shell verbs.
-  # `validate.rs` carries the at-rest validator's bounds, 22 of them:
-  # the 10 public doors of the module doc's door roster (5 at
-  # `CertifiedBounds`, their 5 `_structural` twins at `Bounds`); the 2
-  # `AtRestBody` methods beside the roster (`validate`, which is
-  # `validate_geometric` keeping its verdict, and
-  # `validate_pseudomanifold`, the tier-3′ door reading it), each at its
-  # door's own `CertifiedBounds` bound; the 7 private passes they share
-  # (`structural_via`,
-  # `validate_geometric_certified`,
-  # `tier3_local_checks`, `tier3_local_checks_marked`,
-  # `contact_marks_via`, `pseudomanifold_certificate_via`, and
-  # `census_verdict`, the census tail both tier-3′ paths end in, at the
-  # census's own `Bounds`); `CertifiedLanes::held`, the one spelling of
-  # the certified lanes those doors hold, at `CertifiedBounds`; one
-  # test helper (`check1`); and `ring_pairs`, check 9's broad phase over
-  # a face's rings, at `Decide + Bounds` under the driver amendment
-  # (argued beside `topo::census` in `geom-core/src/real.rs`).
-  # The tier-3′ ones among them reach `census::census_and_certify`, which
-  # is why the census took the C10 tree as its pre-filter — the driver
-  # amendment's seam, argued in the ledger under 2026-07-29 beside
-  # `separation`.
-  'crates/topo/src/validate.rs 24 2026-09-02, the certified at-rest validator; the three census doors and ring_pairs under 2026-07-29 (M5 PR 8), the driver amendment; geometric, the structural door (validate_geometric_structural, same bound, same battery) handing back the per-entity facts it decided, 2026-11-23 (PR 6893: a caller holding an unfinished body runs the local battery to get the value); the at-rest gate per-solid embedding ask, solid_embedding_finding, the same validator, asked last (Ev, PR 6301: the gate asks the certificate at every scalar with certification rights; its one bracket read, blocking_width, names which width blocked a refusal and decides no verdict)'
-  # The census's BVH pre-filter: `Trees::build`, `Candidates::build`,
-  # the three census entries above them (`census_and_certify`,
-  # `census_traces`, `census_with`) and the backstop's own tree over its
-  # reach boxes (`sweep_cross_solid_backstop`) — spatial-index driver
-  # code over the C10 tree, under the driver amendment like `separation`.
-  # The seventh is `collinear_overlaps`, the edge-edge pass's candidates
-  # over the same edge boxes, lifted out for ∖'s reading of coincident
-  # edges. The eighth is `flush_at_rest`, its candidates the planar faces
-  # whose boxes meet in a tree over the same `face_box` reads: the bound
-  # reaches the box and nothing else, each candidate read exactly.
-  'crates/topo/src/census.rs 8 2026-07-29 (M5 PR 8), the driver amendment'
-  'crates/topo/src/face_boxes.rs 1 2026-07-29 (M5 PR 8), the driver amendment'
-  # shell.rs 2 -> 1 (ONEHOME, finished-body doors): `shell` takes the
-  # scalar's finished body (`F: FinishedBody`), so its compound bound is
-  # spelled on `F::Scalar` in a `where` clause; the seam is unchanged.
-  # 1 -> 2 (CLEAR's verdict door): `cavity_embedded`, which asks the
-  # clearance engine's verdict door (`topo::clearance::embedded`) of the
-  # moved clone and maps its answer to the shell's refusals. It reads no
-  # bracket; the bound is the door's own, at the door that already
-  # carries it (`shell_open_at`).
-  # shell.rs 2 -> 4 (the lanes over `Certifies`): `shell` and
-  # `shell_open` name `CertifiedPolicy` beside their `F::Scalar:
-  # CertifiedBounds`, the bound of the door both call (`shell_open_at`),
-  # for `props.rs`'s reason. Neither reads a bracket.
-  'crates/topo/src/shell.rs 4 2026-09-02, the certified at-rest validator'
-  # SEAT-4, in the `Bounds` trait's own doc rather than the
-  # `bounds_allowlist` ledger: the verb dispatch site, which decides
-  # nothing and reads no bracket. 2 -> 1: SEAT-9 was the shell
-  # door's own second header, and the shell door is now a VALUE the
-  # caller passes (`topo::ShellDoor`), so the seam SEAT-9 argued for
-  # has nothing left in it. Each run door is a method of its own
-  # payload type, and the five door headers name the bound through the
-  # one `DoorScalar` alias (rostered below): the 2 are its declaration
-  # and its blanket impl, one bound set spelled once.
-  'crates/verbs/src/run.rs 2 SEAT-4, in the Bounds trait doc'
-  # LIB-G2's LB3 (ruled 2026-08-08), homed in the file's own module docs.
-  "crates/profile/src/path/arc_fillet.rs 3 LIB-G2's LB3 (ruled 2026-08-08), in the file's module docs"
+# `unledgered` is the one class that names no ratification: a site argued
+# at its own doc whose ledger row is OWED (SolidSeparation's impl, argued
+# as inheritance from Separation). It is a class so the debt is written
+# where the site is; it is not a door for a new site.
+BOUNDS_CLASSES=(
+  "driver 2026-07-29 (M5 PR 8), the driver amendment"
+  "quadrature M5 PR 11, the certified-quadrature plumbing"
+  "blend M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery"
+  "rung3 M6-2, the SSI rung-3 certificate"
+  "limbs C2 2026-10-24 (PR 5652), the analytic limbs for every carrier kind, and the C2 precedent (C7) of 2026-11-29"
+  "edge-lane M7-8, the declare-and-check edge lane, and its precedents (PR 6532, 2026-11-12)"
+  "lane-split M7-8's 2026-09-02 amendment, the lane split as a BOUND; 2026-10-25 (PR 5689) the edge door split; 2026-12-02 (PR 8020) the storing door"
+  "within-band PR 7898 (2026-11-30), the within-band reader, and PR 8924 (2026-12-11)"
+  "certify-half 2026-12-03 (PR 8100), the certify half (geom-core README DL5.3)"
+  "chart-region M9-2 PR-1, the chart-region overlap predicate"
+  "checks 2026-08-29, the advisory-check registry"
+  "at-rest 2026-09-02, the certified at-rest validator"
+  "seat-4 SEAT-4, in the Bounds trait's own doc"
+  "lb3 LIB-G2's LB3 (ruled 2026-08-08), in profile/src/path/arc_fillet.rs's module docs"
+  "unledgered argued at the site's own doc; its row in real.rs's bounds_allowlist is OWED"
 )
 
-# The paths alone, for the SCAN's exclusion filter, which reads them
-# through `gate_record_anchor_any` — the same builder the per-entry count
-# check reads one path through. See the select in `gate()` for why the
-# two halves have to be one predicate.
-gate_allowlist_paths() {
-  local entry
-  for entry in "${BOUNDS_ALLOWLIST[@]}"; do
-    printf '%s\n' "${entry%% *}"
-  done
+BOUNDS_RULES=(UNMARKED CLASS STALE)
+
+bounds_rule_message() {
+  case "$1" in
+    UNMARKED) printf '%s' "a compound Bounds/Enclosure bound with no '// bounds: CLASS — REASON' marker on its line or above it in its statement. The bound needs a ratification first -- see geom-core/src/real.rs (Bounds scope rule): brackets never decide, and what an entry shows is that the bracket READ is necessary and decides nothing. Then mark the site with the ruling's class (BOUNDS_CLASSES) and a reason naming the ruling and what the site reads; a site that reads no bracket and carries the bound to call one that does says so. Do not mark a site to make this green" ;;
+    CLASS) printf '%s' "a '// bounds:' marker's class is not a ruling this gate knows (BOUNDS_CLASSES), its reason is empty, or it does not parse as 'CLASS — REASON'. A new class is a new ratification: it lands with its ledger entry" ;;
+    STALE) printf '%s' "a '// bounds:' marker no site's walk reaches: its bound went sole, went, or moved out of the statement the marker heads. Remove it in the change that moved its site, or move it into the statement it is about" ;;
+  esac
 }
 
-# THE LIST IS READ BEFORE IT IS USED, and a malformed entry is refused
-# rather than mis-parsed. Every field is load-bearing and every one of
-# them fails QUIETLY when it is wrong: a non-numeric count makes `-eq`
-# die mid-run, a missing label makes the label silently become the
-# count, a duplicate path double-counts its file into the OK line, and
-# a path with a space shifts every field one place right. So the shape
-# is checked once, before any scan, and named.
-#
-# TAKES THE ENTRIES AS ARGUMENTS rather than reading the array, which
-# is what makes it testable at all: the self-test harness runs the gate
-# as a subprocess and cannot plant a list, so the malformed cases call
-# this function directly with lists the array never holds.
-gate_allowlist_wellformed() {
-  local entry path rest pinned label bad=""
-  local -A seen=()
-  for entry in "$@"; do
-    case "$entry" in
-      *' '*) ;;
-      *) bad+="  [$entry]: not \`PATH COUNT RULING\` -- no fields after the path"$'\n'
-         continue ;;
-    esac
-    path=${entry%% *}; rest=${entry#* }; pinned=${rest%% *}; label=${rest#* }
-    if [ "$label" = "$pinned" ] || [ -z "${label// /}" ]; then
-      bad+="  [$entry]: no RULING after the count -- an entry with no ruling to name is not an entry yet"$'\n'
-    fi
-    case "$pinned" in
-      ''|*[!0-9]*|0*)
-        bad+="  [$entry]: the count is not a positive decimal integer"$'\n'
-        continue ;;
-    esac
-    if [ -n "${seen["$path"]+set}" ]; then
-      bad+="  [$entry]: $path already has an entry -- one file, one ratification"$'\n'
-    fi
-    seen["$path"]=1
-  done
-  if [ -n "$bad" ]; then
-    printf 'MALFORMED ALLOWLIST ENTRY:\n'
-    printf '%s' "$bad"
-    gate_error "$(gate_name): the allowlist entry listed above under MALFORMED ALLOWLIST ENTRY is not a usable \`PATH COUNT RULING\` row, so this gate cannot say what it exempts or what it pins -- and every one of these shapes fails silently rather than loudly if it reaches the scan. Fix the entry; do not work around it downstream"
-    exit 1
-  fi
-}
-
-# THE PINS, CHECKED AGAINST THE TREE. The scan above answers "is this
-# bound in a ratified file"; this answers "is it one of the bounds that
-# file was ratified FOR", to the only resolution a per-file list has.
-# It runs LAST, and after the census, because an edit that is both a
-# new alias and a moved count is the census's to diagnose: a NAME's
-# uses spread past the file it is declared in, and an extra bound does
-# not.
-#
-# WHAT IS COUNTED IS OCCURRENCES, NOT RECORDS -- the
-# `…Bounds`/`…Enclosure` doors standing in a compound group on a record,
-# or ONE where the record is caught only as a trait declaration. A
-# record is a STATEMENT, and a statement holds more than one bound;
-# KNOWN GAP 6 carries the argument and what the reading is not. The
-# reader does both readings, so the count is the matcher's own and
-# cannot drift from it.
-gate_allowlist_counts() {
-  local records=$1 entry path rest pinned label recs have dir bad=""
-  BOUNDS_OCCURRENCE_TOTAL=0
-  for entry in "${BOUNDS_ALLOWLIST[@]}"; do
-    path=${entry%% *}; rest=${entry#* }; pinned=${rest%% *}; label=${rest#* }
-    recs=$(printf '%s\n' "$records" | gate_grep -E "$(gate_record_anchor "$path")")
-    if [ -z "$recs" ]; then
-      have=0
-    else
-      have=$(printf '%s\n' "$recs" | gate_bound_reader count |
-        awk '{ s += $1 } END { print s + 0 }')
-    fi
-    BOUNDS_OCCURRENCE_TOTAL=$((BOUNDS_OCCURRENCE_TOTAL + have))
-    if [ "$have" -eq "$pinned" ]; then continue; fi
-    if [ "$have" -gt "$pinned" ]; then
-      dir="MORE than the entry argues for"
-    else
-      dir="FEWER than the entry argues for"
-    fi
-    bad+="  $path: the entry pins $pinned, this tree carries $have -- $dir"
-    [ -f "$path" ] || bad+="; the file is not in this tree"
-    bad+=$'\n'"    ratified as: $label"$'\n'
-  done
-  if [ -n "$bad" ]; then
-    printf 'RATIFIED FILE, COMPOUND-BOUND COUNT MOVED:\n'
-    printf '%s' "$bad"
-    gate_error "$(gate_name): the compound-bound occurrence count listed above under RATIFIED FILE, COMPOUND-BOUND COUNT MOVED is not the count its allowlist entry pins. An entry is per FILE and the ratification it names is per SEAM, so the count is what stands in for WHICH bounds the file was ratified for: a file that GAINED an occurrence is writing a bound nobody argued -- on a new line or beside an existing one -- and one that LOST one has an entry claiming a seam it no longer carries. Neither is repaired by editing the number. Re-argue the seam against geom-core/src/real.rs's Bounds scope rule and the ratification named beside each line above, and move the pin in the change that carries the argument"
-    exit 1
-  fi
+# THE SITES, one per record the matcher kept, over the scan's own records
+# on stdin, tab-separated as `site_markers.py` reads them: the file, the
+# line the record starts at, the record's first word and `1` -- the walk
+# starts at the record's FIRST line, the one a signature's `fn`, `impl`
+# or attribute stands on, because a walk started at the bound itself
+# would stop at that `fn` line before reaching a marker above it -- then
+# the payload (the record's occurrence count, which the OK line sums) and
+# last the record's text. The counts are the reader's `count` mode over
+# the same records, one line each, in order.
+bounds_sites() {
+  local records=$1 counts
+  counts=$(printf '%s\n' "$records" | gate_grep -v '^$' | gate_bound_reader count)
+  paste <(printf '%s\n' "$counts") <(printf '%s\n' "$records" | gate_grep -v '^$') |
+    gate_record_awk '
+      {
+        n = $0; sub(/\t.*/, "", n)
+        rec = $0; sub(/^[^\t]*\t/, "", rec)
+        if (!gate_record_split(rec)) next
+        t = GR_TEXT; gsub(/\t/, " ", t)
+        if (!match(t, /[A-Za-z_][A-Za-z0-9_]*/)) next
+        print GR_FILE "\t" GR_LINE "\t" substr(t, RSTART, RLENGTH) "\t1\t" n "\t" t
+      }'
 }
 
 # THE ALIAS ROSTER, AND IT IS NOT AN ALLOWLIST — BUT IT IS NOT INERT
-# EITHER. Read the two apart before adding to either. A FILE FILTER above
-# exempts a file from the SCAN; a roster entry changes no scan hit and
-# exempts no file from anything the matcher does. What it DOES do is make
+# EITHER. Read the two apart before adding to either. A MARKER above
+# answers for its site; a roster entry marks no site and exempts nothing
+# from anything the matcher does. What it DOES do is make
 # the CENSUS below green for the name it lists, and that is an exemption
 # surface for the check it ships with: the cheap way to green a new alias
 # is a new roster line, which is exactly the edit
-# `plant_new_alias_in_ratified_file` plants. So an entry earns its place
+# `plant_new_alias_marked` plants. So an entry earns its place
 # by naming the ratification that licensed the name — it registers a
 # trait DECLARATION that hands a `…Bounds`/`…Enclosure` door to a NAME,
 # and it says one thing: this name exists, every USE of it is a bound
@@ -1389,23 +553,21 @@ gate_allowlist_counts() {
 # checks is the PREMISE the gap rests on, and there are two halves:
 #
 #   THE POPULATION IS CLOSED. A second alias declared anywhere under
-#   crates/*/src fires here, INCLUDING inside a file the list above
-#   ratifies — where the scan is silent, and where the new name's uses
-#   would otherwise spread `pub` through the tree with nothing anywhere
-#   recording that they exist. That is ONE SLIVER of the ride-along
-#   KNOWN GAP 6 describes: the DECLARATION and nothing else. What
-#   catches the rest of a ratified file's ride-along is the COUNT its
-#   entry pins, which speaks after this check for the reason given at
-#   `gate_allowlist_counts`; what neither reads is a bound SWAPPED for
-#   another at the same count.
+#   crates/*/src fires here, INCLUDING one whose declaration carries a
+#   marker — where the marker check is silent, and where the new name's
+#   uses would otherwise spread `pub` through the tree with nothing
+#   anywhere recording that they exist. A marker answers for its
+#   statement; what it cannot answer for is every later use of the name
+#   that statement mints. What neither reads is a bound SWAPPED for
+#   another inside a marked statement (KNOWN GAP 6).
 #
 #   THE MITIGATION IS PROVED RATHER THAN ASSUMED. GAP 3's only defence is
 #   that the declaration is written in a spelling this matcher catches and
-#   sits in a ratified file. Line breaks no longer take that defence away
+#   carries its marker. Line breaks no longer take that defence away
 #   — a record is a statement — so what does is a spelling with no
 #   `trait <name>` token in it at all, the macro-pasted name of GAP 4.
 #   Write `ArcCarrierScalar`'s declaration that way and the defence is
-#   gone with the entry still in place, the uses still spreading and
+#   gone with the roster entry still in place, the uses still spreading and
 #   nothing red anywhere. The census reds instead, and names what was
 #   lost.
 #
@@ -1421,7 +583,7 @@ gate_allowlist_counts() {
 # wrote `arc_fillet.rs`, so without the skip EVERY fixture red on the
 # roster entry and the clean case failed first. The fixture was
 # load-bearing for the argument, not the other way round. The clean
-# fixture below now plants the ratified declaration, which is what makes
+# fixture below now plants the rostered declaration, which is what makes
 # the check runnable, and the retirement case is planted as
 # `plant_roster_file_gone`.
 #
@@ -1431,12 +593,12 @@ gate_allowlist_counts() {
 # file. A second watcher would be a second thing to keep in step.
 BOUNDS_ALIAS_ROSTER=(
   # LIB-G2's LB3 (ruled 2026-08-08), homed in the file's own module docs —
-  # the same ratification the `arc_fillet.rs` entry above cites. The uses
+  # the same ratification the declaration's `lb3` marker cites. The uses
   # are in profile/src/path/{family,program}.rs; they are S124 / D68, and
   # they are unchecked.
   'crates/profile/src/path/arc_fillet.rs ArcCarrierScalar'
   # 2026-07-29 (M5 PR 8), the driver amendment — the same ratification
-  # the `eval/mod.rs` entry above cites, and the declaration's own doc
+  # the declaration's `driver` marker cites, and the declaration's own doc
   # names it. The name is confined to `eval/mod.rs` and `eval/parts.rs`
   # by that doc, and a SIBLING GATE checks that: `evalscalar-allowlist.sh`
   # is the name-keyed matcher KNOWN GAP 3 declines for
@@ -1447,7 +609,7 @@ BOUNDS_ALIAS_ROSTER=(
   # crates/editor-core/tests/, which is outside both gates' view.
   'crates/editor-core/src/eval/mod.rs EvalScalar'
   # SEAT-4, in the `Bounds` trait's own doc — the same ratification the
-  # `run.rs` entry above cites. The name exists so the five run doors
+  # declaration's `seat-4` marker cites. The name exists so the five run doors
   # (one per verb payload type) spell their one bound set once; its uses
   # are those five `impl` headers in run.rs, and they are unchecked.
   'crates/verbs/src/run.rs DoorScalar'
@@ -1492,9 +654,9 @@ BOUNDS_ALIAS_ROSTER=(
 # property of this test and cannot be fixed at this test.
 #
 # MODE `records` emits the matching FILE:LINE:TEXT record, which is what
-# the scan wants; `names` emits `PATH NAME` for a DECLARATION, which is
-# what the alias census wants; `count` emits the record's occurrence
-# count, which is what each allowlist entry's pin is compared against.
+# the scan wants (each one a site); `names` emits `PATH NAME` for a
+# DECLARATION, which is what the alias census wants; `count` emits the
+# record's occurrence count, which the OK line sums.
 # Two readers would drift, and the drift is silent in whichever half
 # nothing plants — the census carried the generic-list skip while the
 # scan did not, and a count keyed on its own regex would take a bound
@@ -1660,7 +822,7 @@ gate_bound_reader() {
       }
       # THE COUNT IS BRACKET DOORS INSIDE A COMPOUND GROUP, which is what
       # a `+`-adjacency count read before this reader existed, and what
-      # KNOWN GAP 6 pins: `T: Decide + Bounds + CertifiedEnclosure` is
+      # KNOWN GAP 6 counts: `T: Decide + Bounds + CertifiedEnclosure` is
       # one parameter and TWO occurrences.
       cnt = 0
       for (k in brk)
@@ -1684,11 +846,11 @@ gate_matcher() {
   gate_grep -E 'Bounds|Enclosure' | gate_bound_reader records | gate_exact_skip_filter
 }
 
-# The census. It runs AFTER the scan, and the order is the argument: a new
-# alias in an UNRATIFIED file is an ordinary scan hit and `ratify before
-# allowlisting` is the message that edit needs. This check exists for the
-# edits the scan lets through — a declaration going quiet where it stands,
-# and a name minted inside a file the list above already ratifies.
+# The census. It runs AFTER the marker check, and the order is the
+# argument: a new alias with no marker is an ordinary UNMARKED site, and
+# "ratify first, then mark" is the message that edit needs. This check
+# exists for the edits the marker check lets through — a declaration
+# going quiet where it stands, and a name minted at a marked site.
 #
 # IT READS THE SCAN'S OWN RECORDS, handed in as $1, and does not go over
 # the tree a second time. `names` is a mode of the same reader over the
@@ -1716,19 +878,19 @@ gate_alias_roster_census() {
   if [ -n "$gone" ]; then
     printf 'ROSTERED, FILE NOT IN THE TREE:\n'
     printf '%s' "$gone" | sort
-    msg="$(gate_name): the roster entry listed above under ROSTERED, FILE NOT IN THE TREE names a path this tree does not have. A roster entry is a register of a LIVE blind spot — a name whose uses this matcher cannot read — so an entry whose declaration is gone registers nothing and this gate cannot tell dead decoration from an alias that was retired without its entry. If the alias was RETIRED, delete the entry in that same change. If it MOVED, re-anchor the entry to the new path (the declaration at the new path is an ordinary scan hit and needs a file filter with its own ratification). Do not leave the entry standing"
+    msg="$(gate_name): the roster entry listed above under ROSTERED, FILE NOT IN THE TREE names a path this tree does not have. A roster entry is a register of a LIVE blind spot — a name whose uses this matcher cannot read — so an entry whose declaration is gone registers nothing and this gate cannot tell dead decoration from an alias that was retired without its entry. If the alias was RETIRED, delete the entry in that same change. If it MOVED, re-anchor the entry to the new path (the declaration at the new path is a site and carries its marker there). Do not leave the entry standing"
   fi
   if [ -n "$missing" ]; then
     printf 'ROSTERED, NO DECLARATION FOUND:\n'
     printf '%s' "$missing" | sort
     msg="${msg:+$msg
-}$(gate_name): this gate can no longer see the roster entry listed above under ROSTERED, NO DECLARATION FOUND — the file is still there and its declaration is not in a spelling this matcher catches. Minted through a macro, so there is no \`trait <name>\` token to read (KNOWN GAP 4), assembled across two statements (KNOWN GAP 1), or renamed. KNOWN GAP 3's ONLY defence is that the declaration fires and its file is ratified, so that defence is now gone while every use of the name goes on spreading. Spell the declaration back, or re-derive the roster and say in the entry what stands in its place; do NOT delete the entry to make this green"
+}$(gate_name): this gate can no longer see the roster entry listed above under ROSTERED, NO DECLARATION FOUND — the file is still there and its declaration is not in a spelling this matcher catches. Minted through a macro, so there is no \`trait <name>\` token to read (KNOWN GAP 4), assembled across two statements (KNOWN GAP 1), or renamed. KNOWN GAP 3's ONLY defence is that the declaration fires and carries its marker, so that defence is now gone while every use of the name goes on spreading. Spell the declaration back, or re-derive the roster and say in the entry what stands in its place; do NOT delete the entry to make this green"
   fi
   if [ -n "$extra" ]; then
     printf 'DECLARATION FOUND, NOT ROSTERED:\n'
     printf '%s' "$extra" | sort
     msg="${msg:+$msg
-}$(gate_name): the trait declaration listed above under DECLARATION FOUND, NOT ROSTERED is not on this gate's alias roster. It hands a Bounds/Enclosure door to a NAME, and every USE of that name is a bound this matcher cannot read (KNOWN GAP 3) — including uses in files no entry above names. A file entry does not cover it: the entries exempt a file from the SCAN, and this is not a scan hit. Add a roster entry naming the ratification that licenses the name, or spell the bound out at the use sites where the matcher can see it"
+}$(gate_name): the trait declaration listed above under DECLARATION FOUND, NOT ROSTERED is not on this gate's alias roster. It hands a Bounds/Enclosure door to a NAME, and every USE of that name is a bound this matcher cannot read (KNOWN GAP 3) — including uses no marker covers. The declaration's marker does not cover it: a marker answers for its own statement, and the name's uses are not that statement. Add a roster entry naming the ratification that licenses the name, or spell the bound out at the use sites where the matcher can see it"
   fi
   if [ -n "$msg" ]; then
     gate_error "$msg"
@@ -1737,102 +899,90 @@ gate_alias_roster_census() {
 }
 
 gate() {
-  gate_allowlist_wellformed "${BOUNDS_ALLOWLIST[@]}"
   gate_require_crate_sources
   gate_exact_skip_subject
-  local records hits
-  local -a allowed=()
+  local records lines sites marked verdicts status=0
   # The shared CODE-ONLY view in its STATEMENT record shape, so comment
   # text and literal bodies never reach the matcher and a declaration
   # arrives with its whole `where` clause whatever the line breaks (see
-  # the header). Read ONCE: the scan, the census and the per-entry count
-  # are three questions about one record set.
+  # the header). Read ONCE: the marker check and the census are two
+  # questions about one record set.
   records=$(gate_rust_code --statements "${GATE_SOURCE_FILES[@]}" | gate_matcher)
-  # THE EXEMPTION IS THE COUNT CHECK'S PREDICATE, NOT A SECOND READING OF
-  # THE FILE COLUMN. `gate_allowlist_counts` attributes a record to an
-  # entry with `gate_record_anchor "$path"`, and the scan drops exactly
-  # what that anchor claims: `gate_record_anchor_any` over the same
-  # paths, negated. GIVEN A NON-EMPTY LIST the two are one predicate —
-  # a record is exempt from the scan if and only if it is attributed to
-  # some entry's pin — so an exemption granted here is a count somewhere,
-  # and the entry that grants it is the entry that carries it. Planted
-  # as `plant_colon_path_beside_entry`.
-  #
-  # THE QUANTIFIER IS LOAD-BEARING. An EMPTY list is `gate_grep -vE ''`,
-  # which drops every record and would green this gate over nothing;
-  # `gate_record_anchor_any` refuses no homes for that reason, and the
-  # refusal is `lib.sh`'s to make terminal — it prints from a command
-  # substitution here, so the status this gate sees is the substitution's
-  # and the diagnosis lands on a gate that then goes green. What holds
-  # the quantifier today is that the list is a LITERAL array in this
-  # file, not a check: `gate_allowlist_wellformed` reads the entries it
-  # is given and has nothing to say about there being none.
-  #
-  # WHAT THE EQUIVALENCE STILL DOES NOT BUY is the entry NAMING the file
-  # it exempted. A path carrying a `:LINE:` shape of its own —
-  # `…/boxes.rs:12:x.rs` — satisfies the `boxes.rs` anchor, so it is
-  # exempt from the scan AND counted into that entry's pin: the pin moves
-  # and reds, naming `boxes.rs` rather than the file that gained the
-  # bound. Registered at KNOWN GAP 8.
-  mapfile -t allowed < <(gate_allowlist_paths)
-  hits=$(printf '%s\n' "$records" | gate_grep -v '^$' |
-    gate_grep -vE "$(gate_record_anchor_any "${allowed[@]}")" |
-    gate_record_file | sort -u)
-  if [ -n "$hits" ]; then
-    echo "$hits"
-    gate_error "compound Bounds/Enclosure bound outside the ratified seams above — see geom-core/src/real.rs (Bounds scope rule); ratify before allowlisting"
+  # The line view of the same files, which the marker walk reads to place
+  # a record's first word on its line.
+  if ! lines=$(gate_rust_code "${GATE_SOURCE_FILES[@]}"); then
+    gate_error "$(gate_name): the shared Rust reader could not build the line view, so where each site stands is unknown — that is not a pass"
     exit 1
   fi
+  sites=$(bounds_sites "$records") || status=$?
+  [ "$status" -eq 0 ] || gate_reader_died_refusal "the site walk over the scan's records" "$status" \
+    "What it did not read is unknown."
+  marked=$(python3 "$BOUNDS_MARKERS" bounds \
+    <(printf '%s\n' "$sites") \
+    <(printf '%s\n' "$lines") \
+    <(printf '%s\n' "${GATE_SOURCE_FILES[@]}")) || status=$?
+  [ "$status" -eq 0 ] || gate_reader_died_refusal "the marker walk (site_markers.py)" "$status" "What it did not read is unknown."
+  local classes
+  classes=$(printf '%s\n' "${BOUNDS_CLASSES[@]}" | awk '{ print $1 }')
+  verdicts=$(printf '%s\n' "$marked" | awk -F'\t' -v CLASSES="$classes" '
+    BEGIN { n = split(CLASSES, c, "\n"); for (i = 1; i <= n; i++) known[c[i]] = 1 }
+    /^STALE / { print "STALE " substr($0, 7) " (a marker no site'"'"'s walk reaches)"; next }
+    /^MALFORMED / { print "CLASS " substr($0, 11) " (does not parse as // bounds: CLASS — REASON)"; next }
+    NF >= 5 {
+      site = $3; cls = $4; why = $5
+      sites_n++; occ += $2
+      if (cls == "-") { print "UNMARKED " site; next }
+      if (cls == "<malformed>") next
+      if (!(cls in known)) { print "CLASS " site ": class " cls " is not a ruling this gate knows"; next }
+      if (why ~ /^[ \t]*$/) { print "CLASS " site ": " cls " with no reason"; next }
+      by[cls]++
+    }
+    END {
+      s = ""
+      for (k in by) s = s (s == "" ? "" : ", ") k " " by[k]
+      printf "COUNT %d %d %s\n", sites_n + 0, occ + 0, s
+    }') || status=$?
+  [ "$status" -eq 0 ] || gate_reader_died_refusal "the marker check" "$status" "What it did not compare is unknown."
+  local rule line hit any=false
+  for rule in "${BOUNDS_RULES[@]}"; do
+    hit=false
+    while IFS= read -r line; do
+      case "$line" in
+        "$rule "*) printf 'BOUNDS %s: %s\n' "$rule" "${line#"$rule "}"; hit=true ;;
+      esac
+    done <<< "$verdicts"
+    if [ "$hit" = true ]; then
+      any=true
+      gate_error "$(gate_name) $rule: $(bounds_rule_message "$rule")"
+    fi
+  done
+  [ "$any" = false ] || exit 1
   gate_alias_roster_census "$records"
-  gate_allowlist_counts "$records"
-  gate_ok "no compound Bounds/Enclosure bound outside the ratified seams; each of the ${#BOUNDS_ALLOWLIST[@]} ratified files carries the count its entry pins ($BOUNDS_OCCURRENCE_TOTAL occurrences in total -- bracket doors standing in a compound group, plus one for each record caught only as a trait declaration); and the ${#BOUNDS_ALIAS_ROSTER[@]} rostered alias names are each declared where their entry says, with no unrostered declaration beside them"
+  local n_sites n_occ by_class
+  read -r n_sites n_occ by_class < <(printf '%s\n' "$verdicts" | sed -n 's/^COUNT //p')
+  gate_ok "every compound Bounds/Enclosure bound carries its ruling's marker: $n_sites sites ($n_occ occurrences -- bracket doors standing in a compound group, plus one for each record caught only as a trait declaration; by class: $by_class), with no stale marker; and the ${#BOUNDS_ALIAS_ROSTER[@]} rostered alias names are each declared where their entry says, with no unrostered declaration beside them"
 }
 
-# THE CLEAN FIXTURE CARRIES EVERY LIST'S OWN SUBJECT, and it has to.
-# The census reports a roster entry whose file is not in the tree, and
-# the count check reports an allowlist entry whose file carries a
-# different number of compound bounds than it pins — so a clean tree is
-# one where every rostered declaration is present and spelled the way
-# the matcher reads it, and every allowlisted file carries exactly the
-# count its entry names. That is what "clean" means for this gate, both
-# lists being part of what it checks; without it every fixture would
-# red on the lists rather than on what it plants.
-#
-# THE FILES ARE SYNTHESISED FROM THE ENTRIES, never spelled a second
-# time. A fixture that restated the counts would be a second place they
-# live and would go stale against the first; derived, the clean tree is
-# a satisfying tree BY CONSTRUCTION, and what proves the pin against
-# the real seams is the gate's own pass over `crates/*/src`. A rostered
-# declaration REPLACES one of its file's synthesised records rather
-# than adding to it, because the declaration is itself a record.
+# THE CLEAN FIXTURE CARRIES THE ROSTER'S OWN SUBJECT, and it has to. The
+# census reports a roster entry whose file is not in the tree, so a clean
+# tree is one where every rostered declaration is present, spelled the
+# way the matcher reads it, and MARKED, as every site is: without it
+# every fixture would red on the roster rather than on what it plants.
+# The declarations are synthesised from the roster's entries, never
+# spelled a second time.
 gate_plant_clean() {
-  local entry path name n i decl
-  local -A rostered_decl=()
+  local entry path name
   gate_plant_clean_sources "$1"
   # The anchored skip's home is one more of this gate's own subjects,
   # for the reason `lib.sh` gives at `gate_exact_skip`.
   gate_exact_skip_plant_home "$1"
   for entry in ${BOUNDS_ALIAS_ROSTER[@]+"${BOUNDS_ALIAS_ROSTER[@]}"}; do
     path=${entry%% *}; name=${entry##* }
-    rostered_decl["$path"]="pub trait $name: Decide + Bounds {}"
-  done
-  for entry in "${BOUNDS_ALLOWLIST[@]}"; do
-    path=${entry%% *}; n=${entry#* }; n=${n%% *}
     mkdir -p "$1/${path%/*}"
-    : > "$1/$path"
-    decl=${rostered_decl["$path"]:-}
-    if [ -n "$decl" ]; then
-      printf '%s\n' "$decl" >> "$1/$path"
-      unset 'rostered_decl[$path]'
-      n=$((n - 1))
-    fi
-    for ((i = 1; i <= n; i++)); do
-      printf 'pub fn seam_%d<T: Decide + Bounds>(_t: T) {}\n' "$i" >> "$1/$path"
-    done
-  done
-  for path in ${!rostered_decl[@]+"${!rostered_decl[@]}"}; do
-    mkdir -p "$1/${path%/*}"
-    printf '%s\n' "${rostered_decl[$path]}" > "$1/$path"
+    {
+      printf '// bounds: driver — planted: the rostered alias %s\n' "$name"
+      printf 'pub trait %s: Decide + Bounds {}\n' "$name"
+    } > "$1/$path"
   done
 }
 
@@ -1986,12 +1136,12 @@ plant_unknown_alias() {
 }
 
 # The `…Enclosure` rows (DUAL-DESIGN DL4): a compound naming the
-# certified door, `CertifiedEnclosure`, outside the allowlist must fire,
+# certified door, `CertifiedEnclosure`, with no marker must fire,
 # in both operand orders — planted one at a time for the same blindness
 # reason as the `Bounds` pair — and the name-shaped matcher covers an
 # `…Enclosure` alias that does not exist in the tree today, exactly as
 # it covers `RingBounds`. The suffix is what reads the
-# `CertifiedEnclosure` compounds the ratified entries below pin.
+# `CertifiedEnclosure` compounds the tree's markers cover.
 plant_enclosure_decide_first() {
   mkdir -p "$1/crates/planted/src"
   printf 'pub fn f<T: Decide + CertifiedEnclosure>(_t: T) {}\n' > "$1/crates/planted/src/lib.rs"
@@ -2034,7 +1184,7 @@ plant_certifies_beside_certified_bounds() {
 # The NEAR MISS, and the case that keeps the widening honest. A SOLE
 # bracket bound is outside this gate's class by construction; a matcher
 # that fired on it would red geom-brep/src/ssi/enclose.rs, geom/src/net.rs
-# and both geom nurbs files, and the cheap way green would be to allowlist
+# and both geom nurbs files, and the cheap way green would be to mark
 # them -- which is how a gate stops guarding the case it was written for.
 # The four TRAIT forms are the same bound on a trait's own type
 # parameter, and they are here because the declaration test read that
@@ -2168,22 +1318,26 @@ plant_real_rs_alias_redefined() {
     > "$1/crates/geom-core/src/real.rs"
 }
 
-# THE ALIAS-ROSTER CASES. Each plants ONE edit that the SCAN lets through,
-# because an edit the scan already reds says nothing about this check.
+# THE ALIAS-ROSTER CASES. Each plants ONE edit that the MARKER CHECK lets
+# through -- the declaration it plants carries its marker, where it has
+# one at all -- because an edit the marker check already reds says
+# nothing about this check.
 #
-# The declaration going quiet WHERE IT STANDS: `arc_fillet.rs` is on the
-# file list, so the scan is silent either way, and the spelling below is
-# one this reader cannot read — the trait's NAME is pasted by a macro, so
-# there is no `trait <name>` token for the declaration test to find
-# (KNOWN GAP 4). Line breaks are no longer such a spelling: a record is a
-# statement, so the multi-line `where` block rustfmt converges on arrives
-# whole. Without this check the edit removes KNOWN GAP 3's whole defence
-# with nothing red anywhere.
+# The declaration going quiet WHERE IT STANDS: the spelling below is one
+# this reader cannot read as a declaration -- the trait's NAME is pasted
+# by a macro, so there is no `trait <name>` token for the declaration
+# test to find (KNOWN GAP 4). The macro body is still a compound bound on
+# `$n`, and it carries its marker, so the marker check is silent. Line
+# breaks are no longer such a spelling: a record is a statement, so the
+# multi-line `where` block rustfmt converges on arrives whole. Without
+# this check the edit removes KNOWN GAP 3's whole defence with nothing
+# red anywhere.
 plant_alias_declaration_gone_silent() {
   mkdir -p "$1/crates/profile/src/path"
   {
     printf 'macro_rules! carrier {\n'
     printf '    ($n:ident) => {\n'
+    printf '        // bounds: lb3 — planted: the alias, pasted by a macro\n'
     printf '        pub trait $n: Decide + Bounds {}\n'
     printf '    };\n'
     printf '}\n'
@@ -2192,19 +1346,19 @@ plant_alias_declaration_gone_silent() {
 }
 
 # THE SAME DECLARATION IN THE FORM `rustfmt --edition 2021` CONVERGES ON,
-# and it is a must-NOT-fire case now: the census SEES it, so KNOWN GAP
-# 3's defence is intact and nothing is owed. It reds the day a record
-# stops being a statement.
+# and it is a must-NOT-fire case: the census SEES it, so KNOWN GAP 3's
+# defence is intact and nothing is owed. It reds the day a record stops
+# being a statement. Its marker stands above the record's first line, the
+# one the walk starts from.
 plant_alias_declaration_rustfmt_block() {
   mkdir -p "$1/crates/profile/src/path"
   {
+    printf '// bounds: lb3 — planted: the rostered alias in the rustfmt where block\n'
     printf 'pub trait ArcCarrierScalar: Decide\n'
     printf 'where\n'
     printf '    Self: Bounds,\n'
     printf '{\n'
     printf '}\n'
-    printf 'pub fn seam_1<T: Decide + Bounds>(_t: T) {}\n'
-    printf 'pub fn seam_2<T: Decide + Bounds>(_t: T) {}\n'
   } > "$1/crates/profile/src/path/arc_fillet.rs"
 }
 
@@ -2214,35 +1368,43 @@ plant_alias_declaration_rustfmt_block() {
 # asserted on the `extra` half, which the fixture above cannot produce.
 plant_alias_renamed() {
   mkdir -p "$1/crates/profile/src/path"
-  printf 'pub trait ArcCarrier: Decide + Bounds {}\n' \
-    > "$1/crates/profile/src/path/arc_fillet.rs"
+  {
+    printf '// bounds: lb3 — planted: the alias, renamed\n'
+    printf 'pub trait ArcCarrier: Decide + Bounds {}\n'
+  } > "$1/crates/profile/src/path/arc_fillet.rs"
 }
 
-# A SECOND alias minted inside a file the list already ratifies —
-# `topo/src/props.rs`, ratified under M5 PR 11 for the certified-
-# quadrature plumbing. The scan is silent on it (the file is filtered) and
-# the new name's uses would then spread with nothing recording that they
-# exist. One sliver of KNOWN GAP 6's ride-along, and only that sliver: the
-# pinned count moves too, and this is the diagnosis that wins, for the
-# reason at `gate_allowlist_counts`.
-plant_new_alias_in_ratified_file() {
-  printf 'pub trait TubeCarrier: Decide + Bounds {}\n' >> "$1/crates/topo/src/props.rs"
+# A SECOND alias minted and MARKED: the marker check is silent on it (the
+# site carries a known class and a reason), and the new name's uses would
+# then spread with nothing recording that they exist. A marker answers
+# for its statement; what it cannot answer for is every later use of the
+# name the statement mints, and this is the check that asks for that.
+plant_new_alias_marked() {
+  mkdir -p "$1/crates/planted/src"
+  {
+    printf '// bounds: quadrature — planted: a new alias, marked\n'
+    printf 'pub trait TubeCarrier: Decide + Bounds {}\n'
+  } > "$1/crates/planted/src/lib.rs"
 }
 
 # THE PRICE OF THE ROSTER, planted rather than left to be discovered: an
 # alias carrying only BRACKET doors is outside this gate's class, and it
 # is still asked for an entry, because what the roster registers is a name
 # whose uses this matcher cannot read — not a verdict that the name is
-# illegal. The entry is where somebody says which of the two it is.
-plant_bracket_only_alias_in_ratified_file() {
-  printf 'pub trait TubeBracket: CertifiedBounds {}\n' >> "$1/crates/topo/src/props.rs"
+# illegal. The entry is where somebody says which of the two it is. Its
+# declaration is a site, so it carries a marker too.
+plant_bracket_only_alias_marked() {
+  mkdir -p "$1/crates/planted/src"
+  {
+    printf '// bounds: quadrature — planted: a bracket-only alias, marked\n'
+    printf 'pub trait TubeBracket: CertifiedBounds {}\n'
+  } > "$1/crates/planted/src/lib.rs"
 }
 
-# THE ALIAS MOVED, and the SCAN is what reports it: the declaration at a
-# path no entry names is an ordinary hit, and the scan runs before the
-# census, so this case never reaches the roster check at all. That is the
-# reason a moved entry needs no census message of its own. This case reds
-# the day an entry above stops naming an exact path.
+# THE ALIAS MOVED, and the MARKER CHECK is what reports it when the move
+# leaves its marker behind: the declaration at the new path is an
+# ordinary site, and the marker check runs before the census, so this
+# case never reaches the roster check at all.
 plant_alias_declaration_moved() {
   mkdir -p "$1/crates/profile/src/path"
   rm -f "$1/crates/profile/src/path/arc_fillet.rs"
@@ -2253,24 +1415,22 @@ plant_alias_declaration_moved() {
 # THE ALIAS RETIRED — the case the header used to assert was safe because
 # "its entry leaves in the change that retires it", with nothing checking
 # that it did. The declaration's file is gone and the entry stands; the
-# scan has nothing to say (there is no declaration anywhere) and the
-# census is the only reader left. Before this the same tree, and a roster
-# entry naming a path that never existed at all, both left the gate
-# GREEN.
+# marker check has nothing to say (there is no declaration anywhere, and
+# its marker went with its file) and the census is the only reader left.
 plant_roster_file_gone() {
   rm -f "$1/crates/profile/src/path/arc_fillet.rs"
 }
 
-# KNOWN GAP 3 ITSELF, MEASURED. The declaration in its ratified home, and
+# KNOWN GAP 3 ITSELF, MEASURED. The declaration in its rostered home, and
 # the three shapes `family.rs` actually writes the name in — a free
-# function, a public trait generic over it, and an impl block — in a file
-# NO entry names. The gate must PASS: `T: ArcCarrierScalar` is character
-# for character the sole bracket bound `plant_sole_bracket_bounds` pins as
+# function, a public trait generic over it, and an impl block — unmarked.
+# The gate must PASS: `T: ArcCarrierScalar` is character for character
+# the sole bracket bound `plant_sole_bracket_bounds` pins as
 # must-NOT-fire, which is why no WIDENING of the matcher separates them
 # and why the answer to D68 is not a bigger regex. A matcher keyed on the
 # ROSTER's names does separate them — read the header's GAP 3 for what it
-# costs, which is the close S63 forbids. This case goes RED the day such
-# a matcher is built, and GAP 3 has to be rewritten in the same change.
+# costs. This case goes RED the day such a matcher is built, and GAP 3
+# has to be rewritten in the same change.
 plant_alias_uses_invisible() {
   mkdir -p "$1/crates/planted/src"
   {
@@ -2280,31 +1440,32 @@ plant_alias_uses_invisible() {
   } > "$1/crates/planted/src/lib.rs"
 }
 
-# THE CENSUS'S OWN NEAR MISS, and it is D102's named construct: a trait
-# generic over a SOLE bracket bound. In a RATIFIED file the scan is silent
-# and the census is the only reader left, so this is where its balanced
-# `<…>` skip is observable — delete that skip and this case reds, asking
-# for a roster entry for a name that aliases nothing.
-plant_trait_generic_sole_bracket_ratified() {
-  printf 'pub trait ArrivalSpec<T: CertifiedBounds> {}\n' >> "$1/crates/topo/src/props.rs"
+# THE DECLARATION TEST'S OWN NEAR MISS, and it is D102's named construct:
+# a trait generic over a SOLE bracket bound, unmarked. The marker check
+# and the census read the one reader's two halves, so delete its balanced
+# `<…>` skip and this case reds -- asking for a marker and a roster entry
+# for a name that aliases nothing.
+plant_trait_generic_sole_bracket() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'pub trait ArrivalSpec<T: CertifiedBounds> {}\n' > "$1/crates/planted/src/lib.rs"
 }
 
-# A COMPOUND BOUND IN A FILE WHOSE PATH CARRIES A COLON, beside a
-# ratified entry whose path is a PREFIX of it. `boxes.rs:x.rs` is a
-# different file from `boxes.rs` — a `:` is legal in a path here and in
-# git — and no entry names it, so its bound is an ordinary scan hit. The
-# entry's own file is left at its pinned count by the clean fixture, so
-# the count check is silent and what fires here is the SCAN alone: the
-# exemption is decided on the record, by the anchor the pin is attributed
-# through, so a file that is not the entry cannot be dropped as one.
+# A COMPOUND BOUND IN A FILE WHOSE PATH CARRIES A COLON, beside a MARKED
+# file whose path is a PREFIX of it. `boxes.rs:x.rs` is a different file
+# from `boxes.rs` — a `:` is legal in a path here and in git — and its
+# bound is unmarked, so it is a site with no marker: the marker walk reads
+# the file the record names, and the prefix file's marker covers nothing
+# in it.
 #
-# THE CASE IS ASSERTED ON THE PATH AND NOT ON THE SCAN'S SENTENCE, which
-# every other must-FIRE case here already pins. Firing at all is the
-# harness' own assertion -- a planted violation that PASSES fails the
-# case -- so what the WANT adds is the other half of the same column
-# reading: the diagnosis NAMES the colon-carrying file whole, rather than
-# naming the ratified entry it merely begins with.
+# THE CASE IS ASSERTED ON THE PATH, which is the other half of the same
+# column reading: the diagnosis NAMES the colon-carrying file whole,
+# rather than naming the marked file it merely begins with.
 plant_colon_path_beside_entry() {
+  mkdir -p "$1/crates/topo/src"
+  {
+    printf '// bounds: driver — planted: the marked file the next path begins with\n'
+    printf 'pub fn f<T: Decide + Bounds>(_t: T) {}\n'
+  } > "$1/crates/topo/src/boxes.rs"
   printf 'pub fn f<T: Decide + Bounds>(_t: T) {}\n' \
     > "$1/crates/topo/src/boxes.rs:x.rs"
 }
@@ -2320,99 +1481,139 @@ plant_colon_path_beside_entry() {
 # the other direction, and that the file is named whole when it does
 # fire.
 plant_colon_path_sole_bound() {
+  mkdir -p "$1/crates/topo/src/boolean"
   printf 'pub fn c<T: Bounds>(_t: T) {}\n' \
     > "$1/crates/topo/src/boolean/a:Bounds.rs"
 }
 
 plant_colon_path_compound_bound() {
+  mkdir -p "$1/crates/topo/src/boolean"
   printf 'pub fn c<T: Decide + Bounds>(_t: T) {}\n' \
     > "$1/crates/topo/src/boolean/a:Bounds.rs"
 }
 
-# THE PIN'S TWO DIRECTIONS, one fixture each, on a file the list
-# ratifies and the clean fixture writes at its pinned count. The GAIN is
-# what the pin exists for: a second compound bound riding a ratification
-# argued for the first, which a path filter cannot separate from it. The
-# LOSS reds for its own reason, not for symmetry — an entry outliving
-# the seam it names goes on exempting a file nobody has argued for
-# since, which is the cover the next bound written there would ride.
-plant_ratified_file_gains_a_bound() {
-  printf 'pub fn second_seam<T: Decide + Bounds>(_t: T) {}\n' \
-    >> "$1/crates/topo/src/props.rs"
+# --- THE MARKER CASES -------------------------------------------------
+#
+# Each red the marker check owns, one fixture each, and the forms a
+# marker may take, bundled in the must-NOT-fire direction for the reason
+# `plant_sole_bracket_bounds` gives.
+
+# THE RIDE-ALONG THE OLD PER-FILE PIN EXISTED FOR, now a red of its own: a
+# second compound bound in a file that already carries a marked one. The
+# marker covers its own statement and stops at the `}` that ends it, so
+# the second statement is a site with no marker.
+plant_unmarked_beside_marked() {
+  mkdir -p "$1/crates/planted/src"
+  {
+    printf '// bounds: driver — planted: the marked seam\n'
+    printf 'pub fn seam<T: Decide + Bounds>(_t: T) {}\n'
+    printf 'pub fn second_seam<T: Decide + Bounds>(_t: T) {}\n'
+  } > "$1/crates/planted/src/lib.rs"
 }
 
-plant_ratified_file_loses_a_bound() {
-  local f=$1/crates/topo/src/props.rs
-  awk 'NR > 1' "$f" > "$f.trimmed"
-  mv "$f.trimmed" "$f"
+# A BLANK LINE ENDS THE WALK, so a marker above one marks nothing: the
+# site below is unmarked and the marker is stale, and the case asserts
+# both halves of that one diagnosis.
+plant_marker_beyond_a_blank_line() {
+  mkdir -p "$1/crates/planted/src"
+  {
+    printf '// bounds: driver — planted: a marker parted from its site\n'
+    printf '\n'
+    printf 'pub fn seam<T: Decide + Bounds>(_t: T) {}\n'
+  } > "$1/crates/planted/src/lib.rs"
 }
 
-# A SECOND BOUND ON AN EXISTING RECORD'S LINE, which is the shape a
-# pin on RECORDS takes for free: one line, one record, two bounds. It is
-# the ride-along arriving inside a line instead of on a new one, and it
-# is why the reading is occurrences (KNOWN GAP 6).
+# A MARKER NO SITE REACHES: its bound went sole (or went), and the marker
+# stayed. It goes in the change that took its site.
+plant_marker_stale() {
+  mkdir -p "$1/crates/planted/src"
+  {
+    printf '// bounds: driver — planted: the bound below went sole\n'
+    printf 'pub fn seam<T: Bounds>(_t: T) {}\n'
+  } > "$1/crates/planted/src/lib.rs"
+}
+
+# A CLASS THE GATE DOES NOT KNOW: no ruling of BOUNDS_CLASSES is named.
+plant_marker_unknown_class() {
+  mkdir -p "$1/crates/planted/src"
+  {
+    printf '// bounds: convenient — planted: no ruling of this name\n'
+    printf 'pub fn seam<T: Decide + Bounds>(_t: T) {}\n'
+  } > "$1/crates/planted/src/lib.rs"
+}
+
+# A KNOWN CLASS WITH NO REASON, in both spellings: the dash with nothing
+# after it, and the class alone.
+plant_marker_empty_reason() {
+  mkdir -p "$1/crates/planted/src"
+  {
+    printf '// bounds: driver —\n'
+    printf 'pub fn seam<T: Decide + Bounds>(_t: T) {}\n'
+  } > "$1/crates/planted/src/lib.rs"
+}
+
+plant_marker_class_alone() {
+  mkdir -p "$1/crates/planted/src"
+  {
+    printf '// bounds: driver\n'
+    printf 'pub fn seam<T: Decide + Bounds>(_t: T) {}\n'
+  } > "$1/crates/planted/src/lib.rs"
+}
+
+# A MARKER THAT DOES NOT PARSE: no class at all.
+plant_marker_malformed() {
+  mkdir -p "$1/crates/planted/src"
+  {
+    printf '// bounds:\n'
+    printf 'pub fn seam<T: Decide + Bounds>(_t: T) {}\n'
+  } > "$1/crates/planted/src/lib.rs"
+}
+
+# THE FORMS A MARKER TAKES, must-NOT-fire and bundled: above the site,
+# above its doc comment's end and its attribute, wrapped over two comment
+# lines, trailing the site's own line, on a multi-line `where` signature,
+# and on a test module's site, which is a site like any other.
+plant_marker_forms() {
+  mkdir -p "$1/crates/planted/src"
+  {
+    printf '// bounds: driver — planted: above the site\n'
+    printf 'pub fn a<T: Decide + Bounds>(_t: T) {}\n'
+    printf '/// A doc line.\n'
+    printf '// bounds: blend — planted: between the doc comment and the attribute,\n'
+    printf '// wrapped onto a second line\n'
+    printf '#[must_use]\n'
+    printf 'pub fn b<T: Decide + Bounds>(_t: T) -> u8 { 0 }\n'
+    printf 'pub fn c<T: Decide + Bounds>(_t: T) {} // bounds: seat-4 — planted: trailing\n'
+    printf '// bounds: at-rest — planted: a multi-line where signature\n'
+    printf 'pub fn d<T>(_t: T)\n'
+    printf 'where\n'
+    printf '    T: Bounds\n'
+    printf '        + Decide,\n'
+    printf '{\n'
+    printf '}\n'
+    printf '#[cfg(test)]\n'
+    printf 'mod tests {\n'
+    printf '    // bounds: quadrature — planted: a test row is a site\n'
+    printf '    fn row<T: Decide + Bounds>(_t: T) {}\n'
+    printf '}\n'
+  } > "$1/crates/planted/src/lib.rs"
+}
+
+# A MARKER COVERS ITS STATEMENT, planted rather than left to be assumed:
+# a second compound bound written into a signature that already carries
+# a marked one PASSES here. That is KNOWN GAP 6's residue measured, and
+# this case reds the day the marker check reads per bound rather than
+# per statement, which is the day that gap is rewritten.
 plant_second_bound_on_one_record() {
-  local f=$1/crates/topo/src/props.rs
-  printf 'pub fn seam_1<T: Decide + Bounds, U: Decide + CertifiedBounds>(_t: T, _u: U) {}\n' \
-    > "$f.two"
-  awk 'NR > 1' "$f" >> "$f.two"
-  mv "$f.two" "$f"
-}
-
-# The same loss taken to the end: the ratified file is gone and its
-# entry still stands, which the diagnosis has to say out loud or a
-# reader repairs it by editing the number.
-plant_ratified_file_gone() {
-  rm -f "$1/crates/topo/src/props.rs"
-}
-
-# THE PIN IS A COUNT AND NOT A TEXT PIN, planted rather than left to be
-# assumed: one ratified compound bound replaced by an unrelated one at
-# the same count PASSES here. That is KNOWN GAP 6's residue measured —
-# the substitution a per-file count cannot see — and this case reds the
-# day an entry becomes per-symbol, which is the day that gap is
-# rewritten.
-plant_ratified_file_swaps_a_bound() {
-  local f=$1/crates/topo/src/props.rs
-  awk 'NR > 1' "$f" > "$f.swapped"
-  printf 'pub fn swapped_seam<T: Decide + geom_core::CertifiedBounds>(_t: T) {}\n' \
-    >> "$f.swapped"
-  mv "$f.swapped" "$f"
-}
-
-# THE MALFORMED-LIST CASES, run IN-PROCESS, and the exception is the
-# harness's shape rather than a relaxation: every other case here is a
-# real subprocess over a planted TREE, and the list is not in the tree —
-# `--root` cannot reach it. So the check takes its entries as arguments
-# and these cases call it with lists the array never holds, which is the
-# same function `gate()` runs first.
-gate_selftest_malformed() {
-  local want=$1; shift
-  local out
-  if out=$( (gate_allowlist_wellformed "$@") 2>&1 ); then
-    printf 'SELFTEST FAILED: the allowlist well-formedness check PASSED a malformed list (%s)\n' "$*" >&2
-    exit 1
-  fi
-  case "$out" in
-    *"$want"*) ;;
-    *) printf 'SELFTEST FAILED (%s): the check fired with an unexpected message:\n%s\n' "$*" "$out" >&2
-       exit 1 ;;
-  esac
+  mkdir -p "$1/crates/planted/src"
+  {
+    printf '// bounds: driver — planted: one marker, one statement, two bounds\n'
+    printf 'pub fn seam<T: Decide + Bounds, U: Decide + CertifiedBounds>(_t: T, _u: U) {}\n'
+  } > "$1/crates/planted/src/lib.rs"
 }
 
 gate_selftest() {
-  local want="compound Bounds/Enclosure bound outside the ratified seams"
-  # The LIST's own shape, before any fixture: a check that runs before
-  # every scan is worth nothing unless a malformed list is shown to
-  # reach it. A path carrying a SPACE lands on the count field, which is
-  # what the diagnosis names.
-  gate_selftest_malformed "no fields after the path" 'crates/planted/src/lib.rs'
-  gate_selftest_malformed "no RULING after the count" 'crates/planted/src/lib.rs 3'
-  gate_selftest_malformed "not a positive decimal integer" 'crates/planted/src/lib.rs nine A ruling'
-  gate_selftest_malformed "not a positive decimal integer" 'crates/planted/src/lib.rs 09 A ruling'
-  gate_selftest_malformed "not a positive decimal integer" 'crates/pl anted/src/lib.rs 3 A ruling'
-  gate_selftest_malformed "already has an entry" \
-    'crates/planted/src/lib.rs 3 A ruling' 'crates/planted/src/lib.rs 4 Another ruling'
+  local want="compound Bounds/Enclosure bound with no"
   gate_selftest_clean
   # A `grep` that cannot run is the failure this gate cannot see for
   # itself: it produces no hits, and no hits is what a clean tree
@@ -2446,16 +1647,19 @@ gate_selftest() {
   gate_selftest_case "$want" plant_dual_equivalent_spelling
   gate_selftest_case "can no longer see the roster entry" plant_alias_declaration_gone_silent
   gate_selftest_case "is not on this gate's alias roster" plant_alias_renamed
-  gate_selftest_case "is not on this gate's alias roster" plant_new_alias_in_ratified_file
-  gate_selftest_case "is not on this gate's alias roster" plant_bracket_only_alias_in_ratified_file
+  gate_selftest_case "is not on this gate's alias roster" plant_new_alias_marked
+  gate_selftest_case "is not on this gate's alias roster" plant_bracket_only_alias_marked
   gate_selftest_case "$want" plant_alias_declaration_moved
   gate_selftest_case "FILE NOT IN THE TREE" plant_roster_file_gone
-  gate_selftest_case "crates/topo/src/boxes.rs:x.rs" plant_colon_path_beside_entry
-  gate_selftest_case "crates/topo/src/boolean/a:Bounds.rs" plant_colon_path_compound_bound
-  gate_selftest_case "MORE than the entry argues for" plant_ratified_file_gains_a_bound
-  gate_selftest_case "FEWER than the entry argues for" plant_ratified_file_loses_a_bound
-  gate_selftest_case "MORE than the entry argues for" plant_second_bound_on_one_record
-  gate_selftest_case "the file is not in this tree" plant_ratified_file_gone
+  gate_selftest_case "crates/topo/src/boxes.rs:x.rs:1" plant_colon_path_beside_entry
+  gate_selftest_case "crates/topo/src/boolean/a:Bounds.rs:1" plant_colon_path_compound_bound
+  gate_selftest_case "$want" plant_unmarked_beside_marked
+  gate_selftest_case --also "a marker no site's walk reaches" "$want" plant_marker_beyond_a_blank_line
+  gate_selftest_case "a marker no site's walk reaches" plant_marker_stale
+  gate_selftest_case "class convenient is not a ruling" plant_marker_unknown_class
+  gate_selftest_case "driver with no reason" plant_marker_empty_reason
+  gate_selftest_case "driver with no reason" plant_marker_class_alone
+  gate_selftest_case "does not parse as" plant_marker_malformed
   gate_selftest_passes "a sole bracket bound in its fn, path-qualified, struct and trait-generic forms" \
     plant_sole_bracket_bounds
   gate_selftest_passes "Certifies with no bracket door beside it: sole, beside a decision bound, in a where clause, on a struct and as a supertrait" \
@@ -2470,15 +1674,17 @@ gate_selftest() {
     plant_alias_declaration_rustfmt_block
   gate_selftest_passes "the spelling in a trailing comment, a block comment and a string literal" \
     plant_spelling_in_comments_and_literals
-  gate_selftest_passes "an alias DECLARATION in its ratified home plus its uses in a file that is not ratified (KNOWN GAP 3, measured)" \
+  gate_selftest_passes "an alias DECLARATION in its rostered home plus its unmarked uses (KNOWN GAP 3, measured)" \
     plant_alias_uses_invisible
-  gate_selftest_passes "a trait generic over a sole bracket bound inside a RATIFIED file, where the scan is silent and the census is the only reader left" \
-    plant_trait_generic_sole_bracket_ratified
-  gate_selftest_passes "one ratified compound bound replaced by another at the same count" \
-    plant_ratified_file_swaps_a_bound
+  gate_selftest_passes "a trait generic over a sole bracket bound, unmarked, which neither the marker check nor the census may read as a declaration" \
+    plant_trait_generic_sole_bracket
+  gate_selftest_passes "a marker above its site, between a doc comment and an attribute and wrapped, trailing its site, over a multi-line where signature, and on a test row" \
+    plant_marker_forms
+  gate_selftest_passes "a second compound bound inside a statement that already carries a marker (KNOWN GAP 6, measured)" \
+    plant_second_bound_on_one_record
   gate_selftest_passes "a SOLE bracket bound in a file whose path carries a colon and ends in a bracket door's name, where a text half cut at the first colon hands the path itself to the walk" \
     plant_colon_path_sole_bound
-  printf '%s selftest OK: passes a clean fixture, `Certifies` wherever no bracket door stands beside it (and fires where one does), and a sole bracket bound as a fn, a path-qualified fn, a struct, and a trait generic over one -- bare, nested two deep, and beside an `Fn(..) -> ..` parameter in both orders; fires on both operand orders of Decide+Bounds, of Decide+CertifiedBounds and of Decide+CertifiedEnclosure, on the same obligation spelled with no plus at all -- repeated on one parameter in a where clause, split between the generic list and the where clause, and broken across lines -- on a wrapper type that decides and reads brackets in its own where clause, on that same obligation written beside a lifetime and beside a relaxed ?Sized bound, neither of which is a bound term, on a path-qualified alias after the plus, on Bounds- and Enclosure-shaped alias names not in the tree today, on all three one-line spellings of a non-Bounds-named alias DECLARATION (pair, sole supertrait, where-clause) and on the multi-line `where` block rustfmt converges on from the third, which no line-based reader sees, on a compound bound in real.rs beside the skipped definition lines, on real.rs redefining the alias to carry Decide (through gate_exact_skip_subject), and on the equivalent spelling of dual.rs Bounds impl (GAP 2), on a compound bound in a file whose PATH carries a colon beside a ratified entry (boxes.rs:x.rs), which is a different file from the entry whose path it begins with, and on one in a colon-carrying path that ends in a bracket door name (a:Bounds.rs), named whole in both diagnoses; fires, through the ALIAS ROSTER, on a rostered declaration going quiet where it stands (its name pasted by a macro, which is what GAP 4 keeps), on the same declaration renamed (both halves of one diagnosis), and on a new alias -- compound OR bracket-only -- minted inside a file the list already ratifies, where the scan is silent, and on a roster entry whose file is no longer in the tree, which is the retirement the roster claims to make loud; fires, through the PINNED OCCURRENCE COUNT each allowlist entry carries, on a ratified file that has gained a compound bound, which is the silent inheritance S159 names, on one that has gained a SECOND bound inside a signature that already held one, which is that inheritance arriving where a record count cannot see it, on one that has LOST an occurrence, and on one that is gone entirely with its entry still standing; refuses, before any scan runs, an allowlist entry with no fields after its path, one with no ruling after its count, one whose count is not a positive decimal integer -- spelled out, zero-padded, or shifted off the end by a path carrying a space -- and a second entry for a path that already has one; passes the spelling written into a trailing comment, a block comment and a string literal, which the leading-`//` strip this gate carried fired on, a bracket bound beside a lifetime and one beside a ?Sized, which are SOLE bounds because neither is a bound term, a trait generic over a sole bracket bound inside a ratified file, a sole bracket bound in a where clause, two parameters bounded one each, a wrapper type bounded beside its own parameter (the near miss the grouping owes, and a shape the tree writes), a rostered declaration reformatted into the rustfmt where block, which the census still reads, one ratified compound bound swapped for another at the SAME occurrence count, which is what a per-file count cannot see (KNOWN GAP 6), a SOLE bracket bound in a colon-carrying path that ends in a bracket door name, where the file column ending at the first `:LINE:` is what keeps the path out of the text the walk reads, and KNOWN GAP 3 itself -- the alias declaration in its ratified home beside its uses in a file that is not, which this gate cannot see and does not claim to; and it stays RED, with a diagnosis, when `grep` itself cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture (the rostered declarations, each marked), `Certifies` wherever no bracket door stands beside it (and fires where one does), and a sole bracket bound as a fn, a path-qualified fn, a struct, and a trait generic over one -- bare, nested two deep, and beside an `Fn(..) -> ..` parameter in both orders; fires as an UNMARKED site on both operand orders of Decide+Bounds, of Decide+CertifiedBounds and of Decide+CertifiedEnclosure, on the same obligation spelled with no plus at all -- repeated on one parameter in a where clause, split between the generic list and the where clause, and broken across lines -- on a wrapper type that decides and reads brackets in its own where clause, on that same obligation written beside a lifetime and beside a relaxed ?Sized bound, neither of which is a bound term, on a path-qualified alias after the plus, on Bounds- and Enclosure-shaped alias names not in the tree today, on all three one-line spellings of a non-Bounds-named alias DECLARATION (pair, sole supertrait, where-clause) and on the multi-line `where` block rustfmt converges on from the third, on a compound bound in real.rs beside the skipped definition lines, on real.rs redefining the alias to carry Decide (through gate_exact_skip_subject), on the equivalent spelling of dual.rs Bounds impl (GAP 2), on a second compound statement beside a marked one, on a site whose marker a blank line parts from it (and on that marker, stale), and on a compound bound in a colon-carrying path, named whole -- beside a marked file whose path it begins with, and ending in a bracket door name; fires on a marker no site reaches, a marker whose class names no ruling, one with an empty reason in both spellings, and one that does not parse; fires, through the ALIAS ROSTER, on a rostered declaration going quiet where it stands (its name pasted by a macro, which is what GAP 4 keeps), on the same declaration renamed (both halves of one diagnosis), on a new alias -- compound OR bracket-only -- minted and marked, where the marker check is silent, and on a roster entry whose file is no longer in the tree; passes the spelling written into a trailing comment, a block comment and a string literal, a bracket bound beside a lifetime and one beside a ?Sized, which are SOLE bounds because neither is a bound term, a trait generic over a sole bracket bound, a sole bracket bound in a where clause, two parameters bounded one each, a wrapper type bounded beside its own parameter, a rostered declaration reformatted into the rustfmt where block, which the census still reads, each form a marker takes (above its site, between a doc comment and an attribute and wrapped, trailing, over a multi-line where signature, on a test row), a second bound inside an already-marked statement, which is what a per-statement marker cannot see (KNOWN GAP 6), a SOLE bracket bound in a colon-carrying path that ends in a bracket door name, and KNOWN GAP 3 itself -- the alias declaration in its rostered home beside its unmarked uses, which this gate cannot see and does not claim to; and it stays RED, with a diagnosis, when `grep` itself cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

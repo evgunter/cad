@@ -461,8 +461,10 @@ impl<T: geom_brep::ScalarLanes> WedgeReach<'_, T> {
         read.cover
             .get_or_init(|| {
                 let covered = if self.lifts {
+                    // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
                     crate::cover::face_cover(self.body, face, self.band)
                 } else {
+                    // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
                     crate::cover::face_cover_unlifted(self.body, face, self.band)
                 };
                 let surface = self.body.proven_face(face).surface().ok();
@@ -483,6 +485,7 @@ fn held<T: geom_brep::ScalarLanes>(
     points: &[Point3<T>],
     band: Band,
 ) -> Option<Cover<T>> {
+    // cover-reader: refuses — a face's cover read as its reach's bound from above (geom_brep::ReachBounds) is kept only where it holds the face's stored vertices, which the reach's bound from below is read off: a plane face's cover holds them by construction and a miss panics; a surface's cover that misses one bounds nothing from above, and the door then refuses a Zero; a looser cover keeps a bound the true face reads farther than, a farther bound from above, which turns a Zero into a straddle the door refuses, never a different granted sign
     if crate::cover::holds_points(&cover, points, band) {
         return Some(cover);
     }
@@ -601,6 +604,7 @@ impl<T: geom_brep::ScalarLanes> ReadAbove<T> for EdgeReach<'_, '_, '_, T> {
             let at: Point3<T> = carrier.mid_point(t0, t1);
             let far = |cover: &Cover<T>| ExtentBall::of_cover_from(Some(cover), at).lever();
             let ends = (carrier.eval(t0), carrier.eval(t1));
+            // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
             let own = crate::cover::edge_cover_over(carrier, (t0, t1), ends).ok()?;
             let [a, b] = self.faces;
             let mut above = far(&own);
@@ -1089,20 +1093,24 @@ mod wedge_reach_rows {
     /// **A far brick's plane covers hold its vertices, at every ε**
     /// (reviewer r1's `a_far_bricks_plane_covers_hold_their_vertices_r1`,
     /// as a suite row): a brick 0.3 × 0.7 × 1.1 at an odd offset from the
-    /// origin, 1 to 1e8, every edge's bound from above read through the
+    /// origin, 1 to 100 and 800 (a brick at an offset of 1e3 or more stands
+    /// past the session box, and its first edge is refused at
+    /// certification, so it cannot be built; the far offsets' witness is
+    /// filed, `work/topo/a-far-bricks-cover-rounding-witness-stands-past-the-session-box.md`),
+    /// every edge's bound from above read through the
     /// public doors at ε 1e-6, 1e-9 and 1e-12. The hold is decided on
     /// the nearest distance charged its rounding ([`crate::cover::holds_points`]),
-    /// which grows with the offset: uncharged, the plane's cover reads
-    /// as missing a vertex by rounding at 1e6 and ε 1e-12, and the reader
-    /// panicked. No vertex reads definitely off its cover, and every edge
-    /// has a bound from above.
+    /// which grows with the offset. No vertex reads definitely off its
+    /// cover, and every edge has a bound from above. The uncharged miss
+    /// (the plane's cover read as missing a vertex by rounding, and the
+    /// reader's panic) was witnessed at an offset of 1e6 and ε 1e-12, past
+    /// the box; this row no longer reaches it, and the filed row holds it.
     #[test]
     fn a_far_bricks_plane_covers_hold_their_vertices() {
         let tol = Tol::witness();
         for eps in [1e-6, 1e-9, 1e-12] {
             let band = Band::linear_at(tol, eps).unwrap();
-            for exp in 0..=8 {
-                let s = 10f64.powi(exp);
+            for (exp, s) in [(0, 1.0), (1, 10.0), (2, 100.0), (3, 800.0)] {
                 let (x, y, z) = (s * 1.234_567, s * 0.987_654_3, s * 1.111_111_1);
                 let body = crate::test_support_fixtures::brick::<f64>(
                     (x, x + 0.3),
@@ -1130,7 +1138,7 @@ mod wedge_reach_rows {
                         })
                         .count()
                 };
-                let at = format!("ε {eps:e}, offset 1e{exp}");
+                let at = format!("ε {eps:e}, offset {s:e} (row {exp})");
                 assert_eq!(bounded, 12, "{at}: every edge is bounded above");
                 assert_eq!(
                     held(geom_core::Sign::Positive),

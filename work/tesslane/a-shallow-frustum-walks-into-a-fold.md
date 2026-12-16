@@ -2,12 +2,14 @@
 id: a-shallow-frustum-walks-into-a-fold
 kind: issue
 title: a shallow frustum whose rims take different chord counts refuses FoldedTriangle on the walk at N = 8
-status: open
+status: closed
 opened: 2026-12-08
 priority: P1
 cost: M
-design: true
-refs: [8761]
+refs: [8761, 9312]
+branch: tesslane/chord-lens-cut
+pr: 9312
+closed: 2026-12-15
 ---
 
 
@@ -58,3 +60,11 @@ Measured (7i, the lane, no cut built, the test read in space; tables in `how-few
 Left to the unit by both designers: the foot found by the arc's parameter and clamped to the arc, an end counting as an end exactly, and a tie between two feet; a row that pins the bodies the test must not fire on (the dovetails, a notched pipe, a plain cylinder, a plate with a hole), which is the row "held by no row" would then name; what becomes of `split_rulings::a_thin_d_prism_split_on_every_line_edge_refuses_as_its_split_caps_do`, the one ci body the test fires on; a cylinder and a cone face with a small hole in a chord's lens, and a steep oblique cut, counted before building; the slow set and `sweep` under the test; curved edges that are not conics; the budgets of the removal rounds and of the cut pass, and the cut pass's typed refusal; whether a correction tries its other free side once a point is barred; how a foot within rounding of a chord's end is decided (an aligned rim must not be cut by a rounding). To measure before building: the cuts made over the suites (none expected on a body that meshes today); the removal on the 12 faces that take fold rounds and on the 72-cell pole map; corrections left refused by a barred point; the cut pass on a planar face with two arcs bowing into it and at a tangent corner. Docs that change with the code: `FoldedTriangle`'s doc and Display text ("a finer δ may clear it" is untrue of the frustum), `trimmed.rs`'s census comment, "gets a point inside it" and "indices only grow", `chords.rs`'s "a pure function of", and `planar.rs`'s comment calling a crossing constraint "corrupt input geometry", which a valid ring reaches (trace 7a).
 
 Not in the signed text, a designer's note with no witness body: the sphere may belong beside the three surfaces (computed on one meridian only).
+
+## Ev's answer (PR 8761, 2026-12-14)
+
+Ev asked for a picture on 2026-12-08 and, with it posted, answered: "thanks, those are super useful! this plan sounds good." So both additions to `[mesh.sizing]` stand as the diff has them, and this row builds the first: the chord pass's cut (branch `tesslane/chord-lens-cut`, stacked on the branch that carries the README text, so the text and the code land together). What "Weighed" above leaves to the unit is its to settle and report. The lattice node is built beside it by `a-thin-torus-less-a-box-folds-past-its-rim-chord`.
+
+## Closed (2026-12-15, PR 9312, landing through PR 8761)
+
+The chord pass cuts a chord whose lens holds a boundary point of its own face (`crates/mesh/src/lens.rs`), and the frustum of this row meshes: `lens::tests::a_shallow_frustum_meshes_once_its_chords_are_cut_at_the_feet` holds it. What the cut was not exercised on has its own row, `the-chord-lens-cut-is-unexercised-on-these-shapes`. The log entry of this date has the reviews and the rulings.

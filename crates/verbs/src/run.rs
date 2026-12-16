@@ -184,8 +184,12 @@ impl<T: Real> core::error::Error for VerbError<T> {}
 /// it delegates to ask for, spelled once (SEAT-4, `geom_core::Real`'s
 /// `Bounds` doc). Every lane scalar that has the three has this, by the
 /// blanket impl; nothing here reads a bracket.
+// bounds: seat-4 — SEAT-4, in the Bounds trait doc: the verb dispatch site, which decides nothing
+// and reads no bracket; DoorScalar spells the five run doors' bound set once
 pub trait DoorScalar: Decide + Bounds + topo::AtRestPolicy {}
 
+// bounds: seat-4 — SEAT-4, in the Bounds trait doc: DoorScalar's blanket impl, one bound set
+// spelled once
 impl<T: Decide + Bounds + topo::AtRestPolicy> DoorScalar for T {}
 
 impl<T: DoorScalar> Blend<T> {
