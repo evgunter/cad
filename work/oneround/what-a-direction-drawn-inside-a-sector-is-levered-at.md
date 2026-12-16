@@ -2,9 +2,10 @@
 id: what-a-direction-drawn-inside-a-sector-is-levered-at
 kind: ruling
 title: what a direction drawn inside a sector is levered at, and whether its side of a face's plane is capped at the face
-status: open
+status: closed
 opened: 2026-12-05
 pr: 8972
+closed: 2026-12-16
 ---
 
 
@@ -54,3 +55,7 @@ leaning to it, Ev's because it refuses bodies the base decided.
 wedge; planes read as the base read them. It leaves two bodies of one
 reviewer's battery refused where the base decided them, the base having
 read a half plane 9% past its face's farthest point.
+
+## Closed
+
+Ev answered on PR 8972. Decision 1 (a drawn direction reads the extent it is used over, as far as that runs along it: the chord joining the two extents' far points, not their lesser) was approved on 2026-12-12, reordered principle-first, and merged with PR 8972 on 2026-12-16 (`c99d86a8c4`). Decision 2 (the cap at the face) was approved on 2026-12-16 and is built as its own unit, `a-directions-side-of-a-faces-plane-is-levered-no-further-than-the-face-runs`.
