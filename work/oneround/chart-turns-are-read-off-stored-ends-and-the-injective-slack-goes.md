@@ -2,13 +2,14 @@
 id: chart-turns-are-read-off-stored-ends-and-the-injective-slack-goes
 kind: unit
 title: Chart turns are read off stored ends as data, and the injective charts' ulp slack goes
-status: dispatched
+status: review
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/chart-turns
 refs: [8299]
+pr: 9030
 ---
 
 

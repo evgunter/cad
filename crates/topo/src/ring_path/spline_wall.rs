@@ -360,6 +360,7 @@ impl<V: Decide<Value = V>> IsoPiece<V> {
             self.span.0
         };
         let ends = (self.curve.eval(self.span.0), self.curve.eval(self.span.1));
+        // cover-reader: two-sided — an iso piece's reach from where it stops, read from below, levers the arrival's lean, whose definite sign is the side and whose Zero says nothing: a looser cover could only lengthen the arm above the samples' reach, which is the bound read, so it does not reach the verdict
         let reach =
             crate::cover::piece_reach_bounds(&carrier, self.span, ends, carrier.eval(stop)).below();
         geom_brep::within_carrier_bend(reach, &carrier, stop)

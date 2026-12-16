@@ -168,6 +168,15 @@ pub trait Certification: sealed::Sealed + Copy {
     #[must_use]
     fn meet(self, other: Self) -> Self;
 
+    /// **The meet of two enclosures of one value that keeps whichever
+    /// certifies**: [`Certification::meet`] where both are certified;
+    /// the certified one, whichever argument it is, where only one is,
+    /// since each sound enclosure bounds the value alone; NaI where
+    /// neither is. Two certified enclosures that are disjoint are two
+    /// proofs that disagree: NaI, and a debug assertion.
+    #[must_use]
+    fn meet_sound(self, other: Self) -> Self;
+
     /// The two-point combination `(1 − λ)·x + λ·y` over every `x ∈ x`,
     /// `y ∈ y` and `λ ∈ lambda` — the one certified step of the spline
     /// layer (a Boehm insertion, a de Boor or de Casteljau level, a
@@ -342,6 +351,22 @@ impl Certification for Interval {
             return Self::refused();
         }
         self.narrowed_to(DInterval::from_bounds(lo, hi), self.0.decoration())
+    }
+
+    fn meet_sound(self, other: Self) -> Self {
+        match (self.is_certified(), other.is_certified()) {
+            (true, true) => {
+                let met = <Self as Certification>::meet(self, other);
+                debug_assert!(
+                    met.is_certified(),
+                    "two certified enclosures of one value are disjoint: {self:?} and {other:?}"
+                );
+                met
+            }
+            (true, false) => self,
+            (false, true) => other,
+            (false, false) => Self::refused(),
+        }
     }
 
     fn meet(self, other: Self) -> Self {
@@ -596,6 +621,33 @@ mod certification_door_tests {
             assert!(
                 m.0.decoration() == unbounded.0.decoration(),
                 "the minimum: {m:?}"
+            );
+        }
+    }
+
+    /// `meet_sound`'s four arms: both certified meet, either one alone
+    /// stands, whichever argument it is, and neither refuses, a `Trv`
+    /// bracket with finite ends included.
+    #[test]
+    fn the_sound_meet_keeps_whichever_side_certifies() {
+        let (x, y) = (ri(1.0, 3.0), ri(2.0, 5.0));
+        let m = x.meet_sound(y);
+        assert!(m.is_certified() && m.lo() == 2.0 && m.hi() == 3.0, "{m:?}");
+        let p = Interval::refused();
+        let trv = ri(-2.0, -1.0) / ri(0.0, 1.0);
+        for bad in [p, trv] {
+            for (got, which) in [(x.meet_sound(bad), "first"), (bad.meet_sound(x), "second")] {
+                assert!(
+                    got.is_certified() && got.lo() == 1.0 && got.hi() == 3.0,
+                    "the certified {which} side stands: {got:?}"
+                );
+            }
+        }
+        for (a, b) in [(p, p), (trv, p), (p, trv), (trv, trv)] {
+            let got = a.meet_sound(b);
+            assert!(
+                got.0.is_nai(),
+                "neither certified refuses as NaI: {a:?} {b:?} -> {got:?}"
             );
         }
     }

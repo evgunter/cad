@@ -42,7 +42,7 @@ door that states its own floor), with a row at a far offset. The
 1×2 lane is what reaches it. The guard row is
 `crates/geom-brep/tests/plane_nurbs_readings.rs`,
 `the_plane_reads_the_kilometre_foot_frontier_on_both_sides` (the `x`
-loop at 1000 m decided, at 2000 m refused).
+loop at 1000 m and 2000 m decided, at 3000 m refused; below).
 
 ## Plane × NURBS reaches it (2026-11-04)
 
@@ -97,6 +97,20 @@ So the frontier between about 1 km and 4 km is noisy on both traces,
 rather than a systematic move. Every refusal is the foot's: limb 1's
 projector misses its absolute `1e-13` m acceptance, where one float
 spacing is already that size.
+
+## The guard row's far pose moved (2026-12-14)
+
+`sectarms/enclosure-rect-box` meets the chart sweep's first-order box
+with the window's restricted net hull
+(`work/sectarms/enclosures-read-a-weaker-bound-where-a-stronger-one-exists.md`,
+site 1), so the sweep hands the marcher different seeds. On that branch
+the guard row's `x` loop at 2000 m certifies one closed loop, and the
+frontier sits between 2000 m and 3000 m: 3000, 4000, 6000 and 8000 m
+refuse `FootPointInconclusive` at `t = 0.375` (last distance
+7.98e-7 m), 16 000 m at `t = 0.25`, and 32 000 m at `t = 0.125`. The row
+now pins 1000 m and 2000 m decided and 3000 m refused. Nothing about the
+foot changed: this is the noise the table above shows, moved by the
+seeds.
 
 ## 2026-12-15 — the projector's own stop (ONEROUND `oneround/loop-stops`)
 

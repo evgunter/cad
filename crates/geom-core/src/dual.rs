@@ -1438,8 +1438,7 @@ where
 ///
 /// It is **not** thereby "satisfied by construction": in the equivalent
 /// spelling `T: Bounds + KinkJacobian` this fires
-/// `scripts/gates/bounds-allowlist.sh`, which does not allowlist this
-/// file. It is satisfied by the RULE, not by the grep. That is written up
+/// `scripts/gates/bounds-allowlist.sh` as an unmarked site. It is satisfied by the RULE, not by the grep. That is written up
 /// once, in the gate's header (KNOWN GAP 2), which declares this the
 /// sanctioned spelling of this one impl and pins the evasion with a
 /// self-test case.

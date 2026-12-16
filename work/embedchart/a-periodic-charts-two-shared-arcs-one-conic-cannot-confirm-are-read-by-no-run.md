@@ -2,7 +2,8 @@
 id: a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run
 kind: issue
 title: A torus's corner of two shared wall images at a straight angle is read by no run, and no graph separator parts two spiric runs (the fat corner bar); the cylinder's corner is read since periodic-both-shared, the cone's waits on EMBEDCONE
-status: open
+status: dispatched
+branch: embedchart/fat-bar
 opened: 2026-12-03
 priority: P1
 cost: H

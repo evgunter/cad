@@ -434,27 +434,27 @@ fn a_corner_touch_reads_alike_wherever_the_planes_origin_is_stored() {
     );
 }
 
-/// **The corner's exact empty answer is the stored plane's.** The same
-/// plane moved `10⁻¹⁷` m along `x` either way, far inside the band: the
-/// one clear of the corner meets the wall nowhere, and the one cutting
-/// it is a `Corner` region. The plane read at its pivot stands off both
-/// by more than they stand off each other. Red against the corner's sign
-/// read on the plane at its pivot (both read alike), and against the
-/// stored plane's clear corner read as a region.
+/// **A corner within ε of the plane is a `Corner` region on either side
+/// of it** (C3, D4: within ε the corner's distance is zero, so its sign
+/// is never read). The plane through the wall's corner moved `10⁻¹⁷` m
+/// along `x` either way, far inside the band: the one cutting the corner
+/// and the one clear of it are each a `Corner` region, in either operand
+/// order. Red against the corner's sign read within ε, which answered
+/// the clear one apart.
 #[test]
-fn the_corners_exact_empty_answer_is_the_stored_planes() {
+fn a_corner_within_eps_of_the_plane_is_its_region_on_either_side() {
     let n = Vec3::new(1.0, 0.0, 1.0);
     let corner = Got::Reaching(ChartReach::corner(ChartCorner {
         u: ChartEnd::Low,
         v: ChartEnd::Low,
     }));
-    for (dx, want) in [(-1e-17, Got::Apart), (1e-17, corner)] {
+    for dx in [-1e-17, 1e-17] {
         let p = plane(pt(dx, 0.0, 0.0), n);
         for (order, got) in [
             ("plane first", got(&p, &flat())),
             ("wall first", got(&flat(), &p)),
         ] {
-            assert_eq!(got, want, "the plane moved {dx:e} m along x, {order}");
+            assert_eq!(got, corner, "the plane moved {dx:e} m along x, {order}");
         }
     }
 }
@@ -548,14 +548,16 @@ fn the_gradient_is_bounded_over_the_cell() {
 }
 
 /// **A critical point decided zero is a touch; one only in band
-/// declines at the floor.** The dome's top within the band's zero of the
+/// declines.** The dome's top within the band's zero of the
 /// plane, above it, on it, or below it: the cells about the top are
 /// neither regular nor past the band down to the floor, where the
 /// Krawczyk operator isolates the top as `∇φ`'s one zero, its Hessian
 /// definite and its height decided zero: a touch, decided Zero, and no
 /// loop outside it. The dome scaled to `10⁻⁷` m deep, its top half an
 /// escalation below the plane, is a critical point whose height is in
-/// band, not decided, and the sweep declines there. Red against a
+/// band, not decided, and the sweep declines there in band, at the point
+/// the operator isolates. Red against the escalation lost (a floor cell
+/// or the budget, which hand the pose to the whole reading), against a
 /// declined cell read as regular, against the exclusion read past zero
 /// rather than past the band (the shallow top's cells read below the
 /// plane, joined to the sides, and the in-band touch is proved away),
@@ -583,7 +585,7 @@ fn a_critical_point_decided_zero_is_a_touch() {
     let shallow = net(&|i, j| g[i] + g[j]);
     let got = swept(&level(0.5 * band().escalate()), &shallow);
     assert!(
-        matches!(got, Sweep::Declined(Declined::Floor(_) | Declined::Budget)),
+        matches!(got, Sweep::Declined(Declined::InBand(..))),
         "above the shallow dome: {got:?}"
     );
 }
@@ -808,8 +810,8 @@ fn a_cell_meeting_a_decided_region_is_not_claimed() {
 /// `5(x − 0.3)(x − 0.5)(y − ½) + h(x − 0.5)/(0.3 − 0.5)` against `z = 0`,
 /// `h` half the band's escalation width: a saddle at `(0.3, ½)` of height
 /// `h`, within the band but not decided zero, and a node at `(0.5, ½)`,
-/// decided. The sweep declines at the saddle (`Floor`, within a
-/// thousandth of it), not `LoopFree` with the node alone.
+/// decided. The sweep declines at the saddle in band (`InBand`, within
+/// a thousandth of it), not `LoopFree` with the node alone.
 #[test]
 fn a_point_in_band_beside_a_decided_node_declines() {
     let h = 0.5 * band().escalate();
@@ -825,7 +827,7 @@ fn a_point_in_band_beside_a_decided_node_declines() {
         ),
     );
     assert!(
-        matches!(got, Sweep::Declined(Declined::Floor((u, v)))
+        matches!(got, Sweep::Declined(Declined::InBand((u, v), _))
             if (u - 0.3).abs() < 1e-3 && (v - 0.5).abs() < 1e-3),
         "the saddle off zero declines: {got:?}"
     );
@@ -967,7 +969,7 @@ fn a_node_within_a_floor_cell_of_a_side_declines() {
         &polynomial(&[(&[-1e-12, 1.0], &[-0.5, 1.0])], 1, 1),
     );
     assert!(
-        matches!(got, Sweep::Declined(Declined::Floor((u, v))) if u < 1e-3 && (v - 0.5).abs() < 1e-3),
+        matches!(got, Sweep::Declined(Declined::Floor((u, v), _)) if u < 1e-3 && (v - 0.5).abs() < 1e-3),
         "{got:?}"
     );
 }

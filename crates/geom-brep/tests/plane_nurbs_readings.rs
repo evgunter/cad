@@ -296,7 +296,7 @@ fn the_plane_doors_refuse_a_curved_partner() {
 /// out.** The bump of PR 6479's review (R2's far sweep: a bicubic 5×5 net
 /// over `[0, 1]²` whose middle nine controls stand 0.6 up) cut by the
 /// level plane at 0.15, the whole pose moved along `x`, at ε 1e-6. At
-/// 1000, 2000 and 4000 m the loop certifies: where the foot's Newton run
+/// 1000, 2000, 3000 and 4000 m the loop certifies: where the foot's Newton run
 /// stops short of its cosine, its best iterate is read at the band
 /// (`work/sectarms/a-chart-limb-1-foot-refuses-a-pose-far-from-the-origin.md`).
 /// Red against a foot accepted only within an absolute distance, which
@@ -317,7 +317,7 @@ fn the_plane_reads_the_kilometre_poses_through_its_foots_own_stop() {
         NurbsSurface::new(k.clone(), k, control, vec![1.0; 25]).unwrap()
     }
     let b = geom_core::Band::new(1e-6, 1e-5).unwrap();
-    for t in [1000.0, 2000.0, 4000.0] {
+    for t in [1000.0, 2000.0, 3000.0, 4000.0] {
         let plane = Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(0.5 + t, 0.5, 0.15),

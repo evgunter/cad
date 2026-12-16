@@ -114,3 +114,7 @@ cleave-tangency)
 ## 2026-12-11 21:21Z: a note from ONEROUND (`half-angle-ladder-escalates-in-its-own-metric`)
 
 (ONEROUND orchestrator) Two designers weighing what a conic's walk reads agreed that the half-angle ladder leaves the conic × torus, sphere and wall doors (`[ev]` PR 9001). The unit `work/oneround/a-conics-walk-against-a-torus-a-sphere-or-a-wall-reads-its-distance-from-the-surface.md` builds that; what is left of your ladder row after it (the cone's doors, pending Ev's answer on the cone) is yours to re-read then.
+
+## 2026-12-15 06:20Z: coupling note from ONEROUND (conic-distance-walk)
+
+- ONEROUND's conic-distance-walk unit threads the run's `Tol` to the conic walk through 57 production signatures, mechanically, with no meaning changed (each listed in `analysis/oneround/conic-distance-walk/threading-sigs.md` on `oneround/conic-distance-walk-wip-alt-probe`). In this program's territory: `crates/topo/src/splitting/{finish,classify,mod}.rs` (callers of `ContactRecords::carried_*`, e.g. `carried_across`, pass the `tol` they hold). Public topo doors gaining `tol: Tol` beside `band`: `ContactRecords::carried_through`, `carried_through_removing`, `MergeFaces::carry_contacts`, `ReplaceFace::carry_contacts`, and `boolean::trace::circle_crossings_to`. A unit of yours editing these signatures before that PR lands will meet a merge conflict there, nothing more.
