@@ -1115,10 +1115,10 @@ tiers".
     not summed. Order zero is among the lower orders: a shared vertex
     or edge lies on each of its faces' surfaces only to within its
     residual ([tolerance.residuals]), so the proof reads it as on a
-    separator through it where its offset is decided within ε, and
-    never asks it to lie there exactly. Today's means: the value of the
-    surface's implicit at the point the corner is presented from, over
-    its gradient's length, decided zero at the band.
+    separator through it where its offset is decided within ε. Today's
+    means: the value of the surface's implicit at the point the corner
+    is presented from, over its gradient's length, decided zero at the
+    band.
 
   An order is not enough where its derivative's enclosure holds zero
   at a point of what is shared. No smaller cell holding that point
