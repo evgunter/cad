@@ -18866,8 +18866,24 @@ fn sign_on(
                         Psi::Graph { .. } => psi.graph_value(p.corner(*s, *t)),
                         Psi::Linear { .. } | Psi::Carrier(_) => psi.value(p.corner(*s, *t)),
                     };
-                    (on.holds(&at_v, false) || on.banded(&at_v))
-                        && value.is_some_and(|x| is_zero(x / psi.gradient_norm(), band))
+                    let listed = on.holds(&at_v, false) || on.banded(&at_v);
+                    let by_value =
+                        listed && value.is_some_and(|x| is_zero(x / psi.gradient_norm(), band));
+                    if let Psi::Graph { .. } = psi {
+                        eprintln!(
+                            "TMPGPT test={} listed={listed} by_value={by_value} value={:?} grad={:?}",
+                            std::thread::current().name().unwrap_or("?"),
+                            value,
+                            psi.gradient_norm()
+                        );
+                        if std::env::var_os("TMP_MEMBER").is_some() {
+                            on.holds(&at_v, false)
+                        } else {
+                            by_value
+                        }
+                    } else {
+                        by_value
+                    }
                 }
                 None => psi
                     .value(p.corner(*s, *t))
