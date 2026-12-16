@@ -670,3 +670,6 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - Ruled out: per face pair (grows with how faces are cut), per task (valid 99k against the sliver's 112k).
   - Clause for Ev: each kernel question states one fixed bound on its work in one unit, read by its refusal (DESIGN), and the gate's unit is its decisions (topo README). It extends PR 6102 (914a23c3b0c) beyond measurement; the [ev] PR follows, and the build doesn't wait on it.
   - Gate lane queue: (a)'s PR, the rows, defect 1's fix plus re-measure, defect 2's diagnosis, then the wall.
+- 2026-12-16 21:50Z (orchestrator): [ev] PR 9475 is open (embedgate/ev-question-work-bound, off main, ce83dd9bd6): one DESIGN sentence beside 'Every traversal is bounded', saying each kernel question states one fixed bound on its work, in one unit, read by its refusal. The body has designers A and B's For Ev sections verbatim, both 'yes'.
+  - Fable was out, so per protocol rule 8 there is no draw and no row. Subscribed for Ev's answer.
+  - The wall is built either way; the topo README line lands with the gate.
