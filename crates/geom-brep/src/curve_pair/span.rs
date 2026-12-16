@@ -766,9 +766,10 @@ impl<'a, T: Decide> Span<'a, T> {
 
     /// **Whether the span is a whole turn of its closed carrier**: the
     /// turn rule ([`geom_core::period::Period::whole_turn`]), the one rule
-    /// a span's turn is read by, on its extent at its carrier's own rate
-    /// (a circle's radius; an ellipse's or a spiric's turn-defect bounds),
-    /// as `certify` reads an edge's. Decided at the band, it reads a span
+    /// a span's turn is read by, on its extent at its carrier's speed
+    /// bounds over the turn's defect (`geom::carrier_speed::
+    /// turn_defect_rate`; a circle's radius both ways), the rate `certify`
+    /// reads an ellipse's or a spiric's turn at. Decided at the band, it reads a span
     /// minted `t1 = t0 + P` whole in either lane and at any rounding of
     /// its period, and a span short of a turn by a gap the model holds
     /// short.
@@ -782,23 +783,13 @@ impl<'a, T: Decide> Span<'a, T> {
         period: geom_core::period::Period<T>,
         band: Band,
     ) -> Result<bool, Indeterminate> {
-        use geom_core::period::{Exact, Extent, TurnRows};
-        let rows = crate::rows::CURVE_PAIR_SPAN_WHOLE_TURN.rows();
-        let extent = Extent::between(self.t0, self.t1);
-        let read = match (self.carrier, geom::carrier_speed::speed_floor(self.carrier)) {
-            (Curve3::Circle(..), Some(floor)) => period.whole_turn(
-                TurnRows::exact(rows.turn()),
-                extent,
-                Exact::new(floor.get()),
-                band,
-            ),
-            _ => period.whole_turn(
-                rows,
-                extent,
-                geom::carrier_speed::turn_defect_rate(self.carrier, self.t0, extent),
-                band,
-            ),
-        };
+        let extent = geom_core::period::Extent::between(self.t0, self.t1);
+        let read = period.whole_turn(
+            crate::rows::CURVE_PAIR_SPAN_WHOLE_TURN.rows(),
+            extent,
+            geom::carrier_speed::turn_defect_rate(self.carrier, self.t0, extent),
+            band,
+        );
         read.map_err(|undecided| undecided.diag)
     }
 
