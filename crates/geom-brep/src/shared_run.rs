@@ -166,11 +166,15 @@ impl<T: Decide> FaceRun<T> {
         let slack = chord_slack(band.zero_width().at::<T>(), radius).ok_or(SharedRun::Unread(
             "a chart window's allowance exceeds what its radius bounds",
         ))?;
-        let pad = radius * slack;
-        let quarter = radius * T::pi() * T::from_f64(0.5);
+        let pad = if review_mut("pad") { T::zero() } else { radius * slack };
+        let quarter = if review_mut("cap") {
+            radius * T::from_f64(1e9)
+        } else {
+            radius * T::pi() * T::from_f64(0.5)
+        };
         let span = window.hi - window.lo;
         let window = ParamWindow::new(window.lo - slack, window.hi + slack);
-        if periodic {
+        if periodic && !review_mut("turn") {
             match decide_reported(
                 "contact_tangent_window_turn",
                 Margin::of(radius * (span - T::tau())),
@@ -211,6 +215,14 @@ impl<T: Decide> FaceRun<T> {
 /// scalar has no ordering: `√(r/2 − a)` is poison exactly when the
 /// allowance exceeds the bound, and at a bracketed scalar as soon as it
 /// might.
+#[must_use]
+#[doc(hidden)]
+#[must_use]
+pub fn review_mut(name: &str) -> bool {
+    std::env::var("REVIEW_MUT").as_deref() == Ok(name)
+}
+
+/// (review)
 #[must_use]
 pub fn chord_slack<T: Real>(allowance: T, radius: T) -> Option<T> {
     let exceeded = (radius * T::from_f64(0.5) - allowance).sqrt().is_poison();

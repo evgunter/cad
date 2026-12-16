@@ -9287,6 +9287,14 @@ fn face_run<T: geom_brep::ScalarLanes>(
             if !along(frame.axis(), line.dir.get()) {
                 return unread("a cylinder face's ruling is not decided along the tangent line");
             }
+            if geom_brep::shared_run::review_mut("support") {
+                let t = line.dir.get().cross(normal).normalize();
+                return Ok(geom_brep::FaceRun::of_support(
+                    cover,
+                    t,
+                    t.dot(line.origin - Point3::origin()),
+                ));
+            }
             chart_window_run((body, face), surface, at, ChartRow::U, band)
         }
         (RunSite::Circle(core), SurfaceKind::Plane) => {
@@ -9364,6 +9372,9 @@ fn chart_window_run<T: geom_brep::ScalarLanes>(
     let frame = surface.frame().ok_or(unread)?;
     let channels = crate::cover::ChartChannels::of(surface).ok_or(unread)?;
     // cover-reader: two-sided — a curved face's chart hull is how far its own sheet runs from the locus, the one face's side of the pair's shared run (geom_brep::shared_run) that levers the table's second order: a wider hull lengthens the run, reading a sagitta definite sooner and a pair that meets only on the locus as running beside it; a narrower one reads a definite sagitta in band, or a run Zero, and glues a touch the faces leave
+    if geom_brep::shared_run::review_mut("hull") {
+        return Err(unread);
+    }
     let hull = crate::cover::chart_hull(body, face).ok_or(unread)?;
     // A sphere face whose loop winds the turn holds a pole: the north one
     // where it winds toward +u with the face to its left, under its
@@ -11197,6 +11208,379 @@ mod tests {
             }
         }
     }
+
+    // ===== REVIEW PROBES (delta 2, at e7aba47244) =====
+
+    /// A seamless zone of the unit sphere over z in [z0, z1]: two full
+    /// rims, no meridian edge (built as `seamless_cone_band` is).
+    fn probe_sphere_zone(z0: f64, z1: f64, tol: Tol) -> (Body<f64>, FaceKey) {
+        use crate::construction::{FaceSurface, MefSite, MevSite};
+        use geom::{Curve3, Surface};
+        use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, SurfacePair};
+        use geom_core::Vec3;
+        let rad = |z: f64| (1.0 - z * z).sqrt();
+        let mut body = Body::<f64>::new();
+        let seed = body.mvfs(Point3::new(rad(z0), 0.0, z0), true).unwrap();
+        let sphere = body
+            .set_face_surface(
+                seed.face,
+                FaceSurface::New {
+                    surface: Surface::Sphere {
+                        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                        radius: geom::Radius::fixture(1.0, tol),
+                    },
+                    sense: true,
+                },
+            )
+            .unwrap();
+        let rim = |body: &mut Body<f64>, z: f64, normal: Vec3<f64>| {
+            let held = |axis: Vec3<f64>| {
+                geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                    Point3::new(0.0, 0.0, z),
+                    geom_core::UnitVec3::held(axis),
+                    Vec3::unit_x(),
+                ))
+            };
+            let rim_plane = body.add_surface(Surface::Plane {
+                frame: held(normal),
+            });
+            let spec = EdgeCurveSpec {
+                description: EdgeDescriptionSpec::Intersection {
+                    pair: SurfacePair::new(sphere, rim_plane),
+                    selector: geom_brep::CurveSelector::Witness(Point3::new(-rad(z), 0.0, z)),
+                },
+                carrier: Curve3::Circle(geom::Circle::new(
+                    held(-normal),
+                    geom_core::Size::fixture(rad(z)),
+                )),
+                param_start: 0.0,
+                param_end: core::f64::consts::TAU,
+            };
+            (spec, rim_plane)
+        };
+        let (bottom, bottom_plane) = rim(&mut body, z0, Vec3::new(0.0, 0.0, -1.0));
+        let cap_b = body
+            .mef(
+                MefSite::Lone {
+                    r#loop: seed.r#loop,
+                },
+                bottom,
+                FaceSurface::Shared {
+                    key: bottom_plane,
+                    sense: true,
+                },
+                tol,
+            )
+            .unwrap();
+        let strut = body
+            .mev_line(
+                MevSite::Fan {
+                    he1: cap_b.he_plus,
+                    he2: cap_b.he_plus,
+                },
+                Point3::new(rad(z1), 0.0, z1),
+                tol,
+            )
+            .unwrap();
+        let (top, top_plane) = rim(&mut body, z1, Vec3::unit_z());
+        body.mef(
+            MefSite::Chords {
+                he1: strut.he_minus,
+                he2: strut.he_minus,
+            },
+            top,
+            FaceSurface::Shared {
+                key: top_plane,
+                sense: true,
+            },
+            tol,
+        )
+        .unwrap();
+        body.kemr(strut.he_plus, strut.he_minus).unwrap();
+        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        (body, seed.face)
+    }
+
+    fn probe_wall(radius: f64, us: (f64, f64), zs: (f64, f64), sense: bool) -> (Body<f64>, FaceKey) {
+        use crate::test_support_fixtures::{CylFrame, CylKey, cyl_wall_sheet_keyed};
+        use geom_core::Vec3;
+        let tol = Tol::witness();
+        let mut body = Body::<f64>::new();
+        let frame = CylFrame {
+            origin: Point3::origin(),
+            axis: Vec3::unit_z(),
+            radius,
+            u_ref: Vec3::unit_x(),
+        };
+        let (face, _) = cyl_wall_sheet_keyed(&mut body, frame, CylKey::Bare, us, zs, tol);
+        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        crate::test_support_fixtures::set_sheet_sense(&mut body, face, sense, tol);
+        (body, face)
+    }
+
+    /// PROBE Q2: a sphere zone between two latitude rims (two loops that
+    /// each wind the turn), in the coaxial unit wall, tangent on the equator.
+    #[test]
+    fn review2_probe_q2_a_sphere_zone_with_two_winding_rims() {
+        use geom_core::Vec3;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let circle = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let s = 0.6 * band.escalate();
+        for (z0, z1) in [(-0.5, 1e-3), (-1e-3, 0.5), (-0.5, 0.0), (0.0, 0.5), (-0.5, s), (-0.5, 0.5)] {
+            let built = std::panic::catch_unwind(|| probe_sphere_zone(z0, z1, Tol::witness()));
+            let Ok((zone, fz)) = built else {
+                eprintln!("Q2 zone ({z0}, {z1}): fixture did not build");
+                continue;
+            };
+            let hull = crate::cover::chart_hull(&zone, fz);
+            eprintln!(
+                "Q2 zone ({z0}, {z1}): hull v {:?} winds {:?} sense {}",
+                hull.as_ref().map(|h| h.v),
+                hull.as_ref().map(|h| h.winds.clone()),
+                zone.proven_face(fz).sense()
+            );
+            for zs in [(0.0, 0.3), (-0.3, 0.0), (-0.3, 0.3)] {
+                let (w, fw) = probe_wall(1.0, (-0.5, 0.5), zs, false);
+                let faces = match faces_meet((&zone, fz), (&w, fw), band) {
+                    Ok(f) => f,
+                    Err(e) => {
+                        eprintln!("Q2 zone ({z0}, {z1}) wall z {zs:?}: faces_meet {e:?}");
+                        continue;
+                    }
+                };
+                let across = touch_reach_of(&faces, &circle, band).map(|r| r.across);
+                let door = verify_distinct(&zone, fz, &w, fw, DeclarationRead::Moot, band);
+                eprintln!(
+                    "Q2 zone ({z0}, {z1}) wall z {zs:?}: across {across:?}; door: {}",
+                    door_said(&door)
+                );
+            }
+        }
+    }
+
+    /// PROBE Q4: the sphere zone's over-read at the door. A zone whose top
+    /// rim stands 5e-5 above the equator against the wall over z in
+    /// (0, 0.3): both sheets hold 5e-5 north of the circle and nothing
+    /// south, a sagitta of 1.25e-9, in band. The cap below the same rim
+    /// (one loop) is the same sheet beside the circle.
+    #[test]
+    fn review2_probe_q4_the_zone_and_the_cap_at_the_door() {
+        use crate::test_support_fixtures::sphere_cap;
+        use geom_core::Vec3;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let circle = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        for top in [5e-5, 2e-5, 1e-3] {
+            for (what, (s, fs)) in [
+                ("cap", sphere_cap(top, tol)),
+                ("zone", probe_sphere_zone(-0.5, top, tol)),
+            ] {
+                for zs in [(0.0, 0.3), (-0.3, 0.0)] {
+                    let (w, fw) = probe_wall(1.0, (-0.5, 0.5), zs, false);
+                    let faces = faces_meet((&s, fs), (&w, fw), band).unwrap();
+                    let across = touch_reach_of(&faces, &circle, band).map(|r| r.across);
+                    let door = verify_distinct(&s, fs, &w, fw, DeclarationRead::Moot, band);
+                    let said = door_said(&door);
+                    eprintln!(
+                        "Q4 {what} top {top} wall z {zs:?}: across {across:?}; door: {}",
+                        &said[..said.len().min(160)]
+                    );
+                }
+            }
+        }
+    }
+
+    /// PROBE Q5: a wall that leaves the ruling, wraps, and comes back to
+    /// just short of it on the other side, against a bore on that side.
+    #[test]
+    fn review2_probe_q5_a_wall_that_wraps_back_to_just_short_of_the_ruling() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let line = geom::Curve3::Line(geom::Line {
+            origin: Point3::new(1.0, 0.0, 0.0),
+            dir: geom_core::UnitVec3::exact_z(),
+        });
+        for bands in [10.0, 100.0] {
+            let d = bands * band.escalate();
+            for windows in [
+                ((-0.5, 0.3), (0.0, 0.3)),
+                ((-0.5, 0.0), (0.0, 0.3)),
+                ((-6.28, 0.0), (0.0, 0.3)),
+                ((-6.2, 0.0), (0.0, 0.3)),
+                ((-6.0, 0.0), (0.0, 0.3)),
+                ((0.0, 6.28), (-0.3, 0.0)),
+            ] {
+                for phi in [0.0, 1.0] {
+                    let ((a, fa), (b, fb)) = probe_bore_seamed(d, windows, phi);
+                    let hull = crate::cover::chart_hull(&a, fa).map(|h| h.u);
+                    let faces = faces_meet((&a, fa), (&b, fb), band).unwrap();
+                    let across = touch_reach_of(&faces, &line, band).unwrap().across;
+                    let said = door_said(&verify_distinct(&a, fa, &b, fb, DeclarationRead::Moot, band));
+                    eprintln!(
+                        "Q5 bands {bands} windows {windows:?} phi {phi}: hull u {hull:?}; across {across:?}; door: {}",
+                        &said[..said.len().min(140)]
+                    );
+                }
+            }
+        }
+    }
+
+    /// PROBE Q1: a torus patch and its complement (the same loop, the
+    /// other side) against a coaxial bore tangent on the outer equator.
+    #[test]
+    fn review2_probe_q1_a_torus_patch_and_its_complement_read_one_hull() {
+        use crate::boxes::tests::{torus_wall, torus_wall_clockwise};
+        use geom_core::Vec3;
+        let band = Band::linear(Tol::witness()).unwrap();
+        let circle = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(2.5),
+            Vec3::unit_x(),
+        );
+        for vs in [(0.0, 0.3), (-0.3, 0.0), (0.1, 0.4), (-0.3, 0.3)] {
+            for (what, clockwise) in [("patch", false), ("complement", true)] {
+                let make = if clockwise { torus_wall_clockwise } else { torus_wall };
+                let (t, ft) = make(
+                    Point3::origin(),
+                    Vec3::unit_z(),
+                    Vec3::unit_x(),
+                    2.0,
+                    0.5,
+                    (-0.5, 0.5),
+                    vs,
+                );
+                let hull = crate::cover::chart_hull(&t, ft);
+                eprintln!(
+                    "Q1 {what} v {vs:?}: hull u {:?} v {:?} sense {}",
+                    hull.as_ref().map(|h| h.u),
+                    hull.as_ref().map(|h| h.v),
+                    t.proven_face(ft).sense()
+                );
+                for zs in [(0.0, 0.2), (-0.2, 0.0)] {
+                    for wall_sense in [false, true] {
+                        let (w, fw) = probe_wall(2.5, (-0.3, 0.3), zs, wall_sense);
+                        let faces = match faces_meet((&t, ft), (&w, fw), band) {
+                            Ok(f) => f,
+                            Err(e) => {
+                                eprintln!("Q1 {what} v {vs:?} wall z {zs:?}: faces_meet {e:?}");
+                                continue;
+                            }
+                        };
+                        let across = touch_reach_of(&faces, &circle, band).map(|r| r.across);
+                        let door = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            door_said(&verify_distinct(&t, ft, &w, fw, DeclarationRead::Moot, band))
+                        }));
+                        eprintln!(
+                            "Q1 {what} v {vs:?} wall z {zs:?} sense {wall_sense}: across {across:?}; door: {door:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// The near-equal bore with the wall's chart turned `phi` about z
+    /// (its seam moved), the wall's angles stated in space.
+    fn probe_bore_seamed(
+        d: f64,
+        (wall, bore): ((f64, f64), (f64, f64)),
+        phi: f64,
+    ) -> ((Body<f64>, FaceKey), (Body<f64>, FaceKey)) {
+        use crate::test_support_fixtures::{CylFrame, CylKey, cyl_wall_sheet_keyed};
+        use geom_core::Vec3;
+        let tol = Tol::witness();
+        let sheet = |x: f64, radius: f64, turn: f64, us: (f64, f64), zs: (f64, f64), sense: bool| {
+            let mut body = Body::<f64>::new();
+            let frame = CylFrame {
+                origin: Point3::new(x, 0.0, 0.0),
+                axis: Vec3::unit_z(),
+                radius,
+                u_ref: Vec3::new(turn.cos(), turn.sin(), 0.0),
+            };
+            let (face, _) = cyl_wall_sheet_keyed(
+                &mut body,
+                frame,
+                CylKey::Bare,
+                (us.0 - turn, us.1 - turn),
+                zs,
+                tol,
+            );
+            crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+            crate::test_support_fixtures::set_sheet_sense(&mut body, face, sense, tol);
+            (body, face)
+        };
+        (
+            sheet(0.0, 1.0, phi, wall, (0.0, 1.0), true),
+            sheet(d, 1.0 - d, 0.0, bore, (0.2, 0.8), false),
+        )
+    }
+
+    /// PROBE Q3: P1 at further walls: seams anywhere, near-whole turns,
+    /// walls far on both sides.
+    #[test]
+    fn review2_probe_q3_wrapping_walls_with_seams_anywhere() {
+        use core::f64::consts::{PI, TAU};
+        let band = Band::linear(Tol::witness()).unwrap();
+        eprintln!("Q3 band zero {} escalate {}", band.zero(), band.escalate());
+        let line = geom::Curve3::Line(geom::Line {
+            origin: Point3::new(1.0, 0.0, 0.0),
+            dir: geom_core::UnitVec3::exact_z(),
+        });
+        let g = 0.5 * band.escalate();
+        for bands in [100.0, 1e4] {
+            let d = bands * band.escalate();
+            for wall in [
+                (-0.5, 1e-3),
+                (-3.0, 1e-3),
+                (-5.0, 1e-3),
+                (-6.2, 1e-3),
+                (-6.28, 1e-3),
+                (-TAU + 1e-3 + 1e-6, 1e-3),
+                (-TAU + 1e-3 + g, 1e-3),
+                (-1e-3, 5.0),
+                (-1e-3, 6.2),
+                (-3.0, 3.0),
+                (-PI, PI),
+                (0.0, TAU),
+                (-TAU, 0.0),
+                (-1.0, TAU - 1.0),
+            ] {
+                for phi in [0.0, 1.0, 3.0, -2.0, PI] {
+                    for bore in [(-1e-3, 0.3), (-0.3, 1e-3)] {
+                        let windows = (wall, bore);
+                        let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            let ((a, fa), (b, fb)) = probe_bore_seamed(d, windows, phi);
+                            let hull = crate::cover::chart_hull(&a, fa).map(|h| h.u);
+                            let faces = faces_meet((&a, fa), (&b, fb), band).unwrap();
+                            let across = touch_reach_of(&faces, &line, band).unwrap().across;
+                            let door = verify_distinct(&a, fa, &b, fb, DeclarationRead::Moot, band);
+                            (hull, across, door_said(&door))
+                        }));
+                        match got {
+                            Ok((hull, across, door)) => eprintln!(
+                                "Q3 bands {bands} wall {wall:?} phi {phi} bore {bore:?}: hull u {hull:?}; across {across:?}; door: {door}"
+                            ),
+                            Err(_) => eprintln!(
+                                "Q3 bands {bands} wall {wall:?} phi {phi} bore {bore:?}: PANIC"
+                            ),
+                        }
+                    }
+                }
+            }
+        }
+    }
+
 
     /// **The interiors read places the line on each face whatever its
     /// carrier** ([`locus_through_both_faces`]): two cylinder sheets
