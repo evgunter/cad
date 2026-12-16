@@ -17727,6 +17727,11 @@ impl Psi {
                 let Some(j) = run else {
                     return Some(off(root));
                 };
+                if let Some(path) = std::env::var_os("TMP_LOG") {
+                    use std::io::Write;
+                    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).expect("log");
+                    writeln!(f, "TMPRJB test={}", std::thread::current().name().unwrap_or("?")).expect("write");
+                }
                 let onward = |q: Point3<Interval>| {
                     enclosure_sign_as(t.dot(p - q) * at(j.onward), SELF_INTERSECTION_GRAPH)
                 };
@@ -38022,6 +38027,47 @@ mod presentation_rows {
                 );
             }
         }
+    }
+
+    /// PROBE (review B): the disc at 2δ = 1.1ε and 0.9ε.
+    #[test]
+    fn probe_review_b_junction_presents_at_point_nine_not_one_point_one() {
+        let eps = Tol::witness().eps();
+        let s = floor();
+        let local = both_arcs();
+        let axis = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+        let mut out = Vec::new();
+        for k in [0.45, -0.45, 0.5, -0.5, 0.55, -0.55] {
+            let d = k * eps;
+            let flat = Curve3::ellipse(
+                Point3::new(iv0(d), iv0(0.0), iv0(0.0)),
+                axis(0.0, 0.0, -1.0),
+                geom_core::Size::fixture(iv0(1.0)),
+                geom_core::Size::fixture(iv0(0.5)),
+                axis(1.0, 0.0, 0.0),
+            )
+            .expect("the half-ellipse");
+            let mut disc = halves(true, 11, Some((flat, core::f64::consts::PI)));
+            let upper = disc.edges[0].arc.as_mut().expect("the upper arc");
+            upper.0 = Curve3::circle(
+                origin(),
+                axis(0.0, 0.0, 1.0),
+                geom_core::Size::fixture(iv0(1.0 - d)),
+                axis(1.0, 0.0, 0.0),
+            );
+            let disc = disc.with_runs();
+            let presented = matches!(
+                at_the_vertex_alone(&s, &disc, &local),
+                Ok(Presentation::Of(_))
+            );
+            out.push((k, presented));
+        }
+        eprintln!("PROBE {out:?}");
+        assert_eq!(
+            out.iter().map(|&(_, p)| p).collect::<Vec<_>>(),
+            vec![true, true, true, true, false, false],
+            "{out:?}"
+        );
     }
 
     /// **A run through a vertex alone is read off two conics under a
