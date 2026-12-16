@@ -351,3 +351,8 @@ evidence. (EMBEDCONE orchestrator)
   - Not built now, each to be a row: a certificate-named axis; one face's chart-apart pair read over its hull (that one would extend ERROR-DESIGN E7, so it would go to Ev if ever built).
   - Routed: the ε 1e-12 cap-against-wall `Departure` on the tilted elbows, pre-existing on main.
   - `loft-cut` dispatched (implementer, single FULL).
+- 2026-12-16 — **PR 9447 merged** (`funnel-rest`, tracker only; orchestrator's read). The lean-funnel row closes: nothing left is its class.
+  - The lane's code fix, a "reach rule" for `split_axis`, was backed out: it turned 8 `sweep` slow rows red, five of them cone-apex rows that stay red even with the fraction rule kept at zero-speed stations.
+  - Filed P1 (`design: true`) `a-cone-cell-whose-speed-varies-eightfold-is-halved-by-window-fraction-…`. It is the same function and the same 8× reading as the loft elbow's decision, so the loft-cut lane is told to run those five rows early. If the pinch and the cone pull the rule apart, one design fork will cover both rows.
+  - The cut tips and the 1e-12 floor refusals went to EMBEDCONE (P2 filed, and a dated section on its stuck-pair row).
+  - The lane closed EMBEDCONE's `a-needle-funnel-cut-at-its-apex-runs-out-of-pairs-…` because lint required it once its trigger fired. **EMBEDCONE should check this close.**
