@@ -42,13 +42,13 @@ projectors settle on the cosine or where an iterate repeats, and
 otherwise stop short with their best iterate, which limb 1 reads at
 the band (`work/sectarms/a-chart-limb-1-foot-refuses-a-pose-far-from-the-origin.md`).
 Measured with `carry_rows::listed_at` at ε 1e-9, release builds, base
-`9ace174d` against the unit's head:
+`e31ee4e302` against the unit's head:
 
 | `s` | base | head |
 |---|---|---|
 | 100 | reads whole | reads whole |
-| 1000 | `Unaccounted { foot at t = 0.375 would not converge (4.7e-13 m) }` | reads whole, 4.2 s |
-| 2000 | `Unaccounted { foot at t = 0.25, 5.1e-13 m }` | reads whole, 4.9 s |
+| 1000 | `Unaccounted { foot at t = 0.375 would not converge (4.7e-13 m) }` | reads whole, 4.4 s |
+| 2000 | `Unaccounted { foot at t = 0.25, 5.1e-13 m }` | reads whole, 5.1 s |
 
 The carry row (`a_rim_arc_is_carried_as_its_reading_fitted_it_with_its_pad_in_metres`)
 no longer cites this file; it still reads `s ≤ 10`, and whether the

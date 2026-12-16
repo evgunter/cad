@@ -108,7 +108,7 @@ within the zero it passes, past it it is the straddle `[0, d]`, an
 undecided located refusal, never a definite miss (DESIGN
 `[tolerance.recourse]` (iv)).
 
-Measured, release builds, base `9ace174d` against the unit's head:
+Measured, release builds, base `e31ee4e302` against the unit's head:
 
 | pose | base | head |
 |---|---|---|
