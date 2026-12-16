@@ -4626,6 +4626,9 @@ impl<T: Decide> CarriedSection<T> {
         // its arcs apart (C2's node end), though it read on one arc alone.
         let mut in_box = None;
         for b in self.components.iter().flat_map(|c| &c.boxes) {
+            // question-mark: not-a-search — `PadBox::holds` widens each box by the band's
+            // escalation and refuses only a site whose coordinate the scalar holds as no point, a
+            // desync, no band reading.
             if let Some(n) = b.node
                 && b.holds(p, band.escalate())?
             {

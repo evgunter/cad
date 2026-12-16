@@ -802,6 +802,8 @@ fn joinable<T: geom_brep::ScalarLanes>(
     let regularity = |diag| undecided(JoinReading::Regularity(diag));
     let p = body.linked_vertex_point(w, EntityId::HalfEdge(*h1), "start");
     for s in [surf_f, surf_g] {
+        // question-mark: hand-rolled — work/onecopy/question-mark-ladders-the-gate-registered.md:
+        // joinable's regularity read over the two surfaces, either of which answers None.
         if singular_at(s, p, band).map_err(regularity)? {
             return Ok(None);
         }
@@ -1390,6 +1392,8 @@ fn join_all<T: Decide + crate::props::AtRestPolicy>(
         let pass = Pass::of(body, free);
         let mut next = None;
         for (w, _) in body.vertices().filter(|&(w, _)| within(w)) {
+            // question-mark: not-a-search — join_all is a fixpoint: each join is read on the body
+            // the last one left.
             if let Some(j) = joinable(body, w, &pass, band).map_err(BooleanError::JoinUndecided)? {
                 next = Some((w, j));
                 break;
@@ -1408,6 +1412,8 @@ fn join_all<T: Decide + crate::props::AtRestPolicy>(
         if let Some(gone) = body.get_edge(join.gone) {
             dead.extend([gone.he_plus, gone.he_minus]);
         }
+        // question-mark: not-a-search — join_all is a fixpoint: each join is read on the body the
+        // last one left.
         join_one(body, w, &join, band, tol)?;
         complete_kept_faces(body, join.kept, tol);
         // A closed join's survivor is conventional unless another edge
