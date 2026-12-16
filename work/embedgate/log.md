@@ -633,3 +633,7 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-16 16:00Z (orchestrator): 9444's kernel job lost its runner a third time, about 80–85 minutes in each time. The 59b25c8361 run was cancelled by a push, so its 48 reds were partial; there is still no complete kernel run of the merge.
   - I cancelled the run's redundant slow-set re-run (the slow set already reported at 12:22Z) and re-ran the kernel job alone.
   - Asked the gate lane to look for resource starvation.
+- 2026-12-16 17:22Z (orchestrator): the gate lane sorted the 68 slow-set reds against the gate 1d77c0819f and wrote them into the landing census (the-at-rest-gate-certifies-embedding.md).
+  - Tally: 39 gate-before; 1 merge-new, the crossing-lofts carvetail pin, fixed on 9444 with the fold-free swung notch; 25 main-new tests the gate refuses; 3 unfinished on the gate after 40 minutes or more.
+  - The kernel job lost its runner a 4th time. Cause: a main-merge diff runs the whole kernel partition, 15,177 tests, on one runner, and it dies at 80–85 minutes; the partial run had covered 9,027.
+  - Instead I dispatched the nightly at a5e6247f6d (run 49857756573: ref input, force, writes nothing), for the full suite sharded, to diff against main's 05:23Z nightly.
