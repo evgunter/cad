@@ -1,15 +1,17 @@
 //! **The stop rule of a certify-and-refine loop.** A loop that refines
 //! until a certified bound clears its target stops, short of that, on
 //! one of two questions: is refinement still paying, and is the work
-//! bounded? Three loops answer both here, each keeping its own body, its
+//! bounded? Four loops answer both here, each keeping its own body, its
 //! own units and its own action on an idle round: the offset fit
 //! ([`crate::offset_fit`]), limb 2's hull subdivision
-//! (`ssi::certify::subdivide`) and limb 3's cover of a carrier at a rung
+//! (`ssi::certify::subdivide`), limb 3's cover of a carrier at a rung
 //! (`ssi::certify`, its bound the widest box still to halve, the one
-//! of the three whose stall is a backstop no row reaches), and, past
-//! this crate, the clearance engine's bracket of two faces that share
-//! nothing (`topo::clearance`'s `least_distance`), which takes the stall
-//! and a pair budget of its own. The
+//! whose stall is a backstop no row reaches), and, past this crate, the
+//! clearance engine's bracket of two faces that share nothing
+//! (`topo::clearance`'s `least_distance`, its bound the bracket's
+//! width). The bracket's round halves one cell of a pair on one axis,
+//! not the whole object, so its two idle rounds are weaker evidence
+//! that refinement has stopped paying than the other loops' are. The
 //! quadrature lanes in `props::quad` take the cumulative budget
 //! ([`Work`]) as their budget stop. None of those lanes takes the stall
 //! today: each splits a round's width into the
@@ -31,10 +33,14 @@
 //!   cuts), and a cumulative budget on all rounds together
 //!   ([`Work`]), which bounds the wait where the cap bounds only the
 //!   size.
-//! - **Precedence** ([`Descent::stop`], which every stop of the three
-//!   loops goes through): where a stall and a wall both end one round, the
-//!   stall speaks. It is the finding about the request; a wall says
-//!   only that the loop ran out before learning more.
+//! - **Precedence** ([`Descent::stop`]): where a stall and a wall both
+//!   end one round, the stall speaks. It is the finding about the
+//!   request; a wall says only that the loop ran out before learning
+//!   more. Every stop of the three loops in this crate goes through it.
+//!   The clearance bracket's stall does, and so does its pair budget
+//!   where a round refuses a split for it; a round that would not fit
+//!   the budget at all is not started, by the walk the bracket shares
+//!   with `topo::clearance`'s `min_separation`, and stops it as a wall.
 
 /// How many idle rounds in a row stop a loop: it stops on the second,
 /// so one is let pass.
@@ -48,7 +54,7 @@
 /// evidence that refinement has stopped paying: stopping on one would
 /// refuse loops that are still converging, and waiting for more pays a
 /// whole round each time for what the lowest bound already reports.
-pub const PATIENCE: usize = 2;
+pub(crate) const PATIENCE: usize = 2;
 
 /// The lowest certified bound a loop's rounds reached, what was
 /// reached on it, and how many rounds in a row have not lowered it.
@@ -94,7 +100,7 @@ impl<T> Descent<T> {
 
     /// How many rounds in a row, the last included, have not lowered
     /// the lowest finite bound.
-    pub fn idle(&self) -> usize {
+    pub(crate) fn idle(&self) -> usize {
         self.idle
     }
 
@@ -127,7 +133,7 @@ impl<T> Descent<T> {
 /// round by round. A round is admitted only if its cost fits in what is
 /// left, so the budget is never passed.
 #[derive(Clone, Copy, Debug)]
-pub struct Work {
+pub(crate) struct Work {
     budget: usize,
     spent: usize,
 }

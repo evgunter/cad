@@ -70,13 +70,14 @@ The decided reading (`[topology.tiers]`, `[tolerance.measure]`'s floor
 exit) is built. At the injectivity question's root, a pair of distinct
 faces that share nothing, left undecided below, has its least distance
 read as one bracket (`clearance::least_distance`), refined against the
-band over the pair's own cells. The bracket has a budget of its own
-(`DEFAULT_MAX_BRACKET_PAIRS`) and stops on `geom_brep::descent`'s stall.
-It reads the three outcomes of `[tolerance.measure]`, and none of them
-spends the walk's pair budget:
+band over the pair's own cells, in `min_separation`'s walk and bracket.
+The bracket has a budget of its own (`DEFAULT_MAX_BRACKET_PAIRS`) and
+stops on `geom_brep::descent`'s stall. It reads the three outcomes of
+`[tolerance.measure]`, and none of them spends the walk's pair budget:
 - a bracket wholly past the band parts the pair;
-- one wholly in the band, or holding its edge and no longer narrowing,
-  refuses typed as `EngineRefusal::BandGap`, carrying the bracket;
+- one wholly in the band, or with its lower end in the band when it
+  stalls, refuses typed as `EngineRefusal::BandGap`, carrying the
+  bracket;
 - one still straddling the edge with its lower end in the band when
   its own budget runs out is undecided at the budget, and refuses
   `EngineRefusal::BracketBudget`, carrying the bracket.
@@ -104,5 +105,13 @@ ONLY; runs 49662947567 and 49665968745, default ε):
   not this row's. It was "placed here by shape; not traced" above. Now
   traced, it is not here.
 
+Any other bracket reads `Open` and the pair goes to the walk, as on
+main. The commonest is two curved walls each over a whole turn, whose
+lower end is still zero when the bracket stalls: a share-nothing
+cylinder pair in the band still spends the walk's pair budget. That is
+`share-nothing-curved-walls-over-a-whole-turn-keep-a-bracket-lower-end-of-zero-so-they-spend-the-walks-budget`.
+
 This row's shape, two faces that share nothing at the band's width, is
-closed. Its witnesses are each carried by the rows named above.
+closed for plane pairs and the revolved notch the rows build; curved
+walls over a whole turn are the row just named. Its witnesses are each
+carried by the rows named above.

@@ -182,7 +182,7 @@ use std::rc::Rc;
 use bvh::{Aabb, Bvh};
 use geom::cover::Cover;
 use geom::{NurbsSurface, Surface};
-use geom_brep::descent::Descent;
+use geom_brep::descent::{Descent, Stop};
 use geom_brep::{Channel, ChartAxis, Pcurve};
 use geom_core::interval::Interval;
 use geom_core::k_stats::{self, decide};
@@ -727,9 +727,13 @@ pub enum EngineRefusal {
     },
     /// **Two faces that share nothing, their least distance at the
     /// band**: one bracket of it, refined against the band
-    /// ([`least_distance`]), that sits wholly in the band, or that holds
-    /// the band's edge where refinement no longer narrows it. Either way
-    /// the band decides nothing of the two faces, as for a [`Self::Sliver`].
+    /// ([`least_distance`]), that sits wholly in the band, or whose lower
+    /// end is in the band when its refinement stalls. A stall is two
+    /// levels running that did not narrow the bracket, each halving one
+    /// cell of one pair on one axis, or no pair left to halve: weak
+    /// evidence that it would not narrow further, so a bracket whose upper
+    /// end is past the band may hold a pair a deeper bracket would part.
+    /// The band decided nothing of the two faces at the bracket shown.
     BandGap {
         /// The funnel site the bracket was read at.
         predicate: &'static str,
@@ -738,7 +742,9 @@ pub enum EngineRefusal {
         /// Its face on the second side.
         b: FaceKey,
         /// The bracket of the two faces' least distance, `(lo, hi)` in
-        /// metres.
+        /// metres, as it stood when it was wholly in the band or stalled:
+        /// its lower end in the band, its upper end the least witnessed,
+        /// which may be far past it.
         separation: (f64, f64),
     },
     /// **Two faces that share nothing, their least distance undecided at
@@ -993,9 +999,9 @@ impl EngineRefusal {
                 second(f)?;
                 write!(
                     f,
-                    ", which share nothing, lies in [{lo:e}, {hi:e}] m, in or across the edge of \
-                     {predicate}'s ambiguity band where refinement no longer narrows it, so the \
-                     band decides nothing of them"
+                    ", which share nothing, lies in [{lo:e}, {hi:e}] m, its lower end inside \
+                     {predicate}'s ambiguity band when the bracket was wholly in it or its \
+                     refinement stalled, so the band decided nothing of them"
                 )
             }
             Self::BracketBudget {
@@ -2288,6 +2294,15 @@ trait Question<T: Real> {
     /// budget: none of it is started, and each question counts it by what
     /// it means for that question's answer.
     fn overflow(&mut self, receipt: &mut CellReceipt, frontier: Vec<Task>);
+
+    /// A level is done and `next` is the one after it, empty where none
+    /// is left: `Break` when the question has its answer between levels.
+    /// Only a bracket refined against the band has one there
+    /// ([`Against::after_level`]).
+    fn level(&mut self, next: &[Task]) -> ControlFlow<()> {
+        let _ = next;
+        ControlFlow::Continue(())
+    }
 }
 
 /// One walk's running state, as a [`Question`] reads and extends it.
@@ -2389,6 +2404,10 @@ fn walk<T: Real, Q: Question<T>>(
             }
         }
         frontier = core::mem::take(&mut w.next);
+        if q.level(&frontier).is_break() {
+            w.receipt.abandoned += frontier.len();
+            break;
+        }
     }
     (w.receipt, deepest)
 }
@@ -3166,9 +3185,12 @@ where
                     (task.j, y),
                     &mut self.region,
                     (bound, band),
-                    (walk.budgets.max_cell_depth, DEFAULT_MAX_BRACKET_PAIRS),
+                    Budgets {
+                        max_cell_pairs: DEFAULT_MAX_BRACKET_PAIRS,
+                        ..walk.budgets
+                    },
                 ) {
-                    Least::Apart => None,
+                    Least::Parted => None,
                     Least::AtBand(separation) => Some(EngineRefusal::BandGap {
                         predicate: bound.predicate(),
                         a: x.face,
@@ -3980,6 +4002,7 @@ pub fn min_separation<T: geom_brep::ScalarLanes + CertifiedBounds>(
             poison: None,
             region: RegionMemo::at(band),
             faces: WindowFaces::of(&wa, &wb),
+            against: None,
         };
         for (i, j, _) in &roots {
             if let (Some(x), Some(y), Some(&ca), Some(&cb)) =
@@ -4099,6 +4122,14 @@ fn root_separations<T: Real>(
 /// once some pair has witnessed one, the floor every pair not
 /// discharged is priced into, the enclosure that did not evaluate, if
 /// one did not, and the region readings the walk took.
+///
+/// One walk answers two questions with it: [`min_separation`]'s, which
+/// refines the bracket to its budget, and [`least_distance`]'s, which
+/// refines it against the band ([`Against`]) and stops when the band
+/// decides it. The floor is the same in both: a pair the walk cannot
+/// split, or will not start, is priced into it and stays priced in for
+/// the rest of the walk, so no level's bracket forgets a pair that was
+/// never separated.
 struct Bracket {
     hi: Option<f64>,
     floor: f64,
@@ -4106,6 +4137,9 @@ struct Bracket {
     region: RegionMemo,
     /// What a poisoned abandoned pair is named by.
     faces: WindowFaces,
+    /// Where the bracket is refined against the band: `None` is
+    /// [`min_separation`]'s, refined to its budget.
+    against: Option<Against>,
 }
 
 impl Bracket {
@@ -4113,6 +4147,13 @@ impl Bracket {
     /// hold a smaller separation than the incumbent.
     fn above(&self, lo: f64) -> bool {
         self.hi.is_some_and(|hi| lo >= hi)
+    }
+
+    /// The indices `task`'s windows are read by in the region memo: the
+    /// walk's own, but for a bracket against the band, whose walk holds
+    /// one window a side and whose memo is the bound question's.
+    fn keys(&self, task: &Task) -> (usize, usize) {
+        self.against.as_ref().map_or((task.i, task.j), |a| a.keys)
     }
 
     /// Whether either cell of a pair is decided outside its face.
@@ -4182,42 +4223,87 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
         y: &Window<'_, T>,
     ) -> ControlFlow<()> {
         let pair = task.pair;
+        let (i, j) = self.keys(&task);
         let sep = separation(&pair.a.enc, &pair.b.enc);
         if poisoned(sep) {
-            self.poison = Some(MinSeparationRefusal::PoisonEnclosure {
-                a: x.face,
-                b: y.face,
-            });
+            match &mut self.against {
+                // A lower bound that does not certify parts nothing and
+                // types nothing: the bound question's walk reads the pair.
+                Some(against) => against.verdict = Some(Least::Open),
+                None => {
+                    self.poison = Some(MinSeparationRefusal::PoisonEnclosure {
+                        a: x.face,
+                        b: y.face,
+                    });
+                }
+            }
             return ControlFlow::Break(());
         }
+        // Against the band the pair's lower bound is the better of its
+        // boxes' separation and its supports' gap ([`lower_end`]).
+        let lo = match self.against {
+            Some(_) => lower_end((&x.surface, pair.a), (&y.surface, pair.b), sep),
+            None => sep.lo(),
+        };
         // Every examined pair may tighten the upper bound, INCLUDING the
         // ones dropped below: a pair that cannot hold the minimum still
         // witnesses a separation of the faces.
-        self.witness((task.i, x, pair.a), (task.j, y, pair.b));
-        if self.above(sep.lo()) {
+        self.witness((i, x, pair.a), (j, y, pair.b));
+        if self.above(lo) {
             walk.receipt.discharged += 1;
             return ControlFlow::Continue(());
         }
         // **Off the face.** A cell decided outside its face holds no
         // point of it, so the pair is a leaf that neither floors the
         // bracket nor is refined.
-        if self.outside((task.i, x, pair.a), (task.j, y, pair.b)) {
+        if self.outside((i, x, pair.a), (j, y, pair.b)) {
             walk.receipt.discharged += 1;
             walk.receipt.outside += 1;
             return ControlFlow::Continue(());
         }
+        // **Past the band**, against it: a leaf, priced into the floor and
+        // not refined. Refining against the band, and not to a
+        // resolution, is this.
+        if self.against.as_ref().is_some_and(|a| a.parts(lo)) {
+            self.floor = self.floor.min(lo);
+            walk.receipt.discharged += 1;
+            return ControlFlow::Continue(());
+        }
         // A pair the walk cannot split — at the depth floor, past the
         // pair budget, or on the `f64` grid — is REFUSED: it was
-        // examined, and its own `separation_lo` floors the bracket.
-        if walk
-            .split(task, |floor| {
-                split(pair, x, y, floor).map(|(lo, hi)| [lo, hi])
-            })
-            .is_err()
-        {
-            self.floor = self.floor.min(sep.lo());
+        // examined, and its own lower bound floors the bracket.
+        match walk.split(task, |floor| {
+            split(pair, x, y, floor).map(|(lo, hi)| [lo, hi])
+        }) {
+            Ok(()) => {
+                if let Some(against) = &mut self.against {
+                    against.halved = against.halved.min(lo);
+                }
+            }
+            Err(stop) => {
+                self.floor = self.floor.min(lo);
+                if let Some(against) = &mut self.against {
+                    against.spent |= matches!(stop, CellBudget::Pairs { .. });
+                }
+            }
         }
         ControlFlow::Continue(())
+    }
+
+    /// Against the band, the bracket is read at the end of every level
+    /// ([`Against::after_level`]); refined to its budget, it never is.
+    fn level(&mut self, next: &[Task]) -> ControlFlow<()> {
+        let (floor, hi) = (self.floor, self.hi);
+        let Some(against) = &mut self.against else {
+            return ControlFlow::Continue(());
+        };
+        match against.after_level(floor, hi, next.is_empty()) {
+            Some(verdict) => {
+                against.verdict = Some(verdict);
+                ControlFlow::Break(())
+            }
+            None => ControlFlow::Continue(()),
+        }
     }
 
     /// **The bracket ABANDONS a level that does not fit**: none of it
@@ -4226,7 +4312,17 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
     /// of "honest at any budget". Not refused for the budget: this door
     /// refuses nothing for one. A pair whose separation is [`poisoned`]
     /// is refused as [`Self::pair`] refuses it.
+    ///
+    /// Against the band the level is the children of pairs the last
+    /// level halved, and their parents' lower bounds are already in the
+    /// bracket's lower end ([`Against::after_level`]), so it is read as
+    /// it stands: undecided at the budget ([`Against::at_budget`]).
     fn overflow(&mut self, receipt: &mut CellReceipt, frontier: Vec<Task>) {
+        if let Some(against) = &mut self.against {
+            receipt.abandoned += frontier.len();
+            against.verdict = Some(against.at_budget(self.hi));
+            return;
+        }
         for task in frontier {
             let sep = separation(&task.pair.a.enc, &task.pair.b.enc);
             if poisoned(sep) {
@@ -4252,10 +4348,15 @@ fn poisoned(sep: Interval) -> bool {
 
 /// **How many cell pairs one bracket of two faces that share nothing
 /// reads at most** ([`least_distance`]): its own budget, apart from the
-/// walk's [`Budgets::max_cell_pairs`]. A recorded run dial, not a
-/// derivation: a bracket that holds the band's edge stalls in a few
-/// levels, and one still straddling the band's edge here refuses as
-/// undecided at the budget ([`EngineRefusal::BracketBudget`]).
+/// walk's [`Budgets::max_cell_pairs`], and counted in no receipt of the
+/// walk's. A recorded run dial, not a derivation: a bracket that holds
+/// the band's edge stalls in a few levels, and one still straddling the
+/// band's edge here refuses as undecided at the budget
+/// ([`EngineRefusal::BracketBudget`]).
+///
+/// A constant and not a field of [`Budgets`]: those are the walk's two
+/// dials, which callers set by struct literal at about a hundred sites
+/// across the crates, and the bracket's budget is not the walk's.
 pub const DEFAULT_MAX_BRACKET_PAIRS: usize = 4_096;
 
 /// What the least distance of two faces that share nothing, refined
@@ -4263,36 +4364,45 @@ pub const DEFAULT_MAX_BRACKET_PAIRS: usize = 4_096;
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Least {
     /// Its lower end is decided past the band: the faces are apart.
-    Apart,
-    /// The bracket `(lo, hi)` sits wholly in the band, or holds the
-    /// band's edge where refinement no longer narrows it.
+    Parted,
+    /// The bracket `(lo, hi)` sits wholly in the band, or its lower end
+    /// is in the band when its refinement stalls: two levels running
+    /// that did not narrow it, each halving one cell of one pair on one
+    /// axis, or no pair left to halve. A stall is weak evidence that the
+    /// bracket would not narrow further ([`geom_brep::descent`]).
     AtBand((f64, f64)),
     /// The bracket `(lo, hi)` still straddles the band's edge, its lower
     /// end in the band, when its budget runs out: undecided at the
     /// budget.
     Undecided((f64, f64)),
-    /// None of these: the bracket reaches down to within ε of a
-    /// coincidence, or a lower bound does not certify. The walk reads
-    /// the pair.
+    /// None of these, and the bound question's walk reads the pair. The
+    /// commonest is a stall with the lower end still at zero: two
+    /// curved faces' cells over a whole turn (two coaxial walls, say)
+    /// keep a lower end of zero for the few levels the stall waits, so
+    /// such a pair is not decided here at any distance and spends the
+    /// walk's budget. The rest: a bracket within ε of a coincidence, a
+    /// lower bound that does not certify, and a bracket with no upper
+    /// end that does not part.
     Open,
 }
 
 /// **The least distance of two faces that share nothing, as one bracket
 /// refined against the band** (`[topology.tiers]`, `[tolerance.measure]`).
 ///
-/// The bracket is the two faces' own, read in a subdivision of its own
-/// rather than off the cells a walk holds. Its lower end is the least,
-/// over the cell pairs that may hold the faces' least distance, of each
-/// pair's lower bound ([`lower_end`]); a cell decided outside its face
-/// holds none of it. Its upper end is the least separation of two
-/// centre stations each placed on its face ([`bracket_witness`]), as
-/// [`min_separation`]'s is.
-/// A pair whose lower bound is decided past the band is a leaf, and so
-/// is one whose lower bound reaches the upper end already witnessed:
-/// neither is refined, which is what refining against the band, and not
-/// to a resolution, is. Every other pair is halved, a level at a time,
-/// and each level's bracket is kept only where it narrows the one
-/// before (each end a true bound, so the narrower of two is).
+/// The bracket is the two faces' own, read in a walk of its own rather
+/// than off the cells the bound question's walk holds, and it is
+/// [`min_separation`]'s bracket ([`Bracket`]) in [`walk`], refined
+/// against the band ([`Against`]). Its lower end is the least, over the
+/// cell pairs that may hold the faces' least distance, of each pair's
+/// lower bound ([`lower_end`]); a cell decided outside its face holds
+/// none of it, and a pair the walk refused or decided past the band
+/// stays in it for the rest of the walk. Its upper end is the least
+/// separation of two centre stations each placed on its face
+/// ([`Bracket::witness`]). A pair whose lower bound is decided past the
+/// band is a leaf, and so is one whose lower bound reaches the upper end
+/// already witnessed: neither is refined, which is what refining against
+/// the band, and not to a resolution, is. Every other pair is halved, a
+/// level at a time.
 ///
 /// After each level the bracket is decided at `bound`'s site, against
 /// its lower end and the band. `[tolerance.measure]`'s deciding
@@ -4300,23 +4410,24 @@ enum Least {
 /// when it lies wholly in the band, and is a refusal carrying the
 /// enclosure when it is still undecided at the budget. So the bracket
 /// reads:
-/// - **wholly past the band** ([`Sign::Positive`]): [`Least::Apart`];
-/// - **wholly in it** (a terminal sliver), or holding its edge where
-///   refinement no longer narrows it ([`geom_brep::descent`]'s stall:
-///   two levels running that do not narrow it, or no pair left to halve)
-///   with its lower end in the band: [`Least::AtBand`];
+/// - **wholly past the band** ([`Sign::Positive`]): [`Least::Parted`];
+/// - **wholly in it** (a terminal sliver), or with its lower end in the
+///   band when its refinement stalls ([`geom_brep::descent`]'s stall):
+///   [`Least::AtBand`];
 /// - **straddling the edge, its lower end in the band, when a level
-///   would take it past `max_pairs`** (the question's is
+///   would take it past `budgets.max_cell_pairs`** (the question's is
 ///   [`DEFAULT_MAX_BRACKET_PAIRS`]): undecided at the budget,
 ///   [`Least::Undecided`];
-/// - **within ε of zero** (its upper end, or a stalled or budgeted lower
-///   end): [`Least::Open`], since a coincidence is the walk's to
-///   witness. So is a lower bound that does not certify, and a bracket
-///   with no upper end that does not part.
+/// - **anything else** ([`Least::Open`]): the walk reads the pair.
 ///
 /// The faces are parted on the lower end alone: each pair's lower bound
 /// is a certified bound on the separation of its cells, whose union
 /// holds both faces' points but for cells decided outside them.
+///
+/// **Not on any receipt.** The bracket's cell pairs are counted in no
+/// [`CellReceipt`] of the bound question's: a share-nothing pair the
+/// bracket decides is one leaf of that walk, at its root cells. What
+/// bounds the bracket's own work is its pair budget, per pair of faces.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs); no bracket of T is branched on
 fn least_distance<T: geom_brep::ScalarLanes + CertifiedBounds>(
@@ -4324,161 +4435,180 @@ fn least_distance<T: geom_brep::ScalarLanes + CertifiedBounds>(
     (j, y): (usize, &Window<'_, T>),
     region: &mut RegionMemo,
     (bound, band): (ClearanceBound, Band),
-    (max_cell_depth, max_pairs): (u32, usize),
+    budgets: Budgets,
 ) -> Least {
     let Some(c) = bound.lower() else {
         return Least::Open;
     };
-    let read = |lo: f64, hi: f64| {
-        // from_f64: concrete — the bracket's two ends, each a certified bound's outer end
-        decide(
-            bound.predicate(),
-            Margin::of(Interval::from_bounds(lo, hi) - c),
+    let mut q = Bracket {
+        hi: None,
+        floor: f64::INFINITY,
+        poison: None,
+        region: core::mem::replace(region, RegionMemo::at(band)),
+        faces: WindowFaces(vec![x.face], vec![y.face]),
+        against: Some(Against {
+            keys: (i, j),
+            predicate: bound.predicate(),
+            c,
             band,
-        )
+            lower: f64::NEG_INFINITY,
+            halved: f64::INFINITY,
+            descent: None,
+            spent: false,
+            verdict: None,
+        }),
     };
-    let mut level = vec![CellPair {
-        a: Cell::of(x),
-        b: Cell::of(y),
-        depth: 0,
-        fresh: false,
-    }];
-    let (mut lower, mut upper) = (f64::NEG_INFINITY, None::<f64>);
-    let mut descent = None;
-    let mut spent = 0usize;
-    loop {
-        spent += level.len();
-        if spent > max_pairs {
-            return match upper {
-                Some(hi) if matches!(read(lower, lower), Err(e) if e.terminal_sliver) => {
-                    Least::Undecided((lower, hi))
-                }
-                _ => Least::Open,
-            };
+    let root = Task {
+        k: 0,
+        i: 0,
+        j: 0,
+        pair: CellPair {
+            a: Cell::of(x),
+            b: Cell::of(y),
+            depth: 0,
+            fresh: false,
+        },
+        open: Open {
+            below: true,
+            above: false,
+        },
+    };
+    let receipt = CellReceipt {
+        candidates: 1,
+        ..CellReceipt::default()
+    };
+    let (xs, ys) = (core::slice::from_ref(x), core::slice::from_ref(y));
+    walk(budgets, receipt, vec![root], xs, ys, &mut q);
+    *region = q.region;
+    // Every way out of the walk reads the bracket: a level read at its
+    // end (the last with nothing left to halve), a level that does not
+    // fit, and a pair that does not certify.
+    let Some(verdict) = q.against.and_then(|a| a.verdict) else {
+        unreachable!("kernel defect: the bracket against the band left its walk unread")
+    };
+    verdict
+}
+
+/// **A bracket refined against the band**: what [`Bracket`] carries in
+/// [`least_distance`]'s walk beyond the minimum's, and how it reads
+/// itself at the end of each level.
+struct Against {
+    /// The region memo's indices of the two faces' windows.
+    keys: (usize, usize),
+    /// The funnel site the bracket is decided at.
+    predicate: &'static str,
+    /// The lower bound it is decided against.
+    c: Interval,
+    band: Band,
+    /// The bracket's lower end, as of the last level read: never lowered,
+    /// each level's being a true bound as well.
+    lower: f64,
+    /// The least lower bound of the pairs this level halved.
+    halved: f64,
+    /// Whether the bracket is still narrowing ([`geom_brep::descent`]).
+    descent: Option<Descent<()>>,
+    /// Whether a split was refused for the pair budget.
+    spent: bool,
+    /// What the bracket says, once a level or the budget decides it.
+    verdict: Option<Least>,
+}
+
+impl Against {
+    /// The bracket `(lo, hi)` decided against the bound and the band.
+    fn read(&self, lo: f64, hi: f64) -> Result<Sign, geom_core::Indeterminate> {
+        decide(
+            self.predicate,
+            Margin::of(Interval::from_bounds(lo, hi) - self.c),
+            self.band,
+        )
+    }
+
+    /// Whether a lower bound `lo` is decided past the band.
+    fn parts(&self, lo: f64) -> bool {
+        matches!(self.read(lo, lo), Ok(Sign::Positive))
+    }
+
+    /// Whether a lower bound `lo` is decided in the band.
+    fn in_band(&self, lo: f64) -> bool {
+        matches!(self.read(lo, lo), Err(e) if e.terminal_sliver)
+    }
+
+    /// The bracket read at its budget: undecided where its lower end is
+    /// in the band and an upper end is witnessed, open otherwise.
+    fn at_budget(&self, hi: Option<f64>) -> Least {
+        match hi {
+            Some(hi) if self.in_band(self.lower) => Least::Undecided((self.lower, hi)),
+            _ => Least::Open,
         }
-        let (mut leaves, mut halved) = (f64::INFINITY, f64::INFINITY);
-        let mut next = Vec::new();
-        for pair in level {
-            if region.ask(false, i, x, pair.a) == CellRegion::Outside
-                || region.ask(true, j, y, pair.b) == CellRegion::Outside
-            {
-                continue;
-            }
-            let Some(lo) = lower_end(&x.surface, pair.a, &y.surface, pair.b) else {
-                return Least::Open;
-            };
-            bracket_witness(region, (i, x, pair.a), (j, y, pair.b), &mut upper);
-            if upper.is_some_and(|hi| lo >= hi) {
-                continue;
-            }
-            if matches!(read(lo, lo), Ok(Sign::Positive)) {
-                leaves = leaves.min(lo);
-                continue;
-            }
-            match split(pair, x, y, max_cell_depth) {
-                Ok((p, q)) => {
-                    halved = halved.min(lo);
-                    next.extend([p, q]);
-                }
-                Err(_) => leaves = leaves.min(lo),
-            }
-        }
-        let cells = upper.map_or(leaves.min(halved), |hi| leaves.min(halved).min(hi));
+    }
+
+    /// **A level is done**: `floor` priced the pairs it refused or
+    /// decided past the band, as every level before it did, `halved`
+    /// the pairs it split, and `hi` is the upper end witnessed so far.
+    /// The bracket is read and kept where it narrows; `exhausted` says
+    /// no pair is left to halve. `Some` when the reading decides it.
+    fn after_level(&mut self, floor: f64, hi: Option<f64>, exhausted: bool) -> Option<Least> {
+        let cells = floor.min(core::mem::replace(&mut self.halved, f64::INFINITY));
+        let cells = hi.map_or(cells, |hi| cells.min(hi));
         if !cells.is_finite() {
-            return Least::Open;
+            return Some(Least::Open);
         }
-        lower = lower.max(cells);
-        let Some(hi) = upper else {
-            if matches!(read(lower, lower), Ok(Sign::Positive)) {
-                return Least::Apart;
-            }
-            if next.is_empty() {
-                return Least::Open;
-            }
-            level = next;
-            continue;
-        };
-        match read(lower, hi) {
-            Ok(Sign::Positive) => return Least::Apart,
-            Ok(_) => return Least::Open,
-            Err(e) if e.terminal_sliver => return Least::AtBand((lower, hi)),
-            Err(e) if e.margin.is_invalid() => return Least::Open,
-            Err(_) => {}
-        }
-        let rounds = Descent::after(descent.take(), hi - lower, ());
-        if rounds.stop(next.is_empty(), None::<()>).is_some() {
-            let edge = matches!(read(lower, lower), Err(e) if e.terminal_sliver);
-            return if edge {
-                Least::AtBand((lower, hi))
+        self.lower = self.lower.max(cells);
+        let lower = self.lower;
+        let Some(hi) = hi else {
+            return if self.parts(lower) {
+                Some(Least::Parted)
+            } else if self.spent || exhausted {
+                Some(Least::Open)
             } else {
-                Least::Open
+                None
             };
+        };
+        let decided = match self.read(lower, hi) {
+            Ok(Sign::Positive) => Some(Least::Parted),
+            Ok(_) => Some(Least::Open),
+            Err(e) if e.terminal_sliver => Some(Least::AtBand((lower, hi))),
+            Err(e) if e.margin.is_invalid() => Some(Least::Open),
+            // Straddling the band's edge: read on, unless refinement has
+            // stopped paying or the budget is spent.
+            Err(_) => None,
+        };
+        if decided.is_some() {
+            return decided;
         }
-        descent = Some(rounds);
-        level = next;
+        let rounds = Descent::after(self.descent.take(), hi - lower, ());
+        match rounds.stop(exhausted, self.spent.then_some(())) {
+            Some(Stop::Stall) if self.in_band(lower) => Some(Least::AtBand((lower, hi))),
+            Some(Stop::Stall) => Some(Least::Open),
+            Some(Stop::Wall(())) => Some(self.at_budget(Some(hi))),
+            None => {
+                self.descent = Some(rounds);
+                None
+            }
+        }
     }
 }
 
 /// **A lower bound on the separation of two cells**: the better of the
-/// boxes' separation and the supports' gap along the best of
-/// [`support_separation`]'s directions, each a bound on the cells' least
-/// distance. `None` where the boxes' separation does not certify.
+/// boxes' separation `boxed`, certified and finite, and the supports' gap
+/// along the best of [`support_separation`]'s directions, each a bound
+/// on the cells' least distance.
 ///
 /// Each is taken at its low end: the gap's high end is no bound on the
-/// least distance. No built pair yet tells the two ends of the supports'
-/// gap apart. On the plane pairs, coaxial walls and revolved notch the
-/// rows read, they agree to within their reads' rounding, so a lower end
-/// taken off the high end reads the same verdict there; the low end is
-/// held by its argument, not by a row.
-fn lower_end(x: &Surface<Interval>, a: Cell, y: &Surface<Interval>, b: Cell) -> Option<f64> {
-    let boxed = separation(&a.enc, &b.enc);
-    if !boxed.is_certified() || !boxed.lo().is_finite() {
-        return None;
-    }
+/// least distance. The gap's two ends are two endpoints formed over a
+/// thin norm ([`support_gap`]), so they differ by rounding on every pair,
+/// and a lower end read off the high end is above the true one by those
+/// few ulps.
+fn lower_end(
+    (x, a): (&Surface<Interval>, Cell),
+    (y, b): (&Surface<Interval>, Cell),
+    boxed: Interval,
+) -> f64 {
     let (ha, hb) = (Hull::of(x, a), Hull::of(y, b));
-    let along = support_separation((x, a, &ha), (y, b, &hb))
+    support_separation((x, a, &ha), (y, b, &hb))
         .map(|(_, gap)| gap)
-        .filter(|gap| gap.is_certified() && gap.lo().is_finite());
-    Some(along.map_or(boxed.lo(), |gap| gap.lo().max(boxed.lo())))
-}
-
-/// **What a cell pair witnesses of two faces' least distance from
-/// above**, folded into `upper`: the separation of the cells' centre
-/// stations, where it certifies and each station is decided on its face,
-/// in a cell decided inside it or placed by its point door, as
-/// [`min_separation`]'s upper end is ([`Bracket::witness`]). A station
-/// placed `OnEdge` or `OnVertex` lies within the band of its face, so the
-/// upper end bounds the faces' least distance from above up to the band.
-/// Only the lower end parts a pair, so the upper end decides no parting:
-/// it caps the lower end, prunes the pairs that cannot hold a lesser
-/// distance, and says whether the bracket sits in the band.
-// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
-// (its own ledger paragraph in real.rs); no bracket of T is branched on
-fn bracket_witness<T: geom_brep::ScalarLanes + CertifiedBounds>(
-    region: &mut RegionMemo,
-    (i, x, a): (usize, &Window<'_, T>, Cell),
-    (j, y, b): (usize, &Window<'_, T>, Cell),
-    upper: &mut Option<f64>,
-) {
-    let (sa, sb) = (centre(a.u, a.v), centre(b.u, b.v));
-    let at = |w: &Window<'_, T>, (u, v): (f64, f64)| enclosure(&w.surface, (u, u), (v, v));
-    let stations = separation(&at(x, sa), &at(y, sb));
-    if !stations.is_certified()
-        || !stations.hi().is_finite()
-        || upper.is_some_and(|hi| stations.hi() >= hi)
-    {
-        return;
-    }
-    let mut on = |side_b, index, w: &Window<'_, T>, c: Cell, station| match region
-        .ask(side_b, index, w, c)
-    {
-        CellRegion::Inside => true,
-        CellRegion::Outside => false,
-        CellRegion::Undecided => Candidate::placed(region, side_b, index, w, station),
-    };
-    if on(false, i, x, a, sa) && on(true, j, y, b, sb) {
-        *upper = Some(stations.hi());
-    }
+        .filter(|gap| gap.is_certified() && gap.lo().is_finite())
+        .map_or(boxed.lo(), |gap| gap.lo().max(boxed.lo()))
 }
 
 /// **An enclosure's midpoint**, read off its two ends: the walk's one
@@ -9748,6 +9878,7 @@ mod trv_rows {
             poison: None,
             region: RegionMemo::at(Band::linear(Tol::witness()).unwrap()),
             faces: super::WindowFaces(vec![wa.face], vec![wb.face]),
+            against: None,
         }
     }
 
@@ -11501,12 +11632,12 @@ mod seated_windows {
     }
 }
 
-/// **The stop at two sites no built body reaches**, driven at the
-/// engine: a face its kind does not make injective, and a witness the
 /// **The bracket of two faces that share nothing, read directly**
 /// ([`least_distance`]) on hand-built pairs: two bricks' facing faces
-/// set a gap apart, and two coaxial cylinder walls; and through the
-/// injectivity question's own `pair`, two faces that touch.
+/// set a gap apart or crossing, two coaxial cylinder walls, and a cone
+/// against a brick's face at a shallow depth floor; and through the
+/// injectivity question's own `pair`, two faces that touch and the cone
+/// and the brick's face.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod bracket_rows {
@@ -11514,21 +11645,31 @@ mod bracket_rows {
 
     use super::{
         AtRefusal, Bound, Budgets, Candidate, Cell, CellPair, CellReceipt, ClearanceBound,
-        DEFAULT_MAX_BRACKET_PAIRS, DEFAULT_MAX_CELL_DEPTH, DischargeWidths, Least, LocalMemo, Open,
-        Question, RegionMemo, Shared, Side, Sweep, Task, Walk, Which, Window, WindowFaces, Windows,
-        least_distance, window_of,
+        DEFAULT_MAX_BRACKET_PAIRS, DEFAULT_MAX_CELL_DEPTH, DischargeWidths, EngineRefusal, Hull,
+        Least, LocalMemo, Open, Question, RegionMemo, Shared, Side, Sweep, Task, Walk, Which,
+        Window, WindowFaces, Windows, least_distance, lower_end, separation, split,
+        support_separation, window_of,
     };
-    use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, prism_z};
+    use crate::test_support_fixtures::{CylFrame, cone_cap, cyl_wall_sheet, prism_z};
     use crate::{Body, FaceKey};
-    use geom_core::{Band, Tol};
+    use geom_core::{Band, Bounds, Tol};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
     }
 
+    /// The bracket's budgets: the walk's depth floor `depth`, and the
+    /// question's pair budget `max_pairs`.
+    fn budgets(depth: u32, max_pairs: usize) -> Budgets {
+        Budgets {
+            max_cell_depth: depth,
+            max_cell_pairs: max_pairs,
+        }
+    }
+
     /// A unit brick over `x ∈ [x0, x0 + 1]`, `y ∈ [y0, y0 + 1]`,
-    /// `z ∈ [0, 1]`, with its faces at `x0` and at `x0 + 1`.
-    fn brick(x0: f64, y0: f64) -> (Body<f64>, FaceKey, FaceKey) {
+    /// `z ∈ [0, 1]`, with its faces at `y0`, at `x0` and at `x0 + 1`.
+    fn brick(x0: f64, y0: f64) -> (Body<f64>, [FaceKey; 3]) {
         let prism = prism_z::<f64>(
             &[
                 (x0, y0),
@@ -11541,8 +11682,8 @@ mod bracket_rows {
             Tol::witness(),
         );
         // Side `i` runs from corner `i` to corner `i + 1`.
-        let (near, far) = (prism.side_faces[3], prism.side_faces[1]);
-        (prism.body, near, far)
+        let s = prism.side_faces;
+        (prism.body, [s[0], s[3], s[1]])
     }
 
     fn window_of_face(body: &Body<f64>, face: FaceKey) -> Windows<'_, f64> {
@@ -11554,129 +11695,44 @@ mod bracket_rows {
         .unwrap()
     }
 
+    /// The bracket of two windows, read at the strict bound.
+    fn read(x: &Window<'_, f64>, y: &Window<'_, f64>, budgets: Budgets) -> Least {
+        least_distance(
+            (0, x),
+            (1, y),
+            &mut RegionMemo::at(band()),
+            (ClearanceBound::StrictlyPositive, band()),
+            budgets,
+        )
+    }
+
     /// The bracket of the far face of a brick at the origin and the near
     /// face of a brick `gap` past it, set `shift` along `y`, read with a
     /// budget of `max_pairs`.
     fn bracket(gap: f64, shift: f64, max_pairs: usize) -> Least {
-        let (a, _, far) = brick(0.0, 0.0);
-        let (b, near, _) = brick(1.0 + gap, shift);
+        let (a, [_, _, far]) = brick(0.0, 0.0);
+        let (b, [_, near, _]) = brick(1.0 + gap, shift);
         let (wa, wb) = (window_of_face(&a, far), window_of_face(&b, near));
-        least_distance(
-            (0, &wa.of[0]),
-            (0, &wb.of[0]),
-            &mut RegionMemo::at(band()),
-            (ClearanceBound::StrictlyPositive, band()),
-            (DEFAULT_MAX_CELL_DEPTH, max_pairs),
+        read(
+            &wa.of[0],
+            &wb.of[0],
+            budgets(DEFAULT_MAX_CELL_DEPTH, max_pairs),
         )
     }
 
-    /// **Facing faces read by their bracket against the band.** Two unit
-    /// bricks' facing faces, which share nothing, a gap apart:
-    /// - `K·ε/2` apart and aligned: the centre stations face each other,
-    ///   so the bracket sits wholly in the band at its root
-    ///   ([`Least::AtBand`]);
-    /// - `K·ε/2` apart and set `0.3` along `y`: no two centre stations
-    ///   face each other, so the bracket straddles the band's edge, its
-    ///   lower end holding the gap. At a budget of one pair it is still
-    ///   straddling when the budget runs out ([`Least::Undecided`]); at
-    ///   the question's budget its upper end stops narrowing (at `0.05`,
-    ///   measured) and it holds the edge ([`Least::AtBand`]);
-    /// - `2K·ε` apart, either way: [`Least::Apart`].
-    ///
-    /// Red where a bracket in the band or across its edge parts the pair,
-    /// where one undecided at its budget is read as in the band, or where
-    /// one past the band does not part.
-    #[test]
-    fn facing_faces_read_by_their_bracket_against_the_band() {
-        let (zero, k) = (band().zero(), band().escalate());
-        let half = 0.5 * k;
-        let got = bracket(half, 0.0, DEFAULT_MAX_BRACKET_PAIRS);
-        assert!(
-            matches!(got, Least::AtBand((lo, hi)) if zero < lo && hi <= k),
-            "aligned, K·ε/2 apart: wholly in the band: {got:?}"
-        );
-        let got = bracket(half, 0.3, 1);
-        assert!(
-            matches!(got, Least::Undecided((lo, hi)) if zero < lo && lo <= k && k < hi),
-            "offset, K·ε/2 apart, one pair: undecided at the budget: {got:?}"
-        );
-        let got = bracket(half, 0.3, DEFAULT_MAX_BRACKET_PAIRS);
-        assert!(
-            matches!(got, Least::AtBand((lo, hi)) if zero < lo && lo <= k && k < hi),
-            "offset, K·ε/2 apart: holds the band's edge and stalls: {got:?}"
-        );
-        for shift in [0.0, 0.3] {
-            let got = bracket(2.0 * k, shift, DEFAULT_MAX_BRACKET_PAIRS);
-            assert_eq!(got, Least::Apart, "2K·ε apart, shift {shift}");
-        }
-    }
-
-    /// **A face against itself is never apart.** The bracket's lower end
-    /// is zero and its centre stations coincide, so it reads within ε of
-    /// zero: a coincidence, the walk's to witness ([`Least::Open`]). Red
-    /// where a bracket within ε of zero parts the pair.
-    #[test]
-    fn a_face_against_itself_is_open() {
-        let (a, _, far) = brick(0.0, 0.0);
-        let w = window_of_face(&a, far);
-        let got = least_distance(
-            (0, &w.of[0]),
-            (0, &w.of[0]),
-            &mut RegionMemo::at(band()),
-            (ClearanceBound::StrictlyPositive, band()),
-            (DEFAULT_MAX_CELL_DEPTH, DEFAULT_MAX_BRACKET_PAIRS),
-        );
-        assert_eq!(got, Least::Open);
-    }
-
-    /// **Coaxial cylinder walls a gap in the band apart are never
-    /// parted by their bracket.** Radius 1 and `1 + g`, `g` midway
-    /// through the band, a curved pair that shares nothing. Red where the
-    /// bracket parts the pair.
-    #[test]
-    fn coaxial_walls_in_the_band_are_not_parted_by_their_bracket() {
-        let b = band();
-        let gap = 0.5 * (b.zero() + b.escalate());
-        let mut body = Body::<f64>::new();
-        let mut wall =
-            |frame| cyl_wall_sheet(&mut body, frame, (0.2, 1.4), (0.0, 1.0), Tol::witness());
-        let (fa, fb) = (
-            wall(CylFrame::canonical(1.0)),
-            wall(CylFrame::canonical(1.0 + gap)),
-        );
-        let window = |f| window_of(&body, f, Which::First, None).expect("a wall has a window");
-        let (wa, wb): (Window<'_, f64>, Window<'_, f64>) = (window(fa), window(fb));
-        let got = least_distance(
-            (0, &wa),
-            (1, &wb),
-            &mut RegionMemo::at(b),
-            (ClearanceBound::StrictlyPositive, b),
-            (DEFAULT_MAX_CELL_DEPTH, DEFAULT_MAX_BRACKET_PAIRS),
-        );
-        assert_ne!(got, Least::Apart, "walls {gap:e} apart");
-    }
-
-    /// **Two faces that share nothing and touch are split on, never
-    /// discharged, when no witness is found at their root.** A unit
-    /// brick's far face and the near face of a brick stood against it,
-    /// through the injectivity question's own `pair`, with a verifier
-    /// that confirms nothing: the bracket reads within ε of zero
-    /// ([`Least::Open`]), so the pair is split for the walk to witness.
-    /// Red where an open bracket, or one within ε of zero, discharges
-    /// the pair.
-    #[test]
-    fn touching_faces_with_no_witness_at_their_root_are_split() {
-        let (a, _, far) = brick(0.0, 0.0);
-        let (b, near, _) = brick(1.0, 0.0);
-        let (wa, wb) = (window_of_face(&a, far), window_of_face(&b, near));
-        let (x, y) = (&wa.of[0], &wb.of[0]);
+    /// **The injectivity question's own `pair` on a root pair of two
+    /// faces that share nothing**, with a verifier that confirms nothing,
+    /// at the depth floor `depth`: the lower bound's refusal, the receipt,
+    /// and how many children the pair was split into.
+    fn root_pair(
+        x: &Window<'_, f64>,
+        y: &Window<'_, f64>,
+        depth: u32,
+    ) -> (Option<EngineRefusal>, CellReceipt, usize) {
         let sweep = Sweep {
             bound: ClearanceBound::StrictlyPositive,
             band: band(),
-            budgets: Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-                max_cell_pairs: 65_536,
-            },
+            budgets: budgets(depth, 65_536),
         };
         let shared = [Shared::default()];
         let mut q = Bound {
@@ -11684,7 +11740,7 @@ mod bracket_rows {
             injective: true,
             shared: &shared,
             at_refusal: AtRefusal::End,
-            faces: WindowFaces::of(&wa.of, &wb.of),
+            faces: WindowFaces(vec![x.face], vec![y.face]),
             region: RegionMemo::at(band()),
             locals: LocalMemo::default(),
             across: BTreeMap::new(),
@@ -11722,17 +11778,273 @@ mod bracket_rows {
                 above: false,
             },
         };
+        let _ = q.pair(&mut walk, task, x, y);
+        (q.lower_refusal, walk.receipt, walk.next.len())
+    }
+
+    /// **Facing faces read by their bracket against the band.** Two unit
+    /// bricks' facing faces, which share nothing, a gap apart:
+    /// - `K·ε/2` apart and aligned: the centre stations face each other,
+    ///   so the bracket sits wholly in the band at its root
+    ///   ([`Least::AtBand`]);
+    /// - `K·ε/2` apart and set `0.3` along `y`: no two centre stations
+    ///   face each other, so the bracket straddles the band's edge, its
+    ///   lower end holding the gap. At a budget of one pair it is still
+    ///   straddling when the budget runs out ([`Least::Undecided`]); at
+    ///   the question's budget its upper end stops narrowing (at `0.05`,
+    ///   measured) and its lower end is in the band when it stalls
+    ///   ([`Least::AtBand`]);
+    /// - `2K·ε` apart, either way: [`Least::Parted`].
+    ///
+    /// Red where a bracket in the band or across its edge parts the pair,
+    /// where one undecided at its budget is read as in the band, or where
+    /// one past the band does not part.
+    #[test]
+    fn facing_faces_read_by_their_bracket_against_the_band() {
+        let (zero, k) = (band().zero(), band().escalate());
+        let half = 0.5 * k;
+        let got = bracket(half, 0.0, DEFAULT_MAX_BRACKET_PAIRS);
         assert!(
-            q.pair(&mut walk, task, x, y).is_continue(),
-            "the walk goes on"
+            matches!(got, Least::AtBand((lo, hi)) if zero < lo && hi <= k),
+            "aligned, K·ε/2 apart: wholly in the band: {got:?}"
         );
-        assert!(q.lower_refusal.is_none(), "{:?}", q.lower_refusal);
-        let r = walk.receipt;
+        let got = bracket(half, 0.3, 1);
+        assert!(
+            matches!(got, Least::Undecided((lo, hi)) if zero < lo && lo <= k && k < hi),
+            "offset, K·ε/2 apart, one pair: undecided at the budget: {got:?}"
+        );
+        let got = bracket(half, 0.3, DEFAULT_MAX_BRACKET_PAIRS);
+        assert!(
+            matches!(got, Least::AtBand((lo, hi)) if zero < lo && lo <= k && k < hi),
+            "offset, K·ε/2 apart: in the band at its edge when it stalls: {got:?}"
+        );
+        for shift in [0.0, 0.3] {
+            let got = bracket(2.0 * k, shift, DEFAULT_MAX_BRACKET_PAIRS);
+            assert_eq!(got, Least::Parted, "2K·ε apart, shift {shift}");
+        }
+    }
+
+    /// **A face against itself is never apart.** The bracket's lower end
+    /// is zero and its centre stations coincide, so it reads within ε of
+    /// zero: a coincidence, the walk's to witness ([`Least::Open`]). Red
+    /// where a bracket within ε of zero parts the pair.
+    #[test]
+    fn a_face_against_itself_is_open() {
+        let (a, [_, _, far]) = brick(0.0, 0.0);
+        let w = window_of_face(&a, far);
+        let got = least_distance(
+            (0, &w.of[0]),
+            (0, &w.of[0]),
+            &mut RegionMemo::at(band()),
+            (ClearanceBound::StrictlyPositive, band()),
+            budgets(DEFAULT_MAX_CELL_DEPTH, DEFAULT_MAX_BRACKET_PAIRS),
+        );
+        assert_eq!(got, Least::Open);
+    }
+
+    /// **Faces that touch or cross are left to the walk when their
+    /// bracket stalls.** A unit brick's far face against the near face of
+    /// a brick stood against it set `0.3` along `y` (touching over part
+    /// of it), and against the `y = y0` face of a brick over
+    /// `x ∈ [0.5, 1.5]`, which crosses it along a segment, at two `y0`.
+    /// Each bracket's lower end is zero and its centre stations are apart,
+    /// so it straddles the band's edge until it stalls, and a stall with
+    /// its lower end out of the band reads [`Least::Open`]. Red where such
+    /// a stall is read as in the band: a band refusal where the walk would
+    /// find a crossing.
+    #[test]
+    fn faces_that_touch_or_cross_are_open_when_their_bracket_stalls() {
+        let got = bracket(0.0, 0.3, DEFAULT_MAX_BRACKET_PAIRS);
+        assert_eq!(got, Least::Open, "touching, set 0.3 along y");
+        let (a, [_, _, far]) = brick(0.0, 0.0);
+        let wa = window_of_face(&a, far);
+        for y0 in [0.5, 0.8] {
+            let (b, [side, _, _]) = brick(0.5, y0);
+            let wb = window_of_face(&b, side);
+            let got = read(
+                &wa.of[0],
+                &wb.of[0],
+                budgets(DEFAULT_MAX_CELL_DEPTH, DEFAULT_MAX_BRACKET_PAIRS),
+            );
+            assert_eq!(got, Least::Open, "crossing at y = {y0}");
+        }
+    }
+
+    /// **The bracket decides nothing on coaxial cylinder walls**, at a
+    /// gap in the band or far past it. Each wall's window is its whole
+    /// turn, so the first levels' lower end is zero and stays there while
+    /// the bracket stalls: both read [`Least::Open`], the commonest
+    /// `Open`, and the pair is the bound question's walk's. Red where a
+    /// stall with the lower end out of the band is read as in the band,
+    /// or where walls in the band are parted.
+    #[test]
+    fn coaxial_walls_are_left_to_the_walk_at_any_gap() {
+        let b = band();
+        for gap in [0.5 * (b.zero() + b.escalate()), 30.0 * b.escalate()] {
+            let mut body = Body::<f64>::new();
+            let mut wall =
+                |frame| cyl_wall_sheet(&mut body, frame, (0.2, 1.4), (0.0, 1.0), Tol::witness());
+            let (fa, fb) = (
+                wall(CylFrame::canonical(1.0)),
+                wall(CylFrame::canonical(1.0 + gap)),
+            );
+            let window = |f| window_of(&body, f, Which::First, None).expect("a wall has a window");
+            let (wa, wb): (Window<'_, f64>, Window<'_, f64>) = (window(fa), window(fb));
+            let got = read(
+                &wa,
+                &wb,
+                budgets(DEFAULT_MAX_CELL_DEPTH, DEFAULT_MAX_BRACKET_PAIRS),
+            );
+            assert_eq!(got, Least::Open, "walls {gap:e} apart");
+        }
+    }
+
+    /// **A cell pair's lower end is its supports' gap at its low end.**
+    /// Coaxial walls of radius 1 and 1.1, halved down a chain of first
+    /// children: at every level where the gap is above the boxes'
+    /// separation and its two ends differ (they differ by rounding on
+    /// every pair, [`super::support_gap`]), the lower end is the gap's
+    /// low end to the bit. Red where it is read off the gap's high end.
+    #[test]
+    fn a_cell_pairs_lower_end_is_its_supports_gap_at_its_low_end() {
+        let mut body = Body::<f64>::new();
+        let mut wall =
+            |frame| cyl_wall_sheet(&mut body, frame, (0.2, 1.4), (0.0, 1.0), Tol::witness());
+        let (fa, fb) = (
+            wall(CylFrame::canonical(1.0)),
+            wall(CylFrame::canonical(1.1)),
+        );
+        let window = |f| window_of(&body, f, Which::First, None).expect("a wall has a window");
+        let (x, y): (Window<'_, f64>, Window<'_, f64>) = (window(fa), window(fb));
+        let mut pair = CellPair {
+            a: Cell::of(&x),
+            b: Cell::of(&y),
+            depth: 0,
+            fresh: false,
+        };
+        let mut binding = 0;
+        for level in 0..24 {
+            let boxed = separation(&pair.a.enc, &pair.b.enc);
+            let (ha, hb) = (Hull::of(&x.surface, pair.a), Hull::of(&y.surface, pair.b));
+            let gap = support_separation((&x.surface, pair.a, &ha), (&y.surface, pair.b, &hb))
+                .map(|(_, gap)| gap);
+            let got = lower_end((&x.surface, pair.a), (&y.surface, pair.b), boxed);
+            if let Some(gap) = gap
+                && gap.lo() > boxed.lo()
+                && gap.lo() < gap.hi()
+            {
+                binding += 1;
+                assert_eq!(got.to_bits(), gap.lo().to_bits(), "level {level}: {gap:?}");
+            }
+            pair = split(pair, &x, &y, DEFAULT_MAX_CELL_DEPTH)
+                .expect("the chain stays above the depth floor")
+                .0;
+        }
+        assert!(binding > 0, "no level's lower end was its supports' gap");
+    }
+
+    /// A placement of a face inside a cone: `(s, φ, d, len, along, (z0,
+    /// z1))` ([`cone_and_face`]).
+    type Trial = (f64, f64, f64, f64, f64, (f64, f64));
+
+    /// The cone of half-angle `π/4` up to height `s`, and the near face of
+    /// a thin brick inside it, from the trial `(s, φ, d, len, along,
+    /// (z0, z1))`: the face spans `len` along `t = (cos φ, sin φ)` from
+    /// `along`, `d` from the cone's axis along `−n`, `n = (−sin φ, cos φ)`,
+    /// over `z ∈ [z0, z1]`.
+    fn cone_and_face(
+        (s, phi, d, len, along, (z0, z1)): Trial,
+    ) -> ((Body<f64>, FaceKey), (Body<f64>, FaceKey)) {
+        let cone = cone_cap(core::f64::consts::FRAC_PI_4, s, Tol::witness());
+        let (t, n) = ((phi.cos(), phi.sin()), (-phi.sin(), phi.cos()));
+        let p0 = (-d * n.0 + along * t.0, -d * n.1 + along * t.1);
+        let p1 = (p0.0 + len * t.0, p0.1 + len * t.1);
+        let w = 0.5 * s;
+        let prism = prism_z::<f64>(
+            &[
+                p1,
+                p0,
+                (p0.0 - w * n.0, p0.1 - w * n.1),
+                (p1.0 - w * n.0, p1.1 - w * n.1),
+            ],
+            z0,
+            z1,
+            Tol::witness(),
+        );
+        (cone, (prism.body, prism.side_faces[0]))
+    }
+
+    /// Two placements of [`cone_and_face`] whose least distance is in the
+    /// band: about `0.54·K·ε` and `0.82·K·ε` (sampled, an upper bound).
+    const IN_THE_CONE: [Trial; 2] = [
+        (
+            2.7554852800285763e-7,
+            1.3975107561531166,
+            7.552430114183981e-8,
+            1.2103425557726685e-7,
+            -2.235795998518766e-8,
+            (1.3185981049414406e-7, 3.2114197269803295e-7),
+        ),
+        (
+            1.8160154240288191e-6,
+            1.44177963139107,
+            5.907977804583563e-7,
+            7.687339315733072e-7,
+            -1.4348405954971215e-7,
+            (8.717497855175027e-7, 2.0228045629618895e-6),
+        ),
+    ];
+
+    /// **A pair the depth floor refused stays in the bracket's lower
+    /// end.** A cone's cells differ in size across it, so at a depth floor
+    /// of 7 one level holds pairs at the floor beside pairs still halved.
+    /// For each of [`IN_THE_CONE`]'s placements, a face a distance in the
+    /// band inside the cone, the bracket is not parted: read directly, and
+    /// through the injectivity question's own `pair`, which does not
+    /// discharge it. Red where a level's lower end forgets a pair the
+    /// floor refused, which parts these.
+    #[test]
+    fn a_pair_at_the_depth_floor_stays_in_the_lower_end() {
+        for trial in IN_THE_CONE {
+            let ((cone, fc), (brick, fb)) = cone_and_face(trial);
+            let (wc, wb) = (window_of_face(&cone, fc), window_of_face(&brick, fb));
+            let (x, y) = (&wc.of[0], &wb.of[0]);
+            let got = read(x, y, budgets(7, DEFAULT_MAX_BRACKET_PAIRS));
+            assert!(
+                matches!(got, Least::AtBand(_)),
+                "{trial:?}: read directly: {got:?}"
+            );
+            let (refusal, r, _) = root_pair(x, y, 7);
+            assert!(
+                matches!(refusal, Some(EngineRefusal::BandGap { .. })),
+                "{trial:?}: through `pair`: {refusal:?} {r:?}"
+            );
+            assert_eq!(r.discharged, 0, "{trial:?}: {r:?}");
+        }
+    }
+
+    /// **Two faces that share nothing and touch are split on, never
+    /// discharged, when no witness is found at their root.** A unit
+    /// brick's far face and the near face of a brick stood against it,
+    /// through the injectivity question's own `pair`, with a verifier
+    /// that confirms nothing: the bracket reads within ε of zero
+    /// ([`Least::Open`]), so the pair is split for the walk to witness.
+    /// Red where an open bracket, or one within ε of zero, discharges
+    /// the pair.
+    #[test]
+    fn touching_faces_with_no_witness_at_their_root_are_split() {
+        let (a, [_, _, far]) = brick(0.0, 0.0);
+        let (b, [_, near, _]) = brick(1.0, 0.0);
+        let (wa, wb) = (window_of_face(&a, far), window_of_face(&b, near));
+        let (refusal, r, next) = root_pair(&wa.of[0], &wb.of[0], DEFAULT_MAX_CELL_DEPTH);
+        assert!(refusal.is_none(), "{refusal:?}");
         assert_eq!(r.discharged, 0, "{r:?}");
-        assert!(!walk.next.is_empty(), "the pair is split: {r:?}");
+        assert!(next > 0, "the pair is split: {r:?}");
     }
 }
 
+/// **The stop at two sites no built body reaches**, driven at the
+/// engine: a face its kind does not make injective, and a witness the
 /// verifier declines.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

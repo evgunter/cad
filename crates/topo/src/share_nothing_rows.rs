@@ -1,8 +1,9 @@
 //! **Two faces that share nothing, at the band's width apart.** Their
 //! least distance is one bracket, refined against the band
-//! (`clearance`'s `least_distance`): past the band it parts them, in the
-//! band, or holding its edge where refinement no longer narrows it, it
-//! refuses them typed, [`EngineRefusal::BandGap`], carrying the bracket.
+//! (`clearance`'s `least_distance`): past the band it parts them, and
+//! wholly in the band, or with its lower end in the band when its
+//! refinement stalls, it refuses them typed, [`EngineRefusal::BandGap`],
+//! carrying the bracket.
 //! These rows pin each reading on a turned slab's two caps and on the
 //! faces across a ring's slit, and that no reading parts a pair that is
 //! not apart.
@@ -250,10 +251,6 @@ macro_rules! stacked_at {
                     max_cell_pairs: PAIRS,
                 },
             );
-            eprintln!(
-                "STACKED {} {pose:?}: {:?} {:?}",
-                $name, report.verdict, report.receipt
-            );
             assert!(
                 matches!(report.verdict, Embedding::Crosses(_)),
                 "{}, {pose:?}: a box's top and the bottom of a box stood on it touch: {:?}",
@@ -268,10 +265,12 @@ macro_rules! stacked_at {
 /// `s` tall over [`rect`] and a cube of side `s` stood on its top over
 /// half of it, in one body: the lower box's top and the cube's bottom
 /// share nothing and meet over the cube's whole bottom. The root's
-/// verifier witnesses the coincidence before any bracket is read, so the
-/// bracket is never asked of a pair within ε of touching that the
-/// verifier finds. As built and turned, at both scalars. Red where the
-/// pair is parted, or refused, rather than found crossing.
+/// verifier witnesses the coincidence before any bracket is read, so
+/// this row pins that verifier, not the bracket: the bracket is never
+/// asked of a pair within ε of touching that the verifier finds
+/// (`clearance`'s `bracket_rows` read the bracket on such pairs). As
+/// built and turned, at both scalars. Red where the pair is parted, or
+/// refused, rather than found crossing.
 #[test]
 fn two_faces_that_share_nothing_and_touch_are_found_crossing() {
     stacked_at!(f64, "f64");
@@ -323,10 +322,6 @@ macro_rules! pierced_at {
                     max_cell_pairs: PAIRS,
                 },
             );
-            eprintln!(
-                "PIERCED {} {pose:?}: {:?} {:?}",
-                $name, report.verdict, report.receipt
-            );
             assert!(
                 matches!(report.verdict, Embedding::Crosses(_)),
                 "{}, {pose:?}: a post's side pierces the box's top: {:?}",
@@ -342,8 +337,10 @@ macro_rules! pierced_at {
 /// box under [`rect`], `s` tall, in one body: the post's first side
 /// pierces the box's top along a segment, and the two share nothing.
 /// The root's verifier witnesses the crossing before any bracket is
-/// read. As built and turned, at both scalars. Red where the pair is
-/// parted, or refused, rather than found crossing.
+/// read, so this row pins that verifier, not the bracket (`clearance`'s
+/// `bracket_rows` read the bracket on crossing faces). As built and
+/// turned, at both scalars. Red where the pair is parted, or refused,
+/// rather than found crossing.
 #[test]
 fn two_faces_that_share_nothing_and_cross_are_found_crossing() {
     pierced_at!(f64, "f64");

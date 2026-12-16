@@ -16,7 +16,7 @@ refs: [a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the
 From `embedwalk/slab-caps`. The bracket of two faces that share
 nothing (`clearance::least_distance`) takes its upper end from the
 separation of two centre stations, each placed on its face
-(`bracket_witness`), as `min_separation` does (`Bracket::witness`).
+(`Bracket::witness`, `min_separation`'s own).
 Two stations face each other only where the two faces' cell grids
 line up. Otherwise the upper end narrows only as fast as the cells
 shrink, or stops at the grids' offset. The lower end reaches the true

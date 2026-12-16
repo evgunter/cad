@@ -879,13 +879,15 @@ fn cavity_refusal_said(
     match refusal {
         R::Sliver { .. } => "a separation sits wholly inside the ambiguity band".into(),
         R::BandGap { .. } => {
-            "two walls that share nothing stand at the ambiguity band's width apart".into()
+            "two walls that share nothing may stand within the ambiguity band's width: \
+             the least their distance can be is inside it"
+                .into()
         }
         R::Budget { .. } => {
             "the search spent its budget with pairs of walls still undecided".into()
         }
         R::BracketBudget { .. } => {
-            "two walls that share nothing stand near the ambiguity band's width apart, \
+            "two walls that share nothing may stand within the ambiguity band's width, \
              undecided when the search for their distance spent its budget"
                 .into()
         }
