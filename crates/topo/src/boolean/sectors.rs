@@ -82,8 +82,8 @@
 use geom_brep::LeverBounds;
 #[cfg(test)]
 use geom_brep::enters_material;
-use geom_brep::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use geom_brep::{EntersMaterial, OutwardNormal, PlaneDesc};
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use geom_core::{Band, Decide, Decided, Lever, Margin, Point3, Sign, Vec3};
 
 use super::refusal_routes::{BOUNDS_PARALLEL, Parallelism};

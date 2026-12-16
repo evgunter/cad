@@ -48,7 +48,7 @@
 //! ([`ReplaceFaceError::NappeStraddles`]), never guessed.
 
 use geom::Surface;
-use geom_brep::ladder::{Answering, Climb, Disagree, Rung, climb, climb_agreeing};
+use geom_core::ladder::{Answering, Climb, Disagree, Rung, climb, climb_agreeing};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign};
 
 use crate::body::Body;

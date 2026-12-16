@@ -38,7 +38,7 @@
 //! (`finish::discarded`).
 
 use geom_brep::LeverBounds;
-use geom_brep::ladder::{Climb, Rung};
+use geom_core::ladder::{Climb, Rung};
 use geom_core::period::Period;
 use geom_core::{Band, Decide, Lever, Margin, Point3, Sign, Tol, Vec3};
 
@@ -1303,7 +1303,7 @@ fn rehome<T: geom_brep::ScalarLanes>(
                 }
                 // Every other refusal is kept, or aborts, as the door's
                 // refusal states it is ([`super::ContainError::refusal`]).
-                Err(e) => geom_brep::ladder::rung_or_abort(e.refusal(), contained(e, ""), Err),
+                Err(e) => geom_core::ladder::rung_or_abort(e.refusal(), contained(e, ""), Err),
                 // On the new face's boundary, or a curved region with no
                 // verdict: the vertex says nothing.
                 Ok(_) => Rung::Passes,

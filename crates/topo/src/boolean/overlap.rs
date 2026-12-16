@@ -41,7 +41,7 @@ use std::sync::Arc;
 use geom_brep::curve_face::BoundaryRefusal;
 use geom_brep::curve_pair::MeetKind;
 use geom_brep::curve_pair::Span;
-use geom_brep::ladder::{Answering, Climb, Evidence, Rung, climb};
+use geom_core::ladder::{Answering, Climb, Evidence, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
 
 use super::BooleanError;
@@ -138,13 +138,13 @@ pub enum OverlapUnread {
 
 impl OverlapUnread {
     /// What this reading is to the door's search for a witness
-    /// ([`geom_brep::ladder::Refusal`]), as each variant's docs state it.
+    /// ([`geom_core::ladder::Refusal`]), as each variant's docs state it.
     ///
     /// # Errors
     ///
-    /// [`geom_brep::ladder::Aborts`] for a refusal of the whole query.
-    pub const fn refusal(self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
-        use geom_brep::ladder::{Aborts, Refusal};
+    /// [`geom_core::ladder::Aborts`] for a refusal of the whole query.
+    pub const fn refusal(self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::NoBoundaryEdge | Self::SquareNormals | Self::OffCarrier | Self::TornBoundary => {
                 Err(Aborts)
@@ -188,15 +188,15 @@ impl OverlapUnread {
 
 impl OverlapRefusal {
     /// What this refusal is to the door's search for a witness
-    /// ([`geom_brep::ladder::Refusal`]), as each variant's docs state it,
+    /// ([`geom_core::ladder::Refusal`]), as each variant's docs state it,
     /// delegating to each payload's own standing where it states one.
     ///
     /// # Errors
     ///
-    /// [`geom_brep::ladder::Aborts`] for a refusal of the whole query (the
+    /// [`geom_core::ladder::Aborts`] for a refusal of the whole query (the
     /// variants' docs), and each payload's own aborts.
-    fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
-        use geom_brep::ladder::Aborts;
+    fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::Aborts;
         match self {
             Self::SplineCarrier { .. }
             | Self::StaleFace { .. }
@@ -772,7 +772,7 @@ fn sort_params<T: Decide>(params: &mut Vec<T>, speed: T, band: Band) -> Result<(
 mod piece_ranking {
     use geom_brep::curve_face::BoundaryRefusal;
     use geom_brep::curve_pair::MeetKind;
-    use geom_brep::ladder::Evidence;
+    use geom_core::ladder::Evidence;
 
     use super::{OverlapRefusal, OverlapUnread, keep_piece_refusal};
 

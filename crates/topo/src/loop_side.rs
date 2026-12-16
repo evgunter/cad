@@ -28,7 +28,7 @@
 //! [`VertexPlaced`] both readings climb; [`sided`] is that rung for a
 //! reading that takes no boundary for an answer.
 
-use geom_brep::ladder::{self, Aborts, Answering, Climb, Disagree, Refusal, Rung};
+use geom_core::ladder::{self, Aborts, Answering, Climb, Disagree, Refusal, Rung};
 
 use crate::entity::VertexKey;
 

@@ -20,8 +20,8 @@
 //! ([`super::containment::Uncrossable`]).
 
 pub(crate) use crate::rows::ArcRows;
-use geom_brep::ladder::{Answering, Climb, Evidence, Refusal, Rung, climb};
 use geom_core::bisect::{Step, bisect};
+use geom_core::ladder::{Answering, Climb, Evidence, Refusal, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Vec3};
 
 use crate::validate::decide;
