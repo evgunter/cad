@@ -4740,7 +4740,11 @@ pub(crate) fn sphere_chain(b: &Boundary) -> Option<SphereChain> {
             }
             (_, Some(c)) => {
                 let (t0, t1) = c.span;
-                if !(t0 <= t1) {
+                // A span that is not ordered (or holds a NaN) declines.
+                if !matches!(
+                    t0.partial_cmp(&t1),
+                    Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
+                ) {
                     return None;
                 }
                 let cut = |i: usize| {
