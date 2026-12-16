@@ -2834,6 +2834,14 @@ where
                     }
                     Outcome::Refuse(r) => {
                         walk.receipt.refused += 1;
+                        if std::env::var_os("TMP_GATE").is_some() {
+                            eprintln!(
+                                "TMPREFUSE test={} site=refuse depth={} r={r:?} :: {}",
+                                std::thread::current().name().unwrap_or("?"),
+                                pair.depth,
+                                crate::injective::tmp_last_note()
+                            );
+                        }
                         return self.refuse_below(r);
                     }
                     Outcome::Crosses(p) => {
@@ -2885,6 +2893,16 @@ where
                             })
                         };
                         if let Err(stop) = split {
+                            if std::env::var_os("TMP_GATE").is_some() {
+                                eprintln!(
+                                    "TMPREFUSE test={} site=budget depth={} stop={stop:?} arm={arm:?} a={:?} b={:?} :: {}",
+                                    std::thread::current().name().unwrap_or("?"),
+                                    pair.depth,
+                                    x.face,
+                                    y.face,
+                                    crate::injective::tmp_last_note()
+                                );
+                            }
                             return self.refuse_below(match stop {
                                 CellBudget::Depth { .. } => EngineRefusal::Uncertified {
                                     a: x.face,
@@ -13585,3 +13603,51 @@ mod self_join_rows {
         );
     }
 }
+
+/// MEASUREMENT ONLY: the embedding question asked of every solid of a
+/// body at rest, printed, never acted on.
+pub(crate) fn tmp_gate(any: &dyn std::any::Any, tol: geom_core::Tol, door: &str) {
+    fn ask<T>(body: &Body<T>, tol: geom_core::Tol, door: &str)
+    where
+        T: geom_core::Certifies
+            + CertifiedBounds
+            + crate::props::AtRestPolicy
+            + geom_brep::ScalarLanes
+            + geom_core::Decide
+            + geom_core::Bounds,
+    {
+        let scalar = std::any::type_name::<T>().rsplit("::").next().unwrap_or("?");
+        let test = std::thread::current().name().unwrap_or("?").to_string();
+        let Ok(band) = Band::linear(tol) else { return };
+        let Ok(g) = crate::geometric(body, tol) else {
+            eprintln!("TMPGATE test={test} door={door} {scalar} NotGeometric");
+            return;
+        };
+        for (solid, _) in body.solids() {
+            let faces = body.faces_of_solid(solid).unwrap_or_default();
+            if faces.is_empty() {
+                continue;
+            }
+            let started = std::time::Instant::now();
+            let r = embedded(&g, faces.clone(), band, GATE_BUDGETS_TMP);
+            eprintln!(
+                "TMPGATE test={test} door={door} {scalar} solid={solid:?} faces={} verdict={:?} receipt={:?} ms={}",
+                faces.len(),
+                r.verdict,
+                r.receipt,
+                started.elapsed().as_millis()
+            );
+        }
+    }
+    if let Some(b) = any.downcast_ref::<Body<f64>>() {
+        ask(b, tol, door);
+    } else if let Some(b) = any.downcast_ref::<Body<Interval>>() {
+        ask(b, tol, door);
+    }
+}
+
+/// MEASUREMENT ONLY.
+const GATE_BUDGETS_TMP: Budgets = Budgets {
+    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+    max_cell_pairs: 1 << 16,
+};

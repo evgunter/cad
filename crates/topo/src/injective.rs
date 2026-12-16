@@ -65360,3 +65360,8 @@ mod one_sphere_steps {
         );
     }
 }
+
+/// MEASUREMENT ONLY (review probe): no trace notes here.
+pub(crate) fn tmp_last_note() -> String {
+    String::new()
+}
