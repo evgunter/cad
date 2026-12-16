@@ -93,6 +93,8 @@
 //!
 //! - `bool_torus_frame_radius`: `p`'s distance from the axis, on which
 //!   every azimuth names a foot, and on a sheet an aimed path's corner's.
+//!   A ring torus's station is not asked it: its ring holds it off the
+//!   axis ([`TorusFaceRegion::contains_at_chart`]).
 //! - `bool_torus_region_at`: a crossing's place along its leg, from the
 //!   leg's start, at the leg's radius.
 //! - `bool_torus_region_corner`: a first leg's crossing, or an end of an
@@ -134,7 +136,7 @@
 //!   nothing. A root the section cannot tell short of the apex grazes. A
 //!   corner or a corner's radius decided zero sets the path aside.
 
-use geom_core::{Band, Decide, Margin, Point3, Vec3};
+use geom_core::{Band, Decide, Margin, Point2, Point3, Vec3};
 
 use geom_brep::curve_pair::on_surface::{Charted, SurfaceCurve};
 
@@ -311,6 +313,63 @@ impl<T: Decide> TorusFaceRegion<T> {
             return Ok(None);
         }
         let foot = QueryFoot::read(self.charted.surface(), p, band);
+        self.contains_at_foot(foot, band)
+    }
+
+    /// [`Self::contains`] for the station at `uv` of the face's own stored
+    /// chart, its point the surface's evaluation there
+    /// ([`QueryFoot::of_chart`]): a station a reader built from its chart,
+    /// as [`crate::contain::Station`] holds it, one argument so the point
+    /// cannot be handed apart from its coordinates. On a ring torus the
+    /// axis is not asked and the chart is not read again:
+    ///
+    /// - **Off the axis by the ring's decision.** The surface holds a
+    ///   [`geom::RingTorus`], whose convention was decided where it was
+    ///   minted: `R > r`, so every point of its chart lies
+    ///   `ρ = R + r·cos v ≥ R − r > 0` from the axis. Asking `ρ` again
+    ///   would decide the ring's half once more (at the inner equator,
+    ///   `ρ` is `R − r` itself), at the query's band rather than the
+    ///   mint's: where `R − r` is in that band's zero the point's reading
+    ///   refuses `Escalated` on a ring the mint decided, and the station
+    ///   takes the mint's decision.
+    /// - **The foot is the station's own**: its coordinates are `uv`, so
+    ///   no chart inversion reads them back (`chart_point_on_axis`), and
+    ///   a `u` past the chart's principal window is read where it stands.
+    ///
+    /// A spindle sheet (a horn's or a spindle's, holding an apex) holds
+    /// no such decision: its station is read as any point is, the axis
+    /// asked, its foot read ([`Self::contains`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::contains`].
+    pub(crate) fn contains_at_chart(
+        &self,
+        uv: Point2<T>,
+        band: Band,
+    ) -> Result<Option<bool>, RegionRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
+        let station = QueryFoot::of_chart(self.charted.surface(), uv);
+        match self.charted.surface() {
+            geom::Surface::Torus { .. } if !self.edges.is_empty() => {
+                self.contains_at_foot(station, band)
+            }
+            _ => self.contains(station.at(), band),
+        }
+    }
+
+    /// The region read from `foot`, a point of the surface off its axis:
+    /// on the boundary, or by a walk.
+    fn contains_at_foot(
+        &self,
+        foot: QueryFoot<T>,
+        band: Band,
+    ) -> Result<Option<bool>, RegionRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
         if self.on_boundary(foot.at(), band)? {
             return Ok(None);
         }
@@ -838,6 +897,117 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// The verdicts `run` decided under `row`, counted off its log.
+    fn decided_under(row: &str, run: impl FnOnce()) -> usize {
+        let log = geom_core::k_stats::Bracket::open();
+        run();
+        log.finish()
+            .verdicts
+            .iter()
+            .filter(|v| v.predicate == row)
+            .count()
+    }
+
+    /// **A ring torus's station is placed off its axis by its ring's
+    /// decision, at its own coordinates.** Stations of the band between
+    /// the minor angles 1 and 5 at the chart's own `(u, v)`, the inner
+    /// equator `v = π` among them, where a point's axis distance is
+    /// `R − r` itself: placed at the chart ([`TorusFaceRegion::contains_at_chart`])
+    /// they answer as the point does ([`TorusFaceRegion::contains`]), and
+    /// decide nothing under `bool_torus_frame_radius` or
+    /// `chart_point_on_axis`, where the point's reading decides both. Red
+    /// where a ring station asks the axis again, or reads its chart back.
+    #[test]
+    fn a_ring_torus_station_is_off_its_axis_by_the_ring() {
+        let b = Band::new(1e-9, 1e-8).unwrap();
+        let region = band(1.0, 5.0);
+        let surface = Legs::charted(&region).surface().clone();
+        for (u, v) in [(0.3, PI), (2.0, PI), (4.0, 3.0), (5.5, 4.5), (1.0, 0.5)] {
+            let p = surface.eval(u, v);
+            let uv = geom_core::Point2::new(u, v);
+            let mut at_chart = None;
+            let mut at_point = None;
+            let mut asked = |row| {
+                decided_under(row, || {
+                    at_chart = Some(region.contains_at_chart(uv, b));
+                })
+            };
+            assert_eq!(asked(FRAME_RADIUS), 0, "({u}, {v}): the axis asked again");
+            assert_eq!(
+                asked("chart_point_on_axis"),
+                0,
+                "({u}, {v}): the chart read back"
+            );
+            let read = decided_under(FRAME_RADIUS, || at_point = Some(region.contains(p, b)));
+            assert!(read > 0, "({u}, {v}): the point's reading asks the axis");
+            assert_eq!(
+                at_chart, at_point,
+                "({u}, {v}): one answer at the chart and the point"
+            );
+        }
+    }
+
+    /// **A spindle sheet's station still asks its axis.** A sheet holds no
+    /// ring's decision (its `R ≤ r`, an apex on the axis), so a station of
+    /// its own chart is read as any point is: the axis asked under
+    /// `bool_torus_frame_radius`. Red where the ring's skip reaches every
+    /// torus kind.
+    #[test]
+    fn a_spindle_sheets_station_still_asks_its_axis() {
+        let b = Band::new(1e-9, 1e-8).unwrap();
+        for big in [0.5, -0.5] {
+            let sheet = Sheet::plain(big);
+            let cap = sheet.region(vec![sheet.parallel(0.2, (0.0, TAU), true, 1)]);
+            let (u, v) = (2.0, 0.6);
+            let asked = decided_under(FRAME_RADIUS, || {
+                let _ = cap.contains_at_chart(geom_core::Point2::new(u, v), b);
+            });
+            assert!(asked > 0, "R = {big}: the sheet's station asks its axis");
+        }
+    }
+
+    /// **A station's chart foot is the one the point's reading finds.**
+    /// At stations of the ring torus's chart, `v = π` among them, the
+    /// foot set from the station's own coordinates
+    /// ([`QueryFoot::of_chart`]) holds the coordinates and the point
+    /// [`QueryFoot::read`] reads off the station's point: equal to
+    /// rounding, the coordinates modulo a turn. Red where the chart foot
+    /// would read a different point than the door's own reading.
+    #[test]
+    fn a_stations_chart_foot_is_the_points_own_foot() {
+        let b = Band::new(1e-9, 1e-8).unwrap();
+        let region = band(1.0, 5.0);
+        let surface = Legs::charted(&region).surface().clone();
+        let turn = |a: f64, b: f64| {
+            let d = (a - b).rem_euclid(TAU);
+            d.min(TAU - d)
+        };
+        for (u, v) in [
+            (0.3, PI),
+            (2.0, PI),
+            (4.0, 3.0),
+            (5.5, 4.5),
+            (1.0, 0.5),
+            (6.0, 6.2),
+        ] {
+            let p = surface.eval(u, v);
+            let chart = QueryFoot::of_chart(&surface, geom_core::Point2::new(u, v));
+            let read = QueryFoot::read(&surface, p, b);
+            assert!(
+                turn(chart.uv().x, read.uv().x) < 1e-12 && turn(chart.uv().y, read.uv().y) < 1e-12,
+                "({u}, {v}): coordinates {:?} against {:?}",
+                chart.uv(),
+                read.uv()
+            );
+            assert!(
+                (chart.at() - read.at()).norm() < 1e-12,
+                "({u}, {v}): points {:?} against {:?}",
+                chart.at(),
+                read.at()
+            );
         }
     }
 
