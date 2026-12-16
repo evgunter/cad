@@ -1088,7 +1088,7 @@ impl<T: Decide> ConicArc<T> {
 pub(crate) enum LoopEdge<T: geom_core::Real> {
     /// A line — which IS its chord — or null scaffolding, a zero-length
     /// coincident copy.
-    Chord,
+    Chord, // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine (a variant, not the boolean's `Chord`)
     /// A circle or ellipse arc.
     Conic(ConicArc<T>),
     /// An arc of a spiric oval.
