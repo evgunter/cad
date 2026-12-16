@@ -1,0 +1,41 @@
+You are designer {{LABEL}} on a design question in evgunter/cad, a greenfield B-rep CAD kernel in Rust (program EMBEDWALK). Other designers weigh the same question independently; you will not see their reports until all are in.
+
+READ IN FULL FIRST, and follow: `docs/prompts/designer.md` (binding: it says how to treat this statement and what to deliver), then `CLAUDE.md`, and `docs/DESIGN.md` as it bears on the question.
+
+THE PROBLEM
+The injectivity walk (`crates/topo/src/clearance.rs`, with `crates/topo/src/injective.rs`) decides whether a body's boundary is embedded: no two points of it that are not one point meet within the band. For one face read against itself, it must show that the face's own chart is injective at the band, or find where the face meets itself.
+
+A lofted wall between a circle and the same circle turned slightly about a nearby axis is ruled, and it pinches: near one point its rulings are only a few to a few hundred bands long. The body is valid (traced in the row). On it, the wall's self pair never certifies across the pinch:
+- the distance arm reads two chart-apart cells there as near, because two points of one short ruling are near in space;
+- the monotone arm, which certifies a chart injective over a rectangle, fails across the pinch;
+- the walk splits until it spends the pair budget, and the gate refuses `Budget(Pairs)` on a valid body (36 asks, sweep `pinned_corners_at_the_loft_door::a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns`).
+
+The wrong `Crosses` verdicts the pinch used to produce were withdrawn earlier (PR 8991). Only the budget refusals remain.
+
+WHAT NEEDS DECIDING: how the kernel certifies (or else refuses, typed and honestly) a face whose own chart is injective but whose image is thinner than the band somewhere. This has two parts: what the walk, or something before it, should know about such a face, and at which layer that belongs. The rows on a spline wall's collapsed side are the limit of the same shape (ruling length zero). Whether that limit and this case are one question is part of what to weigh.
+
+WHERE TO LOOK
+- The row: `work/embedwalk/a-loft-wall-pinched-to-a-few-hundred-eps-reads-crosses-against-itself-within-the-band.md`. Its trace, closed-form pinch table, cause and "Not verified" are evidence. Its notes on possible fixes are one lane's reading, not a brief.
+- Related rows (find them by name under `work/`):
+  - `a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate`;
+  - `a-one-face-crossing-beside-a-joined-pair-refuses-or-costs-the-walk`;
+  - the umbrella `budget-refusals-on-valid-bodies-at-the-merged-gate` (closed).
+- The code: `injective::monotone` and its frame; the self-pair handling and the exhibit arm in `clearance.rs`; the loft door that builds the wall (`crates/sweep`); and the crate READMEs' design pages for `topo` and `sweep` (`crates/<crate>/README.md`).
+- History: `git log` on those files, and `work/embedwalk/log.md`.
+
+HOW TO WORK
+- Your workspace is `{{WS}}`. Clone there (`git clone --filter=blob:none https://github.com/evgunter/cad.git`). Never touch `/home/evan/.mngr/worktrees/*` or other lanes' dirs. Kill only your own PIDs.
+- Measuring is allowed, but the laptop is weak and shared. Prefer hosted probes: push a branch `embedwalk/df-loft-{{LABEL}}-<name>` and run `gh workflow run probe.yml --ref <branch> -f package=<pkg> -f filter='<nextest filter>' -f eps=<default|1e-6|1e-9|1e-12> [-f slow=true]`. Delete your branches before reporting. Commits end with:
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  Claude-Session: https://claude.ai/code/session_013mPGJ3eMuzv8gfby34DkJd
+- Do not open PRs or comment on GitHub. No personal identifiers on GitHub.
+- Clean up with `local-scripts/clean-lanes.sh {{WS}}` (or `rm -rf` a partial clone).
+
+DELIVERABLE (your final message), as `docs/prompts/designer.md` asks:
+- any correction to the premise first;
+- your recommendation and its argument;
+- the options you weighed and why they lose;
+- what ratified text it would change, if any, with provenance checked;
+- your confidence;
+- what you measured, with run ids;
+- your usage, if known.
