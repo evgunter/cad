@@ -182,28 +182,22 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
         // every root: by the span's end rule, its run read on the surface.
         // A run that joins it to an end is carried as one, so the trim's
         // guard below reads it like any other.
-        use geom_brep::curve_pair::{RootPlace, SpanEnd};
+        use geom_brep::curve_pair::RootPlace;
         let on =
             |_, run| geom_brep::curve_face::carrier_distance::run_on(surface, carrier, run, band);
         let (t0, t1) = span.params();
-        let on_span = match span.place_root(apex.at, on, band) {
-            Ok(RootPlace::Inside) => Some(OnSpan::Inside),
-            Ok(RootPlace::End(end)) => Some(OnSpan::End(end)),
-            Ok(RootPlace::Joined(end)) => {
-                let at = match end {
-                    SpanEnd::Start => t0,
-                    SpanEnd::Stop => t1,
-                };
-                Some(OnSpan::Joined {
+        let on_span: Vec<_> = match span.place_root(apex.at, on, band) {
+            Ok(RootPlace::Inside) => vec![OnSpan::Inside],
+            Ok(RootPlace::End(end)) => vec![OnSpan::End(end)],
+            Ok(RootPlace::Joined(joins)) => joins
+                .ends()
+                .map(|(end, run)| OnSpan::Joined {
                     end,
-                    run: (
-                        at.min(apex.at).without_tangent(),
-                        at.max(apex.at).without_tangent(),
-                    ),
+                    run: (run.run.0.without_tangent(), run.run.1.without_tangent()),
                     several: false,
                 })
-            }
-            Ok(RootPlace::Past) => None,
+                .collect(),
+            Ok(RootPlace::Past) => Vec::new(),
             Err(diag) => {
                 return Err(BooleanError::Escalated {
                     decision: BooleanDecision::Crossing(
@@ -214,7 +208,7 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
             }
         };
         // In span order among the others, as `cross` answers them.
-        if let Some(on_span) = on_span {
+        for on_span in on_span {
             let apex = Meeting {
                 place: Place::Solved {
                     t: apex.at,
