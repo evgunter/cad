@@ -41,7 +41,7 @@ Fixed by **two roots**. `Psi::Graph` carries the run's `Junction`: the edge's ca
 
 - The topo lib door (1554 asks, all but the notch slow rows and, for `conceded` and `refuse`, the two `tongue_rows` slow rows, which ran past 30 min under the door at opt-level 1 and were stopped in the first run too) is identical ask by ask under the two-roots reading, main's reading (`conceded`) and the refusal (`refuse`): 1530 E / 0 R / 24 Crosses each.
 - The junction reading is reached only in unit rows: the straight-angle row and the two new rows.
-- SWEEPLINE
+- The sweep conic witnesses (PR 9466's 59 tests, the two slow notch and spiric rows left out) read 3949 asks, 3777 E / 38 R / 134 Crosses, under the two-roots reading, as PR 9466 read them. The fat bar holds at 253 / 12, and the junction reading is never reached. `conceded` and `refuse` were not run over the sweep: each changes only what that unreached call returns, so neither can move a sweep verdict.
 - Refusing costs the straight-angle row's certificate (`the quadrant off the disc`): a corner at `V` on a smooth run straddles `s(V)` by rounding. That is a certificate we want.
 - The refusal as stated is also unsound where the two graphs overlap. With the next edge's root behind the edge's, a corner decided on the edge's side of its own root may still lie past `s*`. The new unit row's overlap leg is signed under `refuse`, and is a false certificate.
 
