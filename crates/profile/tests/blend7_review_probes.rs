@@ -109,7 +109,11 @@ fn tag(e: &PathError<f64>) -> String {
             radius, corners, ..
         } => {
             let entries: Vec<String> = corners.iter().map(|c| entry_tag(&c.reason)).collect();
-            format!("Pair(r={radius},[{}])", entries.join(" "))
+            format!(
+                "Pair(r={},[{}])",
+                radius.told_in(Notation::CANONICAL),
+                entries.join(" ")
+            )
         }
         PathError::NoCornerForFillet { reason, .. } => format!("NoCorner({reason:?})"),
         PathError::FilletOffsetLeverTooShort { .. } => "LeverShort".to_string(),
@@ -126,7 +130,8 @@ fn entry_tag(reason: &CornerReason) -> String {
             offset_radius,
             largest_tangent_radius,
         } => format!(
-            "Encloses({side:?},R={carrier_radius},rho={offset_radius},bound={largest_tangent_radius:?})"
+            "Encloses({side:?},R={},rho={offset_radius},bound={largest_tangent_radius:?})",
+            carrier_radius.told_in(Notation::CANONICAL)
         ),
         CornerReason::NoTangentCircle(reason) => format!("NoTangent({reason:?})"),
         CornerReason::AnchorOutsideTrimmedExtent { legs, overrun, .. } => {
