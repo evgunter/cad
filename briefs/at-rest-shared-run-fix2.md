@@ -29,3 +29,9 @@ What fails: `cover::chart_hull`, the unguarded hull my ruling (c) asked for, let
 9. **Evidence.** Re-probe the slow set: all four slices, both ε, base the current merge base. Round 8's four groups must still build. Report every built→refused by name, with what its enclosure read. If any appears, stop and report.
 
 Do not merge; PR 9314 still waits on Ev's 9384. Report to session_01BJC3B4hMz7j6aCEF4MEnj2 by send_message: the head, a line per item, the measurement and the rows.
+
+## Addendum: the reviewer's note on the quarter cap (14:19)
+- **The cap is not discriminable by verdict.** Pin it as a value instead: add a unit row on `FaceRun::of_window` that fails with the cap removed. This replaces item 7's "pin that goes red with the quarter cap removed".
+- **"1.23 δ is definite where δ is"** holds only while the table's drift stays under about 19% of κ_rel (contact_verify.rs:739, `Margin::sagitta(kappa_rel.abs() - drift, arm)`). Check that bound and state it at the claim site, or, where drift exceeds it, the enclosure's arm_lo/arm_hi agreement (item 3) must catch it.
+- **The torus/sphere window round a coaxial circle** is argued only by analogy to the ruling. Probe one pose of each, or narrow the doc's "one rule for every windowed face".
+- **S10.** Cut the of_window doc paragraph down to the reason at the reading site. Its measurement goes in the PR body.
