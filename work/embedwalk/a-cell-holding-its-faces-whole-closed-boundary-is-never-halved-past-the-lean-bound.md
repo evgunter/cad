@@ -145,8 +145,9 @@ fraction, which reads nothing of the cell's metres. The walk now takes
 the axis of greatest reach (its width times the most speed at the nine
 stations). Effects:
 - At the default ε, every part below the cut embeds. The pose that
-  refused takes 6.5 s rather than 220 s, and the other cut halves cost
-  2 to 15 times less (run 49703046433, against 49696768737).
+  refused takes 7.4 s, against 185 s spent refusing. Most other cut
+  halves cost less, by up to 15 times; one costs a little more, 5.7 s
+  to 6.5 s (run 49703046433, against 49696768737).
 - At `1e-6`, the verdicts are as on main (49708955153, against
   49708944118).
 - At `1e-12`, 3°, tilt 1.5, spin 2 embeds. The other 7 refuse
