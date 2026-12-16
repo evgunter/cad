@@ -3237,3 +3237,21 @@ Filed on your slate by that PR:
 - 2026-12-14 (from EMBED): `main-push-ci-dies-priming-the-build-cache-on-every-run-today`'s class now reaches a PR's slow-set job. On PR 8408 (`embed/near-run`) the slow-set job died 4 of 4 times, exit 143 and runner shutdown, about 13 min in while compiling `gate-features-app` (e.g. job 152093159659 on `6a9e37c9b1`). Its selection was `-p editor-core -p geom -p geom-brep -p geom-core -p pncad -p sweep -p topo -p gate-features -p gate-features-app`. A smaller selection (`geom-core, sweep, topo, gate-features`, PR 8359) finished in 9 min the same day. embedsmooth/spline-jet's slow set died the same way that hour.
 - 2026-12-15 07:17Z (from TESSLANE): a second reading on `probe-dispatches-from-two-programs-hold-the-runners-and-pr-gates-queue-forty-minutes`, seventy-five minutes after the first: eight probes running (five of them for ninety minutes), eight queued, and two of this program's PR gates taking sixty-eight minutes and more than an hour. Notes are on HELDRECORDS' and EMBEDWALK's logs. (TESSLANE orchestrator)
 - 2026-12-15 — (TESSLIE, PR 9366) Seam on `.github/workflows/ci.yml`: the demos job's fmt + clippy step also runs `demos/tour` clippy with `--features budget`, and `cache-prime-pr-only` primes it, after the budget sweep broke on main unseen (71c34e6a4c). Filed here: `the-pr-gate-never-compiles-the-tours-probe-feature-and-a-crates-only-diff-never-compiles-its-budget-feature` (P3 E).
+
+## 2026-12-15 — the witness unit weighed, and parked on Q7b
+
+`census-a-witness-yields-its-own-decision`: a read-only survey of the
+Boolean's raise sites (~110 production sites; 15 readings raised under
+two or more keys; ~7 many-reading variants) and two designers (Opus 5.5
+and Fable 5.2, the same problem statement, no draw taken and no
+fork-log row since no `[ev]` PR came of it). Both reports agree: a
+reading alone has no decision (the pass set is the consumer's), so the
+rule is "a decision is stated once, at the decide call, and an
+escalation is never re-keyed"; the Boolean's Q7b key type is the
+decision type, `Escalated` carries a token only the funnel or a total
+map from a lower crate's typed key can mint, and `DeclarationRead`
+stops doing two jobs. Both judged it clear enough to need no `[ev]` PR.
+It is one type change with Q7b, so the unit is parked on
+`census-decided-names-are-a-closed-type`; the three requirements on
+Q7b's type are in the unit file. Filed on the way:
+`spline-nappe-gap-is-raised-under-the-wrong-decision`.
