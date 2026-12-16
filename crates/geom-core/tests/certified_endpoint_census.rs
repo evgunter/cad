@@ -921,8 +921,10 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          that does not certify read as no side and no meeting, and `chart_placement`'s place \
          in the other chart, none where it does not certify, and the box in space it places, \
          read only where its three coordinates certify). A corner at a shared vertex is \
-         decided on the plane through it by `is_zero`, whose `decide` refuses a value that \
-         does not certify, and reads no endpoint. The others are \
+         decided on the plane through it, and under the graph off its root \
+         (`graph_value`, whose root is held to the piece by its parameter, no endpoint \
+         read), by `is_zero`, whose `decide` refuses a value that does not certify, and \
+         reads no endpoint. The others are \
          safe at their sites by four classes. \
          (1) BEHIND AN ASK WHERE THE VALUE WAS MADE: `present_chart_in` reads only lines \
          `placed_line` admits (`Unplaced::Uncertified` refuses the cell), and a singular \
