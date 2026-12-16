@@ -55,7 +55,7 @@ use super::{
     StrangerPart, Which, separation,
 };
 use crate::cell_region::centre;
-use crate::injective::near_run::{Keyed, PartAt, RUN_CUTS};
+use crate::injective::near_run::{nr_mut, Keyed, PartAt, RUN_CUTS};
 
 /// **The carrier's signed distances at `p`, with their gradients**: the
 /// one a plane, a sphere, a cylinder or a ring torus has in closed form
@@ -383,10 +383,10 @@ fn by_placement(
         return None;
     }
     let surface = w.surface;
-    let reach = carrier_reach(surface)?;
+    let reach = if nr_mut("reachinf") { carrier_reach(surface).map(|_| f64::INFINITY)? } else { carrier_reach(surface)? };
     // The caller asks only where `trim_low` is past the band
     // ([`distance_to_face`]); what is left to check is the reach's share.
-    if !past_the_band(0.25 * reach, band) {
+    if !nr_mut("m5") && !past_the_band(0.25 * reach, band) {
         return None;
     }
     // Every ball the argument below cuts the carrier with has radius `l`,
@@ -653,7 +653,7 @@ pub(super) fn distance_to_face(
     // The whole part past the band from the face's whole carrier (its
     // floor, a distance from below to every point of the carrier) is
     // past it from the face, before the boundary is read.
-    if past_the_band(first.floor, band) {
+    if !nr_mut("m18") && past_the_band(first.floor, band) {
         #[cfg(test)]
         part_stats::stop("carrier floor", 0);
         return Read::Clear;
@@ -754,7 +754,7 @@ pub(super) fn distance_to_face(
         // gap to it is a distance to the face's points in the cell from
         // below, and a part with no piece holds none of them.
         if undecided && !past_the_band(low, band) {
-            match region.part(w, cell, piece.enc, band) {
+            match if nr_mut("m7") { PartGap::Unread } else { region.part(w, cell, piece.enc, band) } {
                 PartGap::Vacant => return,
                 PartGap::Low(gap) => low = low.max(gap),
                 PartGap::Unread => {}
@@ -1014,7 +1014,7 @@ fn a_point_clear_of(
         } else {
             region.station(mine_w, uv)
         };
-        let on = matches!(at_station, Some(FaceContainment::In));
+        let on = nr_mut("on_forced") || matches!(at_station, Some(FaceContainment::In));
         if at_station.is_none() {
             count!(station_unplaced);
         } else if !on {
@@ -1031,7 +1031,7 @@ fn a_point_clear_of(
                 } else {
                     count!(in_band_off);
                 }
-                bound.min(hi(length) + w)
+                if nr_mut("inband_no_w") { bound.min(hi(length)) } else { bound.min(hi(length) + w) }
             }
             Read::Clear => {
                 count!(clear_off);
@@ -1050,11 +1050,13 @@ fn a_point_clear_of(
             if floor > st.best.0 {
                 st.best = (floor, uv, w);
             }
-            floor
+            if nr_mut("m16") { key } else { floor }
+        } else if nr_mut("no_toward") {
+            key
         } else {
             key.min(toward_the_face(&cell))
         };
-        if !past_the_band(bound, band) {
+        if !past_the_band(bound, band) || (nr_mut("m14") && !past_the_band(w, band)) {
             count!(dropped_bound);
             farthest.1 = farthest.1.max(bound);
             continue;
@@ -1118,8 +1120,11 @@ fn stands_within(cell: Cell, other: &FaceRead<'_>, region: &mut Regions<'_>, ban
     let (Some(u), Some(v)) = (within(u, root.u), within(v, root.v)) else {
         return f64::INFINITY;
     };
-    if region.ask(other, (other.cell_on)(u, v)) != CellRegion::Inside {
+    if !nr_mut("foot_unchecked") && region.ask(other, (other.cell_on)(u, v)) != CellRegion::Inside {
         return f64::INFINITY;
+    }
+    if nr_mut("foot_low") {
+        return lo(d.abs());
     }
     hi(d).max(-lo_signed(d))
 }
@@ -1257,6 +1262,9 @@ pub(super) fn ask(
     // A shared cell no rule names (an edge index that does not resolve)
     // is named by the face, as the walk names it; the asks are asked all
     // the same.
+    if nr_mut("noasks") {
+        return None;
+    }
     let shared = sh.cell(x.boundary).unwrap_or(SharedCell::Face(x.face));
     let (kx, ky) = (Keyed::of(x.boundary), Keyed::of(y.boundary));
     let sides = [
@@ -1310,6 +1318,7 @@ pub(super) fn ask(
         for (stranger, at) in parts {
             match distance_to_face(&at, face, theirs, region, band) {
                 Read::Clear => {}
+                Read::InBand(_) if nr_mut("m12") => {}
                 Read::InBand(length) => {
                     return Some(EngineRefusal::Sliver {
                         predicate: SELF_INTERSECTION_GAP,

@@ -2520,6 +2520,15 @@ impl Sweep {
                     // the walk's crossing where it proves one, else the held
                     // refusal, which no certification of the walk's lifts.
                     if let Some(r) = asked {
+                        use crate::injective::near_run::nr_mut;
+                        if nr_mut("budget_not_held") && matches!(r, EngineRefusal::Budget { .. }) {
+                            receipt.refused += 1;
+                            if q.refuse_below(r).is_break() {
+                                ended_at = Some(k);
+                                break;
+                            }
+                            continue;
+                        }
                         held.get_or_insert(r);
                     }
                 }

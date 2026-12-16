@@ -33,6 +33,12 @@ use crate::entity::{EdgeKey, VertexKey};
 /// a region ask per cell for its bound by its foot besides.
 pub(crate) const RUN_CUTS: u32 = 4096;
 
+/// REVIEW PROBE: an env-switched mutant.
+pub(crate) fn nr_mut(name: &str) -> bool {
+    static M: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("NR_MUT").ok()).as_deref() == Some(name)
+}
+
 /// One edge of a face's boundary, by key: its end vertices and its
 /// geometry (`None` for an edge with none: null scaffolding, whose locus
 /// is its vertex).
