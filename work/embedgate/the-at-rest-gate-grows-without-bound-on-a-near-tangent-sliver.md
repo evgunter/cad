@@ -35,3 +35,73 @@ The test ran alone under a 9 GB virtual-memory cap, under gdb, catching the allo
 Two parts, of different size:
 1. **Memory.** `unlogged` keeps verdicts that it drops unread (`drop(scope.finish())`). A bracket that counts nothing, or that discards verdicts as they come, would hold the log at constant size. `unlogged_but_escalations` keeps only the escalations it may relog. This is small. Alone it trades an OOM for a long run.
 2. **Work.** A budget on a pair's presentation, its decisions or its arc walks charged to the pair, would refuse typed as `Budget` rather than run on. That is the fail-loud fix, and a design question: what the charge is, and where it sits.
+
+## Spec: a budget on the question's work (part 2; a design fork)
+
+### What was measured (2026-12-16, CI's closure config, f64)
+
+A temporary counter, since removed, counted every classified decision per thread. The clearance walk read it before and after each cell-pair task, and summed per face pair and per question.
+
+**The sliver, `POSES[0]`, the split side's question.** Three face pairs. One of them, `(0, 2)`, takes it all:
+
+| at | tasks done | decisions | largest task | depth reached | that face pair's decisions |
+|---|---:|---:|---:|---:|---:|
+| 1st sample | 2,604 | 4.3 M | 24,773 | 20 | 3.7 M |
+| 2nd sample, 10 s later | 5,043 | 9.6 M | 24,773 | 23 | 8.6 M |
+
+So it does about 2,000 decisions per task, at about 500,000 decisions a second, and keeps going. The pair budget (`GATE_MAX_CELL_PAIRS` = 65,536) is a bound on the frontier per level (`clearance.rs`'s `walk`: `discharged + violated + refused + frontier.len() > max_cell_pairs`), and the depth floor is 40. So the walk can visit about 40 × 65,536 tasks, about 2.6 M, before either refuses. At 2,000 decisions a task, that is about 5 G decisions and hours: finite, but no bound a refusal reads in time.
+
+**The census' slowest valid bodies.** These are the 15 slowest passing `sweep::all` tests of PR 9426's hosted kernel job, each a valid body the gate certifies. The maxima over all of their asks:
+
+| test | asks | largest task | largest face pair | largest question |
+|---|---:|---:|---:|---:|
+| `blend_band_reach_chain_ends::a_cut_off_face_at_another_links_end_is_metered_against_the_link` | 9 | 8,883 | 3,947,257 | 3,982,768 |
+| `a_cylinder_split_just_off_its_rim_vertex::a_sliver_just_off_the_rim_vertex_builds…` | 12 | 869 | 1,001,963 | 1,011,664 |
+| `band_planar_consume::a_tilted_bore_inside_at_both_planar_caps…` | 6 | 8,284 | 772,451 | 776,187 |
+| `band_planar_consume::a_tilted_bore_inside_the_chamfers_prism_goes_with_it` | 10 | 8,284 | 772,451 | 776,187 |
+| `a_plane_moved_to_a_cone_apex::…plans_the_ellipse_it_cuts` | 3 | 2,097 | 207,087 | 238,011 |
+| `a_plane_grazing_a_short_ruling_at_an_apex_reads_the_ruling::…` | 7 | 1,099 | 130,381 | 130,381 |
+| `a_thin_tube_cut_by_a_brick_meshes::…` | 6 | 746 | 115,242 | 123,924 |
+| `a_ring_on_a_sphere_face::a_pierce_ring_beside_a_sphere_island_stays_outside` | 14 | 947 | 80,225 | 160,543 |
+| the other seven | 6–44 | ≤ 1,192 | ≤ 63,131 | ≤ 125,322 |
+
+The valid maxima, then: **8,883 decisions per task, 3.95 M per face pair, 3.98 M per question.** The sliver passes the valid face-pair maximum within about 10 s, and its tasks are not the largest (24,773 against 8,883 is only about 3×).
+
+### What is charged: options
+
+1. **Decisions per face pair.** A counter in `k_stats`' funnel (`classify`, one increment), read by the walk per task and summed per `(i, j)`. It refuses the face pair once its sum passes the bound.
+   - For: it charges every kind of work, the presentation, the arc walks and the certificates, and the sliver separates by its face pair at once.
+   - Against: a counter in the funnel's hot path, read by a caller that is not the funnel. And a decision is not a fixed cost.
+2. **Decisions per question.** The same counter, summed over the whole sweep.
+   - For: the simplest. It is the one number a question's price is.
+   - Against: a body with many face pairs, each modest, approaches the bound by its size, not by any one pair. The census' largest is 3.98 M, against a face pair's 3.95 M, so today it is one pair either way.
+3. **Tasks per face pair** (the cell pairs a face pair is split into, at every level). No counter in the funnel: the walk counts its own tasks.
+   - Not measured on the valid bodies yet. The sliver's face pair had about 5,000 tasks at 10 s, rising about 250 a second.
+   - Against: it misses one task doing unbounded work. The largest task here is 24,773 decisions, so that is not today's failure, but nothing bounds it.
+4. **Arc-walk pieces per face pair.** `PIECE_BUDGET` already bounds one walk at 4,096 pieces. This would charge the pieces to the pair.
+   - Against: it is targeted at today's hot path, and misses any other.
+
+### Per pair or per presentation
+
+The growth is the number of tasks (cells) of one face pair, each ordinary. A per-presentation charge, one task's work, does not catch it: the largest task is 24,773 decisions, against 8,883 valid. A per-face-pair charge does.
+
+### Size
+
+The valid maximum per face pair is 3.95 M decisions. A bound of 64 M per face pair is 16× over that, and the sliver reaches it in about 2 minutes at f64, at CI's opt level.
+- At `Interval` and `Sym`, a decision costs more, but the count is the same, so the bound reads the same work.
+- To be checked before landing: the same counts over the census' whole sweep (`work/embedgate/the-at-rest-gate-certifies-embedding.md`'s price section has every ask). No valid body within 4× of the bound should refuse.
+
+### Where it sits and how it reads
+
+- **Where.** `Budgets` gains a field, `max_pair_decisions`, beside `max_cell_pairs` and `max_cell_depth`. `GATE_BUDGETS` sets it, and `editor_core`'s whole-body question takes its own.
+  - The walk (`clearance.rs`'s `walk`) reads the funnel's counter before and after `q.pair`, and keeps a sum per `(task.i, task.j)`.
+  - Past the bound, it refuses that pair's remaining frontier tasks. Those are its tasks in `w.next` and in the current level, which it would otherwise go on to split.
+  - The counter is a thread-local `u64` in `k_stats`, incremented in `classify_quoting`.
+    - A detached job on a rayon worker counts on its own thread, so `map_detached` must hand the count back with its recording and `splice` must add it. That is the same composing half the verdicts use.
+- **How it reads.** A new arm, `CellBudget::Decisions { max_pair_decisions }`, beside `Depth` and `Pairs`. It reaches the at-rest gate's finding as `ValidationError::EmbeddingUncertified { refusal: Budget { stop: Decisions { .. }, a, b }, .. }`. `embedding_refusal_words` gets "a face pair took {max} decisions, the decision budget". Recourse is as for `Pairs`: a budget, not a finding about the body.
+
+### Questions for the designers
+
+1. Is the charge decisions (1), or tasks (3), which needs no counter in the funnel? And per face pair, or per question (2)?
+2. Is the size 64 M per face pair, or should the bound scale with the face pair's own complexity (rims, degree)?
+3. Is a hot-path counter in `classify` acceptable? `k_stats` already writes a thread-local there, the frame, so the counter adds one `Cell` increment per decision.
