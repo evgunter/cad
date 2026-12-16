@@ -17722,15 +17722,34 @@ impl Psi {
                 let Some(j) = run else {
                     return Some(off(root));
                 };
-                let onward = |q: Point3<Interval>| t.dot(p - q) * at(j.onward);
+                let mode = std::env::var("TMP_RJ").unwrap_or_default();
+                let sigma = if mode == "flip" { -j.onward } else { j.onward };
+                let onward = |q: Point3<Interval>| t.dot(p - q) * at(sigma);
                 let (from, onto) = (onward(j.from), onward(j.onto));
-                Some(if from.hi() <= 0.0 && onto.hi() <= 0.0 {
-                    off(root)
-                } else if from.lo() >= 0.0 && onto.lo() >= 0.0 {
-                    off(j.onto)
-                } else {
-                    hull(off(root), off(j.onto))
-                })
+                let (edge_side, run_side) = match mode.as_str() {
+                    "fromonly" => (from.hi() <= 0.0, from.lo() >= 0.0 && onto.lo() >= 0.0),
+                    "ontoonly" => (from.hi() <= 0.0 && onto.hi() <= 0.0, onto.lo() >= 0.0),
+                    _ => (from.hi() <= 0.0 && onto.hi() <= 0.0, from.lo() >= 0.0 && onto.lo() >= 0.0),
+                };
+                let (a, b) = if mode == "swap" { (off(j.onto), off(root)) } else { (off(root), off(j.onto)) };
+                let v = match mode.as_str() {
+                    "conceded" => Some(off(root)),
+                    "refuse" => (onward(root).hi() <= 0.0).then(|| off(root)),
+                    "allhull" => Some(hull(off(root), off(j.onto))),
+                    _ => Some(if edge_side {
+                        a
+                    } else if run_side {
+                        b
+                    } else {
+                        hull(off(root), off(j.onto))
+                    }),
+                };
+                eprintln!(
+                    "TMPRJ test={} edge_side={edge_side} run_side={run_side} value={v:?} grad={:?}",
+                    std::thread::current().name().unwrap_or("?"),
+                    self.gradient_norm()
+                );
+                v
             }
             Self::Linear { .. } | Self::Carrier(_) => self.value(p),
         }
@@ -21803,7 +21822,11 @@ fn graph_pieces<'a>(
     let run = end.zip(runs.first()).map(|(end, r)| Junction {
         from: carrier.eval(at(held(end.at))),
         onto: r.root,
-        onward: -end.end.away(),
+        onward: if std::env::var("TMP_RJ").as_deref() == Ok("flipbuild") {
+            end.end.away()
+        } else {
+            -end.end.away()
+        },
     });
     let d = arc_deriv(carrier, piece);
     // The graph over `t`: `t` is a choice, not a premise. Whichever it
