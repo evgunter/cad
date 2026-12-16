@@ -44,7 +44,7 @@
 //! end falls inside it, under [`RUN_CUTS`]; the boundary's bracket is
 //! first cut to where it decides, under a quarter of that.
 
-use geom::cover::{Cover, high_end, least_magnitude, low_end};
+use geom::cover::{Cover, least_magnitude};
 use geom_brep::curve_face::carrier_distance::{self, MedialDistance};
 use geom_brep::{NearRun, RunFrom, RunPart};
 use geom_core::{CertifiedEnclosure as _, Real as _};
@@ -96,8 +96,13 @@ fn off_level(surface: &geom::Surface<Interval>, piece: &Cover<Interval>) -> f64 
         .map(|site| {
             let (near, far) = piece.range_about(site);
             let (level_near, level_far) = level.range_about(site);
-            low_end(near - level_far)
-                .max(low_end(level_near - far))
+            // Each is a difference of distances from a site, true values in
+            // every operation's domain: a clamped bracket's ends are a
+            // reading here, the exception `geom::cover::low_end` states,
+            // and reading them as none spends the turned bracket's cuts
+            // (`the_bracket_a_hair_short_of_its_bands_crossing_…`).
+            lo_signed(near - level_far)
+                .max(lo_signed(level_near - far))
                 .max(0.0)
         })
         .fold(0.0, f64::max)
@@ -121,7 +126,9 @@ fn off_flat(
     };
     let (down, up) = piece.range_along(n);
     let base = n.x * at.x + n.y * at.y + n.z * at.z;
-    let (low, high) = (low_end(d + down - base), high_end(d + up - base));
+    // An affine form of the piece's points: a clamped bracket's ends are
+    // a reading here, the exception `geom::cover::low_end` states.
+    let (low, high) = (lo_signed(d + down - base), hi(d + up - base));
     if low > 0.0 {
         low
     } else if high < 0.0 {
@@ -198,10 +205,10 @@ struct Pair {
 /// operation that computes it, so the bracket of the values that were
 /// defined still holds it ([`Interval::is_certified`]). Reading such a
 /// value as nothing would only weaken the reading, which then spends its
-/// cuts; poison, which brackets nothing, reads nothing. A bound read off
-/// a range a cover or a mean value puts together (the floors below) is
-/// read by the certified ends instead ([`least_magnitude`],
-/// [`geom::cover::low_end`], [`geom::cover::high_end`]).
+/// cuts; poison, which brackets nothing, reads nothing. `off_level` and
+/// `off_flat` read their ranges so too, with the reason at each site; the
+/// carrier's signed forms and the mean value's range are read by the
+/// certified ends ([`least_magnitude`]).
 fn lo(x: Interval) -> f64 {
     use geom_core::spline::SpanLocate as _;
     x.structure_bracket().map_or(0.0, |(l, _)| l.max(0.0))

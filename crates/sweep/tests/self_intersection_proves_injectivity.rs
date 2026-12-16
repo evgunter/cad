@@ -661,6 +661,18 @@ fn the_carvetail_fold_is_refused_at_its_seam_or_the_pair_budget_and_never_holds(
             walls.contains(&a) && walls.contains(&b) && a != b,
             "the fold is refused on its two walls {walls:?}: {a:?} {b:?}"
         ),
+        // Or, before the walk, by name: a part of one wall off the seam
+        // found within the band of the other (the fold lays them within
+        // rounding of each other), the asks' finding.
+        BoundVerdict::Refused(EngineRefusal::Sliver {
+            a,
+            b,
+            near: Some(part),
+            ..
+        }) => assert!(
+            walls.contains(&a) && walls.contains(&b) && a != b && part.length.1 < tol().eps(),
+            "the fold is refused by a part of one wall in the band of the other: {a:?} {b:?} {part:?}"
+        ),
         other => panic!(
             "the fold at ε = {:e} is refused on its two walls as its seam's class reads: {other:?}",
             tol().eps()
