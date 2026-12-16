@@ -150,3 +150,77 @@ M (E or R): small code, then census, sweep pin, module doc. F is C.
 
 ### Confidence
 E is DESIGN's letter: sure; Ev's intent: likely; keel builds under E: likely (needs the gate merge, not run); in-plane gap: likely, unwitnessed; the 9.99999997e-10: sure.
+
+## Reconciliation round (answer to designer 1)
+
+**(a) Main already concedes c: agreed (sure).** `on_both_carriers`
+admits V where `0 ∈ w` and `width(w) ≤ few_ulps(scale)`. The exact
+residual of V's stored point on the stored carrier lies in `w`, so an
+admitted V can be up to c off. K1 (`w ⊆ [−c, c]`) admits the same largest
+residual. It only stops reading which side the rounding fell. So main
+already charges rounding at this site, through `few_ulps`, whose
+definition carries `bare-rounding: re-pose — a hand charge of rounding,
+owed a re-posing`. My "R adds a new charge" was wrong: K1 keeps the one
+charge main has.
+
+**[simple.conditioned] is read more narrowly than I read it.**
+- The clause (DESIGN, ratified by Ev, PR 6329, merge `0ba834a0e8`; text by
+  `31576a6c6e`): "nothing charges, pads or estimates float rounding … The
+  one statement about rounding is the run's admission check". geom-core
+  README, Float rounding: "This is the one statement about rounding, and
+  no site charges it."
+- The same README section then admits marked sites: "a tree gate on bare
+  `f64::EPSILON` and on every use of `running`'s charge doors … Every site
+  carries a marker with its class and reason: a formula or a stored form
+  owed a re-posing, a pose read at rounding's zero, …". That text landed in
+  `2b3628f1f3` (PR 8997, "Ev, PR 8965 Q4": markers were Ev's ask).
+- So the ratified reading is: no unmarked charge. A charge at a site that
+  no re-posing removes is allowed, marked with its class.
+- V decided on a carrier is "a pose read at rounding's zero". K2 shows no
+  re-posing removes it. That fits an existing class.
+
+**`rounding_charge` is an existing, ratified spelling (sure).**
+`geom_core::running::rounding_charge` ("the rounding charged against a
+term bound", `SHORT_CHAIN_ULPS` half-ulps). It is one of the charge doors
+the README's gate scans, and it is already used in `topo` (`census.rs`,
+`spline_trim.rs`), each use marked. Spelling the site with it at
+`max(|V|, |o|, r)` and the class "a pose read at rounding's zero" is
+better than `few_ulps`. `few_ulps` is a chart slack owed a re-posing, and
+this is a metric distance (agree with designer 1's (b)).
+
+**(d) applies to K1 and to main alike (likely).** Membership reads `ψ = 0`
+at the *presented corner*. `present_plane` builds that corner from the
+edge's line at V's parameter, projected into the face's plane
+(`segment`'s `chart(carrier.eval(t))`, `two_edges`' `o`), not from V's
+stored point. It can sit off V *within the face's plane* by up to the
+edge's certified end tolerance (≤ ε). No test of V against carriers sees
+that, whether main's, K1's or anyone's. The fix composes with K1:
+- decide at the corner, `|ψ(p.corner(s, t))| / |∇ψ| ≤ c`, under the plane
+  through V;
+- or keep K1 on V and add `|corner − V| ≤ c` for each tagged piece and
+  each partner piece against {V}.
+
+The first is one test and decides the quantity membership relies on. It
+is unwitnessed. Add the in-plane offset row (my Rows) to whichever lands.
+
+**(c) The 3 bodies under E: not a knife edge, they certify.** I measured
+residuals of 9.9999997e-10, 9.99999999947e-10 and −9.9999997e-10. Those
+are `≤ ε`, so `decide` reads `Zero` (`|m| ≤ zero`). E would certify them
+outright. That is designer 1's point made firmer: E is a real change in
+what the door accepts, not a fragile pin.
+
+**Where I stand now: K1 is ours, with (d) folded in. E drops to a note
+for Ev, not a question.**
+- K1 concedes no more than main (a). It uses a ratified door and class.
+  It certifies the keel turned (8.8e-17 against about 1.8e-15). It keeps
+  the 3 bodies refused, 7 orders clear.
+- E remains DESIGN-literal and coherent, and it is reversible toward later.
+  The PR body should say plainly that the 3 pinned bodies are poses at
+  d = ε whose residuals are within ε, so `[topology.tiers]` read literally
+  would concede them, and that the pin keeps them refused by choice.
+  Ev may want to rule on that, but nothing here waits on it.
+- Gate: put the decision in `parted_at_its_vertex`, so a tag is honoured
+  only where its corner is decided. That gives one gate for `first_order`,
+  the one-shared-vertex arm and `notch_apart`. It closes EMBEDSMOOTH's
+  vertex-arms row; coordinate with EMBEDSMOOTH, which owns the arms.
+- Cost: E (designer 1) plus the corner test and its row, so E to M.
