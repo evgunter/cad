@@ -76,7 +76,9 @@ The valid maxima, then: **8,883 decisions per task, 3.95 M per face pair, 3.98 M
    - For: the simplest. It is the one number a question's price is.
    - Against: a body with many face pairs, each modest, approaches the bound by its size, not by any one pair. The census' largest is 3.98 M, against a face pair's 3.95 M, so today it is one pair either way.
 3. **Tasks per face pair** (the cell pairs a face pair is split into, at every level). No counter in the funnel: the walk counts its own tasks.
-   - Not measured on the valid bodies yet. The sliver's face pair had about 5,000 tasks at 10 s, rising about 250 a second.
+   - Measured (2026-12-16, the same config and counter, now removed, counting the walk's own tasks per `(i, j)`) on the same 15 valid bodies. The largest face pair is `blend_band_reach_chain_ends::a_cut_off_face_at_another_links_end_is_metered_against_the_link`'s: **99,293 tasks**, carrying its 3.95 M decisions, about 40 a task. Next are the two `band_planar_consume` tilted bores at 20,699 and `a_cylinder_split_just_off_its_rim_vertex` at 20,399; the other eleven are at 11,303 or under.
+   - The sliver's face pair had 2,604, 5,043 and 7,120 tasks at three samples 10 s apart: about 200–250 a second, and falling. It does about 2,000 decisions a task, so it is heavy per task, not many-tasked.
+   - So tasks separate the sliver badly. Its face pair passes the valid task maximum only after several minutes, against about 10 s for the decision maximum. A task bound 4× over the valid maximum (about 400,000) would take it half an hour or more, if the rate held.
    - Against: it misses one task doing unbounded work. The largest task here is 24,773 decisions, so that is not today's failure, but nothing bounds it.
 4. **Arc-walk pieces per face pair.** `PIECE_BUDGET` already bounds one walk at 4,096 pieces. This would charge the pieces to the pair.
    - Against: it is targeted at today's hot path, and misses any other.
