@@ -239,6 +239,7 @@ pub(crate) fn reached(why: Unreached) -> Fault {
 /// cut lies anywhere on it and an enclosure of it is as tight at `π` as
 /// at `0`.
 pub(crate) fn between<T: Decide>(a: Vec3<T>, b: Vec3<T>) -> T {
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     (a - b).norm().atan2((a + b).norm()) * T::from_f64(2.0)
 }
 

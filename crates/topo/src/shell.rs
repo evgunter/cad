@@ -2954,6 +2954,7 @@ fn winds_once<T: Decide>(
     let mut winding = T::zero();
     for pair in points.windows(2) {
         let (sin, cos) = (chart.u_of(pair[1]) - chart.u_of(pair[0])).sin_cos();
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         winding = winding + sin.atan2(cos);
     }
     // Once round is `±τ` and a cycle that comes back is `0`: the
@@ -4182,6 +4183,7 @@ fn chart_read<T: Decide>(
                 // The step from the previous point, brought into (−π, π].
                 Some(&prev) => {
                     let (sin, cos) = (raw - prev).sin_cos();
+                    // atan2: turn — the angle between two directions, atan2(cross, dot)
                     prev + sin.atan2(cos)
                 }
                 None => raw,

@@ -5645,6 +5645,7 @@ fn unit_from_components<T: Decide>(dx: T, dy: T, tol: Tol) -> Result<UnitVec2<T>
 fn chord_director<T: Real>(d: Vec2<T>) -> UnitVec2<T> {
     let witness = d.norm_witness();
     if !is_finite_length(witness) {
+        // atan2: user — an angle the user states or reads
         return UnitVec2::of_angle(d.y.atan2(d.x));
     }
     if geom_core::is_exact_zero(witness) {
