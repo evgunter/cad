@@ -7405,7 +7405,6 @@ No open items.
 | 30 | `row-2-is-a-typed-standing-in-code` | onecopy | open | Row 2 is ratified as Refusal::Unbuilt behind a shared Standing trait (6702), and no code carries it |
 | 30 | `span-past-by-reads-a-refused-place-as-not-past` | onecopy | open | Span::past_by reads a refused place as not past, so an end straddle's escalation refuses as window_off's Meter disagreement |
 | 30 | `split-section-area-spells-the-planar-winding-sum-a-third-time` | gauge | open | the planar-region signed-area sum (Newell / shoelace + conic correction, 2A/P) has several spellings outside crate::loop_winding — split_section_area, chart_region, and geom-brep's loop_vector_area among them |
-| 30 | `t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer` | onecopy | open | 26 of 54 production ladders that answer past a kept rung have no pin for a kept reading ahead of an answer; the any-climb-pins register names each |
 | 30 | `the-census-reads-no-prove-or-choose-call` | onecopy | open | The predicate census reads decide* calls only: a name handed to k_stats::prove or k_stats::choose is read by no roster |
 | 30 | `the-cylinder-data-doors-leave-a-test-only-arm-two-paths-and-a-wide-surface` | onecopy | open | After 7030: the cylinder data doors leave a test-only arm door, two paths to cylinder_datum, a wide pub surface, two radius sources, and an unmeasured tail at 1e-6 |
 | 30 | `the-d9-goldens-header-says-the-mesh-is-pinned-per-eps` | tesslane | open | d9_mesh_goldens.rs says D9 pins bytes per (body, δ, ε) where [tolerance.chordal] says (body, δ) |
