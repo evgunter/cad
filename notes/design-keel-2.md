@@ -1,8 +1,6 @@
 # EMBEDCHART design-keel, designer 2: is a vertex a rounding off a carrier on it?
 
-Tree: main `11e9d78c4f` (PR 9408 merged). Probe branch (not pushed): an
-`eprintln!` in `on_both_carriers`, run on the sweep suite's
-`the_door_refuses_the_bodies_whose_faces_meet_off_the_shared_edge`.
+Tree `11e9d78c4f`. Probe (unpushed): `eprintln!` in `on_both_carriers` on the sweep `the_door_refuses_…`.
 
 ## For Ev
 
@@ -123,9 +121,7 @@ the module's concession list and `few_ulps` sit only in `injective.rs`).
 - `pieces_parted`'s planes through a shared edge list its ends, so a
   `Zero::Point` at an edge's end is read by value too. Measure the census:
   the change only adds certificates, at ε.
-- The module docs' "A separator concedes once more" paragraph is
-  rewritten to cover any vertex, not only a conic's end. E removes one
-  reader of `few_ulps` (EMBED's P3 row: one fewer scale). R adds one.
+- Module docs' "A separator concedes once more": any vertex, not a conic's end only. E drops a `few_ulps` reader (EMBED P3); R adds one.
 
 ### Rows
 - The keel `a_fate_corner_inside_an_edge_of_its_faces_division_builds`,
@@ -155,12 +151,7 @@ the module's concession list and `few_ulps` sit only in `injective.rs`).
   - `on_both_carriers` kept (the keel).
 
 ### Cost
-M under either E or R: a small code change, then the census, the sweep
-pin and the module-doc concession paragraph. F is C.
+M (E or R): small code, then census, sweep pin, module doc. F is C.
 
 ### Confidence
-- That E is DESIGN's letter: sure.
-- That E is what Ev intends: likely.
-- The keel building under E: likely (not run: it needs the gate merge).
-- The in-plane gap: likely, unwitnessed.
-- The measured 9.99999997e-10: sure.
+E is DESIGN's letter: sure; Ev's intent: likely; keel builds under E: likely (needs the gate merge, not run); in-plane gap: likely, unwitnessed; the 9.99999997e-10: sure.
