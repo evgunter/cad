@@ -1885,3 +1885,104 @@ fn probe_a_span_an_ulp_off_a_whole_turn_reads_by_lane() {
         }
     }
 }
+
+// ===== reviewer probes (review-mirrored-cross-delta1) =====
+
+fn delta_circle(r: f64) -> Curve3<f64> {
+    Curve3::circle(
+        Point3::new(0.0, 0.0, 1.0),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(r),
+        Vec3::unit_x(),
+    )
+}
+
+/// The whole-turn read across radii and gaps a band off τ: both lanes'
+/// answers and trails, one line per case (diffed against the reviewed
+/// head's output by the reviewer).
+#[test]
+fn probe_delta_whole_turn_by_radius_and_gap() {
+    use geom_core::{Bounds, Interval, Real};
+    let z = band().zero();
+    let m = |x: Interval| 0.5 * (x.lo() + x.hi());
+    let mut lane_answer = 0usize;
+    let mut lane_log = 0usize;
+    let mut total = 0usize;
+    let carriers: Vec<(String, Curve3<f64>, f64)> = [1e-3, 0.5, 2.0, 1e3, 1e5, 1e6, 3e6, 1e7]
+        .into_iter()
+        .map(|r| (format!("circle r={r:e}"), delta_circle(r), r))
+        .chain([("ellipse 3x0.5".to_string(), ellipse(), 0.5)])
+        .collect();
+    for (cname, c, r) in &carriers {
+        let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+        // Gaps in arc at the seam (the speed there is `r`: an ellipse's
+        // seam at t = 0 moves at its minor semi-axis), in zero bands;
+        // negative is an overlap.
+        let mut ends: Vec<(String, f64)> = vec![
+            ("tau".into(), TAU),
+            ("tau-ulp".into(), f64::from_bits(TAU.to_bits() - 1)),
+            ("tau+ulp".into(), f64::from_bits(TAU.to_bits() + 1)),
+        ];
+        for g in [0.3, 0.9, 1.1, 2.0, 5.0, 9.0, 11.0, 30.0, 1000.0, -0.3, -0.9, -1.1, -5.0, -11.0, -30.0] {
+            ends.push((format!("gap {g}z"), TAU - g * z / r));
+        }
+        for (ename, t1) in &ends {
+            for (rname, t) in [("start+", 2.3123 * z / r), ("stop-", t1 - 2.3123 * z / r), ("start-", -2.3123 * z / r)] {
+                for (oname, lim) in [("tiny", 1e-3), ("all", 1e9), ("none", -1.0)] {
+                    total += 1;
+                    let on = |a: f64, b: f64| (a - b).abs() < lim;
+                    let f = probe_log(|| {
+                        probe_read(Span::new(c, (0.0, *t1)).place_root(t, |_, (a, b)| on(a, b), band()), |x| x)
+                    });
+                    let i = probe_log(|| {
+                        probe_read(
+                            Span::new(&ci, (Interval::from_f64(0.0), Interval::from_f64(*t1)))
+                                .place_root(Interval::from_f64(t), |_, (a, b)| on(m(a), m(b)), band()),
+                            m,
+                        )
+                    });
+                    let ends_of = |s: &str| s.split(" (").next().unwrap_or("").to_string();
+                    let tag = if ends_of(&f.0) != ends_of(&i.0) {
+                        lane_answer += 1;
+                        "LANE-ANSWER"
+                    } else if f.1 != i.1 {
+                        lane_log += 1;
+                        "LANE-LOG"
+                    } else {
+                        "same"
+                    };
+                    println!("WT {cname} | {ename} | {rname} | on {oname} | {tag} | f64 {} | iv {}", ends_of(&f.0), ends_of(&i.0));
+                    if tag != "same" {
+                        println!("WTLOG   f64 {:?}\nWTLOG   iv  {:?}", f.1, i.1);
+                    }
+                }
+            }
+        }
+    }
+    println!("WTSUM total {total} lane_answer {lane_answer} lane_log {lane_log}");
+}
+
+/// `witness_params` on a whole-turn span: the middle's antipode is the
+/// seam, so a foot at an end sits at the naming's tie.
+#[test]
+fn probe_delta_witness_params_on_a_whole_turn() {
+    use geom_core::{Bounds, Interval, Real};
+    let c = circle();
+    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let m = |x: Interval| 0.5 * (x.lo() + x.hi());
+    let ulp = |x: f64| f64::from_bits(x.to_bits() + 1) - x;
+    let show = |w: Vec<f64>| w.iter().map(|x| format!("{x:.4}")).collect::<Vec<_>>();
+    let mut parted = 0usize;
+    for (sname, t0, t1) in [("whole (0, tau)", 0.0, TAU), ("whole (0.3, 0.3+tau)", 0.3, 0.3 + TAU), ("near-whole gap 1e-6", 0.1, 0.1 + TAU - 1e-6)] {
+        let span = Span::new(&c, (t0, t1));
+        let ispan = Span::new(&ci, (Interval::from_f64(t0), Interval::from_f64(t1)));
+        for (fname, f) in [("t0-ulp", t0 - ulp(t0.max(1.0))), ("t0", t0), ("t0+ulp", t0 + ulp(t0.max(1.0))), ("t1-ulp", t1 - ulp(t1)), ("t1", t1), ("t1+ulp", t1 + ulp(t1))] {
+            let at = show(span.witness_params([f]));
+            let point = show(ispan.witness_params([Interval::from_f64(f)]).into_iter().map(m).collect());
+            let boxed = show(ispan.witness_params([Interval::from_bounds(f - 4e-15, f + 4e-15)]).into_iter().map(m).collect());
+            let tag = if at == point && at == boxed { "same" } else { parted += 1; "PARTED" };
+            println!("WWT {sname} | {fname} | {tag} | f64 {at:?} | iv point {point:?} | iv box {boxed:?}");
+        }
+    }
+    println!("WWTSUM parted {parted} of 18");
+}

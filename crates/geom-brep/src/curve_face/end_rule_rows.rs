@@ -461,3 +461,30 @@ fn a_run_near_a_medial_axis_is_read_by_its_whole_reach() {
     assert!(run_on(&small, &c, (-0.4 * eps(), 0.4 * eps()), band()));
     assert!(!run_on(&small, &c, (-1.5 * eps(), 1.5 * eps()), band()));
 }
+
+// ===== reviewer probe (review-mirrored-cross-delta1) =====
+
+/// A spiric root stated a turn below a span that wraps the seam: where
+/// `place` names it, and how it orders against a root stated in the span.
+#[test]
+fn probe_delta_a_spiric_root_stated_a_turn_off_the_span() {
+    use core::f64::consts::TAU;
+    let (major, minor) = (2.0, 0.5);
+    let c = Curve3::spiric(
+        Point3::origin(),
+        Vec3::unit_z(),
+        Vec3::unit_x(),
+        geom::RingTorus::fixture(major, minor, Tol::witness()),
+        0.6,
+        band(),
+    )
+    .unwrap();
+    let span = Span::new(&c, (5.0, 7.0));
+    let placed = place(&span, &[6.5 - TAU, 5.5], &[], &|_| false, band());
+    println!("SPIRIC meetings {:?} refused {:?}", placed.meetings, placed.refused);
+    assert!(
+        placed.meetings.iter().all(|(t, _)| (5.0..=7.0).contains(t)),
+        "a meeting named off the span: {:?}",
+        placed.meetings
+    );
+}
