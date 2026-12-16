@@ -65544,3 +65544,8 @@ mod one_sphere_steps {
         );
     }
 }
+
+/// MEASUREMENT ONLY stub for the census door.
+pub(crate) fn tmp_last_note() -> String {
+    String::new()
+}

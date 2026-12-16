@@ -12055,6 +12055,9 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             )
             .map(|(certificate, facts, handed)| (certificate.into_parts(), facts, handed))
         })?;
+        if std::env::var_os("TMP_GATE").is_some() {
+            crate::clearance::tmp_gate(&body, tol, "validate");
+        }
         // The records, each read where it lies: one the census read and
         // did not confirm refuses; one no lane reads is held on its
         // citation, and the bar says so. Each coincidence tier 3 handed
@@ -12148,6 +12151,9 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // derived again. Otherwise it is derived.
         let (arrivals, kept) = arrivals.into_parts();
         let carried_verdict = kept.map(|kept| Self::carried(&body, band, tol, kept));
+        if std::env::var_os("TMP_GATE").is_some() {
+            crate::clearance::tmp_gate(&body, tol, "assembled");
+        }
         let (sign, facts) = match carried_verdict {
             Some(verdict) => verdict,
             None => {
