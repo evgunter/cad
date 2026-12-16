@@ -1,8 +1,8 @@
 ---
 id: a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run
 kind: issue
-title: A cone's corner of two shared focal arcs is read by no run and waits on EMBEDCONE; the cylinder's corner (periodic-both-shared) and the torus's (the fat corner bar, fat-bar) are read
-status: dispatched
+title: A periodic chart's corner of two shared arcs of one curve is read as one run on a cylinder (periodic-both-shared), a cone (PR 8806) and a torus (the fat corner bar, fat-bar)
+status: review
 branch: embedchart/fat-bar
 opened: 2026-12-03
 priority: P1
@@ -59,8 +59,8 @@ Measured by `embedchart/torus-wedge` (census door on
 torus side `Structural` at a corner whose two wall images are both on
 the shared cell (`reading_in`'s both-shared arm, stamped there, then
 `beside_curve`'s unread corner) and the plane side `Local`. That arm's
-`wall_image(s, e).is_none()` guard leaves the torus's two shared walls
-to no reading. The same branch argues `curve_onward` on a torus for two
+`wall_image(s, e).is_none()` guard then left the torus's two shared walls
+to no reading (lifted on 2026-12-16, below). The same branch argued `curve_onward` on a torus for two
 wall images (`walls_run`: their reach on either axis is under a turn),
 which is the periodic gate lifted for wall images; whether the both-shared
 arm may take it at a straight angle is not checked.
@@ -84,7 +84,7 @@ guard of `reading_in`'s both-shared arm
   shared and read, lean undecided, tangents opposed, `one_conic` false.
   **Only `runs_through` failed.**
 - **Torus** (the fat bar): two `Spiric` wall images, both read, lean
-  undecided. The `wall_image(s, e).is_none()` guard blocks them.
+  undecided. The `wall_image(s, e).is_none()` guard blocked them then.
 - **Cone**: `reads_curve` is false on both focal arcs in all 50 stamps.
 
 **Landed:** a cylinder reads its corner of two shared conic arcs, the other
@@ -139,9 +139,9 @@ asks is 24 refused solids today.
 **Trace (main, the guard lifted).** The stamp on the both-shared arm
 reads the torus corner as two spiric wall images. Both are read
 (`reads_curve`), the lean is undecided, `lies_back` is false and
-`walls_run` is true. Only `wall_image(s, e).is_none()` fails. With the
-guard lifted, the torus presents at depth 0 (`Of(Curve)`), and
-`graphs_of` now offers separators (`n = 1` or `2`; on 12-07 it offered
+`walls_run` was true. Only `wall_image(s, e).is_none()` failed. With the
+guard lifted, the torus presented at depth 0 (`Of(Curve)`), and
+`graphs_of` offered separators (`n = 1` or `2`; on 12-07 it offered
 `sep=[]`). Each separator signs one face and leaves the other unsigned,
 `[None / At(..)]`, so none parts the pair. In the refusing cells at the
 floor (pair `4v7`/`5v5` at `10v1` and `13v1`, and `6v1`/`7v5` against
@@ -151,9 +151,10 @@ reading takes its two spiric arcs as one run. The torus is
 `Local(None)`: `present_curved` fails on both column axes (one `Local`,
 one `Structural`), and so does every corner pair of 3 or 4 walls. The
 torus carrier reads the plane's `Form::Cap` as zero along the run's
-first arc (`is_zero` true). But `sign_on`'s carrier arm reads no run
-(`(None, _) => run.is_none() && ..`), so it signs nothing. The plane's
-carrier has no torus presentation to sign.
+first arc (`is_zero` true). But `sign_on`'s carrier arm then read no
+run (`(None, _) => run.is_none() && ..`), so it signed nothing, and the
+plane's carrier had no torus presentation to sign. Both are what the
+2026-12-16 section changed.
 
 **What would read it.** The plane's run is two shared spiric arcs, and
 both lie on the torus. A carrier arm that signs a curve's run where the
@@ -194,3 +195,25 @@ five poses at both scalars
 The 12 refusals left are the seamed torus's
 (`two-torus-faces-across-a-seam-in-the-seamed-fat-torus-are-both-unpresented-at-the-seam`).
 The cone half of this row is still open.
+
+## 2026-12-16: the cone half re-measured
+
+EMBEDCONE's `a-cones-section-arc-is-presented-as-a-curve-by-no-reading`,
+which this row cited as the cone's blocker, closed on 2026-12-10 (PR
+8806). A cone's focal section row is now read as a curve (`Form::Row`),
+and `ruled_run` reads the wall's two shared focal arcs as one run through
+their vertex. Re-measured on `embedchart/fat-bar` (main `8fb286f5f3`
+merged) through the census door, on the `reach_cone_split` and
+`a_cone_apex_on_a_plane_through_it` suites (19 tests, 1236 asks):
+
+- 1233 asks are `Embedded`.
+- 1 is refused, `a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices`,
+  at its apex (the test's own pin).
+- 2 read `Crosses`, `a_plane_meeting_a_tipped_cone_at_its_apex_alone_keeps_it_whole`,
+  a coincidence at the apex.
+
+None of these is a corner of two shared arcs. The counts are identical
+with the carrier arm of main, before this PR. The row's two
+`self_intersection_proves_injectivity` cone witnesses are no longer in
+the tree under those names. So the cone's both-shared corner is read,
+and nothing measured waits on this row. It closes when PR 9443 merges.
