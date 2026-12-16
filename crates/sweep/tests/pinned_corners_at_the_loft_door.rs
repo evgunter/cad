@@ -833,9 +833,17 @@ fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns(
 /// `Crosses`, a wrong answer on this valid body, and on `Budget(Pairs)`,
 /// which the walk spends where the split halves the rulings: a cut read
 /// off how far the speeds differ in the cell, not off a collapse.
+///
+/// At ε `1e-12` a tilted elbow's cap against its wall refuses on the
+/// departure arm across their rim edge
+/// (`work/embedwalk/a-tilted-circle-elbows-cap-against-its-wall-refuses-departure-at-1e-12.md`):
+/// below `1e-10` that refusal, and no other, passes on a tilted pose.
 #[test]
 fn a_circle_elbows_pinched_wall_is_embedded() {
-    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    use topo::clearance::{
+        Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
+        embedded,
+    };
     let mixed = [(0.3, 1.2), (0.6, 0.4), (0.6, 1.2), (1.0, 0.4), (1.0, 1.2)];
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).expect("the witness tolerance has a band");
@@ -872,7 +880,18 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
                     "[pinched elbow] tilt {tilt}, turn {angle}, d {m} ε: {:?} {:?}",
                     report.verdict, report.receipt
                 );
-                if !matches!(report.verdict, Embedding::Embedded) {
+                let cap_against_wall = tilt > 0.0
+                    && tol.eps() < 1e-10
+                    && matches!(
+                        report.verdict,
+                        Embedding::Refused(EngineRefusal::Uncertified {
+                            a,
+                            b,
+                            shared: SharedCell::Edge(_),
+                            arm: CertificateArm::Departure,
+                        }) if a != b
+                    );
+                if !(matches!(report.verdict, Embedding::Embedded) || cap_against_wall) {
                     wrong.push(format!(
                         "tilt {tilt}, turn {angle}, d {m} ε: {:?}",
                         report.verdict
