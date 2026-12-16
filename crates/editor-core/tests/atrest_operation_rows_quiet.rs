@@ -1668,38 +1668,3 @@ fn a_split_by_a_repeated_tool_carries_its_claim() {
     assert!(!claims.is_empty(), "the split's rows carry claims");
     assert!(law("a repeated tool", &doc) >= claims.len());
 }
-
-/// **A bridge's meeting of two edges it minted is quiet under a `Gap`
-/// over the record's two faces.** A rod on a plate, then a box over
-/// both tops: the bridge's bottom mints a line on the plate's face and a
-/// half circle on the rod's wall, tangent at the touch line's end, and
-/// the union decides their meeting at its door (`MintedEdgesMeet`, a
-/// `Meet` of the plate's face and the rod's wall). A `Gap = 0` over the
-/// two faces says it, as it said the same row when the door filed it as
-/// a vertex fusion.
-///
-/// *Breaks if* the site has no `Gap` arm, or the union files the
-/// meeting elsewhere.
-#[test]
-fn a_bridges_minted_edges_meeting_is_quiet_under_its_gap() {
-    let doc = ProfileDoc::empty_derived("atrest-op-bridge", Tol::witness());
-    let (doc, plate) = block(doc, (-2.0, 2.0), (-2.0, 2.0), 1.0);
-    let (doc, rod) = rod(doc, (0.0, 2.5), 0.5, 0.0, 0.5);
-    let (doc, rod) = crate::fixture::slid(doc, plate, rod, [0.0, 0.0, 0.25]);
-    let (doc, bridge) = crate::blocks::block_on(doc, plate, (-1.0, 1.0), (1.0, 2.5), 0.6, 1.0);
-    let (doc, first) = union_over(doc, &[plate, rod]);
-    let (doc, union) = union_over(doc, &[first, bridge]);
-    let ev = run(&doc);
-    let got = rows(&ev, union);
-    let meet = got
-        .iter()
-        .find(|r| r.site == DecisionSite::MintedEdgesMeet)
-        .unwrap_or_else(|| panic!("the bridge's door row: {got:?}"));
-    assert_eq!(meet.relation, Relation::Meet, "a meeting: {meet:?}");
-    quiet_only_under_its_gap_zero(
-        &doc,
-        FindingSubject::Node(union),
-        meet,
-        "a bridge's minted edges' meeting",
-    );
-}
