@@ -1739,3 +1739,33 @@ fn probe_meet_of_two_arcs_of_one_circle_lane_logs() {
     println!("PARTEDIDS {}", ids.join(" "));
     println!("MEET total {total} parted {parted}");
 }
+
+#[test]
+fn probe_a_span_an_ulp_off_a_whole_turn_reads_by_lane() {
+    use geom_core::{Bounds, Interval, Real};
+    let z = band().zero();
+    let c = circle();
+    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let m = |x: Interval| 0.5 * (x.lo() + x.hi());
+    for (name, t1) in [
+        ("tau", TAU),
+        ("tau-1ulp", f64::from_bits(TAU.to_bits() - 1)),
+        ("tau+1ulp", f64::from_bits(TAU.to_bits() + 1)),
+        ("360deg", 360.0_f64.to_radians()),
+    ] {
+        for t in [2.3123 * z, t1 - 2.3123 * z] {
+            let on = |a: f64, b: f64| (a - b).abs() < 1e-3;
+            let (f, flog) = probe_log(|| {
+                probe_read(Span::new(&c, (0.0, t1)).place_root(t, |_, (a, b)| on(a, b), band()), |x| x)
+            });
+            let (i, ilog) = probe_log(|| {
+                probe_read(
+                    Span::new(&ci, (Interval::from_f64(0.0), Interval::from_f64(t1)))
+                        .place_root(Interval::from_f64(t), |_, (a, b)| on(m(a), m(b)), band()),
+                    m,
+                )
+            });
+            println!("ULP {name} t={t:e}: f64 {f} {flog:?}\n      iv  {i} {ilog:?}");
+        }
+    }
+}
