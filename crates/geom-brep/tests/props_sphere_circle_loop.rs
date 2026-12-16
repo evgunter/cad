@@ -57,7 +57,7 @@ fn the_octant_meets_girard_and_its_vector_area() {
         ("centred", v3(0.0, 0.0, 0.0)),
         ("off-centre", v3(1.0, 2.0, 3.0)),
     ] {
-        let fc = curved_face(&sphere(c), &octant(c), crate::FaceSense::ALONG, band())
+        let fc = curved_face(&sphere(c), &octant(c), geom_brep::FaceSense::ALONG, band())
             .expect("the octant measures");
         let flux = R * area + (c.x + c.y + c.z) * R * R * PI / 4.0;
         assert!(
@@ -75,7 +75,13 @@ fn the_octant_meets_girard_and_its_vector_area() {
         // side contradicts the bit, and the face is refused rather than
         // measured as the complement.
         assert_eq!(
-            curved_face(&sphere(c), &octant(c), crate::FaceSense::AGAINST, band()).map(|_| ()),
+            curved_face(
+                &sphere(c),
+                &octant(c),
+                geom_brep::FaceSense::AGAINST,
+                band()
+            )
+            .map(|_| ()),
             Err(geom_brep::props::PropsError::SenseContradicted),
             "{label}: the reversed bit"
         );
@@ -99,7 +105,7 @@ fn a_cusp_is_refused() {
     };
     cusp.push(back);
     assert_eq!(
-        curved_face(&sphere(c), &cusp, crate::FaceSense::ALONG, band()).map(|_| ()),
+        curved_face(&sphere(c), &cusp, geom_brep::FaceSense::ALONG, band()).map(|_| ()),
         Err(geom_brep::props::PropsError::SphereLoop {
             what: "props_sphere_loop_cusp",
         })
@@ -140,7 +146,8 @@ fn a_pole_free_tilted_cap_holds_its_sense_against_its_boundary() {
     };
     let cap = vec![rim(0.0, 2.0 * PI)];
     let area = 2.0 * PI * R * (0.5 * R);
-    let fc = curved_face(&sphere, &cap, crate::FaceSense::ALONG, band()).expect("the cap measures");
+    let fc =
+        curved_face(&sphere, &cap, geom_brep::FaceSense::ALONG, band()).expect("the cap measures");
     assert!((fc.area - area).abs() < 1e-12, "area {} != {area}", fc.area);
     assert!((fc.flux - R * area).abs() < 1e-12, "flux {}", fc.flux);
     assert_eq!(
@@ -148,7 +155,7 @@ fn a_pole_free_tilted_cap_holds_its_sense_against_its_boundary() {
         Ok(MaterialSign::Encoded(Sign::Positive))
     );
     assert_eq!(
-        curved_face(&sphere, &cap, crate::FaceSense::AGAINST, band()).map(|_| ()),
+        curved_face(&sphere, &cap, geom_brep::FaceSense::AGAINST, band()).map(|_| ()),
         Err(PropsError::SenseContradicted),
         "the flipped bit is refused, not measured as the complement"
     );
@@ -157,12 +164,12 @@ fn a_pole_free_tilted_cap_holds_its_sense_against_its_boundary() {
         boundary_material_sign(&sphere, &reversed, band()),
         Ok(MaterialSign::Encoded(Sign::Negative))
     );
-    let fc = curved_face(&sphere, &reversed, crate::FaceSense::AGAINST, band())
+    let fc = curved_face(&sphere, &reversed, geom_brep::FaceSense::AGAINST, band())
         .expect("the cap, reversed");
     assert!((fc.area - area).abs() < 1e-12, "area {} != {area}", fc.area);
     assert!((fc.flux + R * area).abs() < 1e-12, "flux {}", fc.flux);
     assert_eq!(
-        curved_face(&sphere, &reversed, crate::FaceSense::ALONG, band()).map(|_| ()),
+        curved_face(&sphere, &reversed, geom_brep::FaceSense::ALONG, band()).map(|_| ()),
         Err(PropsError::SenseContradicted)
     );
 }
@@ -207,7 +214,7 @@ fn holes_that_overlap_bound_no_face_under_either_bit() {
                     core::slice::from_ref(&hole),
                     core::slice::from_ref(&hole)
                 ],
-                crate::FaceSense::of_same_sense(sense),
+                geom_brep::FaceSense::of_same_sense(sense),
                 band()
             )
             .map(|c| c.area),
@@ -256,8 +263,8 @@ fn the_sphere_less_two_caps_measures_under_its_encoded_side() {
     let outer = around(v3(1.0, 0.0, 0.0), a, v3(0.0, 1.0, 0.0));
     let ring = around(-pole, b, v3(0.0, 1.0, 0.0));
     let loops: [&[LoopEdge<f64>]; 2] = [&[outer][..], &[ring][..]];
-    let fc =
-        curved_face_loops(&s, &loops, crate::FaceSense::ALONG, band()).expect("the face measures");
+    let fc = curved_face_loops(&s, &loops, geom_brep::FaceSense::ALONG, band())
+        .expect("the face measures");
     let exact = R * R * (2.0 * tau - tau * (1.0 - a.cos()) - tau * (1.0 - b.cos()));
     assert!(
         (fc.area - exact).abs() < 1e-12 * exact,
@@ -269,7 +276,7 @@ fn the_sphere_less_two_caps_measures_under_its_encoded_side() {
         "the face is the larger side"
     );
     assert_eq!(
-        curved_face_loops(&s, &loops, crate::FaceSense::AGAINST, band()).map(|c| c.area),
+        curved_face_loops(&s, &loops, geom_brep::FaceSense::AGAINST, band()).map(|c| c.area),
         Err(geom_brep::props::PropsError::SenseInverted)
     );
 }
@@ -326,7 +333,8 @@ fn a_thin_cap_in_a_general_pose_keeps_the_fans_absolute_floor() {
             let theta = 2.0 * (solid / (4.0 * PI)).sqrt().asin();
             let exact = 4.0 * PI * (theta / 2.0).sin().powi(2);
             let lp = general_cap(c, R, d, theta, n);
-            let fc = curved_face(&s, &lp, crate::FaceSense::ALONG, band()).expect("the thin cap");
+            let fc =
+                curved_face(&s, &lp, geom_brep::FaceSense::ALONG, band()).expect("the thin cap");
             // Measured at most 5.8e-17 sr over this sweep, at ε 1e-9 and
             // 1e-12; the pin is the floor, not a relative bound, so a
             // cancellation that scaled with the sphere reds it.

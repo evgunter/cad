@@ -292,7 +292,7 @@ pub fn face_pose<T: Real>(body: &Body<T>, face: FaceKey) -> Result<Pose<T>, Read
         origin,
         axis,
         u_ref: Some(u_ref),
-        geom_brep::FaceSense::of_same_sense(sense),
+        sense: geom_brep::FaceSense::of_same_sense(sense),
     };
     match surface {
         Surface::Plane {

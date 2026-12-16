@@ -207,7 +207,7 @@ fn measure(loops: &[Vec<LoopEdge<f64>>], sense: bool) -> Result<(f64, f64), Prop
     curved_face_loops(
         &cone(),
         &loops,
-        crate::FaceSense::of_same_sense(sense),
+        geom_brep::FaceSense::of_same_sense(sense),
         band(),
     )
     .map(|fc| (fc.flux, fc.area))
@@ -924,7 +924,7 @@ fn a_wall_on_a_near_flat_or_needle_cone_measures() {
         let (v0, v1) = (k, 2.0 * k);
         let area = alpha.sin() * (v1 * v1 - v0 * v0) / 2.0;
         let (surface, edges) = wall_on::<f64>(alpha, a, ax, v0, v1);
-        let got = curved_face_loops(&surface, &[&edges], crate::FaceSense::ALONG, band())
+        let got = curved_face_loops(&surface, &[&edges], geom_brep::FaceSense::ALONG, band())
             .unwrap_or_else(|e| {
                 panic!("alpha {alpha} apex {a:?} axis {ax:?} scale {k}: f64 refused {e:?}")
             });
@@ -944,7 +944,7 @@ fn a_wall_on_a_near_flat_or_needle_cone_measures() {
             continue;
         }
         let (surface, edges) = wall_on::<Interval>(alpha, a, ax, v0, v1);
-        let got = curved_face_loops(&surface, &[&edges], crate::FaceSense::ALONG, band())
+        let got = curved_face_loops(&surface, &[&edges], geom_brep::FaceSense::ALONG, band())
             .unwrap_or_else(|e| {
                 panic!("alpha {alpha} apex {a:?} axis {ax:?} scale {k}: interval refused {e:?}")
             });

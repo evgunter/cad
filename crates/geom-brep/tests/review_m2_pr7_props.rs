@@ -397,7 +397,7 @@ fn check_patch(what: &str, s: &Surface<f64>, rect: [f64; 4], sigma: f64, flip_ri
     let got: FaceContribution<f64> = curved_face(
         s,
         &lp.edges,
-        crate::FaceSense::of_same_sense(sigma > 0.0),
+        geom_brep::FaceSense::of_same_sense(sigma > 0.0),
         band(),
     )
     .unwrap_or_else(|e| panic!("{what}: closed form refused a legal iso-rectangle: {e:?}"));
@@ -500,7 +500,7 @@ fn cone_nappe_spanning_is_refused_typed() {
     let lp = patch_loop(&s, [0.3, 2.4, -1.0, 1.0], 1.0, false);
     // v-range definitely straddles the apex: refuse, never integrate.
     // (The rims are honest circles of |v|·sinα on both nappes.)
-    match curved_face(&s, &lp.edges, crate::FaceSense::ALONG, band()) {
+    match curved_face(&s, &lp.edges, geom_brep::FaceSense::ALONG, band()) {
         Err(PropsError::NappeSpanning) => {}
         other => panic!("expected NappeSpanning, got {other:?}"),
     }
@@ -676,7 +676,7 @@ fn out_of_inventory_boundaries_refuse_typed() {
     }
     assert!(
         matches!(
-            curved_face(&s, &lp.edges, crate::FaceSense::ALONG, b),
+            curved_face(&s, &lp.edges, geom_brep::FaceSense::ALONG, b),
             Err(PropsError::OffSurface { .. })
         ),
         "a wrong-radius circle is nowhere on the cylinder, so it refuses OFF-SURFACE"
@@ -688,7 +688,7 @@ fn out_of_inventory_boundaries_refuse_typed() {
     }
     assert!(
         matches!(
-            curved_face(&s, &lp.edges, crate::FaceSense::ALONG, b),
+            curved_face(&s, &lp.edges, geom_brep::FaceSense::ALONG, b),
             Err(PropsError::OffSurface { .. })
         ),
         "a tilted line is nowhere on the cylinder, so it refuses OFF-SURFACE"
@@ -698,7 +698,7 @@ fn out_of_inventory_boundaries_refuse_typed() {
     let e = line_edge(Point3::origin(), Point3::new(1.0, 0.0, 0.0));
     assert!(
         matches!(
-            curved_face(&sp, &[e], crate::FaceSense::ALONG, b),
+            curved_face(&sp, &[e], geom_brep::FaceSense::ALONG, b),
             Err(PropsError::SphereLoop {
                 what: "sphere boundary edge is not a circle"
             })
@@ -713,7 +713,7 @@ fn out_of_inventory_boundaries_refuse_typed() {
     let upper = [rim_edge(&t, 1.0, 0.0, TAU, false, (1, 1), false)];
     assert!(
         matches!(
-            curved_face_loops(&t, &[&lower, &upper], crate::FaceSense::ALONG, b),
+            curved_face_loops(&t, &[&lower, &upper], geom_brep::FaceSense::ALONG, b),
             Err(PropsError::NotIsoRectangle { .. })
         ),
         "torus without meridian must refuse"
@@ -722,7 +722,7 @@ fn out_of_inventory_boundaries_refuse_typed() {
     let lp = patch_loop(&s, [0.0, 1.0, 0.5, 0.5], 1.0, false);
     assert!(
         matches!(
-            curved_face(&s, &lp.edges, crate::FaceSense::ALONG, b),
+            curved_face(&s, &lp.edges, geom_brep::FaceSense::ALONG, b),
             Err(PropsError::DegenerateFace)
         ),
         "zero-extent face must refuse"
@@ -732,7 +732,7 @@ fn out_of_inventory_boundaries_refuse_typed() {
         geom::test_support::nurbs_segment(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
     let e = LoopEdge::hand_built(segment, 0.0, 1.0, true, 0, 1);
     assert!(matches!(
-        curved_face(&s, &[e], crate::FaceSense::ALONG, b),
+        curved_face(&s, &[e], geom_brep::FaceSense::ALONG, b),
         Err(PropsError::Unimplemented)
     ));
 }
@@ -777,7 +777,7 @@ fn off_surface_boundaries_must_refuse_typed() {
     let edges = vec![rim(0.0, 0.0, true, 0), rim(1.0, 0.4, false, 1)];
     assert!(
         matches!(
-            curved_face(&s, &edges, crate::FaceSense::ALONG, band()),
+            curved_face(&s, &edges, geom_brep::FaceSense::ALONG, band()),
             Err(PropsError::OffSurface {
                 what: "props_cylinder_circle_off_axis"
             })
@@ -798,13 +798,13 @@ fn torus_flux_reads_no_tags() {
     let s = tor();
     let rect = [0.1, 1.8, -0.7, 0.9];
     let mut lp = patch_loop(&s, rect, 1.0, false);
-    let honest = curved_face(&s, &lp.edges, crate::FaceSense::ALONG, band()).unwrap();
+    let honest = curved_face(&s, &lp.edges, geom_brep::FaceSense::ALONG, band()).unwrap();
     let (r0, r1) = (lp.edges[0].clone(), lp.edges[2].clone());
     lp.edges[0].start = r1.start;
     lp.edges[0].end = r1.end;
     lp.edges[2].start = r0.start;
     lp.edges[2].end = r0.end;
-    let lied = curved_face(&s, &lp.edges, crate::FaceSense::ALONG, band()).unwrap();
+    let lied = curved_face(&s, &lp.edges, geom_brep::FaceSense::ALONG, band()).unwrap();
     let (_, flux) = oracle(&s, rect, 1.0);
     assert_rel("honest torus flux", honest.flux, flux, 1e-9);
     assert_eq!(

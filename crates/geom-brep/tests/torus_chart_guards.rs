@@ -108,7 +108,7 @@ fn a_loop_winding_the_torus_in_u_refuses() {
     let winds = PropsError::LoopsWindChart;
     assert_refused(
         "staircase flux",
-        curved_face(&s, &stair, crate::FaceSense::ALONG, b),
+        curved_face(&s, &stair, geom_brep::FaceSense::ALONG, b),
         &winds,
     );
     assert_refused(
@@ -120,7 +120,7 @@ fn a_loop_winding_the_torus_in_u_refuses() {
     let upper = vec![rim(0.7, TAU, 0.0, 1, 1)];
     assert_refused(
         "seamless band flux",
-        curved_face_loops(&s, &[&lower, &upper], crate::FaceSense::ALONG, b),
+        curved_face_loops(&s, &[&lower, &upper], geom_brep::FaceSense::ALONG, b),
         &BAND,
     );
     assert_refused(
@@ -150,7 +150,7 @@ fn a_loop_winding_the_torus_in_v_refuses() {
     let winds = PropsError::LoopsWindChart;
     assert_refused(
         "staircase flux",
-        curved_face(&s, &stair, crate::FaceSense::ALONG, b),
+        curved_face(&s, &stair, geom_brep::FaceSense::ALONG, b),
         &winds,
     );
     assert_refused(
@@ -180,7 +180,7 @@ fn a_torus_ring_wound_with_its_face_refuses() {
         mer(0.6, 0.5, 0.3, 12, 13),
         rim(0.3, 0.6, 0.3, 13, 10),
     ];
-    let fc = curved_face_loops(&s, &[&outer, &hole], crate::FaceSense::ALONG, b)
+    let fc = curved_face_loops(&s, &[&outer, &hole], geom_brep::FaceSense::ALONG, b)
         .unwrap_or_else(|e| panic!("the holed torus face was refused: {e:?}"));
     let area = band_area(1.1, 0.2, 0.7) - band_area(0.3, 0.3, 0.5);
     assert!(
@@ -194,7 +194,7 @@ fn a_torus_ring_wound_with_its_face_refuses() {
         rim(0.5, 0.6, 0.3, 12, 13),
         mer(0.3, 0.5, 0.3, 13, 10),
     ];
-    let flux = curved_face_loops(&s, &[&outer, &same], crate::FaceSense::ALONG, b);
+    let flux = curved_face_loops(&s, &[&outer, &same], geom_brep::FaceSense::ALONG, b);
     assert!(
         matches!(flux, Err(PropsError::RingWoundWithFace)),
         "same-wound ring flux: {flux:?}"

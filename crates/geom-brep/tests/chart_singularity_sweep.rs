@@ -29,7 +29,7 @@ fn locate_hand_built(
         surface,
         &views,
         &images,
-        crate::FaceSense::of_same_sense(sense),
+        geom_brep::FaceSense::of_same_sense(sense),
         band,
     )
 }

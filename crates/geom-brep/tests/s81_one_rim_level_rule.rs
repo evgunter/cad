@@ -117,7 +117,7 @@ fn a_rim_arc_split_within_epsilon_of_its_level_measures_at_its_own_level() {
     let (va, vb) = (0.2, 0.7);
     let wobble = 0.5 * band.zero() / MINOR;
     let (s, edges) = gasket_band(va, vb, wobble);
-    let got = curved_face(&s, &edges, crate::FaceSense::ALONG, band)
+    let got = curved_face(&s, &edges, geom_brep::FaceSense::ALONG, band)
         .expect("a rim wobbled half an epsilon still bounds the band");
     let exact = exact_area(va, vb);
     let strip = 0.4 * MINOR * (MAJOR + MINOR * va.cos()) * wobble;
@@ -140,7 +140,7 @@ fn a_rim_arc_well_outside_the_band_is_still_refused() {
     let (s, edges) = gasket_band(0.2, 0.7, 10.0 * band.escalate() / MINOR);
     assert!(
         matches!(
-            curved_face(&s, &edges, crate::FaceSense::ALONG, band),
+            curved_face(&s, &edges, geom_brep::FaceSense::ALONG, band),
             Err(PropsError::ChartLoopOpen)
         ),
         "a rim decisively off its level leaves the loop open"
@@ -153,7 +153,7 @@ fn a_rim_arc_well_outside_the_band_is_still_refused() {
 fn the_unwobbled_split_rim_measures_exactly() {
     let (va, vb) = (0.2, 0.7);
     let (s, edges) = gasket_band(va, vb, 0.0);
-    let got = curved_face(&s, &edges, crate::FaceSense::ALONG, band()).expect("computes");
+    let got = curved_face(&s, &edges, geom_brep::FaceSense::ALONG, band()).expect("computes");
     let exact = exact_area(va, vb);
     assert!((got.area - exact).abs() / exact < 1e-12);
 }

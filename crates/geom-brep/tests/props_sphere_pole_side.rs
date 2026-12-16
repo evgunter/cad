@@ -59,7 +59,7 @@ fn great(u: f64, t0: f64, t1: f64, a: u32, b: u32) -> LoopEdge<f64> {
 /// so the anchored term is exactly zero and the flux states the
 /// material side on its own.
 fn measures_outward(kind: &str, edges: &[LoopEdge<f64>], exact_area: f64) {
-    match curved_face(&sphere(), edges, crate::FaceSense::ALONG, band()) {
+    match curved_face(&sphere(), edges, geom_brep::FaceSense::ALONG, band()) {
         Ok(fc) => {
             let rel = (fc.area - exact_area).abs() / exact_area;
             assert!(
@@ -115,7 +115,7 @@ fn a_rim_only_cap_encodes_no_side_and_measures_under_its_bit() {
                 "v0={v0}, {label}: the gate"
             );
             measures_outward(&format!("v0={v0}, {label}"), &edges, above);
-            let below = curved_face(&sphere(), &edges, crate::FaceSense::AGAINST, band())
+            let below = curved_face(&sphere(), &edges, geom_brep::FaceSense::AGAINST, band())
                 .unwrap_or_else(|e| panic!("v0={v0}, {label}, reversed bit: {e:?}"));
             let other = cap + rest - above;
             assert!(
@@ -156,7 +156,7 @@ fn the_seamed_cap_measures_the_spherical_cap() {
                 "v0={v0} u0={u0}"
             );
             assert_eq!(
-                curved_face(&sphere(), &edges, crate::FaceSense::AGAINST, band()).map(|_| ()),
+                curved_face(&sphere(), &edges, geom_brep::FaceSense::AGAINST, band()).map(|_| ()),
                 Err(PropsError::SenseContradicted),
                 "v0={v0} u0={u0}: the flipped bit"
             );
@@ -186,7 +186,7 @@ fn a_rim_that_does_not_close_bounds_nothing() {
         ),
     ] {
         assert_eq!(
-            curved_face(&sphere(), &edges, crate::FaceSense::ALONG, band()).map(|_| ()),
+            curved_face(&sphere(), &edges, geom_brep::FaceSense::ALONG, band()).map(|_| ()),
             open,
             "{name}"
         );
@@ -194,7 +194,7 @@ fn a_rim_that_does_not_close_bounds_nothing() {
     let twice = curved_face(
         &sphere(),
         &[rim(v0, 0.0, TAU, 0, 0), rim(v0, 0.0, TAU, 0, 0)],
-        crate::FaceSense::ALONG,
+        geom_brep::FaceSense::ALONG,
         band(),
     )
     .expect("the doubled rim is answered")
@@ -237,7 +237,7 @@ fn arcs_that_total_a_turn_without_tiling_do_not_close() {
         ),
     ] {
         assert_eq!(
-            curved_face(&sphere(), &edges, crate::FaceSense::ALONG, band()).map(|_| ()),
+            curved_face(&sphere(), &edges, geom_brep::FaceSense::ALONG, band()).map(|_| ()),
             Err(PropsError::SphereLoop {
                 what: "props_loop_closed"
             }),
@@ -268,7 +268,7 @@ fn rims_at_one_level_with_opposite_traversals_are_a_cusp() {
         curved_face(
             &sphere(),
             &[rim(v0, 0.0, PI, 0, 1), rim(v0, PI, 0.0, 1, 0)],
-            crate::FaceSense::ALONG,
+            geom_brep::FaceSense::ALONG,
             band(),
         )
         .map(|_| ()),
@@ -310,7 +310,7 @@ fn the_l_shaped_complement_holds_the_south_pole() {
         let fc = curved_face(
             &sphere(),
             &half_cap(v0, measuring),
-            crate::FaceSense::of_same_sense(sense),
+            geom_brep::FaceSense::of_same_sense(sense),
             band(),
         )
         .unwrap_or_else(|e| panic!("{label}: the half-cap must measure: {e:?}"));
@@ -320,7 +320,7 @@ fn the_l_shaped_complement_holds_the_south_pole() {
             curved_face(
                 &sphere(),
                 &half_cap(v0, refusing),
-                crate::FaceSense::of_same_sense(sense),
+                geom_brep::FaceSense::of_same_sense(sense),
                 band()
             )
             .map(|_| ()),
@@ -384,7 +384,7 @@ fn a_face_whose_rims_run_the_same_way_has_a_pole_on_each_side() {
         [&[low.clone()][..], &[high.clone()][..]],
         [&[high][..], &[low][..]],
     ] {
-        let fc = curved_face_loops(&sphere(), &loops, crate::FaceSense::ALONG, band())
+        let fc = curved_face_loops(&sphere(), &loops, geom_brep::FaceSense::ALONG, band())
             .expect("the zone");
         let rel = (fc.area - exact).abs() / exact;
         assert!(rel < 1e-12, "zone area {} vs {exact}", fc.area);
@@ -402,7 +402,7 @@ fn a_face_whose_rims_run_the_same_way_has_a_pole_on_each_side() {
 /// The `(predicate, sign)` multiset one `curved_face` call records.
 fn verdict_multiset(edges: &[LoopEdge<f64>]) -> Vec<(String, usize)> {
     let bracket = geom_core::k_stats::Bracket::open();
-    let _ = curved_face(&sphere(), edges, crate::FaceSense::ALONG, band());
+    let _ = curved_face(&sphere(), edges, geom_brep::FaceSense::ALONG, band());
     let log = bracket.finish();
     let mut got: Vec<(String, usize)> = Vec::new();
     for v in &log.verdicts {
@@ -512,7 +512,7 @@ fn a_cylinder_rim_only_face_is_extent_less() {
             0,
         )];
         assert!(matches!(
-            curved_face(&cyl, &edges, crate::FaceSense::ALONG, band()),
+            curved_face(&cyl, &edges, geom_brep::FaceSense::ALONG, band()),
             Err(PropsError::LoopsWindChart)
         ));
     }
@@ -580,8 +580,13 @@ mod interval_lane {
     fn the_pole_side_outcomes_match_at_interval() {
         let band = band();
         for ((name, ef), (_, ei)) in cases::<f64>().into_iter().zip(cases::<Interval>()) {
-            let a = curved_face(&sphere::<f64>(), &ef, crate::FaceSense::ALONG, band);
-            let b = curved_face(&sphere::<Interval>(), &ei, crate::FaceSense::ALONG, band);
+            let a = curved_face(&sphere::<f64>(), &ef, geom_brep::FaceSense::ALONG, band);
+            let b = curved_face(
+                &sphere::<Interval>(),
+                &ei,
+                geom_brep::FaceSense::ALONG,
+                band,
+            );
             match (&a, &b) {
                 (Ok(_), Ok(_)) => {}
                 (Err(x), Err(y)) => assert_eq!(
@@ -655,14 +660,14 @@ fn a_pole_in_the_band_of_a_great_carriers_arc_leaves_its_antipode_to_read() {
         Ok(MaterialSign::Encoded(Sign::Positive))
     );
     let face = RS * RS * PI * (1.0 - th.cos());
-    let fc = curved_face(&s, &edges, crate::FaceSense::ALONG, b).expect("the half-cap");
+    let fc = curved_face(&s, &edges, geom_brep::FaceSense::ALONG, b).expect("the half-cap");
     assert!(
         (fc.area - face).abs() < 1e-9 * face,
         "area {} != {face}",
         fc.area
     );
     assert_eq!(
-        curved_face(&s, &edges, crate::FaceSense::AGAINST, b).map(|c| c.area),
+        curved_face(&s, &edges, geom_brep::FaceSense::AGAINST, b).map(|c| c.area),
         Err(PropsError::SenseContradicted)
     );
 }
@@ -683,14 +688,14 @@ fn a_pole_near_but_off_the_loop_encodes_the_side() {
         Ok(MaterialSign::Encoded(Sign::Positive))
     );
     let face = RS * RS * PI * (1.0 - th.cos());
-    let fc = curved_face(&s, &edges, crate::FaceSense::ALONG, b).expect("the half-cap");
+    let fc = curved_face(&s, &edges, geom_brep::FaceSense::ALONG, b).expect("the half-cap");
     assert!(
         (fc.area - face).abs() < 1e-9 * face,
         "area {} != {face}",
         fc.area
     );
     assert_eq!(
-        curved_face(&s, &edges, crate::FaceSense::AGAINST, b).map(|c| c.area),
+        curved_face(&s, &edges, geom_brep::FaceSense::AGAINST, b).map(|c| c.area),
         Err(PropsError::SenseContradicted)
     );
 }

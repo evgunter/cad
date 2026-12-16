@@ -75,7 +75,7 @@ fn lies_at(
         surface,
         &views,
         &images,
-        crate::FaceSense::of_same_sense(sense),
+        geom_brep::FaceSense::of_same_sense(sense),
         band,
     )
 }
@@ -377,7 +377,7 @@ fn the_cap_reads_alike_at_interval() {
             corners: &corners,
         }],
         &[&edges],
-        crate::FaceSense::ALONG,
+        geom_brep::FaceSense::ALONG,
         band(),
     );
     let got: Vec<_> = located
@@ -651,7 +651,7 @@ fn spurs_through_both_poles_leave_their_sides_to_the_rim() {
         let got = holds(
             &unit_sphere(),
             &[image.as_slice()],
-            crate::FaceSense::ALONG,
+            geom_brep::FaceSense::ALONG,
             pole,
             band(),
         );
@@ -725,7 +725,7 @@ fn holds_refuses_on_the_first_limit_its_loops_kept() {
         holds(
             &unit_sphere(),
             loops,
-            crate::FaceSense::ALONG,
+            geom_brep::FaceSense::ALONG,
             Singularity::North,
             band(),
         )

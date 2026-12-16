@@ -72,7 +72,7 @@ fn a_pole_crossing_meridian_arc_is_not_one_chart_branch() {
         "the shape door certifies the carrier and the rim structure"
     );
     let exact = RS * RS * core::f64::consts::PI * (1.0 - b.sin());
-    let fc = curved_face(&sphere::<f64>(), &face, crate::FaceSense::ALONG, band())
+    let fc = curved_face(&sphere::<f64>(), &face, geom_brep::FaceSense::ALONG, band())
         .expect("the flux lane measures it");
     assert!(
         (fc.area - exact).abs() / exact < 1e-12,

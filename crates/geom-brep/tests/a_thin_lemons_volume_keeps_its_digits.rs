@@ -70,7 +70,7 @@ fn a_thin_lemons_volume_and_area_match_their_series() {
         }
         ran += 1;
         let whole =
-            geom_brep::props::whole_surface(&lemon(major), crate::FaceSense::ALONG).unwrap();
+            geom_brep::props::whole_surface(&lemon(major), geom_brep::FaceSense::ALONG).unwrap();
         let v = whole.flux / 3.0;
         let rel_v = ((v - volume) / volume).abs();
         let rel_a = ((whole.area - area) / area).abs();

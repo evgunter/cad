@@ -95,7 +95,7 @@ fn reads(edges: &[LoopEdge<f64>]) -> (Result<MaterialSign, PropsError>, [bool; 2
             curved_face(
                 &sphere,
                 edges,
-                crate::FaceSense::of_same_sense(sense),
+                geom_brep::FaceSense::of_same_sense(sense),
                 band(),
             )
             .is_ok()
@@ -220,7 +220,7 @@ fn a_pole_in_a_narrow_notch_of_a_large_circle_reads_off_the_arc() {
             [true, false].map(|sense| curved_face(
                 &sphere,
                 &scaled,
-                crate::FaceSense::of_same_sense(sense),
+                geom_brep::FaceSense::of_same_sense(sense),
                 band()
             )
             .is_ok()),
@@ -323,11 +323,11 @@ fn a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side() {
         "the face holds neither pole"
     );
     assert!(
-        curved_face(&sphere, &edges, crate::FaceSense::ALONG, band()).is_ok(),
+        curved_face(&sphere, &edges, geom_brep::FaceSense::ALONG, band()).is_ok(),
         "measured under its bit"
     );
     assert_eq!(
-        curved_face(&sphere, &edges, crate::FaceSense::AGAINST, band()).map(|c| c.area),
+        curved_face(&sphere, &edges, geom_brep::FaceSense::AGAINST, band()).map(|c| c.area),
         Err(PropsError::SenseContradicted)
     );
 }

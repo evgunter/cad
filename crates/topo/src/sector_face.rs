@@ -390,7 +390,10 @@ pub(crate) fn resolve<T: Decide>(
     let charted = |chart, carrier| {
         Ok(SectorFace {
             face,
-            at_vertex: VertexFace::Tangent(OutwardNormal::from_chart(chart, geom_brep::FaceSense::of_same_sense(sense))),
+            at_vertex: VertexFace::Tangent(OutwardNormal::from_chart(
+                chart,
+                geom_brep::FaceSense::of_same_sense(sense),
+            )),
             carrier,
         })
     };
@@ -459,7 +462,7 @@ pub(crate) fn resolve<T: Decide>(
                     at_vertex: VertexFace::Apex(ConeApex {
                         frame,
                         half_angle,
-                        geom_brep::FaceSense::of_same_sense(sense),
+                        sense: geom_brep::FaceSense::of_same_sense(sense),
                     }),
                     carrier: SectorCarrier::Cone,
                 }),

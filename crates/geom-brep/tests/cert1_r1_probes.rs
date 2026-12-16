@@ -33,7 +33,7 @@ fn great<T: Real>(u: f64, t0: f64, t1: f64, a: u32, b: u32) -> LoopEdge<T> {
 }
 
 fn assert_area(kind: &str, edges: &[LoopEdge<f64>], exact: f64) {
-    match curved_face(&sphere(), edges, crate::FaceSense::ALONG, band()) {
+    match curved_face(&sphere(), edges, geom_brep::FaceSense::ALONG, band()) {
         Ok(fc) => {
             let rel = (fc.area - exact).abs() / exact;
             assert!(
@@ -144,7 +144,7 @@ fn probe_interval_pole_anchored_hemisphere_certifies() {
     let fc = curved_face(
         &sphere::<Interval>(),
         &edges,
-        crate::FaceSense::ALONG,
+        geom_brep::FaceSense::ALONG,
         band(),
     )
     .expect("pole-anchored hemisphere must certify at interval");
@@ -171,7 +171,7 @@ fn probe_interval_half_cap_certifies() {
     let fc = curved_face(
         &sphere::<Interval>(),
         &edges,
-        crate::FaceSense::ALONG,
+        geom_brep::FaceSense::ALONG,
         band(),
     )
     .expect("split half-cap must certify at interval");
@@ -310,8 +310,13 @@ fn probe_full_polar_cap_disposition() {
         (2.0 * PI, 0.0, 2.0 * PI * RS * RS * (1.0 + b.sin())),
     ] {
         let edges = vec![rim(b, u0, u1, 0, 0)];
-        let got = curved_face(&sphere::<f64>(), &edges, crate::FaceSense::ALONG, band())
-            .unwrap_or_else(|e| panic!("the cap disposition changed: {e:?}"));
+        let got = curved_face(
+            &sphere::<f64>(),
+            &edges,
+            geom_brep::FaceSense::ALONG,
+            band(),
+        )
+        .unwrap_or_else(|e| panic!("the cap disposition changed: {e:?}"));
         let rel = (got.area - exact).abs() / exact;
         assert!(rel < 1e-12, "cap {u0}->{u1}: area {} vs {exact}", got.area);
     }
@@ -338,7 +343,7 @@ fn probe_near_polar_true_rectangle_disposition() {
         rim(v2, 1.0, 0.0, 2, 3),
         great(0.0, v2, v1, 3, 0),
     ];
-    let got = curved_face(&sphere::<f64>(), &edges, crate::FaceSense::ALONG, b);
+    let got = curved_face(&sphere::<f64>(), &edges, geom_brep::FaceSense::ALONG, b);
     assert!(
         got.is_err(),
         "recording: the near-polar true rectangle now returns {got:?}"

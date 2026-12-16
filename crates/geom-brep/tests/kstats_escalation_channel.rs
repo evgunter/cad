@@ -196,7 +196,7 @@ fn the_dihedral_sign_gate_records_its_escalation() {
     let across = geom::Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_y());
     let side = |surface| geom_brep::SideFace {
         surface,
-        sense: crate::FaceSense::ALONG,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let walk = geom_brep::WedgeWalk::along_edge(side(&s_plus), side(&s_minus), &across, 0.0, 1.0);
     let bracket = Bracket::open();

@@ -138,7 +138,7 @@ fn a_far_cone_sections_arc_is_bounded_on_its_cone() {
         let edge = crate::shared::topo::edge(section, t - half, t + half, 0, 1);
         // The one edge does not close a loop, so the lane answers
         // `ChartLoopOpen` after every edge's incidence has passed.
-        match curved_face_loops(&cone, &[&[edge]], crate::FaceSense::ALONG, band()) {
+        match curved_face_loops(&cone, &[&[edge]], geom_brep::FaceSense::ALONG, band()) {
             Err(PropsError::ChartLoopOpen) => {}
             other => {
                 panic!("δ = {delta:e}, a = {a:e}: the arc on the cone is not read on it: {other:?}")
@@ -173,7 +173,7 @@ fn against_moved_cone(
     Some(curved_face_loops(
         &moved,
         &[&[edge]],
-        crate::FaceSense::ALONG,
+        geom_brep::FaceSense::ALONG,
         band(),
     ))
 }

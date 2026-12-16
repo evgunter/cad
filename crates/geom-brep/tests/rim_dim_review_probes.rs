@@ -116,7 +116,7 @@ fn step_area(r: f64, h: f64, delta: f64) -> f64 {
 fn small_body_rims_50eps_apart_refuse() {
     let eps = geom_core::Tol::witness().get().eps;
     let (surface, edges) = split_rim_patch(1e-4, 1e-3, 50.0 * eps, false);
-    let got = curved_face(&surface, &edges, crate::FaceSense::ALONG, band());
+    let got = curved_face(&surface, &edges, geom_brep::FaceSense::ALONG, band());
     assert!(
         matches!(got, Err(geom_brep::props::PropsError::ChartLoopOpen)),
         "a loop open by 50eps must refuse on its closure, not measure: {got:?}"
@@ -131,7 +131,7 @@ fn small_body_rims_50eps_apart_closed_by_a_step_measure() {
     let eps = geom_core::Tol::witness().get().eps;
     let (r, h, delta) = (1e-4, 1e-3, 50.0 * eps);
     let (surface, edges) = split_rim_patch(r, h, delta, true);
-    let got = curved_face(&surface, &edges, crate::FaceSense::ALONG, band())
+    let got = curved_face(&surface, &edges, geom_brep::FaceSense::ALONG, band())
         .unwrap_or_else(|e| panic!("the closed step was refused: {e:?}"));
     let exact = step_area(r, h, delta);
     assert!(
@@ -148,7 +148,7 @@ fn large_body_rims_half_eps_apart_compute() {
     let eps = geom_core::Tol::witness().get().eps;
     for closed in [false, true] {
         let (surface, edges) = split_rim_patch(1e3, 1e4, 0.5 * eps, closed);
-        let got = curved_face(&surface, &edges, crate::FaceSense::ALONG, band());
+        let got = curved_face(&surface, &edges, geom_brep::FaceSense::ALONG, band());
         assert!(
             got.is_ok(),
             "0.5eps-separated split rim (closed: {closed}) is coincident at tolerance; \

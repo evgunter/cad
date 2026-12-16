@@ -53,7 +53,7 @@ fn great(u: f64, t0: f64, t1: f64, a: u32, b: u32) -> LoopEdge<f64> {
 
 fn accepts_exactly(kind: &str, edges: &[LoopEdge<f64>], exact_area: f64) {
     let band = band();
-    match curved_face(&sphere(), edges, crate::FaceSense::ALONG, band) {
+    match curved_face(&sphere(), edges, geom_brep::FaceSense::ALONG, band) {
         Ok(fc) => {
             let rel = (fc.area - exact_area).abs() / exact_area;
             assert!(
@@ -173,7 +173,7 @@ fn a_multi_wrap_span_is_refused_at_the_parse() {
     ];
     assert!(
         matches!(
-            curved_face(&sphere(), &pair, crate::FaceSense::ALONG, band),
+            curved_face(&sphere(), &pair, geom_brep::FaceSense::ALONG, band),
             Err(PropsError::SphereLoop {
                 what: "props_sphere_arc_span_winding"
             })
@@ -252,7 +252,7 @@ fn two_distinct_near_polar_rims_are_not_one_level() {
         ),
         "two near-polar rims 10·escalate apart must not pass as one level"
     );
-    let area = curved_face(&sphere(), &edges, crate::FaceSense::ALONG, band)
+    let area = curved_face(&sphere(), &edges, geom_brep::FaceSense::ALONG, band)
         .expect("the staircase measures")
         .area;
     let exact = RS * RS * ((v2 - dv).sin() + v2.sin() - 2.0 * 0.2_f64.sin());
@@ -315,7 +315,7 @@ fn a_near_polar_step_within_the_band_is_still_one_level() {
         Ok(()),
         "the shape door reads one level"
     );
-    let got = curved_face(&sphere(), &edges, crate::FaceSense::ALONG, band)
+    let got = curved_face(&sphere(), &edges, geom_brep::FaceSense::ALONG, band)
         .expect("a rim step half an epsilon of point separation is one level");
     let closed = 2.0 * RS * RS * (v2.sin() - v0.sin());
     let rel = (got.area - closed).abs() / closed;
