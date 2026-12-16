@@ -3296,7 +3296,8 @@ fn the_carvetail_loft_reads_violated_over_every_face() {
 /// **The four crossing lofts refuse at their door at `f64`**, the at-rest
 /// gate naming the two faces by role (`[topology.tiers]`): each 9 and 13
 /// rad arc spine a wall against itself, the closed spine its top cap
-/// against its bottom cap, the carvetail loft wall 0 against wall 3.
+/// against its bottom cap, and the swung notch wall 0 against the wall it
+/// passes through.
 #[test]
 fn the_crossing_lofts_refuse_at_their_door_naming_their_faces() {
     use sweep::{LoftError, LoftedFace};
@@ -3353,16 +3354,36 @@ fn the_crossing_lofts_refuse_at_their_door_naming_their_faces() {
         [LoftedFace::Bottom, LoftedFace::Top],
         "the closed spine: its caps"
     );
-    let carvetail = sweep::loft_body(
-        &carvetail_sections(),
+    // The swung notch: a notched pentagon lofted to a swung one, both
+    // simple and wound alike, each corner turning the same way at every
+    // height, so tiers 1 and 2 pass where the carvetail's fold through a
+    // corner is refused by main's dihedral checks first. Wall 0 passes
+    // through walls 2 and 3 between heights 0.27 and 0.96, and the door
+    // names wall 2.
+    let pent = |pts: [(f64, f64); 5]| {
+        lifted::<f64>(&[ProfileLoop::polygon(
+            pts.iter().map(|&(x, y)| Point2::new(x, y)),
+        )])
+    };
+    let swung = sweep::loft_body(
+        &[
+            pent([(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (2.0, 1.0), (0.0, 3.0)]),
+            pent([
+                (-0.5, 3.5),
+                (0.25, -3.5),
+                (6.0, 2.5),
+                (0.25, -3.0),
+                (3.5, 2.0),
+            ]),
+        ],
         &[0.0, 1.0].map(|z| plane_at(&SketchPlane::xy_at(Point3::new(0.0, 0.0, z)))),
         1,
         tol(),
     );
     assert_eq!(
-        met("the carvetail loft", carvetail),
-        [wall(0), wall(3)],
-        "the carvetail loft: wall 0 against wall 3"
+        met("the swung notch", swung),
+        [wall(0), wall(2)],
+        "the swung notch: wall 0 against wall 2"
     );
 }
 

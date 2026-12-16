@@ -1617,3 +1617,99 @@ what is left of the price is the refusals.
 The tour walk spends 346 gate-seconds of a 2,386 s walk (14%). On 6 Dec
 it was 632 of 1,636 s (39%), on a shorter walk and before the carry.
 `demos/wild` spends 1.6 s.
+
+## Landing census: the main merge's slow-set reds (PR 9444, 2026-12-16)
+
+CI's slow-set job on PR 9444 at `f53c5905d7` found 78 reds. Ten of them are red in main's nightly `065417abc3`, so they are main's base reds. The other 68 are listed here, each marked against the gate at `1d77c0819f`. The marks were measured in CI's closure config, with `--ignore-default-filter`, the gate's tree checked out in place. Every one of the 68 is a landing blocker until its own row clears it.
+
+- **gate-before**: red on the gate too, so not caused by the merge.
+- **merge-new**: green on the gate, red on the merge.
+- **main-new**: a test main added, which does not exist on the gate. It is red on the merge and green on main, so the gate refuses it.
+- **unfinished**: not decided on the gate. Each ran past 40 minutes on the gate in one run and 21 in another, and was stopped.
+
+**Gate-before (36).**
+
+- `editor-core::all revalue_corpus::revalue_plate_param`
+- `editor-core::all union_fold_face_face_touch::a_slab_across_the_line_leaves_the_touch_on_its_pieces`
+- `editor-core::all union_fold_face_face_touch::a_slab_across_the_whole_face_pairs_each_piece_with_its_own_side`
+- `mesh chords::tests::near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks`
+- `mesh trimmed::collapsed_rows::a_collapsed_side_is_walked_as_its_unpinned_twins_strut_is_chorded`
+- `mesh trimmed::collapsed_rows::a_lune_walks_both_its_collapsed_sides`
+- `mesh trimmed::collapsed_rows::a_vertex_in_a_sides_band_is_on_it_and_meshes_as_the_vertex_on_its_point`
+- `mesh trimmed::collapsed_rows::every_collapsed_side_the_loft_builds_meshes_at_a_fine_chordal`
+- `mesh trimmed::collapsed_rows::the_class_meshes_to_one_digest_at_every_eps`
+- `mesh trimmed::collapsed_rows::the_wall_pinned_through_three_sections_meshes_only_with_its_side_walked`
+- `mesh::all d9_mesh_goldens::every_corpus_body_meshes_to_its_committed_digest`
+- `mesh::all d9_mesh_goldens::the_corpus_digests_the_same_bytes_at_one_and_four_threads`
+- `mesh::all lift_probes::the_spline_section_bodies_read_lifts_that_close`
+- `mesh::all reach_probes::a_cone_face_met_on_its_axis_meshes_at_every_delta`
+- `step-import::all tier_gate::every_corpus_import_passes_the_shared_gate`
+- `sweep blend::reach::tests::the_sections_are_the_junctions_on_two_support_pairs`
+- `sweep::all a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size::a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size`
+- `sweep::all a_reflex_corner_on_a_cells_side::the_notched_half_donut_is_embedded_at_f64`
+- `sweep::all a_vertex_on_a_grazing_plane::the_boolean_reads_a_grazing_vertex_against_its_section`
+- `sweep::all a_vertex_on_a_grazing_plane::the_split_reads_a_grazing_vertex_against_its_section`
+- `sweep::all degree1_loft_slabs::the_output_stage_merge_keeps_every_slab_wall`
+- `sweep::all germ_plane_torus_frame::a_general_pose_builds_to_its_volume`
+- `sweep::all germ_plane_torus_frame::the_donuts_corner_bar_builds_at_its_end_squares`
+- `sweep::all germ_plane_torus_frame::two_one_site_loops_on_one_face_pair_pass_the_dispatch`
+- `sweep::all near_tangent_pierce_poses::near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed`
+- `sweep::all near_tangent_pierce_poses::the_pierce_germs_witnesses_build_every_run`
+- `sweep::all pinned_corners_at_the_loft_door::a_circle_elbows_pinched_wall_never_reads_crossing_itself`
+- `sweep::all pinned_corners_at_the_loft_door::a_full_turns_pinned_vertex_builds`
+- `sweep::all reach_split_gate_azimuth::every_cut_clear_of_a_partial_turn_sphere_face_splits`
+- `sweep::all review_4781_r1_probes::review_4781_kiss_with_overlap`
+- `sweep::all section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds`
+- `sweep::all self_intersection_proves_injectivity::a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_that_it_holds`
+- `sweep::all self_intersection_proves_injectivity::a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned`
+- `sweep::all self_intersection_proves_injectivity::a_one_face_torus_cut_certifies_its_caps_by_the_wall_alone`
+- `sweep::all self_intersection_proves_injectivity::every_face_window_holds_its_boundary_in_every_frame`
+- `sweep::all shell_cavity_embedded::a_cavity_the_engine_cannot_certify_refuses_uncertified`
+
+**Gate-before (from the same day's topo sweep of the gate with the slow set) (3).**
+
+- `topo live::tests::production_reads_an_edges_curve_only_through_the_view`
+- `topo live::tests::the_public_surface_door_is_read_only_outside_the_crate`
+- `topo::all a_keel_on_the_floor_subtracts_as_a_slit::a_fate_corner_inside_an_edge_of_its_faces_division_builds`
+
+**Merge-new (1).**
+
+- `sweep::all self_intersection_proves_injectivity::the_crossing_lofts_refuse_at_their_door_naming_their_faces`
+
+**Unfinished on the gate (3).**
+
+- `mesh::all reach_probes::a_sphere_face_bounded_by_a_spline_section_meshes`
+- `sweep::all germ_plane_torus_frame::a_band_pose_under_the_tubes_top_reaches_the_donuts_door`
+- `sweep::all section_end_poses::a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds`
+
+**Main-new (25).**
+
+- `editor-core::all a_bridges_minted_edges_meeting_is_quiet::a_bridges_minted_edges_meeting_is_quiet_under_its_gap`
+- `editor-core::all m10_2_measure::a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged`
+- `mesh division::tests::a_raised_faces_run_is_divided_one_step_finer_on_every_face_and_rim`
+- `mesh division::tests::a_rims_chord_points_stand_more_than_the_merge_apart`
+- `mesh division::tests::the_division_reads_no_order`
+- `mesh division::tests::the_means_declines_only_where_a_first_attempt_folds_beside_a_rims_end`
+- `mesh trimmed::tests::a_run_faces_clearance_box_reads_the_divisions_step`
+- `mesh::all one_division::a_rims_end_between_two_lattice_lines_is_a_line_of_its_run`
+- `mesh::all one_division::a_rims_end_inside_another_rims_chord_span_takes_a_chord_point_there`
+- `mesh::all one_division::a_run_whose_charts_start_or_wind_differently_reads_one_division`
+- `sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_seam_in_a_running_walls_strip_refuses_typed_and_one_past_the_foot_builds`
+- `sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_short_rod_in_a_deep_bore_fillets_over_its_length`
+- `sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_short_rod_on_a_long_plate_fillets_over_its_length`
+- `sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_short_tube_in_the_middle_of_a_long_one_fillets_over_its_length`
+- `sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_trim_across_a_running_wall_builds_past_a_quarter_turn`
+- `sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_tube_offset_along_the_line_fillets_over_the_overlap`
+- `sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_tube_shorter_than_its_partner_fillets_over_its_own_length`
+- `sweep::all a_line_contact_between_pieces_of_unequal_length_builds::a_tube_stopping_a_hair_short_refuses_typed_and_a_thousand_eps_short_builds`
+- `sweep::all a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged`
+- `sweep::all a_swept_cusp_is_legal_at_rest::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged`
+- `sweep::all a_vertex_on_a_grazing_plane::a_far_stated_planes_section_reading_is_the_stored_planes`
+- `sweep::all near_tangent_pierce_poses::the_door_refuses_the_bodies_whose_faces_meet_off_the_shared_edge`
+- `sweep::all pinned_corners_at_the_loft_door::a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns`
+- `sweep::all self_intersection_proves_injectivity::a_flat_cone_on_its_base_is_never_told_it_crosses`
+- `sweep::all the_walk_cuts_where_its_cells_read::a_bore_just_over_a_band_wide_refuses_on_pairs`
+
+Merge-new: `self_intersection_proves_injectivity::the_crossing_lofts_refuse_at_their_door_naming_their_faces`. Its carvetail loft is now refused by main's dihedral checks before the loft door's self-intersection. It is fixed on 9444 by a fold-free swung notch, as the carried-pair row was.
+
+Main-new: `mesh division::tests::an_end_line_is_its_polygon_corner_bitwise_on_its_own_face` (`Uncertified`, Departure) is among them, as `work/embedgate/log.md` records. The eight `a_line_contact_between_pieces_of_unequal_length_builds` rows and `near_tangent_pierce_poses::the_door_refuses_the_bodies_whose_faces_meet_off_the_shared_edge` are main's tests the gate refuses. Their owners are not read here.
