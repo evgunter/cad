@@ -3481,9 +3481,7 @@ fn one_sphere<T: Real>(
             } else {
                 (&chains.0, x)
             };
-            chain
-                .as_ref()
-                .is_some_and(|c| c.places_off(&w.boundary, p))
+            chain.as_ref().is_some_and(|c| c.places_off(&w.boundary, p))
         }
     };
     injective::one_sphere_meets_on_shared(
@@ -13482,10 +13480,7 @@ mod one_chart_rows {
         let station = (w, geom_core::mid_param(lo, hi));
         let placed = door(&body, face, station);
         assert!(
-            !matches!(
-                placed,
-                Some(FaceContainment::Out | FaceContainment::In)
-            ),
+            !matches!(placed, Some(FaceContainment::Out | FaceContainment::In)),
             "the lune's door places the station neither off it nor on it: {placed:?}"
         );
         let chain = crate::injective::sphere_chain(&x.boundary).expect("the lune's chain");

@@ -4638,10 +4638,17 @@ fn meets_on_shared(
                 // An empty column.
                 continue;
             }
-            let su = geom::mid_param(lo, hi);
-            let inside = (if lo_open { lo < su } else { lo <= su })
-                && (if hi_open { su < hi } else { su <= hi });
-            (inside && (off(false, (su, sv)) || off(true, (su, sv)))).then_some(())?;
+            // Any point of the column serves as its station: its middle,
+            // or where that rounds onto an open end (a column one float
+            // wide, beside a cluster), a closed end.
+            let inside = |su: f64| {
+                (if lo_open { lo < su } else { lo <= su })
+                    && (if hi_open { su < hi } else { su <= hi })
+            };
+            let su = [geom::mid_param(lo, hi), lo, hi]
+                .into_iter()
+                .find(|&su| inside(su))?;
+            (off(false, (su, sv)) || off(true, (su, sv))).then_some(())?;
         }
     }
     Some(())
@@ -4739,7 +4746,11 @@ pub(crate) fn sphere_chain(b: &Boundary) -> Option<SphereChain> {
                 let cut = |i: usize| {
                     #[allow(clippy::cast_precision_loss)]
                     let share = i as f64 / PIECES as f64;
-                    if i == PIECES { t1 } else { t0 + (t1 - t0) * share }
+                    if i == PIECES {
+                        t1
+                    } else {
+                        t0 + (t1 - t0) * share
+                    }
                 };
                 let mut row = Vec::with_capacity(PIECES);
                 for i in 0..PIECES {
@@ -4843,11 +4854,8 @@ impl SphereChain {
         if self.runs_ccw(q.1) != Some(self.ccw) {
             return false;
         }
-        turn_ladder(self.reach, (q.0, q.0)).is_some_and(|ladder| {
-            ladder
-                .into_iter()
-                .all(|k| self.winding(b, q, k) == Some(0))
-        })
+        turn_ladder(self.reach, (q.0, q.0))
+            .is_some_and(|ladder| ladder.into_iter().all(|k| self.winding(b, q, k) == Some(0)))
     }
 
     /// Its links' boxes, in the loop's order.
@@ -66412,6 +66420,36 @@ mod one_sphere_steps {
                 |_, _| false
             ),
             "a column on both faces"
+        );
+    }
+
+    /// **A column one float wide is read at a closed end.** The shared
+    /// meridian `u = 0` across cells from `u = −5e−324`, the least float
+    /// below it, to `6e−6`: the column west of it holds the one float
+    /// `−5e−324`, and its middle rounds onto the meridian (`−0`), off the
+    /// open end. Its station is its closed end, placed off `a`, which
+    /// holds `u > 0`; the pair is read.
+    ///
+    /// *Breaks if* a column whose middle rounds onto an open end is not
+    /// placed.
+    #[test]
+    fn a_column_one_float_wide_is_read_at_its_closed_end() {
+        let lo = -5e-324;
+        assert!(
+            geom::mid_param(lo, 0.0) >= 0.0,
+            "the column's middle rounds onto the meridian"
+        );
+        let m = meridian(1, 0.0, (-1.2, 0.3));
+        let cell = ((lo, 6e-6), (-0.5, -0.4));
+        let east = |side_b: bool, (u, _): (f64, f64)| if side_b { u > 0.0 } else { u < 0.0 };
+        assert!(
+            read_in(
+                std::slice::from_ref(&m),
+                std::slice::from_ref(&m),
+                (cell, cell),
+                east
+            ),
+            "the pair across the meridian"
         );
     }
 
