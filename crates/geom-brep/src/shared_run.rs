@@ -309,11 +309,12 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
-        let sliver = slab([0.0, -6e-9, -1.0], [0.0, 0.0, 1.0]);
-        let sliver_up = slab([0.0, -1.0, -1.0], [0.0, 1e-12, 1.0]);
+        let s = 0.6 * band().escalate();
+        let sliver = slab([0.0, -s, -1.0], [0.0, 0.0, 1.0]);
+        let sliver_up = slab([0.0, -1.0, -1.0], [0.0, 0.0, 1.0]);
         assert!(
             matches!(line_run(&sliver, &sliver_up), SharedRun::InBand(_)),
-            "a run of 6e-9 off the line is in band: {:?}",
+            "a run of 0.6·Kε off the line is in band: {:?}",
             line_run(&sliver, &sliver_up)
         );
     }
