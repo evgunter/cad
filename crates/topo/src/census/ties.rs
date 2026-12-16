@@ -366,7 +366,7 @@ fn meeting_of<T: crate::props::AtRestPolicy>(
         return Err(UnreadTie::EdgePointOffPlanes);
     }
     Ok(MeetingTie {
-        edges: read.edges,
+        edges: [a, b],
         at: met.point,
         params: met.params,
     })
@@ -1074,6 +1074,20 @@ mod kind_rows {
         assert!(
             read.unread.is_empty() && read.ties.meetings.len() == 1 && !read.sides.is_empty(),
             "two edges crossing at a decided point: {read:?}"
+        );
+        // Asked in either order, the meeting is the reading's, its edges in
+        // key order with each parameter beside its own edge.
+        let geo = super::super::snapshot(&twisted);
+        let forward = super::meeting_of(&twisted, &geo, (diagonal, anti), band);
+        let backward = super::meeting_of(&twisted, &geo, (anti, diagonal), band);
+        let (Ok(f), Ok(b)) = (&forward, &backward) else {
+            panic!("the bowtie's meeting reads both ways: {forward:?}, {backward:?}");
+        };
+        let mut keyed = [diagonal, anti];
+        keyed.sort();
+        assert!(
+            f.edges == keyed && b.edges == keyed && f.params == b.params,
+            "one meeting in key order: {f:?}, {b:?}"
         );
         // The same crossing carried in from an earlier body, citing no
         // decision of its own: nothing names the point.
