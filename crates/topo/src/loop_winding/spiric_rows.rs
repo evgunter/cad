@@ -201,7 +201,7 @@ fn oval_faces(d: f64) -> (Body<f64>, [LoopKey; 2]) {
             spec((PI, TAU)),
             FaceSurface::Shared {
                 key: plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )

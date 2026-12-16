@@ -4160,7 +4160,7 @@ mod tests {
             st.face,
             crate::euler::FaceSurface::New {
                 surface,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("a skeletal face takes any surface");

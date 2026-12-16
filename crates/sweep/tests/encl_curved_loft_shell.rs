@@ -1087,7 +1087,7 @@ fn a_moved_fitted_cap_stands_its_corners_on_the_held_sides() {
             cap,
             topo::construction::FaceSurface::New {
                 surface: geom::Surface::Nurbs(Arc::new(patch.clone())),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the cap takes a NURBS surface");
@@ -1237,7 +1237,7 @@ fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies_row() {
             cap,
             topo::construction::FaceSurface::New {
                 surface: geom::Surface::Nurbs(Arc::new(patch.clone())),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the cap takes a NURBS surface");

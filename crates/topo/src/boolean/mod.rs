@@ -10518,7 +10518,12 @@ mod tests {
                 u_ref,
             };
             let face = cyl_wall_sheet(&mut body, frame, u, (0.0, 1.0), tol);
-            crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+            crate::test_support_fixtures::set_sheet_sense(
+                &mut body,
+                face,
+                geom_brep::FaceSense::ALONG,
+                tol,
+            );
             (body, face)
         };
         let near = (1.0, 2.1);
@@ -10567,7 +10572,12 @@ mod tests {
                 u_ref,
             };
             let face = cyl_wall_sheet(&mut body, frame, (1.0, 2.1), (0.0, 1.0), tol);
-            crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+            crate::test_support_fixtures::set_sheet_sense(
+                &mut body,
+                face,
+                geom_brep::FaceSense::ALONG,
+                tol,
+            );
             (body, face)
         };
         let a = sheet(Point3::origin(), -Vec3::unit_y());

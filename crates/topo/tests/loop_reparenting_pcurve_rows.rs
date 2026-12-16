@@ -171,7 +171,7 @@ fn sheet() -> Sheet {
             seed.face,
             FaceSurface::New {
                 surface: cylinder(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -242,7 +242,7 @@ fn sheet() -> Sheet {
                 EdgeCurveSpec::line_between(f, a),
                 FaceSurface::New {
                     surface: plane,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -260,7 +260,7 @@ fn sheet() -> Sheet {
             rim_back(VM, cyl),
             FaceSurface::Shared {
                 key: cyl,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol(),
         )
@@ -555,7 +555,7 @@ fn the_keys_only_doors_refuse_a_re_mint_they_owe_and_touch_nothing() {
                 ring,
                 FaceSurface::New {
                     surface: cylinder(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
         })
@@ -672,7 +672,7 @@ fn mfkrh_plug_drops_the_promoted_rings_rows() {
     // Lifts RechartStrandsDescriptions: the ring's lower rim names the cylinder, which neither of its faces wears once on the pending slot, whose dropped rows are the row.
     let made = s
         .body
-        .lifting_rechart_refusals_for_tests(|b| b.mfkrh_plug(ring, true))
+        .lifting_rechart_refusals_for_tests(|b| b.mfkrh_plug(ring, geom_brep::FaceSense::ALONG))
         .unwrap();
     assert_eq!(rows_of(&s.body, made.face), (0, 4));
     assert_eq!(rows_of(&s.body, s.low), (4, 0));
@@ -719,7 +719,7 @@ fn mfkrh_onto_a_rowless_curved_face_drops_the_rows_and_tier_3_names_why() {
                 ring,
                 FaceSurface::New {
                     surface: other,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -1051,7 +1051,7 @@ fn mfkrh_onto_a_second_key_holding_one_surface_mints_the_promoted_face_in_its_ch
             s.plane,
             FaceSurface::New {
                 surface: cylinder(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1067,7 +1067,7 @@ fn mfkrh_onto_a_second_key_holding_one_surface_mints_the_promoted_face_in_its_ch
                 ring,
                 FaceSurface::Shared {
                     key: second,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -1103,7 +1103,7 @@ fn kfmrh_onto_a_rowless_curved_face_drops_the_rows_and_tier_3_names_why() {
             s.plane,
             FaceSurface::New {
                 surface: other_cylinder(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1129,7 +1129,7 @@ fn ring_move_onto_a_rowless_curved_face_drops_the_rows_and_tier_3_names_why() {
             s.plane,
             FaceSurface::New {
                 surface: other_cylinder(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1323,7 +1323,7 @@ fn mef_onto_a_chart_that_mints_nothing_drops_the_moved_runs_rows() {
         &mut s,
         FaceSurface::New {
             surface: flat(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     );
     assert_eq!(rows_of(&s.body, made.face), (0, 4));
@@ -1348,7 +1348,7 @@ fn mef_onto_a_rowless_curved_chart_drops_the_runs_rows_and_tier_3_names_why() {
         &mut s,
         FaceSurface::New {
             surface: other_cylinder(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     );
     assert_eq!(rows_of(&s.body, made.face), (0, 4));
@@ -1377,7 +1377,7 @@ fn mef_inheriting_or_sharing_the_chart_carries_the_runs_rows_byte_for_byte() {
             "Shared(own key)",
             FaceSurface::Shared {
                 key: cyl,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         ),
     ] {
@@ -1426,7 +1426,7 @@ fn mef_onto_a_second_key_holding_one_surface_mints_the_new_face_in_its_chart() {
             s.plane,
             FaceSurface::New {
                 surface: cylinder(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1436,7 +1436,7 @@ fn mef_onto_a_second_key_holding_one_surface_mints_the_new_face_in_its_chart() {
         &mut s,
         FaceSurface::Shared {
             key: second,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     );
     assert_eq!(rows_of(&s.body, made.face), (4, 0));
@@ -1536,7 +1536,7 @@ fn kef_into_a_rowless_curved_face_drops_the_remnants_rows_and_tier_3_names_why()
             s.plane,
             FaceSurface::New {
                 surface: other_cylinder(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1588,7 +1588,7 @@ fn kef_into_a_second_key_holding_one_surface_drops_the_remnants_rows_until_the_p
             s.plane,
             FaceSurface::New {
                 surface: cylinder(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1682,7 +1682,7 @@ fn a_swap_onto_a_chart_that_mints_nothing_drops_the_faces_rows() {
             s.low,
             FaceSurface::New {
                 surface: flat(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1716,7 +1716,7 @@ fn a_swap_onto_another_minting_chart_drops_the_rows_and_tier_3_names_the_face() 
             s.low,
             FaceSurface::New {
                 surface: other_cylinder(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1760,7 +1760,7 @@ fn a_swap_drops_the_rows_of_every_loop_of_the_face() {
             s.low,
             FaceSurface::New {
                 surface: flat(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1797,7 +1797,7 @@ fn a_swap_onto_the_faces_own_key_keeps_every_row_byte_for_byte() {
             k.low,
             FaceSurface::Shared {
                 key: cyl,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1822,7 +1822,7 @@ fn a_swap_onto_an_equal_surface_on_another_key_reads_as_a_chart_change() {
             s.plane,
             FaceSurface::New {
                 surface: cylinder(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -2024,7 +2024,7 @@ fn arc_sheet(tied: bool) -> ArcSheet {
                     face,
                     FaceSurface::New {
                         surface: Surface::Nurbs(payload),
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                     },
                 )
                 .unwrap(),
@@ -2067,7 +2067,7 @@ fn a_swap_orphaning_the_old_key_carries_every_row_across_one_payload() {
         let ArcSheet { mut s, keys } = arc_sheet(tied);
         let onto_up = FaceSurface::Shared {
             key: keys[1],
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         };
         if tied {
             s.body.set_face_surface(s.low, onto_up).unwrap();
@@ -2288,7 +2288,7 @@ fn ring_move_and_mfkrh_carry_every_row_across_one_payload() {
                 ring,
                 FaceSurface::Shared {
                     key: keys[2],
-                    sense: false,
+                    sense: geom_brep::FaceSense::AGAINST,
                 },
             )
         })
@@ -2329,7 +2329,7 @@ fn mef_carries_the_runs_rows_across_one_payload() {
                     chord(),
                     FaceSurface::Shared {
                         key: keys[2],
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                     },
                     tol(),
                 )
@@ -2353,7 +2353,7 @@ fn mef_carries_the_runs_rows_across_one_payload() {
                 chord(),
                 FaceSurface::Shared {
                     key: keys[2],
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -2605,7 +2605,7 @@ fn mef_lone_derives_the_parents_bit_on_its_chart_and_writes_the_stated_one_elsew
                 seed.face,
                 FaceSurface::New {
                     surface: Surface::Nurbs(p.clone()),
-                    sense: false,
+                    sense: geom_brep::FaceSense::AGAINST,
                 },
             )
             .unwrap();
@@ -2619,7 +2619,7 @@ fn mef_lone_derives_the_parents_bit_on_its_chart_and_writes_the_stated_one_elsew
                 other.face,
                 FaceSurface::New {
                     surface: Surface::Nurbs(second_payload),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -2849,7 +2849,7 @@ fn mfkrh_derives_on_a_second_key_holding_the_parents_payload() {
             top,
             FaceSurface::New {
                 surface: Surface::Nurbs(cap_patch.clone()),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -2861,7 +2861,7 @@ fn mfkrh_derives_on_a_second_key_holding_the_parents_payload() {
             holes[0],
             FaceSurface::New {
                 surface: Surface::Nurbs(cap_patch),
-                sense: false,
+                sense: geom_brep::FaceSense::AGAINST,
             },
         )
         .unwrap();
@@ -2877,7 +2877,7 @@ fn mfkrh_derives_on_a_second_key_holding_the_parents_payload() {
         holes[1],
         FaceSurface::Shared {
             key: first.surface,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     );
     refused_untouched(
@@ -2894,7 +2894,7 @@ fn mfkrh_derives_on_a_second_key_holding_the_parents_payload() {
             holes[1],
             FaceSurface::Shared {
                 key: first.surface,
-                sense: false,
+                sense: geom_brep::FaceSense::AGAINST,
             },
         )
         .unwrap();

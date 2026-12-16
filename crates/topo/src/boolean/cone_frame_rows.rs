@@ -361,7 +361,7 @@ fn far_generator_wall() -> (crate::Body<f64>, FaceKey) {
         seed.face,
         crate::construction::FaceSurface::New {
             surface: far_cone(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

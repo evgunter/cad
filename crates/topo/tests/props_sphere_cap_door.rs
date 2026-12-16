@@ -88,7 +88,7 @@ fn cut_ball(z: f64, seed_surface: Surface<f64>, made_surface: Option<Surface<f64
         seed.face,
         FaceSurface::New {
             surface: seed_surface,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -112,7 +112,7 @@ fn cut_ball(z: f64, seed_surface: Surface<f64>, made_surface: Option<Surface<f64
             EdgeCurveSpec::arc_of_circle(cut_circle(z), pi, core::f64::consts::TAU).unwrap(),
             made_surface.map_or(FaceSurface::Inherit, |surface| FaceSurface::New {
                 surface,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             }),
             tol,
         )
@@ -294,7 +294,7 @@ fn a_pole_in_band_of_a_great_circle_cut_is_undecided_on_both_faces() {
         seed.face,
         FaceSurface::New {
             surface: unit_sphere(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -410,7 +410,7 @@ where
         seed.face,
         FaceSurface::New {
             surface: sphere.map_scalar(geom_core::lift::Stated(&lift)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -433,7 +433,7 @@ where
             EdgeCurveSpec::arc_of_circle(rim, lift(pi), lift(tau)).unwrap(),
             FaceSurface::New {
                 surface: cut_plane(z, false).map_scalar(geom_core::lift::Stated(&lift)),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )

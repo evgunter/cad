@@ -3559,7 +3559,9 @@ mod tests {
         // is an empty loop — and the body validates.
         let (mut body, split, kill) = pillow_with_empty_ring();
         let before_counts = arena_snapshot(&body);
-        let created = body.mfkrh_plug(kill.ring, true).unwrap();
+        let created = body
+            .mfkrh_plug(kill.ring, geom_brep::FaceSense::ALONG)
+            .unwrap();
         assert_eq!(validate(&body), Ok(()));
 
         // E–P vector (0, 0, +1, −1, −1, 0): +1 face, +1 surface, all
@@ -3605,7 +3607,9 @@ mod tests {
     fn mfkrh_then_kfmrh_roundtrips() {
         let (mut body, split, kill) = pillow_with_empty_ring();
         let before = canonical_form(&body);
-        let created = body.mfkrh_plug(kill.ring, true).unwrap();
+        let created = body
+            .mfkrh_plug(kill.ring, geom_brep::FaceSense::ALONG)
+            .unwrap();
         let plug = body.kfmrh(split.face, created.face).unwrap();
         assert_eq!(validate(&body), Ok(()));
         assert_eq!(plug.ring, kill.ring);
@@ -3623,7 +3627,9 @@ mod tests {
         let mut body = t.body;
         let before = canonical_form(&body);
         let bottom_face = t.box_mefs[0].face;
-        let created = body.mfkrh_plug(t.plug.ring, true).unwrap();
+        let created = body
+            .mfkrh_plug(t.plug.ring, geom_brep::FaceSense::ALONG)
+            .unwrap();
         assert_eq!(validate(&body), Ok(()));
         // Euler–Poincaré at genus 0 with one ring left (the hole's top
         // rim): v − e + f − r = 16 − 24 + 11 − 1 = 2 = 2(1 − 0).
@@ -3645,7 +3651,10 @@ mod tests {
         assert_err_deep_unchanged(
             &mut body,
             &EulerOpError::RingIsOuter { r#loop: outer },
-            |b| b.mfkrh_plug(outer, true).unwrap_err(),
+            |b| {
+                b.mfkrh_plug(outer, geom_brep::FaceSense::ALONG)
+                    .unwrap_err()
+            },
         );
         assert_err_deep_unchanged(
             &mut body,
@@ -3653,7 +3662,10 @@ mod tests {
                 role: "ring",
                 key: EntityId::Loop(LoopKey::default()),
             }),
-            |b| b.mfkrh_plug(LoopKey::default(), true).unwrap_err(),
+            |b| {
+                b.mfkrh_plug(LoopKey::default(), geom_brep::FaceSense::ALONG)
+                    .unwrap_err()
+            },
         );
     }
 
@@ -3674,7 +3686,7 @@ mod tests {
                     kill.ring,
                     crate::construction::FaceSurface::Shared {
                         key: stale,
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                     },
                 )
                 .unwrap_err()

@@ -535,7 +535,7 @@ fn some_single_op_reaches(
     let rings: Vec<LoopKey> = body.faces().flat_map(|(_, f)| f.rings.clone()).collect();
     for ring in rings {
         let mut probe = body.clone();
-        if probe.mfkrh_plug(ring, true).is_ok() {
+        if probe.mfkrh_plug(ring, geom_brep::FaceSense::ALONG).is_ok() {
             candidates.push(probe);
         }
     }
@@ -821,7 +821,8 @@ fn mfkrh_on_a_planted_ring_disconnects_the_shell_not_negative_genus() {
 
     // Promote the planted (non-handle) ring: the naive per-body genus
     // 2h = 2s − (v − e + f − r) goes NEGATIVE...
-    body.mfkrh_plug(kill.ring, true).unwrap();
+    body.mfkrh_plug(kill.ring, geom_brep::FaceSense::ALONG)
+        .unwrap();
     assert_eq!(validate(&body), Ok(()), "tier-1 accepts the result");
     let counts = euler_counts(&body);
     assert_eq!(counts.h(), Ok(-1), "naive derived h = -1 (the finding)");
@@ -1123,7 +1124,10 @@ fn failing_kill_calls_consume_no_keys_between_kills() {
             .unwrap();
         if with_failures {
             assert!(body.kef(HalfEdgeKey::default()).is_err()); // stale
-            assert!(body.mfkrh_plug(LoopKey::default(), true).is_err()); // stale
+            assert!(
+                body.mfkrh_plug(LoopKey::default(), geom_brep::FaceSense::ALONG)
+                    .is_err()
+            ); // stale
         }
         let strut = body
             .mev_line(
@@ -1137,7 +1141,10 @@ fn failing_kill_calls_consume_no_keys_between_kills() {
             .unwrap();
         body.kev(strut.he_plus).unwrap();
         if with_failures {
-            assert!(body.mfkrh_plug(seed.r#loop, true).is_err()); // outer, RingIsOuter
+            assert!(
+                body.mfkrh_plug(seed.r#loop, geom_brep::FaceSense::ALONG)
+                    .is_err()
+            ); // outer, RingIsOuter
             assert!(body.kvfs(seed.solid).is_err());
         }
         let cut = body
@@ -1188,7 +1195,8 @@ fn kvfs_slot_recycling_is_generation_safe() {
         })
     );
     assert_eq!(
-        body.mfkrh_plug(first.r#loop, true).unwrap_err(),
+        body.mfkrh_plug(first.r#loop, geom_brep::FaceSense::ALONG)
+            .unwrap_err(),
         EulerOpError::Argument(BadArgument::Stale {
             role: "ring",
             key: EntityId::Loop(first.r#loop)
@@ -1366,7 +1374,7 @@ fn kill_ops_on_torn_bodies_panic_only_naming_a_premise() {
     let loops: Vec<_> = body.loops().map(|(k, _)| k).collect();
     for l in loops {
         assert_torn_outcome(&capture, torn, &format!("mfkrh_plug({l:?})"), true, |b| {
-            b.mfkrh_plug(l, true)
+            b.mfkrh_plug(l, geom_brep::FaceSense::ALONG)
         });
     }
     let _ = HalfEdge {
@@ -1735,7 +1743,9 @@ fn same_face_self_loop_bridge_has_no_direct_killer_but_mfkrh_frees_it() {
         EulerOpError::NotSameLoop { .. }
     ));
     // Escape hatch: promote the ring back to a face, then kef.
-    let promoted = body.mfkrh_plug(circ.r#loop, true).unwrap();
+    let promoted = body
+        .mfkrh_plug(circ.r#loop, geom_brep::FaceSense::ALONG)
+        .unwrap();
     let _ = promoted;
     body.kef(circ.he_minus).unwrap();
     assert_eq!(validate(&body), Ok(()));

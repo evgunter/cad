@@ -206,16 +206,16 @@ fn a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds<T: Decide>(interval:
         };
         rests(
             "a needle under its plane",
-            vec![spur(p, false), whole(p, up)],
+            vec![spur(p, geom_brep::FaceSense::AGAINST), whole(p, up)],
         );
         rests(
             "a thorn under the plane's material",
-            vec![spur(p, true), whole(p, -up)],
+            vec![spur(p, geom_brep::FaceSense::ALONG), whole(p, -up)],
         );
         rests(
             "a needle under a tilted plane",
             vec![
-                spur(p, false),
+                spur(p, geom_brep::FaceSense::AGAINST),
                 whole(p, (v::<T>(0.2, 1.0, 0.1)).normalize()),
             ],
         );
@@ -226,18 +226,21 @@ fn a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds<T: Decide>(interval:
         two.push(whole(p, up));
         rests("a needle in two halves", two);
         assert_eq!(
-            read(p, vec![spur(p, true), whole(p, up)]),
+            read(p, vec![spur(p, geom_brep::FaceSense::ALONG), whole(p, up)]),
             TouchVerdict::Crossing,
             "a thorn inside the material at {p:?}"
         );
         assert_eq!(
-            read(p, vec![spur(p, false), whole(p, -up)]),
+            read(
+                p,
+                vec![spur(p, geom_brep::FaceSense::AGAINST), whole(p, -up)]
+            ),
             TouchVerdict::Crossing,
             "a needle outside the material at {p:?}"
         );
-        rests("a thorn alone", vec![spur(p, true)]);
+        rests("a thorn alone", vec![spur(p, geom_brep::FaceSense::ALONG)]);
         assert_eq!(
-            read(p, vec![spur(p, false)]),
+            read(p, vec![spur(p, geom_brep::FaceSense::AGAINST)]),
             unread,
             "a needle alone, no material round it, at {p:?}"
         );
@@ -262,7 +265,7 @@ fn a_nappe_off_every_plane_is_the_thorn_or_needle_it_bounds<T: Decide>(interval:
         let (a, b) = (ruling::<T>(0.0), ruling::<T>(core::f64::consts::PI));
         let lobe = |ends| {
             TangentPiece::Apex(ApexLobe {
-                cone: cone(p, false),
+                cone: cone(p, geom_brep::FaceSense::AGAINST),
                 carrier: k[0],
                 vertex: p,
                 ends,
@@ -307,7 +310,13 @@ fn a_plane_the_nappe_does_not_keep_off_crosses_it_or_refuses<T: Decide>() {
     let e = band().escalate();
     for p in apexes::<T>() {
         assert_eq!(
-            read(p, vec![spur(p, false), whole(p, v(1.0, 0.0, 0.0))]),
+            read(
+                p,
+                vec![
+                    spur(p, geom_brep::FaceSense::AGAINST),
+                    whole(p, v(1.0, 0.0, 0.0))
+                ]
+            ),
             TouchVerdict::Crossing,
             "a plane through the axis at {p:?}"
         );
@@ -356,7 +365,7 @@ fn a_plane_the_nappe_does_not_keep_off_crosses_it_or_refuses<T: Decide>() {
             FaceSector::tangent(surface, true, m, p, fan, band()).expect("a half-plane")
         };
         let book = vec![
-            spur(p, false),
+            spur(p, geom_brep::FaceSense::AGAINST),
             half(v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
             half(v(0.0, 1.0, 0.0), v(-1.0, 0.0, 0.0)),
         ];
@@ -526,7 +535,7 @@ fn a_nappe_is_read_only_beside_a_rest_and_no_horn<T: Decide>() {
     for p in apexes::<T>() {
         let tilt = 10f64.to_radians();
         let crossed = vec![
-            spur(p, false),
+            spur(p, geom_brep::FaceSense::AGAINST),
             whole(p, v(tilt.sin(), tilt.cos(), 0.0)),
             whole(p, v(-tilt.sin(), tilt.cos(), 0.0)),
         ];
@@ -552,7 +561,7 @@ fn a_nappe_is_read_only_beside_a_rest_and_no_horn<T: Decide>() {
             frame: [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)],
         };
         let kissing = vec![
-            spur(p, true),
+            spur(p, geom_brep::FaceSense::ALONG),
             whole(p, v(0.0, 1.0, 0.0)),
             FaceSector::tangent(ball, true, v(0.0, 1.0, 0.0), p, fan, band())
                 .expect("a ball's tangent plane"),
@@ -670,7 +679,7 @@ fn a_nappe_is_whole_only_where_its_lobes_close_round_one_nappe<T: Decide>() {
         let e = edges(3);
         let lobe = |ends| {
             TangentPiece::Apex(ApexLobe {
-                cone: cone(p, false),
+                cone: cone(p, geom_brep::FaceSense::AGAINST),
                 carrier: k,
                 vertex: p,
                 ends,
@@ -795,7 +804,7 @@ fn a_nappe_near_flat_refuses_in_band<T: Decide>() {
             TangentPiece::Apex(ApexLobe {
                 cone: crate::sector_face::ConeApex {
                     half_angle: geom::HalfAngle::fixture(T::from_f64(alpha)),
-                    ..cone(p, false)
+                    ..cone(p, geom_brep::FaceSense::AGAINST)
                 },
                 carrier: k,
                 vertex: p,

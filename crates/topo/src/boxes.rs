@@ -646,7 +646,7 @@ pub(crate) mod tests {
                 EdgeCurveSpec::line_between(c, a),
                 FaceSurface::Shared {
                     key: plane,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 Tol::witness(),
             )?
@@ -855,7 +855,7 @@ pub(crate) mod tests {
                     EdgeCurveSpec::line_between(on(u0, z1), on(u0, z0)),
                     FaceSurface::Shared {
                         key: cyl,
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                     },
                     Tol::witness(),
                 )
@@ -2179,7 +2179,7 @@ pub(crate) mod tests {
             seed.face,
             FaceSurface::Shared {
                 key: torus,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the seed face is the torus annulus");
@@ -2218,7 +2218,7 @@ pub(crate) mod tests {
                 m0,
                 FaceSurface::Shared {
                     key: cap0_plane,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 Tol::witness(),
             )
@@ -2256,7 +2256,7 @@ pub(crate) mod tests {
                 m1,
                 FaceSurface::Shared {
                     key: cap1_plane,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 Tol::witness(),
             )
@@ -4237,7 +4237,7 @@ pub(crate) mod sphere_rect_rows {
                 left,
                 FaceSurface::Shared {
                     key: sphere,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )
@@ -4372,7 +4372,7 @@ pub(crate) mod sphere_rect_rows {
                 left,
                 FaceSurface::Shared {
                     key: sphere,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )
@@ -4470,7 +4470,7 @@ pub(crate) mod sphere_rect_rows {
                 left,
                 FaceSurface::Shared {
                     key: sphere,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )
@@ -4691,7 +4691,7 @@ pub(crate) mod sphere_rect_rows {
                 rim,
                 FaceSurface::Shared {
                     key: sphere,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )

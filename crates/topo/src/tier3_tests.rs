@@ -56,7 +56,7 @@ pub(crate) fn coplanar_pillow(tol: Tol) -> (Body<f64>, crate::construction::MefC
             EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)),
             FaceSurface::New {
                 surface: plane.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -69,7 +69,7 @@ pub(crate) fn coplanar_pillow(tol: Tol) -> (Body<f64>, crate::construction::MefC
         seed.face,
         FaceSurface::New {
             surface: plane,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -242,7 +242,7 @@ fn pillow_on(surface: Surface<f64>, tol: Tol) -> (Vec<ValidationError>, crate::e
         split.face,
         FaceSurface::New {
             surface,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -700,7 +700,7 @@ fn datums_inside_their_conventions_draw_no_datum_verdict() {
             split.face,
             FaceSurface::New {
                 surface,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1513,8 +1513,13 @@ fn a_rim_rechart_of_an_arc_past_a_turn_is_a_kernel_bug() {
     let live = body.get_face(other).unwrap().surface;
     let outer = body.get_face(split.face).unwrap().outer;
     panics_as_a_kernel_bug_at(KernelSite::RimRechart, || {
-        let _ =
-            crate::shell::rechart_rekeyed(&mut body, (split.face, outer), (dead, live), true, tol);
+        let _ = crate::shell::rechart_rekeyed(
+            &mut body,
+            (split.face, outer),
+            (dead, live),
+            geom_brep::FaceSense::ALONG,
+            tol,
+        );
     });
 }
 
@@ -1777,7 +1782,7 @@ fn description_references_keep_a_surface_alive() {
             surface: Surface::Plane {
                 frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_y(), Vec3::unit_x()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -1869,7 +1874,7 @@ fn cusp_prism_of(r: f64, phi: f64, tol: Tol) -> crate::fixtures::RawPrism {
                 face,
                 FaceSurface::New {
                     surface,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -2636,7 +2641,7 @@ fn kissing_cylinder_pillow(
             EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0)),
             FaceSurface::New {
                 surface: cylinder(r2),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -2645,7 +2650,7 @@ fn kissing_cylinder_pillow(
         seed.face,
         FaceSurface::New {
             surface: cylinder(1.0),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -3717,7 +3722,7 @@ pub(crate) fn half_disc(
                 face,
                 FaceSurface::New {
                     surface,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -4457,7 +4462,7 @@ fn check_1_names_a_described_net_carrying_poison_at_interval() {
         face,
         FaceSurface::New {
             surface: Surface::Nurbs(std::sync::Arc::new(net)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

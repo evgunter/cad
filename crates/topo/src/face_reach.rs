@@ -154,7 +154,7 @@ mod tests {
                 seed.face,
                 crate::construction::FaceSurface::New {
                     surface: surface.clone(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();

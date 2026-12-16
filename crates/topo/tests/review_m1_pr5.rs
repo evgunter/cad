@@ -114,7 +114,8 @@ fn grow_and_promote_detached_digon(
         Tol::witness(),
     )
     .unwrap();
-    body.mfkrh_plug(kill.ring, true).unwrap()
+    body.mfkrh_plug(kill.ring, geom_brep::FaceSense::ALONG)
+        .unwrap()
 }
 
 // ----------------------------------------------------------------------
@@ -518,7 +519,7 @@ fn demotion_attack_battery_no_debug_panic() {
     assert!(r.is_err(), "{r:?}");
 
     // mfkrh on an OUTER loop.
-    let r = body.mfkrh_plug(cube_outer, true);
+    let r = body.mfkrh_plug(cube_outer, geom_brep::FaceSense::ALONG);
     assert!(r.is_err(), "outer is not a ring: {r:?}");
 
     // kev on a self-mated... on a pillow edge (distinct ends required).
@@ -659,7 +660,7 @@ fn assert_tier1_after_all_public_mutations(label: &str, body: &Body<f64>, depth:
     // mfkrh sweep.
     for &lp in &loops {
         let mut clone = body.clone();
-        if clone.mfkrh_plug(lp, true).is_ok() {
+        if clone.mfkrh_plug(lp, geom_brep::FaceSense::ALONG).is_ok() {
             assert_eq!(
                 validate(&clone),
                 Ok(()),
@@ -812,7 +813,7 @@ fn promoted_empty_ring_still_has_an_empty_loop() {
         .unwrap();
     let kill = body.kemr(strut.he_plus, strut.he_minus).unwrap();
     // mfkrh on the EMPTY ring (if accepted).
-    let promoted = body.mfkrh_plug(kill.ring, true);
+    let promoted = body.mfkrh_plug(kill.ring, geom_brep::FaceSense::ALONG);
     match promoted {
         Ok(_) => {
             assert_eq!(validate(&body), Ok(()), "tier 1 accepts it");
@@ -865,7 +866,10 @@ fn exhaustive_mutator_sweep_empty_outer_family() {
 
     // Direct chain: promote the cycle ring.
     let mut chained = body.clone();
-    if chained.mfkrh_plug(kill.ring, true).is_ok() {
+    if chained
+        .mfkrh_plug(kill.ring, geom_brep::FaceSense::ALONG)
+        .is_ok()
+    {
         assert_eq!(validate(&chained), Ok(()), "promoted strut-cycle face");
         let errs = validate_closed(&chained).unwrap_err();
         assert!(
@@ -888,7 +892,7 @@ fn exhaustive_mutator_sweep_empty_outer_family() {
             }
         }
         let mut clone = body.clone();
-        if clone.mfkrh_plug(lp, true).is_ok() {
+        if clone.mfkrh_plug(lp, geom_brep::FaceSense::ALONG).is_ok() {
             assert_eq!(validate(&clone), Ok(()), "mfkrh({lp:?})");
         }
     }

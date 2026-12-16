@@ -261,7 +261,7 @@ fn a_lone_vertex_face_on_a_minting_chart_stays_unminted() {
         seed.face,
         topo::construction::FaceSurface::New {
             surface: CylFrame::canonical(1.0).surface(geom_core::Tol::witness()),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

@@ -477,7 +477,7 @@ fn top_plane(normal_z: f64) -> geom::Surface<f64> {
 fn a_declared_pair_with_opposite_senses_refuses_as_opposite_orientation() {
     let (mut body, top, twin) = cube_with_split_top(|_| FaceSurface::New {
         surface: top_plane(1.0),
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     });
     body.set_face_sense(twin, geom_brep::FaceSense::AGAINST)
         .unwrap();
@@ -510,7 +510,7 @@ fn a_declared_pair_with_opposite_senses_refuses_as_opposite_orientation() {
 fn a_declared_pair_on_opposite_charts_with_opposite_senses_glues() {
     let (mut body, top, twin) = cube_with_split_top(|_| FaceSurface::New {
         surface: top_plane(-1.0),
-        sense: false,
+        sense: geom_brep::FaceSense::AGAINST,
     });
     assert_ne!(
         body.get_face(top).unwrap().sense,

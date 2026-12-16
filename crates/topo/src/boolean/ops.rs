@@ -12323,7 +12323,7 @@ mod spline_seam_rows {
                 face,
                 crate::euler::FaceSurface::New {
                     surface,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();

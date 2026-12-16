@@ -1081,7 +1081,7 @@ pub(crate) fn plant_hole_ring<T: Decide + topo::AtRestPolicy>(
 pub(crate) fn transient_disc<T: Real>(cap: SurfaceKey) -> FaceSurface<T> {
     FaceSurface::Shared {
         key: cap,
-        sense: false,
+        sense: geom_brep::FaceSense::AGAINST,
     }
 }
 

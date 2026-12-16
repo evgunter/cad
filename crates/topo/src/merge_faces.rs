@@ -3870,7 +3870,7 @@ mod tests {
                 f,
                 crate::euler::FaceSurface::New {
                     surface: flat_plane_at(10.0 * (i + 1) as f64),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .expect("a live face takes a surface");
@@ -4825,7 +4825,7 @@ mod tests {
             face,
             crate::euler::FaceSurface::New {
                 surface: poisoned_net(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("a live face takes a surface");
@@ -4861,7 +4861,7 @@ mod tests {
             first,
             crate::euler::FaceSurface::New {
                 surface: poisoned_net(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("a live face takes a surface");
@@ -4869,7 +4869,7 @@ mod tests {
             second,
             crate::euler::FaceSurface::Shared {
                 key: surface_of(&body, first),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("a live face takes a shared key");
@@ -4986,7 +4986,7 @@ mod tests {
             face,
             crate::euler::FaceSurface::New {
                 surface: flat_plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("a live face takes a surface");
@@ -5058,7 +5058,7 @@ mod tests {
             split.face,
             crate::euler::FaceSurface::New {
                 surface: flat_plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("a live face takes a surface");
@@ -5323,7 +5323,7 @@ pub(crate) mod winding_arm_tests {
                 seed.face,
                 FaceSurface::New {
                     surface: plane(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -5359,7 +5359,7 @@ pub(crate) mod winding_arm_tests {
             new.face,
             FaceSurface::New {
                 surface: plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -5451,7 +5451,7 @@ pub(crate) mod winding_arm_tests {
                 seed.face,
                 FaceSurface::New {
                     surface: plane(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -6599,7 +6599,7 @@ mod declared_reach_rows {
                         line(pa, pc),
                         FaceSurface::New {
                             surface: flat,
-                            sense: true,
+                            sense: geom_brep::FaceSense::ALONG,
                         },
                         tol,
                     )

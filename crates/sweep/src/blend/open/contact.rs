@@ -452,7 +452,10 @@ fn loop_of<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Result<LoopKey, BlendE
 /// **The sheet `face` lies on**: its stored surface and the sense it
 /// faces it with. Two faces on one sheet are one smooth surface facing
 /// one way, which a carve reads as one support across a seam.
-fn sheet_of<T: Real>(body: &Body<T>, face: FaceKey) -> Option<(topo::SurfaceKey, bool)> {
+fn sheet_of<T: Real>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Option<(topo::SurfaceKey, geom_brep::FaceSense)> {
     body.get_face(face).map(|d| (d.surface, d.sense))
 }
 

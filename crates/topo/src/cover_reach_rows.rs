@@ -140,7 +140,7 @@ fn a_ruled_face_on_a_lone_vertex_has_no_cover() {
             seed.face,
             crate::construction::FaceSurface::New {
                 surface: surface.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

@@ -1045,7 +1045,9 @@ mod tests {
             )
             .unwrap();
         let planted = body.kemr(strut.he_plus, strut.he_minus).unwrap();
-        let promoted = body.mfkrh_plug(planted.ring, true).unwrap();
+        let promoted = body
+            .mfkrh_plug(planted.ring, geom_brep::FaceSense::ALONG)
+            .unwrap();
         let shell = body.get_face(promoted.face).unwrap().shell;
         assert_eq!(
             body.get_shell(shell).unwrap().faces.last(),

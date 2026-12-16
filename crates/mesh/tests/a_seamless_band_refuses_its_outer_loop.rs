@@ -102,7 +102,7 @@ fn seamless_band(
         .unwrap();
     let face = FaceSurface::New {
         surface,
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let wall = body.set_face_surface(seed.face, face).unwrap();
     let lone = MefSite::Lone {

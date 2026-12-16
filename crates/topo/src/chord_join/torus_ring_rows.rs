@@ -448,7 +448,8 @@ fn re_homes_as_the_oracle(islands: fn(Frame) -> Vec<(&'static str, Island)>) {
                 let (p_in, p_out) = bystanders(f, &island);
                 for r in 0..island.edges.len() {
                     let label = format!("{name}, mirror {mirror}, from {r}");
-                    let (mut body, face, key) = sheet(f, surface.clone(), true);
+                    let (mut body, face, key) =
+                        sheet(f, surface.clone(), geom_brep::FaceSense::ALONG);
                     let ring_in = empty_ring(&mut body, face, p_in);
                     let ring_out = empty_ring(&mut body, face, p_out);
                     let made = wall_off(&mut body, (face, key), &island, r)
@@ -500,7 +501,8 @@ fn a_ring_on_the_runs_planes_off_its_arcs_stays() {
             for &p in &across.corners {
                 for r in 0..island.edges.len() {
                     let label = format!("mirror {mirror}, ring at {p:?}, from {r}");
-                    let (mut body, face, key) = sheet(f, surface.clone(), true);
+                    let (mut body, face, key) =
+                        sheet(f, surface.clone(), geom_brep::FaceSense::ALONG);
                     let ring = empty_ring(&mut body, face, p);
                     wall_off(&mut body, (face, key), &island, r)
                         .unwrap_or_else(|e| panic!("{label}: {e:?}"));

@@ -62,7 +62,7 @@ fn seed_with<T: Decide>(surface: Surface<T>) -> (Body<T>, FaceKey) {
         created.face,
         FaceSurface::New {
             surface,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the seed face takes a fresh surface");

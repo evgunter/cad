@@ -156,7 +156,7 @@ fn notched_cone_built() -> Body<f64> {
         .face;
     let plane = |c: &[Point3<f64>]| FaceSurface::New {
         surface: topo::test_support::plane(c, t),
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     b.set_face_surface(
         f0,

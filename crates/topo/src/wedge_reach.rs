@@ -936,7 +936,7 @@ mod wedge_reach_rows {
             None,
             (0.0, 1.5),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             tol,
         );
         let edge = described_edge(&mut body, face, cyl);
@@ -987,7 +987,7 @@ mod wedge_reach_rows {
             None,
             (0.0, 1.5),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             tol,
         );
         let reads: Vec<_> = body
@@ -1036,7 +1036,7 @@ mod wedge_reach_rows {
             None,
             (0.0, core::f64::consts::TAU - 0.01),
             (0.0, 0.01),
-            true,
+            geom_brep::FaceSense::ALONG,
             tol,
         );
         let ruling = body
@@ -1274,7 +1274,7 @@ mod wedge_reach_rows {
             None,
             (0.0, 1.5),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             tol,
         );
         let edge = described_edge(&mut body, face, cyl);

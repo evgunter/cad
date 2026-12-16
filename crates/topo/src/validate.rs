@@ -16573,7 +16573,7 @@ mod tests {
                 |e| matches!(e, ValidationError::CurvedSenseInverted { face } if *face == wall),
             )
         };
-        let (body, wall, pinch) = cylinder_bowtie(false, tol);
+        let (body, wall, pinch) = cylinder_bowtie(geom_brep::FaceSense::AGAINST, tol);
         assert_eq!(validate_closed(&body), Ok(()), "the lamina is tier 2");
         assert!(!inverted(&body, wall), "the wall's sense is its loop's");
         match &crossed_corners(&body, tol)[..] {
@@ -16583,7 +16583,7 @@ mod tests {
             }
             got => panic!("one crossed corner on the wall: {got:?}"),
         }
-        let (body, wall, _) = cylinder_bowtie(true, tol);
+        let (body, wall, _) = cylinder_bowtie(geom_brep::FaceSense::ALONG, tol);
         assert!(inverted(&body, wall), "check 6 refuses the reversed wall");
         assert_eq!(crossed_corners(&body, tol), Vec::new());
     }
@@ -18297,7 +18297,7 @@ mod tests {
                 EdgeCurveSpec::line_between(p1, p0),
                 crate::euler::FaceSurface::Shared {
                     key: plane,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )
@@ -19695,7 +19695,8 @@ mod tests {
             Tol::witness(),
         )
         .unwrap();
-        body.mfkrh_plug(kill.ring, true).unwrap();
+        body.mfkrh_plug(kill.ring, geom_brep::FaceSense::ALONG)
+            .unwrap();
         (body, seed.shell)
     }
 

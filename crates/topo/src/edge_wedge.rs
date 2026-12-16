@@ -254,7 +254,7 @@ mod tests {
                 seed.face,
                 FaceSurface::New {
                     surface: geom::Surface::Nurbs(std::sync::Arc::new(tube)),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();

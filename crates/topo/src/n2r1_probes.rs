@@ -38,7 +38,7 @@ fn probe_class9_tier3_stops_refusing_the_poisoned_face() {
                 st.face,
                 FaceSurface::New {
                     surface: s,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();

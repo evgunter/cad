@@ -398,7 +398,7 @@ fn a_glued_tangency_records_the_margin_the_door_certified() {
         (0.0, 1.0),
         tol(),
     );
-    crate::test_support_fixtures::set_sheet_sense(&mut a, wall, true, tol());
+    crate::test_support_fixtures::set_sheet_sense(&mut a, wall, geom_brep::FaceSense::ALONG, tol());
     let x = 1.0 + 0.3 * band().zero();
     let b = brick::<f64>((x, x + 1.0), (-0.5, 0.5), (0.0, 1.0), tol());
     let none = Glue::none();

@@ -812,7 +812,7 @@ pub(crate) struct FaceInputs {
     pub(crate) eps: f64,
     pub(crate) k: f64,
     pub(crate) surface: Surface<f64>,
-    pub(crate) sense: bool,
+    pub(crate) sense: geom_brep::FaceSense,
     /// Outer loop first, then rings in face order; each in walk order. A
     /// lone-vertex ring is a loop with no edges.
     pub(crate) loops: Vec<Vec<EdgeInputs>>,

@@ -895,7 +895,7 @@ mod tests {
                 None,
                 (u0, u0 + 0.2),
                 (0.0, 1.0),
-                true,
+                geom_brep::FaceSense::ALONG,
                 tol,
             );
             if moved {
@@ -1132,7 +1132,7 @@ mod thin_ellipse_rows {
             EdgeCurveSpec::line_between(p1, p0),
             FaceSurface::Shared {
                 key: plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )

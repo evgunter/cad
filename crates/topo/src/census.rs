@@ -14563,7 +14563,7 @@ mod tests {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         let (w2, _) = unit_cyl_sheet(
@@ -14571,7 +14571,7 @@ mod tests {
             Some(cyl),
             (1.0, 2.4),
             (0.3, 0.7),
-            false,
+            geom_brep::FaceSense::AGAINST,
             Tol::witness(),
         );
         crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
@@ -14594,7 +14594,7 @@ mod tests {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         let rim = body
@@ -14744,7 +14744,7 @@ mod tests {
                 None,
                 (0.2, 1.6),
                 (0.0, 1.0),
-                true,
+                geom_brep::FaceSense::ALONG,
                 Tol::witness(),
             );
             let (_w2, _) = unit_cyl_sheet(
@@ -14752,7 +14752,7 @@ mod tests {
                 Some(cyl),
                 (1.0, 2.4),
                 (z0, z1),
-                false,
+                geom_brep::FaceSense::AGAINST,
                 Tol::witness(),
             );
             crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
@@ -14837,7 +14837,7 @@ mod tests {
             far_wall,
             FaceSurface::New {
                 surface: geom::Surface::Nurbs(std::sync::Arc::new(net)),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -14910,7 +14910,7 @@ mod tests {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         let (w3, _) = unit_cyl_sheet(
@@ -14918,7 +14918,7 @@ mod tests {
             Some(cyl),
             (3.0, 4.0),
             (0.0, 1.0),
-            false,
+            geom_brep::FaceSense::AGAINST,
             Tol::witness(),
         );
         crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
@@ -15799,7 +15799,7 @@ mod tests {
             None,
             (0.2, 1.6),
             (0.0, 0.5 + 5e-9),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         let (w2, _) = unit_cyl_sheet(
@@ -15807,7 +15807,7 @@ mod tests {
             Some(cyl),
             (0.4, 1.4),
             (0.5, 1.0),
-            false,
+            geom_brep::FaceSense::AGAINST,
             Tol::witness(),
         );
         crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
@@ -15875,7 +15875,7 @@ mod tests {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         // Same locus, next periodic branch; u-nested and z-nested so
@@ -15885,7 +15885,7 @@ mod tests {
             Some(cyl),
             (0.5 + tau, 1.2 + tau),
             (0.3, 0.7),
-            false,
+            geom_brep::FaceSense::AGAINST,
             Tol::witness(),
         );
         crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
@@ -15935,7 +15935,7 @@ mod tests {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         let (w2, _) = unit_cyl_sheet(
@@ -15943,7 +15943,7 @@ mod tests {
             Some(cyl),
             (1.0, 2.4),
             (0.3, 0.7),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
@@ -16058,10 +16058,10 @@ mod tests {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
-        let w2 = cyl_sheet_b(&mut body, th0, th1, z0, z1, false);
+        let w2 = cyl_sheet_b(&mut body, th0, th1, z0, z1, geom_brep::FaceSense::AGAINST);
         crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
         (body, w1, w2)
     }
@@ -16142,7 +16142,7 @@ mod tests {
                 f,
                 FaceSurface::New {
                     surface: surface.clone(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -16172,7 +16172,7 @@ mod tests {
             wall,
             FaceSurface::New {
                 surface: crate::fixtures::poisoned_net(|_| true),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -16215,7 +16215,7 @@ mod tests {
                 None,
                 (0.2, 1.6),
                 (0.0, 1.0),
-                true,
+                geom_brep::FaceSense::ALONG,
                 Tol::witness(),
             );
             let (wall_b, _) = unit_cyl_sheet(
@@ -16223,7 +16223,7 @@ mod tests {
                 Some(cyl),
                 (1.0, 2.4),
                 (900.3, 900.7),
-                false,
+                geom_brep::FaceSense::AGAINST,
                 Tol::witness(),
             );
             crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
@@ -16315,7 +16315,7 @@ mod tests {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         crate::pcurves::mint_pcurves(&mut body, Tol::witness()).unwrap();
@@ -16419,7 +16419,7 @@ mod tests {
                         surface: Surface::Plane {
                             frame: geom::Frame::new(centroid, normal, u_ref),
                         },
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                     },
                 )
                 .expect("a plane on a planar loop");
@@ -16625,7 +16625,7 @@ mod tests {
             EdgeCurveSpec::line_between(p1, p0),
             FaceSurface::Shared {
                 key: plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -19791,7 +19791,7 @@ mod tests {
                     EdgeCurveSpec::line_between(p1, p0),
                     FaceSurface::Shared {
                         key: plane,
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                     },
                     tol,
                 )
@@ -20436,7 +20436,12 @@ mod records_by_carrier {
                 (0.0, 1.0),
                 tol,
             );
-            crate::test_support_fixtures::set_sheet_sense(&mut body, wall, true, tol);
+            crate::test_support_fixtures::set_sheet_sense(
+                &mut body,
+                wall,
+                geom_brep::FaceSense::ALONG,
+                tol,
+            );
             let block = brick::<f64>((x, x + 1.0), (-0.5, 0.5), (0.0, 1.0), tol);
             let keys = crate::graft_disjoint_all_keyed(&mut body, &block).unwrap();
             let side = block
@@ -20713,7 +20718,12 @@ mod two_carrier_records {
         let tol = Tol::witness();
         let mut body = Body::<f64>::new();
         let wall = cyl_wall_sheet(&mut body, CylFrame::canonical(1.0), u, v, tol);
-        crate::test_support_fixtures::set_sheet_sense(&mut body, wall, true, tol);
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            wall,
+            geom_brep::FaceSense::ALONG,
+            tol,
+        );
         let block = brick::<f64>((1.0, 2.0), (-0.5, 0.5), bz, tol);
         let keys = crate::graft_disjoint_all_keyed(&mut body, &block).unwrap();
         let side = block
@@ -20795,7 +20805,12 @@ mod two_carrier_records {
             u_ref: -geom_core::Vec3::unit_z(),
         };
         let wall = cyl_wall_sheet(&mut body, frame, (-0.5, 0.5), (0.5, 3.5), tol);
-        crate::test_support_fixtures::set_sheet_sense(&mut body, wall, true, Tol::witness());
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            wall,
+            geom_brep::FaceSense::ALONG,
+            Tol::witness(),
+        );
         let placed = |x: f64| {
             crate::contain::face_placement(
                 &body,
@@ -21084,8 +21099,18 @@ mod two_carrier_records {
         let mut frame = CylFrame::canonical(0.5);
         frame.origin = geom_core::Point3::new(0.5, 0.0, 0.0);
         let b = cyl_wall_sheet(&mut body, frame, (-0.5, 0.5), (0.0, 1.0), tol);
-        crate::test_support_fixtures::set_sheet_sense(&mut body, a, true, Tol::witness());
-        crate::test_support_fixtures::set_sheet_sense(&mut body, b, false, Tol::witness());
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            a,
+            geom_brep::FaceSense::ALONG,
+            Tol::witness(),
+        );
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            b,
+            geom_brep::FaceSense::AGAINST,
+            Tol::witness(),
+        );
         let bare = census_and_certify(&body, &ContactRecords::default(), band(), tol, None);
         assert!(
             names(&bare, a, b),
@@ -21172,7 +21197,12 @@ mod two_carrier_records {
                 u_ref: -geom_core::Vec3::unit_z(),
             };
             let wall = cyl_wall_sheet(&mut body, frame, u, wx, tol);
-            crate::test_support_fixtures::set_sheet_sense(&mut body, wall, true, Tol::witness());
+            crate::test_support_fixtures::set_sheet_sense(
+                &mut body,
+                wall,
+                geom_brep::FaceSense::ALONG,
+                Tol::witness(),
+            );
             Rig { body, wall, top }
         }
 
@@ -21310,7 +21340,7 @@ mod two_carrier_records {
             crate::test_support_fixtures::set_sheet_sense(
                 &mut r.body,
                 r.wall,
-                false,
+                geom_brep::FaceSense::AGAINST,
                 Tol::witness(),
             );
             let rows = census(&r);
@@ -21908,7 +21938,7 @@ mod two_carrier_records {
                 crate::test_support_fixtures::set_sheet_sense(
                     &mut body,
                     wall,
-                    true,
+                    geom_brep::FaceSense::ALONG,
                     Tol::witness(),
                 );
                 let b = Band::linear(tol).unwrap();
@@ -22482,7 +22512,7 @@ mod curved_edge_edge {
             EdgeCurveSpec::line_between(p1, p0),
             FaceSurface::Shared {
                 key: plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -22624,7 +22654,7 @@ mod curved_edge_edge {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         let rim = body
@@ -22673,7 +22703,7 @@ mod curved_edge_edge {
             None,
             (0.2, 1.6),
             (0.0, 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             Tol::witness(),
         );
         let rim = body
@@ -23601,7 +23631,7 @@ mod arc_interiors {
             EdgeCurveSpec::line_between(p1, p0),
             FaceSurface::Shared {
                 key: plane,
-                sense: false,
+                sense: geom_brep::FaceSense::AGAINST,
             },
             tol,
         )

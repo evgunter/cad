@@ -1772,7 +1772,7 @@ pub(crate) fn teardown(body: &mut Body<f64>, tol: Tol) {
         }
         // Cycle rings: promote to a face (kef will consume it next).
         if let Some(ring) = first_cycle_ring(body) {
-            body.mfkrh_plug(ring, true).unwrap();
+            body.mfkrh_plug(ring, geom_brep::FaceSense::ALONG).unwrap();
             continue;
         }
         // Empty rings: absorb with mekr, then kill the fresh edge (and
@@ -2081,7 +2081,7 @@ mod tests {
         let (mut body, shell, seed, promoted) = crate::fixtures::detached_digons(2);
         body.movefac(shell).unwrap();
         let ring = body.kfmrh(seed, promoted[0]).unwrap().ring;
-        body.mfkrh_plug(ring, true).unwrap();
+        body.mfkrh_plug(ring, geom_brep::FaceSense::ALONG).unwrap();
         let solid = body.get_shell(shell).unwrap().solid;
         let shells = body.shells_of_solid(solid).unwrap().to_vec();
         assert_eq!(shells.len(), 2, "two shells");
@@ -2104,7 +2104,7 @@ mod tests {
         body.movefac(shell).unwrap();
         for &face in &promoted[..2] {
             let ring = body.kfmrh(seed, face).unwrap().ring;
-            body.mfkrh_plug(ring, true).unwrap();
+            body.mfkrh_plug(ring, geom_brep::FaceSense::ALONG).unwrap();
         }
         let solid = body.get_shell(shell).unwrap().solid;
         let shells = body.shells_of_solid(solid).unwrap().to_vec();

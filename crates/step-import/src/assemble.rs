@@ -389,7 +389,7 @@ impl<'a> Builder<'a> {
             // one of its rings: promote `keep` to a fresh face, then
             // fall through to the cross-face demotion below.
             self.body
-                .mfkrh_plug(keep, true)
+                .mfkrh_plug(keep, geom_brep::FaceSense::ALONG)
                 .map_err(Self::op_err(edge_id, self.file))?;
             return self.make_ring_of(edge_id, keep, dying);
         }

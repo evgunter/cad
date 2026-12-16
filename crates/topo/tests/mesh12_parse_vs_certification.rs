@@ -79,7 +79,7 @@ fn mev_disp(t0: f64, t1: f64) -> Disp {
         seed.face,
         FaceSurface::New {
             surface: sphere(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -169,7 +169,12 @@ fn mev_certification_and_the_parse_agree_rung_by_rung() {
             LoopEdge::hand_built(meridian(), t0, t1, true, 0, 1),
             LoopEdge::hand_built(meridian(), t1, t0 + 4.0 * PI, true, 1, 0),
         ];
-        let flux = parse_disp(&curved_face(&sphere(), &edges, true, bd));
+        let flux = parse_disp(&curved_face(
+            &sphere(),
+            &edges,
+            geom_brep::FaceSense::ALONG,
+            bd,
+        ));
         let door = parse_disp(&require_one_chart_branch(&sphere(), &edges, bd));
         let agrees = |parse: &Disp| match (&cert, parse) {
             (Disp::RefuseInBand, Disp::Escalate) => true,

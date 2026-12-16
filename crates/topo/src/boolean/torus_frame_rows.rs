@@ -405,7 +405,7 @@ fn plane_face(n: Vec3<f64>, to: Point3<f64>) -> (crate::Body<f64>, FaceKey) {
             surface: geom::Surface::Plane {
                 frame: geom::Frame::new(Point3::origin(), n, (to - Point3::origin()).normalize()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

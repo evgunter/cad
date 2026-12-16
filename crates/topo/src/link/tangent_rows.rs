@@ -111,7 +111,15 @@ fn whole(surface: geom::Surface<f64>, up: bool) -> FaceSector<f64> {
         reach: 2.0,
         frame: [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)],
     };
-    sector(surface, true, n, Point3::origin(), fan, band()).expect("a whole plane")
+    sector(
+        surface,
+        geom_brep::FaceSense::ALONG,
+        n,
+        Point3::origin(),
+        fan,
+        band(),
+    )
+    .expect("a whole plane")
 }
 
 /// A corner at the origin over `ring` (its rays, around its axis), its
@@ -153,7 +161,8 @@ fn corner_at(
                 bounds,
                 spur: false,
             };
-            sector(plane(m), true, m, p, fan, band()).expect("a corner's face")
+            sector(plane(m), geom_brep::FaceSense::ALONG, m, p, fan, band())
+                .expect("a corner's face")
         })
         .collect()
 }
@@ -352,7 +361,7 @@ fn ball(c: Point3<f64>, r: f64, a: Vec3<f64>) -> geom::Surface<f64> {
 fn whole_at(s: geom::Surface<f64>, n: Vec3<f64>, p: Point3<f64>, reach: f64) -> FaceSector<f64> {
     let frame = crate::census::carrier_frame(&s).expect("an analytic carrier");
     let fan = TangentFan::Inside { reach, frame };
-    sector(s, true, n, p, fan, band()).expect("a whole plane")
+    sector(s, geom_brep::FaceSense::ALONG, n, p, fan, band()).expect("a whole plane")
 }
 
 fn read_at(p: Point3<f64>, sectors: Vec<FaceSector<f64>>) -> TouchVerdict {
@@ -510,7 +519,15 @@ fn a_bound_is_kept_only_on_a_bound_it_lies_ahead_on() {
             bounds,
             spur: false,
         };
-        sector(cylinder(), true, n, Point3::origin(), fan, band()).unwrap()
+        sector(
+            cylinder(),
+            geom_brep::FaceSense::ALONG,
+            n,
+            Point3::origin(),
+            fan,
+            band(),
+        )
+        .unwrap()
     };
     let s = vec![
         half(v(0.0, 0.0, 1.0), [tag(a, true), tag(d, false)]),
@@ -591,8 +608,11 @@ fn a_line_in_a_huge_carriers_plane_is_kept_only_along_a_ruling() {
     let refused = TouchVerdict::Unread(TouchUnread::Curved(CurvedUnread::Unreadable));
     let fall = 0.5 / big;
     for (what, got) in [
-        ("a sphere", corner_on(sphere, true)),
-        ("across a ruling", corner_on(tube(v(0.0, 1.0, 0.0)), true)),
+        ("a sphere", corner_on(sphere, geom_brep::FaceSense::ALONG)),
+        (
+            "across a ruling",
+            corner_on(tube(v(0.0, 1.0, 0.0)), geom_brep::FaceSense::ALONG),
+        ),
     ] {
         if fall < band().zero() {
             assert_eq!(got, refused, "{what}");
@@ -607,7 +627,7 @@ fn a_line_in_a_huge_carriers_plane_is_kept_only_along_a_ruling() {
     }
     assert!(
         matches!(
-            corner_on(tube(v(1.0, 0.0, 0.0)), true),
+            corner_on(tube(v(1.0, 0.0, 0.0)), geom_brep::FaceSense::ALONG),
             TouchVerdict::Rest(_)
         ),
         "along a ruling"

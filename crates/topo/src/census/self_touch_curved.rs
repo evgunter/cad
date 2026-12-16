@@ -404,7 +404,7 @@ fn a_cusp_corner_is_read_one_order_down() {
         line(c, a),
         FaceSurface::Shared {
             key: plane,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
         tol,
     )
@@ -413,7 +413,7 @@ fn a_cusp_corner_is_read_one_order_down() {
         seed.face,
         FaceSurface::Shared {
             key: plane,
-            sense: false,
+            sense: geom_brep::FaceSense::AGAINST,
         },
     )
     .unwrap();

@@ -587,12 +587,36 @@ mod tests {
             geom_core::Point3::new(1.0, 1.0, 1.0),
         );
         let rows = [
-            ("a plane", lone_face(plane.clone(), true), false),
-            ("a plane", lone_face(plane, false), false),
-            ("a cylinder", lone_face(cylinder.clone(), true), true),
-            ("a cylinder", lone_face(cylinder, false), true),
-            ("a NURBS net", lone_face(nurbs.clone(), true), true),
-            ("a NURBS net", lone_face(nurbs, false), true),
+            (
+                "a plane",
+                lone_face(plane.clone(), geom_brep::FaceSense::ALONG),
+                false,
+            ),
+            (
+                "a plane",
+                lone_face(plane, geom_brep::FaceSense::AGAINST),
+                false,
+            ),
+            (
+                "a cylinder",
+                lone_face(cylinder.clone(), geom_brep::FaceSense::ALONG),
+                true,
+            ),
+            (
+                "a cylinder",
+                lone_face(cylinder, geom_brep::FaceSense::AGAINST),
+                true,
+            ),
+            (
+                "a NURBS net",
+                lone_face(nurbs.clone(), geom_brep::FaceSense::ALONG),
+                true,
+            ),
+            (
+                "a NURBS net",
+                lone_face(nurbs, geom_brep::FaceSense::AGAINST),
+                true,
+            ),
         ];
         for (kind, body, flips) in rows {
             let reverted = body.revert().unwrap();
@@ -798,7 +822,7 @@ mod tests {
             seed.face,
             FaceSurface::New {
                 surface: plane.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -870,7 +894,7 @@ mod tests {
             seed.face,
             FaceSurface::New {
                 surface: plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

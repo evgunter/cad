@@ -80,7 +80,7 @@ fn holed_sheet(
             seed.face,
             FaceSurface::New {
                 surface: Surface::Nurbs(std::sync::Arc::new(chart.clone())),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

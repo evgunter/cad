@@ -3481,7 +3481,7 @@ mod tests {
             let rows = super::super::cut_face_rounds(
                 &crate::Body::<f64>::new(),
                 &surface,
-                true,
+                geom_brep::FaceSense::ALONG,
                 &[(Vec::new(), Vec::new()), (Vec::new(), Vec::new())],
                 Band::linear(tol).unwrap(),
                 tol,

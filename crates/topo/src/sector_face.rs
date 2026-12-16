@@ -831,7 +831,7 @@ pub(crate) mod tests {
         chart: geom::NurbsSurface<f64>,
         x: f64,
     ) -> (Body<f64>, FaceKey, VertexKey) {
-        let (mut body, top) = spline_topped_cube(chart, true);
+        let (mut body, top) = spline_topped_cube(chart, geom_brep::FaceSense::ALONG);
         let edge = body
             .edges()
             .map(|(e, _)| e)
@@ -903,7 +903,7 @@ pub(crate) mod tests {
             roof,
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Nurbs(std::sync::Arc::new(chart)),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1031,7 +1031,7 @@ pub(crate) mod tests {
     #[test]
     fn a_reverted_spline_face_reads_its_inward_chart_normal_at_each_corner() {
         let chart = planar_chart(vec![0.0, 0.0, 1.0, 1.0], 1, &[0.0, 1.0]);
-        let (body, top) = spline_topped_cube(chart, true);
+        let (body, top) = spline_topped_cube(chart, geom_brep::FaceSense::ALONG);
         let reverted = body.revert().unwrap();
         assert!(
             !reverted.get_face(top).unwrap().sense,
@@ -1122,7 +1122,7 @@ pub(crate) mod tests {
             top,
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Nurbs(std::sync::Arc::new(chart)),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1315,7 +1315,14 @@ mod review_5802 {
         for uv in [(0.5, 0.0), (0.5, 0.5)] {
             let read = geom_brep::regular_jet(&kinked, uv, 1.0, band()).and_then(|jet| {
                 let reach = geom_core::test_support::fixture_lever(1.0);
-                geom_brep::chart_normal_at(&kinked, true, &jet, uv, reach, band())
+                geom_brep::chart_normal_at(
+                    &kinked,
+                    geom_brep::FaceSense::ALONG,
+                    &jet,
+                    uv,
+                    reach,
+                    band(),
+                )
             });
             assert!(read.is_err(), "{uv:?}: {:?}", read.map(|(n, _)| n.vec()));
         }

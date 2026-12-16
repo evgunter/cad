@@ -6218,7 +6218,7 @@ mod reverted_floor {
         use crate::sector_face::tests::{planar_chart, spline_topped_cube};
         let band = Band::linear(Tol::witness()).unwrap();
         let chart = planar_chart(vec![0.0, 0.0, 1.0, 1.0], 1, &[0.0, 1.0]);
-        let (body, top) = spline_topped_cube(chart, true);
+        let (body, top) = spline_topped_cube(chart, geom_brep::FaceSense::ALONG);
         let reverted = body.revert().unwrap();
         assert!(
             !reverted.get_face(top).unwrap().sense,

@@ -385,7 +385,12 @@ mod tests {
             (0.0, 1.0),
             tol,
         );
-        crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            face,
+            geom_brep::FaceSense::ALONG,
+            tol,
+        );
         let outer = body.get_face(face).expect("the sheet").outer;
         let crate::entity::LoopBoundary::Cycle { first } =
             body.get_loop(outer).expect("its outer loop").boundary
@@ -654,14 +659,19 @@ mod tests {
                 geom_brep::EdgeCurveSpec::line_between(at(quarter, 1.0), Point3::origin()),
                 FaceSurface::Shared {
                     key: cone,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )
             .expect("the second generator")
             .face;
         let apex_point = body.get_vertex(seed.vertex).expect("the apex").point;
-        crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            face,
+            geom_brep::FaceSense::ALONG,
+            tol,
+        );
         let outer = body.get_face(face).expect("the sheet").outer;
         let crate::entity::LoopBoundary::Cycle { first } =
             body.get_loop(outer).expect("its outer loop").boundary
@@ -769,7 +779,12 @@ mod tests {
             (0.0, 1.0),
             tol,
         );
-        crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            face,
+            geom_brep::FaceSense::ALONG,
+            tol,
+        );
         let outer = body.get_face(face).expect("the sheet").outer;
         let crate::entity::LoopBoundary::Cycle { first } =
             body.get_loop(outer).expect("its outer loop").boundary

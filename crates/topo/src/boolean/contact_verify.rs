@@ -1504,7 +1504,7 @@ mod tests {
         // across the plane's normal, in the circle's normal plane.
         let across = |t: f64| {
             let (p, tau) = circle.ders1(t);
-            geom_brep::implicit_outward_normal(&first, true, p)
+            geom_brep::implicit_outward_normal(&first, geom_brep::FaceSense::ALONG, p)
                 .vec()
                 .dot(tau.cross(m).normalize())
         };
@@ -1560,9 +1560,9 @@ mod tests {
             assert!(parallel(&read) || neutral, "started at {t0}: {read:?}");
         }
         let p = circle.eval(opposed + tau / 8.0);
-        let dot = geom_brep::implicit_outward_normal(&first, true, p)
+        let dot = geom_brep::implicit_outward_normal(&first, geom_brep::FaceSense::ALONG, p)
             .vec()
-            .dot(geom_brep::implicit_outward_normal(&second, true, p).vec());
+            .dot(geom_brep::implicit_outward_normal(&second, geom_brep::FaceSense::ALONG, p).vec());
         assert!(
             dot > 0.1,
             "the next station reads the normals aligned: {dot}"

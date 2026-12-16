@@ -3546,7 +3546,7 @@ mod spline_cap_rows {
                 EdgeCurveSpec::line_between(ctrl[3], ctrl[0]),
                 crate::euler::FaceSurface::Shared {
                     key: sheet,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )

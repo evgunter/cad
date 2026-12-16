@@ -65,7 +65,7 @@ fn build(
             seed.face,
             topo::construction::FaceSurface::New {
                 surface: cylinder,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -75,7 +75,7 @@ fn build(
             anchor.face,
             topo::construction::FaceSurface::New {
                 surface: plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

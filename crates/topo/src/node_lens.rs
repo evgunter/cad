@@ -134,7 +134,7 @@ fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, r: f64, theta: f64, delta: f
             seed.face,
             FaceSurface::New {
                 surface: sb,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -142,7 +142,7 @@ fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, r: f64, theta: f64, delta: f
     let sp = SurfacePair::new(ka, kb);
     let on_b = || FaceSurface::Shared {
         key: kb,
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let to_p = body
         .mev(
@@ -181,7 +181,7 @@ fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, r: f64, theta: f64, delta: f
         wall,
         FaceSurface::Shared {
             key: ka,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -226,7 +226,7 @@ fn moved_top_piece(flip: bool, rim_axis: Vec3<f64>, r: f64, theta: f64, delta: f
         },
         FaceSurface::Shared {
             key: kc,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
         tol,
     )

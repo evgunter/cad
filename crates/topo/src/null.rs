@@ -715,7 +715,7 @@ mod tests {
     #[test]
     fn mfkrh_drops_the_record_naming_the_ring_it_promotes() {
         let (mut body, face, ring) = marked_holed_box();
-        body.mfkrh_plug(ring, true).unwrap();
+        body.mfkrh_plug(ring, geom_brep::FaceSense::ALONG).unwrap();
         assert_eq!(body.null_face_pair(face), None, "mfkrh drops the record");
         assert_eq!(validate(&body), Ok(()), "mfkrh");
     }
@@ -769,7 +769,7 @@ mod tests {
         assert_eq!(body.null_face_pair(face), Some(&pair), "mekr keeps");
         assert_eq!(validate(&body), Ok(()), "mekr");
         let mut body = marked.clone();
-        body.mfkrh_plug(tip, true).unwrap();
+        body.mfkrh_plug(tip, geom_brep::FaceSense::ALONG).unwrap();
         assert_eq!(body.null_face_pair(face), Some(&pair), "mfkrh keeps");
         assert_eq!(validate(&body), Ok(()), "mfkrh");
         let mut body = marked;

@@ -222,7 +222,7 @@ where
             seed.face,
             topo::construction::FaceSurface::New {
                 surface: cylinder::<T>(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -232,7 +232,7 @@ where
             anchor.face,
             topo::construction::FaceSurface::New {
                 surface: sphere::<T>(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

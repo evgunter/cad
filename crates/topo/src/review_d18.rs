@@ -1357,7 +1357,9 @@ fn hammer(body: &Body<f64>, tol: Tol, capture: &PanicCapture) -> Exposure {
             b.mev_line(MevSite::Lone { r#loop: l }, p(43.0), tol)
                 .map(drop)
         });
-        drive("mfkrh_plug", &mut |b| b.mfkrh_plug(l, true).map(drop));
+        drive("mfkrh_plug", &mut |b| {
+            b.mfkrh_plug(l, geom_brep::FaceSense::ALONG).map(drop)
+        });
     }
     census.add(KEMR_CYCLE_RING, cycle_ring);
     census.add(KEMR_EMPTY_RING, empty_ring);
@@ -2032,7 +2034,7 @@ fn valid_fixtures_never_refuse_a_kill_anchor() {
             for &ring in &data.rings {
                 let named = usize::from(record.loops().contains(&ring));
                 let mut trial = body.clone();
-                if trial.mfkrh_plug(ring, true).is_ok() {
+                if trial.mfkrh_plug(ring, geom_brep::FaceSense::ALONG).is_ok() {
                     null_records_maintained(&body, &trial, || {
                         format!("mfkrh({ring:?}) on {fixture}")
                     });

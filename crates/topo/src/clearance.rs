@@ -11525,7 +11525,7 @@ mod seated_windows {
             (0.0, 1.0),
             tol,
         );
-        set_sheet_sense(&mut patch, face, true, tol);
+        set_sheet_sense(&mut patch, face, geom_brep::FaceSense::ALONG, tol);
         let wall = Side {
             body: &patch,
             faces: vec![face],

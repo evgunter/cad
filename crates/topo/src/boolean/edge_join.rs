@@ -1848,7 +1848,7 @@ mod crease {
                 ),
                 FaceSurface::Shared {
                     key: plane,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )
@@ -3491,7 +3491,7 @@ mod pair_carrier {
             seed.face,
             FaceSurface::New {
                 surface: unit_sphere(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -3514,7 +3514,7 @@ mod pair_carrier {
                 geom_brep::EdgeCurveSpec::arc_of_circle(lower, c(t0), c(t1)).unwrap(),
                 FaceSurface::New {
                     surface: unit_sphere(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )

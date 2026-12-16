@@ -1988,7 +1988,7 @@ pub(super) fn decide_plain_joint<T: Decide>(
         periods,
         band,
         JointSides::of_halves(
-            true,
+            geom_brep::FaceSense::ALONG,
             JointHalf {
                 carrier: &arrived,
                 entry: T::one(),

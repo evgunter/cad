@@ -1239,7 +1239,7 @@ fn seed<T: geom_core::Decide + topo::AtRestPolicy>() -> (Body<T>, topo::LoopKey)
             surface: Surface::Plane {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

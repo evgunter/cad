@@ -49,7 +49,7 @@ fn lamina<T: AtRestPolicy>(lift: f64) -> (Body<T>, [HalfEdgeKey; 2]) {
         seed.face,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(net)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

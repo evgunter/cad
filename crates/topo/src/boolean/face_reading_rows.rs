@@ -70,7 +70,7 @@ fn wall_face() -> (Body<f64>, FaceKey) {
         (0.0, 1.0),
         tol(),
     );
-    set_sheet_sense(&mut y, face, true, tol());
+    set_sheet_sense(&mut y, face, geom_brep::FaceSense::ALONG, tol());
     let at = |u: f64| {
         let p = Point3::new(u.cos(), u.sin(), 0.5);
         let held = crate::held::Held::constructed(p, "a point of the wall");

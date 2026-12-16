@@ -994,7 +994,7 @@ fn curved_flank_membership(arm: f64) -> Result<(), BooleanError> {
             st.face,
             crate::euler::FaceSurface::New {
                 surface,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1406,7 +1406,7 @@ fn vertex_near_a_sheet_corner() -> Result<(), BooleanError> {
         (0.0, 1.0),
         tol,
     );
-    crate::test_support_fixtures::set_sheet_sense(&mut y, face, true, tol);
+    crate::test_support_fixtures::set_sheet_sense(&mut y, face, geom_brep::FaceSense::ALONG, tol);
     cyl_wall_sheet(
         &mut y,
         CylFrame::canonical(1.0),

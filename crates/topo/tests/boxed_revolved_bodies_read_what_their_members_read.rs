@@ -81,7 +81,7 @@ fn body<T: Decide + AtRestPolicy>(kind: Kind, a: T, b: T, tol: Tol) -> (Body<T>,
         seed.face,
         FaceSurface::New {
             surface: wall,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -98,7 +98,7 @@ fn body<T: Decide + AtRestPolicy>(kind: Kind, a: T, b: T, tol: Tol) -> (Body<T>,
         surface: Surface::Plane {
             frame: geom::Frame::new(Point3::new(zero, zero, at), normal, x),
         },
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     if let Kind::SphereCap = kind {
         body.mef(

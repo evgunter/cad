@@ -52,7 +52,7 @@ fn split_dome() -> (Body<f64>, EdgeKey) {
                 surface: geom::Surface::Plane {
                     frame: geom::Frame::new(c, -z, x),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )

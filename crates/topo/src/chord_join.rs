@@ -7877,7 +7877,12 @@ mod pending_ring_tests {
             (0.0, 1.0),
             tol(),
         );
-        crate::test_support_fixtures::set_sheet_sense(&mut body, sheet, true, tol());
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            sheet,
+            geom_brep::FaceSense::ALONG,
+            tol(),
+        );
         // The rings are held by a second face, as a ring being re-homed is
         // held by the face being divided, not by the new face it is read in.
         let holder = crate::test_support_fixtures::cyl_wall_sheet(

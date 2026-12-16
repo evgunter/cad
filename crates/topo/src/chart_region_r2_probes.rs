@@ -85,7 +85,7 @@ fn probe_same_locus_different_chart_frame_never_certifies() {
         2.0,
         FaceSurface::New {
             surface: xy_plane(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     );
     let mut bb = Body::<f64>::new();
@@ -97,7 +97,7 @@ fn probe_same_locus_different_chart_frame_never_certifies() {
         2.0,
         FaceSurface::New {
             surface: xy_plane_rotated(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     );
     match chart_region_overlap(&ba, fa, &bb, fb, band()) {
@@ -115,7 +115,7 @@ fn probe_same_locus_different_chart_frame_never_certifies() {
         2.0,
         FaceSurface::New {
             surface: xy_plane(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     );
     let got = chart_region_overlap(&ba, fa, &bc, fc, band());
@@ -403,7 +403,7 @@ fn probe_replay_determinism() {
         2.0,
         FaceSurface::New {
             surface: xy_plane(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     );
     let key = body.get_face(f1).unwrap().surface;

@@ -280,7 +280,7 @@ fn plane_face_with(image: Pcurve<f64>, carrier: Curve3<f64>, t0: f64, t1: f64) -
         seed.face,
         FaceSurface::New {
             surface: plane,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

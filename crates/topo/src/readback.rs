@@ -1017,7 +1017,8 @@ mod tests {
         );
         assert_eq!(euler_counts(&body).h(), Ok(0));
 
-        body.mfkrh_plug(kill.ring, true).unwrap();
+        body.mfkrh_plug(kill.ring, geom_brep::FaceSense::ALONG)
+            .unwrap();
         assert_eq!(validate(&body), Ok(()));
         let before = euler_counts(&body);
         assert_eq!(

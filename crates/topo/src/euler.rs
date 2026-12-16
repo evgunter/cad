@@ -5318,7 +5318,7 @@ mod tests {
                 ),
                 FaceSurface::New {
                     surface: plane,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )

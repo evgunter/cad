@@ -448,7 +448,7 @@ pub(super) enum WallClass<T: Real> {
         /// left of the canonical traversal; the profile lives at
         /// r ≥ 0 — see `classify_segment`), never from sampled
         /// normals.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
 }
 
@@ -703,7 +703,10 @@ pub(super) fn classify_segment<T: Decide>(
                 })?;
                 return Ok(WallClass::Wall {
                     kind: WallKind::Cylinder { radius },
-                    sense: !matches!(canonical(sz), Sign::Negative),
+                    sense: geom_brep::FaceSense::of_same_sense(!matches!(
+                        canonical(sz),
+                        Sign::Negative
+                    )),
                 });
             }
             if matches!(sz, Sign::Zero) {
@@ -714,7 +717,9 @@ pub(super) fn classify_segment<T: Decide>(
                     // The chart's normal is the AUTHORED axis
                     // ([`AxisFrame::chart`]), against this frame's
                     // where it is reflected.
-                    sense: !matches!(canonical(sr), Sign::Positive) != frame.reflected,
+                    sense: geom_brep::FaceSense::of_same_sense(
+                        !matches!(canonical(sr), Sign::Positive) != frame.reflected,
+                    ),
                 });
             }
             // Oblique: the generator crosses the axis at the affine
@@ -734,7 +739,10 @@ pub(super) fn classify_segment<T: Decide>(
                     apex_sk,
                     half_angle,
                 },
-                sense: !matches!(canonical(sz), Sign::Negative),
+                sense: geom_brep::FaceSense::of_same_sense(!matches!(
+                    canonical(sz),
+                    Sign::Negative
+                )),
             })
         }
         SegmentKind::Arc { arc, turn, .. } => {

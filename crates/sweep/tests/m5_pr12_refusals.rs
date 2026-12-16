@@ -783,7 +783,7 @@ fn tilted_rim(departure: f64) -> (Body<f64>, Vec<EdgeKey>) {
         cap,
         FaceSurface::New {
             surface: tilted,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("a plane for a planar cap");

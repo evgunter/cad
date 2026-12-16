@@ -614,7 +614,7 @@ mod tests {
     fn carved_on(on: Charted<f64>, forward: bool) -> SphereFaceRegion<f64> {
         SphereFaceRegion::on(
             on,
-            true,
+            geom_brep::FaceSense::ALONG,
             vec![RegionEdge {
                 edge: EdgeKey::from(KeyData::from_ffi(1)),
                 r#loop: LoopKey::default(),
@@ -756,7 +756,7 @@ mod tests {
         };
         SphereFaceRegion::on(
             fixture_sphere(Point3::origin(), 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             vec![
                 meridian(0.0, true, 1),
                 meridian(core::f64::consts::FRAC_PI_2, false, 2),
@@ -916,7 +916,7 @@ mod tests {
         let spline = geom::NurbsCurve3::new(knots, control, weights).unwrap();
         SphereFaceRegion::on(
             fixture_sphere(Point3::origin(), 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             vec![RegionEdge {
                 edge: EdgeKey::from(KeyData::from_ffi(1)),
                 r#loop: LoopKey::default(),
@@ -1499,7 +1499,7 @@ mod tests {
         );
         SphereFaceRegion::on(
             fixture_sphere(Point3::new(lift(0.0), lift(0.0), lift(0.0)), lift(1.0)),
-            true,
+            geom_brep::FaceSense::ALONG,
             vec![
                 edge(meridian(pi), (1.0, pi), true, 1),
                 edge(parallel, (0.0, pi / 2.0), true, 2),
@@ -1608,7 +1608,7 @@ mod tests {
                 );
                 SphereFaceRegion::on(
                     fixture_sphere(Point3::new(lift(0.0), lift(0.0), lift(0.0)), lift(1.0)),
-                    true,
+                    geom_brep::FaceSense::ALONG,
                     edges,
                 )
             };
@@ -1706,7 +1706,7 @@ mod tests {
             region::mark_slits(&mut edges);
             let region = SphereFaceRegion::on(
                 fixture_sphere(Point3::new(lift(0.0), lift(0.0), lift(0.0)), lift(1.0)),
-                true,
+                geom_brep::FaceSense::ALONG,
                 edges,
             );
             let pi = core::f64::consts::PI;
@@ -2171,7 +2171,7 @@ mod tests {
         let arc = crate::region::fixture_spline_of_arc(&rim);
         let region = SphereFaceRegion::on(
             fixture_sphere(Point3::origin(), 1.0),
-            true,
+            geom_brep::FaceSense::ALONG,
             vec![arc.clone()],
         );
         let pole = Point3::new(0.0, 0.0, 1.0);

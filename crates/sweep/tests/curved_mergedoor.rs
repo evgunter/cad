@@ -438,7 +438,7 @@ fn distinct_keys(
             b,
             FaceSurface::New {
                 surface: described,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -528,7 +528,7 @@ fn a_surface_with_no_live_face_glues_nothing() {
             f,
             FaceSurface::New {
                 surface: described,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

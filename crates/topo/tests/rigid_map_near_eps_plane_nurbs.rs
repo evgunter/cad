@@ -196,7 +196,7 @@ fn lamina(delta: f64) -> Body<f64> {
         .unwrap();
     let face_surface = |surface| topo::construction::FaceSurface::New {
         surface,
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let pl = body
         .set_face_surface(seed.face, face_surface(plane()))

@@ -686,7 +686,11 @@ pub(crate) fn detached_digons(n: usize) -> (Body<f64>, ShellKey, FaceKey, Vec<Fa
             Tol::witness(),
         )
         .unwrap();
-        promoted.push(body.mfkrh_plug(kill.ring, true).unwrap().face);
+        promoted.push(
+            body.mfkrh_plug(kill.ring, geom_brep::FaceSense::ALONG)
+                .unwrap()
+                .face,
+        );
     }
     assert_eq!(body.get_shell(seed.shell).unwrap().faces[0], seed.face);
     (body, seed.shell, seed.face, promoted)

@@ -52,7 +52,7 @@ pub(crate) fn lamina<T: AtRestPolicy>(lift: f64) -> (Body<T>, [FaceKey; 2], [Hal
         seed.face,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(net)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -325,7 +325,7 @@ fn an_intersection_seam_on_an_interior_column_takes_its_exact_column() {
         top,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(patch)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -462,7 +462,7 @@ fn holed_cap<T: AtRestPolicy + geom_core::Bounds>(z: f64) -> (Body<T>, Vec<HalfE
         top,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(patch.map_scalar(T::from_f64))),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

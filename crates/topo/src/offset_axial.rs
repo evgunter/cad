@@ -5176,7 +5176,7 @@ mod frame_extent_rows {
             seed.face,
             crate::construction::FaceSurface::New {
                 surface: sphere,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

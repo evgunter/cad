@@ -60,7 +60,7 @@ fn cylinder<T: Decide + AtRestPolicy>(radius: T, top: T, tol: Tol) -> (Body<T>, 
         surface: Surface::Plane {
             frame: geom::Frame::new(Point3::new(zero, zero, at), normal, x),
         },
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let bottom = body
         .mef(

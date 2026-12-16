@@ -101,7 +101,7 @@ fn tilt_raised_cap(
         cap,
         FaceSurface::New {
             surface: tilted,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("a plane for a planar cap");

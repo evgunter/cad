@@ -2471,20 +2471,20 @@ mod tests {
                     },
                 );
                 assert_eq!(
-                    descend_on(&ball, true, o, line, b).unwrap(),
+                    descend_on(&ball, geom_brep::FaceSense::ALONG, o, line, b).unwrap(),
                     Descent::Unresolved(Unresolved::Gap),
                     "{what}: a decided parting whose witness stands in the gap"
                 );
                 let (cylinder, p, arc) = arc_into_a_cylinder(shift, returned);
                 assert_eq!(
-                    descend_on(&cylinder, true, p, arc, b).unwrap(),
+                    descend_on(&cylinder, geom_brep::FaceSense::ALONG, p, arc, b).unwrap(),
                     Descent::Unresolved(Unresolved::Returned),
                     "{what}: a decided parting whose witness is back on the face"
                 );
                 let (cylinder, p, arc) = arc_into_a_cylinder(shift, across);
                 assert!(
                     matches!(
-                        descend_on(&cylinder, true, p, arc, b),
+                        descend_on(&cylinder, geom_brep::FaceSense::ALONG, p, arc, b),
                         Err(ReadFault::Witness(Indeterminate {
                             predicate: Some(TANGENT_SECTOR_WITNESS),
                             ..
@@ -2494,7 +2494,7 @@ mod tests {
                 );
                 let (cylinder, p, arc) = arc_into_a_cylinder(shift, 0.9);
                 assert_eq!(
-                    descend_on(&cylinder, true, p, arc, b).unwrap(),
+                    descend_on(&cylinder, geom_brep::FaceSense::ALONG, p, arc, b).unwrap(),
                     Descent::Leaves(Side::Below),
                     "{what}: a decided parting its witness stands"
                 );

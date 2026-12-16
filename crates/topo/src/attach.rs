@@ -3075,7 +3075,7 @@ mod tests {
             rim(cyl, cap),
             FaceSurface::Shared {
                 key: cap,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol(),
         )
@@ -3106,7 +3106,7 @@ mod tests {
             rim(cyl, cap),
             FaceSurface::Shared {
                 key: cap,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol(),
         )
@@ -3173,7 +3173,7 @@ mod tests {
                     seed.face,
                     FaceSurface::New {
                         surface: far.clone(),
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                     },
                 )
             };
@@ -3697,7 +3697,7 @@ mod tests {
                     seed.face,
                     FaceSurface::New {
                         surface: surface.clone(),
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                     },
                 )
                 .unwrap();
@@ -3747,7 +3747,7 @@ mod tests {
         };
         let shared = FaceSurface::Shared {
             key: cap,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         };
         let refused = EulerOpError::DescriptionNotAdjacent {
             edge: crate::EdgeSubject::Minted,
@@ -3779,7 +3779,7 @@ mod tests {
                 rim(cyl, cap),
                 FaceSurface::New {
                     surface: plane.clone(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol(),
             )
@@ -4361,7 +4361,7 @@ mod tests {
         let (site, chord, _) = diagonal(&body, membrane);
         let far = FaceSurface::New {
             surface: plane_moved(&body, membrane, Vec3::new(0.0, 0.0, 4.0)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         };
         let mef = body.mef(site, chord, far.clone(), tol()).unwrap_err();
 
@@ -4399,7 +4399,9 @@ mod tests {
             sense: sense(&body, top),
         };
         let mfkrh_strands = body.mfkrh(ring, lid).unwrap_err();
-        let plug_strands = body.mfkrh_plug(ring, true).unwrap_err();
+        let plug_strands = body
+            .mfkrh_plug(ring, geom_brep::FaceSense::ALONG)
+            .unwrap_err();
         let ring_move_strands = body.ring_move(ring, bottom).unwrap_err();
 
         for (label, err, door, strands, lever) in [
@@ -4464,7 +4466,9 @@ mod tests {
     #[test]
     fn mfkrh_plug_refuses_a_strand_and_asks_nothing_on_its_chartless_face() {
         let (mut body, _, ring) = holed_top();
-        let stranded = body.mfkrh_plug(ring, true).unwrap_err();
+        let stranded = body
+            .mfkrh_plug(ring, geom_brep::FaceSense::ALONG)
+            .unwrap_err();
         assert!(
             matches!(
                 stranded,
@@ -4476,7 +4480,7 @@ mod tests {
             "{stranded:?}"
         );
         assert_err_deep_unchanged(&mut body, &stranded, |b| {
-            b.mfkrh_plug(ring, true).unwrap_err()
+            b.mfkrh_plug(ring, geom_brep::FaceSense::ALONG).unwrap_err()
         });
         let made = body.mfkrh(ring, FaceSurface::Inherit);
         assert!(made.is_ok(), "the hole's rim: {made:?}");
@@ -4484,7 +4488,7 @@ mod tests {
         let (mut body, top, membrane) = brick_with_inlay();
         let (ring, _) = demoted(&mut body, top, membrane);
         let mut described = body.clone();
-        let plugged = body.mfkrh_plug(ring, true);
+        let plugged = body.mfkrh_plug(ring, geom_brep::FaceSense::ALONG);
         assert!(plugged.is_ok(), "the membrane's images: {plugged:?}");
         let made = described.mfkrh(ring, FaceSurface::Inherit).unwrap();
         let pending = described.add_pending_surface();

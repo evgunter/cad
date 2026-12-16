@@ -985,7 +985,7 @@ mod tests {
             st.face,
             FaceSurface::New {
                 surface,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1576,7 +1576,7 @@ mod tests {
             dual_face,
             FaceSurface::New {
                 surface: smooth_bump().map_scalar(Stated(seeded)),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

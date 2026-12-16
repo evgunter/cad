@@ -167,7 +167,7 @@ fn a_vertex_piercing_a_nurbs_wall_reads_its_side_in_either_sense() {
 /// would read the reverted wall as the original and leave them.
 #[test]
 fn a_vertex_piercing_a_reverted_nurbs_wall_reads_every_edge_swapped() {
-    let (cube, top) = bumped_cube(true);
+    let (cube, top) = bumped_cube(geom_brep::FaceSense::ALONG);
     let reverted = cube.revert().unwrap();
     assert!(
         !reverted.get_face(top).unwrap().sense,
@@ -194,7 +194,7 @@ fn a_vertex_piercing_a_reverted_nurbs_wall_reads_every_edge_swapped() {
 /// face had an arm: the pass reads no foot of its own.
 #[test]
 fn a_pierce_of_a_spline_face_with_no_chart_point_refuses_the_kind() {
-    let (cube, top) = bumped_cube(true);
+    let (cube, top) = bumped_cube(geom_brep::FaceSense::ALONG);
     let (mut prism, corner) = prism_at_the_bump(-1.0);
     let got = classify(&mut prism, corner, (&cube, top), None);
     assert!(
@@ -224,12 +224,12 @@ fn a_pierce_on_a_crease_of_the_pierced_chart_refuses_by_name() {
         .flat_map(|&(x, z)| [0.0, 1.0].map(|y| Point3::new(x, y, z)))
         .collect();
     let ridge = geom::NurbsSurface::new(ku, kv, control, vec![1.0; 10]).unwrap();
-    let (mut cube, top) = bumped_cube(true);
+    let (mut cube, top) = bumped_cube(geom_brep::FaceSense::ALONG);
     cube.set_face_surface_unvouched_for_tests(
         top,
         crate::construction::FaceSurface::New {
             surface: geom::Surface::Nurbs(std::sync::Arc::new(ridge.clone())),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -287,7 +287,7 @@ fn pierce_at<T: crate::props::AtRestPolicy>(
             top,
             crate::construction::FaceSurface::New {
                 surface: geom::Surface::Nurbs(std::sync::Arc::new(chart.map_scalar(&constant))),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

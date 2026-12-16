@@ -72,7 +72,7 @@ fn wedge_top_reversed(ccw: bool) -> Body<f64> {
         top,
         topo::construction::FaceSurface::New {
             surface: common::plane(&corners, tol),
-            sense: false,
+            sense: geom_brep::FaceSense::AGAINST,
         },
     )
     .unwrap();

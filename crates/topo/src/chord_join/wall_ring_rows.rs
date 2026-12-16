@@ -573,7 +573,7 @@ fn spline_island_rehome(
             section_spec(pair, pieces[n - 1].clone(), true),
             FaceSurface::Shared {
                 key: cyl,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol(),
         )

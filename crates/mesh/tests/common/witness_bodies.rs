@@ -469,7 +469,7 @@ pub fn one_circle_cut(
         start.face,
         FaceSurface::New {
             surface: seed,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -493,7 +493,7 @@ pub fn one_circle_cut(
             arc(circle.clone(), PI, TAU),
             made.map_or(FaceSurface::Inherit, |surface| FaceSurface::New {
                 surface,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             }),
             tol,
         )

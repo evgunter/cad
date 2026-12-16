@@ -82,7 +82,7 @@ fn lamina_in<T: AtRestPolicy>(
         seed.face,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(net)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -224,7 +224,7 @@ fn a_cap_with_holes_on_a_patch_is_admitted() {
         top,
         FaceSurface::New {
             surface: Surface::Nurbs(Arc::new(patch)),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

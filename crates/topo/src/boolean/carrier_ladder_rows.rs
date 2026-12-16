@@ -113,7 +113,7 @@ fn the_curved_ladder_reads_a_reverted_face_as_opposed() {
         None,
         (0.0, 1.0),
         (0.0, 1.0),
-        true,
+        geom_brep::FaceSense::ALONG,
         Tol::witness(),
     );
     let reverted = body.revert().unwrap();

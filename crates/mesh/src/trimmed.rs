@@ -991,7 +991,7 @@ struct TrimmedFace<'a> {
     clearance: f64,
     /// The face's orientation sense: its outward normal is the
     /// surface's when true ([`Self::folded`]).
-    sense: bool,
+    sense: geom_brep::FaceSense,
     /// The trim polygon's orientation in the chart
     /// ([`trim_orientation`]), which the emitted triangles take. It is
     /// the polygon's and not `sense` restated: on the spline arm
@@ -3268,7 +3268,7 @@ fn sort_nodes(nodes: &mut [Node]) {
 /// oriented with its outer loop.
 fn trim_orientation(
     fk: FaceKey,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     spline: bool,
     trim: &TrimPolygon,
 ) -> Result<Option<PolygonOrientation>, TessellateError> {
@@ -6170,7 +6170,12 @@ pub(super) mod tests {
             for (sense, nurbs_chart) in [(true, false), (false, false), (true, true), (false, true)]
             {
                 assert_eq!(
-                    super::trim_orientation(fk, sense, nurbs_chart, polygon),
+                    super::trim_orientation(
+                        fk,
+                        geom_brep::FaceSense::of_same_sense(sense),
+                        nurbs_chart,
+                        polygon
+                    ),
                     Ok(None),
                     "{name}, sense {sense}, spline arm {nurbs_chart}: no area, no orientation"
                 );

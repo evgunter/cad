@@ -436,7 +436,9 @@ fn build_lamina<T: Decide + topo::AtRestPolicy>(
         &qs,
         // A pending face has no chart normal to state a side against;
         // the bit is provisional, and the disc is killed by the zip.
-        FaceSurface::Pending { sense: true },
+        FaceSurface::Pending {
+            sense: geom_brep::FaceSense::ALONG,
+        },
         tol,
     )?;
     let hes = lamina.hes;
@@ -637,7 +639,9 @@ fn build_turn_lamina<T: Decide + topo::AtRestPolicy>(
         theta,
         ArcSweep::Ccw,
         // A transient disc, killed by the closure, like the lamina's.
-        FaceSurface::Pending { sense: true },
+        FaceSurface::Pending {
+            sense: geom_brep::FaceSense::ALONG,
+        },
         tol,
     )?;
     body.kfmrh(turn.near_face, seed.face)?;

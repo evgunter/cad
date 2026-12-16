@@ -480,7 +480,7 @@ fn a_bystander_of_a_random_sphere_island_is_re_homed_as_its_oracle_says() {
         }
         let n = island.corners.len();
         for c in 0..n {
-            let (mut body, face, key) = sheet(s, true);
+            let (mut body, face, key) = sheet(s, geom_brep::FaceSense::ALONG);
             assert_island_in_face(&body, face, s, &island);
             let ring_in = empty_ring(&mut body, face, pin);
             let ring_out = empty_ring(&mut body, face, pout);
@@ -594,7 +594,7 @@ fn a_winding_no_path_decides_escalates_with_the_first_reading() {
     let (mut asserted, mut distinct) = (0, false);
     for delta in thin_offsets() {
         let (island, _) = thin_lune(s, delta);
-        let (mut body, face, key) = sheet(s, true);
+        let (mut body, face, key) = sheet(s, geom_brep::FaceSense::ALONG);
         assert_island_in_face(&body, face, s, &island);
         let ring = empty_ring(&mut body, face, island.corners[0]);
         let run_edge = spec(&mut body, key, &island.edge(s, 0));
@@ -676,7 +676,7 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
     for delta in thin_offsets() {
         let (island, _) = thin_lune(s, delta);
         let p = s.polar(0.3 + 0.5 * delta, 0.5 * PI);
-        let (mut body, face, key) = sheet(s, true);
+        let (mut body, face, key) = sheet(s, geom_brep::FaceSense::ALONG);
         assert_island_in_face(&body, face, s, &island);
         empty_ring(&mut body, face, p);
         let ring = empty_ring(&mut body, face, island.corners[0]);
@@ -766,7 +766,7 @@ fn a_sphere_closed_on_a_slit_has_no_trim() {
                     seed.face,
                     FaceSurface::New {
                         surface: s.surface(),
-                        sense: true,
+                        sense: geom_brep::FaceSense::ALONG,
                     },
                 )
                 .unwrap();
@@ -813,7 +813,7 @@ fn a_rowless_ring_re_homed_onto_a_minted_island_is_minted_there() {
         f: frames()[0],
         r: 1.0,
     };
-    let (mut body, face, key) = sheet(s, true);
+    let (mut body, face, key) = sheet(s, geom_brep::FaceSense::ALONG);
     let p = |az: f64, z: f64| s.at(az, z);
     let ring = empty_ring(&mut body, face, p(-0.1, 0.3));
     let e = spec(

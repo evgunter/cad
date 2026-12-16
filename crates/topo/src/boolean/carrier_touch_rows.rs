@@ -301,7 +301,12 @@ fn a_ball_holding_a_face_vertex_in_the_band_of_its_foot_is_not_off_the_face() {
         (0.0, 1.0),
         tol,
     );
-    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+    crate::test_support_fixtures::set_sheet_sense(
+        &mut body,
+        face,
+        geom_brep::FaceSense::ALONG,
+        tol,
+    );
     let on = |u: f64, v: f64| Point3::new(u.cos(), u.sin(), v);
     let in_band = -0.5 * (band.zero() + band.escalate());
     for (what, foot, off) in [
@@ -403,7 +408,12 @@ fn a_spiric_or_spline_touch_past_the_face_is_off_it() {
     let mut body = Body::<f64>::new();
     let frame = CylFrame::canonical(1.0);
     let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
-    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+    crate::test_support_fixtures::set_sheet_sense(
+        &mut body,
+        face,
+        geom_brep::FaceSense::ALONG,
+        tol,
+    );
     let surface = frame.surface::<f64>(geom_core::Tol::witness());
     for (u, off) in [(-0.5, true), (0.7, false)] {
         for (what, curve, span) in [
@@ -654,7 +664,12 @@ fn a_spline_with_a_corner_crossing_the_face_is_not_off_it() {
     let mut body = Body::<f64>::new();
     let frame = CylFrame::canonical(1.0);
     let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
-    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+    crate::test_support_fixtures::set_sheet_sense(
+        &mut body,
+        face,
+        geom_brep::FaceSense::ALONG,
+        tol,
+    );
     let surface = frame.surface::<f64>(geom_core::Tol::witness());
     let (p, n, t) = on_unit_cylinder(0.7);
     let m = p + n * 0.28;
@@ -697,7 +712,12 @@ fn a_creased_spline_crossing_past_the_face_is_off_it_at_interval() {
     let mut body = Body::<Interval>::new();
     let frame = CylFrame::canonical(1.0);
     let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
-    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+    crate::test_support_fixtures::set_sheet_sense(
+        &mut body,
+        face,
+        geom_brep::FaceSense::ALONG,
+        tol,
+    );
     let surface = frame.surface::<Interval>(geom_core::Tol::witness());
     let (p, n, t) = on_unit_cylinder(-0.5);
     let corner = p + n * 0.1;
@@ -740,7 +760,12 @@ fn quarter_sheet() -> (Body<f64>, crate::entity::FaceKey, Surface<f64>) {
     let mut body = Body::<f64>::new();
     let frame = CylFrame::canonical(1.0);
     let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
-    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+    crate::test_support_fixtures::set_sheet_sense(
+        &mut body,
+        face,
+        geom_brep::FaceSense::ALONG,
+        tol,
+    );
     (body, face, frame.surface::<f64>(geom_core::Tol::witness()))
 }
 
@@ -895,7 +920,7 @@ fn stepped_sheet(uc: f64, h: f64) -> (Body<f64>, crate::entity::FaceKey) {
             seed.face,
             FaceSurface::New {
                 surface: frame.surface(tol),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -960,14 +985,19 @@ fn stepped_sheet(uc: f64, h: f64) -> (Body<f64>, crate::entity::FaceKey) {
             EdgeCurveSpec::line_between(frame.at(0.0, 1.0), a),
             FaceSurface::Shared {
                 key: cyl,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
         .unwrap()
         .face;
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
-    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+    crate::test_support_fixtures::set_sheet_sense(
+        &mut body,
+        face,
+        geom_brep::FaceSense::ALONG,
+        tol,
+    );
     (body, face)
 }
 
@@ -985,7 +1015,7 @@ fn lamina(corners: &[Point3<f64>]) -> (Body<f64>, crate::entity::FaceKey) {
                 surface: Surface::Plane {
                     frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1015,7 +1045,7 @@ fn lamina(corners: &[Point3<f64>]) -> (Body<f64>, crate::entity::FaceKey) {
             EdgeCurveSpec::line_between(corners[n - 1], corners[0]),
             FaceSurface::Shared {
                 key: plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -1085,7 +1115,12 @@ fn a_span_leaving_the_rim_is_off_the_face_at_interval() {
     let mut body = Body::<Interval>::new();
     let frame = CylFrame::canonical(1.0);
     let face = cyl_wall_sheet(&mut body, frame, (0.0, FRAC_PI_2), (0.0, 1.0), tol);
-    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+    crate::test_support_fixtures::set_sheet_sense(
+        &mut body,
+        face,
+        geom_brep::FaceSense::ALONG,
+        tol,
+    );
     let surface = frame.surface::<Interval>(tol);
     let span = (
         Interval::from_bounds(0.0, 0.0),

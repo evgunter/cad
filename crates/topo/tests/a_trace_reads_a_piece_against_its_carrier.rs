@@ -134,7 +134,7 @@ fn a_circle_crosses_a_plane_half_a_turn_on() {
 fn a_piece_on_or_tangent_to_a_carrier_refuses() {
     let on = ray_crossings(
         &floor(),
-        true,
+        geom_brep::FaceSense::ALONG,
         &geom::Ray::new(
             Point3::origin(),
             geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
@@ -145,7 +145,7 @@ fn a_piece_on_or_tangent_to_a_carrier_refuses() {
     assert_eq!(on.map(|c| c.len()), Err(TraceFault::OnCarrier));
     let grazing = ray_crossings(
         &sphere(),
-        true,
+        geom_brep::FaceSense::ALONG,
         &geom::Ray::new(
             Point3::new(-2.0, 1.0, 0.0),
             geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
@@ -233,7 +233,7 @@ fn a_piece_through_a_cones_apex_refuses_at_the_apex() {
     };
     let line = ray_crossings(
         &cone,
-        true,
+        geom_brep::FaceSense::ALONG,
         // The ray from `(−2, 0, 0.3)` through the apex, its reach `4` along
         // `(1, 0, −0.15)`, in metres on its unit direction.
         &geom::Ray::new(
@@ -323,7 +323,7 @@ fn a_graze_past_the_taken_crossing_refuses_nothing() {
 fn a_graze_past_the_taken_crossing_reads_the_entry() {
     use topo::boolean::trace::ray_crossings_to;
     let ray = geom::Ray::new(Point3::new(-4.0, 1.5, 0.0), geom_core::UnitVec3::exact_x());
-    let whole = ray_crossings(&torus(), true, &ray, 8.0, band());
+    let whole = ray_crossings(&torus(), geom_brep::FaceSense::ALONG, &ray, 8.0, band());
     assert!(
         matches!(whole, Err(TraceFault::Grazing)),
         "read whole, the line grazes the inner equator: {whole:?}"
@@ -331,8 +331,15 @@ fn a_graze_past_the_taken_crossing_reads_the_entry() {
     let first_entry = |crossings: &[topo::boolean::trace::Crossing<f64>]| {
         crossings.iter().position(|c| c.passage == Passage::Enter)
     };
-    let taken = ray_crossings_to(&torus(), true, &ray, 8.0, band(), first_entry)
-        .expect("the piece takes its first entry");
+    let taken = ray_crossings_to(
+        &torus(),
+        geom_brep::FaceSense::ALONG,
+        &ray,
+        8.0,
+        band(),
+        first_entry,
+    )
+    .expect("the piece takes its first entry");
     let entry = taken[first_entry(&taken).expect("the entry")];
     near(
         entry.along,
@@ -367,12 +374,25 @@ fn mid_run_ray() -> geom::Ray<f64> {
 fn a_rays_crossing_mid_run_is_levered_at_its_reach_from_the_crossing() {
     let band = Band::new(1e-9, 1e-8).unwrap();
     let any = |cs: &[Crossing<f64>]| (!cs.is_empty()).then_some(0);
-    let to = ray_crossings_to(&floor(), true, &mid_run_ray(), 2.0, band, any);
+    let to = ray_crossings_to(
+        &floor(),
+        geom_brep::FaceSense::ALONG,
+        &mid_run_ray(),
+        2.0,
+        band,
+        any,
+    );
     assert!(
         matches!(to, Err(TraceFault::Escalated(_))),
         "ray_crossings_to: the sense at the reach 1 is in band: {to:?}"
     );
-    let whole = ray_crossings(&floor(), true, &mid_run_ray(), 2.0, band);
+    let whole = ray_crossings(
+        &floor(),
+        geom_brep::FaceSense::ALONG,
+        &mid_run_ray(),
+        2.0,
+        band,
+    );
     assert!(
         matches!(whole, Err(TraceFault::Escalated(_))),
         "ray_crossings: the sense at the reach 1 is in band: {whole:?}"
@@ -397,7 +417,13 @@ fn an_arcs_crossing_is_levered_at_its_reach_from_the_crossing() {
     let start = -0.02_f64;
     let u = u0 * start.cos() + v0 * start.sin();
     let first = |cs: &[Crossing<f64>]| (!cs.is_empty()).then_some(0);
-    let got = circle_crossings_to(&floor(), true, (Point3::origin(), axis, u * r), band, first);
+    let got = circle_crossings_to(
+        &floor(),
+        geom_brep::FaceSense::ALONG,
+        (Point3::origin(), axis, u * r),
+        band,
+        first,
+    );
     let along: Vec<f64> = got
         .as_ref()
         .unwrap_or_else(|e| panic!("the quarter arc reads its crossing definite: {e:?}"))
@@ -455,7 +481,7 @@ fn a_circles_radius_is_its_seams_reach_after_its_frame() {
     let read = |seam: Vec3<f64>| {
         circle_crossings_to(
             &floor(),
-            true,
+            geom_brep::FaceSense::ALONG,
             (Point3::origin(), Vec3::new(0.0, 0.0, 1.0), seam),
             band(),
             |_| None,
@@ -482,7 +508,7 @@ fn a_circles_radius_is_its_seams_reach_after_its_frame() {
     }
     let tilted = circle_crossings_to(
         &floor(),
-        true,
+        geom_brep::FaceSense::ALONG,
         (
             Point3::new(0.0, 0.0, 0.5),
             Vec3::new(0.0, 1.0, 0.0),
@@ -511,7 +537,7 @@ fn a_ray_across_a_spline_carrier_refuses_as_unsupported() {
         Point3::new(0.3, 0.4, -1.0),
         geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
     );
-    let got = ray_crossings(&patch, true, &ray, 4.0, band());
+    let got = ray_crossings(&patch, geom_brep::FaceSense::ALONG, &ray, 4.0, band());
     assert!(
         matches!(got, Err(TraceFault::Unsupported { carrier }) if carrier == patch.kind()),
         "{got:?}"

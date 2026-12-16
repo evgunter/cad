@@ -81,7 +81,7 @@ fn spline_sheet_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
                 surface: geom::Surface::Plane {
                     frame: geom::Frame::new(at(p0), along(normal), along(u_ref)),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -121,7 +121,7 @@ fn spline_sheet_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
         },
         FaceSurface::Shared {
             key: plane,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
         tol,
     )
@@ -171,7 +171,7 @@ fn wall_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
         ..CylFrame::canonical(radius)
     };
     let face = cyl_wall_sheet(&mut b, frame, (0.0, width), zs, Tol::witness());
-    set_sheet_sense(&mut b, face, false, Tol::witness());
+    set_sheet_sense(&mut b, face, geom_brep::FaceSense::AGAINST, Tol::witness());
     (b, face)
 }
 

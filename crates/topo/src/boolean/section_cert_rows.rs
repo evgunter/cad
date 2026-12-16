@@ -1516,7 +1516,7 @@ fn seamless_band(z0: f64, z1: f64) -> (Body<f64>, FaceKey) {
             seed.face,
             FaceSurface::New {
                 surface: frame.surface(geom_core::Tol::witness()),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1529,7 +1529,7 @@ fn seamless_band(z0: f64, z1: f64) -> (Body<f64>, FaceKey) {
             bottom,
             FaceSurface::Shared {
                 key: bottom_plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -1553,7 +1553,7 @@ fn seamless_band(z0: f64, z1: f64) -> (Body<f64>, FaceKey) {
         top,
         FaceSurface::Shared {
             key: top_plane,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
         tol,
     )
@@ -1871,7 +1871,7 @@ fn sphere_cut(c: Point3<f64>, k: Vec3<f64>) -> (Body<f64>, [FaceKey; 2], Surface
             seed.face,
             FaceSurface::New {
                 surface: surface.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1999,7 +1999,12 @@ fn half_wall() -> (Body<f64>, FaceKey) {
         (-1.0, 1.0),
         Tol::witness(),
     );
-    crate::test_support_fixtures::set_sheet_sense(&mut body, wall, true, Tol::witness());
+    crate::test_support_fixtures::set_sheet_sense(
+        &mut body,
+        wall,
+        geom_brep::FaceSense::ALONG,
+        Tol::witness(),
+    );
     (body, wall)
 }
 
@@ -2092,7 +2097,7 @@ fn cone_bow_tie() -> (Body<f64>, FaceKey, FaceKey) {
             seed.face,
             FaceSurface::New {
                 surface: unit_cone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -2165,7 +2170,7 @@ fn cone_bow_tie() -> (Body<f64>, FaceKey, FaceKey) {
             EdgeCurveSpec::line_between(rim_at(PI / 4.0), p(0.0, 0.0, 0.0)),
             FaceSurface::Shared {
                 key: cone,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -2179,7 +2184,7 @@ fn cone_bow_tie() -> (Body<f64>, FaceKey, FaceKey) {
         EdgeCurveSpec::line_between(rim_at(0.75 * PI), p(0.0, 0.0, 0.0)),
         FaceSurface::Shared {
             key: cone,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
         tol,
     )
@@ -2278,7 +2283,7 @@ fn chain_sheet(
             seed.face,
             FaceSurface::New {
                 surface,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -2317,7 +2322,12 @@ fn chain_sheet(
         )
         .unwrap()
         .face;
-    crate::test_support_fixtures::set_sheet_sense(&mut body, face, true, tol);
+    crate::test_support_fixtures::set_sheet_sense(
+        &mut body,
+        face,
+        geom_brep::FaceSense::ALONG,
+        tol,
+    );
     (body, face)
 }
 

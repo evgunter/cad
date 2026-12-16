@@ -1030,7 +1030,7 @@ fn across_a_rim<T: Decide + AtRestPolicy>(
                 surface: Surface::Plane {
                     frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

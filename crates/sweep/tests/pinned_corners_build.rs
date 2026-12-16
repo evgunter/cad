@@ -470,7 +470,7 @@ fn an_edge_along_a_side_one_ulp_wide_refuses_at_the_attach_gate() {
             seed.face,
             FaceSurface::New {
                 surface: geom::Surface::Nurbs(std::sync::Arc::new(net.clone())),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -532,7 +532,7 @@ fn a_collapsed_side_inside_an_edge_is_refused_at_rest() {
             wall,
             FaceSurface::New {
                 surface: geom::Surface::Nurbs(std::sync::Arc::new(moved)),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

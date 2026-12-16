@@ -102,7 +102,7 @@ fn half_built() -> (Body<f64>, EdgeKey) {
         seed.face,
         FaceSurface::New {
             surface: unit_sphere(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -150,7 +150,7 @@ fn a_double_cover_of_half_the_circle_is_answered_as_a_rim() {
             EdgeCurveSpec::arc_of_circle(rim_circle(), 0.0, PI).unwrap(),
             FaceSurface::New {
                 surface: rim_plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -203,7 +203,7 @@ fn an_opposed_winding_arc_is_answered_as_a_rotation_on_a_three_arc_rim() {
         seed.face,
         FaceSurface::New {
             surface: unit_sphere(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -244,7 +244,7 @@ fn an_opposed_winding_arc_is_answered_as_a_rotation_on_a_three_arc_rim() {
             EdgeCurveSpec::arc_of_circle(rim_circle_negated_value(), 0.0, 2.0 * PI / 3.0).unwrap(),
             FaceSurface::New {
                 surface: rim_plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -311,7 +311,7 @@ fn a_fresh_opposite_axis_arc_closes_the_rim() {
             EdgeCurveSpec::arc_of_circle(rim_circle_negated_fresh(), 0.0, PI).unwrap(),
             FaceSurface::New {
                 surface: rim_plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )

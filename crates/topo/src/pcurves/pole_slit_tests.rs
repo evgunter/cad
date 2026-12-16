@@ -105,7 +105,7 @@ fn slit_cap_with(
             rim(PI, 2.0 * PI),
             FaceSurface::Shared {
                 key: sphere,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -174,7 +174,7 @@ fn slit_cap_with(
             },
             FaceSurface::Shared {
                 key: sphere,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -570,7 +570,7 @@ pub(crate) fn prism_patch_across_the_seam() -> Result<(Body<f64>, FaceKey), supe
             seed.face,
             FaceSurface::New {
                 surface: Surface::Nurbs(std::sync::Arc::new(net)),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -732,7 +732,7 @@ pub(crate) fn prism_patch_across_the_v_seam() -> Result<(Body<f64>, FaceKey), su
             seed.face,
             FaceSurface::New {
                 surface: Surface::Nurbs(std::sync::Arc::new(net)),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -1274,7 +1274,7 @@ fn a_one_edge_loops_split_closes_on_its_children() {
                 seed.face,
                 FaceSurface::New {
                     surface: surface.clone(),
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();

@@ -90,7 +90,7 @@ fn cube_topped(surface: Surface<f64>) -> (Body<f64>, FaceKey) {
         },
         _ => FaceSurface::New {
             surface,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     };
     body.set_face_surface_unvouched_for_tests(cube.seed.face, spec)

@@ -51,7 +51,7 @@ fn seed_face(surface: Surface<f64>) -> (Body<f64>, FaceKey) {
         seed.face,
         FaceSurface::New {
             surface,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("a live face takes a surface");

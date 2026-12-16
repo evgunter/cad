@@ -92,7 +92,7 @@ fn half_built() -> (Body<f64>, EdgeKey) {
         seed.face,
         FaceSurface::New {
             surface: unit_sphere(),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -129,7 +129,7 @@ fn capped() -> (Body<f64>, EdgeKey, EdgeKey) {
             .unwrap(),
             FaceSurface::New {
                 surface: rim_plane(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -204,7 +204,7 @@ fn two_chains_on_one_surface_pair_are_two_rims() {
         seed.face,
         FaceSurface::Shared {
             key: sphere,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -227,7 +227,7 @@ fn two_chains_on_one_surface_pair_are_two_rims() {
             EdgeCurveSpec::arc_of_circle(rim_circle(), t3, t2 + core::f64::consts::TAU).unwrap(),
             FaceSurface::Shared {
                 key: plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
@@ -300,7 +300,7 @@ fn four_edges_of_the_pair_at_one_vertex_refuse_as_a_branch() {
             EdgeCurveSpec::arc_of_circle(rim_circle_reversed(), 0.0, 3.0 * quarter).unwrap(),
             FaceSurface::Shared {
                 key: plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
             tol,
         )
