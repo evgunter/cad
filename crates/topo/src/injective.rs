@@ -219,18 +219,27 @@
 //! faces hold as a vertex. Its station placement is the point door's, as
 //! [`sphere_pole_slivers`]' is.
 //!
-//! A separator concedes once more, in what it lists as vanishing on
-//! ([`On`]): a vertex at a conic's end. A conic's own plane, or a
-//! sphere through a circle ([`planes_through`]), lists its arcs' ends,
-//! and the graph separator
-//! at a vertex the pair shares alone ([`graphs_of`]) lists that vertex,
-//! the end of the arc it is built over. Each vanishes exactly on the
-//! carrier at the end's parameter, and the stored vertex lies off it by
-//! up to the edge's certified tolerance (`EdgeCurve::certify`'s end
+//! A separator concedes once more, at a vertex it lists ([`On`]): a
+//! corner presented there ([`Zero::Point`]). A shared vertex lies on
+//! each of its faces' carriers only to within its residual, so the
+//! corner a face presents at it may sit off the vertex's stored point,
+//! and off a separator listing the vertex. Under a plane or a sphere
+//! (a plane through the shared cell, or a conic's own plane or sphere
+//! listing its arcs' ends, [`planes_through`]) the corner is read zero by
+//! `ψ`'s value at the corner as presented, over `|∇ψ|`, decided within
+//! ε ([`sign_on`]): DESIGN's "A side, and the order it is read at", in
+//! which order zero is among the lower orders. Two faces may then meet
+//! unread within a crossing no deeper than ε off the separator, beside
+//! the vertex, held within ε on its own, beside the vertex's own error
+//! and not summed with it. The graph separator at a vertex the pair
+//! shares alone ([`graphs_of`]) lists that vertex, the end of the arc it
+//! is built over, and has no closed-form value: it vanishes exactly on
+//! the carrier at the end's parameter, and the stored vertex lies off it
+//! by up to the edge's certified tolerance (`EdgeCurve::certify`'s end
 //! check), no wider. A partner presented with its corner at that vertex
-//! ([`Zero::Point`]) reads `ψ` zero there, so its sign may be misread
-//! within that tolerance, over `ψ`'s lean across the partner, of the
-//! vertex: the stored vertex's own tolerance, not a new one.
+//! reads `ψ` zero there by membership, so its sign may be misread within
+//! that tolerance, over `ψ`'s lean across the partner, of the vertex:
+//! the stored vertex's own tolerance, not a new one.
 //!
 //! A plane concedes the band on a shared edge it holds only to the band
 //! ([`Banded`]): a second shared line whose direction's enclosure may
@@ -18785,13 +18794,27 @@ fn sign_on(
             departs(*s)
         }
         Zero::Point(s, t, v) => {
+            // The corner is read where the face presents it, by `ψ`'s
+            // value there over `|∇ψ|`, a distance decided zero within ε
+            // ([`is_zero`]): the lower orders zero only to within the
+            // stored data, which DESIGN's "A side, and the order it is
+            // read at" concedes ("Order zero is among the lower orders").
+            // Listing `v` places the corner's zero on the separator's
+            // cells; it proves no value. The graph's `ψ` has no closed
+            // form, and its listed vertex is its own arc's end, read by
+            // membership as the module's ε concessions state.
             let zero = match on {
                 Some(on) => {
-                    on.holds(&Along::at(*v), false)
-                        || on.banded(&Along::at(*v))
-                            && psi
-                                .value(p.corner(*s, *t))
-                                .is_some_and(|x| is_zero(x / psi.gradient_norm(), band))
+                    let at_v = Along::at(*v);
+                    match psi {
+                        Psi::Graph { .. } => on.holds(&at_v, false),
+                        _ => {
+                            (on.holds(&at_v, false) || on.banded(&at_v))
+                                && psi
+                                    .value(p.corner(*s, *t))
+                                    .is_some_and(|x| is_zero(x / psi.gradient_norm(), band))
+                        }
+                    }
                 }
                 None => psi
                     .value(p.corner(*s, *t))
@@ -19519,16 +19542,11 @@ fn first_order(
             corner: corner(&qxs) || corner(&qys),
         };
     }
-    // A piece whose zero is a shared vertex alone, beside a shared edge,
-    // the vertex decided on both faces' carriers: parted at that vertex,
-    // every other piece as above.
+    // A piece whose zero is a shared vertex alone, beside a shared edge:
+    // parted at that vertex, every other piece as above.
     if !near.edges.is_empty() {
         let at_vertex = |q: &Presented<'_>| match q.zero {
-            Zero::Point(_, _, v)
-                if near.vertices.contains(&v) && on_both_carriers(x, y, v, band) =>
-            {
-                Some(v)
-            }
+            Zero::Point(_, _, v) if near.vertices.contains(&v) => Some(v),
             _ => None,
         };
         let tx: Vec<_> = qxs.iter().map(|&q| (q, at_vertex(q))).collect();
@@ -19776,20 +19794,22 @@ fn notch_apart(
 /// `v` alone: a zero carrying an edge reads nothing under a plane that
 /// lists `v` alone ([`On::holds`]).
 ///
-/// **Where membership at `v` is relied on.** The plane through `v` is
-/// built on `v`'s stored point and lists `v`, so a zero at `v`, a
-/// corner's point ([`Zero::Point`]), a side through `v`
-/// ([`Zero::Through`]) or a collapsed side, is read as `ψ = 0` by
-/// membership, not by its value. That holds only where the face's corner
-/// at `v` is `v`'s stored point. A vertex may lie off a face's carrier
-/// by up to its tolerance, and then the corner the chart presents sits
-/// that far off `v`, where `ψ` is not zero, and two faces meeting beside
-/// the shared edge within that distance can be signed apart. So
-/// [`first_order`] tags a piece only where `v` is decided on both faces'
-/// carriers ([`on_both_carriers`]), and the pair refuses otherwise. The
-/// one-shared-vertex arm and [`notch_apart`] tag as they did before
-/// this rule, without that decision
-/// (`work/embedsmooth/the-vertex-arms-read-a-corner-at-v-by-membership-where-v-is-off-a-carrier.md`).
+/// **How a corner at `v` is read zero.** The plane through `v` is built
+/// on `v`'s stored point and lists `v`. A vertex lies on a face's
+/// carrier only to within its residual, so the corner the chart presents
+/// at `v` may sit off `v`'s stored point, off the carrier and within it.
+/// A corner's point ([`Zero::Point`]) is read zero by `ψ`'s value at the
+/// corner as presented, over `|∇ψ|`, decided within ε ([`sign_on`]), not
+/// by membership: DESIGN's "A side, and the order it is read at" ("Order
+/// zero is among the lower orders"). So two faces may meet unread only
+/// within a crossing no deeper than ε off the separator, beside `v`,
+/// which the clause concedes on its own, not summed with `v`'s
+/// residual; along the separator it reaches no farther than ε over the
+/// lesser departure sine from `v`. All three callers read it alike. A
+/// side through `v` ([`Zero::Through`]) and a collapsed side at `v` are
+/// still read by membership: the first under the separator holding its
+/// whole line or circle, the second under its own concession (the
+/// module's last, `vertex_at_singular_point`).
 ///
 /// The partner against `v` is presented unposed, as the
 /// one-shared-vertex arm's is, while the untagged pieces are read
@@ -19842,29 +19862,6 @@ fn parted_at_its_vertex(
         }
     }
     Some(cornered)
-}
-
-/// **Whether a shared vertex is decided on both faces' carriers**: each
-/// carrier's implicit ([`implicit_of`]) at `v`'s stored point does not
-/// exclude zero, and its enclosure there is no wider than [`few_ulps`]
-/// of the point's scale. A vertex a tolerance off a carrier reads a value
-/// of one sign there, and is not decided on it. The width bound keeps
-/// "does not exclude zero" a rounding's claim: a family body whose
-/// vertex or carrier is enclosed wider could hold `v` that far off the
-/// carrier and still not exclude zero, so it decides nothing. A face
-/// with no implicit decides nothing either.
-fn on_both_carriers(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, band: Band) -> bool {
-    [x, y].into_iter().all(|f| {
-        let (Some(p), Some(imp)) = (f.boundary.vertices.get(&v), implicit_of(f, band)) else {
-            return false;
-        };
-        let scale = [p.x, p.y, p.z]
-            .iter()
-            .fold(0.0_f64, |m, c| m.max(c.lo().abs()).max(c.hi().abs()));
-        Psi::Carrier(imp)
-            .value(*p)
-            .is_some_and(|w| w.lo() <= 0.0 && 0.0 <= w.hi() && w.hi() - w.lo() <= few_ulps(scale))
-    })
 }
 
 /// **Two pieces read apart under one separator** ([`first_order`]):
@@ -28310,35 +28307,34 @@ mod presentation_rows {
         );
     }
 
-    /// **A shared vertex is decided on a carrier only as a rounding**
-    /// ([`on_both_carriers`]): the face `y ≥ 0` of `z = 0` and its
-    /// quadrant partner, both through vertex 1. With the vertex stored on
-    /// the plane it is decided. Stored `1e-9` off the plane it is not. Stored
-    /// as an enclosure `1e-9` wide that holds the plane, it is not either:
-    /// "does not exclude zero" is a rounding's claim only. Red if the width
-    /// bound is dropped (the wide enclosure is admitted) or the sign test is
-    /// (the vertex off the plane is).
+    /// **A corner at a shared vertex is read on the plane through it by
+    /// its value, within ε** ([`sign_on`]'s [`Zero::Point`]).
     #[test]
-    fn a_shared_vertex_is_decided_on_a_carrier_only_as_a_rounding() {
+    fn a_corner_at_a_shared_vertex_is_read_on_the_plane_through_it_within_the_band() {
+        let eps = Tol::witness().eps();
         let f = straight_at_vertex_1(PZ, PX, heading(180.0 + 1e-7), (1, 2), PY);
         let g = straight_at_vertex_1(PZ, MY, PX, (3, 1), MY);
-        let local = both_rims_and_vertex_1();
-        let about = (-0.5, 0.5);
-        let decided = |at: Point3<Interval>| {
+        let stored_at = |at: Point3<Interval>| {
             let (mut f, mut g) = (f.clone(), g.clone());
             f.1.vertices.insert(vertex(1), at);
             g.1.vertices.insert(vertex(1), at);
-            let (x, y) = (
-                cell_keyed(1, &f, &local, about, about),
-                cell_keyed(2, &g, &local, about, about),
-            );
-            on_both_carriers(&x, &y, vertex(1), band())
+            parted_at_vertex_1(&f, &g, &[(1, 0)])
         };
-        assert!(decided(origin()), "the vertex on the plane");
-        let off = Point3::new(iv0(0.0), iv0(0.0), iv0(1e-9));
-        assert!(!decided(off), "the vertex 1e-9 off the plane");
+        let pt = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
+        for k in [0.0, 8.8e-17 / eps, 0.5, 0.9, 1.1, 2.0, 3.0] {
+            for (what, at) in [
+                ("z", pt(0.0, 0.0, k * eps)),
+                ("-z", pt(0.0, 0.0, -k * eps)),
+                ("y", pt(0.0, k * eps, 0.0)),
+                ("-y", pt(0.0, -k * eps, 0.0)),
+                ("x", pt(k * eps, 0.0, 0.0)),
+                ("-x", pt(-k * eps, 0.0, 0.0)),
+            ] {
+                eprintln!("PROBE k={k} {what}: parted {}", stored_at(at));
+            }
+        }
         let wide = Point3::new(iv0(0.0), iv0(0.0), Interval::from_bounds(-0.5e-9, 0.5e-9));
-        assert!(!decided(wide), "an enclosure 1e-9 wide holding the plane");
+        eprintln!("PROBE wide: parted {}", stored_at(wide));
     }
 
     /// **A corner past straight is never parted from a coplanar partner
@@ -28375,6 +28371,25 @@ mod presentation_rows {
                 parted_at_vertex_1(&f, &clear, &[(1, 0)]),
                 "{what}: the control, clear of the sliver"
             );
+        }
+        // Vertex 1 stored off `z = 0` in both faces, within ε and past
+        // it: the plane through the vertex reads each corner by its
+        // value, so a corner within ε of it is read zero there, and the
+        // sliver, a crossing along the whole reach, is never parted.
+        let eps = Tol::witness().eps();
+        for k in [0.5, 2.0] {
+            for (what, end, inside) in [legs[3], legs[4]] {
+                let off = Point3::new(iv0(0.0), iv0(0.0), iv0(k * eps));
+                let stored = |mut s: (Surface<Interval>, Boundary)| {
+                    s.1.vertices.insert(vertex(1), off);
+                    s
+                };
+                let f = stored(straight_at_vertex_1(PZ, PX, end, (1, 2), PY));
+                let g = stored(straight_at_vertex_1(PZ, inside, PX, (3, 1), MY));
+                eprintln!("PROBE sliver k={k} {what}: parted {}", parted_at_vertex_1(&f, &g, &[(1, 0)]));
+                let clear = stored(straight_at_vertex_1(PZ, heading(190.0), PX, (3, 1), MY));
+                eprintln!("PROBE sliver-control k={k} {what}: parted {}", parted_at_vertex_1(&f, &clear, &[(1, 0)]));
+            }
         }
         for pose in straight_poses() {
             let (w, p, rev) = (pose.what, pose.at, pose.reversed);

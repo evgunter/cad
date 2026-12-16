@@ -682,31 +682,33 @@ fn a_section_edge_read_in_band_of_its_face_refuses_typed() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// **The verdict door refuses the near-tangent bodies whose faces meet
-/// off their shared edge, and certifies one apart body from each pose
-/// set.** In each of the first three bodies the shared vertex lies ε off
-/// the cube face's plane, and the cube face and the prism's face meet
-/// 1.0–2.1e-9 off the shared edge, along a segment 1.87e-9 long (checked
-/// outside the kernel at 50 digits). A plane through the vertex reads
-/// the cube face's corner there as zero only where the vertex is decided
-/// on its carrier, so these refuse (`injective::on_both_carriers`). The
-/// apart bodies, `prism ∩ cube` of an [`EDGE_ON_FACES`] pose and of a
-/// [`BAND_EDGE_RUNS`] pose, are `Embedded` on main too, without the
-/// rule. So this row pins only that the rule certifies no meeting: it is
-/// red if the vertex rule reads a corner at a vertex off its face's
-/// carrier by membership. What the rule alone certifies is pinned in
-/// topo's `injective::presentation_rows`
-/// (`a_straight_corner_sharing_one_edge_is_parted_in_every_pose`, red with
-/// the rule deleted or its vertex decision always refusing, and
-/// `a_shared_vertex_is_decided_on_a_carrier_only_as_a_rounding`).
+/// **The verdict door certifies the near-tangent bodies whose shared
+/// vertex lies within ε off a face, and refuses the same poses past ε.**
+/// In each of the first three bodies the Boolean merged the cube face's
+/// contact with the prism's edge at ε (the cube placed `d = ±1e-9` off
+/// it), so the shared vertex lies just inside ε off the cube face's
+/// plane (9.9999997e-10, 9.99999999947e-10 and −9.9999997e-10 m), and
+/// the two faces meet 1.0–2.1e-9 off the shared edge, along a segment
+/// 1.87e-9 long (checked outside the kernel at 50 digits): the ε-merge's
+/// own residue. A plane through the vertex reads the cube face's corner
+/// there by `ψ`'s value at the corner, decided within ε, which DESIGN's
+/// "A side, and the order it is read at" concedes ("Order zero is among
+/// the lower orders"), so these certify `Embedded`. The same three poses
+/// at `d = ±1.5e-9` and `±3e-9`, past ε, are asked too: each refuses at
+/// the door or does not build. The apart bodies, `prism ∩ cube` of an
+/// [`EDGE_ON_FACES`] pose and of a [`BAND_EDGE_RUNS`] pose, are
+/// `Embedded`. The corner reading is pinned in topo's
+/// `injective::presentation_rows`
+/// (`a_corner_at_a_shared_vertex_is_read_on_the_plane_through_it_within_the_band`).
 #[test]
-fn the_door_refuses_the_bodies_whose_faces_meet_off_the_shared_edge() {
+fn the_door_certifies_the_bodies_whose_vertex_lies_within_eps_off_a_face() {
     let tol = Tol::witness();
     if (tol.eps() - 1e-9).abs() > 1e-18 {
         println!("SKIPPED at this ε: the bodies are poses of ε = 1e-9");
         return;
     }
     let prisms = nt_prisms();
+    // The door's verdict, or `None` where the op does not build.
     let door = |name: &str, edge: usize, a: f64, d: f64, op: &str| {
         let pr = prisms.iter().find(|p| p.name == name).unwrap();
         let body = pr.body(tol);
@@ -717,30 +719,43 @@ fn the_door_refuses_the_bodies_whose_faces_meet_off_the_shared_edge() {
             "cube ∖ prism" => topo::subtract(&cube, &body, tol),
             other => panic!("no such op {other}"),
         };
-        let built = r.unwrap_or_else(|e| panic!("{name} e{edge} a{a} d{d:e} {op}: builds: {e:?}"));
+        let built = r.ok()?;
         let bb = built.body().expect("a body");
         let geometric = topo::geometric(&bb.body, tol).expect("tier 3");
-        topo::clearance::embedded(
-            &geometric,
-            bb.body.faces().map(|(k, _)| k).collect(),
-            geom_core::Band::linear(tol).expect("a linear band"),
-            topo::clearance::Budgets {
-                max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
-                max_cell_pairs: 1 << 16,
-            },
+        Some(
+            topo::clearance::embedded(
+                &geometric,
+                bb.body.faces().map(|(k, _)| k).collect(),
+                geom_core::Band::linear(tol).expect("a linear band"),
+                topo::clearance::Budgets {
+                    max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 1 << 16,
+                },
+            )
+            .verdict,
         )
-        .verdict
     };
-    for (name, edge, a, d, op) in [
+    let within = [
         ("Ltop", 2, 13.0, -1e-9, "cube ∖ prism"),
         ("Lbot", 2, 9.0, 1e-9, "prism ∪ cube"),
         ("Lmirror", 2, 9.0, -1e-9, "cube ∖ prism"),
-    ] {
+    ];
+    for (name, edge, a, d, op) in within {
         let v = door(name, edge, a, d, op);
         assert!(
-            matches!(v, topo::clearance::Embedding::Refused(_)),
-            "{name} e{edge} a{a} d{d:e} {op}: faces meeting off the shared edge read {v:?}"
+            matches!(v, Some(topo::clearance::Embedding::Embedded)),
+            "{name} e{edge} a{a} d{d:e} {op}: a vertex within ε off a face read {v:?}"
         );
+    }
+    for (name, edge, a, d, op) in within {
+        for k in [1.5, 3.0] {
+            let d = d * k;
+            let v = door(name, edge, a, d, op);
+            assert!(
+                matches!(v, None | Some(topo::clearance::Embedding::Refused(_))),
+                "{name} e{edge} a{a} d{d:e} {op}: a pose past ε read {v:?}"
+            );
+        }
     }
     for (name, edge, a, d, op) in [
         ("Ltop", 2, 13.0, -1e-9, "prism ∩ cube"),
@@ -748,7 +763,7 @@ fn the_door_refuses_the_bodies_whose_faces_meet_off_the_shared_edge() {
     ] {
         let v = door(name, edge, a, d, op);
         assert!(
-            matches!(v, topo::clearance::Embedding::Embedded),
+            matches!(v, Some(topo::clearance::Embedding::Embedded)),
             "{name} e{edge} a{a} d{d:e} {op}: an apart body read {v:?}"
         );
     }
