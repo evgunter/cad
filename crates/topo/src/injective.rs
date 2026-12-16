@@ -47390,6 +47390,56 @@ mod presentation_rows {
         }
     }
 
+    #[test]
+    fn review_a_probe_a_refused_radius_or_height_decides_nothing_on_the_cap() {
+        use crate::test_support_fixtures::trv;
+        let ey = Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0));
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::new(iv0(OFF), iv0(0.0), iv0(0.0)), ex(), ey),
+        };
+        let span = (0.2, 3.0);
+        let row = geom_brep::chart_pcurve_over(&spiric(), iv0(span.0), iv0(span.1), &plane, band())
+            .expect("the cap's row");
+        let chart = ChartCurve::of(row, span, false).expect("its chart curve");
+        let Some(Form::Cap { image, .. }) = Form::of(&plane, chart) else {
+            panic!("cap");
+        };
+        let torus = |axis: Vec3<Interval>| Psi::Carrier(Implicit::Torus {
+            c: origin(),
+            axis: geom_core::UnitVec3::checked(axis),
+            major: iv0(2.0),
+            minor: iv0(0.5),
+        });
+        let flat = Psi::Carrier(Implicit::Plane {
+            o: Point3::new(iv0(OFF), iv0(0.0), iv0(0.0)),
+            n: ex(),
+        });
+        let t = iv(span);
+        // Baseline: each reads zero.
+        for psi in [torus(ez()), torus(-ez()), flat] {
+            assert!(is_zero(image.psi(&psi, t).expect("reads"), band()));
+        }
+        for k in 0..3 {
+            let mut im = (*image).clone();
+            let r = im.radii[k];
+            im.radii[k] = trv(geom::mid_param(r.lo(), r.hi()));
+            for psi in [torus(ez()), torus(-ez()), flat] {
+                let v = im.psi(&psi, t);
+                eprintln!("radius {k}: {v:?}");
+                assert!(!v.is_some_and(|v| is_zero(v, band())), "radius {k} refused decides zero");
+                assert!(!v.is_some_and(|v| v.is_certified()), "radius {k}: a certified value");
+            }
+        }
+        // The height ha = a.axis refused: a's z.
+        let mut im = (*image).clone();
+        im.a = Vec3::new(im.a.x, im.a.y, trv(geom::mid_param(im.a.z.lo(), im.a.z.hi())));
+        for psi in [torus(ez()), torus(-ez()), flat] {
+            let v = im.psi(&psi, t);
+            eprintln!("height: {v:?}");
+            assert!(!v.is_some_and(|v| is_zero(v, band())), "height refused decides zero");
+        }
+    }
+
     /// **A spiric's cap bounds its torus's value at each of its points**
     /// ([`CapImage::psi`]): [`spiric`]'s cap on the plane `x = 0.3` over
     /// `t ∈ [−3, 3]`, against [`ring`]`(2)`'s carrier with its axis
