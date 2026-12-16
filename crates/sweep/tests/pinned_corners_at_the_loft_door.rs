@@ -834,25 +834,32 @@ fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns(
 /// which the walk spends where the split halves the rulings: a cut read
 /// off how far the speeds differ in the cell, not off a collapse.
 ///
+/// The elbows asked are those the loft builds: one the loft refuses is
+/// not a body, and which refuse is the row above's. At least the 21 that
+/// build today are asked.
+///
 /// At ε `1e-12` a tilted elbow's cap against its wall refuses on the
 /// departure arm across their rim edge
 /// (`work/embedwalk/a-tilted-circle-elbows-cap-against-its-wall-refuses-departure-at-1e-12.md`):
-/// below `1e-10` that refusal, and no other, passes on a tilted pose.
+/// below `1e-10` that refusal, `Uncertified { a: 1v1, b: 6v1, shared:
+/// Edge(12v1), arm: Departure }`, and no other, passes on a tilted pose.
 #[test]
 fn a_circle_elbows_pinched_wall_is_embedded() {
     use topo::clearance::{
         Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
         embedded,
     };
-    let mixed = [(0.3, 1.2), (0.6, 0.4), (0.6, 1.2), (1.0, 0.4), (1.0, 1.2)];
+    // A key as the refusal prints it: `1v1`, or wrapped in its type.
+    fn is(key: impl core::fmt::Debug, name: &str) -> bool {
+        let key = format!("{key:?}");
+        key == name || key.ends_with(&format!("({name})"))
+    }
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).expect("the witness tolerance has a band");
     let mut wrong = Vec::new();
+    let mut asked = 0;
     for tilt in [0.0f64, 0.3, 0.6, 1.0] {
         for angle in [0.1, 0.4, 1.2] {
-            if mixed.contains(&(tilt, angle)) {
-                continue;
-            }
             for m in [300.0, 1000.0, 3000.0] {
                 let d = m * tol.eps();
                 let axis = [0.0, tilt.cos(), tilt.sin()];
@@ -860,10 +867,12 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
                     &[Affine3::identity(), turn([1.0 + d, 0.0, 0.0], axis, angle)],
                     tol,
                 );
-                let out = loft_body::<f64>(&vec![circle(1.0, 45f64.to_radians()); 2], &ps, 1, tol)
-                    .unwrap_or_else(|e| {
-                        panic!("tilt {tilt}, turn {angle}, d {m} ε: the elbow builds: {e:?}")
-                    });
+                let Ok(out) =
+                    loft_body::<f64>(&vec![circle(1.0, 45f64.to_radians()); 2], &ps, 1, tol)
+                else {
+                    continue;
+                };
+                asked += 1;
                 let of = out.body.geometric();
                 let faces = of.body().faces().map(|(k, _)| k).collect();
                 let report = embedded(
@@ -886,9 +895,9 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
                         Embedding::Refused(EngineRefusal::Uncertified {
                             a,
                             b,
-                            shared: SharedCell::Edge(_),
+                            shared: SharedCell::Edge(ref e),
                             arm: CertificateArm::Departure,
-                        }) if a != b
+                        }) if is(a, "1v1") && is(b, "6v1") && is(e, "12v1")
                     );
                 if !(matches!(report.verdict, Embedding::Embedded) || cap_against_wall) {
                     wrong.push(format!(
@@ -899,6 +908,7 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
             }
         }
     }
+    assert!(asked >= 21, "the 21 elbows that build are asked: {asked}");
     assert!(
         wrong.is_empty(),
         "the valid elbows are embedded: {wrong:#?}"

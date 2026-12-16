@@ -4150,8 +4150,10 @@ struct Window<'b, T: Real> {
     placed: Option<ReadThrough<T>>,
     u: (f64, f64),
     v: (f64, f64),
-    /// **The chart's singular set in the window** ([`singular_lines`]):
-    /// what the touching split reads a collapse off ([`Axes::Metric`]).
+    /// **The carrier's singular set** ([`singular_lines`]): what the
+    /// touching split reads a collapse off ([`Axes::Metric`]). It is the
+    /// carrier's, not clipped to the window: a line outside the window
+    /// meets none of its cells.
     singular: Vec<(Axis, (f64, f64))>,
     /// **The body the face is read from**, which [`cell_region`](crate::cell_region::cell_region) reads
     /// the face's region off: a cell the door decides
@@ -4687,6 +4689,13 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
 /// spline net's collapsed side is its side of the knot domain, which is
 /// the window's. `chart` is the carrier as the window reads it, which a
 /// sheet apex's latitude is read off.
+///
+/// The analytic points' latitudes are also spelled by
+/// [`crate::chart::Chart::poles`], at `f64` and with no spline side; this
+/// reading needs them enclosed, and the sides, so it does not read them
+/// from there
+/// (`work/embedwalk/a-charts-singular-latitudes-are-spelled-twice-in-topo.md`).
+/// A pole's enclosure is the widened latitude's end ([`full_latitude`]).
 fn singular_lines<T: Real>(
     stored: &Surface<T>,
     chart: &Surface<Interval>,
@@ -4695,6 +4704,7 @@ fn singular_lines<T: Real>(
     use core::f64::consts::FRAC_PI_2;
     use geom_brep::chart_singularity::Singularity;
     use geom_brep::ssi::ChartEnd;
+    let (south, north) = full_latitude();
     let sheet_apex = || match chart {
         Surface::Spindle { sheet, .. } => {
             let at = geom::sheet_apex(sheet.major_radius(), sheet.minor_radius()).v;
@@ -4705,8 +4715,8 @@ fn singular_lines<T: Real>(
     geom_brep::chart_singularity::singular_points(stored)
         .into_iter()
         .map(|(which, _)| match which {
-            Singularity::North => (Axis::V, (FRAC_PI_2, FRAC_PI_2.next_up())),
-            Singularity::South => (Axis::V, ((-FRAC_PI_2).next_down(), -FRAC_PI_2)),
+            Singularity::North => (Axis::V, (FRAC_PI_2, north)),
+            Singularity::South => (Axis::V, (south, -FRAC_PI_2)),
             Singularity::Apex => (Axis::V, (0.0, 0.0)),
             Singularity::SheetApexUp => (Axis::V, sheet_apex()),
             Singularity::SheetApexDown => {
@@ -6423,17 +6433,18 @@ enum Axes {
     /// [`TURN_FLOOR`] or more along one axis only, that axis, whatever its
     /// metres: this outranks the collapse rule below. Else, where the
     /// cell meets its chart's singular set ([`meets_singular_set`]: a
-    /// sphere's pole, a cone's apex, a spline net's collapsed side), the
+    /// sphere's pole, a cone's or a spindle sheet's apex, a spline net's
+    /// collapsed side), the
     /// relative rule: there the length across shrinks to nothing with
     /// the length along, so metres alone would only ever halve toward the
     /// collapse and never narrow the turn the certificates need. Else the
     /// axis of greatest extent in metres at the cell's centre, since the
     /// certificates mostly fail on what the surface does along its
     /// length, not across a narrow strip. Where an axis's speed is small
-    /// but has a floor in the cell, as across a loft wall's short
-    /// rulings, metres stop narrowing that axis once the cell is about as
-    /// long as the floor's scale, and cut across the rulings, not along
-    /// them.
+    /// but has a floor in the cell, as along a loft wall's short rulings,
+    /// metres halve the other axis, keeping each ruling whole in a cell,
+    /// until the cell is about as long as a ruling; only then do they
+    /// halve the rulings.
     Metric,
 }
 
@@ -6490,7 +6501,8 @@ fn direction(d: Vec3<Interval>) -> Option<[f64; 3]> {
 /// chooses an axis and no verdict (an axis that cannot be bisected ends
 /// in a refusal, never an acceptance), so it reads at `f64`; a line
 /// with a direction that does not normalise turns `0`, and the metric
-/// rule's own collapse reading takes it.
+/// rule's next reading takes it: the relative rule where the cell meets
+/// the singular set ([`meets_singular_set`]), metres elsewhere.
 fn turn_of(ds: [Option<[f64; 3]>; 3]) -> f64 {
     let angle = |a: [f64; 3], b: [f64; 3]| {
         Real::acos((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).clamp(-1.0, 1.0))
@@ -6543,10 +6555,22 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
 }
 
 /// Whether `cell` of `root` meets its chart's singular set
-/// ([`Window::singular`]): a closed cell and an enclosed line meet where
-/// their ranges on the line's axis overlap.
+/// ([`Window::singular`], [`meets`]).
+///
+/// It reads only what [`geom_brep::chart_singularity::singular_points`]
+/// reports. A collapse the reader does not report is cut by metres: a
+/// face whose apex vertex is in band of the cone's apex but not on it,
+/// or a spline side collapsed only to its rounding, not to one stored
+/// point
+/// (`work/embedwalk/a-collapse-the-chart-reader-does-not-report-is-cut-by-metres.md`).
 fn meets_singular_set<T: Real>(cell: Cell, root: &Window<'_, T>) -> bool {
-    root.singular.iter().any(|&(axis, (lo, hi))| {
+    meets(&root.singular, cell)
+}
+
+/// Whether `cell` meets any of `lines`: a closed cell and an enclosed
+/// line meet where their ranges on the line's axis overlap.
+fn meets(lines: &[(Axis, (f64, f64))], cell: Cell) -> bool {
+    lines.iter().any(|&(axis, (lo, hi))| {
         let (a, b) = cell.along(axis);
         a <= hi && lo <= b
     })
@@ -11838,7 +11862,9 @@ mod turn_rows {
     }
 
     /// A direction that does not normalise (a collapsed side) turns the
-    /// line nothing, and the metric rule's collapse reading takes it.
+    /// line nothing, and the metric rule's next reading takes it: the
+    /// relative rule where the cell meets the singular set, metres
+    /// elsewhere.
     #[test]
     fn a_collapsed_direction_turns_nothing() {
         let zero = Interval::from_bounds(0.0, 0.0);
@@ -11918,10 +11944,6 @@ mod collapse_rows {
             ("south pole", &ball, pole_face),
         ] {
             let w = window_of(body, face, Which::First, None).unwrap();
-            assert!(
-                !w.singular.is_empty(),
-                "{what}: the window holds its singular point"
-            );
             let (lo, hi) = w.v;
             let at = (lo, lo + (hi - lo) / 32.0);
             let off = (at.1, lo + (hi - lo) / 16.0);
@@ -11936,6 +11958,140 @@ mod collapse_rows {
                 "{what}: the cell off the singular point is cut by metres"
             );
         }
+    }
+
+    /// A cell `w` wide about `at` on `axis`, over `across` on the other.
+    fn cell_on(axis: Axis, at: f64, w: f64, across: (f64, f64)) -> Cell {
+        let along = (at - w / 2.0, at + w / 2.0);
+        let (u, v) = match axis {
+            Axis::U => (along, across),
+            Axis::V => (across, along),
+        };
+        Cell {
+            u,
+            v,
+            enc: Point3::<f64>::origin().map(|x| Interval::from_bounds(x, x)),
+            capped: false,
+        }
+    }
+
+    /// The most distance from the first point to any other, along the
+    /// iso at `at` on `axis`, over `across`.
+    fn spread(stored: &geom::Surface<f64>, axis: Axis, at: f64, across: (f64, f64)) -> f64 {
+        let points: Vec<_> = (0..=8)
+            .map(|i| across.0 + (across.1 - across.0) * f64::from(i) / 8.0)
+            .map(|t| match axis {
+                Axis::U => stored.eval(at, t),
+                Axis::V => stored.eval(t, at),
+            })
+            .collect();
+        points
+            .iter()
+            .map(|p| (*p - points[0]).norm())
+            .fold(0.0, f64::max)
+    }
+
+    /// **A spindle sheet's apexes and a spline net's collapsed sides are
+    /// read as the lines the carrier collapses on.** Each line
+    /// [`super::singular_lines`] gives is checked against the carrier:
+    /// along it the surface is one point. A cell about the line meets
+    /// the singular set and one off it does not ([`super::meets`]).
+    /// - A lemon's and an apple's sheet: the two apexes at `v = ±v*`,
+    ///   one each side of the equator.
+    /// - A bilinear net collapsed on each of its four sides in turn, its
+    ///   `u` and `v` knot domains different: each net gives one line, and
+    ///   the four lines are the four sides.
+    ///
+    /// Red if an arm reads the wrong axis, the wrong end or the wrong
+    /// sign, or if no cell ever meets the set.
+    #[test]
+    fn a_sheet_apex_and_a_collapsed_side_are_the_lines_their_carriers_collapse_on() {
+        use geom::{Frame, NurbsSurface, SpindleSheet, Surface};
+        use geom_core::Vec3;
+        use geom_core::spline::{KnotVector, Knots};
+
+        use super::{meets, singular_lines};
+        let tol = Tol::witness();
+        let lift = |s: &Surface<f64>| s.map_scalar(geom_core::lift::Embed);
+        let mid = |(lo, hi): (f64, f64)| geom::mid_param(lo, hi);
+
+        for (what, major) in [("lemon", -0.5), ("apple", 0.4)] {
+            let stored = Surface::Spindle {
+                frame: Frame::new(
+                    Point3::new(0.0, 0.0, 0.0),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                sheet: SpindleSheet::fixture(major, 1.0, tol),
+            };
+            let turn = (0.0, TURN);
+            let lines = singular_lines(&stored, &lift(&stored), (turn, (-3.0, 3.0)));
+            assert_eq!(lines.len(), 2, "{what}: two apexes, {lines:?}");
+            let (up, down) = (mid(lines[0].1), mid(lines[1].1));
+            assert!(
+                lines.iter().all(|l| l.0 == Axis::V) && up > 0.0 && down == -up,
+                "{what}: the apexes at v = ±v*, {lines:?}"
+            );
+            for at in [up, down] {
+                let off = spread(&stored, Axis::V, at, turn);
+                assert!(off < 1e-12, "{what}: v {at} is one point, {off}");
+                assert!(meets(&lines, cell_on(Axis::V, at, 1e-3, turn)));
+            }
+            assert!(
+                !meets(&lines, cell_on(Axis::V, 0.0, up, turn)),
+                "{what}: the equator's cell meets no apex"
+            );
+        }
+
+        let knots =
+            |lo: f64, hi: f64| Knots::from(KnotVector::clamped(vec![lo, lo, hi, hi], 1).unwrap());
+        let (u, v) = ((0.5, 2.0), (-1.0, 3.0));
+        let corners = [
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(0.0, 1.0, 0.3),
+            Point3::new(1.0, 0.0, 0.2),
+            Point3::new(1.2, 1.1, 0.5),
+        ];
+        let mut sides = Vec::new();
+        for (keep, onto) in [(0, 1), (2, 3), (0, 2), (1, 3)] {
+            let mut control = corners.to_vec();
+            control[onto] = control[keep];
+            let net =
+                NurbsSurface::new(knots(u.0, u.1), knots(v.0, v.1), control, vec![1.0; 4]).unwrap();
+            let stored = Surface::Nurbs(std::sync::Arc::new(net));
+            let lines = singular_lines(&stored, &lift(&stored), (u, v));
+            assert_eq!(
+                lines.len(),
+                1,
+                "points {keep} and {onto}: one side, {lines:?}"
+            );
+            let (axis, (lo, hi)) = lines[0];
+            assert_eq!(lo, hi, "a side is one knot");
+            let (span, across) = match axis {
+                Axis::U => (u, v),
+                Axis::V => (v, u),
+            };
+            assert!(
+                lo == span.0 || lo == span.1,
+                "{axis:?} {lo}: an end of its domain"
+            );
+            let off = spread(&stored, axis, lo, across);
+            assert!(
+                off < 1e-14,
+                "points {keep} and {onto}: {axis:?} {lo} is one point, {off}"
+            );
+            let w = (span.1 - span.0) / 8.0;
+            assert!(meets(&lines, cell_on(axis, lo, w, across)));
+            assert!(!meets(&lines, cell_on(axis, mid(span), w, across)));
+            sides.push((axis, lo));
+        }
+        sides.sort_by(|a, b| format!("{a:?}").cmp(&format!("{b:?}")));
+        sides.dedup();
+        assert_eq!(
+            sides.len(),
+            4,
+            "the four nets collapse the four sides: {sides:?}"
+        );
     }
 }
 
