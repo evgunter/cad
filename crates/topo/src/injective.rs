@@ -18875,10 +18875,27 @@ fn sign_on(
                             value,
                             psi.gradient_norm()
                         );
-                        if std::env::var_os("TMP_MEMBER").is_some() {
-                            on.holds(&at_v, false)
-                        } else {
-                            by_value
+                        let mutant = std::env::var("TMP_MUTANT").unwrap_or_default();
+                        match mutant.as_str() {
+                            "member" => on.holds(&at_v, false),
+                            "nograd" => listed && value.is_some_and(|x| is_zero(x, band)),
+                            "nocert" => {
+                                listed
+                                    && value.is_some_and(|x| {
+                                        let x = x / psi.gradient_norm();
+                                        -band.zero() <= x.lo() && x.hi() <= band.zero()
+                                    })
+                            }
+                            "atv" => {
+                                let Psi::Graph { root, .. } = psi else {
+                                    unreachable!()
+                                };
+                                listed
+                                    && psi.graph_value(*root).is_some_and(|x| {
+                                        is_zero(x / psi.gradient_norm(), band)
+                                    })
+                            }
+                            _ => by_value,
                         }
                     } else {
                         by_value
