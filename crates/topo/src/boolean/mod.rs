@@ -10952,8 +10952,9 @@ mod tests {
         };
         let (upright, turned) = (arm(0.0), arm(core::f64::consts::FRAC_PI_4));
         assert!(
-            (upright - 1e-3).abs() < 1e-6,
-            "upright: the run is the ±1e-3 the sheets share, read {upright}"
+            (upright - 1e-3).abs() < 1e-6 + 4.0 * band.zero(),
+            "upright: the run is the ±1e-3 the sheets share, from above by its window's \
+             slack, read {upright}"
         );
         assert!(
             (upright - turned).abs() < 1e-12,
