@@ -254,8 +254,8 @@
 //! graph, and the corner the partner presents is read where it is. Where
 //! the graph runs on along a next edge, `γ` is not shown continuous at
 //! the vertex, and a corner past it on the run's side is held only to
-//! within the step the two edges' end tolerances allow there
-//! ([`Psi::corner_value`]). No separator reads a corner by membership.
+//! within the step there, about `|∇ψ|`'s spread times the two edges' end
+//! tolerances as a distance ([`Psi::corner_value`]). No separator reads a corner by membership.
 //!
 //! A plane concedes the band on a shared edge it holds only to the band
 //! ([`Banded`]): a second shared line whose direction's enclosure may
@@ -17652,10 +17652,14 @@ impl Psi {
         })
     }
 
-    /// **`ψ` at a corner box `p`**, where it is read ([`sign_on`]'s
-    /// [`Zero::Point`]): [`Self::value`] under a separator with a closed
-    /// form; under the graph, read off its root `q` as
-    /// `m·w − (t·w)·slope`, `w = p − q`.
+    /// **`ψ` at a corner box `p`**, where it is read: [`Self::value`]
+    /// under a separator with a closed form; under the graph, read off its
+    /// root `q` as `m·w − (t·w)·slope`, `w = p − q`. Its one reader is
+    /// [`sign_on`]'s [`Zero::Point`] arm under a separator the engine
+    /// built (`on` given), which asks the vertex listed and divides by
+    /// `|∇ψ|`. The carrier arm (`on` `None`) reads [`Self::value`], which
+    /// answers nothing for the graph: a root reading there would decide a
+    /// corner with no listing and no gradient.
     ///
     /// **Why that holds `ψ` under the graph, and where.** `ψ` is zero at
     /// the root. On the edge's own piece and its extension past the piece
@@ -17670,10 +17674,13 @@ impl Psi {
     /// **Where the graph runs on along a next edge** ([`graph_run`]), `γ`
     /// past the vertex is that edge's graph, and the two edges' carriers
     /// meet there only within their end tolerances, so `γ` is not shown
-    /// continuous at `s(V)`: it may step there by up to `|m|` times the
-    /// two tolerances. A corner whose `s` lies past `s(V)`, on the run's
-    /// side, is then held by this reading only to within that step, as
-    /// the membership reading it replaced held it
+    /// continuous at `s(V)`. The two graphs' points there differ by some
+    /// `Δ`, `|Δ| ≤ tol_e + tol_o`, so `ψ` may step there by
+    /// `(m − γ′(ξ)·t)·Δ`, at most `sup |∇ψ|·(tol_e + tol_o)`: after the
+    /// division by `|∇ψ|`, a distance slack of about
+    /// `(|∇ψ|_hi / |∇ψ|_lo)·(tol_e + tol_o)`. A corner whose `s` lies past
+    /// `s(V)`, on the run's side, is then held by this reading only to
+    /// within that step, as the membership reading it replaced held it
     /// (`work/embedchart/the-graph-separators-corner-value-on-a-run-is-not-shown-across-the-junction.md`).
     fn corner_value(&self, p: Point3<Interval>) -> Option<Interval> {
         match *self {
@@ -18882,7 +18889,7 @@ fn sign_on(
                             .is_some_and(|x| is_zero(x / psi.gradient_norm(), band))
                 }
                 None => psi
-                    .corner_value(p.corner(*s, *t))
+                    .value(p.corner(*s, *t))
                     .is_some_and(|x| is_zero(x, band)),
             };
             if !zero {
@@ -28558,7 +28565,9 @@ mod presentation_rows {
     /// read (the `40ε` leg signs), or if a value that does not certify is
     /// decided by its ends (a root whose height is `trv` signs). Not
     /// signed where the graph lists another vertex: red if the listing is
-    /// not asked.
+    /// not asked. Not signed in the carrier arm (`on` `None`), a corner
+    /// `100ε` off a graph with `m` `10⁻³` long: red if that arm reads the
+    /// graph's root.
     #[test]
     fn a_corner_point_is_read_zero_by_its_value_off_the_graphs_root() {
         let eps = Tol::witness().eps();
@@ -28623,6 +28632,14 @@ mod presentation_rows {
         assert!(
             !signed(&graph(1.0, origin()), &listing(2)),
             "a corner on the graph at a vertex the graph does not list"
+        );
+        // The carrier arm (`on` `None`) reads no graph: a corner 100ε off
+        // a graph whose `m` is 10⁻³ long would read zero there, undivided
+        // and unlisted.
+        let root = Point3::new(iv0(-100.0 * eps), iv0(0.0), iv0(0.0));
+        assert!(
+            sign_on(&graph(1e-3, root), None, &quadrant, None, band()).is_none(),
+            "a corner under the graph in the carrier arm"
         );
     }
 
