@@ -324,10 +324,10 @@ impl<T: Decide> FaceRun<T> {
         // A face its boundary bounds lies within its boundary's hull: a
         // locus outside it is off the face, and the face reads no run off
         // it.
-        if let (AlongDomain::Hull, Some((lo, hi))) = (boundary.along, across_hull) {
-            if (lo - at - slack).structure_positive() || (at - hi - slack).structure_positive() {
-                return Err(SharedRun::Unread(RunUnread::LocusOff));
-            }
+        if let (AlongDomain::Hull, Some((lo, hi))) = (boundary.along, across_hull)
+            && ((lo - at - slack).structure_positive() || (at - hi - slack).structure_positive())
+        {
+            return Err(SharedRun::Unread(RunUnread::LocusOff));
         }
         let domain = match boundary.along {
             AlongDomain::Hull => Some((a_lo + tol, a_hi - tol)),

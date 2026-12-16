@@ -852,35 +852,52 @@ fn a_disc_on_the_plate_is_confirmed_at_rest_over_the_faces_meet() {
 ///
 /// With the second rod 3e-5 tall, the phases whose seam lies on the
 /// ruling, (0, 0) and (0, π/2), still refuse at the sector side reading
-/// wherever its 1.8e-9 is in band (the default ε; at 1e-12 they build;
-/// at 1e-6 the strip is some thirty ε long, a pose of its own, not read),
-/// which levers its second order at each bound's own reach (the row
-/// `the-tangent-lump-levers-its-second-order-at-a-bounds-own-reach`):
-/// pinned as they stand, so that row's fix moves them.
+/// wherever its 1.8e-9 is in band and the strip is long against ε (the
+/// default ε; at 1e-12 the sagitta is definite and they build), which
+/// levers its second order at each bound's own reach (the row
+/// `the-tangent-lump-levers-its-second-order-at-a-bounds-own-reach`). At
+/// ε 1e-6 the strip is thirty ε long, three bands: (0, 0) refuses
+/// `ClassificationInvariant` at the line touch's ends (the row
+/// `a-short-rod-touching-along-a-ruling-refuses-classification-invariant-at-1e-6`)
+/// and the other phases build. Each is pinned as it stands, so the rows'
+/// fixes move them.
 #[test]
 fn two_rods_touching_along_a_ruling_build_at_every_seam_phase() {
     use core::f64::consts::FRAC_PI_2;
+    // What the union does.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Reads {
+        Builds,
+        /// Refuses at the sector side reading, in band.
+        RefusesSector,
+        /// Refuses `ClassificationInvariant` at the line touch's ends.
+        RefusesInvariant,
+    }
     // The lump's second order at the strip's length, κ_rel·h²/2 at
-    // κ_rel = 4: in band at the default ε, definite at 1e-12.
+    // κ_rel = 4: in band at the default ε and at 1e-6, definite at 1e-12.
+    // A strip under a hundred ε long is a pose of its own (at 1e-6).
     let band = geom_core::Band::linear(Tol::witness()).expect("the witness band");
     let strip_in_band = 2.0 * 3e-5_f64.powi(2) < band.escalate();
+    let strip_short = 3e-5 < 100.0 * band.zero();
+    let seam_on_ruling = match (strip_short, strip_in_band) {
+        (true, _) => Reads::RefusesInvariant,
+        (false, true) => Reads::RefusesSector,
+        (false, false) => Reads::Builds,
+    };
+    let seam_off_one = if !strip_short && strip_in_band {
+        Reads::RefusesSector
+    } else {
+        Reads::Builds
+    };
     let cases = [
-        (1.0, (0.0, 0.0), true),
-        (1.0, (0.0, FRAC_PI_2), true),
-        (1.0, (FRAC_PI_2, FRAC_PI_2), true),
-        (3e-5, (0.0, 0.0), !strip_in_band),
-        (3e-5, (0.0, FRAC_PI_2), !strip_in_band),
-        (3e-5, (FRAC_PI_2, FRAC_PI_2), true),
+        (1.0, (0.0, 0.0), Reads::Builds),
+        (1.0, (0.0, FRAC_PI_2), Reads::Builds),
+        (1.0, (FRAC_PI_2, FRAC_PI_2), Reads::Builds),
+        (3e-5, (0.0, 0.0), seam_on_ruling),
+        (3e-5, (0.0, FRAC_PI_2), seam_off_one),
+        (3e-5, (FRAC_PI_2, FRAC_PI_2), Reads::Builds),
     ];
-    // The 3e-5 rod is the strip the lump row is about at the default ε;
-    // at 1e-6 it is some thirty ε long, a pose of its own.
-    let default_eps = Tol::witness().eps() == 1e-9;
-    for (h, (pa, pb), builds) in cases {
-        if h < 1.0 && !default_eps && !strip_in_band {
-            // At 1e-12 the strip's sagitta is definite and the union builds.
-        } else if h < 1.0 && !default_eps {
-            continue;
-        }
+    for (h, (pa, pb), reads) in cases {
         let what = format!("h {h}, seam phases ({pa}, {pb})");
         let doc = ProfileDoc::empty_derived("seamed-rods", Tol::witness());
         let rod_at = |doc: ProfileDoc, cx: f64, phase: f64, length: f64| {
@@ -912,12 +929,27 @@ fn two_rods_touching_along_a_ruling_build_at_every_seam_phase() {
         );
         let (doc, u) = union_over(doc, &[a, b]);
         let ev = run(&doc);
-        if !builds {
-            let refused = failure(&ev, u).unwrap_or_else(|| panic!("{what}: the union refuses"));
+        let eps = band.zero();
+        if reads == Reads::RefusesSector {
+            let refused = failure(&ev, u)
+                .unwrap_or_else(|| panic!("{what}: at ε {eps} the union refuses at the lump"));
             let text = format!("{refused:?}");
             assert!(
                 text.contains("Coincidence(TangentSide") && text.contains("tangent_sector_order2"),
-                "{what}: the sector side reading refuses: {text}"
+                "{what}: at ε {eps} the sector side reading refuses, its sagitta at the \
+                 strip's length in band: {text}"
+            );
+            continue;
+        }
+        if reads == Reads::RefusesInvariant {
+            let refused = failure(&ev, u).unwrap_or_else(|| {
+                panic!("{what}: at ε {eps} the strip is under a hundred ε long and refuses")
+            });
+            let text = format!("{refused:?}");
+            assert!(
+                text.contains("two edges touching along a line are read at other than their two ends"),
+                "{what}: at ε {eps} the strip, three bands long, refuses at the line touch's ends \
+                 (a-short-rod-touching-along-a-ruling-refuses-classification-invariant-at-1e-6): {text}"
             );
             continue;
         }

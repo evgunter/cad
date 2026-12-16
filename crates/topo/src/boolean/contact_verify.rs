@@ -333,6 +333,9 @@ enum SecondArm<T: geom_core::Real> {
     Sliver(Indeterminate),
 }
 
+/// The caps [`table_extent`] reads: `(extent, second, far)`.
+type TableCaps<T> = (geom_core::Lever<T>, SecondArm<T>, Option<SecondArm<T>>);
+
 /// The caps on the table's lever arms ([`tangent_table`]), `(extent,
 /// second, far)`: the first caps every arm but the second order's, and
 /// the second is the second order's ([`SecondArm`]), at the near end of
@@ -355,7 +358,7 @@ fn table_extent<T: Decide>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
     reach: Option<TouchReach<T>>,
-) -> Result<(geom_core::Lever<T>, SecondArm<T>, Option<SecondArm<T>>), Uncertified> {
+) -> Result<TableCaps<T>, Uncertified> {
     let locus = geom_brep::edge_extent_sup(carrier, t0, t1);
     let Some(reach) = reach else {
         return Ok((locus, SecondArm::Beside(locus), None));

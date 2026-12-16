@@ -11448,8 +11448,8 @@ mod tests {
 
     /// **A wall wrapping back to just short of the ruling meets the bore
     /// only on it** ([`geom_brep::FaceRun::of_chart`]; the delta review's
-    /// Q5): the unit wall over angles (−6.28, 0), which leaves the ruling,
-    /// wraps, and comes back to 0.0032 rad short of it on the other side,
+    /// Q5): the unit wall over angles (−(2π − 0.0032), 0), which leaves the
+    /// ruling, wraps, and comes back to 0.0032 rad short of it on the other side,
     /// against the bore over (0, 0.3) on that side, δ ten and a hundred
     /// bands, its seam turned 0 and 1 rad; and the mirror pose. The wall
     /// ends on the ruling and holds only the side away from the bore, so
@@ -11465,7 +11465,8 @@ mod tests {
         });
         for bands in [10.0, 100.0] {
             let d = bands * band.escalate();
-            for windows in [((-6.28, 0.0), (0.0, 0.3)), ((0.0, 6.28), (-0.3, 0.0))] {
+            let wrap = core::f64::consts::TAU - 3.2e-3;
+            for windows in [((-wrap, 0.0), (0.0, 0.3)), ((0.0, wrap), (-0.3, 0.0))] {
                 for phi in [0.0, 1.0] {
                     let ((a, fa), (b, fb)) = seamed_bore(d, windows, phi);
                     let run = run_across((&a, fa), (&b, fb), &line);
