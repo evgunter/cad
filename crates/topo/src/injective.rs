@@ -17596,6 +17596,12 @@ enum Psi {
         slope: Interval,
         /// The edge's parameters `γ` is its graph over.
         piece: (f64, f64),
+        /// **A root**: the carrier's point at a parameter in `piece`,
+        /// where `ψ` vanishes; `V`'s end parameter, held to the piece,
+        /// where the graph lists a vertex `V`, and the piece's middle
+        /// elsewhere ([`graphs_of`]). [`Psi::graph_value`] reads `ψ`
+        /// off it.
+        root: Point3<Interval>,
     },
 }
 
@@ -17643,6 +17649,29 @@ impl Psi {
             }
             Self::Graph { .. } => return None,
         })
+    }
+
+    /// **`ψ` under the graph at a box `p`, read off its root `q`**:
+    /// `m·w − (t·w)·slope`, `w = p − q`. For any point of `p` and the
+    /// root's true point, `ψ` is zero at the root, and `γ` moves from
+    /// `s(q)` to `s(p)` by `γ′(ξ)·t·w` for some `γ′` in `slope` (the
+    /// mean value theorem: `γ` is continuous, its slopes in `slope`
+    /// inside its piece and along its extension past it alike), so
+    /// `ψ(p) = m·w − γ′(ξ)·(t·w)`, which this encloses. Its width is
+    /// the slope's times `|t·w|`, so it is tight about a root near `p`
+    /// and loose far from one: the reading of a corner at the vertex
+    /// the root is read at ([`sign_on`]). `None` under every other
+    /// separator, whose value is [`Self::value`].
+    fn graph_value(&self, p: Point3<Interval>) -> Option<Interval> {
+        match *self {
+            Self::Graph {
+                m, t, slope, root, ..
+            } => {
+                let w = p - root;
+                Some(m.dot(w) - t.dot(w) * slope)
+            }
+            Self::Linear { .. } | Self::Carrier(_) => None,
+        }
     }
 
     /// **`ψ`'s rate along `v` over a box**: `∇ψ(q)·v` for every `q` in
@@ -18827,20 +18856,18 @@ fn sign_on(
         }
         Zero::Point(s, t, v) => {
             // The corner as presented, by `ψ`'s value over `|∇ψ|` decided
-            // within ε, at a vertex the separator lists; the graph's by
-            // membership (the module docs, "A corner at a listed vertex").
+            // within ε, at a vertex the separator lists; the graph's read
+            // off its root at that vertex (the module docs, "A corner at a
+            // listed vertex").
             let zero = match on {
                 Some(on) => {
                     let at_v = Along::at(*v);
-                    match psi {
-                        Psi::Graph { .. } => on.holds(&at_v, false),
-                        Psi::Linear { .. } | Psi::Carrier(_) => {
-                            (on.holds(&at_v, false) || on.banded(&at_v))
-                                && psi
-                                    .value(p.corner(*s, *t))
-                                    .is_some_and(|x| is_zero(x / psi.gradient_norm(), band))
-                        }
-                    }
+                    let value = match psi {
+                        Psi::Graph { .. } => psi.graph_value(p.corner(*s, *t)),
+                        Psi::Linear { .. } | Psi::Carrier(_) => psi.value(p.corner(*s, *t)),
+                    };
+                    (on.holds(&at_v, false) || on.banded(&at_v))
+                        && value.is_some_and(|x| is_zero(x / psi.gradient_norm(), band))
                 }
                 None => psi
                     .value(p.corner(*s, *t))
@@ -21681,6 +21708,23 @@ fn graph_pieces<'a>(
     let middle = at(geom::mid_param(piece.0, piece.1));
     let q0 = pmid(carrier.eval(middle));
     let (hx, hy) = (heading(px, q0)?, heading(py, q0)?);
+    // The root `ψ` is read off at a corner ([`Psi::graph_value`]): the
+    // carrier at `V`'s end parameter held to the piece, where `V` is
+    // listed (the nearer of a closed edge's two), so that a corner at
+    // `V` is read across no more than its own offset from it; the
+    // piece's middle elsewhere. Any parameter in the piece is a root.
+    let held = |u: f64| u.max(piece.0).min(piece.1);
+    let root = vertices
+        .first()
+        .and_then(|&v| {
+            [(e.ends[0], span.0), (e.ends[1], span.1)]
+                .into_iter()
+                .filter(|&(w, _)| w == v)
+                .map(|(_, u)| (held(mid(u)), (held(mid(u)) - mid(u)).abs()))
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+        })
+        .map_or(middle, |(u, _)| at(u));
+    let root = carrier.eval(root);
     let d = arc_deriv(carrier, piece);
     // The graph over `t`: `t` is a choice, not a premise. Whichever it
     // is, the edge's advance along it over the piece is decided here, the
@@ -21701,7 +21745,13 @@ fn graph_pieces<'a>(
             .into_iter()
             .flatten()
             .try_fold(slope, |slope, s| Some(hull(slope, s?)))?;
-        Some(Psi::Graph { m, t, slope, piece })
+        Some(Psi::Graph {
+            m,
+            t,
+            slope,
+            piece,
+            root,
+        })
     };
     // At a run, first `t` square to both faces' leaving directions, so
     // neither face's rate across the graph turns on its slope; then, and
@@ -22320,6 +22370,7 @@ mod presentation_rows {
             t: Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             slope: Interval::from_bounds(0.25, 0.5),
             piece: (0.0, 1.0),
+            root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
         };
         let p = origin();
         let along_t = graph.rate(p, Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)));
@@ -36350,6 +36401,7 @@ mod presentation_rows {
             t: y,
             slope: iv0(0.0),
             piece: (-1.0, 1.0),
+            root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
         };
         let on = On {
             edges: vec![edge(10)],
@@ -45743,6 +45795,7 @@ mod presentation_rows {
             t: Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)),
             slope: iv0(0.0),
             piece,
+            root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
         };
         let one = on(vec![rim], false);
         assert!(
@@ -45818,6 +45871,7 @@ mod presentation_rows {
             t: Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             slope: iv0(0.0),
             piece: (0.0, 1.0),
+            root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
         };
         assert_eq!(
             signed(&plane, Some(&on), &p, Some(&exact), arm(1.0), band()),
@@ -48331,6 +48385,7 @@ mod presentation_rows {
             t: ez(),
             slope: iv0(0.0),
             piece: (0.0, 1.0),
+            root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
         };
         assert!(wall_side(2.0).psi(&graph).is_none(), "no graph separator");
     }
@@ -50423,6 +50478,7 @@ mod presentation_rows {
                 t: Vec3::new(iv0(-s1), iv0(c1), iv0(0.0)),
                 slope: iv0(0.0),
                 piece,
+                root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
             },
             On {
                 edges: vec![edge(10)],
@@ -50958,6 +51014,7 @@ mod presentation_rows {
             t: ex(),
             slope: iv0(0.0),
             piece,
+            root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
         };
         let on = On {
             edges: vec![edge(1)],
@@ -55173,6 +55230,7 @@ mod rate_rows {
                 t: t.map(iv0),
                 slope: Interval::from_bounds(s0, s1),
                 piece: (0.0, 1.0),
+                root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
             };
             let rate = psi.rate(pt(o()), v.map(iv0));
             for k in 0..=4 {
@@ -55297,6 +55355,7 @@ mod rate_rows {
             t: t.map(iv0),
             slope,
             piece: (0.0, 1.0),
+            root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
         };
         let w = |x: Interval| x.hi() - x.lo();
         let rate = psi.rate(pt(o()), v);
@@ -55359,6 +55418,7 @@ mod rate_rows {
             t,
             slope,
             piece: (0.0, 1.0),
+            root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
         };
         let per_component = (square - t * slope).norm();
         let norm = graph(square).gradient_norm();
@@ -55403,6 +55463,7 @@ mod rate_rows {
             t: long,
             slope,
             piece: (0.0, 1.0),
+            root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
         }
         .gradient_norm();
         for i in 0..=20 {
@@ -58978,6 +59039,7 @@ mod margin_reach_rows {
             t: va([1.0, 0.0, 0.0]),
             slope: Interval::from_bounds(0.0, 1.0),
             piece: (0.0, 1.0),
+            root: Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
         };
         let worth = graph.lipschitz().expect("a certified slope");
         assert!(
