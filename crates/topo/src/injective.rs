@@ -10268,6 +10268,8 @@ fn next_image(surface: &Surface<Interval>, o: &Rim, band: Band) -> Option<Box<Ne
     let form = form_of(surface, o, band)?;
     Some(Box::new(NextImage {
         form,
+        // A parameter read: the span is the edge's lifted one, which
+        // `clearance`'s `boundary_of` admits only where it certifies.
         t: (span.0.lo(), span.1.hi()),
     }))
 }
@@ -10907,6 +10909,10 @@ impl CapImage {
             return None;
         };
         let (radii, [p0, pm, pa]) = chart.cap()?;
+        // A selection: it admits a form and decides nothing. Every value
+        // `psi` forms names all three radii, and each is decided through
+        // `over`, which asks, or `is_zero`, whose `decide` refuses a value
+        // that does not certify.
         if (radii[0] - radii[1]).lo() <= 0.0 || radii[1].lo() <= 0.0 {
             return None;
         }
@@ -10959,6 +10965,9 @@ impl CapImage {
                 let perp = |w| off_axis(w, axis);
                 let (p0, pm, pa) = (perp(w0), perp(self.m), perp(self.a));
                 let (h0, hm, ha) = (w0.dot(axis), self.m.dot(axis), self.a.dot(axis));
+                // A choice of the height's sign: `e2` names `ha`, so a
+                // height that does not certify reaches `over(spine, small)`,
+                // which asks and refuses it.
                 let sigma = if ha.lo() > 0.0 {
                     1.0
                 } else if ha.hi() < 0.0 {
