@@ -156,6 +156,7 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + Bounds>(
     // Every window off the face, an identity: the first the face may hold
     // refuses, whatever an earlier one read ([`climb`], [`Answering::Any`]);
     // a window whose ball reads in band is kept by its standing.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let held = climb(Answering::Any, windows.iter().copied(), |w| {
         Rung::holds(
             window_off_face(y, face, surface, span, w.window, band).map(|off| !off),
@@ -574,6 +575,7 @@ fn ball_clear_at<T: Decide, S: Decide>(
     // Every boundary member clear of the ball, an identity: any member not
     // clear answers `false`, whatever an earlier member read ([`climb`],
     // [`Answering::Any`]); a member in band is kept by its standing.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let not_clear = climb(Answering::Any, f.boundary(), |member| {
         let clear_of_ball = match member {
             BoundaryMember::Isolated { point, .. } => {

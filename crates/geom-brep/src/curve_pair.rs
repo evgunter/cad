@@ -183,13 +183,13 @@ pub enum MeetFault {
 
 impl MeetFault {
     /// What this refusal is to a ladder over the readings that meet it
-    /// ([`crate::ladder::Refusal`]): its group's ([`MeetKind::refusal`]).
+    /// ([`geom_core::ladder::Refusal`]): its group's ([`MeetKind::refusal`]).
     ///
     /// # Errors
     ///
-    /// [`crate::ladder::Aborts`] for a carrier the arm misread or two
+    /// [`geom_core::ladder::Aborts`] for a carrier the arm misread or two
     /// readings that contradict: a kernel fault, never a pose.
-    pub fn refusal(&self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         self.kind().refusal()
     }
 }
@@ -215,16 +215,16 @@ pub enum MeetKind {
 }
 
 impl MeetKind {
-    /// What this group is to a ladder ([`crate::ladder::Refusal`]): an
+    /// What this group is to a ladder ([`geom_core::ladder::Refusal`]): an
     /// escalation or a touch ranked by its margin, an unread reading as
     /// it stands ([`MeetUnread::refusal`]), a kernel fault an abort. The
     /// one table of a meeting refusal's standing.
     ///
     /// # Errors
     ///
-    /// [`crate::ladder::Aborts`] for a kernel fault.
-    pub fn refusal(self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
-        use crate::ladder::{Aborts, Refusal};
+    /// [`geom_core::ladder::Aborts`] for a kernel fault.
+    pub fn refusal(self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::Escalated(diag) | Self::Touch(diag) => Ok(Refusal::Margin(diag)),
             Self::Unread(why) => why.refusal(),
@@ -267,13 +267,13 @@ impl MeetUnread {
     ///
     /// # Errors
     ///
-    /// [`crate::ladder::Aborts`] where the finder's does
+    /// [`geom_core::ladder::Aborts`] where the finder's does
     /// ([`Unsettled::refusal`]).
-    pub fn refusal(self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
+    pub fn refusal(self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         match self.0 {
             MeetFault::Unsettled(why) => why.refusal(),
             MeetFault::Unwalked(why) => Ok(why.refusal()),
-            MeetFault::Unsupported { .. } => Ok(crate::ladder::Refusal::Limit),
+            MeetFault::Unsupported { .. } => Ok(geom_core::ladder::Refusal::Limit),
             MeetFault::Escalated(_)
             | MeetFault::Touch(_)
             | MeetFault::Desync
@@ -311,15 +311,15 @@ impl MeetUnread {
     }
 
     /// The recourse its rendering ends with: its standing's
-    /// ([`crate::ladder::Refusal::recourse`]). A reason that aborts is a
+    /// ([`geom_core::ladder::Refusal::recourse`]). A reason that aborts is a
     /// payload that mixes classes and aborts until it is split (a meeting
     /// at a spline's crease): its ending is the unbuilt split's, no way
     /// through yet, not a kernel defect.
     #[must_use]
-    pub fn recourse(self) -> crate::ladder::Ending {
+    pub fn recourse(self) -> geom_core::ladder::Ending {
         match self.refusal() {
             Ok(standing) => standing.recourse(),
-            Err(crate::ladder::Aborts) => crate::ladder::Ending::NotYet,
+            Err(geom_core::ladder::Aborts) => geom_core::ladder::Ending::NotYet,
         }
     }
 }

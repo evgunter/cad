@@ -287,6 +287,7 @@ pub(crate) fn ladder<T: geom_brep::ScalarLanes, S, E: From<LadderRefusal>>(
 ) -> Result<Reading<S>, E> {
     let (cells, mut witness) = cells(body, faces, band).map_err(E::from)?;
     let (mut on_boundary, mut in_band) = (0, 0);
+    // any-climb: pin — a_cylinder_wall_turned_off_the_ruling_is_no_tangency
     let climbed = climb_evidence(Answering::Any, cells, |cell| {
         witness_rung(witness(cell), &mut probe, (&mut on_boundary, &mut in_band))
     });
@@ -354,6 +355,7 @@ pub(crate) fn ladder_agreeing<T: geom_brep::ScalarLanes, S, E: From<LadderRefusa
         by_rung[cell.rung()].push(cell);
     }
     for rung in by_rung {
+        // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
         let climbed = geom_core::ladder::climb_agreeing(
             rung,
             |cell| witness_rung(witness(cell), &mut probe, (&mut 0, &mut 0)),
@@ -763,6 +765,7 @@ fn insides_at<T: Decide + crate::props::AtRestPolicy>(
         .filter(|&(t, _)| t != i && may_enclose(t));
     // `Witness` read the other way up from the witness ladder's table
     // (`witness_rung`): here `On` answers and a side passes.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let on = climb_evidence(Answering::Any, probed, |(t, other)| {
         match Witness::of(point_in_solid_faces(body, &other.sel, q, band, tol)) {
             Ok(Witness::Side(side)) => {

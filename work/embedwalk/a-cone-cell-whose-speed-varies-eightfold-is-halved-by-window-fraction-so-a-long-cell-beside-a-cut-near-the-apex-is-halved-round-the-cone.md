@@ -2,12 +2,15 @@
 id: a-cone-cell-whose-speed-varies-eightfold-is-halved-by-window-fraction-so-a-long-cell-beside-a-cut-near-the-apex-is-halved-round-the-cone
 kind: issue
 title: A cone cell whose speed varies eightfold is halved by window fraction, so a long cell beside a cut near the apex is halved round the cone while its length down the ruling stays thousands of bands
-status: open
+status: closed
 opened: 2026-12-15
 priority: P1
 cost: H
 design: true
 refs: [a-cell-holding-its-faces-whole-closed-boundary-is-never-halved-past-the-lean-bound, a-needle-cone-cut-a-hundred-thousand-eps-from-its-apex-is-refused-against-its-cut-ellipse-in-cells-a-few-bands-across]
+closed: 2026-12-16
+branch: embedwalk/loft-cut
+pr: 9448
 ---
 
 
@@ -100,3 +103,41 @@ red on main at the default ε (49710720739). It was written into
 `embedwalk/funnel-rest-probe-headd`. That branch is deleted, but the
 row is recoverable from PR 9447's commit `8d5f6e9d00`.
 
+
+## Resolution (2026-12-16, PR 9448, `embedwalk/loft-cut`)
+
+Closed by the change that closed
+`a-loft-wall-pinched-to-a-few-hundred-eps-reads-crosses-against-itself-within-the-band`.
+`split_axis` (`Axes::Metric`) no longer reads a collapse off an eightfold
+speed ratio. It takes the window-fraction rule only where the cell
+meets the chart's singular set (`singular_lines`: a pole, a cone or
+spindle apex, a spline's collapsed side). Every other cell is cut by its
+metres at its centre. This is the third candidate above in its plainest
+form: the fraction is kept for a cell that meets the collapse, and
+dropped for a cell that only lies near it.
+- A cone cell that meets the apex line keeps the fraction, which
+  narrows its turn. The five cone rows the reach rule reddened stay
+  green at the default ε, `1e-6` and `1e-12`.
+- A cone cell beside a cut near the apex is cut down the ruling. That is
+  the "speed at the centre" reading this row measured (49711912722).
+
+The pin, `sweep`
+`the_walk_cuts_where_its_cells_read::a_needle_cone_cut_near_its_apex_is_embedded_below_the_cut`
+(from `8d5f6e9d00`), lands with the change. It is green on the head at
+the default ε (22 s), `1e-6` and `1e-12` (91 s). It is red on the base
+rule (173 s) and under the per-surface mutant (49757540218).
+
+The witness's census, on the reviewer's runs, all 8 poses below the
+cut:
+- default ε: 8/8 `Embedded` (49741211280);
+- `1e-6`: 8/8 `Embedded` (49744235867);
+- `1e-12`: 7 refuse `Uncertified { 2v1, 4v3, Edge(4v3), Departure }` and
+  1 is `Embedded` (49741220083). On the base, all 8 refuse
+  `Budget(Pairs)` (49748636556).
+
+The `1e-12` residue is the depth-floor class of EMBEDCONE's
+`a-needle-cone-cut-a-hundred-thousand-eps-from-its-apex-is-refused-against-its-cut-ellipse-in-cells-a-few-bands-across`:
+the cone's cells reach the floor about ten bands across, still unparted
+from the ellipse's. No design question remains here. A collapse the
+chart reader does not report is the subject of
+`a-collapse-the-chart-reader-does-not-report-is-cut-by-metres`.

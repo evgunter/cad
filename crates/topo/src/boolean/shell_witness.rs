@@ -94,7 +94,7 @@ use crate::solid_contain::{
     PointInSolidError, SolidContainment, operand_faces, point_in_solid, point_in_solid_faces,
 };
 use crate::stands::{LadderRefusal, Strict, Witness, ladder};
-use geom_brep::ladder::Ranked;
+use geom_core::ladder::Ranked;
 
 /// What the ladder read off a complex: the first decisive witness's
 /// side, `In` or `Out`, or the tally of a complex none decided.
@@ -548,7 +548,7 @@ mod tally_rows {
     use crate::boolean::{PointInSolidError, SolidContainment};
     use crate::entity::FaceKey;
     use crate::stands::{Strict, Tally, Witness};
-    use geom_brep::ladder::Ranked;
+    use geom_core::ladder::Ranked;
 
     /// **A refusal about one witness lets the next decide**: a face the
     /// door cannot read near it, a volume that could not side its rays,
