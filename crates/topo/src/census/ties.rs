@@ -189,7 +189,12 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                     Ok(Lie::AtAPoint) if !cites_a_decision(&row.cites) => {
                         unread(UnreadTie::EdgeMeetingUndecided)
                     }
-                    Ok(Lie::AtAPoint) => match meeting_of(body, (a, b), band) {
+                    Ok(Lie::AtAPoint) => match meeting_of(
+                        body,
+                        geo.get_or_init(|| super::snapshot(body)),
+                        (a, b),
+                        band,
+                    ) {
                         Ok(meeting) => {
                             meetings.push((solid, record.cells(), meeting));
                             None
@@ -328,46 +333,42 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     out
 }
 
-/// **The meeting of two line edges a record ties at a point**, as the
-/// census reads it ([`super::Meeting::Cross`]): its point, where the two
-/// lines cross ([`super::cross_point`]), and each edge's parameter there
-/// on its carrier.
+/// **The meeting of two edges a record ties at a point**, as the census's
+/// one reading of a pair takes it ([`super::edges_meet`], the reading the
+/// boolean's door decided the meeting by): its point and each edge's
+/// parameter there, the edges in the reading's key order. The gate
+/// solves nothing of its own: the meeting is read first, so a decision
+/// the edges no longer bear refuses as that, whatever the edges are.
 ///
 /// # Errors
 ///
-/// - [`UnreadTie::EdgePointOffPlanes`] where either edge is no line
-///   between planar faces;
-/// - [`UnreadTie::EdgeMeetingUnread`] where the census does not read the
-///   two meeting at one point inside both: the decision the record cites
-///   is not the edges' meeting now.
+/// - [`UnreadTie::EdgeMeetingNotOne`] where the reading finds more than
+///   one meeting, or cannot show the one it finds is the only one;
+/// - [`UnreadTie::EdgeMeetingUnread`] where it finds the two apart or
+///   along a run, or does not decide: the decision the record cites is
+///   not the edges' meeting now;
+/// - [`UnreadTie::EdgePointOffPlanes`] where the meeting reads at one
+///   point and either edge is no line between planar faces.
 fn meeting_of<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
+    geo: &super::Geo<T>,
     (a, b): (EdgeKey, EdgeKey),
     band: Band,
 ) -> Result<MeetingTie<T>, UnreadTie> {
-    if !line_between_planes(body, a) || !line_between_planes(body, b) {
+    let read = super::edges_meet(body, geo, (a, b), band).map_err(|why| match why {
+        super::EdgesUnread::NotOne => UnreadTie::EdgeMeetingNotOne,
+        super::EdgesUnread::Finding(_) => UnreadTie::EdgeMeetingUnread,
+    })?;
+    let super::EdgesMeeting::Point(met) = read.meeting else {
+        return Err(UnreadTie::EdgeMeetingUnread);
+    };
+    if !read.edges.iter().all(|&e| line_between_planes(body, e)) {
         return Err(UnreadTie::EdgePointOffPlanes);
     }
-    let (Some(ga), Some(gb)) = (edge_geo(body, a), edge_geo(body, b)) else {
-        return Err(UnreadTie::EdgeMeetingUnread);
-    };
-    let mut errors = Vec::new();
-    let Some(Some(super::Meeting::Cross(_))) = super::ee_meeting(&ga, &gb, band, &mut errors)
-    else {
-        return Err(UnreadTie::EdgeMeetingUnread);
-    };
-    let at = super::cross_point(&ga, &gb).ok_or(UnreadTie::EdgeMeetingUnread)?;
-    let param = |e: EdgeKey| {
-        let line = body.edge(e)?.certified()?.carrier().as_line()?;
-        Some(line.param(at))
-    };
-    let (Some(pa), Some(pb)) = (param(a), param(b)) else {
-        return Err(UnreadTie::EdgeMeetingUnread);
-    };
     Ok(MeetingTie {
-        edges: [a, b],
-        at,
-        params: [pa, pb],
+        edges: read.edges,
+        at: met.point,
+        params: met.params,
     })
 }
 
@@ -929,6 +930,44 @@ mod kind_rows {
             super::end_to_end(&arcs, (a0, a1), &[], band),
             Err(UnreadTie::EdgeCurve),
             "two arcs along one circle"
+        );
+        // Two arcs of two unit circles a unit apart, crossing twice, at
+        // (1/2, ±√3/2): the one reading finds two meetings, so a decided
+        // meeting of them names no one point, whatever their faces.
+        let mut twice = Body::<f64>::new();
+        for origin in [Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)] {
+            crate::test_support_fixtures::cyl_wall_sheet(
+                &mut twice,
+                crate::test_support_fixtures::CylFrame {
+                    origin,
+                    ..crate::test_support_fixtures::CylFrame::canonical(1.0)
+                },
+                (0.1, 6.1),
+                (0.0, 1.0),
+                Tol::witness(),
+            );
+        }
+        let floors: Vec<_> = twice
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                !super::edge_is_line(&twice, e)
+                    && <[_; 2]>::from(crate::query::edge_ends(&twice, e))
+                        .iter()
+                        .all(|&v| {
+                            twice
+                                .vertex_points()
+                                .any(|(w, p)| w == v && p.z.abs() < 1e-12)
+                        })
+            })
+            .collect();
+        let [c0, c1] = floors[..] else {
+            panic!("each sheet has one bottom arc: {floors:?}");
+        };
+        assert_eq!(
+            super::meeting_of(&twice, &super::super::snapshot(&twice), (c0, c1), band).err(),
+            Some(UnreadTie::EdgeMeetingNotOne),
+            "two arcs crossing twice"
         );
         // The cube's edge `ox` against the face `far` off `o`: its end `x`
         // is a corner of `far` or not, so one end is named at most; a

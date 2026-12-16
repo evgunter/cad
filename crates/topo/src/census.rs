@@ -1648,24 +1648,17 @@ fn meeting_point<T: Real>(geo: &Geo<T>, (p, q): (EntityId, EntityId)) -> Option<
     match (p, q) {
         (EntityId::Vertex(v), _) | (_, EntityId::Vertex(v)) => geo.vmap.get(&v).copied(),
         (EntityId::Edge(a), EntityId::Edge(b)) => {
-            cross_point(line_edge(geo, a)?, line_edge(geo, b)?)
+            let (a, b) = (line_edge(geo, a)?, line_edge(geo, b)?);
+            let k = a.dir.get().dot(b.dir.get());
+            let w = a.p0 - b.p0;
+            let s = (k * b.dir.get().dot(w) - a.dir.get().dot(w)) / (T::one() - k.powi(2));
+            bounded(a.p0 + a.dir.get() * s)
         }
         (EntityId::Edge(e), EntityId::Face(f)) | (EntityId::Face(f), EntityId::Edge(e)) => {
             line_plane(e, f)
         }
         _ => None,
     }
-}
-
-/// **Where two line edges cross**: the point of `a`'s line nearest
-/// `b`'s, the one place two lines a crossing reading met
-/// ([`Meeting::Cross`]) are read to meet. `None` where it is unbounded
-/// (two parallel lines).
-fn cross_point<T: Real>(a: &EdgeGeo<T>, b: &EdgeGeo<T>) -> Option<Point3<T>> {
-    let k = a.dir.get().dot(b.dir.get());
-    let w = a.p0 - b.p0;
-    let s = (k * b.dir.get().dot(w) - a.dir.get().dot(w)) / (T::one() - k.powi(2));
-    bounded(a.p0 + a.dir.get() * s)
 }
 
 /// `p` where its coordinates are bounded: a division by a parallel pair's
@@ -12528,13 +12521,24 @@ fn edges_meet<T: geom::StoresFoot>(
     };
     if let (Some(ex), Some(ey)) = (geo.line_edge(x), geo.line_edge(y)) {
         return match ee_meeting(ex, ey, band, &mut errors) {
-            Some(Some(Meeting::Cross(margin))) => read(EdgesMeeting::Point(PointMeeting {
-                margin,
-                #[cfg(any(test, feature = "test-support"))]
-                point: ee_cross_point(ex, ey),
-                #[cfg(not(any(test, feature = "test-support")))]
-                scalar: core::marker::PhantomData,
-            })),
+            Some(Some(Meeting::Cross(margin))) => {
+                let point = ee_cross_point(ex, ey);
+                let param = |e: EdgeKey| {
+                    edge_line_span(body, e)
+                        .map(|(line, _)| line.param(point))
+                        .ok_or(EdgesUnread::Finding(ValidationError::CensusUnsupported {
+                            subject: CensusSubject::Entity(EntityId::Edge(e)),
+                            cause: CensusUnsupportedCause::CurvedEdge(
+                                crate::validate::EdgeTangentUnread::NoCurve,
+                            ),
+                        }))
+                };
+                read(EdgesMeeting::Point(PointMeeting {
+                    margin,
+                    point,
+                    params: [param(x)?, param(y)?],
+                }))
+            }
             Some(Some(Meeting::Overlap(span, _))) => read(EdgesMeeting::Along(Run::Lines(span))),
             Some(None) => read(EdgesMeeting::Nowhere),
             None => Err(finding(errors)),
@@ -12549,10 +12553,8 @@ fn edges_meet<T: geom::StoresFoot>(
                 let m = all.swap_remove(0);
                 read(EdgesMeeting::Point(PointMeeting {
                     margin: m.margin,
-                    #[cfg(any(test, feature = "test-support"))]
                     point: m.point,
-                    #[cfg(not(any(test, feature = "test-support")))]
-                    scalar: core::marker::PhantomData,
+                    params: [m.params.0, m.params.1],
                 }))
             }
             Some(_) => Err(EdgesUnread::NotOne),
@@ -12592,17 +12594,19 @@ pub(crate) enum Run<T: Real> {
 /// ([`EdgesMeeting::Point`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PointMeeting<T: Real> {
-    /// The margin the meeting was decided by: all a reader of the
-    /// meeting takes (the boolean's door, which cites it).
+    /// The margin the meeting was decided by: what the boolean's door
+    /// cites.
     pub(crate) margin: MarginDiag,
-    /// Where they meet, for a test's reading of the pair alone
-    /// ([`crate::test_support::edges_meet_at_a_point`]): for two lines,
-    /// the first's point nearest the second's line.
-    #[cfg(any(test, feature = "test-support"))]
+    /// Where they meet: for two lines, the first's point nearest the
+    /// second's line ([`ee_cross_point`]); for a curved pair, where the
+    /// carriers' meeting put it. The at-rest gate keeps each face's run
+    /// from it (`ties::self_ties`).
     pub(crate) point: Point3<T>,
-    #[cfg(not(any(test, feature = "test-support")))]
-    #[doc(hidden)]
-    pub(crate) scalar: core::marker::PhantomData<T>,
+    /// The meeting's parameter on each edge's carrier, in
+    /// [`EdgePairReading::edges`]' order: a line's the point's
+    /// projection onto its stored line, a curve's where the carriers'
+    /// meeting put it. The question cuts each edge's rim there.
+    pub(crate) params: [T; 2],
 }
 
 /// Why [`edges_meet`] gave no reading.
@@ -25167,12 +25171,14 @@ mod edges_meet_rows {
         );
     }
 
-    /// **The confirm and the carry read a pair through [`edges_meet`]
-    /// alone.** The record's confirm (`confirm_edge_edge`) dispatches
-    /// through it and spells neither lane; the carry's placement
-    /// (`boolean::records::landings`) reads two minted edges through the
-    /// confirm's door to it; the boolean's door reads none. Red where a
-    /// reader spells the lanes again.
+    /// **The confirm, the carry and the gate read a pair through
+    /// [`edges_meet`] alone.** The record's confirm (`confirm_edge_edge`)
+    /// dispatches through it and spells neither lane; the carry's
+    /// placement (`boolean::records::landings`) reads two minted edges
+    /// through the confirm's door to it; the boolean's door reads none;
+    /// and the at-rest gate's reading of a decided meeting
+    /// (`ties::meeting_of`) takes its point and parameters from it,
+    /// solving for neither. Red where a reader spells the lanes again.
     #[test]
     fn the_confirm_and_the_carry_read_an_edge_pair_through_one_function() {
         let body_of = |src: &'static str, start: &str| -> &'static str {
@@ -25198,8 +25204,21 @@ mod edges_meet_rows {
             landings.contains(".edges_meet(x, y)"),
             "the carry reads two minted edges through it"
         );
+        let ties = include_str!("census/ties.rs");
+        let gate = body_of(ties, "fn meeting_of<");
+        assert!(
+            gate.contains("super::edges_meet(body, geo"),
+            "the gate reads a decided meeting through the one reading"
+        );
+        for solve in ["cross_point", ".param(", "ee_meeting"] {
+            assert!(
+                !gate.contains(solve),
+                "the gate solves for no point or parameter of its own: {solve}"
+            );
+        }
         let ops = include_str!("boolean/ops.rs");
         for lane in lanes {
+            assert!(!gate.contains(lane), "the gate spells no lane: {lane}");
             assert!(
                 !confirm.contains(lane),
                 "the confirm spells no lane: {lane}"

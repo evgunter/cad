@@ -2821,7 +2821,9 @@ fn a_decided_crossing_is_read_at_its_point_and_a_stale_one_refuses() {
     let [m] = crossing.ties.meetings.as_slice() else {
         panic!("one meeting tie: {crossing:?}");
     };
-    assert_eq!(m.edges, edges, "the record's edges, in its order");
+    let mut want = edges;
+    want.sort();
+    assert_eq!(m.edges, want, "the record's edges, in key order");
     assert!(
         (m.at - Point3::new(0.5, 0.0, 0.0)).norm() < 1e-12,
         "at the crossing: {m:?}"
@@ -2832,4 +2834,39 @@ fn a_decided_crossing_is_read_at_its_point_and_a_stale_one_refuses() {
         Some(crate::UnreadTie::EdgeMeetingUnread),
         "a decision the edges no longer meet at: {stale:?}"
     );
+}
+
+/// **The gate reads a decided crossing as the door reads it**
+/// (`census::edges_meet`, the one reading): the crossing of
+/// [`crossing_parts`], asked of the confirm's door the boolean's carry
+/// decides a minted meeting through (`RecordConfirm::edges_meet`) and of
+/// the gate (`census::self_ties`, a decided record), in either order of
+/// the record's edges: one pair, in key order, at one point with the
+/// same two parameters, bit for bit.
+#[test]
+fn the_gate_reads_a_decided_crossing_as_the_door_reads_it() {
+    use crate::props::AtRestPolicy;
+    let (body, [a, b]) = crossing_parts(0.0, &[]);
+    let confirm =
+        crate::census::RecordConfirm::of(&body, band(), <f64 as AtRestPolicy>::region_lane());
+    let door = confirm
+        .edges_meet(b, a)
+        .unwrap_or_else(|_| panic!("the door reads the pair"));
+    let crate::census::EdgesMeeting::Point(met) = door.meeting else {
+        panic!("the door reads one point");
+    };
+    for (x, y) in [(a, b), (b, a)] {
+        let records = decided(&[(crate::Cell::Edge(x), crate::Cell::Edge(y))]);
+        let read = crate::census::self_ties(&body, &records, false, band());
+        let [m] = read.ties.meetings.as_slice() else {
+            panic!("one meeting tie: {read:?}");
+        };
+        assert_eq!(m.edges, door.edges, "the reading's key order");
+        assert!(
+            m.at.equals_exactly(met.point)
+                && m.params.map(f64::to_bits) == met.params.map(f64::to_bits),
+            "the door's point and parameters: {m:?} against {:?}",
+            (met.point, met.params)
+        );
+    }
 }
