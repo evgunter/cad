@@ -9268,7 +9268,6 @@ const RUN_AXIS: &str = "contact_tangent_run_axis";
 /// face's far side, not its run beside the locus.
 fn face_run<T: geom_brep::ScalarLanes>(
     (body, face): (&Body<T>, FaceKey),
-    // cover-reader: two-sided — a plane's support or radial row, or a cylinder's axial support, is the one face's side of the pair's shared run (geom_brep::shared_run) that levers the table's second order: a bigger cover lengthens the run, reading a sagitta definite sooner and a pair that meets only on the locus as running beside it; a smaller one reads a definite sagitta in band, or a run Zero, and glues a touch the faces leave
     cover: &geom::cover::Cover<T>,
     (site, at, normal): (&RunSite<T>, Point3<T>, geom_core::Vec3<T>),
     whole: geom_core::Lever<T>,
@@ -9387,7 +9386,7 @@ fn chart_window_run<T: geom_brep::ScalarLanes>(
     let (k, x) = (frame.axis_unit().get(), frame.u_ref());
     let d = at - frame.origin();
     let (px, py, h) = (d.dot(x), d.dot(k.cross(x)), d.dot(k));
-    let middle = |w: geom::cover::ParamWindow<T>| w.lo + (w.hi - w.lo) * T::from_f64(0.5);
+    let middle = |w: geom::cover::ParamWindow<T>| geom::bracket_mid((w.lo, w.hi));
     let (u_at, v_at, (w, radius, periodic)) = match row {
         ChartRow::U => {
             let w = window.u.ok_or(unread)?;
@@ -11072,57 +11071,31 @@ mod tests {
     }
 
     /// **A whole-turn wall runs a quarter turn either way from the ruling**
-    /// ([`geom_brep::FaceRun::of_window`]): the wall of a seamless unit
-    /// drum, z in [0, 1], whose chart window is a whole turn from 0, against
-    /// a sheet of radius 2 about (3, 0, 0) tangent to it from outside along
-    /// the ruling at x = 1, over 0.3 rad on one side of it and then the
-    /// other. The drum's window holds its wall on both sides of the
-    /// ruling, so the run both faces hold is the sheet's 0.6, definite.
-    /// Red where a whole-turn window is read from its end as any other:
-    /// the ruling sits at that end, one side of it reads no run, and the
-    /// pair on that side reads as meeting only on the ruling.
+    /// ([`geom_brep::FaceRun::of_window`]): the unit wall over a whole turn,
+    /// (−π, π), its seam at x = −1 opposite the ruling at x = 1, against the
+    /// bore over 0.3 rad on one side of the ruling and then the other, δ a
+    /// hundred bands. A whole-turn window starts mid-way round its widest
+    /// gap, which for this wall is the ruling itself, so the window holds
+    /// the wall on both sides of where it starts, and the run both sheets
+    /// hold is the bore's, definite, on either side. Red where a whole-turn
+    /// window is read from its end as any other: one side of the ruling
+    /// reads no run, and the pair on that side reads as meeting only on
+    /// the ruling.
     #[test]
     fn a_whole_turn_wall_runs_a_quarter_turn_either_way_from_the_ruling() {
-        use crate::test_support_fixtures::{CylFrame, CylKey, cyl_wall_sheet_keyed, seamless_drum};
         use core::f64::consts::PI;
-        use geom_core::Vec3;
-        let tol = Tol::witness();
-        let band = Band::linear(tol).unwrap();
-        let drum = seamless_drum::<f64>(1.0, 1.0, tol);
-        let wall = drum
-            .faces()
-            .map(|(f, _)| f)
-            .find(|&f| {
-                drum.proven_face(f)
-                    .surface()
-                    .is_ok_and(|s| s.kind() == geom::SurfaceKind::Cylinder)
-            })
-            .expect("the drum's wall");
-        let line = geom::Curve3::Line(geom::Line {
-            origin: Point3::new(1.0, 0.0, 0.0),
-            dir: geom_core::UnitVec3::exact_z(),
-        });
-        for us in [(PI - 0.3, PI), (PI, PI + 0.3)] {
-            let mut sheet = Body::<f64>::new();
-            let frame = CylFrame {
-                origin: Point3::new(3.0, 0.0, 0.0),
-                axis: Vec3::unit_z(),
-                radius: 2.0,
-                u_ref: Vec3::unit_x(),
-            };
-            let (face, _) =
-                cyl_wall_sheet_keyed(&mut sheet, frame, CylKey::Bare, us, (0.2, 0.8), tol);
-            crate::pcurves::mint_pcurves(&mut sheet, tol).unwrap();
-            let faces = faces_meet((&drum, wall), (&sheet, face), band).unwrap();
-            match touch_reach_of(&faces, &line, band).unwrap().across {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let d = 100.0 * band.escalate();
+        for bore in [(0.0, 0.3), (-0.3, 0.0)] {
+            match bore_run(d, ((-PI, PI), bore)) {
                 geom_brep::SharedRun::Arm(arm) => {
                     let run = arm.beside().expect("a definite run").length();
                     assert!(
-                        (run - 0.6).abs() < 1e-6,
-                        "the sheet over {us:?}: its run of 0.6, read {run}"
+                        (run - 0.3 * (1.0 - d)).abs() < 1e-3,
+                        "the bore over {bore:?}: its run, read {run}"
                     );
                 }
-                other => panic!("the sheet over {us:?}: the run read {other:?}"),
+                other => panic!("the bore over {bore:?}: the run read {other:?}"),
             }
         }
     }

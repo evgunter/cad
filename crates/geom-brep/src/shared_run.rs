@@ -164,7 +164,8 @@ impl<T: Decide> FaceRun<T> {
         periodic: bool,
         band: Band,
     ) -> Result<Self, SharedRun<T>> {
-        let slack = chord_slack(T::from_f64(band.zero()), radius).ok_or(SharedRun::Unread(
+        // cover-reader: namesake — the token is geom_brep's own chord_slack, the window widening's one spelling, which topo's cover door of that name wraps; this reads no cover of topo's
+        let slack = chord_slack(band.zero_width().at::<T>(), radius).ok_or(SharedRun::Unread(
             "a chart window's allowance exceeds what its radius bounds",
         ))?;
         let pad = radius * slack;
