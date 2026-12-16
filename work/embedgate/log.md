@@ -598,3 +598,5 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - 9444: topo shows 12 of the 13 known reds; the merge adds no slow-set scan reds (euler now passes; edge-view is down to carry.rs); face_face_touch the 3 known.
   - SideChange interim is (A), with the P2 row the-at-rest-gate-reads-no-change-of-side-witness; the implementer's P3 duplicate folds into it.
   - It merges after CI.
+- 2026-12-16 02:48Z (orchestrator): the implementer lane found that the slow-set pin record_ties::a_cusp_is_read_only_on_an_edge_both_faces_hold goes red on 9442 (the ci profile skips the slow set). The checkerboard now builds where the pin expected Departure at a span-piece cut, an owed reading (the-question-refuses-faces-meeting-at-a-cut-or-span-piece-of-a-flush-line). That moves refused to built.
+  - The gate lane is to confirm the reading on 9444, re-pin, and run the full slow set before I merge. Implementer: gate-main is abandoned.
