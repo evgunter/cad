@@ -22,15 +22,17 @@ line up. Otherwise the upper end narrows only as fast as the cells
 shrink, or stops at the grids' offset. The lower end reaches the true
 gap within a level or two. So a pair whose least distance is in the
 band reads a bracket across the band's edge rather than wholly in it:
-- **the `0.7Kε` dip, turned, at ε = 1e-12** (`narrow_faces_rows`;
-  trace run 49678716241, MEASUREMENT ONLY): lower end `6.99997e-12`,
-  upper end `7.8e-5`, still halving when the bracket's 4096 pairs run
-  out. It refuses `BracketBudget`.
-- **loose upper ends where the bracket stalls**: the same dip's bracket
-  reads `(3.0e-9, 3.5e-3)` at the default ε; the revolved notch 0.3
-  bands over its plate reads `(3.0e-9, 0.187)`; and two unit bricks'
-  facing faces, `K·ε/2` apart and set `0.3` apart along `y`, read
-  `(5.0e-9, 0.05)` (`clearance::bracket_rows`).
+- **the `3ε` and `0.7Kε` dips, turned** (`narrow_faces_rows`; probe
+  runs 49740348644, 49740357377, 49740368565, MEASUREMENT ONLY): the
+  lower end reads the dip, the upper end about `5.5e-5`, still halving
+  when the bracket's 4096 pairs run out, at every ε. They refuse
+  `BracketBudget`.
+- **loose upper ends where the bracket stalls**: the same dips as built
+  and mirrored read `(3.0e-9, 3.5e-3)` at the default ε; the revolved
+  notch 0.3 bands over its plate reads `(3.0e-9, 0.187)` on `P`
+  against `T`; and two unit bricks' facing faces, `K·ε/2` apart and set
+  `0.3` apart along `y`, read `(5.0e-9, 0.05)`
+  (`clearance::bracket_rows`).
 
 Each refusal is sound, since neither end parts the pair, and each is
 typed as `[tolerance.measure]` reads it. The upper end is what keeps
