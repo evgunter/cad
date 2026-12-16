@@ -319,6 +319,8 @@ pub(crate) fn overlap_as<T: geom_brep::ScalarLanes>(
     one_sense(a, (b, reversed), band)?;
     let mut kept = Evidence::default();
     for (x, y) in [((a, false), (b, reversed)), ((b, reversed), (a, false))] {
+        // question-mark: not-a-search — edge_witness's `?` carries only refusals of the whole
+        // query; its kept ones are in Evidence.
         if edge_witness(x, y, band, &mut kept)? {
             return Ok(true);
         }

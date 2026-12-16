@@ -2271,6 +2271,8 @@ pub(super) fn settle_deferred<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 band,
                 tol,
             )?;
+            // question-mark: not-a-search — settle_deferred's fragment walk: the fragment's own
+            // event, which every later step of the pair needs.
             match settled_on_locus(event, (x, d.x_is, fragment), (y, d.face), declared, band)? {
                 CurvedEvent::None
                 | CurvedEvent::Lies {
@@ -4422,6 +4424,7 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
     })?;
     for m in found {
         let esc_y = |e| esc(e, x_is.other(), face);
+        // question-mark: which — spline_interior: which crossing is the event.
         let on_rim = meeting_on_rim(y, face, &m, band).map_err(esc_y)?;
         let Ok(on_rim) = on_rim else {
             return Err(spline_unsettled(
@@ -4442,6 +4445,7 @@ fn spline_interior<T: Decide + crate::props::AtRestPolicy>(
                 node: None,
             });
         }
+        // question-mark: which — spline_interior: which crossing is the event.
         match crate::spline_region::spline_chart_placement(y, face, m.uv, band).map_err(esc_y)? {
             Some(FaceContainment::In) => {
                 return Ok(CurvedEvent::Pierce {
@@ -5110,6 +5114,7 @@ fn arc_chain_reaches<T: geom::StoresFoot>(
     // A chain visits each edge of `y` at most once.
     let mut at = from;
     for _ in 0..y.edges().count() {
+        // question-mark: not-a-search — arc_chain_reaches' walk reads each step from the last.
         let steps = super::arcs::arcs_along(y, at, dir, band).map_err(escalated)?;
         let [step] = steps[..] else {
             return Ok(false);
@@ -6219,6 +6224,8 @@ fn span_verdict<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossin
             // A touch inside the span on a plane: the graze net, placed at
             // its point and split there where the face holds it.
             FaceMeeting::TouchOnFace(Some((t, p))) if planar => {
+                // question-mark: which — each meeting is placed until the first the face holds:
+                // which crossing is the event.
                 match place_meeting(y, operand, face, surface, p, None, band)? {
                     Placed::At(at, on) => return Ok(SpanVerdict::Pierce { t, p, at, on }),
                     // On the plane, outside the trim: no event here.

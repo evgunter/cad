@@ -7861,6 +7861,10 @@ pub fn embedded<
             return Err("no station of either cell is on its face".into());
         }
         for (stations, distance) in pairs {
+            // question-mark: not-a-search — the station pairs are read in order of their
+            // separation's upper end, and the strict site answers only an upper end within the
+            // band's zero, so a pair it does not answer is followed by none it answers; the `?`
+            // returns the closest unjoined pair's reading, the verifier's answer.
             ask.confirms(distance, band)?;
             if !over.joins(stations[0], stations[1], band) {
                 return Ok(Crossing::Coincidence {

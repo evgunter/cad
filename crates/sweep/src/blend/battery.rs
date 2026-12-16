@@ -3811,6 +3811,7 @@ fn consumption_sweep<T: Decide + Bounds>(
             .filter(|(_, _, role)| !role.is_outer())
             .map(|(lk, _, _)| lk)
             .collect();
+        // question-mark: not-a-search — consumption_sweep strips every face.
         let decided =
             strip_decided(body, chains, face, &rings, band).map_err(|e| screen.stopped(e))?;
         for i in 0..boundary.len() {

@@ -923,6 +923,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         let march_tol = seam_tol(self.ctx.tol, self.band)?;
         for x in [&a.state, &b.state] {
             let sigma = Svd::<M, N>::new(self.sys.jacobian(x)).sigma_min();
+            // question-mark: not-a-search — hermite reads both end states' transversality.
             decide_transversality(self.sys, x, sigma, self.ctx.extent, self.band)?;
         }
         let ta = tangent(self.sys, &a.state, (&self.ctx, self.exit), true);
