@@ -37513,6 +37513,14 @@ mod presentation_rows {
                 axis(0.0, 0.6, 0.8),
             ),
         };
+        let legs = [
+            (0.0, true),
+            (0.5 * eps, true),
+            (2.0 * eps, false),
+            (3.0 * eps, false),
+            (1e-6, false),
+        ];
+        let surfaces: Vec<Surface<Interval>> = legs.iter().map(|&(d, _)| moved(d)).collect();
         let quadrant = |surface| Presented {
             surface,
             map: Map::Affine {
@@ -37537,16 +37545,9 @@ mod presentation_rows {
                 }
             })
         };
-        for (d, apart) in [
-            (0.0, true),
-            (0.5 * eps, true),
-            (2.0 * eps, false),
-            (3.0 * eps, false),
-            (1e-6, false),
-        ] {
-            let surface = moved(d);
+        for (&(d, apart), surface) in legs.iter().zip(&surfaces) {
             assert_eq!(
-                parted(&quadrant(&surface)),
+                parted(&quadrant(surface)),
                 apart,
                 "the quadrant's corner {d:e} inside the circle and under the floor"
             );
