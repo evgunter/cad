@@ -882,8 +882,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        429,
-        182,
+        423,
+        176,
         "Pinned red at main's count since PR 9030 (`oneround/chart-turns`, merged at \
          c460cd0d68): 11 new reads are not yet dispositioned \
          (`work/green/main-red-the-endpoint-census-reads-382-in-topo-injective-against-a-pin-of-372`, \
@@ -920,9 +920,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          change of side's readings (`passes`' stations and `where_it_meets`' pieces, a value \
          that does not certify read as no side and no meeting, and `chart_placement`'s place \
          in the other chart, none where it does not certify, and the box in space it places, \
-         read only where its three coordinates certify), and a shared vertex decided on \
-         both carriers (`on_both_carriers`: the implicit's value at the vertex, no decision \
-         where it does not certify, and the scale read off the same point). The others are \
+         read only where its three coordinates certify). A corner at a shared vertex is \
+         decided on the plane through it by `is_zero`, whose `decide` refuses a value that \
+         does not certify, and reads no endpoint. The others are \
          safe at their sites by four classes. \
          (1) BEHIND AN ASK WHERE THE VALUE WAS MADE: `present_chart_in` reads only lines \
          `placed_line` admits (`Unplaced::Uncertified` refuses the cell), and a singular \
