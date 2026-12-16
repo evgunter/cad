@@ -13530,7 +13530,8 @@ mod one_chart_rows {
 
     /// **A station on the edge of a row's box is not placed.** The
     /// meridian `u = 1.9` at `v = −0.45`, as each face's chain reads it
-    /// (its coordinate line, or its closed form's piece boxes): a station
+    /// (its coordinate line, or its closed form's piece boxes, on
+    /// whichever copy of the chart the face's lift puts it): a station
     /// at the east end of the boxes there is not placed off the face, the
     /// lune's or the rest's; one an ulp east of the lune's is placed off
     /// the lune.
@@ -13546,7 +13547,8 @@ mod one_chart_rows {
                 .rects()
                 .into_iter()
                 .filter(|&((u0, u1), (v0, v1))| {
-                    (u0 - 1.9).abs() < 1e-3 && (u1 - 1.9).abs() < 1e-3 && v0 <= -0.45 && -0.45 <= v1
+                    let near = |u: f64| ((u - 1.9) - ((u - 1.9) / TAU).round() * TAU).abs() < 1e-3;
+                    near(u0) && near(u1) && v0 <= -0.45 && -0.45 <= v1
                 })
                 .map(|((_, u1), _)| u1)
                 .reduce(f64::max)
