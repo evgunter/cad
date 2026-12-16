@@ -10277,6 +10277,8 @@ fn next_image(surface: &Surface<Interval>, o: &Rim, band: Band) -> Option<Box<Ne
     let form = form_of(surface, o, band)?;
     Some(Box::new(NextImage {
         form,
+        // A parameter read: the span is the edge's lifted one, which
+        // `clearance`'s `boundary_of` admits only where it certifies.
         t: (span.0.lo(), span.1.hi()),
     }))
 }
@@ -10916,6 +10918,14 @@ impl CapImage {
             return None;
         };
         let (radii, [p0, pm, pa]) = chart.cap()?;
+        // A selection: it admits a form and decides nothing. Every value
+        // `psi` forms names all three radii, and each is decided through
+        // `over`, which asks, or `is_zero`, whose `decide` refuses a value
+        // that does not certify. Choosing `Cap` over `Row` also takes the
+        // side off the row-only paths (`by_enclosure`, `unsigned_by_row`),
+        // and is no more permissive there: where a radius does not certify,
+        // `psi` refuses, so the carrier arm signs the side no more than it
+        // signs a row.
         if (radii[0] - radii[1]).lo() <= 0.0 || radii[1].lo() <= 0.0 {
             return None;
         }
@@ -10968,6 +10978,9 @@ impl CapImage {
                 let perp = |w| off_axis(w, axis);
                 let (p0, pm, pa) = (perp(w0), perp(self.m), perp(self.a));
                 let (h0, hm, ha) = (w0.dot(axis), self.m.dot(axis), self.a.dot(axis));
+                // A choice of the height's sign: `e2` names `ha`, so a
+                // height that does not certify reaches `over(spine, small)`,
+                // which asks and refuses it.
                 let sigma = if ha.lo() > 0.0 {
                     1.0
                 } else if ha.hi() < 0.0 {
@@ -28325,7 +28338,9 @@ mod presentation_rows {
     /// `3ε` along `±z`, the plane through the vertex still holds the
     /// corner: parted, for it is the corner that is read, not the vertex.
     /// An enclosure `ε` wide about the plane holds the corner within ε:
-    /// parted. Red if the corner is read by membership, or at the
+    /// parted. Stored on the plane with its height refused (`trv`, its ends
+    /// exactly zero), the plane through it does not certify, and the pair
+    /// is not parted. Red if the corner is read by membership, or at the
     /// vertex's stored point, where the plane through it is zero by its
     /// construction (the `2` and `3` legs part); by a rounding's width
     /// (the `0.4`-ulp and `0.5` legs refuse); or if the vertex is decided
@@ -28371,6 +28386,11 @@ mod presentation_rows {
             Interval::from_bounds(-0.5 * eps, 0.5 * eps),
         );
         assert!(stored_at(wide), "an enclosure ε wide about the plane");
+        let refused = Point3::new(iv0(0.0), iv0(0.0), crate::test_support_fixtures::trv(0.0));
+        assert!(
+            !stored_at(refused),
+            "a vertex on the plane whose height does not certify"
+        );
     }
 
     /// **A corner point is read zero under a plane listing its vertex by
@@ -47488,6 +47508,76 @@ mod presentation_rows {
         ] {
             let v = image.psi(&psi, t).expect("a torus or a plane reads");
             assert_eq!(is_zero(v, band()), zero, "{what}: zero {zero}, read {v:?}");
+        }
+    }
+
+    /// **A cap whose radius or height does not certify decides nothing**
+    /// ([`CapImage::of`]'s gate and [`CapImage::psi`]'s sign of the
+    /// height read those ends without asking): the cap of [`spiric`] on
+    /// `x = OFF` reads zero against its torus, either way up, and against
+    /// its plane; each radius in turn, and then the height `a · axis`,
+    /// refused (`trv`, its ends kept), it reads no zero and no certified
+    /// value against any of the three.
+    #[test]
+    fn a_refused_radius_or_height_decides_nothing_on_the_cap() {
+        use crate::test_support_fixtures::trv;
+        let ey = Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0));
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::new(iv0(OFF), iv0(0.0), iv0(0.0)), ex(), ey),
+        };
+        let span = (0.2, 3.0);
+        let row = geom_brep::chart_pcurve_over(&spiric(), iv0(span.0), iv0(span.1), &plane, band())
+            .expect("the cap's row");
+        let chart = ChartCurve::of(row, span, false).expect("its chart curve");
+        let Some(Form::Cap { image, .. }) = Form::of(&plane, chart) else {
+            panic!("cap");
+        };
+        let torus = |axis: Vec3<Interval>| {
+            Psi::Carrier(Implicit::Torus {
+                c: origin(),
+                axis: geom_core::UnitVec3::checked(axis),
+                major: iv0(2.0),
+                minor: iv0(0.5),
+            })
+        };
+        let flat = Psi::Carrier(Implicit::Plane {
+            o: Point3::new(iv0(OFF), iv0(0.0), iv0(0.0)),
+            n: ex(),
+        });
+        let t = iv(span);
+        // Baseline: each reads zero.
+        for psi in [torus(ez()), torus(-ez()), flat] {
+            assert!(is_zero(image.psi(&psi, t).expect("reads"), band()));
+        }
+        for k in 0..3 {
+            let mut im = *image;
+            let r = im.radii[k];
+            im.radii[k] = trv(geom::mid_param(r.lo(), r.hi()));
+            for psi in [torus(ez()), torus(-ez()), flat] {
+                let v = im.psi(&psi, t);
+                assert!(
+                    !v.is_some_and(|v| is_zero(v, band())),
+                    "radius {k} refused decides zero"
+                );
+                assert!(
+                    !v.is_some_and(|v| v.is_certified()),
+                    "radius {k}: a certified value"
+                );
+            }
+        }
+        // The height ha = a.axis refused: a's z.
+        let mut im = *image;
+        im.a = Vec3::new(
+            im.a.x,
+            im.a.y,
+            trv(geom::mid_param(im.a.z.lo(), im.a.z.hi())),
+        );
+        for psi in [torus(ez()), torus(-ez()), flat] {
+            let v = im.psi(&psi, t);
+            assert!(
+                !v.is_some_and(|v| is_zero(v, band())),
+                "height refused decides zero"
+            );
         }
     }
 
