@@ -821,72 +821,67 @@ fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns(
     }
 }
 
-/// **A circle elbow's pinched wall is never read crossing itself.** The
-/// elbow above at `d = 300 ε`: near (1, 0, 0) each wall's rulings are
-/// about `d · angle` long, so two stations of one ruling a few
-/// hundredths of it apart sit under the band. The face joins them along
-/// that ruling, so they are one point of the boundary there, and the
-/// verdict door must not read them as a crossing. In the plane the two
-/// stations share their `u`; tilted 1 rad out of it they differ in `u`
-/// too, and the chart rectangle between them reaches past the band
-/// though the path between them does not. Asked at the gate's budgets,
-/// the door refuses `Budget(Pairs)`: the walk spends the pair budget
-/// splitting at the pinch, where it can neither separate the wall from
-/// itself nor exhibit a crossing (the row's still-open half,
-/// `work/embedwalk/a-loft-wall-pinched-to-a-few-hundred-eps-reads-crosses-against-itself-within-the-band.md`).
-/// `Embedded`, the body's true answer, passes too, so the row does not
-/// go red when that half lands. Red on `Crosses`, a wrong answer on
-/// this valid body, and on any other refusal, which would be a new
-/// reason the door cannot read the elbow.
+/// **A circle elbow's pinched wall is embedded.** Every elbow above
+/// that builds, asked at the gate's budgets. Near (1, 0, 0) each wall's
+/// rulings are about `d · angle` long, so the wall's speed along them is
+/// many times under its speed across, yet never zero: the chart is
+/// regular there, and only a cell cut along the rulings holds two of
+/// their points chart-apart and within the band of each other, which
+/// nothing parts. The touching split cuts such a cell by metres, across
+/// the rulings, where it meets no point of the chart's singular set, and
+/// the monotone arm reads the narrow strips across them. Red on
+/// `Crosses`, a wrong answer on this valid body, and on `Budget(Pairs)`,
+/// which the walk spends where the split halves the rulings: a cut read
+/// off how far the speeds differ in the cell, not off a collapse.
 #[test]
-fn a_circle_elbows_pinched_wall_never_reads_crossing_itself() {
-    use topo::clearance::{
-        Budgets, CellBudget, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
-    };
+fn a_circle_elbows_pinched_wall_is_embedded() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let mixed = [(0.3, 1.2), (0.6, 0.4), (0.6, 1.2), (1.0, 0.4), (1.0, 1.2)];
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).expect("the witness tolerance has a band");
-    for (tilt, angle) in [(0.0f64, 0.1), (0.0, 1.2), (1.0, 0.1)] {
-        let d = 300.0 * tol.eps();
-        let axis = [0.0, tilt.cos(), tilt.sin()];
-        let ps = places(
-            &[Affine3::identity(), turn([1.0 + d, 0.0, 0.0], axis, angle)],
-            tol,
-        );
-        let out = loft_body::<f64>(&vec![circle(1.0, 45f64.to_radians()); 2], &ps, 1, tol)
-            .unwrap_or_else(|e| panic!("tilt {tilt}, turn {angle}: the elbow builds: {e:?}"));
-        let of = out.body.geometric();
-        let faces = of.body().faces().map(|(k, _)| k).collect();
-        let report = embedded(
-            &of,
-            faces,
-            band,
-            Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-                max_cell_pairs: 65_536,
-            },
-        );
-        println!(
-            "[pinched elbow] tilt {tilt}, turn {angle}: {:?} {:?}",
-            report.verdict, report.receipt
-        );
-        assert!(
-            !matches!(report.verdict, Embedding::Crosses(_)),
-            "tilt {tilt}, turn {angle}: the valid elbow is read crossing itself: {:?}",
-            report.verdict
-        );
-        assert!(
-            matches!(
-                report.verdict,
-                Embedding::Embedded
-                    | Embedding::Refused(EngineRefusal::Budget {
-                        stop: CellBudget::Pairs { .. },
-                        ..
-                    })
-            ),
-            "tilt {tilt}, turn {angle}: the elbow is embedded or spends the pair budget: {:?}",
-            report.verdict
-        );
+    let mut wrong = Vec::new();
+    for tilt in [0.0f64, 0.3, 0.6, 1.0] {
+        for angle in [0.1, 0.4, 1.2] {
+            if mixed.contains(&(tilt, angle)) {
+                continue;
+            }
+            for m in [300.0, 1000.0, 3000.0] {
+                let d = m * tol.eps();
+                let axis = [0.0, tilt.cos(), tilt.sin()];
+                let ps = places(
+                    &[Affine3::identity(), turn([1.0 + d, 0.0, 0.0], axis, angle)],
+                    tol,
+                );
+                let out =
+                    loft_body::<f64>(&vec![circle(1.0, 45f64.to_radians()); 2], &ps, 1, tol)
+                        .unwrap_or_else(|e| {
+                            panic!("tilt {tilt}, turn {angle}, d {m} ε: the elbow builds: {e:?}")
+                        });
+                let of = out.body.geometric();
+                let faces = of.body().faces().map(|(k, _)| k).collect();
+                let report = embedded(
+                    &of,
+                    faces,
+                    band,
+                    Budgets {
+                        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                        max_cell_pairs: 65_536,
+                    },
+                );
+                println!(
+                    "[pinched elbow] tilt {tilt}, turn {angle}, d {m} ε: {:?} {:?}",
+                    report.verdict, report.receipt
+                );
+                if !matches!(report.verdict, Embedding::Embedded) {
+                    wrong.push(format!(
+                        "tilt {tilt}, turn {angle}, d {m} ε: {:?}",
+                        report.verdict
+                    ));
+                }
+            }
+        }
     }
+    assert!(wrong.is_empty(), "the valid elbows are embedded: {wrong:#?}");
 }
 
 /// **An elbow's verdict does not depend on its spelling.** The unit

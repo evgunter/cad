@@ -4150,6 +4150,9 @@ struct Window<'b, T: Real> {
     placed: Option<ReadThrough<T>>,
     u: (f64, f64),
     v: (f64, f64),
+    /// **The chart's singular set in the window** ([`singular_lines`]):
+    /// what the touching split reads a collapse off ([`Axes::Metric`]).
+    singular: Vec<(Axis, (f64, f64))>,
     /// **The body the face is read from**, which [`cell_region`](crate::cell_region::cell_region) reads
     /// the face's region off: a cell the door decides
     /// [`CellRegion::Outside`] holds no point of the FACE, so
@@ -4660,6 +4663,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
              neither half narrows the enclosure at one halving",
         );
     }
+    let singular = singular_lines(stored, &surface, (u, v));
     Ok(Window {
         face,
         cap,
@@ -4668,11 +4672,57 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
         placed,
         u,
         v,
+        singular,
         body,
         boundary,
         allowance,
         poses: injective::FacePoses::default(),
     })
+}
+
+/// **A carrier's singular set as chart lines**, each enclosed: every
+/// point [`geom_brep::chart_singularity::singular_points`] places on the
+/// carrier, as the iso of the window `(u, v)` it is the whole of. A
+/// sphere's pole and a cone's or spindle sheet's apex are a `v` iso; a
+/// spline net's collapsed side is its side of the knot domain, which is
+/// the window's. `chart` is the carrier as the window reads it, which a
+/// sheet apex's latitude is read off.
+fn singular_lines<T: Real>(
+    stored: &Surface<T>,
+    chart: &Surface<Interval>,
+    (u, v): ParamRect,
+) -> Vec<(Axis, (f64, f64))> {
+    use core::f64::consts::FRAC_PI_2;
+    use geom_brep::chart_singularity::Singularity;
+    use geom_brep::ssi::ChartEnd;
+    let sheet_apex = || match chart {
+        Surface::Spindle { sheet, .. } => {
+            let at = geom::sheet_apex(sheet.major_radius(), sheet.minor_radius()).v;
+            (at.lo(), at.hi())
+        }
+        _ => unreachable!("singular_lines: only a spindle sheet has sheet apexes"),
+    };
+    geom_brep::chart_singularity::singular_points(stored)
+        .into_iter()
+        .map(|(which, _)| match which {
+            Singularity::North => (Axis::V, (FRAC_PI_2, FRAC_PI_2.next_up())),
+            Singularity::South => (Axis::V, ((-FRAC_PI_2).next_down(), -FRAC_PI_2)),
+            Singularity::Apex => (Axis::V, (0.0, 0.0)),
+            Singularity::SheetApexUp => (Axis::V, sheet_apex()),
+            Singularity::SheetApexDown => {
+                let (lo, hi) = sheet_apex();
+                (Axis::V, (-hi, -lo))
+            }
+            Singularity::Side(side) => {
+                let (axis, (lo, hi)) = match side.fixed {
+                    ChartAxis::U => (Axis::U, u),
+                    ChartAxis::V => (Axis::V, v),
+                };
+                let at = if side.end == ChartEnd::Low { lo } else { hi };
+                (axis, (at, at))
+            }
+        })
+        .collect()
 }
 
 /// **Whether a face's boundary winds nowhere**: the elements of all its
@@ -6372,14 +6422,18 @@ enum Axes {
     /// A touching pair's rule. Where the cell's chart line turns a
     /// [`TURN_FLOOR`] or more along one axis only, that axis, whatever its
     /// metres: this outranks the collapse rule below. Else, where the
-    /// chart collapses in the cell — an axis whose speed at one of the
-    /// cell's nine stations is under an eighth of its most, as at a
-    /// cone's apex — the relative rule: there the length across shrinks
-    /// with the length along, so metres alone would only ever halve
-    /// toward the collapse and never narrow the turn the certificates
-    /// need. Else the axis of greatest extent in metres at the cell's
-    /// centre, since the certificates mostly fail on what the surface
-    /// does along its length, not across a narrow strip.
+    /// cell meets its chart's singular set ([`meets_singular_set`]: a
+    /// sphere's pole, a cone's apex, a spline net's collapsed side), the
+    /// relative rule: there the length across shrinks to nothing with
+    /// the length along, so metres alone would only ever halve toward the
+    /// collapse and never narrow the turn the certificates need. Else the
+    /// axis of greatest extent in metres at the cell's centre, since the
+    /// certificates mostly fail on what the surface does along its
+    /// length, not across a narrow strip. Where an axis's speed is small
+    /// but has a floor in the cell, as across a loft wall's short
+    /// rulings, metres stop narrowing that axis once the cell is about as
+    /// long as the floor's scale, and cut across the rulings, not along
+    /// them.
     Metric,
 }
 
@@ -6460,16 +6514,6 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
     let (ru, rv) = match axes {
         Axes::Relative => cell.relative(root),
         Axes::Metric => {
-            let stations = |(lo, hi): (f64, f64)| [lo, geom::mid_param(lo, hi), hi];
-            let jets =
-                stations(cell.u).map(|u| stations(cell.v).map(|v| root.surface.point_jet(u, v)));
-            let (mut u_least, mut u_most) = (f64::INFINITY, 0.0f64);
-            let (mut v_least, mut v_most) = (f64::INFINITY, 0.0f64);
-            for j in jets.iter().flatten() {
-                let (su, sv) = (j.du.norm().hi(), j.dv.norm().hi());
-                (u_least, u_most) = (u_least.min(su), u_most.max(su));
-                (v_least, v_most) = (v_least.min(sv), v_most.max(sv));
-            }
             // The `u` line at the middle `v` station, and the `v` line at
             // the middle `u` one.
             let tu = turn_along(cell, root, Axis::U);
@@ -6477,10 +6521,12 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
             if let Some(axis_v) = turned_axis(tu, tv) {
                 return if axis_v { Axis::V } else { Axis::U };
             }
-            if 8.0 * u_least < u_most || 8.0 * v_least < v_most {
+            if meets_singular_set(cell, root) {
                 cell.relative(root)
             } else {
-                let j = &jets[1][1];
+                let j = root
+                    .surface
+                    .point_jet(geom::mid_param(cell.u.0, cell.u.1), geom::mid_param(cell.v.0, cell.v.1));
                 (
                     j.du.norm().hi() * (cell.u.1 - cell.u.0),
                     j.dv.norm().hi() * (cell.v.1 - cell.v.0),
@@ -6493,6 +6539,16 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
     } else {
         Axis::U
     }
+}
+
+/// Whether `cell` of `root` meets its chart's singular set
+/// ([`Window::singular`]): a closed cell and an enclosed line meet where
+/// their ranges on the line's axis overlap.
+fn meets_singular_set<T: Real>(cell: Cell, root: &Window<'_, T>) -> bool {
+    root.singular.iter().any(|&(axis, (lo, hi))| {
+        let (a, b) = cell.along(axis);
+        a <= hi && lo <= b
+    })
 }
 
 /// How far `cell`'s chart line along `axis` turns, at the middle of the
@@ -11802,6 +11858,74 @@ mod turn_rows {
             None,
             "neither turns: metres choose"
         );
+    }
+}
+
+/// **The touching split's collapse reading** ([`Axes::Metric`],
+/// [`meets_singular_set`]): a cell meeting its chart's singular set is
+/// halved by the relative rule, and every other cell of the same face by
+/// metres.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod collapse_rows {
+    use geom_core::{Point3, Tol};
+
+    use super::{Axes, Axis, Cell, Interval, Which, Window, split_axis, window_of};
+    use crate::injective::TURN;
+
+    /// A cell a sixteenth of a turn wide from `u = 0`, over `v`.
+    fn cell(v: (f64, f64)) -> Cell {
+        Cell {
+            u: (0.0, TURN / 16.0),
+            v,
+            enc: Point3::<f64>::origin().map(|x| Interval::from_bounds(x, x)),
+            capped: false,
+        }
+    }
+
+    /// The axis the cell is halved on, and the relative rule's.
+    fn read(w: &Window<'_, f64>, v: (f64, f64)) -> (Axis, Axis) {
+        let c = cell(v);
+        (
+            split_axis(c, w, Axes::Metric),
+            split_axis(c, w, Axes::Relative),
+        )
+    }
+
+    /// **A cell at a cone's apex or a sphere's pole is halved by the
+    /// relative rule; the same cell off it, by metres.** Each cell is a
+    /// sixteenth of a turn wide, short of the turn floor, and a 32nd of
+    /// its window's `v` tall: relatively wider in `u`, so the relative
+    /// rule halves `u`, while in metres it is shorter across the axis
+    /// than along `v`, so metres halve `v`. At the singular point the
+    /// collapse reading takes the relative rule; a 32nd off it the
+    /// cell meets no singular point and metres take it. Red if the
+    /// collapse reading is dropped (the apex and pole cells read `v`), or
+    /// keyed to anything other than the cell meeting the singular set
+    /// (the cells off it read `u`).
+    #[test]
+    fn a_cell_meeting_the_charts_singular_set_takes_the_relative_rule() {
+        let tol = Tol::witness();
+        let (cone, apex_face) = crate::test_support_fixtures::cone_cap(0.5, 1.0, tol);
+        let (ball, pole_face) = crate::test_support_fixtures::sphere_cap(0.5, tol);
+        for (what, body, face) in [("cone apex", &cone, apex_face), ("south pole", &ball, pole_face)]
+        {
+            let w = window_of(body, face, Which::First, None).unwrap();
+            assert!(!w.singular.is_empty(), "{what}: the window holds its singular point");
+            let (lo, hi) = w.v;
+            let at = (lo, lo + (hi - lo) / 32.0);
+            let off = (at.1, lo + (hi - lo) / 16.0);
+            assert_eq!(
+                read(&w, at),
+                (Axis::U, Axis::U),
+                "{what}: the cell at the singular point takes the relative rule"
+            );
+            assert_eq!(
+                read(&w, off),
+                (Axis::V, Axis::U),
+                "{what}: the cell off the singular point is cut by metres"
+            );
+        }
     }
 }
 
