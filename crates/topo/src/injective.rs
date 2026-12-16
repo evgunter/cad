@@ -252,10 +252,13 @@
 //! carrier (the edge's certified end tolerance, `EdgeCurve::certify`'s
 //! end check) is not read on the edge's own piece: the root is on the
 //! graph, and the corner the partner presents is read where it is. Where
-//! the graph runs on along a next edge, `γ` is not shown continuous at
-//! the vertex, and a corner past it on the run's side is held only to
-//! within the step there, about `|∇ψ|`'s spread times the two edges' end
-//! tolerances as a distance ([`Psi::corner_value`]). No separator reads a corner by membership.
+//! the graph runs on along a next edge, the two edges' carriers meet the
+//! vertex only within their end tolerances, so `γ` steps from one
+//! edge's graph to the other's somewhere between their points there
+//! ([`Junction`]). A corner is read off the root on its own side of both
+//! points, and where its side is not decided off both, by their hull,
+//! which holds `ψ` wherever the step lies ([`Psi::corner_value`]). No
+//! separator reads a corner by membership.
 //!
 //! A plane concedes the band on a shared edge it holds only to the band
 //! ([`Banded`]): a second shared line whose direction's enclosure may
@@ -345,7 +348,9 @@ pub(crate) const SELF_INTERSECTION_DEPARTURE_SIDE: &str = "self_intersection_dep
 /// The funnel site of the graph arm's monotone edges ([`graph_slope`]):
 /// the rate at which the graph's own edge, over its piece, and a run's
 /// other edge, over its reach from the vertex ([`graph_run`]), advance
-/// along the projection's first axis, read for its sign alone.
+/// along the projection's first axis, read for its sign alone; and a
+/// corner's place along that axis against a run's junction's two roots
+/// ([`Psi::corner_value`]), read for its sign alone.
 pub(crate) const SELF_INTERSECTION_GRAPH: &str = "self_intersection_graph";
 /// The funnel site of a planar presentation's reach along its edge:
 /// how far inside the edge's two ends the cell's extent stays, metres.
@@ -17722,14 +17727,13 @@ impl Psi {
                 let Some(j) = run else {
                     return Some(off(root));
                 };
-                let onward = |q: Point3<Interval>| t.dot(p - q) * at(j.onward);
-                let (from, onto) = (onward(j.from), onward(j.onto));
-                Some(if from.hi() <= 0.0 && onto.hi() <= 0.0 {
-                    off(root)
-                } else if from.lo() >= 0.0 && onto.lo() >= 0.0 {
-                    off(j.onto)
-                } else {
-                    hull(off(root), off(j.onto))
+                let onward = |q: Point3<Interval>| {
+                    enclosure_sign_as(t.dot(p - q) * at(j.onward), SELF_INTERSECTION_GRAPH)
+                };
+                Some(match (onward(j.from), onward(j.onto)) {
+                    (Some(Sign::Negative), Some(Sign::Negative)) => off(root),
+                    (Some(Sign::Positive), Some(Sign::Positive)) => off(j.onto),
+                    _ => hull(off(root), off(j.onto)),
                 })
             }
             Self::Linear { .. } | Self::Carrier(_) => self.value(p),
@@ -18736,7 +18740,8 @@ impl On {
 /// by its value under every separator: zero where it lies at a vertex
 /// the separator lists, or holds to the band, and `ψ`'s value at the
 /// corner as presented, over `|∇ψ|`, is decided zero within ε
-/// ([`is_zero`]); the graph's value is read off its root at that vertex
+/// ([`is_zero`]); the graph's value is read off its root at that vertex,
+/// and across a run's junction off the next edge's root too
 /// ([`Psi::corner_value`]; the module docs, "A corner at a listed
 /// vertex"). A zero side or curve
 /// is zero where it lies on those cells: membership, no value read, and:
@@ -18920,7 +18925,7 @@ fn sign_on(
         Zero::Point(s, t, v) => {
             // The corner as presented, by `ψ`'s value over `|∇ψ|` decided
             // within ε, at a vertex the separator lists; the graph's read
-            // off its root at that vertex (the module docs, "A corner at a
+            // off its roots at that vertex (the module docs, "A corner at a
             // listed vertex").
             let zero = match on {
                 Some(on) => {
@@ -21636,6 +21641,8 @@ fn edge_piece(
 /// carrier's continuation, and `slope` holds its slopes too
 /// ([`graph_run`]); `ψ`'s gradient is `m − γ′(s)·t` with `γ′` in `slope`
 /// wherever `γ` is differentiable, which is all [`sign_on`] reads of it.
+/// A corner at the vertex is read off the edge's root and the next
+/// edge's ([`Junction`]).
 /// Two such sides are one graph only where both run on along one edge
 /// from one end of `e`; `slope` then holds that edge's slopes over both
 /// images. Two that do not answer nothing.
