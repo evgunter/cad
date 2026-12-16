@@ -4487,9 +4487,10 @@ pub(crate) fn sphere_frontier(b: &Boundary) -> Option<Vec<Mark>> {
 /// their edges only within the joint concession's `4ε` (module docs),
 /// which is the worst case. `fa`, `fb` are the faces' frontiers
 /// ([`sphere_frontier`]) on one sphere, which the caller establishes;
-/// `off(side_b, p)` is whether the point door places the chart station
-/// `p` off the face `b` (`side_b`) or `a`. `false` wherever a step below
-/// does not hold.
+/// `off(side_b, p)` is whether the chart station `p` is placed off the
+/// face `b` (`side_b`) or `a`: by the face's point door, or where the
+/// door does not decide, by the chart ([`SphereChain::places_off`]).
+/// `false` wherever a step below does not hold.
 ///
 /// **Why.** P is [`sphere_pole_slivers`]'s, for each face: the face is
 /// the image under `S` of a chart region whose frontier lies in its marks
@@ -4514,14 +4515,14 @@ pub(crate) fn sphere_frontier(b: &Boundary) -> Option<Vec<Mark>> {
 ///    [`chart_slack`].
 /// 5. `R_k`'s band less the clusters is a run of connected COLUMNS. No
 ///    mark meets a copy of one, so by P each copy lies wholly in a face's
-///    region or wholly off it, and the column's station, which the door
+///    region or wholly off it, and the column's station, which `off`
 ///    places off one face, puts every copy off that face. So `p` lies in
 ///    no column.
 /// 6. So `p` lies in a cluster, within its width in `u` of a shared row at
 ///    its own latitude, and `x` within `R` times that width of the row.
 ///
 /// **What it concedes**: the clusters' widths and the polar slivers, each
-/// a few ulps of the chart; the station's placement, the point door's at
+/// a few ulps of the chart; a station's placement by the point door, at
 /// `band`, as in [`sphere_pole_slivers`]; and the rows and joints, P's.
 pub(crate) fn one_sphere_meets_on_shared(
     (fa, fb): (&[Mark], &[Mark]),
@@ -4644,6 +4645,341 @@ fn meets_on_shared(
         }
     }
     Some(())
+}
+
+/// **A sphere face's outer loop as a chain of chart boxes, in the loop's
+/// order** ([`sphere_chain`]): each use's two joints ([`joint_boxes`])
+/// and its row between them, a meridian line as one box (its held `u`,
+/// its joints' latitudes), a closed form as its [`PIECES`] piece boxes,
+/// and a latitude line as [`latitude_box`]. [`SphereChain::places_off`]
+/// reads a chart station against it.
+#[derive(Clone, Debug)]
+pub(crate) struct SphereChain {
+    links: Vec<Link>,
+    /// The hull of its links' `u` where finite (a latitude line's is not).
+    reach: (f64, f64),
+    /// [`pole_band`]'s over every link's latitudes.
+    poles: (f64, f64),
+    /// The face's loops run counterclockwise in its chart.
+    ccw: bool,
+}
+
+/// One box of a [`SphereChain`]: a closed chart rectangle the loop runs
+/// through, and where it is a piece of a row's closed form, that piece.
+#[derive(Clone, Copy, Debug)]
+struct Link {
+    rect: ChartRect,
+    piece: Option<RowPiece>,
+}
+
+/// A piece of a row's closed form ([`ChartCurve::raw`]): the edge and the
+/// use, its span, and whether the loop runs it forward.
+#[derive(Clone, Copy, Debug)]
+struct RowPiece {
+    edge: usize,
+    used: usize,
+    t: (f64, f64),
+    plus: bool,
+}
+
+/// How many times [`SphereChain::winding`] halves a piece of a row that
+/// does not clear the station: a work bound, read as undecided.
+const CHAIN_HALVINGS: u32 = 24;
+/// The links one [`SphereChain::winding`] may read: a work bound, read
+/// as undecided.
+const CHAIN_VISITS: usize = 1 << 13;
+
+/// A row piece's box over `t` ([`ChartCurve::raw`]).
+fn piece_rect(c: &ChartCurve, t: (f64, f64)) -> Option<ChartRect> {
+    let [bu, bv] = c.raw(iv(t))?;
+    Some((chart_range(bu)?, chart_range(bv)?))
+}
+
+/// **A sphere face's outer loop as a [`SphereChain`]**: the uses in the
+/// body's walk of the loop ([`Boundary::outer`]), each the way the loop
+/// runs it. `None` for a face with a ring or no walk, a loop whose lift
+/// does not close in the chart ([`Boundary::closes`]), and where a use's
+/// joints, row or a box of it is not read, or the latitudes are not on
+/// the canonical sheet ([`pole_band`]).
+pub(crate) fn sphere_chain(b: &Boundary) -> Option<SphereChain> {
+    if !b.closes {
+        return None;
+    }
+    let fixed = |rect| Link { rect, piece: None };
+    let mut links = Vec::new();
+    for &(edge, plus) in b.outer.as_ref()? {
+        let (used, us) = b
+            .edges
+            .get(edge)?
+            .uses
+            .iter()
+            .enumerate()
+            .find(|(_, us)| us.plus == plus)?;
+        let joints = joint_boxes(us)?;
+        let [entry, exit] = if plus { joints } else { [joints[1], joints[0]] };
+        links.push(fixed(entry));
+        let frameless = us.curve.as_ref().filter(|c| c.frame.is_none());
+        match (us.iso, frameless) {
+            (
+                Some(Iso {
+                    held: Axis::U,
+                    at,
+                    full: false,
+                }),
+                _,
+            ) => {
+                let v = range_hull(joints.iter().map(|&(_, v)| v))?;
+                links.push(fixed((chart_range(at)?, v)));
+            }
+            (_, Some(c)) => {
+                let (t0, t1) = c.span;
+                if !(t0 <= t1) {
+                    return None;
+                }
+                let cut = |i: usize| {
+                    #[allow(clippy::cast_precision_loss)]
+                    let share = i as f64 / PIECES as f64;
+                    if i == PIECES { t1 } else { t0 + (t1 - t0) * share }
+                };
+                let mut row = Vec::with_capacity(PIECES);
+                for i in 0..PIECES {
+                    let t = (cut(i), cut(i + 1));
+                    row.push(Link {
+                        rect: piece_rect(c, t)?,
+                        piece: Some(RowPiece {
+                            edge,
+                            used,
+                            t,
+                            plus,
+                        }),
+                    });
+                }
+                if !plus {
+                    row.reverse();
+                }
+                links.extend(row);
+            }
+            (_, None) => links.push(fixed(latitude_box(us)?)),
+        }
+        links.push(fixed(exit));
+    }
+    let finite = |&(lo, hi): &(f64, f64)| lo.is_finite() && hi.is_finite();
+    let reach = range_hull(links.iter().map(|l| l.rect.0).filter(finite))?;
+    let poles = pole_band(range_hull(links.iter().map(|l| l.rect.1))?)?;
+    let ccw = matches!(b.orientation(), PolygonOrientation::CounterClockwise);
+    Some(SphereChain {
+        links,
+        reach,
+        poles,
+        ccw,
+    })
+}
+
+/// Where a closed chart rectangle lies against a station `(qu, qv)`:
+/// wholly below or above its latitude, else wholly west or east of it;
+/// `None` where it holds the station's latitude and longitude both.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Beside {
+    Below,
+    Above,
+    West,
+    East,
+}
+
+fn beside(((u0, u1), (v0, v1)): ChartRect, (qu, qv): (f64, f64)) -> Option<Beside> {
+    if v1 < qv {
+        Some(Beside::Below)
+    } else if qv < v0 {
+        Some(Beside::Above)
+    } else if u1 < qu {
+        Some(Beside::West)
+    } else if qu < u0 {
+        Some(Beside::East)
+    } else {
+        None
+    }
+}
+
+impl SphereChain {
+    /// **Whether the chart station `q` lies in no copy of the face's
+    /// region**, by the ray parity of its links: so `S(q)` is no point
+    /// of the face. `false` wherever a step below does not hold.
+    ///
+    /// **Why.** P ([`sphere_pole_slivers`]) is the face as the image
+    /// under `S` of the chart region its outer loop's lift bounds, the
+    /// lift running through the links in order and along the polar
+    /// latitudes between them. Write `C` for that closed curve.
+    ///
+    /// 1. `q`'s latitude lies strictly within [`pole_band`]'s over the
+    ///    links, so a point of the region with `S` of it at `S(q)` is
+    ///    `q` moved by whole turns, as in [`sphere_pole_slivers`] step 2.
+    /// 2. `C` runs the way the face's sense says
+    ///    ([`PolygonOrientation::of_face`]), read where `C` crosses the
+    ///    line `v = q_v`: each run of links meeting the line, between
+    ///    two links wholly below or above it, crosses it as often, net,
+    ///    as its two ends' sides differ, and the westmost run, decided
+    ///    west of every other, crosses it downward exactly where `C`
+    ///    winds counterclockwise (just east of it the winding number is
+    ///    minus that run's net, and nonzero). So the face lies on the left
+    ///    of `C` the way `C` runs, which is its bounded side, and the
+    ///    region is the points `C` winds round.
+    /// 3. For each whole-turn copy of `C` that can meet `q`
+    ///    ([`turn_ladder`]), the winding number of the copy round `q`
+    ///    ([`SphereChain::winding`]) is zero. A copy off that ladder is
+    ///    decided wholly west or east of `q`, and winds round no point
+    ///    there.
+    ///
+    /// So `q` is in no copy of the region, and by 1 `S(q)` is no point of
+    /// the face. Every comparison is of enclosures' ends, with no slack:
+    /// a station on a box's edge is not decided. What it concedes is P's,
+    /// as every chart reader of the face: the links enclose the rows and
+    /// joints, not the edges, which lie on them within the joint
+    /// concession's `4ε` (module docs).
+    pub(crate) fn places_off(&self, b: &Boundary, q: (f64, f64)) -> bool {
+        let (south, north) = self.poles;
+        if !(q.0.is_finite() && south < q.1 && q.1 < north) {
+            return false;
+        }
+        if self.runs_ccw(q.1) != Some(self.ccw) {
+            return false;
+        }
+        turn_ladder(self.reach, (q.0, q.0)).is_some_and(|ladder| {
+            ladder
+                .into_iter()
+                .all(|k| self.winding(b, q, k) == Some(0))
+        })
+    }
+
+    /// Whether the chain runs counterclockwise, read off its runs across
+    /// the line `v = qv` (step 2 of [`Self::places_off`]); `None` where a
+    /// run's net crossing is zero or the westmost run is not decided west
+    /// of every other.
+    fn runs_ccw(&self, qv: f64) -> Option<bool> {
+        let side = |l: &Link| match beside(l.rect, (f64::NEG_INFINITY, qv)) {
+            Some(Beside::Below) => Some(false),
+            Some(Beside::Above) => Some(true),
+            _ => None,
+        };
+        let n = self.links.len();
+        let start = self.links.iter().position(|l| side(l).is_some())?;
+        let mut last = side(&self.links[start])?;
+        let mut runs: Vec<((f64, f64), i32)> = Vec::new();
+        let mut run: Option<(f64, f64)> = None;
+        for i in 1..=n {
+            let l = &self.links[(start + i) % n];
+            match side(l) {
+                Some(s) => {
+                    if let Some(u) = run.take() {
+                        let net = i32::from(s) - i32::from(last);
+                        if net == 0 {
+                            return None;
+                        }
+                        runs.push((u, net));
+                    }
+                    last = s;
+                }
+                None => {
+                    let u = l.rect.0;
+                    run = Some(run.map_or(u, |h| (h.0.min(u.0), h.1.max(u.1))));
+                }
+            }
+        }
+        let (west, &(u, net)) = runs
+            .iter()
+            .enumerate()
+            .min_by(|a, b| a.1.0.0.total_cmp(&b.1.0.0))?;
+        let apart = runs
+            .iter()
+            .enumerate()
+            .all(|(j, r)| j == west || u.1 < r.0.0);
+        apart.then_some(net < 0)
+    }
+
+    /// **The winding number of the chain moved `k` whole turns round the
+    /// station `q`**: the net count of its crossings of the ray from `q`
+    /// along `+u`, upward positive. Each link is read against `q`
+    /// ([`beside`]); a piece of a row that holds `q`'s latitude and
+    /// longitude both is halved, down to [`CHAIN_HALVINGS`] halvings. A
+    /// link below or above `q` crosses nothing; a link west of it, nothing
+    /// of the ray; and a run of links east of it, between two links
+    /// below or above, crosses the ray as often, net, as its ends' sides
+    /// differ, for the loop passes from each of those two links into the
+    /// run at a point of both. `None` where a link holds `q` past the
+    /// halvings, a box is not read, two links running one into the next
+    /// do not meet (no loop runs through both), or the count is not that
+    /// of a simple loop.
+    fn winding(&self, b: &Boundary, q: (f64, f64), k: f64) -> Option<i32> {
+        let moved = |(u, v): ChartRect| -> Option<ChartRect> {
+            if k == 0.0 || !(u.0.is_finite() && u.1.is_finite()) {
+                Some((u, v))
+            } else {
+                Some((turned_by(u, k)?, v))
+            }
+        };
+        let mut read: Vec<(Beside, ChartRect)> = Vec::with_capacity(self.links.len());
+        let mut visits = 0usize;
+        for &link in &self.links {
+            let mut stack = vec![(link, 0u32)];
+            while let Some((l, depth)) = stack.pop() {
+                visits += 1;
+                if visits > CHAIN_VISITS {
+                    return None;
+                }
+                let rect = moved(l.rect)?;
+                if let Some(at) = beside(rect, q) {
+                    read.push((at, rect));
+                    continue;
+                }
+                let p = l.piece.filter(|_| depth < CHAIN_HALVINGS)?;
+                let c = b.edges.get(p.edge)?.uses.get(p.used)?.curve.as_ref()?;
+                let m = geom::mid_param(p.t.0, p.t.1);
+                if !(p.t.0 < m && m < p.t.1) {
+                    return None;
+                }
+                let halves = [(p.t.0, m), (m, p.t.1)];
+                // Pushed so the half the loop runs first is read first.
+                let order = if p.plus {
+                    [halves[1], halves[0]]
+                } else {
+                    halves
+                };
+                for t in order {
+                    let piece = Some(RowPiece { t, ..p });
+                    let rect = piece_rect(c, t)?;
+                    stack.push((Link { rect, piece }, depth + 1));
+                }
+            }
+        }
+        let n = read.len();
+        if (0..n).any(|i| !rects_meet(read[i].1, read[(i + 1) % n].1)) {
+            return None;
+        }
+        let sided = |at: Beside| match at {
+            Beside::Below => Some(0),
+            Beside::Above => Some(1),
+            Beside::West | Beside::East => None,
+        };
+        // A loop with no link below or above `q` lies wholly west of it,
+        // or wholly east, where it crosses the line `v = q_v` net zero.
+        let Some(start) = read.iter().position(|&(at, _)| sided(at).is_some()) else {
+            return Some(0);
+        };
+        let mut last = sided(read[start].0)?;
+        let (mut winding, mut east) = (0i32, false);
+        for i in 1..=n {
+            let at = read[(start + i) % n].0;
+            match sided(at) {
+                Some(s) => {
+                    if east {
+                        winding += s - last;
+                    }
+                    (last, east) = (s, false);
+                }
+                None => east = at == Beside::East,
+            }
+        }
+        (winding.abs() <= 1).then_some(winding)
+    }
 }
 
 /// **A presented rectangle `(x, y)` clipped to `cell`, as quadrilaterals
