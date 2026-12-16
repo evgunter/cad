@@ -225,6 +225,7 @@ pub(crate) fn rim_exists<T: Decide>(
     fb: FaceKey,
     band: Band,
 ) -> Result<bool, Indeterminate> {
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     rims(a, fa, b, fb, Answering::Any, band).map(|rim| rim.is_some())
 }
 
@@ -557,6 +558,7 @@ pub(crate) fn touch<T: geom_brep::ScalarLanes>(
                 // [`Answering::Any`]: every end pair decided at one point
                 // says the same "abut"), so one read in band refuses only
                 // where the other is not decided at one point.
+                // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
                 let abut = climb(Answering::Any, [(ahi, blo), (alo, bhi)], |(x, y)| {
                     let gap = (locus_point(locus, x) - locus_point(locus, y)).norm();
                     Rung::decide("seam_cover_abut", Margin::of(gap), band, |d| {
@@ -799,6 +801,7 @@ impl<T: Decide> FaceOnLocus<T> {
             .rides
             .iter()
             .flat_map(|r| wraps.iter().map(move |&k| (r, k)));
+        // any-climb: pin — a_stretch_ridden_both_ways_reads_mixed
         let seen = match climb_differing(rides, |(r, k)| ride(r, k), |a, b| a != b) {
             Differing::Differ(_) => return Ok(Cover::RidesBothWays),
             Differing::Undecided(cause) => return Err(cause.into()),

@@ -3677,6 +3677,7 @@ fn carried_alike<T: Decide>(
     // ([`climb`], [`Answering::Any`]): an escalation on one side is kept,
     // and refuses only where the other side has an image.
     let (mut on_a, mut on_b) = (None, None);
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let unwitnessed = climb(
         Answering::Any,
         [(a, &mut on_a), (b, &mut on_b)],
@@ -4625,6 +4626,7 @@ fn gaps_apart<T: Decide>(
     tol: Tol,
     band: Band,
 ) -> Result<Option<(usize, T)>, Indeterminate> {
+    // any-climb: pin — a_pair_past_eps_answers_past_a_pair_in_band
     climb(
         Answering::Any,
         gaps.iter().copied().enumerate(),

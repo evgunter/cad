@@ -4629,6 +4629,7 @@ impl<T: Decide> IslandReading<T> {
         mut read: impl FnMut(CarrierPath<T>) -> Result<Option<R>, PathRefusal>,
     ) -> Result<Result<Option<R>, Indeterminate>, JoinError> {
         let mut passed = false;
+        // any-climb: pin — a_path_escalating_by_a_corner_hands_the_winding_to_the_next
         let reading = climb_agreeing(
             references,
             |w| {
@@ -4732,6 +4733,7 @@ fn climb_paths<I: IntoIterator, A>(
     mut rung: impl FnMut(I::Item) -> Rung<A, PathRefusal>,
 ) -> Result<Option<A>, PathRefusal> {
     let mut passed = false;
+    // any-climb: pin — a_path_in_band_hands_the_rung_to_the_next_path
     let reading = climb(Answering::Any, items, |item| {
         let read = rung(item);
         passed |= matches!(read, Rung::Passes);

@@ -2610,6 +2610,7 @@ fn measured_ends(
     // An identity over the two ends: either one decided off the plane
     // says the edge is not on it. An escalation is kept by its margin and
     // a bare end as unsettled (ranked after it), the composite's stall.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let climbed = climb(Answering::Any, ends, |end| {
         let (distance, decided) = decide(end);
         if let Some(margin) = off(&decided) {

@@ -2074,6 +2074,7 @@ fn pieces_hold<P>(
     mut read: impl FnMut(P) -> Result<PieceRead, BooleanError>,
     unread: impl Fn(Option<ContainError>) -> BooleanError,
 ) -> Climb<Result<(), BooleanError>, BooleanError> {
+    // any-climb: pin — an_unread_piece_refuses_ahead_of_an_earlier_in_band_one
     climb(Answering::Any, pieces, |p| piece_rung(read(p), &unread))
 }
 

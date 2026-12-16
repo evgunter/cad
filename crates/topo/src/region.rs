@@ -887,6 +887,7 @@ pub(crate) trait Region<T: Decide> {
     /// The kept refusal the ladder ranks first, or an edge's abort.
     fn on_boundary(&self, p: Point3<T>, band: Band) -> Result<bool, RegionRefusal> {
         use geom_core::ladder::{Answering, Climb, Rung, climb};
+        // any-climb: pin — an_edge_holding_the_point_answers_past_one_in_band
         let on = climb(Answering::Any, self.edges(), |edge| {
             Rung::holds(self.on_edge(edge, p, band), (), RegionRefusal::refusal)
         });

@@ -1992,6 +1992,7 @@ fn pairs_parity<'a, P, A>(
         .enumerate()
         .flat_map(|piece| arcs.iter().enumerate().map(move |arc| (piece, arc)));
     let mut odd = false;
+    // any-climb: pin — a_pair_that_says_nothing_answers_past_a_pair_in_band
     let climbed = climb(Answering::Any, pairs, |((i, piece), (j, arc))| {
         match pair(piece, arc, i == last && arrives_on == Some(j)) {
             Ok(None) => Rung::Answers(()),
