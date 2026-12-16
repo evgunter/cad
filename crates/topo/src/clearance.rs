@@ -11431,10 +11431,11 @@ mod bracket_rows {
     ///   so the bracket sits wholly in the band at its root
     ///   ([`Least::AtBand`]);
     /// - `K·ε/2` apart and set `0.3` along `y`: no two centre stations
-    ///   face each other, so the upper end narrows only with the cells
-    ///   while the lower end holds the gap, and at the bracket's budget
-    ///   it still straddles the band's edge ([`Least::Undecided`]), and
-    ///   so at a budget of one pair;
+    ///   face each other, so the bracket straddles the band's edge, its
+    ///   lower end holding the gap. At a budget of one pair it is still
+    ///   straddling when the budget runs out ([`Least::Undecided`]); at
+    ///   the question's budget its upper end stops narrowing (at `0.05`,
+    ///   measured) and it holds the edge ([`Least::AtBand`]);
     /// - `2K·ε` apart, either way: [`Least::Apart`].
     ///
     /// Red where a bracket in the band or across its edge parts the pair,
@@ -11449,13 +11450,16 @@ mod bracket_rows {
             matches!(got, Least::AtBand((lo, hi)) if zero < lo && hi <= k),
             "aligned, K·ε/2 apart: wholly in the band: {got:?}"
         );
-        for max_pairs in [1, DEFAULT_MAX_BRACKET_PAIRS] {
-            let got = bracket(half, 0.3, max_pairs);
-            assert!(
-                matches!(got, Least::Undecided((lo, hi)) if zero < lo && lo <= k && k < hi),
-                "offset, K·ε/2 apart, {max_pairs} pairs: undecided at the budget: {got:?}"
-            );
-        }
+        let got = bracket(half, 0.3, 1);
+        assert!(
+            matches!(got, Least::Undecided((lo, hi)) if zero < lo && lo <= k && k < hi),
+            "offset, K·ε/2 apart, one pair: undecided at the budget: {got:?}"
+        );
+        let got = bracket(half, 0.3, DEFAULT_MAX_BRACKET_PAIRS);
+        assert!(
+            matches!(got, Least::AtBand((lo, hi)) if zero < lo && lo <= k && k < hi),
+            "offset, K·ε/2 apart: holds the band's edge and stalls: {got:?}"
+        );
         for shift in [0.0, 0.3] {
             let got = bracket(2.0 * k, shift, DEFAULT_MAX_BRACKET_PAIRS);
             assert_eq!(got, Least::Apart, "2K·ε apart, shift {shift}");

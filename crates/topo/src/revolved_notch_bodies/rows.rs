@@ -384,8 +384,9 @@ enum Reads {
     Embedded,
     Crosses([&'static str; 2]),
     /// Two faces that share nothing, one of them the named face, refused
-    /// by their bracket ([`EngineRefusal::BandGap`]), its lower end in
-    /// the band.
+    /// by their bracket, its lower end in the band: at the band
+    /// ([`EngineRefusal::BandGap`]) or undecided at the bracket's budget
+    /// ([`EngineRefusal::BracketBudget`]).
     InBand(&'static str),
 }
 
@@ -399,12 +400,20 @@ impl Reads {
             (Self::Crosses(f), Embedding::Crosses(c)) => names(f, c.faces().0, c.faces().1),
             (
                 Self::InBand(f),
-                Embedding::Refused(EngineRefusal::BandGap {
-                    a,
-                    b,
-                    separation: (lo, _),
-                    ..
-                }),
+                Embedding::Refused(
+                    EngineRefusal::BandGap {
+                        a,
+                        b,
+                        separation: (lo, _),
+                        ..
+                    }
+                    | EngineRefusal::BracketBudget {
+                        a,
+                        b,
+                        separation: (lo, _),
+                        ..
+                    },
+                ),
             ) => {
                 [*a, *b].contains(&faces[f])
                     && Band::linear(tol())
