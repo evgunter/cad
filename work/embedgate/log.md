@@ -673,3 +673,6 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-16 21:50Z (orchestrator): [ev] PR 9475 is open (embedgate/ev-question-work-bound, off main, ce83dd9bd6): one DESIGN sentence beside 'Every traversal is bounded', saying each kernel question states one fixed bound on its work, in one unit, read by its refusal. The body has designers A and B's For Ev sections verbatim, both 'yes'.
   - Fable was out, so per protocol rule 8 there is no draw and no row. Subscribed for Ev's answer.
   - The wall is built either way; the topo README line lands with the gate.
+- 2026-12-16 22:30Z (orchestrator): 9444's nightly (49857756573): all 9 shards hit the 105-min cap at about half their tests, because the gate makes the suite too slow. Over that half: 293 reds, 133 also red on main; 153 unsorted, ~146 of them gate refusals or timeouts, in the half no complete gate run had covered (the sliver SIGKILL had always cut runs short).
+  - 7 non-refusal reds go to the gate lane to sort on 1d77c0819f before the merge; the rest go into the census as unsorted landing blockers.
+  - A whole-suite gate run, possible once the arc fix and the wall land, becomes a landing step.
