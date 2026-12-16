@@ -12023,19 +12023,21 @@ mod bracket_rows {
     /// forgets a pair the floor refused, which parts these.
     #[test]
     fn a_pair_at_the_depth_floor_stays_in_the_lower_end() {
+        let mut parted = Vec::new();
         for trial in IN_THE_CONE {
             let ((cone, fc), (brick, fb)) = cone_and_face(trial);
             let (wc, wb) = (window_of_face(&cone, fc), window_of_face(&brick, fb));
             let (x, y) = (&wc.of[0], &wb.of[0]);
             let got = read(x, y, budgets(7, DEFAULT_MAX_BRACKET_PAIRS));
-            assert_ne!(got, Least::Parted, "{trial:?}: read directly");
+            if got == Least::Parted {
+                parted.push(format!("{trial:?}: read directly: {got:?}"));
+            }
             let (refusal, r, next) = root_pair(x, y, 7);
-            assert_eq!(r.discharged, 0, "{trial:?}: {refusal:?} {r:?}");
-            assert!(
-                refusal.is_some() || next > 0,
-                "{trial:?}: refused or split: {r:?}"
-            );
+            if r.discharged != 0 || (refusal.is_none() && next == 0) {
+                parted.push(format!("{trial:?}: through `pair`: {refusal:?} {r:?}"));
+            }
         }
+        assert!(parted.is_empty(), "parted in the band: {parted:#?}");
     }
 
     /// **Two faces that share nothing and touch are split on, never
