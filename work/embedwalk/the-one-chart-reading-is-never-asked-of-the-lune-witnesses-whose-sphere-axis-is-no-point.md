@@ -63,3 +63,14 @@ that their lifted data are rounded brackets. Candidates:
 
 `honeone/carrier-coincidence-is-decided-by-seven-readings` is the class.
 Until this is settled, the lune witnesses never reach `SphereChain`.
+
+Under the same relaxation, on the gate (run 49921129737), the two
+`the_door_reads_seam_regions_as_tier_3_does` blockers go green. The
+three `seam_siblings_flipped_together` blockers still refuse
+`Budget(Pairs)` on `4v3`/`5v3`.
+
+Their pair does reach the reading (diag run 49927763777): it refuses at
+depth 60, at the north pole, in two cells that meet at
+`u = 3.0995999`. Both carriers are one sphere, and both frontiers and
+chains exist, yet the reading declines. Which step declines is not
+traced.
