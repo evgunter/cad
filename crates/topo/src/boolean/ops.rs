@@ -10048,8 +10048,8 @@ mod tests {
         );
     }
     use crate::boolean::{BooleanDecision, BooleanError, LeverArm};
-    use crate::test_support_fixtures::quad_prism;
     use crate::test_support::finished;
+    use crate::test_support_fixtures::quad_prism;
 
     /// The result gate refuses a scaffold at rest: a box whose chords
     /// were never described is a closed solid (tiers 1 and 2 pass), and
