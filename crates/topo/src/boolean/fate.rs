@@ -759,6 +759,7 @@ fn tip_wraps<T: Decide>(
                 None => (1, arm.below()),
             });
         } else {
+            // atan2: turn — the angle between two directions, atan2(cross, dot)
             turned = turned + across.atan2(ahead);
         }
     }

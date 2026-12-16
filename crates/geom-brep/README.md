@@ -1576,7 +1576,13 @@ the pose reads a graze's place by, its run read on a plane, a sphere, a
 cylinder and a ring torus by `curve_face::carrier_distance::run_on` and
 on no cone or spline surface; a root so joined is `OnSpan::Joined`, its
 run with it, so a root `50ε` inside the span from an end `0.5ε` off the
-surface is that end's meeting and no inside one. Two spans' meetings
+surface is that end's meeting and no inside one. The root is read on the
+turn from the span's start (`Span::on_turn`), its sides deciding its
+region; where a side is undecided it is read in each region that side
+allows and answered where they agree, else it escalates on the side.
+Each joined end's run is a `curve_pair::EndRun`, the one door `cross`
+and `topo`'s `face_reading` take a joined root's extent from. A whole
+turn is read by the turn rule (`Period::whole_turn`). Two spans' meetings
 take the rule too (`curve_pair::meet`): a meeting inside one span that a
 run of it, from an end holding a meeting, joins to that end, the run
 certified on the other span's carrier (a line or a circle,

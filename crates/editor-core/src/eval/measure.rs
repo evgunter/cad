@@ -973,6 +973,7 @@ fn angle<T: Decide>(a: &Carrier<'_, T>, b: &Carrier<'_, T>) -> Result<T, Primiti
         _ => return unsupported("angle", a, b),
     };
     let (u, v) = (pair.0.get(), pair.1.get());
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     Ok(u.cross(v).norm().atan2(u.dot(v)))
 }
 

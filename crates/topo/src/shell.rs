@@ -878,8 +878,18 @@ fn cavity_refusal_said(
     use crate::clearance::EngineRefusal as R;
     match refusal {
         R::Sliver { .. } => "a separation sits wholly inside the ambiguity band".into(),
+        R::BandGap { .. } => {
+            "two walls that share nothing may stand within the ambiguity band's width: \
+             the least their distance can be is inside it"
+                .into()
+        }
         R::Budget { .. } => {
             "the search spent its budget with pairs of walls still undecided".into()
+        }
+        R::BracketBudget { .. } => {
+            "two walls that share nothing may stand within the ambiguity band's width, \
+             undecided when the search for their distance spent its budget"
+                .into()
         }
         R::Unsupported { carrier, .. } => {
             format!("a wall is {carrier}, which the certificate does not read").into()
@@ -918,9 +928,11 @@ fn cavity_refusal_ending(
 ) -> std::borrow::Cow<'static, str> {
     use crate::clearance::EngineRefusal as R;
     match refusal {
-        R::Sliver { .. } | R::Budget { .. } | R::WitnessUnverified { .. } => {
-            format!("Recourse: {WALL_OR_GEOMETRY}").into()
-        }
+        R::Sliver { .. }
+        | R::BandGap { .. }
+        | R::BracketBudget { .. }
+        | R::Budget { .. }
+        | R::WitnessUnverified { .. } => format!("Recourse: {WALL_OR_GEOMETRY}").into(),
         R::Unsupported { .. } | R::Uncertified { .. } | R::CollapsedChart { .. } => {
             NOT_YET_ENDING.into()
         }
@@ -2954,6 +2966,7 @@ fn winds_once<T: Decide>(
     let mut winding = T::zero();
     for pair in points.windows(2) {
         let (sin, cos) = (chart.u_of(pair[1]) - chart.u_of(pair[0])).sin_cos();
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         winding = winding + sin.atan2(cos);
     }
     // Once round is `±τ` and a cycle that comes back is `0`: the
@@ -4182,6 +4195,7 @@ fn chart_read<T: Decide>(
                 // The step from the previous point, brought into (−π, π].
                 Some(&prev) => {
                     let (sin, cos) = (raw - prev).sin_cos();
+                    // atan2: turn — the angle between two directions, atan2(cross, dot)
                     prev + sin.atan2(cos)
                 }
                 None => raw,

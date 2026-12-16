@@ -2404,6 +2404,7 @@ impl<T: Real> ApexFan<T> {
     /// The azimuth of `n`'s part square to the axis: the ruling there
     /// reads `g·n` greatest round the fan.
     fn azimuth(&self, n: Vec3<T>) -> T {
+        // atan2: harmonic — a harmonic's phase, read once
         self.v.dot(n).atan2(self.u.dot(n))
     }
 

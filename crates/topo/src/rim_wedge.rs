@@ -839,6 +839,7 @@ fn locus_param<T: Decide>(locus: Locus<T>, p: Point3<T>) -> T {
         Locus::Line(line) => line.param(p),
         Locus::Rim(rim) => {
             let d = p - rim.center();
+            // atan2: awaits-6443 — topo::rim_wedge, rewritten by ONEDOOR PR 6443
             let th = d
                 .dot(rim.axis().get().cross(rim.u_ref()))
                 .atan2(d.dot(rim.u_ref()));
@@ -1200,6 +1201,7 @@ fn crossings<T: Decide>(
                     if maybe_nonzero(rr) {
                         let ratio = -qc / rr;
                         if maybe_not_positive(ratio.abs() - T::one()) {
+                            // atan2: awaits-6443 — topo::rim_wedge, rewritten by ONEDOOR PR 6443
                             let alpha = qb.atan2(qa);
                             let delta = ratio.max(-T::one()).min(T::one()).acos();
                             candidates.push(at(alpha + delta));
@@ -1231,6 +1233,7 @@ fn crossings<T: Decide>(
             let mut kept = Vec::new();
             for q in candidates {
                 let d = q - ce;
+                // atan2: awaits-6443 — topo::rim_wedge, rewritten by ONEDOOR PR 6443
                 let ang = ae.dot(e1.cross(d)).atan2(e1.dot(d));
                 let ang = ang - tau * (ang / tau).floor();
                 if inside(ang * re) && inside((span - ang) * re) && on_locus(locus, q, band)? {

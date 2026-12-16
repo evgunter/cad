@@ -1806,6 +1806,7 @@ fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
     .map_err(ChartRegionError::Escalated)?
     .unit();
     let w_a = a.v_ref();
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     let delta = b.u_ref().dot(w_a).atan2(b.u_ref().dot(a.u_ref()));
     let c = a.height(b.origin());
 

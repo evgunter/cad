@@ -852,6 +852,7 @@ pub enum Pcurve<T: Real> {
 /// docs), at the eccentric anomaly `e = t − t0`.
 fn focal_section_azimuth<T: Real>(u0: T, beta: T, sense: T, e: T) -> T {
     let (s, c) = e.sin_cos();
+    // atan2: chart — the chart's own closed form
     let lead = (beta * s).atan2(T::one() - beta * c);
     u0 + sense * (e + lead + lead)
 }
@@ -2000,6 +2001,7 @@ impl<T: SpanLocate> Pcurve<T> {
                         torus,
                     } => {
                         let u_sense = *sense * torus.mu::<T>();
+                        // atan2: chart — the chart's own closed form
                         Point2::new(*u0 + u_sense * f.atan2(*offset), *v0 + *sense * t)
                     }
                 }
@@ -2150,6 +2152,7 @@ impl<T: SpanLocate> Pcurve<T> {
                         torus,
                     } => {
                         let u_sense = *sense * torus.mu::<T>();
+                        // atan2: chart — the chart's own closed form
                         let (a_lo, a_hi) = (f_min.atan2(*offset), f_max.atan2(*offset));
                         let (u_a, u_b) = (*u0 + u_sense * a_lo, *u0 + u_sense * a_hi);
                         let (v_a, v_b) = (*v0 + *sense * t0, *v0 + *sense * t1);
