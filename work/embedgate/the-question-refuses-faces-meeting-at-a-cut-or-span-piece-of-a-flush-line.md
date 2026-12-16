@@ -88,3 +88,16 @@ Parts 1 and 2 went to EMBEDCHART. Part 3 is this program's, on `embedgate/cusp-a
 **Census.** The 12 SecondOrder piece-key refusals should each move to `Departure` (the cut separators, parts 1–2) or build where no cut is in reach. No test should move from built to refused, and `CUSP_DEPTH` refusals on manifold edges should not change.
 
 The pin for each part is one witness above, refused today and built after. The census check is the 15 piece-key refusals, which should all build. The 12 SecondOrder ones are expected to be the cusp, and the 3 Departure ones the cut separator. That split is inferred from one dump of each.
+
+## What main reads now (2026-12-16, the main merge, PR 9444)
+
+The departure arm on main parts a straight cut: one face holding two collinear pieces of the line against a partner holding one. Either of two readings does it:
+- `injective::one_stored_line`, a straight corner read as one side. That is this row's part 2, EMBEDCHART PR 9317, `work/embedchart/a-chain-of-collinear-shared-line-edges-has-no-departure-separator-and-its-straight-corner-presents-as-two-pieces.md`.
+- `parted_at_its_vertex`, the cut's vertex read where the two pieces part. That is EMBEDCHART PR 9408, `embedchart/straight-rounding`.
+
+`record_ties::a_cusp_is_read_only_on_an_edge_both_faces_hold`'s checkerboard is the one witness checked:
+- It builds, and a fresh finish of it with its records, which carries nothing, is Ok. Its at-rest ask was traced: 17 faces, every pair, `Embedded`.
+- Without its records it refuses `UnrecordedContact`, before the question.
+- With both readings disabled it refuses `Departure` at a piece of the cut edge again, as the pin used to assert. With either one present it builds.
+
+Part 1's reading (`injective::chained`, the chain's one plane in `planes_through`) is not reached by this witness.
