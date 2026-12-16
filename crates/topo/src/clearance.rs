@@ -13529,10 +13529,11 @@ mod one_chart_rows {
     }
 
     /// **A station on the edge of a row's box is not placed.** The
-    /// meridian `u = 1.9`, read as its coordinate line in each face's own
-    /// chart, at `v = −0.45`: a station at the east end of the line's box
-    /// is not placed off the face, the lune's or the rest's; one an ulp
-    /// east of the lune's box is placed off the lune.
+    /// meridian `u = 1.9` at `v = −0.45`, as each face's chain reads it
+    /// (its coordinate line, or its closed form's piece boxes): a station
+    /// at the east end of the boxes there is not placed off the face, the
+    /// lune's or the rest's; one an ulp east of the lune's is placed off
+    /// the lune.
     ///
     /// *Breaks if* a box's edge is read as clear of a station on it.
     #[test]
@@ -13540,33 +13541,29 @@ mod one_chart_rows {
         let (body, face, other) = lune();
         let x = window_of(&body, face, Which::First, None).unwrap();
         let y = window_of(&body, other, Which::Second, None).unwrap();
-        let east = |w: &Window<'_, f64>| {
-            w.boundary
-                .edges
-                .iter()
-                .flat_map(|e| &e.uses)
-                .find_map(|us| match us.iso {
-                    Some(Iso {
-                        held: Axis::U,
-                        at,
-                        full: false,
-                    }) if (at.hi() - 1.9).abs() < 1e-9 => Some(at.hi()),
-                    _ => None,
+        let east = |chain: &crate::injective::SphereChain| {
+            chain
+                .rects()
+                .into_iter()
+                .filter(|&((u0, u1), (v0, v1))| {
+                    (u0 - 1.9).abs() < 1e-3 && (u1 - 1.9).abs() < 1e-3 && v0 <= -0.45 && -0.45 <= v1
                 })
-                .expect("the meridian u = 1.9 as a coordinate line")
+                .map(|((_, u1), _)| u1)
+                .reduce(f64::max)
+                .expect("the meridian u = 1.9 at v = -0.45")
         };
         for w in [&x, &y] {
             let chain = crate::injective::sphere_chain(&w.boundary).expect("a chain");
             assert!(
-                !chain.places_off(&w.boundary, (east(w), -0.45)),
+                !chain.places_off(&w.boundary, (east(&chain), -0.45)),
                 "on the box's east edge, {:?}",
                 w.face
             );
         }
         let chain = crate::injective::sphere_chain(&x.boundary).expect("the lune's chain");
         assert!(
-            chain.places_off(&x.boundary, (east(&x).next_up(), -0.45)),
-            "an ulp east of the lune's box"
+            chain.places_off(&x.boundary, (east(&chain).next_up(), -0.45)),
+            "an ulp east of the lune's boxes"
         );
     }
 

@@ -4850,6 +4850,12 @@ impl SphereChain {
         })
     }
 
+    /// Its links' boxes, in the loop's order.
+    #[cfg(test)]
+    pub(crate) fn rects(&self) -> Vec<ChartRect> {
+        self.links.iter().map(|l| l.rect).collect()
+    }
+
     /// Whether the chain runs counterclockwise, read off its runs across
     /// the line `v = qv` (step 2 of [`Self::places_off`]); `None` where a
     /// run's net crossing is zero or the westmost run is not decided west
