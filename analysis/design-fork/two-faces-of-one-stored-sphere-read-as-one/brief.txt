@@ -1,0 +1,37 @@
+You are designer {{LABEL}} on a design question in evgunter/cad, a greenfield B-rep CAD kernel in Rust (program EMBEDWALK). Other designers weigh the same question independently; you will not see their reports until all are in.
+
+READ IN FULL FIRST, and follow: `docs/prompts/designer.md` (binding: it says how to treat this statement and what to deliver), then `CLAUDE.md`, and `docs/DESIGN.md` as it bears on the question (the tolerance, topology-tier and certified-arithmetic clauses especially).
+
+THE PROBLEM
+The injectivity walk (`crates/topo/src/clearance.rs`, with `crates/topo/src/injective.rs`) decides whether a body's boundary is embedded. When two faces lie on one sphere and share meridian edges and a pole, the walk cannot part them by distance: their cells overlap on the one carrier. PR 9355 added a reading of two such faces as regions of one chart (`clearance::one_sphere` asking `injective::one_sphere_meets_on_shared`), and PR 9479 (open) extends it. The reading applies only once the two faces are certified to lie on one and the same sphere.
+
+That identity is now asked through `one_sphere_value` / `surface_bits_equal`, whose `exact_pair` (`crates/topo/src/chart_region.rs` near line 2655) needs the two carriers' lifted data to be point brackets. They are not: a stored sphere's lifted axis reads, for example, y ∈ [6.123233995736765e-17, 6.123233995736767e-17]. So on the witnesses (two `lunes_poled` balls in union; `two_lunes` seam siblings) the reading is never asked, and the walk refuses `Budget(Pairs)` on valid bodies. Five `sweep` tests that block the at-rest gate's landing fail this way.
+
+WHAT NEEDS DECIDING: how the kernel certifies that two faces lie on the same carrier surface, here a sphere, when what it holds of each carrier after lifting is certified brackets rather than exact values. More precisely: what evidence counts as "one carrier", at which layer that evidence lives (stored data, the lift, the face or carrier identity in the topology, or elsewhere), and what the reading must do when that evidence is missing. Whether the answer is specific to spheres or general to every carrier kind the one-chart idea may later serve is part of what to weigh.
+
+WHERE TO LOOK
+- The rows, on PR 9479's branch `embedwalk/lune-column` (fetch it):
+  - `work/embedwalk/the-one-chart-reading-is-never-asked-of-the-lune-witnesses-whose-sphere-axis-is-no-point.md`. Its evidence and measured runs count. Its list of options is one lane's reading, not a brief.
+  - `work/embedwalk/a-column-beside-a-shared-meridian-near-a-pole-is-placed-only-by-the-point-door.md`.
+  - `work/embedwalk/two-lunes-of-one-balls-sphere-sharing-meridians-and-a-pole-spend-the-pair-budget.md`.
+- The other program's row: `work/spiricarm/props-sites-read-equal-certified-brackets-as-one-stored-datum*` (find it under `work/`; it bears on whether equal brackets may stand for one datum).
+- The code: `chart_region.rs` (`surface_bits_equal`, `exact_pair`); how carriers are stored and shared between faces (`crates/topo`, `crates/geom-brep`); `clearance::one_sphere`; `injective::one_sphere_meets_on_shared`; and the crate READMEs' design pages for `topo` and `geom-brep`.
+- History: `git log -S` on `surface_bits_equal`, and PR 9355's review record (`docs/second-reviewer-log/rows/PR-9355.md`), which brought in the point requirement.
+
+HOW TO WORK
+- Your workspace is `{{WS}}`. Clone there (`git clone --filter=blob:none https://github.com/evgunter/cad.git`). Never touch `/home/evan/.mngr/worktrees/*` or other lanes' dirs. Kill only your own PIDs.
+- Measuring is allowed, but the laptop is weak and shared. Prefer hosted probes: push a branch `embedwalk/df-sphere-{{LABEL}}-<name>` and run `gh workflow run probe.yml --ref <branch> -f package=<pkg> -f filter='<nextest filter>' -f eps=<default|1e-6|1e-9|1e-12> [-f slow=true]`. Delete your branches before reporting. Commits end with:
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  Claude-Session: https://claude.ai/code/session_013mPGJ3eMuzv8gfby34DkJd
+- Do not open PRs or comment on GitHub. No personal identifiers on GitHub.
+- Clean up with `local-scripts/clean-lanes.sh {{WS}}` (or `rm -rf` a partial clone).
+
+DELIVERABLE (your final message), as `docs/prompts/designer.md` asks:
+- any correction to the premise first;
+- your recommendation and its argument;
+- the options you weighed and why they lose;
+- what ratified text it would change, if any, with provenance checked;
+- whether it is a question for Ev;
+- your confidence;
+- what you measured, with run ids;
+- your usage, if known.
