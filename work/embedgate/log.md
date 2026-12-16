@@ -626,3 +626,7 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-16 08:02Z (orchestrator): gate lane's sweep on 9444 e099c63643, against the gate 1d77c0819f on the same scope (topo whole plus editor-core's 4 named groups, slow set included): 70 → 43 reds, 0 new, 27 green (the implementer's 26 plus euler).
   - The flush-line row's census is 10 of 15 green. Still red: three_solids ×4 (moved bridge, moved prism, crossing both wedges, recourse) and the keel fate corner. The row stays open.
   - Fixture ruling (c) re-sent: re-pin to the fold-free crossing with the cap asked, and a P3 carry row (cause unidentified; not vertex_run).
+- 2026-12-16 14:25Z (orchestrator): CI's slow-set job on 9444 f53c5905d7 ran 1,136 slow tests across the workspace in 3.7h; 78 red. 10 are also red in main's 05:23Z nightly (base). By panic text ~49 of the other 68 are plain gate refusals (EmbeddingUncertified Departure 21, Budget 11, SecondOrder 5; SelfContactUnread 3; …).
+  - Candidates for merge-caused: the carvetail crossing-loft pin, line_contact ×8, near_tangent ×2, revalue_plate_param, mesh collapsed_rows, division and goldens.
+  - The gate lane will run them on 1d77c0819f, fix merge-broken gate pins, and write all 68 into the landing census.
+  - The kernel job lost its runner again and is re-running. No merge yet.
