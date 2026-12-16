@@ -724,23 +724,22 @@ impl<'a, T: Decide> Span<'a, T> {
 
     /// **Whether the span is a whole turn of its closed carrier**, as it
     /// was minted: its stop is its start a period on (`t1 = t0 + P`),
-    /// read as the exact sign of `(t0 + P) − t1` (`Band::least()`,
-    /// `curve_pair_span_whole_turn`). That is the identity itself at a point
+    /// read as the exact sign of `(t0 + P) − t1`, a proof's inequality
+    /// (`k_stats::prove`, `curve_pair_span_whole_turn`). That is the identity itself at a point
     /// scalar, and at an enclosure the identity's containment: undecided
     /// reads whole, its record superseded, since a span short of a turn by
     /// any gap the model holds reads that gap decided.
     fn whole_turn(&self, period: geom_core::period::Period<T>) -> bool {
         let (read, record) = k_stats::detached(|| {
-            decide_reported(
+            k_stats::prove(
                 "curve_pair_span_whole_turn",
                 Margin::of(self.t0 + period.length() - self.t1),
-                Band::least(),
             )
         });
         match read {
             Ok(decided) => {
                 k_stats::splice(record);
-                decided.sign == Sign::Zero
+                decided == Sign::Zero
             }
             Err(_) => {
                 k_stats::splice_superseded(record);
