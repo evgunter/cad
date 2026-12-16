@@ -5483,7 +5483,7 @@ mod per_solid_entry_tests {
     //! shared across the selection boundary written by an in-crate hand.
 
     use super::*;
-    use crate::splitting::reassembly::quad_prism;
+    use crate::test_support_fixtures::quad_prism;
 
     fn two_cubes() -> Body<f64> {
         let tol = Tol::witness();
@@ -5780,7 +5780,7 @@ mod pair_margin_rows {
     //! zero.
 
     use super::*;
-    use crate::splitting::reassembly::quad_prism;
+    use crate::test_support_fixtures::quad_prism;
     use geom_core::Tol;
 
     /// **Two crossings within each other's slack are no gap**: `1e-8`
