@@ -137,13 +137,8 @@ the module's concession list and `few_ulps` sit only in `injective.rs`).
   `straight_at_vertex_1` fixtures). The partner's corner is stored k·η off
   the plane on the crossing side, with η = ε under E or few_ulps(|V|) under
   R:
-  - at k = 0.5 it parts;
-  - at k = 2 it does not;
-  - with a partner that really crosses 2η deep beside V, it never parts.
-  - Repeat it 100 units out.
-- **An in-plane offset row:** an edge whose line at V's parameter lands
-  0.5·ε in the plane off V's stored point, and a partner meeting there. Red
-  under today's membership reading.
+  k = 0.5 parts; k = 2 does not; a partner really crossing 2η deep beside V never parts; again 100 units out.
+- **In-plane offset row:** an edge's line at V's parameter 0.5·ε in-plane off V, a partner meeting there; red under membership.
 - **Mutants**, each red on the rows above:
   - membership restored (the in-plane row);
   - the bound dropped, so any finite value reads zero (the k = 2 row);
