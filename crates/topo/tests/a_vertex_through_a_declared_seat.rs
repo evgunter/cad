@@ -524,6 +524,27 @@ fn a_wall_vertexs_edges_are_in_the_seat_on_both_sides() {
             8,
             "{what}: both sides of each post edge through the seat: {classes:?}"
         );
+        // The seat's record lands on edges the op minted along one line
+        // on each of its faces: a run, not a meeting at a point, so no
+        // landing cites the door's decision of one.
+        let ee = r.contacts().edge_edge().count();
+        let points: Vec<_> = r
+            .contacts()
+            .rows()
+            .iter()
+            .filter(|row| {
+                row.cites.iter().any(|c| {
+                    matches!(c, topo::Backing::Decided(k)
+                        if r.coincidences[usize::try_from(k).unwrap()].site
+                            == topo::DecisionSite::MintedEdgesMeet)
+                })
+            })
+            .collect();
+        assert!(
+            ee > 0 && points.is_empty(),
+            "{what}: the edges the seat's record lands on run along each other ({ee} \
+             edge–edge records), and none cites a meeting at a point: {points:?}"
+        );
     }
 }
 

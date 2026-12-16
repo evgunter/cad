@@ -38,3 +38,13 @@ PICKUP ran the census on main `6adabc2cd44` while it fixed `spline_face.rs` (SEC
 - `crates/topo/src/separation.rs`: (4, 4), a file new to the population with no roster row. Its last change on main is PR 9030 too.
 
 None of these is bisected or dispositioned. A removal needs only its re-pin and note, but `injective.rs`'s 11 unasked reads each need a site argument.
+
+## 2026-12-15 — the cause, traced (EMBEDWALK)
+
+The three moved files trace to PR 9030 (`oneround/chart-turns`, merged 2026-12-15T12:09Z at head `87d24e63fe`).
+
+- Its commit `02c1dd87b3` ("chart-turns: the injective chart's ulp slack goes; turns moved by their enclosure; separation's image at Interval") changes the endpoint reads of `clearance.rs`, `injective.rs` and `separation.rs`.
+- The branch's census file still pinned `clearance.rs` 63/20, `injective.rs` 366/142 and no `separation.rs` row.
+- EMBEDWALK's PR 9027 merged after it and added its own six `injective.rs` reads, argued in its note (366 → 372).
+
+On main `e3fe7d7602` the counts are `clearance.rs` 57/14, `injective.rs` 393/152 and `separation.rs` 4/4 (run 49554429212, `slow=true`). So the fix is to argue 9030's reads at their sites and re-pin; 9027's six are already argued. PR 9355 (EMBEDWALK) shows the same red on its head as on main (run 49560844710).
