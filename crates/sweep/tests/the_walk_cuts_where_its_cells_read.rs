@@ -173,3 +173,34 @@ fn a_needle_funnel_cut_at_its_apex_is_embedded() {
         embedding(&what, half);
     }
 }
+
+/// **A needle cone cut near its apex is embedded below the cut.** The 3°
+/// needle (`revolve_common::needle`) cut by the plane of
+/// `a_plane_near_a_needle_cones_apex`'s closed forms: through the point
+/// `10⁵ ε` down the seam ruling from the apex, its normal tilted `1.5`
+/// off the axis toward azimuth `0` and `2`. Below the cut is the rest of
+/// the cone and a long thin ellipse. The cone's cells that reach the cut
+/// run far longer down the ruling than round the cone, and its speed
+/// round them varies more than eightfold: the walk halves such a cell
+/// across its greatest reach, the ruling, not round its turn.
+#[test]
+fn a_needle_cone_cut_near_its_apex_is_embedded_below_the_cut() {
+    let a = 3.0f64.to_radians();
+    let apex = Point3::new(0.0, 1.0, 0.0);
+    let down_seam = Vec3::new(a.sin(), -a.cos(), 0.0);
+    let needle = crate::revolve_common::needle(3.0, None, tol());
+    for spin in [0.0f64, 2.0] {
+        let tilt = 1.5f64;
+        let what = format!("the 3° needle cut at tilt {tilt}, spin {spin}, below");
+        let n = Vec3::new(tilt.sin() * spin.cos(), tilt.cos(), tilt.sin() * spin.sin());
+        let plane =
+            topo::test_support::split_plane(apex + down_seam * (1e5 * tol().eps()), n, tol());
+        let split = topo::splitting::split(&needle, &plane, tol())
+            .unwrap_or_else(|e| panic!("{what}: splits, got {e:?}"));
+        let below = split
+            .below
+            .body()
+            .unwrap_or_else(|| panic!("{what}: a body"));
+        embedding(&what, below);
+    }
+}
