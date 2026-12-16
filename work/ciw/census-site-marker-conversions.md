@@ -13,3 +13,4 @@ From PR 8965 (the census rule, `scripts/gates/README.md`, Ev approved). The tabl
 
 - 2026-12-14 — `cover-kind-match.readers` taken by branch `census/cover-kind-readers-markers`: the registry is deleted and each reader of topo's cover doors carries `// cover-reader: DIRECTION — ARGUMENT` at its site, read by `site_markers.py`.
 - 2026-12-14: `bounds-allowlist.sh`'s inline list taken by PR 9343: 352 sites, each marked `// bounds: <class> — <why>` with the ruling its file entry cited; the gate stays a grep (PR 2067).
+- 2026-12-15: `conic-centre-reads.counts` and `frame-mint-doors.counts` taken by branch `census/conic-centre-counts`: both are deleted, and each use's `#[expect(clippy::disallowed_methods, reason)]`, held by the unforced gating clippy, is its marker. `conic_centre_census.py` keeps only `geom::Centre`'s datum doors, selected by name (Ev's closed caller list, PR 7523; still pinned against the merge base).
