@@ -600,3 +600,6 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - It merges after CI.
 - 2026-12-16 02:48Z (orchestrator): the implementer lane found that the slow-set pin record_ties::a_cusp_is_read_only_on_an_edge_both_faces_hold goes red on 9442 (the ci profile skips the slow set). The checkerboard now builds where the pin expected Departure at a span-piece cut, an owed reading (the-question-refuses-faces-meeting-at-a-cut-or-span-piece-of-a-flush-line). That moves refused to built.
   - The gate lane is to confirm the reading on 9444, re-pin, and run the full slow set before I merge. Implementer: gate-main is abandoned.
+- 2026-12-16 03:42Z (orchestrator): the implementer lane, still working from my earlier messages, pushed gate-main 275beb2f7b on the closed PR 9442. It measured the slow set and named groups: 23 reds against the gate's 48 (26 green, the cusp pin the only new red, fixed to builds). No built→refused move.
+  - It is told not to merge gate-main into edge-point-ties, because two resolutions of one main merge would diverge.
+  - The gate lane applies the cusp-pin fix and the same sweep on 9444.
