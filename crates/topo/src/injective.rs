@@ -10268,6 +10268,8 @@ fn next_image(surface: &Surface<Interval>, o: &Rim, band: Band) -> Option<Box<Ne
     let form = form_of(surface, o, band)?;
     Some(Box::new(NextImage {
         form,
+        // A parameter read: the span is the edge's lifted one, which
+        // `clearance`'s `boundary_of` admits only where it certifies.
         t: (span.0.lo(), span.1.hi()),
     }))
 }
@@ -10907,6 +10909,14 @@ impl CapImage {
             return None;
         };
         let (radii, [p0, pm, pa]) = chart.cap()?;
+        // A selection: it admits a form and decides nothing. Every value
+        // `psi` forms names all three radii, and each is decided through
+        // `over`, which asks, or `is_zero`, whose `decide` refuses a value
+        // that does not certify. Choosing `Cap` over `Row` also takes the
+        // side off the row-only paths (`by_enclosure`, `unsigned_by_row`),
+        // and is no more permissive there: where a radius does not certify,
+        // `psi` refuses, so the carrier arm signs the side no more than it
+        // signs a row.
         if (radii[0] - radii[1]).lo() <= 0.0 || radii[1].lo() <= 0.0 {
             return None;
         }
@@ -10959,6 +10969,9 @@ impl CapImage {
                 let perp = |w| off_axis(w, axis);
                 let (p0, pm, pa) = (perp(w0), perp(self.m), perp(self.a));
                 let (h0, hm, ha) = (w0.dot(axis), self.m.dot(axis), self.a.dot(axis));
+                // A choice of the height's sign: `e2` names `ha`, so a
+                // height that does not certify reaches `over(spine, small)`,
+                // which asks and refuses it.
                 let sigma = if ha.lo() > 0.0 {
                     1.0
                 } else if ha.hi() < 0.0 {
@@ -19852,7 +19865,9 @@ fn parted_at_its_vertex(
 /// "does not exclude zero" a rounding's claim: a family body whose
 /// vertex or carrier is enclosed wider could hold `v` that far off the
 /// carrier and still not exclude zero, so it decides nothing. A face
-/// with no implicit decides nothing either.
+/// with no implicit decides nothing either, nor does a value that does
+/// not certify, whose ends need not enclose `ψ` at `v`; the scale is
+/// read off the same point, whose refusal the value carries.
 fn on_both_carriers(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, band: Band) -> bool {
     [x, y].into_iter().all(|f| {
         let (Some(p), Some(imp)) = (f.boundary.vertices.get(&v), implicit_of(f, band)) else {
@@ -19861,9 +19876,9 @@ fn on_both_carriers(x: &Piece<'_>, y: &Piece<'_>, v: VertexKey, band: Band) -> b
         let scale = [p.x, p.y, p.z]
             .iter()
             .fold(0.0_f64, |m, c| m.max(c.lo().abs()).max(c.hi().abs()));
-        Psi::Carrier(imp)
-            .value(*p)
-            .is_some_and(|w| w.lo() <= 0.0 && 0.0 <= w.hi() && w.hi() - w.lo() <= few_ulps(scale))
+        Psi::Carrier(imp).value(*p).is_some_and(|w| {
+            w.is_certified() && w.lo() <= 0.0 && 0.0 <= w.hi() && w.hi() - w.lo() <= few_ulps(scale)
+        })
     })
 }
 
@@ -28317,7 +28332,9 @@ mod presentation_rows {
     /// as an enclosure `1e-9` wide that holds the plane, it is not either:
     /// "does not exclude zero" is a rounding's claim only. Red if the width
     /// bound is dropped (the wide enclosure is admitted) or the sign test is
-    /// (the vertex off the plane is).
+    /// (the vertex off the plane is). Stored on the plane with its height
+    /// refused (`trv`, its ends exactly zero), it is not decided: red if
+    /// the value's `is_certified()` ask is dropped.
     #[test]
     fn a_shared_vertex_is_decided_on_a_carrier_only_as_a_rounding() {
         let f = straight_at_vertex_1(PZ, PX, heading(180.0 + 1e-7), (1, 2), PY);
@@ -28339,6 +28356,11 @@ mod presentation_rows {
         assert!(!decided(off), "the vertex 1e-9 off the plane");
         let wide = Point3::new(iv0(0.0), iv0(0.0), Interval::from_bounds(-0.5e-9, 0.5e-9));
         assert!(!decided(wide), "an enclosure 1e-9 wide holding the plane");
+        let refused = Point3::new(iv0(0.0), iv0(0.0), crate::test_support_fixtures::trv(0.0));
+        assert!(
+            !decided(refused),
+            "a vertex on the plane whose height does not certify"
+        );
     }
 
     /// **A corner past straight is never parted from a coplanar partner
@@ -47369,6 +47391,76 @@ mod presentation_rows {
         ] {
             let v = image.psi(&psi, t).expect("a torus or a plane reads");
             assert_eq!(is_zero(v, band()), zero, "{what}: zero {zero}, read {v:?}");
+        }
+    }
+
+    /// **A cap whose radius or height does not certify decides nothing**
+    /// ([`CapImage::of`]'s gate and [`CapImage::psi`]'s sign of the
+    /// height read those ends without asking): the cap of [`spiric`] on
+    /// `x = OFF` reads zero against its torus, either way up, and against
+    /// its plane; each radius in turn, and then the height `a · axis`,
+    /// refused (`trv`, its ends kept), it reads no zero and no certified
+    /// value against any of the three.
+    #[test]
+    fn a_refused_radius_or_height_decides_nothing_on_the_cap() {
+        use crate::test_support_fixtures::trv;
+        let ey = Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0));
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::new(iv0(OFF), iv0(0.0), iv0(0.0)), ex(), ey),
+        };
+        let span = (0.2, 3.0);
+        let row = geom_brep::chart_pcurve_over(&spiric(), iv0(span.0), iv0(span.1), &plane, band())
+            .expect("the cap's row");
+        let chart = ChartCurve::of(row, span, false).expect("its chart curve");
+        let Some(Form::Cap { image, .. }) = Form::of(&plane, chart) else {
+            panic!("cap");
+        };
+        let torus = |axis: Vec3<Interval>| {
+            Psi::Carrier(Implicit::Torus {
+                c: origin(),
+                axis: geom_core::UnitVec3::checked(axis),
+                major: iv0(2.0),
+                minor: iv0(0.5),
+            })
+        };
+        let flat = Psi::Carrier(Implicit::Plane {
+            o: Point3::new(iv0(OFF), iv0(0.0), iv0(0.0)),
+            n: ex(),
+        });
+        let t = iv(span);
+        // Baseline: each reads zero.
+        for psi in [torus(ez()), torus(-ez()), flat] {
+            assert!(is_zero(image.psi(&psi, t).expect("reads"), band()));
+        }
+        for k in 0..3 {
+            let mut im = *image;
+            let r = im.radii[k];
+            im.radii[k] = trv(geom::mid_param(r.lo(), r.hi()));
+            for psi in [torus(ez()), torus(-ez()), flat] {
+                let v = im.psi(&psi, t);
+                assert!(
+                    !v.is_some_and(|v| is_zero(v, band())),
+                    "radius {k} refused decides zero"
+                );
+                assert!(
+                    !v.is_some_and(|v| v.is_certified()),
+                    "radius {k}: a certified value"
+                );
+            }
+        }
+        // The height ha = a.axis refused: a's z.
+        let mut im = *image;
+        im.a = Vec3::new(
+            im.a.x,
+            im.a.y,
+            trv(geom::mid_param(im.a.z.lo(), im.a.z.hi())),
+        );
+        for psi in [torus(ez()), torus(-ez()), flat] {
+            let v = im.psi(&psi, t);
+            assert!(
+                !v.is_some_and(|v| is_zero(v, band())),
+                "height refused decides zero"
+            );
         }
     }
 
