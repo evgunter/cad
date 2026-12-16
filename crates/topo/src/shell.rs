@@ -884,6 +884,11 @@ fn cavity_refusal_said(
         R::Budget { .. } => {
             "the search spent its budget with pairs of walls still undecided".into()
         }
+        R::BracketBudget { .. } => {
+            "two walls that share nothing stand near the ambiguity band's width apart, \
+             undecided when the search for their distance spent its budget"
+                .into()
+        }
         R::Unsupported { carrier, .. } => {
             format!("a wall is {carrier}, which the certificate does not read").into()
         }
@@ -921,9 +926,11 @@ fn cavity_refusal_ending(
 ) -> std::borrow::Cow<'static, str> {
     use crate::clearance::EngineRefusal as R;
     match refusal {
-        R::Sliver { .. } | R::BandGap { .. } | R::Budget { .. } | R::WitnessUnverified { .. } => {
-            format!("Recourse: {WALL_OR_GEOMETRY}").into()
-        }
+        R::Sliver { .. }
+        | R::BandGap { .. }
+        | R::BracketBudget { .. }
+        | R::Budget { .. }
+        | R::WitnessUnverified { .. } => format!("Recourse: {WALL_OR_GEOMETRY}").into(),
         R::Unsupported { .. } | R::Uncertified { .. } | R::CollapsedChart { .. } => {
             NOT_YET_ENDING.into()
         }

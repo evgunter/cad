@@ -156,14 +156,18 @@ macro_rules! narrow_faces_at {
             );
             // A dip to `3ε` and to `0.7Kε`, in the band: the base's wall
             // and the dip's, which share nothing, refuse by their
-            // bracket, its lower end in the band.
+            // bracket, its lower end in the band: at the band, or
+            // undecided at the bracket's own budget.
             for w in [3.0 * tol().eps(), 0.7 * k] {
                 let got = asked!($t, dip_to_the_base(w), pose, 4_096);
+                let in_band = |lo: f64| band().zero() < lo && lo <= k;
                 assert!(
                     matches!(
                         &got,
-                        Ok(Embedding::Refused(EngineRefusal::BandGap { separation: (lo, _), .. }))
-                            if band().zero() < *lo && *lo <= k
+                        Ok(Embedding::Refused(
+                            EngineRefusal::BandGap { separation: (lo, _), .. }
+                                | EngineRefusal::BracketBudget { separation: (lo, _), .. }
+                        )) if in_band(*lo)
                     ),
                     "{what}: a dip {w:e} over its base refuses by a bracket in the band: {got:?}"
                 );
@@ -183,8 +187,11 @@ macro_rules! narrow_faces_at {
 /// - the same dip to `3ε` and to `0.7Kε`, in the band: the base's wall
 ///   and the dip's share nothing, and their least distance is one
 ///   bracket (`crate::clearance`'s `least_distance`), whose lower end
-///   reads in the band, so the door refuses them typed
-///   ([`EngineRefusal::BandGap`]) and spends none of the pair budget.
+///   reads in the band, so the door refuses them typed and spends none
+///   of the pair budget: [`EngineRefusal::BandGap`] where the bracket
+///   sits in the band or stalls at its edge, and
+///   [`EngineRefusal::BracketBudget`] where it still narrows from above
+///   at its own budget (the `0.7Kε` dip turned, at `ε = 1e-12`).
 ///
 /// A spike `3ε` or `0.7Kε` wide is not built at all: the prism builder
 /// refuses its dihedral wedge (`WedgeEscalation`).
