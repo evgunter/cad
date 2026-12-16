@@ -478,7 +478,14 @@ refused side is a coincidence a construction could decide; an
 `unproven-coincidence` finding refuses nothing, and its recourse is
 one construction or an assertion at its site ([assertions]). The decision is a closed type at its site (as
 `CertCheck` is), so its recourse is an exhaustive match, never a
-lookup by predicate name. (ii) Error variants may stay distinct as
+lookup by predicate name. A decided predicate is named by a variant
+of a closed enum its deciding module declares (`geom_core::decisions!`,
+one enum per door family), never by a string: the decide doors take
+any such variant, and `Indeterminate` holds it as one erased token that
+compares by enum and variant and gives the variant back by its type.
+Its `name()` is the predicate's key in the K stream and the verdict
+channel, and routes nothing; what a refusal says is its door
+decision's. (ii) Error variants may stay distinct as
 data; their user stories converge per decision. `Indeterminate`
 carries data, not a recourse: its Display renders the payload, and
 the site that knows the decision appends the one ending
