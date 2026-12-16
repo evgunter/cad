@@ -11370,7 +11370,7 @@ mod bracket_rows {
     use super::{
         AtRefusal, Bound, Budgets, Candidate, Cell, CellPair, CellReceipt, ClearanceBound,
         DEFAULT_MAX_BRACKET_PAIRS, DEFAULT_MAX_CELL_DEPTH, DischargeWidths, Least, LocalMemo, Open,
-        RegionMemo, Shared, Side, Sweep, Task, Walk, Which, Window, WindowFaces, Windows,
+        Question, RegionMemo, Shared, Side, Sweep, Task, Walk, Which, Window, WindowFaces, Windows,
         least_distance, window_of,
     };
     use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, prism_z};
