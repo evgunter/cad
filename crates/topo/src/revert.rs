@@ -195,7 +195,7 @@ impl<T: Real> Reversal<T> {
 /// is reverted** ([`Body::revert`]), on the record the reverted body
 /// holds for it: unchanged where the surface carries the reversal,
 /// flipped where the face does.
-pub(crate) fn reverted_sense<T: Real>(surface: &Surface<T>, sense: bool) -> bool {
+pub(crate) fn reverted_sense<T: Real>(surface: &Surface<T>, sense: geom_brep::FaceSense) -> bool {
     match Reversal::of(surface) {
         Reversal::Chart(_) => sense,
         Reversal::Sense => !sense,
@@ -613,7 +613,7 @@ mod tests {
 
     /// One face on `surface` at `sense` about a lone vertex, built
     /// through the Euler door alone.
-    fn lone_face(surface: geom::Surface<f64>, sense: bool) -> crate::Body<f64> {
+    fn lone_face(surface: geom::Surface<f64>, sense: geom_brep::FaceSense) -> crate::Body<f64> {
         let mut body = crate::Body::<f64>::new();
         let seed = body
             .mvfs(geom_core::Point3::new(1.0, 0.0, 0.0), true)

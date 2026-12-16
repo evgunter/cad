@@ -72,7 +72,11 @@ fn edge_spec(body: &mut Body<f64>, surface: SurfaceKey, e: &IslandEdge) -> EdgeC
 /// down the meridian at `−U`. It spans more than half a turn about the
 /// axis and the tube's outer side, top, bottom and most of its inner
 /// side.
-fn sheet(f: Frame, torus: geom::Surface<f64>, sense: bool) -> (Body<f64>, FaceKey, SurfaceKey) {
+fn sheet(
+    f: Frame,
+    torus: geom::Surface<f64>,
+    sense: geom_brep::FaceSense,
+) -> (Body<f64>, FaceKey, SurfaceKey) {
     // The loop rule ([`super::island_rows`]).
     let u = super::island_rows::loop_start(sense, U);
     let mut body = Body::<f64>::new();
@@ -229,7 +233,7 @@ fn reversed(island: Island) -> Island {
 /// of the run's first edge's midpoint.
 fn oracle_winding(
     torus: &geom::Surface<f64>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     island: &Island,
     r: usize,
     step: f64,

@@ -1180,7 +1180,7 @@ impl<T: Decide> Body<T> {
     pub(crate) fn set_face_sense(
         &mut self,
         face: FaceKey,
-        sense: bool,
+        sense: geom_brep::FaceSense,
     ) -> Result<(), EulerOpError> {
         let f = self
             .get_face(face)
@@ -1795,7 +1795,7 @@ impl<T: Real> Rechart<T> {
     /// ([`FaceSurface::New`]'s), stating `sense`, its material side
     /// against the chart's normal.
     #[must_use]
-    pub fn new(surface: Surface<T>, face: FaceKey, sense: bool) -> Self {
+    pub fn new(surface: Surface<T>, face: FaceKey, sense: geom_brep::FaceSense) -> Self {
         Self {
             surface: ChartSurface::New(surface),
             faces: vec![Wearer { face, sense }],
@@ -1807,7 +1807,7 @@ impl<T: Real> Rechart<T> {
     /// with its certificate. A [`Rechart::new`] on one is refused in the
     /// plan phase ([`crate::EulerOpError::ApproxUncertified`]).
     #[must_use]
-    pub fn of_slot(slot: SurfaceSlot<T>, face: FaceKey, sense: bool) -> Self {
+    pub fn of_slot(slot: SurfaceSlot<T>, face: FaceKey, sense: geom_brep::FaceSense) -> Self {
         Self {
             surface: ChartSurface::Slot(slot),
             faces: vec![Wearer { face, sense }],
@@ -1817,7 +1817,7 @@ impl<T: Real> Rechart<T> {
     /// `face` onto the surface the body already holds at `key`
     /// ([`FaceSurface::Shared`]'s), stating `sense` against its normal.
     #[must_use]
-    pub fn shared(key: SurfaceKey, face: FaceKey, sense: bool) -> Self {
+    pub fn shared(key: SurfaceKey, face: FaceKey, sense: geom_brep::FaceSense) -> Self {
         Self {
             surface: ChartSurface::Shared(key),
             faces: vec![Wearer { face, sense }],
@@ -1826,13 +1826,13 @@ impl<T: Real> Rechart<T> {
 
     /// `face` onto this chart too, stating `sense` against its normal.
     #[must_use]
-    pub fn with(mut self, face: FaceKey, sense: bool) -> Self {
+    pub fn with(mut self, face: FaceKey, sense: geom_brep::FaceSense) -> Self {
         self.faces.push(Wearer { face, sense });
         self
     }
 
     /// The [`FaceSurface`] a face stating `sense` takes onto this chart.
-    fn wearer_surface(&self, sense: bool) -> FaceSurface<T> {
+    fn wearer_surface(&self, sense: geom_brep::FaceSense) -> FaceSurface<T> {
         match &self.surface {
             ChartSurface::New(surface) => FaceSurface::New {
                 surface: surface.clone(),
@@ -1979,7 +1979,7 @@ enum ChartSurface<T: Real> {
 #[derive(Clone, Copy, Debug)]
 struct Wearer {
     face: FaceKey,
-    sense: bool,
+    sense: geom_brep::FaceSense,
 }
 
 /// A face [`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing) moves, as its plan
@@ -1990,7 +1990,7 @@ struct MovedFace {
     after: Slot,
     /// The surface the face wears before the move.
     old: SurfaceKey,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     /// Whether the new chart is the old one, the face standing as its
     /// own parent ([`crate::euler::ResolvedFace::on_parent_chart`]).
     on_parent_chart: bool,

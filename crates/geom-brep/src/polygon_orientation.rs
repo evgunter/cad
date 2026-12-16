@@ -53,8 +53,8 @@ impl PolygonOrientation {
     /// `sense` is a `Face::sense` the caller resolved, never a decided
     /// sign.
     #[must_use]
-    pub fn of_face(sense: bool) -> Self {
-        if sense {
+    pub fn of_face(sense: crate::FaceSense) -> Self {
+        if sense.same_sense() {
             Self::CounterClockwise
         } else {
             Self::Clockwise

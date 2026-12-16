@@ -123,7 +123,7 @@ pub struct Pose<T: Real> {
     /// An EDGE has no orientation sense, so [`edge_pose`] carries
     /// `true` here — the sign that leaves `axis` exactly as the chart
     /// stores it — and the field says nothing about the edge.
-    pub sense: bool,
+    pub sense: geom_brep::FaceSense,
 }
 
 impl<T: Real> Pose<T> {

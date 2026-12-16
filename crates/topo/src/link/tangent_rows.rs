@@ -21,7 +21,7 @@ fn band() -> Band {
 /// keeps as a horn is no sector, and refuses here.
 fn sector<T: Decide>(
     surface: geom::Surface<T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     outward: Vec3<T>,
     apex: Point3<T>,
     fan_of: TangentFan<T>,
@@ -552,7 +552,7 @@ fn a_near_full_turn_off_one_edge_is_a_cusp() {
 /// A corner standing on the plane `z = 0` at the origin, one line edge
 /// along `+x` in it, and `other`'s whole tangent plane there, outward
 /// `+z`, its material below.
-fn corner_on(other: geom::Surface<f64>, sense: bool) -> TouchVerdict {
+fn corner_on(other: geom::Surface<f64>, sense: geom_brep::FaceSense) -> TouchVerdict {
     let k = edges(3);
     let n = v(0.0, 0.0, 1.0);
     let frame = crate::census::carrier_frame(&other).unwrap();

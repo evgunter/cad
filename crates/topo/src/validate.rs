@@ -16441,7 +16441,10 @@ mod tests {
     /// other's), so each corner is a half plane holding the other's
     /// sides. Rims are circle arcs cut by the plane at their
     /// height, meridians chord lines. `sense` is the wall face's.
-    fn cylinder_bowtie(sense: bool, tol: Tol) -> (Body<f64>, FaceKey, [VertexKey; 2]) {
+    fn cylinder_bowtie(
+        sense: geom_brep::FaceSense,
+        tol: Tol,
+    ) -> (Body<f64>, FaceKey, [VertexKey; 2]) {
         use crate::test_support_fixtures::CylFrame;
         use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec};
         let frame = CylFrame::canonical(1.0);

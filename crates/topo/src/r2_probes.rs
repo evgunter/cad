@@ -25,7 +25,7 @@ fn sense_of(b: &crate::Body<f64>, f: crate::entity::FaceKey) -> bool {
 /// Whether `q` is on the material side of a face with implicit
 /// residual `r` there: the residual is negative inside the surface's
 /// chart, and the face's bit says whether inside is material.
-fn material_side(sense: bool, r: f64) -> bool {
+fn material_side(sense: geom_brep::FaceSense, r: f64) -> bool {
     if sense { r < 0.0 } else { r > 0.0 }
 }
 

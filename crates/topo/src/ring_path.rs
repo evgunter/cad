@@ -201,7 +201,7 @@ impl<T: Decide> Quadric<T> {
 
     /// The outward normal at `p` of a face of sense `sense`
     /// ([`Self::chart_normal`] folded by the sense).
-    pub(crate) fn outward(&self, p: Point3<T>, sense: bool) -> Vec3<T> {
+    pub(crate) fn outward(&self, p: Point3<T>, sense: geom_brep::FaceSense) -> Vec3<T> {
         geom_brep::OutwardNormal::from_chart(self.chart_normal(p), sense).vec()
     }
 

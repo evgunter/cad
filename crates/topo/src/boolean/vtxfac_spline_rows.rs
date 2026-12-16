@@ -40,7 +40,7 @@ fn bump() -> geom::NurbsSurface<f64> {
 }
 
 /// The unit cube with its top on [`bump`] at `sense`, and the top face.
-fn bumped_cube(sense: bool) -> (Body<f64>, FaceKey) {
+fn bumped_cube(sense: geom_brep::FaceSense) -> (Body<f64>, FaceKey) {
     let cube = crate::test_support_fixtures::prism::<f64>(
         &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
         1.0,

@@ -291,7 +291,7 @@ pub struct Face {
     /// STEP alignment: this is exactly `advanced_face.same_sense`
     /// (ISO 10303-42 `face_surface`), which PR 13's exporter consumes
     /// directly rather than deriving.
-    pub sense: bool,
+    pub sense: geom_brep::FaceSense,
     /// The outer boundary loop (see the type docs: a maintained
     /// designation). Not a member of `rings`.
     pub outer: LoopKey,

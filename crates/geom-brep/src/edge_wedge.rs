@@ -1036,8 +1036,8 @@ pub(crate) fn class_pass<'f, T: Decide>(
 /// after a positive one. A read that escalates stops the walk with its
 /// rung.
 struct MaterialReads {
-    sense_plus: bool,
-    senses: [bool; 2],
+    sense_plus: crate::FaceSense,
+    senses: [crate::FaceSense; 2],
     band: Band,
     /// What each end does for the reader ([`edge_wedge_over_as`]'s side).
     end: Role,
@@ -1047,7 +1047,12 @@ struct MaterialReads {
 
 impl MaterialReads {
     /// No station read yet.
-    const fn new(sense_plus: bool, senses: [bool; 2], band: Band, end: Role) -> Self {
+    const fn new(
+        sense_plus: crate::FaceSense,
+        senses: [crate::FaceSense; 2],
+        band: Band,
+        end: Role,
+    ) -> Self {
         Self {
             sense_plus,
             senses,
@@ -1365,7 +1370,7 @@ mod tests {
         }
     }
 
-    fn face(surface: &Surface<f64>, sense: bool) -> crate::SideFace<'_, f64> {
+    fn face(surface: &Surface<f64>, sense: crate::FaceSense) -> crate::SideFace<'_, f64> {
         crate::SideFace { surface, sense }
     }
 

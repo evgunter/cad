@@ -4445,7 +4445,7 @@ pub(crate) fn rechart_rekeyed<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     (face, r#loop): (FaceKey, crate::entity::LoopKey),
     (dead, live): (crate::geometry::SurfaceKey, crate::geometry::SurfaceKey),
-    sense: bool,
+    sense: geom_brep::FaceSense,
     tol: Tol,
 ) -> Result<(), EulerOpError> {
     let descriptions = loop_rekeyed(body, r#loop, dead, live);

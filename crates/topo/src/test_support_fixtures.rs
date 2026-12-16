@@ -1955,7 +1955,7 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
 pub fn set_sheet_sense<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     face: FaceKey,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     tol: Tol,
 ) {
     let band = Band::linear(tol).expect("the witness band");
@@ -2140,7 +2140,7 @@ pub(crate) fn unit_cyl_sheet(
     cyl: Option<crate::geometry::SurfaceKey>,
     (u0, u1): (f64, f64),
     (z0, z1): (f64, f64),
-    sense: bool,
+    sense: geom_brep::FaceSense,
     tol: Tol,
 ) -> (FaceKey, crate::geometry::SurfaceKey) {
     let (face, cyl) = cyl_wall_sheet_keyed(

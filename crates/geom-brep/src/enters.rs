@@ -244,8 +244,8 @@ impl<T: Real> OutwardNormal<T> {
     /// reversed face, or a dot product, or an `Interval` that is not
     /// ±1 at all; the bit admits exactly two words at the call site.
     #[must_use]
-    pub fn from_chart(chart_normal: Vec3<T>, sense: bool) -> Self {
-        Self(if sense { chart_normal } else { -chart_normal })
+    pub fn from_chart(chart_normal: Vec3<T>, sense: crate::FaceSense) -> Self {
+        Self(sense.signed(chart_normal))
     }
 
     /// The outward normal as a plain vector, for the sites that consume

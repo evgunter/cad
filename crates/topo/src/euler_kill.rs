@@ -2012,7 +2012,7 @@ impl<T: Decide> Body<T> {
     pub(crate) fn mfkrh_plug(
         &mut self,
         ring: LoopKey,
-        sense: bool,
+        sense: geom_brep::FaceSense,
     ) -> Result<MfkrhCreated, EulerOpError> {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();

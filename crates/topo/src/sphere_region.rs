@@ -183,7 +183,7 @@ pub(crate) struct SphereFaceRegion<T: geom_core::Real> {
     radius: T,
     /// The face's sense bit: `false` points its outward normal at the
     /// centre.
-    sense: bool,
+    sense: geom_brep::FaceSense,
     edges: Vec<Arc<T>>,
 }
 
@@ -254,7 +254,7 @@ impl<T: Decide> SphereFaceRegion<T> {
     /// # Panics
     ///
     /// Where `charted` is not a sphere: the caller reads the record first.
-    fn on(charted: Charted<T>, sense: bool, edges: Vec<Arc<T>>) -> Self {
+    fn on(charted: Charted<T>, sense: geom_brep::FaceSense, edges: Vec<Arc<T>>) -> Self {
         let &geom::Surface::Sphere { frame, radius, .. } = charted.surface() else {
             unreachable!("a sphere region is built on a sphere record")
         };
@@ -808,7 +808,7 @@ mod tests {
     }
 
     /// A unit-sphere face of `sense` bounded by `edges`.
-    fn face(sense: bool, edges: Vec<RegionEdge<f64>>) -> SphereFaceRegion<f64> {
+    fn face(sense: geom_brep::FaceSense, edges: Vec<RegionEdge<f64>>) -> SphereFaceRegion<f64> {
         SphereFaceRegion::on(fixture_sphere(Point3::origin(), 1.0), sense, edges)
     }
 
@@ -1974,7 +1974,7 @@ mod tests {
             beta: f64,
             c: V,
             r: f64,
-            sense: bool,
+            sense: geom_brep::FaceSense,
             turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
         ) -> SphereFaceRegion<T> {
             let l = T::from_f64;

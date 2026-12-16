@@ -308,7 +308,11 @@ impl<T: geom_core::Real> FaceBend<T> {
 impl<T: Decide> FaceBend<T> {
     /// How a face on `surface` with `Face::sense` `sense` bends at its
     /// point `p`.
-    pub(crate) fn at(surface: &geom::Surface<T>, sense: bool, p: Point3<T>) -> Self {
+    pub(crate) fn at(
+        surface: &geom::Surface<T>,
+        sense: geom_brep::FaceSense,
+        p: Point3<T>,
+    ) -> Self {
         if surface.kind() == geom::SurfaceKind::Plane {
             return Self::Plane;
         }
@@ -2331,7 +2335,7 @@ mod tests {
     /// `surface` (`sense`), descended on the plain band `b`.
     fn descend_on(
         surface: &geom::Surface<f64>,
-        sense: bool,
+        sense: geom_brep::FaceSense,
         p: Point3<f64>,
         (d, reach): (Vec3<f64>, BoundSupport<f64>),
         b: Band,

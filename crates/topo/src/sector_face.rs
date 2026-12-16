@@ -137,7 +137,7 @@ pub(crate) struct ConeApex<T: geom_core::Real> {
     /// The half-angle between a ruling and the axis.
     pub half_angle: geom::HalfAngle<T>,
     /// The face's `sense` bit.
-    pub sense: bool,
+    pub sense: geom_brep::FaceSense,
 }
 
 impl<T: geom_core::Real> ConeApex<T> {
@@ -161,7 +161,7 @@ impl<T: geom_core::Real> ConeApex<T> {
         axis: UnitVec3<T>,
         half_angle: T,
         u_ref: geom_core::Vec3<T>,
-        sense: bool,
+        sense: geom_brep::FaceSense,
     ) -> Self {
         Self {
             frame: geom::Frame::new(apex, axis.get(), u_ref),
@@ -798,7 +798,7 @@ pub(crate) mod tests {
     /// its pcurves minted, and the top face.
     pub(crate) fn spline_topped_cube(
         chart: geom::NurbsSurface<f64>,
-        sense: bool,
+        sense: geom_brep::FaceSense,
     ) -> (Body<f64>, FaceKey) {
         let cube = crate::test_support_fixtures::prism::<f64>(
             &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
@@ -1177,7 +1177,7 @@ mod review_5802 {
         geom::NurbsSurface::new(ku, kv, control, vec![1.0; n]).unwrap()
     }
 
-    fn topped(chart: geom::NurbsSurface<f64>, sense: bool) -> (Body<f64>, FaceKey) {
+    fn topped(chart: geom::NurbsSurface<f64>, sense: geom_brep::FaceSense) -> (Body<f64>, FaceKey) {
         let cube = crate::test_support_fixtures::prism::<f64>(
             &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
             1.0,

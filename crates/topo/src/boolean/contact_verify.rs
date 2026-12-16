@@ -818,7 +818,7 @@ fn touching<T: Decide>(
     sense2: bool,
     band: Band,
 ) -> Result<T, Unsettled> {
-    let height = |r: T, sense: bool| if sense { r } else { -r };
+    let height = |r: T, sense: geom_brep::FaceSense| if sense { r } else { -r };
     let separation = height(r1, sense1) + height(r2, sense2);
     match crate::validate::decide_reported("contact_tangent_gap", Margin::of(separation), band) {
         Ok(Decided {

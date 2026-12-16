@@ -659,7 +659,7 @@ impl<T: Decide> Corner<T> {
     pub(crate) fn convexity(
         &self,
         station: &Station<T>,
-        senses: [bool; 2],
+        senses: [crate::FaceSense; 2],
         band: Band,
     ) -> Result<(Convexity, geom_core::MarginDiag), WedgeEscalation> {
         let [n_plus, n_minus] = self.0.outward(senses);
@@ -701,7 +701,7 @@ impl<T: Decide> Tangency<T> {
     /// [`Corner::convexity`] is: an edge's pairing is its whole wedge's.
     pub(crate) fn pairing(
         &self,
-        senses: [bool; 2],
+        senses: [crate::FaceSense; 2],
         band: Band,
     ) -> Result<MaterialPairing, WedgeEscalation> {
         let [n_plus, n_minus] = self.0.outward(senses);
@@ -713,7 +713,7 @@ impl<T: Decide> Tangency<T> {
 impl<T: Real> Reading<T> {
     /// The two unit normals turned outward by their faces' sense bits,
     /// as [`crate::implicit::implicit_outward_normal`] reads each.
-    fn outward(&self, [plus, minus]: [bool; 2]) -> [OutwardNormal<T>; 2] {
+    fn outward(&self, [plus, minus]: [crate::FaceSense; 2]) -> [OutwardNormal<T>; 2] {
         let [a, b] = self.gradients;
         [
             OutwardNormal::from_chart(a.normalize(), plus),
@@ -1184,8 +1184,9 @@ fn seam_face_reading<T: Decide>(
     let net_reach = crate::ExtentBall::of_cover_from(net.as_ref(), p).lever();
     let jet =
         crate::regular_jet(chart, uv, net_reach.length(), band).map_err(SeamEscalation::Crease)?;
-    let (normal, _) = crate::chart_normal_at(chart, true, &jet, uv, net_reach, band)
-        .map_err(SeamEscalation::Crease)?;
+    let (normal, _) =
+        crate::chart_normal_at(chart, crate::FaceSense::ALONG, &jet, uv, net_reach, band)
+            .map_err(SeamEscalation::Crease)?;
     Ok(SeamFaceReading {
         normal: normal.vec(),
         lo: crate::chart_curvature_arm(lane, chart, p, reach),
@@ -2589,7 +2590,7 @@ pub fn gradient_alignment<T: Decide>(
     s1: &Surface<T>,
     s2: &Surface<T>,
     p: Point3<T>,
-    [sense1, sense2]: [bool; 2],
+    [sense1, sense2]: [crate::FaceSense; 2],
     lever: geom_core::Lever<T>,
     band: Band,
 ) -> Result<AlignmentReading, Indeterminate> {
@@ -2732,8 +2733,8 @@ fn pairing_at_wedge<T: Decide>(
 /// between them ([`WedgeEnd::Cusp`]); negative ⇒ that crescent is
 /// the void and the material is everything else
 /// ([`WedgeEnd::Slit`]).
-pub fn material_kappa_rel<T: Real>(kappa_rel: T, sense_plus: bool) -> T {
-    if sense_plus { -kappa_rel } else { kappa_rel }
+pub fn material_kappa_rel<T: Real>(kappa_rel: T, sense_plus: crate::FaceSense) -> T {
+    (!sense_plus).signed(kappa_rel)
 }
 
 #[cfg(test)]
@@ -3729,7 +3730,7 @@ mod tests {
         let up = plane(Vec3::unit_z(), Vec3::unit_x());
         let down = plane(-Vec3::unit_z(), Vec3::unit_x());
         let wall = plane(Vec3::unit_x(), Vec3::unit_y());
-        let at = |s2: &Surface<f64>, senses: [bool; 2], lever: f64| {
+        let at = |s2: &Surface<f64>, senses: [crate::FaceSense; 2], lever: f64| {
             gradient_alignment(
                 "t",
                 &up,

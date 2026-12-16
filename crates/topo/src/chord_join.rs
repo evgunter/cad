@@ -4388,7 +4388,7 @@ pub(crate) struct IslandReading<T: Real> {
     carrier: Carrier<T>,
     arcs: Vec<LoopArc<T>>,
     q: Point3<T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     travel: Vec3<T>,
 }
 

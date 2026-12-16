@@ -67,7 +67,7 @@ const ALPHA: f64 = core::f64::consts::FRAC_PI_6;
 
 /// The cone of half-angle [`ALPHA`] at `p`, its nappe along `−y`, of
 /// `Face::sense` `sense` (its material inside where set).
-fn cone<T: Real>(p: Point3<T>, sense: bool) -> crate::sector_face::ConeApex<T> {
+fn cone<T: Real>(p: Point3<T>, sense: geom_brep::FaceSense) -> crate::sector_face::ConeApex<T> {
     crate::sector_face::ConeApex::stated(
         p,
         geom_core::UnitVec3::exact_y(),
@@ -85,7 +85,7 @@ fn ruling<T: Real>(phi: f64) -> Vec3<T> {
 
 /// The nappe whole, as one face's corner leaving its apex and coming
 /// back along one edge (a spur).
-fn spur<T: Real>(p: Point3<T>, sense: bool) -> TangentPiece<T> {
+fn spur<T: Real>(p: Point3<T>, sense: geom_brep::FaceSense) -> TangentPiece<T> {
     let (e, k) = (edges(1)[0], carriers(1)[0]);
     TangentPiece::Apex(ApexLobe {
         cone: cone(p, sense),
@@ -834,7 +834,7 @@ fn nappe_by<T: Real>(
     p: Point3<T>,
     key: usize,
     (alpha, gamma): (f64, f64),
-    sense: bool,
+    sense: geom_brep::FaceSense,
     reach: f64,
     off: Vec3<T>,
 ) -> TangentPiece<T> {
@@ -863,7 +863,7 @@ fn nappe<T: Real>(
     key: usize,
     alpha: f64,
     gamma: f64,
-    sense: bool,
+    sense: geom_brep::FaceSense,
 ) -> TangentPiece<T> {
     nappe_by(
         p,
@@ -897,7 +897,7 @@ fn nappes_apart_or_nested_rest_where_their_kinds_alternate<T: Decide>() {
     for p in apexes::<T>() {
         // Each nappe on its own carrier and edge, past the halves' two.
         let keys = core::cell::Cell::new(2);
-        let n = |alpha: f64, gamma: f64, sense: bool| {
+        let n = |alpha: f64, gamma: f64, sense: geom_brep::FaceSense| {
             keys.set(keys.get() + 1);
             nappe(p, keys.get(), alpha, gamma, sense)
         };
@@ -1026,7 +1026,7 @@ fn two_nappes_in_band_of_each_other_refuse_in_band<T: Decide>() {
     for p in apexes::<T>() {
         // Each nappe on its own carrier and edge, past the halves' two.
         let keys = core::cell::Cell::new(2);
-        let n = |alpha: f64, gamma: f64, sense: bool| {
+        let n = |alpha: f64, gamma: f64, sense: geom_brep::FaceSense| {
             keys.set(keys.get() + 1);
             nappe(p, keys.get(), alpha, gamma, sense)
         };

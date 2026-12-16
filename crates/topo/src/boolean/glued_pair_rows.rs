@@ -548,7 +548,7 @@ fn a_glued_rest_pair_records_the_margin_the_door_decided() {
 fn a_tangency_along_a_line_glues_with_both_cover_directions() {
     use crate::Operand;
     use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet, set_sheet_sense};
-    let sheet = |frame: CylFrame, us: (f64, f64), vs: (f64, f64), sense: bool| {
+    let sheet = |frame: CylFrame, us: (f64, f64), vs: (f64, f64), sense: geom_brep::FaceSense| {
         let mut body = crate::body::Body::<f64>::new();
         let face = cyl_wall_sheet(&mut body, frame, us, vs, tol());
         set_sheet_sense(&mut body, face, sense, tol());

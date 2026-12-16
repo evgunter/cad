@@ -283,7 +283,7 @@ pub fn implicit_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> {
 /// substitutes for the other.
 pub fn implicit_outward_normal<T: Real>(
     s: &Surface<T>,
-    sense: bool,
+    sense: crate::FaceSense,
     p: Point3<T>,
 ) -> OutwardNormal<T> {
     OutwardNormal::from_chart(implicit_gradient(s, p).normalize(), sense)

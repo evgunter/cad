@@ -32,7 +32,7 @@ fn on((u, v): (f64, f64)) -> Point3<f64> {
 #[derive(Clone, Copy)]
 struct Cfg {
     transposed: bool,
-    sense: bool,
+    sense: geom_brep::FaceSense,
 }
 
 impl Cfg {

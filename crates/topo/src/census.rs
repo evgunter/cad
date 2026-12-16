@@ -16021,7 +16021,7 @@ mod tests {
         th1: f64,
         z0: f64,
         z1: f64,
-        sense: bool,
+        sense: geom_brep::FaceSense,
     ) -> FaceKey {
         let d = 0.7_f64;
         let (u0, u1, v0, v1) = (d - th1, d - th0, 0.25 - z1, 0.25 - z0);
@@ -21386,7 +21386,11 @@ mod two_carrier_records {
         /// the sheet's `sense`, in both cell orders, at the witness band:
         /// `stale`, `contradicted(..)`, `escalated(..)`, `unsupported`,
         /// or `confirmed` where nothing names the pair.
-        fn reading(outline: &[(f64, f64)], wx: (f64, f64), sense: bool) -> [String; 2] {
+        fn reading(
+            outline: &[(f64, f64)],
+            wx: (f64, f64),
+            sense: geom_brep::FaceSense,
+        ) -> [String; 2] {
             let mut r = rig(outline, wx, (-0.5, 0.5));
             crate::test_support_fixtures::set_sheet_sense(
                 &mut r.body,

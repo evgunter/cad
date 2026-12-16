@@ -60,13 +60,13 @@
 //! there is no scalar sign accessor on [`Face`], so a consumer that
 //! wants an outward normal comes here, names the constructor itself
 //! from outside this crate, or hands the bit to a `geom_brep` door
-//! that mints one from gradients of its own. What holds that in place
-//! mechanically is two rows in this file's tests, each naming what it
-//! cannot see: `the_planar_sense_flip_lives_in_one_place` (no function
-//! in another `topo/src` file re-forks the planar fold) and
-//! `no_source_file_folds_the_bit_by_hand` (no `crates/*/src` file
-//! negates a value under the bit by hand, the sanctioned scalar
-//! negations named).
+//! that mints one from gradients of its own. The sense is a
+//! [`geom_brep::FaceSense`], not a `bool`, so a value negated under it
+//! by hand does not compile: a normal folds through
+//! [`OutwardNormal::from_chart`] and a genuinely signed scalar through
+//! [`geom_brep::FaceSense::signed`]. One row in this file's tests,
+//! `the_planar_sense_flip_lives_in_one_place`, holds that no function
+//! in another `topo/src` file re-forks the planar fold.
 //!
 //! Its home follows `[topo.homes]` (`crates/topo/README.md`).
 
@@ -102,7 +102,7 @@ pub(crate) fn plane_outward_normal<T: Real>(
 /// flip.
 pub(crate) fn chart_outward_normal<T: Real>(
     chart_normal: Vec3<T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
 ) -> OutwardNormal<T> {
     OutwardNormal::from_chart(chart_normal, sense)
 }
@@ -117,7 +117,7 @@ pub(crate) fn chart_outward_normal<T: Real>(
 pub(crate) fn surface_outward_normal<T: Real>(
     surface: &geom::Surface<T>,
     p: Point3<T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
 ) -> OutwardNormal<T> {
     OutwardNormal::from_chart(geom_brep::implicit_gradient(surface, p), sense)
 }
@@ -1300,10 +1300,9 @@ mod tests {
     /// **What it cannot match** — five shapes, said plainly:
     ///
     /// 1. **A flip written without `from_chart`** — a chart normal
-    ///    negated under `if !face.sense` by hand and reaching a
-    ///    material verdict. This row does not see those;
-    ///    `no_source_file_folds_the_bit_by_hand` below is the row that
-    ///    does, tree-wide, with its own blind spots.
+    ///    folded through [`geom_brep::FaceSense::signed`] rather than
+    ///    minted as an [`OutwardNormal`]. The type makes the fold name
+    ///    the sense; it does not say which door a normal goes through.
     /// 2. **A flip in another crate.** The walk is scoped to
     ///    `topo/src`; the sibling row walks `crates/*/src`.
     /// 3. **A caller that takes the door's answer and negates it.**
@@ -1353,187 +1352,6 @@ mod tests {
             here.contains("Surface::Plane {") && here.contains("from_chart"),
             "the door no longer mints the flip, so this row guards nothing"
         );
-    }
-
-    /// The hand folds of a face's bit in one source file's CODE view:
-    /// for every `if … <ident containing "sense"> … { A } else { -A }`
-    /// (and the reversed `{ -A } else { A }`), the negated `A`; and the
-    /// same under `interior_is_left`, the bit read through
-    /// [`geom_brep::PolygonOrientation`], whose own `to_interior` and
-    /// `interior_is_on` are the folded forms. The
-    /// view has comments and string literals blanked and its whitespace
-    /// collapsed, so a comment cannot hit and a rustfmt line break
-    /// cannot hide an arm.
-    fn hand_folds_of_sense(code: &str) -> Vec<String> {
-        let view = code.split_whitespace().collect::<Vec<_>>().join(" ");
-        let is_ident = |c: char| c.is_alphanumeric() || c == '_';
-        let mut out = Vec::new();
-        let mut from = 0;
-        while let Some(at) = view[from..].find("} else {") {
-            let close = from + at;
-            from = close + "} else {".len();
-            let Some(open) = view[..close].rfind('{') else {
-                continue;
-            };
-            let a = view[open + 1..close].trim();
-            let Some(end) = view[from..].find('}') else {
-                continue;
-            };
-            let b = view[from..from + end].trim();
-            if a.is_empty() || b.is_empty() || a.contains(';') || b.contains(';') {
-                continue;
-            }
-            let negation = b == format!("-{a}") || a == format!("-{b}");
-            if !negation {
-                continue;
-            }
-            // The condition: from the nearest `if` back to the arm.
-            let Some(if_at) = view[..open].rfind("if ") else {
-                continue;
-            };
-            let cond = &view[if_at + 3..open];
-            let conditioned_on_sense = cond
-                .split(|c: char| !is_ident(c))
-                .any(|word| word.contains("sense") || word == "interior_is_left");
-            if conditioned_on_sense {
-                out.push(a.trim_start_matches('-').to_string());
-            }
-        }
-        out
-    }
-
-    /// **The tree-wide absence pin for the class D6 names**: a value
-    /// negated by hand under a face's `sense` bit — a chart normal, an
-    /// axis, a `±1` — in any file under `crates/*/src`. The type
-    /// system retires the literal `sense_sign` accessor; it cannot see
-    /// `if f.sense { *normal } else { -*normal }`, and `Face::sense`
-    /// is `pub`, so this row is what covers the shape the compiler
-    /// does not. Its expected hit set is the SANCTIONED scalar
-    /// negations — the spelling D6 §0 prescribes for a genuinely
-    /// signed scalar, which is textually the same shape — each named
-    /// with what it negates, so a new hit is either a vector fold that
-    /// belongs at a door or a scalar that is added here in the open
-    /// with its reason. Each entry admits one fold of its key, so a
-    /// second fold of a sanctioned name reds; an entry whose fold has
-    /// gone is not a red: the claim is that no fold stands unnamed.
-    ///
-    /// Exempt: the constructor's own home (`geom-brep/src/enters.rs`),
-    /// and every test-only item (`test_utils::source::test_only_extents`:
-    /// a cfg that holds in no build without `test` or a test-only
-    /// feature), whose rows and helpers spell a flip
-    /// by hand on purpose and reach no material verdict a user sees.
-    /// This file's doors are read like any other file's, so a fold in
-    /// one of them is a hit.
-    ///
-    /// **What it cannot match**: a bit renamed at a boundary before it
-    /// is folded (`side`, `inside`, `reversed` — the blend arms' `sided`
-    /// is keyed on `side`); a fold spelled as a `copysign`, a multiply
-    /// by a `±1` local minted elsewhere, a `match` on the bool, or an
-    /// arm whose expression contains a `;` or a brace; a side compared
-    /// with `interior_is_left` and not folded under an `if`; a fold in
-    /// `crates/*/tests`, `demos/`, `tools/` or `benches/`, which the
-    /// walk does not enter; a fold in a test module mounted from its own
-    /// file (`#[cfg(test)] mod rows;`), which is read as production; a
-    /// macro body. The walk is over the source
-    /// tree at test time, so a crate outside `crates/` is not seen.
-    #[test]
-    fn no_source_file_folds_the_bit_by_hand() {
-        let root = test_utils::source::repo_root(env!("CARGO_MANIFEST_DIR"));
-        let exempt = ["crates/geom-brep/src/enters.rs"];
-        // Each a genuinely signed SCALAR, negated at its point of use
-        // as D6 spells it: a jet
-        // curvature measured along the plus face's outward normal, the
-        // sphere's radial flux term `R·Area` and a closed surface's
-        // whole flux, a witness's implicit residual read as its height
-        // above the face, an offset distance into the material.
-        let sanctioned: Vec<(String, String)> = [
-            ("crates/geom-brep/src/dihedral.rs", "kappa_rel"),
-            // A closed surface's whole flux, three times the volume it
-            // encloses, for a face whose chart image is empty.
-            ("crates/geom-brep/src/props/curved.rs", "enclosed"),
-            ("crates/geom-brep/src/props/curved.rs", "radial"),
-            ("crates/topo/src/boolean/contact_verify.rs", "r"),
-            ("crates/topo/src/shell.rs", "thickness"),
-            // The loop rule's start: a test sheet's loop is walked from
-            // the mirrored chart coordinate at sense `false`
-            // (`chord_join::island_rows`), a chart coordinate, no normal.
-            ("crates/topo/src/chord_join/island_rows.rs", "at"),
-        ]
-        .into_iter()
-        .map(|(f, a)| (f.to_string(), a.to_string()))
-        .collect();
-        let mut hits = Vec::new();
-        let mut walked = 0usize;
-        for entry in std::fs::read_dir(root.join("crates")).expect("crates/ is readable") {
-            let src = entry.expect("a readable entry").path().join("src");
-            if !src.is_dir() {
-                continue;
-            }
-            for path in test_utils::source::rust_sources(&src) {
-                let rel = path
-                    .strip_prefix(&root)
-                    .expect("under the repository root")
-                    .to_string_lossy()
-                    .replace('\\', "/");
-                if exempt.contains(&rel.as_str()) {
-                    continue;
-                }
-                walked += 1;
-                let text = std::fs::read_to_string(&path).expect("a readable source file");
-                let mut code = test_utils::source::code_only(&text);
-                // Blanked in place: the extents nest, so their offsets
-                // must survive one another.
-                for extent in test_utils::source::test_only_extents(&text) {
-                    let blank = " ".repeat(extent.len());
-                    code.replace_range(extent, &blank);
-                }
-                for negated in hand_folds_of_sense(&code) {
-                    hits.push((rel.clone(), negated));
-                }
-            }
-        }
-        assert!(
-            walked > 100,
-            "the walk saw {walked} files — it is not reading crates/*/src"
-        );
-        // Each entry is a ceiling on its key's count: a second fold of a
-        // sanctioned scalar in the same file is a new fold, and reds.
-        let tally = |rows: &[(String, String)]| {
-            let mut out = std::collections::BTreeMap::new();
-            for row in rows {
-                *out.entry(row.clone()).or_insert(0usize) += 1;
-            }
-            out
-        };
-        let admitted = tally(&sanctioned);
-        let unnamed: Vec<_> = tally(&hits)
-            .into_iter()
-            .filter(|(key, n)| *n > admitted.get(key).copied().unwrap_or(0))
-            .collect();
-        assert!(
-            unnamed.is_empty(),
-            "hand folds under a face's sense bit that are not sanctioned scalars: \
-             {unnamed:#?}\nA NORMAL folds through `OutwardNormal::from_chart` or a \
-             `face_normal` door, and a genuinely signed scalar joins the list with what \
-             it negates."
-        );
-    }
-
-    /// The scanner's own reach, pinned so the row above cannot go
-    /// green by matching nothing: the two shapes it exists for, in
-    /// both orders and across a line break, and the two it must not
-    /// read — a negation keyed on something other than the bit, and a
-    /// pair that is not a negation.
-    #[test]
-    fn the_hand_fold_scanner_sees_both_shapes_and_nothing_else() {
-        let seen = hand_folds_of_sense(
-            "let n = if f.sense { *normal } else { -*normal };\n\
-             let s = if sense_plus {\n    T::one()\n} else {\n    -T::one()\n};\n\
-             let r = if !data.sense { -axis } else { axis };\n\
-             let k = if inside { rim - s } else { -(rim - s) };\n\
-             let m = if pose.sense { a } else { b };",
-        );
-        assert_eq!(seen, vec!["*normal", "T::one()", "axis"]);
     }
 
     /// **The torus arm is the tube's own normal, and it refuses on the

@@ -620,7 +620,7 @@ impl End {
 /// images, its vertices, and its own extent in its chart.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Boundary {
-    pub(crate) sense: bool,
+    pub(crate) sense: geom_brep::FaceSense,
     pub(crate) edges: Vec<Rim>,
     pub(crate) vertices: BTreeMap<VertexKey, Point3<Interval>>,
     /// **The hull of the face's outer loop on each chart axis**, `[u, v]`:
@@ -3596,7 +3596,7 @@ impl<'a> Presented<'a> {
     /// the shared edge or on the unshared one beyond it, and a plane's
     /// normal is one along both, so it is the face's normal on the shared
     /// edge either way.
-    fn shared_normal(&self, sense: bool) -> Option<Vec3<f64>> {
+    fn shared_normal(&self, sense: geom_brep::FaceSense) -> Option<Vec3<f64>> {
         let (u, v) = match &self.zero {
             // An open side's middle may be the face's interior past the
             // shared edge's end, a point of no shared edge: the cusp is
@@ -26010,7 +26010,7 @@ mod presentation_rows {
         let x = geom_core::UnitVec3::<Interval>::exact_x();
         // Forward: (0, 4) to the vertex at the origin to (4, 0), the
         // first quadrant on its left.
-        let corner = |forward: bool, sense: bool| {
+        let corner = |forward: bool, sense: geom_brep::FaceSense| {
             Boundary {
                 closes: false,
                 unmet: None,
@@ -27327,7 +27327,7 @@ mod presentation_rows {
         phi: f64,
         shared: usize,
         mirrored: bool,
-        sense: bool,
+        sense: geom_brep::FaceSense,
     ) -> [(Surface<Interval>, Boundary); 2] {
         let key = [2, 1][shared];
         let d = [heading(theta.to_degrees()), PX][shared];
@@ -31852,7 +31852,7 @@ mod presentation_rows {
     /// **A disk** of radius `r` on [`floor`], its one rim a closed circle
     /// from `u_ref = start` run forward (`plus`) or backward; `sense`
     /// the face's.
-    fn disk(r: f64, start: Vec3<Interval>, plus: bool, sense: bool) -> Boundary {
+    fn disk(r: f64, start: Vec3<Interval>, plus: bool, sense: geom_brep::FaceSense) -> Boundary {
         Boundary {
             closes: false,
             unmet: None,
@@ -42863,7 +42863,13 @@ mod presentation_rows {
     /// parallel: a helix or a weave, which no analytic carrier holds, so
     /// its 3-D arc is [`harmonic_rim`]'s, out of reach, and [`only`] sees
     /// its ends where they are.
-    fn vertex_quadrant(n: u64, up: bool, left: bool, sense: bool, curve: Option<Rim>) -> Boundary {
+    fn vertex_quadrant(
+        n: u64,
+        up: bool,
+        left: bool,
+        sense: geom_brep::FaceSense,
+        curve: Option<Rim>,
+    ) -> Boundary {
         let dv = if up { 1.0 } else { -1.0 };
         let du = if left { 1.0 } else { -1.0 };
         let ruling = Rim {
@@ -43241,7 +43247,7 @@ mod presentation_rows {
     /// other three: the sector's reflex complement. Edge keys `n + 1` to
     /// `n + 4` are `P₊, P₋, Q₊, Q₋` whichever face holds them, so two
     /// faces holding one arc hold one edge.
-    fn node_sector(n: u64, sector: Sector, sense: bool) -> Boundary {
+    fn node_sector(n: u64, sector: Sector, sense: geom_brep::FaceSense) -> Boundary {
         let k = 1.0 / 1f64.cos();
         let p_plus = |plus| node_arc(n + 1, [1, 2], k, (1.0, 1.5), plus);
         let p_minus = |plus| node_arc(n + 2, [3, 1], k, (0.5, 1.0), plus);
@@ -45727,7 +45733,7 @@ mod presentation_rows {
         let s = Interval::from_bounds(-w, w);
         let d = Vec3::new(iv0(1.0), s, iv0(0.0));
         let line = Curve3::line(origin(), geom_core::UnitVec3::chord(d).0);
-        let face = |sense: bool| {
+        let face = |sense: geom_brep::FaceSense| {
             Boundary {
                 closes: false,
                 unmet: None,
@@ -47774,7 +47780,11 @@ mod presentation_rows {
     }
 
     /// The torus face of `rims`, its vertices at `points`.
-    fn walled(rims: Vec<Rim>, points: &[(u64, Point3<Interval>)], sense: bool) -> Boundary {
+    fn walled(
+        rims: Vec<Rim>,
+        points: &[(u64, Point3<Interval>)],
+        sense: geom_brep::FaceSense,
+    ) -> Boundary {
         Boundary {
             closes: false,
             unmet: None,
@@ -47791,7 +47801,7 @@ mod presentation_rows {
     }
 
     /// The face whose boundary is the whole spiric, closed at `t = 0`.
-    fn spiric_face(plus: bool, sense: bool) -> Boundary {
+    fn spiric_face(plus: bool, sense: geom_brep::FaceSense) -> Boundary {
         walled(
             vec![wall_rim(1, [1, 1], (0.0, TURN), plus)],
             &[(1, on_ring(g(0.0), 0.0))],
@@ -49328,7 +49338,7 @@ mod presentation_rows {
         /// The torus face outside the bar at its corner `V = (w, y_e, w)`
         /// (vertex 1): the end square's arc to `V′ = (w, y_e, −w)`
         /// (vertex 2) and the side's.
-        pub(super) fn notched(e_plus: bool, o_plus: bool, sense: bool) -> Boundary {
+        pub(super) fn notched(e_plus: bool, o_plus: bool, sense: geom_brep::FaceSense) -> Boundary {
             let (a, b) = (tv(), 2.0 * core::f64::consts::PI - tv());
             let mut f = walled(
                 vec![
@@ -49351,7 +49361,11 @@ mod presentation_rows {
 
         /// The end square's face inside the tube at `V`: the spiric and
         /// the square's edge `x = w` down from `V`.
-        pub(super) fn square_face(e_plus: bool, l_plus: bool, sense: bool) -> Boundary {
+        pub(super) fn square_face(
+            e_plus: bool,
+            l_plus: bool,
+            sense: geom_brep::FaceSense,
+        ) -> Boundary {
             let (a, b) = (tv(), 2.0 * core::f64::consts::PI - tv());
             let at = |t: f64| {
                 let rho = R + MINOR * t.cos();
@@ -56718,7 +56732,7 @@ mod posed_rows {
 
     /// The cap `x ≥ A` (`sense`) or `x ≤ A` (`!sense`): one face of the
     /// circle `x = A` alone, a whole turn from the vertex `(A, s, 0)`.
-    fn x_cap(sense: bool) -> Boundary {
+    fn x_cap(sense: geom_brep::FaceSense) -> Boundary {
         let s = across(A);
         let e = s.atan2(A);
         Boundary {
@@ -56925,7 +56939,7 @@ mod posed_rows {
     /// parallels `z = h` and `z = h + d` (the stored chart's), closed by the
     /// circle `x = A` and the meridian `y = 0`. `sense` picks the band or
     /// its complement.
-    fn band_between_parallels(h: f64, d: f64, sense: bool) -> Boundary {
+    fn band_between_parallels(h: f64, d: f64, sense: geom_brep::FaceSense) -> Boundary {
         let r = |z: f64| (1.0 - z * z).sqrt();
         let (r0, r1) = (r(h), r(h + d));
         let (y2, y3) = ((r0 * r0 - A * A).sqrt(), (r1 * r1 - A * A).sqrt());
@@ -57471,7 +57485,12 @@ mod posed_rows {
     /// where `sense`, so the face lies west of the meridian, and convex
     /// where the circle arrives turning toward it: `de > 0` exactly where
     /// `sense`.
-    fn meridian_corner(phi: f64, lat: f64, (de, dn): (f64, f64), sense: bool) -> Boundary {
+    fn meridian_corner(
+        phi: f64,
+        lat: f64,
+        (de, dn): (f64, f64),
+        sense: geom_brep::FaceSense,
+    ) -> Boundary {
         let (sp, cp) = phi.sin_cos();
         let (sl, cl) = lat.sin_cos();
         let p = [cp * cl, sp * cl, sl];

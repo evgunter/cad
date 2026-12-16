@@ -843,7 +843,7 @@ pub(crate) struct FaceSector<T: Real> {
 pub(crate) struct LinkFace<T: Real> {
     surface: geom::Surface<T>,
     /// `Face::sense`.
-    sense: bool,
+    sense: geom_brep::FaceSense,
     /// Where the wedges run past the face (a cleared disc): the radius
     /// about `p` inside which they are the face's own. For a ruled face's
     /// chord ([`FaceSector::chord`]), whose wedges are no points of the
@@ -2813,7 +2813,7 @@ impl<T: Decide> Link<T> {
 pub(crate) struct Planar<'a, T: Real> {
     pub(crate) surface: geom::Surface<T>,
     /// `Face::sense`.
-    pub(crate) sense: bool,
+    pub(crate) sense: geom_brep::FaceSense,
     pub(crate) outward: Vec3<T>,
     pub(crate) loops: &'a [Vec<VertexKey>],
     pub(crate) rings: Vec<Vec<Point3<T>>>,
@@ -3035,7 +3035,7 @@ impl<T: Decide> FaceSector<T> {
     /// whose bends' parting, reads in band is [`TouchUnread::InBand`].
     pub(crate) fn tangent(
         surface: geom::Surface<T>,
-        sense: bool,
+        sense: geom_brep::FaceSense,
         outward: Vec3<T>,
         apex: Point3<T>,
         fan_of: TangentFan<T>,
@@ -3245,7 +3245,7 @@ pub(crate) struct Ruled<T: Real> {
     /// The face's carrier.
     pub(crate) surface: geom::Surface<T>,
     /// `Face::sense`.
-    pub(crate) sense: bool,
+    pub(crate) sense: geom_brep::FaceSense,
     /// The face's outward unit normal at `p`.
     pub(crate) outward: Vec3<T>,
     /// The unit direction of the face's half-edge along the edge.
@@ -4419,7 +4419,7 @@ impl<T: Real> Round<T> {
 impl<T: Decide> Round<T> {
     /// The material of a face on `surface` with `Face::sense` `sense`;
     /// `None` off a sphere or a cylinder.
-    pub fn of(surface: &geom::Surface<T>, sense: bool) -> Option<Self> {
+    pub fn of(surface: &geom::Surface<T>, sense: geom_brep::FaceSense) -> Option<Self> {
         match *surface {
             geom::Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();

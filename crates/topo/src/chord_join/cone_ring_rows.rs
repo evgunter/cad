@@ -68,7 +68,11 @@ fn rim(f: Frame, h: f64, (t0, t1): (f64, f64)) -> IslandEdge {
 
 /// **A face of `cone` between its rims at heights 0.05 and 3 and its
 /// rulings at azimuths ±1.2**, of sense `sense`, and its surface.
-fn sheet(f: Frame, cone: geom::Surface<f64>, sense: bool) -> (Body<f64>, FaceKey, SurfaceKey) {
+fn sheet(
+    f: Frame,
+    cone: geom::Surface<f64>,
+    sense: geom_brep::FaceSense,
+) -> (Body<f64>, FaceKey, SurfaceKey) {
     sheet_to(f, cone, sense, (-1.2, 1.2))
 }
 
@@ -78,7 +82,7 @@ fn sheet(f: Frame, cone: geom::Surface<f64>, sense: bool) -> (Body<f64>, FaceKey
 fn sheet_to(
     f: Frame,
     cone: geom::Surface<f64>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     azimuths: (f64, f64),
 ) -> (Body<f64>, FaceKey, SurfaceKey) {
     sheet_up_to(f, cone, sense, (azimuths, 3.0))
@@ -88,7 +92,7 @@ fn sheet_to(
 fn sheet_up_to(
     f: Frame,
     cone: geom::Surface<f64>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     ((a0, a1), hi): ((f64, f64), f64),
 ) -> (Body<f64>, FaceKey, SurfaceKey) {
     assert!(
@@ -266,7 +270,7 @@ fn reversed(island: Island) -> Island {
 /// of the run's first edge's midpoint.
 fn oracle_winding(
     cone: &geom::Surface<f64>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     island: &Island,
     r: usize,
     step: f64,

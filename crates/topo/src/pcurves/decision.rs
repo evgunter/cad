@@ -278,7 +278,7 @@ impl<T: Decide> geom_brep::ReadAbove<T> for Nearer<T> {
 #[derive(Clone, Copy)]
 pub(crate) struct JointSides<'a, T: Decide> {
     /// The sense of the face the loop bounds.
-    sense: bool,
+    sense: geom_brep::FaceSense,
     /// Whether the walk leaves the vertex along the edge it arrived on:
     /// the two halves are one edge's two.
     mates: bool,
@@ -300,7 +300,7 @@ impl<'a, T: Decide> JointSides<'a, T> {
     /// of a loop of a face of sense `sense`, with the rest of that loop
     /// where it is known (`rest`).
     pub(crate) fn of_halves(
-        sense: bool,
+        sense: geom_brep::FaceSense,
         arrived: JointHalf<'a, T>,
         leaving: JointHalf<'a, T>,
         rest: Option<Winding>,
@@ -615,7 +615,7 @@ pub(crate) enum WalkFail<E> {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn walk_cycle<T: Decide, I: WalkImage<T>, E>(
     chart: DescribedChart<'_, T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     len: usize,
     mut item: impl FnMut(usize) -> Result<WalkItem<T, I>, E>,
     kept: impl Fn(usize) -> Option<JointElement>,
@@ -959,7 +959,7 @@ pub(super) fn joint_refusal(half_edge: HalfEdgeKey, miss: PinMiss) -> PcurveMint
 pub(super) fn walk_runs<T: AtRestPolicy>(
     body: &Body<T>,
     chart: DescribedChart<'_, T>,
-    sense: bool,
+    sense: geom_brep::FaceSense,
     cycle: &[HalfEdgeKey],
     band: Band,
     out: &mut Vec<Walked<T>>,

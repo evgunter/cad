@@ -285,7 +285,7 @@ pub enum FaceSurface<T: Real> {
         /// ([`EulerOpError::ApproxUncertified`]; [`FaceSurface::Slot`]).
         surface: Surface<T>,
         /// The material side against `surface`'s chart normal.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// Mint the new face's surface slot as `slot`, which its own door
     /// made ([`crate::SurfaceSlot`]): the one way an approximating
@@ -294,7 +294,7 @@ pub enum FaceSurface<T: Real> {
         /// The slot to mint.
         slot: SurfaceSlot<T>,
         /// The material side against the slot's chart normal.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// Mint a pending surface slot for the new face
     /// ([`crate::SurfaceSlot::pending`]): the face
@@ -303,7 +303,7 @@ pub enum FaceSurface<T: Real> {
     Pending {
         /// The provisional material side; a pending slot has no chart
         /// normal to state it against.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
     /// Share an existing surface key (identical-by-construction
     /// surfaces keep one key — the ratified no-face-merging story's
@@ -312,7 +312,7 @@ pub enum FaceSurface<T: Real> {
         /// The existing surface key.
         key: SurfaceKey,
         /// The material side against `key`'s chart normal.
-        sense: bool,
+        sense: geom_brep::FaceSense,
     },
 }
 
@@ -525,7 +525,7 @@ pub(crate) struct ResolvedFace {
     /// ([`Body::same_chart`]) — the answer the pcurve rows take too.
     pub(crate) on_parent_chart: bool,
     /// The bit the face carries.
-    pub(crate) sense: bool,
+    pub(crate) sense: geom_brep::FaceSense,
 }
 
 /// Where [`Body::mev`](crate::construction::Construct::mev) acts: the site addressing for "make edge,
@@ -2217,7 +2217,7 @@ impl<T: Decide> Body<T> {
     pub(crate) fn mvfs(
         &mut self,
         point: Point3<T>,
-        sense: bool,
+        sense: geom_brep::FaceSense,
     ) -> Result<MvfsCreated, EulerOpError> {
         #[cfg(debug_assertions)]
         let before = self.arena_counts();
@@ -4514,7 +4514,7 @@ impl<T: Decide> Body<T> {
     fn mint_loop_and_face(
         &mut self,
         surface: SurfaceKey,
-        sense: bool,
+        sense: geom_brep::FaceSense,
         shell: ShellKey,
         provenance: &Provenance,
     ) -> (LoopKey, FaceKey) {

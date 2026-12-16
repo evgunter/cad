@@ -587,7 +587,7 @@ pub fn edge_wedge_shape<T: Decide>(
     sector_shape(
         (own, next),
         arm,
-        OutwardNormal::from_chart(axis, true),
+        OutwardNormal::from_chart(axis, crate::FaceSense::ALONG),
         false,
         band,
     )

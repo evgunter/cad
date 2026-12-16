@@ -145,7 +145,7 @@ pub struct SideFace<'a, T: Real> {
     pub surface: &'a Surface<T>,
     /// The face's sense bit: its outward normal is its chart normal where
     /// `true` and the negation where `false`.
-    pub sense: bool,
+    pub sense: crate::FaceSense,
 }
 
 /// Which of the two faces [`dihedral_side`] reads a refusal names.
@@ -283,7 +283,7 @@ fn normal_at<T: Decide>(
 /// its largest principal curvature there folded with `reach`.
 fn foot_normal<T: Decide>(
     chart: &NurbsSurface<T>,
-    sense: bool,
+    sense: crate::FaceSense,
     role: SideRole,
     p: Point3<T>,
     reach: Lever<T>,
@@ -341,7 +341,7 @@ pub enum ChartPointRefusal {
 /// [`ChartPointRefusal`], as its variants say.
 pub fn chart_point_normal<T: Decide>(
     chart: &NurbsSurface<T>,
-    sense: bool,
+    sense: crate::FaceSense,
     (u, v): (T, T),
     p: Point3<T>,
     reach: Lever<T>,
@@ -426,7 +426,7 @@ fn at_place<T: Real<Value = T>>(x: f64) -> T {
 /// [`chart_point_normal`]'s.
 pub fn chart_point_normal_at<T: Decide<Value = T>>(
     chart: &NurbsSurface<T>,
-    sense: bool,
+    sense: crate::FaceSense,
     (u, v): (f64, f64),
     p: Point3<T>,
     reach: Lever<T>,
@@ -485,7 +485,7 @@ pub fn regular_jet<T: Decide>(
 /// a normal on each side of it, and no one of them is the normal there.
 pub fn chart_normal_at<T: Decide>(
     chart: &NurbsSurface<T>,
-    sense: bool,
+    sense: crate::FaceSense,
     jet: &SurfaceJet<T>,
     (u, v): (T, T),
     reach: Lever<T>,
@@ -761,7 +761,7 @@ pub(crate) fn chart_station_jets<T: Decide>(
     chart: &NurbsSurface<T>,
     (u, v): (T, T),
     station: &crate::dihedral::Station<T>,
-    (sense, runs): (bool, Runs),
+    (sense, runs): (crate::FaceSense, Runs),
     reach: T,
     band: Band,
 ) -> Result<([SurfaceJet<T>; 2], bool), Indeterminate> {
@@ -881,7 +881,7 @@ pub(crate) fn chart_station_jets<T: Decide>(
                     Margin::of(left * other_speed * lever),
                     band,
                 )?;
-                let up = (side == geom_core::NonzeroSign::Positive) == sense;
+                let up = (side == geom_core::NonzeroSign::Positive) == sense.same_sense();
                 [up, up]
             }
         };
@@ -975,7 +975,7 @@ fn side_of_line<T: Decide>(
 /// ([`regular_jet`]'s).
 fn normal_of_jet<T: Decide>(
     jet: &SurfaceJet<T>,
-    sense: bool,
+    sense: crate::FaceSense,
     reach: Lever<T>,
     band: Band,
 ) -> Result<(OutwardNormal<T>, Lever<T>), CreaseReading> {
@@ -1022,7 +1022,7 @@ fn normal_of_jet<T: Decide>(
 /// equal, as that line's.
 pub fn chart_normal_beside<T: Decide>(
     chart: &NurbsSurface<T>,
-    sense: bool,
+    sense: crate::FaceSense,
     (u, v): (T, T),
     bounds: [&crate::ChartWindow<T>; 2],
     ((own, next), arm): (
@@ -1255,7 +1255,7 @@ mod tests {
         );
     }
 
-    fn face(surface: &Surface<f64>, sense: bool) -> SideFace<'_, f64> {
+    fn face(surface: &Surface<f64>, sense: crate::FaceSense) -> SideFace<'_, f64> {
         SideFace { surface, sense }
     }
 
