@@ -101,3 +101,14 @@ The departure arm on main parts a straight cut: one face holding two collinear p
 - With both readings disabled it refuses `Departure` at a piece of the cut edge again, as the pin used to assert. With either one present it builds.
 
 Part 1's reading (`injective::chained`, the chain's one plane in `planes_through`) is not reached by this witness.
+
+The row's census on 9444, with the slow set (`--ignore-default-filter`) against the gate at `1d77c0819f`, in CI's closure config:
+- **Green: 10 of the 15.**
+  - `union_pinch_member_order` ×7.
+  - `three_solids_on_one_line`'s `three_prisms_flush_along_one_line…`, `four_prisms_touching_along_one_line…` and `a_third_prism_crossing_the_wedges…`.
+- **Still red: 5.**
+  - `three_solids_on_one_line`'s `the_line_less_the_moved_bridge…`, `a_prism_moved_off_the_line…`, `an_edge_crossing_both_wedges…` and `the_recourse_of_a_prism_crossing_a_face…`.
+  - `a_keel_on_the_floor_subtracts_as_a_slit::a_fate_corner_inside_an_edge_of_its_faces_division_builds`.
+  - Their refusals have not been dumped again, so whether each is still this row's piece-key refusal is open.
+
+The row stays open on those five.
