@@ -28217,7 +28217,9 @@ mod presentation_rows {
     /// ([`parted_at_its_vertex`]); so is a straight corner whose carriers
     /// are one line only to a rounding (the non-dyadic offset). Then at
     /// the origin: designer legs `±1e-7°`, `±1e-13°`; two rims parallel a
-    /// millimetre apart; and a corner along `z` whose two stored
+    /// millimetre apart, whose off-edge corner is presented a millimetre
+    /// off the vertex and so is not parted (red if a corner at the vertex
+    /// is read by membership); and a corner along `z` whose two stored
     /// directions are `(3.06e-17, 0, 1)` and `(0, 0, -1)`, a turn's
     /// rounding against an exact one. Red if the off-edge piece is read
     /// against the shared cell only: it has no rate along the unshared
@@ -28256,15 +28258,18 @@ mod presentation_rows {
             );
         }
         // Two rims along `+x` and `-x` a millimetre apart: one direction,
-        // not one line, a corner's two pieces.
+        // not one line, a corner's two pieces. The `-x` rim does not reach
+        // vertex 1, so the off-edge piece's corner is presented a
+        // millimetre off it, and the plane through the vertex reads that
+        // corner by its value: not zero, and the pair is not parted.
         let (surface, mut boundary) = sector_at_vertex_1(PZ, PX, MX, (1, 2));
         let off = |x: f64| Point3::new(iv0(x), iv0(1e-3), iv0(0.0));
         boundary.edges[0].arc = Some(chord_segment(off(0.0), off(-4.0)));
         let parallel = (surface, boundary.with_runs().with_vertex_runs(&[vertex(1)]));
         let quadrant = straight_at_vertex_1(PZ, MY, PX, (3, 1), MY);
         assert!(
-            parted_at_vertex_1(&parallel, &quadrant, &[(1, 0)]),
-            "two rims parallel a millimetre apart: the quadrant"
+            !parted_at_vertex_1(&parallel, &quadrant, &[(1, 0)]),
+            "two rims parallel a millimetre apart, the corner off the vertex: the quadrant"
         );
         // A generic turn, 37° about `z`, at the origin and at a non-dyadic
         // offset: each rim's direction is its own heading, so the two
