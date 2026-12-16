@@ -18,3 +18,7 @@ Found by the sweep of `embedchart/collinear-chain`.
 - No witness reaches it.
 - Fix when one appears: the straight reading per visit, argued against the Sectors arm's covering argument (each visit's sector held by its reading).
 
+
+## 2026-12-15: PR 9408 may fix it, unmeasured
+
+PR 9408's vertex rule (`parted_at_its_vertex`, from `first_order`) tags any piece whose zero is a shared vertex `V` alone, beside a shared edge, where `V` is decided on both faces' carriers. A Sectors visit's piece across an unshared collinear edge is such a piece, so a pair like this may now be parted at `V` rather than split. Where `V` lies a rounding off a carrier, the rule refuses. There is still no witness; measure one before closing this.

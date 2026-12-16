@@ -33,3 +33,20 @@ PR 8652, and the other two stopped the same way on main `9adeb96810`
 moved body's cycle side at a vertex reads a margin a few times ε wide at
 1e-12, which tier 3 does not decide. The default ε and 1e-6 build every
 pose. The cause is untraced.
+
+## 2026-12-15: the pierced ring's row answers every moved pose at 1e-12 (PR 9422)
+
+`the_pierced_ring_waits_on_its_caps_plane` is renamed
+`the_pierced_ring_holds_against_its_caps_plane` in PR 9422.
+
+Measured on `embedchart/spiric-exit` `fe55bce926` (main `c220d095d1`
+plus the cap's closed form), local dev, `CAD_TOLERANCE_EPS=1e-12`. The
+row passes in 158 s:
+- every moved pose builds as a finished body (no `CycleSideUndecided`
+  in `moved`);
+- each pose answers the door: `Embedded` in nine of the ten asks, and
+  `Interval` turned about the generic axis refuses `Departure` on plane
+  × torus, as pinned.
+
+PR 9422's reviewer B measured the same answers. This row's other two
+rows were not re-measured here.
