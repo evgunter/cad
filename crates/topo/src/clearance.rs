@@ -4576,8 +4576,10 @@ impl Against {
         if decided.is_some() {
             return decided;
         }
+        // No pair left to halve is exhaustion only where none was refused
+        // for the budget: a level the budget emptied is the budget's.
         let rounds = Descent::after(self.descent.take(), hi - lower, ());
-        match rounds.stop(exhausted, self.spent.then_some(())) {
+        match rounds.stop(exhausted && !self.spent, self.spent.then_some(())) {
             Some(Stop::Stall) if self.in_band(lower) => Some(Least::AtBand((lower, hi))),
             Some(Stop::Stall) => Some(Least::Open),
             Some(Stop::Wall(())) => Some(self.at_budget(Some(hi))),
@@ -11955,6 +11957,17 @@ mod bracket_rows {
     fn cone_and_face(
         (s, phi, d, len, along, (z0, z1)): Trial,
     ) -> ((Body<f64>, FaceKey), (Body<f64>, FaceKey)) {
+        // The trials were found at the default ε; scaled with it, each
+        // stands the same share of the band from the cone.
+        let scale = Tol::witness().eps() / 1e-9;
+        let (s, d, len, along, z0, z1) = (
+            s * scale,
+            d * scale,
+            len * scale,
+            along * scale,
+            z0 * scale,
+            z1 * scale,
+        );
         let cone = cone_cap(core::f64::consts::FRAC_PI_4, s, Tol::witness());
         let (t, n) = ((phi.cos(), phi.sin()), (-phi.sin(), phi.cos()));
         let p0 = (-d * n.0 + along * t.0, -d * n.1 + along * t.1);
@@ -11975,7 +11988,8 @@ mod bracket_rows {
     }
 
     /// Two placements of [`cone_and_face`] whose least distance is in the
-    /// band: about `0.54·K·ε` and `0.82·K·ε` (sampled, an upper bound).
+    /// band: about `0.54·K·ε` and `0.82·K·ε` (sampled, an upper bound), at
+    /// the default ε, and scaled with ε.
     const IN_THE_CONE: [Trial; 2] = [
         (
             2.7554852800285763e-7,
@@ -12000,9 +12014,9 @@ mod bracket_rows {
     /// of 7 one level holds pairs at the floor beside pairs still halved.
     /// For each of [`IN_THE_CONE`]'s placements, a face a distance in the
     /// band inside the cone, the bracket is not parted: read directly, and
-    /// through the injectivity question's own `pair`, which does not
-    /// discharge it. Red where a level's lower end forgets a pair the
-    /// floor refused, which parts these.
+    /// through the injectivity question's own `pair`, which refuses or
+    /// splits it and does not discharge it. Red where a level's lower end
+    /// forgets a pair the floor refused, which parts these.
     #[test]
     fn a_pair_at_the_depth_floor_stays_in_the_lower_end() {
         for trial in IN_THE_CONE {
@@ -12010,16 +12024,13 @@ mod bracket_rows {
             let (wc, wb) = (window_of_face(&cone, fc), window_of_face(&brick, fb));
             let (x, y) = (&wc.of[0], &wb.of[0]);
             let got = read(x, y, budgets(7, DEFAULT_MAX_BRACKET_PAIRS));
+            assert_ne!(got, Least::Parted, "{trial:?}: read directly");
+            let (refusal, r, next) = root_pair(x, y, 7);
+            assert_eq!(r.discharged, 0, "{trial:?}: {refusal:?} {r:?}");
             assert!(
-                matches!(got, Least::AtBand(_)),
-                "{trial:?}: read directly: {got:?}"
+                refusal.is_some() || next > 0,
+                "{trial:?}: refused or split: {r:?}"
             );
-            let (refusal, r, _) = root_pair(x, y, 7);
-            assert!(
-                matches!(refusal, Some(EngineRefusal::BandGap { .. })),
-                "{trial:?}: through `pair`: {refusal:?} {r:?}"
-            );
-            assert_eq!(r.discharged, 0, "{trial:?}: {r:?}");
         }
     }
 
