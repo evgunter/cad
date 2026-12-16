@@ -1,0 +1,49 @@
+== base
+PASS [   0.056s] (1/6) topo injective::presentation_rows::a_corner_a_rounding_past_straight_is_never_parted_from_a_partner_in_its_sliver
+PASS [   0.013s] (2/6) topo injective::presentation_rows::a_corner_at_a_shared_vertex_is_read_on_the_plane_through_it_within_the_band
+PASS [   0.007s] (3/6) topo injective::presentation_rows::a_corner_point_is_read_zero_by_its_distance_off_a_plane_listing_its_vertex
+PASS [   0.006s] (4/6) topo injective::presentation_rows::a_straight_corner_sharing_one_edge_is_parted_by_its_side_run_past
+PASS [   0.042s] (5/6) topo injective::presentation_rows::a_straight_corner_sharing_one_edge_is_parted_in_every_pose
+REVA far dist 2e-9: parted at headings [20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 200, 205, 210, 215, 220, 225, 230, 235, 240, 245, 250, 255]
+REVA far dist 1e-8: parted at headings [40, 45, 50, 220, 225, 230]
+REVA far dist 1e-6: parted at headings [45, 225]
+REVA far dist 1e-3: parted at headings [45, 225]
+REVA sliver parted: []
+PASS [   0.243s] (6/6) topo injective::presentation_rows::reva_probe_vertex_far_and_sliver_every_heading
+Summary [   0.376s] 6 tests run: 6 passed, 4463 skipped
+== rounding
+thread 'injective::presentation_rows::a_corner_a_rounding_past_straight_is_never_parted_from_a_partner_in_its_sliver' (5548) panicked at crates/topo/src/injective.rs:28574:21:
+FAIL [   0.012s] (1/6) topo injective::presentation_rows::a_corner_a_rounding_past_straight_is_never_parted_from_a_partner_in_its_sliver
+Summary [   0.018s] 1/6 tests run: 0 passed, 1 failed, 4463 skipped
+FAIL [   0.012s] (1/6) topo injective::presentation_rows::a_corner_a_rounding_past_straight_is_never_parted_from_a_partner_in_its_sliver
+== member
+thread 'injective::presentation_rows::a_corner_a_rounding_past_straight_is_never_parted_from_a_partner_in_its_sliver' (5593) panicked at crates/topo/src/injective.rs:28574:21:
+FAIL [   0.014s] (1/6) topo injective::presentation_rows::a_corner_a_rounding_past_straight_is_never_parted_from_a_partner_in_its_sliver
+Summary [   0.021s] 1/6 tests run: 0 passed, 1 failed, 4463 skipped
+FAIL [   0.014s] (1/6) topo injective::presentation_rows::a_corner_a_rounding_past_straight_is_never_parted_from_a_partner_in_its_sliver
+== nograd
+PASS [   0.055s] (1/6) topo injective::presentation_rows::a_corner_a_rounding_past_straight_is_never_parted_from_a_partner_in_its_sliver
+PASS [   0.012s] (2/6) topo injective::presentation_rows::a_corner_at_a_shared_vertex_is_read_on_the_plane_through_it_within_the_band
+thread 'injective::presentation_rows::a_corner_point_is_read_zero_by_its_distance_off_a_plane_listing_its_vertex' (5642) panicked at crates/topo/src/injective.rs:28457:17:
+FAIL [   0.006s] (3/6) topo injective::presentation_rows::a_corner_point_is_read_zero_by_its_distance_off_a_plane_listing_its_vertex
+Summary [   0.080s] 3/6 tests run: 2 passed, 1 failed, 4463 skipped
+FAIL [   0.006s] (3/6) topo injective::presentation_rows::a_corner_point_is_read_zero_by_its_distance_off_a_plane_listing_its_vertex
+== nocert
+PASS [   0.054s] (1/6) topo injective::presentation_rows::a_corner_a_rounding_past_straight_is_never_parted_from_a_partner_in_its_sliver
+thread 'injective::presentation_rows::a_corner_at_a_shared_vertex_is_read_on_the_plane_through_it_within_the_band' (5689) panicked at crates/topo/src/injective.rs:28406:9:
+FAIL [   0.014s] (2/6) topo injective::presentation_rows::a_corner_at_a_shared_vertex_is_read_on_the_plane_through_it_within_the_band
+Summary [   0.074s] 2/6 tests run: 1 passed, 1 failed, 4463 skipped
+FAIL [   0.014s] (2/6) topo injective::presentation_rows::a_corner_at_a_shared_vertex_is_read_on_the_plane_through_it_within_the_band
+== nolist
+PASS [   0.055s] (1/6) topo injective::presentation_rows::a_corner_a_rounding_past_straight_is_never_parted_from_a_partner_in_its_sliver
+PASS [   0.016s] (2/6) topo injective::presentation_rows::a_corner_at_a_shared_vertex_is_read_on_the_plane_through_it_within_the_band
+PASS [   0.006s] (3/6) topo injective::presentation_rows::a_corner_point_is_read_zero_by_its_distance_off_a_plane_listing_its_vertex
+PASS [   0.007s] (4/6) topo injective::presentation_rows::a_straight_corner_sharing_one_edge_is_parted_by_its_side_run_past
+PASS [   0.045s] (5/6) topo injective::presentation_rows::a_straight_corner_sharing_one_edge_is_parted_in_every_pose
+REVA far dist 2e-9: parted at headings [20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 200, 205, 210, 215, 220, 225, 230, 235, 240, 245, 250, 255]
+REVA far dist 1e-8: parted at headings [40, 45, 50, 220, 225, 230]
+REVA far dist 1e-6: parted at headings [45, 225]
+REVA far dist 1e-3: parted at headings [45, 225]
+REVA sliver parted: []
+PASS [   0.260s] (6/6) topo injective::presentation_rows::reva_probe_vertex_far_and_sliver_every_heading
+Summary [   0.396s] 6 tests run: 6 passed, 4463 skipped

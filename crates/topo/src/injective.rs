@@ -18822,10 +18822,26 @@ fn sign_on(
                     match psi {
                         Psi::Graph { .. } => on.holds(&at_v, false),
                         _ => {
-                            (on.holds(&at_v, false) || on.banded(&at_v))
-                                && psi
-                                    .value(p.corner(*s, *t))
-                                    .is_some_and(|x| is_zero(x / psi.gradient_norm(), band))
+                            let m = std::env::var("REVA_M").unwrap_or_default();
+                            let listed = on.holds(&at_v, false) || on.banded(&at_v);
+                            let c = p.corner(*s, *t);
+                            match m.as_str() {
+                                "rounding" => listed && psi.value(c).is_some_and(|w| {
+                                    let scale = [c.x, c.y, c.z].iter().fold(0.0_f64, |m, c| m.max(c.lo().abs()).max(c.hi().abs()));
+                                    w.is_certified() && w.lo() <= 0.0 && 0.0 <= w.hi() && w.hi() - w.lo() <= few_ulps(scale)
+                                }),
+                                "member" => listed,
+                                "nograd" => listed && psi.value(c).is_some_and(|x| is_zero(x, band)),
+                                "nocert" => listed && psi.value(c).is_some_and(|x| {
+                                    let x = x / psi.gradient_norm();
+                                    -band.zero() <= x.lo() && x.hi() <= band.zero()
+                                }),
+                                "nolist" => psi.value(c).is_some_and(|x| is_zero(x / psi.gradient_norm(), band)),
+                                _ => listed
+                                    && psi
+                                        .value(c)
+                                        .is_some_and(|x| is_zero(x / psi.gradient_norm(), band)),
+                            }
                         }
                     }
                 }
@@ -28445,6 +28461,54 @@ mod presentation_rows {
                 );
             }
         }
+    }
+
+    /// REVIEW A PROBE (PR 9461): vertex 1 stored far from the presented
+    /// corner, every heading in the faces' plane; and the sliver legs
+    /// with the vertex at every heading within ε.
+    #[test]
+    fn reva_probe_vertex_far_and_sliver_every_heading() {
+        let eps = Tol::witness().eps();
+        let f = straight_at_vertex_1(PZ, PX, heading(180.0 + 1e-7), (1, 2), PY);
+        let g = straight_at_vertex_1(PZ, MY, PX, (3, 1), MY);
+        let pt = |[x, y, z]: [f64; 3]| Point3::new(iv0(x), iv0(y), iv0(z));
+        let stored = |s: &(Surface<Interval>, Boundary), at: Point3<Interval>| {
+            let mut s = s.clone();
+            s.1.vertices.insert(vertex(1), at);
+            s
+        };
+        for dist in [2.0 * eps, 1e-8, 1e-6, 1e-3] {
+            let mut hits = Vec::new();
+            for deg in (0..360).step_by(5) {
+                let h = heading(f64::from(deg));
+                let at = pt(h.map(|c| c * dist));
+                if parted_at_vertex_1(&stored(&f, at), &stored(&g, at), &[(1, 0)]) {
+                    hits.push(deg);
+                }
+            }
+            println!("REVA far dist {dist:e}: parted at headings {hits:?}");
+        }
+        let legs = [
+            ("1e-5°", heading(180.0 + 1e-5), heading(180.0 + 0.5e-5)),
+            ("1e-6°", heading(180.0 + 1e-6), heading(180.0 + 0.5e-6)),
+            ("1e-7°", heading(180.0 + 1e-7), heading(180.0 + 0.5e-7)),
+            ("a rounding", [-1.0, -2e-15, 0.0], [-1.0, -1e-15, 0.0]),
+        ];
+        let mut bad = Vec::new();
+        for (what, end, inside) in legs {
+            for k in [0.0, 0.25, 0.5, 0.75, 0.9, 0.99] {
+                for deg in (0..360).step_by(15) {
+                    let at = pt(heading(f64::from(deg)).map(|c| c * k * eps));
+                    let f = stored(&straight_at_vertex_1(PZ, PX, end, (1, 2), PY), at);
+                    let g = stored(&straight_at_vertex_1(PZ, inside, PX, (3, 1), MY), at);
+                    if parted_at_vertex_1(&f, &g, &[(1, 0)]) {
+                        bad.push(format!("{what} k{k} deg{deg}"));
+                    }
+                }
+            }
+        }
+        println!("REVA sliver parted: {bad:?}");
+        assert!(bad.is_empty(), "sliver partner parted: {bad:?}");
     }
 
     /// **A corner past straight is never parted from a coplanar partner
