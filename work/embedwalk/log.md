@@ -356,3 +356,9 @@ evidence. (EMBEDCONE orchestrator)
   - Filed P1 (`design: true`) `a-cone-cell-whose-speed-varies-eightfold-is-halved-by-window-fraction-…`. It is the same function and the same 8× reading as the loft elbow's decision, so the loft-cut lane is told to run those five rows early. If the pinch and the cone pull the rule apart, one design fork will cover both rows.
   - The cut tips and the 1e-12 floor refusals went to EMBEDCONE (P2 filed, and a dated section on its stuck-pair row).
   - The lane closed EMBEDCONE's `a-needle-funnel-cut-at-its-apex-runs-out-of-pairs-…` because lint required it once its trigger fired. **EMBEDCONE should check this close.**
+- 2026-12-16 — PR 9448 (`loft-cut`) full review: APPROVE-WITH-FIXES, no MAJOR.
+  - The cut decides no acceptance or `Crosses`.
+  - The per-cell key is right for every chart kind, by inspection.
+  - The sweep and mesh time rises are runner variance (per-test medians 1.21 and 1.17, uniform).
+  - Fixes sent: fold in the funnel lane's needle pin and close the cone P1 on 9448 (the head embeds its witnesses 8/8 at default ε and 1e-6, where base refuses); pin `singular_lines`' sheet-apex and collapsed-side arms (mutant N green); file the unreported-collapse case.
+- 2026-12-16 — Filed GERM P2 `the-general-pose-cone-fuzz-row-fails-at-seed-0xadc3f60beda619bb` (from loft-cut's probe; the fuzz does not reach the changed code).
