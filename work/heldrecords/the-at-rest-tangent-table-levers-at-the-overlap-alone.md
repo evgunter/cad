@@ -115,3 +115,37 @@ circle's chart point through `geom::Azimuth::near`, as the atan2-sites
 gate requires. The PR's pins, the coaxial kisses and
 `torus_touch_off_faces` pass on the final head, as do
 `scripts/run-gates.sh` and `scripts/doc-gate.sh --workspace-pass`.
+
+## 2026-12-16: the delta review's fix pass
+
+The delta review of the shared run (NOT MERGEABLE at `f8d70f1a41`) found
+that a face's run was read as its cover's support across the locus. A
+wall wrapping past half a turn reads its far side there.
+
+A face's run is now its own sheet's (`boolean::face_run`,
+`geom_brep::FaceRun`):
+- a plane's support or radial row;
+- a cylinder's chart window across its ruling, or its axial support round
+  a coaxial circle;
+- a torus's or sphere's chart window along its meridian, where its axis
+  is the circle's;
+- anything else is `RunUnread`.
+
+Each window is the face's own boundary hull (`cover::chart_hull`):
+- unwrapped across the seam;
+- carried to a pole a sphere face holds;
+- padded by its own chord slack, the one source being
+  `geom_brep::chord_slack()`.
+
+So cut pieces, elliptical rims and sense-less sheets read.
+
+A contact whose faces meet only on the locus holds on the first order.
+The review's probes are pins, and so are the whole-turn and pad
+mutations.
+
+Measured (probe, slow set, default ε and 1e-12, head `52b13b36cb` against
+`7f2e65dce2`): no verdict moved. One refusal changed, refused → refused:
+the ball with its poles on the circle now stops at `TangencyUnsupported`.
+
+Filed `the-glue-doors-table-levers-a-line-touch-with-no-length-of-overlap-at-the-span`,
+and added a dated note on `honeone/contact-verify-levers-a-tangency-at-the-locus-not-the-faces`.
