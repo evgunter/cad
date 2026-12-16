@@ -647,3 +647,8 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-16 20:12Z (orchestrator): the gate lane's (a) is built on embedgate/unlogged-keeps-nothing ed10b4e98f, off 9444. It gives k_stats frames a keep mode; unlogged keeps nothing; detached still keeps all. 3 pins, and a mutant reds 2. The sliver's RSS is 87–93 MB over 280 s. Its PR opens after 9444.
   - (b)'s draft spec is on the P1 row: 64M decisions per face pair, 16× the valid maximum.
   - Put before two Opus designers (A, B), with a problem statement only, the draft named as one input.
+- 2026-12-16 20:50Z (orchestrator): designer B's report is in (held for reconciliation).
+  - Premise correction: the cell budget is cumulative per question (~131k tasks max), not per level, so the walk ends at Budget{Pairs}, slowly.
+  - Two defects found: point_walk bounds a piece by the whole carrier's speed (a 1e5 ellipse, a 140× piece overcharge; the same in Span::new); departure never certifies along edge 14 of pair (0,2) while the mirror pair certifies.
+  - Budget: per question (citing Ev's PR 6102 [tolerance.measure], per-question constants, never dependent on how faces are cut), in funnel decisions, as CellBudget::Work.
+  - Waiting for designer A.
