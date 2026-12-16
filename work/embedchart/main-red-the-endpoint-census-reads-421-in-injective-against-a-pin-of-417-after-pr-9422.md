@@ -56,8 +56,10 @@ each first-parent merge since `7f2e65dce2` placed them in three PRs:
   `on_both_carriers` decided a vertex on a carrier from the implicit's
   value's ends with no `is_certified()` ask, and that decision lets
   `parted_at_its_vertex` certify. It now asks; the six count as asking.
-  This is the interim ask: `on_both_carriers` is expected to be retired
-  by the keel design in `[ev]` PR 9439, if Ev agrees. Pinned by a fourth
+  This is the interim ask: `on_both_carriers` is retired by the keel
+  design Ev agreed in PR 9439, carried by
+  `work/embedchart/a-straight-corner-of-two-stored-lines-one-only-to-a-rounding-is-read-as-two-pieces.md`
+  (lane `embedchart/keel-e`). Pinned by a fourth
   leg of `a_shared_vertex_is_decided_on_a_carrier_only_as_a_rounding`
   (a vertex on the plane whose height is `trv(0.0)`, red with the ask
   dropped).
