@@ -66423,36 +66423,6 @@ mod one_sphere_steps {
         );
     }
 
-    /// **A column one float wide is read at a closed end.** The shared
-    /// meridian `u = 0` across cells from `u = −5e−324`, the least float
-    /// below it, to `6e−6`: the column west of it holds the one float
-    /// `−5e−324`, and its middle rounds onto the meridian (`−0`), off the
-    /// open end. Its station is its closed end, placed off `a`, which
-    /// holds `u > 0`; the pair is read.
-    ///
-    /// *Breaks if* a column whose middle rounds onto an open end is not
-    /// placed.
-    #[test]
-    fn a_column_one_float_wide_is_read_at_its_closed_end() {
-        let lo = -5e-324;
-        assert!(
-            geom::mid_param(lo, 0.0) >= 0.0,
-            "the column's middle rounds onto the meridian"
-        );
-        let m = meridian(1, 0.0, (-1.2, 0.3));
-        let cell = ((lo, 6e-6), (-0.5, -0.4));
-        let east = |side_b: bool, (u, _): (f64, f64)| if side_b { u > 0.0 } else { u < 0.0 };
-        assert!(
-            read_in(
-                std::slice::from_ref(&m),
-                std::slice::from_ref(&m),
-                (cell, cell),
-                east
-            ),
-            "the pair across the meridian"
-        );
-    }
-
     /// **At a pole, the pair is read only where the pole is a vertex of
     /// both faces.** The cells `[0.9, 1.1]` from an ulp past the south
     /// pole to `−1.4`, and from `1.4` to an ulp past the north pole, no
@@ -66516,14 +66486,18 @@ mod one_sphere_steps {
         );
     }
 
-    /// **A station that falls outside its column, or its band, refuses.**
-    /// The cells `[0.9, 1⁺]` (`1⁺` the float after `1`) across the shared
-    /// meridian `u = 1`: the column `(1, 1⁺]` has its middle at `1`, which
-    /// is not in it. And cells one ulp tall at the south band's latitude:
-    /// the band's middle is that latitude, which is not in the band.
+    /// **A station is never placed outside its column, and one outside
+    /// its band refuses.** The cells `[0.9, 1⁺]` (`1⁺` the float after
+    /// `1`) across the shared meridian `u = 1`: the column `(1, 1⁺]` has
+    /// its middle at `1`, which is not in it, so its station is its
+    /// closed end `1⁺`, and the pair is read there. (The lune witnesses'
+    /// cells reach `u = −5e−324` beside the meridian `u = 0`: such a
+    /// column.) And cells one ulp tall at the south band's latitude: the
+    /// band's middle is that latitude, which is not in the band.
     ///
-    /// *Breaks if* a station is placed that is not in its column, or in
-    /// the band.
+    /// *Breaks if* a station is placed that is not in its column, if a
+    /// column whose middle rounds onto its open end is not read at its
+    /// closed end, or if a station is placed outside the band.
     #[test]
     fn a_station_outside_its_column_or_band_refuses() {
         let up = 1.0f64.next_up();
@@ -66534,14 +66508,24 @@ mod one_sphere_steps {
         );
         let m = meridian(1, 1.0, (-1.2, 0.3));
         let cell = ((0.9, up), CELL.1);
+        let mut east = Vec::new();
         assert!(
-            !read_in(
+            read_in(
                 std::slice::from_ref(&m),
                 std::slice::from_ref(&m),
                 (cell, cell),
-                |_, _| true
+                |_, (u, _)| {
+                    if u >= 1.0 {
+                        east.push(u);
+                    }
+                    true
+                }
             ),
-            "a column one ulp wide"
+            "a column one ulp wide, read at its closed end"
+        );
+        assert!(
+            !east.is_empty() && east.iter().all(|&u| u == up),
+            "the column's station is in it: {east:?}"
         );
         // A south latitude whose middle with the next float is itself:
         // the joints' latitude moved down an ulp at a time until the
