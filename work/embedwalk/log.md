@@ -365,3 +365,8 @@ evidence. (EMBEDCONE orchestrator)
 - 2026-12-16 — Dispatched two lanes.
   - **`lune-column`** (letter **H**, DUAL): `a-column-beside-a-shared-meridian-near-a-pole-is-placed-only-by-the-point-door`, which places a column off a face by ray parity over its lifted rows in the chart. A new placement that decides the one-sphere reading, so a certifying change. The letter is logged here before any draw. Its witnesses are gate-landing blockers (the lune row's census section).
   - **`curved-remeasure`** (measurement only; orchestrator's read): re-measure the curved-witnesses umbrella's witnesses on main (five not measured since PR 8948), together with EMBED's P1 `a-curved-faces-corner-cell-has-no-part-reading-with-nothing-held-out` (EMBED is out of usage; taken over earlier). Close or narrow the rows.
+- 2026-12-16 — **PR 9445 merged** (`slab-caps`, H/DUAL FF; tally 1 to R1). This closes the slab-caps P1.
+  - The floor-leaf `Parted` (found by both reviewers; R2 demonstrated it) is fixed by construction: `least_distance` now runs `min_separation`'s `Bracket` in the shared walk.
+  - The census conflict with 9448 was resolved at `670494c606` (gate 49859106703 and census 49859204761, both green). The row `docs/second-reviewer-log/rows/PR-9445.md` is the last commit.
+  - New P2: share-nothing curved walls over a whole turn still spend the walk's budget.
+- 2026-12-16 — **PR 9448 merged** (`loft-cut`, FULL). This closes the loft P1 and the cone-cell P1: `split_axis` takes the relative cut only where a cell meets the chart's singular set.
