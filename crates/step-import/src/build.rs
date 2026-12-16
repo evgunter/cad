@@ -1458,12 +1458,18 @@ fn spline_end_param(
             return Ok(end);
         }
     }
-    geom_brep::stopped_foot::curve_foot(n, p, n.project_from_seed(p, seed), band, "step_spline_end")
-        .map(|f| f.t)
-        .map_err(|_| StepImportError::Topology {
-            id,
-            what: "a built spline carrier whose end does not project onto it",
-        })
+    geom_brep::stopped_foot::read_stopped(
+        n.project_from_seed(p, seed),
+        |short| n.stopped_at(p, short),
+        |foot| foot.distance,
+        band,
+        "step_spline_end",
+    )
+    .map(|f| f.t)
+    .map_err(|_| StepImportError::Topology {
+        id,
+        what: "a built spline carrier whose end does not project onto it",
+    })
 }
 
 /// Whether a built spline carrier's end stands at one of its domain's

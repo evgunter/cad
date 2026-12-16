@@ -81,12 +81,18 @@ pub(crate) fn foot(
     seed: Point3<f64>,
     band: Band,
 ) -> Result<(f64, f64), SsiError> {
-    crate::stopped_foot::surface_foot(s, seed, s.project(seed), band, "ssi_seed_foot")
-        .map(|f| (f.u, f.v))
-        .map_err(|e| SsiError::FootPointInconclusive {
-            t: f64::NAN,
-            last_distance: e.best_distance,
-        })
+    crate::stopped_foot::read_stopped(
+        s.project(seed),
+        |short| s.stopped_at(seed, short),
+        |foot| foot.distance,
+        band,
+        "ssi_seed_foot",
+    )
+    .map(|f| (f.u, f.v))
+    .map_err(|e| SsiError::FootPointInconclusive {
+        t: f64::NAN,
+        last_distance: e.best_distance,
+    })
 }
 
 /// The boundary pass held in `cell`, run by `pass` if no reading has

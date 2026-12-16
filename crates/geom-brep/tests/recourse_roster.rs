@@ -138,9 +138,7 @@ const CARRIERS: &[NameCarrier] = &[
     // `stopped_foot`'s readers of a projection at the band, each handed
     // its caller's name.
     NameCarrier::Call("stopped_within"),
-    NameCarrier::Call("surface_foot"),
-    NameCarrier::Call("curve_foot"),
-    NameCarrier::Call("chart_curve_foot"),
+    NameCarrier::Call("read_stopped"),
     NameCarrier::Call("frame_seam"),
     NameCarrier::Call("posed"),
     NameCarrier::Call("unread"),

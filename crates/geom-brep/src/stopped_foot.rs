@@ -7,11 +7,7 @@
 //! surface, and is then taken as the foot; any other reading is the
 //! projection's own refusal, undecided and never a miss.
 
-use geom::{
-    NurbsCurve2, NurbsCurve3, NurbsSurface, Projection2, Projection3, ProjectionInconclusive,
-    SurfaceProjection, SurfaceProjectionInconclusive,
-};
-use geom_core::{Band, CertifiedBounds, Decide, Margin, Point2, Point3, Sign};
+use geom_core::{Band, Decide, Margin, Sign};
 
 /// Whether `distance` decides within the band's zero, under `row`.
 pub(crate) fn stopped_within<T: Decide>(row: &'static str, distance: T, band: Band) -> bool {
@@ -21,60 +17,25 @@ pub(crate) fn stopped_within<T: Decide>(row: &'static str, distance: T, band: Ba
     )
 }
 
-/// `run`, a projection of `p` onto `surface`, read at `band` (module
-/// docs): its foot where it settled, or where it stopped short its
-/// best iterate if that stands within the band's zero of `p`, decided
-/// under `row`.
+/// `run`, a projection, read at `band` (module docs): its foot where it
+/// settled, or where it stopped short the foot `stopped_at` evaluates
+/// from its refusal (the run's best iterate, `stopped_at` of the curve
+/// or surface run on) if that foot's `distance` decides within the
+/// band's zero, under `row`.
 ///
 /// # Errors
 ///
 /// `run`'s refusal where it stopped short and its best iterate is not
 /// shown within the band.
-pub fn surface_foot<T: Decide + CertifiedBounds>(
-    surface: &NurbsSurface<T>,
-    p: Point3<T>,
-    run: Result<SurfaceProjection<T>, SurfaceProjectionInconclusive>,
+pub fn read_stopped<F, E, T: Decide>(
+    run: Result<F, E>,
+    stopped_at: impl FnOnce(&E) -> Option<F>,
+    distance: impl FnOnce(&F) -> T,
     band: Band,
     row: &'static str,
-) -> Result<SurfaceProjection<T>, SurfaceProjectionInconclusive> {
-    run.or_else(|short| match surface.stopped_at(p, &short) {
-        Some(foot) if stopped_within(row, foot.distance, band) => Ok(foot),
-        _ => Err(short),
-    })
-}
-
-/// [`surface_foot`] for a projection onto a curve in space.
-///
-/// # Errors
-///
-/// As [`surface_foot`].
-pub fn curve_foot<T: Decide + CertifiedBounds>(
-    curve: &NurbsCurve3<T>,
-    p: Point3<T>,
-    run: Result<Projection3<T>, ProjectionInconclusive>,
-    band: Band,
-    row: &'static str,
-) -> Result<Projection3<T>, ProjectionInconclusive> {
-    run.or_else(|short| match curve.stopped_at(p, &short) {
-        Some(foot) if stopped_within(row, foot.distance, band) => Ok(foot),
-        _ => Err(short),
-    })
-}
-
-/// [`surface_foot`] for a projection onto a curve in a chart.
-///
-/// # Errors
-///
-/// As [`surface_foot`].
-pub fn chart_curve_foot<T: Decide + CertifiedBounds>(
-    curve: &NurbsCurve2<T>,
-    p: Point2<T>,
-    run: Result<Projection2<T>, ProjectionInconclusive>,
-    band: Band,
-    row: &'static str,
-) -> Result<Projection2<T>, ProjectionInconclusive> {
-    run.or_else(|short| match curve.stopped_at(p, &short) {
-        Some(foot) if stopped_within(row, foot.distance, band) => Ok(foot),
+) -> Result<F, E> {
+    run.or_else(|short| match stopped_at(&short) {
+        Some(foot) if stopped_within(row, distance(&foot), band) => Ok(foot),
         _ => Err(short),
     })
 }

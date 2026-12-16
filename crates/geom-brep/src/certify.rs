@@ -3286,10 +3286,10 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         point: Point3<T>,
         band: Band,
     ) -> Result<geom::SurfaceProjection<T>, geom::SurfaceProjectionInconclusive> {
-        crate::stopped_foot::surface_foot(
-            surface,
-            point,
+        crate::stopped_foot::read_stopped(
             surface.project(point),
+            |short| surface.stopped_at(point, short),
+            |foot| foot.distance,
             band,
             "nurbs_lane_surface_foot",
         )
