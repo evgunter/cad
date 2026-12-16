@@ -1008,7 +1008,7 @@ mod tests {
             let flat = face_outward_normal(&body, face).unwrap();
             // The flip itself, on the planar door: the chart normal
             // where the bit is set, its negation where it is not.
-            let expected = if sense { normal } else { -normal };
+            let expected = sense.signed(normal);
             assert!(
                 flat.vec().same_bits(expected),
                 "sense {sense}: the planar door answered {:?}, not {expected:?}",
@@ -1157,7 +1157,7 @@ mod tests {
                         .unwrap()
                         .unwrap()
                         .vec();
-                    let want = if sense { chart } else { -chart };
+                    let want = sense.signed(chart);
                     assert!(
                         (got - want).norm() < 1e-14,
                         "axis {axis_sign}, sense {sense}, at ({u}, {z}): {got:?}, want {want:?}"
@@ -1505,7 +1505,7 @@ mod tests {
             let n = super::spline_outward_normal_at(&body, face, uv, p, band())
                 .expect("a spline face reads at its chart point")
                 .vec();
-            let want = if sense { lean } else { -lean };
+            let want = sense.signed(lean);
             assert!(
                 (n - want).norm() < 1e-12,
                 "sense {sense}: {n:?}, want {want:?}"
