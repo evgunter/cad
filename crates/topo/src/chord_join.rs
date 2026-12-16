@@ -125,9 +125,9 @@
 //! ruling, which refuses.
 
 use geom::Conic;
-use geom_brep::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use geom_brep::{EdgeCurveSpec, Pcurve};
 use geom_core::ladder::{Aborts, Refusal};
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use geom_core::{
     Band, BandError, Decide, Indeterminate, InfSpeed, Margin, Point3, Real, Sign, UnitVec3, Vec3,
 };
@@ -6402,7 +6402,7 @@ mod spline_loop_row {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod side_ladder_rows {
-    use geom_brep::ladder::{Answering, Rung, climb};
+    use geom_core::ladder::{Answering, Rung, climb};
     use geom_core::{Band, Margin, Sign};
 
     #[test]

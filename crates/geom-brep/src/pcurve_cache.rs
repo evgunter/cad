@@ -191,7 +191,6 @@ pub use geom::{ANGLE_WINDOW_START, Azimuth, LATITUDE_WINDOW_START};
 
 use crate::certify::{CERT_SAMPLES, sample_param};
 use crate::harmonic::{harmonic_sup, harmonic_sup_scalar};
-use crate::ladder::{IdentityLadder, read_identity};
 use crate::locus_certificate::{Certified, Got};
 #[cfg(test)]
 use crate::recourse::Reading;
@@ -200,6 +199,7 @@ use crate::recourse::{
     SizedDecision, SpanDecision, Unsized,
 };
 use crate::ssi::{SsiDecision, SsiLimb};
+use geom_core::ladder::{IdentityLadder, read_identity};
 
 /// **One chart coordinate of a harmonic image** ([`Pcurve::Harmonic`]).
 ///
@@ -10098,7 +10098,7 @@ fn run_spiric_checks_as<T: Decide>(
                 ("pcurve_spiric_chart_minor", Margin::of(s_minor - r_minor)),
                 ("pcurve_spiric_chart_tilt", Margin::levered(sin_tilt, arm)),
             ];
-            // Read as an identity ladder (`crate::ladder`): a gate
+            // Read as an identity ladder (`geom_core::ladder`): a gate
             // decided apart answers past an earlier in-band one.
             match read_identity(gates, band) {
                 IdentityLadder::Zero(_) => {}
@@ -13973,15 +13973,15 @@ fn derive_class_zero<T: Decide>(
                     let (s_m, c_m) = place.mid().sin_cos();
                     let at_mid = radial(form.a * c_m + form.b * s_m);
                     // The ladder over the frame's two axes
-                    // ([`crate::ladder::climb`]): `u_ref` chooses where it
+                    // ([`geom_core::ladder::climb`]): `u_ref` chooses where it
                     // decides, `cv` only where it does not (`First`).
                     // Neither deciding is the tie-break's case, not a
                     // refusal.
-                    let turned = crate::ladder::climb(
-                        crate::ladder::Answering::First,
+                    let turned = geom_core::ladder::climb(
+                        geom_core::ladder::Answering::First,
                         [u_ref, cv],
                         |along| {
-                            crate::ladder::Rung::decide(
+                            geom_core::ladder::Rung::decide(
                                 "pcurve_sphere_chart_meridian_frame",
                                 Margin::levered(
                                     d_hat.dot(along),
@@ -14925,7 +14925,7 @@ fn torus_oblique_circle<T: Decide>(
         ),
         ("pcurve_torus_villarceau_radius", Margin::of(radius - big)),
     ];
-    // Read as an identity ladder (`crate::ladder`), the spiric chart's
+    // Read as an identity ladder (`geom_core::ladder`), the spiric chart's
     // rule: a gate decided apart answers past an earlier in-band one.
     // What reaches these gates through `chart_pcurve`, as measured:
     // - On `R = 2`, `r = 0.7`, a circle's first-order departure from the

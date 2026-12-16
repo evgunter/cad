@@ -100,10 +100,10 @@ use super::CompositeRefusal;
 use crate::curve_face::cross::{Held, Reads, Walked};
 use crate::curve_pair::{MeetFault, Span};
 use crate::half_angle::{Bisected, SPLITS};
-use crate::ladder::{Answering, Rung, climb};
 use crate::pcurve_cache::spline_incidence::{Control, refined};
 use crate::piece::Side;
 use crate::roots::{Unsettled, touch_or_tangency};
+use geom_core::ladder::{Answering, Rung, climb};
 
 /// A coefficient ratio, metered, against the band.
 const PAST_THE_BAND: &str = "spline_composite_past_the_band";

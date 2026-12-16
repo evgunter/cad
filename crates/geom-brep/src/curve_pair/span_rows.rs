@@ -694,7 +694,7 @@ fn a_window_piece_at_the_balls_reach_or_astride_it_is_kept() {
     );
 }
 
-/// **A standing's ending is its row's** ([`crate::ladder::Refusal::recourse`]):
+/// **A standing's ending is its row's** ([`geom_core::ladder::Refusal::recourse`]):
 /// a margin sizes the tolerance it offers before moving the geometry, a
 /// reading in band with no margin moves the geometry, one a band or a
 /// budget may settle takes the kernel limit's lever, and a limit has no
@@ -702,7 +702,7 @@ fn a_window_piece_at_the_balls_reach_or_astride_it_is_kept() {
 /// a margin's is flattened to a fixed one.
 #[test]
 fn a_standings_ending_is_its_rows() {
-    use crate::ladder::{Ending, Refusal};
+    use geom_core::ladder::{Ending, Refusal};
     let diag = geom_core::k_stats::decide(
         "curve_carrier_gap",
         geom_core::Margin::of(0.5 * (band().zero() + band().escalate())),
@@ -771,8 +771,8 @@ fn a_meeting_fault_names_what_faulted() {
 fn a_point_on_span_refusal_stands_as_its_carrier_refusal() {
     use super::{MeetFault, MeetKind};
     use crate::curve_face::BoundaryRefusal;
-    use crate::ladder::Refusal;
     use geom::{CarrierEscalation, CarrierRefusal, PieceWalkRefusal};
+    use geom_core::ladder::Refusal;
     let diag = geom_core::k_stats::decide(
         "curve_carrier_gap",
         geom_core::Margin::of(0.5 * (band().zero() + band().escalate())),

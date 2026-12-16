@@ -685,16 +685,16 @@ pub fn boundary<T: geom::StoresFoot>(
 }
 
 impl BoundaryRefusal {
-    /// What this refusal is to a ladder ([`crate::ladder::Refusal`]): a
+    /// What this refusal is to a ladder ([`geom_core::ladder::Refusal`]): a
     /// vertex's place ranked by its margin, and a meeting's as its group
     /// stands ([`MeetKind::refusal`]).
     ///
     /// # Errors
     ///
-    /// [`crate::ladder::Aborts`] for a kernel fault.
-    pub fn refusal(&self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
+    /// [`geom_core::ladder::Aborts`] for a kernel fault.
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         match self {
-            Self::Escalated(diag) => Ok(crate::ladder::Refusal::Margin(*diag)),
+            Self::Escalated(diag) => Ok(geom_core::ladder::Refusal::Margin(*diag)),
             Self::Met(kind) => kind.refusal(),
         }
     }
