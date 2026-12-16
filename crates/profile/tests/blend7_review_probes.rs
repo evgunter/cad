@@ -22,7 +22,7 @@
     clippy::print_stdout
 )]
 
-use geom_core::{Point2, Tol};
+use geom_core::{Notation, Point2, Tell, Tol};
 use profile::path::CornerReason;
 use profile::{ArcSweep, Center, Open, PathError, ProfileLoop, Start};
 
