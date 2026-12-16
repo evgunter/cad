@@ -1139,6 +1139,10 @@ const INDIRECT: &[(&str, &str)] = &[
     ("region.rs: spread: at", CARRIER_CALL),
     ("region.rs: spread: radius", LOCAL_DECIDE),
     ("region.rs: spread: s", LOCAL_DECIDE),
+    (
+        "revolved_notch_bodies/rows.rs: a_proved_crossing_outranks_a_refusal_the_asks_hold: ",
+        SAME_NAMED_SINE,
+    ),
     ("revolved_notch_bodies/rows.rs: clear: ", SAME_NAMED_SINE),
     (
         "revolved_notch_bodies/rows.rs: every_pose: ",
