@@ -62,7 +62,6 @@
 //! scratch clone.
 
 mod classify;
-pub mod containment;
 pub(crate) mod finish;
 mod insert;
 pub(crate) mod join;
@@ -73,7 +72,6 @@ pub mod parallel_face;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod parallel_face_rows;
-pub(crate) mod pieced_arc;
 #[cfg(test)]
 pub(crate) mod reassembly;
 pub mod rules;
@@ -81,8 +79,6 @@ mod section;
 mod section_cones;
 mod section_loops;
 pub use section_loops::UnplacedHole;
-pub(crate) mod spiric_arc;
-pub(crate) mod spline_arc;
 
 use geom_brep::curve_face::CrossWhy;
 use geom_brep::recourse::{LeverOnly, Reading, RefusedArm};
@@ -96,10 +92,6 @@ use geom_core::Tol;
 use slotmap::SecondaryMap;
 
 use crate::chord_join::{ApexSectionReading, JoinError};
-pub use containment::{
-    Escalation, LoopContainment, LoopDecision, OffPlane, OffPlaneCause, PointInLoopError,
-    Uncrossable, UncrossableCarrier, point_in_loop,
-};
 pub use finish::{
     FinishDesync, HalfSpaceReading, PlanePieces, SplitFinishError, SplitNaming, SplitPart,
     SplitResult,

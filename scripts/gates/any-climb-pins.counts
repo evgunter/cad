@@ -64,7 +64,7 @@ crates/topo/src/shell.rs wraps_its_period 1 row t4-ports-unpinned-for-a-kept-rea
 crates/topo/src/side_reader.rs cast_aims 1 row t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
 crates/topo/src/splitting/finish.rs shell_side 1 pin an_in_band_edge_refuses_typed_only_where_no_edge_decides
 # contact: the ends' ladder, the second end at the point past the first in band.
-crates/topo/src/splitting/pieced_arc.rs contact 1 pin an_end_in_band_blocks_the_walk_but_not_the_other_end
+crates/topo/src/pieced_arc.rs contact 1 pin an_end_in_band_blocks_the_walk_but_not_the_other_end
 crates/topo/src/stands.rs insides_at 1 row t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
 # ladder, the witness ladder: sweep's integration row reads it through
 # the production Boolean. `witness_ladder::a_box_edge_resting_on_a_rim_…`,

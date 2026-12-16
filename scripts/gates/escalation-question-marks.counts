@@ -21,7 +21,7 @@ crates/topo/src/solid_contain.rs 1
 crates/topo/src/rim_wedge.rs 2
 # containment: arc_crossings, a crossing count, needs every root.
 # (certify_plane reads its data as one identity.)
-crates/topo/src/splitting/containment.rs 1
+crates/topo/src/containment.rs 1
 # join: conic_pairs's first cut: WHICH, the cut rotates the pairing
 # (PR 6553's place_off ruling; the site says so).
 crates/topo/src/splitting/join.rs 1

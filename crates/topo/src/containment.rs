@@ -138,11 +138,11 @@ use crate::entity::{EdgeKey, EntityId, LoopKey};
 use crate::geometry::SurfaceKey;
 use crate::live::proven;
 use crate::live::{CycleLoop, NoCycle};
+use crate::pieced_arc::{ArcHit, ArcRefusal, PiecedArc, PiecedCrossing};
 use crate::ray_walk::{self, ParityRows, RayFault};
+use crate::spiric_arc::SpiricArc;
 use crate::spiric_oval::SpiricOval;
-use crate::splitting::pieced_arc::{ArcHit, ArcRefusal, PiecedArc, PiecedCrossing};
-use crate::splitting::spiric_arc::SpiricArc;
-use crate::splitting::spline_arc::SplineArc;
+use crate::spline_arc::SplineArc;
 use crate::validate::decide;
 
 /// This consumer's K rows for the shared walk, and the greppable
@@ -2047,7 +2047,7 @@ fn ray_plane<T: geom_core::Real>(q: Point3<T>, normal: Vec3<T>, d: Vec3<T>) -> g
 ///
 /// The raw [`Indeterminate`] of an in-band margin on any of its rows,
 /// which sets the ray aside ([`ray_walk`]).
-pub(in crate::splitting) fn arc_crossings<T: geom_brep::ScalarLanes>(
+pub(crate) fn arc_crossings<T: geom_brep::ScalarLanes>(
     face: SurfaceKey,
     (carrier, span): (&geom::Curve3<T>, (T, T)),
     on_carrier: bool,

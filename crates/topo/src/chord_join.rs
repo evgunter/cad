@@ -29,7 +29,7 @@
 //!   ([`JoinPlan`]) and minted on the segment's one curve
 //!   ([`SegmentCurve`]); if the first `mef` split a
 //!   face that still owns rings, the rings are re-homed by trilean
-//!   containment ([`crate::splitting::containment`] on a plane,
+//!   containment ([`crate::containment`] on a plane,
 //!   [`path_ring_side`] on a cylinder, a sphere, a cone, a torus or a
 //!   spline wall) +
 //!   [`Body::ring_move`](crate::construction::Construct::ring_move) — the `laringmv` step (lkemr/ring-placement
@@ -134,6 +134,7 @@ use geom_core::{
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
+use crate::containment::{LoopContainment, PointInLoopError, point_in_loop};
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
 use crate::euler::{EulerOpError, FaceSurface, MefSite, NewCurve};
 use crate::euler_ring::MekrSite;
@@ -144,7 +145,6 @@ use crate::null::CurveGeom;
 #[cfg(test)]
 use crate::ring_path::path_parity;
 use crate::ring_path::{Carrier, CarrierPath, LoopArc, LoopSplit, PathRefusal, Quadric, SplineArc};
-use crate::splitting::containment::{LoopContainment, PointInLoopError, point_in_loop};
 use crate::unresolved::Unresolved;
 use crate::validate::decide;
 use geom_core::Tol;
@@ -7288,7 +7288,7 @@ mod tests {
     /// margin or a straddle, and no box to subdivide.
     #[test]
     fn ring_homing_ends_in_the_walks_decision() {
-        use crate::splitting::{Escalation, LoopDecision};
+        use crate::{Escalation, LoopDecision};
         use geom_core::{Decided, MarginDiag};
         let band = Band::new(1e-9, 1e-8).unwrap();
         let read = 3e-9_f64.sign_within(band).unwrap_err();

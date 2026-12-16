@@ -11,9 +11,9 @@ use geom_brep::ladder::{Answering, Climb, climb};
 use geom_core::{Band, Indeterminate, MarginDiag};
 
 use super::side_rung;
+use crate::Uncrossable;
+use crate::containment::{LoopContainment, PointInLoopError, UncrossableCarrier};
 use crate::entity::{EdgeKey, LoopKey};
-use crate::splitting::Uncrossable;
-use crate::splitting::containment::{LoopContainment, PointInLoopError, UncrossableCarrier};
 
 fn side(first: PointInLoopError) -> Climb<Result<bool, PointInLoopError>, PointInLoopError> {
     climb(
@@ -35,8 +35,8 @@ fn a_ring_vertex_refusal_stands_by_its_own_standing() {
         }),
         PointInLoopError::Escalated {
             r#loop,
-            decision: crate::splitting::LoopDecision::ALL[0],
-            escalation: crate::splitting::containment::Escalation::Margin,
+            decision: crate::LoopDecision::ALL[0],
+            escalation: crate::containment::Escalation::Margin,
             diag: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band: Band::new(1e-9, 1e-8).unwrap_or_else(|_| unreachable!()),

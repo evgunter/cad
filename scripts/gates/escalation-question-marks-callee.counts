@@ -129,7 +129,7 @@ crates/topo/src/pcurves/site.rs 1
 # band of an arc's end returns its `Undecided` refusal, a `return Err` this
 # matcher does not read: NOT A SEARCH, a crossing count that needs every
 # root.
-crates/topo/src/splitting/containment.rs 1
+crates/topo/src/containment.rs 1
 # section_cones: next_fusion, which section fuses: WHICH.
 crates/topo/src/splitting/section_cones.rs 1
 # stands: face_interior_point's three reads carry only refusals of the

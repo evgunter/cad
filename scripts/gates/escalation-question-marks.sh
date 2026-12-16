@@ -6,7 +6,7 @@
 # THE INVARIANT. A loop that reads candidates until one decides, and
 # returns the first reading the band does not decide by `?`, refuses
 # where a reading it has not read yet would answer definitely:
-# `splitting::pieced_arc::PiecedArc::contact` refused an end in band
+# `pieced_arc::PiecedArc::contact` refused an end in band
 # where a piece placed the point on the arc. The rule is stated once, in
 # `geom_core::ladder::climb`, which keeps what it passes over and ranks
 # it. `escalation-discards.sh` sees the loop that drops a refusal; this
