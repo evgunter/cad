@@ -59,7 +59,8 @@ mod walk;
 
 pub use pose::{Candidate, Pose, PoseRefusal, Sense, WindowBound, WindowSpans, pose};
 pub use span::{
-    AtFoot, GapMeter, Hit, OffBy, PastBy, Place, Reading, RootPlace, Span, SpanEnd, SpanRefusal,
+    AtFoot, EndRun, GapMeter, Hit, Joins, OffBy, PastBy, Place, Reading, RootPlace, Span, SpanEnd,
+    SpanRefusal,
 };
 
 use geom::CurveKind;
