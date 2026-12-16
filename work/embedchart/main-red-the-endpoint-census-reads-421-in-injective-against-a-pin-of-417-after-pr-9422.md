@@ -2,7 +2,8 @@
 id: main-red-the-endpoint-census-reads-421-in-injective-against-a-pin-of-417-after-pr-9422
 kind: issue
 title: main red: the certified-endpoint census reads injective.rs at 421/176 against its pin of 417/176 after PR 9422
-status: open
+status: dispatched
+branch: embedchart/census-pin-injective
 opened: 2026-12-15
 priority: P0
 cost: E
