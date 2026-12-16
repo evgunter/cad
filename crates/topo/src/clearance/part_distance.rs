@@ -400,8 +400,22 @@ fn by_placement(
     // where its station was placed.
     let mut run: Option<(Option<f64>, FaceContainment)> = None;
     let mut read = 0u32;
+    #[cfg(test)]
+    struct Pieces(u32);
+    #[cfg(test)]
+    impl Drop for Pieces {
+        fn drop(&mut self) {
+            part_stats::stop("placement (pieces)", self.0);
+        }
+    }
+    #[cfg(test)]
+    let mut counted = Pieces(0);
     while let Some(t) = pieces.pop() {
         read += 1;
+        #[cfg(test)]
+        {
+            counted.0 = read;
+        }
         if read > PLACEMENT_PIECES {
             return None;
         }
