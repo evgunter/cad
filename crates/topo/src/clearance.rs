@@ -257,7 +257,7 @@ pub(crate) mod ask_stand_in {
     }
 }
 #[cfg(test)]
-pub(crate) use part_distance::witness_stats;
+pub(crate) use part_distance::{part_stats, witness_stats};
 
 /// **A face as the part reading reads it** ([`part_distance`]): its key,
 /// its window's carrier and lifted boundary, its root cell, whether it is

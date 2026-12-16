@@ -633,6 +633,8 @@ pub(super) fn distance_to_face(
     // floor, a distance from below to every point of the carrier) is
     // past it from the face, before the boundary is read.
     if past_the_band(first.floor, band) {
+        #[cfg(test)]
+        part_stats::stop("carrier floor", 0);
         return Read::Clear;
     }
     let targets: Vec<RunPart<'_, Interval>> = boundary.all_parts();
@@ -653,6 +655,8 @@ pub(super) fn distance_to_face(
         if let Some(h) = high
             && !past_the_band(hi(h), band)
         {
+            #[cfg(test)]
+            part_stats::stop("boundary in band", 0);
             return Read::InBand(h);
         }
         // **Beside a trim it is clear of, by placement** ([`by_placement`]):
@@ -674,6 +678,8 @@ pub(super) fn distance_to_face(
             && past_the_band(trim_low, band)
             && let Some(read) = by_placement(at, w, trim_low, region, band)
         {
+            #[cfg(test)]
+            part_stats::stop("placement", 0);
             return read;
         }
     }
@@ -741,6 +747,8 @@ pub(super) fn distance_to_face(
         if let Some(h) = high
             && !past_the_band(hi(h), band)
         {
+            #[cfg(test)]
+            part_stats::stop("cells in band", cuts);
             return Read::InBand(h);
         }
         let high_at = high.map_or(f64::INFINITY, hi);
@@ -754,6 +762,8 @@ pub(super) fn distance_to_face(
             });
         let low = least.map_or(high_at, |(_, l)| l.min(high_at));
         if past_the_band(low, band) {
+            #[cfg(test)]
+            part_stats::stop("cells clear", cuts);
             return Read::Clear;
         }
         // With no pair live the low is `high_at`: unbounded where no
@@ -763,6 +773,8 @@ pub(super) fn distance_to_face(
             unreachable!("no pair live and the low not past the band: {low}")
         };
         if cuts >= RUN_CUTS {
+            #[cfg(test)]
+            part_stats::stop("cells budget", cuts);
             return Read::Undecided(RunStop::Cuts);
         }
         let pair = live.remove(k);
@@ -803,6 +815,8 @@ pub(super) fn distance_to_face(
         };
         if !cut {
             // At the floor of both: keep it read, cut nothing more.
+            #[cfg(test)]
+            part_stats::stop("cells floor", cuts);
             return Read::Undecided(RunStop::Floor);
         }
         cuts += 1;
@@ -1083,6 +1097,31 @@ fn stands_within(cell: Cell, other: &FaceRead<'_>, region: &mut Regions<'_>, ban
         return f64::INFINITY;
     }
     hi(d).max(-lo_signed(d))
+}
+
+/// **Where each part reading stopped, counted** (test support).
+#[cfg(test)]
+pub(crate) mod part_stats {
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+
+    thread_local! {
+        static STOPS: RefCell<BTreeMap<&'static str, (u64, u64)>> = const { RefCell::new(BTreeMap::new()) };
+    }
+
+    pub(crate) fn stop(at: &'static str, cuts: u32) {
+        STOPS.with(|s| {
+            let mut s = s.borrow_mut();
+            let e = s.entry(at).or_default();
+            e.0 += 1;
+            e.1 += u64::from(cuts);
+        });
+    }
+
+    /// Each stop's readings and the cells' cuts they made, since the last take.
+    pub(crate) fn take() -> BTreeMap<&'static str, (u64, u64)> {
+        STOPS.with(|s| std::mem::take(&mut *s.borrow_mut()))
+    }
 }
 
 /// **What the wholeness search met, counted** (test support): per
