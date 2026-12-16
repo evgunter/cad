@@ -1130,10 +1130,8 @@ impl<'a, T: Decide> Span<'a, T> {
     }
 
     /// The one reading of a point `q` of the carrier at parameter `t`
-    /// against the span's ends ([`Self::place_param`],
-    /// [`Self::place_root`], [`Self::place_at`]): at an end by the end
-    /// rule ([`Self::end_rule`], `root` the reader's certificate where
-    /// `q` is a root against an object), else inside, else past by the
+    /// against the span's ends ([`Self::place_param`], [`Self::place_at`]):
+    /// at an end by its chord ([`Self::end_rule`]), else inside, else past by the
     /// parameter's side, with the chord of the end it lies past. Each
     /// end's chord and then its side are read start first, and the first
     /// in the band's gap escalates.
@@ -1178,18 +1176,12 @@ impl<'a, T: Decide> Span<'a, T> {
         Ok(past.unwrap_or(EndsPlace::Inside))
     }
 
-    /// **The end rule** (module docs), of a point `q` against the span's
-    /// two ends: `q`'s raw chord to each end's point
+    /// **The end rule's chords** (module docs), of a point `q` against the
+    /// span's two ends: `q`'s raw chord to each end's point
     /// (`curve_pair_span_end_chord`), start then stop, and the first that
-    /// decides zero is the end `q` is at. Otherwise `root`, the parameter
-    /// `q` is the carrier's point at and its reader's certificate
-    /// ([`Joined`]), is asked of both ends: the one it joins is the
-    /// root's end, and a root it joins to both lies on a span that is on
-    /// the object from end to end, which neither end owns over the other:
-    /// it is joined to neither, and its chords read. `None` for a point with no run to an end: a bare parameter,
-    /// or a point beside the carrier, whose object is itself. Otherwise
-    /// the chords as they read: which gap chord escalates is the
-    /// reader's, by the end its answer stands on.
+    /// decides zero is the end `q` is at. Otherwise the chords as they
+    /// read: which gap chord escalates is the reader's, by the end its
+    /// answer stands on. A root's runs are [`Self::place_root`]'s.
     fn end_rule(&self, q: Point3<T>, band: Band) -> EndRule {
         const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
         let mut chords = [None, None];
