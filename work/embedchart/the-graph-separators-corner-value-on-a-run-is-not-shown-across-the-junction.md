@@ -2,7 +2,10 @@
 id: the-graph-separators-corner-value-on-a-run-is-not-shown-across-the-junction
 kind: issue
 title: The graph separator's corner value on a run is not shown across the junction, where the two edges' carriers meet only within their end tolerances
-status: open
+status: closed
+closed: 2026-12-16
+pr: 9472
+branch: embedchart/run-junction
 opened: 2026-12-16
 priority: P1
 cost: M
@@ -27,3 +30,21 @@ Each of these is sound. Choose by what it costs.
 
 Whether the rate readings across a run (`sign_on`'s curve arm under a run graph) need the same care at the step is a separate question. It is not asked here.
 
+
+## Closed (2026-12-16, lane `embedchart/run-junction`)
+
+Fixed by **two roots**. `Psi::Graph` carries the run's `Junction`: the edge's carrier at the run's vertex parameter held to the piece (`from`), the next edge's carrier at its own end parameter at that vertex held to the parameters the running face reaches (`onto`, `graph_run`), and the sign `s` advances by onto the run. `Psi::corner_value` reads a corner off `root` where its `s` is decided on the edge's side of both roots, off `onto` where it is decided on the run's side of both, and by the hull of the two otherwise. The sides are decided by sign at `SELF_INTERSECTION_GRAPH`, and a value that does not certify reads the hull.
+
+**What `γ` is between the two roots.** It is the edge's graph up to some `s*` and the next edge's past it, with `s*` anywhere between `s(from)` and `s(onto)`. Over a gap, each graph is extended toward `s*` with slopes in `slope`. Over an overlap, each is its own graph up to `s*`. On its side of `s*` each reading is the mean value theorem through its own root, so for every point of the corner one of the two holds `ψ`, wherever `s*` lies. The hull holds `ψ` across the step, and decides zero only where both readings are within ε.
+
+**Why not refuse.** Measured on `embedchart/run-junction-measure` (census door `TMP_GATE` from `8645ba3231`, `TMP_RJ` switches, `TMPRJ` stamp; dev profile, opt-level 1):
+
+- The topo lib door (1554 asks, all but the notch slow rows and, for `conceded` and `refuse`, the two `tongue_rows` slow rows, which ran past 30 min under the door at opt-level 1 and were stopped in the first run too) is identical ask by ask under the two-roots reading, main's reading (`conceded`) and the refusal (`refuse`): 1530 E / 0 R / 24 Crosses each.
+- The junction reading is reached only in unit rows: the straight-angle row and the two new rows.
+- SWEEPLINE
+- Refusing costs the straight-angle row's certificate (`the quadrant off the disc`): a corner at `V` on a smooth run straddles `s(V)` by rounding. That is a certificate we want.
+- The refusal as stated is also unsound where the two graphs overlap. With the next edge's root behind the edge's, a corner decided on the edge's side of its own root may still lie past `s*`. The new unit row's overlap leg is signed under `refuse`, and is a false certificate.
+
+**The step's reach.** On the straight-angle fixture, the disc is presented at the vertex only where the two carriers' points there lie within about ε of each other across their tangent. Split between the two, it presents at `0.9ε` and not at `1.1ε`, in either direction. So the presentation-level row (`a_runs_junction_is_read_off_the_two_carriers_points_at_the_vertex`) pins the junction's roots and direction, and that no certificate is lost. The red-under-main witness is at the separator: `across_a_runs_junction_a_corner_is_read_off_the_graph_on_its_side` (the next graph `2ε` and 1 µm off).
+
+The rate and membership readings across the step are filed P2: `the-graphs-side-readings-across-a-runs-junction-read-psi-continuous`.
