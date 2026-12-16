@@ -608,3 +608,5 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - Gate-only Departure refusals, for the landing census: mesh division end_line, python traced_profile boss, lily finding_13 and spine_curl, the teapot at 1e-12 (node 222).
   - Known: emit_sweep pinned corners, mesh collapsed_rows, and test(app) timing bars.
   - Merge waits for the gate lane's fixes and sweep.
+- 2026-12-16 04:33Z (orchestrator): the implementer lane hadn't read its queue and had already merged gate-main into edge-point-ties (f2f7621c94). Accepted undo, merge-only: after 9444 lands, it merges the gate in and checks out the gate's version of every file outside the unit. It verifies with diff --stat against the gate, which must list only the unit's files, and puts that stat in the PR body.
+  - Mutants M6 and M7 are red on named pins; M8 and M9 are still running.
