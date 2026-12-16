@@ -12757,7 +12757,7 @@ const FLUSH_UNREAD: &str = "they lie on one surface facing the same way with the
 ///   finding ([`planar_face_pairs`]'s in-band arm, or arm 1 of
 ///   [`sweep_cross_solid_backstop`] for a curved pair), not this door's.
 /// - **The witness**: an edge of each face's boundary sharing a run
-///   ([`shared_run`], the one meeting reading for every edge kind).
+///   ([`shared_edge_run`], the one meeting reading for every edge kind).
 /// - **Door 2**, two planes: the declared-pair overlap door, on Door 1's
 ///   verdict, finds no area both interiors hold (`Empty`). A pair whose
 ///   trims share a boundary is refused `TouchingBoundary` by the region
@@ -12856,7 +12856,7 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
                 reason,
             };
             let (ea, eb) = (&edges[i], &edges[j]);
-            match shared_run(body, ea, eb, band) {
+            match shared_edge_run(body, ea, eb, band) {
                 Ok(true) => {}
                 Ok(false) => continue,
                 Err(InteriorsUnread::Undecided) => {
@@ -12941,7 +12941,7 @@ fn exact_curved_face<T: Real>(body: &Body<T>, f: FaceKey) -> bool {
 /// `Ok(false)` where no pair does; unread where none does and a reading
 /// escalated ([`InteriorsUnread::Undecided`]) or refused
 /// ([`InteriorsUnread::Unbuilt`]).
-fn shared_run<T: geom::StoresFoot>(
+fn shared_edge_run<T: geom::StoresFoot>(
     body: &Body<T>,
     ea: &BTreeSet<EdgeKey>,
     eb: &BTreeSet<EdgeKey>,
@@ -13018,7 +13018,7 @@ fn meeting_rung(
     Rung::holds(reading, true, |why| why.refusal())
 }
 
-/// **The search for a meeting**, the one ladder [`shared_run`],
+/// **The search for a meeting**, the one ladder [`shared_edge_run`],
 /// [`planar_interiors_meet`] and [`shared_interior_witness`] read their
 /// probes through: any probe that meets answers, past a probe kept ahead
 /// of it ([`climb`], [`Answering::Any`]: one meeting is a meeting), and
@@ -23398,13 +23398,41 @@ mod same_solid_tangent_lines {
         }
     }
 
+    /// **Two sheets meeting only on the ruling read no touch at rest**
+    /// (`[ev]` PR 9384; the delta review's P2): the unit wall and a bore
+    /// of radius 1 − δ, each ending on the ruling and running off it on
+    /// opposite sides, at δ a hundred bands and at δ = 0.5, in one solid
+    /// and on two. Their shared run is Zero, so the census reads no second
+    /// order and no crescent between them, and reads neither a touch nor
+    /// a cusp. Red where a contact claim may not read a run that is Zero
+    /// (it panicked there).
+    #[test]
+    fn two_sheets_meeting_only_on_the_ruling_read_no_touch_at_rest() {
+        let escalate = Band::linear(Tol::witness()).unwrap().escalate();
+        for (what, d) in [("δ a hundred bands", 100.0 * escalate), ("δ 0.5", 0.5)] {
+            for one_solid in [true, false] {
+                for (wa, wb) in [((-0.5, 0.0), (0.0, 0.3)), ((0.0, 0.5), (-0.3, 0.0))] {
+                    let (_, said) = walls_over(
+                        (frame(0.0, 1.0, 1.0), true, wa),
+                        ((frame(d, 1.0 - d, 1.0), false, wb), (0.2, 0.8)),
+                        one_solid,
+                    );
+                    assert!(
+                        said.is_empty(),
+                        "{what}, one solid {one_solid}, {wa:?} and {wb:?}: no touch: {said:?}"
+                    );
+                }
+            }
+        }
+    }
+
     /// A unit cylinder holding a bore of radius 1 − δ tangent to it from
     /// inside, in one solid with no record: each a sheet over a window of
     /// angles, the bore over heights `zb`. Where both sheets are, they part
     /// by at most δ(1 − cos u) at the angle u farthest from the ruling.
     /// Along the ruling the two walls do not part, so the second order,
     /// κ_rel = δ / (1 − δ), is a sagitta levered at how far both sheets
-    /// run off the ruling (`geom_brep::shared_run`), not at its length
+    /// run off the ruling (`geom_brep::shared_run()`), not at its length
     /// along it nor at either sheet's own reach (`crates/topo/README.md`,
     /// tier 3′). Each pose below parts by under a band where both sheets are:
     /// the pass escalates (on the second order, or nearer the band on the

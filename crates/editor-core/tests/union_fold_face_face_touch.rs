@@ -849,13 +849,27 @@ fn a_disc_on_the_plate_is_confirmed_at_rest_over_the_faces_meet() {
 /// order. The pairs whose half-walls run beside each other lever the
 /// second order at that run. So the union is the two solids at every
 /// phase, as the pose is one exact external tangency.
+///
+/// With the second rod 3e-5 tall, the phases whose seam lies on the
+/// ruling, (0, 0) and (0, π/2), still refuse at the sector side reading,
+/// which levers its second order at each bound's own reach (the row
+/// `the-tangent-lump-levers-its-second-order-at-a-bounds-own-reach`):
+/// pinned as they stand, so that row's fix moves them.
 #[test]
 fn two_rods_touching_along_a_ruling_build_at_every_seam_phase() {
     use core::f64::consts::FRAC_PI_2;
-    for (pa, pb) in [(0.0, 0.0), (0.0, FRAC_PI_2), (FRAC_PI_2, FRAC_PI_2)] {
-        let what = format!("seam phases ({pa}, {pb})");
+    let cases = [
+        (1.0, (0.0, 0.0), true),
+        (1.0, (0.0, FRAC_PI_2), true),
+        (1.0, (FRAC_PI_2, FRAC_PI_2), true),
+        (3e-5, (0.0, 0.0), false),
+        (3e-5, (0.0, FRAC_PI_2), false),
+        (3e-5, (FRAC_PI_2, FRAC_PI_2), true),
+    ];
+    for (h, (pa, pb), builds) in cases {
+        let what = format!("h {h}, seam phases ({pa}, {pb})");
         let doc = ProfileDoc::empty_derived("seamed-rods", Tol::witness());
-        let rod_at = |doc: ProfileDoc, cx: f64, phase: f64| {
+        let rod_at = |doc: ProfileDoc, cx: f64, phase: f64, length: f64| {
             let (doc, profile) = insert(
                 doc,
                 Node::Profile(ProfileProgram {
@@ -870,12 +884,12 @@ fn two_rods_touching_along_a_ruling_build_at_every_seam_phase() {
                 doc,
                 Node::Extrude {
                     profile: profile.into(),
-                    distance: len(1.0),
+                    distance: len(length),
                 },
             )
         };
-        let (doc, a) = rod_at(doc, 0.0, pa);
-        let (doc, b) = rod_at(doc, 1.0, pb);
+        let (doc, a) = rod_at(doc, 0.0, pa, 1.0);
+        let (doc, b) = rod_at(doc, 1.0, pb, h);
         let (doc, b) = against(
             doc,
             a,
@@ -884,6 +898,15 @@ fn two_rods_touching_along_a_ruling_build_at_every_seam_phase() {
         );
         let (doc, u) = union_over(doc, &[a, b]);
         let ev = run(&doc);
+        if !builds {
+            let refused = failure(&ev, u).unwrap_or_else(|| panic!("{what}: the union refuses"));
+            let text = format!("{refused:?}");
+            assert!(
+                text.contains("Coincidence(TangentSide") && text.contains("tangent_sector_order2"),
+                "{what}: the sector side reading refuses: {text}"
+            );
+            continue;
+        }
         if let Some(e) = failure(&ev, u) {
             panic!("{what}: refused: {e:?}");
         }
@@ -901,6 +924,7 @@ fn two_rods_touching_along_a_ruling_build_at_every_seam_phase() {
         );
         let v =
             topo::test_support::pinned_volume("the rods' union", &finished, Tol::witness()).volume;
-        assert!((v - PI / 2.0).abs() < 1e-9, "{what}: volume {v}, want π/2");
+        let want = PI / 4.0 * (1.0 + h);
+        assert!((v - want).abs() < 1e-9, "{what}: volume {v}, want {want}");
     }
 }

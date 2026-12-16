@@ -1734,17 +1734,11 @@ fn widened<T: Real>((lo, hi): (T, T), slack: T) -> Option<(T, T)> {
 ///
 /// `allowance` is in metres and `radius` a length, so the guard is a
 /// comparison of lengths and reads no angle.
+///
+/// Its one spelling is [`geom_brep::chord_slack()`], which the face–face
+/// shared run reads too (its windows' allowance), so the two cannot drift.
 pub(crate) fn chord_slack<T: Real>(allowance: T, radius: T) -> Option<T> {
-    // **The comparison, in the terms [`Real`] has.** There is no
-    // ordering on a generic scalar here — an interval scalar cannot
-    // answer `<=` — so the guard is spelled through the totality
-    // policy the module already builds [`geom_core::poison`] with:
-    // `√(radius/2 − allowance)` is poison exactly when the allowance
-    // exceeds the bound, and at a bracketed scalar it is poison as
-    // soon as it MIGHT, which refuses in the direction that costs the
-    // whole turn rather than a wrong window.
-    let exceeded = (radius * T::from_f64(0.5) - allowance).sqrt().is_poison();
-    (!exceeded).then(|| T::from_f64(core::f64::consts::PI) * allowance / radius)
+    geom_brep::chord_slack(allowance, radius)
 }
 
 /// **The face's loops, as [`WindowLoop`]s**, read a loop at a time

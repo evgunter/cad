@@ -388,9 +388,14 @@ pub enum Uncertified {
     /// (`work/tang/the-off-coaxial-torus-and-cone-drift-bound-has-no-soundness-argument.md`).
     DriftUnargued(geom::SurfaceKind),
     /// How far the two faces both run off the locus cannot be read across
-    /// it (`geom_brep::shared_run`: an oblique meridian, or a locus that is
-    /// neither a line nor a coaxial circle), and no wider extent stands in
-    /// for it (`crates/topo/README.md`, tier 3′).
+    /// it, and no wider extent stands in for it (`crates/topo/README.md`,
+    /// tier 3′). A face's run is its own sheet's (`boolean::face_run`): a
+    /// plane's support or radial row, a cylinder's chart window across its
+    /// ruling or its support along a coaxial circle's axis, a torus's or
+    /// sphere's chart window along its meridian. Any other face, one whose
+    /// axis is not decided along the locus's, one whose window does not
+    /// read or is not decided a whole turn or less, and a locus that is
+    /// neither a line nor a coaxial circle, read no run.
     RunUnread,
 }
 

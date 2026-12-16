@@ -480,12 +480,6 @@ fn tangent_table<T: Decide + crate::props::AtRestPolicy>(
         Ok(caps) => caps,
         Err(why) => return TangentVerdict::NotCertifiable(why),
     };
-    // A contact the door glued reads a run its faces both hold: a pair
-    // whose faces meet only on the locus is a tangency, never a contact.
-    debug_assert!(
-        !(claim == Claim::Contact && matches!(second, SecondArm::LocusOnly)),
-        "a contact's faces meet only on its locus"
-    );
     // Off the axis of a torus or cone the drift has no argument, so no
     // pass reads it, and no finer schedule is read for it.
     let mut argued = None;
@@ -840,8 +834,13 @@ fn tangent_pass<T: Decide>(
         // exact zero at an isolated neutral point is the gate's
         // rejection, minted only where the refusal quotes it.
         let Some(second_order) = second_order else {
-            // The faces meet only on the locus: no second order, no
-            // crescent between them.
+            // The faces meet only on the locus (`SecondArm::LocusOnly`):
+            // they bound no region beside it, so there is no second order
+            // to read and no crescent between them, under either claim. A
+            // contact, like a tangency, holds on the first-order readings
+            // alone (`[ev]` PR 9384: "hold their tangency on the
+            // first-order readings alone"); its senses were read opposed
+            // at (3′).
             continue;
         };
         match second_order {
