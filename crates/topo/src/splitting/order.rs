@@ -98,8 +98,8 @@ use super::SplitPlane;
 use crate::chord_join::OrderDecision;
 use crate::validate::decide;
 use geom_brep::ExtentBall;
-use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_brep::order::insertion_sort_by;
+use geom_core::ladder::{Answering, Climb, Rung, climb};
 
 /// The exact-order band (module docs; identical to profile's).
 ///

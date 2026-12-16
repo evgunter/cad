@@ -210,8 +210,8 @@
 //!   faces' anchor to `q`, before it is read as one of those directions.
 
 pub(crate) use crate::rows::RayRows;
-use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::UnitVec3;
+use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::period::{Exact, Extent, Period, TurnRows, Within};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real as _, Sign, Vec3};
 

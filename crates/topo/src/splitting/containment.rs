@@ -128,8 +128,8 @@
 pub(crate) use crate::rows::BoundaryRows;
 use geom::cover::{Cover, Site};
 use geom_brep::ExtentBall;
-use geom_core::ladder::{IdentityLadder, read_identity};
 use geom_brep::recourse::{LeverOnly, RefusedArm, RefusedSide, SizedDecision, SizedPass};
+use geom_core::ladder::{IdentityLadder, read_identity};
 use geom_core::period::{Exact, Extent, Turn, TurnRow, TurnRows, TurnUndecided, Within};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign, Vec3};
 

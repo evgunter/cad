@@ -16,8 +16,8 @@
 //! ([`crate::solid_contain`]'s crossing walk), logged under their
 //! own rows ([`AIMED_ROWS`]) so the two readers' verdicts stay apart.
 
-use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::UnitVec3;
+use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, Point3, Vec3};
 
 use crate::body::Body;
