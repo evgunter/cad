@@ -844,18 +844,18 @@ mod tests {
         );
     }
 
-    /// **An exact torus kiss reads Zero, not refusing on its windows'
-    /// padding**: two tori `R = 2, r = 0.5` about `z`, one centred at
+    /// **An exact torus kiss reads Zero, not refusing on its boundaries'
+    /// allowance**: two tori `R = 2, r = 0.5` about `z`, one centred at
     /// `z = 0` and one at `z = 1`, kissing along the circle `ρ = 2` at
     /// `z = 0.5`, where the meridian is radial. The lower torus's inner top
     /// patch, `v ∈ [π/2, π]`, and the upper's outer bottom patch,
-    /// `v ∈ [−π/2, 0]`, end on that circle on opposite sides, each window
-    /// widened by its chord slack ([`chord_slack`]) in its reading. Each reads its run less
-    /// its own slack, and their run is Zero: they meet only on the circle.
-    /// A patch's radial row reads its whole tube, so the same patches read
-    /// by their rows share the tube's radius, 0.5.
+    /// `v ∈ [−π/2, 0]`, end on that circle on opposite sides. Each one's
+    /// step on the circle leaves it on its own side, the other side reads
+    /// Zero, and their run is Zero: they meet only on the circle. A patch's
+    /// radial row reads its whole tube, so the same patches read by their
+    /// rows share the tube's radius, 0.5.
     #[test]
-    fn an_exact_torus_kiss_meets_only_on_its_circle_about_its_windows_allowance() {
+    fn an_exact_torus_kiss_meets_only_on_its_circle() {
         use core::f64::consts::{FRAC_PI_2, PI, TAU};
         let tol = Tol::witness();
         let band = band();
@@ -890,7 +890,7 @@ mod tests {
         let read = shared_run((lower, upper), &locus, band);
         assert!(
             matches!(read, SharedRun::Arm(arm) if arm.beside().is_none()),
-            "about each window's slack the kiss meets only on its circle: {read:?}"
+            "the kiss meets only on its circle: {read:?}"
         );
         let torus = |z: f64| geom::Surface::Torus {
             frame: geom::Frame::new(

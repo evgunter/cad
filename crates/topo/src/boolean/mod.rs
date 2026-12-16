@@ -9268,7 +9268,7 @@ fn face_run<T: geom_brep::ScalarLanes>(
         matches!(
             // A face's axis along the locus's (a cylinder's along a tangent
             // line, a surface of revolution's along a coaxial circle's),
-            // before its window or row is read across it.
+            // before its first exit or row is read across it.
             crate::validate::decide(
                 "contact_tangent_run_axis",
                 geom_core::Margin::levered(sin, whole),
@@ -10936,7 +10936,7 @@ mod tests {
         let (upright, turned) = (arm(0.0), arm(core::f64::consts::FRAC_PI_4));
         assert!(
             (upright - 1e-3).abs() < 1e-6 + 4.0 * band.zero(),
-            "upright: the run is the ±1e-3 the sheets share, from above by its window's \
+            "upright: the run is the ±1e-3 the sheets share, from above by its chord \
              slack, read {upright}"
         );
         assert!(
@@ -10981,7 +10981,7 @@ mod tests {
     /// ruling, not its far side** ([`face_run`]; the delta review's P1): a
     /// unit wall over angles (−w, 1e-3) for w up to 5 rad, against the bore
     /// over (−1e-3, 0.3), δ a hundred and ten thousand bands. Each wall's
-    /// run is its chart window from the ruling, so the sheets share the
+    /// run is its first exit from the ruling, so the sheets share the
     /// ±1e-3 they both hold, and the door refuses the second order in band.
     /// Red where a face's run is its cover's support across the ruling: a
     /// wall wrapping past half a turn holds the cylinder's far side there,
@@ -11017,12 +11017,13 @@ mod tests {
     /// first order at both doors** (`[ev]` PR 9384; the delta review's P4):
     /// the near-equal bore with the wall over (−0.5, 0) and the bore over
     /// (0, 0.3), so each ends on the ruling and they run off it on opposite
-    /// sides, at δ a hundred bands and at δ = 0.5. Each window ends on the
-    /// ruling within its own chord slack, so read about that slack their
-    /// shared run is Zero: no second order is read. The public contact door
-    /// reads the touch, and the glue door glues the tangency. Red with each
-    /// window's slack not taken off its run (the run reads π·ε, in band),
-    /// and where a contact claim may not read a run that is Zero.
+    /// sides, at δ a hundred bands and at δ = 0.5. Each sheet's step on the
+    /// ruling leaves it on its own side, and the side it does not hold reads
+    /// Zero, so their shared run is Zero: no second order is read. The
+    /// public contact door reads the touch, and the glue door glues the
+    /// tangency. Red where a face's side is not read off its step on the
+    /// locus (the run reads its far edge), and where a contact claim may not
+    /// read a run that is Zero.
     #[test]
     fn sheets_meeting_only_on_the_ruling_hold_their_tangency_on_the_first_order() {
         let band = Band::linear(Tol::witness()).unwrap();
@@ -11056,18 +11057,19 @@ mod tests {
         }
     }
 
-    /// **A sphere whose axis is off the coaxial circle's reads no meridian
-    /// window** ([`face_run`]; the delta review's P3): the unit sphere's
+    /// **A sphere whose axis is off the coaxial circle's reads no run
+    /// along its meridian** ([`face_run`]; the delta review's P3): the unit sphere's
     /// cap below z = 0.5 in the coaxial unit wall, tangent along the
     /// equator, its frame turned about y so its own axis leaves the
     /// circle's (its pole at the circle's point, either way, and 45°). Its
-    /// chart's meridian is not the circle's, so its window is not read
-    /// across the circle: the run refuses as unread at the axis's reading,
-    /// and the door refuses the pair typed rather than glue it. Upright, the
-    /// cap's window is its boundary's hull run on to the pole it holds, so
-    /// its run reads, and the shared run is the wall's own.
+    /// chart's meridian is not the circle's, so its first exit is not read
+    /// across the circle: the run refuses as unread at the axis's reading
+    /// ([`geom_brep::RunUnread::AxisOff`]), and the door refuses the pair
+    /// typed rather than glue it. Upright, the cap has no boundary south of
+    /// the circle and runs to the quarter turn there, so its run reads, and
+    /// the shared run is the wall's own.
     #[test]
-    fn a_sphere_whose_axis_is_off_the_circles_reads_no_meridian_window() {
+    fn a_sphere_whose_axis_is_off_the_circles_reads_no_run_along_its_meridian() {
         use crate::test_support_fixtures::{CylFrame, CylKey, cyl_wall_sheet_keyed, sphere_cap};
         use geom_core::Vec3;
         let tol = Tol::witness();
@@ -11520,9 +11522,10 @@ mod tests {
     /// ([`contact_verify`]'s `same_answer`; `[ev]` PR 9384 read as an
     /// enclosure): the near-equal bore at δ a hundred bands, the second
     /// order levered at a run whose enclosure is [0.05, 0.4], a wall
-    /// whose far edge leans along the ruling. The sagitta is in band at
+    /// whose far edge leans along the ruling (both sheets 0.01 past it the
+    /// other way). The sagitta is in band at
     /// 0.05 and definite at 0.4, so the table refuses that the run
-    /// straddles ([`Uncertified::RunStraddles`]). With the far edge
+    /// straddles ([`crate::contact::Uncertified::RunStraddles`]). With the far edge
     /// square to the ruling at 0.4 the run is one length and the table
     /// answers. Red where the table reads one end of the run alone.
     #[test]
@@ -11539,8 +11542,9 @@ mod tests {
         let carrier = geom::Curve3::Line(line);
         let faces = faces_meet((&a, fa), (&b, fb), band).unwrap();
         let whole = touch_reach_of(&faces, &carrier, band).unwrap().whole;
-        // A sheet ending on the ruling, holding the side toward
-        // decreasing `u`, its far edge over `far` across it.
+        // A sheet over the ruling, its near edge 0.01 past it toward
+        // increasing `u` and its far edge over `far` across it the other
+        // way.
         let sheet = |far: (f64, f64), radius: f64| {
             let step = |across, along, travel| ChartStep {
                 across,
@@ -11549,9 +11553,9 @@ mod tests {
             };
             let boundary = ChartBoundary {
                 loops: vec![vec![
-                    step((-0.5, 0.0), (0.0, 0.0), 0.0),
-                    step((0.0, 0.0), (0.0, 1.0), 1.0),
-                    step((-0.5, 0.0), (1.0, 1.0), 0.0),
+                    step((-0.5, 0.01), (0.0, 0.0), 0.0),
+                    step((0.01, 0.01), (0.0, 1.0), 1.0),
+                    step((-0.5, 0.01), (1.0, 1.0), 0.0),
                     step(far, (0.0, 1.0), -1.0),
                 ]],
                 across_periodic: true,
@@ -11588,7 +11592,7 @@ mod tests {
         assert!(
             matches!(
                 leaning,
-                crate::contact::TangentVerdict::NotCertifiable(Uncertified::RunStraddles)
+                crate::contact::TangentVerdict::NotCertifiable(crate::contact::Uncertified::RunStraddles)
             ),
             "a run from 0.05 to 0.4 straddles: {leaning:?}"
         );
@@ -11596,7 +11600,7 @@ mod tests {
         assert!(
             !matches!(
                 square,
-                crate::contact::TangentVerdict::NotCertifiable(Uncertified::RunStraddles)
+                crate::contact::TangentVerdict::NotCertifiable(crate::contact::Uncertified::RunStraddles)
             ),
             "a run of one length answers: {square:?}"
         );
