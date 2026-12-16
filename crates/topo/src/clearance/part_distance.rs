@@ -651,6 +651,8 @@ pub(super) fn distance_to_face(
                 break;
             }
         }
+        #[cfg(test)]
+        part_stats::stop("boundary run (cuts)", run.cuts());
         high = run.high().map(|(h, _)| h);
         if let Some(h) = high
             && !past_the_band(hi(h), band)
@@ -669,6 +671,8 @@ pub(super) fn distance_to_face(
                     && !past_the_band(lo(trim_run.low()), band)
                     && trim_run.step()
                 {}
+                #[cfg(test)]
+                part_stats::stop("trim run (cuts)", trim_run.cuts());
                 lo(trim_run.low())
             })
         } else {
