@@ -35,3 +35,15 @@ Do not merge; PR 9314 still waits on Ev's 9384. Report to session_01BJC3B4hMz7j6
 - **"1.23 δ is definite where δ is"** holds only while the table's drift stays under about 19% of κ_rel (contact_verify.rs:739, `Margin::sagitta(kappa_rel.abs() - drift, arm)`). Check that bound and state it at the claim site, or, where drift exceeds it, the enclosure's arm_lo/arm_hi agreement (item 3) must catch it.
 - **The torus/sphere window round a coaxial circle** is argued only by analogy to the ruling. Probe one pose of each, or narrow the doc's "one rule for every windowed face".
 - **S10.** Cut the of_window doc paragraph down to the reason at the reading site. Its measurement goes in the PR body.
+
+## Ruling, 17:40, on the round-10 stop (head d79ef3a72d)
+- **Cause 1 (LocusOff): accepted.** A face that does not hold the locus does not run beside it: (0, 0) on each side. This is a true reading, not a default.
+  - Pin it: a half-wall with the locus off it, and its partner holding it.
+  - Show that the 40 restored tests read the base's verdict, not just "build". The 4 left must be cause 2's.
+- **Cause 2 (elliptical rims): option (a).** The run is read over the locus's open interior.
+  - A boundary step that meets the locus only at the locus's own end bounds the run at that end, which is the end vertex's to read (tips and crescents), not along the locus.
+  - Such a step's contribution to lo is its distance from the locus measured away from that end. Take the locus's extent along from the meet/overlap the table already reads. Do not add a second reading of it.
+  - Not (b): it is a special case on the verdict. Not (c): round 8 requires these to build.
+  - Soundness check, to state in the PR body and pin: a rim that crosses the locus in its interior still reads lo = 0 and refuses or reads LocusOnly as before. Only the end contact is excluded.
+  - If the end vertex's own reading does not cover what the excluded step would have caught (a tangency running to the tip with the faces parting below band near it), say so with a pose, and stop before papering over it.
+- Then finish round 10 on every slice, both ε, and report built→refused by name. Also report refused→built: there should be none beyond what the base refused in band.
