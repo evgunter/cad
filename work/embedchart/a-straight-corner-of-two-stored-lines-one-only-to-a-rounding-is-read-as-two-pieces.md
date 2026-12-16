@@ -7,7 +7,7 @@ opened: 2026-12-14
 closed: 2026-12-16
 priority: P1
 cost: M
-pr: 9408
+pr: 9461
 branch: embedchart/keel-e
 ---
 
