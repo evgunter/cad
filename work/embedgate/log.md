@@ -630,3 +630,6 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - Candidates for merge-caused: the carvetail crossing-loft pin, line_contact ×8, near_tangent ×2, revalue_plate_param, mesh collapsed_rows, division and goldens.
   - The gate lane will run them on 1d77c0819f, fix merge-broken gate pins, and write all 68 into the landing census.
   - The kernel job lost its runner again and is re-running. No merge yet.
+- 2026-12-16 16:00Z (orchestrator): 9444's kernel job lost its runner a third time, about 80–85 minutes in each time. The 59b25c8361 run was cancelled by a push, so its 48 reds were partial; there is still no complete kernel run of the merge.
+  - I cancelled the run's redundant slow-set re-run (the slow set already reported at 12:22Z) and re-ran the kernel job alone.
+  - Asked the gate lane to look for resource starvation.
