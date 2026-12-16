@@ -13042,7 +13042,9 @@ fn census_verdict<T: geom_core::Decide + crate::props::AtRestPolicy + geom_core:
 /// [`ValidationError::BoundaryMeetsItself`]; clear of it, the engine's
 /// witness does not hold at this scalar; undecided (a family whose
 /// members straddle the band, the drive's cue), the width that blocked
-/// it says which.
+/// it says which. A crossing shown by a change of side
+/// ([`crate::clearance::Crossing::SideChange`]) has no two stations to
+/// read again here, so it refuses uncertified, naming its two faces.
 // bounds: at-rest — 2026-09-02, the certified at-rest validator: the gate's per-solid embedding
 // ask (Ev, PR 6301); its one bracket read, blocking_width, names the width that blocked a refusal
 // and decides no verdict
@@ -13059,7 +13061,7 @@ where
         + geom_brep::ScalarLanes,
 {
     use crate::clearance::{
-        BlockingWidth, Embedding, EngineRefusal, GATE_BUDGETS, SELF_INTERSECTION_GAP,
+        BlockingWidth, Crossing, Embedding, EngineRefusal, GATE_BUDGETS, SELF_INTERSECTION_GAP,
         blocking_width, embedded_asking,
     };
     if faces.is_empty() {
@@ -13074,11 +13076,28 @@ where
                 refusal,
             });
         }
-        Embedding::Crosses(crossing) => crossing,
+        Embedding::Crosses(Crossing::SideChange(side)) => {
+            // A change of side has no two points to read again at this
+            // scalar: it refuses, never reading Ok.
+            let (a, b) = side.faces;
+            return Some(ValidationError::EmbeddingUncertified {
+                refusal: EngineRefusal::WitnessUnverified {
+                    what: "a side change, not read again at the body's scalar".to_owned(),
+                    a,
+                    b,
+                },
+                width: blocking_width(body, band),
+            });
+        }
+        Embedding::Crosses(Crossing::Coincidence {
+            faces,
+            stations,
+            distance,
+        }) => (faces, stations, distance),
     };
-    let (a, b) = crossing.faces;
+    let ((a, b), stations, distance) = crossing;
     let at = |f: FaceKey, (u, v): (f64, f64)| body.face_surface(f).map(|s| s.eval_at(u, v));
-    let (Ok(pa), Ok(pb)) = (at(a, crossing.stations[0]), at(b, crossing.stations[1])) else {
+    let (Ok(pa), Ok(pb)) = (at(a, stations[0]), at(b, stations[1])) else {
         unreachable!("the engine names faces of the body it was asked about")
     };
     let unverified = |what: &str, width| ValidationError::EmbeddingUncertified {
@@ -13094,12 +13113,12 @@ where
         {
             Ok(Sign::Zero | Sign::Negative) => ValidationError::BoundaryMeetsItself {
                 faces: [a, b],
-                stations: crossing.stations,
+                stations,
                 witness: format!(
                     "{} and {}, at most {} m apart",
                     crate::census::witness(pa),
                     crate::census::witness(pb),
-                    crossing.distance
+                    distance
                 ),
             },
             Ok(Sign::Positive) => unverified(

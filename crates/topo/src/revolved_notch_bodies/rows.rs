@@ -18,6 +18,7 @@
 //! (`work/embed/log.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::Body;
 use crate::clearance::{Budgets, CellBudget, Embedding, EngineRefusal};
 use crate::construction::FaceSurface;
 use crate::polyhedron_by_euler_ops::P;
