@@ -90,8 +90,10 @@
 //! [`ClearanceRefusal::Engine`]) — a terminal sliver, a named budget, a
 //! carrier with no admitted window, an enclosure that did not evaluate,
 //! a scope that names nothing, a pair the `f64` rebuild would not
-//! confirm, an upper bound the box decides in part only, and the
-//! injectivity question's three — and this crate's: a selection that
+//! confirm, an upper bound the box decides in part only, the
+//! injectivity question's three, and its two on the bracket of two faces
+//! that share nothing (at the band, and undecided at the bracket's own
+//! budget) — and this crate's: a selection that
 //! does not resolve, a fold over a drive that certified nothing, a
 //! bound that is not a distance, a lane that cannot certify, a
 //! tolerance the funnel cannot band, and a pair with a recorded

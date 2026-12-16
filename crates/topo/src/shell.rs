@@ -881,8 +881,18 @@ fn cavity_refusal_said(
         R::Sliver { near: Some(_), .. } => {
             "a part of a wall's boundary was found within the band of a wall it meets".into()
         }
+        R::BandGap { .. } => {
+            "two walls that share nothing may stand within the ambiguity band's width: \
+             the least their distance can be is inside it"
+                .into()
+        }
         R::Budget { .. } => {
             "the search spent its budget with pairs of walls still undecided".into()
+        }
+        R::BracketBudget { .. } => {
+            "two walls that share nothing may stand within the ambiguity band's width, \
+             undecided when the search for their distance spent its budget"
+                .into()
         }
         R::Unsupported { carrier, .. } => {
             format!("a wall is {carrier}, which the certificate does not read").into()
@@ -921,9 +931,11 @@ fn cavity_refusal_ending(
 ) -> std::borrow::Cow<'static, str> {
     use crate::clearance::EngineRefusal as R;
     match refusal {
-        R::Sliver { .. } | R::Budget { .. } | R::WitnessUnverified { .. } => {
-            format!("Recourse: {WALL_OR_GEOMETRY}").into()
-        }
+        R::Sliver { .. }
+        | R::BandGap { .. }
+        | R::BracketBudget { .. }
+        | R::Budget { .. }
+        | R::WitnessUnverified { .. } => format!("Recourse: {WALL_OR_GEOMETRY}").into(),
         R::Unsupported { .. } | R::Uncertified { .. } | R::CollapsedChart { .. } => {
             NOT_YET_ENDING.into()
         }
@@ -2900,6 +2912,7 @@ fn band_seam<T: Decide>(
     // Both sides wind once, an identity: any side not winding answers
     // `false`, whatever the other read ([`climb`], [`Answering::Any`]); a
     // side read in band is kept, refusing only where the other winds.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let unwound = climb(Answering::Any, sides, |side| {
         let mut points = oriented_points(body, side);
         let Some(&first) = points.first() else {
@@ -2956,6 +2969,7 @@ fn winds_once<T: Decide>(
     let mut winding = T::zero();
     for pair in points.windows(2) {
         let (sin, cos) = (chart.u_of(pair[1]) - chart.u_of(pair[0])).sin_cos();
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         winding = winding + sin.atan2(cos);
     }
     // Once round is `±τ` and a cycle that comes back is `0`: the
@@ -3025,6 +3039,7 @@ fn wraps_its_period<T: Decide + crate::props::AtRestPolicy>(
     // Any cycle winding once wraps the period, whatever another read
     // ([`climb`], [`Answering::Any`]); a cycle read in band is kept,
     // refusing only where no cycle winds.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     climb(Answering::Any, &cycles, |points| {
         Rung::of_reading(winds_once(&chart, points, band).map(|winds| winds.then_some(())))
     })
@@ -4183,6 +4198,7 @@ fn chart_read<T: Decide>(
                 // The step from the previous point, brought into (−π, π].
                 Some(&prev) => {
                     let (sin, cos) = (raw - prev).sin_cos();
+                    // atan2: turn — the angle between two directions, atan2(cross, dot)
                     prev + sin.atan2(cos)
                 }
                 None => raw,
@@ -5075,6 +5091,7 @@ fn walls_cross<T: Decide>(
     // names it): Positive is a crossing; Zero, a touch away from every
     // joint, is a contact and refuses too. A piece read in band refuses
     // only where no other piece crosses.
+    // any-climb: pin — a_piece_crossing_answers_past_a_piece_in_band
     climb(Answering::Any, pieces, |(lo, hi)| {
         let overlap = hi - lo;
         Rung::decide(

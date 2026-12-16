@@ -686,6 +686,7 @@ fn deflated_roots<T: Decide>(
     let theta_a = apex.at;
     let spread_phi = apex.spread.1 - theta_a;
     let (k, r, (rc, rs), _, rounding) = deflated(&h, theta_a);
+    // atan2: harmonic — a harmonic's phase, read once
     let beta = rs.atan2(rc);
     // `G`'s own roots: none where `|k| − R` is definite, two where it is
     // definitely negative, a tangency between.

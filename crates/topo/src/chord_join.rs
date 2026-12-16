@@ -125,9 +125,9 @@
 //! ruling, which refuses.
 
 use geom::Conic;
-use geom_brep::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use geom_brep::{EdgeCurveSpec, Pcurve};
 use geom_core::ladder::{Aborts, Refusal};
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use geom_core::{
     Band, BandError, Decide, Indeterminate, InfSpeed, Margin, Point3, Real, Sign, UnitVec3, Vec3,
 };
@@ -1307,6 +1307,16 @@ pub(crate) struct ChordJoiner {
     /// op lost. Checked where each row is added: the killed face dies
     /// with its row and its holder is live, so the list runs one way.
     absorbed: crate::lineage::Substitutions<FaceKey>,
+    /// Every chord the join minted along a section segment an edge
+    /// already lies on, where the adjacency skip let that edge stand in
+    /// for the segment's other chord ([`JoinPlan`]), paired with that
+    /// edge: `(copy, edge it copies)`, in mint order, at call-time keys.
+    /// A slit's or a ring's two edges over an edge are both copies of it.
+    copies: crate::lineage::EdgeCopies,
+    /// Every other chord the join minted, with the face it divided, in
+    /// mint order, at call-time keys: a chord is a copy or a section
+    /// chord, never both ([`Self::log_mints`]).
+    chords: crate::lineage::SectionChords,
     /// The run band (ring re-homing containment).
     band: Band,
     /// Pierce rings a division left unplaced: every vertex on the run,
@@ -1328,6 +1338,8 @@ impl ChordJoiner {
             absorbed: crate::lineage::Substitutions::new(
                 crate::lineage::LineageRows::Substitutions,
             ),
+            copies: crate::lineage::EdgeCopies::new(crate::lineage::LineageRows::EdgeCopies),
+            chords: crate::lineage::SectionChords::new(),
             band,
             pending: SecondaryMap::new(),
             completed: SecondaryMap::new(),
@@ -1401,6 +1413,27 @@ impl ChordJoiner {
         core::mem::replace(
             &mut self.fragments,
             FragmentRows::new(crate::lineage::LineageRows::FaceDivisions),
+        )
+    }
+
+    /// The `(copy, edge it copies)` rows logged so far (see the field
+    /// docs).
+    pub(crate) fn copies(&self) -> &crate::lineage::EdgeCopies {
+        &self.copies
+    }
+
+    /// Consumes the recorded `(section chord, face it divided)` rows (see
+    /// the field docs).
+    pub(crate) fn take_chords(&mut self) -> crate::lineage::SectionChords {
+        core::mem::take(&mut self.chords)
+    }
+
+    /// Consumes the recorded `(copy, edge it copies)` rows (see the
+    /// field docs).
+    pub(crate) fn take_copies(&mut self) -> crate::lineage::EdgeCopies {
+        core::mem::replace(
+            &mut self.copies,
+            crate::lineage::EdgeCopies::new(crate::lineage::LineageRows::EdgeCopies),
         )
     }
 
@@ -4596,6 +4629,7 @@ impl<T: Decide> IslandReading<T> {
         mut read: impl FnMut(CarrierPath<T>) -> Result<Option<R>, PathRefusal>,
     ) -> Result<Result<Option<R>, Indeterminate>, JoinError> {
         let mut passed = false;
+        // any-climb: pin — a_path_escalating_by_a_corner_hands_the_winding_to_the_next
         let reading = climb_agreeing(
             references,
             |w| {
@@ -4699,6 +4733,7 @@ fn climb_paths<I: IntoIterator, A>(
     mut rung: impl FnMut(I::Item) -> Rung<A, PathRefusal>,
 ) -> Result<Option<A>, PathRefusal> {
     let mut passed = false;
+    // any-climb: pin — a_path_in_band_hands_the_rung_to_the_next_path
     let reading = climb(Answering::Any, items, |item| {
         let read = rung(item);
         passed |= matches!(read, Rung::Passes);
@@ -5074,8 +5109,8 @@ fn closed_chord_runs_forward<T: Decide>(
 /// so the site is one point held by several vertices.
 ///
 /// The split states the same relation a second way once its null edges
-/// are gone: each copy's null-pair row names the vertex it was minted
-/// at, and [`crate::splitting::SplitNaming::original_of`] chases a copy
+/// are gone: each copy's row names the vertex it was minted at, and
+/// [`crate::Minted::root`] over [`crate::splitting::SplitNaming::vertex_copies`] chases a copy
 /// to the operand vertex. Two vertices one site ties here are two that
 /// read back to one original there.
 ///
@@ -5316,6 +5351,10 @@ pub(crate) struct JoinPlan {
     /// Where the halves are a null strut's, the chord that walls off a
     /// face alone ([`Lone`]).
     strut: Option<Lone>,
+    /// The edge the skip let stand in for a chord it dropped, where it
+    /// dropped one and the edge is not null scaffolding: the chord the
+    /// join mints in its place is a copy of it.
+    stands_in: Option<EdgeKey>,
 }
 
 impl JoinPlan {
@@ -5362,6 +5401,20 @@ impl JoinPlan {
             },
             None => (None, plan(None)?),
         };
+        let (h1, _) = halves;
+        let half = |he: HalfEdgeKey| body.get_half_edge(he).ok_or_else(|| corrupt_he(he));
+        let skipped = match (&first, &second) {
+            (None, Some(_)) => Some(half(half(h1)?.prev)?.edge),
+            (Some(_), None) => Some(half(half(h1)?.next)?.edge),
+            _ => None,
+        };
+        let stands_in = match skipped {
+            Some(edge) => {
+                let data = body.edge(edge).ok_or_else(|| corrupt_edge(edge))?;
+                matches!(data.curve(), CurveGeom::Certified(_)).then_some(edge)
+            }
+            None => None,
+        };
         Ok(Self {
             halves,
             face,
@@ -5370,6 +5423,7 @@ impl JoinPlan {
             locus,
             closed,
             strut,
+            stands_in,
         })
     }
 
@@ -5636,7 +5690,8 @@ impl ChordJoiner {
             return self.join_lone_ring(body, plan, ring, curve, tol);
         }
         let (h2, oldf) = (plan.halves.1, plan.face);
-        let mut minted = Vec::new();
+        // Each chord minted, with the face it divided.
+        let mut made: Vec<(EdgeKey, FaceKey)> = Vec::new();
         let mut newf = None;
         let mut second = None;
         if let Some(chord) = &plan.first {
@@ -5674,17 +5729,17 @@ impl ChordJoiner {
                     self.fragments
                         .push((created.face, oldf))
                         .map_err(JoinError::LineageRow)?;
-                    minted.push(created.edge);
+                    made.push((created.edge, oldf));
                     newf = Some((created.face, outside));
                 }
                 ChordSite::Mekr(site) => {
-                    let made = match spec {
+                    let ring = match spec {
                         None => body.mekr_chord(site, tol)?,
                         Some(spec) => body
                             .mekr(site, NewCurve::keeping(spec, curve.kept.clone()), tol)
                             .map_err(refused)?,
                     };
-                    minted.push(made.edge);
+                    made.push((ring.edge, oldf));
                 }
             }
         }
@@ -5717,9 +5772,10 @@ impl ChordJoiner {
             self.fragments
                 .push((created.face, owner))
                 .map_err(JoinError::LineageRow)?;
-            minted.push(created.edge);
+            made.push((created.edge, owner));
             second = Some(created.face);
         }
+        let minted: Vec<EdgeKey> = made.iter().map(|&(e, _)| e).collect();
         // A placeholder's strut (no curve) keeps the re-homing below.
         if let Some(lone) = plan.strut
             && curve.spec.is_some()
@@ -5729,9 +5785,11 @@ impl ChordJoiner {
                 Lone::First => (first, e2),
                 Lone::Second => (second, e1),
             };
+            self.log_mints(plan, &made)?;
             self.place_strut(body, oldf, lone, kept, tol)?;
             return Ok(minted);
         }
+        self.log_mints(plan, &made)?;
         // Ring re-homing (`laringmv`, the lkemr/ring-placement mirror
         // site): whenever the FIRST mef divided a face that still owns
         // rings. PR 3 shipped this call *inside* the second-chord
@@ -5752,6 +5810,36 @@ impl ChordJoiner {
             self.rehome_rings(body, oldf, newf, remainder, tol)?;
         }
         Ok(minted)
+    }
+
+    /// **What a join minted, each stated once**: `made`, each chord with
+    /// the face it divided. Where the plan's `stands_in` edge stood in for
+    /// one chord, the one chord minted is a copy of that edge
+    /// ([`Self::copies`]); otherwise every chord is a section chord
+    /// ([`Self::chords`]).
+    ///
+    /// # Errors
+    ///
+    /// [`JoinError::LineageRow`] where a list refuses its row, and
+    /// [`JoinError::SectionInvariant`] where the plan dropped a chord for
+    /// an edge standing in and the join minted other than the one chord
+    /// left.
+    fn log_mints(&mut self, plan: &JoinPlan, made: &[(EdgeKey, FaceKey)]) -> Result<(), JoinError> {
+        match (plan.stands_in, made) {
+            (Some(edge), &[(copy, _)]) => self
+                .copies
+                .push((copy, edge))
+                .map_err(JoinError::LineageRow),
+            (Some(_), _) => Err(JoinError::SectionInvariant {
+                face: plan.face,
+                what: "a join whose plan let an edge stand in for one chord minted other than \
+                       the one chord left",
+            }),
+            (None, _) => made
+                .iter()
+                .try_for_each(|&row| self.chords.push(row))
+                .map_err(JoinError::LineageRow),
+        }
     }
 
     /// **Where a null strut's lone face goes** ([`Self::join`]): `lone`
@@ -6316,7 +6404,7 @@ mod spline_loop_row {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod side_ladder_rows {
-    use geom_brep::ladder::{Answering, Rung, climb};
+    use geom_core::ladder::{Answering, Rung, climb};
     use geom_core::{Band, Margin, Sign};
 
     #[test]

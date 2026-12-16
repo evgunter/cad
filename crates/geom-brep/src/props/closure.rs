@@ -232,6 +232,7 @@ impl<T: Real> EdgeTurn<T> {
     pub(super) fn new(sweep: T, (dot, cross): (T, T), lever: T) -> Self {
         let (s, c) = sweep.sin_cos();
         Self {
+            // atan2: turn — the angle between two directions, atan2(cross, dot)
             sweep,
             miss: (cross * c - dot * s).atan2(dot * c + cross * s),
             lever,
@@ -303,6 +304,7 @@ pub(super) fn about_axis<T: Real>(
 /// offset `b`, both from a point of the axis, the short way round.
 pub(super) fn turn_about<T: Real>(axis: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> T {
     let (dot, cross) = turn_arms(axis, a, b);
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     cross.atan2(dot)
 }
 

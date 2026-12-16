@@ -149,6 +149,7 @@ pub mod boolean;
 pub(crate) mod bound_side;
 pub(crate) mod boxes;
 pub(crate) mod carve;
+mod cell;
 pub mod cell_region;
 pub(crate) mod census;
 pub(crate) mod chain_parity;
@@ -379,6 +380,27 @@ pub mod test_support {
     use geom_core::Real;
 
     use crate::body::Body;
+
+    /// **Where two edges' interiors meet at one point, by the census's one
+    /// reading of the pair** ([`crate::census::RecordConfirm::edges_meet`]):
+    /// `None` where they meet nowhere, along a run, at more than one
+    /// point, or the reading does not settle.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn edges_meet_at_a_point(
+        body: &Body<f64>,
+        a: crate::EdgeKey,
+        b: crate::EdgeKey,
+        tol: geom_core::Tol,
+    ) -> Option<geom_core::Point3<f64>> {
+        use crate::props::AtRestPolicy;
+        let band = geom_core::Band::linear(tol).ok()?;
+        let confirm =
+            crate::census::RecordConfirm::of(body, band, <f64 as AtRestPolicy>::region_lane());
+        match confirm.edges_meet(a, b).ok()?.meeting {
+            crate::census::EdgesMeeting::Point(met) => Some(met.point),
+            crate::census::EdgesMeeting::Nowhere | crate::census::EdgesMeeting::Along(_) => None,
+        }
+    }
 
     /// **How many approximating slots' certificates the finish read, and
     /// how many it derived, since the last call** (O5,
@@ -1888,8 +1910,9 @@ pub use cover::{
 pub use geom_brep::rest_locus;
 pub use joint::{Deck, JointElement};
 pub use lineage::{
-    ConeCopies, Division, FaceDivisions, Fate, Lineage, LineageError, LineageKey, LineageRows,
-    Minted, RowDefect, RowRefusal, SourceGeometry, SplitEdgeDivisions, Substitutions,
+    ConeCopies, Division, EdgeCopies, FaceDivisions, Fate, Holders, Lineage, LineageError,
+    LineageKey, LineageRows, Minted, RowDefect, RowRefusal, SectionChords, SourceGeometry,
+    SplitEdgeDivisions, Substitutions, VertexCopies,
 };
 pub use side_reader::{SIDE as SIDE_AT_INFINITY, SetAside, SetAsideWhy};
 pub use solid_contain::{
@@ -2081,3 +2104,5 @@ mod narrow_faces_rows;
 mod pending_face_rows;
 #[cfg(test)]
 mod revolved_notch_bodies;
+#[cfg(test)]
+mod share_nothing_rows;

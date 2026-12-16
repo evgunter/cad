@@ -65,7 +65,7 @@ pub mod conic_bend;
 pub mod curvature_arm;
 pub mod curve_face;
 pub mod curve_pair;
-pub(crate) mod descent;
+pub mod descent;
 pub mod description;
 pub mod dihedral;
 pub mod dihedral_side;
@@ -116,14 +116,6 @@ pub mod implicit;
 pub mod intersect;
 pub mod keys;
 mod krawczyk;
-pub mod polygon_orientation;
-/// Transitional: the ladder lives at [`geom_core::ladder`]; this path
-/// stays only until the callers move
-/// (`work/onecopy/geom-brep-ladder-re-export-awaits-its-callers.md`).
-#[doc(hidden)]
-pub mod ladder {
-    pub use geom_core::ladder::*;
-}
 pub mod locus;
 pub mod locus_certificate;
 pub mod mapped;
@@ -144,6 +136,7 @@ pub mod pcurve_cache;
 pub(crate) mod piece;
 pub mod plane_eq;
 pub mod plane_gap;
+pub mod polygon_orientation;
 pub mod props;
 pub mod quartic;
 pub mod recourse;

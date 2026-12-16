@@ -219,6 +219,53 @@ fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
     );
 }
 
+/// **A bracket of two faces that share nothing names its two faces and
+/// the bracket**: at the band, and undecided at the bracket's own
+/// budget, each said with the sides like every other pair's and with
+/// what the bracket showed.
+#[test]
+fn a_bracket_at_the_band_or_its_budget_names_its_two_faces() {
+    let k = FaceKey::default();
+    let gap = EngineRefusal::BandGap {
+        predicate: "self_intersection_gap",
+        a: k,
+        b: k,
+        separation: (5e-9, 0.05),
+    };
+    assert_eq!(
+        gap.to_string(),
+        "the least distance between face FaceKey(null) of the first side and face \
+         FaceKey(null) of the second side, which share nothing, lies in [5e-9, 5e-2] m, its \
+         lower end inside self_intersection_gap's ambiguity band when the bracket was wholly \
+         in it or its refinement stalled, so the band decided nothing of them"
+    );
+    assert_eq!(
+        gap.payload(),
+        "self_intersection_gap first=FaceKey(null) second=FaceKey(null) [0.000000005, 0.05]"
+    );
+    assert_eq!(gap.name(), "band_gap");
+    let budget = EngineRefusal::BracketBudget {
+        predicate: "self_intersection_gap",
+        a: k,
+        b: k,
+        max_bracket_pairs: 4096,
+        separation: (5e-9, 0.05),
+    };
+    assert_eq!(
+        budget.to_string(),
+        "the least distance between face FaceKey(null) of the first side and face \
+         FaceKey(null) of the second side, which share nothing, lies in [5e-9, 5e-2] m, across \
+         the edge of self_intersection_gap's ambiguity band, still undecided when its bracket \
+         reached 4096 cell pairs"
+    );
+    assert_eq!(
+        budget.payload(),
+        "self_intersection_gap max_bracket_pairs=4096 first=FaceKey(null) \
+         second=FaceKey(null) [0.000000005, 0.05]"
+    );
+    assert_eq!(budget.name(), "bracket_budget");
+}
+
 /// **A refusal about one face names its side too**: two bodies'
 /// arenas carry the same key values, so a bare key locates nothing in
 /// a question over two of them. The measure door says the engine's

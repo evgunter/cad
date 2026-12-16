@@ -452,6 +452,8 @@ fn by_placement(
             pieces.push(Some((t0, tm)));
             true
         };
+        // question-mark: not-a-search — `None` hands the part to the cell reading, which reads it
+        // whole: a fallback, never a refusal ahead of a later reading that could answer
         if past_the_band(lo(carrier_distance::distance(surface, enc)?.0.abs()), band) {
             run = None;
             continue;
@@ -475,6 +477,9 @@ fn by_placement(
         let placed = match run {
             Some((_, placed)) if adjacent => placed,
             _ => {
+                // question-mark: not-a-search — `None` hands the part to the cell reading, which
+                // reads it whole: a fallback, never a refusal ahead of a later reading that could
+                // answer
                 let foot = surface.chart_point(mid, band).ok()?;
                 if foot.singular {
                     return None;
@@ -496,6 +501,8 @@ fn by_placement(
             // The face near the piece is the carrier near it: a foot of
             // its middle within the band refuses; a piece whose carrier
             // distance straddles the band is cut.
+            // question-mark: not-a-search — `None` hands the part to the cell reading, which reads
+            // it whole: a fallback, never a refusal ahead of a later reading that could answer
             let foot = surface.chart_point(mid, band).ok()?;
             if foot.singular {
                 return None;

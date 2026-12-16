@@ -459,6 +459,8 @@ impl<T: Decide> RuledFaceRegion<T> {
             }
         };
         if at_apex {
+            // question-mark: premise — `apex_generator` builds the generator `read_leg` reads (a
+            // reader `ray_walk::walk` reads through its parameter).
             return ray_walk::walk(
                 targets(&self.edges),
                 |target| region::read_leg(self, &self.apex_generator(target, band)?, band),

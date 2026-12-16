@@ -5,7 +5,8 @@
 //! (`an_end_narrower_than_the_band_is_not_read`). These rows pin, by kind
 //! and at both scalars, what refuses the faces that end does not reach:
 //! tier 3, the door's distance between pieces that do not meet, or the
-//! pair budget. Red if that reading stops refusing it.
+//! bracket of two faces that share nothing. Red if that reading stops
+//! refusing it.
 #![allow(clippy::expect_used)]
 
 use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded};

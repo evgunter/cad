@@ -63,10 +63,19 @@
 //! as a ring of the section face of its side containing it
 //! (`nest_slit`), so that side carries each edge as two coincident
 //! distinct edges of a zero-area ring (`crates/topo/README.md`, tier 3).
-//! Every slit's two edges, an area polygon's or a trace's, straight or
-//! curved, are recorded on their side ([`Sides::minted_contacts`]), and
-//! so are the two curved edges two pieces of one side hold along a curved
-//! keel of the operand lying in the plane, closed or open (`keel_pairs`).
+//! Each of a slit's two edges is a copy the join minted of the edge it
+//! lies over ([`SplitNaming::edge_copies`]), and two copies of one edge
+//! on one side, a slit's, a ring's or two pieces', straight or curved, are
+//! recorded on that side ([`Sides::minted_contacts`]).
+//!
+//! # What each side holds
+//!
+//! Every cell a side holds is accounted for by the split's lineage
+//! ([`SplitResult::lineage`]), read through the side's fusions, merges and
+//! joins: an image of an operand cell (itself, a copy, a piece), a cell
+//! the cut minted in a division (a chord, a crossing), or a section face.
+//! A side that holds anything else refuses
+//! ([`FinishDesync::CellUnstated`], [`Sides::accounted`]).
 //!
 //! # Maximal faces (F7)
 //!
@@ -101,9 +110,10 @@ use slotmap::SecondaryMap;
 use super::containment::{LoopContainment, point_in_loop};
 use super::join::{CompletedSection, LoopStartsFault, SectionKind, loop_points_of};
 use super::{KnifeEdge, KnifeEdgeSite, PlaneSide, SplitReduction, section_loops};
+use crate::Cell;
 use crate::attach::{Named, Rechart};
 use crate::body::Body;
-use crate::boolean::{CarryRefusal, Cell};
+use crate::boolean::CarryRefusal;
 use crate::carve::{CarveError, NotOneSolid, carve, single_solid};
 use crate::entity::{EdgeKey, EntityId, FaceKey, ShellKey, SolidKey, VertexKey};
 use crate::euler::{EulerOpError, FaceSurface};
@@ -175,13 +185,12 @@ mod raw {
 
     impl<T: Real> RawSplit<T> {
         /// The split's two sides and naming, recording `rows`, and the
-        /// coincident edge pairs its slits minted, each citing its row
-        /// there.
+        /// edges lying in the plane its cut copied (`copied`).
         pub(in crate::splitting) fn from_reduction(
             rows: ReducedRows,
             (above, below): (RawPart<T>, RawPart<T>),
             naming: SplitNaming,
-            coincident: Vec<super::Coincident>,
+            copied: Vec<super::CopiedEdge>,
         ) -> Self {
             Self {
                 above,
@@ -189,8 +198,7 @@ mod raw {
                 naming,
                 coincidences: rows.rows,
                 mints: super::PlaneMints {
-                    coincident,
-                    on_lines: rows.on_lines,
+                    copied,
                     one_run: rows.one_run,
                 },
             }
@@ -217,26 +225,26 @@ mod raw {
     }
 }
 
-/// **What the split minted on the plane that its records state**: its
-/// slits' coincident edge pairs, and the operand's line edges lying in
-/// the plane, along which a pinch's two copies run
-/// ([`Sides::minted_contacts`]); and the operand vertices decided ON
-/// with one run on a side, which a section face can hold.
+/// **What the split minted on the plane that its records state**: the
+/// edges lying in the plane its cut copied, two of whose copies one side
+/// can hold ([`Sides::minted_contacts`]); and the operand vertices
+/// decided ON with one run on a side, which a section face can hold.
 #[derive(Debug)]
 pub(in crate::splitting) struct PlaneMints {
-    pub(in crate::splitting) coincident: Vec<Coincident>,
-    pub(in crate::splitting) on_lines: Vec<super::OnLine>,
+    pub(in crate::splitting) copied: Vec<CopiedEdge>,
     pub(in crate::splitting) one_run: Vec<(VertexKey, geom_core::MarginDiag)>,
 }
 
-/// **Two coincident edges the split minted** (a slit's,
-/// [`super::join::CoincidentPair`]), in the scratch body's keys, which
-/// its sides keep, and the row of the operand edge ON the plane they lie
-/// over ([`super::ReducedRows::edge_on`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::splitting) struct Coincident {
-    pub(in crate::splitting) edges: [EdgeKey; 2],
-    pub(in crate::splitting) row: u32,
+/// **An edge lying in the plane that the cut copied**
+/// ([`SplitNaming::edge_copies`]' root), in the scratch body's keys, with
+/// the margin of the decision that put it in the plane, which its
+/// `SplitOn` row is decided at: read off its ends as the operand's
+/// vertices and whether it is a line, `None` where that decision was
+/// not taken ([`super::ReducedRows::edge_margin`]).
+#[derive(Clone, Copy, Debug)]
+pub(in crate::splitting) struct CopiedEdge {
+    pub(in crate::splitting) edge: EdgeKey,
+    pub(in crate::splitting) margin: Option<geom_core::MarginDiag>,
 }
 
 /// The result of a plane split: both sides, functionally.
@@ -270,9 +278,12 @@ pub(in crate::splitting) struct SplitContacts {
 /// **The split's two sides and its naming, before or after the gate**:
 /// what its lineage and its record carry read.
 pub(in crate::splitting) struct Sides<'a, T: Real> {
-    pub(in crate::splitting) above: Option<&'a Body<T>>,
-    pub(in crate::splitting) below: Option<&'a Body<T>>,
-    pub(in crate::splitting) naming: &'a SplitNaming,
+    above: Option<&'a Body<T>>,
+    below: Option<&'a Body<T>>,
+    naming: &'a SplitNaming,
+    /// What the split made of each operand cell, stated once
+    /// (`Self::state`).
+    lineage: crate::Lineage,
 }
 
 impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
@@ -295,7 +306,7 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
     ) -> Result<SplitContacts, CarryRefusal> {
         let sides = self.listed();
         let bodies: Vec<&Body<T>> = sides.iter().map(|&(_, b)| b).collect();
-        let lists = records.carried_onto(0, &self.lineage(), &bodies, band, region)?;
+        let lists = records.carried_onto(0, &self.lineage, &bodies, band, region)?;
         let mut out = SplitContacts::default();
         for ((side, _), list) in sides.iter().zip(lists) {
             match side {
@@ -310,27 +321,22 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
 impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
     /// **The records of what the split minted on the plane** (`mints`),
     /// each on the side that holds it, citing its `SplitOn` row, added to
-    /// `rows` where none cited it yet: the coincident edge pairs
+    /// `rows` where none cited it yet: two copies of one edge on one side
     /// ([`Self::edge_pairs`]) and the one-run ON vertices a side holds
     /// inside a section face ([`Self::one_run_vertices`]).
     ///
     /// # Errors
     ///
-    /// [`SplitFinishError::Desync`] from the edge pairs;
+    /// [`SplitFinishError::Desync`] and
+    /// [`SplitFinishError::ArcNotReadInPlane`] from the edge pairs;
     /// [`SplitFinishError::OnVertexUnplaced`] from the vertices.
     pub(in crate::splitting) fn minted_contacts(
         &self,
-        PlaneMints {
-            coincident,
-            on_lines,
-            one_run,
-        }: &PlaneMints,
+        PlaneMints { copied, one_run }: &PlaneMints,
         rows: &mut Vec<crate::Coincidence>,
         band: geom_core::Band,
     ) -> Result<SplitContacts, SplitFinishError> {
-        let mut out = self
-            .edge_pairs(coincident, on_lines, rows)
-            .map_err(SplitFinishError::Desync)?;
+        let mut out = self.edge_pairs(copied, rows)?;
         self.one_run_vertices(one_run, rows, band, &mut out)?;
         Ok(out)
     }
@@ -407,89 +413,167 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
 }
 
 impl<'a, T: Real> Sides<'a, T> {
-    /// **The records of the coincident edge pairs the split minted**
-    /// (`coincident`, a slit's two edges over an operand edge ON the
-    /// plane): on the side that holds both, each edge read through that
-    /// side's joins, an edge–edge record citing the row of the edge they
-    /// lie over. A pair a side's coplanar merge killed an edge of is no
-    /// pair there. And a pinch's: two line edges of one side on the
-    /// segment of an operand line edge lying in the plane, the two
-    /// pieces' copies of it, recorded citing that edge's row, added to
-    /// `rows` where no slit cited it.
+    /// **The records of two copies of one edge on one side**
+    /// (`copied`, each edge lying in the plane the cut copied): each
+    /// side's images of the edge ([`Self::lineage`], read through the
+    /// side's fusions, merges and joins), two or more of them on one side
+    /// being two runs of that side's material meeting along it; each pair
+    /// of them an edge–edge record citing the edge's `SplitOn` row, added
+    /// to `rows` where none cited it yet.
     ///
     /// # Errors
     ///
-    /// [`FinishDesync::CoincidentUnheld`] for a pair no side holds.
+    /// [`FinishDesync::CoincidentMerged`] where a side's merge took one
+    /// of two or more images into a face, a touch no record states;
+    /// [`FinishDesync::CoincidentOneCell`] where a side's joins made two
+    /// of them one edge; [`SplitFinishError::ArcNotReadInPlane`] for an
+    /// edge whose decision in the plane was not taken.
     fn edge_pairs(
         &self,
-        coincident: &[Coincident],
-        on_lines: &[super::OnLine],
+        copied: &[CopiedEdge],
         rows: &mut Vec<crate::Coincidence>,
-    ) -> Result<SplitContacts, FinishDesync> {
+    ) -> Result<SplitContacts, SplitFinishError> {
+        let lineage = &self.lineage;
         let mut out = SplitContacts::default();
-        for (side, body) in self.listed() {
-            for pair in crate::census::shared_segments(body) {
-                let [a, b] = pair.edges;
-                let key = crate::census::edge_segment_key(body, a);
-                let Some(line) = on_lines.iter().find(|l| l.segment == key) else {
-                    continue;
-                };
-                let row = super::split_on_row(rows, line.edge, line.margin);
-                let record = crate::coincidence::decided_edge_pair(body, [a, b], row)
-                    .ok_or(FinishDesync::CoincidentOneCell { edges: [a, b] })?;
-                let list = match side {
-                    PlaneSide::Above => &mut out.above,
-                    _ => &mut out.below,
-                };
-                list.push(record);
-            }
-        }
-        for pair in coincident {
-            let mut held = false;
+        for copy in copied {
+            // The cells the lineage holds the edge by: itself and its
+            // copies, those a side holds.
+            let members: Vec<Cell> = match lineage.fate(Cell::Edge(copy.edge)) {
+                crate::lineage::Fate::Held(by) => by.cells().to_vec(),
+                _ => Vec::new(),
+            };
             for (side, body) in self.listed() {
-                // Each edge as the side's joins, in the order made, leave it:
-                // the twin of `boolean::edge_join::joined_edge`, folded here
-                // over the side's own joins, since the engine pin
-                // (`[topo.homes]`) keeps the split from naming the boolean's
-                // join type to call it. A change to one is owed the other.
-                let [a, b] = pair.edges.map(|e| {
-                    self.naming
-                        .edge_joins
-                        .iter()
-                        .filter(|&&(s, _)| s == side)
-                        .fold(e, |at, (_, j)| if j.gone == at { j.kept } else { at })
-                });
-                // A coplanar merge kills only an edge between two faces of
-                // one plane, and a slit's edge bounds a face of the cut and
-                // a wall leaving the plane: one the merge killed leaves its
-                // partner on the merged face's line, a touch no record
-                // states, so it refuses rather than drop the pair.
-                let merged = |e: EdgeKey| {
-                    self.naming
-                        .merge_groups
-                        .iter()
-                        .any(|(s, g)| *s == side && g.killed_edges.contains(&e))
-                };
-                if merged(a) || merged(b) {
-                    return Err(FinishDesync::CoincidentMerged { edges: pair.edges });
+                let mut held: Vec<Cell> = Vec::new();
+                for &m in &members {
+                    let at = lineage.joined(m);
+                    if !at.held_by(body) {
+                        continue;
+                    }
+                    if held.contains(&at) {
+                        let [a, b] = [m, at].map(|c| match c {
+                            Cell::Edge(e) => e,
+                            _ => copy.edge,
+                        });
+                        return Err(SplitFinishError::Desync(FinishDesync::CoincidentOneCell {
+                            edges: [a, b],
+                        }));
+                    }
+                    held.push(at);
                 }
-                if body.get_edge(a).is_none() || body.get_edge(b).is_none() {
+                if held.len() < 2 {
                     continue;
                 }
-                let record = crate::coincidence::decided_edge_pair(body, [a, b], pair.row)
-                    .ok_or(FinishDesync::CoincidentOneCell { edges: pair.edges })?;
-                let list = match side {
-                    PlaneSide::Above => &mut out.above,
-                    _ => &mut out.below,
-                };
-                list.push(record);
-                held = true;
-            }
-            if !held {
-                return Err(FinishDesync::CoincidentUnheld { edges: pair.edges });
+                let mut edges = Vec::with_capacity(held.len());
+                for c in held {
+                    match c {
+                        Cell::Edge(e) => edges.push(e),
+                        _ => {
+                            return Err(SplitFinishError::Desync(FinishDesync::CoincidentMerged {
+                                edge: copy.edge,
+                            }));
+                        }
+                    }
+                }
+                let margin = copy
+                    .margin
+                    .ok_or(SplitFinishError::ArcNotReadInPlane { edge: copy.edge })?;
+                let row = super::split_on_row(rows, copy.edge, margin);
+                for (i, &a) in edges.iter().enumerate() {
+                    for &b in &edges[i + 1..] {
+                        let record = crate::coincidence::decided_edge_pair(body, [a, b], row)
+                            .ok_or(SplitFinishError::Desync(FinishDesync::CoincidentOneCell {
+                                edges: [a, b],
+                            }))?;
+                        match side {
+                            PlaneSide::Above => out.above.push(record),
+                            _ => out.below.push(record),
+                        }
+                    }
+                }
             }
         }
         Ok(out)
+    }
+
+    /// **Every cell each side holds is one the split's lineage accounts
+    /// for** ([`Self::lineage`]): an image of a cell of `operand`, the
+    /// body the split cut, in its keys, or of a cell the lineage states a
+    /// fate of (itself, a copy, a piece, or a cell the cut minted in a
+    /// division: a chord, a crossing), read through the side's fusions,
+    /// merges and joins; or a section face, or the face a merge kept for
+    /// one ([`SplitNaming::holds_section`]). Each cell a side's fusions,
+    /// merges and joins killed was held by that side before it ended
+    /// maximal, and is one the lineage names before them.
+    ///
+    /// # Errors
+    ///
+    /// [`FinishDesync::CellUnstated`] for the first cell a side holds or
+    /// held that is none of these.
+    pub(in crate::splitting) fn accounted(&self, operand: &Body<T>) -> Result<(), FinishDesync> {
+        let lineage = &self.lineage;
+        let input = operand
+            .vertices()
+            .map(|(v, _)| Cell::Vertex(v))
+            .chain(operand.edges().map(|(e, _)| Cell::Edge(e)))
+            .chain(operand.faces().map(|(f, _)| Cell::Face(f)));
+        let named: Vec<Cell> = input.chain(lineage.stated()).collect();
+        let images: std::collections::BTreeSet<Cell> =
+            named.iter().flat_map(|&c| lineage.images(c)).collect();
+        // The same before the sides' fusions, merges and joins: what a
+        // side held before it ended maximal.
+        let unread: std::collections::BTreeSet<Cell> = named
+            .iter()
+            .flat_map(|&c| lineage.fate(c).images())
+            .collect();
+        let section = |cell: Cell| matches!(cell, Cell::Face(f) if self.naming.holds_section(f));
+        // Every cell a side's fusions, merges and joins killed was a cell
+        // the side held.
+        let killed = self
+            .naming
+            .vertex_fusions
+            .rows()
+            .iter()
+            .map(|&(dead, _)| Cell::Vertex(dead))
+            .chain(
+                self.naming
+                    .edge_joins
+                    .iter()
+                    .flat_map(|(_, j)| [Cell::Vertex(j.vertex), Cell::Edge(j.gone)]),
+            )
+            .chain(self.naming.merge_groups.iter().flat_map(|(_, g)| {
+                g.absorbed
+                    .iter()
+                    .map(|&f| Cell::Face(f))
+                    .chain(g.killed_edges.iter().map(|&e| Cell::Edge(e)))
+                    .chain(g.killed_vertices.iter().map(|&v| Cell::Vertex(v)))
+            }));
+        for cell in killed {
+            if !section(cell) && !unread.contains(&cell) {
+                // The side that held it: the one holding what its end
+                // became.
+                let sides = self.listed();
+                let at = lineage.joined(cell);
+                let side = sides
+                    .iter()
+                    .find(|(_, b)| at.held_by(b))
+                    .or(sides.first())
+                    .map_or(PlaneSide::Above, |&(s, _)| s);
+                return Err(FinishDesync::CellUnstated { side, cell });
+            }
+        }
+        for (side, body) in self.listed() {
+            let held = body
+                .vertices()
+                .map(|(v, _)| Cell::Vertex(v))
+                .chain(body.edges().map(|(e, _)| Cell::Edge(e)))
+                .chain(body.faces().map(|(f, _)| Cell::Face(f)));
+            for cell in held {
+                if !section(cell) && !images.contains(&cell) {
+                    return Err(FinishDesync::CellUnstated { side, cell });
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The sides that hold material, each with its body.
@@ -503,12 +587,37 @@ impl<'a, T: Real> Sides<'a, T> {
         .collect()
     }
 
-    fn lineage(&self) -> crate::Lineage {
+    /// The split's two sides, `above` and `below`, and its naming, with
+    /// the lineage they state.
+    pub(in crate::splitting) fn of(
+        above: Option<&'a Body<T>>,
+        below: Option<&'a Body<T>>,
+        naming: &'a SplitNaming,
+    ) -> Self {
+        Self {
+            above,
+            below,
+            naming,
+            lineage: Self::state(above, below, naming),
+        }
+    }
+
+    /// What the split made of each operand cell
+    /// ([`SplitResult::lineage`]).
+    pub(in crate::splitting) fn lineage(&self) -> &crate::Lineage {
+        &self.lineage
+    }
+
+    fn state(
+        above: Option<&Body<T>>,
+        below: Option<&Body<T>>,
+        naming: &SplitNaming,
+    ) -> crate::Lineage {
         use crate::lineage::{Descent, Division, Fate, roots};
-        let bodies: Vec<&Body<T>> = [self.above, self.below].into_iter().flatten().collect();
-        let section = |f: FaceKey| self.naming.holds_section(f);
+        let bodies: Vec<&Body<T>> = [above, below].into_iter().flatten().collect();
+        let section = |f: FaceKey| naming.holds_section(f);
         let joins: Vec<crate::boolean::EdgeJoin> =
-            self.naming.edge_joins.iter().map(|&(_, j)| j).collect();
+            naming.edge_joins.iter().map(|&(_, j)| j).collect();
         // Each copied vertex, and each root of the edge and face rows, is
         // stated once.
         let stated = |lineage: crate::Lineage, cell: Cell, fate: Fate| {
@@ -516,30 +625,71 @@ impl<'a, T: Real> Sides<'a, T> {
                 .with(cell, fate)
                 .unwrap_or_else(|e| unreachable!("the split states each cell once: {e:?}"))
         };
-        let merged = self
-            .naming
+        let merged = naming
             .merge_groups
             .iter()
             .flat_map(|(_, g)| g.substitutions());
         let mut lineage = crate::Lineage::new()
-            .through_fusions(&self.naming.vertex_fusions)
+            .through_fusions(&naming.vertex_fusions)
             .through_merges(merged)
             .through_joins(&joins)
-            .one_cut(self.naming.on_the_cut());
-        let mut copies: Vec<(crate::entity::VertexKey, Vec<Cell>)> = Vec::new();
-        for &(copy, original) in &self.naming.vertex_pairs {
-            match copies.iter_mut().find(|(o, _)| *o == original) {
-                Some((_, cs)) => cs.push(Cell::Vertex(copy)),
-                None => copies.push((original, vec![Cell::Vertex(copy)])),
-            }
-        }
-        for (original, copies) in copies {
-            let at = Cell::Vertex(original);
-            lineage = stated(lineage, at, Fate::Kept { at, copies });
-        }
-        for root in roots(self.naming.edge_pieces.rows()) {
-            let pieces: Vec<EdgeKey> = Descent::of(root, self.naming.edge_pieces.rows())
+            .one_cut(naming.on_the_cut());
+        // A cell's copies, itself among them, each held by a side as the
+        // side's fusions, merges and joins leave it.
+        let held = |lineage: &crate::Lineage, cells: Vec<Cell>| -> Vec<Cell> {
+            cells
+                .into_iter()
+                .filter(|&c| {
+                    let at = lineage.joined(c);
+                    bodies.iter().any(|b| at.held_by(b))
+                })
+                .collect()
+        };
+        // Each copied cell is held by its copies that a side holds: a side
+        // whose part of its neighbourhood is flat solid holds none.
+        let copied =
+            |lineage: crate::Lineage, rows: Vec<(Cell, Cell)>, skip: &dyn Fn(Cell) -> bool| {
+                let mut lineage = lineage;
+                for root in roots(&rows).into_iter().filter(|&r| !skip(r)) {
+                    let copies = held(&lineage, Descent::of(root, &rows).cells().collect());
+                    // A cell no side holds a copy of is left unstated, so the
+                    // carry refuses a record citing it (`CarryRefusal::Unmapped`).
+                    if let Some(by) = crate::Holders::of(copies) {
+                        lineage = stated(lineage, root, Fate::Held(by));
+                    }
+                }
+                lineage
+            };
+        let cells = |rows: &[(VertexKey, VertexKey)]| -> Vec<(Cell, Cell)> {
+            rows.iter()
+                .map(|&(c, o)| (Cell::Vertex(c), Cell::Vertex(o)))
+                .collect()
+        };
+        let edge_rows: Vec<(Cell, Cell)> = naming
+            .edge_copies
+            .rows()
+            .iter()
+            .map(|&(c, o)| (Cell::Edge(c), Cell::Edge(o)))
+            .collect();
+        let pieced = |c: Cell| match c {
+            Cell::Edge(e) => naming
+                .edge_pieces
+                .rows()
+                .iter()
+                .any(|&(n, f)| n == e || f == e),
+            _ => false,
+        };
+        lineage = copied(lineage, cells(naming.vertex_copies.rows()), &|_| false);
+        lineage = copied(lineage, edge_rows.clone(), &pieced);
+        for root in roots(naming.edge_pieces.rows()) {
+            // Each piece and the copies the cut made of it.
+            let pieces: Vec<EdgeKey> = Descent::of(root, naming.edge_pieces.rows())
                 .cells()
+                .flat_map(|p| {
+                    Descent::of(p, naming.edge_copies.rows())
+                        .cells()
+                        .collect::<Vec<_>>()
+                })
                 .collect();
             let mut minted = Vec::new();
             for body in &bodies {
@@ -551,11 +701,25 @@ impl<'a, T: Real> Sides<'a, T> {
                     let Some(ends) = body.edge_vertices(e).map(<[_; 2]>::from) else {
                         continue;
                     };
-                    for v in ends.into_iter().filter(|&v| on_section(v)) {
+                    for v in ends
+                        .into_iter()
+                        .filter(|&v| on_section(v) || naming.on_vertices.contains(&v))
+                    {
                         if !minted.contains(&Cell::Vertex(v)) {
                             minted.push(Cell::Vertex(v));
                         }
                     }
+                }
+            }
+            // And each vertex the cut decided on its plane between two
+            // pieces that a side's join made one edge again.
+            for (_, j) in &naming.edge_joins {
+                let between = pieces.contains(&j.gone) || pieces.contains(&j.kept);
+                if between
+                    && naming.on_vertices.contains(&j.vertex)
+                    && !minted.contains(&Cell::Vertex(j.vertex))
+                {
+                    minted.push(Cell::Vertex(j.vertex));
                 }
             }
             lineage = stated(
@@ -568,30 +732,34 @@ impl<'a, T: Real> Sides<'a, T> {
                 }),
             );
         }
-        let fragments: Vec<(FaceKey, FaceKey)> = self
-            .naming
+        let fragments: Vec<(FaceKey, FaceKey)> = naming
             .face_fragments
             .rows()
             .iter()
             .copied()
             .filter(|&(new, from)| !section(new) && !section(from))
+            // A fragment the join killed again is no piece: what it held
+            // is its holder's, and a row dividing a face off it divides
+            // it off that holder.
+            .filter(|&(new, _)| naming.face_absorbed.get(new).is_none())
+            .map(|(new, from)| (new, naming.face_absorbed.survivor(from)))
+            .filter(|&(new, from)| new != from)
             .collect();
         for root in roots(&fragments) {
             let pieces: Vec<FaceKey> = Descent::of(root, &fragments).cells().collect();
-            let mut minted = Vec::new();
-            for body in &bodies {
-                for (g, _) in body.edges() {
-                    let Ok(sides) = crate::readback::edge_sides(body, g) else {
-                        continue;
-                    };
-                    let (f0, f1) = sides.faces();
-                    let chord = (section(f0) && pieces.contains(&f1))
-                        || (section(f1) && pieces.contains(&f0));
-                    if chord && !minted.contains(&Cell::Edge(g)) {
-                        minted.push(Cell::Edge(g));
-                    }
-                }
-            }
+            // The section chords the join minted dividing the face or one
+            // of its fragments, each a side holds as its joins leave it.
+            let minted: Vec<Cell> = naming
+                .section_chords
+                .rows()
+                .iter()
+                .filter(|&&(_, face)| naming.face_fragments.root(face) == root)
+                .map(|&(chord, _)| Cell::Edge(chord))
+                .filter(|&c| {
+                    let at = lineage.joined(c);
+                    bodies.iter().any(|b| at.held_by(b))
+                })
+                .collect();
             lineage = stated(
                 lineage,
                 Cell::Face(root),
@@ -608,23 +776,33 @@ impl<'a, T: Real> Sides<'a, T> {
 
 impl<T: crate::props::AtRestPolicy> SplitResult<T> {
     /// **What the split made of each operand cell** (D1), in the scratch
-    /// keys both sides were carved from, read through each side's merges and joins:
-    /// a vertex the cut copied is kept under its key and its copies
-    /// (`SplitNaming::vertex_pairs`); an edge the cut split
+    /// keys both sides were carved from, read through each side's
+    /// fusions, merges and joins: a vertex on the plane or an edge lying in
+    /// it that the cut copied is held by each of its copies a side holds,
+    /// itself among them (`SplitNaming::vertex_copies`,
+    /// `SplitNaming::edge_copies`); an edge the cut split
     /// (`SplitNaming::edge_pieces`) or a face it divided
     /// (`SplitNaming::face_fragments`, the section faces excluded) is
     /// divided, exhaustively, into its pieces and the cells the cut
-    /// minted between them, which are the cells of its pieces on a
-    /// section face. One plane made every cell the cut minted, so two
-    /// it minted on a record's two cells meet where the record puts them.
+    /// minted between them. A face's minted cells are the section chords
+    /// the join logged dividing it (`SplitNaming::section_chords`); a copy
+    /// is stated by its copy row alone, never as a division's mint, and a
+    /// fragment the join killed again (`SplitNaming::face_absorbed`) is no
+    /// piece. An edge's minted cells are its pieces' vertices on a section
+    /// face, and each vertex the cut decided on its plane between two
+    /// pieces that a side's join made one edge again, a graze's tangency,
+    /// which lies on no section face. One plane made every cell the cut
+    /// minted, so two it minted on a record's two cells meet where the
+    /// record puts them.
     #[must_use]
     pub fn lineage(&self) -> crate::Lineage {
-        Sides {
-            above: self.above.body().map(|b| &**b),
-            below: self.below.body().map(|b| &**b),
-            naming: &self.naming,
-        }
+        Sides::of(
+            self.above.body().map(|b| &**b),
+            self.below.body().map(|b| &**b),
+            &self.naming,
+        )
         .lineage()
+        .clone()
     }
 }
 
@@ -648,19 +826,38 @@ pub struct SplitNaming {
     /// log). Section faces appear here too (they are minted by the
     /// same mefs); consumers exclude the keys listed in `sections`.
     pub face_fragments: crate::lineage::FaceDivisions,
+    /// The fragments the join killed again, `(killed face, face holding
+    /// its region)` ([`crate::chord_join`]'s `ChordJoiner` log): a sliver
+    /// its `kef` merged into a neighbour, a hole it made a ring. A face
+    /// a fragment row names that a row here killed is no piece of the
+    /// face it was divided from.
+    pub face_absorbed: crate::lineage::Substitutions<FaceKey>,
+    /// Every section chord the join minted, `(chord, face it divided)`,
+    /// in mint order, call-time keys: each chord other than a copy of an
+    /// edge lying in the plane ([`Self::edge_copies`]). A chord is one or
+    /// the other where it is minted, never both.
+    pub section_chords: crate::lineage::SectionChords,
     /// Crossing-split piece rows: `(new edge, divided-from edge)` in
     /// mint order, call-time keys ([`crate::Body::split_edge`](crate::construction::Construct::split_edge) keeps the
     /// divided edge's key on the piece from its start), each checked as
     /// it was minted.
     pub edge_pieces: crate::lineage::SplitEdgeDivisions,
-    /// Null-edge vertex pairs `(copy, original)` from the reduction's
-    /// F9 records, in record order: each coincident copy with the
-    /// vertex it was minted at (the naming layer derives the copy's
-    /// parentage through the original's birth record). Which side
-    /// holds which is not fixed — a copy stands for whichever piece its
-    /// corner's arc holds — so consumers read a key's side from the body
-    /// that holds it.
-    pub vertex_pairs: Vec<(crate::entity::VertexKey, crate::entity::VertexKey)>,
+    /// Null-edge vertex copies `(copy, vertex it copies)` from the
+    /// reduction's F9 records, in mint order, each checked as it was
+    /// added: each coincident copy with the vertex it was minted at (the
+    /// naming layer derives the copy's parentage through the original's
+    /// birth record, [`crate::Minted::root`]). Which side holds which is
+    /// not fixed — a copy stands for whichever piece its corner's arc
+    /// holds — so consumers read a key's side from the body that holds
+    /// it.
+    pub vertex_copies: crate::lineage::VertexCopies,
+    /// Edge copies `(copy, edge it copies)` the join minted, in mint
+    /// order, each checked as it was added: each chord the join minted
+    /// along an edge lying in the plane, where the edge stood in for the
+    /// segment's other chord ([`crate::chord_join`]'s `ChordJoiner`
+    /// log). A slit's or a ring's two edges over an edge are both its
+    /// copies.
+    pub edge_copies: crate::lineage::EdgeCopies,
     /// The joins each side ended with ([`crate::Body::join_edges`](crate::construction::Construct::join_edges)), in
     /// the order made, with the side whose body they were made on: each
     /// row's `vertex` and `gone` edge are dead there, and `kept` holds
@@ -698,7 +895,7 @@ pub struct SplitNaming {
     /// ([`super::section_cones`]), `(dead, kept)` in the order their
     /// `kev`s ran, before the side's merges and joins: a dead vertex is
     /// held by the vertex that survives it, a copy as well as an
-    /// original ([`Self::vertex_pairs`]).
+    /// original ([`Self::vertex_copies`]).
     pub vertex_fusions: crate::lineage::Fusions,
     /// The vertices the split decided on the plane: the operand vertices
     /// it decided ON and the crossings and tangencies it minted there
@@ -726,46 +923,18 @@ pub struct PlanePieces {
 
 impl SplitNaming {
     /// **The split's ON set**: [`Self::on_vertices`] and every copy of
-    /// one a null edge made ([`Self::vertex_pairs`]), the vertices by
+    /// one a null edge made ([`Self::vertex_copies`]), the vertices by
     /// which a cell reaches the cut ([`crate::Lineage::on_the_cut`]).
     #[must_use]
     pub fn on_the_cut(&self) -> std::collections::BTreeSet<crate::entity::VertexKey> {
-        let mut on: std::collections::BTreeSet<_> = self.on_vertices.iter().copied().collect();
-        loop {
-            let copies: Vec<_> = self
-                .vertex_pairs
-                .iter()
-                .filter(|(copy, original)| on.contains(original) && !on.contains(copy))
-                .map(|&(copy, _)| copy)
-                .collect();
-            if copies.is_empty() {
-                return on;
-            }
-            on.extend(copies);
-        }
-    }
-
-    /// **The operand vertex `v` stands for**: `v` itself, or the end of
-    /// its chain of null-pair rows ([`Self::vertex_pairs`]), a copy of a
-    /// copy chased to the original.
-    ///
-    /// # Panics
-    ///
-    /// Where the rows cycle: each row is a copy with the vertex the null
-    /// edge that minted it was minted at, so it names an earlier key.
-    #[must_use]
-    pub fn original_of(&self, v: crate::entity::VertexKey) -> crate::entity::VertexKey {
-        let mut at = v;
-        for _ in 0..=self.vertex_pairs.len() {
-            match self.vertex_pairs.iter().find(|&&(copy, _)| copy == at) {
-                Some(&(_, original)) => at = original,
-                None => return at,
-            }
-        }
-        unreachable!(
-            "the null-pair rows cycle from {v:?}: each copy names the vertex it was minted at, \
-             an earlier key"
-        )
+        self.on_vertices
+            .iter()
+            .flat_map(|&v| {
+                crate::lineage::Descent::of(v, self.vertex_copies.rows())
+                    .cells()
+                    .collect::<Vec<_>>()
+            })
+            .collect()
     }
 
     /// Records one side's joins, with the side's `SplitEdge` records as
@@ -969,10 +1138,17 @@ impl Default for SplitNaming {
             face_fragments: crate::lineage::FaceDivisions::new(
                 crate::lineage::LineageRows::FaceDivisions,
             ),
+            face_absorbed: crate::lineage::Substitutions::new(
+                crate::lineage::LineageRows::Substitutions,
+            ),
+            section_chords: crate::lineage::SectionChords::new(),
             edge_pieces: crate::lineage::SplitEdgeDivisions::new(
                 crate::lineage::LineageRows::EdgeDivisions(None),
             ),
-            vertex_pairs: Default::default(),
+            vertex_copies: crate::lineage::VertexCopies::new(
+                crate::lineage::LineageRows::VertexCopies,
+            ),
+            edge_copies: crate::lineage::EdgeCopies::new(crate::lineage::LineageRows::EdgeCopies),
             edge_joins: Default::default(),
             joined_lineage: Default::default(),
             merge_groups: Default::default(),
@@ -1027,23 +1203,32 @@ pub enum FinishDesync {
         /// How many it holds.
         solids: usize,
     },
-    /// No side holds both of a slit's two coincident edges, each read
-    /// through the joins its side ended with.
-    CoincidentUnheld {
-        /// The two edges, in the scratch body's keys.
-        edges: [EdgeKey; 2],
-    },
-    /// A side's coplanar merge killed an edge of a slit's coincident
-    /// pair, which bounds a face of the cut and a wall leaving the plane.
+    /// A side holding two or more copies of an edge lying in the plane
+    /// took one of them into a face by its coplanar merge: a copy bounds
+    /// a face of the cut and a wall leaving the plane, and one the merge
+    /// killed leaves its partner on the merged face's line, a touch no
+    /// record states.
     CoincidentMerged {
-        /// The two edges, in the scratch body's keys.
-        edges: [EdgeKey; 2],
+        /// The copied edge, in the scratch body's keys.
+        edge: EdgeKey,
     },
-    /// A coincident pair the split minted is one edge on its side, read
-    /// through the side's joins.
+    /// Two copies of an edge lying in the plane are one edge on their
+    /// side, read through the side's joins.
     CoincidentOneCell {
         /// The two edges, in the side's keys.
         edges: [EdgeKey; 2],
+    },
+    /// A side holds, or held before its fusions, merges and joins, a cell
+    /// the split's lineage does not account for: no operand cell's fate
+    /// names it (held, a copy, a piece, or a cell the cut minted in a
+    /// division), read through those fusions, merges and joins, and it is
+    /// no section face.
+    CellUnstated {
+        /// The side holding it; for a cell a side's fusion, merge or join
+        /// killed, the side holding what that cell became.
+        side: PlaneSide,
+        /// The cell, in the side's keys.
+        cell: Cell,
     },
 }
 
@@ -1080,17 +1265,20 @@ impl core::fmt::Display for FinishDesync {
                 "the body being cut holds {solids} solids where its shells were filed \
                  under one"
             ),
-            Self::CoincidentUnheld { edges } => write!(
+            Self::CoincidentMerged { edge } => write!(
                 f,
-                "no side of the cut holds both of the slit's coincident edges {edges:?}"
-            ),
-            Self::CoincidentMerged { edges } => write!(
-                f,
-                "a merge of coplanar faces killed one of the slit's coincident edges {edges:?}"
+                "a merge of coplanar faces took into a face one of the copies the cut made of \
+                 edge {edge:?}, which lies in its plane"
             ),
             Self::CoincidentOneCell { edges } => write!(
                 f,
                 "the cut's coincident edges {edges:?} are one edge on their side"
+            ),
+            Self::CellUnstated { side, cell } => write!(
+                f,
+                "the piece on the {} side of the plane holds {cell:?}, which the cut's \
+                 statement of what it made of each cell does not name",
+                side.word()
             ),
         }
     }
@@ -1328,17 +1516,6 @@ pub enum SplitFinishError {
         face: FaceKey,
         /// The door's refusal.
         error: crate::contain::ContainError,
-    },
-    /// A curved operand edge lying in the plane on one loop of a section
-    /// polygon is faced on the polygon's other loop by more than one
-    /// curved edge on its segment (`keel_pairs`): two arcs on one pair of
-    /// end keys are not one curve, so which of them lies over the keel is
-    /// not read. No input that reaches it has been found.
-    KeelPartnerAmbiguous {
-        /// The operand edge in the plane, in the scratch body's keys.
-        keel: EdgeKey,
-        /// The curved edges facing it on the other loop.
-        facing: Vec<EdgeKey>,
     },
     /// A side, sorted into its solids, is not a finished body
     /// ([`crate::AtRestPolicy::finish`], the gate the Boolean's result
@@ -1716,13 +1893,6 @@ impl SplitFinishError {
                  be placed against a cut face on its side. Recourse: {}",
                 super::SPLIT_COINCIDENCE_RECOURSE
             ),
-            Self::KeelPartnerAmbiguous { .. } => write!(
-                f,
-                "a curved edge lying in the cut meets more than one curved edge of the cut \
-                 running between the same two corners, so which one lies along it is not \
-                 read. Recourse: {}",
-                super::SPLIT_COINCIDENCE_RECOURSE
-            ),
             Self::SlitHoming { error, .. } => error.render_as(
                 f,
                 "placing a slit an edge in the cut leaves",
@@ -1829,7 +1999,7 @@ impl std::error::Error for SplitFinishError {}
 pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
     red: SplitReduction<T>,
     completed: &[CompletedSection],
-    face_fragments: crate::lineage::FaceDivisions,
+    joined: super::join::JoinRows,
     tol: Tol,
 ) -> Result<RawSplit<T>, SplitFinishError> {
     // **The phase boundary, asserted.** The reduce and join phases
@@ -1851,32 +2021,47 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
     // tier-1 sweep over the reassembled body before it is carved into
     // the two sides. The guard owns the borrow, so a refusal on the
     // way closes the scope by dropping it.
-    let mut rows = red.coincidences;
-    // A tree edge's end is a copy a null edge made of the operand vertex
-    // the vertex sweep decided ON, or that vertex.
-    let original = |mut v: VertexKey| {
-        while let Some(r) = red
-            .null_edges
-            .iter()
-            .find(|r| r.at_vertex != v && r.attr.copy_at(r.at_vertex) == Some(v))
-        {
-            v = r.at_vertex;
-        }
-        v
-    };
-    let coincident: Vec<Coincident> = completed
-        .iter()
-        .flat_map(|section| &section.coincident)
-        .map(|pair| {
-            Ok(Coincident {
-                edges: pair.edges,
-                row: rows.edge_on(pair.on, pair.ends.map(original), pair.line)?,
-            })
-        })
-        .collect::<Result<Vec<_>, SplitFinishError>>()?
-        .into_iter()
-        .chain(keel_pairs(&red.body, completed, &mut rows)?)
-        .collect();
+    let rows = red.coincidences;
+    let mut vertex_copies =
+        crate::lineage::VertexCopies::new(crate::lineage::LineageRows::VertexCopies);
+    for r in &red.null_edges {
+        let copy = r.attr.copy_at(r.at_vertex).ok_or(SplitFinishError::Desync(
+            FinishDesync::NullEdgeUncopied {
+                vertex: r.at_vertex,
+            },
+        ))?;
+        vertex_copies
+            .push((copy, r.at_vertex))
+            .map_err(SplitFinishError::LineageRow)?;
+    }
+    let super::join::JoinRows {
+        fragments: face_fragments,
+        absorbed: face_absorbed,
+        copies: edge_copies,
+        chords: section_chords,
+    } = joined;
+    // Each edge the cut copied, read where a copy of it stands: its ends
+    // as the operand's vertices, and the decision that put it in the
+    // plane. The edge itself may be gone (a spur the join pruned).
+    let mut copied = Vec::new();
+    for root in crate::lineage::roots(edge_copies.rows()) {
+        let Some(at) = crate::lineage::Descent::of(root, edge_copies.rows())
+            .cells()
+            .find(|&e| red.body.get_edge(e).is_some())
+        else {
+            return Err(unresolved(EntityId::Edge(root)));
+        };
+        let ends = red
+            .body
+            .edge_vertices(at)
+            .map(|(a, b)| [a, b].map(|v| vertex_copies.root(v)))
+            .ok_or_else(|| unresolved(EntityId::Edge(at)))?;
+        let line = crate::census::edge_is_line(&red.body, at);
+        copied.push(CopiedEdge {
+            edge: root,
+            margin: rows.edge_margin(root, ends, line),
+        });
+    }
     let mut reassembled = red.body;
     let mut body = reassembled.begin_surgery();
     let solid = operand_solid(&body)?;
@@ -1896,26 +2081,22 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
             sides,
             SplitNaming {
                 on_vertices: red.on_vertices.clone(),
+                edge_pieces: red.edge_pieces,
+                vertex_copies,
+                edge_copies,
                 ..SplitNaming::default()
             },
-            coincident,
+            copied,
         ));
     }
     let mut naming = SplitNaming {
         sections: Vec::with_capacity(completed.len() * 2),
         face_fragments,
+        face_absorbed,
+        section_chords,
         edge_pieces: red.edge_pieces,
-        vertex_pairs: red
-            .null_edges
-            .iter()
-            .map(|r| {
-                let copy = r.attr.copy_at(r.at_vertex);
-                copy.map(|c| (c, r.at_vertex))
-                    .ok_or(SplitFinishError::Desync(FinishDesync::NullEdgeUncopied {
-                        vertex: r.at_vertex,
-                    }))
-            })
-            .collect::<Result<_, _>>()?,
+        vertex_copies,
+        edge_copies,
         edge_joins: Vec::new(),
         joined_lineage: Default::default(),
         merge_groups: Vec::new(),
@@ -2110,7 +2291,7 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
     let below = carve(&reassembled, solid, &below_shells)?;
     let parts = (RawPart::Body(above), RawPart::Body(below));
     held_in_half_spaces(&parts, &red.sides, &red.plane, tol)?;
-    Ok(RawSplit::from_reduction(rows, parts, naming, coincident))
+    Ok(RawSplit::from_reduction(rows, parts, naming, copied))
 }
 
 /// Each section face that is a hole — sense `false`: its loop winds
@@ -2211,127 +2392,6 @@ fn nest_hole_sections<T: Decide + crate::props::AtRestPolicy>(
         naming.sections.retain(|&(f, _)| f != hole);
     }
     Ok(())
-}
-
-/// **The coincident pairs along a curved keel**: a curved operand edge
-/// lying in the plane (`rows`' `Lies` reading), closed or open, on one
-/// loop of a completed area section, faced on that polygon's other loop
-/// by the one curved edge there on its segment
-/// ([`crate::census::segment_key`]: copies of a vertex share its point
-/// key). Where the loops of one role face the keel with two distinct
-/// edges, two pieces of that side touch along them, each holding its own
-/// copy of the keel: a pair owed an edge–edge record citing the keel's
-/// row, as a slit's two edges are ([`Sides::minted_contacts`]). A slit
-/// trace's section is the join's to pair ([`super::join::CoincidentPair`]),
-/// and is not read here.
-///
-/// The pairing is by structure: the two loops trace one polygon, and the
-/// facing edge is the other loop's one curved edge between the keel's
-/// end keys. More than one such edge refuses
-/// ([`SplitFinishError::KeelPartnerAmbiguous`], [`facing_edge`]). The
-/// record it makes is read again at the side's gate, whose census
-/// refuses one it does not confirm.
-///
-/// # Errors
-///
-/// [`SplitFinishError::Desync`] ([`FinishDesync::Unresolved`]) on a torn
-/// loop, edge or vertex; [`SplitFinishError::KeelPartnerAmbiguous`];
-/// [`SplitFinishError::ArcNotReadInPlane`] from the keel's row
-/// ([`super::ReducedRows::edge_on`]).
-fn keel_pairs<T: Real>(
-    body: &Body<T>,
-    completed: &[CompletedSection],
-    rows: &mut super::ReducedRows,
-) -> Result<Vec<Coincident>, SplitFinishError> {
-    // An edge's two ends, read typed.
-    let ends = |edge: EdgeKey| -> Result<[VertexKey; 2], SplitFinishError> {
-        body.edge_vertices(edge)
-            .map(<[_; 2]>::from)
-            .ok_or_else(|| unresolved(EntityId::Edge(edge)))
-    };
-    // Each curved edge of loop `l`, with its segment key.
-    let curved = |l| -> Result<Vec<(EdgeKey, [crate::PointKey; 2])>, SplitFinishError> {
-        let mut out = Vec::new();
-        for he in body
-            .loop_halves(l)
-            .ok_or_else(|| unresolved(EntityId::Loop(l)))?
-        {
-            let edge = body
-                .get_half_edge(he)
-                .ok_or_else(|| unresolved(EntityId::HalfEdge(he)))?
-                .edge;
-            if crate::census::edge_is_line(body, edge) || out.iter().any(|&(e, _)| e == edge) {
-                continue;
-            }
-            let mut points = Vec::with_capacity(2);
-            for v in ends(edge)? {
-                points.push(
-                    body.get_vertex(v)
-                        .ok_or_else(|| unresolved(EntityId::Vertex(v)))?
-                        .point,
-                );
-            }
-            out.push((edge, crate::census::segment_key([points[0], points[1]])));
-        }
-        Ok(out)
-    };
-    let mut facing: std::collections::BTreeMap<(EdgeKey, bool), Vec<EdgeKey>> =
-        std::collections::BTreeMap::new();
-    for section in completed {
-        if matches!(section.kind, SectionKind::Slit { .. }) {
-            continue;
-        }
-        let [above, below] = [section.above_loop, section.below_loop].map(curved);
-        let (above, below) = (above?, below?);
-        for (keels, other, other_above) in [(&above, &below, false), (&below, &above, true)] {
-            for &(keel, key) in keels.iter().filter(|(e, _)| rows.lies.contains_key(e)) {
-                let Some(over) = facing_edge(keel, key, other)? else {
-                    continue;
-                };
-                let edges = facing.entry((keel, other_above)).or_default();
-                if !edges.contains(&over) {
-                    edges.push(over);
-                }
-            }
-        }
-    }
-    let mut pairs = Vec::new();
-    for ((keel, _), edges) in facing {
-        for (i, &a) in edges.iter().enumerate() {
-            for &b in &edges[i + 1..] {
-                pairs.push(Coincident {
-                    edges: [a, b],
-                    row: rows.edge_on(keel, ends(keel)?, false)?,
-                });
-            }
-        }
-    }
-    Ok(pairs)
-}
-
-/// **The curved edge of `other` that faces `keel`** (segment key `key`)
-/// across its section polygon ([`keel_pairs`]): the one other than the
-/// keel on its segment, `None` where there is none.
-///
-/// # Errors
-///
-/// [`SplitFinishError::KeelPartnerAmbiguous`] where there is more than
-/// one: two arcs on one pair of end keys are not one curve.
-fn facing_edge(
-    keel: EdgeKey,
-    key: [crate::PointKey; 2],
-    other: &[(EdgeKey, [crate::PointKey; 2])],
-) -> Result<Option<EdgeKey>, SplitFinishError> {
-    let facing: Vec<EdgeKey> = other
-        .iter()
-        .filter(|&&(e, k)| k == key && e != keel)
-        .map(|&(e, _)| e)
-        .collect();
-    match facing[..] {
-        [] => Ok(None),
-        [over] => Ok(Some(over)),
-        _ => Err(SplitFinishError::KeelPartnerAmbiguous { keel, facing }),
-    }
 }
 
 /// The section faces of `side`, in section order.
@@ -2805,7 +2865,7 @@ impl ShellSides {
 }
 
 /// **The side of a shell no section touches**: every off-plane point of
-/// it reads the same side, so the ladder ([`geom_brep::ladder::climb`],
+/// it reads the same side, so the ladder ([`geom_core::ladder::climb`],
 /// [`Answering::Any`]) reads its cached vertex verdicts (face and cycle
 /// order), then, for a shell whose every vertex is ON, the first curved
 /// edge whose mid-parameter point is off the plane (`split_edge_side`):
@@ -2814,7 +2874,7 @@ impl ShellSides {
 /// where no later reading decides a side. `None` where every reading
 /// is ON.
 ///
-/// [`Answering::Any`]: geom_brep::ladder::Answering::Any
+/// [`Answering::Any`]: geom_core::ladder::Answering::Any
 fn shell_side<T: Decide>(
     body: &Body<T>,
     shell: ShellKey,
@@ -2822,7 +2882,7 @@ fn shell_side<T: Decide>(
     plane: &super::SplitPlane<T>,
     band: geom_core::Band,
 ) -> Result<Option<PlaneSide>, SplitFinishError> {
-    use geom_brep::ladder::{Answering, Climb, Rung, climb};
+    use geom_core::ladder::{Answering, Climb, Rung, climb};
     enum Reading<T: Decide> {
         Vertex(VertexKey),
         Edge(EdgeKey, geom::Curve3<T>, (T, T)),
@@ -2854,6 +2914,7 @@ fn shell_side<T: Decide>(
             }
         }
     }
+    // any-climb: pin — an_in_band_edge_refuses_typed_only_where_no_edge_decides
     match climb(
         Answering::Any,
         vertices.into_iter().chain(edges),
@@ -3870,7 +3931,7 @@ mod whole_body_side_rows {
 
     /// **An offset that is not finite is a limit, not a side**: a plane
     /// whose origin lies at infinity puts every arc's midpoint `+∞` off
-    /// it, which reads no sign ([`geom_brep::ladder::decided`]), so the
+    /// it, which reads no sign ([`geom_core::ladder::decided`]), so the
     /// side refuses on the unreadable margin rather than answering Above.
     #[test]
     fn an_infinite_offset_refuses_on_an_unreadable_margin() {
@@ -4045,7 +4106,6 @@ mod desync_rows {
             above_loop: seed.r#loop,
             below_loop,
             kind: SectionKind::Area { slit: Vec::new() },
-            coincident: Vec::new(),
         };
         let lone = below_chord_frame(&body, &section(seed.r#loop), normal);
         assert!(
@@ -4183,12 +4243,7 @@ mod parted_on_the_cut {
         let (above, below) = (body(above), body(below));
         let band = geom_core::Band::linear(tol).unwrap();
         let carry = |naming: &super::SplitNaming| {
-            Sides {
-                above: Some(&above),
-                below: Some(&below),
-                naming,
-            }
-            .carried_across(&records, band, None)
+            Sides::of(Some(&above), Some(&below), naming).carried_across(&records, band, None)
         };
         let on = carry(&naming).expect("the record parted on the cut is consumed");
         assert!(
@@ -4469,44 +4524,5 @@ mod half_space_rows {
         assert_eq!(side, PlaneSide::Above);
         assert_eq!(cell, EntityId::Face(cap), "the cap, past its rim plane");
         assert!(matches!(reading, HalfSpaceReading::Reach), "{reading:?}");
-    }
-}
-
-/// **A keel faced by two curved edges on its segment refuses**
-/// ([`facing_edge`]).
-#[cfg(test)]
-#[allow(clippy::panic)]
-mod keel_facing {
-    use super::{SplitFinishError, facing_edge};
-    use crate::PointKey;
-    use crate::entity::EdgeKey;
-    use slotmap::{KeyData, SlotMap};
-
-    /// Two point keys, and four edge keys: the keel and three others.
-    fn keys() -> ([PointKey; 2], [EdgeKey; 4]) {
-        let mut points: SlotMap<PointKey, ()> = SlotMap::with_key();
-        let [p, q] = [(); 2].map(|()| points.insert(()));
-        let edges = [1u64, 2, 3, 4].map(|k| EdgeKey::from(KeyData::from_ffi(k)));
-        (crate::census::segment_key([p, q]), edges)
-    }
-
-    /// One edge on the keel's segment faces it; none faces nothing; the
-    /// keel itself on the other loop is not its own partner; two on its
-    /// segment refuse, naming both. Red where the pairing takes the first
-    /// of two arcs on one pair of end keys, or skips them silently.
-    #[test]
-    fn a_keel_faced_by_two_arcs_on_its_segment_refuses() {
-        let (key, [keel, a, b, off]) = keys();
-        assert!(matches!(facing_edge(keel, key, &[(a, key)]), Ok(Some(e)) if e == a));
-        assert!(matches!(
-            facing_edge(keel, key, &[(keel, key), (off, [key[0]; 2])]),
-            Ok(None)
-        ));
-        match facing_edge(keel, key, &[(a, key), (off, [key[1]; 2]), (b, key)]) {
-            Err(SplitFinishError::KeelPartnerAmbiguous { keel: k, facing }) => {
-                assert_eq!((k, facing), (keel, vec![a, b]));
-            }
-            other => panic!("two arcs on the keel's segment: {other:?}"),
-        }
     }
 }
