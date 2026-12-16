@@ -418,11 +418,20 @@ fn face_interior_point<T: geom_brep::ScalarLanes>(
         .enumerate()
         .flat_map(|(i, &a)| vertices[i + 1..].iter().map(move |&b| chord_midpoint(a, b)));
     for q in triples.chain(chords) {
+        // question-mark: not-a-search — face_interior_point's reads carry only refusals of the
+        // whole query (certified_in_face reads every inconclusive refusal as `false` itself, and
+        // the face walks' Desync aborts).
         if certified_in_face(body, face, normal, q, band)? {
             return Ok(Some(q));
         }
     }
+    // question-mark: not-a-search — face_interior_point's reads carry only refusals of the whole
+    // query (certified_in_face reads every inconclusive refusal as `false` itself, and the face
+    // walks' Desync aborts).
     for q in across_edges(body, face, normal, band)? {
+        // question-mark: not-a-search — face_interior_point's reads carry only refusals of the
+        // whole query (certified_in_face reads every inconclusive refusal as `false` itself, and
+        // the face walks' Desync aborts).
         if certified_in_face(body, face, normal, q, band)? {
             return Ok(Some(q));
         }

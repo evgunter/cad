@@ -18,7 +18,10 @@ For each call, a rung's reader is:
 
 A line of a reader holding `)?` and a `decide*(` call, the word `band`,
 or the name of a `let` closure that reads the band (transitively) prints
-as `HIT rung:<file>:<fn>`. The last line is `DONE <calls>`: a census
+as `HIT rung:<file>:<fn>\t<file>:<line>\t<text>`, the line where the
+reader is written (a caller's closure is in the caller's file) and its
+whole text. The last
+line is `DONE <calls>`: a census
 without it did not finish.
 """
 import bisect
@@ -69,13 +72,24 @@ def end_of(text, i, stop, angles=False):
     return i
 
 
+class Seg(str):
+    """A piece of a file's joined code view that knows where it starts
+    (`at`, an offset into the joined text), so a counted line is named by
+    its file line."""
+
+    def __new__(cls, text, at):
+        s = super().__new__(cls, text)
+        s.at = at
+        return s
+
+
 def args(text, i):
     """The argument texts of a call whose `(` ends at `i`, and where the
     call closes."""
     out = []
     while i < len(text) and text[i] != ")":
         j = end_of(text, i, ",")
-        out.append(text[i:j])
+        out.append(Seg(text[i:j], i))
         if j >= len(text) or text[j] != ",":
             return out, j
         i = j + 1
@@ -108,8 +122,9 @@ def band_readers(lets):
 
 
 class Tree:
-    def __init__(self, files, entries):
+    def __init__(self, files, entries, lines):
         self.files = files
+        self.lines = lines
         self.fns = {p: list(FN.finditer(t)) for p, t in files.items()}
         self.starts = {p: [m.start() for m in ms] for p, ms in self.fns.items()}
         self.paths = {id(t): p for p, t in files.items()}
@@ -137,13 +152,13 @@ class Tree:
         out = {}
         for lm in LET.finditer(text, fn.start(), until):
             s = lm.end() - 1
-            out[lm.group(1)] = (lm.start(), text[s : end_of(text, s, ";")])
+            out[lm.group(1)] = (lm.start(), Seg(text[s : end_of(text, s, ";")], s))
         return out
 
     def readers(self, path, text, fn, segs, depth, start, limit):
-        """(key, line) for each counted line of the readers `segs` read in
-        `fn` of `path`, following let closures, and fn parameters to the
-        closures callers pass."""
+        """(key, file line, line) for each counted line of the readers
+        `segs` read in `fn` of `path`, following let closures, and fn
+        parameters to the closures callers pass."""
         lets = self.lets(text, fn, limit)
         every = {n: b for n, (_, b) in lets.items()}
         reads = band_readers(every)
@@ -162,10 +177,12 @@ class Tree:
                     seen.add(name)
                     hits += self.callers(fn.group(1), params.index(name), params[0] == "self", depth + 1)
         key = f"rung:{path}:{fn.group(1)}"
+        rows = text.split("\n")
         for seg in body:
-            for line in seg.split("\n"):
+            row = text.count("\n", 0, seg.at)
+            for k, line in enumerate(seg.split("\n")):
                 if ")?" in line and reads_band(line, reads):
-                    hits.append((key, line.strip()))
+                    hits.append((key, f"{path}:{self.lines[path][row + k]}", rows[row + k].strip()))
         return hits
 
     def callers(self, name, index, method, depth):
@@ -209,23 +226,24 @@ class Tree:
                 n += 1
                 got, end = args(text, m.end())
                 segs = [a for a in got if CLOSURE.match(a) or re.fullmatch(r"\s*&?\s*[a-z_][a-z0-9_]*\s*", a)]
-                for key, line in self.readers(path, text, fn, segs, 0, m.start(), end):
-                    yield key, line
+                for hit in self.readers(path, text, fn, segs, 0, m.start(), end):
+                    yield hit
         self.n = n
 
 
 def main():
-    entries = [a for a in sys.argv[1:] if a != "--lines"]
+    entries = sys.argv[1:]
     if not entries:
         sys.exit("escalation_rungs.py: no ladder entry points given")
-    files = {}
+    files, lines = {}, {}
     for rec in sys.stdin:
-        m = re.match(r"([^:]+):\d+:(.*)$", rec.rstrip("\n"))
+        m = re.match(r"([^:]+):(\d+):(.*)$", rec.rstrip("\n"))
         if m:
-            files.setdefault(m.group(1), []).append(m.group(2))
-    tree = Tree({p: "\n".join(ls) for p, ls in files.items()}, entries)
-    for key, line in tree.climbs():
-        print(f"HIT {key}\t{line}" if "--lines" in sys.argv else f"HIT {key}")
+            files.setdefault(m.group(1), []).append(m.group(3))
+            lines.setdefault(m.group(1), []).append(int(m.group(2)))
+    tree = Tree({p: "\n".join(ls) for p, ls in files.items()}, entries, lines)
+    for key, at, line in tree.climbs():
+        print(f"HIT {key}\t{at}\t{line}")
     print(f"DONE {tree.n}")
 
 

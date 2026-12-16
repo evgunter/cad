@@ -4,7 +4,7 @@ kind: issue
 title: Double-double arithmetic (two_sum, two_prod, a Dd type) is spelled privately in five places beside geom_core::exact::two_sum
 status: open
 opened: 2026-10-14
-priority: P3
+priority: P1
 cost: E
 refs: [ssi-enclose-carries-a-private-two-sum-beside-geom-core-exact]
 ---
@@ -72,3 +72,11 @@ Moved from `work/issues/` to `work/reroute/` on 2026-11-03, when the `work/issue
 **Two `Dd` types in one crate** (PR 6488 review, R2): `crates/geom-brep/src/ssi/compensated.rs` `Dd` (~:52, `pub(crate)`, with `fast_two_sum`) and `crates/geom-brep/src/curve_face/conic_oracle/exact.rs` `Dd` (~:28, `pub` behind `test-support`) now sit in the same crate, after `conic_oracle` moved there from `topo`. The one type the fix makes can start as either.
 
 Moved from REROUTE to COMB on 2026-11-20, by `git mv`, when REROUTE merged into COMB: REROUTE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one COMB carries.
+
+## A use case beyond the oracles (ONEROUND, 2026-12-16)
+
+PR 9001's walk along a conic against a torus could have answered 17 more carriers if a sign read in double-double, past a floor of its own, placed a root on its undecided arm. Each carrier is a circle 0.1 to 10 µm from grazing a torus. Ev deferred that sentence on PR 9001 on 2026-12-16 ("i'd be tempted to defer it and mark it down as one case for 'having a double-double type would be useful'"), since the case blocks no natural geometry. Without the sentence, those carriers refuse as a tangency. A shared production double-double type, with its operations' errors cited or proved, is what would make the case reconsiderable. An outward-rounded one, an `Interval` with double-double ends, would answer it with no new sentence about rounding. The walk's 16-value sum, which reads no sign, is the one production double-double read the walk keeps.
+
+## Raised to P1 (Ev, PR 9001, 2026-12-16)
+
+Ev: "since there are already five instances, double-double-arithmetic-is-spelled-in-five-places.md can be P1 … ie that seems like good evidence that this would actually be a worthwhile amount of complexity to add". Five private copies plus the deferred walk-root case above are the evidence for one shared type.

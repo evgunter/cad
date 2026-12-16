@@ -345,6 +345,10 @@ fn signs_both_ways(readings: impl IntoIterator<Item = Result<Sign, Indeterminate
         match reading {
             Ok(Sign::Positive) => seen[0] = true,
             Ok(Sign::Negative) => seen[1] = true,
+            // discard: not-a-search — a station whose signed bend is in band or poisoned is no
+            // evidence of either sign; where no two stations decide opposite signs the table's own
+            // in-band reading is the refusal, kept whole (and a poisoned datum is the table's to
+            // refuse on its own rows).
             Ok(Sign::Zero) | Err(_) => {}
         }
     }

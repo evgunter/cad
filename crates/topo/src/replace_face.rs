@@ -2350,6 +2350,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
                 Nappe::Opening => (v_min, T::one()),
                 Nappe::Mirror => (v_max, -T::one()),
             };
+            // question-mark: not-a-search — every move's apex nappe is needed.
             match decide("offset_apex_nappe", Margin::of(v_near * sense), band).map_err(esc)? {
                 Sign::Positive => {}
                 Sign::Zero | Sign::Negative => {
@@ -2364,6 +2365,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             // `inf(v-window) + d·cot α > 0` on the opening nappe, and its
             // mirror on the other — one margin, signed by the nappe.
             let realized = (v_near + shift) * sense;
+            // question-mark: not-a-search — every move's apex window is needed.
             match decide("offset_apex_window", Margin::of(realized), band).map_err(esc)? {
                 Sign::Positive => {}
                 Sign::Zero | Sign::Negative => {
