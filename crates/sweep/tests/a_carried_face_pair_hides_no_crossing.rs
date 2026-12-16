@@ -134,11 +134,19 @@ fn a_crossing_of_a_carried_face_with_a_new_one_refuses() {
         asked < n * (n + 1) / 2,
         "the bottom cap's own pair is carried"
     );
+    // The rising wall is read as a change of side through the cap, which
+    // the gate refuses unverified, never embedded
+    // (`work/embedgate/the-at-rest-gate-reads-no-change-of-side-witness.md`);
+    // a coincidence it re-reads is `BoundaryMeetsItself`.
     assert!(
-        refused.as_slice().iter().any(|f| matches!(
-            f,
-            ValidationError::BoundaryMeetsItself { faces, .. } if faces.contains(&bottom)
-        )),
+        refused.as_slice().iter().any(|f| match f {
+            ValidationError::BoundaryMeetsItself { faces, .. } => faces.contains(&bottom),
+            ValidationError::EmbeddingUncertified {
+                refusal: topo::clearance::EngineRefusal::WitnessUnverified { a, b, .. },
+                ..
+            } => *a == bottom || *b == bottom,
+            _ => false,
+        }),
         "the cap, carried, meets a new wall: {refused:?}"
     );
 }
