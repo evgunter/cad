@@ -1,7 +1,7 @@
 ---
 id: a-periodic-charts-two-shared-arcs-one-conic-cannot-confirm-are-read-by-no-run
 kind: issue
-title: A torus's corner of two shared wall images at a straight angle is read by no run, and no graph separator parts two spiric runs (the fat corner bar); the cylinder's corner is read since periodic-both-shared, the cone's waits on EMBEDCONE
+title: A cone's corner of two shared focal arcs is read by no run and waits on EMBEDCONE; the cylinder's corner (periodic-both-shared) and the torus's (the fat corner bar, fat-bar) are read
 status: dispatched
 branch: embedchart/fat-bar
 opened: 2026-12-03
@@ -171,3 +171,26 @@ here waits on it.
 
 The other 12 refusals are filed:
 `two-torus-faces-across-a-seam-in-the-seamed-fat-torus-are-both-unpresented-at-the-seam`.
+
+## 2026-12-16: the torus read (`embedchart/fat-bar`)
+
+Landed on the orchestrator's go (option A plus the guard lift):
+
+- `reading_in`'s both-shared arm reads a torus's corner of two shared
+  wall images at a straight angle as one run (`walls_run`), as it already
+  reads a cylinder's (`ruled_run`).
+- The carrier arm signs a curve run on along its next edge only where
+  the carrier also vanishes along the next edge's own image, read at the
+  band over its whole span in 16 pieces (`Curved::run_zero`, the image
+  in `Curved::next`). `present_curved` fills that image for a run of two
+  shared curves. Every other run is refused as before.
+
+At the census door, `the_fat_corner_bars_lens_is_the_true_body` went from
+241 `Embedded` / 24 refused to 253 / 12, with no `Crosses`. The six bodies
+it turns are the fat one-face torus with its vertex at `π`, the ops
+`T ∪ P`, `P ∪ T` and `T ∖ P` at B5 and B5′. They are now pinned in all
+five poses at both scalars
+(`a_torus_wall_corner_against_its_cutting_plane::the_fat_one_face_ring_holds_its_corner_bars_at_its_vertex_in_every_pose`).
+The 12 refusals left are the seamed torus's
+(`two-torus-faces-across-a-seam-in-the-seamed-fat-torus-are-both-unpresented-at-the-seam`).
+The cone half of this row is still open.
