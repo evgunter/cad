@@ -51,6 +51,8 @@
 // is also what `test_utils::source::suite_files` assumes when it skips a
 // directory carrying a `mod.rs`.
 mod shared;
+#[path = "zz_loop_probe.rs"]
+mod zz_loop_probe;
 
 #[path = "a_blend_section_is_a_shared_row_of_its_bands.rs"]
 mod a_blend_section_is_a_shared_row_of_its_bands;

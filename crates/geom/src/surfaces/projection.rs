@@ -230,6 +230,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         let mut v = seed_v.clamp(vlo, vhi);
         let mut iterations = 0usize;
         let mut held = Held::new();
+        crate::probe_trace::begin(true, (ulo, uhi), (vlo, vhi));
         let stop = loop {
             if iterations == PROJECT_MAX_ITERS {
                 break ProjectionStop::Budget;
@@ -261,6 +262,8 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             if fu.abs() <= PROJECT_EPS_COSINE * speed_u * dist
                 && fv.abs() <= PROJECT_EPS_COSINE * speed_v * dist
             {
+                crate::probe_trace::it(crate::probe_trace::It { u, v, dist, cos_u: fu.abs() / (speed_u * dist), cos_v: fv.abs() / (speed_v * dist), un: u, vn: v });
+                crate::probe_trace::end("cos");
                 return Ok(settled);
             }
             // The 2×2 Newton system, explicit inverse, fixed order.
@@ -275,12 +278,14 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             }
             let un = (u + step_u).clamp(ulo, uhi);
             let vn = (v + step_v).clamp(vlo, vhi);
+            crate::probe_trace::it(crate::probe_trace::It { u, v, dist, cos_u: fu.abs() / (speed_u * dist), cos_v: fv.abs() / (speed_v * dist), un, vn });
             iterations += 1;
             // Settled: an exact zero step, measured in metres through the
             // chart (domain-edge feet land here), read at `f64` on the
             // speeds' brackets, as the curve's is.
             let moved = (j.du.map(mid) * (un - u) + j.dv.map(mid) * (vn - v)).norm();
             if moved == 0.0 {
+                crate::probe_trace::end("zero");
                 return Ok(SurfaceProjection {
                     iterations,
                     ..settled
@@ -288,6 +293,11 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             }
             held.hold((u, v), dist, moved);
             if let Some((cu, cv)) = held.cycle((un, vn)) {
+                let wide = crate::probe_trace::cycle_too_wide();
+crate::probe_trace::end("cycle");
+                if crate::probe_trace::cycle_stops() || wide {
+                    break ProjectionStop::Budget;
+                }
                 if let Some(foot) = self.foot_at(p, (cu, cv), iterations) {
                     return Ok(foot);
                 }
@@ -296,6 +306,7 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             u = un;
             v = vn;
         };
+        crate::probe_trace::end(match stop { ProjectionStop::Budget => "budget", _ => "degen" });
         let ((best_u, best_v), best_distance) =
             held.shortest().unwrap_or(((f64::NAN, f64::NAN), f64::NAN));
         Err(SurfaceProjectionInconclusive {

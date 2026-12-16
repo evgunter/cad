@@ -155,6 +155,8 @@ mod periodic;
 pub mod places;
 pub mod pole_form;
 mod projection_policy;
+#[doc(hidden)]
+pub mod probe_trace;
 pub mod rows;
 mod scalar_lift;
 pub mod surfaces;

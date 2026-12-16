@@ -342,3 +342,25 @@ fn a_very_large_sphere_cuts_the_strip_in_two_arcs() {
         Err(e) => panic!("the section at ε {:e}: {e:?}", eps()),
     }
 }
+
+/// WIP PROBE ONLY: the reviewer's MAJOR 2 `branch_at` row, traced.
+#[test]
+fn zz_probe_branch_at_shifted() {
+    for shift in [0.0, 100.0, 300.0] {
+        let o = Vec3::new(1.0, -0.7, 0.3) * shift;
+        let s = sphere(Point3::new(0.0, 0.0, 0.0) + o, 1.0);
+        let w = strip().map_points(|p| p + o);
+        let mut d = domain();
+        d.center = d.center + o;
+        let mut section = ImplicitSection::of(&s, &w, d, band()).expect("the section");
+        geom::probe_trace::enable();
+        let r = section.branch_at(Point3::new(0.95, 0.1, 0.3 + 0.05 * 0.95 * 0.95 + 1e-6) + o);
+        let runs = geom::probe_trace::take();
+        println!("BRANCH shift {shift}: {:?}", r.as_ref().map(|_| "branch").map_err(|e| format!("{e:?}")));
+        for run in runs.iter().take(3) {
+            println!("  run: {}", geom::probe_trace::summary(run));
+            let tail: Vec<String> = run.its.iter().rev().take(8).map(|i| format!("({:e},{:e} cos {:.1e},{:.1e} d {:e})", i.u, i.v, i.cos_u, i.cos_v, i.dist)).collect();
+            println!("  last8 rev: {tail:?}");
+        }
+    }
+}

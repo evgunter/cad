@@ -196,6 +196,7 @@ macro_rules! nurbs_project {
                 let mut t = seed.clamp(lo, hi);
                 let mut iterations = 0usize;
                 let mut held = Held::new();
+                crate::probe_trace::begin(false, (lo, hi), (0.0, 0.0));
                 let stop = loop {
                     if iterations == PROJECT_MAX_ITERS {
                         break ProjectionStop::Budget;
@@ -223,6 +224,8 @@ macro_rules! nurbs_project {
                     };
                     // Settled: the cosine.
                     if g.abs() <= PROJECT_EPS_COSINE * speed * dist {
+                        crate::probe_trace::it(crate::probe_trace::It { u: t, v: 0.0, dist, cos_u: g.abs() / (speed * dist), cos_v: 0.0, un: t, vn: 0.0 });
+                        crate::probe_trace::end("cos");
                         return Ok(settled);
                     }
                     let gp = mid(c2.dot(d)) + mid(c1.dot(c1));
@@ -231,10 +234,12 @@ macro_rules! nurbs_project {
                         break ProjectionStop::Degenerate;
                     }
                     let tn = (t - step).clamp(lo, hi);
+                    crate::probe_trace::it(crate::probe_trace::It { u: t, v: 0.0, dist, cos_u: g.abs() / (speed * dist), cos_v: 0.0, un: tn, vn: 0.0 });
                     iterations += 1;
                     // Settled: an exact zero step along the curve
                     // (domain-end feet land here — module docs).
                     if (tn - t) * speed == 0.0 {
+                        crate::probe_trace::end("zero");
                         return Ok($Projection {
                             iterations,
                             ..settled
@@ -242,6 +247,11 @@ macro_rules! nurbs_project {
                     }
                     held.hold(t, dist, ((tn - t) * speed).abs());
                     if let Some(ct) = held.cycle(tn) {
+                        let wide = crate::probe_trace::cycle_too_wide();
+crate::probe_trace::end("cycle");
+                        if crate::probe_trace::cycle_stops() || wide {
+                            break ProjectionStop::Budget;
+                        }
                         if let Some(foot) = self.foot_at(p, ct, iterations) {
                             return Ok(foot);
                         }
@@ -249,6 +259,7 @@ macro_rules! nurbs_project {
                     }
                     t = tn;
                 };
+                crate::probe_trace::end(match stop { ProjectionStop::Budget => "budget", _ => "degen" });
                 let (best_t, best_distance) = held.shortest().unwrap_or((f64::NAN, f64::NAN));
                 Err(ProjectionInconclusive {
                     iterations,
