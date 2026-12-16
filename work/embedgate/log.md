@@ -615,3 +615,6 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - Python binding census still red.
   - mesh, demos, eps and app are the classified set only.
   - Sent to the gate lane; no merge yet.
+- 2026-12-16 05:58Z (orchestrator): gate lane on 9444, head 88ba1e3a05. The checkerboard builds because two EMBEDCHART readings read the cut (one_stored_line from 9317, parted_at_its_vertex from 9408). With both mutated off, the old Departure pin passes again. Re-pin accepted; the owed flush-line row stays open pending its 15 census rows.
+  - A whole slow set is many hours on 4 CPUs, so it is narrowed: the named groups to compare with 9442's 23/48, the 15 census rows, and reds re-run on the gate 1d77c0819f. Three early reds so far: the drum pair, and cylinder_sphere_frame ×2.
+  - Binding census and the carry fixture re-sent.
