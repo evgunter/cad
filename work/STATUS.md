@@ -7639,7 +7639,6 @@ No open items.
 | 26 | `a-ring-path-along-a-ruling-or-crest-arcs-carrier-reads-nothing` | germ | open | A ring path along a cone ruling arc's line, or the torus's crest cylinder, reads nothing even off the arc |
 | 26 | `a-ring-vertex-minted-in-the-pierced-face-has-no-mints-row` | heldrecords | open | The ring vertices a boolean mints in a pierced face and at a node are not in Mints, so a row naming one would publish a clone key as an input vertex |
 | 26 | `a-rod-union-refuses-at-interval-on-a-poison-ruled-region-span` | tang | open | A rod union refuses at Interval on a poison bool_ruled_region_span margin, so the self-intersection tee row has no Interval body |
-| 26 | `a-search-that-answers-by-mutation-and-ok-unit-hides-its-question-mark` | ciw | open | escalation-question-marks.sh reads a return of Ok(()) as no answer, so a search that answers by mutating its input and returning Ok(()) hides its band-reading ? from the gate |
 | 26 | `a-section-read-square-at-its-band-edge-refuses-downstream-at-1e-12` | hone | open | A section read square to a wall's axis at its band's edge certifies at the join and refuses downstream at 1e-12, with no lever |
 | 26 | `a-section-refused-at-the-glue-door-ends-on-no-recourse` | germ | open | A germ section refused at the glue door renders SectionError arms with no recourse |
 | 26 | `a-short-run-outs-stored-chord-reads-a-declared-fillet-joint-transversal` | profile | open | A short run out's stored chord reads a declared fillet joint transversal, and the refusal blames scene resolution |
@@ -8751,7 +8750,6 @@ No open items.
 | 21 | `does-profile-edges-of-keep-a-consumer` | doctail | open | profile_edges_of (DM8) has no consumer left that needs it, now names spell step ids |
 | 21 | `editor-core-never-reads-merge-skipped` | tally | open | No code outside topo reads BooleanNaming::merge_skipped, so a document union whose merge stage skipped a group publishes the body with no trace |
 | 21 | `ef-bound-backing-refinds-a-cuts-vertex-by-distance` | censusread | open | ef_bound_backed re-finds a vertex cut's boundary vertex by its distance from the cut point instead of carrying the vertex the point-on-span reading cut at |
-| 21 | `escalation-discards-misses-an-arm-that-returns` | ciw | open | escalation-discards.sh misses an arm that returns on an escalation: `Err(_) => return …` |
 | 21 | `f64-data-left-lifted-when-the-built-at-t-unit-closed` | scalar | open | f64 data still lifted through from_computed after f64-built-data-is-built-at-t closed: the cell walks' origin and knots, a test fixture, the tour demos |
 | 21 | `half-angle-ladder-escalates-in-its-own-metric` | hone | open | The half-angle ladder no longer answers but still escalates, in its tau metric, configurations the subdivision would certify |
 | 21 | `held-reach-keeps-an-unread-pole-with-no-witness` | boxes | open | census::held_reach_in keeps the carrier's end at a pole it cannot place, and no row holds that branch: no verb is known to build a trimmed sphere face whose region does not read |
