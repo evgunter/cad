@@ -38,6 +38,24 @@ Two parts, of different size:
 
 ## Spec: a budget on the question's work (part 2; a design fork)
 
+### The ruling (2026-12-16; it supersedes the draft below)
+
+Two Opus designers reconciled the fork in three rounds (`log.md`, 2026-12-16 21:38Z). Both measured on `embedgate/unlogged-keeps-nothing`.
+
+- **The draft's premise was wrong.** The cell budget is cumulative over the whole question (`Walk::split`'s `committed`), not per level. So the sliver does end, at `Budget{Pairs}`. With defect 1 fixed, it refuses deterministically after 112,271 tasks, in about 6 minutes. The draft's "hours" estimate is withdrawn.
+- **Two defects, each its own row:**
+  - `a-carriers-point-walk-levers-every-piece-at-the-whole-carriers-top-speed`: the arc walks' 140× piece overcharge, a class across every `point_walk` caller;
+  - `departure-does-not-converge-along-a-cylinder-planes-shared-edge-on-the-turned-sliver`: pair `(0, 2)`'s growth in depth.
+- **The wall is a fixed decision bound per question**, after Ev's PR 6102: per-question constants, never dependent on how the faces are cut.
+  - `Budgets.max_decisions`, checked in `walk` as each task is admitted. It refuses as `CellBudget::Decisions { max_decisions }`, read as `EmbeddingUncertified { Budget { stop: Decisions, a, b } }`.
+  - The count lives on the scope frame, so there is one source of truth and no second meter. Every frame counts whatever its `Keep`, and a nested frame adds its count to its parent's on close.
+  - The frame stack moves out of `k_stats` under a production name (for example `geom_core::scope`), and `k_stats` keeps the probe recorder.
+  - The size is 2^26 for now, re-measured once both defects are fixed, so that no valid body sits within 4× of it.
+- **Not per face pair**: that grows with how the faces are cut. **Not per task**: the valid maximum is 99,293 tasks, against the sliver's 112,271.
+- A clause for Ev, raised separately: each kernel question states one fixed bound on its work, in one unit, which its refusal reads. The build does not wait on it.
+
+### The draft (superseded by the ruling above)
+
 ### What was measured (2026-12-16, CI's closure config, f64)
 
 A temporary counter, since removed, counted every classified decision per thread. The clearance walk read it before and after each cell-pair task, and summed per face pair and per question.
