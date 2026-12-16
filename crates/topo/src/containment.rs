@@ -649,7 +649,7 @@ impl PointInLoopError {
 ///
 /// **The one table**, and no consumer owns it: this module's in-plane
 /// ray parity (which projects each triple into the loop plane and
-/// skips the near-parallel members), [`crate::splitting::order`]'s
+/// skips the near-parallel members), `splitting::order`'s
 /// point ordering (whose frame takes the three axes for an axis plane
 /// and the members after them for any other, so the axes stay first),
 /// [`crate::solid_contain`]'s containment sweep (which
