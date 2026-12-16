@@ -722,6 +722,33 @@ impl<'a, T: Decide> Span<'a, T> {
             .branch_near(t, geom::mid_param(self.t0, self.t1))
     }
 
+    /// **Whether the span is a whole turn of its closed carrier**, as it
+    /// was minted: its stop is its start a period on (`t1 = t0 + P`),
+    /// read as the exact sign of `(t0 + P) − t1` (`Band::least()`,
+    /// `curve_pair_span_whole_turn`). That is the identity itself at a point
+    /// scalar, and at an enclosure the identity's containment: undecided
+    /// reads whole, its record superseded, since a span short of a turn by
+    /// any gap the model holds reads that gap decided.
+    fn whole_turn(&self, period: geom_core::period::Period<T>) -> bool {
+        let (read, record) = k_stats::detached(|| {
+            decide_reported(
+                "curve_pair_span_whole_turn",
+                Margin::of(self.t0 + period.length() - self.t1),
+                Band::least(),
+            )
+        });
+        match read {
+            Ok(decided) => {
+                k_stats::splice(record);
+                decided.sign == Sign::Zero
+            }
+            Err(_) => {
+                k_stats::splice_superseded(record);
+                true
+            }
+        }
+    }
+
     /// **`t` on the turn from the start**, `[t0, t0 + P)` on a closed
     /// carrier, `t` itself on an open one: the one naming the end rule
     /// reads a root on (module docs, "The root's run"). Its window is cut
@@ -1007,6 +1034,11 @@ impl<'a, T: Decide> Span<'a, T> {
                 }
             }
             Some(p) => {
+                // A span of a whole turn leaves no gap: a root at its seam
+                // is inside, beside its two ends, one point. Asked only
+                // where an undecided side would open a gap region.
+                let mut whole = None;
+                let mut whole_turn = || *whole.get_or_insert_with(|| self.whole_turn(p));
                 let stop = side(self.t1 - a, stop_chord);
                 if stop != Some(Side::Past) {
                     // Inside on `a`; or, on `a` within the band of the
@@ -1015,11 +1047,13 @@ impl<'a, T: Decide> Span<'a, T> {
                         Some(Side::Clear) => regions.push((Region::Inside, [0, 0])),
                         _ => {
                             regions.push((Region::Inside, [0, 0]));
-                            regions.push((Region::Gap, [0, 1]));
+                            if !whole_turn() {
+                                regions.push((Region::Gap, [0, 1]));
+                            }
                         }
                     }
                 }
-                if stop != Some(Side::Clear) {
+                if stop == Some(Side::Past) || (stop.is_none() && !whole_turn()) {
                     // In the gap on `a`, its start copy a turn back; or,
                     // within the band of the start from the gap, inside a
                     // turn back.

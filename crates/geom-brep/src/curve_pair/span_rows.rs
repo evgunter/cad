@@ -1418,3 +1418,26 @@ fn a_root_at_an_undecided_side_is_answered_only_where_its_readings_agree() {
         "parting readings escalate on the side"
     );
 }
+
+/// **A whole turn leaves no gap** (module docs, "The root's run"; C5):
+/// on the circle of radius 2 over the whole turn `(0, 2π)`, a root `5ε`
+/// past the seam, its chord and its side in the band's gap, joined to the
+/// start by its run and not by the run round the turn, reads inside, the
+/// start's meeting, and does not escalate. Red where a whole-turn span
+/// opens a gap region beside its seam: there the run to the stop is the
+/// start's own arc a turn on, the root reads joined to both, the
+/// readings part and it escalates on its side (`sweep`'s
+/// `the_strut_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor`
+/// refused its union on that).
+#[test]
+fn a_root_at_a_whole_turns_seam_reads_inside_and_does_not_escalate() {
+    let z = band().zero();
+    let c = circle();
+    let span = Span::new(&c, (0.0, TAU));
+    let got = span.place_root(2.5 * z, |_, (a, b): (f64, f64)| (a - b).abs() < 1e-3, band());
+    assert_eq!(
+        root_read(got, |x| x),
+        "Joined(Start (0.000000, 0.000000))",
+        "a whole turn's seam root is the start's, read in one region"
+    );
+}
