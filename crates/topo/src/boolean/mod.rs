@@ -9461,7 +9461,6 @@ fn chart_first_exit<T: geom_brep::ScalarLanes>(
             )
         }
     };
-    // cover-reader: two-sided — a curved face's boundary in its chart is how far its own sheet runs from the locus, the one face's side of the pair's shared run (geom_brep::shared_run) that levers the table's second order: a run read too long reads a sagitta definite sooner and a pair that meets only on the locus as running beside it; one read too short reads a definite sagitta in band, or a run Zero, and glues a touch the faces leave
     // The locus's runs along it, a cylinder's height at each end (only a
     // tangent line, along a ruling, has ends).
     let height = |p: Point3<T>| (p - frame.origin()).dot(k);
@@ -9472,6 +9471,7 @@ fn chart_first_exit<T: geom_brep::ScalarLanes>(
     } else {
         Vec::new()
     };
+    // cover-reader: two-sided — a curved face's boundary in its chart is how far its own sheet runs from the locus, the one face's side of the pair's shared run (geom_brep::shared_run) that levers the table's second order: a run read too long reads a sagitta definite sooner and a pair that meets only on the locus as running beside it; one read too short reads a definite sagitta in band, or a run Zero, and glues a touch the faces leave
     let boundary =
         crate::cover::chart_boundary(body, face, row == ChartRow::U, (along_tol, locus_runs))
             .ok_or(unread(RunUnread::Boundary))?;
@@ -10519,7 +10519,7 @@ pub(crate) fn line_through_both_faces<T: geom_brep::ScalarLanes, E>(
 /// left unread: the boundary refusals of the faces whose cuts are unknown
 /// and of the first window of each face that held a run only it read out,
 /// where there was such a run; else the first held station's refusals.
-pub(crate) fn line_runs_through_both_faces<T: geom_brep::ScalarLanes, E>(
+pub(in crate::boolean) fn line_runs_through_both_faces<T: geom_brep::ScalarLanes, E>(
     faces: [(&Body<T>, FaceKey); 2],
     locus: &geom::Curve3<T>,
     overlap: (T, T),
@@ -10676,11 +10676,11 @@ pub(crate) fn line_runs_through_both_faces<T: geom_brep::ScalarLanes, E>(
 /// its span, and whether it lies in both faces' interiors (otherwise along
 /// a boundary of one or both).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct LineRun<T> {
+pub(in crate::boolean) struct LineRun<T> {
     /// The run's span along the line.
-    pub(crate) span: (T, T),
+    pub(in crate::boolean) span: (T, T),
     /// Whether the run lies strictly inside both faces.
-    pub(crate) interior: bool,
+    pub(in crate::boolean) interior: bool,
 }
 
 /// **Where `face`'s boundary meets `locus` over `span`**: the parameter
