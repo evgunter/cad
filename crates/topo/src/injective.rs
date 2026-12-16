@@ -9056,11 +9056,11 @@ impl Curved {
                 } else {
                     (at(k), at(k + 1))
                 };
-                form.psi(psi, t).is_some_and(|v| is_zero(v, band))
+                (ra("RA_M4") && k > 0) || form.psi(psi, t).is_some_and(|v| is_zero(v, band))
             })
         };
-        self.psi(psi).is_some_and(|v| is_zero(v, band))
-            && (self.run.is_none() || self.next.as_ref().is_some_and(|n| zero(&n.0, n.1)))
+        ((ra("RA_M10") && self.run.is_some()) || self.psi(psi).is_some_and(|v| is_zero(v, band)))
+            && (self.run.is_none() || ra("RA_M1") || self.next.as_ref().is_some_and(|n| zero(&n.0, n.1)))
     }
 
     /// `ψ` along the side, bounded ([`Trig::psi`], [`WallImage::psi`]);
@@ -12452,8 +12452,9 @@ fn reading_in(
             && curved(o)
             && reads_curve(s, o, band)
             && !lies_back(e, o, c.vertex)
+            && (!ra("RA_M5") || wall_image(s, e).is_none())
             && ((wall_image(s, e).is_none() && (runs_through(s) || ruled_run(s, e, o)))
-                || walls_run(s, e, o))
+                || (if ra("RA_M7") { wall_image(s, e).is_some() && wall_image(s, o).is_some() } else { walls_run(s, e, o) }))
             && lean() == Some(Lean::Undecided);
         return run.then_some(Reading::Curve);
     }
@@ -47493,6 +47494,68 @@ mod presentation_rows {
         }
     }
 
+    /// REVIEW PROBE (A): a next edge on a torus whose tube is moved `1e-3`
+    /// outward, so its spiric crosses the carrier's at `t*`; the next edge
+    /// starts there and leaves the carrier. Prints the full read and a
+    /// first-piece read (the lane's M4).
+    #[test]
+    fn review_a_m4_probe() {
+        let torus = Psi::Carrier(Implicit::Torus {
+            c: origin(),
+            axis: geom_core::UnitVec3::checked(ez()),
+            major: iv0(2.0),
+            minor: iv0(0.5),
+        });
+        let moved = Curve3::Spiric {
+            frame: geom::Frame::new(origin(), ez(), ex()),
+            ring: geom::RingTorus::fixture(iv0(2.001), iv0(0.5), geom_core::Tol::witness()),
+            offset: iv0(OFF),
+        };
+        let whole = cap_over(&moved, (0.05, 3.0));
+        let val = |t: f64| mid(whole.psi(&torus, (t, t)).unwrap());
+        // the crossing in (0.05, 3)
+        let mut grid: Vec<f64> = (0..=600).map(|k| 0.05 + 2.95 * k as f64 / 600.0).collect();
+        grid.retain(|t| val(*t).is_finite());
+        let mut root = None;
+        for w in grid.windows(2) {
+            if val(w[0]).signum() != val(w[1]).signum() {
+                let (mut a, mut b) = (w[0], w[1]);
+                for _ in 0..80 {
+                    let m = 0.5 * (a + b);
+                    if val(m).signum() == val(a).signum() { a = m } else { b = m }
+                }
+                root = Some(0.5 * (a + b));
+                break;
+            }
+        }
+        let ts = root.expect("a crossing");
+        eprintln!("REVIEWA crossing t* = {ts}, psi = {:?}", whole.psi(&torus, (ts, ts)));
+        let first = (0.2, 1.5);
+        for l in [1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7] {
+            let span = (ts, (ts + l).min(3.0));
+            let next = cap_over(&moved, span);
+            let c = Curved {
+                form: cap_over(&spiric(), first),
+                t: first,
+                along: Along::default(),
+                past: None,
+                run: Some(RunOn { edge: edge(2), end: End::Finish }),
+                next: Some(Box::new((next.clone(), span))),
+            };
+            let piece = (span.0, span.0 + (span.1 - span.0) / RUN_PIECES as f64);
+            let p1 = next.psi(&torus, piece).unwrap();
+            let pw = next.psi(&torus, (span.1, span.1)).unwrap();
+            eprintln!(
+                "REVIEWA L={l:e}: full run_zero {} | first piece zero {} {:?} | far end {:?} zero {}",
+                c.run_zero(&torus, band()),
+                is_zero(p1, band()),
+                p1,
+                pw,
+                is_zero(pw, band())
+            );
+        }
+    }
+
     /// Its wall image on [`ring`]: `u = atan2(f(t), 0.3)`, `v = t`.
     fn wall() -> Wall {
         Wall {
@@ -65548,4 +65611,9 @@ mod one_sphere_steps {
 /// MEASUREMENT ONLY stub for the census door.
 pub(crate) fn tmp_last_note() -> String {
     String::new()
+}
+
+/// REVIEW A mutant switch.
+fn ra(m: &str) -> bool {
+    std::env::var_os(m).is_some()
 }
