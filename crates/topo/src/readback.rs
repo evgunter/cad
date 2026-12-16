@@ -113,15 +113,15 @@ pub struct Pose<T: Real> {
     /// The in-frame reference direction, where the carrier fixes one.
     pub u_ref: Option<Vec3<T>>,
     /// **The face's orientation sense**, copied out of the face record
-    /// ([`crate::entity::Face::sense`]): `true` when the face's outward
-    /// normal is `+axis`, `false` when it is `-axis`. This is the
+    /// ([`crate::entity::Face::sense`]): `ALONG` when the face's outward
+    /// normal is `+axis`, `AGAINST` when it is `-axis`. This is the
     /// second fact [`Pose::axis`] deliberately does not fold in — the
     /// axis stays the chart's, and the reader mints the outward normal
     /// through `geom_brep::OutwardNormal::from_chart(axis, sense)`, the
-    /// one constructor that takes the bit.
+    /// one constructor that takes the sense.
     ///
     /// An EDGE has no orientation sense, so [`edge_pose`] carries
-    /// `true` here — the sign that leaves `axis` exactly as the chart
+    /// `ALONG` here — the sign that leaves `axis` exactly as the chart
     /// stores it — and the field says nothing about the edge.
     pub sense: geom_brep::FaceSense,
 }

@@ -2184,8 +2184,16 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
         // `RechartUndescribed`.
         let promoted = body.mfkrh_minting(ring, FaceSurface::Inherit, tol)?;
         let charts = vec![
-            Rechart::new(plane_for(ring_side), promoted.face, geom_brep::FaceSense::of_same_sense(ring_sense)),
-            Rechart::new(plane_for(other_side), section.face, geom_brep::FaceSense::of_same_sense(outer_sense)),
+            Rechart::new(
+                plane_for(ring_side),
+                promoted.face,
+                geom_brep::FaceSense::of_same_sense(ring_sense),
+            ),
+            Rechart::new(
+                plane_for(other_side),
+                section.face,
+                geom_brep::FaceSense::of_same_sense(outer_sense),
+            ),
         ];
         let stranded = body.stranded_by(&charts)?;
         let mut restated = section_plane_restatements(&body, promoted.face, &stranded);

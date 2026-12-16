@@ -414,7 +414,9 @@ impl<T: Real> Body<T> {
             // A pending face carries the reversal itself, as a spline
             // face does.
             reverted.sense = match face.surface() {
-                Ok(surface) => geom_brep::FaceSense::of_same_sense(reverted_sense(surface, reverted.sense)),
+                Ok(surface) => {
+                    geom_brep::FaceSense::of_same_sense(reverted_sense(surface, reverted.sense))
+                }
                 Err(_) => !reverted.sense,
             };
         }

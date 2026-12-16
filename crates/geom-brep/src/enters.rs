@@ -42,9 +42,9 @@
 //! **The sense correction is carried by the type.** The
 //! `outward_normal` argument is an [`OutwardNormal`], whose only
 //! constructor is [`OutwardNormal::from_chart`] — it cannot be called
-//! without naming the face's `sense` bit, so a raw chart normal cannot
-//! reach this predicate at all. What the mint sites still say at the
-//! call site is WHERE the bit came from, not whether it was applied.
+//! without naming the face's [`crate::FaceSense`], so a raw chart normal
+//! cannot reach this predicate at all. What the mint sites still say at
+//! the call site is WHERE the sense came from, not whether it was applied.
 //!
 //! A normal that **defines** a side convention rather than carrying
 //! one — a splitting plane's, an operation input belonging to no face
@@ -231,18 +231,19 @@ pub struct OutwardNormal<T: Real>(Vec3<T>);
 
 impl<T: Real> OutwardNormal<T> {
     /// Mints a face's outward normal from the surface's chart normal at
-    /// a point and the face's `sense` bit (`Face::sense`: `true` where
-    /// the chart normal already points out of the material, `false`
-    /// where the face reverses its surface).
+    /// a point and the face's sense (`Face::sense`:
+    /// [`crate::FaceSense::ALONG`] where the chart normal already points
+    /// out of the material, [`crate::FaceSense::AGAINST`] where the face
+    /// reverses its surface).
     ///
     /// The ONLY constructor: naming the sense is the whole obligation,
     /// so it is a parameter rather than a caller's remembered multiply.
-    /// It takes the **bit**, not a `T` sign, because S10's flip is
-    /// selected by a boolean and is never a numeric decision (the
-    /// scalar backends order intervals, not signs). A `T` parameter
-    /// would admit `1.0` on a
-    /// reversed face, or a dot product, or an `Interval` that is not
-    /// ±1 at all; the bit admits exactly two words at the call site.
+    /// It takes a [`crate::FaceSense`], not a `T` sign, because S10's
+    /// flip is selected by orientation and is never a numeric decision
+    /// (the scalar backends order intervals, not signs). A `T` parameter
+    /// would admit `1.0` on a reversed face, or a dot product, or an
+    /// `Interval` that is not ±1 at all; the sense admits exactly two
+    /// words at the call site.
     #[must_use]
     pub fn from_chart(chart_normal: Vec3<T>, sense: crate::FaceSense) -> Self {
         Self(sense.signed(chart_normal))

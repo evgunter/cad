@@ -793,13 +793,17 @@ impl<T: Decide> CarrierPath<T> {
         match self {
             Self::Quadric(quadric, path, to) => read(
                 path.arrival,
-                quadric.outward(*to, geom_brep::FaceSense::of_same_sense(sense)).cross(travel),
+                quadric
+                    .outward(*to, geom_brep::FaceSense::of_same_sense(sense))
+                    .cross(travel),
                 quadric.lever(surface, *to),
                 band,
             ),
             Self::Wall(path) => {
-                let (arrival, left, reach) =
-                    path.arriving(geom_brep::FaceSense::of_same_sense(sense), travel.map(Real::without_tangent));
+                let (arrival, left, reach) = path.arriving(
+                    geom_brep::FaceSense::of_same_sense(sense),
+                    travel.map(Real::without_tangent),
+                );
                 read(arrival, left, reach, band)
             }
         }

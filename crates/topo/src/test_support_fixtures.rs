@@ -2052,7 +2052,8 @@ pub fn seamless_drum<T: geom_core::Decide + crate::props::AtRestPolicy>(
     let on = |key, sense| FaceSurface::Shared { key, sense };
     // Each surface is added just before the op that gives it a face.
     let bottom = cap(&mut body, 0.0);
-    body.set_face_surface(seed.face, on(bottom, geom_brep::FaceSense::AGAINST)).unwrap();
+    body.set_face_surface(seed.face, on(bottom, geom_brep::FaceSense::AGAINST))
+        .unwrap();
     let wall = body.add_surface(Surface::Cylinder {
         frame: geom::Frame::new(at(0.0, 0.0), z, x),
         radius: geom::Radius::fixture(c(radius), tol),

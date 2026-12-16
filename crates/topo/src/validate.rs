@@ -9393,7 +9393,10 @@ pub(crate) fn tier3_local_checks_marked<
                 })
                 .collect()
         };
-        let sense = body.faces.get(face_key).is_some_and(|f| f.sense.same_sense());
+        let sense = body
+            .faces
+            .get(face_key)
+            .is_some_and(|f| f.sense.same_sense());
         for (point, x) in points {
             let face = face_key;
             let sheet_apex = matches!(
@@ -9437,7 +9440,13 @@ pub(crate) fn tier3_local_checks_marked<
                         use geom_brep::chart_singularity::{Unread, holds};
                         let read = walked().map(|images| {
                             let loops: Vec<&[_]> = images.iter().map(Vec::as_slice).collect();
-                            holds(surface, &loops, geom_brep::FaceSense::of_same_sense(sense), point, band)
+                            holds(
+                                surface,
+                                &loops,
+                                geom_brep::FaceSense::of_same_sense(sense),
+                                point,
+                                band,
+                            )
                         });
                         match read {
                             Some(Ok(false)) => {}

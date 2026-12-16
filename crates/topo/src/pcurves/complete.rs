@@ -250,7 +250,15 @@ fn fill_face<T: AtRestPolicy>(
         // is ([`not_owed`]).
         if refused.iter().all(not_owed::<T>) {
             for cycle in broken {
-                walk_runs(body, chart, geom_brep::FaceSense::of_same_sense(sense), cycle, band, &mut derived, &mut refused);
+                walk_runs(
+                    body,
+                    chart,
+                    geom_brep::FaceSense::of_same_sense(sense),
+                    cycle,
+                    band,
+                    &mut derived,
+                    &mut refused,
+                );
             }
             if let Err(certs) = certify_walked(derived, surface, band, Some(&fitted)) {
                 refused.extend(
