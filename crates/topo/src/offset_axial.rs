@@ -315,7 +315,7 @@
 use geom::SurfaceKind;
 use geom::{Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
-use geom_brep::ladder::{Answering, Climb, Rung, climb};
+use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_brep::{ExtentBall, LeverBounds};
 use geom_core::UnitVec3;
 use geom_core::k_stats::decide;

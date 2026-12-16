@@ -128,7 +128,7 @@
 pub(crate) use crate::rows::BoundaryRows;
 use geom::cover::{Cover, Site};
 use geom_brep::ExtentBall;
-use geom_brep::ladder::{IdentityLadder, read_identity};
+use geom_core::ladder::{IdentityLadder, read_identity};
 use geom_brep::recourse::{LeverOnly, RefusedArm, RefusedSide, SizedDecision, SizedPass};
 use geom_core::period::{Exact, Extent, Turn, TurnRow, TurnRows, TurnUndecided, Within};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign, Vec3};
@@ -369,16 +369,16 @@ pub enum PointInLoopError {
 
 impl PointInLoopError {
     /// What this refusal is to a ladder over several points
-    /// ([`geom_brep::ladder::Refusal`]): an escalation by its margin, a
+    /// ([`geom_core::ladder::Refusal`]): an escalation by its margin, a
     /// schedule no ray settled in band, an edge no ray crosses or a
     /// lone-vertex loop a limit, and a loop that does not walk or a point off its plane a refusal
-    /// of the whole query ([`geom_brep::ladder::Aborts`]).
+    /// of the whole query ([`geom_core::ladder::Aborts`]).
     ///
     /// # Errors
     ///
-    /// [`geom_brep::ladder::Aborts`], for a refusal of the whole query.
-    pub fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
-        use geom_brep::ladder::{Aborts, Refusal};
+    /// [`geom_core::ladder::Aborts`], for a refusal of the whole query.
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::Escalated { diag, .. } => Ok(Refusal::Margin(*diag)),
             Self::RayExhausted { .. } => Ok(Refusal::InBand),

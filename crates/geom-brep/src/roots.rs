@@ -212,11 +212,11 @@ impl Unsettled {
         }
     }
 
-    /// What this refusal is to a ladder ([`crate::ladder::Refusal`]), per
+    /// What this refusal is to a ladder ([`geom_core::ladder::Refusal`]), per
     /// case and exhaustive, so a case added here states its own:
     ///
     /// - a meeting within the band of a cone's apex stands as every such
-    ///   reading does ([`crate::ladder::Refusal::of_apex`]);
+    ///   reading does ([`geom_core::ladder::Refusal::of_apex`]);
     /// - a line along a cone's generator is a limit, its lead decided
     ///   zero: a pose the crossing layer does not read (row 2); so is the
     ///   within-band reader at the kernel's limit;
@@ -226,13 +226,13 @@ impl Unsettled {
     ///   is not the class of every case it carries, and a ladder that
     ///   reads one splits it first;
     /// - every other case did not settle on no margin and in a way the
-    ///   band or a budget moves ([`crate::ladder::Rung::Unsettled`]).
+    ///   band or a budget moves ([`geom_core::ladder::Rung::Unsettled`]).
     ///
     /// # Errors
     ///
-    /// [`crate::ladder::Aborts`] for a meeting at a crease, not yet split.
-    pub const fn refusal(self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
-        use crate::ladder::{Aborts, Refusal};
+    /// [`geom_core::ladder::Aborts`] for a meeting at a crease, not yet split.
+    pub const fn refusal(self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::AtApex => Ok(Refusal::of_apex()),
             Self::Degenerate | Self::KernelLimit => Ok(Refusal::Limit),

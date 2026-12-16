@@ -8,7 +8,7 @@
 //!
 //! A walk first asks where `q` itself stands — its boundary pre-pass,
 //! whose in-band rows refuse the query. Past it, every reading is about
-//! ONE RAY, so the rays are a ladder ([`geom_brep::ladder::climb`]) tried
+//! ONE RAY, so the rays are a ladder ([`geom_core::ladder::climb`]) tried
 //! in schedule order, and each ends one of these ways ([`RayFault`]): a
 //! verdict, which answers; a graze, or a member that gave no ray to
 //! read, which pass; a reading set aside for this ray alone — an in-band
@@ -71,7 +71,7 @@
 //! relabel.
 
 pub(crate) use crate::rows::{ParityRows, SegmentRows};
-use geom_brep::ladder::{Answering, Climb, Rung, climb};
+use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{
     Band, Decide, Indeterminate, MOVE_RECOURSE, Margin, Point2, Point3, Sign, Vec2, Vec3,
 };
@@ -136,7 +136,7 @@ impl<E> RayFault<E> {
     /// **The fault's rank among faults one ray raised at several faces**
     /// at once, highest first: a refusal of the whole query, then a limit
     /// no tolerance moves, then an in-band margin, then a graze or no
-    /// reading (the order [`Evidence`](geom_brep::ladder::Evidence) ranks a run's readings by). The
+    /// reading (the order [`Evidence`](geom_core::ladder::Evidence) ranks a run's readings by). The
     /// highest is the ray's, whatever order its faces were read in.
     pub(crate) const fn rank(&self) -> u8 {
         match self {
@@ -166,7 +166,7 @@ impl<E> RayFault<E> {
 /// it, which a tighter tolerance might have decided first. A point's side is one fact, so every ray that decides gives the same
 /// verdict ([`Answering::Any`]): a ray set aside ahead of the one that
 /// decides is superseded in the record. When none decides, the refusal is
-/// [`Evidence`](geom_brep::ladder::Evidence)'s ranking of what the rays kept, and `exhausted()` where
+/// [`Evidence`](geom_core::ladder::Evidence)'s ranking of what the rays kept, and `exhausted()` where
 /// they kept nothing — every ray grazed or gave nothing to read
 /// ([`NoRaySettled`]).
 ///

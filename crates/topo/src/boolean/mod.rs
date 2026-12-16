@@ -220,8 +220,8 @@ use crate::sweep_trace::SweepPairs;
 use crate::validate::ValidationError;
 #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
 use geom_brep::CoincidenceMeasure;
-use geom_brep::ladder::{Answering, Evidence, Rung, climb_evidence};
 use geom_brep::{CarrierDesc, ConsumedExtent, PlaneRung};
+use geom_core::ladder::{Answering, Evidence, Rung, climb_evidence};
 
 pub use crate::contain::{
     ArcEndGaps, CONTAINMENT_RAISED, ContainDecision, ContainError, FaceContainment, contfp,
@@ -3737,7 +3737,7 @@ pub enum BooleanError {
     /// apex distance refuses the same way, with no tolerance named.
     ///
     /// In band, as every reading within the band of a cone's apex stands
-    /// ([`geom_brep::ladder::Refusal::of_apex`]).
+    /// ([`geom_core::ladder::Refusal::of_apex`]).
     CrossingAtConeApex {
         /// The operand whose edge met the cone face.
         operand: Operand,
@@ -3755,7 +3755,7 @@ pub enum BooleanError {
     /// refuses the same way, with no tolerance named.
     ///
     /// In band, as every reading within the band of a cone's apex stands
-    /// ([`geom_brep::ladder::Refusal::of_apex`]).
+    /// ([`geom_core::ladder::Refusal::of_apex`]).
     NormalAtConeApex {
         /// The operand the cone face belongs to.
         operand: Operand,
@@ -3790,7 +3790,7 @@ pub enum BooleanError {
     /// neither off it nor at it decided.
     ///
     /// In band, as every reading within the band of a cone's apex stands
-    /// ([`geom_brep::ladder::Refusal::of_apex`]).
+    /// ([`geom_core::ladder::Refusal::of_apex`]).
     VertexNearConeAxis {
         /// The operand the cone face belongs to.
         operand: Operand,
@@ -3835,7 +3835,7 @@ pub enum BooleanError {
     /// pins the mapping on the shared walk's fixture, and `vtxfac`'s
     /// spline pierce rows on the pierce's.
     ///
-    /// As its reading stands ([`geom_brep::ladder::Refusal::of_crease`]): ranked by its margin in
+    /// As its reading stands ([`geom_core::ladder::Refusal::of_crease`]): ranked by its margin in
     /// band, a limit decided zero.
     NormalAtSplineCrease {
         /// The operand the spline face belongs to.
@@ -5676,13 +5676,13 @@ impl BooleanError {
 
 impl BooleanError {
     /// What this refusal is to a ladder over the readings it is met at
-    /// ([`geom_brep::ladder::Refusal`]), as each variant's docs state it,
+    /// ([`geom_core::ladder::Refusal`]), as each variant's docs state it,
     /// delegating to each payload's own standing where it states one.
     /// Exhaustive with no catch-all arm, so an arm added to the error
     /// states its standing here before it compiles.
     ///
     /// **A variant's class is its `[failure.taxonomy]` class**, read as
-    /// [`geom_brep::ladder::Refusal`] defines it once, rows 1(a) and 1(b)
+    /// [`geom_core::ladder::Refusal`] defines it once, rows 1(a) and 1(b)
     /// included. Row 2 is valid input the kernel has not built: DESIGN
     /// names such a refusal `Unsupported*`, a naming rule many of these
     /// variants predate, so a row-2 variant here is one whose doc says
@@ -5702,13 +5702,13 @@ impl BooleanError {
     ///
     /// # Errors
     ///
-    /// [`geom_brep::ladder::Aborts`] for an invalid input, a kernel fault,
+    /// [`geom_core::ladder::Aborts`] for an invalid input, a kernel fault,
     /// or the coplanar merge's refusal, which no ladder reads and which is
     /// not split by cause ([`Self::Merge`]); a gate refusal any of whose
     /// findings aborts ([`crate::NotFinished::refusal`]); and each other
     /// payload's own aborts.
-    pub fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
-        use geom_brep::ladder::{Aborts, Refusal};
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::Escalated { diag, .. }
             | Self::CurvedPierceEscalated { diag, .. }

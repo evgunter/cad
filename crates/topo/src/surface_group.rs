@@ -44,7 +44,7 @@ use crate::body::Body;
 use crate::chart_groups::ChartGroups;
 use crate::entity::FaceKey;
 use crate::live::BoundaryMember;
-use geom_brep::ladder::read_identity;
+use geom_core::ladder::read_identity;
 use geom_core::UnitVec3;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3};
 

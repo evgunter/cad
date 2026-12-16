@@ -1603,14 +1603,14 @@ pub fn probe_pick<T: Decide>(
 }
 
 /// **The first candidate whose margin decides Zero**, in order: the
-/// ladder ([`crate::ladder::climb`], [`Answering::First`]: which
+/// ladder ([`geom_core::ladder::climb`], [`Answering::First`]: which
 /// candidate answers is the answer) whose answer is a margin decided
 /// within. A candidate whose margin is in band does not stop the search,
 /// and refuses only where no candidate decides Zero; where a later one
 /// does, the in-band one's escalation stays live, since it may truly be
 /// within and the answer. `Ok(None)` where every margin is decided off.
 ///
-/// [`Answering::First`]: crate::ladder::Answering::First
+/// [`Answering::First`]: geom_core::ladder::Answering::First
 ///
 /// # Errors
 ///
@@ -1622,7 +1622,7 @@ pub fn first_within<C, T: Decide>(
     band: Band,
     margin: impl Fn(&C) -> geom_core::Margin<T>,
 ) -> Result<Option<C>, Indeterminate> {
-    use crate::ladder::{Answering, Climb, Rung, climb};
+    use geom_core::ladder::{Answering, Climb, Rung, climb};
     match climb(Answering::First, candidates, |cand| {
         let m = margin(&cand);
         Rung::decide(name, m, band, |d| (d.sign == Sign::Zero).then_some(cand))
@@ -2578,7 +2578,7 @@ fn free_residual<T: Decide>(
 ///   about the input.
 ///
 /// Both ends passing certify the edge (`Some(Ok)`). The ends are an
-/// identity ([`crate::ladder::climb`], `Any`): a miss at either answers
+/// identity ([`geom_core::ladder::climb`], `Any`): a miss at either answers
 /// (`Some(Err)`) with the larger of the two ends' misses
 /// ([`MarginDiag::larger`]), whichever end answers, and with none an
 /// escalation refuses (`Some(Err)`); an end that is only an upper bound
@@ -2592,7 +2592,7 @@ fn measured_ends(
     ends: [(geom_core::Interval, geom_core::Interval); 2],
     band: Band,
 ) -> Option<Result<MarginDiag, AnalyticRung3Refusal>> {
-    use crate::ladder::{Answering, Climb, Rung, climb};
+    use geom_core::ladder::{Answering, Climb, Rung, climb};
     // One end's distance from the plane, decided.
     let decide = |(measure, lever): (geom_core::Interval, geom_core::Interval)| {
         let distance = measure.abs();

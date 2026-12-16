@@ -817,12 +817,12 @@ impl SectionError {
         // Read off the ladder's standing ([`Self::refusal`]), the one
         // place the escalation set is spelled: its margin.
         match self.refusal() {
-            Ok(crate::ladder::Refusal::Margin(diag)) => Some(diag),
+            Ok(geom_core::ladder::Refusal::Margin(diag)) => Some(diag),
             _ => None,
         }
     }
 
-    /// **What this refusal is to a ladder** ([`crate::ladder::Refusal`]),
+    /// **What this refusal is to a ladder** ([`geom_core::ladder::Refusal`]),
     /// per cause and exhaustive, so a cause added here states its
     /// standing before it compiles: an escalation by its margin, a
     /// reading the band may part in band, an arm not built (or not built
@@ -840,10 +840,10 @@ impl SectionError {
     ///
     /// # Errors
     ///
-    /// [`crate::ladder::Aborts`] for a caller's defect, an invalid
+    /// [`geom_core::ladder::Aborts`] for a caller's defect, an invalid
     /// operand, a constructor's disagreement or a mixed cause.
-    pub const fn refusal(&self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
-        use crate::ladder::{Aborts, Refusal};
+    pub const fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::Escalated(diag)
             | Self::ApexStandOff(diag)
@@ -4373,7 +4373,7 @@ mod apex_fan_rows {
 #[allow(clippy::expect_used)]
 mod section_error_standing_rows {
     use super::*;
-    use crate::ladder::{Aborts, Refusal};
+    use geom_core::ladder::{Aborts, Refusal};
 
     /// **Each section refusal stands by its cause**
     /// ([`SectionError::refusal`]): an escalation by its margin, a
