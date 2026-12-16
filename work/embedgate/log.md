@@ -603,3 +603,8 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-16 03:42Z (orchestrator): the implementer lane, still working from my earlier messages, pushed gate-main 275beb2f7b on the closed PR 9442. It measured the slow set and named groups: 23 reds against the gate's 48 (26 green, the cusp pin the only new red, fixed to builds). No built→refused move.
   - It is told not to merge gate-main into edge-point-ties, because two resolutions of one main merge would diverge.
   - The gate lane applies the cusp-pin fix and the same sweep on 9444.
+- 2026-12-16 04:00Z (orchestrator): CI on 9444 4a851613a2. The main merge widens the change filter, so python, demos, app and mesh run for the first time on the gate. Lint is green; kernel and the slow set are still running.
+  - New reds: the python binding census (3 gate-side ValidationError arms unspelled; fix on 9444).
+  - Gate-only Departure refusals, for the landing census: mesh division end_line, python traced_profile boss, lily finding_13 and spine_curl, the teapot at 1e-12 (node 222).
+  - Known: emit_sweep pinned corners, mesh collapsed_rows, and test(app) timing bars.
+  - Merge waits for the gate lane's fixes and sweep.
