@@ -370,3 +370,10 @@ evidence. (EMBEDCONE orchestrator)
   - The census conflict with 9448 was resolved at `670494c606` (gate 49859106703 and census 49859204761, both green). The row `docs/second-reviewer-log/rows/PR-9445.md` is the last commit.
   - New P2: share-nothing curved walls over a whole turn still spend the walk's budget.
 - 2026-12-16 — **PR 9448 merged** (`loft-cut`, FULL). This closes the loft P1 and the cone-cell P1: `split_axis` takes the relative cut only where a cell meets the chart's singular set.
+- 2026-12-16 — **PR 9474 merged** (`curved-remeasure`, tracker only; orchestrator's read).
+  - **Closed:** EMBED's P1 `a-curved-faces-corner-cell-has-no-part-reading-with-nothing-held-out`, bisected to PR 8930's per-cell floor.
+  - **Umbrella narrowed to two classes:**
+    - a thin curved sliver spends the pair budget on the departure arm along its long edge;
+    - a pair beside a shared vertex reaches the depth floor on the distance path.
+  - **Filed:** GREEN P2, a nightly red, the strut's B−A volume at 1e-6 (run 49725999592).
+  - Dispatched `curved-traces` to trace both classes and file or route them.
