@@ -6821,7 +6821,7 @@ mod tests {
     #[test]
     fn a_torn_operand_is_refused_at_the_gate_naming_the_record() {
         let tol = Tol::witness();
-        let mut body = crate::splitting::reassembly::quad_prism(
+        let mut body = crate::test_support_fixtures::quad_prism(
             &crate::test_support_fixtures::UNIT_SQUARE,
             1.0,
             tol,
@@ -6854,7 +6854,7 @@ mod tests {
     #[test]
     fn face_neighbours_panics_on_a_loop_its_face_does_not_list() {
         let tol = Tol::witness();
-        let mut body = crate::splitting::reassembly::quad_prism(
+        let mut body = crate::test_support_fixtures::quad_prism(
             &crate::test_support_fixtures::UNIT_SQUARE,
             1.0,
             tol,
