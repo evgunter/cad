@@ -594,3 +594,7 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - The 5 conflicts are resolved, plus the semantic fixes: SideChange per ruling A, and window_of and the Crossing enum readers.
   - topo shows 12 of the 13 known reds, with one now green; face_face_touch the 3 known; the SideChange arm is reached 0 times.
   - It lacks gate 1d77c0819f (9426), so the lane merges that in first.
+- 2026-12-16 02:22Z (orchestrator): duplicate main merges, because my messages crossed. The gate lane's PR 9444 (head 4a851613a2) holds main plus gate 1d77c0819f, with the contain.rs and bool3 re-pins resolved; I closed the implementer's PR 9442.
+  - 9444: topo shows 12 of the 13 known reds; the merge adds no slow-set scan reds (euler now passes; edge-view is down to carry.rs); face_face_touch the 3 known.
+  - SideChange interim is (A), with the P2 row the-at-rest-gate-reads-no-change-of-side-witness; the implementer's P3 duplicate folds into it.
+  - It merges after CI.
