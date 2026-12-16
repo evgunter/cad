@@ -16,6 +16,7 @@
 //! - P3: the unbracketed other-crossing build, decoded and measured;
 //! - P6: unequal carriers, where the endorsed bound is a chain.
 #![allow(
+use geom_core::{Notation, Tell};
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
@@ -130,8 +131,9 @@ fn entry_tag(reason: &CornerReason) -> String {
             offset_radius,
             largest_tangent_radius,
         } => format!(
-            "Encloses({side:?},R={},rho={offset_radius},bound={largest_tangent_radius:?})",
-            carrier_radius.told_in(Notation::CANONICAL)
+            "Encloses({side:?},R={},rho={},bound={largest_tangent_radius:?})",
+            carrier_radius.told_in(Notation::CANONICAL),
+            offset_radius.told_in(Notation::CANONICAL)
         ),
         CornerReason::NoTangentCircle(reason) => format!("NoTangent({reason:?})"),
         CornerReason::AnchorOutsideTrimmedExtent { legs, overrun, .. } => {
