@@ -366,7 +366,7 @@ fn meeting_of<T: crate::props::AtRestPolicy>(
         return Err(UnreadTie::EdgePointOffPlanes);
     }
     Ok(MeetingTie {
-        edges: [a, b],
+        edges: read.edges,
         at: met.point,
         params: met.params,
     })
