@@ -662,3 +662,11 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - It supports A's separate completeness fork. Waiting for A's round 1.
 - 2026-12-16 21:35Z (orchestrator): designer A, round 1. It moved to non-convergence: on 678 samples, cells at 0.2α of the local wedge still split at depth 40–49, on both branches, away from the cut. That is a symmetric departure defect, undiagnosed. A also moved to the k_stats frame and dropped its clause.
   - The two crossed on every point. Point 1 is settled on A's measurement unless a flaw shows. Round 2 sent on point 1, the meter's home and the clause.
+- 2026-12-16 21:38Z (orchestrator): the (b) fork is reconciled after 3 rounds; the two Opus designers converged.
+  - The cell budget is cumulative, so the sliver refuses at Budget{Pairs} (112,271 tasks, ~6 min with the arc fix).
+  - Defect 1, P1, a class: ArcPieces::walk levers every piece by the whole carrier's top speed (1e5 against 1–450). Fix with per-piece speed_between; audit every point_walk caller.
+  - Defect 2: departure doesn't converge on edge 14 of window pair (0,2), symmetric; cells at 0.22α still split. Undiagnosed; lead: implicit_of or the cylinder's presentation.
+  - The wall: a per-question fixed decision bound, counted on the scope frame (one source of truth), the frame stack moved out of k_stats under a production name. CellBudget::Decisions, 2^26 provisional, re-measured after defects 1 and 2.
+  - Ruled out: per face pair (grows with how faces are cut), per task (valid 99k against the sliver's 112k).
+  - Clause for Ev: each kernel question states one fixed bound on its work in one unit, read by its refusal (DESIGN), and the gate's unit is its decisions (topo README). It extends PR 6102 (914a23c3b0c) beyond measurement; the [ev] PR follows, and the build doesn't wait on it.
+  - Gate lane queue: (a)'s PR, the rows, defect 1's fix plus re-measure, defect 2's diagnosis, then the wall.
