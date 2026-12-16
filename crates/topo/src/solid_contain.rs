@@ -2226,6 +2226,7 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
     // geometry is built as the pass reaches it, so a point on an earlier
     // face answers before a later face is resolved.
     let mut geos: FaceGeos<T> = Vec::with_capacity(faces.len());
+    // any-climb: pin — a_face_holding_the_point_answers_past_a_face_in_band
     let climbed = climb(Answering::Any, faces, |&face| {
         let geo = match face_geo(body, face, &sel.charts, band) {
             Ok(geo) => geo,
@@ -3507,6 +3508,7 @@ fn loop_turn<T: Decide>(
     };
     let angle = |a: Point3<T>, b: Point3<T>| {
         let (cross, dot) = planar_cross_dot(normal, a - p, b - p);
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         cross.atan2(dot)
     };
     let mut turn = T::zero();
@@ -3575,6 +3577,7 @@ fn arc_turn<T: Decide>(
     };
     let ((pr, pi), (mr, mi)) = (numerator(p), numerator(m));
     let zero = T::zero();
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     mi.atan2(zero - mr) - (zero - (pi * mr - pr * mi)).atan2(zero - (pr * mr + pi * mi))
 }
 
@@ -5480,7 +5483,7 @@ mod per_solid_entry_tests {
     //! shared across the selection boundary written by an in-crate hand.
 
     use super::*;
-    use crate::splitting::reassembly::quad_prism;
+    use crate::test_support_fixtures::quad_prism;
 
     fn two_cubes() -> Body<f64> {
         let tol = Tol::witness();
@@ -5777,7 +5780,7 @@ mod pair_margin_rows {
     //! zero.
 
     use super::*;
-    use crate::splitting::reassembly::quad_prism;
+    use crate::test_support_fixtures::quad_prism;
     use geom_core::Tol;
 
     /// **Two crossings within each other's slack are no gap**: `1e-8`

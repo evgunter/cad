@@ -992,6 +992,7 @@ impl<'a, T: Decide> Sides<'a, T> {
         let face_is_left = crate::PolygonOrientation::of_face(sense).interior_is_left();
         // A loop whose side does not read (a side or a walk: `left_holds`
         // reads nothing else) is ranked as its reading states.
+        // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
         let outside = climb(Answering::Any, bounding, |l| {
             match self.left_holds(l, singularity, x) {
                 Ok(left) if left != face_is_left => Rung::Answers(()),

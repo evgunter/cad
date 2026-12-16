@@ -1958,6 +1958,7 @@ impl<T: Decide> Sector<T> {
         // ([`Unsettled::refusal`]) and ranked ([`Evidence`]), refusing
         // only where no wedge holds `x`, ahead of the bound.
         let mut bound = false;
+        // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
         let climbed = climb(
             Answering::Any,
             self.wedges.iter().enumerate(),

@@ -650,6 +650,7 @@ fn any_corner_meets<C>(
     corners: impl IntoIterator<Item = C>,
     mut meets: impl FnMut(C) -> Result<bool, OverlapRefusal>,
 ) -> Result<bool, OverlapRefusal> {
+    // any-climb: pin — a_corner_that_meets_answers_past_one_in_band
     match climb(Answering::Any, corners, |c| {
         Rung::holds(meets(c), true, OverlapRefusal::refusal)
     }) {

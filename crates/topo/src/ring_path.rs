@@ -274,6 +274,7 @@ impl<T: Decide> Quadric<T> {
                     return Ok(Vec::new());
                 }
                 let arc = CircleArc {
+                    // atan2: turn — the angle between two directions, atan2(cross, dot)
                     circle: geom::Circle::new(great_circle(centre, axis, a), size),
                     span: (T::zero(), sine.atan2(a.dot(b))),
                 };
@@ -593,6 +594,7 @@ fn parallel<T: Decide>(
         },
     })?;
     let w = to - centre;
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     let phi = w.dot(axis.cross(u)).atan2(w.dot(u));
     // The way round is a raw pick: either is a path between the same
     // ends, and the parity is the same on every path.
@@ -1992,6 +1994,7 @@ fn pairs_parity<'a, P, A>(
         .enumerate()
         .flat_map(|piece| arcs.iter().enumerate().map(move |arc| (piece, arc)));
     let mut odd = false;
+    // any-climb: pin — a_pair_that_says_nothing_answers_past_a_pair_in_band
     let climbed = climb(Answering::Any, pairs, |((i, piece), (j, arc))| {
         match pair(piece, arc, i == last && arrives_on == Some(j)) {
             Ok(None) => Rung::Answers(()),

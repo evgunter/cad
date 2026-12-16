@@ -658,6 +658,7 @@ pub(crate) fn loop_circle<T: Decide>(
     // whatever another edge read ([`climb`], [`Answering::Any`]: an
     // identity). An edge read in band is kept, and refuses only where
     // every other edge is on the circle.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let off = climb(
         Answering::Any,
         carriers.iter().enumerate().filter(|&(k, _)| k != at),

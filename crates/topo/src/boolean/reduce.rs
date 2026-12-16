@@ -2737,7 +2737,7 @@ fn junction_end_boundary_clear<T: Decide>(
     // answers `false`, whatever an earlier member read ([`climb`],
     // [`Answering::Any`]).
     //
-    // any-climb-pins: proof decided-members — no reading answers past a
+    // any-climb: proof — decided-members: no reading answers past a
     // kept rung here. Every member's reading is a decided `bool` (a
     // reading in band is not clear, and answers), and the one error is a
     // torn carrier record, which no later member supersedes.
@@ -7550,7 +7550,7 @@ fn split_logged_pieces<T: Decide + crate::props::AtRestPolicy>(
 /// ([`geom::Foot::on_carrier`]), and its azimuth is the parameter, as
 /// every other carrier's is [`point_param`]. Either is then read on the
 /// branch within half a turn of the span's middle
-/// ([`geom_brep::curve_pair::Span::branch`]), the one placement of a
+/// ([`geom_brep::curve_pair::Span::branch`]), the naming of a point's
 /// parameter in the span for every kind. The angular half of "on the ARC" is not repeated here: `split_edge`'s
 /// interiority gate is exactly that question, metered in metres at the
 /// radius.

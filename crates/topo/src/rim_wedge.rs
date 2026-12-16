@@ -225,6 +225,7 @@ pub(crate) fn rim_exists<T: Decide>(
     fb: FaceKey,
     band: Band,
 ) -> Result<bool, Indeterminate> {
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     rims(a, fa, b, fb, Answering::Any, band).map(|rim| rim.is_some())
 }
 
@@ -557,6 +558,7 @@ pub(crate) fn touch<T: geom_brep::ScalarLanes>(
                 // [`Answering::Any`]: every end pair decided at one point
                 // says the same "abut"), so one read in band refuses only
                 // where the other is not decided at one point.
+                // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
                 let abut = climb(Answering::Any, [(ahi, blo), (alo, bhi)], |(x, y)| {
                     let gap = (locus_point(locus, x) - locus_point(locus, y)).norm();
                     Rung::decide("seam_cover_abut", Margin::of(gap), band, |d| {
@@ -799,6 +801,7 @@ impl<T: Decide> FaceOnLocus<T> {
             .rides
             .iter()
             .flat_map(|r| wraps.iter().map(move |&k| (r, k)));
+        // any-climb: pin — a_stretch_ridden_both_ways_reads_mixed
         let seen = match climb_differing(rides, |(r, k)| ride(r, k), |a, b| a != b) {
             Differing::Differ(_) => return Ok(Cover::RidesBothWays),
             Differing::Undecided(cause) => return Err(cause.into()),
@@ -836,6 +839,7 @@ fn locus_param<T: Decide>(locus: Locus<T>, p: Point3<T>) -> T {
         Locus::Line(line) => line.param(p),
         Locus::Rim(rim) => {
             let d = p - rim.center();
+            // atan2: awaits-6443 — topo::rim_wedge, rewritten by ONEDOOR PR 6443
             let th = d
                 .dot(rim.axis().get().cross(rim.u_ref()))
                 .atan2(d.dot(rim.u_ref()));
@@ -1197,6 +1201,7 @@ fn crossings<T: Decide>(
                     if maybe_nonzero(rr) {
                         let ratio = -qc / rr;
                         if maybe_not_positive(ratio.abs() - T::one()) {
+                            // atan2: awaits-6443 — topo::rim_wedge, rewritten by ONEDOOR PR 6443
                             let alpha = qb.atan2(qa);
                             let delta = ratio.max(-T::one()).min(T::one()).acos();
                             candidates.push(at(alpha + delta));
@@ -1228,6 +1233,7 @@ fn crossings<T: Decide>(
             let mut kept = Vec::new();
             for q in candidates {
                 let d = q - ce;
+                // atan2: awaits-6443 — topo::rim_wedge, rewritten by ONEDOOR PR 6443
                 let ang = ae.dot(e1.cross(d)).atan2(e1.dot(d));
                 let ang = ang - tau * (ang / tau).floor();
                 if inside(ang * re) && inside((span - ang) * re) && on_locus(locus, q, band)? {

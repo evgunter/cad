@@ -239,6 +239,7 @@ pub(crate) fn reached(why: Unreached) -> Fault {
 /// cut lies anywhere on it and an enclosure of it is as tight at `π` as
 /// at `0`.
 pub(crate) fn between<T: Decide>(a: Vec3<T>, b: Vec3<T>) -> T {
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     (a - b).norm().atan2((a + b).norm()) * T::from_f64(2.0)
 }
 
@@ -887,6 +888,7 @@ pub(crate) trait Region<T: Decide> {
     /// The kept refusal the ladder ranks first, or an edge's abort.
     fn on_boundary(&self, p: Point3<T>, band: Band) -> Result<bool, RegionRefusal> {
         use geom_core::ladder::{Answering, Climb, Rung, climb};
+        // any-climb: pin — an_edge_holding_the_point_answers_past_one_in_band
         let on = climb(Answering::Any, self.edges(), |edge| {
             Rung::holds(self.on_edge(edge, p, band), (), RegionRefusal::refusal)
         });
