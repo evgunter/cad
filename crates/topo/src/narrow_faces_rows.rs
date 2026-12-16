@@ -4,9 +4,9 @@
 //! by a distance, its cap within the band of its base
 //! (`an_end_narrower_than_the_band_is_not_read`). These rows pin, by kind
 //! and at both scalars, what refuses the faces that end does not reach:
-//! tier 3, the door's distance between pieces that do not meet, or the
-//! bracket of two faces that share nothing. Red if that reading stops
-//! refusing it.
+//! tier 3, the door's distance between pieces that do not meet, or a
+//! part of a face's boundary found within the band of a face it meets
+//! (`clearance::part_distance`). Red if that reading stops refusing it.
 #![allow(clippy::expect_used)]
 
 use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded};
@@ -181,7 +181,10 @@ macro_rules! narrow_faces_at {
 ///   says they cross;
 /// - the same dip to `3ε` and to `0.7Kε`, in the band: the part ask
 ///   beside the shared edge (`clearance::part_distance`) names the dip's
-///   edge, found within the band of the base, before the walk.
+///   edge, found within the band of the base, before the walk. The
+///   base's wall and the dip's share nothing, and the walk refuses them
+///   too by their bracket (`crate::clearance`'s `least_distance`); a
+///   refusal the asks hold outranks every refusal of the walk's.
 ///
 /// A spike `3ε` or `0.7Kε` wide is not built at all: the prism builder
 /// refuses its dihedral wedge (`WedgeEscalation`).
