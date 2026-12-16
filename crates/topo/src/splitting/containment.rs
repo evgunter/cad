@@ -1259,6 +1259,7 @@ impl<T: Decide> CarrierLoop<T> {
         let mut off = Vec::with_capacity(n);
         let mut hit = None;
         for (i, edge) in self.edges.iter().enumerate() {
+            // question-mark: which — place_off names which edge holds the point (ruled, PR 6553).
             match edge
                 .contact((self.verts[i], self.verts[(i + 1) % n]), q, rows, band)?
                 .off()
@@ -2104,6 +2105,7 @@ pub(in crate::splitting) fn arc_crossings<T: geom_brep::ScalarLanes>(
             unreachable!("an edge's crossing of the walk's ray's plane is a closed form")
         };
         let advance = Margin::of((point - q).dot(d));
+        // question-mark: not-a-search — arc_crossings is a crossing count, which needs every root.
         match decide("point_in_arc_loop_conic_advance", advance, band)? {
             Sign::Positive => {}
             Sign::Negative => continue,
