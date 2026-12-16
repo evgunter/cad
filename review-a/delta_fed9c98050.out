@@ -1,0 +1,16 @@
+== base
+PASS [   0.008s] (1/5) topo injective::presentation_rows::a_straight_corner_sharing_one_edge_is_parted_by_its_side_run_past
+PASS [   0.008s] (2/5) topo injective::presentation_rows::a_corner_point_is_read_zero_by_its_distance_off_a_plane_listing_its_vertex
+PASS [   0.012s] (3/5) topo injective::presentation_rows::a_corner_at_a_shared_vertex_is_read_on_the_plane_through_it_within_the_band
+PASS [   0.041s] (4/5) topo injective::presentation_rows::a_straight_corner_sharing_one_edge_is_parted_in_every_pose
+PASS [   0.073s] (5/5) topo injective::presentation_rows::a_corner_a_rounding_past_straight_is_never_parted_from_a_partner_in_its_sliver
+Summary [   0.080s] 5 tests run: 5 passed, 4463 skipped
+== nolist
+FAIL [   0.017s] (2/5) topo injective::presentation_rows::a_corner_point_is_read_zero_by_its_distance_off_a_plane_listing_its_vertex
+PASS [   0.012s] (1/5) topo injective::presentation_rows::a_straight_corner_sharing_one_edge_is_parted_by_its_side_run_past
+PASS [   0.018s] (3/5) topo injective::presentation_rows::a_corner_at_a_shared_vertex_is_read_on_the_plane_through_it_within_the_band
+PASS [   0.061s] (4/5) topo injective::presentation_rows::a_corner_a_rounding_past_straight_is_never_parted_from_a_partner_in_its_sliver
+PASS [   0.062s] (5/5) topo injective::presentation_rows::a_straight_corner_sharing_one_edge_is_parted_in_every_pose
+Summary [   0.082s] 5 tests run: 4 passed, 1 failed, 4463 skipped
+a corner on the plane at a vertex the plane does not list
+thread 'injective::presentation_rows::a_corner_point_is_read_zero_by_its_distance_off_a_plane_listing_its_vertex' (1727) panicked at crates/topo/src/injective.rs:28469:9:

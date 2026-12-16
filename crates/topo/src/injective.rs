@@ -18835,7 +18835,9 @@ fn sign_on(
                     match psi {
                         Psi::Graph { .. } => on.holds(&at_v, false),
                         Psi::Linear { .. } | Psi::Carrier(_) => {
-                            (on.holds(&at_v, false) || on.banded(&at_v))
+                            (std::env::var("REVA_M").is_ok_and(|m| m == "nolist")
+                                || on.holds(&at_v, false)
+                                || on.banded(&at_v))
                                 && psi
                                     .value(p.corner(*s, *t))
                                     .is_some_and(|x| is_zero(x / psi.gradient_norm(), band))
