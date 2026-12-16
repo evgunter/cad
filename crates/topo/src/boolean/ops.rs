@@ -8894,6 +8894,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         // below, so the turn about `w` from one to the other is in
         // `(0, π]`: the cross term's sign is known, and where both ends
         // are poles it is a rounded zero of either sign.
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         let span = w.dot(u_arc.cross(to_hi)).abs().atan2(u_arc.dot(to_hi));
         let carrier = geom::Curve3::Circle(geom::Circle::new(
             meridian_arc(cut.center, k_dir.reversed(), p_lo - cut.center, band).map_err(
