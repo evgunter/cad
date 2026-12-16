@@ -4,6 +4,7 @@ kind: issue
 title: main red: the certified-endpoint census reads injective.rs at 421/176 against its pin of 417/176 after PR 9422
 status: closed
 closed: 2026-12-16
+pr: 9458
 branch: embedchart/census-pin-injective
 opened: 2026-12-15
 priority: P0
