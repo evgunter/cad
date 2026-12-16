@@ -1764,4 +1764,89 @@ mod rows {
             );
         }
     }
+
+    /// **A face every point of which stands within the band of the other
+    /// refuses as within the band, by name**: the hole row's plateau with
+    /// no hole, half a band over a whole face. Every cell's foot lands on
+    /// the face below, so the search drops each by its bound and the pair
+    /// refuses as a `Sliver` naming the face as its part
+    /// ([`StrangerPart::Face`]), never clearing it.
+    #[test]
+    fn a_face_wholly_within_the_band_of_the_other_refuses_naming_it() {
+        use super::super::EngineRefusal;
+        use super::super::{
+            Cell, CellRegion, FaceRead, NearPart, RegionAnswer, RegionAsk, Regions, StrangerPart,
+            enclosure,
+        };
+        use crate::injective::Shared;
+        use geom_core::Interval;
+        let tol = Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let b = band.escalate();
+        let plane_at = |z: f64| {
+            Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, z),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+            }
+            .map_scalar(geom_core::lift::Certified)
+        };
+        let boundary = crate::injective::Boundary::default();
+        fn face<'a>(
+            s: &'a Surface<Interval>,
+            b: &'a crate::injective::Boundary,
+            side_b: bool,
+        ) -> FaceRead<'a> {
+            FaceRead {
+                face: crate::FaceKey::default(),
+                surface: s,
+                boundary: b,
+                root: Cell {
+                    u: (0.0, 1.0),
+                    v: (0.0, 1.0),
+                    enc: enclosure(s, (0.0, 1.0), (0.0, 1.0)),
+                    capped: false,
+                },
+                posed: false,
+                side_b,
+                cell_on: Box::new(move |u, v| Cell {
+                    u,
+                    v,
+                    enc: enclosure(s, u, v),
+                    capped: false,
+                }),
+            }
+        }
+        let (lower, upper) = (plane_at(0.0), plane_at(0.5 * b));
+        // Both faces are their whole windows.
+        let mut read = |_: &FaceRead<'_>, ask: RegionAsk| match ask {
+            RegionAsk::Cell(_) => RegionAnswer::Cell(CellRegion::Inside),
+            RegionAsk::Station(_) => RegionAnswer::Station(Some(crate::FaceContainment::In)),
+            RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
+        };
+        let found = super::ask(
+            (
+                &face(&upper, &boundary, false),
+                &face(&lower, &boundary, true),
+            ),
+            &Shared::default(),
+            &mut Regions { read: &mut read },
+            band,
+        );
+        let Some(EngineRefusal::Sliver {
+            near: Some(near), ..
+        }) = &found
+        else {
+            panic!("half a band over a whole face: {found:?}");
+        };
+        let NearPart {
+            stranger, length, ..
+        } = near.as_ref();
+        assert!(
+            matches!(stranger, StrangerPart::Face(_)) && length.1 <= b,
+            "half a band over a whole face: {found:?}"
+        );
+    }
 }
