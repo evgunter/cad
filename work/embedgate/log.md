@@ -618,3 +618,8 @@ Two designers weighed this and agree. A face–face record inside one solid is r
 - 2026-12-16 05:58Z (orchestrator): gate lane on 9444, head 88ba1e3a05. The checkerboard builds because two EMBEDCHART readings read the cut (one_stored_line from 9317, parted_at_its_vertex from 9408). With both mutated off, the old Departure pin passes again. Re-pin accepted; the owed flush-line row stays open pending its 15 census rows.
   - A whole slow set is many hours on 4 CPUs, so it is narrowed: the named groups to compare with 9442's 23/48, the 15 census rows, and reds re-run on the gate 1d77c0819f. Three early reds so far: the drum pair, and cylinder_sphere_frame ×2.
   - Binding census and the carry fixture re-sent.
+- 2026-12-16 06:30Z (orchestrator): gate lane on 9444.
+  - Pushed: the binding-census fix (the 3 arms go in MEMBERS_BOUND_AS, beside their siblings), and the second carry pin, admitting the SideChange WitnessUnverified under ruling A.
+  - The carvetail fixture can't pass main's dihedral checks: its walls fold. A fold-free pentagon fixture reaches the gate, but then the cap isn't carried (28/28 asked, probably carry::same_face's vertex_run seeing the swung rulings). Ruling: a 45-minute search for a run-keeping top, else re-pin to the crossing with the cap asked, plus a P3 carry row.
+  - Classification: the lily ×2 and the teapot at 1e-12 are known; mesh division end_line is a main-new test the gate refuses (landing census); traced_profile is gate-caused, since main's python job is green.
+  - The nextest merge dropped no slow-set line.
