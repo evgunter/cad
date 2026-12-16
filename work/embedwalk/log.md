@@ -362,3 +362,6 @@ evidence. (EMBEDCONE orchestrator)
   - The sweep and mesh time rises are runner variance (per-test medians 1.21 and 1.17, uniform).
   - Fixes sent: fold in the funnel lane's needle pin and close the cone P1 on 9448 (the head embeds its witnesses 8/8 at default ε and 1e-6, where base refuses); pin `singular_lines`' sheet-apex and collapsed-side arms (mutant N green); file the unreported-collapse case.
 - 2026-12-16 — Filed GERM P2 `the-general-pose-cone-fuzz-row-fails-at-seed-0xadc3f60beda619bb` (from loft-cut's probe; the fuzz does not reach the changed code).
+- 2026-12-16 — Dispatched two lanes.
+  - **`lune-column`** (letter **H**, DUAL): `a-column-beside-a-shared-meridian-near-a-pole-is-placed-only-by-the-point-door`, which places a column off a face by ray parity over its lifted rows in the chart. A new placement that decides the one-sphere reading, so a certifying change. The letter is logged here before any draw. Its witnesses are gate-landing blockers (the lune row's census section).
+  - **`curved-remeasure`** (measurement only; orchestrator's read): re-measure the curved-witnesses umbrella's witnesses on main (five not measured since PR 8948), together with EMBED's P1 `a-curved-faces-corner-cell-has-no-part-reading-with-nothing-held-out` (EMBED is out of usage; taken over earlier). Close or narrow the rows.
