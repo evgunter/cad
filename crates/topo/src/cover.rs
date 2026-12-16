@@ -1883,6 +1883,11 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
 /// travelling toward increasing `u`, and toward decreasing `u` from one
 /// travelling toward increasing `v`.
 ///
+/// Each step is also boxed in [`PIECES`] equal pieces of its span, which
+/// say where along the locus it crosses it, and `locus_ends` are the
+/// locus's ends along it, where it has ends (`geom_brep::FaceRun::of_chart`
+/// reads a step meeting the locus only at an end away from that end).
+///
 /// `None` where a boundary step has no chart image to box, or the face
 /// has no step.
 ///
@@ -1896,7 +1901,7 @@ pub(crate) fn chart_boundary<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     across_u: bool,
-    along_tol: T,
+    (along_tol, locus_ends): (T, Option<(T, T)>),
 ) -> Option<geom_brep::ChartBoundary<T>> {
     let view = body.proven_face(face);
     let loops = face_window_steps(body, face);
@@ -1911,10 +1916,20 @@ pub(crate) fn chart_boundary<T: Decide>(
             let (p, q) = (image.eval(*t0), image.eval(*t1));
             let along = if across_u { q.y - p.y } else { q.x - p.x };
             let (across, along_box) = if across_u { (u, v) } else { (v, u) };
+            // The step's pieces, where along the locus it crosses it.
+            let pieces = (0..PIECES)
+                .map(|i| {
+                    let at = |k: u32| *t0 + (*t1 - *t0) * T::integer(k) / T::integer(PIECES);
+                    let b = image.chart_box(at(i), at(i + 1));
+                    let (u, v) = ((b.u_min, b.u_max), (b.v_min, b.v_max));
+                    if across_u { (u, v) } else { (v, u) }
+                })
+                .collect();
             steps.push(geom_brep::ChartStep {
                 across,
                 along: along_box,
                 travel: if *forward { along } else { T::zero() - along },
+                pieces,
             });
         }
         winds |= !lp.closes;
@@ -1936,8 +1951,13 @@ pub(crate) fn chart_boundary<T: Decide>(
         along,
         along_tol,
         left_is_plus: if across_u { !sense } else { sense },
+        locus_ends,
     })
 }
+
+/// How many equal pieces [`chart_boundary`] cuts each step into, to read
+/// where along the locus it crosses it.
+const PIECES: u32 = 16;
 
 /// **A periodic face's chart window** ([`periodic_chart_window`]) on
 /// the channels its carrier reads ([`ChartChannels::of`]), read only

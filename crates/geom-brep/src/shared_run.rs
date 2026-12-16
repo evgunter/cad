@@ -100,8 +100,6 @@ pub enum RunUnread {
     Boundary,
     /// A chart's allowance exceeds what its radius bounds.
     Allowance,
-    /// The locus lies outside a face its boundary bounds: off the face.
-    LocusOff,
     /// A face that is neither a plane, a cylinder along the locus nor a
     /// torus or sphere about it.
     Kind,
@@ -118,7 +116,6 @@ impl RunUnread {
             Self::AxisOff => "a face's axis is not decided along the locus's",
             Self::Boundary => "a face's boundary does not box in its chart",
             Self::Allowance => "a chart's allowance exceeds what its radius bounds",
-            Self::LocusOff => "the locus lies outside a face its boundary bounds",
             Self::Kind => {
                 "a face that is neither a plane, a cylinder along the locus nor a torus or \
                  sphere about it reads no run off the locus"
@@ -229,7 +226,13 @@ impl<T: Decide> FaceRun<T> {
     /// Zero. A step a point along the locus at an end of the boundary
     /// stands at an end of the locus, and a seam's two sides, one place of
     /// the turn a whole number of turns apart, are where the sheet runs on
-    /// across; neither bounds a run. The run is read on the stored images'
+    /// across; neither bounds a run. A step whose box reaches the locus but
+    /// which crosses it only at one of its ends
+    /// ([`ChartBoundary::locus_ends`]) meets the end vertex there, and is
+    /// read away from that end, on its pieces ([`ChartStep::pieces`]); one
+    /// crossing it along it reads Zero. A face its boundary bounds, with
+    /// the locus outside its boundary's hull, does not hold the locus and
+    /// runs nowhere beside it. The run is read on the stored images'
     /// boxes, and its allowance is their chord slack ([`chord_slack`]) at
     /// the band's zero width, in metres: a box is placed on a side only
     /// where it stands past that slack, and [`shared_run()`] moves each end
@@ -238,8 +241,7 @@ impl<T: Decide> FaceRun<T> {
     /// # Errors
     ///
     /// [`SharedRun::Unread`] where the allowance exceeds what the radius
-    /// bounds, the boundary holds no step, or the locus lies outside the
-    /// hull of a face its boundary bounds ([`RunUnread::LocusOff`]).
+    /// bounds, or the boundary holds no step.
     pub fn of_chart(
         toward: Vec3<T>,
         boundary: &ChartBoundary<T>,
@@ -314,8 +316,19 @@ impl<T: Decide> FaceRun<T> {
                     minus.near(T::zero() - x1);
                     minus.far(T::zero() - x0, step.along);
                 } else {
-                    plus.near(T::zero());
-                    minus.near(T::zero());
+                    match crossing(step, shift, at, slack, boundary) {
+                        Crossing::Along => {
+                            plus.near(T::zero());
+                            minus.near(T::zero());
+                        }
+                        Crossing::AtAnEnd {
+                            plus: up,
+                            minus: down,
+                        } => {
+                            up.into_iter().for_each(|x| plus.near(x));
+                            down.into_iter().for_each(|x| minus.near(x));
+                        }
+                    }
                     plus.far(x1.max(T::zero()), step.along);
                     minus.far((T::zero() - x0).max(T::zero()), step.along);
                 }
@@ -370,7 +383,7 @@ impl<T: Decide> FaceRun<T> {
 /// (`Pcurve::chart_box`, conservative), as [`FaceRun::of_chart`] reads
 /// it: its box in the chart parameter across the locus and in the one
 /// along it, and its signed travel along it in its loop's order.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct ChartStep<T> {
     /// The box in the parameter across the locus.
     pub across: (T, T),
@@ -378,6 +391,11 @@ pub struct ChartStep<T> {
     pub along: (T, T),
     /// The travel along the locus, end less start in the loop's order.
     pub travel: T,
+    /// The step's pieces, its span cut in equal parts, each boxed
+    /// `(across, along)`: where along the locus the step crosses it.
+    /// Empty where they are not read, and a step that reaches the locus
+    /// then reads Zero there.
+    pub pieces: Vec<((T, T), (T, T))>,
 }
 
 /// **Where a face stands along the locus**, as its boundary's steps
@@ -412,6 +430,9 @@ pub struct ChartBoundary<T> {
     /// Whether the face lies toward increasing `across` left of a step
     /// that travels toward increasing `along`.
     pub left_is_plus: bool,
+    /// The locus's two ends along it, in its parameter, where it has
+    /// ends: the span the table reads it over.
+    pub locus_ends: Option<(T, T)>,
 }
 
 /// One side's reading in [`FaceRun::of_chart`]: the nearest step, the
@@ -498,6 +519,71 @@ fn seam_sides<T: Decide>(boundary: &ChartBoundary<T>, at: T, slack: T) -> Vec<(u
         }
     }
     seams
+}
+
+/// Where a step whose box reaches the locus crosses it ([`crossing`]).
+enum Crossing<T> {
+    /// Along the locus, or nowhere it is shown not to: the first exit
+    /// there is Zero.
+    Along,
+    /// At an end of the locus alone, where the step meets the locus's end
+    /// vertex: read away from that end, the nearest its other pieces
+    /// stand on each side.
+    AtAnEnd { plus: Option<T>, minus: Option<T> },
+}
+
+/// **Where a step whose box reaches the locus crosses it**, read on its
+/// pieces ([`ChartStep::pieces`]) at the loop's copy `shift`: where every
+/// piece that reaches the locus across it runs along it through one of its
+/// ends or wholly past one ([`ChartBoundary::locus_ends`]), the step meets
+/// no point inside the locus, only an end. That crossing is the end
+/// vertex's, and the step's run is read away from it, on its other
+/// pieces. Otherwise, and wherever the pieces or the ends are not read,
+/// the step crosses the locus along it.
+fn crossing<T: Decide>(
+    step: &ChartStep<T>,
+    shift: T,
+    at: T,
+    slack: T,
+    boundary: &ChartBoundary<T>,
+) -> Crossing<T> {
+    let Some((e0, e1)) = boundary.locus_ends else {
+        return Crossing::Along;
+    };
+    if step.pieces.is_empty() {
+        return Crossing::Along;
+    }
+    let bracket = |x: T| x.structure_bracket();
+    let (Some((e0, _)), Some((e1, _)), Some((_, tol))) =
+        (bracket(e0), bracket(e1), bracket(boundary.along_tol))
+    else {
+        return Crossing::Along;
+    };
+    let (first, last) = (e0.min(e1), e0.max(e1));
+    // A piece through an end, or wholly past one: it crosses the locus at
+    // no point inside it but that end.
+    let at_an_end = |(b0, b1): (T, T)| match (bracket(b0), bracket(b1)) {
+        (Some((lo, _)), Some((_, hi))) => {
+            let through = [first, last]
+                .iter()
+                .any(|&e| lo - tol <= e && e <= hi + tol);
+            through || hi <= first + tol || lo >= last - tol
+        }
+        _ => false,
+    };
+    let (mut plus, mut minus): (Option<T>, Option<T>) = (None, None);
+    for &((a0, a1), along) in &step.pieces {
+        let (x0, x1) = (a0 + shift - at, a1 + shift - at);
+        if (x0 - slack).structure_positive() {
+            plus = Some(plus.map_or(x0, |p| p.min(x0)));
+        } else if (T::zero() - x1 - slack).structure_positive() {
+            let x = T::zero() - x1;
+            minus = Some(minus.map_or(x, |m| m.min(x)));
+        } else if !at_an_end(along) {
+            return Crossing::Along;
+        }
+    }
+    Crossing::AtAnEnd { plus, minus }
 }
 
 /// The hull of `boxes`, `None` where there is none.
@@ -682,6 +768,7 @@ mod tests {
             across,
             along,
             travel,
+            pieces: Vec::new(),
         };
         ChartBoundary {
             loops: vec![vec![
@@ -694,6 +781,7 @@ mod tests {
             along: AlongDomain::Hull,
             along_tol: 1e-9,
             left_is_plus: true,
+            locus_ends: None,
         }
     }
 
@@ -706,6 +794,7 @@ mod tests {
             across,
             along,
             travel,
+            pieces: Vec::new(),
         };
         let mut steps = vec![
             step((u0, u1), (0.0, 0.0), 0.0),
@@ -721,6 +810,7 @@ mod tests {
             along: AlongDomain::Hull,
             along_tol: 1e-9,
             left_is_plus: false,
+            locus_ends: None,
         }
     }
 
@@ -766,6 +856,7 @@ mod tests {
             across: (0.2, 0.5),
             along: (0.0, 1.0),
             travel: 1.0,
+            pieces: Vec::new(),
         };
         let ((plus_lo, plus_hi), _) = read(&leaning);
         assert!(
@@ -780,6 +871,7 @@ mod tests {
             across,
             along,
             travel,
+            pieces: Vec::new(),
         };
         ringed.loops.push(vec![
             step((0.1, 0.2), (0.4, 0.4), 0.0),
@@ -795,6 +887,58 @@ mod tests {
         assert!(
             near(minus_lo, 0.5) && near(minus_hi, 0.5),
             "{minus_lo} {minus_hi}"
+        );
+    }
+
+    /// **A step meeting the locus only at its end is read away from that
+    /// end; one crossing it along it reads Zero**: a wall over
+    /// `u ∈ [−0.5, 0.5]` whose bottom rim leans, `v = 0.3 + 0.6·u`, read
+    /// across its ruling at `u = 0`. Where the locus runs over
+    /// `v ∈ [0.3, 1]`, the rim crosses the ruling at the locus's end, the
+    /// end vertex's, and the run is the nearest of its other pieces, a
+    /// sixteenth of the rim off the ruling. Where the locus runs over
+    /// `v ∈ [0, 1]`, the rim crosses it at 0.3, inside it, and the run
+    /// reads Zero. A wall over `u ∈ [0.2, 0.5]` does not hold the ruling
+    /// and runs nowhere beside it.
+    #[test]
+    fn a_step_meeting_the_locus_only_at_its_end_is_read_away_from_it() {
+        let band = band();
+        let read = |b: &ChartBoundary<f64>| {
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band)
+                .unwrap()
+                .runs()
+        };
+        let rim = |u: f64| 0.3 + 0.6 * u;
+        let pieces = (0..16)
+            .map(|i| {
+                let (u0, u1) = (-0.5 + f64::from(i) / 16.0, -0.5 + f64::from(i + 1) / 16.0);
+                ((u0, u1), (rim(u0), rim(u1)))
+            })
+            .collect::<Vec<_>>();
+        let mut leaning = wall_boundary((-0.5, 0.5), false);
+        leaning.loops[0][0] = ChartStep {
+            across: (-0.5, 0.5),
+            along: (rim(-0.5), rim(0.5)),
+            travel: 0.6,
+            pieces,
+        };
+        leaning.locus_ends = Some((rim(0.0), 1.0));
+        let ((plus_lo, _), (minus_lo, _)) = read(&leaning);
+        assert!(
+            (plus_lo - 1.0 / 16.0).abs() < 1e-12 && (minus_lo - 1.0 / 16.0).abs() < 1e-12,
+            "read away from the end: {plus_lo} {minus_lo}"
+        );
+        leaning.locus_ends = Some((0.0, 1.0));
+        let ((plus_lo, _), (minus_lo, _)) = read(&leaning);
+        assert_eq!(
+            (plus_lo, minus_lo),
+            (0.0, 0.0),
+            "a crossing along the locus"
+        );
+        assert_eq!(
+            read(&wall_boundary((0.2, 0.5), false)),
+            ((0.0, 0.0), (0.0, 0.0)),
+            "a face off the locus"
         );
     }
 

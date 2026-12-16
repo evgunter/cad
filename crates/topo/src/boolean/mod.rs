@@ -9074,7 +9074,7 @@ pub(crate) fn tangent_pair_at_rest<T: geom_brep::ScalarLanes>(
         Err(diag) => return Err(ContactRefusal::Escalated { diag }),
     }
     Ok(RestTangent::Locus {
-        reach: touch_reach_of(&faces, &line.carrier, band).map_err(unmet)?,
+        reach: touch_reach_of(&faces, (&line.carrier, line.overlap), band).map_err(unmet)?,
         carrier: line.carrier,
         overlap: line.overlap,
     })
@@ -9183,7 +9183,7 @@ fn meet_ball<T: geom_brep::ScalarLanes>(
 /// not read.
 pub(in crate::boolean) fn touch_reach_of<T: geom_brep::ScalarLanes>(
     faces: &FacesMeet<'_, T>,
-    locus: &geom::Curve3<T>,
+    (locus, (t0, t1)): (&geom::Curve3<T>, (T, T)),
     band: Band,
 ) -> Result<contact_verify::TouchReach<T>, geom_brep::PairSide> {
     let whole = meet_ball(&faces.meet)?.diameter();
@@ -9210,7 +9210,12 @@ pub(in crate::boolean) fn touch_reach_of<T: geom_brep::ScalarLanes>(
                 RunSite::Line(line) => geom_brep::RunLocus::line(line, normal),
                 RunSite::Circle(core) => geom_brep::RunLocus::circle(core, at, normal),
             };
-            let read = |face, cover| face_run(face, cover, (&site, at, normal), whole, band);
+            // A tangent line's ends, the span the table reads it over; a
+            // coaxial circle is read over its whole turn, and has none.
+            let ends = locus
+                .as_line()
+                .map(|_| (locus.ders1(t0).0, locus.ders1(t1).0));
+            let read = |face, cover| face_run(face, cover, (&site, at, normal, ends), whole, band);
             match (read((a, fa), ca), read((b, fb), cb)) {
                 (Ok(ra), Ok(rb)) => geom_brep::shared_run((ra, rb), &run_locus, band),
                 (Err(why), _) | (_, Err(why)) => why,
@@ -9219,6 +9224,10 @@ pub(in crate::boolean) fn touch_reach_of<T: geom_brep::ScalarLanes>(
     };
     Ok(contact_verify::TouchReach { whole, across })
 }
+
+/// A tangent line's two ends, where the table reads it ([`touch_reach_of`]);
+/// `None` for a coaxial circle, read over its whole turn.
+type LocusEnds<T> = Option<(Point3<T>, Point3<T>)>;
 
 /// The locus a shared run is read off ([`touch_reach_of`]).
 #[derive(Clone, Copy)]
@@ -9252,7 +9261,7 @@ enum RunSite<T: geom_core::Real> {
 fn face_run<T: geom_brep::ScalarLanes>(
     (body, face): (&Body<T>, FaceKey),
     cover: &geom::cover::Cover<T>,
-    (site, at, normal): (&RunSite<T>, Point3<T>, geom_core::Vec3<T>),
+    (site, at, normal, ends): (&RunSite<T>, Point3<T>, geom_core::Vec3<T>, LocusEnds<T>),
     whole: geom_core::Lever<T>,
     band: Band,
 ) -> Result<geom_brep::FaceRun<T>, geom_brep::SharedRun<T>> {
@@ -9294,7 +9303,7 @@ fn face_run<T: geom_brep::ScalarLanes>(
             if !along(frame.axis(), line.dir.get()) {
                 return unread(RunUnread::AxisOff);
             }
-            chart_first_exit((body, face), surface, at, ChartRow::U, band)
+            chart_first_exit((body, face), surface, (at, ends), ChartRow::U, band)
         }
         (RunSite::Circle(core), SurfaceKind::Plane) => {
             let Some(frame) = surface.frame() else {
@@ -9329,7 +9338,7 @@ fn face_run<T: geom_brep::ScalarLanes>(
             if !along(frame.axis(), core.axis.dir.get()) {
                 return unread(RunUnread::AxisOff);
             }
-            chart_first_exit((body, face), surface, at, ChartRow::V, band)
+            chart_first_exit((body, face), surface, (at, None), ChartRow::V, band)
         }
         _ => unread(RunUnread::Kind),
     }
@@ -9361,7 +9370,7 @@ enum ChartRow {
 fn chart_first_exit<T: geom_brep::ScalarLanes>(
     (body, face): (&Body<T>, FaceKey),
     surface: &geom::Surface<T>,
-    at: Point3<T>,
+    (at, ends): (Point3<T>, LocusEnds<T>),
     row: ChartRow,
     band: Band,
 ) -> Result<geom_brep::FaceRun<T>, geom_brep::SharedRun<T>> {
@@ -9399,8 +9408,15 @@ fn chart_first_exit<T: geom_brep::ScalarLanes>(
         }
     };
     // cover-reader: two-sided — a curved face's boundary in its chart is how far its own sheet runs from the locus, the one face's side of the pair's shared run (geom_brep::shared_run) that levers the table's second order: a run read too long reads a sagitta definite sooner and a pair that meets only on the locus as running beside it; one read too short reads a definite sagitta in band, or a run Zero, and glues a touch the faces leave
-    let boundary = crate::cover::chart_boundary(body, face, row == ChartRow::U, along_tol)
-        .ok_or(unread(RunUnread::Boundary))?;
+    // The locus's ends along it, a cylinder's height at each (only a
+    // tangent line, along a ruling, has ends).
+    let height = |p: Point3<T>| (p - frame.origin()).dot(k);
+    let locus_ends = ends
+        .filter(|_| row == ChartRow::U)
+        .map(|(e0, e1)| (height(e0), height(e1)));
+    let boundary =
+        crate::cover::chart_boundary(body, face, row == ChartRow::U, (along_tol, locus_ends))
+            .ok_or(unread(RunUnread::Boundary))?;
     let (toward, at_param) = match row {
         ChartRow::U => (surface.deriv_u(u_at, v_at), u_at),
         ChartRow::V => (surface.deriv_v(u_at, v_at), v_at),
@@ -9445,7 +9461,12 @@ fn coaxial_pair_at_rest<T: geom_brep::ScalarLanes>(
         Ok(Some((circle, ..))) => {
             let carrier = geom::Curve3::Circle(circle);
             Ok(RestTangent::Locus {
-                reach: touch_reach_of(faces, &carrier, band).map_err(|_| MEET_UNREAD)?,
+                reach: touch_reach_of(
+                    faces,
+                    (&carrier, crate::rim_wedge::Locus::<T>::period()),
+                    band,
+                )
+                .map_err(|_| MEET_UNREAD)?,
                 carrier,
                 overlap: crate::rim_wedge::Locus::<T>::period(),
             })
@@ -9661,7 +9682,10 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
             // readers of each face's own reach from where they meet, so
             // the table reads across both faces' reach.
             let (t0, t1) = if matches!(tangent_extents_meet(line.overlap, band), Ok(true)) {
-                table_reach = Some(touch_reach_of(&shared, &line.carrier, band).map_err(refused)?);
+                table_reach = Some(
+                    touch_reach_of(&shared, (&line.carrier, line.overlap), band)
+                        .map_err(refused)?,
+                );
                 line.overlap
             } else {
                 line.span
@@ -9694,7 +9718,8 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                     let (t0, t1) = crate::rim_wedge::Locus::<T>::period();
                     parting = tangent.2;
                     let circle = geom::Curve3::Circle(tangent.0);
-                    table_reach = Some(touch_reach_of(&shared, &circle, band).map_err(refused)?);
+                    table_reach =
+                        Some(touch_reach_of(&shared, (&circle, (t0, t1)), band).map_err(refused)?);
                     (circle, t0, t1, None, tangent.1, Some((t0, t1)))
                 }
                 Some((rim, identity)) => {
@@ -10927,7 +10952,7 @@ mod tests {
                 origin: Point3::new(turn.cos(), turn.sin(), 0.0),
                 dir: geom_core::UnitVec3::exact_z(),
             });
-            let reach = touch_reach_of(&faces, &line, band).unwrap();
+            let reach = touch_reach_of(&faces, (&line, (0.2, 0.8)), band).unwrap();
             match reach.across {
                 geom_brep::SharedRun::Arm(arm) => arm.beside().expect("a definite run").1.length(),
                 other => panic!("turned {turn}: the run did not read: {other:?}"),
@@ -10974,7 +10999,9 @@ mod tests {
             origin: Point3::new(1.0, 0.0, 0.0),
             dir: geom_core::UnitVec3::exact_z(),
         });
-        touch_reach_of(&faces, &line, band).unwrap().across
+        touch_reach_of(&faces, (&line, (0.2, 0.8)), band)
+            .unwrap()
+            .across
     }
 
     /// **A wall wrapping past half a turn reads its own run beside the
@@ -11098,7 +11125,9 @@ mod tests {
             let (cap, fcap) = sphere_cap(0.5, tol);
             let (w, fw) = wall(zs);
             let faces = faces_meet((&cap, fcap), (&w, fw), band).unwrap();
-            let run = touch_reach_of(&faces, &circle, band).unwrap().across;
+            let run = touch_reach_of(&faces, (&circle, (0.0, core::f64::consts::TAU)), band)
+                .unwrap()
+                .across;
             match run {
                 geom_brep::SharedRun::Arm(arm) => {
                     let run = arm.beside().expect("a definite run").1.length();
@@ -11135,7 +11164,9 @@ mod tests {
             for zs in [(0.0, 1e-2), (-1e-2, 0.0), (-1e-2, 1e-2)] {
                 let (w, fw) = wall(zs);
                 let faces = faces_meet((&cap, fcap), (&w, fw), band).unwrap();
-                let run = touch_reach_of(&faces, &circle, band).unwrap().across;
+                let run = touch_reach_of(&faces, (&circle, (0.0, core::f64::consts::TAU)), band)
+                    .unwrap()
+                    .across;
                 assert!(
                     matches!(run, geom_brep::SharedRun::Unread(said) if said == why),
                     "{what}, wall over z {zs:?}: the run refuses as unread ({}): {run:?}",
@@ -11316,8 +11347,8 @@ mod tests {
         )
     }
 
-    /// The run a pair reads across `locus`: its enclosure's far end, or
-    /// `None` where the faces meet only on it; panics on any other.
+    /// The run a pair reads across `locus`: a coaxial circle over its whole
+    /// turn, a ruling over the bore's heights, z ∈ [0.2, 0.8].
     fn run_across(
         (a, fa): (&Body<f64>, FaceKey),
         (b, fb): (&Body<f64>, FaceKey),
@@ -11325,7 +11356,12 @@ mod tests {
     ) -> geom_brep::SharedRun<f64> {
         let band = Band::linear(Tol::witness()).unwrap();
         let faces = faces_meet((a, fa), (b, fb), band).unwrap();
-        touch_reach_of(&faces, locus, band).unwrap().across
+        // A coaxial circle over its whole turn; a ruling over the bore's
+        // heights.
+        let span = locus
+            .as_line()
+            .map_or((0.0, core::f64::consts::TAU), |_| (0.2, 0.8));
+        touch_reach_of(&faces, (locus, span), band).unwrap().across
     }
 
     /// The far end of a definite run, panicking on any other reading.
@@ -11407,8 +11443,8 @@ mod tests {
     /// the tube south of it: against the wall over z ∈ [0, 0.2] the patch
     /// runs its 0.15 and the complement meets the wall only on the circle,
     /// and below the circle the other way round. A patch over
-    /// v ∈ [0.1, 0.4] does not reach the circle, and reads no run
-    /// ([`geom_brep::RunUnread::LocusOff`]); its complement holds the
+    /// v ∈ [0.1, 0.4] does not reach the circle and runs nowhere beside
+    /// it, so the pair meets only on the circle; its complement holds the
     /// circle and runs from 0.05, where the patch stands, to the wall's 0.2.
     /// Red where the face's side is not read off its step on the locus: the
     /// complement reads the patch's run.
@@ -11458,13 +11494,9 @@ mod tests {
             "the patch below"
         );
         near("the complement below", read(true, (0.0, 0.3), &below), 0.2);
-        let off = read(false, (0.1, 0.4), &above);
         assert!(
-            matches!(
-                off,
-                geom_brep::SharedRun::Unread(geom_brep::RunUnread::LocusOff)
-            ),
-            "a patch off the circle reads no run: {off:?}"
+            locus_only(&read(false, (0.1, 0.4), &above)),
+            "a patch off the circle runs nowhere beside it"
         );
         match read(true, (0.1, 0.4), &above) {
             geom_brep::SharedRun::Arm(arm) => {
@@ -11575,7 +11607,9 @@ mod tests {
         };
         let carrier = geom::Curve3::Line(line);
         let faces = faces_meet((&a, fa), (&b, fb), band).unwrap();
-        let whole = touch_reach_of(&faces, &carrier, band).unwrap().whole;
+        let whole = touch_reach_of(&faces, (&carrier, (0.2, 0.8)), band)
+            .unwrap()
+            .whole;
         // A sheet over the ruling, its near edge 0.01 past it toward
         // increasing `u` and its far edge over `far` across it the other
         // way.
@@ -11584,6 +11618,7 @@ mod tests {
                 across,
                 along,
                 travel,
+                pieces: Vec::new(),
             };
             let boundary = ChartBoundary {
                 loops: vec![vec![
@@ -11596,6 +11631,7 @@ mod tests {
                 along: AlongDomain::Hull,
                 along_tol: band.zero(),
                 left_is_plus: false,
+                locus_ends: None,
             };
             FaceRun::of_chart(Vec3::new(0.0, radius, 0.0), &boundary, (0.0, radius), band).unwrap()
         };

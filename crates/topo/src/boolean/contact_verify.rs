@@ -193,7 +193,8 @@ pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
     // The arms reach over the two faces' meet, as the glue door's and the
     // census's do; a face whose cover does not read refuses.
     let faces = super::faces_meet((a, fa), (b, fb), band).map_err(|_| super::MEET_UNREAD)?;
-    let reach = super::touch_reach_of(&faces, carrier, band).map_err(|_| super::MEET_UNREAD)?;
+    let reach =
+        super::touch_reach_of(&faces, (carrier, (t0, t1)), band).map_err(|_| super::MEET_UNREAD)?;
     Ok(tangent_locus_relation_within(
         face_a.expect_described(),
         face_a.sense(),
