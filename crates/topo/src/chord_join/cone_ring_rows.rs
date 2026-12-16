@@ -100,7 +100,11 @@ fn sheet_up_to(
         "a sheet's rulings run from {a0} to {a1}, in increasing azimuth"
     );
     // The loop rule ([`super::island_rows`]).
-    let (a0, a1) = if sense.same_sense() { (a0, a1) } else { (a1, a0) };
+    let (a0, a1) = if sense.same_sense() {
+        (a0, a1)
+    } else {
+        (a1, a0)
+    };
     let lo = 0.05;
     let mut body = Body::<f64>::new();
     let start = on_nappe(f, lo, a0);
@@ -320,8 +324,18 @@ fn a_cone_ring_run_winds_its_island_as_the_oracle_does() {
                     for (name, island, step) in islands(f, &surface) {
                         let island = if back { reversed(island) } else { island };
                         for r in 0..island.edges.len() {
-                            let want = oracle_winding(&surface, geom_brep::FaceSense::of_same_sense(sense), &island, r, step);
-                            let (mut body, face, key) = sheet(f, surface.clone(), geom_brep::FaceSense::of_same_sense(sense));
+                            let want = oracle_winding(
+                                &surface,
+                                geom_brep::FaceSense::of_same_sense(sense),
+                                &island,
+                                r,
+                                step,
+                            );
+                            let (mut body, face, key) = sheet(
+                                f,
+                                surface.clone(),
+                                geom_brep::FaceSense::of_same_sense(sense),
+                            );
                             let (run, closing) =
                                 run_from(&mut body, (face, key), (&island, false), r);
                             let spec = edge_spec(&mut body, key, &closing);

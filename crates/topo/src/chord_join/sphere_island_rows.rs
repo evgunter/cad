@@ -373,7 +373,11 @@ fn a_random_sphere_island_winds_as_its_stereographic_oracle_does() {
                     let m = first.carrier.mid_point(0.0, first.end);
                     let travel = first.carrier.deriv(0.5 * first.end);
                     let radial = (m - f.o) / r;
-                    let outward = geom_brep::OutwardNormal::from_chart(radial, geom_brep::FaceSense::of_same_sense(sense)).vec();
+                    let outward = geom_brep::OutwardNormal::from_chart(
+                        radial,
+                        geom_brep::FaceSense::of_same_sense(sense),
+                    )
+                    .vec();
                     let left = outward.cross(travel).normalize();
                     let x = m + left * (1e-4 * r);
                     let x = f.o + (x - f.o).normalize() * r;
@@ -382,7 +386,8 @@ fn a_random_sphere_island_winds_as_its_stereographic_oracle_does() {
                     } else {
                         Sign::Negative
                     };
-                    let (mut body, face, key) = sheet(s, geom_brep::FaceSense::of_same_sense(sense));
+                    let (mut body, face, key) =
+                        sheet(s, geom_brep::FaceSense::of_same_sense(sense));
                     assert_island_in_face(&body, face, s, &island);
                     let ring = empty_ring(&mut body, face, island.corners[c]);
                     let mut halves: Vec<crate::construction::MevCreated> = Vec::new();

@@ -753,7 +753,11 @@ fn apex_pair() -> (crate::body::Body<f64>, crate::body::Body<f64>) {
     let twin = wall.faces().map(|(k, _)| k).find(|&k| k != face).unwrap();
     wall.lifting_rechart_refusals_for_tests(|b| {
         b.set_face_surfaces_describing(
-            vec![crate::construction::Rechart::new(carrier, twin, geom_brep::FaceSense::ALONG)],
+            vec![crate::construction::Rechart::new(
+                carrier,
+                twin,
+                geom_brep::FaceSense::ALONG,
+            )],
             &[],
             tol,
         )

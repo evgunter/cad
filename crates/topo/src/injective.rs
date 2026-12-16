@@ -26196,8 +26196,14 @@ mod presentation_rows {
         ] {
             assert_eq!(
                 (
-                    read(&corner(forward, geom_brep::FaceSense::of_same_sense(sense)), wedge),
-                    read(&corner(forward, geom_brep::FaceSense::of_same_sense(sense)), opposite)
+                    read(
+                        &corner(forward, geom_brep::FaceSense::of_same_sense(sense)),
+                        wedge
+                    ),
+                    read(
+                        &corner(forward, geom_brep::FaceSense::of_same_sense(sense)),
+                        opposite
+                    )
                 ),
                 ("vacuous", "presented"),
                 "{what}: the reflex corner is the other three quadrants"
@@ -32346,9 +32352,21 @@ mod presentation_rows {
         let x = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
         let cell = ((0.69, 0.71), (0.1, 0.11));
         let side = |plus, sense| zero_on_disk(&disk(0.7, x, plus, sense), cell.0, cell.1);
-        assert_eq!(side(true, geom_brep::FaceSense::ALONG), Some(Side::XHi), "inside the circle");
-        assert_eq!(side(false, geom_brep::FaceSense::ALONG), Some(Side::XLo), "the rim run backward");
-        assert_eq!(side(true, geom_brep::FaceSense::AGAINST), Some(Side::XLo), "the sense flipped");
+        assert_eq!(
+            side(true, geom_brep::FaceSense::ALONG),
+            Some(Side::XHi),
+            "inside the circle"
+        );
+        assert_eq!(
+            side(false, geom_brep::FaceSense::ALONG),
+            Some(Side::XLo),
+            "the rim run backward"
+        );
+        assert_eq!(
+            side(true, geom_brep::FaceSense::AGAINST),
+            Some(Side::XLo),
+            "the sense flipped"
+        );
     }
 
     /// **A plane face's part of a cell beside its curved rim stops at the
@@ -43576,7 +43594,13 @@ mod presentation_rows {
             (true, false, false),
             (false, true, false),
         ] {
-            let b = vertex_quadrant(10, up, left, geom_brep::FaceSense::of_same_sense(sense), None);
+            let b = vertex_quadrant(
+                10,
+                up,
+                left,
+                geom_brep::FaceSense::of_same_sense(sense),
+                None,
+            );
             let beyond = if left { (1.0, 1.02) } else { (0.98, 1.0) };
             let short = if up { (0.46, 0.49) } else { (0.51, 0.54) };
             for (cell, mirrored_y, reach, what) in [
@@ -48432,8 +48456,16 @@ mod presentation_rows {
             Some(Side::XHi),
             "inside the oval's azimuth"
         );
-        assert_eq!(side(false, geom_brep::FaceSense::ALONG), Some(Side::XLo), "the edge run backward");
-        assert_eq!(side(true, geom_brep::FaceSense::AGAINST), Some(Side::XLo), "the sense flipped");
+        assert_eq!(
+            side(false, geom_brep::FaceSense::ALONG),
+            Some(Side::XLo),
+            "the edge run backward"
+        );
+        assert_eq!(
+            side(true, geom_brep::FaceSense::AGAINST),
+            Some(Side::XLo),
+            "the sense flipped"
+        );
         let b = spiric_face(true, geom_brep::FaceSense::ALONG);
         let Ok(Presentation::Of(q)) = on_wall(&s, &b, &local, (&[0], &[]), beside) else {
             panic!("presented beside the curve");
@@ -58124,7 +58156,12 @@ mod posed_rows {
             for de in [1.0, -1.0] {
                 for dn in [0.4, -0.4] {
                     for sense in [true, false] {
-                        let b = meridian_corner(phi, lat, (de, dn), geom_brep::FaceSense::of_same_sense(sense));
+                        let b = meridian_corner(
+                            phi,
+                            lat,
+                            (de, dn),
+                            geom_brep::FaceSense::of_same_sense(sense),
+                        );
                         let convex = (de > 0.0) == sense;
                         let cell = ((phi - 0.03, phi + 0.02), (lat - 0.02, lat + 0.03));
                         let face = if sense { Side::XHi } else { Side::XLo };

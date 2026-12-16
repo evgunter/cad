@@ -6110,13 +6110,16 @@ mod tests {
         );
         let vertices: Vec<VertexKey> = body.vertices.keys().collect();
         for sense in [true, false] {
-            body.set_face_sense(face, geom_brep::FaceSense::of_same_sense(sense)).unwrap();
+            body.set_face_sense(face, geom_brep::FaceSense::of_same_sense(sense))
+                .unwrap();
             let mut read = 0;
             for &v in &vertices {
                 let p = body.resolve_vertex_point(v, Proven);
                 let w = Vec3::new(p.x, p.y, 0.0).normalize();
                 let chart = w * alpha.cos() - Vec3::new(0.0, 0.0, alpha.sin());
-                let want = OutwardNormal::from_chart(chart, geom_brep::FaceSense::of_same_sense(sense)).vec();
+                let want =
+                    OutwardNormal::from_chart(chart, geom_brep::FaceSense::of_same_sense(sense))
+                        .vec();
                 for he in body.vertex_orbit_linked(v) {
                     match sector_face(&body, Operand::B, v, he, band()) {
                         Ok((f, n)) if f == face => {

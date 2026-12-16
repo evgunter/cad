@@ -1488,7 +1488,11 @@ fn a_section_rechart_of_an_arc_past_a_turn_is_a_kernel_bug() {
     let (mut body, split) = pillow_with_an_arc_past_a_turn(tol, 10.0 * tol.k() * tol.eps());
     let other = other_face(&body, &split);
     let onto = body.get_face(other).unwrap().surface;
-    let charts = vec![crate::attach::Rechart::shared(onto, split.face, geom_brep::FaceSense::ALONG)];
+    let charts = vec![crate::attach::Rechart::shared(
+        onto,
+        split.face,
+        geom_brep::FaceSense::ALONG,
+    )];
     let stranded = body.stranded_by(&charts).unwrap();
     let restated =
         crate::splitting::finish::section_plane_restatements(&body, split.face, &stranded);

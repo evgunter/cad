@@ -780,7 +780,9 @@ fn a_pending_wall_is_refused_at_rest() {
     // Lifts RechartStrandsDescriptions: the pending wall is the at-rest gate's input; its edges are not the row.
     b.set_face_surface_unvouched_for_tests(
         face,
-        topo::construction::FaceSurface::Pending { sense: geom_brep::FaceSense::ALONG },
+        topo::construction::FaceSurface::Pending {
+            sense: geom_brep::FaceSense::ALONG,
+        },
     )
     .unwrap();
     let errors = topo::finish(topo::Built::of(b), Tol::witness())

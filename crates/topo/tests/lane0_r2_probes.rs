@@ -81,8 +81,14 @@ fn approx_seed<T: Decide>() -> (Body<T>, FaceKey) {
         &bowed_offset_fitted(),
         geom_core::Tol::witness(),
     );
-    body.set_face_surface(created.face, FaceSurface::Slot { slot, sense: geom_brep::FaceSense::ALONG })
-        .expect("the seed face takes a fresh surface");
+    body.set_face_surface(
+        created.face,
+        FaceSurface::Slot {
+            slot,
+            sense: geom_brep::FaceSense::ALONG,
+        },
+    )
+    .expect("the seed face takes a fresh surface");
     (body, created.face)
 }
 

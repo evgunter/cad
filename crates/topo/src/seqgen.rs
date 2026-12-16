@@ -258,7 +258,9 @@ fn mfkrh_plug_by(
     tol: Tol,
 ) -> crate::euler_kill::MfkrhCreated {
     match door {
-        Door::KeysOnly => body.mfkrh_plug(ring, geom_brep::FaceSense::of_same_sense(GENERATOR_SENSE)),
+        Door::KeysOnly => {
+            body.mfkrh_plug(ring, geom_brep::FaceSense::of_same_sense(GENERATOR_SENSE))
+        }
         Door::Minting => body.mfkrh_minting(
             ring,
             crate::euler::FaceSurface::Pending {
@@ -1408,7 +1410,11 @@ fn assert_run_site_refuses(body: &Body<f64>, he1: HalfEdgeKey, point: Point3<f64
 pub(crate) fn apply(body: &mut Body<f64>, choice: OpChoice, counter: &mut u32, tol: Tol) {
     match choice {
         OpChoice::Mvfs => {
-            body.mvfs(next_point(counter), geom_brep::FaceSense::of_same_sense(GENERATOR_SENSE)).unwrap();
+            body.mvfs(
+                next_point(counter),
+                geom_brep::FaceSense::of_same_sense(GENERATOR_SENSE),
+            )
+            .unwrap();
         }
         OpChoice::MevLone(l) => {
             body.mev_line(MevSite::Lone { r#loop: l }, next_point(counter), tol)
@@ -1514,7 +1520,12 @@ pub(crate) fn roundtrip(
     match choice {
         // ---- make ∘ kill: the created keys address the inverse. ----
         OpChoice::Mvfs => {
-            let created = body.mvfs(next_point(counter), geom_brep::FaceSense::of_same_sense(GENERATOR_SENSE)).unwrap();
+            let created = body
+                .mvfs(
+                    next_point(counter),
+                    geom_brep::FaceSense::of_same_sense(GENERATOR_SENSE),
+                )
+                .unwrap();
             body.kvfs(created.solid).unwrap();
         }
         OpChoice::MevLone(l) => {
@@ -1647,7 +1658,8 @@ pub(crate) fn roundtrip(
             let point = body.get_vertex(vertex).expect("resolves").point;
             let coords = *body.get_point(point).expect("resolves");
             body.kvfs(solid).unwrap();
-            body.mvfs(coords, geom_brep::FaceSense::of_same_sense(GENERATOR_SENSE)).unwrap();
+            body.mvfs(coords, geom_brep::FaceSense::of_same_sense(GENERATOR_SENSE))
+                .unwrap();
         }
         OpChoice::Kev(he) => {
             let he_data = body.get_half_edge(he).expect("resolves").clone();

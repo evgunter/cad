@@ -606,7 +606,12 @@ fn a_tangency_along_a_line_glues_with_both_cover_directions() {
         crate::body::Body<f64>,
     )> = Vec::new();
     for (what, va, other, vb) in fixtures {
-        let (a, wall) = sheet(CylFrame::canonical(1.0), (-0.5, 0.5), va, geom_brep::FaceSense::ALONG);
+        let (a, wall) = sheet(
+            CylFrame::canonical(1.0),
+            (-0.5, 0.5),
+            va,
+            geom_brep::FaceSense::ALONG,
+        );
         let b = match other {
             None => brick::<f64>((1.0, 2.0), (-0.5, 0.5), vb, tol()),
             Some((frame, us)) => sheet(frame, us, vb, geom_brep::FaceSense::AGAINST).0,

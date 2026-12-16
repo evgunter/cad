@@ -641,7 +641,12 @@ fn a_chords_outward_normal_agrees_with_its_carriers() {
                         let outward = -(Z.cross(h));
                         let bend = if into { -outward } else { outward };
                         let surface = carrier.surface(p, bend, 1.0);
-                        let m = geom_brep::implicit_outward_normal(&surface, geom_brep::FaceSense::of_same_sense(into), p).vec();
+                        let m = geom_brep::implicit_outward_normal(
+                            &surface,
+                            geom_brep::FaceSense::of_same_sense(into),
+                            p,
+                        )
+                        .vec();
                         let ruled = Ruled {
                             surface,
                             sense: geom_brep::FaceSense::of_same_sense(into),

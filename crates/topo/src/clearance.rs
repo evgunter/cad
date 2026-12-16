@@ -11449,7 +11449,12 @@ mod seated_windows {
                             let what = format!("{lane} frame {fi} {us:?} sense={sense} rev={rev}");
                             let mut body = crate::Body::<T>::new();
                             let face = cyl_wall_sheet(&mut body, frame, us, vs, tol);
-                            set_sheet_sense(&mut body, face, geom_brep::FaceSense::of_same_sense(sense), tol);
+                            set_sheet_sense(
+                                &mut body,
+                                face,
+                                geom_brep::FaceSense::of_same_sense(sense),
+                                tol,
+                            );
                             let body = if rev { body.revert().unwrap() } else { body };
                             let w = super::window_of(&body, face, Which::First, None).unwrap();
                             assert!(

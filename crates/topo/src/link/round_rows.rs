@@ -93,7 +93,11 @@ fn a_round_offset_and_its_least_along_a_segment_meet_a_dense_walk() {
         let cyl = k % 2 == 0;
         let convex = (k / 2) % 2 == 0;
         let (c, a, radius) = (point(&mut r, 2.0), unit(&mut r), r.log_uniform(0.05, 3.0));
-        let round = Round::of(&surface::<f64>(cyl, c, a, radius), geom_brep::FaceSense::of_same_sense(convex)).expect("round");
+        let round = Round::of(
+            &surface::<f64>(cyl, c, a, radius),
+            geom_brep::FaceSense::of_same_sense(convex),
+        )
+        .expect("round");
         let q = point(&mut r, 3.0);
         let want = written(cyl, convex, c, a, radius, q);
         let at = round.offset(q).expect("off the axis");
@@ -136,7 +140,11 @@ fn a_round_offset_and_its_least_along_a_segment_meet_a_dense_walk() {
         // The Interval lane over a box of 1e-9 about each input.
         let wide = |v: f64| Interval::from_bounds(v - 1e-9, v + 1e-9);
         let wp = |q: Point3<f64>| Point3::new(wide(q.x), wide(q.y), wide(q.z));
-        let iround = Round::of(&surface::<Interval>(cyl, c, a, radius), geom_brep::FaceSense::of_same_sense(convex)).expect("round");
+        let iround = Round::of(
+            &surface::<Interval>(cyl, c, a, radius),
+            geom_brep::FaceSense::of_same_sense(convex),
+        )
+        .expect("round");
         let ig = iround
             .lowest_on((wp(x0), wp(x1)))
             .expect("an enclosure off the axis");
@@ -151,7 +159,11 @@ fn a_round_offset_and_its_least_along_a_segment_meet_a_dense_walk() {
                 Dual::constant(q.z),
             )
         };
-        let dround = Round::of(&surface::<Dual<f64>>(cyl, c, a, radius), geom_brep::FaceSense::of_same_sense(convex)).expect("round");
+        let dround = Round::of(
+            &surface::<Dual<f64>>(cyl, c, a, radius),
+            geom_brep::FaceSense::of_same_sense(convex),
+        )
+        .expect("round");
         let dg = dround.lowest_on((dp(x0), dp(x1))).expect("off the axis");
         if (dg.value - got).abs() > 1e-12 || !dg.deriv.is_finite() {
             bad.push(format!("dual reads {dg:?}, f64 {got}"));
@@ -550,8 +562,16 @@ fn a_rounds_least_carries_its_total_derivative() {
     let mut bad = Vec::new();
     for (cyl, convex) in [(false, true), (false, false), (true, true), (true, false)] {
         let what = format!("cylinder {cyl}, convex {convex}");
-        let round = Round::of(&surface::<f64>(cyl, c, a, 1.0), geom_brep::FaceSense::of_same_sense(convex)).expect("round");
-        let dround = Round::of(&surface::<Dual<f64>>(cyl, c, a, 1.0), geom_brep::FaceSense::of_same_sense(convex)).expect("round");
+        let round = Round::of(
+            &surface::<f64>(cyl, c, a, 1.0),
+            geom_brep::FaceSense::of_same_sense(convex),
+        )
+        .expect("round");
+        let dround = Round::of(
+            &surface::<Dual<f64>>(cyl, c, a, 1.0),
+            geom_brep::FaceSense::of_same_sense(convex),
+        )
+        .expect("round");
         let at = |h: f64| {
             round
                 .lowest_on((x0 + d0 * h, x1 + d1 * h))

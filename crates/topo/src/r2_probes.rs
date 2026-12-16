@@ -92,8 +92,13 @@ fn r2_membership_near_the_kiss_is_the_crescent_and_reverts_to_its_complement() {
     let s_inner = sense_of(&p.body, p.face_side[2]);
     let s_outer = sense_of(&p.body, p.face_side[0]);
     let material = |q: Point3<f64>, si: bool, so: bool| {
-        material_side(geom_brep::FaceSense::of_same_sense(si), geom_brep::implicit_residual(&inner, q))
-            && material_side(geom_brep::FaceSense::of_same_sense(so), geom_brep::implicit_residual(&outer, q))
+        material_side(
+            geom_brep::FaceSense::of_same_sense(si),
+            geom_brep::implicit_residual(&inner, q),
+        ) && material_side(
+            geom_brep::FaceSense::of_same_sense(so),
+            geom_brep::implicit_residual(&outer, q),
+        )
     };
     // x = 0.1 off the kiss: the crescent there is y ∈ (x²/4, x²/2) =
     // (0.0025, 0.005). Midpoint 0.00375 is material; 0.001 (below the

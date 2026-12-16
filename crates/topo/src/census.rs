@@ -17676,7 +17676,12 @@ mod tests {
                 tol,
             );
             crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
-            set_sheet_sense(&mut body, wall, geom_brep::FaceSense::of_same_sense(pin), tol);
+            set_sheet_sense(
+                &mut body,
+                wall,
+                geom_brep::FaceSense::of_same_sense(pin),
+                tol,
+            );
             // Away from a pin's material along each axis is the normal's
             // sign; away from a bore's, its opposite. `flip_y` turns the
             // y edge the other way.
@@ -23421,8 +23426,18 @@ mod same_solid_tangent_lines {
         let (fa, _) = cyl_wall_sheet_keyed(&mut body, a, CylKey::Bare, (-ua, ua), (0.0, 1.0), tol);
         let (fb, _) = cyl_wall_sheet_keyed(&mut body, b, CylKey::Bare, (-ub, ub), (0.2, 0.8), tol);
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
-        crate::test_support_fixtures::set_sheet_sense(&mut body, fa, geom_brep::FaceSense::of_same_sense(sense_a), Tol::witness());
-        crate::test_support_fixtures::set_sheet_sense(&mut body, fb, geom_brep::FaceSense::of_same_sense(sense_b), Tol::witness());
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            fa,
+            geom_brep::FaceSense::of_same_sense(sense_a),
+            Tol::witness(),
+        );
+        crate::test_support_fixtures::set_sheet_sense(
+            &mut body,
+            fb,
+            geom_brep::FaceSense::of_same_sense(sense_b),
+            Tol::witness(),
+        );
         if one_solid {
             body.merge_all_solids().unwrap();
         }

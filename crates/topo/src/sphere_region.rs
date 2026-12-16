@@ -865,10 +865,19 @@ mod tests {
                 "hemisphere ringed beside its great rim",
                 ringed(FRAC_PI_2, pole_at(1.4, 0.3), 0.1),
             );
-            push("tiny cap", face(geom_brep::FaceSense::of_same_sense(sense), rim(1e-4, x, 1, f(true), 1)));
+            push(
+                "tiny cap",
+                face(
+                    geom_brep::FaceSense::of_same_sense(sense),
+                    rim(1e-4, x, 1, f(true), 1),
+                ),
+            );
             push(
                 "all but a tiny cap",
-                face(geom_brep::FaceSense::of_same_sense(sense), rim(1e-4, x, 1, f(false), 1)),
+                face(
+                    geom_brep::FaceSense::of_same_sense(sense),
+                    rim(1e-4, x, 1, f(false), 1),
+                ),
             );
         }
         for (what, region) in shapes {
@@ -1793,7 +1802,14 @@ mod tests {
         turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
     ) -> (SphereFaceRegion<T>, faces::Shape) {
         let shape = faces::lune(1.0, w_deg.to_radians(), core::f64::consts::FRAC_PI_2, false);
-        let region = faces::build::<T>(&shape.specs, 0.0, SLIM_CENTRE, SLIM_RADIUS, geom_brep::FaceSense::ALONG, turn);
+        let region = faces::build::<T>(
+            &shape.specs,
+            0.0,
+            SLIM_CENTRE,
+            SLIM_RADIUS,
+            geom_brep::FaceSense::ALONG,
+            turn,
+        );
         (region, shape)
     }
 
@@ -1883,8 +1899,14 @@ mod tests {
             let (mut settled, mut agreed) = (0, 0);
             for shape in &shapes {
                 for sense in [true, false] {
-                    let region =
-                        faces::build::<T>(&shape.specs, 0.0, SLIM_CENTRE, SLIM_RADIUS, geom_brep::FaceSense::of_same_sense(sense), turn);
+                    let region = faces::build::<T>(
+                        &shape.specs,
+                        0.0,
+                        SLIM_CENTRE,
+                        SLIM_RADIUS,
+                        geom_brep::FaceSense::of_same_sense(sense),
+                        turn,
+                    );
                     for &q in &queries {
                         let (inside, d) = (shape.truth)(q);
                         if d * SLIM_RADIUS <= 20.0 * band.escalate() {

@@ -21,7 +21,13 @@ fn circle_crossings(
     band: Band,
 ) -> Result<Vec<Crossing<f64>>, TraceFault> {
     let circle = (center, axis, u_ref * radius);
-    circle_crossings_to(surface, geom_brep::FaceSense::of_same_sense(sense), circle, band, |_| None)
+    circle_crossings_to(
+        surface,
+        geom_brep::FaceSense::of_same_sense(sense),
+        circle,
+        band,
+        |_| None,
+    )
 }
 
 fn band() -> Band {
