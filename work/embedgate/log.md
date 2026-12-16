@@ -660,3 +660,5 @@ Two designers weighed this and agree. A face–face record inside one solid is r
   - (2) A dedicated scoped meter, !Send.
   - (3) The DESIGN clause, for Ev.
   - It supports A's separate completeness fork. Waiting for A's round 1.
+- 2026-12-16 21:35Z (orchestrator): designer A, round 1. It moved to non-convergence: on 678 samples, cells at 0.2α of the local wedge still split at depth 40–49, on both branches, away from the cut. That is a symmetric departure defect, undiagnosed. A also moved to the k_stats frame and dropped its clause.
+  - The two crossed on every point. Point 1 is settled on A's measurement unless a flaw shows. Round 2 sent on point 1, the meter's home and the clause.
