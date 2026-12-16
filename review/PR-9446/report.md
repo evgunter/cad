@@ -1,8 +1,72 @@
 # Review of PR 9446 (ONEROUND `loop-stops`)
 
-Frozen head `1c4bafa06e914124112cc57478fd81a8abc13ace` (checked out, `git rev-parse HEAD` agreed).
-Base for comparisons: the merge base with `origin/main`, `065417abc367`, in its own
-worktree and target dir. Tier: single FULL review.
+**Re-frozen head `5f67e2fe47072c64e0476fac77908f023ebe26e3`** (orchestrator, after the first
+pass). The first pass reviewed `1c4bafa06e914124112cc57478fd81a8abc13ace`. The delta
+(`git diff 1c4bafa06e 5f67e2fe47`) touches only `edge_nurbs.rs` (a test row and a `cfg(test)`
+mutant hook), `pcurve_cache/mutants.rs`, `step-import/src/build.rs` and step-import's
+`recourse_roster`. It touches neither projector, `Held`, nor any other file this review
+executed against. So every finding and measurement below the delta section carries over
+unchanged. I checked out `5f67e2fe47` for the delta work. Base for comparisons: the merge
+base with `origin/main`, `065417abc367` (the same for both heads), in its own worktree and
+target dir. Tier: single FULL review. Hosted run of record: 49729736222 (closure
+49729736205).
+
+## Delta: 1c4bafa06e → 5f67e2fe47
+
+- **D1. C4 is now pinned at the default ε. Stands (executed).**
+  `edge_nurbs::tests::a_crossing_node_stands_on_its_knot_line` passes on the head. Three
+  mutants each turn it red, and the other 32 `edge_nurbs::` rows stay green:
+  - the implementer's `PCERT_RADIAL_PAIR_MUTANT=crossing-unheld`;
+  - my H3, the hold written to the wrong axis;
+  - my H4, the node taken from the near side at `lo`.
+
+  NOTE 7's scope remark stands: the hold still fires at every line below C5, and the body
+  still says C0. Its "only an ε 1e-12 run guards it" part is closed by this row.
+- **D2. MINOR 9 (new). The step-import gate `STEP_SPLINE_FOOT` can't go red in either direction.**
+  `crates/step-import/src/build.rs` `spline_param`. Confidence: **sure** (demonstrated).
+  Head: step-import's whole suite, 519 of 519, passes.
+  - S1 (`spline_param` takes any stopped iterate, which is the first pass's behaviour):
+    519/519 pass.
+  - S2 (`spline_param` takes no stopped iterate, which is base's behaviour): 519/519 pass.
+
+  The fix reads right (`read_stopped` at the file's band, else `None` as on base). But no
+  row exercises a stopped projection on any of the six readers (`running_with`, `span_on`,
+  `root_on`, `settled_foot`/`footed`, `runs_along`). "Finding, fixed here before review" was
+  not found by a test, and nothing would notice its reversal.
+- **D3. The fix bands only the stopped arm. MAJOR 1 still reaches these readers through the settled arm.**
+  Confidence: **likely** (by inspection). `read_stopped` returns a settled `Ok` untouched. A
+  cycle settled on a non-foot (MAJOR 1) therefore still hands `param_at` a wrong parameter
+  with no band reading. Then `running_with` reads the tangent there and decides
+  `STEP_BUILT_SENSE` on it, and `on_description` checks the locus, not the sense. My on-curve
+  battery found 0 such settles from the sweep seed that `param_at` uses (it calls
+  `project()`), so I did not reproduce a wrong sense. `spline_end_param` (seeded at the
+  domain ends, untouched by the delta) is where the battery found them: 7621 settles off
+  the point.
+- **D4. The body's new "Read by" column, checked entry by entry (read).**
+  - `placed_foot` → limb 1 / limb 2: holds.
+  - `spline_gap` → "each caller's decision at the file's band": holds for `description_gap`,
+    the nearest component, `rebuilt_in_surface` and the two `held_gap` reads at 1241/1262.
+    But `held_gap` at 347 is **reported, not decided**:
+    `NormalizationKind::CarrierBuilt { moved_by }`. A stopped upper bound becomes the
+    reported "moved by" figure with no band reading. NOTE, **likely**.
+  - MINOR 5 stands. "Any other reading refuses, as base's ∞ did" is accurate, but the
+    refusal is `EvidenceMiss`, definite, so (iv)'s "ends as its undecided sibling does" is
+    still not met.
+  - `knot_split`: holds.
+  - topo `spline_wall` → `paths` decides each foot at `split_ring_path_wall_foot`: holds.
+    `has_foot` (`chord_join.rs` `arriving`) now answers yes for any stopped iterate however
+    far off. That only defers the refusal to `paths`. NOTE, **unsure** whether a different
+    refusal story results.
+- **D5. The body now justifies cycle-settling.** It says that with cycles stopped short,
+  about 15 off-surface rows refused on their stand-off. That is the implementer's own
+  measurement of MAJOR 1's trade-off. It confirms that the choice is a design question
+  (settle a cycle as a foot, or stop it and read it at the band), not a free fix.
+- **D6. CI.** 49729736222 is green step by step: lint, test (kernel) with its 1e-6/1e-12
+  step, the slow set, mesh, corrupt input, `gate ok`. Closure 49729736205 is green. Demos
+  were again skipped by the change filter; the delta changes no public signature, and my
+  clippy of tour and wild on the first head stands.
+- The verdict is unchanged: **NOT-MERGEABLE-AS-IS** (MAJOR 1 and MAJOR 2 untouched by the
+  delta).
 
 ## VERDICT: NOT-MERGEABLE-AS-IS
 
@@ -347,7 +411,8 @@ Questions exercised: Q1, Q2, Q3, Q4, Q5, Q6, Q7, Q8 (Q8 on `projection_policy.rs
 - **Idiom and structure: 3.** `Held` is small and clear, and `ProjectionStop` is a good
   closed type. The two projector bodies stay copies, the zero-step rule duplicates the
   cycle rule, and `read_stopped`'s shape follows the gate rather than the domain.
-- **Test quality: 2.** The km rows pin the gain. Nothing pins the cycle rule, the foot pick
+- **Test quality: 2** (unchanged by the delta: the new crossing row is good, the step-import
+  gate has none). The km rows pin the gain. Nothing pins the cycle rule, the foot pick
   or the best-iterate pick (M1, M2, M3, M5 survive). No row exercises a non-foot cycle or a
   near-surface point at 100–400 m. The `PastTheBand` predicate accepts both arms. The
   re-pinned fuzz row lost its F1X guard.
@@ -383,6 +448,11 @@ Read only:
 - The bounds gate header.
 - PR 7131's mutant patch.
 - The filed SSIARITH row.
+
+Delta executed on `5f67e2fe47`:
+- the crossing row: head pass; `crossing-unheld`, H3 and H4 red.
+- step-import's whole suite: head 519/519; S1 519/519; S2 519/519.
+- CI 49729736222 and closure 49729736205 read.
 
 Not done: the four-ε full re-counts, `certify.rs` read whole, and a surface macro-cycle
 reproduction.
