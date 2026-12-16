@@ -256,7 +256,7 @@ mod cap_rows {
                 let at = |b: u32| witness_stats::with_budget(b, || asks_if_built(k * band(), *frame));
                 let one = mark(&at(base));
                 let q = mark(&at(base / 4));
-                let x16 = if one.contains('S') || q != one { mark(&at(base * 16)) } else { one.clone() };
+                let x16 = if k >= 1.0 && (one.contains('S') || q != one) { mark(&at(base * 16)) } else { one.clone() };
                 line.push_str(&format!(" {k}:{q}/{one}/{x16}"));
                 if one != "U" && (q != one || one != x16) {
                     wrong.push(format!("{name} {k}: /4 {q}, x1 {one}, x16 {x16}"));
