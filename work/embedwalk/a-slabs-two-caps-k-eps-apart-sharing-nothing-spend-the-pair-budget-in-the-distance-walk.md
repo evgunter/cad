@@ -72,10 +72,19 @@ faces that share nothing, left undecided below, has its least distance
 read as one bracket (`clearance::least_distance`), refined against the
 band over the pair's own cells. The bracket has a budget of its own
 (`DEFAULT_MAX_BRACKET_PAIRS`) and stops on `geom_brep::descent`'s stall.
-A bracket wholly past the band parts the pair. One in the band, or
-holding its edge and no longer narrowing, refuses typed as
-`EngineRefusal::BandGap` and carries the bracket. Neither spends the
-walk's pair budget. Pinned by `topo` `share_nothing_rows`.
+It reads the three outcomes of `[tolerance.measure]`, and none of them
+spends the walk's pair budget:
+- a bracket wholly past the band parts the pair;
+- one wholly in the band, or holding its edge and no longer narrowing,
+  refuses typed as `EngineRefusal::BandGap`, carrying the bracket;
+- one still straddling the edge with its lower end in the band when
+  its own budget runs out is undecided at the budget, and refuses
+  `EngineRefusal::BracketBudget`, carrying the bracket.
+
+Pinned by `topo` `share_nothing_rows` and `clearance::bracket_rows`.
+The upper end's slow narrowing, which leaves some pairs in the band
+at the bracket's budget or with a loose upper end, is
+`the-share-nothing-brackets-upper-end-narrows-only-with-its-cells-so-in-band-pairs-refuse-at-its-budget-or-a-loose-edge`.
 
 What the three witnesses read on `embedgate/gate` `9cc11090d2` with the
 bracket carried onto it (`embedwalk/slab-caps-probe-gate2`, MEASUREMENT
