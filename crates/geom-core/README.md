@@ -14,7 +14,7 @@ did not ask it to.
 | The ring and its instantiations | `src/real.rs`, `src/dual.rs`, `src/interval.rs`, `src/sym.rs`, `src/k_stats.rs` (the `Probe` recorder) |
 | Decisions and tolerance | `src/predicate.rs`, `src/tolerance.rs`, `src/bit_identity.rs` |
 | Refusal text | `src/told.rs` (`Told`, the told quantity a refusal's payload holds and a sentence quotes, and `Compared`, two of them told in their order: "A number told to a person" below), `src/readable.rs` (`Readable`, an `f64` spelled exactly, for text that must read back) |
-| Exact arithmetic | `src/exact.rs` (`two_sum`, the error-free transform a structural door decides a real identity with) |
+| Exact arithmetic | `src/exact.rs` (`two_sum`, the error-free transform a structural door decides a real identity with; `Expansion`), `src/exact/dyadic.rs` (`Dyadic`, an exact `m · 2^e`, and `decompose`, the home of an `f64`'s decode; the readers still on their own bits are listed in `work/tesslane/test-only-f64-decodes-read-their-own-bits.md` and `work/tesslane/quantitys-f64-decode-sits-below-its-home.md`), `src/exact/ring.rs` (`ExactRing`, the ring an exact predicate is evaluated in, and `det3`, the one body of every orientation determinant) |
 | Linear algebra | `src/linalg.rs`, `src/linalg/` |
 | The planar arc carrier | `src/arc.rs` (`Arc2`: centre, radius and signed sweep, the one arc value `profile` and `geom-brep` share, and its one evaluation) |
 | Two coplanar circles | `src/arc/pair.rs` (`Circles`: the identity, external, reach, internal, nesting and secant margins and the radical foot and half-chord, from one `d`, `r₁ + r₂` and `r₁ − r₂`; `CirclesAt`, and `Circles2` in the plane: the foot and the chord's ends placed at the centres) |
@@ -669,19 +669,27 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   plus two vectors times two functions of its parameter, and every
   reading of where the conic is (at a parameter, along it, or of a
   point against it) is read from that position. Its centre is a datum
-  of the whole conic, stored or derived. No
+  of the whole conic, stored or derived. A rounding bound is not a
+  value a site holds: at `f64` nothing reads, combines or decides one.
+  What must account for rounding is evaluated at `Interval`, whose
+  enclosure is the bound. No
   `Margin` door takes hand-written slack. The backstop is a
   tree gate on bare `f64::EPSILON` and on every use of
   `running`'s charge doors (its `pub` items, and every call of a
   `with_…` method that adds a charge to a `Rounded`'s bound) outside
-  this crate. Every
-  site is a listed entry with its reason: in production, a formula or a
-  stored form owed a re-posing, an error-free transformation, or
-  test-support code; in a test, its oracle. An entry whose site has gone
-  must be dropped. A count
-  raised beside a new site is held only by review, not against the
-  merge base
-  (`work/ciw/the-bare-rounding-list-rises-in-the-diff-that-adds-its-site.md`).
+  this crate, in production code. Every
+  site carries a marker with its class and reason: a formula or a
+  stored form owed a re-posing, a pose read at rounding's zero, a conic
+  charged from its far centre, an error-free transformation, or a door
+  that forms no charge of its own. A marker whose site has gone must be
+  removed. A test's reading of the unit roundoff is its oracle, and is
+  not scanned.
+- **Where an iteration stops.** An iteration whose progress the spacing
+  of floats ends stops on its own progress, read off its iterates; its
+  refusal names the stop that ended it. The spacing of adjacent floats
+  at a coordinate is a fact about representable numbers, which a site
+  may hold and compare exactly; a count of spacings standing for a
+  computation's error is an estimate, which no site holds.
 - **A verdict's lever arm** (`Lever<T>`, the arm of
   `Margin::levered`). It is the length at which a tilt (a sine, a
   cosine, an angle between directions) displaces the geometry it
@@ -713,20 +721,28 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   form (an apex, a centre) is read there, and a datum free along an
   axis is read at the middle of the extent's window along it. Its
   lever is the extent's far distance from that point; the least over
-  all points is not owed. A verdict on the turn between two directions
-  out of one point, each with its own extent, when used over the part
-  where both run, is levered at the lesser of the two extents' far
-  distances from that point, each read from below and from above. A
-  verdict used over more or less reads the extent it is used over. A
-  direction drawn between them has no extent of its own, and a verdict
-  on it reads the extent it is used over: that same part, or the face
-  the direction lies in. That point is the origin of a tilt bound,
+  all points is not owed. That point is the origin of a tilt bound,
   not a claim about the entity: any point is sound provided the datum
   and its lever are read at the same one, so a record whose verdicts
   all read from one point over one extent may hold that extent's lever,
   read from below and from above, and a record whose verdicts read from
   different points, or are used over different extents, holds its
   region, not a lever.
+  A lever read from one point is known from another only to within the
+  distance between the two, and a datum read at the first has their
+  offset as a term of its reading at the second, in metres.
+  - *Two directions.* A verdict on the turn between two directions out
+    of one point, each with its own extent, when used over the part
+    where both run, is levered at the lesser of the two extents' far
+    distances from that point, each read from below and from above. A
+    verdict used over more or less reads the extent it is used over.
+  - *A direction drawn between two such directions* has no extent of
+    its own, and a verdict on it reads the extent it is used over, as
+    far as that runs along the direction. Inside the wedge of two
+    extents that is the segment joining their far points, each read
+    from below and from above, and not their lesser; turned outside it
+    (a corner past half a turn), that same part; else the face the
+    direction lies in, or, for a cone's axis, its rulings.
 - **The session box** is one predicate over the region a piece of
   geometry occupies, never a carrier's stored terms. The region is read
   from outside as its cover, and from inside off points known to lie on
@@ -737,6 +753,24 @@ session box, and its conditioning by the carriage that consumes it. A formula th
   asks it, before anything is decided on that region: certification asks
   it of an edge with its ends, the finished-body gate of a body's faces,
   and the door that stands a body by a map of that body where it stands.
+- **A stored frame.** A rigid motion stores three axes and an origin,
+  and at `f64` the axes are never exactly orthonormal. The frame means
+  the rotation nearest them (the orthogonal factor of their polar
+  decomposition), and nothing measures how far they sit from it: at
+  `f64` a reader reads the stored axes as that rotation, and at
+  `Interval` the frame is the enclosure of it. A mint whose arithmetic
+  can add stretch (a product of two motions, a carrier's frame moved by
+  one, a spin) takes one step toward that rotation,
+  `M − ½·M·(MᵀM − I)`, which over the reals leaves it where it was. A
+  mint that rounds nothing (a translation, a product with a factor
+  whose entries are each exactly 0 or ±1) stores what it computed, and
+  at an enclosure scalar a product is kept as computed. No slot of a
+  frame is its axis more than another, so two frames that stored one
+  direction bit for bit need not after a move: that they share it is
+  held by their construction, or decided at the band. No door takes
+  twelve numbers for a rigid motion. One is made by a construction (an
+  axis and an angle; an origin, an axis and a reference direction; an
+  aim), so a mirror, a scale or a shear has no spelling.
 - **The Interval lane** makes an ill-posed formula loud (its
   enclosure lands in the band, which is terminal); it does not certify
   around it.

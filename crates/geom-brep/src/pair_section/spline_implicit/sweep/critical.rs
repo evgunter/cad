@@ -40,6 +40,10 @@
 //! A box over a knot reads the jets of every span it touches, hulled, so
 //! a box at a knot reads a hull the Krawczyk test may not fit, and its
 //! cell is halved on.
+//!
+//! The crease pass's readings live here too, through the same jet: `φ`
+//! and its slope along a piece of a crease line ([`along_line`]), and
+//! `φ` at a crossing of two ([`at_crossing`]).
 
 use geom_core::interval::certification::Certification;
 use geom_core::{Band, Bounds, Interval, MarginDiag, Vec3};
@@ -182,15 +186,10 @@ pub(super) fn at_crossing(
     phi: Phi<'_>,
     (u, v): (f64, f64),
 ) -> Interval {
-    let r = Interval::refused();
-    let p = UvWindow::new(u, u, v, v)
-        .and_then(|w| boxes.point_over(w))
-        .unwrap_or_else(|| geom_core::Point3::new(r, r, r));
-    let q = phi.framed(crate::ssi::enclose::Box3 {
-        x: p.x,
-        y: p.y,
-        z: p.z,
-    });
+    let q = phi.framed(
+        UvWindow::new(u, u, v, v)
+            .map_or_else(crate::ssi::enclose::refused_box, |w| boxes.points_box(w)),
+    );
     phi.floor_metres(phi.value(q), q)
 }
 
@@ -205,7 +204,10 @@ pub(super) enum Point {
     /// point and frame are read over the box it settles to, from a
     /// narrower cell), or a node whose frame does not read over that box.
     Open,
-    /// A zero proved alone but not decided, at this chart point.
+    /// A zero proved alone, its value in band but not decided zero, at
+    /// this chart point: the band's escalation.
+    InBand((f64, f64), geom_core::Indeterminate),
+    /// A zero proved alone but not decided otherwise, at this chart point.
     Undecided((f64, f64)),
 }
 
@@ -224,6 +226,7 @@ pub(super) fn decide(
         Isolated::NoZero | Isolated::Unproved | Isolated::Unsettled(_) | Isolated::Past => {
             return Point::Open;
         }
+        Isolated::InBand(at, why) => return Point::InBand(at, why),
         Isolated::Undecided(at) => return Point::Undecided(at),
         Isolated::Decided(d) => d,
     };

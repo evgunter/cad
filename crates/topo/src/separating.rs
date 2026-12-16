@@ -173,6 +173,7 @@ pub(crate) fn planar_axis<T: Decide>(
     band: Band,
 ) -> Option<UnitVec3<T>> {
     let n = crate::face_normal::face_outward_normal(body, face)?;
+    // cover-reader: refuses — the face's boundary edges' extents from below lever whether its normal has a length, decided positive: a shorter arm only refuses a normal, never admits one the face's full extent would not
     let arm = crate::cover::face_extent_below(body, face)?;
     UnitVec3::levered(n.vec(), PAIR_NORMAL, band, arm).ok()
 }
@@ -228,6 +229,7 @@ pub(crate) fn apart<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> bool {
     apart_by(x, y, axes, pad, band, &|body, f, _| {
+        // cover-reader: refuses — the narrow phase reads each face's cover's support along a direction that turns with the pair: where it grants, a looser cover closes a gap that parts the pair
         crate::cover::face_cover(body, f, band).ok()
     })
 }
@@ -250,12 +252,14 @@ pub(crate) fn apart_by<T: Decide>(
     axes: &[UnitVec3<T>],
     pad: f64,
     band: Band,
+    // cover-reader: refuses — the narrow phase's axes between two anchors, read on each face's cover: a looser cover closes a gap that parts the pair
     face_cover: &FaceCoverAlong<'_, T>,
 ) -> bool {
     let between = match (anchor(x, xi), anchor(y, yi)) {
         (Some(p), Some(q)) => UnitVec3::new(q - p, PAIR_AXIS, band).ok(),
         _ => None,
     };
+    // cover-reader: refuses — the narrow phase's axes between two anchors, read on each face's cover: a looser cover closes a gap that parts the pair
     between
         .iter()
         .chain(axes)
@@ -272,8 +276,10 @@ fn apart_along<T: Decide>(
     dir: UnitVec3<T>,
     pad: f64,
     band: Band,
+    // cover-reader: refuses — each face's cover's support along a candidate axis: a looser cover closes a gap that parts the pair, so it refuses a grant
     face_cover: &FaceCoverAlong<'_, T>,
 ) -> bool {
+    // cover-reader: refuses — each face's cover's support along a candidate axis: a looser cover closes a gap that parts the pair, so it refuses a grant
     let (Some((xl, xh)), Some((yl, yh))) = (
         span_by(x, [xi], dir, face_cover),
         span_by(y, [yi], dir, face_cover),
@@ -296,6 +302,7 @@ pub(crate) fn support_along<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Option<(T, T)> {
     span_by(body, items, dir, &|body, f, _| {
+        // cover-reader: refuses — a face's cover's support along a direction: looser reaches further and closes a separating gap, refusing the grant
         crate::cover::face_cover(body, f, band).ok()
     })
 }
@@ -305,11 +312,13 @@ fn span_by<T: Decide>(
     body: &Body<T>,
     items: impl IntoIterator<Item = Item<T>>,
     dir: UnitVec3<T>,
+    // cover-reader: refuses — a face's cover's span along an axis: looser overlaps where the items are apart, refusing the grant
     face_cover: &FaceCoverAlong<'_, T>,
 ) -> Option<(T, T)> {
     let d = dir.get();
     let mut span: Option<(T, T)> = None;
     for item in items {
+        // cover-reader: refuses — a face's cover's span along an axis: looser overlaps where the items are apart, refusing the grant
         let cover = cover(body, item, dir, face_cover)?;
         let (lo, hi) = cover.range_along(d);
         span = Some(span.map_or((lo, hi), |(l, h)| (l.min(lo), h.max(hi))));
@@ -323,10 +332,13 @@ fn cover<T: Decide>(
     body: &Body<T>,
     item: Item<T>,
     dir: UnitVec3<T>,
+    // cover-reader: refuses — an item's cover, face or edge, that the narrow phase reads its supports off: looser closes a gap that parts the pair
     face_cover: &FaceCoverAlong<'_, T>,
 ) -> Option<Cover<T>> {
     match item {
+        // cover-reader: refuses — an item's cover, face or edge, that the narrow phase reads its supports off: looser closes a gap that parts the pair
         Item::Face(f) => face_cover(body, f, dir),
+        // cover-reader: refuses — an item's cover, face or edge, that the narrow phase reads its supports off: looser closes a gap that parts the pair
         Item::Edge(e) => crate::cover::edge_cover(body, e).ok(),
         Item::Circle(circle) => circle.cover(),
         Item::Ball { center, radius } => Cover::tube(

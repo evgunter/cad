@@ -44,3 +44,18 @@ row in `crates/geom-brep/src/within_band.rs`: the one site of the
 pierce's arm left here. The sector charges still compute with the arm
 as a scalar (at the value scalar now), which is what this row's lever
 door would change.
+
+## A chart's normal turn over a span, 2026-12-15
+
+From EMBEDSMOOTH's `a-spline-faces-smooth-edge-walk-carries-no-drift-bound`.
+`geom_brep::WedgeWalk::bounded_by` enters how far a spline chart's unit
+normal can turn over each span of a walk (`NurbsLane::window_normal_turn`,
+an `f64` bound in radians: the cells' largest principal curvature times
+the path the span's image boxes carry) through `T::from_computed`
+(`face_turn`), because the margin it bounds is formed at `T` with the
+stations' own readings (`x·(1 − Θ²/2) − |w⊥|·Θ − (Δn₊ + Δn₋)`, levered
+at the stations' `T` arm), and sums with an analytic face's `T` turn.
+One `Margin::less` allowance does not express a bound summed into a
+margin read at `T`; this row's lever door would, with the turn carried
+as the allowance.
+

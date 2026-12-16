@@ -569,11 +569,19 @@ fn holds_until_parting(
 /// which decides an exact rim it used to skip: 16 more
 /// `pcurve_cylinder_chart_axial` decisions in step, each pairing one
 /// check, at every ε row.
+/// Each edge's certification then asks the session box of the edge
+/// first, one `session_box_reach` per certified edge, each read in the
+/// stream (choice or check) of the step that certifies it: 78 more
+/// decisions and as many checks come before the parting: measured with
+/// the ask off and on in one binary, `3267 → 3345` compared and
+/// `7464 → 7542` checks (the ask off reads main's pin, from SYM's re-pin
+/// with PR 9136's axial gate,
+/// `work/sym/a-sym-posed-reading-carries-a-value-its-node-does-not-compute.md`).
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        (3267, 7464),
+        (3345, 7542),
         PerRow {
             at_1e6: 1951,
             at_1e9: 1989,
@@ -603,6 +611,15 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// against its surface's stored frame only within the frame's reach
 /// (PR 9167): 6 more `curve_face_stored_frame_reach` decisions in step,
 /// pairing no check, at every ε row.
+/// Each edge's certification then asks the session box of the edge
+/// first: 51 more decisions in step and 42 more checks before the
+/// parting, measured as `plate_param`'s is above (`2575 → 2626`
+/// compared, `4042 → 4084` checks, the ask off and on in one binary; the
+/// ask off reads main's pin). The two counters move apart because each
+/// edge's ask is one `session_box_reach` decision, read in the stream
+/// (choice or check) of the step that certifies the edge: measured, 51 of
+/// the boss's asks before the parting are choices and 42 checks, where
+/// the plate's split 78 and 78.
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     // 1462 until a point's distance from a wall read the rationalized
@@ -612,7 +629,7 @@ fn revalue_boss_union_apart_to_its_parting() {
     // more).
     holds_until_parting(
         "boss_union",
-        (2575, 4042),
+        (2626, 4084),
         PerRow {
             at_1e6: 1414,
             at_1e9: 1406,
@@ -674,6 +691,9 @@ rows! {
 /// just after it, and the comparison falls back to the in-step move. At
 /// 1e-6 and 1e-12 the move keeps the zero and the row holds
 /// (`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`).
+/// The in-step comparison's count includes the session box's ask of
+/// each certified edge: 2569 compared, 2537 before certification asked
+/// it (PR 7272; main's tip reads 2537).
 #[test]
 fn revalue_cut_cylinder() {
     test_utils::pinned_red::row(
@@ -682,7 +702,7 @@ fn revalue_cut_cylinder() {
         "revalue_cut_cylinder",
         &[
             "cut_cylinder: the row compared under another move than its pin",
-            "compared: 2537,",
+            "compared: 2569,",
             "left: Some(InStep)",
             "right: Some(Apart)",
         ],

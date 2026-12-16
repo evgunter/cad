@@ -340,6 +340,10 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         reduce::factored_crossing::FACTORED_IN_BISECTOR => Coincide::EdgeOnCurvedFace.subject(),
         reduce::PLANE_END_TANGENCY => Coincide::EdgeOnPlane.subject(),
         crate::vertex_section::VERTEX_SECTION_SIDE => Coincide::VertexOnSection.subject(),
+        crate::vertex_section::VERTEX_SECTION_SINE
+        | crate::vertex_section::VERTEX_SECTION_SINE_STRADDLE => {
+            "whether a face of the other solid is tangent at a vertex to a face its plane cuts there"
+        }
         crate::session_box::SESSION_BOX_REACH => "whether a body lies inside the session box",
         crate::session_box::SESSION_BOX_POINT => {
             "whether a point of a body lies past the session box"
@@ -371,9 +375,9 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         | "bool_fan_side"
         | "bool_fan_nappe"
         | "bool_fans_coaxial"
+        | "bool_join_apex_coaxial"
         | "bool_fans_one_cone"
         | "bool_fans_meet"
-        | "bool_fans_meet_conditioning"
         | "bool_fan_bounds_along"
         | "bool_rider_wall_side"
         | slit::RIDER_WALL_BEND_ACROSS
@@ -1124,25 +1128,7 @@ pub(crate) fn split_pieces(
     (keys, minted)
 }
 
-/// One cell of a body: what a contact record names, two at a time
-/// ([`Contact`]).
-///
-/// The order is vertex < edge < face, then key: a record's canonical
-/// order, so its kind reads off its two cells' dimensions
-/// ([`ContactKind`]).
-///
-/// It is also the live cell a point lies inside: where a Boolean's
-/// result settles a vertex a later stage deleted without moving its
-/// point ([`crate::boolean::Settler::settle`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Cell {
-    /// A vertex.
-    Vertex(VertexKey),
-    /// An edge.
-    Edge(crate::entity::EdgeKey),
-    /// A face.
-    Face(FaceKey),
-}
+pub use crate::cell::Cell;
 
 /// **The boolean reduction's working contact set** (Mäntylä's ON-sets
 /// `sonvv`, `sonva`, `sonvb`; the touches along a line the
@@ -4490,7 +4476,9 @@ pub enum BooleanError {
     /// blocker left is a JOIN lane, not `revert`:
     ///
     /// - **Sphere**: not gated here — the `(Plane, Sphere)` germ arm
-    ///   (exact C5 Circle) plus the extent-certified fallback cut-in.
+    ///   (exact C5 Circle) plus the extent-certified fallback cut-in
+    ///   against a plane or a sphere; on the fallback its pairs with a
+    ///   cylinder, torus, cone or NURBS face are the section pass's.
     /// - **Torus**: not gated up front — its pairs meet the same typed
     ///   doors under ∖ and ∩ as under ∪: the crossing layer's, the
     ///   no-crossings section pass, the join catch-all below, and this
@@ -4531,13 +4519,14 @@ pub enum BooleanError {
     ///   not change this).
     /// - **NURBS**: not gated up front, as the torus. Its pairs meet
     ///   typed doors under every op — the spline crossing lanes', the
-    ///   germ frame's, the held pierce's, and the fallback's extent
-    ///   test, which is unwritable for the kind
-    ///   ([`BooleanError::NurbsExtentUnsupported`]) — though not always
-    ///   the same door under ∖ and ∩ as under ∪: the classification is
-    ///   op-dependent (an on-sector's Eq. 15.3 lump), so a cap shared
-    ///   with or stacked on the partner reaches the crossings path under
-    ///   one op and the extent re-gate under another.
+    ///   germ frame's, the held pierce's, and the fallback's section
+    ///   pass ([`BooleanError::FallbackExtentUnsupported`]), which reads
+    ///   a NURBS face against a plane, another spline face, a cylinder,
+    ///   a sphere or a torus and refuses it against a cone — though not
+    ///   always the same door under ∖ and ∩ as under ∪: the
+    ///   classification is op-dependent (an on-sector's Eq. 15.3 lump),
+    ///   so a cap shared with or stacked on the partner reaches the
+    ///   crossings path under one op and the fallback under another.
     ///
     /// **Two sites raise it, and [`PairRefusalSite`] says which.** The
     /// operand gate refuses UP FRONT, on the operands' kinds and boxes.
@@ -4573,32 +4562,6 @@ pub enum BooleanError {
         other_face: FaceKey,
         /// That face's kind: the other half of the germ pair.
         other_kind: geom::SurfaceKind,
-    },
-    /// The containment fallback's curved-EXTENT scan (M5 S13) met a
-    /// NURBS face. The extent test is UNWRITABLE for the kind with
-    /// what exists — `implicit_residual` is poison on a NURBS surface
-    /// and the only foot-point projection
-    /// (`NurbsSurface::project`) had no lane off `f64`. **Half of that
-    /// is now false**: M6-2 lifted the projection to any
-    /// bracket-carrying scalar (`impl<T: Bounds> NurbsSurface<T>`), so
-    /// the Interval-lane objection is retired. What still blocks the
-    /// extent test is the test ITSELF: `implicit_residual` is poison on
-    /// a NURBS surface, so a certified extent needs a written
-    /// projection-based extent argument — a foot point plus a bound on
-    /// how far the patch can reach past it — which nothing has
-    /// derived. The class stays RE-GATED at the fallback, explicitly
-    /// and pinned, reach first: a NURBS face whose certified box (its
-    /// control net's hull) meets no face of the other operand is
-    /// certified disjoint from it by the box, and a NURBS face that may
-    /// meet one refuses here, never the vertex-probe silence the S12
-    /// finding executed.
-    ///
-    /// A limit: an extent not built (row 2).
-    NurbsExtentUnsupported {
-        /// The operand carrying the NURBS face.
-        operand: Operand,
-        /// The face.
-        face: FaceKey,
     },
     /// The containment fallback's curved-extent scan (M5 S13) met a
     /// configuration it cannot certify: the no-crossings question
@@ -5369,8 +5332,6 @@ pub enum BooleanErrorKind {
     CrossingInsertion,
     /// [`BooleanError::CurvedPairUnsupported`].
     CurvedPairUnsupported,
-    /// [`BooleanError::NurbsExtentUnsupported`].
-    NurbsExtentUnsupported,
     /// [`BooleanError::FallbackExtentUnsupported`].
     FallbackExtentUnsupported,
     /// [`BooleanError::SpheresMeet`].
@@ -5668,7 +5629,6 @@ impl BooleanError {
             Self::ClassificationInvariant { .. } => BooleanErrorKind::ClassificationInvariant,
             Self::CrossingInsertion { .. } => BooleanErrorKind::CrossingInsertion,
             Self::CurvedPairUnsupported { .. } => BooleanErrorKind::CurvedPairUnsupported,
-            Self::NurbsExtentUnsupported { .. } => BooleanErrorKind::NurbsExtentUnsupported,
             Self::FallbackExtentUnsupported { .. } => BooleanErrorKind::FallbackExtentUnsupported,
             Self::SpheresMeet { .. } => BooleanErrorKind::SpheresMeet,
             Self::GermFrameUnsupported { .. } => BooleanErrorKind::GermFrameUnsupported,
@@ -5813,7 +5773,6 @@ impl BooleanError {
             | Self::CrossingsAlongAContactLine { .. }
             | Self::PartnerAlongFace { .. }
             | Self::CurvedPairUnsupported { .. }
-            | Self::NurbsExtentUnsupported { .. }
             | Self::FallbackExtentUnsupported { .. }
             | Self::SpheresMeet { .. }
             | Self::GermFrameUnsupported { .. }
@@ -6330,15 +6289,6 @@ impl BooleanError {
                 other_kind.word(),
                 op.map_or(String::new(), |op| format!(" {}", op_noun(op))),
                 meeting_recourse(kind.word()),
-            ),
-            Self::NurbsExtentUnsupported { operand, .. } => write!(
-                f,
-                "the Boolean found no crossing between the two solids and cannot yet \
-                 check whether the {} operand's spline (NURBS) face lies inside or \
-                 outside the other, so it refuses rather than guess. Recourse: make \
-                 the solids' boundaries cross, or build that face from planes, \
-                 cylinders or spheres",
-                operand_word(*operand),
             ),
             // No operand is named: the raise sites pass the operand being
             // scanned, which is not always the one whose face the refusal cites.
@@ -7122,6 +7072,8 @@ impl std::error::Error for BooleanError {}
 ///
 /// [`BooleanError`] — see each variant; the first failure wins and the
 /// operands are never mutated (the clones are dropped).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a door of the reduction, sweeping
+// through the certified face boxes the driver reads
 pub fn boolean_reduce<F: crate::FinishedBody>(
     op: BooleanOp,
     a_operand: &F,
@@ -7161,6 +7113,8 @@ where
 ///
 /// [`BooleanError`] — the same gates and sweep refusals as
 /// [`boolean_reduce`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a door of the reduction, sweeping
+// through the certified face boxes the driver reads
 #[cfg(feature = "sweep-testing")]
 #[allow(clippy::type_complexity)] // (A→B, B→A) traces
 pub fn sweep_traces<T: Decide + Bounds + crate::props::AtRestPolicy>(
@@ -7190,6 +7144,8 @@ pub fn sweep_traces<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// # Errors
 ///
 /// [`BooleanError`] as [`sweep_traces`].
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a door of the reduction, sweeping
+// through the certified face boxes the driver reads
 #[cfg(feature = "sweep-testing")]
 #[allow(clippy::type_complexity)] // (A→B, B→A) traces
 pub fn sweep_traces_with_pad<T: Decide + Bounds + crate::props::AtRestPolicy>(
@@ -7492,6 +7448,8 @@ const WALL_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite:
 /// the idealized/realized door (PERF-PLAN §4.4): production always
 /// runs `Realized`; the differential suite runs both and pins
 /// bit-equality. Reached via [`boolean_op_with`] for full ops.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a door of the reduction, sweeping
+// through the certified face boxes the driver reads
 pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
     a_operand: &Body<T>,
@@ -7508,6 +7466,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     // near band's reach is sized from the sphere's radius as its box
     // bounds it, so a looser box only glues less.
     let above = |center: Point3<T>, radius: T| {
+        // cover-reader: refuses — the box of the smaller sphere of a point-touch pair bounds its radius from above, which sizes the near band the touch is placed on: a bigger box widens that band, so the door glues less and the stage that meets the pair refuses it, never a touch glued nearer a boundary
         let ball = crate::boxes::centred_box(center, radius, 0.0);
         0.5 * (ball.max_x - ball.min_x)
     };
@@ -7811,6 +7770,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
                 .filter(|&k| crate::face_normal::face_plane(piercing_body, k).is_none())
                 .collect();
             for face in curved {
+                // cover-reader: prunes — the held-pierce read's curved face boxes: a face whose box clears the pierce point is not asked, any other is decided on its residual and trim
                 curved_boxes.insert(face, crate::boxes::face_box(piercing_body, face, pad, band));
             }
         }
@@ -9138,7 +9098,9 @@ pub(in crate::boolean) fn common_reach<T: geom_brep::ScalarLanes>(
     (b, fb): (&Body<T>, FaceKey),
     band: Band,
 ) -> Result<geom_brep::ExtentBall<T>, geom_brep::PairSide> {
+    // cover-reader: two-sided — the ball holding what both faces' covers meet levers a face pair's carrier rows at rest: a bigger ball reads a tilt that confirms within the band as definite, so a true tangency refuses; it reads a nonzero tilt only where the carriers are tangent nowhere, so no verdict it grants is wrong
     let a = crate::cover::face_cover(a, fa, band).map_err(|_| geom_brep::PairSide::First)?;
+    // cover-reader: two-sided — the ball holding what both faces' covers meet levers a face pair's carrier rows at rest: a bigger ball reads a tilt that confirms within the band as definite, so a true tangency refuses; it reads a nonzero tilt only where the carriers are tangent nowhere, so no verdict it grants is wrong
     let b = crate::cover::face_cover(b, fb, band).map_err(|_| geom_brep::PairSide::Second)?;
     // About the meet's box centre, so a scalar that cannot order two
     // equal radii reads one centre, not the swing of two; out to the
@@ -9790,6 +9752,7 @@ fn rim_routing<T: crate::props::AtRestPolicy>(
         },
         rim,
         images,
+        T::nurbs_lane(),
         reach.bounds(),
         band,
     )
@@ -9941,6 +9904,7 @@ fn witness_span<T: geom_brep::ScalarLanes>(
         let invalid = |what| UnreadFace { operand, what };
         body.face(f)
             .ok_or(invalid("declared face's boundary is unwalkable"))?;
+        // cover-reader: examines — each face's cover's range along the tangent line bounds the witness span: a bigger range admits a pair to the exact line reading and lengthens the metered span, which only refuses more
         let cover = crate::cover::face_cover(body, f, band)
             .map_err(|_| invalid("a face of the pair has no cover to meter the tangent witness"))?;
         let (lo, hi) = cover.range_along(line.dir.get() / line.dir.get().norm_squared());
@@ -10365,7 +10329,7 @@ pub(in crate::boolean) fn validate_carried<T: Real>(
     for carried in c.rows() {
         let cells = carried.contact.cells();
         for cell in cells {
-            if !records::holds(body, cell) {
+            if !cell.held_by(body) {
                 return Err(bad(match cell {
                     Cell::Vertex(_) => "a carried record's vertex key does not resolve",
                     Cell::Edge(_) => "a carried record's edge key does not resolve",
@@ -11394,10 +11358,6 @@ mod tests {
                 other_face: face,
                 other_kind: geom::SurfaceKind::Plane,
             },
-            BooleanError::NurbsExtentUnsupported {
-                operand: Operand::A,
-                face,
-            },
             BooleanError::FallbackExtentUnsupported {
                 operand: Operand::A,
                 face,
@@ -11596,7 +11556,6 @@ mod tests {
                 BooleanErrorKind::ClassificationInvariant => "ClassificationInvariant",
                 BooleanErrorKind::CrossingInsertion => "CrossingInsertion",
                 BooleanErrorKind::CurvedPairUnsupported => "CurvedPairUnsupported",
-                BooleanErrorKind::NurbsExtentUnsupported => "NurbsExtentUnsupported",
                 BooleanErrorKind::FallbackExtentUnsupported => "FallbackExtentUnsupported",
                 BooleanErrorKind::SpheresMeet => "SpheresMeet",
                 BooleanErrorKind::GermFrameUnsupported => "GermFrameUnsupported",
