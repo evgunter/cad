@@ -387,7 +387,7 @@ impl<T: Decide> Window<'_, T> {
         let span = self.span_b;
         let walked = span
             .carrier()
-            .point_walk(q, span.params(), span.speeds().1, |p| {
+            .point_walk(q, span.params(), |p| {
                 if positive(row, p.gap - p.reach - reach - z) {
                     return PieceStep::Settled;
                 }

@@ -125,7 +125,7 @@ use geom_core::bisect::{Step, bisect};
 use geom_core::k_stats::{Pick, choose, decide, decide_reported, straddle};
 use geom_core::spline::SpanLocate as _;
 use geom_core::{
-    Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SupSpeed,
+    Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign,
 };
 
 use super::Curve3;
@@ -571,7 +571,8 @@ pub struct PieceRead<T> {
     /// `mid`.
     pub gap: T,
     /// The most metres a point of the piece lies from that point
-    /// ([`geom_core::bisect::reach`] at the walk's speed bound), so
+    /// ([`geom_core::bisect::reach`] at the piece's own speed bound,
+    /// [`crate::carrier_speed::speed_between`] over its run), so
     /// `gap − reach` is a floor on the piece's distance from the point.
     pub reach: T,
 }
@@ -579,7 +580,14 @@ pub struct PieceRead<T> {
 impl<T: Decide> Curve3<T> {
     /// **The point-against-span piece walk**: `(t0, t1)` halved depth
     /// first ([`geom_core::bisect`]), each piece read against `q` as
-    /// [`PieceRead`], with `hi` a bound on the carrier's speed. A point's
+    /// [`PieceRead`]. Each piece is levered at a bound on the carrier's
+    /// speed over that piece alone
+    /// ([`crate::carrier_speed::speed_between`]), never the whole
+    /// carrier's: a piece on an ellipse's slow stretch is not charged for
+    /// its fast one, which on a long, thin ellipse is orders of magnitude
+    /// faster and runs a walk out of its budget on pieces its own speed
+    /// would settle. The walk takes no speed from its caller, so none can
+    /// pass the whole carrier's. A point's
     /// distance from an interval of a line or a circle is closed-form
     /// ([`Self::distance_within`]); the walk is for what that does not
     /// answer, a kind with no closed form or a question other than the
@@ -593,11 +601,11 @@ impl<T: Decide> Curve3<T> {
         &self,
         q: Point3<T>,
         (t0, t1): (T, T),
-        hi: SupSpeed<T>,
         mut visit: impl FnMut(PieceRead<T>) -> PieceStep<R>,
     ) -> Result<Option<R>, geom_core::bisect::Exhausted> {
         bisect([(t0, t1)], |(a, b)| {
             let mid = crate::mid_param(a, b);
+            let hi = crate::carrier_speed::speed_between(self, a, b).1;
             let read = PieceRead {
                 span: (a, b),
                 mid,
@@ -1108,7 +1116,7 @@ impl<T: Decide> Curve3<T> {
             return Err(PieceWalkRefusal::Unbounded.into());
         }
         let near = self
-            .point_walk(q, (t0, t1), hi, |p| {
+            .point_walk(q, (t0, t1), |p| {
                 let clear = match clear {
                     Clear::Point => decide_reported(
                         "curve_carrier_piece_clear",

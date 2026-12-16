@@ -265,8 +265,9 @@ fn stops<T: Decide>(row: &'static str, reach: T, floor: Option<T>, band: Band) -
 /// The middles of the pieces of `span` that `q` may rest on, on the
 /// carrier's point walk ([`Curve3::point_walk`]): halved until each is
 /// decided clear of `q` or its reach stops at the band. Every point of the
-/// span within the band of `q` lies in a kept piece. It reads only the
-/// carrier's greatest speed, so it never refuses for want of a least one.
+/// span within the band of `q` lies in a kept piece. It reads only a
+/// bound above each piece's speed, so it never refuses for want of a
+/// bound below.
 fn near_pieces<T: Decide>(
     span: &Span<'_, T>,
     q: Point3<T>,
@@ -276,7 +277,6 @@ fn near_pieces<T: Decide>(
     span.carrier().point_walk(
         q,
         span.params(),
-        span.speeds().1,
         |p| -> PieceStep<core::convert::Infallible> {
             if surely(
                 "curve_pair_walk_foot_clear",
