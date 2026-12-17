@@ -600,19 +600,19 @@ impl PointInLoopError {
             ),
             Self::RayExhausted { r#loop } => write!(
                 f,
-                geom_core::undecided!("whether a point lies in loop {:?}", payload),
+                geom_core::undecided!("whether a point lies in loop {}", payload),
                 r#loop,
                 ray_walk::NoRaySettled
             ),
             Self::CorruptLoop { r#loop } => {
-                write!(f, "loop {loop:?} is not walkable")
+                write!(f, "loop {loop} is not walkable")
             }
             Self::LoneLoop { r#loop } => {
-                write!(f, "loop {loop:?} is a lone vertex, which bounds no region")
+                write!(f, "loop {loop} is a lone vertex, which bounds no region")
             }
             Self::Uncrossable(u) => write!(
                 f,
-                geom_core::undecided!("whether a point lies in loop {:?} at edge {:?}", payload),
+                geom_core::undecided!("whether a point lies in loop {} at edge {}", payload),
                 u.r#loop, u.edge, u
             ),
             Self::OffPlane(o) => write!(f, "{o}"),

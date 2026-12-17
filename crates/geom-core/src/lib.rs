@@ -37,6 +37,7 @@ pub mod one_line;
 mod param;
 pub mod period;
 pub mod predicate;
+pub mod prose;
 pub mod readable;
 pub mod real;
 pub mod rows;

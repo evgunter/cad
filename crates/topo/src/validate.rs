@@ -5871,65 +5871,65 @@ impl ValidationError {
             }
             Self::NextPrevMismatch { half_edge } => write!(
                 f,
-                "half-edge {half_edge:?}'s next half-edge does not point back to it"
+                "half-edge {half_edge}'s next half-edge does not point back to it"
             ),
             Self::LoopCycleOverrun { loop_ } => {
-                write!(f, "loop {loop_:?} does not close within the arena bound")
+                write!(f, "loop {loop_} does not close within the arena bound")
             }
             Self::ParentLoopMismatch { half_edge, owner } => write!(
                 f,
-                "half-edge {half_edge:?} is in loop {owner:?}'s cycle but names another \
+                "half-edge {half_edge} is in loop {owner}'s cycle but names another \
                  loop as its parent"
             ),
             Self::UnreachableHalfEdge { half_edge } => write!(
                 f,
-                "half-edge {half_edge:?} is not reached by its loop's boundary"
+                "half-edge {half_edge} is not reached by its loop's boundary"
             ),
             Self::EdgeHalvesIdentical { edge } => write!(
                 f,
-                "edge {edge:?}'s two half-edge slots hold the same half-edge"
+                "edge {edge}'s two half-edge slots hold the same half-edge"
             ),
             Self::EdgeSlotBackpointerMismatch { edge, half_edge } => write!(
                 f,
-                "edge {edge:?} claims half-edge {half_edge:?}, which points at a different \
+                "edge {edge} claims half-edge {half_edge}, which points at a different \
                  edge"
             ),
             Self::HalfEdgeUnclaimed { half_edge } => {
-                write!(f, "half-edge {half_edge:?} belongs to no edge")
+                write!(f, "half-edge {half_edge} belongs to no edge")
             }
             Self::HalfEdgeMultiplyClaimed { half_edge, claims } => write!(
                 f,
-                "half-edge {half_edge:?} is claimed by {claims} edges, not one"
+                "half-edge {half_edge} is claimed by {claims} edges, not one"
             ),
             Self::EdgeNotAntiparallel { edge } => write!(
                 f,
-                "edge {edge:?}'s half-edges do not run in opposite directions"
+                "edge {edge}'s half-edges do not run in opposite directions"
             ),
             Self::EmanatingStartMismatch { vertex, emanating } => write!(
                 f,
-                "vertex {vertex:?}'s outgoing half-edge {emanating:?} does not start at it"
+                "vertex {vertex}'s outgoing half-edge {emanating} does not start at it"
             ),
             Self::EmptyLoopVertexWithEmanating {
                 vertex,
                 empty_loops,
             } => write!(
                 f,
-                "vertex {vertex:?} has an outgoing half-edge but is the lone vertex of \
+                "vertex {vertex} has an outgoing half-edge but is the lone vertex of \
                  {empty_loops} empty loop(s)"
             ),
             Self::LoneVertexWithIncidence { vertex, incident } => write!(
                 f,
-                "vertex {vertex:?} has no outgoing half-edge but {incident} half-edge(s) \
+                "vertex {vertex} has no outgoing half-edge but {incident} half-edge(s) \
                  start at it"
             ),
             Self::VertexOrbitOverrun { vertex } => write!(
                 f,
-                "the half-edges around vertex {vertex:?} do not close within the arena \
+                "the half-edges around vertex {vertex} do not close within the arena \
                  bound"
             ),
             Self::OrbitForeignMember { vertex, half_edge } => write!(
                 f,
-                "the half-edges around vertex {vertex:?} include {half_edge:?}, which \
+                "the half-edges around vertex {vertex} include {half_edge}, which \
                  starts at a different vertex"
             ),
             Self::SplitVertexOrbit {
@@ -5938,11 +5938,11 @@ impl ValidationError {
                 incident,
             } => write!(
                 f,
-                "vertex {vertex:?} is non-manifold: {orbit} half-edge(s) circle it but \
+                "vertex {vertex} is non-manifold: {orbit} half-edge(s) circle it but \
                  {incident} start at it"
             ),
             Self::OuterListedAsRing { face } => {
-                write!(f, "face {face:?} lists its outline among its holes")
+                write!(f, "face {face} lists its outline among its holes")
             }
             Self::BackPointerMismatch {
                 child,
@@ -5962,10 +5962,10 @@ impl ValidationError {
                 write!(f, "the finished body could not be moved: {found}")
             }
             Self::SolidWithoutShells { solid } => {
-                write!(f, "solid {solid:?} has no shells")
+                write!(f, "solid {solid} has no shells")
             }
             Self::ShellWithoutFaces { shell } => {
-                write!(f, "shell {shell:?} has no faces")
+                write!(f, "shell {shell} has no faces")
             }
             Self::EdgeAcrossShells {
                 edge,
@@ -5973,8 +5973,8 @@ impl ValidationError {
                 shell_minus,
             } => write!(
                 f,
-                "edge {edge:?}'s two halves lie in different shells ({shell_plus:?} and \
-                 {shell_minus:?})"
+                "edge {edge}'s two halves lie in different shells ({shell_plus} and \
+                 {shell_minus})"
             ),
             Self::MissingProvenance { entity } => {
                 write!(f, "{entity} has no provenance record")
@@ -5984,40 +5984,40 @@ impl ValidationError {
             }
             Self::ScaffoldingEmptyLoop { loop_ } => write!(
                 f,
-                "loop {loop_:?} is an empty construction loop left in a closed solid"
+                "loop {loop_} is an empty construction loop left in a closed solid"
             ),
             Self::ScaffoldingStrutVertex { vertex } => write!(
                 f,
-                "vertex {vertex:?} ends a construction strut left in a closed solid"
+                "vertex {vertex} ends a construction strut left in a closed solid"
             ),
             Self::ShellDisconnected { shell, components } => write!(
                 f,
-                "shell {shell:?} falls into {components} separate pieces, not one"
+                "shell {shell} falls into {components} separate pieces, not one"
             ),
             Self::NullScaffoldShared { curve, edges } => write!(
                 f,
-                "construction curve {curve:?} is shared by {edges} edges, not one"
+                "construction curve {curve} is shared by {edges} edges, not one"
             ),
             Self::LeakedNullFaceRecord { face } => {
-                write!(f, "a construction record outlives its face {face:?}")
+                write!(f, "a construction record outlives its face {face}")
             }
             Self::StaleNullFaceLoop { face, named_loop } => write!(
                 f,
-                "a construction record on face {face:?} names loop {named_loop:?}, which \
+                "a construction record on face {face} names loop {named_loop}, which \
                  no longer exists"
             ),
             Self::StaleNullFaceOwnership { face, named_loop } => write!(
                 f,
-                "a construction record on face {face:?} names loop {named_loop:?}, which \
+                "a construction record on face {face} names loop {named_loop}, which \
                  that face no longer holds"
             ),
             Self::NullEdgeAtRest { edge } => write!(
                 f,
-                "edge {edge:?} is a construction edge left in a finished body"
+                "edge {edge} is a construction edge left in a finished body"
             ),
             Self::NullFaceAtRest { face } => write!(
                 f,
-                "face {face:?} is a construction face left in a finished body"
+                "face {face} is a construction face left in a finished body"
             ),
         }
     }
@@ -6395,45 +6395,39 @@ impl fmt::Display for RingContact {
             Self::Vertex {
                 ring_vertex,
                 outer_vertex,
-            } => write!(
-                f,
-                "{ring_vertex:?} stands on the outer loop's {outer_vertex:?}"
-            ),
+            } => write!(f, "{ring_vertex} stands on the outer loop's {outer_vertex}"),
             Self::VertexOnEdge {
                 ring_vertex,
                 outer_edge,
             } => write!(
                 f,
-                "{ring_vertex:?} stands on the interior of the outer loop's {outer_edge:?}"
+                "{ring_vertex} stands on the interior of the outer loop's {outer_edge}"
             ),
             Self::Edge {
                 ring_edge,
                 outer_edge,
-            } => write!(
-                f,
-                "{ring_edge:?} runs along the outer loop's {outer_edge:?}"
-            ),
+            } => write!(f, "{ring_edge} runs along the outer loop's {outer_edge}"),
             Self::OuterVertexOnEdge {
                 outer_vertex,
                 ring_edge,
             } => write!(
                 f,
-                "the outer loop's {outer_vertex:?} stands on the interior of {ring_edge:?}"
+                "the outer loop's {outer_vertex} stands on the interior of {ring_edge}"
             ),
             Self::Circles {
                 ring_loop,
                 outer_loop,
             } => write!(
                 f,
-                "the ring's circle {ring_loop:?} crosses or touches the outer loop's circle \
-                 {outer_loop:?}"
+                "the ring's circle {ring_loop} crosses or touches the outer loop's circle \
+                 {outer_loop}"
             ),
             Self::EdgesMeet {
                 ring_edge,
                 outer_edge,
             } => write!(
                 f,
-                "{ring_edge:?} crosses or touches the outer loop's {outer_edge:?} at a point"
+                "{ring_edge} crosses or touches the outer loop's {outer_edge} at a point"
             ),
         }
     }
@@ -6552,45 +6546,39 @@ impl fmt::Display for RingPairContact {
             Self::Vertex {
                 ring_vertex,
                 other_vertex,
-            } => write!(
-                f,
-                "{ring_vertex:?} stands on the other ring's {other_vertex:?}"
-            ),
+            } => write!(f, "{ring_vertex} stands on the other ring's {other_vertex}"),
             Self::VertexOnEdge {
                 ring_vertex,
                 other_edge,
             } => write!(
                 f,
-                "{ring_vertex:?} stands on the interior of the other ring's {other_edge:?}"
+                "{ring_vertex} stands on the interior of the other ring's {other_edge}"
             ),
             Self::Edge {
                 ring_edge,
                 other_edge,
-            } => write!(
-                f,
-                "{ring_edge:?} runs along the other ring's {other_edge:?}"
-            ),
+            } => write!(f, "{ring_edge} runs along the other ring's {other_edge}"),
             Self::OtherVertexOnEdge {
                 other_vertex,
                 ring_edge,
             } => write!(
                 f,
-                "the other ring's {other_vertex:?} stands on the interior of {ring_edge:?}"
+                "the other ring's {other_vertex} stands on the interior of {ring_edge}"
             ),
             Self::Circles {
                 ring_loop,
                 other_loop,
             } => write!(
                 f,
-                "the ring's circle {ring_loop:?} crosses or touches the other ring's circle \
-                 {other_loop:?}"
+                "the ring's circle {ring_loop} crosses or touches the other ring's circle \
+                 {other_loop}"
             ),
             Self::EdgesMeet {
                 ring_edge,
                 other_edge,
             } => write!(
                 f,
-                "{ring_edge:?} crosses or touches the other ring's {other_edge:?} at a point"
+                "{ring_edge} crosses or touches the other ring's {other_edge} at a point"
             ),
         }
     }

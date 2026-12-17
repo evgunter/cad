@@ -77,8 +77,9 @@ impl core::fmt::Display for SolidNameError {
         match self {
             Self::Unrepresentable { character } => write!(
                 f,
-                "stl export: solid name contains {character:?}, outside the printable \
-                 ASCII the single-line `solid <name>` grammar admits"
+                "stl export: solid name contains {}, outside the printable \
+                 ASCII the single-line `solid <name>` grammar admits",
+                geom_core::prose::Quoted(character)
             ),
         }
     }

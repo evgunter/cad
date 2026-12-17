@@ -442,7 +442,7 @@ impl PathSweepError {
             }
             Self::SmoothJoinRefuted { edge, mixed } => write!(
                 f,
-                "along the rim {edge:?}, {mixed}. {}",
+                "along the rim {edge}, {mixed}. {}",
                 geom_core::MOVE_RECOURSE
             ),
             Self::NotFinished { findings } => {

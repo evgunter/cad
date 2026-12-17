@@ -5973,9 +5973,11 @@ impl BooleanError {
             } => write!(
                 f,
                 "an edge of the {} operand ends on a rim where its face and a face of the other \
-                 join smoothly, and the Boolean cannot yet read how a {curve:?} edge leaves a \
-                 {surface:?} face there. There is no way through this in the kernel yet",
+                 join smoothly, and the Boolean cannot yet read how a {} edge leaves a \
+                 {} face there. There is no way through this in the kernel yet",
                 operand_word(*operand),
+                curve.name(),
+                surface.word(),
             ),
             Self::JunctionEndUnread {
                 operand,
@@ -6529,7 +6531,7 @@ impl BooleanError {
             Self::PairingMismatch { a_vertex, b_vertex } => write!(
                 f,
                 "null-edge pairing mismatch at vertex pair \
-                 ({a_vertex:?}, {b_vertex:?}): two surviving crossing-record pairs cross in \
+                 ({a_vertex}, {b_vertex}): two surviving crossing-record pairs cross in \
                  one neighborhood, or a run's side codes disagree at its ends (the 15.11 \
                  invariant's guarded refusal)"
             ),
@@ -6725,7 +6727,7 @@ impl BooleanError {
                 closed,
             } => write!(
                 f,
-                "the Boolean cannot yet join edge {edge:?} across a vertex on its {} carrier: \
+                "the Boolean cannot yet join edge {edge} across a vertex on its {} carrier: \
                  the join runs the edge on along its carrier {}, which this carrier has no \
                  reading beside the other edge's carrier \
                  (work/splice/a-spline-join-beside-another-carrier-has-no-far-parameter)",
@@ -6825,7 +6827,7 @@ impl BooleanError {
             ),
             Self::TornComponent { operand, shell } => write!(
                 f,
-                "component {shell:?} of the {} operand carries section faces \
+                "component {shell} of the {} operand carries section faces \
                  of both sides (kernel bug)",
                 operand_word(*operand)
             ),
@@ -6881,7 +6883,7 @@ impl BooleanError {
             Self::Containment(e) => write!(f, "the Boolean {}", read_at(e, at)),
             Self::SeamOrientation { a_face, b_face } => write!(
                 f,
-                "seam cycles of faces {a_face:?}/{b_face:?} are not antiparallel \
+                "seam cycles of faces {a_face}/{b_face} are not antiparallel \
                  (orientation chain broke — kernel bug)"
             ),
             Self::ZipCorrespondence { what } => {
@@ -6915,7 +6917,7 @@ impl BooleanError {
                 error,
             } => write!(
                 f,
-                "a row two spline faces share, along half-edge {half_edge:?} of face {face:?}, \
+                "a row two spline faces share, along half-edge {half_edge} of face {face}, \
                  was picked to hand the section reading as known, and its image on a wall \
                  does not certify there: {}",
                 read_at(error, at)
@@ -6937,14 +6939,14 @@ impl BooleanError {
                 if gap.is_defect() {
                     write!(
                         f,
-                        "edge {edge:?} of the result lies in face {face:?}, and {}. {}",
+                        "edge {edge} of the result lies in face {face}, and {}. {}",
                         gap.words(),
                         geom_core::KERNEL_DEFECT_ENDING
                     )
                 } else {
                     write!(
                         f,
-                        "edge {edge:?} of the result lies in face {face:?}, whose material parts \
+                        "edge {edge} of the result lies in face {face}, whose material parts \
                          it into two edges, and the parting is not built where {}. {}",
                         gap.words(),
                         geom_core::NOT_YET_ENDING
@@ -6958,8 +6960,8 @@ impl BooleanError {
                 gap,
             } => write!(
                 f,
-                "the {} solid holds a slit or zero-area ring in face {face:?} ending at vertex \
-                 {vertex:?}, where the solids meet along it, and the other solid's edges cross \
+                "the {} solid holds a slit or zero-area ring in face {face} ending at vertex \
+                 {vertex}, where the solids meet along it, and the other solid's edges cross \
                  its two coincident edges there where {}, which the Boolean does not yet build. \
                  {}",
                 operand_word(*operand),
@@ -6968,7 +6970,7 @@ impl BooleanError {
             ),
             Self::SlitFaceGlued { operand, face, gap } => write!(
                 f,
-                "a face of the other solid lies flush on face {face:?} of the {} solid, which \
+                "a face of the other solid lies flush on face {face} of the {} solid, which \
                  carries a slit or zero-area ring, and the boolean does not build the result \
                  along it there: {}. {}",
                 operand_word(*operand),
@@ -6977,21 +6979,21 @@ impl BooleanError {
             ),
             Self::CurvedFaceClosesAcrossSlit { face, edge } => write!(
                 f,
-                "the result keeps curved face {face:?} on both sides of edge {edge:?}, where an \
+                "the result keeps curved face {face} on both sides of edge {edge}, where an \
                  operand's slit or zero-area ring lay, so the face closes across it, and \
                  deleting such an edge with a free end from a curved face is not built. {}",
                 geom_core::NOT_YET_ENDING
             ),
             Self::CutOutlineUndecided { face } => write!(
                 f,
-                "a cut the Boolean made across sphere face {face:?} parts a face bounded by \
+                "a cut the Boolean made across sphere face {face} parts a face bounded by \
                  section circles alone, and neither part is read with the face's chart pole \
                  beyond it, so which part keeps the face's outline is not decided. {}",
                 geom_core::NOT_YET_ENDING
             ),
             Self::SlitFaceClosesMidSlit { face, edge } => write!(
                 f,
-                "the result keeps face {face:?} on both sides of edge {edge:?}, part of an \
+                "the result keeps face {face} on both sides of edge {edge}, part of an \
                  operand's slit or zero-area ring whose edges run on past both its ends, so the \
                  face closes across that part and parts the slit in two, which the Boolean does \
                  not yet build where the edge's halves lie in two loops or the outline it parts \

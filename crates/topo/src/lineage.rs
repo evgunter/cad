@@ -688,7 +688,7 @@ impl core::fmt::Display for RowRefusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "a {} row that {} ({:?})",
+            "a {} row that {} ({})",
             self.rows.word(),
             self.defect.word(),
             self.key

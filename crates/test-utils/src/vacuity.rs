@@ -232,7 +232,12 @@ impl core::fmt::Display for Exposure {
     /// per-operator completions of those same calls — so a printed sum
     /// would be a number with no referent.
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "{} {:?}", self.label, self.counts)
+        write!(f, "{} (", self.label)?;
+        for (i, (category, count)) in self.counts.iter().enumerate() {
+            let sep = if i == 0 { "" } else { ", " };
+            write!(f, "{sep}{category} {count}")?;
+        }
+        f.write_str(")")
     }
 }
 

@@ -850,7 +850,7 @@ impl EdgeSubject {
 impl fmt::Display for EdgeSubject {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Keyed(edge) => write!(f, "edge {edge:?}"),
+            Self::Keyed(edge) => write!(f, "edge {edge}"),
             Self::Minted => f.write_str("the minted edge"),
         }
     }
@@ -1820,7 +1820,7 @@ impl fmt::Display for BadArgument {
             }
             Self::NotMates { he1, he2 } => write!(
                 f,
-                "half-edges {he1:?} and {he2:?} are not the two halves of one edge"
+                "half-edges {he1} and {he2} are not the two halves of one edge"
             ),
         }
     }

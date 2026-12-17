@@ -312,8 +312,7 @@ pub enum NamingError {
         vertex: VertexKey,
         /// The partner, `unread.partner`: the other operand's vertex, in
         /// that operand's clone keys. A field of its own so the sentence
-        /// renders it as one (`pncad-py`'s prose census decides a
-        /// rendered binding only at a variant's own field).
+        /// renders it as one.
         partner: VertexKey,
         /// The boolean's record: the operand vertex whose edges went
         /// unclassed, the partner it met and why that read nothing.
@@ -719,15 +718,17 @@ impl crate::spoken::Say for NamingError {
         match self {
             // The role path rides along here, alone among the crate's
             // name renderings: a duplicate mint is a kernel bug report,
-            // and its reader replays the mint from the path's structure.
+            // and its reader replays the mint from the path's structure,
+            // spelled as the document file spells it.
             Self::Duplicate { name } => say!(
                 f,
                 format_args!("{EMISSION_FRAMING}: "),
                 by.name(name),
                 format_args!(
-                    " (role path {:?}) was minted twice — names \
-                 alias silently only over the kernel's dead body",
-                    name.path
+                    " (role path {}) was minted twice — names alias silently only over the \
+                     kernel's dead body",
+                    serde_json::to_string(&name.path)
+                        .unwrap_or_else(|_| "that does not serialize".to_owned())
                 )
             ),
             // A held name that IS the offered one is a list that
@@ -811,18 +812,18 @@ impl crate::spoken::Say for NamingError {
             // one: what this refusal reports is the absence of a rule,
             // and the vertex is where a rule would be applied.
             Self::UnsupportedSeamVertex { vertex, shape } => {
-                write!(f, "{UNRULED_FRAMING}: seam vertex {vertex:?} {shape}")
+                write!(f, "{UNRULED_FRAMING}: seam vertex {vertex} {shape}")
             }
             Self::UnsupportedCrossingSenses { vertex, shape } => write!(
                 f,
-                "{UNRULED_FRAMING}: crossing vertex {vertex:?} {shape}, so no rule reads its \
+                "{UNRULED_FRAMING}: crossing vertex {vertex} {shape}, so no rule reads its \
                  sense"
             ),
             Self::UnsupportedSeamSides { edge, shape } => {
-                write!(f, "{UNRULED_FRAMING}: edge {edge:?} {shape}")
+                write!(f, "{UNRULED_FRAMING}: edge {edge} {shape}")
             }
             Self::UnsupportedJoin { edge, shape } => {
-                write!(f, "{UNRULED_FRAMING}: joined edge {edge:?} {shape}")
+                write!(f, "{UNRULED_FRAMING}: joined edge {edge} {shape}")
             }
             Self::UnsupportedUnionName { name, shape } => {
                 say!(
@@ -833,15 +834,15 @@ impl crate::spoken::Say for NamingError {
                 )
             }
             Self::WayInZeroBand { edge, shape } => {
-                write!(f, "{LIMIT_FRAMING}: edge {edge:?} {shape}")
+                write!(f, "{LIMIT_FRAMING}: edge {edge} {shape}")
             }
             Self::JoinedPieceOffRoot { edge } => write!(
                 f,
-                "{LIMIT_FRAMING}: a split's joined piece {edge:?} lies off an operand edge its \
+                "{LIMIT_FRAMING}: a split's joined piece {edge} lies off an operand edge its \
                  cover holds"
             ),
             Self::BandVerdictsDisagree { vertex, shape } => {
-                write!(f, "{LIMIT_FRAMING}: vertex {vertex:?} {shape}")
+                write!(f, "{LIMIT_FRAMING}: vertex {vertex} {shape}")
             }
             // The node rides in the sentence, not only in the payload:
             // the two keys are an OPERAND body's, so a reader handed
@@ -853,7 +854,7 @@ impl crate::spoken::Say for NamingError {
                 found,
             } => say!(
                 f,
-                format_args!("{UNRULED_FRAMING}: faces {face:?} and {other:?} of operand "),
+                format_args!("{UNRULED_FRAMING}: faces {face} and {other} of operand "),
                 by.node(*node),
                 format_args!(
                     "'s body \
@@ -864,7 +865,7 @@ impl crate::spoken::Say for NamingError {
             Self::ChordOffRim { edge, node, face } => say!(
                 f,
                 format_args!(
-                    "{UNRULED_FRAMING}: seam chord {edge:?} lies between two pieces of face {face:?} \
+                    "{UNRULED_FRAMING}: seam chord {edge} lies between two pieces of face {face} \
                  of operand "
                 ),
                 by.node(*node),
@@ -874,7 +875,7 @@ impl crate::spoken::Say for NamingError {
             Self::SeamVertexPartners { vertex, candidates } => say!(
                 f,
                 format_args!(
-                    "{UNRULED_FRAMING}: seam vertex {vertex:?} coincides, in the boolean's \
+                    "{UNRULED_FRAMING}: seam vertex {vertex} coincides, in the boolean's \
                      contact records, with {} differently named vertices of the other operand (",
                     candidates.len()
                 ),
@@ -888,13 +889,13 @@ impl crate::spoken::Say for NamingError {
             ),
             Self::ClosedCarrierUnread { edge, carrier } => write!(
                 f,
-                "{UNRULED_FRAMING}: joined edge {edge:?} is closed on its {} carrier, which has \
+                "{UNRULED_FRAMING}: joined edge {edge} is closed on its {} carrier, which has \
                  no period to read the operand edges it lies along over",
                 carrier.name()
             ),
             Self::CarrierUnplaced { edge, carrier } => write!(
                 f,
-                "{UNRULED_FRAMING}: edge {edge:?} runs on a {} carrier, which gives no \
+                "{UNRULED_FRAMING}: edge {edge} runs on a {} carrier, which gives no \
                  parameter for a point, so whether the edge holds a point it is read against \
                  cannot be said",
                 carrier.name()
@@ -905,8 +906,8 @@ impl crate::spoken::Say for NamingError {
                 unread,
             } => write!(
                 f,
-                "{LIMIT_FRAMING}: operand {}'s vertex {vertex:?} meets the other operand's \
-                 vertex {partner:?}, and some edge of it reads within the tolerance of the \
+                "{LIMIT_FRAMING}: operand {}'s vertex {vertex} meets the other operand's \
+                 vertex {partner}, and some edge of it reads within the tolerance of the \
                  partner's faces, so no edge there is classed and the crossing has no senses to \
                  name it by",
                 match unread.operand {

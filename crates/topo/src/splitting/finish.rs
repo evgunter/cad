@@ -1243,15 +1243,15 @@ impl core::fmt::Display for FinishDesync {
             ),
             Self::NullEdgeUncopied { vertex } => write!(
                 f,
-                "a null edge's record names no copy of vertex {vertex:?}, where it stands"
+                "a null edge's record names no copy of vertex {vertex}, where it stands"
             ),
             Self::SectionLoops { face } => write!(
                 f,
-                "cut face {face:?} is bounded by neither of its section's loops"
+                "cut face {face} is bounded by neither of its section's loops"
             ),
             Self::LoopNotACycle { face } => write!(
                 f,
-                "the loop under cut face {face:?} holds a lone vertex where the cut's \
+                "the loop under cut face {face} holds a lone vertex where the cut's \
                  outline runs"
             ),
             Self::SideEmpty { side } => write!(
@@ -1259,7 +1259,7 @@ impl core::fmt::Display for FinishDesync {
                 "the cut leaves no shell on the {} side of the plane",
                 side.word()
             ),
-            Self::NoShell { solid } => write!(f, "solid {solid:?} holds no shell"),
+            Self::NoShell { solid } => write!(f, "solid {solid} holds no shell"),
             Self::SolidsUnmerged { solids } => write!(
                 f,
                 "the body being cut holds {solids} solids where its shells were filed \
@@ -1268,15 +1268,16 @@ impl core::fmt::Display for FinishDesync {
             Self::CoincidentMerged { edge } => write!(
                 f,
                 "a merge of coplanar faces took into a face one of the copies the cut made of \
-                 edge {edge:?}, which lies in its plane"
+                 edge {edge}, which lies in its plane"
             ),
             Self::CoincidentOneCell { edges } => write!(
                 f,
-                "the cut's coincident edges {edges:?} are one edge on their side"
+                "the cut's coincident edges {edges} are one edge on their side",
+                edges = geom_core::prose::List(edges)
             ),
             Self::CellUnstated { side, cell } => write!(
                 f,
-                "the piece on the {} side of the plane holds {cell:?}, which the cut's \
+                "the piece on the {} side of the plane holds {cell}, which the cut's \
                  statement of what it made of each cell does not name",
                 side.word()
             ),
@@ -1687,13 +1688,13 @@ impl SplitFinishError {
                 defect_ended(f, at)
             }
             Self::TornComponent { shell } => {
-                write!(f, "component {shell:?} carries section faces of both sides")?;
+                write!(f, "component {shell} carries section faces of both sides")?;
                 defect_ended(f, at)
             }
             Self::UnclassifiableComponent { shell } => {
                 write!(
                     f,
-                    "component {shell:?} lies wholly in the plane, so it bounds no volume \
+                    "component {shell} lies wholly in the plane, so it bounds no volume \
                      and has no side"
                 )?;
                 defect_ended(f, at)
@@ -1847,7 +1848,7 @@ impl SplitFinishError {
             Self::NestingContradiction { hole } => {
                 write!(
                     f,
-                    "two cut faces each read as enclosing the other around hole {hole:?}"
+                    "two cut faces each read as enclosing the other around hole {hole}"
                 )?;
                 defect_ended(f, at)
             }
@@ -1864,7 +1865,7 @@ impl SplitFinishError {
                 write!(
                     f,
                     "edges lying in the cut, wrapped round at every end by the material \
-                     across them, leave a slit {slit:?} that no cut face encloses"
+                     across them, leave a slit {slit} that no cut face encloses"
                 )?;
                 defect_ended(f, at)
             }
@@ -1875,7 +1876,7 @@ impl SplitFinishError {
                 write!(
                     f,
                     "edges lying in the cut, wrapped round at every end by the material \
-                     across them, leave a slit {slit:?} inside or against a hole of the \
+                     across them, leave a slit {slit} inside or against a hole of the \
                      cut face around it"
                 )?;
                 defect_ended(f, at)
@@ -1942,7 +1943,7 @@ impl SplitFinishError {
             } => {
                 write!(
                     f,
-                    "the piece on the {} side of the plane holds {cell:?}, which {}",
+                    "the piece on the {} side of the plane holds {cell}, which {}",
                     side.word(),
                     match reading {
                         HalfSpaceReading::Verdict(_) => {
