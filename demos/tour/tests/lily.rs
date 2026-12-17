@@ -791,8 +791,11 @@ mod review_probes {
         // measured 0.012769 and 0.0050019 at the δ/2 sizing and measures
         // 0.015945 and 0.0062491 now — the chords' inscribed deficit
         // grows with the coarser grid, inside the `area·δ` a mesh
-        // within δ allows.
-        for ((delta, rel), (lo, hi)) in rels.into_iter().zip([(0.0153, 0.0167), (0.0060, 0.0067)]) {
+        // within δ allows. RE-BASELINED (TESSLANE, the one division):
+        // the sphere zone and the pucker cone take the torus band's finer
+        // division of the turn, so the deficit shrinks — 0.012262 and
+        // 0.0048372.
+        for ((delta, rel), (lo, hi)) in rels.into_iter().zip([(0.0118, 0.0128), (0.0046, 0.0051)]) {
             assert!(rel > lo && rel < hi, "lantern @ {delta:e}: rel {rel}");
         }
         // A swept blade has no analytic wall to compare against, but it
