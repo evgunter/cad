@@ -8727,10 +8727,6 @@ fn present_plane<'a>(
     // elsewhere. `None` where the cell does not hold the whole face, the
     // face is not so convex, or no corner frames what the pair shares.
     let whole = || -> Option<Result<Presentation<'a>, Unpresented>> {
-        // MUTANT (measurement only): no whole reading.
-        if b.edges.len() < usize::MAX {
-            return None;
-        }
         let order = b.outer.as_ref()?;
         if edges.len() < 3 || order.len() != b.edges.len() || edges.len() != b.edges.len() {
             return None;
