@@ -80,6 +80,16 @@ pub fn two_product(a: f64, b: f64) -> (f64, f64) {
     (p, a.mul_add(b, -p))
 }
 
+/// Dekker's Fast2Sum: `(s, t)` with `s = fl(a + b)` and `s + t = a + b`
+/// in ℝ, in three operations, **provided `a`'s exponent is at least
+/// `b`'s** (`|a| ≥ |b|` suffices, as does `a = 0`) and `s` is finite.
+/// Each caller meets that by its own algorithm; [`two_sum`] needs no
+/// such condition.
+fn fast_two_sum(a: f64, b: f64) -> (f64, f64) {
+    let s = a + b;
+    (s, b - (s - a))
+}
+
 /// **An exact sum of `f64`s, kept as a non-overlapping expansion**
 /// (Shewchuk, "Adaptive Precision Floating-Point Arithmetic and Fast
 /// Robust Geometric Predicates", 1997): components in increasing
@@ -147,10 +157,6 @@ impl Expansion {
         let e = &self.0;
         let Some(&top) = e.last() else {
             return Self::default();
-        };
-        let fast_two_sum = |a: f64, b: f64| {
-            let s = a + b;
-            (s, b - (s - a))
         };
         // Downward: carry the running sum from the largest, keeping each
         // part a later component does not absorb.

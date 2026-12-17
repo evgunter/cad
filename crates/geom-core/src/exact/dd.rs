@@ -35,16 +35,12 @@ pub struct Dd {
     lo: f64,
 }
 
-/// Dekker's Fast2Sum (JMP Algorithm 1): `(s, t)` with `s = fl(a + b)` and
-/// `s + t = a + b` exactly, **provided `a`'s exponent is at least `b`'s**
-/// (`|a| ≥ |b|` suffices, as does `a = 0`). Every call below meets it
-/// by its algorithm's proof.
+/// Dekker's Fast2Sum (JMP Algorithm 1) as a double-double: exact where
+/// `a`'s exponent is at least `b`'s, which every call below meets by its
+/// algorithm's proof.
 fn fast_two_sum(a: f64, b: f64) -> Dd {
-    let s = a + b;
-    Dd {
-        hi: s,
-        lo: b - (s - a),
-    }
+    let (hi, lo) = super::fast_two_sum(a, b);
+    Dd { hi, lo }
 }
 
 impl Dd {
