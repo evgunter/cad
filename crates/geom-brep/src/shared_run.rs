@@ -2045,7 +2045,7 @@ mod tests {
         let step = |across, along, travel| ChartStep {
             across,
             along,
-            travel,
+            ends: d7_ends(along, travel),
             pieces: Vec::new(),
         };
         let mut notched = wall_boundary((-0.5, 0.5), false);
@@ -2104,7 +2104,7 @@ mod tests {
         let step = |across, along, travel| ChartStep {
             across,
             along,
-            travel,
+            ends: d7_ends(along, travel),
             pieces: Vec::new(),
         };
         let mut wall = wall_boundary((0.0, TAU), true);
@@ -2140,7 +2140,7 @@ mod tests {
         let step = |across, along, travel| ChartStep {
             across,
             along,
-            travel,
+            ends: d7_ends(along, travel),
             pieces: Vec::new(),
         };
         let mut wall = wall_boundary((0.0, TAU), true);
@@ -2183,7 +2183,7 @@ mod tests {
         let step = |across, along, travel| ChartStep {
             across,
             along,
-            travel,
+            ends: d7_ends(along, travel),
             pieces: Vec::new(),
         };
         let mut b = wall_boundary((-0.5, 0.3), false);
@@ -2227,8 +2227,8 @@ mod tests {
         let step = |across, along, travel, pieces| ChartStep {
             across,
             along,
-            travel,
-            pieces,
+            ends: d7_ends(along, travel),
+            pieces: d7_pieces(pieces),
         };
         let oblique = vec![
             ((0.1, 0.2), (1.1, 1.2)),
@@ -2275,8 +2275,8 @@ mod tests {
         let step = |across, along, travel, pieces| ChartStep {
             across,
             along,
-            travel,
-            pieces,
+            ends: d7_ends(along, travel),
+            pieces: d7_pieces(pieces),
         };
         let far = TAU - 0.98;
         let winding = vec![
@@ -2321,7 +2321,7 @@ mod tests {
         let step = |across, along, travel| ChartStep {
             across,
             along,
-            travel,
+            ends: d7_ends(along, travel),
             pieces: Vec::new(),
         };
         let mut touched = wall_boundary((-0.5, 0.3), false);
@@ -2406,8 +2406,8 @@ mod tests {
             &strip_cut(ChartStep {
                 across: (0.0, 0.5),
                 along: (0.0, 1.0),
-                travel: 1.0,
-                pieces,
+                ends: d7_ends((0.0, 1.0), 1.0),
+                pieces: d7_pieces(pieces),
             }),
         );
     }
@@ -2422,7 +2422,7 @@ mod tests {
         let step = |across, along, travel| ChartStep {
             across,
             along,
-            travel,
+            ends: d7_ends(along, travel),
             pieces: Vec::new(),
         };
         let mut b = strip_cut(step((0.0, 0.3), (0.0, 0.5), 0.5));
@@ -2457,8 +2457,8 @@ mod tests {
             loops: vec![vec![ChartStep {
                 across: (-0.05, TAU + 0.05),
                 along: (0.0, 1.0),
-                travel: 1.0,
-                pieces,
+                ends: d7_ends((0.0, 1.0), 1.0),
+                pieces: d7_pieces(pieces),
             }]],
             across_periodic: true,
             along: AlongDomain::Turn,
@@ -2492,7 +2492,7 @@ mod tests {
         let step = |across, along, travel| ChartStep {
             across,
             along,
-            travel,
+            ends: d7_ends(along, travel),
             pieces: Vec::new(),
         };
         ChartBoundary {
@@ -2689,10 +2689,147 @@ mod tests {
         b.loops.push(vec![ChartStep {
             across: (0.0, 70.0 * TAU),
             along: (5.0, 6.0),
-            travel: 1.0,
+            ends: d7_ends((5.0, 6.0), 1.0),
             pieces: Vec::new(),
         }]);
         let read = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band);
         eprintln!("D6-P4 {:?}", read.as_ref().map(FaceRun::runs));
+    }
+
+    /// d7 port: a straight step's ends from its box along and its travel.
+    fn d7_ends(along: (f64, f64), travel: f64) -> (f64, f64) {
+        if travel >= 0.0 {
+            (along.0, along.0 + travel)
+        } else {
+            (along.1, along.1 + travel)
+        }
+    }
+
+    /// d7 port: pieces as straight runs, their ends their box along.
+    fn d7_pieces(p: Vec<((f64, f64), (f64, f64))>) -> Vec<ChartPiece<f64>> {
+        p.into_iter()
+            .map(|(across, along)| ChartPiece {
+                across,
+                along,
+                ends: along,
+            })
+            .collect()
+    }
+
+    /// REVIEW PROBE D7-P1: **a seam match reads the boxes' along extent, an
+    /// outer bound, and a matched pair is dropped from `lo` as well as from
+    /// cover.** A face on a cylinder lifted over `u ∈ [−0.1, 2π − 0.1]`, its
+    /// one loop the simple polygon
+    /// `(−0.1,−1) → (2π−0.5,−1) → (2π−0.5,1.1) → (2π−0.1,1.1) → (2π−0.1,1.3)
+    /// → (0.2,1.3) → (0.2,1.05) → (−0.1,1.05) → (−0.1,−1)`.
+    /// Its last edge `E1` runs down the line `u = −0.1` over `v ∈ [−1, 1.05]`
+    /// as a cubic monotone along it whose control points reach `v ≈ 1.39`
+    /// (the shape of the PR's own `ruled` pin); its edge `E2` runs up the
+    /// same line, lifted to `2π − 0.1`, over `v ∈ [1.1, 1.3]`. The two curves
+    /// share no place (E1 tops out at 1.05), so both are real boundaries, but
+    /// their boxes overlap along on `(1.1, 1.3)`, so `seam_sides` matches
+    /// them and `of_chart` drops E1. Read across the ruling `u = 0` over
+    /// `v ∈ [0, 1]`, the minus side's first exit is E1, at 0.1, everywhere;
+    /// the reading's minus `lo` is the next edge's 0.5.
+    #[test]
+    fn review_d7_p1_a_seam_match_on_the_box_drops_a_real_boundary_from_lo() {
+        use core::f64::consts::TAU;
+        let band = band();
+        let s = |across, along, travel| chart_step(across, along, travel, Vec::new());
+        let scale = |x: f64| -1.0 + x / 0.6 * 2.05;
+        let (e1, e1_reach) = nurbs_step(&[
+            (-0.1, scale(0.6)),
+            (-0.1, scale(0.55)),
+            (-0.1, scale(0.7)),
+            (-0.1, scale(0.0)),
+        ]);
+        let face = |e1: ChartStep<f64>| ChartBoundary {
+            loops: vec![vec![
+                s((-0.1, TAU - 0.5), (-1.0, -1.0), 0.0),
+                s((TAU - 0.5, TAU - 0.5), (-1.0, 1.1), 2.1),
+                s((TAU - 0.5, TAU - 0.1), (1.1, 1.1), 0.0),
+                s((TAU - 0.1, TAU - 0.1), (1.1, 1.3), 0.2),
+                s((0.2, TAU - 0.1), (1.3, 1.3), 0.0),
+                s((0.2, 0.2), (1.05, 1.3), -0.25),
+                s((-0.1, 0.2), (1.05, 1.05), 0.0),
+                e1,
+            ]],
+            across_periodic: true,
+            along: AlongDomain::Hull,
+            along_tol: 1e-9,
+            left_is_plus: false,
+            locus_runs: vec![(0.0, 1.0)],
+        };
+        let read = |b: &ChartBoundary<f64>| {
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band).unwrap()
+        };
+        let curved = read(&face(e1.clone()));
+        let straight = read(&face(s((-0.1, -0.1), (-1.0, 1.05), -2.05)));
+        eprintln!(
+            "D7-P1 E1 box along {:?}, ends {:?}, curve reach {e1_reach}; \
+             curved E1 runs {:?}; straight E1 runs {:?}",
+            e1.along,
+            e1.ends,
+            curved.runs(),
+            straight.runs()
+        );
+        let mut half = wall_boundary((-1.0, 0.0), false);
+        half.locus_runs = vec![(0.0, 1.0)];
+        let locus = RunLocus {
+            across: Vec3::new(0.0, 1.0, 0.0),
+        };
+        let shared = shared_run((curved, read(&half)), &locus, band);
+        eprintln!("D7-P1 against a partner holding the minus side to 1.0: {shared:?}");
+        if std::env::var("REVIEW_ASSERT").is_ok() {
+            assert!(
+                e1_reach <= 1.05 + 1e-9 && e1.along.1 > 1.3,
+                "E1 monotone, its box past E2's"
+            );
+            let (_, (minus_lo, _)) = curved.runs();
+            assert!(
+                minus_lo <= 0.1 + 1e-9,
+                "E1 bounds the minus side at 0.1: lo {minus_lo}"
+            );
+        }
+    }
+
+    /// REVIEW PROBE D7-P2 (rings): a torus band over `v ∈ [−0.3, 0.3]`
+    /// whose two loops are whole-turn rings along the locus (the parallel
+    /// `v = 0`), each one step whose ends stand a turn apart, its stored
+    /// lift starting at `start`. Both sides should read 0.3 (the rings are
+    /// the only boundary), not the cap and not Zero.
+    #[test]
+    fn review_d7_p2_a_whole_turn_ring_covers_the_whole_turn() {
+        use core::f64::consts::TAU;
+        let band = band();
+        for start in [0.0, 0.1, -2.5, 3.7, 100.0] {
+            let ring = |v: f64, forward: bool| ChartStep {
+                across: (v, v),
+                along: (start, start + TAU),
+                ends: if forward {
+                    (start, start + TAU)
+                } else {
+                    (start + TAU, start)
+                },
+                pieces: Vec::new(),
+            };
+            let b = ChartBoundary {
+                loops: vec![vec![ring(-0.3, true)], vec![ring(0.3, false)]],
+                across_periodic: true,
+                along: AlongDomain::Turn,
+                along_tol: 1e-9,
+                left_is_plus: true,
+                locus_runs: Vec::new(),
+            };
+            let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band).unwrap();
+            eprintln!("D7-P2 start {start}: runs {:?}", run.runs());
+            if std::env::var("REVIEW_ASSERT").is_ok() {
+                let ((_, p), (_, m)) = run.runs();
+                assert!(
+                    p < 1.0 && m < 1.0,
+                    "start {start}: a ring covers the turn: {p} {m}"
+                );
+            }
+        }
     }
 }
