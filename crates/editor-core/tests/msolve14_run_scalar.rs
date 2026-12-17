@@ -39,7 +39,7 @@ use std::sync::Arc;
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     BoxAxis, CancelToken, CapEnd, Coord, Dimension, DocEdit, DocRef, DocumentId, EvalOptions,
-    Evaluation, Formula, FreeVar, MateRef, Node, NodeResult, Operand, ParamBox, ProfileDoc,
+    Evaluation, Formula, FreeVar, MateRef, Node, NodeStanding, Operand, ParamBox, ProfileDoc,
     RecipeNodeId, RoleSeg, SitedRef, StableName, TargetAxis, VarName, all_vertices,
     vertex_position,
 };
@@ -1329,7 +1329,7 @@ fn a2_over_a_wide_box_the_bolt_builds_its_copy_unbuilt() {
         ev.node_error(b.bolt)
     );
     assert!(
-        matches!(ev.result(b.pattern), Some(NodeResult::Members(_))),
+        matches!(ev.stand(b.pattern), Ok(editor_core::Stand::Family(_))),
         "the family builds over the box: {:?}",
         ev.node_error(b.pattern)
     );
@@ -1907,15 +1907,19 @@ fn structure<T: editor_core::EvalScalar>(
     doc.placements()
         .into_iter()
         .map(|id| {
-            let said = match ev.result(id) {
-                Some(NodeResult::Ok(v)) => {
+            let said = match ev.stand(id) {
+                Ok(editor_core::Stand::Value(v)) => {
                     format!("{} in {:?}", v.payload.kind_name(), doc.node_space(id))
                 }
-                Some(NodeResult::Members(family)) => {
+                Ok(editor_core::Stand::Family(family)) => {
                     format!("{} in {:?}", family.kind_name(), doc.node_space(id))
                 }
-                Some(other) => format!("failed: {}", fault_class(other)),
-                None => "absent".to_string(),
+                Err(NodeStanding::Failed { .. }) => format!(
+                    "failed: {}",
+                    fault_class(fixture::own_failure(ev, id).expect("a failed node's own error"))
+                ),
+                Err(NodeStanding::Poisoned { .. }) => "failed: Poisoned".to_string(),
+                Err(_) => "absent".to_string(),
             };
             (id, said)
         })
@@ -1956,9 +1960,9 @@ fn bound_structure(
         .collect()
 }
 
-/// A failed result's class: the error kind's variant, and for a mate
+/// A failure's class: the error kind's variant, and for a mate
 /// fault the fault's — never its numbers, which are the lane's.
-fn fault_class<T: topo::AtRestPolicy + geom_core::Decide>(r: &NodeResult<T>) -> String {
+fn fault_class(e: &editor_core::NodeError) -> String {
     let variant = |debug: String| {
         debug
             .split(|c: char| !c.is_alphanumeric())
@@ -1966,17 +1970,11 @@ fn fault_class<T: topo::AtRestPolicy + geom_core::Decide>(r: &NodeResult<T>) -> 
             .unwrap_or_default()
             .to_string()
     };
-    match r {
-        NodeResult::Failed(e) => match &e.kind {
-            editor_core::NodeErrorKind::Mate(fault) => {
-                format!("Mate::{}", variant(format!("{fault:?}")))
-            }
-            other => variant(format!("{other:?}")),
-        },
-        NodeResult::Poisoned { .. } => "Poisoned".to_string(),
-        NodeResult::Ok(_) | NodeResult::Members(_) => {
-            unreachable!("an evaluated result has no fault class")
+    match &e.kind {
+        editor_core::NodeErrorKind::Mate(fault) => {
+            format!("Mate::{}", variant(format!("{fault:?}")))
         }
+        other => variant(format!("{other:?}")),
     }
 }
 
@@ -2024,8 +2022,8 @@ fn assert_interval_structure(
         .collect();
     let log_escalated = fixture::constrained(doc)
         .into_iter()
-        .any(|id| match i.result(id) {
-            Some(NodeResult::Ok(v)) => !v.escalations.is_empty(),
+        .any(|id| match i.stand(id) {
+            Ok(editor_core::Stand::Value(v)) => !v.escalations.is_empty(),
             _ => i.node_error(id).is_some_and(|e| !e.escalations.is_empty()),
         });
     let want = structure(doc, f);

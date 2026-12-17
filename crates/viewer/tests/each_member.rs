@@ -139,8 +139,9 @@ fn lands_in_the_binder(
 fn member_bounds(session: &DocSession, node: RecipeNodeId, port: u8) -> Vec<([f64; 3], [f64; 3])> {
     let eval = session.evaluation().expect("landed");
     let family = eval
-        .result(node)
-        .and_then(editor_core::NodeResult::family)
+        .stand(node)
+        .ok()
+        .and_then(editor_core::Stand::family)
         .unwrap_or_else(|| panic!("{node:?} is one result per member"));
     family
         .bodies(port)

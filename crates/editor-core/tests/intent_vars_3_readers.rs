@@ -25,7 +25,7 @@ use editor_core::analysis::{AnalysisPolicy, analyzed_box, seed_env};
 use editor_core::persist::SnapshotError;
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, DocumentId, EditError, EvalError, EvalOptions,
-    Evaluation, Formula, FreeVar, InlineError, Maintenance, Node, NodeErrorKind, NodeResult,
+    Evaluation, Formula, FreeVar, InlineError, Maintenance, Node, NodeErrorKind, NodeStanding,
     PersistError, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SplitError, VarDecl, VarId,
     VarName, apply, evaluate, inline, load, save, split,
 };
@@ -197,8 +197,8 @@ fn a_delete_leaves_its_readers_unresolved() {
     );
 
     let ev = eval_after(&doc, None);
-    match ev.result(blend) {
-        Some(NodeResult::Failed(e)) => assert!(
+    match crate::fixture::own_failure(&ev, blend) {
+        Some(e) => assert!(
             matches!(
                 &e.kind,
                 NodeErrorKind::Expr {
@@ -208,7 +208,7 @@ fn a_delete_leaves_its_readers_unresolved() {
             ),
             "{e:?}"
         ),
-        other => panic!("the reader refuses, got {other:?}"),
+        None => panic!("the reader refuses, got {:?}", ev.stand(blend)),
     }
     assert!(ev.value(cube).is_some(), "a node that reads nothing builds");
 
@@ -1578,21 +1578,24 @@ fn a_delete_leaves_its_readers_unresolved_incrementally() {
     let w = id(&doc, "w");
     let gone = step(&doc, DocEdit::DeleteVar { var: w.into() }).doc;
     let after = eval_after(&gone, Some(&first));
-    match after.result(blend) {
-        Some(NodeResult::Failed(e)) => assert!(
+    match crate::fixture::own_failure(&after, blend) {
+        Some(e) => assert!(
             matches!(
                 &e.kind,
                 NodeErrorKind::Expr { source: EvalError::UnresolvedVar { var }, .. } if *var == w
             ),
             "{e:?}"
         ),
-        other => panic!("the blend's reader is unresolved, got {other:?}"),
+        None => panic!(
+            "the blend's reader is unresolved, got {:?}",
+            after.stand(blend)
+        ),
     }
     let again = declare(&gone, "w", R);
     let redeclared = eval_after(&again, Some(&after));
     assert!(matches!(
-        redeclared.result(blend),
-        Some(NodeResult::Failed(_))
+        redeclared.usable(blend),
+        Err(NodeStanding::Failed { .. })
     ));
 }
 
@@ -1709,7 +1712,7 @@ fn the_assertion_key_reads_the_value_at_the_runs_scalar() {
     let key = |node| {
         evaluation
             .value(node)
-            .unwrap_or_else(|| panic!("the assertion evaluates: {:?}", evaluation.result(node)))
+            .unwrap_or_else(|| panic!("the assertion evaluates: {:?}", evaluation.stand(node)))
             .content_key
     };
     assert_eq!(key(on_a), key(on_b), "equal values, equal content");

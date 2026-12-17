@@ -27,7 +27,7 @@ use crate::fixture;
 use editor_core::UnitSym;
 use editor_core::{
     Attr, CancelToken, Dimension, Distribution, DocEdit, EntityKind, EvalOptions, Formula, FreeVar,
-    LoopProgram, MetaValue, Node, NodeResult, PersistError, ProfileDoc, ProfileProgram,
+    LoopProgram, MetaValue, Node, NodeStanding, PersistError, ProfileDoc, ProfileProgram,
     ProgramArcData, ProgramStep, ProgramTarget, Rgba8, RoleSeg, StableName, VarName, WitnessDatum,
     apply, evaluate, load, save,
 };
@@ -498,14 +498,17 @@ fn golden_document_evaluates_green_at_its_pinned_eps() {
         Tol::witness(),
     );
     let bad: Vec<String> = ev
-        .nodes
-        .iter()
+        .stands()
         .filter_map(|(id, r)| match r {
-            NodeResult::Ok(_) | NodeResult::Members(_) => None,
-            NodeResult::Failed(e) => Some(format!("{id:?} FAILED: {e:?}")),
-            NodeResult::Poisoned { through } => {
+            Ok(_) => None,
+            Err(NodeStanding::Poisoned { through, .. }) => {
                 Some(format!("{id:?} poisoned through {through:?}"))
             }
+            Err(standing) => Some(format!(
+                "{id:?} FAILED: {:?}",
+                ev.node_error(id)
+                    .map_or_else(|| format!("{standing:?}"), |e| format!("{e:?}"))
+            )),
         })
         .collect();
     assert!(

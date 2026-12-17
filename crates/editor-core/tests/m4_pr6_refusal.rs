@@ -12,7 +12,7 @@ use editor_core::expr::DimensionError;
 use editor_core::persist::SnapshotError;
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Formula, FreeVar, MetaValue, Node, NodeErrorKind,
-    NodeResult, PersistError, ProfileDoc, VarName, WitnessDatum, apply, evaluate, load, save,
+    PersistError, ProfileDoc, VarName, WitnessDatum, apply, evaluate, load, save,
 };
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;
@@ -400,12 +400,12 @@ fn tolerance_conflict_refuses_on_load_and_at_evaluate() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    assert_eq!(ev.nodes.len(), 2, "the profile and the extrude");
-    for result in ev.nodes.values() {
+    assert_eq!(ev.stands().count(), 2, "the profile and the extrude");
+    for (id, result) in ev.stands() {
         assert!(
             matches!(
-                result,
-                NodeResult::Failed(e) if matches!(e.kind, NodeErrorKind::ToleranceConflict { .. })
+                fixture::own_failure(&ev, id),
+                Some(e) if matches!(e.kind, NodeErrorKind::ToleranceConflict { .. })
             ),
             "every node must refuse typed on an ε conflict, got {result:?}"
         );

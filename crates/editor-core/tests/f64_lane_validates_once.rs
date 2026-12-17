@@ -92,7 +92,7 @@ fn the_f64_value_is_the_revalidated_form() {
 #[test]
 fn a_margin_definite_at_f64_and_indeterminate_at_interval_escalates_at_interval() {
     use crate::fixture::on_frame;
-    use editor_core::{DocumentId, NodeResult, ProfileDoc};
+    use editor_core::{DocumentId, ProfileDoc};
     use geom_core::{Band, Interval};
     let tol = Tol::witness();
     let d = Band::linear(tol).expect("the linear band").escalate();
@@ -138,9 +138,7 @@ fn a_margin_definite_at_f64_and_indeterminate_at_interval_escalates_at_interval(
         &EvalOptions::default(),
         tol,
     );
-    let err = at_interval
-        .result(profile)
-        .and_then(NodeResult::error)
+    let err = crate::fixture::own_failure(&at_interval, profile)
         .expect("the op's validation at Interval refuses");
     let named: Vec<&str> = err.escalations.iter().map(|e| e.predicate()).collect();
     assert_eq!(

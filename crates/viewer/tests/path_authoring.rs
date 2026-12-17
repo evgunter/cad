@@ -20,7 +20,7 @@
 use crate::common;
 
 use common::{len, session_insert, shape};
-use pncad::document::{Doc, NodeResult, ValuePayload};
+use pncad::document::{Doc, NodeStanding, ValuePayload};
 use pncad::document::{LoopProgram, ProgramArcData, ProgramStep, ProgramTarget};
 use pncad::geom_core::Point2;
 use pncad::geom_core::Tol;
@@ -633,7 +633,9 @@ fn a_fillet_refused_at_the_close_names_its_own_step_at_the_preview_and_the_door(
     );
     session.pump();
     let evaluation = session.evaluation().expect("a result landed");
-    let Some(NodeResult::Failed(error)) = evaluation.result(node) else {
+    let (Err(NodeStanding::Failed { .. }), Some(error)) =
+        (evaluation.usable(node), evaluation.node_error(node))
+    else {
         panic!("the evaluation reports the profile as failed");
     };
     let said = error.to_string();

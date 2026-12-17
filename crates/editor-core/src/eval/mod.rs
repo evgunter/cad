@@ -1623,10 +1623,14 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// **Every value this run holds, to doctor in place**, by id; a
     /// node that holds no one value is passed over.
     pub fn values_mut(&mut self) -> impl Iterator<Item = (RecipeNodeId, &mut NodeValue<T>)> {
-        self.nodes.iter_mut().filter_map(|(&id, result)| match result {
-            NodeResult::Ok(value) => Some((id, value)),
-            NodeResult::Members(_) | NodeResult::Failed(_) | NodeResult::Poisoned { .. } => None,
-        })
+        self.nodes
+            .iter_mut()
+            .filter_map(|(&id, result)| match result {
+                NodeResult::Ok(value) => Some((id, value)),
+                NodeResult::Members(_) | NodeResult::Failed(_) | NodeResult::Poisoned { .. } => {
+                    None
+                }
+            })
     }
 
     /// **A failure planted in this run** at `error.node`, as the run

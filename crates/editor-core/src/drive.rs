@@ -3300,18 +3300,16 @@ mod tests {
         last.sign = to;
         let role = last.role;
         let marks = Arc::clone(&leaf.usable(slab.block).expect("the block builds").marks);
-        let fail = |verdicts: Vec<geom_core::k_stats::Verdict>| {
-            crate::eval::NodeError {
-                node: slab.block,
-                kind: NodeErrorKind::EmptyOperand {
-                    input: slab.profile,
-                },
-                escalations: Arc::new(Vec::new()),
-                keys: None,
-                verdicts: Arc::new(verdicts),
-                marks: Arc::clone(&marks),
-                sym: Arc::default(),
-            }
+        let fail = |verdicts: Vec<geom_core::k_stats::Verdict>| crate::eval::NodeError {
+            node: slab.block,
+            kind: NodeErrorKind::EmptyOperand {
+                input: slab.profile,
+            },
+            escalations: Arc::new(Vec::new()),
+            keys: None,
+            verdicts: Arc::new(verdicts),
+            marks: Arc::clone(&marks),
+            sym: Arc::default(),
         };
         leaf.plant_failure(fail(ours));
         let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
@@ -3375,7 +3373,10 @@ mod tests {
             to: other(v.sign),
         };
         let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
-        let theirs = witness.usable(slab.block).expect("the block builds").clone();
+        let theirs = witness
+            .usable(slab.block)
+            .expect("the block builds")
+            .clone();
         let first = |role: Role| -> usize {
             theirs
                 .verdicts

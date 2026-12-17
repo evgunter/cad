@@ -16,8 +16,8 @@ use editor_core::AuthoredNode;
 use crate::fixture::len;
 use editor_core::resolve::{Diagnosis, RecipeEditRef, ResolveError};
 use editor_core::{
-    CancelToken, EntityKind, EvalOptions, Node, NodeErrorKind, NodeResult, ProfileDoc,
-    RecipeNodeId, RoleSeg, StableName, evaluate,
+    CancelToken, EntityKind, EvalOptions, Node, NodeErrorKind, ProfileDoc, RecipeNodeId, RoleSeg,
+    StableName, evaluate,
 };
 use geom_core::Tol;
 
@@ -158,9 +158,12 @@ fn rim(doc: &editor_core::ProfileDoc, node: RecipeNodeId, seg: u32) -> StableNam
 /// Runs the plant and hands its typed refusal to `check`.
 fn refuses(doc: &editor_core::ProfileDoc, node: RecipeNodeId, check: impl FnOnce(&NodeErrorKind)) {
     let ev = eval(doc);
-    match ev.nodes.get(&node) {
-        Some(NodeResult::Failed(e)) => check(&e.kind),
-        other => panic!("the selection's reader must refuse, got {other:?}"),
+    match crate::fixture::own_failure(&ev, node) {
+        Some(e) => check(&e.kind),
+        None => panic!(
+            "the selection's reader must refuse, got {:?}",
+            ev.stand(node)
+        ),
     }
 }
 

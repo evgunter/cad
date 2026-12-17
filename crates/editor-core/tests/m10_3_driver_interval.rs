@@ -64,8 +64,8 @@ use editor_core::drive::{
 };
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, Node, NodeErrorKind, NodeResult, ParamValue, ProfileDoc, ProfileProgram,
-    RunStatus, VarName, evaluate,
+    LoopProgram, Node, NodeErrorKind, ParamValue, ProfileDoc, ProfileProgram, RunStatus, VarName,
+    evaluate,
 };
 use geom_core::{Bounds, Interval, Sym, Tol};
 
@@ -358,8 +358,8 @@ fn a_widened_box_at_a_point_scalar_refuses_naming_the_scalar() {
         for id in &ev.order {
             assert!(
                 matches!(
-                    ev.result(*id),
-                    Some(NodeResult::Failed(e)) if matches!(e.kind, NodeErrorKind::ParamBox { .. })
+                    crate::fixture::own_failure(&ev, *id),
+                    Some(e) if matches!(e.kind, NodeErrorKind::ParamBox { .. })
                 ),
                 "{scalar}: node {} did not refuse the box",
                 id.0
@@ -397,10 +397,10 @@ fn a_box_of_no_width_builds_at_interval() {
     assert!(!ev.order.is_empty());
     for id in &ev.order {
         assert!(
-            matches!(ev.result(*id), Some(NodeResult::Ok(_))),
+            ev.usable(*id).is_ok(),
             "node {} builds at a point: {:?}",
             id.0,
-            ev.result(*id)
+            ev.stand(*id)
         );
     }
 }
@@ -493,7 +493,7 @@ fn a_box_of_width_at_the_pair_with_no_session_refuses_on_every_node() {
         evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
     assert!(!ev.order.is_empty());
     for id in &ev.order {
-        let Some(NodeResult::Failed(e)) = ev.result(*id) else {
+        let Some(e) = crate::fixture::own_failure(&ev, *id) else {
             panic!("node {} built with no session", id.0);
         };
         let NodeErrorKind::ParamBox {
@@ -731,10 +731,8 @@ fn node_failures(doc: &editor_core::ProfileDoc, analyzed: &AnalyzedBox) -> Vec<S
             evaluate(doc, None, &CancelToken::new(), &opts, Tol::witness());
         ev.order
             .iter()
-            .filter_map(|id| match ev.result(*id) {
-                Some(NodeResult::Failed(e)) => {
-                    Some(format!("node {} — {} — {:?}", id.0, e.kind, e.kind))
-                }
+            .filter_map(|id| match crate::fixture::own_failure(&ev, *id) {
+                Some(e) => Some(format!("node {} — {} — {:?}", id.0, e.kind, e.kind)),
                 _ => None,
             })
             .collect::<Vec<_>>()
@@ -1244,8 +1242,8 @@ fn an_undecided_axis_sign_reaches_the_driver_as_a_cue_to_bisect() {
             evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
         ev.order
             .iter()
-            .filter_map(|id| match ev.result(*id) {
-                Some(NodeResult::Failed(e)) => Some((
+            .filter_map(|id| match crate::fixture::own_failure(&ev, *id) {
+                Some(e) => Some((
                     matches!(
                         e.kind,
                         NodeErrorKind::ProfileLaneReplay {

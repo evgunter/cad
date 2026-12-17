@@ -40,9 +40,8 @@ use editor_core::AuthoredNode;
 
 use corpus::{body_of, cup, eval, failures, vessel};
 use editor_core::{
-    CancelToken, DocEdit, EntityKind, EvalOptions, EvalOutcome, Node, NodeErrorKind, NodeResult,
-    PersistError, ProfileDoc, RecipeNodeId, RoleSeg, SlotId, StableName, apply, evaluate, load,
-    save,
+    CancelToken, DocEdit, EntityKind, EvalOptions, EvalOutcome, Node, NodeErrorKind, PersistError,
+    ProfileDoc, RecipeNodeId, RoleSeg, SlotId, StableName, apply, evaluate, load, save,
 };
 use geom_core::{Dual64, Tol};
 use topo::ShellError;
@@ -450,16 +449,16 @@ fn a_planar_void_designation_opens_and_its_rim_is_named_for_it() {
 
 /// The typed refusal a shell node produced at `f64`.
 fn refusal(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> NodeErrorKind {
-    let mut ev = evaluate::<f64>(
+    let ev = evaluate::<f64>(
         doc,
         None,
         &CancelToken::new(),
         &EvalOptions::default(),
         Tol::witness(),
     );
-    match ev.nodes.remove(&node) {
-        Some(NodeResult::Failed(e)) => e.kind,
-        other => panic!("expected a refusal at {node:?}, got {other:?}"),
+    match crate::fixture::own_failure(&ev, node) {
+        Some(e) => e.kind.clone(),
+        None => panic!("expected a refusal at {node:?}, got {:?}", ev.stand(node)),
     }
 }
 
@@ -672,8 +671,8 @@ fn a_dual_evaluation_refuses_the_shell_typed() {
     for d in [cup::document(), vessel::document()] {
         let ev = eval::<Dual64>(&d.doc);
         let shell = d.result.expect("head");
-        match ev.nodes.get(&shell) {
-            Some(NodeResult::Failed(e)) => {
+        match crate::fixture::own_failure(&ev, shell) {
+            Some(e) => {
                 assert!(
                     matches!(
                         e.kind,
@@ -684,9 +683,10 @@ fn a_dual_evaluation_refuses_the_shell_typed() {
                     e.kind
                 );
             }
-            other => panic!(
-                "{}: expected a typed refusal at Dual64, got {other:?}",
-                d.name
+            None => panic!(
+                "{}: expected a typed refusal at Dual64, got {:?}",
+                d.name,
+                ev.stand(shell)
             ),
         }
         // Everything else built or is poisoned through the shell (its

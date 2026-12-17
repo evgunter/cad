@@ -228,7 +228,7 @@ fn the_face_is_read_through_the_body_the_ray_met_and_not_the_feature() {
     assert!(
         ev.value(boss).is_some(),
         "the boss on the shrunk flat evaluated: {:?}",
-        ev.result(boss)
+        ev.stand(boss)
     );
 }
 

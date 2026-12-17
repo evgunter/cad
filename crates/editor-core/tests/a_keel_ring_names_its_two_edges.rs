@@ -68,7 +68,7 @@ fn a_keel_ring_names_its_two_edges_apart() {
     );
     let value = ev
         .value(split)
-        .unwrap_or_else(|| panic!("the split: {:?}", ev.nodes.get(&split)));
+        .unwrap_or_else(|| panic!("the split: {:?}", ev.stand(split)));
     let ValuePayload::Split {
         above: SplitSide::Body(above),
         below: SplitSide::Body(below),

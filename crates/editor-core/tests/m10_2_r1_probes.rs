@@ -19,10 +19,10 @@ use editor_core::UnitSym;
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, Dimension, DocEdit, DocumentId, EditError,
     EntityKind, EvalOptions, Evaluation, Formula, FreeValue, FreeVar, GeomPred, LoopProgram,
-    MeasurePrimitive, NamePat, Node, NodeErrorKind, NodeResult, PersistError, ProfileDoc,
-    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Selector,
-    SnapshotError, StableName, SurfaceKindSet, ValuePayload, VarName, apply, evaluate, face_frame,
-    load, save, select_where, vertex_position,
+    MeasurePrimitive, NamePat, Node, NodeErrorKind, PersistError, ProfileDoc, ProfileProgram,
+    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Selector, SnapshotError, StableName,
+    SurfaceKindSet, ValuePayload, VarName, apply, evaluate, face_frame, load, save, select_where,
+    vertex_position,
 };
 use fixture::{ang, len, len2, scl};
 use geom_core::Tol;
@@ -79,8 +79,8 @@ fn faces_of_kind(
 }
 
 fn measured(ev: &Evaluation<f64>, id: RecipeNodeId) -> (f64, Dimension) {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match ev.usable(id) {
+        Ok(v) => match &v.payload {
             ValuePayload::Measure { value, dim } => (*value, *dim),
             other => panic!("node {id:?} is a {}", other.kind_name()),
         },
@@ -89,8 +89,8 @@ fn measured(ev: &Evaluation<f64>, id: RecipeNodeId) -> (f64, Dimension) {
 }
 
 fn verdict(ev: &Evaluation<f64>, id: RecipeNodeId) -> AssertionVerdict<f64> {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match ev.usable(id) {
+        Ok(v) => match &v.payload {
             ValuePayload::Assertion(verdict) => verdict.clone(),
             other => panic!("node {id:?} is a {}", other.kind_name()),
         },
@@ -99,9 +99,9 @@ fn verdict(ev: &Evaluation<f64>, id: RecipeNodeId) -> AssertionVerdict<f64> {
 }
 
 fn failed_kind(ev: &Evaluation<f64>, id: RecipeNodeId) -> &NodeErrorKind {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Failed(e)) => &e.kind,
-        other => panic!("node {id:?} was expected to fail, got {other:?}"),
+    match crate::fixture::own_failure(&ev, id) {
+        Some(e) => &e.kind,
+        None => panic!("node {id:?} was expected to fail, got {:?}", ev.stand(id)),
     }
 }
 
@@ -848,8 +848,8 @@ fn r1_measure_at_dual64_value_channel_is_bit_identical_tangent_zero() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    match ev_d.nodes.get(&m) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match ev_d.usable(m) {
+        Ok(v) => match &v.payload {
             ValuePayload::Measure { value, .. } => {
                 assert_eq!(
                     value.value.to_bits(),
@@ -862,8 +862,8 @@ fn r1_measure_at_dual64_value_channel_is_bit_identical_tangent_zero() {
         },
         other => panic!("the measure did not evaluate at Dual64: {other:?}"),
     }
-    match ev_d.nodes.get(&a) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match ev_d.usable(a) {
+        Ok(v) => match &v.payload {
             ValuePayload::Assertion(verdict) => {
                 assert_eq!(verdict.holds(), Some(true), "0.35 >= 0.1 holds at Dual64");
             }
@@ -895,8 +895,8 @@ fn r1_gap_and_angle_at_interval_contain_the_f64_values() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    match ev_i.nodes.get(&m) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match ev_i.usable(m) {
+        Ok(v) => match &v.payload {
             ValuePayload::Measure { value, .. } => {
                 assert!(
                     value.lo() <= at_f64 && at_f64 <= value.hi(),

@@ -12,8 +12,8 @@
 use crate::fixture::{insert, len, len2, slid, table};
 use editor_core::{
     CancelToken, DocEdit, EntityKey, EntityKind, EntityRef, EvalOptions, Evaluation, LoopProgram,
-    Node, NodeResult, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
-    RoleSeg, SlotId, StableName, apply, evaluate,
+    Node, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, SlotId,
+    StableName, apply, evaluate,
 };
 use geom_core::Tol;
 use std::f64::consts::PI;
@@ -75,8 +75,8 @@ fn prism(
 }
 
 fn body(ev: &Evaluation<f64>, node: RecipeNodeId) -> &topo::Body<f64> {
-    match ev.nodes.get(&node) {
-        Some(NodeResult::Ok(v)) => v.payload.output_body(0).expect("one body").body(),
+    match ev.usable(node) {
+        Ok(v) => v.payload.output_body(0).expect("one body").body(),
         other => panic!("node {node:?}: {other:?}"),
     }
 }

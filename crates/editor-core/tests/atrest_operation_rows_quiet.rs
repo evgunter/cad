@@ -224,7 +224,7 @@ fn checks(doc: &ProfileDoc, holding: Option<RecipeNodeId>) -> editor_core::Check
                 Some(ValuePayload::Assertion(AssertionVerdict::Holds { .. }))
             ),
             "the premise is an assertion that holds: {:?}",
-            ev.nodes.get(&assertion)
+            ev.stand(assertion)
         );
     }
     crate::a_check_carries_the_assertion_that_quiets_it::checks_of(doc, &ev)

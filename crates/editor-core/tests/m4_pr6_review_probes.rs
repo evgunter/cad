@@ -563,7 +563,11 @@ fn attack_all_fourteen_edit_variants_round_trip() {
             &EvalOptions::default(),
             Tol::witness(),
         );
-        format!("{:?}|{:?}|{:?}", ev.order, ev.nodes, ev.appearance)
+        let held: Vec<_> = ev
+            .stands()
+            .map(|(id, stand)| (id, stand, ev.node_error(id)))
+            .collect();
+        format!("{:?}|{:?}|{:?}", ev.order, held, ev.appearance)
     };
     assert_eq!(fp(&doc), fp(&loaded), "evaluation fingerprint");
     // Canonical bytes.

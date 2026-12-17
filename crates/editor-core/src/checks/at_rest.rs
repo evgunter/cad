@@ -994,9 +994,7 @@ fn holding_measures<'a, P, T: Decide + topo::AtRestPolicy>(
                         .members
                         .members
                         .iter()
-                        .map(|(values, member)| {
-                            (family.members.member_at(values), &member.payload)
-                        })
+                        .map(|(values, member)| (family.members.member_at(values), &member.payload))
                         .collect(),
                     crate::eval::Stand::Value(value) => vec![(Vec::new(), &value.payload)],
                 };

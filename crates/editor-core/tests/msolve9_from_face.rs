@@ -22,13 +22,14 @@ use crate::fixture;
 use crate::wire;
 use test_utils::refusal::tagged;
 
+use editor_core::NodeStanding;
 use editor_core::mate::SurfaceKind;
 use editor_core::pose::{PoseDef, PoseReadFault};
 use editor_core::{
     CancelToken, CapEnd, DocEdit, DocumentId, EntityKind, EvalOptions, Evaluation, Formula, Frame,
-    MateFault, MateRef, MateSide, Node, NodeErrorKind, NodeResult, PartFault, PersistError,
-    ProfileDoc, ProfileProgram, REGENERATE_RECOURSE, RecipeNodeId, RoleSeg, SlotId, StableName,
-    VarDef, VarKind, all_faces, face_carrier_kind, face_frame, load, save,
+    MateFault, MateRef, MateSide, Node, NodeErrorKind, PartFault, PersistError, ProfileDoc,
+    ProfileProgram, REGENERATE_RECOURSE, RecipeNodeId, RoleSeg, SlotId, StableName, VarDef,
+    VarKind, all_faces, face_carrier_kind, face_frame, load, save,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{could_look, insert, len, on_frame, run, solve, square, step};
@@ -666,22 +667,22 @@ fn an_unresolvable_part_fails_its_instance_in_the_resolvers_voice() {
     let ev = run(&s.doc, &EvalOptions::default());
     assert!(
         matches!(
-            ev.result(s.post_i),
-            Some(NodeResult::Failed(e)) if matches!(
+            crate::fixture::own_failure(&ev, s.post_i),
+            Some(e) if matches!(
                 &e.kind,
                 NodeErrorKind::Part { fault: PartFault::NoResolver, .. }
             )
         ),
         "the post fails in the resolver's voice: {:?}",
-        ev.result(s.post_i)
+        ev.stand(s.post_i)
     );
     assert!(
         matches!(
-            ev.result(s.block_i),
-            Some(NodeResult::Poisoned { through }) if *through == s.post_i
+            ev.usable(s.block_i),
+            Err(NodeStanding::Poisoned { through, .. }) if through == s.post_i
         ),
         "the seated block is poisoned through the post: {:?}",
-        ev.result(s.block_i)
+        ev.stand(s.block_i)
     );
 }
 

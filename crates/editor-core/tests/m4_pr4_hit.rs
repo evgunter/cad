@@ -66,8 +66,8 @@ fn assert_total(doc: &editor_core::ProfileDoc, ev: &Evaluation<f64>) -> usize {
         // A family of bodies: the bodies its read gathers, member `i` at
         // body `i`.
         let gathered: Vec<Option<editor_core::Framed<f64>>>;
-        let bodies = match ev.result(node) {
-            Some(editor_core::NodeResult::Members(family)) if family.of_bodies() => {
+        let bodies = match ev.stand(node) {
+            Ok(editor_core::Stand::Family(family)) if family.of_bodies() => {
                 gathered = fixture::gathered(ev, node);
                 gathered
                     .iter()
@@ -221,7 +221,7 @@ fn inversion_is_total_on_boolean_split_revolve_and_pattern() {
         assert!(
             ev.built(id).is_ok(),
             "corpus node {id:?} failed: {:?}",
-            ev.nodes.get(&id)
+            ev.stand(id)
         );
     }
     let checked = assert_total(&doc, &ev);

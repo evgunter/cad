@@ -10,7 +10,9 @@
 use crate::common;
 
 use common::{ang, len, plate_index, session_insert};
-use pncad::document::{Dimension, Doc, Formula, NodeResult, ProfileProgram, RecipeNodeId, SlotId};
+use pncad::document::{
+    Dimension, Doc, Formula, NodeStanding, ProfileProgram, RecipeNodeId, SlotId,
+};
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
 use pncad::select::RoleSeg;
@@ -515,7 +517,9 @@ fn the_teapot_lids_three_rims_roll_from_one_click_each() {
     tools.close();
     session.pump();
     let eval = session.evaluation().expect("landed");
-    if let Some(error) = eval.result(fillet).and_then(NodeResult::error) {
+    if let (Err(NodeStanding::Failed { .. }), Some(error)) =
+        (eval.usable(fillet), eval.node_error(fillet))
+    {
         panic!(
             "the lid's three rims roll from three clicks: {:?}",
             error.kind

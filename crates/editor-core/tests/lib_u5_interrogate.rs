@@ -413,7 +413,7 @@ fn a_frameless_carrier(
     ev: &editor_core::Evaluation<f64>,
     kind: EntityKind,
 ) -> (RecipeNodeId, StableName) {
-    let nodes: Vec<RecipeNodeId> = ev.nodes.keys().copied().collect();
+    let nodes: Vec<RecipeNodeId> = ev.stands().map(|(id, _)| id).collect();
     nodes
         .into_iter()
         .flat_map(|node| {
@@ -506,7 +506,7 @@ fn sweep_the_corpus_for_body_index_rungs() -> BodyIndexSweep {
     };
     for doc in crate::corpus::documents() {
         let ev = eval(&doc.doc);
-        let nodes: Vec<RecipeNodeId> = ev.nodes.keys().copied().collect();
+        let nodes: Vec<RecipeNodeId> = ev.stands().map(|(id, _)| id).collect();
         // Each output variable's table (NAMES N1), a split's halves two.
         let reads = nodes.into_iter().flat_map(|node| {
             ev.named_outputs(node)

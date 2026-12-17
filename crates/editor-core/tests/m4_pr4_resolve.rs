@@ -1239,7 +1239,7 @@ fn repointed_input_diagnoses_recipe_edit_on_path() {
 /// and N keep their ids across the re-point.
 #[test]
 fn grandparent_repoint_rederives_the_grandchild_names() {
-    use editor_core::NodeResult;
+    use editor_core::Stand;
     let doc = ProfileDoc::empty_derived("m4_pr4_resolve", Tol::witness());
     let (doc, b) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (doc, twin) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
@@ -1266,8 +1266,8 @@ fn grandparent_repoint_rederives_the_grandchild_names() {
     let ev2 = run(&doc2, Some(&ev1));
     // The grandchild's table must speak C's names now (the family
     // wraps the union's rows, whose member edge is the twin).
-    let table = match ev2.nodes.get(&n) {
-        Some(NodeResult::Members(family)) => {
+    let table = match ev2.stand(n) {
+        Ok(Stand::Family(family)) => {
             assert!(family.of_bodies(), "grandchild is its members");
             ev2.table_at(n).expect("the grandchild's table")
         }
@@ -1371,11 +1371,7 @@ fn one_node_eval(
     let mut nodes = std::collections::BTreeMap::new();
     nodes.insert(
         node,
-        editor_core::NodeResult::Ok(editor_core::NodeValue::hand_built(
-            t,
-            editor_core::FragmentGroups::default(),
-            vec![],
-        )),
+        editor_core::NodeValue::hand_built(t, editor_core::FragmentGroups::default(), vec![]),
     );
     Evaluation::<f64>::hand_built(document, vec![node], nodes, Tol::witness())
 }

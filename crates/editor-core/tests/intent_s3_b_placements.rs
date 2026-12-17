@@ -19,8 +19,8 @@ use editor_core::eval::bound_pose;
 use editor_core::pose::PoseDef;
 use editor_core::{
     BodyRead, CapEnd, DocEdit, DocumentId, EditError, EvalOptions, Formula, Frame, MateFault,
-    MateRef, Node, NodeErrorKind, NodeResult, Operand, OperandSlot, PoseValue, ProductError,
-    ProfileDoc, RecipeNodeId, RoleSeg, VarId,
+    MateRef, Node, NodeErrorKind, Operand, OperandSlot, PoseValue, ProductError, ProfileDoc,
+    RecipeNodeId, RoleSeg, VarId,
 };
 use geom_core::Tol;
 use geom_core::UnitVec3;
@@ -121,12 +121,12 @@ fn zeroed(mate: editor_core::Mate<Formula>) -> Vec<editor_core::Constraint<Formu
 
 /// The fault the evaluation refused `placement` with.
 fn mate_fault(ev: &editor_core::Evaluation<f64>, placement: RecipeNodeId) -> MateFault {
-    match ev.result(placement) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
+    match crate::fixture::own_failure(&ev, placement) {
+        Some(e) => match &e.kind {
             NodeErrorKind::Mate(fault) => (**fault).clone(),
             other => panic!("a mate refusal, not {other:?}"),
         },
-        other => panic!("a failure, not {other:?}"),
+        None => panic!("a failure, not {:?}", ev.stand(placement)),
     }
 }
 
@@ -207,11 +207,7 @@ fn copies_placed_into_a_new_space_are_in_it_not_the_world() {
     );
     let ev = run(&doc, &o);
     for copy in [a, b] {
-        assert!(
-            matches!(ev.result(copy), Some(NodeResult::Ok(_))),
-            "{:?}",
-            ev.result(copy)
-        );
+        assert!(ev.usable(copy).is_ok(), "{:?}", ev.stand(copy));
     }
     assert!(
         matches!(
@@ -308,11 +304,7 @@ fn a_copy_pinned_against_a_body_of_another_space_is_in_that_space() {
         "in L's space, not the world"
     );
     let ev = run(&doc, &EvalOptions::default());
-    assert!(
-        matches!(ev.result(p), Some(NodeResult::Ok(_))),
-        "{:?}",
-        ev.result(p)
-    );
+    assert!(ev.usable(p).is_ok(), "{:?}", ev.stand(p));
     assert!(
         matches!(
             editor_core::product_recorded(&doc, &ev, Tol::witness()),
@@ -364,11 +356,7 @@ fn a_place_copy_resting_on_the_world_asks_no_lever() {
     );
     let place = place.expect("the placement mints");
     let ev = run(&doc, &EvalOptions::default());
-    assert!(
-        matches!(ev.result(place), Some(NodeResult::Ok(_))),
-        "{:?}",
-        ev.result(place)
-    );
+    assert!(ev.usable(place).is_ok(), "{:?}", ev.stand(place));
     assert_eq!(doc.node_space(place), Some(VarId::WORLD));
 }
 
@@ -787,11 +775,7 @@ fn a_union_of_an_instances_copy_and_a_block_evaluates() {
         },
     );
     let ev = run(&doc, &o);
-    assert!(
-        matches!(ev.result(union), Some(NodeResult::Ok(_))),
-        "{:?}",
-        ev.result(union)
-    );
+    assert!(ev.usable(union).is_ok(), "{:?}", ev.stand(union));
 }
 
 /// **An instance's copy is one body, read whole, and a pick of a piece
@@ -815,14 +799,14 @@ fn an_instances_copy_is_one_body_and_a_missing_piece_refuses() {
         other => panic!("a placement, not {other:?}"),
     };
     let ev = run(&doc, &o);
-    match ev.result(picked) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
+    match crate::fixture::own_failure(&ev, picked) {
+        Some(e) => match &e.kind {
             NodeErrorKind::NoSuchPiece { pick: read, at } => {
                 assert_eq!((*read, *at), (pick, 0));
             }
             other => panic!("no such piece, not {other:?}"),
         },
-        other => panic!("a refusal, not {other:?}"),
+        None => panic!("a refusal, not {:?}", ev.stand(picked)),
     }
     let _ = part_body;
 }
@@ -942,11 +926,7 @@ fn a_place_of_an_assemble_picks_its_pieces() {
     );
     let doc = editor_core::test_support::assemble_world_copies(doc, Tol::witness());
     let ev = run(&doc, &EvalOptions::default());
-    assert!(
-        matches!(ev.result(union), Some(NodeResult::Ok(_))),
-        "{:?}",
-        ev.result(union)
-    );
+    assert!(ev.usable(union).is_ok(), "{:?}", ev.stand(union));
     let (doc, joined) = insert(
         doc,
         Node::Union {

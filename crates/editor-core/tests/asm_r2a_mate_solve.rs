@@ -27,9 +27,9 @@ use editor_core::Formula;
 use editor_core::CapEnd;
 use editor_core::{
     Coord, DocEdit, DocumentId, EditError, EntityKind, EvalOptions, Evaluation, Frame, Maintenance,
-    Mate, MateFault, MateRef, MateSide, Node, NodeErrorKind, NodeResult, Operand, ProfileDoc,
-    ProfileVertexRef, RecipeNodeId, RoleSeg, StableName, TargetAxis, Value, VarId, apply, load,
-    product, relative_freedom_components, save,
+    Mate, MateFault, MateRef, MateSide, Node, NodeErrorKind, Operand, ProfileDoc, ProfileVertexRef,
+    RecipeNodeId, RoleSeg, StableName, TargetAxis, Value, VarId, apply, load, product,
+    relative_freedom_components, save,
 };
 use fixture::resolver::{PartName, PartStore, in_part, with_resolver};
 use fixture::{ang, head, insert, len, on_frame, plane, point_of, rest, run, solve, square, step};
@@ -289,7 +289,7 @@ fn row1_a_coaxial_slid_and_clocked_pair_is_determined_and_evaluates() {
     );
 
     let ev = run(&doc, &o);
-    assert!(matches!(ev.result(ids[1]), Some(NodeResult::Ok(_))));
+    assert!(ev.usable(ids[1]).is_ok());
     let body = topo::test_support::finished(
         "body",
         product(&doc, &ev, Tol::witness()).expect("the product gathers"),
@@ -876,7 +876,7 @@ fn row6f_the_slot_door_repairs_a_stranded_side() {
     );
     let ev = run(&applied.doc, &kit.opts());
     assert!(
-        matches!(ev.result(ids[1]), Some(NodeResult::Ok(_))),
+        ev.usable(ids[1]).is_ok(),
         "and the placement evaluates again: {:?}",
         ev.node_error(ids[1])
     );

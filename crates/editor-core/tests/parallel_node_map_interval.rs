@@ -27,7 +27,7 @@
 
 use crate::fixture::{on_pool, two_blocks_and_their_union};
 
-use editor_core::{CancelToken, ContentKey, EvalOptions, Evaluation, NodeResult, evaluate};
+use editor_core::{CancelToken, ContentKey, EvalOptions, Evaluation, NodeStanding, evaluate};
 use geom_core::k_stats::Verdict;
 use geom_core::sym::report::{DecisionShape, start_shape_report, take_shape_report};
 use geom_core::{Interval, Sym, SymBudget, SymCounts, SymRules, Tol};
@@ -37,15 +37,16 @@ type Lane = Sym<Interval>;
 /// Every node's content key and verdict log, in node order — what "the
 /// same decisions" means for a whole evaluation.
 fn decisions(ev: &Evaluation<Lane>) -> Vec<(editor_core::RecipeNodeId, ContentKey, Vec<Verdict>)> {
-    ev.nodes
-        .iter()
-        .map(|(&id, result)| match result {
-            NodeResult::Ok(v) => (id, v.content_key, v.verdicts.to_vec()),
-            NodeResult::Members(f) => (id, f.content_key, f.verdicts.to_vec()),
-            NodeResult::Failed(e) => panic!("node {} failed: {}", id.0, e.kind),
-            NodeResult::Poisoned { through } => {
+    ev.stands()
+        .map(|(id, result)| match result {
+            Ok(stand) => (id, stand.content_key(), stand.verdicts().to_vec()),
+            Err(NodeStanding::Poisoned { through, .. }) => {
                 panic!("node {} poisoned through node {}", id.0, through.0)
             }
+            Err(standing) => match ev.node_error(id) {
+                Some(e) => panic!("node {} failed: {}", id.0, e.kind),
+                None => panic!("node {} stands as {standing:?}", id.0),
+            },
         })
         .collect()
 }

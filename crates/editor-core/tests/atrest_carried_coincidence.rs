@@ -511,7 +511,7 @@ fn an_instance_under_a_boolean_still_reports_its_parts_rows() {
     assert!(
         run.value(fused).is_some(),
         "the premise: the union evaluates: {:?}",
-        run.nodes.get(&fused)
+        run.stand(fused)
     );
     let found = unproven(&doc, &opts);
     assert_eq!(
@@ -844,7 +844,7 @@ fn a_part_instanced_twice_is_replayed_once() {
     assert!(
         ev.value(union).is_some(),
         "the premise: the part's union evaluates: {:?}",
-        ev.nodes.get(&union)
+        ev.stand(union)
     );
     let (mut own, job) = split_door(&part, &opts);
     let before = versions.resolves();

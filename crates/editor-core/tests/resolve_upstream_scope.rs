@@ -150,7 +150,7 @@ fn diagnosis(
 /// a turn set by hand on a real run, where the real edit's runs part at
 /// their candidates and record none.
 fn with_turn(mut ev: Evaluation<f64>, node: RecipeNodeId, sign: Sign) -> Evaluation<f64> {
-    let Some(editor_core::NodeResult::Ok(value)) = ev.nodes.get_mut(&node) else {
+    let Some(value) = ev.value_mut(node) else {
         panic!("{node:?} built");
     };
     value.verdicts = std::sync::Arc::new(vec![Verdict {
@@ -682,11 +682,7 @@ fn hand_eval(
     (named, table): (RecipeNodeId, NameTable),
 ) -> Evaluation<f64> {
     let value = |table: NameTable, log: Vec<Verdict>| {
-        editor_core::NodeResult::Ok(editor_core::NodeValue::hand_built(
-            table,
-            editor_core::FragmentGroups::default(),
-            log,
-        ))
+        editor_core::NodeValue::hand_built(table, editor_core::FragmentGroups::default(), log)
     };
     let mut nodes = std::collections::BTreeMap::new();
     let mut order = Vec::new();

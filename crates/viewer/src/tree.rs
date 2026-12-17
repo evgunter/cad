@@ -115,9 +115,9 @@
 use pncad::document::say;
 use pncad::document::{
     AssertionRelation, AssertionVerdict, BooleanValue, CarriedIn, Constraint, Coord, Doc,
-    Evaluation, HeldNodes, Label, MateFault, MateRef, Node, NodeError, NodeErrorKind,
-    NodeStanding, ProfileProgram, ReadIndex, RecipeNodeId, Say, Sentence, Speaker, SplitSide,
-    SpokenNode, Stand, ValuePayload, held_by, node_kind_noun,
+    Evaluation, HeldNodes, Label, MateFault, MateRef, Node, NodeError, NodeErrorKind, NodeStanding,
+    ProfileProgram, ReadIndex, RecipeNodeId, Say, Sentence, Speaker, SplitSide, SpokenNode, Stand,
+    ValuePayload, held_by, node_kind_noun,
 };
 use pncad::prelude::StableName;
 use pncad::select::{

@@ -6152,8 +6152,7 @@ fn part_products() -> Vec<(String, NodeErrorKind)> {
     use crate::fixture::resolver::{PartStore, with_resolver};
     use crate::fixture::{insert, len, on_frame, square};
     use editor_core::{
-        CancelToken, DocumentId, Node, NodeResult, PartFault, ProductErrorKind, ProfileDoc,
-        evaluate,
+        CancelToken, DocumentId, Node, PartFault, ProductErrorKind, ProfileDoc, evaluate,
     };
     use geom_core::Tol;
     let tol = Tol::witness();
@@ -6201,8 +6200,9 @@ fn part_products() -> Vec<(String, NodeErrorKind)> {
                 ProfileDoc::empty(DocumentId::derive(name), tol),
                 crate::fixture::mated_instance(part),
             );
-            match evaluate::<f64>(&doc, None, &CancelToken::new(), &opts, tol).result(instance) {
-                Some(NodeResult::Failed(error)) => match &error.kind {
+            let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &opts, tol);
+            match crate::fixture::own_failure(&ev, instance) {
+                Some(error) => match &error.kind {
                     NodeErrorKind::Part {
                         doc_ref,
                         fault: fault @ PartFault::PartProduct { refusal, .. },
@@ -6215,7 +6215,7 @@ fn part_products() -> Vec<(String, NodeErrorKind)> {
                     ),
                     other => panic!("{name}: the instance refuses as a {class:?} part: {other:?}"),
                 },
-                other => panic!("{name}: the instance refuses: {other:?}"),
+                None => panic!("{name}: the instance refuses: {:?}", ev.stand(instance)),
             }
         })
         .collect()

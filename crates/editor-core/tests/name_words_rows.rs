@@ -34,8 +34,8 @@ use crate::corpus::Recorder;
 use crate::fixture::{self, len};
 use editor_core::{
     CapEnd, EntityKey, EntityKind, EntityRef, EvalOptions, MeasurePrimitive, NameRef, NameTable,
-    NameTables, Node, NodeResult, PieceRole, ProfileEdgeRef, Qualifier, RecipeNodeId, RoleSeg,
-    Speaker, StableName, StepId, VarId,
+    NameTables, Node, PieceRole, ProfileEdgeRef, Qualifier, RecipeNodeId, RoleSeg, Speaker,
+    StableName, StepId, VarId,
 };
 use test_utils::fuzz;
 
@@ -665,9 +665,9 @@ fn block_and_split(r: &mut Recorder) -> (RecipeNodeId, RecipeNodeId) {
 /// The failure `node` reports, said from `doc`.
 fn failure_of(r: &Recorder, node: RecipeNodeId) -> String {
     let ev = fixture::run(&r.doc, &EvalOptions::default());
-    match ev.nodes.iter().find(|(id, _)| **id == node).map(|(_, r)| r) {
-        Some(NodeResult::Failed(e)) => e.spoken(&r.doc, &ev).to_string(),
-        other => panic!("{node:?} fails: {other:?}"),
+    match crate::fixture::own_failure(&ev, node) {
+        Some(e) => e.spoken(&r.doc, &ev).to_string(),
+        None => panic!("{node:?} fails: {:?}", ev.stand(node)),
     }
 }
 

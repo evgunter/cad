@@ -224,19 +224,17 @@ pub fn clearances_at_nominal(
                 // A seat over a pattern's members lifts the requirement
                 // over the family: one per member.
                 Ok(Stand::Family(_)) => ClearanceOutcome::over_members(doc, assertion),
-                Err(_) => {
-                    ClearanceOutcome::Unanswered {
-                        sentence: ev.node_error(assertion).map_or_else(
-                            || {
-                                editor_core::sentence!(
-                                    Speaker::of(doc).node(assertion),
-                                    " did not evaluate"
-                                )
-                            },
-                            |e| e.kind_spoken(doc),
-                        ),
-                    }
-                }
+                Err(_) => ClearanceOutcome::Unanswered {
+                    sentence: ev.node_error(assertion).map_or_else(
+                        || {
+                            editor_core::sentence!(
+                                Speaker::of(doc).node(assertion),
+                                " did not evaluate"
+                            )
+                        },
+                        |e| e.kind_spoken(doc),
+                    ),
+                },
             };
             ClearanceAnswer { assertion, answer }
         })

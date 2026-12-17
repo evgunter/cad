@@ -47,8 +47,8 @@ use crate::fixture;
 
 use editor_core::{
     Attr, CapEnd, Dimension, DocEdit, EditError, EntityKind, EvalOptions, Formula, FreeVar,
-    LoopProgram, Maintenance, NameRef, Node, NodeErrorKind, NodeResult, PersistError, PieceRole,
-    PieceRun, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
+    LoopProgram, Maintenance, NameRef, Node, NodeErrorKind, PersistError, PieceRole, PieceRun,
+    ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
     ResolveError, Rgba8, RoleSeg, SlotId, StableName, StepArg, StepId, StepIdFault, VarName, apply,
     load, save,
 };
@@ -309,15 +309,18 @@ fn has_corner3(corners: &[(f64, f64, f64)], want: (f64, f64, f64)) -> bool {
 /// next evaluation — the node is live and its table has no such entry.
 fn shell_refuses_vanished(doc: &editor_core::ProfileDoc, shell: RecipeNodeId, name: &StableName) {
     let ev = fixture::run(doc, &EvalOptions::default());
-    match ev.nodes.get(&shell) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
+    match crate::fixture::own_failure(&ev, shell) {
+        Some(e) => match &e.kind {
             NodeErrorKind::SelectResolve { error, .. } => match error.as_ref() {
                 ResolveError::Vanished { name: gone, .. } => assert_eq!(gone, name),
                 other => panic!("the name resolves to nothing: got {other:?}"),
             },
             other => panic!("the carrier refuses on its face, got {other:?}"),
         },
-        other => panic!("the carrier refuses rather than re-anchoring, got {other:?}"),
+        None => panic!(
+            "the carrier refuses rather than re-anchoring, got {:?}",
+            ev.stand(shell)
+        ),
     }
 }
 
@@ -535,15 +538,15 @@ fn a_dropped_step_strands_the_names_on_its_pieces_and_they_never_alias() {
     );
 
     let ev = fixture::run(&applied.doc, &EvalOptions::default());
-    match ev.nodes.get(&fillet) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
+    match crate::fixture::own_failure(&ev, fillet) {
+        Some(e) => match &e.kind {
             NodeErrorKind::SelectResolve { error, .. } => match error.as_ref() {
                 ResolveError::Vanished { name, .. } => assert_eq!(name, &crease),
                 other => panic!("the stranded name resolves to nothing: got {other:?}"),
             },
             other => panic!("the fillet refuses on its selection, got {other:?}"),
         },
-        other => panic!("the fillet refuses, got {other:?}"),
+        None => panic!("the fillet refuses, got {:?}", ev.stand(fillet)),
     }
 }
 

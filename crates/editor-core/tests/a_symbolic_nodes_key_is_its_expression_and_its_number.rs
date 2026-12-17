@@ -213,8 +213,8 @@ fn every_replay_of_one_document_has_one_key_per_node() {
     for id in &unbound.order {
         assert!(
             matches!(
-                unbound.result(*id),
-                Some(editor_core::NodeResult::Failed(e)) if matches!(
+                crate::fixture::own_failure(&unbound, *id),
+                Some(e) if matches!(
                     &e.kind,
                     editor_core::NodeErrorKind::ParamBox {
                         source: editor_core::analysis::ParamBoxError::AxisUnbound {
@@ -226,7 +226,7 @@ fn every_replay_of_one_document_has_one_key_per_node() {
             ),
             "no session over the width: node {} refuses at the axis door: {:?}",
             id.0,
-            unbound.result(*id)
+            unbound.stand(*id)
         );
     }
 }

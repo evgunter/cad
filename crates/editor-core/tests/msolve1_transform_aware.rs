@@ -420,9 +420,9 @@ impl Scene {
         let ev = self.eval();
         for (name, id) in [("base", self.base), ("top", self.top), ("a_at", self.a_at)] {
             assert!(
-                matches!(ev.result(id), Some(editor_core::NodeResult::Ok(_))),
+                ev.usable(id).is_ok(),
                 "{what}: {name} ({id:?}) did not evaluate: {:?}",
-                ev.result(id)
+                ev.stand(id)
             );
         }
         if let Err(e) = product(&self.doc, &ev, Tol::witness()) {

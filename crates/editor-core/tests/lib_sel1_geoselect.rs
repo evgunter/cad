@@ -715,9 +715,9 @@ fn tied_box() -> (
     table
         .insert(floor.clone(), e_floor)
         .expect("the floor is a distinct name");
-    match ev.nodes.get_mut(&cube) {
-        Some(editor_core::NodeResult::Ok(v)) => v.replace_table(0, table),
-        _ => panic!("the box evaluated"),
+    match ev.value_mut(cube) {
+        Some(v) => v.replace_table(0, table),
+        None => panic!("the box evaluated"),
     }
     (ev, cube, floor, low)
 }

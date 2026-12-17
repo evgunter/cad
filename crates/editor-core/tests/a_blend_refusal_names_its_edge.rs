@@ -8,8 +8,8 @@
 use crate::fixture::{ang, len};
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DocumentId, EntityKey, EntityRef, EvalOptions, Evaluation,
-    LoopProgram, Node, NodeErrorKind, NodeResult, ProfileDoc, ProfileProgram, ProgramStep,
-    ProgramTarget, RecipeNodeId, SiteEntry, SiteName, SiteOn, SiteOperand, apply, evaluate,
+    LoopProgram, Node, NodeErrorKind, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget,
+    RecipeNodeId, SiteEntry, SiteName, SiteOn, SiteOperand, apply, evaluate,
 };
 use geom_core::Tol;
 
@@ -82,7 +82,7 @@ fn a_knife_edge_refusal_names_the_edge_by_its_stable_name() {
     // The kiss: the one edge whose two faces are both arcs' walls, named
     // as the operand's table names it.
     let kiss = {
-        let Some(NodeResult::Ok(v)) = ev0.nodes.get(&extrude) else {
+        let Ok(v) = ev0.usable(extrude) else {
             panic!("the cusp extrude builds");
         };
         let body = v.payload.output_body(0).expect("one body").body();
@@ -111,10 +111,10 @@ fn a_knife_edge_refusal_names_the_edge_by_its_stable_name() {
     };
     let (doc, fillet) = mint(&doc, Node::fillet(extrude, len(1.2), vec![kiss.clone()]));
     let ev = eval(&doc);
-    let Some(NodeResult::Failed(failure)) = ev.nodes.get(&fillet) else {
+    let Some(failure) = crate::fixture::own_failure(&ev, fillet) else {
         panic!(
             "a fillet over a cusp must refuse, got {:?}",
-            ev.nodes.get(&fillet)
+            ev.stand(fillet)
         );
     };
     let NodeErrorKind::Blend {

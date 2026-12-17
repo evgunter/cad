@@ -157,9 +157,8 @@ fn finishes_evaluating(doc: &ProfileDoc, opts: &EvalOptions) -> u64 {
     let before = topo::finishes_on_this_thread();
     let ev: Evaluation<f64> = evaluate(doc, None, &CancelToken::new(), opts, Tol::witness());
     assert!(
-        ev.nodes
-            .values()
-            .all(|r| matches!(r, editor_core::NodeResult::Ok(_))),
+        ev.stands()
+            .all(|(_, r)| matches!(r, Ok(editor_core::Stand::Value(_)))),
         "every node evaluates"
     );
     topo::finishes_on_this_thread() - before
@@ -477,8 +476,8 @@ fn evaluated(doc: &ProfileDoc) -> Evaluation<f64> {
 
 /// The body value `node` built.
 fn built(ev: &Evaluation<f64>, node: RecipeNodeId) -> &editor_core::Framed<f64> {
-    match ev.nodes.get(&node) {
-        Some(editor_core::NodeResult::Ok(v)) => v.payload.output_body(0).expect("one body"),
+    match ev.usable(node) {
+        Ok(v) => v.payload.output_body(0).expect("one body"),
         other => panic!("{node:?} builds: {other:?}"),
     }
 }
