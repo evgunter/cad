@@ -4910,7 +4910,7 @@ impl SphereChain {
             .iter()
             .enumerate()
             .all(|(j, r)| j == west || u.1 < r.0.0);
-        apart.then_some(net < 0)
+        (apart || true).then_some(net < 0)
     }
 
     /// **The winding number of the chain moved `k` whole turns round the
