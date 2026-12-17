@@ -36,11 +36,10 @@ pub fn note(key: String, sample: impl FnOnce() -> (f64, String)) {
     let e = t.entry(key).or_insert((0, String::new()));
     e.0 += 1;
     let (size, s) = sample();
-    let old: f64 = e
-        .1
-        .split_once(' ')
-        .and_then(|(a, _)| a.parse().ok())
-        .unwrap_or(f64::INFINITY);
+    let old: f64 =
+        e.1.split_once(' ')
+            .and_then(|(a, _)| a.parse().ok())
+            .unwrap_or(f64::INFINITY);
     if size < old {
         e.1 = format!("{size:e} {s}");
     }
@@ -48,7 +47,10 @@ pub fn note(key: String, sample: impl FnOnce() -> (f64, String)) {
 
 pub fn drain() -> Vec<(String, u64, String)> {
     let mut t = TALLY.lock().unwrap();
-    let out = t.iter().map(|(k, (n, s))| (k.clone(), *n, s.clone())).collect();
+    let out = t
+        .iter()
+        .map(|(k, (n, s))| (k.clone(), *n, s.clone()))
+        .collect();
     t.clear();
     out
 }

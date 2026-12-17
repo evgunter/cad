@@ -37,7 +37,12 @@ fn main() {
             return;
         }
     };
-    println!("TFC extrude=Ok {:.3}s top={:?} bottom={:?}", t0.elapsed().as_secs_f64(), built.top, built.bottom);
+    println!(
+        "TFC extrude=Ok {:.3}s top={:?} bottom={:?}",
+        t0.elapsed().as_secs_f64(),
+        built.top,
+        built.bottom
+    );
     let body: &topo::Body<f64> = &built.body;
     for (v, p) in body.vertex_points() {
         println!("VERTEX {v:?} ({:e}, {:e}, {:e})", p.x, p.y, p.z);

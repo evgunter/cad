@@ -3008,7 +3008,11 @@ where
                 if crate::trace_measure::on() {
                     let k = match &outcome {
                         Outcome::Certified { .. } => "Certified".to_owned(),
-                        Outcome::Split { arm, shared, refine } => {
+                        Outcome::Split {
+                            arm,
+                            shared,
+                            refine,
+                        } => {
                             format!("Split {arm:?} {shared:?} refine={}", refine.is_some())
                         }
                         Outcome::Refuse(r) => format!("Refuse {r:?}"),
@@ -3016,12 +3020,20 @@ where
                         Outcome::Cusp { .. } => "Cusp".to_owned(),
                     };
                     crate::trace_measure::note(
-                        format!("OUTCOME {:?}/{:?} d={} {k}", x.face, y.face, pair.depth.min(99) / 5 * 5),
+                        format!(
+                            "OUTCOME {:?}/{:?} d={} {k}",
+                            x.face,
+                            y.face,
+                            pair.depth.min(99) / 5 * 5
+                        ),
                         || {
                             let w = |c: &Cell| (c.u.1 - c.u.0).max(c.v.1 - c.v.0);
                             (
                                 w(&pair.a).max(w(&pair.b)),
-                                format!("a u={:?} v={:?} b u={:?} v={:?}", pair.a.u, pair.a.v, pair.b.u, pair.b.v),
+                                format!(
+                                    "a u={:?} v={:?} b u={:?} v={:?}",
+                                    pair.a.u, pair.a.v, pair.b.u, pair.b.v
+                                ),
                             )
                         },
                     );

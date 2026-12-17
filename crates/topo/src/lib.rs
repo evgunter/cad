@@ -144,7 +144,6 @@ mod lane_seal {
 }
 
 pub mod attach;
-pub mod trace_measure;
 pub mod body;
 pub mod boolean;
 pub(crate) mod bound_side;
@@ -199,6 +198,7 @@ pub(crate) mod source_walk;
 pub(crate) mod tied_vertex;
 #[cfg(test)]
 mod tongue_rows;
+pub mod trace_measure;
 pub use tied_vertex::{TieGap, TieRefused};
 
 #[cfg(any(test, feature = "test-support"))]

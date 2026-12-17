@@ -7903,7 +7903,10 @@ fn present_plane<'a>(
         let zero = if near_vertices.is_empty() {
             Zero::None
         } else {
-            return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+            return Err({
+                crate::trace_measure::mark(line!());
+                Unpresented::Local(None)
+            });
         };
         return Ok(Presentation::Of(Box::new(Presented {
             surface: piece.surface,
@@ -7918,7 +7921,10 @@ fn present_plane<'a>(
     // A line edge's chart image, in traversal order: its two ends read
     // into the plane's affine chart.
     let Surface::Plane { frame } = *piece.surface else {
-        return Err({crate::trace_measure::mark(line!()); Unpresented::Structural(Stuck::Face)});
+        return Err({
+            crate::trace_measure::mark(line!());
+            Unpresented::Structural(Stuck::Face)
+        });
     };
     let (origin, u_ref, v_ref) = (frame.origin(), frame.u_ref(), frame.v_ref());
     let chart = |p: Point3<Interval>| {
@@ -7930,10 +7936,16 @@ fn present_plane<'a>(
     let segment = |ei: usize| -> Result<(End, End), Unpresented> {
         let e = b.edges.get(ei).ok_or(Unpresented::Local(None))?;
         let Some((carrier, (t0, t1))) = e.arc.as_ref().filter(|(c, _)| !c.is_curved()) else {
-            return Err({crate::trace_measure::mark(line!()); unread(ei, near_edges)});
+            return Err({
+                crate::trace_measure::mark(line!());
+                unread(ei, near_edges)
+            });
         };
         let [u] = e.uses.as_slice() else {
-            return Err({crate::trace_measure::mark(line!()); unread(ei, near_edges)});
+            return Err({
+                crate::trace_measure::mark(line!());
+                unread(ei, near_edges)
+            });
         };
         let (p, q) = (
             (chart(carrier.eval(*t0)), *t0),
@@ -8000,7 +8012,10 @@ fn present_plane<'a>(
         let nf = toward_face([qf.x - pf.x, qf.y - pf.y], orientation);
         let base = lean(nf, [o.x - pf.x, o.y - pf.y]) + x * lean(nf, a);
         if !positive(base, SELF_INTERSECTION_CORNER) {
-            return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+            return Err({
+                crate::trace_measure::mark(line!());
+                Unpresented::Local(None)
+            });
         }
         let h = y0 + (y1 - y0) / (x1 - x0) * (x - x0);
         Ok(h.is_certified().then_some(h))
@@ -8018,7 +8033,10 @@ fn present_plane<'a>(
     // the cap's height.
     let along = |e: usize, cap: Option<usize>| -> Result<Presentation<'a>, Unpresented> {
         if !piece.local.vertices.is_empty() {
-            return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+            return Err({
+                crate::trace_measure::mark(line!());
+                Unpresented::Local(None)
+            });
         }
         let ((p, ta), (q, tb)) = segment(e)?;
         let a = [q.x - p.x, q.y - p.y];
@@ -8037,13 +8055,22 @@ fn present_plane<'a>(
                 let xf = ((cell_u - pf.x) * af[0] + (cell_v - pf.y) * af[1]) / lf2;
                 let lf = lf2.sqrt();
                 if !positive((xf * lf).min((at(1.0) - xf) * lf), SELF_INTERSECTION_SPAN) {
-                    return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+                    return Err({
+                        crate::trace_measure::mark(line!());
+                        Unpresented::Local(None)
+                    });
                 }
                 let Some(h) = capped(f, (p, a, bv), x)? else {
-                    return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+                    return Err({
+                        crate::trace_measure::mark(line!());
+                        Unpresented::Local(None)
+                    });
                 };
                 if !positive(h * len, SELF_INTERSECTION_CORNER) {
-                    return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+                    return Err({
+                        crate::trace_measure::mark(line!());
+                        Unpresented::Local(None)
+                    });
                 }
                 h.hi().min(y.hi())
             }
@@ -8057,7 +8084,10 @@ fn present_plane<'a>(
         }
         let inside = (x * len).min((at(1.0) - x) * len);
         if !positive(inside, SELF_INTERSECTION_SPAN) {
-            return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+            return Err({
+                crate::trace_measure::mark(line!());
+                Unpresented::Local(None)
+            });
         }
         let zero = if near_edges.contains(&e) {
             Zero::Side(
@@ -8097,7 +8127,10 @@ fn present_plane<'a>(
     }
     let two_edges = |e1: usize, e2: usize, vtx: VertexKey| -> Result<TwoEdges, Unpresented> {
         let (Some(r1), Some(r2)) = (b.edges.get(e1), b.edges.get(e2)) else {
-            return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+            return Err({
+                crate::trace_measure::mark(line!());
+                Unpresented::Local(None)
+            });
         };
         let ((p1, s1), (q1, f1)) = segment(e1)?;
         let ((p2, s2), (q2, f2)) = segment(e2)?;
@@ -8142,7 +8175,10 @@ fn present_plane<'a>(
      -> Result<Presentation<'a>, Unpresented> {
         let at_a_corner = |w: VertexKey| w == vtx || w == cap.1;
         if !piece.local.vertices.iter().all(|&w| at_a_corner(w)) {
-            return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+            return Err({
+                crate::trace_measure::mark(line!());
+                Unpresented::Local(None)
+            });
         }
         let TwoEdges {
             o,
@@ -8154,7 +8190,10 @@ fn present_plane<'a>(
             on2: (v2, w2),
         } = two_edges(e1, e2, vtx)?;
         if !(leans_in(lean(n1, bv)) && leans_in(lean(n2, a))) {
-            return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+            return Err({
+                crate::trace_measure::mark(line!());
+                Unpresented::Local(None)
+            });
         }
         let det = a[0] * bv[1] - a[1] * bv[0];
         let d = [cell_u - o.x, cell_v - o.y];
@@ -8165,7 +8204,10 @@ fn present_plane<'a>(
         let (f, end) = cap;
         // A shared vertex at the far corner is on no zero side.
         if near_vertices.contains(&end) && !z2 {
-            return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+            return Err({
+                crate::trace_measure::mark(line!());
+                Unpresented::Local(None)
+            });
         }
         // The cap's line, at height 1 at `x = 0` and kept off the base's
         // line over the reach by its lean, stands above the base there
@@ -8178,7 +8220,10 @@ fn present_plane<'a>(
         }
         let la = (a[0].powi(2) + a[1].powi(2)).sqrt();
         if !positive((at(1.0) - x) * la, SELF_INTERSECTION_SPAN) {
-            return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+            return Err({
+                crate::trace_measure::mark(line!());
+                Unpresented::Local(None)
+            });
         }
         let top = capped_at.min(y.hi());
         // Each edge over its coordinate, 0 at the vertex and 1 at its
@@ -8222,7 +8267,10 @@ fn present_plane<'a>(
     // face into two convex pieces, whatever its angle.
     let pieces = |e1: usize, e2: usize, vtx: VertexKey| -> Result<Presentation<'a>, Unpresented> {
         if piece.local.vertices.iter().any(|&w| w != vtx) {
-            return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+            return Err({
+                crate::trace_measure::mark(line!());
+                Unpresented::Local(None)
+            });
         }
         let TwoEdges {
             o,
@@ -8339,14 +8387,20 @@ fn present_plane<'a>(
         };
         if acute && let Some((e, ev, nv, on)) = shared {
             if !(short_of_the_far_end(a) && short_of_the_far_end(bv)) {
-                return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+                return Err({
+                    crate::trace_measure::mark(line!());
+                    Unpresented::Local(None)
+                });
             }
             let len2 = ev[0].powi(2) + ev[1].powi(2);
             let d = [cell_u - o.x, cell_v - o.y];
             let x = (d[0] * ev[0] + d[1] * ev[1]) / len2;
             let y = (d[0] * nv[0] + d[1] * nv[1]) / len2;
             if !(x.is_certified() && y.is_certified()) {
-                return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+                return Err({
+                    crate::trace_measure::mark(line!());
+                    Unpresented::Local(None)
+                });
             }
             if x.hi() <= 0.0 || y.hi() <= 0.0 {
                 return Ok(Presentation::Vacuous);
@@ -8403,7 +8457,10 @@ fn present_plane<'a>(
         }
         let ray = unit(ray);
         if !(short_of_the_far_end(a) && short_of_the_far_end(bv)) {
-            return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+            return Err({
+                crate::trace_measure::mark(line!());
+                Unpresented::Local(None)
+            });
         }
         // One piece: the cone of an edge's vector `e` and the ray, as the
         // image of `[0, x] × [0, y]`; `None` where the cell lies wholly
@@ -8436,10 +8493,16 @@ fn present_plane<'a>(
                 coords(o, e, r, Point2::new(cell_u, cell_v))
             };
             if !(x.is_certified() && y.is_certified()) {
-                return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+                return Err({
+                    crate::trace_measure::mark(line!());
+                    Unpresented::Local(None)
+                });
             }
             if !positive((at(1.0) - x) * l, SELF_INTERSECTION_SPAN) {
-                return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+                return Err({
+                    crate::trace_measure::mark(line!());
+                    Unpresented::Local(None)
+                });
             }
             if x.hi() <= 0.0 || y.hi() <= 0.0 {
                 return Ok(None);
@@ -8577,7 +8640,10 @@ fn present_plane<'a>(
         }
         let read = || -> Result<Presentation<'a>, Unpresented> {
             if piece.local.vertices.iter().any(|&w| w != vtx) {
-                return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+                return Err({
+                    crate::trace_measure::mark(line!());
+                    Unpresented::Local(None)
+                });
             }
             let len2 = a[0].powi(2) + a[1].powi(2);
             let (len, len1) = (len2.sqrt(), (to1[0].powi(2) + to1[1].powi(2)).sqrt());
@@ -8585,7 +8651,10 @@ fn present_plane<'a>(
             let x = (d[0] * a[0] + d[1] * a[1]) / len2;
             let y = (d[0] * bv[0] + d[1] * bv[1]) / len2;
             if !(x.is_certified() && y.is_certified()) {
-                return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+                return Err({
+                    crate::trace_measure::mark(line!());
+                    Unpresented::Local(None)
+                });
             }
             if y.hi() <= 0.0 {
                 return Ok(Presentation::Vacuous);
@@ -8593,7 +8662,10 @@ fn present_plane<'a>(
             if !(positive((at(1.0) - x) * len, SELF_INTERSECTION_SPAN)
                 && positive(x * len + len1, SELF_INTERSECTION_SPAN))
             {
-                return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+                return Err({
+                    crate::trace_measure::mark(line!());
+                    Unpresented::Local(None)
+                });
             }
             // The side's parameters on a shared edge's carrier: `x` on
             // `e2`'s coordinate, and on `e1`'s, which runs from `vtx` the
@@ -8680,10 +8752,18 @@ fn present_plane<'a>(
                 continue;
             };
             let Some(w) = far(g, q) else { continue };
-            let Some(f) = edges.iter().copied().find(|&e| e != e1 && e != e2 && e != g) else {
+            let Some(f) = edges
+                .iter()
+                .copied()
+                .find(|&e| e != e1 && e != e2 && e != g)
+            else {
                 continue;
             };
-            if !b.edges.get(f).is_some_and(|r| r.ends.contains(&w) && r.ends.contains(&sv)) {
+            if !b
+                .edges
+                .get(f)
+                .is_some_and(|r| r.ends.contains(&w) && r.ends.contains(&sv))
+            {
                 continue;
             }
             let (z1, z2) = (near_edges.contains(&e1), near_edges.contains(&e2));
@@ -8692,7 +8772,10 @@ fn present_plane<'a>(
                 || (near_vertices.contains(&sv) && !z2)
                 || (near_vertices.contains(&q) && !z1)
             {
-                last = Some(Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)}));
+                last = Some(Err({
+                    crate::trace_measure::mark(line!());
+                    Unpresented::Local(None)
+                }));
                 continue;
             }
             let Ok(TwoEdges {
@@ -8708,14 +8791,22 @@ fn present_plane<'a>(
                 continue;
             };
             if !(leans_in(lean(n1, bv)) && leans_in(lean(n2, a))) {
-                last = Some(Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)}));
+                last = Some(Err({
+                    crate::trace_measure::mark(line!());
+                    Unpresented::Local(None)
+                }));
                 continue;
             }
             let wp = chart(*b.vertices.get(&w)?);
             let (x4, y4) = coords(o, a, bv, wp);
-            let pos = |x: Interval| enclosure_sign_as(x, SELF_INTERSECTION_CORNER) == Some(Sign::Positive);
+            let pos = |x: Interval| {
+                enclosure_sign_as(x, SELF_INTERSECTION_CORNER) == Some(Sign::Positive)
+            };
             if !(pos(x4) && pos(y4) && pos(x4 + y4 - at(1.0))) {
-                last = Some(Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)}));
+                last = Some(Err({
+                    crate::trace_measure::mark(line!());
+                    Unpresented::Local(None)
+                }));
                 continue;
             }
             let det = a[0] * bv[1] - a[1] * bv[0];
@@ -8723,7 +8814,10 @@ fn present_plane<'a>(
             let x = (d[0] * bv[1] - d[1] * bv[0]) / det;
             let y = (a[0] * d[1] - a[1] * d[0]) / det;
             if !(x.is_certified() && y.is_certified()) {
-                return Some(Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)}));
+                return Some(Err({
+                    crate::trace_measure::mark(line!());
+                    Unpresented::Local(None)
+                }));
             }
             if x.hi() <= 0.0 || y.hi() <= 0.0 {
                 return Some(Ok(Presentation::Vacuous));
@@ -8775,7 +8869,10 @@ fn present_plane<'a>(
             near_edges.contains(&e2),
         ) {
             (Some(vtx), _, _) => straight(e1, e2, vtx).unwrap_or_else(|| pieces(e1, e2, vtx)),
-            (None, true, true) => Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)}),
+            (None, true, true) => Err({
+                crate::trace_measure::mark(line!());
+                Unpresented::Local(None)
+            }),
             (None, false, true) => along(e2, Some(e1)),
             (None, _, false) => along(e1, Some(e2)),
         },
@@ -8792,13 +8889,19 @@ fn present_plane<'a>(
             // Of a sliver triangle whose short side's ends are not both
             // in the cell, only the first such edge is read.
             let Some(&(m, (n1, v1), (n2, v2))) = ends.first() else {
-                return Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+                return Err({
+                    crate::trace_measure::mark(line!());
+                    Unpresented::Local(None)
+                });
             };
             // Each corner decides its own convexity, so where the first
             // refuses locally the other is read. A structural refusal is
             // the edges' (an edge neither corner reads), the same from
             // either corner, and stands.
-            let mut last = Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)});
+            let mut last = Err({
+                crate::trace_measure::mark(line!());
+                Unpresented::Local(None)
+            });
             for ((n, v), cap) in [((n1, v1), (n2, v2)), ((n2, v2), (n1, v1))] {
                 if near_edges.contains(&cap.0) {
                     continue;
@@ -8829,9 +8932,15 @@ fn present_plane<'a>(
                 }
             }
             match piece.local.vertices.iter().copied().find(|&v| at(v) >= 4) {
-                Some(v) if at(v) > 4 => Err({crate::trace_measure::mark(line!()); Unpresented::Structural(Stuck::at(v))}),
+                Some(v) if at(v) > 4 => Err({
+                    crate::trace_measure::mark(line!());
+                    Unpresented::Structural(Stuck::at(v))
+                }),
                 Some(v) if edges.len() == 4 && piece.local.vertices == [v] => sectors(v),
-                _ => Err({crate::trace_measure::mark(line!()); Unpresented::Local(None)}),
+                _ => Err({
+                    crate::trace_measure::mark(line!());
+                    Unpresented::Local(None)
+                }),
             }
         }
     }
@@ -19613,8 +19722,19 @@ fn first_order(
         };
         let key = format!(
             "PRESENT {:?}[{}]/{:?}[{}] x={} y={} two={two} edges={:?}/{:?} verts={} xlocal={:?}/{} ylocal={:?}/{}",
-            x.face, kind(x), y.face, kind(y), state(&px, lx), state(&py, ly), ex, ey,
-            near.vertices.len(), x.local.edges, x.local.vertices.len(), y.local.edges, y.local.vertices.len(),
+            x.face,
+            kind(x),
+            y.face,
+            kind(y),
+            state(&px, lx),
+            state(&py, ly),
+            ex,
+            ey,
+            near.vertices.len(),
+            x.local.edges,
+            x.local.vertices.len(),
+            y.local.edges,
+            y.local.vertices.len(),
         );
         crate::trace_measure::note(key, || {
             let w = |p: &Piece<'_>| (p.u.1 - p.u.0).max(p.v.1 - p.v.0);
