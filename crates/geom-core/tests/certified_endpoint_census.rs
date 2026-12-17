@@ -681,17 +681,33 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/ssi/one_arc.rs",
-        47,
-        34,
-        "the 34 that ask: the Krawczyk test's 14 centre, image and containment reads, which \
-         refuse a piece unless every enclosure is certified; `farthest`'s 5 and `nearest`'s 5, \
-         which refuse a box with any uncertified side by name before reading it; and \
-         `r3_reaches_end`'s 10, which refuse an uncertified end or box side before reading \
-         either. The other 13 do not ask: `one_arc`'s 4 are `T: Bounds` reads of the pcurve's \
-         evaluation scalar, the midpoint of a chart point that selects where a line is drawn \
-         (blind spot 1); `face_roots`' 2 and `face_walk`'s 7 read the sides of a box its one \
-         caller, `one_arc_r3`, met with the slab through `Box3::intersection`, which refuses an \
-         uncertified side by name, and of the pieces cut from those finite ends",
+        73,
+        26,
+        "the 26 that ask: `image_with`'s 6, the Krawczyk image's centre and preconditioner \
+         reads, which refuse a piece unless its sides, its Jacobian and both image rows are \
+         certified; `farthest`'s 5 and `nearest`'s 5, which refuse a box with any uncertified \
+         side by name before reading it; and `r3_reaches_end`'s 10, which refuse an uncertified \
+         end or box side before reading either. The other 47 do not ask: `one_arc`'s 4 are \
+         `T: Bounds` reads of the pcurve's evaluation scalar, the midpoint of a chart point \
+         that selects where a line is drawn (blind spot 1); `face_roots`' 2, `face_walk`'s 7, \
+         `held_at`'s 4, `grow`'s 6 and `distinct`'s 4 read the sides of a box its one caller, \
+         `one_arc_r3`, met with the slab through `Box3::intersection`, which refuses an \
+         uncertified side by name, and of the pieces cut and grown from those finite ends, \
+         selecting a face, a cut, an edge touched or a piece to read, each read again by a \
+         test that asks; `classify`'s 8, `fold_piece`'s 8 and `narrowed`'s 4 compare those \
+         sides with a Krawczyk image, which only `image_with` makes and it hands over only \
+         certified",
+    ),
+    (
+        "crates/geom-brep/src/ssi/one_arc/fold.rs",
+        36,
+        22,
+        "the 22 that ask: `about`'s 2, `about_piece`'s 4, `sector`'s 4, `holds`' 8 and \
+         `join`'s 4, each refusing an uncertified box, gradient or interval by name before \
+         reading it. The other 14 do not ask: `mid`'s 2 select the fold's centre and the \
+         preconditioner's point, where any point is sound; `read`'s 12 compare the plane box \
+         `w` with the Krawczyk image, which `Fold::krawczyk` hands over only certified, and \
+         `w` only from `about_piece`, which asks",
     ),
     ("crates/geom-brep/src/ssi/residual.rs", 8, 8, ""),
     ("crates/geom-brep/src/ssi/section.rs", 5, 5, ""),
