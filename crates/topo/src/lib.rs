@@ -165,6 +165,7 @@ pub mod construction;
 pub mod contact;
 mod contain;
 mod contain_loop;
+pub mod containment;
 pub mod copy_out;
 pub mod cover;
 pub mod entity;
@@ -243,6 +244,7 @@ pub(crate) mod one_record;
 pub use one_record::{ClassReading, ClassUnheld, ClassUnread, DihedralAcross, SmoothAcross};
 pub(crate) mod one_region;
 pub mod pcurves;
+pub(crate) mod pieced_arc;
 pub mod pieces;
 pub(crate) mod policy_lane;
 pub mod props;
@@ -292,7 +294,9 @@ pub(crate) mod session_box;
 pub mod shell;
 pub(crate) mod side_reader;
 pub(crate) mod sphere_region;
+pub(crate) mod spiric_arc;
 pub(crate) mod spiric_oval;
+pub(crate) mod spline_arc;
 pub(crate) mod spline_region;
 pub(crate) mod spline_trim;
 pub mod split;
@@ -1704,6 +1708,10 @@ pub use chord_join::{
     ApexSectionReading, ConicCrossingsCase, JoinError, OrderDecision, SectionEndReading,
     SectionPinMiss, TangentArc,
 };
+pub use containment::{
+    Escalation, LoopContainment, LoopDecision, OffPlane, OffPlaneCause, PointInLoopError,
+    Uncrossable, UncrossableCarrier, point_in_loop,
+};
 pub use face_boxes::{FaceBox, FaceBoxes};
 pub use finish::{
     AssembleError, Assembled, BOX_SCALAR_LEAVES_ARE_FINISHED, Built, CensusDecision,
@@ -1738,13 +1746,11 @@ pub use shell::{
     ThicknessVerdict, shell, shell_open,
 };
 pub use splitting::{
-    BoundClass, Escalation, FinishDesync, HalfSpaceReading, KnifeEdge, KnifeEdgeSite,
-    LoopContainment, LoopDecision, NullEdgeRecord, OffPlane, OffPlaneCause, PlaneSide,
-    PointInLoopError, Section, SectionEdge, SectionError, SectionGermFault, SectionGermReading,
+    BoundClass, FinishDesync, HalfSpaceReading, KnifeEdge, KnifeEdgeSite, NullEdgeRecord,
+    PlaneSide, Section, SectionEdge, SectionError, SectionGermFault, SectionGermReading,
     SectionPolygon, SectionRegion, SectorReading, SplitError, SplitFinishError, SplitPart,
-    SplitPlane, SplitReduceError, SplitReduction, SplitResult, TangencyReadings, Uncrossable,
-    UncrossableCarrier, classify_neighborhood, plane_section, point_in_loop, split, split_reduce,
-    vertex_sides,
+    SplitPlane, SplitReduceError, SplitReduction, SplitResult, TangencyReadings,
+    classify_neighborhood, plane_section, split, split_reduce, vertex_sides,
 };
 pub use transform::{Isometry, TransformError, transform_rigid};
 pub use unresolved::Unresolved;

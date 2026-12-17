@@ -93,14 +93,16 @@ test_utils::gated_to![
     "crates/geom-core/src/tolerance.rs",
 ];
 
-use super::*;
 use crate::boolean::SideCode;
 use crate::boolean::sectors::BoolSector;
 use crate::boolean::vtxfac::{Partner, cone_classes};
 use crate::bound_side::BoundSupport;
 use crate::entity::HalfEdgeKey;
+use crate::entity::{FaceKey, VertexKey};
+use crate::link::{Cone, Fan, Material, Unread};
 use geom_brep::OutwardNormal;
 use geom_core::Tol;
+use geom_core::{Band, Point3, Sign, Vec3};
 use num_bigint::BigInt;
 use test_utils::fuzz::Rng;
 

@@ -475,7 +475,7 @@ fn floor_clears(carrier: &Curve3<f64>, at: Point3<f64>) -> bool {
 fn floor_reads(carrier: &Curve3<f64>, span: (f64, f64), at: Point3<f64>) -> (bool, bool) {
     let clear = |gap| super::gap_clears(gap, 1e-2, band());
     let cover = crate::cover::arc_cover(carrier, span).unwrap();
-    let floor = crate::splitting::containment::arc_distance_floor(carrier, span, at).unwrap();
+    let floor = crate::containment::arc_distance_floor(carrier, span, at).unwrap();
     (
         clear(cover.distance_range(&geom::cover::Site::Point(at)).0),
         floor.clears(clear),

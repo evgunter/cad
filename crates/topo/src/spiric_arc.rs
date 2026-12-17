@@ -18,8 +18,8 @@
 use geom_core::{Band, Decide, Indeterminate, Point3, SupSpeed, Vec3};
 
 use crate::geometry::SurfaceKey;
+use crate::pieced_arc::{PieceBall, PiecedArc};
 use crate::spiric_oval::SpiricOval;
-use crate::splitting::pieced_arc::{PieceBall, PiecedArc};
 
 /// An arc of a spiric oval.
 #[derive(Clone, Copy)]
@@ -89,7 +89,7 @@ impl<T: Decide> SpiricArc<T> {
     /// # Errors
     ///
     /// An in-band margin, which sets the ray aside.
-    pub(in crate::splitting) fn crossings(
+    pub(crate) fn crossings(
         &self,
         face: SurfaceKey,
         on_carrier: bool,
@@ -173,7 +173,7 @@ impl<T: Decide> PiecedArc<T> for SpiricArc<T> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::splitting::pieced_arc::{ArcHit, ArcRows};
+    use crate::pieced_arc::{ArcHit, ArcRows};
     use geom_core::{Interval, Tol, Vec3};
 
     const ROWS: ArcRows = crate::rows::TEST_SPIRIC_ARC;

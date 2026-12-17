@@ -158,7 +158,7 @@
 //!   bigger box costs that reading and lengthens the extent lever it
 //!   reads transversality on, so it is more exact work, never a crossing
 //!   claimed on box overlap.
-//! - `splitting::containment`'s loop extent (`extent_from`, each edge's
+//! - `containment`'s loop extent (`extent_from`, each edge's
 //!   [`edge_cover`] folded into a ball about the point) sizes the lever
 //!   the point-in-loop decisions are read on: a bigger cover lengthens
 //!   it, so a decision lands in band more readily and the walk REFUSES

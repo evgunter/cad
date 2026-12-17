@@ -2,11 +2,11 @@
 id: the-inflection-ruling-box-refuses-budget-on-26-asks-untraced
 kind: issue
 title: The box along an inflection ruling refuses Budget(Depth) on 26 gate asks once a lone curve's part is cut, untraced
-status: parked
+status: closed
+closed: 2026-12-16
 opened: 2026-12-10
 priority: P1
 cost: M
-blocked_on: [curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented]
 ---
 
 
@@ -127,3 +127,20 @@ At 1e-6 the test times out at 1800 s after 255 asks, none refusing a
 budget (run 49893740649). The `Crosses` are EMBEDCORNER's
 `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`.
 The row stays parked on its umbrella, which carries the 1e-12 four.
+
+## Closed (2026-12-16, lane `curved-traces`)
+
+The four `Budget(Depth)` asks at `1e-12` are traced; see the umbrella's
+closing section and the dated evidence on EMBEDCORNER's
+`valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`
+(run 49920515548).
+- They are `6v1` against `14v5` and `10v5` beside the vertex `25v1`,
+  shared alone. Each pair is on the distance path because one cell's
+  ball clears the vertex at the band. Its boxes' separation stays under
+  Kε to the floor.
+- The same pairs read `Crosses` at `d ≈ 2.2e-13` in other asks.
+- The fix is the crosses row's: EMBED's three-distances unit, PR 8408.
+- The `Departure` at a vertex asks are EMBEDCORNER's parked
+  `a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path`.
+
+No budget refusal is left untraced here, so the row closes.

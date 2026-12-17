@@ -6018,8 +6018,6 @@ pub(crate) mod rest {
 }
 
 #[cfg(test)]
-mod cone_fuzz;
-#[cfg(test)]
 mod cone_oracle;
 #[cfg(test)]
 mod oracle_rows;

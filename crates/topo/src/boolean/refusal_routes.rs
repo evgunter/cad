@@ -34,8 +34,8 @@ use geom_brep::recourse::{
 };
 use geom_core::Indeterminate;
 
+use crate::Escalation;
 use crate::boolean::ContainDecision;
-use crate::splitting::Escalation;
 
 use crate::contact::GlueClass;
 

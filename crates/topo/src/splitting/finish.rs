@@ -107,7 +107,6 @@
 use geom_core::{Decide, Real, UnitVec3, Vec3};
 use slotmap::SecondaryMap;
 
-use super::containment::{LoopContainment, point_in_loop};
 use super::join::{CompletedSection, LoopStartsFault, SectionKind, loop_points_of};
 use super::{KnifeEdge, KnifeEdgeSite, PlaneSide, SplitReduction, section_loops};
 use crate::Cell;
@@ -115,6 +114,7 @@ use crate::attach::{Named, Rechart};
 use crate::body::Body;
 use crate::boolean::CarryRefusal;
 use crate::carve::{CarveError, NotOneSolid, carve, single_solid};
+use crate::containment::{LoopContainment, point_in_loop};
 use crate::entity::{EdgeKey, EntityId, FaceKey, ShellKey, SolidKey, VertexKey};
 use crate::euler::{EulerOpError, FaceSurface};
 use crate::live::{BoundaryMember, proven};
@@ -1472,7 +1472,7 @@ pub enum SplitFinishError {
         /// The slit's face (in the discarded scratch body).
         slit: FaceKey,
         /// The walk's refusal.
-        error: crate::splitting::PointInLoopError,
+        error: crate::PointInLoopError,
     },
     /// A cell of a side is not read in that side's closed half-space
     /// ([`held_in_half_spaces`]): the side holds material decided across

@@ -119,6 +119,7 @@ use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 use geom_brep::curve_pair::on_surface::{Charted, SurfaceCurve};
 
 use crate::body::Body;
+use crate::containment::ConicRows;
 use crate::entity::FaceKey;
 use crate::ray_walk::{self, RayFault, SegmentRows};
 use crate::region::{
@@ -126,7 +127,6 @@ use crate::region::{
     circle_edge_hit, in_band, spline_edge_hit, targets,
 };
 use crate::solid_contain::PointInSolidError;
-use crate::splitting::containment::ConicRows;
 use crate::validate::decide;
 
 /// A conic edge's boundary reading's rows (module docs).

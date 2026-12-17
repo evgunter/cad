@@ -1,6 +1,6 @@
 //! Trilean **point-in-solid** containment (F8): the ray design of
 //! profile's 2-D machinery and the planar loop walk
-//! ([`crate::splitting::containment::point_in_loop`]) promoted to 3-D.
+//! ([`crate::containment::point_in_loop`]) promoted to 3-D.
 //! Its consumers: the boolean's containment fallback for operands
 //! whose boundaries do not intersect (the case §15.9 names), the
 //! split-join's role resolution for a region its section cannot place
@@ -15,7 +15,7 @@
 //! Cast a ray from `q` along a direction of the fixed schedule — the
 //! same 16-member table of dyadic directions as the planar loop walk, and
 //! literally the same const (`SCHEDULE`, read from
-//! `splitting::containment`), used here as space directions
+//! `containment`), used here as space directions
 //! **directly**: this module normalizes the raw triple, where
 //! the loop walk projects it into the loop's plane and skips the
 //! near-parallel members. One table, two different sweeps — the
@@ -117,7 +117,7 @@
 //!   ray aside).
 //! - The in-face walk's rows are its own module's (`point_in_loop_*`
 //!   for a loop of lines, `point_in_arc_loop_*` for a loop with arcs —
-//!   [`crate::splitting::containment::point_in_loop`] lists them).
+//!   [`crate::containment::point_in_loop`] lists them).
 //! - **`bool_point_in_solid_order`**: two crossings' advances, the
 //!   least found and every other asked against it (Zero ⇒ a tie with
 //!   the closest ⇒ graze, retry). The winning crossing's
@@ -217,14 +217,14 @@ use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real as _, S
 
 use crate::body::Body;
 use crate::chart_groups::ChartGroups;
+use crate::containment::{
+    Escalation, LoopContainment, PointInLoopError, SCHEDULE, point_in_loop_projected,
+};
 use crate::entity::{EntityId, FaceKey, SolidKey};
 use crate::face_normal::plane_desc_of;
 use crate::live::proven;
 use crate::ray_walk::{self, Crossings, RayFault};
 use crate::side_reader::{SideUnread, side_at_infinity};
-use crate::splitting::containment::{
-    Escalation, LoopContainment, PointInLoopError, SCHEDULE, point_in_loop_projected,
-};
 use crate::validate::decide;
 use geom_brep::PlaneDesc;
 use geom_brep::curve_face::line_quadric::{
@@ -435,7 +435,7 @@ pub enum PointInSolidError {
         /// loop walk, or a torus face's boundary reading of an oval arc.
         face: FaceKey,
         /// The loop, and the edge whose reading ran out.
-        cause: crate::splitting::Uncrossable,
+        cause: crate::Uncrossable,
     },
     /// Every test ray that could settle met a curved face where it
     /// crosses a spline edge of the face's boundary at a crossing the
@@ -1922,7 +1922,7 @@ fn latitude_extremes<T: Decide>(
 /// face may hold a vertex off that plane by more than a tightened band),
 /// and any boundary is `None`, a graze the walk retries on another ray.
 /// Both walk each loop on the one core
-/// (`splitting::containment::carrier_walk`); they differ around it, on
+/// (`containment::carrier_walk`); they differ around it, on
 /// whether the point is decided on the plane and on how a boundary is
 /// read.
 ///
@@ -2736,7 +2736,7 @@ fn clear_of_carrier<T: Decide>(
 /// face? The ray lies in the plane through `q` spanned by `d` and
 /// `normal`, whose normal is `m = normal × d`; the face lies in the hull
 /// of its outer loop's vertices and its edges' covers
-/// ([`loop_hull`](crate::splitting::containment::loop_hull)), so when
+/// ([`loop_hull`](crate::containment::loop_hull)), so when
 /// every one of them is definitely on one side of that plane, no point
 /// of the face is on the ray. `bool_point_in_solid_beside` decides the
 /// larger of the two sides' clearances; anything but Positive abandons
@@ -2755,7 +2755,7 @@ fn ray_passes_beside<T: Decide>(
         .ok_or(RayFault::Fatal(PointInSolidError::CorruptFace { face }))?
         .area_loops()
         .map_err(|no| RayFault::Fatal(no_outline(no)))?;
-    let (verts, covers) = crate::splitting::containment::loop_hull(area.outer())
+    let (verts, covers) = crate::containment::loop_hull(area.outer())
         .map_err(|e| RayFault::Fatal(PointInSolidError::Loop(e)))?;
     let m = normal.cross(d.get());
     let m = m.normalize();

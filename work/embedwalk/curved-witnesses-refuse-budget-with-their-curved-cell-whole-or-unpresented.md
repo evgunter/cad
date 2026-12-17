@@ -2,10 +2,11 @@
 id: curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented
 kind: issue
 title: "The curved witnesses' last budget refusals: a thin curved sliver's departure along its long shared edge spends the pair budget, and a pair beside a shared vertex reaches the depth floor on the distance path"
-status: open
+status: closed
+closed: 2026-12-16
 opened: 2026-12-10
 priority: P1
-refs: [the-support-test-reads-five-fixed-directions-and-misses-the-one-that-parts-a-curved-cell-from-its-partner, a-cylinder-cell-sags-past-a-gap-of-a-few-band-widths-at-the-depth-floor-where-its-radius-reads-the-gap, a-curved-faces-corner-cell-has-no-part-reading-with-nothing-held-out, a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the-distance-walk, valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main, a-curved-pair-parting-within-two-bands-of-a-shared-edge-is-not-read-on-the-strip]
+refs: [the-support-test-reads-five-fixed-directions-and-misses-the-one-that-parts-a-curved-cell-from-its-partner, a-cylinder-cell-sags-past-a-gap-of-a-few-band-widths-at-the-depth-floor-where-its-radius-reads-the-gap, a-curved-faces-corner-cell-has-no-part-reading-with-nothing-held-out, a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the-distance-walk, valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main, a-curved-pair-parting-within-two-bands-of-a-shared-edge-is-not-read-on-the-strip, a-thin-curved-sliver-holding-both-shared-edges-is-halved-along-its-length-until-its-cells-are-as-short-as-it-is-wide]
 cost: M
 ---
 
@@ -337,3 +338,62 @@ part a `1e-3`-rad wedge), and the distance path's lower bound beside a
 shared vertex at the floor. The tally that read both is in this
 lane's PR body: a split hook in `clearance::walk` and an arm tag at the
 two split sites, over the gate-log hook.
+
+## Traced, and closed (2026-12-16, lane `curved-traces`, MEASUREMENT ONLY)
+
+Each class was traced on main `3bd6ef169f` with the instrument PR 9474
+used: the gate-log hook and the split tally. A note of what
+`injective::first_order` read was added (presentations, near cells,
+each carrier arm's sign and sine, the exit), along with the axis
+`split_by` halved. For distance-path splits it adds the cells' box
+separation, their distance to each shared vertex and the angle between
+their normals. Each witness ran alone on hosted `probe.yml`, `sweep`,
+slow set:
+- 49920484658: `review_curved`'s sliver pose and the 6020 counterbore
+  pose, default ε;
+- 49920515548: the inflection ruling, `1e-12`;
+- 49920616524: the torus cap at `δ = 5e-7`, default ε.
+
+The probe branches are deleted. The verdicts match PR 9474's.
+
+**Class 1 is filed as its own row:**
+`a-thin-curved-sliver-holding-both-shared-edges-is-halved-along-its-length-until-its-cells-are-as-short-as-it-is-wide`
+(EMBEDWALK, P2, `design: true`).
+- On `review_curved`'s lens, neither face is presented while both
+  cells' balls hold both shared edges. The wall names `u` and the plane
+  names nothing, so `Refine::of` carries no axis. The metric rule then
+  halves the 0.3 m length about 41,000 times, until cells are
+  `7.3e-5` long, as short as the lens is wide.
+- Once a pair holds one edge, the carrier arm's sine reads `[≈0, θ]`,
+  because the first cut across lands on the lens's middle, where the
+  faces run parallel. The budget runs out at pair depth 26.
+- The torus cap is the second phase alone. Its strip's sine reaches
+  zero at the tube's top, and the walk halves along the 12.6 m circle.
+
+Three candidate readings are in that row, none chosen:
+1. a lens reading by curvature across two opposite zero sides;
+2. a `Local` read off something tighter than the cell's circumscribed
+   ball;
+3. axis rules only, the `(Some, Some)` case and EMBEDCONE's straddling
+   sine.
+
+**Class 2 points at EMBEDCORNER's
+`valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`**,
+with this trace added there as dated evidence. Both witnesses are a
+pair sharing a vertex alone whose faces leave it tangent:
+- **The 6020 counterbore.** The floor beyond the cut's tangent line
+  against the bore wall below the cut, gap about `1.7·s²` from `P`,
+  in band out to `7.7e-5`. The floor's cells are `6.9e-5` from `P`.
+- **The inflection ruling at `1e-12`.** `6v1` against `14v5` and
+  `10v5` at `25v1`. The same pairs read `Crosses` at `d ≈ 2.2e-13` in
+  other asks.
+
+In both, the cells' balls clear the vertex at the band, so `Near::of`
+is empty and the pair goes to distance, where the boxes' separation
+reads under Kε to the floor. That row's mechanism names this route,
+and its fix is EMBED's three-distances unit (PR 8408), on which it is
+parked. EMBEDWALK's
+`two-plane-faces-converging-on-the-lying-pyramids-corner-reach-the-depth-floor`
+is the plane–plane instance of the same shape.
+
+Nothing is left in this row, so it closes.

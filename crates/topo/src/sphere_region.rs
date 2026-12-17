@@ -53,7 +53,7 @@
 //! First the rays aimed at points of the boundary — three points of every
 //! arc, in walk order — each of which meets the boundary somewhere; then
 //! the fixed schedule's directions projected onto the tangent plane at
-//! `p` (`splitting::containment::SCHEDULE`), for the points where every
+//! `p` (`containment::SCHEDULE`), for the points where every
 //! aimed ray runs along an arc: a point a hair off a vertex sees every
 //! arc through that vertex nearly edge-on. Each direction is cast both
 //! ways. Every great circle through `p` passes `p`'s antipode, so a
@@ -91,8 +91,8 @@
 //!
 //! Before any ray, `p` is read against every arc on its own carrier, the
 //! boundary reading the planar loop walk takes of that edge: a circle's
-//! on its circle ([`ConicArc::hit`](crate::splitting::containment::ConicArc::hit)), a spline's piece by
-//! piece ([`PiecedArc::contact`](crate::splitting::pieced_arc::PiecedArc::contact)): on an arc, or within the band of one of its
+//! on its circle ([`ConicArc::hit`](crate::containment::ConicArc::hit)), a spline's piece by
+//! piece ([`PiecedArc::contact`](crate::pieced_arc::PiecedArc::contact)): on an arc, or within the band of one of its
 //! ends, is the point on the boundary ([`None`]); in the band of one
 //! refuses. A crossing's place along a ray is no measure of `p`'s
 //! distance from the arc it crosses — on a ray meeting an arc at a
@@ -112,7 +112,7 @@
 //!
 //! The boundary reading is of the ARC, not its circle: a point in the
 //! band of an arc's great circle where the circle runs on past the arc's
-//! ends, and clear of both ends, is off the boundary ([`ConicArc::hit`](crate::splitting::containment::ConicArc::hit)).
+//! ends, and clear of both ends, is off the boundary ([`ConicArc::hit`](crate::containment::ConicArc::hit)).
 //!
 //! # Predicates (meters)
 //!
@@ -134,12 +134,12 @@
 //! - `curve_face_pose_*` and `curve_face_cross_*`: where an arc crosses
 //!   a leg's plane, the curve × face pose's and crossing's rows.
 //! - `bool_sphere_region_arc_span`: an arc's gap to a period. Where `p`
-//!   sits against the arc is [`ConicArc::hit`](crate::splitting::containment::ConicArc::hit), the on-carrier and span
+//!   sits against the arc is [`ConicArc::hit`](crate::containment::ConicArc::hit), the on-carrier and span
 //!   readings' rows (`curve_carrier_*`, `curve_pair_span_*`). `bool_sphere_region_arc_straddle`
 //!   is the name an ellipse's straddle would carry; a circle never does.
 //! - `bool_sphere_region_spline_end`, `_clear`, `_on`, `_leaf`: a spline
 //!   arc's boundary reading
-//!   ([`PiecedArc::contact`](crate::splitting::pieced_arc::PiecedArc::contact)'s rows).
+//!   ([`PiecedArc::contact`](crate::pieced_arc::PiecedArc::contact)'s rows).
 //! - Where a spline arc crosses a leg's plane, and whether an end of it
 //!   is near the plane, is the ring composite's (`spline_composite_*`,
 //!   [`region::landings`]).
@@ -149,15 +149,15 @@ use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 use geom_brep::curve_pair::on_surface::{Charted, SurfaceCurve};
 
 use crate::body::Body;
+use crate::containment::{ConicRows, SCHEDULE};
 use crate::entity::FaceKey;
+use crate::pieced_arc::ArcRows;
 use crate::ray_walk::{self, RayFault};
 use crate::region::{
     self, End, Fault, Leg, Legs, Path, Paths, QueryFoot, Region, RegionEdge, RegionRefusal, Round,
     circle_edge_hit, spline_edge_hit, targets,
 };
 use crate::solid_contain::PointInSolidError;
-use crate::splitting::containment::{ConicRows, SCHEDULE};
-use crate::splitting::pieced_arc::ArcRows;
 use crate::validate::decide;
 
 /// A circle arc's boundary reading's rows (module docs).
@@ -533,7 +533,7 @@ impl<T: geom::StoresFoot> Region<T> for SphereFaceRegion<T> {
     }
 
     /// A circle on its own carrier, a spline by its contact
-    /// ([`PiecedArc::contact`](crate::splitting::pieced_arc::PiecedArc::contact)).
+    /// ([`PiecedArc::contact`](crate::pieced_arc::PiecedArc::contact)).
     fn on_edge(&self, arc: &Arc<T>, p: Point3<T>, band: Band) -> Result<bool, RegionRefusal> {
         match arc.carrier {
             geom::Curve3::Circle(_) => {

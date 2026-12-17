@@ -304,9 +304,7 @@ fn every_arc_capped_kind_reads_its_truth_at_every_pose() {
                     )),
                     Err(
                         PointInSolidError::Escalated { .. }
-                        | PointInSolidError::Loop(topo::splitting::PointInLoopError::Escalated {
-                            ..
-                        }),
+                        | PointInSolidError::Loop(topo::PointInLoopError::Escalated { .. }),
                     ) => refused += 1,
                     Err(e) => wrong.push(format!("{} | {pose} | {p:?}: refused {e:?}", case.name)),
                 }
