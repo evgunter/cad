@@ -221,9 +221,13 @@ fn both_sweeps_evaluate_in_one_document() {
 /// **Pinned, unjudged** in
 /// [`the_sweep_documents_evaluate_to_their_committed_digests`]:
 /// `boss_union`, on
-/// `work/onecopy/boss-unions-body-moved-at-6710-and-is-pinned-unjudged.md`
-/// and, for PR 7354's later move,
-/// `work/sectcone/conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section.md`.
+/// `work/onecopy/boss-unions-body-moved-at-6710-and-is-pinned-unjudged.md`.
+/// PR 7354's move of it is judged: only the boss rim's arc on the
+/// top plane moved, re-seated a whole turn lower (`[2π/3, 4π/3]` reads
+/// `[-4π/3, -2π/3]`, the same points), so the rim's three arcs now run
+/// on one unbroken parameter span; every vertex, face, edge and
+/// description reads as it did, and the arcs' residuals stay at a few
+/// ulps.
 /// `cut_cylinder`, `boss_union` and `kitchen_sink` moved again when conic
 /// radii became minted sizes, on
 /// `work/germ/the-seat-digests-of-four-documents-moved-at-8072-and-are-pinned-unjudged.md`;

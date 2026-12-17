@@ -97,3 +97,72 @@ way on main dd11fe763 (hosted probe run 47904850823) and on PR 8726's head
 looks like the same band-edge pose as this row's Boolean sibling, read at
 the split's door, so it is noted here rather than filed apart. Whoever takes
 this row should judge both.
+
+## 2026-12-17 — judged (SECTCONE, `sectcone/judge-7354-moves`)
+
+Measured on hosted CI with the pins lifted and each refusal's raising
+site printed (probe runs 49991823472, 49991826934, 49991830396 and
+49994567432 on `sectcone/judge-7354-moves-probe*`), and boss_union's body
+dumped at `5ea1ac0a70` and `4a94f7109b` (runs 49995586393, 49995589819).
+
+- **The Boolean section-end row: two moves, one wrong in type.** PR 7354
+  reads the plane × cylinder section over the operation's region. Two
+  refusals now come before the join's section-end reading:
+  - `curve_carrier_gap` (margin ≈ t; the square box, and the `ab` order of
+    each 1e-6 wall tilt). It is raised at `join::germ_branch`, where the
+    carried lane reads the pierce site against the stood-in rim circle
+    (`PlaneCylinderSection::Rim`, used when `pc_rim_alignment` reads
+    Zero). The refusal is right: it is the same tilt, read as a residual
+    off the stood-in circle. Its type was wrong. `site_refusal` handed it
+    on as `Coincidence(Section, Moot)`, which dropped the square-to-axis
+    reading and its lever. Fixed in the reader: `join::carried_site_refusal`
+    types an escalated site on a stood-in rim as `SectionEndEscalated {
+    SquareToAxis }`, the type `chord_join::section_pin_refusal` gives the
+    same reading at the join.
+  - `pc_axis_plane_parallel` (margin ≈ 2.03·t; the 1e-9 wall tilts, and
+    the `ba` order of the 1e-6 ones). It is raised at
+    `join::section_unbuilt`, on the wall face × cylinder pair, not the
+    row's own pair. The wall face `x = 1 + dd`, turned `t`, leans `t` off
+    the axis. Levered across the region, that tilt is in band under C3,
+    so this refusal is right. The row now pins these poses in its
+    `WALL_FIRST` table, each with its margin. The lever these poses get
+    (`MEET`) is the open HONEJOIN item
+    `the-germ-frames-in-band-angle-rungs-offer-a-proximity-lever`, and
+    this door's poses are added to it as evidence.
+  The lever half builds in every pose at every ε. The row passes at 1e-9
+  and 1e-6 unpinned (runs on this branch below).
+- **The split row at 1e-12: right.** Only `t1e-12 d1e-9` reads otherwise.
+  It refuses `SectionEndEscalated { SquareToAxis }` with
+  `carrier_on_surface_1`, margin ε·(1 + 1e-13). That is the stood-in
+  circle's surface residual read at a sample before the end pin is read,
+  and `section_pin_refusal` types it as square by design. The row now
+  accepts the carrier predicates beside the end-pin predicates.
+- **The near-node row: right.** 7354's `RebasedCarrier … TransversalityArm`
+  is now raised at the mint as `Join(Euler(DescriptionUncertified {
+  TransversalityArm, dihedral_arm_wedge }))`. At A's cap δ = 1e-8 the
+  cap's plane cuts a `2δ` chord on the other wall, and
+  `dihedral::at_wedge` reads sin θ = 1.0 with arm 9.9999999e-9. The
+  faces cross square, and the arm the angle is metered across is the
+  chord's half-span `δ`, read in band. That is a band-edge reading like
+  the rim's placement, not a tangency. The certification refusal is the
+  established shape for it, so the row accepts it beside `Containment`.
+  (The second question was whether it should reach the Boolean as a
+  typed escalation. It reaches it as the join's certification refusal,
+  the shape about fifty sweep rows accept. Typing every arm refusal as a
+  Boolean decision is a wider change than this row.) The row stays held,
+  on a later stop that is not 7354's: `TiedVertexUnread … Narrow(Zero)`
+  at direct (A, B), ∪, item 3 of
+  `work/green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`.
+  That item now also carries the δ = 1e-6 cells found red behind the
+  stop.
+- **boss_union's section: right.** The dumps differ in the rim's three
+  arcs on the top plane (the 7 × 11 surface pair) and nowhere else.
+  Every vertex, face, edge and description reads as before. One arc,
+  `[2π/3, 4π/3]`, is re-seated a whole turn lower to `[-4π/3, -2π/3]`,
+  the same points, so the three arcs now run on one unbroken span. At
+  `Interval` each arc's parameter enclosure sits inside the one it had
+  (the seam end from ±2.0e-14 to ±1.3e-15). Residuals stay at a few
+  ulps. The `seat7` digest pin and the `m10_p_fence` `Interval` pin no
+  longer cite this row. Each still holds other rows' moves (onecopy,
+  germ 8072, boxfinish 9108; GREEN's `main-red-the-interval-corpus-moved-after-6fac834e-with-f64-unmoved`),
+  so their values stay. The revalue row's part is below.
