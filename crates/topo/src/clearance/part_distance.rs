@@ -1054,7 +1054,7 @@ fn a_point_clear_of(
             }
         };
         let bound = bound.min(stands_within(cell, other, region, band));
-        let key = if on {
+        let key = if on && !nrr_mutant("key_dropped") {
             let floor = carrier_floor(other.surface, &station);
             farthest.0 = farthest.0.max(floor);
             tally.best(floor, uv, w);
@@ -1309,6 +1309,7 @@ pub(super) fn ask(
                 .collect();
             let stop = match a_point_clear_of(own, &at, face, theirs, region, band) {
                 Whole::Found => continue,
+                Whole::WithinBand(_) if nrr_mutant("m12a") => continue,
                 Whole::WithinBand(length) => {
                     return Some(EngineRefusal::Sliver {
                         predicate: SELF_INTERSECTION_GAP,
@@ -1336,6 +1337,7 @@ pub(super) fn ask(
         for (stranger, at) in parts {
             match distance_to_face(&at, face, theirs, region, band) {
                 Read::Clear => {}
+                Read::InBand(_) if nrr_mutant("m12b") => {}
                 Read::InBand(length) => {
                     return Some(EngineRefusal::Sliver {
                         predicate: SELF_INTERSECTION_GAP,
@@ -1898,4 +1900,9 @@ mod rows {
             );
         }
     }
+}
+
+/// Review probe: whether mutant `n` is on (`NRR_MUT`).
+pub(crate) fn nrr_mutant(n: &str) -> bool {
+    std::env::var("NRR_MUT").is_ok_and(|v| v.split(',').any(|x| x == n))
 }

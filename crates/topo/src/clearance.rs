@@ -2677,7 +2677,7 @@ impl Sweep {
                 ..
             } = q;
             widths.deepest = deepest;
-            let lower_refusal = held.or(lower_refusal);
+            let lower_refusal = if part_distance::nrr_mutant("m26") { lower_refusal } else { held.or(lower_refusal) };
             // One count per window the sweep ran over, both sides: a query
             // against itself was handed two copies of one list and counts
             // each face twice, which is what "per window" means here.
@@ -3636,6 +3636,10 @@ where
                     },
                 ) {
                     Least::Parted => None,
+                    Least::AtBand(_) | Least::Undecided(_) if part_distance::nrr_mutant("bracket_never") => {
+                        split.below = true;
+                        None
+                    }
                     Least::AtBand(separation) => Some(EngineRefusal::BandGap {
                         predicate: bound.predicate(),
                         a: x.face,
