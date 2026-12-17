@@ -621,7 +621,9 @@ mod tests {
     #[test]
     fn split_arc_edge() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(1.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let spec = EdgeCurveSpec {
             description: EdgeDescriptionSpec::Scaffold(MappedCurve::whole(
                 MappedSource::PlacedSegment {
@@ -693,7 +695,9 @@ mod tests {
     #[test]
     fn split_self_loop_edge() {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let seg = body
             .mev_line(
                 MevSite::Lone {

@@ -3401,8 +3401,10 @@ mod tests {
             (vk, secs)
         };
         let v3 = geom_core::Vec3::new;
-        let z = geom_brep::OutwardNormal::from_chart(v3(0.0, 0.0, 1.0), true);
-        let x = geom_brep::OutwardNormal::from_chart(v3(1.0, 0.0, 0.0), true);
+        let z =
+            geom_brep::OutwardNormal::from_chart(v3(0.0, 0.0, 1.0), geom_brep::FaceSense::ALONG);
+        let x =
+            geom_brep::OutwardNormal::from_chart(v3(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG);
         let rec = |e: usize, sa: (SideCode, SideCode)| PairRecord {
             a: e,
             b: e,
@@ -3542,7 +3544,8 @@ mod tests {
             ),
             face: body.face_of_half_edge(he).unwrap(),
             at_vertex: crate::star::StarFace::Tangent(geom_brep::OutwardNormal::from_chart(
-                normal, true,
+                normal,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
@@ -3681,7 +3684,7 @@ mod tests {
             face: FaceKey::default(),
             at_vertex: crate::star::StarFace::Tangent(geom_brep::OutwardNormal::from_chart(
                 Vec3::new(0.0, 0.0, 1.0),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
@@ -4072,13 +4075,19 @@ mod tests {
         let h = std::f64::consts::FRAC_1_SQRT_2;
         let (va, a_sectors) = sectors_of(
             &abody,
-            geom_brep::OutwardNormal::from_chart(geom_core::Vec3::new(0.0, 0.0, 1.0), true),
+            geom_brep::OutwardNormal::from_chart(
+                geom_core::Vec3::new(0.0, 0.0, 1.0),
+                geom_brep::FaceSense::ALONG,
+            ),
             geom_core::Vec3::new(h, h, 0.0),
             geom_core::Vec3::new(-h, h, 0.0),
         );
         let (vb, b_sectors) = sectors_of(
             &bbody,
-            geom_brep::OutwardNormal::from_chart(geom_core::Vec3::new(1.0, 0.0, 0.0), true),
+            geom_brep::OutwardNormal::from_chart(
+                geom_core::Vec3::new(1.0, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            ),
             geom_core::Vec3::new(0.0, h, -h),
             geom_core::Vec3::new(0.0, h, h),
         );
@@ -4154,7 +4163,10 @@ mod tests {
                 far: o + y,
             },
             face: FaceKey::default(),
-            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(normal, true)),
+            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                normal,
+                geom_brep::FaceSense::ALONG,
+            )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
         };
@@ -4289,7 +4301,7 @@ mod tests {
             face: FaceKey::default(),
             at_vertex: crate::star::StarFace::Tangent(geom_brep::OutwardNormal::from_chart(
                 Vec3::new(0.0, 0.0, 1.0),
-                true,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
@@ -4541,7 +4553,7 @@ mod tests {
                         ),
                         face: FaceKey::default(),
                         at_vertex: crate::star::StarFace::Tangent(
-                            geom_brep::OutwardNormal::from_chart(flat, true),
+                            geom_brep::OutwardNormal::from_chart(flat, geom_brep::FaceSense::ALONG),
                         ),
                         arm: geom_core::test_support::fixture_lever(lever),
                         bend: crate::bound_side::FaceBend::Plane,
@@ -4612,7 +4624,8 @@ mod tests {
             end_reach: BoundSupport::Extent(geom_core::test_support::fixture_lever(1.0)),
             face: FaceKey::default(),
             at_vertex: crate::star::StarFace::Tangent(geom_brep::OutwardNormal::from_chart(
-                n, true,
+                n,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
@@ -4679,7 +4692,8 @@ mod tests {
             end_reach,
             face: FaceKey::default(),
             at_vertex: crate::star::StarFace::Tangent(geom_brep::OutwardNormal::from_chart(
-                n, true,
+                n,
+                geom_brep::FaceSense::ALONG,
             )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
@@ -4913,7 +4927,10 @@ mod tests {
                 far: o + end,
             },
             face,
-            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(normal, true)),
+            at_vertex: crate::star::StarFace::Tangent(OutwardNormal::from_chart(
+                normal,
+                geom_brep::FaceSense::ALONG,
+            )),
             arm: geom_core::test_support::fixture_lever(1.0),
             bend: crate::bound_side::FaceBend::Plane,
         };

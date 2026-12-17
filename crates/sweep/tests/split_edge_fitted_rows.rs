@@ -186,7 +186,7 @@ fn general_seam_at_rest<T: AtRestPolicy>() -> (Body<T>, HalfEdgeKey, EdgeKey, Su
                         Vec3::new(T::one(), T::zero(), T::zero()),
                     ),
                 },
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the exactly-planar wall restates as a plane");
@@ -200,7 +200,7 @@ fn general_seam_at_rest<T: AtRestPolicy>() -> (Body<T>, HalfEdgeKey, EdgeKey, Su
             bowed_face,
             FaceSurface::New {
                 surface: widened(&net),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .expect("the wall takes its widened chart");

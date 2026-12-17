@@ -535,7 +535,7 @@ fn claimed_and_other(
     geom_brep::props::MaterialSign,
 ) {
     use geom_brep::props::MaterialSign::Encoded;
-    let s = if body.get_face(face).unwrap().sense {
+    let s = if body.get_face(face).unwrap().sense.same_sense() {
         geom_core::Sign::Positive
     } else {
         geom_core::Sign::Negative
@@ -572,7 +572,7 @@ fn a_small_tip_cap_reads_its_side_off_its_tip_and_measures() {
     ];
     for (what, (body, face, tip), reads_bare, volume, area) in rows {
         let sense = body.get_face(face).unwrap().sense;
-        let claimed = Encoded(if sense {
+        let claimed = Encoded(if sense.same_sense() {
             geom_core::Sign::Positive
         } else {
             geom_core::Sign::Negative

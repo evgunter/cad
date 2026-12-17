@@ -5051,7 +5051,7 @@ fn gap_orientation<T: Decide>(
             surf1,
             surf2,
             p,
-            [true, true],
+            [crate::FaceSense::ALONG; 2],
             extent,
             band,
         )?;

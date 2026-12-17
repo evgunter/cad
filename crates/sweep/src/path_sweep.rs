@@ -696,7 +696,7 @@ pub fn path_sweep<T: Decide + topo::AtRestPolicy>(
         |li| unreachable!("loop {li} is no one-segment loop: those refused above"),
         FaceSurface::New {
             surface: cap_plane(start, false, CapEnd::Start),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
         |_, li, _, _| -> Result<(swept::FullTurn, ()), PathSweepError> {
             unreachable!("loop {li} is no one-segment loop: those refused above")
@@ -774,7 +774,7 @@ pub fn path_sweep<T: Decide + topo::AtRestPolicy>(
         lamina.seed.face,
         FaceSurface::New {
             surface: cap_plane(end, false, CapEnd::End),
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )?;
 

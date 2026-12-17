@@ -109,6 +109,7 @@ mod lane_seal {
     impl<T: geom_core::Certifies> Sealed for crate::OffsetFitLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::SsiLane<T> {}
 }
+pub mod face_sense;
 #[cfg(test)]
 mod grid_offsets;
 pub mod half_angle;
@@ -222,6 +223,7 @@ pub use extent::{
     points_diameter, points_lever_from, span_pieced, span_pieces, span_reach_bounds,
     surface_anchored_at,
 };
+pub use face_sense::FaceSense;
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
 pub use implicit::{
     CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, TorusDegreeTwo,

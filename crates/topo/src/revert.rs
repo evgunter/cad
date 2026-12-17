@@ -195,7 +195,10 @@ impl<T: Real> Reversal<T> {
 /// is reverted** ([`Body::revert`]), on the record the reverted body
 /// holds for it: unchanged where the surface carries the reversal,
 /// flipped where the face does.
-pub(crate) fn reverted_sense<T: Real>(surface: &Surface<T>, sense: bool) -> bool {
+pub(crate) fn reverted_sense<T: Real>(
+    surface: &Surface<T>,
+    sense: geom_brep::FaceSense,
+) -> geom_brep::FaceSense {
     match Reversal::of(surface) {
         Reversal::Chart(_) => sense,
         Reversal::Sense => !sense,
@@ -506,13 +509,20 @@ mod tests {
     #[test]
     fn revert_flips_sense_on_non_plane_faces_instead_of_refusing() {
         let cube = declined_cube::<f64>(Tol::witness());
-        let before: Vec<bool> = cube.body.faces().map(|(_, f)| f.sense).collect();
+        let before: Vec<bool> = cube
+            .body
+            .faces()
+            .map(|(_, f)| f.sense.same_sense())
+            .collect();
         assert!(
             before.iter().all(|s| *s),
             "the seed states sense: true and every mef derives it"
         );
         let reverted = cube.body.revert().unwrap();
-        let after: Vec<bool> = reverted.faces().map(|(_, f)| f.sense).collect();
+        let after: Vec<bool> = reverted
+            .faces()
+            .map(|(_, f)| f.sense.same_sense())
+            .collect();
         assert!(after.iter().all(|s| !*s), "every pending face flipped");
         // The surfaces themselves are untouched (the reversal is on the
         // face, not the chart), and the involution is bitwise.
@@ -584,12 +594,36 @@ mod tests {
             geom_core::Point3::new(1.0, 1.0, 1.0),
         );
         let rows = [
-            ("a plane", lone_face(plane.clone(), true), false),
-            ("a plane", lone_face(plane, false), false),
-            ("a cylinder", lone_face(cylinder.clone(), true), true),
-            ("a cylinder", lone_face(cylinder, false), true),
-            ("a NURBS net", lone_face(nurbs.clone(), true), true),
-            ("a NURBS net", lone_face(nurbs, false), true),
+            (
+                "a plane",
+                lone_face(plane.clone(), geom_brep::FaceSense::ALONG),
+                false,
+            ),
+            (
+                "a plane",
+                lone_face(plane, geom_brep::FaceSense::AGAINST),
+                false,
+            ),
+            (
+                "a cylinder",
+                lone_face(cylinder.clone(), geom_brep::FaceSense::ALONG),
+                true,
+            ),
+            (
+                "a cylinder",
+                lone_face(cylinder, geom_brep::FaceSense::AGAINST),
+                true,
+            ),
+            (
+                "a NURBS net",
+                lone_face(nurbs.clone(), geom_brep::FaceSense::ALONG),
+                true,
+            ),
+            (
+                "a NURBS net",
+                lone_face(nurbs, geom_brep::FaceSense::AGAINST),
+                true,
+            ),
         ];
         for (kind, body, flips) in rows {
             let reverted = body.revert().unwrap();
@@ -599,13 +633,13 @@ mod tests {
                 let door = super::reverted_sense(face.surface().unwrap(), sense);
                 assert_eq!(
                     door,
-                    sense != flips,
-                    "{kind} at sense {sense}: the door's answer"
+                    if flips { !sense } else { sense },
+                    "{kind} at sense {sense:?}: the door's answer"
                 );
                 assert_eq!(
                     reverted.get_face(face.key()).unwrap().sense,
                     door,
-                    "{kind} at sense {sense}: the reverted face's sense is the door's"
+                    "{kind} at sense {sense:?}: the reverted face's sense is the door's"
                 );
             }
         }
@@ -613,10 +647,13 @@ mod tests {
 
     /// One face on `surface` at `sense` about a lone vertex, built
     /// through the Euler door alone.
-    fn lone_face(surface: geom::Surface<f64>, sense: bool) -> crate::Body<f64> {
+    fn lone_face(surface: geom::Surface<f64>, sense: geom_brep::FaceSense) -> crate::Body<f64> {
         let mut body = crate::Body::<f64>::new();
         let seed = body
-            .mvfs(geom_core::Point3::new(1.0, 0.0, 0.0), true)
+            .mvfs(
+                geom_core::Point3::new(1.0, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            )
             .unwrap();
         body.set_face_surface(
             seed.face,
@@ -631,7 +668,10 @@ mod tests {
     fn lone_plane_face() -> crate::Body<f64> {
         let mut plane = crate::Body::<f64>::new();
         let seed = plane
-            .mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
+            .mvfs(
+                geom_core::Point3::new(0.0, 0.0, 0.0),
+                geom_brep::FaceSense::ALONG,
+            )
             .unwrap();
         plane
             .set_face_surface(
@@ -644,7 +684,7 @@ mod tests {
                             geom_core::Vec3::unit_x(),
                         ),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -782,12 +822,14 @@ mod tests {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
         };
         let mut body = crate::Body::<f64>::new();
-        let seed = body.mvfs(circle.eval(0.0), true).unwrap();
+        let seed = body
+            .mvfs(circle.eval(0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: plane.clone(),
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();
@@ -854,12 +896,12 @@ mod tests {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
         };
         let mut body = crate::Body::<f64>::new();
-        let seed = body.mvfs(start, true).unwrap();
+        let seed = body.mvfs(start, geom_brep::FaceSense::ALONG).unwrap();
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
                 surface: plane,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
             },
         )
         .unwrap();

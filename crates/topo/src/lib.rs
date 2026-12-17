@@ -84,7 +84,7 @@
 //! let mut body = Body::<f64>::new();
 //!
 //! // The seed: solid + shell + one face holding lone vertex A.
-//! let seed = body.mvfs(pt(0.0, 0.0, 0.0), true)?;
+//! let seed = body.mvfs(pt(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)?;
 //! // The bottom rim A → B → C → D, grown by three mev …
 //! let e_ab = body.mev_line(MevSite::Lone { r#loop: seed.r#loop }, pt(1.0, 0.0, 0.0), tol)?;
 //! let strut = |he| MevSite::Fan { he1: he, he2: he };
@@ -476,7 +476,7 @@ pub mod test_support {
             crate::one_record::Wearer {
                 record: face.surface,
                 face: f,
-                facing: face.sense,
+                facing: face.sense.same_sense(),
                 moves: crate::one_record::moved_closure(body, &[f]),
             }
         };
