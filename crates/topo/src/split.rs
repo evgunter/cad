@@ -115,6 +115,9 @@ enum Landing<T: geom_core::Real> {
 impl<T: Decide> Body<T> {
     /// The door [`Construct::split_edge`](crate::construction::Construct::split_edge) forwards to;
     /// documented there.
+    // pcurve-posture: Transfers — restricts each parent half-edge's row to the two children's
+    // sub-intervals and re-certifies both before it mutates (`split_cache`), so no row it could
+    // have staled survives; a `Fitted`/`General` row is the one lane it leaves as found
     pub(crate) fn split_edge(
         &mut self,
         edge: EdgeKey,

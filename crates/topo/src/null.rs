@@ -232,6 +232,15 @@ pub(crate) fn is_placeholder<T: Real>(body: &Body<T>, edge: crate::entity::EdgeK
 impl<T: geom_core::Decide> Body<T> {
     /// The door [`Construct::mev_null`](crate::construction::Construct::mev_null) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — Euler operator minting a NULL edge: scaffolding with no carrier, so
+    // no image to derive, and the loop it joins is held open, missing the edge's two images; its
+    // halves carry the identity element and the joint out of each keeps its successor's, read
+    // across the edge's point. The door that releases the loop mints it whole, except on a spline
+    // chart: an operator rewiring it out from under the edge (the boolean's and the splitting
+    // lane's joins), the edge's first description (`set_edge_curve`, or a `kev_describing` that
+    // lists it), or the edge's band kill (`kev_describing`, `kef_minting`, `kemr_minting`); its
+    // keys-only kill refuses `KeysOnly` where the loop would miss a row; tier 2 refuses a null edge
+    // at rest
     pub(crate) fn mev_null(
         &mut self,
         site: MevSite,
@@ -288,6 +297,7 @@ impl<T: geom_core::Decide> Body<T> {
 impl<T: Real> Body<T> {
     /// The door [`Construct::set_null_face_pair`](crate::construction::Construct::set_null_face_pair) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — null-face annotation
     pub(crate) fn set_null_face_pair(
         &mut self,
         face: FaceKey,
@@ -313,6 +323,7 @@ impl<T: Real> Body<T> {
 
     /// The door [`Construct::clear_null_face_pair`](crate::construction::Construct::clear_null_face_pair) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — removes that annotation
     pub(crate) fn clear_null_face_pair(&mut self, face: FaceKey) -> Option<NullFacePair> {
         self.null_faces.remove(face)
     }

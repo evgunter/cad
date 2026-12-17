@@ -98,6 +98,8 @@ use crate::entity::SolidKey;
 /// # Panics
 ///
 /// As [`graft_disjoint_all`].
+// pcurve-posture: Transfers — the graft, through `boolean::combine` — see
+// `graft_disjoint_all_keyed`
 pub fn graft_disjoint<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     src: &Body<T>,
@@ -160,6 +162,7 @@ pub fn graft_disjoint<T: geom_brep::ScalarLanes>(
 /// The transplant runs into a fresh staging body and is committed into
 /// `dst` only once it has succeeded in full, so a caller keeps the
 /// destination it had and no refusal leaves a body tier-1-invalid.
+// pcurve-posture: Transfers — the graft — see `graft_disjoint_all_keyed`
 pub fn graft_disjoint_all<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     src: &Body<T>,
@@ -255,6 +258,8 @@ impl GraftKeys {
 ///
 /// Exactly [`graft_disjoint_all`]'s, with `dst` deep-unchanged on
 /// every one. The returned keys name entities of `dst` as committed.
+// pcurve-posture: Transfers — remaps each row onto the transplanted half-edge's fresh key and DROPS
+// any row the graft walk did not reach, which is the staleness test itself
 pub fn graft_disjoint_all_keyed<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     src: &Body<T>,
