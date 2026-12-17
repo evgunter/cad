@@ -1363,13 +1363,45 @@ components are the general rung's, marched in ℝ³ from the count's
 witnesses (`ssi::cone_ruled_ssi`), the branches ending at the region
 or, for a sphere, closing in its ball. A crossing tangency is a node,
 its arcs one node-joined set; the apex on the partner is another. The
-ℝ³ march ends no branch at a node, so an arc ending at one is
+ℝ³ march ends a branch at the apex's node (C2's node end). The
+principle: the arc is carried on to the node, and the node's own box
+holds the rest of the section about it, where the node's arcs meet and
+the cone's gradient vanishes, so no Krawczyk zero of `∇φ` could stand;
+the box's claim is the apex's closed form, the only point of the box
+where the two surfaces are tangent (the partner's gradient `g` there
+keeps `(â·g)² − sin²α|g|²` negative, which at the apex is the cone's
+form indefinite on the partner's tangent plane), and a box whose claim
+fails refuses, naming the node. The current means, each a size or a
+count that serves the principle and not the principle itself: the march
+ends on entering the apex's cube, `√(ε·extent)`'s scale at the march's
+tolerance (`ssi::march::node_cube_half`), its samples settled toward
+the apex until their distance from it falls to a fixed multiple of the
+tolerance, the last the apex; a seed settled in that cube refuses,
+naming the node, as a component the march cannot follow, and a seed in
+a found branch's node cube is marched to that refusal, never taken for
+the branch's; the carrier is
+graded into the cube as the chart lane's is into its node box, which a
+cone on an oblique axis needs, and graded finer while the tube beside
+the cube refuses, up to a fixed count of grades, past which it refuses
+naming the count and the finest grade's refusal
+(`SsiError::NodeGradesExhausted`): a narrow cone on an oblique axis
+against a wall at the widest band is that limit's pose today; the
+chain's last box is the
+certificate's cube about the carrier's end, the same reach at the
+band's escalation, halved while its claim fails and it still holds the
+chain's end, a chain whose cube is claimed at no width refusing naming
+that end and the widest cube (`OneArcRefusal::NodeUnclaimed`), and it
+absorbs the boxes it holds before the tube is read;
+the boxes beside it narrow in proportion to their distance from the
+apex; and the carry names each end's ray as the chart lane does. It
+ends no branch at a crossing tangency, so an arc ending at one is
 classified and not carried.
 A cone off a torus's axis (`ConeTorusPose`) reads its apex
 against the torus before its gap, the apex's residual there a
 closed-form margin whose Zero is a node or a touch by the cone's form
 on the torus's tangent plane, and a ruling in that plane refuses;
-neither is marched, since the ℝ³ march ends no branch at a node, and
+neither is marched, since no sweep counts the arcs through such an
+apex for the ℝ³ march to end at, and
 the pair's value refuses them as not built. Past a clear apex the gap
 is the sweep, its transverse components the march's
 (`ssi::cone_torus_ssi`); a parallel axis is that general pose too. A

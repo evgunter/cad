@@ -994,9 +994,10 @@ pub enum NoCarrier {
     /// A cone's apex touches the other surface, the cone's form definite
     /// on its tangent plane there: an isolated point of the section.
     ApexTouch,
-    /// An arc of a cone pair's section ends at a node, the cone's apex on
-    /// the partner or a crossing tangency, and the ℝ³ march ends no branch
-    /// at a node.
+    /// An arc of a cone pair's section ends at a crossing tangency, a
+    /// node off the apex, which the ℝ³ march ends no branch at: limb 3
+    /// has no reading of its box. The apex's node is the march's (C2's
+    /// node end).
     ConeNode,
 }
 
@@ -1038,8 +1039,8 @@ impl NoCarrier {
                  section, and no carrier is minted for it"
             }
             Self::ConeNode => {
-                "an arc of a cone pair's section ends at a node, the cone's apex on the other \
-                 surface or a crossing tangency, and the ℝ³ march ends no branch at a node"
+                "an arc of a cone pair's section ends at a crossing tangency off the cone's \
+                 apex, a node the ℝ³ march ends no branch at"
             }
         }
     }
@@ -2391,6 +2392,12 @@ impl<T: Decide> PairSection<T> {
                     "a branch does not wind as the listed component it holds the witness of",
                 ));
             }
+            if !same_node_ends(listed[i].shape, branches[j].shape) {
+                return Err(CarryError::Desync(
+                    "a branch does not end at the nodes and rays of the listed component it \
+                     holds the witness of",
+                ));
+            }
             owner[j] = Some(i);
         }
         // The witnessless components against the branches left, by
@@ -2653,6 +2660,10 @@ pub struct FittedCarrier<T: Real> {
     /// Its tube's pieces with the carrier's run over each
     /// ([`CarriedComponent::runs`]).
     pub runs: Vec<TubeRun>,
+    /// The node ends of a branch the march ended at a node
+    /// ([`BranchEnd::Node`]), each with the ray it names (C5); none
+    /// otherwise.
+    pub nodes: NodeEnds,
 }
 
 impl<T: Decide> FittedCarrier<T> {
@@ -2670,9 +2681,24 @@ impl<T: Decide> FittedCarrier<T> {
                     "the march left the ball's box, which holds the whole section",
                 ));
             }
-            (BranchEnd::Rim { .. } | BranchEnd::Node { .. }, _) => {
+            (BranchEnd::Node { from, to }, _) => {
+                let cut_tip = [from, to].contains(&crate::ssi::BranchTip::Cut);
+                if cut_tip && !cut {
+                    return Err(CarryError::Desync(
+                        "the march left the ball's box, which holds the whole section",
+                    ));
+                }
+                ComponentShape::Open {
+                    ends: ComponentEnds {
+                        cut: cut_tip,
+                        nodes: self.nodes,
+                        ..ComponentEnds::default()
+                    },
+                }
+            }
+            (BranchEnd::Rim { .. }, _) => {
                 return Err(CarryError::Desync(
-                    "an ℝ³ march ended on a chart's side or at a node, which it does not trace",
+                    "an ℝ³ march ended on a chart's side, which it does not trace",
                 ));
             }
         };
@@ -2900,10 +2926,13 @@ fn march_over_the_ball(
         PairPose::CylinderCylinder(p) => {
             crate::ssi::march_cylinder_cylinder(p, &section.seeds(), domain, band)
         }
-        // The ℝ³ march ends no branch at a node, so a section listing one
-        // is classified and not carried.
-        PairPose::ConeCylinder(_) | PairPose::ConeCone(_) | PairPose::ConeSphere(_)
-            if !section.nodes().is_empty() =>
+        // The ℝ³ march ends a branch at the apex's node, the section's
+        // only one where the apex is a node; a crossing tangency's node is
+        // classified and not carried.
+        PairPose::ConeCylinder(p) | PairPose::ConeCone(p) | PairPose::ConeSphere(p)
+            if !section.nodes().is_empty()
+                && !(matches!(p.stance(), cones::ConeStance::Node { .. })
+                    && section.nodes().len() == 1) =>
         {
             return Err(CarryError::Refused(CarryRefusal::Unminted(
                 NoCarrier::ConeNode,
@@ -2933,6 +2962,12 @@ fn march_over_the_ball(
     }
     .map_err(CarryRefusal::March)?;
     let (a, b) = pose.operands();
+    let lever = match pose {
+        PairPose::ConeCylinder(p) | PairPose::ConeCone(p) | PairPose::ConeSphere(p) => {
+            Some(p.region().certified_diameter())
+        }
+        _ => None,
+    };
     out.into_iter()
         .map(|br| {
             let closed = matches!(br.end, BranchEnd::Closed);
@@ -2959,6 +2994,21 @@ fn march_over_the_ball(
             } else {
                 [Winding::default(); 2]
             };
+            let nodes = match (br.end, lever) {
+                (BranchEnd::Node { from, to }, Some(lever)) => carried_node_ends(
+                    (&br.carrier, br.params),
+                    (a, b),
+                    &certificate,
+                    ([from, to], section.nodes()),
+                    (lever, band),
+                )?,
+                (BranchEnd::Node { .. }, None) => {
+                    return Err(CarryError::Desync(
+                        "a march ended a branch at a node of a pose that lists none",
+                    ));
+                }
+                _ => NodeEnds::default(),
+            };
             Ok(FittedCarrier {
                 carrier: br.carrier,
                 span: br.params,
@@ -2969,9 +3019,109 @@ fn march_over_the_ball(
                 pad: tube.pad,
                 reach: tube.reach,
                 runs: tube.runs,
+                nodes,
             })
         })
         .collect()
+}
+
+/// Whether a listed component and the branch holding its witness end
+/// at the same node ends (C5): the same node and ray at each end, read
+/// either way along the branch, whose carrier may run against the
+/// listing's. A component with no node end on either side passes.
+fn same_node_ends(listed: ComponentShape, marched: ComponentShape) -> bool {
+    let ends = |shape: ComponentShape| match shape {
+        ComponentShape::Open { ends } => ends.nodes.both(),
+        ComponentShape::Loop | ComponentShape::Point => [None, None],
+    };
+    let ([a, b], [c, d]) = (ends(listed), ends(marched));
+    ([a, b] == [c, d]) || ([a, b] == [d, c])
+}
+
+/// **The node ends of a marched branch** (C5), start first, each the
+/// node its tip names among `nodes` and the ray it leaves the node along
+/// ([`spline_implicit::named_ray`]): the ray whose sector holds the
+/// tube's last box before the node's cube, which must be the carrier's
+/// end tangent's nearest, decided. A tip at a node is an end the
+/// certificate read a node's ([`crate::ssi::SsiTube::Spatial`]'s
+/// `nodes`), its chain's box there the node's cube with a box of the
+/// arc's own before it.
+///
+/// # Errors
+///
+/// [`CarryError::Desync`] where a tip names no listed node, its end is
+/// no node end of the certificate's, or the end names another ray than
+/// its tube's sector; [`CarryError::Escalated`] where the end tangent's
+/// lead reads in the band.
+fn carried_node_ends(
+    (carrier, span): (&Curve3<f64>, (f64, f64)),
+    pair: (&Surface<f64>, &Surface<f64>),
+    certificate: &SsiCertificate<f64>,
+    (tips, nodes): ([crate::ssi::BranchTip; 2], &[SectionNode<f64>]),
+    (lever, band): (geom_core::Lever<geom_core::Interval>, Band),
+) -> Result<NodeEnds, CarryError> {
+    let crate::ssi::SsiTube::Spatial {
+        radius,
+        nodes: cubes,
+        ..
+    } = certificate.tube
+    else {
+        return Err(CarryError::Desync(
+            "an ℝ³ march's certificate proved no spatial tube",
+        ));
+    };
+    let net = certified_net(carrier, span)?;
+    let chain =
+        crate::ssi::certify::counted_chain(&net, pair, (radius, certificate.tube_boxes), cubes)
+            .ok_or(CarryError::Desync(
+                "a marched branch's tube is not the chain its certificate counted",
+            ))?;
+    let mut ends = [None, None];
+    for (e, tip) in tips.into_iter().enumerate() {
+        let crate::ssi::BranchTip::Node(n) = tip else {
+            continue;
+        };
+        let node = nodes.get(n).ok_or(CarryError::Desync(
+            "a march ended a branch at a node the section does not list",
+        ))?;
+        let before = match e {
+            0 => chain.get(1),
+            _ => chain.len().checked_sub(2).and_then(|k| chain.get(k)),
+        };
+        let (Some(_), Some(&(image, _, _))) = (cubes[e], before) else {
+            return Err(CarryError::Desync(
+                "a march's node end is no node end its certificate read",
+            ));
+        };
+        if chain.len() <= cubes.iter().flatten().count() {
+            return Err(CarryError::Desync(
+                "an arc between two nodes holds no box of its own between their cubes",
+            ));
+        }
+        let (t, sense) = if e == 0 {
+            (span.0, 1.0)
+        } else {
+            (span.1, -1.0)
+        };
+        let tangent = carrier.ders1(t).1 * sense;
+        let ray =
+            spline_implicit::named_ray(image, tangent, node, lever, band).map_err(|e| match e {
+                SectionError::Escalated(cause) => CarryError::Escalated(cause),
+                _ => CarryError::Desync(
+                    "a marched arc's end names another ray than its tube's last box's sector",
+                ),
+            })?;
+        let (line, sense) = SectionNode::<f64>::RAYS[ray];
+        ends[e] = Some(NodeEnd {
+            node: n,
+            line,
+            sense,
+        });
+    }
+    Ok(NodeEnds {
+        start: ends[0],
+        end: ends[1],
+    })
 }
 
 /// The carrier of a marched branch over its span as the net its
@@ -2998,7 +3148,7 @@ fn narrow_asked(
     (domain, band): (&SsiDomain, Band),
     certificate: SsiCertificate<f64>,
 ) -> Result<SsiCertificate<f64>, CarryError> {
-    let crate::ssi::SsiTube::Spatial { radius, .. } = certificate.tube else {
+    let crate::ssi::SsiTube::Spatial { radius, nodes, .. } = certificate.tube else {
         return Err(CarryError::Desync(
             "an ℝ³ march's certificate proved no spatial tube",
         ));
@@ -3009,11 +3159,13 @@ fn narrow_asked(
         pair,
         (domain.slab(), domain.extent, band),
         (radius, certificate.tube_boxes),
+        nodes,
     );
     Ok(SsiCertificate {
         tube: crate::ssi::SsiTube::Spatial {
             radius,
             narrow: Some(narrow),
+            nodes,
         },
         ..certificate
     })
@@ -3025,8 +3177,9 @@ fn narrow_asked(
 ///
 /// - **the tube**, the widest rung's chain: the cover the march's
 ///   exhaustiveness accounts the section to. Every point of the section
-///   in it is on this arc, so its boxes are the runs a site's foot is
-///   sought over ([`CarriedComponent::runs`]);
+///   in it is on this arc, but in a node's cube at an end (C2's node
+///   end), where the node's other arcs meet it, so its boxes are the runs
+///   a site's foot is sought over ([`CarriedComponent::runs`]);
 /// - **the narrow chain**, the narrowest proving rung's: the same arc,
 ///   a piece of it in every box, from one end of the carrier to the
 ///   other. The witness's reach ([`CarriedComponent::reach`]) is read
@@ -3068,6 +3221,7 @@ impl Tube {
         let crate::ssi::SsiTube::Spatial {
             radius,
             narrow: Some(narrow),
+            nodes,
         } = certificate.tube
         else {
             return Err(CarryError::Desync(
@@ -3077,7 +3231,7 @@ impl Tube {
         let net = certified_net(carrier, span)?;
         let net = &*net;
         let counted = |rung, boxes, what| {
-            counted_chain(net, pair, (rung, boxes)).ok_or(CarryError::Desync(what))
+            counted_chain(net, pair, (rung, boxes), nodes).ok_or(CarryError::Desync(what))
         };
         let chain = counted(
             radius,
@@ -3646,7 +3800,9 @@ pub struct CarriedComponent<T: Real> {
     ///   the carrier's distance from the surfaces, not on the section's
     ///   from the carrier): a cell reads the larger of the two.
     /// - **Uniqueness**: limb 3's tube holds this component's arc alone,
-    ///   but a point is read on an arc by its cells, not by its tube. Two
+    ///   but in a node's cube at an end, which the node's other arcs meet
+    ///   (C2's node end), and a point is read on an arc by its cells, not
+    ///   by its tube. Two
     ///   fitted spline × implicit arcs' cells are refined until they
     ///   stand apart by more than the band they are read within, or the
     ///   arcs carry neither ([`CarryRefusal::PadsMeet`]); a point read
@@ -5781,6 +5937,7 @@ mod wiring {
                         &net,
                         pair,
                         (radius, b.certificate.tube_boxes),
+                        [None, None],
                     )
                     .expect("the chain the certificate counted")
                     .into_iter()
@@ -5827,6 +5984,7 @@ mod wiring {
                         &net,
                         pair,
                         (radius, b.certificate.tube_boxes),
+                        [None, None],
                     )
                     .expect("the chain the certificate counted")
                     .into_iter()
@@ -6096,6 +6254,7 @@ mod wiring {
                 let SsiTube::Spatial {
                     radius,
                     narrow: Some(narrow),
+                    ..
                 } = br.certificate.tube
                 else {
                     panic!("{what}: a spatial tube, its narrow rung asked");
@@ -6121,10 +6280,15 @@ mod wiring {
                     .clamped_net(br.span)
                     .expect("a spline")
                     .expect("its net");
-                let wide = counted_chain(&net, pair, (radius, br.certificate.tube_boxes))
-                    .expect("the tube's chain is the one the certificate counted");
+                let wide = counted_chain(
+                    &net,
+                    pair,
+                    (radius, br.certificate.tube_boxes),
+                    [None, None],
+                )
+                .expect("the tube's chain is the one the certificate counted");
                 assert_eq!(tube.runs.len(), wide.len(), "{what}: a run a tube box");
-                let chain = counted_chain(&net, pair, (narrow.rung, narrow.boxes))
+                let chain = counted_chain(&net, pair, (narrow.rung, narrow.boxes), [None, None])
                     .expect("the narrow chain is the one the certificate counted");
                 assert_eq!(
                     tube.narrow.iter().map(sides).collect::<Vec<_>>(),
@@ -6199,11 +6363,13 @@ mod wiring {
                         boxes: narrow.boxes + 1,
                         ..narrow
                     }),
+                    nodes: [None, None],
                 };
                 let mut unasked = br.certificate;
                 unasked.tube = SsiTube::Spatial {
                     radius,
                     narrow: None,
+                    nodes: [None, None],
                 };
                 for (which, certificate) in [
                     ("the tube's count off", miscounted),
@@ -6247,8 +6413,13 @@ mod wiring {
                 .clamped_net(br.span)
                 .expect("a spline")
                 .expect("its net");
-            let wide = counted_chain(&net, pair, (radius, br.certificate.tube_boxes))
-                .expect("the counted tube");
+            let wide = counted_chain(
+                &net,
+                pair,
+                (radius, br.certificate.tube_boxes),
+                [None, None],
+            )
+            .expect("the counted tube");
             let ends = [wide[0], wide[wide.len() - 1]];
             let (dense, spacing) = dense_carrier(br);
             let reach = farthest_sampled(&ends, &dense);
@@ -6295,6 +6466,7 @@ mod wiring {
             let SsiTube::Spatial {
                 radius,
                 narrow: Some(narrow),
+                ..
             } = br.certificate.tube
             else {
                 panic!("a spatial tube, its narrow rung asked");
@@ -6306,8 +6478,13 @@ mod wiring {
                 .expect("its net");
             // No box is ten metres wide, so nothing is halved at that rung.
             let first = tube_chain(&net, pair, 10.0).len();
-            let chain = counted_chain(&net, pair, (radius, br.certificate.tube_boxes))
-                .expect("the chain the certificate counted");
+            let chain = counted_chain(
+                &net,
+                pair,
+                (radius, br.certificate.tube_boxes),
+                [None, None],
+            )
+            .expect("the chain the certificate counted");
             assert!(
                 chain.len() > first && narrow.rung < radius,
                 "the tube's cover was halved: {} boxes of {first}, rungs {:e}, {radius:e}",
