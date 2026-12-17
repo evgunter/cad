@@ -761,7 +761,9 @@ fn identity_pass(name: &str) -> bool {
 
 /// Pushes one definite decision onto the innermost open frame — the
 /// only write to the verdict channel. With no frame open the verdict is
-/// recorded nowhere, which is what a decision outside every bracket is.
+/// recorded nowhere, which is what a decision outside every bracket is;
+/// under a frame that keeps less than everything ([`Keep`]: an
+/// [`unlogged`] scope's) it is recorded nowhere too.
 fn record_verdict(verdict: Verdict) {
     FRAMES.with(|f| {
         if let Some(top) = f
@@ -952,8 +954,9 @@ pub fn straddle(name: &'static str, lower: Decided, upper: Decided, band: Band) 
 /// recorded** — the door for readings that decide nothing a census must
 /// see. Every decision `work` takes classifies through the one body, so
 /// its K samples reach the installed sink under their own predicate
-/// names; its verdicts and escalations land in the scope's frame, which
-/// is dropped on the way out, so the caller's frame receives neither.
+/// names; its verdicts and escalations reach no frame: the scope's frame
+/// keeps nothing ([`Keep::Nothing`]), so they are dropped as they are
+/// taken, and the caller's frame receives neither.
 ///
 /// The log is the verdict-diff engine's (the witness's certification
 /// verdicts against the leaf's, row for row) and the subdivision
@@ -3184,7 +3187,7 @@ mod tests {
         let b = band();
         let outer = Bracket::open();
         let mid = (b.zero() + b.escalate()) / 2.0;
-        let most = unlogged("test", || {
+        let most = unlogged("F41", || {
             let mut most = (0, 0, 0);
             for i in 0..100_000_u32 {
                 let _ = decide(
@@ -3223,7 +3226,7 @@ mod tests {
     #[test]
     fn a_bracket_inside_an_unlogged_scope_still_records() {
         let b = band();
-        let got = unlogged("test", || {
+        let got = unlogged("F41", || {
             let inner = Bracket::open();
             decide("inner_own", Margin::of(1.0f64), b).unwrap();
             splice(detached(|| decide("inner_detached", Margin::of(1.0f64), b)).1);
@@ -3240,7 +3243,7 @@ mod tests {
         let mid = (b.zero() + b.escalate()) / 2.0;
         let outer = Bracket::open();
         unlogged_but_escalations(
-            "test",
+            "F41",
             || {
                 for _ in 0..1_000 {
                     decide("esc_scope_ok", Margin::of(1.0f64), b).unwrap();
