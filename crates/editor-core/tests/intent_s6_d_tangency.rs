@@ -132,6 +132,7 @@ pub(crate) fn tangency(doc: ProfileDoc, members: Vec<Operand>) -> Proof {
         "the union builds: {:?}",
         ev.node_error(union).map(|e| e.kind.to_string())
     );
+    embed_probe(&ev, union);
     let rows = &ev.value(union).expect("the union").coincidences;
     let proofs = coincide::prove(
         &doc,
@@ -609,4 +610,34 @@ fn a_boss_on_a_spheres_small_circle_is_not_proven_tangent() {
             );
         }
     }
+}
+
+/// MEASUREMENT ONLY (`embedcorner/horn-beside-vertex-measure`): the union's
+/// embedding verdict, every pair asked, at the gate's budgets.
+fn embed_probe(ev: &editor_core::Evaluation<f64>, node: RecipeNodeId) {
+    let Some(framed) = ev.value(node).and_then(|v| v.payload.one_body().flatten()) else {
+        eprintln!("EMBEDPROBE no body");
+        return;
+    };
+    let body = framed.body();
+    let tol = Tol::witness();
+    let verdict = match topo::geometric(body, tol) {
+        Err(e) => format!("not geometric: {e:?}"),
+        Ok(g) => {
+            let faces = body.faces().map(|(k, _)| k).collect();
+            let band = geom_core::Band::linear(tol).expect("a band");
+            format!(
+                "{:?}",
+                topo::clearance::embedded_asking(
+                    &g,
+                    faces,
+                    topo::clearance::Asked::Every,
+                    band,
+                    topo::clearance::GATE_BUDGETS,
+                )
+                .verdict
+            )
+        }
+    };
+    eprintln!("EMBEDPROBE {verdict}");
 }
