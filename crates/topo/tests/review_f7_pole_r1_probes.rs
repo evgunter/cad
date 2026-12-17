@@ -88,6 +88,32 @@ fn assert_refused_on_its_seams(b: Body<f64>, seams: usize, what: &str) -> Vec<to
             )
             .unwrap_or_else(|e| panic!("{what}: the seam rests in its plane's chart: {e:?}"));
     }
+    if std::env::var_os("TMP_GATE").is_some() {
+        // MEASUREMENT ONLY: the census door asked of the rested body directly.
+        for (name, body) in [("unrested", &b), ("rested", &rested)] {
+            let line = match topo::geometric(body, tol) {
+                Ok(g) => format!(
+                    "verdict={:?}",
+                    topo::clearance::embedded(
+                        &g,
+                        body.faces().map(|(k, _)| k).collect(),
+                        geom_core::Band::linear(tol).unwrap(),
+                        topo::clearance::Budgets {
+                            max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                            max_cell_pairs: 1 << 16,
+                        },
+                    )
+                    .verdict
+                ),
+                Err(e) => format!("no-geometric={e:?}"),
+            };
+            if let Some(path) = std::env::var_os("TMP_LOG") {
+                use std::io::Write;
+                let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).unwrap();
+                writeln!(f, "TMPGATE test={what} door={name} f64 faces={} {line}", body.faces().count()).unwrap();
+            }
+        }
+    }
     let found = topo::finish(topo::Built::of(rested.clone()), tol)
         .map(drop)
         .map_err(topo::NotFinished::into_findings);
