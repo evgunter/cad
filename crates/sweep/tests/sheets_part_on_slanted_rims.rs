@@ -291,3 +291,88 @@ fn the_bodies_at_the_slanted_rims_touch_read_right_point_by_point() {
         }
     }
 }
+
+/// MEASUREMENT ONLY (p2 triage, the slanted rims' Crosses): every op of
+/// [`rims_crossing_on_tangent_walls_build_every_op`], each solid asked
+/// at the door's budgets; a `Coincidence` is printed with its two 3D
+/// points, the vertices of both faces and the vertices and edges the two
+/// faces share.
+#[test]
+fn p2triage_probe_slanted_rims_crossings() {
+    use topo::clearance::{Budgets, Crossing, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let band = geom_core::Band::linear(tol()).unwrap();
+    for (t_a, t_b) in [
+        (0.0, 0.3),
+        (0.0, 1.0),
+        (0.2, 0.5),
+        (-0.3, 0.6),
+        (0.45, 0.5),
+        (0.0, -0.5),
+        (0.3, -0.4),
+        (0.5, 0.2),
+        (0.5, 0.45),
+    ] {
+        let (a, b) = rims(t_a, t_b);
+        for (o, name, x, y) in [
+            (BooleanOp::Subtract, "A−B", &a, &b),
+            (BooleanOp::Intersect, "A∩B", &a, &b),
+            (BooleanOp::Union, "A∪B", &a, &b),
+            (BooleanOp::Subtract, "B−A", &b, &a),
+        ] {
+            let Ok(BooleanResult::Body(res)) = op(o, x, y) else {
+                println!("P2X ({t_a}, {t_b}) {name}: refused");
+                continue;
+            };
+            let of = res.body.geometric();
+            let body = of.body();
+            println!(
+                "P2X ({t_a}, {t_b}) {name}: {} contact records: {:?}",
+                body.faces().count(),
+                res.contacts()
+            );
+            for (solid, _) in body.solids() {
+                let faces = body.faces_of_solid(solid).unwrap_or_default();
+                let r = embedded(
+                    &of,
+                    faces.clone(),
+                    band,
+                    Budgets {
+                        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                        max_cell_pairs: 1 << 16,
+                    },
+                );
+                let verdict = format!("{:?}", r.verdict);
+                println!("P2X   solid {solid:?} faces {}: {}", faces.len(), &verdict[..verdict.len().min(160)]);
+                let Embedding::Crosses(Crossing::Coincidence { faces: (fa, fb), stations, distance }) = r.verdict else {
+                    continue;
+                };
+                let pa = body.face_surface(fa).unwrap().eval(stations[0].0, stations[0].1);
+                let pb = body.face_surface(fb).unwrap().eval(stations[1].0, stations[1].1);
+                println!("P2X   COINCIDENCE {fa:?} at {pa:?}  {fb:?} at {pb:?}  |pa−pb| = {:e} (reported {distance:e})", (pa - pb).norm());
+                for (f, p) in [(fa, pa), (fb, pb)] {
+                    let surf = body.face_surface(f).unwrap();
+                    println!("P2X     face {f:?} surface {:?}", format!("{surf:?}").chars().take(200).collect::<String>());
+                    for (v, q) in body.vertex_points() {
+                        if body.faces_of_vertex(v).unwrap_or_default().contains(&f) {
+                            println!("P2X       vertex {v:?} at {q:?}, {:e} from the station", (q - p).norm());
+                        }
+                    }
+                }
+                for (v, q) in body.vertex_points() {
+                    let fs = body.faces_of_vertex(v).unwrap_or_default();
+                    if fs.contains(&fa) && fs.contains(&fb) {
+                        println!("P2X     SHARED vertex {v:?} at {q:?}");
+                    }
+                }
+                for (e, _) in body.edges() {
+                    let (s, t) = body.edge_vertices(e).unwrap();
+                    let fs: Vec<_> = body.faces_of_vertex(s).unwrap_or_default();
+                    let ft: Vec<_> = body.faces_of_vertex(t).unwrap_or_default();
+                    if [fa, fb].iter().all(|f| fs.contains(f) && ft.contains(f)) {
+                        println!("P2X     edge {e:?} {s:?}–{t:?} has both faces at both ends");
+                    }
+                }
+            }
+        }
+    }
+}
