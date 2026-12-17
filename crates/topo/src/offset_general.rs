@@ -88,6 +88,9 @@ use crate::replace_face::{OffsetOutcome, ReplaceFaceError};
 /// whichever chart, edge or corner it is about.
 // pcurve-posture: Transfers — runs `replace_faces_offset`'s body over every moving chart; with
 // nothing moving it adopts a joined clone, on `join_edges`' terms
+// tier1: survives — a pipeline of asserting operators: runs `offset_charts_staged` (the body of
+// `replace_faces_offset_staged`), whose asserting door works on a staging clone that `join_edges`
+// finishes before it is adopted; with nothing moving it joins a staging clone alone
 pub fn offset_surfaces_together<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     moves: &[ChartMove<T>],

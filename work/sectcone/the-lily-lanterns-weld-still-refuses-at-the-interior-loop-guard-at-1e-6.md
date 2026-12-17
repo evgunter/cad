@@ -2,10 +2,11 @@
 id: the-lily-lanterns-weld-still-refuses-at-the-interior-loop-guard-at-1e-6
 kind: issue
 title: Since PR 7395 retired lily wall 2, the tour's lantern weld builds at the default ε but still refuses CurvedPairUnsupported at the interior-loop guard at ε 1e-6
-status: open
+status: dispatched
 opened: 2026-11-24
 priority: P1
 cost: M
+branch: sectcone/lantern-weld
 ---
 
 

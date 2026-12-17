@@ -618,6 +618,8 @@ pub fn identity_map<T: Real>(x: f64, y: f64, z: f64) -> Point3<T> {
 /// composite rule rather than the profile alone.
 // pcurve-posture: Neither — grows a prism with `mvfs`/`mev`/`mef` and `set_face_surface`, every one
 // of them already sorted above; it attaches no pcurve of its own
+// tier1: survives — a test-support fixture builder: grows a prism through `mvfs`, `mev`, `mef` and
+// `set_face_surface` and writes no arena itself — every mutation is one of those, each asserting
 pub fn prism_ops<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     profile: &[(f64, f64)],
@@ -1071,6 +1073,8 @@ pub fn computed_edge_channels<T: geom_core::Decide>(
 /// (coplanar neighbors — collinear profile runs) keep their
 /// conventional chord, mirroring the pipeline's D2 split.
 // pcurve-posture: Completes — `set_edge_curve` per transverse edge, on that entry's terms
+// tier1: survives — a test-support fixture builder: rewrites each transverse edge's description
+// through `set_edge_curve` (asserting)
 pub fn describe_as_intersections<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     tol: Tol,
@@ -1276,6 +1280,8 @@ pub fn face_facing(body: &Body<f64>, facing: f64) -> crate::entity::FaceKey {
 /// [`mapped_cube`] into an EXISTING body (a second `mvfs` seeds a
 /// second solid — the hand-built self-intersection control's door).
 // pcurve-posture: Neither — `prism_ops` at the unit square then `describe_as_intersections`
+// tier1: survives — a test-support fixture builder: calls `prism_ops` at the unit square, then
+// `describe_as_intersections`
 pub fn cube_into<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     map: impl Fn(f64, f64, f64) -> Point3<T>,
@@ -1336,6 +1342,8 @@ pub struct RingFaceOps {
 /// placement.
 // pcurve-posture: Neither — `mev_line`, `kemr` and `mef_chord`, every one of them already sorted
 // above
+// tier1: survives — a test-support fixture builder: plants a ring face through `mev_line`, `kemr`
+// and `mef_chord` and writes no arena itself — every mutation is one of those, each asserting
 pub fn plant_ring_face<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     at: HalfEdgeKey,
@@ -1394,6 +1402,8 @@ pub fn plant_ring_face<T: geom_core::Decide + crate::props::AtRestPolicy>(
 /// `mef` at that lone vertex along the circle. The host face is
 /// horizontal and holds the circle; nothing checks either.
 // pcurve-posture: Neither — `mev_line`, `kemr` and `mef`, every one of them already sorted above
+// tier1: survives — a test-support fixture builder: plants a disc face through `mev_line`, `kemr`
+// and `mef` and writes no arena itself — every mutation is one of those, each asserting
 pub fn plant_disc_face<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     at: HalfEdgeKey,
@@ -1468,6 +1478,8 @@ pub struct HoleOps {
 /// lies in `exit`; nothing checks the placement.
 // pcurve-posture: Neither — `plant_ring_face`, then `mev_line`, `mef_chord` and `kfmrh`, every one
 // of them already sorted above
+// tier1: survives — a test-support fixture builder: calls `plant_ring_face`, then `mev_line`,
+// `mef_chord` and `kfmrh` (asserting)
 pub fn drill_hole<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     at: HalfEdgeKey,
@@ -1551,6 +1563,8 @@ pub fn drill_hole<T: geom_core::Decide + crate::props::AtRestPolicy>(
 /// If a face's outer loop is not a cycle, or its corners do not
 /// certify a plane at `tol`.
 // pcurve-posture: Neither — `set_face_surface` per face, on that entry's terms
+// tier1: survives — a test-support fixture builder: places each face's plane through
+// `set_face_surface`, which declares the tier-1 postcondition itself
 pub fn plane_every_face<T: geom_core::Decide>(body: &mut Body<T>, tol: Tol) {
     let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
     for face in faces {
@@ -1798,6 +1812,8 @@ pub enum CylKey {
 /// edge is the op whose postcondition covers it.
 // pcurve-posture: Neither — a fixture builder composed of `Neither` operators, minting no row of
 // its own; `cyl_wall_sheet` is the door that runs the pass over what it grew
+// tier1: survives — a test-support fixture builder: calls `cyl_wall_sheet_tilted` at tilt 0, one
+// entry down, whose argument it is
 pub fn cyl_wall_sheet_keyed<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     frame: CylFrame,
@@ -1816,6 +1832,12 @@ pub fn cyl_wall_sheet_keyed<T: geom_core::Decide + crate::props::AtRestPolicy>(
 /// middle, plus `π`. At `tilt = 0` the sheet is [`cyl_wall_sheet_keyed`]'s.
 // pcurve-posture: Neither — `cyl_wall_sheet_keyed` with its bottom rim tilted: the same `Neither`
 // operators, minting no row of its own
+// tier1: survives — a test-support fixture builder: grows a cylinder-wall sheet through `mvfs`,
+// `mev`, `mev_line` and `mef` (asserting) and places the cylinder key through `set_face_surface`,
+// on this list below for writing fields tier 1 does not constrain. Its rim planes go in through
+// `add_surface`, which is on NEITHER half: crate-internal raw insertion that makes no promise at
+// all. What covers it is the `mev` that follows — a plane is an orphan surface until the rim edge
+// naming it exists, and that operator's postcondition is taken over a body that holds both
 pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     frame: CylFrame,
@@ -1988,6 +2010,10 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
 /// its edges.
 // pcurve-posture: Maintains — a fixture setter: flips a sheet's face sense, then runs the pass over
 // the sheet
+// tier1: survives — a datum write that moves no cell: a test-support door that exchanges a sheet
+// face's loop with its lamina twin's, each face's outer and each loop's face back-pointer together,
+// which tier 1 reads as the same pairing; it flips two sense bits and re-mints the pcurve rows it
+// dropped, and moves no cell
 pub fn set_sheet_sense<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     face: FaceKey,
@@ -2139,6 +2165,9 @@ pub enum Stored {
 #[cfg(feature = "test-support")]
 // pcurve-posture: Neither — a test-support door that restates the stored points, carriers and
 // surfaces and leaves every row as found; a row the new data stale is the tier-3 pass's to report
+// tier1: survives — a datum write that moves no cell: a test-support door that overwrites stored
+// points, carriers and surfaces in place; no vertex, edge, loop, face or shell is touched, so tier
+// 1 holds as it found it
 pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> T) {
     for (_, point) in &mut body.points {
         *point = point.map(|x| map(Stored::Point, x));
@@ -2211,6 +2240,9 @@ pub(crate) fn unit_cyl_sheet(
 /// spelling that writes one.
 // pcurve-posture: Maintains — a fixture builder: grows the sheet through `cyl_wall_sheet_keyed`,
 // then runs the pass over it
+// tier1: survives — a test-support fixture builder: fixes `cyl_wall_sheet_keyed`'s key placement
+// and then calls `mint_pcurves`, which does not assert and is on this list below. The Euler
+// sequence is `cyl_wall_sheet_tilted`'s and so is the argument for it, two entries up
 pub fn cyl_wall_sheet<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     frame: CylFrame,
