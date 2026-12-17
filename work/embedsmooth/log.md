@@ -447,3 +447,11 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
 - **Review tier: dual.** The reader replaces every reading of the contact class, so its impact is broad and hard to reverse.
 
 - 2026-12-17 — Ev on 9374 question 2: "if it breaks up to 2 demos, then fixing them can just be filed as a P0. if it breaks more than that then we should reconsider". The demo census decides it.
+- 2026-12-17 — **Demo census for 9374 Q2** (lane demo-span-census, measurement only, on main 0f273bd636; logs in `/home/user/demo-span-census-logs/`).
+  - **On main today, the refusal would break more than 2 demos**: lily, klein_loop, lofts, s_duct, twisted_tube/duct, teapot and projectbox spring (28 tour tests). Wild and the analytic-only cells are unaffected.
+  - **Nearly every such edge is spline–spline along iso rows of both charts.** Each is recorded as a conventional `Chart`, never as a `SharedRow`, so the shared-row method must recognise the rows from the stored pcurves and certify that the two rows coincide. Relayed to the contact-reader lane.
+  - **The residue**:
+    - lofts' plane-cap creases (turn bound off by orders of magnitude; the lane was asked for a rim-on-implicit arm);
+    - the teapot's sphere–spline creases (margin ≈ −0.34; bisection should carry them).
+  - **No off-row spline tangency, and no mixed analytic edge** (200 f64 samples per edge).
+  - The count against Ev's threshold is taken by re-running the census on the reader's head before the refusal is built.
