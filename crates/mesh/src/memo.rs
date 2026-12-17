@@ -1499,7 +1499,7 @@ mod tests {
                 ),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
             loops: vec![vec![edge(1.0, [10, 11, 12]), edge(2.0, [12, 13, 10])]],
             division: None,
         }

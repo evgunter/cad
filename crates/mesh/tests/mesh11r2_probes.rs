@@ -63,7 +63,7 @@ fn pole_crossing_half_cap() -> Body<f64> {
                 ),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -123,7 +123,7 @@ fn apex_crossing_bowtie() -> Body<f64> {
                 ),
                 half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

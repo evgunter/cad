@@ -88,7 +88,7 @@ fn two_level_rim_cap(dv: f64) -> Result<Body<f64>, EulerOpError> {
                 ),
                 radius: geom::Radius::fixture(RS, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

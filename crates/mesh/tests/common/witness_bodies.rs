@@ -89,7 +89,7 @@ pub fn keyway() -> (Body<f64>, FaceKey) {
                 ),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -168,7 +168,7 @@ pub fn oblique_lens() -> (Body<f64>, FaceKey) {
                 ),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -236,7 +236,7 @@ pub fn slit() -> (Body<f64>, FaceKey) {
                 ),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -334,7 +334,7 @@ pub fn pole_crossing_half_cap() -> (Body<f64>, FaceKey, FaceKey) {
                 ),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -403,7 +403,7 @@ pub fn apex_crossing_bowtie() -> (Body<f64>, FaceKey, FaceKey) {
                 ),
                 half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

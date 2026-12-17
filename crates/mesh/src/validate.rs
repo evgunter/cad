@@ -971,8 +971,8 @@ mod tests {
         let (narrow, n) = at(fan(PI - 0.5));
         let sense = !row.folded(geom_brep::FaceSense::ALONG, n, narrow, apex);
         assert_ne!(
-            row.folded(true, n, narrow, apex),
-            row.folded(false, n, narrow, apex),
+            row.folded(geom_brep::FaceSense::ALONG, n, narrow, apex),
+            row.folded(geom_brep::FaceSense::AGAINST, n, narrow, apex),
             "below π: wound with the face under exactly one sense"
         );
         assert!(

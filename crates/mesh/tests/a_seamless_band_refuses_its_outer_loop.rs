@@ -140,8 +140,8 @@ fn seamless_band(
     let [plane_b, plane_t] = caps;
     body.set_face_surfaces_describing(
         vec![
-            Rechart::new(plane_b, cap_b.face, true),
-            Rechart::new(plane_t, cap_t.face, true),
+            Rechart::new(plane_b, cap_b.face, geom_brep::FaceSense::ALONG),
+            Rechart::new(plane_t, cap_t.face, geom_brep::FaceSense::ALONG),
         ],
         &[],
         tol,
