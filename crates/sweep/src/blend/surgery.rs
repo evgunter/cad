@@ -2954,6 +2954,8 @@ impl<T: Decide + Bounds> ArcReads<T> for geom::Circle<T> {
 // selection whose DL5(b) disposition is at that impl's `// bounds:` marker in surgery.rs (`impl
 // ArcReads for geom::Circle`, which gained `Decide`)
 fn past_misses<T: Bounds>(past: T, (ta, tb): (T, T)) -> bool {
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     !geom::periodic_window_may_hold(
         (past.lo(), past.hi()),
         (0.0, (tb - ta).hi()),
@@ -4160,6 +4162,8 @@ impl<T: Decide + Bounds> StripLevel<T> {
         let touch = (!sure(ARC_INTO, into, band)).then_some(-into);
         let alpha = (-k / reach).max(-T::one()).min(T::one()).acos();
         let mid = |x: T| geom_core::mid_param(x.lo(), x.hi());
+        // period: owed — should read its carrier's or chart's period; filed in
+        // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         let turns = |x: f64| x / core::f64::consts::TAU;
         let mut clipped = Vec::with_capacity(2 * windows.len());
         for clip in windows {

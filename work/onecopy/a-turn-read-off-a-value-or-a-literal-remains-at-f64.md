@@ -7,11 +7,11 @@ opened: 2026-11-10
 priority: P3
 ---
 
-Filed from PR 6788's review, finding 5. These are the sites the `period-spelling` gate (`scripts/gates/period-spelling.sh`, table `period-spelling.tsv`) holds at class `owed`, plus the `T::tau()` sites and integer reads that the gate does not count.
+Filed from PR 6788's review, finding 5. These are the sites the `period-spelling` gate (`scripts/gates/period-spelling.sh`) holds at class `owed`, each marked `// period: owed — WHY` at its site,, plus the `T::tau()` sites and integer reads that the gate does not count.
 
 ## Owed: a turn that should read its carrier's or chart's period
 
-These are `period-spelling.tsv`'s `owed` rows:
+These are the sites marked `// period: owed` (`git grep -n '// period: owed'`):
 - geom-brep:
   - `pcurve.rs`'s ellipse pcurves (`span > TAU`), where the ellipse's period is owed;
   - `pcurve_cache.rs` `closed_form_grid`, `cover` and `dyadic` (`TAU / 2^d`), where the carrier's period is owed;
