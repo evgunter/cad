@@ -4734,6 +4734,7 @@ where
     }
 
     fn solve_atan2(y: Self, x: Self) -> Self {
+        // atan2: user — an angle the user states or reads
         let angle = geom_core::Real::atan2(y, x);
         Self {
             value: T::solve_atan2(y.value, x.value),

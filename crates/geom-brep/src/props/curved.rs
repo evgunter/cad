@@ -4273,7 +4273,9 @@ fn solid_angle<T: Decide>(center: Point3<T>, lp: &SphereLoop<T>, left: bool) -> 
         // carries the factor that vanishes with the segment, `d` on a
         // near-great circle and `1 − d` on a small one, so neither
         // cancels across the region's own size.
+        // atan2: chart — the chart's own closed form
         let g = (d * s).atan2(c);
+        // atan2: chart — the chart's own closed form
         let f = T::from_f64(2.0) * (k * s * c).atan2(T::one() - k * s.powi(2));
         let segment = T::from_f64(2.0) * k * g - d * f;
         for k in 0..3 {
@@ -4338,6 +4340,7 @@ const FAN_REGION_SR: f64 = 1.0;
 fn triangle_solid_angle<T: Real>(q: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> T {
     let (nq, na, nb) = (q.norm(), a.norm(), b.norm());
     let across = nq * na * nb + q.dot(a) * nb + q.dot(b) * na + a.dot(b) * nq;
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     T::from_f64(2.0) * q.dot(a.cross(b)).atan2(across)
 }
 
@@ -4538,6 +4541,7 @@ fn sphere_loop<T: Decide>(
             Cusp::Band => require_cusp_free(arc.arrive, next.depart, arm, band)?,
             Cusp::Rounding => require_turn_read(arc.arrive, next.depart)?,
         }
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         corners = corners
             + normal(arc.at)
                 .dot(arc.arrive.cross(next.depart))
@@ -5311,10 +5315,12 @@ fn pole_turning<T: Decide>(
                 let lead = d.dot(chord);
                 match c {
                     Some(c) => {
+                        // atan2: turn — the angle between two directions, atan2(cross, dot)
                         let half = T::pi() * T::from_f64(0.5) + (-lead).atan2(c * cross);
                         c * (half + half)
                     }
                     None => {
+                        // atan2: turn — the angle between two directions, atan2(cross, dot)
                         let a = cross.atan2(lead);
                         a + a
                     }
@@ -6455,6 +6461,7 @@ fn torus_chart_loop<T: Decide>(
         (xa * xb + ya * yb, xa * yb - ya * xb)
     };
     // The principal angle on a pair of arms.
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     let principal = |(dot, cross): (T, T)| cross.atan2(dot);
     // How much farther round the tube a point sits about the core circle
     // than about a meridian's own centre: the turn, in the meridian's
@@ -6470,6 +6477,7 @@ fn torus_chart_loop<T: Decide>(
         let out = radial * (geom::meridian_side(major) / radial.norm());
         let (xd, yd) = (d.dot(out), d.dot(axis.get()));
         let (xw, yw) = tube(w);
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         (xd * yw - yd * xw).atan2(xd * xw + yd * yw)
     };
     // Each piece's turn between its own ends: a parallel's stored azimuth

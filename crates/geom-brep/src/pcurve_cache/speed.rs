@@ -989,6 +989,7 @@ fn harmonic_enclosure(c: f64, a: f64, b: f64, (t0, t1): (f64, f64)) -> (f64, f64
 )]
 fn harmonic_extremes(a: f64, b: f64, (t0, t1): (f64, f64)) -> (bool, bool) {
     use core::f64::consts::{PI, TAU};
+    // atan2: harmonic — a harmonic's phase, read once
     let tau = libm::atan2(b, a);
     // period: angle — an angle by construction at f64, where Period::angle() would read the same τ
     (

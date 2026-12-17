@@ -2299,6 +2299,7 @@ fn eval_inner<T: Real, L: LeafSet>(root: &ExprTree<L>, params: &VarEnv<T>) -> Re
                 (K::Sub(..), O::Two(a, b)) => a - b,
                 (K::Mul(..), O::Two(a, b)) => a * b,
                 (K::Div(..), O::Two(a, b)) => a / b,
+                // atan2: user — an angle the user states or reads
                 (K::Atan2(..), O::Two(y, x)) => y.atan2(x),
                 (K::Min(..), O::Two(a, b)) => a.min(b),
                 (K::Max(..), O::Two(a, b)) => a.max(b),

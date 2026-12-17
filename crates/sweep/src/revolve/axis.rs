@@ -267,6 +267,8 @@ pub(super) fn turn_past<T: geom_core::SpanLocate>(
     };
     let y = along * (from.x * toward.y - from.y * toward.x);
     let x = from.dot(toward);
+    // atan2: past-at-real — arc_past's (0, τ] read at T: Real, where Azimuth::near (Decide) does
+    // not apply
     let to_point = T::pi() + (T::zero() - y).atan2(T::zero() - x);
     to_point - arc.angle_swept(turn)
 }

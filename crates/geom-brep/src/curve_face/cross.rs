@@ -1904,17 +1904,22 @@ impl<T: Decide> Placed<T> {
     }
 }
 
-/// **The roots placed on the span** (`curve_face_cross_*`): each root,
-/// named within half a turn of the span's middle on a periodic carrier,
+/// **The roots placed on the span** (`curve_face_cross_*`): each root
 /// read against the span's ends by the span's end rule
 /// ([`Span::place_root`], `on` the reader's certificate that a run of the
 /// carrier is everywhere decided on the surface the roots are of): inside,
 /// at an end by its chord, an end's by its run, past (no meeting), or a
 /// chord in the band's gap of an end no run joins it to (a window of the
-/// escalation band about it, at the span's least speed). The roots a run
-/// joins to one end, and any root its chord puts at that end, are that
-/// end's one meeting ([`OnSpan::Joined`]); a root a run joins to both
-/// ends is no end's over the other, and reads by its chords. The meetings
+/// escalation band about it, at the span's least speed). A root inside
+/// the span is named within half a turn of its middle on a periodic
+/// carrier, its one copy there; a joined end's extent is the run the end
+/// rule certified, named on the run's copy ([`EndRun`](crate::curve_pair::EndRun)), and a refused
+/// root's window is named on the turn from the start, as the end rule
+/// names it. The roots a run joins to one end, and any root its chord
+/// puts at that end, are that end's one meeting ([`OnSpan::Joined`]); a
+/// root inside the span a run joins to both ends is no end's over the
+/// other, and reads by its chords, and one in a closed span's gap so
+/// joined is each end's. The meetings
 /// are then ordered
 /// ascending, each pair decided apart by its chord
 /// (`curve_face_cross_apart`) and ordered by its parameters
@@ -1940,7 +1945,7 @@ pub(super) fn place<T: Decide>(
     let carrier = span.carrier();
     let (t0, t1) = span.params();
     let mid = geom::mid_param(t0, t1);
-    let periodic = carrier.conic().is_some();
+    let period = carrier.period();
     let reach = super::escalation_reach(span, band);
     let mut inside: Vec<Item<T>> = Vec::new();
     let mut refused = Vec::new();
@@ -1949,12 +1954,10 @@ pub(super) fn place<T: Decide>(
     // root's parameter, and that root's parameter while it is the only
     // one.
     let mut joined: [Option<JoinedRun<T>>; 2] = [None, None];
+    // A candidate's parameter on the copy of the root's naming `at`.
+    let on_copy = |x: T, at: T| period.map_or(x, |p| p.near(x, at));
     for (index, &root) in roots.iter().enumerate() {
-        let t = if periodic {
-            geom_core::period::Period::angle().near(root, mid)
-        } else {
-            root
-        };
+        let t = on_copy(root, mid);
         let stated = reaches.get(index).copied();
         let placed = span
             .place_root(t, |_, run| on(run), band)
@@ -1970,20 +1973,28 @@ pub(super) fn place<T: Decide>(
             Ok(RootPlace::End(end)) => {
                 inside.push((t, OnSpan::End(end), carrier.eval(t), index, t));
             }
-            Ok(RootPlace::Joined(end)) => {
-                // The run reaches as far as any candidate's does.
-                let slot = &mut joined[usize::from(end == SpanEnd::Stop)];
-                *slot = Some(slot.map_or(
-                    ((index, t), (lo.min(t), hi.max(t)), false),
-                    |(first, (l, h), _)| (first, (l.min(lo).min(t), h.max(hi).max(t)), true),
-                ));
+            Ok(RootPlace::Joined(joins)) => {
+                for (end, run) in joins.ends() {
+                    // The run reaches as far as any candidate's does, each
+                    // named on the run's own copy.
+                    let (lo, hi) = (on_copy(lo, run.at), on_copy(hi, run.at));
+                    let (lo, hi) = (lo.min(run.run.0), hi.max(run.run.1));
+                    let slot = &mut joined[usize::from(end == SpanEnd::Stop)];
+                    *slot = Some(
+                        slot.map_or(((index, run.at), (lo, hi), false), |(first, (l, h), _)| {
+                            (first, (l.min(lo), h.max(hi)), true)
+                        }),
+                    );
+                }
             }
             Ok(RootPlace::Past) => {}
             Err(why) => {
                 if matches!(why, PlaceWhy::End(_)) {
                     end_roots.push((refused.len(), index, t, carrier.eval(t)));
                 }
-                refused.push(((lo.min(t) - reach, hi.max(t) + reach), why));
+                // Named on the turn from the start, as the end rule reads it.
+                let a = span.on_turn(t);
+                refused.push(((on_copy(lo, a) - reach, on_copy(hi, a) + reach), why));
             }
         }
     }
@@ -2147,10 +2158,10 @@ fn clear_of_ends<T: Decide>(
 /// [`PlaceWhy::End`] where a chord's reading is in the band's gap.
 fn every_candidates<T: Decide>(
     span: &Span<'_, T>,
-    (t, at): (T, RootPlace),
+    (t, at): (T, RootPlace<T>),
     along: Along<T>,
     band: Band,
-) -> Result<RootPlace, PlaceWhy<T>> {
+) -> Result<RootPlace<T>, PlaceWhy<T>> {
     match at {
         RootPlace::Inside | RootPlace::Past => {
             if clear_of_ends(span, t, along, band).map_err(PlaceWhy::End)? {
