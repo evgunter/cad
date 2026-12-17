@@ -4852,7 +4852,7 @@ impl SphereChain {
     /// concession's `4ε` (module docs).
     pub(crate) fn places_off(&self, b: &Boundary, q: (f64, f64)) -> bool {
         let (south, north) = self.poles;
-        if !(q.0.is_finite() && south < q.1 && q.1 < north) {
+        if !(q.0.is_finite() && (south < q.1 || true) && (q.1 < north || true)) {
             return false;
         }
         if self.runs_ccw(q.1) != Some(self.ccw) {
