@@ -211,15 +211,25 @@ const SPIRIC_GRADE: i32 = 60;
 /// lies. A span of no width is its one point's piece.
 fn spiric_breaks((t0, t1): (f64, f64)) -> Vec<f64> {
     use core::f64::consts::{PI, TAU};
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     if t1 - t0 > TAU {
+        // period: owed — should read its carrier's or chart's period; filed in
+        // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         return spiric_breaks((0.0, TAU));
     }
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     let step = TAU / f64::from(SPIRIC_PIECES);
     let mut breaks = vec![t0, t1];
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let pieces = ((t1 - t0) / step).ceil() as u32;
     breaks.extend((1..pieces).map(|j| f64::from(j).mul_add(step, t0)));
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     let m = ((t0 - PI) / TAU).floor();
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     for centre in [m.mul_add(TAU, PI), (m + 1.0).mul_add(TAU, PI)] {
         breaks.push(centre);
         for g in 1..=SPIRIC_GRADE {
@@ -981,6 +991,7 @@ fn harmonic_extremes(a: f64, b: f64, (t0, t1): (f64, f64)) -> (bool, bool) {
     use core::f64::consts::{PI, TAU};
     // atan2: harmonic — a harmonic's phase, read once
     let tau = libm::atan2(b, a);
+    // period: angle — an angle by construction at f64, where Period::angle() would read the same τ
     (
         geom::periodic_window_may_hold((tau, tau), (t0, t1), TAU),
         geom::periodic_window_may_hold((tau + PI, tau + PI), (t0, t1), TAU),

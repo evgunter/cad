@@ -432,6 +432,7 @@ pub fn assert_matches_oracle(
 #[test]
 fn the_end_cells_are_searched() {
     use core::f64::consts::PI;
+    // period: fixture — a test oracle or fixture compiled for test support
     for (t0, t1) in [(0.0, 1.0), (-PI, PI), (2.5, 2.5 + 2.0 * PI)] {
         let cell = (t1 - t0) / f64::from(SAMPLES);
         let w = 0.1 * cell;
