@@ -698,8 +698,17 @@ mod review_probes {
             // 1_080 -> 1_220 and 2_556 -> 3_038.
             // The lantern's curved walls are one band each, so no seam
             // meridian parts a wall into two meshed patches.
-            ("lily_lantern", 5e-3, 826),
-            ("lily_lantern", 2e-3, 1_860),
+            // RE-BASELINED (TESSLANE, `[mesh.sizing]`'s one division:
+            // a run of faces joined through rims divides the turn once,
+            // at the finest step any of them asks): the sphere zone and
+            // the pucker cone now read the mouth's torus band's division
+            // (47 chords a turn at 5e-3, 73 at 2e-3) in place of
+            // their own coarser one — sphere zone 617 -> 940 and
+            // 1_530 -> 2_336, pucker 38 -> 55 and 60 -> 86; the discs,
+            // the neck cone and the torus band are unchanged. 826 -> 1_166
+            // and 1_860 -> 2_692.
+            ("lily_lantern", 5e-3, 1_166),
+            ("lily_lantern", 2e-3, 2_692),
             // RE-BASELINED: the swept leaves are fitted at the cubic
             // degree along the path (wall 15 retired) — 6_468 -> 5_576
             // and 5_992 -> 5_164. RE-BASELINED again (PR 4984, one
