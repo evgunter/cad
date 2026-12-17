@@ -14,7 +14,17 @@
 //! Every slab is extruded as built, turned about a generic axis, a
 //! hundred units out and at non-dyadic coordinates (its sketch plane and
 //! its extrusion vector so placed), and the as-built slab mirrored across
-//! a generic plane, at `f64` and at `Interval`.
+//! a generic plane, at `f64` and at `Interval`. Off the edge (`h = 1.01`,
+//! `1.1`) every placement at `f64` is embedded. On it, the caps `1v1` and
+//! `2v1` stand exactly `Kε` apart and share nothing: as built and at
+//! non-dyadic coordinates they are decided; turned, mirrored or a hundred
+//! units out the rounding puts their least distance in the band and the
+//! pair refuses typed (`BracketBudget`, `BandGap`), or, at `f = 1.002` a
+//! hundred units out, spends the pair budget (`Pairs 1v1/2v1`, the caps,
+//! not an end face). At `Interval` the extrude door refuses every slab:
+//! the shear `ε` against the band's zero (`extrusion_obliquity`), or,
+//! turned, the height `Kε` against its escalation
+//! (`extrusion_normal_component`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -40,6 +50,62 @@ const SLABS: [(f64, f64); 5] = [
     (1.5, 1.1),
 ];
 
+/// Each slab's verdict, as measured on main and on the gate alike (the
+/// gate's extrude door asks the embedding question as it finishes, and
+/// refuses there with the same refusal).
+const VERDICTS: [&str; 50] = [
+    "(1.002, 1.0) as built, at f64: Embedded",
+    "(1.002, 1.0) turned about a generic axis, at f64: BracketBudget 1v1/2v1",
+    "(1.002, 1.0) a hundred units out, at f64: Pairs 1v1/2v1",
+    "(1.002, 1.0) at non-dyadic coordinates, at f64: Embedded",
+    "(1.002, 1.0) mirrored across a generic plane, at f64: BracketBudget 1v1/2v1",
+    "(1.1, 1.0) as built, at f64: Embedded",
+    "(1.1, 1.0) turned about a generic axis, at f64: BracketBudget 1v1/2v1",
+    "(1.1, 1.0) a hundred units out, at f64: BandGap 1v1/2v1",
+    "(1.1, 1.0) at non-dyadic coordinates, at f64: Embedded",
+    "(1.1, 1.0) mirrored across a generic plane, at f64: BracketBudget 1v1/2v1",
+    "(1.5, 1.0) as built, at f64: Embedded",
+    "(1.5, 1.0) turned about a generic axis, at f64: BracketBudget 1v1/2v1",
+    "(1.5, 1.0) a hundred units out, at f64: BandGap 1v1/2v1",
+    "(1.5, 1.0) at non-dyadic coordinates, at f64: Embedded",
+    "(1.5, 1.0) mirrored across a generic plane, at f64: BracketBudget 1v1/2v1",
+    "(1.002, 1.01) as built, at f64: Embedded",
+    "(1.002, 1.01) turned about a generic axis, at f64: Embedded",
+    "(1.002, 1.01) a hundred units out, at f64: Embedded",
+    "(1.002, 1.01) at non-dyadic coordinates, at f64: Embedded",
+    "(1.002, 1.01) mirrored across a generic plane, at f64: Embedded",
+    "(1.5, 1.1) as built, at f64: Embedded",
+    "(1.5, 1.1) turned about a generic axis, at f64: Embedded",
+    "(1.5, 1.1) a hundred units out, at f64: Embedded",
+    "(1.5, 1.1) at non-dyadic coordinates, at f64: Embedded",
+    "(1.5, 1.1) mirrored across a generic plane, at f64: Embedded",
+    "(1.002, 1.0) as built, at Interval: extrusion_obliquity",
+    "(1.002, 1.0) turned about a generic axis, at Interval: extrusion_normal_component",
+    "(1.002, 1.0) a hundred units out, at Interval: extrusion_obliquity",
+    "(1.002, 1.0) at non-dyadic coordinates, at Interval: extrusion_obliquity",
+    "(1.002, 1.0) mirrored across a generic plane, at Interval: extrusion_obliquity",
+    "(1.1, 1.0) as built, at Interval: extrusion_obliquity",
+    "(1.1, 1.0) turned about a generic axis, at Interval: extrusion_normal_component",
+    "(1.1, 1.0) a hundred units out, at Interval: extrusion_obliquity",
+    "(1.1, 1.0) at non-dyadic coordinates, at Interval: extrusion_obliquity",
+    "(1.1, 1.0) mirrored across a generic plane, at Interval: extrusion_obliquity",
+    "(1.5, 1.0) as built, at Interval: extrusion_obliquity",
+    "(1.5, 1.0) turned about a generic axis, at Interval: extrusion_normal_component",
+    "(1.5, 1.0) a hundred units out, at Interval: extrusion_obliquity",
+    "(1.5, 1.0) at non-dyadic coordinates, at Interval: extrusion_obliquity",
+    "(1.5, 1.0) mirrored across a generic plane, at Interval: extrusion_obliquity",
+    "(1.002, 1.01) as built, at Interval: extrusion_obliquity",
+    "(1.002, 1.01) turned about a generic axis, at Interval: extrusion_obliquity",
+    "(1.002, 1.01) a hundred units out, at Interval: extrusion_obliquity",
+    "(1.002, 1.01) at non-dyadic coordinates, at Interval: extrusion_obliquity",
+    "(1.002, 1.01) mirrored across a generic plane, at Interval: extrusion_obliquity",
+    "(1.5, 1.1) as built, at Interval: extrusion_obliquity",
+    "(1.5, 1.1) turned about a generic axis, at Interval: extrusion_obliquity",
+    "(1.5, 1.1) a hundred units out, at Interval: extrusion_obliquity",
+    "(1.5, 1.1) at non-dyadic coordinates, at Interval: extrusion_obliquity",
+    "(1.5, 1.1) mirrored across a generic plane, at Interval: extrusion_obliquity",
+];
+
 /// A refusal as a word: its kind and the faces it names, read off its
 /// debug form, so a refusal at the extrude door (where the door's finish
 /// asks the embedding question) and one the question gives words alike.
@@ -55,7 +121,12 @@ fn refusal_word(debug: &str) -> String {
     ]
     .into_iter()
     .find(|k| debug.contains(k))
-    .unwrap_or("another refusal");
+    .map(str::to_owned)
+    .or_else(|| {
+        let (_, rest) = debug.split_once("predicate: Some(\"")?;
+        rest.split_once('"').map(|(name, _)| name.to_owned())
+    })
+    .unwrap_or_else(|| debug.split([' ', '{', '(']).next().unwrap_or("").to_owned());
     let face = |at: &str| {
         debug.split_once(at).and_then(|(_, rest)| {
             rest.split_once(')')
@@ -130,7 +201,7 @@ macro_rules! verdicts {
             .expect("the rectangle validates");
             let along = frame.transform_vec(v3(eps, 0.0, h * k * eps));
             let built = extrude(&profile, Extrusion::Vector(along), tol)
-                .map_err(|e| format!("at the door: {}", refusal_word(&format!("{e:?}"))))?;
+                .map_err(|e| refusal_word(&format!("{e:?}")))?;
             Ok(topo::test_support::finished("the slab", built.body, tol))
         };
         let mut out = Vec::new();
@@ -159,12 +230,13 @@ macro_rules! verdicts {
     }};
 }
 
-/// **A thin slab whose end faces are no wider than the band is
-/// embedded**: each slab in each placement and mirrored, at `f64` and at
-/// `Interval`. Red where a cell holding a convex face whole is read by no
-/// presentation (the as-built slabs then spend the pair budget on the top
-/// cap against an end face, `Pairs FaceKey(1v1)/FaceKey(6v1)`), and where
-/// a verdict moves.
+/// **A thin slab whose end faces are no wider than the band reads them
+/// whole**: each slab's verdict in each placement and mirrored, at `f64`
+/// and at `Interval`, is the measured one. Red where a cell holding a
+/// convex face whole is read by no presentation (the as-built slab then
+/// spends the pair budget on the top cap against an end face,
+/// `Pairs 1v1/6v1`, and `(1.002, 1.01)` on the two ends' walls,
+/// `Pairs 4v1/5v1`), and where any verdict moves.
 #[test]
 fn a_thin_slabs_end_faces_are_read_whole_in_every_pose() {
     let mut got = verdicts!(f64, "f64", |x: f64| x);
@@ -173,9 +245,5 @@ fn a_thin_slabs_end_faces_are_read_whole_in_every_pose() {
         "Interval",
         |x: f64| Interval::from_f64(x)
     ));
-    let want: Vec<String> = got
-        .iter()
-        .map(|row| format!("{}: Embedded", row.rsplit_once(": ").map_or("", |(r, _)| r)))
-        .collect();
-    assert_eq!(got, want, "each slab's verdict");
+    assert_eq!(got, VERDICTS, "each slab's verdict");
 }

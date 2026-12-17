@@ -76,8 +76,11 @@ PR 9513 makes it a reading: a cell holding every edge of a one-loop
 plane face of three or more line edges, convex by sign, reads the face
 whole, in the frame of a corner on what the pair shares. The three-edge
 arm falls back to it where neither corner of an end reads, so a
-needle's sliver triangle held whole is read. Not run here: this row's
-witness (`contact9_side_codes::a_pierce_reads_a_dipping_edge_at_its_far_vertex`)
-and the census red (`join_pierce_runs_sweep::the_outer_lane_prefers_a_clean_arc_at_an_exact_tie`).
-A face with a curved edge, a ring or a reflex corner held whole is
-still `Local`.
+needle's sliver triangle held whole is read. A face with a curved
+edge, a ring or a reflex corner held whole is still `Local`.
+
+Measured on `embedcorner/thin-face-cap-measure` (the gate merge with
+this reading): the census red
+`join_pierce_runs_sweep::the_outer_lane_prefers_a_clean_arc_at_an_exact_tie`
+still refuses `Uncertified` on `13v…` ("ba U", probe run 50006153275),
+so it is not this row's whole face, or not only.
