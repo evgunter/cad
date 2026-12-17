@@ -2,11 +2,14 @@
 id: conic-pairs-on-the-value-moved-two-band-edge-refusals-and-boss-unions-section
 kind: issue
 title: PR 7354 (conic pairs on the value) moved two sweep band-edge refusals and boss_union's section, unjudged; the sweep rows are held red and the editor-core pins hold the move
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-17
 priority: P1
 cost: M
 refs: [main-red-eleven-editor-core-and-sweep-rows-moved-on-main-after-c390e1f9, 7354]
+pr: 9526
+branch: sectcone/judge-7354-moves
 ---
 
 
@@ -182,3 +185,12 @@ dumped at `5ea1ac0a70` and `4a94f7109b` (runs 49995586393, 49995589819).
   definitely outside the region, which `raw-sign-within.sh` counts. It
   is still on main: the head reads 2 unnamed of 2626. The pin's later
   re-cuts carry their own reasons in the row's doc.
+
+## Closed
+
+All five moves are judged in PR 9526, and none of the pins and holds
+cite this row any longer. Residue lives elsewhere:
+- the near-node row's later stops, at δ = 1e-8 and 1e-6, are item 3 of
+  `work/green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`;
+- the `MEET` lever on `pc_axis_plane_parallel` is
+  `work/honejoin/the-germ-frames-in-band-angle-rungs-offer-a-proximity-lever`.
