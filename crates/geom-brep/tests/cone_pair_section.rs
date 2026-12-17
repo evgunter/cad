@@ -2135,3 +2135,215 @@ fn a_carried_loop_winds_as_its_claim_on_both_carriers() {
         }
     }
 }
+
+mod probe_9527_r2 {
+    use super::*;
+    use core::sync::atomic::Ordering;
+
+    fn set(n: u32) {
+        ssi::PROBE_MUT.store(n, Ordering::Relaxed);
+    }
+
+    macro_rules! mutant {
+        ($name:ident, $n:expr) => {
+            #[test]
+            fn $name() {
+                set($n);
+                super::a_nodes_arcs_are_carried_to_the_apex();
+            }
+        };
+    }
+    mutant!(m00_baseline, 0);
+    mutant!(m01_apex_alone_skipped, 1);
+    mutant!(m02_passes_inner_only, 2);
+    mutant!(m03_pad_share_r3_one, 3);
+    mutant!(m04_node_grades_512, 4);
+    mutant!(m05_grade_share_one, 5);
+    mutant!(m06_node_link_unconditional, 6);
+    mutant!(m07_cert_cube_quarter, 7);
+    mutant!(m08_cert_cube_times_four, 8);
+    mutant!(m09_march_cube_reach_2, 9);
+    mutant!(m10_absorb_on_raw, 10);
+    mutant!(m11_seed_in_cube_allowed, 11);
+    mutant!(m13_no_climb_on_undecided_walk, 13);
+    mutant!(m14_no_settles, 14);
+    mutant!(m15_march_cube_reach_64, 15);
+    mutant!(m16_no_grading, 16);
+
+    #[test]
+    fn report() {
+        let mut out = String::new();
+        let mut bad = 0usize;
+        let wall = cylinder(p(0.5, 0.0, 0.0), Vec3::unit_y(), 0.5);
+        let through = sphere(p(0.5, 0.0, 0.0), 0.5);
+        let oblique = sphere(p(0.4, 0.0, 0.3), 0.5);
+        let big = sphere(p(30.0, 0.0, 40.0 * 0.5), (900.0f64 + 400.0).sqrt());
+        let tiny = sphere(p(0.01, 0.0, 0.0), 0.01);
+        let tilted = cylinder(p(0.3, 0.0, 0.4), Vec3::new(0.1, 1.0, 0.2), 0.5);
+        let apex = Point3::origin();
+        for (what, partner) in [
+            ("wall", &wall),
+            ("sphere", &through),
+            ("oblique", &oblique),
+            ("big", &big),
+            ("tiny", &tiny),
+            ("tilted", &tilted),
+        ] {
+            let cone = unit_cone();
+            let section = match read(&cone, partner, region()) {
+                Ok(SectionRead::Built(s)) => s,
+                other => {
+                    out += &format!("{what}: not built: {other:?}\n");
+                    continue;
+                }
+            };
+            out += &format!(
+                "{what}: nodes {} listed {}\n",
+                section.nodes().len(),
+                section.counted().map_or(0, |c| c.len())
+            );
+            let carried = match section.carry(Some(SsiLane::marched()), band()) {
+                Ok(c) => c,
+                Err(e) => {
+                    let e = format!("{e:?}");
+                    out += &format!("{what}: carry refused: {}\n", &e[..e.len().min(600)]);
+                    continue;
+                }
+            };
+            for (i, c) in carried.components().iter().enumerate() {
+                let Some(ssi::SsiCertificate {
+                    tube:
+                        ssi::SsiTube::Spatial {
+                            radius,
+                            nodes,
+                            narrow,
+                        },
+                    tube_boxes,
+                    ..
+                }) = &c.certificate
+                else {
+                    out += &format!("{what}[{i}]: no spatial certificate, shape {:?}\n", c.shape);
+                    continue;
+                };
+                let (t0, t1) = c.span;
+                let e0 = (c.carrier.eval(t0) - apex).norm();
+                let e1 = (c.carrier.eval(t1) - apex).norm();
+                out += &format!(
+                    "{what}[{i}]: radius {radius:e} boxes {tube_boxes} nodes {nodes:?} narrow {:?} end-dist ({e0:e},{e1:e})\n",
+                    narrow.as_ref().map(|n| (n.rung, n.boxes))
+                );
+                let chain = [(&cone, partner), (partner, &cone)].into_iter().find_map(|pair| {
+                    ssi::probe_chain(&c.carrier, c.span, pair, (*radius, *tube_boxes), *nodes)
+                });
+                let Some(chain) = chain else {
+                    out += &format!("{what}[{i}]: chain not re-derived\n");
+                    bad += 1;
+                    continue;
+                };
+                let mut prev = t0;
+                let mut worst = 0.0f64;
+                let mut rows = Vec::new();
+                for (k, (b, span)) in chain.iter().enumerate() {
+                    if span.0 != prev {
+                        bad += 1;
+                        out += &format!("{what}[{i}] box {k}: span {span:?} does not start at {prev}\n");
+                    }
+                    prev = span.1;
+                    for j in 0..=32 {
+                        let x = c.carrier.eval(span.0 + (span.1 - span.0) * f64::from(j) / 32.0);
+                        let a = x.to_array();
+                        for d in 0..3 {
+                            let ex = (b[2 * d] - a[d]).max(a[d] - b[2 * d + 1]);
+                            if ex > 0.0 {
+                                worst = worst.max(ex);
+                            }
+                        }
+                    }
+                    let width = (0..3).map(|d| b[2 * d + 1] - b[2 * d]).fold(0.0, f64::max);
+                    let gap = (0..3)
+                        .map(|d| b[2 * d].max(-b[2 * d + 1]).max(0.0).powi(2))
+                        .sum::<f64>()
+                        .sqrt();
+                    rows.push((k, width, gap));
+                }
+                if prev != t1 {
+                    bad += 1;
+                    out += &format!("{what}[{i}]: chain ends at {prev}, span at {t1}\n");
+                }
+                if worst > 0.0 {
+                    bad += 1;
+                }
+                out += &format!("{what}[{i}]: carrier outside its box by at most {worst:e}\n");
+                let n = rows.len();
+                for (k, w, g) in rows.iter().filter(|r| r.0 < 4 || r.0 + 4 >= n) {
+                    out += &format!("    box {k}: width {w:e} gap-from-apex {g:e}\n");
+                }
+            }
+        }
+        panic!("REPORT bad={bad}\n{out}");
+    }
+
+    #[test]
+    fn apex_alone_fuzz() {
+        let mut s: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut r = move || {
+            s = s
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            ((s >> 11) as f64) / ((1u64 << 53) as f64)
+        };
+        let plane = |o: Point3<f64>, n: Vec3<f64>| Surface::Plane {
+            frame: geom::Frame::new(o, n, n.orthonormal_basis().0),
+        };
+        let mut unsound = Vec::new();
+        let (mut cases, mut controls, mut planes) = (0usize, 0usize, 0usize);
+        for i in 0..3000 {
+            let alpha = 0.05 + 1.45 * r();
+            let axis = Vec3::new(r() - 0.5, r() - 0.5, r() - 0.5).normalize();
+            let apex = p(r() - 0.5, r() - 0.5, r() - 0.5);
+            let k = cone_about(apex, axis, alpha);
+            let (u, v) = axis.orthonormal_basis();
+            let phi = TAU * r();
+            let mut h = (r() - 0.5) * 10f64.powf(-6.0 * r());
+            if h == 0.0 {
+                h = 0.1;
+            }
+            let dir = u * phi.cos() + v * phi.sin();
+            let q = axis * h + dir * (h * alpha.tan());
+            let q0 = apex + q;
+            let c2 = alpha.cos().powi(2);
+            let nrm = (q * c2 - axis * axis.dot(q)).normalize();
+            let pad = q.norm() * (0.01 + r());
+            let (a, b) = (apex.to_array(), q0.to_array());
+            let lo: [f64; 3] = core::array::from_fn(|d| a[d].min(b[d]) - pad);
+            let hi: [f64; 3] = core::array::from_fn(|d| a[d].max(b[d]) + pad);
+            let rad = q.norm() * 10f64.powf(3.0 * r() - 1.0);
+            let t = nrm.cross(Vec3::new(r() - 0.5, r() - 0.5, r() - 0.5)).normalize();
+            let partners = [
+                ("ball+", sphere(q0 + nrm * rad, rad)),
+                ("ball-", sphere(q0 - nrm * rad, rad)),
+                ("rod+", cylinder(q0 + nrm * rad, t, rad)),
+                ("rod-", cylinder(q0 - nrm * rad, t, rad)),
+            ];
+            for (what, partner) in &partners {
+                cases += 1;
+                if ssi::probe_apex_alone(&k, partner, lo, hi) {
+                    unsound.push(format!("{i} {what} alpha {alpha} h {h:e} rad {rad:e} pad {pad:e}"));
+                }
+            }
+            if ssi::probe_apex_alone(&k, &plane(q0, nrm), lo, hi) {
+                planes += 1;
+            }
+            // Control: the plane through the apex holding the axis is a node.
+            if ssi::probe_apex_alone(&k, &plane(apex, dir.cross(axis).normalize()), lo, hi) {
+                controls += 1;
+            }
+        }
+        assert!(
+            unsound.is_empty() && controls == 3000,
+            "cases {cases} controls-true {controls} tangent-planes-claimed {planes} unsound {}: {:?}",
+            unsound.len(),
+            &unsound[..unsound.len().min(8)]
+        );
+    }
+}

@@ -2555,6 +2555,9 @@ impl FittedR3 {
         ) else {
             return Ok(self.clone());
         };
+        if probe_mut() == 16 {
+            return Ok(self.clone());
+        }
         let length: f64 = points.windows(2).map(|w| (w[1] - w[0]).norm()).sum();
         let add = ends::node_grades(
             (from, to),
@@ -2564,7 +2567,7 @@ impl FittedR3 {
                 [(a1 - a0).norm().max(deep), (b1 - b0).norm().max(deep)],
                 length,
             ),
-            ends::NODE_GRADES_R3,
+            if probe_mut() == 4 { ends::NODE_GRADES } else { ends::NODE_GRADES_R3 },
         );
         if add.is_empty() {
             return Ok(self.clone());
@@ -3851,7 +3854,7 @@ pub(crate) fn march_cone_ruled(
     let apex = match (noded, enclose::cone_apex(ruled.0)) {
         (true, Some(point)) => Some(march::NodeCube {
             point,
-            half: march::NODE_CUBE_REACH * (tol.meters() * domain.extent).sqrt(),
+            half: (match probe_mut() { 9 => 2.0, 15 => 64.0, _ => march::NODE_CUBE_REACH }) * (tol.meters() * domain.extent).sqrt(),
         }),
         (true, None) => return Err(wrong),
         (false, _) => None,
@@ -4150,7 +4153,7 @@ fn finish_r3(
         refine::refine_by_certificate(sys, trace.states.clone(), ctx, band, |states, limbs| {
             let points: Vec<Point3<f64>> = states.iter().map(|s| sys.point(s)).collect();
             let fitted = FittedR3::of(&points, closed)?;
-            let deep = ends::NODE_CUBE_GRADE_SHARE * certify::node_cube_half(band, domain.extent);
+            let deep = (if probe_mut() == 5 { 1.0 } else { ends::NODE_CUBE_GRADE_SHARE }) * certify::node_cube_half(band, domain.extent);
             // A node end's carrier is graded toward the node as the chart
             // lane's is (`ends::node_grades`), climbing while the tube's
             // transversality enclosure straddles there, or its walk of a
@@ -4173,7 +4176,7 @@ fn finish_r3(
                     Ok(cert) => return Ok((carrier, cert)),
                     Err(certify::Located { error, .. })
                         if (ends::grades_on(&error)
-                            || matches!(
+                            || probe_mut() != 13 && matches!(
                                 error,
                                 SsiError::TubeNotOneArc {
                                     cause: certify::OneArcRefusal::Undecided(_),
@@ -6141,4 +6144,61 @@ mod budget_tests {
             }
         }
     }
+}
+
+/// Review probe switch (not part of the unit).
+#[doc(hidden)]
+pub static PROBE_MUT: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// Review probe switch's value.
+#[doc(hidden)]
+#[must_use]
+pub fn probe_mut() -> u32 {
+    PROBE_MUT.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// Review probe: a certificate's chain, boxes as `[xlo,xhi,ylo,yhi,zlo,zhi]` with spans.
+#[doc(hidden)]
+#[must_use]
+pub fn probe_chain(
+    carrier: &Curve3<f64>,
+    span: (f64, f64),
+    pair: (&Surface<f64>, &Surface<f64>),
+    counted: (f64, u32),
+    nodes: [Option<f64>; 2],
+) -> Option<Vec<([f64; 6], (f64, f64))>> {
+    let net = carrier.clamped_net(span)?.ok()?;
+    let chain = certify::counted_chain(&net, pair, counted, nodes)?;
+    Some(
+        chain
+            .into_iter()
+            .map(|(b, _, s)| {
+                (
+                    [b.x.lo(), b.x.hi(), b.y.lo(), b.y.hi(), b.z.lo(), b.z.hi()],
+                    s,
+                )
+            })
+            .collect(),
+    )
+}
+
+/// Review probe: `enclose::apex_alone` over the box `lo..hi`.
+#[doc(hidden)]
+#[must_use]
+pub fn probe_apex_alone(
+    cone: &Surface<f64>,
+    partner: &Surface<f64>,
+    lo: [f64; 3],
+    hi: [f64; 3],
+) -> bool {
+    let i = |k: usize| geom_core::Interval::from_bounds(lo[k], hi[k]);
+    enclose::apex_alone(
+        cone,
+        partner,
+        Box3 {
+            x: i(0),
+            y: i(1),
+            z: i(2),
+        },
+    )
 }

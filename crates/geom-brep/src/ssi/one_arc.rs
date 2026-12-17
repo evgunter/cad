@@ -1234,7 +1234,7 @@ pub(crate) fn one_arc_r3<T: CertifiedBounds>(
             (true, false) => into(k, k - 1),
             (false, false) => into(k - 1, k) || into(k, k - 1),
         };
-        if shared {
+        if shared || (crate::ssi::probe_mut() == 6 && (node(k - 1) || node(k))) {
             Ok(())
         } else {
             Err(Shortfall::Unlinked)
