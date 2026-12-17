@@ -8575,6 +8575,13 @@ fn present_plane<'a>(
     // A shared vertex is read on a shared side or at the corner, never
     // elsewhere. `None` where the cell does not hold the whole face, the
     // face is not so convex, or no corner frames what the pair shares.
+    //
+    // It is read only in a cell that holds every edge but does not hold
+    // every vertex in its own box: there the edges are held by the band
+    // (`Local::of` keeps every edge within the ball's reach undecided past
+    // it), not by the cell's size, and no smaller cell sheds them. A cell
+    // whose box holds the whole face is split as before: a smaller one
+    // may hold fewer edges.
     let whole = || -> Option<Result<Presentation<'a>, Unpresented>> {
         let order = b.outer.as_ref()?;
         if edges.len() < 3 || order.len() != b.edges.len() || edges.len() != b.edges.len() {
@@ -8583,6 +8590,13 @@ fn present_plane<'a>(
         let ends_of = |e: usize| b.edges.get(e).map(|r| r.ends);
         let points: Vec<(VertexKey, Point2<Interval>)> =
             b.vertices.iter().map(|(&k, &p)| (k, chart(p))).collect();
+        let boxed = |x: Interval, (lo, hi): (f64, f64)| lo <= x.lo() && x.hi() <= hi;
+        if points
+            .iter()
+            .all(|(_, w)| boxed(w.x, piece.u) && boxed(w.y, piece.v))
+        {
+            return None;
+        }
         // Every edge of the face, whichever the cell lists: the hull is
         // the face's only where no vertex stands off any edge's line.
         for e in 0..b.edges.len() {
@@ -29835,17 +29849,21 @@ mod presentation_rows {
     /// a quadrilateral whose far vertex stands past both its frame edges'
     /// ends, and a triangle, each `10⁻⁸` across (the band's width), in
     /// cells listing every edge and vertex (as every cell of a face no
-    /// wider than the band does): one holding the face, one inside it, one
-    /// across its first edge and one off that edge. Shared on each edge,
-    /// on two adjacent edges, on nothing and on a vertex alone, each is
+    /// wider than the band does) whose box does not hold the whole face:
+    /// one over all but its lowest vertices, reaching past the face on
+    /// three sides, one about its third vertex, one inside it, one across
+    /// its first edge and one off that edge. Shared on each edge, on two
+    /// adjacent edges, on nothing and on a vertex alone, each is
     /// presented, its zero the shared side, corner or vertex, every point
     /// of the face in the cell lies in the rectangle, and the rectangle is
     /// the face's, not the cell's. The cell off the first edge holds none
-    /// of the face where that edge is in the frame. Red where a cell
-    /// holding a whole face reads `Local` (a slab's end face is then read
-    /// at no depth), and where the rectangle drops a point of the face:
-    /// not reaching its farthest vertex, or a cell across a frame edge read
-    /// `Vacuous`.
+    /// of the face where that edge is in the frame. A cell whose box holds
+    /// the whole face is `Local`, split as before. Red where such a cell
+    /// that does not box the face reads `Local` (a slab's end face is then
+    /// read at no depth), where a boxing cell is read (the walk then
+    /// certifies at its first cells what it split before), and where the
+    /// rectangle drops a point of the face: not reaching its farthest
+    /// vertex, or a cell across a frame edge read `Vacuous`.
     #[test]
     fn a_cell_holding_a_convex_face_whole_reads_it_whole() {
         let s = 1e-8;
@@ -29885,14 +29903,30 @@ mod presentation_rows {
             // from the edge's direction.
             let d = (pts[1].0 - pts[0].0, pts[1].1 - pts[0].1);
             let off = (m1.0 + 0.3 * d.1, m1.1 - 0.3 * d.0);
+            // A cell whose box holds the whole face is split: a smaller one
+            // may hold fewer edges.
+            let boxing = (
+                (lo.0 - 0.5 * s, hi.0 + 0.5 * s),
+                (lo.1 - 0.5 * s, hi.1 + 0.5 * s),
+            );
+            for share in [vec![0], vec![]] {
+                assert!(
+                    matches!(
+                        present_in(&plane, &b, boxing, &local, &share),
+                        Err(Unpresented::Local(_))
+                    ),
+                    "{what}, {share:?} shared: a cell boxing the whole face is split"
+                );
+            }
             let cells = [
                 (
-                    "holding the face",
+                    "over all but its lowest vertices",
                     (
                         (lo.0 - 0.5 * s, hi.0 + 0.5 * s),
-                        (lo.1 - 0.5 * s, hi.1 + 0.5 * s),
+                        (lo.1 + 0.01 * s, hi.1 + 0.5 * s),
                     ),
                 ),
+                ("about its third vertex", box_about(pts[2], 0.3 * s)),
                 ("inside it", box_about(c, 0.05 * s)),
                 ("across its first edge", box_about(m1, 0.1 * s)),
                 ("off its first edge", box_about(off, 0.05 * s)),
@@ -29971,7 +30005,7 @@ mod presentation_rows {
                 }
             }
             for share in [vec![0], vec![]] {
-                let read = present_in(&plane, &b, cells[3].1, &local, &share);
+                let read = present_in(&plane, &b, cells[4].1, &local, &share);
                 assert!(
                     matches!(read, Ok(Presentation::Vacuous)),
                     "{what}, {share:?} shared: the cell off the first edge holds none of it"
@@ -29981,7 +30015,8 @@ mod presentation_rows {
     }
 
     /// **A whole face read whole is convex and framed on what the pair
-    /// shares, or `Local`**: in a cell holding every edge and vertex, a
+    /// shares, or `Local`**: in a cell listing every edge and vertex, its
+    /// box short of the first vertex, a
     /// pentagon whose reflex corner dips below its first edge's line,
     /// the parallelogram of the row above shared on two opposite edges,
     /// and shared on its first edge with its far vertex shared too, read
@@ -30000,7 +30035,8 @@ mod presentation_rows {
             at(0.0, 1.0),
         ];
         let parallelogram = vec![at(0.0, 0.0), at(0.9, 0.45), at(0.85, 1.45), at(-0.05, 1.0)];
-        let cell = ((3.0 - s, 3.0 + 2.0 * s), (-2.0 - s, -2.0 + 2.0 * s));
+        // Short of the first vertex, so it does not box the face.
+        let cell = ((3.0 - s, 3.0 + 2.0 * s), (-2.0 + 0.01 * s, -2.0 + 2.0 * s));
         for (what, pts, (edges, near)) in [
             (
                 "a pentagon dipping below its first edge",

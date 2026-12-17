@@ -21,7 +21,10 @@
 //! units out the rounding puts their least distance in the band and the
 //! pair refuses typed (`BracketBudget`, `BandGap`), or, at `f = 1.002` a
 //! hundred units out, spends the pair budget (`Pairs 1v1/2v1`, the caps,
-//! not an end face). At `Interval` the extrude door refuses every slab:
+//! not an end face). Which of these an on-edge placement reads moves with
+//! the `ε` row (at `1e-12` the turned slab refuses at the `f64` extrude
+//! door, `extrusion_obliquity`), so only the default row pins them; every
+//! row pins the as-built slab embedded and no refusal naming an end face. At `Interval` the extrude door refuses every slab:
 //! the shear `ε` against the band's zero (`extrusion_obliquity`), or,
 //! turned, the height `Kε` against its escalation
 //! (`extrusion_normal_component`).
@@ -48,9 +51,11 @@ const SLABS: [(f64, f64); 5] = [
     (1.5, 1.1),
 ];
 
-/// Each slab's verdict, as measured on main and on the gate alike (the
-/// gate's extrude door asks the embedding question as it finishes, and
-/// refuses there with the same refusal).
+/// Each slab's verdict at the default `ε`, as measured on the gate
+/// (whose extrude door asks the embedding question as it finishes, and
+/// refuses there with the same refusal). Only the as-built rows are pinned
+/// at every `ε` row; the others move with the rounding (see
+/// [`a_verdict_the_slab_may_read`]).
 const VERDICTS: [&str; 50] = [
     "(1.002, 1.0) as built, at f64: Embedded",
     "(1.002, 1.0) turned about a generic axis, at f64: BracketBudget 1v1/2v1",
@@ -228,13 +233,40 @@ macro_rules! verdicts {
     }};
 }
 
+/// A verdict the slab may read in any placement at any `ε` row: embedded,
+/// refused at the extrude door (`extrusion_*`: the turned slab at `f64` at
+/// `ε = 1e-12`, every slab at `Interval`), or, on the edge (`h = 1`, where
+/// the caps stand exactly `Kε` apart and share nothing), a refusal of the
+/// caps `1v1` and `2v1` alone. Never a refusal naming an end face, and
+/// never one off the edge. Turned, mirrored, a hundred units out or at
+/// non-dyadic coordinates the rounding moves the on-edge caps' verdict
+/// between these with the `ε` row and the runner (hosted, PR 9513: a
+/// hundred units out reads `Embedded` at `1e-6` and `Pairs`/`BandGap` at
+/// the default; at non-dyadic coordinates the other way about).
+fn a_verdict_the_slab_may_read(row: &str) -> bool {
+    let (slab, verdict) = row.split_once(": ").expect("a row reads `slab: verdict`");
+    let on_edge = slab.starts_with("(1.002, 1.0)")
+        || slab.starts_with("(1.1, 1.0)")
+        || slab.starts_with("(1.5, 1.0)");
+    verdict == "Embedded"
+        || verdict.starts_with("extrusion_")
+        || (on_edge && verdict.ends_with(" 1v1/2v1") && !verdict.starts_with("Crosses"))
+}
+
+/// The default `ε` row's tolerance, at which [`VERDICTS`] was measured.
+fn at_the_default_eps() -> bool {
+    Tol::witness().eps() == geom_core::tolerance::DEFAULT_EPS
+}
+
 /// **A thin slab whose end faces are no wider than the band reads them
 /// whole**: each slab's verdict in each placement and mirrored, at `f64`
-/// and at `Interval`, is the measured one. Red where a cell holding a
-/// convex face whole is read by no presentation (the as-built slab then
-/// spends the pair budget on the top cap against an end face,
-/// `Pairs 1v1/6v1`, and `(1.002, 1.01)` on an end against a long wall,
-/// `Pairs 4v1/5v1`), and where any verdict moves.
+/// and at `Interval`. At every `ε` row the as-built slab at `f64` is
+/// embedded and every other verdict is one [`a_verdict_the_slab_may_read`]
+/// admits; at the default row every verdict is the measured one. Red where
+/// a cell holding a convex face whole is read by no presentation (the
+/// as-built slab then spends the pair budget on the top cap against an end
+/// face, `Pairs 1v1/6v1`, and `(1.002, 1.01)` on an end against a long
+/// wall, `Pairs 4v1/5v1`).
 #[test]
 fn a_thin_slabs_end_faces_are_read_whole_in_every_pose() {
     let mut got = verdicts!(f64, "f64", |x: f64| x);
@@ -243,5 +275,26 @@ fn a_thin_slabs_end_faces_are_read_whole_in_every_pose() {
         "Interval",
         |x: f64| Interval::from_f64(x)
     ));
-    assert_eq!(got, VERDICTS, "each slab's verdict");
+    let as_built: Vec<&String> = got
+        .iter()
+        .filter(|row| row.contains(" as built, at f64: "))
+        .collect();
+    assert_eq!(as_built.len(), SLABS.len(), "each slab as built");
+    for row in &as_built {
+        assert!(
+            row.ends_with(": Embedded"),
+            "the as-built slab reads whole: {row}"
+        );
+    }
+    let refused: Vec<&String> = got
+        .iter()
+        .filter(|row| !a_verdict_the_slab_may_read(row))
+        .collect();
+    assert!(
+        refused.is_empty(),
+        "verdicts the slab may not read: {refused:#?}"
+    );
+    if at_the_default_eps() {
+        assert_eq!(got, VERDICTS, "each slab's verdict at the default eps");
+    }
 }
