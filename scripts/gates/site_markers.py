@@ -1,15 +1,11 @@
 """Each census site's marker: the class and reason written where it stands.
 
-Read by `from-f64-allowlist.sh`, `from-computed-sites.sh`,
-`cover-kind-match.sh`, `bounds-allowlist.sh`,
-`escalation-question-marks.sh`, `escalation-discards.sh`,
-`atan2-sites.sh` and `span-end-gap-sites.sh`.
+Read by every census gate in this directory that calls it
+(`git grep -l site_markers.py scripts/gates`).
 
     site_markers.py NAME SITES LINES FILES
 
-NAME is the marker's word (`from_f64`, `from_computed`,
-`cover-reader`, `bounds`, `question-mark`, `discard`, `atan2`,
-`span-end-gap`). A marker is an
+NAME is the marker's word, which the calling gate names. A marker is an
 ordinary `//` comment line
 
     // NAME: CLASS — REASON
