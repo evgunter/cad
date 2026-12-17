@@ -2640,3 +2640,9 @@ No re-review, since F2 is not a bug fix. My merge was refused: the PR conflicts 
 - Tour ci: one known held red (lily).
 - Sweep slow: one red, `a_shell_whose_tori_meet_along_circles_keeps_each_torus_a_region` (B5 pads 8.55e-5 against a pin of 3.35e-5). It is identical on main and held by no row, so I will file it as a GREEN main-red.
 - Demo-tour: 9 of 15 read; the other 6 were stopped unread. I asked lane I to finish them before merge.
+
+2026-12-17 09:28Z — 9508 R2: APPROVE-WITH-FIXES, no false meeting found.
+- MAJOR: the residue row understates its scope. At ε 1e-9, a run past about 3e-4 m on R100/r0.01 reads "no meeting", and the row is filed at P2 when it is P0. I already ruled it P0.
+- MINOR: no row distinguishes the soundness claims (M3/M3b/M4/M5 stay green), so near-edge-only, Stop-side and non-located-joined rows are needed. admit_stored's Located arm is unreachable. "Is every candidate joined" now has two homes (past_ends and every_candidates' Joined arm). past_ends has silent drops (Indeterminate read as not-joined). The extend arm may turn a meeting into a refusal.
+- STYLE: the index side-table, Located duplicating Bisected, row 2 unable to fail, and the conic_quadric claim in the body.
+Waiting for R1 before adjudicating.
