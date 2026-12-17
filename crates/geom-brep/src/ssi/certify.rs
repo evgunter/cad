@@ -235,7 +235,7 @@ pub enum SsiTube<T> {
         /// At each end of the carrier, start first, that is a node (C2's
         /// node end, at a cone's apex): the half-width of the cube about
         /// the carrier's end that the node's own reading holds, the
-        /// chain's last box ([`apex_ends`]); `None` at any other end.
+        /// chain's last box ([`cube_ends`]); `None` at any other end.
         nodes: CubeHalves,
     },
     /// The chart arm (plane × NURBS): a per-span window chain around
@@ -1874,7 +1874,7 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
 
     /// The link at end `k` of the carrier, start first, and the
     /// carrier's end point there as its scalar evaluates it: the point a
-    /// node end's cube is about ([`apex_ends`], [`Self::cubes`]).
+    /// node end's cube is about ([`cube_ends`], [`Self::cubes`]).
     fn end(&self, k: usize) -> Option<(&Link<T>, Box3)> {
         let (link, t) = if k == 0 {
             let link = self.links.first()?;
@@ -2145,10 +2145,10 @@ fn box_graph_margin<T: CertifiedBounds>(
 fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
     base: &CoverBase<'_, T>,
     (s1, s2): (&Surface<T>, &Surface<T>),
-    (radius, apexes): (f64, [ApexEnd; 2]),
+    (radius, cube_ends): (f64, [CubeEnd; 2]),
     (slab, ends, eps): (Option<Box3>, [Box3; 2], f64),
 ) -> Option<Rung> {
-    let nodes = apexes.map(ApexEnd::half);
+    let nodes = cube_ends.map(CubeEnd::half);
     let tube = SsiTube::Spatial {
         radius,
         narrow: None,
@@ -2173,10 +2173,11 @@ fn probe_tube_analytic<T: Decide + Bounds + CertifiedEnclosure>(
         Some(_) => ChainEnd::Node,
         None => ChainEnd::At(at, axis(e)),
     };
-    let unclaimed = (0..2).find_map(|k| match apexes[k] {
-        ApexEnd::Unclaimed(half) => Some(Shortfall::NodeUnclaimed {
+    let unclaimed = (0..2).find_map(|k| match cube_ends[k] {
+        CubeEnd::Unclaimed(node, half) => Some(Shortfall::NodeUnclaimed {
             end: u32::from(k == 1),
             half,
+            node,
         }),
         _ => None,
     });
@@ -2927,7 +2928,7 @@ pub(crate) fn narrow_rung(
         probe_tube_analytic(
             &base,
             (s1, s2),
-            (radius, nodes.map(|h| h.map_or(ApexEnd::Arc, ApexEnd::Node))),
+            (radius, nodes.map(|h| h.map_or(CubeEnd::Arc, CubeEnd::Node))),
             (Some(slab), ends, band.zero()),
         )
     })
@@ -3003,6 +3004,10 @@ pub enum OneArcRefusal {
         /// The half-width of the widest cube read about the carrier's
         /// end there, in metres; each narrower one read is half the last.
         half: f64,
+        /// The node the end is at: a cone's apex, or a crossing tangency,
+        /// whose cube's claim is the Krawczyk operator's on the pair's
+        /// tangency system (`super::crossing`).
+        node: CubeNode,
     },
 }
 
@@ -3031,12 +3036,18 @@ impl core::fmt::Display for OneArcRefusal {
                 "a box's boundary walk resolved no count: a solution tangent to it, where \
                  its faces meet, or below the walk's resolution"
             }
-            Self::NodeUnclaimed { end, half } => {
+            Self::NodeUnclaimed { end, half, node } => {
+                let (end, node) = (
+                    if *end == 0 { "start" } else { "end" },
+                    match node {
+                        CubeNode::Apex => "a cone's apex on the partner",
+                        CubeNode::Crossing => "a crossing tangency of the pair",
+                    },
+                );
                 return write!(
                     f,
-                    "the chain's {} is at a cone's apex on the partner, and no cube about it \
-                     up to {half:e} m across half is proved to hold no other tangency",
-                    if *end == 0 { "start" } else { "end" }
+                    "the chain's {end} is at {node}, and no cube about it up to {half:e} m \
+                     across half is proved to hold it as the pair's only tangency, a node"
                 );
             }
             Self::AlongSide { chart } => {
@@ -3137,7 +3148,9 @@ fn limb_three<T: Decide>(
         Shortfall::Short => OneArcRefusal::Short,
         Shortfall::AlongSide(chart) => OneArcRefusal::AlongSide { chart },
         Shortfall::EndOnSides(sides) => OneArcRefusal::EndOnSides { sides },
-        Shortfall::NodeUnclaimed { end, half } => OneArcRefusal::NodeUnclaimed { end, half },
+        Shortfall::NodeUnclaimed { end, half, node } => {
+            OneArcRefusal::NodeUnclaimed { end, half, node }
+        }
         // The walk read no margin it could classify, and the funnel
         // records that as it records any unreadable one; an unreadable
         // margin never classifies positive.
@@ -3536,7 +3549,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                 });
             };
             let base = CoverBase::of(net);
-            let nodes = apex_ends(&base, (s1, s2), (band, Bounds::hi(extent)));
+            let nodes = cube_ends(&base, (s1, s2), (band, Bounds::hi(extent)));
             limb_three((widest, extent), band, |radius| {
                 Ok(probe_tube_analytic(
                     &base,
@@ -3625,55 +3638,72 @@ fn node_ends<T: CertifiedBounds>(
     })
 }
 
-/// **What an ℝ³ chain's end reads at a cone's apex** ([`apex_ends`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum ApexEnd {
-    /// No cone operand's apex on the partner stands within the band of
-    /// the end: an arc's end.
-    Arc,
-    /// A node at a cone's apex (C2's node end): the cube of this
-    /// half-width about the carrier's end is the node's, claimed by its
-    /// reading.
-    Node(f64),
-    /// A node at a cone's apex on the partner whose reading claims no
-    /// cube about the end, with the widest cube's half-width: the chain
-    /// ends in that cube, and the one-arc proof refuses there
-    /// ([`OneArcRefusal::NodeUnclaimed`]).
-    Unclaimed(f64),
+/// **The node an ℝ³ chain's end cube stands at** (C2's node end): a
+/// cone's apex on the partner ([`super::enclose::apex_alone`]'s claim),
+/// or a crossing tangency of the pair ([`super::crossing::tangency_in`]'s).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CubeNode {
+    /// A cone's apex on the partner.
+    Apex,
+    /// A crossing tangency: the two surfaces tangent at a point where the
+    /// section's arcs cross.
+    Crossing,
 }
 
-impl ApexEnd {
+/// **What an ℝ³ chain's end reads at a node** ([`cube_ends`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum CubeEnd {
+    /// No node stands within the band of the end: an arc's end.
+    Arc,
+    /// A node (C2's node end): the cube of this half-width about the
+    /// carrier's end is the node's, claimed by its reading.
+    Node(f64),
+    /// A node whose reading claims no cube about the end, with the widest
+    /// cube's half-width: the chain ends in that cube, and the one-arc
+    /// proof refuses there ([`OneArcRefusal::NodeUnclaimed`]).
+    Unclaimed(CubeNode, f64),
+}
+
+impl CubeEnd {
     /// The half-width of the cube the chain ends in, at a node's end.
     fn half(self) -> Option<f64> {
         match self {
             Self::Arc => None,
-            Self::Node(half) | Self::Unclaimed(half) => Some(half),
+            Self::Node(half) | Self::Unclaimed(_, half) => Some(half),
         }
     }
 }
 
-/// **Which ends of an ℝ³ chain are nodes at a cone's apex** (C2's node
-/// end), with each one's cube ([`SsiTube::Spatial`]'s `nodes`).
+/// **Which ends of an ℝ³ chain are nodes** (C2's node end), at a cone's
+/// apex or a crossing tangency, with each one's cube
+/// ([`SsiTube::Spatial`]'s `nodes`).
 ///
 /// - **The end is at the node:** a cone operand's apex stands within
 ///   [`NODE_END_SEED`] escalations of the carrier's end, and the
 ///   partner's value there is decided zero in metres (`ssi_apex_on_partner`):
-///   the apex lies on both surfaces.
+///   the apex lies on both surfaces. Or, of two quadrics one of them a
+///   cone, the cube of [`NODE_END_SEED`] escalations about the end holds
+///   the pair's one tangency, on the partner and a node
+///   ([`super::crossing::tangency_in`], `ssi_crossing_on_partner`): a
+///   crossing tangency, the Krawczyk zero of the pair's tangency system.
 /// - **The cube is the node's:** the cube about the end holds the end
-///   link's hull and the apex, and no other point of it is a tangency of
-///   the pair ([`apex_alone`], which also reads the apex a node, not a
-///   touch). The cube is the march's ([`node_cube_half`]) at the band's
-///   escalation, which holds every state the march settled toward the
-///   apex, halved while the reading does not claim it and it still holds
-///   the end link: the partner's gradient turns across a cube in
-///   proportion to its width over the partner's radius of curvature, and
-///   near the critical cone the claim needs a narrower one. Where no cube
-///   down to the end link's own is claimed, the end is
-///   [`ApexEnd::Unclaimed`], which the tube refuses
+///   link's hull and the node (the apex, or the box the crossing's zero
+///   was contracted to), and no other point of it is a tangency of the
+///   pair, the node a node, not a touch: at the apex by [`apex_alone`]; at
+///   a crossing by the operator proving the tangency system's zero alone
+///   over the whole cube, a node again. The cube is the march's
+///   ([`node_cube_half`]) at the band's escalation, which holds every
+///   state the march settled toward the node, halved while the reading
+///   does not claim it and it still holds the end link: the partner's
+///   gradient turns across a cube in proportion to its width over the
+///   partner's radius of curvature, and near the critical cone (at the
+///   apex) or two near lines (at a crossing) the claim needs a narrower
+///   one. Where no cube down to the end link's own is claimed, the end is
+///   [`CubeEnd::Unclaimed`], naming the node, which the tube refuses
 ///   ([`OneArcRefusal::NodeUnclaimed`]).
 ///
 /// The claim is of tangency alone: it does not exclude another component
-/// of the section crossing the cube clear of the apex, and nothing is
+/// of the section crossing the cube clear of the node, and nothing is
 /// lost by that. The cube stands for the chain's end box alone, so every
 /// box beside it still counts its boundary solutions; every other
 /// component is marched from its own witness, and one settled in the
@@ -3684,12 +3714,15 @@ impl ApexEnd {
 /// branch's, and `held_per_set`).
 ///
 /// The apex is the node's closed form: the cone's gradient has no value
-/// there, so no Krawczyk zero of `∇φ` can stand for it. The reading is
+/// there, so no Krawczyk zero can stand for it, and the tangency system
+/// reads no cube that holds it. A crossing is no closed form: its cube is
+/// not centred on a known point but on the carrier's end, and its claim
+/// is the operator's. The reading is
 /// the geometry's, not the march's, as the chart chain's node ends are
 /// (`node_ends`): a trace reads it so, and so does every reader of its
 /// tube, the edge certificate at rest among them, which holds no march;
 /// nothing of it is stored but the half-widths. An end the slab cuts at
-/// the apex is the node's end too: the arcs meeting there are the
+/// the node is the node's end too: the arcs meeting there are the
 /// cube's. Every other end is read as an arc's, and so is one whose end
 /// link the widest cube does not hold: the chain has no box there that
 /// the node's cube could stand for, and the cone's own enclosure
@@ -3699,16 +3732,17 @@ impl ApexEnd {
 /// [`NODE_END_SEED`]: super::node::NODE_END_SEED
 /// [`apex_alone`]: super::enclose::apex_alone
 /// [`node_cube_half`]: super::march::node_cube_half
-// bounds: rung3 — M6-2, the SSI rung-3 certificate: limb 3's node end at a cone's apex
-fn apex_ends<T: Decide + Bounds + CertifiedEnclosure>(
+// bounds: rung3 — M6-2, the SSI rung-3 certificate: limb 3's node end at a cone's apex or a
+//   crossing tangency
+fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
     base: &CoverBase<'_, T>,
     (s1, s2): (&Surface<T>, &Surface<T>),
     (band, extent): (Band, f64),
-) -> [ApexEnd; 2] {
+) -> [CubeEnd; 2] {
     let seed = super::node::NODE_END_SEED * band.escalate();
     let widest = super::march::node_cube_half(band.escalate(), extent);
     if base.links.len() < 2 {
-        return [ApexEnd::Arc; 2];
+        return [CubeEnd::Arc; 2];
     }
     let far = |i: Interval, c: Interval| (c.hi() - i.lo()).max(i.hi() - c.lo());
     let reach = |b: Box3, end: Box3| {
@@ -3729,11 +3763,17 @@ fn apex_ends<T: Decide + Bounds + CertifiedEnclosure>(
                 Ok(geom_core::k_stats::Magnitude::Zero)
             )
     };
+    let crossings = [s1, s2].iter().all(|s| super::crossing::is_quadric(*s))
+        && [s1, s2].iter().any(|s| matches!(s, Surface::Cone { .. }));
+    let crossing = |cube: Box3| match super::crossing::tangency_in(s1, s2, cube, band) {
+        super::crossing::Reading::Node(zero) => Some(zero),
+        _ => None,
+    };
     core::array::from_fn(|k| {
         let Some((link, end)) = base.end(k) else {
-            return ApexEnd::Arc;
+            return CubeEnd::Arc;
         };
-        let node = [(s1, s2), (s2, s1)]
+        let apex = [(s1, s2), (s2, s1)]
             .into_iter()
             .find_map(|(cone, partner)| {
                 let apex = super::enclose::cone_apex(cone)?;
@@ -3741,20 +3781,30 @@ fn apex_ends<T: Decide + Bounds + CertifiedEnclosure>(
                 (reach(apex, end) <= seed && on_partner(partner, apex))
                     .then_some((cone, partner, apex))
             });
-        let Some((cone, partner, apex)) = node else {
-            return ApexEnd::Arc;
+        // The node and what its cube must hold: the apex, or the box the
+        // crossing's zero was contracted to.
+        let (node, held) = match apex {
+            Some((_, _, apex)) => (CubeNode::Apex, apex),
+            None => match crossings.then(|| crossing(end.pad(seed))).flatten() {
+                Some(zero) => (CubeNode::Crossing, zero),
+                None => return CubeEnd::Arc,
+            },
+        };
+        let claims = |cube: Box3| match apex {
+            Some((cone, partner, _)) => super::enclose::apex_alone(cone, partner, cube),
+            None => crossing(cube).is_some(),
         };
         if !(reach(link.raw, end) > 0.0 && link.raw.contained_in(end.pad(widest))) {
-            return ApexEnd::Arc;
+            return CubeEnd::Arc;
         }
         let mut half = widest;
         loop {
             let cube = end.pad(half);
-            if !(link.raw.contained_in(cube) && apex.contained_in(cube)) {
-                return ApexEnd::Unclaimed(widest);
+            if !(link.raw.contained_in(cube) && held.contained_in(cube)) {
+                return CubeEnd::Unclaimed(node, widest);
             }
-            if super::enclose::apex_alone(cone, partner, cube) {
-                return ApexEnd::Node(half);
+            if claims(cube) {
+                return CubeEnd::Node(half);
             }
             half *= 0.5;
         }
@@ -5554,7 +5604,7 @@ mod tests {
     /// **A refused transversality enclosure is no sliver.** The plane
     /// `y = 0` holds the 45° cone's ruling `x = z`, and the carrier runs
     /// along it into the apex in one span, wider than the apex's widest
-    /// cube, so the chain ends at no node (`apex_ends`): the ℝ³ tube
+    /// cube, so the chain ends at no node (`cube_ends`): the ℝ³ tube
     /// reads every box of its chain, and the box at the apex is off the
     /// cone's gate at every rung, so the ladder answers nothing
     /// (`TubeProbeSilent`, every rung offered), where reading each
@@ -7237,7 +7287,7 @@ mod node_cube_rows {
     }
 
     /// **A chain's end at a cone's apex is the node's only where the
-    /// partner holds the apex** (`apex_ends`, `ssi_apex_on_partner`): a
+    /// partner holds the apex** (`cube_ends`, `ssi_apex_on_partner`): a
     /// carrier into the apex of the 45° cone about `z` along its ruling
     /// `x = 0, y = z`, its last span inside the widest cube, ends at the
     /// node against the plane `x = 0`, which cuts the cone in two rulings
@@ -7252,7 +7302,7 @@ mod node_cube_rows {
     /// cube is read as the node's.
     #[test]
     fn an_end_at_the_apex_is_the_nodes_only_where_the_partner_holds_it() {
-        use super::{ApexEnd, CoverBase, apex_ends};
+        use super::{CoverBase, CubeEnd, cube_ends};
         use geom::{NurbsCurve3, Surface};
         use geom_core::spline::KnotVector;
         use geom_core::{Band, Point3};
@@ -7280,25 +7330,107 @@ mod node_cube_rows {
             2e-4 < widest,
             "FIXTURE: the last span lies in the widest cube, {widest:e} across half"
         );
-        let through = apex_ends(&base, (&cone, &plane(0.0)), (band, 1.0));
+        let through = cube_ends(&base, (&cone, &plane(0.0)), (band, 1.0));
         assert!(
-            matches!(through, [ApexEnd::Arc, ApexEnd::Node(_)]),
+            matches!(through, [CubeEnd::Arc, CubeEnd::Node(_)]),
             "against a plane through the apex: {through:?}"
         );
-        let off = apex_ends(&base, (&cone, &plane(1e-4)), (band, 1.0));
-        assert_eq!(off, [ApexEnd::Arc; 2], "against a plane off the apex");
+        let off = cube_ends(&base, (&cone, &plane(1e-4)), (band, 1.0));
+        assert_eq!(off, [CubeEnd::Arc; 2], "against a plane off the apex");
         assert_eq!(
-            apex_ends(&base, (&plane(1e-4), &cone), (band, 1.0)),
-            [ApexEnd::Arc; 2],
+            cube_ends(&base, (&plane(1e-4), &cone), (band, 1.0)),
+            [CubeEnd::Arc; 2],
             "the same, either way round"
         );
         let touch = Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
         assert_eq!(
-            apex_ends(&base, (&cone, &touch), (band, 1.0)),
-            [ApexEnd::Arc, ApexEnd::Unclaimed(widest)],
+            cube_ends(&base, (&cone, &touch), (band, 1.0)),
+            [
+                CubeEnd::Arc,
+                CubeEnd::Unclaimed(super::CubeNode::Apex, widest)
+            ],
             "against a plane touching the cone at its apex alone"
+        );
+    }
+
+    /// **A chain's end at a crossing tangency is the node's only where
+    /// the cube's one tangency is proved a node there** (`cube_ends`,
+    /// `ssi::crossing`): a carrier along the section of the 45° cone about
+    /// `z` and the rod along `x` about `(0, 0, 1)` of radius `1/√2` into
+    /// its crossing at `(0, ½, ½)`, its last span inside the widest cube,
+    /// ends at the node in either order; against the rod `10⁻⁴` wider,
+    /// whose critical point stands off the cone by a hundred thousand
+    /// widths of the band, it ends as an arc's; and a carrier into the
+    /// touch of a rod of radius `0.3` resting on the cone at `(0, 1, 1)`
+    /// ends as an arc's, a touch being no node. Red under the crossing's
+    /// claim skipped (every end an arc's, the march's crossings left
+    /// unclaimed), under the partner's value unread (the wider rod's
+    /// node), and under the kinds read the other way (the touch's node,
+    /// the crossing's arc).
+    #[test]
+    fn an_end_at_a_crossing_is_the_nodes_only_where_the_tangency_is_a_node() {
+        use super::{CoverBase, CubeEnd, cube_ends};
+        use core::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_4};
+        use geom::{NurbsCurve3, Surface};
+        use geom_core::spline::KnotVector;
+        use geom_core::{Band, Point3};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+        };
+        let rod = |origin: Point3<f64>, r: f64| Surface::Cylinder {
+            frame: geom::Frame::new(origin, Vec3::unit_x(), Vec3::unit_y()),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+        };
+        // The section's branch `z = ½ + x/√2`, `y = √(z² − x²)`, at `x`.
+        let on_section = |x: f64| {
+            let z = 0.5 + x * FRAC_1_SQRT_2;
+            Point3::new(x, (z * z - x * x).sqrt(), z)
+        };
+        let into = |points: [Point3<f64>; 3]| {
+            NurbsCurve3::new(
+                KnotVector::clamped(vec![0.0, 0.0, 0.999, 1.0, 1.0], 1).unwrap(),
+                points.to_vec(),
+                vec![1.0; 3],
+            )
+            .unwrap()
+        };
+        let carrier = into([on_section(0.1), on_section(1e-4), on_section(0.0)]);
+        let base = CoverBase::of(&carrier);
+        let widest = crate::ssi::march::node_cube_half(band.escalate(), 1.0);
+        assert!(
+            2e-4 < widest,
+            "FIXTURE: the last span lies in the widest cube, {widest:e} across half"
+        );
+        let graze = rod(Point3::new(0.0, 0.0, 1.0), FRAC_1_SQRT_2);
+        for (what, pair) in [
+            ("cone first", (&cone, &graze)),
+            ("rod first", (&graze, &cone)),
+        ] {
+            let read = cube_ends(&base, pair, (band, 1.0));
+            assert!(
+                matches!(read, [CubeEnd::Arc, CubeEnd::Node(h)] if h > 0.0 && h <= widest),
+                "into the crossing, {what}: {read:?}"
+            );
+        }
+        let wider = rod(Point3::new(0.0, 0.0, 1.0), FRAC_1_SQRT_2 + 1e-4);
+        assert_eq!(
+            cube_ends(&base, (&cone, &wider), (band, 1.0)),
+            [CubeEnd::Arc; 2],
+            "against a rod whose tangency misses the cone"
+        );
+        let at = Point3::new(0.0, 1.0, 1.0);
+        let normal = Vec3::new(0.0, 1.0, -1.0).normalize();
+        let touching = rod(at + normal * 0.3, 0.3);
+        let carrier = into([at + Vec3::unit_x() * 0.1, at + Vec3::unit_x() * 1e-4, at]);
+        let base = CoverBase::of(&carrier);
+        assert_eq!(
+            cube_ends(&base, (&cone, &touching), (band, 1.0)),
+            [CubeEnd::Arc; 2],
+            "into a touch"
         );
     }
 

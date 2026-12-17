@@ -994,11 +994,6 @@ pub enum NoCarrier {
     /// A cone's apex touches the other surface, the cone's form definite
     /// on its tangent plane there: an isolated point of the section.
     ApexTouch,
-    /// An arc of a cone pair's section ends at a crossing tangency, a
-    /// node off the apex, which the ℝ³ march ends no branch at: limb 3
-    /// has no reading of its box. The apex's node is the march's (C2's
-    /// node end).
-    ConeNode,
 }
 
 impl NoCarrier {
@@ -1038,10 +1033,6 @@ impl NoCarrier {
                 "a cone's apex touches the other surface at one point, an isolated point of the \
                  section, and no carrier is minted for it"
             }
-            Self::ConeNode => {
-                "an arc of a cone pair's section ends at a crossing tangency off the cone's \
-                 apex, a node the ℝ³ march ends no branch at"
-            }
         }
     }
 
@@ -1063,11 +1054,9 @@ impl NoCarrier {
             // which is not carried (`ChartLoop`), so parting is the one
             // way through.
             Self::Touch => geom_core::move_recourse!("so the surfaces clearly part"),
-            Self::WallRegion
-            | Self::RowRegion
-            | Self::ChartLoop
-            | Self::SplinePairWhole
-            | Self::ConeNode => geom_core::NOT_YET_ENDING,
+            Self::WallRegion | Self::RowRegion | Self::ChartLoop | Self::SplinePairWhole => {
+                geom_core::NOT_YET_ENDING
+            }
         }
     }
 }
@@ -2926,20 +2915,18 @@ fn march_over_the_ball(
         PairPose::CylinderCylinder(p) => {
             crate::ssi::march_cylinder_cylinder(p, &section.seeds(), domain, band)
         }
-        // The ℝ³ march ends a branch at the apex's node, the section's
-        // only one where the apex is a node; a crossing tangency's node is
-        // classified and not carried.
-        PairPose::ConeCylinder(p) | PairPose::ConeCone(p) | PairPose::ConeSphere(p)
-            if !section.nodes().is_empty()
-                && !(matches!(p.stance(), cones::ConeStance::Node { .. })
-                    && section.nodes().len() == 1) =>
-        {
-            return Err(CarryError::Refused(CarryRefusal::Unminted(
-                NoCarrier::ConeNode,
-            )));
-        }
+        // The ℝ³ march ends a branch at the section's nodes: the apex's,
+        // its closed form, where the apex is one, and each crossing
+        // tangency's, about the point the section lists it at.
         PairPose::ConeCylinder(p) | PairPose::ConeCone(p) | PairPose::ConeSphere(p) => {
-            crate::ssi::march_cone_ruled(p, section.tangency(), &section.seeds(), domain, band)
+            let nodes: Vec<Point3<f64>> = section.nodes().iter().map(|n| n.point).collect();
+            crate::ssi::march_cone_ruled(
+                p,
+                (section.tangency(), &nodes),
+                &section.seeds(),
+                domain,
+                band,
+            )
         }
         // Its whole reading marches it and lists every component with
         // its carrier or why it has none, so no component asks the march.

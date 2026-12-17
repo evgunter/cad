@@ -1174,7 +1174,7 @@ pub const NODE_CUBE_REACH: f64 = 16.0;
 /// over a domain `extent` across (C2's node end, D9):
 /// [`NODE_CUBE_REACH`]` · √(scale·extent)`. The march ends at the cube of
 /// its own tolerance ([`NodeExit`]); the certificate's widest cube is the
-/// one at the band's escalation (`super::certify`'s `apex_ends`), which
+/// one at the band's escalation (`super::certify`'s `cube_ends`), which
 /// holds the march's. The certificate halves it while the node's claim
 /// fails, so the cube it claims may be narrower than the march's: the
 /// states the march settled toward the node outside it lie on the
