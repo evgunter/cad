@@ -2855,7 +2855,8 @@ enum Zero {
     /// sides are two clips', or the cell's own where the vertex's lines
     /// touch them and no clip off those sides holds it ([`rect_corners`]),
     /// or a plane's line corner's, the vertex shared alone at the end of
-    /// its reach along the line ([`present_plane_corner`]).
+    /// its reach along the line, or with that reach cut at the vertex
+    /// ([`present_plane_corner`]).
     Point(Side, Side, VertexKey),
     /// One side through a vertex, the only cell the pair shares in
     /// reach: the one clip of a chart presentation the vertex lies on
@@ -13984,6 +13985,20 @@ fn present_line_corner<'a>(
 /// corner of `R` ([`Zero::Point`]) or a point inside its side
 /// ([`Zero::Through`]: the face's points on the side are the line
 /// edge's); and nothing where nothing is shared ([`OnShared::Nothing`]).
+///
+/// **At a vertex shared alone inside `R`'s reach along the line**, `R` is
+/// cut at the vertex where nothing in reach bounds the face but `E` and
+/// `O` (no wall beside, no far corner) and `O` strictly moves away from
+/// the vertex along the line wherever it is in `R` ([`leaves_line`] on
+/// the line's axis, `O`'s start conceded within the band as above). Then
+/// `R` past the vertex, away from `E`, holds no boundary: `E` is on its
+/// own side of the vertex and `O` is decided off it. That part meets
+/// `R`'s part below the line, which lies outside the face, so it lies
+/// outside too, and the face's part of the cell is in the quadrant at
+/// the vertex, whose corner is the zero ([`Zero::Point`]). A horn, whose
+/// curve leaves along `E`'s own ray, is the case that needs it: read
+/// through the vertex, its region holds a coplanar sector beside it past
+/// the vertex, which no plane through the line parts.
 fn present_plane_corner<'a>(
     piece: &Piece<'a>,
     c: Corner,
