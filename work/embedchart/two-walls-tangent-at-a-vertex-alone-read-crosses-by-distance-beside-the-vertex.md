@@ -152,6 +152,12 @@ switched off reproduces main's probe output line for line.
   `sweep::all sheets_part_on_slanted_rims::no_body_at_the_crossing_rims_is_told_it_crosses`
   (red before at all 9 tilts).
 
+Re-pinned: three flaps through a face at a vertex they share alone
+(`sweep::all self_intersection_proves_injectivity::a_flap_through_*`)
+were `Violated`, found by distance beside the vertex. Routed, they are
+`Crossed(SideChange)`, shown by the certificate's split. Both are a
+crossing, and the rows now hold either.
+
 The cost: a pinch between two faces that share vertices alone also
 moves from `Crosses` to a spent pair budget. That is 42 asks of the
 cylinder through a tangent hole and 2 of the brick holdings rows. Filed

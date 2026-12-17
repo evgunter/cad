@@ -30,7 +30,11 @@ budget is spent, and the body is refused `Budget { Pairs { 65536 } }`.
 | `sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::*` (3 tests) | 42 of 677 | `Crosses(Coincidence)`: the plate less the cylinder pinching along the ruling through `(0.3, 0)`, the stations a distance of about `2e-16` apart (the cylinder row the sibling row calls honest) | `Budget { Pairs }` on the same face pairs |
 | `topo boolean::holdings_rows::every_brick_booleans_face_holds_only_member_faces_on_its_plane` | 2 of 1779 (the topo lib) | `Crosses(Coincidence)` at `(1.5, 0, 0.5)`, on the segment between the shared vertices `(1, 0, 0.5)` and `(2, 0, 0.5)`, distance `0` (`9v21` × `17v1`, `8v9` × `20v1`) | `Budget { Pairs }` |
 
-The cost is time as well as the answer. The three cylinder tests ran
+| `sweep::all a_slit_tip_on_a_curved_face_reads_its_full_turn::the_keel_at_the_tip_keeps_no_tie_and_refuses_nothing_there` (the 12-face keel solid) | 1 | `Crosses(Coincidence)` across the slit, `7v5` × `16v1`, `2e-15` | `Budget { Pairs }`; the row asserts only no `SecondOrder` refusal, so it passes |
+
+The cost is time as well as the answer. On the hosted runner the keel
+row went from 0.2 s to 36.9 s alone, and it moved to the slow set (PR
+9557). The three cylinder tests ran
 in 12 s through the door before the route, and in 2715 s after it,
 with two threads.
 
