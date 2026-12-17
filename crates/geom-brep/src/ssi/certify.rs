@@ -3583,6 +3583,9 @@ fn apex_ends<T: Decide + Bounds + CertifiedEnclosure>(
     let (Some(first), Some(last)) = (base.links.first(), base.links.last()) else {
         return [None, None];
     };
+    if crate::r1m() == 99 {
+        eprintln!("R1 apex_ends: base links {}", base.links.len());
+    }
     if base.links.len() < 2 {
         return [None, None];
     }
@@ -3606,6 +3609,21 @@ fn apex_ends<T: Decide + Bounds + CertifiedEnclosure>(
         .map(|(i, c)| far(i, c))
         .fold(0.0_f64, f64::max);
         let cube = end.pad(half);
+        if crate::r1m() == 99 {
+            let w = |i: Interval| format!("[{:e}, {:e}]", i.lo(), i.hi());
+            eprintln!(
+                "R1 apex_ends end {k}: links {} half {half:e} seed {seed:e} reach {reach:e} hull-in-cube {} end ({}, {}, {}) link.raw ({}, {}, {}) span {:?}",
+                base.links.len(),
+                link.raw.contained_in(cube),
+                w(end.x),
+                w(end.y),
+                w(end.z),
+                w(link.raw.x),
+                w(link.raw.y),
+                w(link.raw.z),
+                link.span,
+            );
+        }
         if !(reach > 0.0 && link.raw.contained_in(cube)) {
             return None;
         }
@@ -3617,6 +3635,15 @@ fn apex_ends<T: Decide + Bounds + CertifiedEnclosure>(
             let near = [(apex.x, end.x), (apex.y, end.y), (apex.z, end.z)]
                 .into_iter()
                 .all(|(a, c)| far(a, c) <= seed);
+            if crate::r1m() == 99 {
+                let fars =
+                    [(apex.x, end.x), (apex.y, end.y), (apex.z, end.z)].map(|(a, c)| far(a, c));
+                eprintln!(
+                    "R1 apex_ends end {k}: far {fars:?} near {near} apex-in-cube {} apex_alone {}",
+                    apex.contained_in(cube),
+                    super::enclose::apex_alone(cone, partner, cube)
+                );
+            }
             near && apex.contained_in(cube)
                 && (crate::r1m() == 8 || super::enclose::apex_alone(cone, partner, cube))
         });

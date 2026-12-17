@@ -617,6 +617,24 @@ pub(crate) fn apex_alone<T: CertifiedBounds>(
     let d = c2 - k * a2;
     let g = implicit_gradient_enclosure(partner, cube);
     let t = k * dot(&axis, &g).sqr() + d * norm_sq(&g);
+    if crate::r1m() == 99 {
+        eprintln!(
+            "R1 apex_alone: c2 [{:e},{:e}] d [{:e},{:e}] t [{:e},{:e}] g ([{:e},{:e}], [{:e},{:e}], [{:e},{:e}]) certified {:?}",
+            c2.lo(),
+            c2.hi(),
+            d.lo(),
+            d.hi(),
+            t.lo(),
+            t.hi(),
+            g[0].lo(),
+            g[0].hi(),
+            g[1].lo(),
+            g[1].hi(),
+            g[2].lo(),
+            g[2].hi(),
+            [c2, d, t].map(|i| i.is_certified()),
+        );
+    }
     [c2, d, t].iter().all(|i| i.is_certified()) && c2.lo() > 0.0 && d.hi() < 0.0 && t.hi() < 0.0
 }
 

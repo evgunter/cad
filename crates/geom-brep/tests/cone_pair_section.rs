@@ -2620,3 +2620,129 @@ fn r1_sites() {
     }
     panic!("{out}");
 }
+
+// ---- round 2: where the apex stands ----
+
+fn r2_pose(
+    what: &str,
+    apex: Point3<f64>,
+    axis: Vec3<f64>,
+    alpha: f64,
+    ball: bool,
+    about: Point3<f64>,
+) -> String {
+    geom_brep::R1_MUTANT.store(99, core::sync::atomic::Ordering::Relaxed);
+    let axis = axis.normalize();
+    let side = axis.orthonormal_basis().0;
+    let k = cone_about(apex, axis, alpha);
+    let partner = if ball {
+        sphere(apex + side * 0.5, 0.5)
+    } else {
+        cylinder(apex + side * 0.5, axis.cross(side), 0.5)
+    };
+    eprintln!("R1 ==== {what}");
+    r1_outcome(what, &k, &partner, ExtentBall::fixture(about, 5.0), None)
+}
+
+#[test]
+fn r2_translated() {
+    let o = Point3::origin();
+    let z = Vec3::unit_z();
+    let mut out = String::new();
+    for ball in [false, true] {
+        let w = if ball { "ball" } else { "wall" };
+        out.push_str(&r2_pose(
+            &format!("{w}: apex at the origin (control)"),
+            o,
+            z,
+            FRAC_PI_4,
+            ball,
+            o,
+        ));
+        for apex in [
+            p(1.0, 0.0, 0.0),
+            p(0.0, 0.0, 1.0),
+            p(0.3, -0.2, 0.4),
+            p(1e-3, 0.0, 0.0),
+            p(0.0, 1e-6, 0.0),
+        ] {
+            out.push_str(&r2_pose(
+                &format!("{w}: apex at {apex:?}, region about the apex"),
+                apex,
+                z,
+                FRAC_PI_4,
+                ball,
+                apex,
+            ));
+        }
+        out.push_str(&r2_pose(
+            &format!("{w}: apex at (1,0,0), region about the origin"),
+            p(1.0, 0.0, 0.0),
+            z,
+            FRAC_PI_4,
+            ball,
+            o,
+        ));
+    }
+    panic!("{out}");
+}
+
+#[test]
+fn r2_rotated() {
+    let o = Point3::origin();
+    let mut out = String::new();
+    for ball in [false, true] {
+        let w = if ball { "ball" } else { "wall" };
+        for axis in [
+            Vec3::unit_x(),
+            Vec3::new(0.0, 1.0, 1.0),
+            Vec3::new(1.0, 2.0, 2.0),
+            Vec3::new(0.0, 1e-3, 1.0),
+        ] {
+            out.push_str(&r2_pose(
+                &format!("{w}: apex at the origin, axis {axis:?}"),
+                o,
+                axis,
+                FRAC_PI_4,
+                ball,
+                o,
+            ));
+        }
+        out.push_str(&r2_pose(
+            &format!("{w}: apex at the origin, axis z, alpha 0.4"),
+            o,
+            Vec3::unit_z(),
+            0.4,
+            ball,
+            o,
+        ));
+    }
+    panic!("{out}");
+}
+
+#[test]
+fn r2_close_rulings() {
+    geom_brep::R1_MUTANT.store(99, core::sync::atomic::Ordering::Relaxed);
+    let ruling = |phi: f64| Vec3::new(phi.cos(), phi.sin(), 1.0).normalize();
+    let mut out = String::new();
+    for delta in [0.2_f64, 0.5, 1.0] {
+        let (r0, r1) = (
+            ruling(core::f64::consts::FRAC_PI_2 - delta),
+            ruling(core::f64::consts::FRAC_PI_2 + delta),
+        );
+        let normal = r0.cross(r1).normalize();
+        let close = cylinder(Point3::origin() + normal * 0.5, (r0 + r1).normalize(), 0.5);
+        eprintln!("R1 ==== close rulings {delta}");
+        out.push_str(&r1_outcome(
+            &format!(
+                "rulings at azimuth pi/2 +- {delta}, normal.z {:.4}",
+                normal.z
+            ),
+            &unit_cone(),
+            &close,
+            region(),
+            None,
+        ));
+    }
+    panic!("{out}");
+}
