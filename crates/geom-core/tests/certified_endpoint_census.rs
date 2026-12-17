@@ -787,11 +787,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom/src/azimuth.rs", 3, 3, ""),
     (
         "crates/geom/src/curves/nurbs.rs",
-        3,
-        3,
-        "`restricted` asks only of its hull weight (`h[3]`). Its two knot clip ends are safe \
-         whatever the ask: they select a span and are re-admitted, clamped to the span's own \
-         knots, by the blossom door (`admit`), which refuses one outside it",
+        2,
+        0,
+        "the 2 are `restricted`'s knot clip ends, safe whatever the ask: they select a span and \
+         are re-admitted, clamped to the span's own knots, by the blossom door (`admit`), which \
+         refuses one outside it. Its hull weight (`h[3]`) is asked through \
+         `certainly_positive`, which reads no endpoint here",
     ),
     ("crates/geom/src/curves/second_derivative.rs", 1, 1, ""),
     (
