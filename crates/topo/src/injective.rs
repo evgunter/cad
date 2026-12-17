@@ -19530,16 +19530,20 @@ fn opens_at_vertex(
         }
     };
     let ((pe, pa), (qe, qo)) = (side(&cp)?, side(&cq)?);
-    if !near_at_v.contains(&cp.edges[pe].0) {
+    let mutant = |k: &str| std::env::var("NEEDLE_MUTANT").is_ok_and(|m| m == k);
+    if !near_at_v.contains(&cp.edges[pe].0) && !mutant("near") {
         return None;
     }
-    if one_stored_line(cp.rims[pe], cp.rims[pa]) || one_stored_line(cq.rims[qe], cq.rims[qo]) {
+    if !mutant("line")
+        && (one_stored_line(cp.rims[pe], cp.rims[pa]) || one_stored_line(cq.rims[qe], cq.rims[qo]))
+    {
         return None;
     }
     let (q_turn, q_dot) = cq.turn();
     let (p_turn, p_dot) = cp.turn();
-    let q_open = q_turn == Some(Sign::Positive) && q_dot == Some(Sign::Negative);
-    let p_open = p_turn == Some(Sign::Negative)
+    let q_open = mutant("q") || (q_turn == Some(Sign::Positive) && q_dot == Some(Sign::Negative));
+    let p_open = mutant("p")
+        || p_turn == Some(Sign::Negative)
         || (p_turn == Some(Sign::Positive) && p_dot == Some(Sign::Negative));
     let (a, e) = (cp.edges[pa].1, cq.edges[qo].1);
     needle_trace::note(|| {
@@ -19549,7 +19553,9 @@ fn opens_at_vertex(
             lever
         )
     });
-    enclosure_sign_as(cp.n.dot(e), SELF_INTERSECTION_DEPARTURE_SIDE)?;
+    if !mutant("off") {
+        enclosure_sign_as(cp.n.dot(e), SELF_INTERSECTION_DEPARTURE_SIDE)?;
+    }
     if !(q_open && p_open) {
         return None;
     }
@@ -19565,12 +19571,15 @@ fn opens_at_vertex(
             )
         )
     });
-    (decide(
+    let within = match decide(
         SELF_INTERSECTION_DEPARTURE,
         Margin::levered(chord, lever),
         band,
-    ) == Ok(Sign::Zero))
-    .then_some(cq.edges[qo].0)
+    ) {
+        Ok(sign) => sign == Sign::Zero,
+        Err(read) => crate::validate::in_band(&read),
+    };
+    (within || mutant("band")).then_some(cq.edges[qo].0)
 }
 
 /// **A plane face's corner at a vertex its outer loop passes once**: the
