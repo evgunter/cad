@@ -728,9 +728,9 @@ fn revalue_boss_union() {
         "boss_union in step",
         &[
             "boss_union: the decisions the builds answered with different signs are not the owed ones",
-            "\"period_near_mark\", 0.0, 8.881784197001252e-16), (",
-            "\"period_near_mark\", 0.0, 8.881784197001252e-16)], mode: Some(InStep), seen: {",
-            "left: [\"period_near_mark\", \"period_near_mark\"]\n right: []",
+            "\"geom_core::PeriodRow::NearMark\", 0.0, 8.881784197001252e-16), (",
+            "\"geom_core::PeriodRow::NearMark\", 0.0, 8.881784197001252e-16)], mode: Some(InStep), seen: {",
+            "left: [\"geom_core::PeriodRow::NearMark\", \"geom_core::PeriodRow::NearMark\"]\n right: []",
         ],
         || holds("boss_union", Move::InStep, 3236, &[], &[], &[]),
     );

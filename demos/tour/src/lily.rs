@@ -2345,7 +2345,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         RigidMotion::check_rigid(&stretch).map(|_| lant),
         // The NAMED predicate matters: a unit-norm failure on the
         // scaled column, not a determinant or orthogonality failure.
-        |e| matches!(e, RigidMotionError::NotRigid { check } if *check == "transform_rigid_col2_unit"),
+        |e| matches!(e, RigidMotionError::NotRigid { check } if *check == pncad::geom_core::RigidCheck::Col2Unit),
         "model buds as spheroids",
     );
 
