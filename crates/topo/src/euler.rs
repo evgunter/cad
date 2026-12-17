@@ -1705,6 +1705,8 @@ impl EulerOpError {
                 // A stored row re-certified over a child is the
                 // split's own construction, ended at a build at every
                 // door that reports the split.
+                // reads-at: build — a stored row re-certified over a child is the split's
+                // construction, ended at a build
                 read_at(error, geom_brep::recourse::at_build(at))
             ),
             Self::SplitJointUndecided {
@@ -2872,6 +2874,9 @@ impl<T: Decide> Body<T> {
         loop_key: LoopKey,
     ) -> Result<(VertexKey, PointKey), EulerOpError> {
         let loop_data = lookup(&self.loops, loop_key, EntityId::Loop, Arg("loop"))?;
+        // loop-discard: audited — a precondition refused by name, not a discard — the operator acts
+        // on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the
+        // loop
         let LoopBoundary::Empty { vertex: v } = loop_data.boundary else {
             return Err(EulerOpError::LoopNotEmpty { r#loop: loop_key });
         };
@@ -3209,6 +3214,9 @@ impl<T: Decide> Body<T> {
     {
         // ---- Preconditions. ----
         let loop_data = lookup(&self.loops, loop_key, EntityId::Loop, Arg("loop"))?;
+        // loop-discard: audited — a precondition refused by name, not a discard — the operator acts
+        // on a lone-vertex loop only, and refuses a cycle as EulerOpError::LoopNotEmpty naming the
+        // loop
         let LoopBoundary::Empty { vertex: v } = loop_data.boundary else {
             return Err(EulerOpError::LoopNotEmpty { r#loop: loop_key });
         };

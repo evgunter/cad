@@ -737,6 +737,9 @@ impl<T: Decide> ConeRuledPose<T> {
                     .max(T::zero() - T::one())
                     .min(T::one())
                     .acos()
+                    // copysign-mint: owed — the angle ψ takes the sign of s2; the nominal census
+                    // not re-asked since it arrived;
+                    // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
                     .copysign(s2);
                 let open = ((T::zero() - h) / r)
                     .max(T::zero() - T::one())

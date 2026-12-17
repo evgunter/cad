@@ -5747,6 +5747,7 @@ impl BooleanError {
             }),
             Self::EdgeUndescribed { fitted: true, .. } => Ok(Refusal::Limit),
             Self::KnownRowUncertified { error, .. } => {
+                // reads-at: build — a known row is certified at the Boolean that built it
                 error.standing(geom_brep::recourse::Reading::Build)
             }
             Self::EdgeUndescribed { fitted: false, .. } => Err(Aborts),

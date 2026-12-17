@@ -370,6 +370,9 @@ impl MateReading {
     ) -> Option<Self> {
         let admitted = Self::admitted(kind, seat, entity);
         let planeless = entity == EntityKind::Face
+            // standing-read: admitted — `MateReading::at_site` asks only whether a picked face's
+            // carrier is no plane, to choose its reading; a refusal keeps the plane reading, and
+            // the placement the mate is committed into states its own refusal on its row
             && pncad::select::face_carrier_kind(ev, site.at, &site.name)
                 .is_ok_and(|carrier| carrier != pncad::geom::SurfaceKind::Plane);
         admitted
@@ -2036,6 +2039,9 @@ impl core::fmt::Display for PlacementEvent {
             | Self::PlacementGone { .. }
             | Self::NotPlaceable { .. }
             | Self::ChangeDropped { .. }
+            // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG,
+            // f)`): its spelling with no document, which no pane paints; a painted surface says the
+            // value by its document (`Said`), and the painted-run check reads what it paints
             | Self::NotADatum { .. } => crate::tree::display_said(self, Speaker::TAG, f),
         }
     }

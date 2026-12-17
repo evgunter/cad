@@ -109,6 +109,7 @@ pub(crate) fn jet_of<T: Real>(
     // `kappa_rel`), both spelled alike so a surface against itself reads
     // κ_rel = 0 exactly; σ₁ = +1 because n̂ is f1's own normal.
     let k1 = f1.bend(p, d_hat, n1);
+    // copysign-mint: asked — the jet: the orientation sign of the second surface's normal curvature
     let k2 = f2.bend(p, d_hat, n2) * g2.dot(n_hat).unit_sign();
     TangentJet {
         sin_theta,

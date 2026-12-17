@@ -250,6 +250,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         normal: Vec3<T>,
         band: geom_core::Band,
     ) -> LoopWinding<Result<Decided, Indeterminate>> {
+        // loop-discard: audited — the discarded variant is answered by name, not passed over: the
+        // arm returns LoopWinding::Empty, which the merge's role pass reads as not positive and
+        // planar_loop_winding reads as no winding
         let crate::entity::LoopBoundary::Cycle { first } =
             crate::live::proven(&self.loops, l, EntityId::Loop).boundary
         else {

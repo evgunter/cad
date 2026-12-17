@@ -308,6 +308,7 @@ impl JoinUndecided {
     /// [`geom_core::ladder::Aborts`] where the image's ending is a defect.
     pub fn at_rest_refusal(&self) -> geom_brep::recourse::Standing {
         match self.escalation() {
+            // reads-at: build — the image's escalation is the join's, built at the Boolean
             JoinEscalation::Image(e) => e.standing(geom_brep::recourse::Reading::Build),
             JoinEscalation::Margin(_) | JoinEscalation::Unwalked(_) => self.refusal(),
         }

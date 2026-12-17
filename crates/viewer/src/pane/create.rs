@@ -2032,6 +2032,9 @@ impl ViewerBehavior<'_> {
         // else where it was minted.
         let carrier = [face.node, face.name.node]
             .into_iter()
+            // standing-read: admitted — `datum_reads` asks only whether a selected face is one a
+            // new datum's first mate row reads, to feed it; a face that does not read is not fed,
+            // and the editor opens empty, as it did before
             .find_map(|at| pncad::select::face_carrier_kind(ev, at, &face.name).ok());
         matches!(
             (kind, carrier),
