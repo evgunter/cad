@@ -278,7 +278,10 @@ fn probe7354_dump_at<T: topo::AtRestPolicy + geom_core::Decide>(lane: &str) {
         println!("PROBE7354 {lane} FACE {k:?} {:?}", body.face_surface(k));
     }
     for (k, e) in body.edges() {
-        println!("PROBE7354 {lane} EDGE {k:?} {e:?} {:?}", body.edge_vertices(k));
+        println!(
+            "PROBE7354 {lane} EDGE {k:?} {e:?} {:?}",
+            body.edge_vertices(k)
+        );
     }
 }
 
