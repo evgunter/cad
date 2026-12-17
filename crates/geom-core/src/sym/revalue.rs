@@ -104,6 +104,29 @@ pub(super) fn note<T: Real>(node: SymId, value: T) -> Option<usize> {
         "a decision after `contradiction::check` in its session: the instrument is asked last, \
          because its walks are in the session's memos"
     );
+    if crate::k_stats::current_predicate() == crate::UNNAMED_PREDICATE
+        && RECORDER.with(|r| r.borrow().is_some())
+    {
+        let bt = std::backtrace::Backtrace::force_capture().to_string();
+        let frames: Vec<&str> = bt
+            .lines()
+            .map(str::trim)
+            .filter(|l| {
+                [
+                    "topo::",
+                    "geom_brep::",
+                    "geom::",
+                    "editor_core::",
+                    "profile::",
+                    "sweep::",
+                ]
+                .iter()
+                .any(|c| l.contains(c))
+            })
+            .take(14)
+            .collect();
+        eprintln!("PROBE7354 UNNAMED {value:?} {frames:?}");
+    }
     RECORDER.with(|r| {
         r.borrow_mut().as_mut().map(|v| {
             v.push(Decision {
