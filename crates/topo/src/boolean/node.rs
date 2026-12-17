@@ -762,6 +762,137 @@ pub(super) fn bisector_datum<T: Decide>(
     )))
 }
 
+/// A face pair, operand `A`'s face first: each face with its body.
+type FacePair<'b, T> = (
+    (&'b Body<T>, crate::entity::FaceKey),
+    (&'b Body<T>, crate::entity::FaceKey),
+);
+
+/// **The node a cone's apex on a curved face of the other operand is**
+/// in a face pair's carried section: its index, where the section reads
+/// the apex at one of its nodes (C5: the apex is a node where the cone's
+/// quadratic form on the partner's tangent plane is indefinite), `None`
+/// where the section lists the apex as a touch (`NoCarrier::ApexTouch`,
+/// the form definite there) or reads it on a component: no node lists
+/// it, so no arc leaves it.
+///
+/// # Errors
+///
+/// The table's refusal of the pair, carried; the site's reading; a
+/// desync where the table holds no section of the pair.
+pub(super) fn apex_node<T: Decide + crate::props::AtRestPolicy>(
+    sections: &super::section_table::SectionTable<T>,
+    ((body_a, face_a), (body_b, face_b)): FacePair<'_, T>,
+    apex: geom_core::Point3<T>,
+    band: Band,
+) -> Result<Option<usize>, BooleanError> {
+    use super::section_table::Uncarried;
+    use geom_brep::pair_section::{CarryError, CarryRefusal, NoCarrier};
+    let section = match sections.carried((body_a, face_a), (body_b, face_b)) {
+        None => {
+            return Err(BooleanError::JoinDesync {
+                what: "a cone's apex on a curved face whose pair the section table does not hold",
+            });
+        }
+        // The cone has one apex, so the touch the section lists is this
+        // one, and it carries no component.
+        Some(Err(Uncarried::Carry(CarryError::Refused(CarryRefusal::Unminted(
+            NoCarrier::ApexTouch,
+        ))))) => return Ok(None),
+        Some(Err(why)) => {
+            return Err(super::join::faces_section_unbuilt(
+                why,
+                (body_a, face_a),
+                (body_b, face_b),
+            ));
+        }
+        Some(Ok(section)) => section,
+    };
+    let refused = super::join::carried_site_refusal(
+        (sections, section),
+        (body_a, face_a),
+        (body_b, face_b),
+        band,
+    );
+    Ok(match section.site(apex, band).map_err(refused)? {
+        geom_brep::SiteReading::AtNode(n) => Some(n),
+        geom_brep::SiteReading::OnArc(_) => None,
+    })
+}
+
+/// **The arc a germ leaving a cone's apex along `dir` rides**, where the
+/// apex stands on a curved face of the other operand (C5: a germ leaving
+/// a node is minted from its arc end). The pair's carried section lists
+/// the apex as a node, its null lines the two rulings in the partner's
+/// tangent plane, and each of its four rays is the end of one listed arc
+/// (both nappes: the ball the section is read over holds the apex). The
+/// germ's direction is the pierce's own reading of the ruling in its
+/// sector (`chord_join::apex_section_ruling`, the tangent plane through
+/// the apex), so it names the ray nearest it, decided along it at `arm`.
+///
+/// # Errors
+///
+/// The table's refusal of the pair, carried; the site's reading; a
+/// desync where the table holds no section of the pair, the section
+/// lists no node at the apex, its arc ends there are other than one per
+/// ray, or the germ's ruling runs along none of its rays.
+pub(super) fn apex_arc<T: Decide + crate::props::AtRestPolicy>(
+    sections: &super::section_table::SectionTable<T>,
+    ((body_a, face_a), (body_b, face_b)): FacePair<'_, T>,
+    (apex, dir): (geom_core::Point3<T>, geom_core::Vec3<T::Value>),
+    arm: geom_core::Lever<T::Value>,
+    band: Band,
+) -> Result<(geom_brep::SectionPick, geom_core::Vec3<T::Value>), BooleanError> {
+    use geom_core::{Margin, Sign};
+    let desync = |what| BooleanError::JoinDesync { what };
+    let n = apex_node(sections, ((body_a, face_a), (body_b, face_b)), apex, band)?.ok_or(
+        desync("a cone's apex on a curved face is no node of their section"),
+    )?;
+    let Some(Ok(section)) = sections.carried((body_a, face_a), (body_b, face_b)) else {
+        return Err(desync("a cone's apex node's section is not carried"));
+    };
+    let arcs = node_arcs(section.components().iter().map(|c| c.shape), n)?;
+    let rays = section.nodes()[n]
+        .rays()
+        .map(|r| r.map(geom_core::Real::without_tangent));
+    // The ray the germ runs along: its sine with the germ decided Zero
+    // at `arm`, and its dot Positive (the line's other ray is the other
+    // nappe's).
+    let escalated = |diag| {
+        BooleanError::coincidence(super::Coincide::Sectors, super::DeclarationRead::Moot, diag)
+    };
+    let mut along = None;
+    for (j, ray) in rays.into_iter().enumerate() {
+        let sine = crate::validate::decide(
+            "bool_apex_arc_ray",
+            Margin::levered(dir.cross(ray).norm(), arm),
+            band,
+        )
+        .map_err(escalated)?;
+        if sine != Sign::Zero {
+            continue;
+        }
+        if crate::validate::decide(
+            "bool_apex_arc_sense",
+            Margin::levered(dir.dot(ray), arm),
+            band,
+        )
+        .map_err(escalated)?
+            == Sign::Positive
+            && along.replace(j).is_some()
+        {
+            return Err(desync(
+                "a germ at a cone's apex runs along two rays of its node",
+            ));
+        }
+    }
+    along
+        .map(|j| (geom_brep::SectionPick::Component(arcs[j]), rays[j]))
+        .ok_or(desync(
+            "a germ at a cone's apex runs along no ray of the node its pair lists",
+        ))
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::panic)]
@@ -905,7 +1036,7 @@ mod tests {
                 let listed = section.counted().unwrap();
                 assert_eq!(section.nodes().len(), 2, "{label}: two nodes");
                 for (n, node) in section.nodes().iter().enumerate() {
-                    let arcs = super::node_arcs(listed, n).unwrap();
+                    let arcs = super::node_arcs(listed.iter().map(|c| c.shape), n).unwrap();
                     let rays = node.rays();
                     for (i, &k) in arcs.iter().enumerate() {
                         let geom_brep::ClassCarrier::Span { curve, span } = &listed[k].carrier
@@ -958,135 +1089,4 @@ mod tests {
             }
         }
     }
-}
-
-/// **The node a cone's apex on a curved face of the other operand is**
-/// in a face pair's carried section: its index, where the section reads
-/// the apex at one of its nodes (C5: the apex is a node where the cone's
-/// quadratic form on the partner's tangent plane is indefinite), `None`
-/// where the section lists the apex as a touch (`NoCarrier::ApexTouch`,
-/// the form definite there) or reads it on a component: no node lists
-/// it, so no arc leaves it.
-///
-/// # Errors
-///
-/// The table's refusal of the pair, carried; the site's reading; a
-/// desync where the table holds no section of the pair.
-pub(super) fn apex_node<T: Decide + crate::props::AtRestPolicy>(
-    sections: &super::section_table::SectionTable<T>,
-    ((body_a, face_a), (body_b, face_b)): (
-        (&Body<T>, crate::entity::FaceKey),
-        (&Body<T>, crate::entity::FaceKey),
-    ),
-    apex: geom_core::Point3<T>,
-    band: Band,
-) -> Result<Option<usize>, BooleanError> {
-    use super::section_table::Uncarried;
-    use geom_brep::pair_section::{CarryError, CarryRefusal, NoCarrier};
-    let section = match sections.carried((body_a, face_a), (body_b, face_b)) {
-        None => {
-            return Err(BooleanError::JoinDesync {
-                what: "a cone's apex on a curved face whose pair the section table does not hold",
-            });
-        }
-        // The cone has one apex, so the touch the section lists is this
-        // one, and it carries no component.
-        Some(Err(Uncarried::Carry(CarryError::Refused(CarryRefusal::Unminted(
-            NoCarrier::ApexTouch,
-        ))))) => return Ok(None),
-        Some(Err(why)) => {
-            return Err(super::join::faces_section_unbuilt(
-                why,
-                (body_a, face_a),
-                (body_b, face_b),
-            ));
-        }
-        Some(Ok(section)) => section,
-    };
-    let refused = super::join::carried_site_refusal(
-        (sections, section),
-        (body_a, face_a),
-        (body_b, face_b),
-        band,
-    );
-    Ok(match section.site(apex, band).map_err(refused)? {
-        geom_brep::SiteReading::AtNode(n) => Some(n),
-        geom_brep::SiteReading::OnArc(_) => None,
-    })
-}
-
-/// **The arc a germ leaving a cone's apex along `dir` rides**, where the
-/// apex stands on a curved face of the other operand (C5: a germ leaving
-/// a node is minted from its arc end). The pair's carried section lists
-/// the apex as a node, its null lines the two rulings in the partner's
-/// tangent plane, and each of its four rays is the end of one listed arc
-/// (both nappes: the ball the section is read over holds the apex). The
-/// germ's direction is the pierce's own reading of the ruling in its
-/// sector (`chord_join::apex_section_ruling`, the tangent plane through
-/// the apex), so it names the ray nearest it, decided along it at `arm`.
-///
-/// # Errors
-///
-/// The table's refusal of the pair, carried; the site's reading; a
-/// desync where the table holds no section of the pair, the section
-/// lists no node at the apex, its arc ends there are other than one per
-/// ray, or the germ's ruling runs along none of its rays.
-pub(super) fn apex_arc<T: Decide + crate::props::AtRestPolicy>(
-    sections: &super::section_table::SectionTable<T>,
-    ((body_a, face_a), (body_b, face_b)): (
-        (&Body<T>, crate::entity::FaceKey),
-        (&Body<T>, crate::entity::FaceKey),
-    ),
-    (apex, dir): (geom_core::Point3<T>, geom_core::Vec3<T::Value>),
-    arm: geom_core::Lever<T::Value>,
-    band: Band,
-) -> Result<(geom_brep::SectionPick, geom_core::Vec3<T::Value>), BooleanError> {
-    use geom_core::{Margin, Sign};
-    let desync = |what| BooleanError::JoinDesync { what };
-    let n = apex_node(sections, ((body_a, face_a), (body_b, face_b)), apex, band)?.ok_or(
-        desync("a cone's apex on a curved face is no node of their section"),
-    )?;
-    let Some(Ok(section)) = sections.carried((body_a, face_a), (body_b, face_b)) else {
-        return Err(desync("a cone's apex node's section is not carried"));
-    };
-    let arcs = node_arcs(section.components().iter().map(|c| c.shape), n)?;
-    let rays = section.nodes()[n]
-        .rays()
-        .map(|r| r.map(geom_core::Real::without_tangent));
-    // The ray the germ runs along: its sine with the germ decided Zero
-    // at `arm`, and its dot Positive (the line's other ray is the other
-    // nappe's).
-    let escalated = |diag| {
-        BooleanError::coincidence(super::Coincide::Sectors, super::DeclarationRead::Moot, diag)
-    };
-    let mut along = None;
-    for (j, ray) in rays.into_iter().enumerate() {
-        let sine = crate::validate::decide(
-            "bool_apex_arc_ray",
-            Margin::levered(dir.cross(ray).norm(), arm),
-            band,
-        )
-        .map_err(escalated)?;
-        if sine != Sign::Zero {
-            continue;
-        }
-        if crate::validate::decide(
-            "bool_apex_arc_sense",
-            Margin::levered(dir.dot(ray), arm),
-            band,
-        )
-        .map_err(escalated)?
-            == Sign::Positive
-            && along.replace(j).is_some()
-        {
-            return Err(desync(
-                "a germ at a cone's apex runs along two rays of its node",
-            ));
-        }
-    }
-    along
-        .map(|j| (geom_brep::SectionPick::Component(arcs[j]), rays[j]))
-        .ok_or(desync(
-            "a germ at a cone's apex runs along no ray of the node its pair lists",
-        ))
 }

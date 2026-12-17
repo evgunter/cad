@@ -3343,24 +3343,17 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     // The section's reading of a site, asked of this component: at a
     // node, its arc's end there, which fixes the way it leaves; off every
     // node, its foot.
-    let place = |p: Point3<T>,
-                 ray: &dyn Fn(
-        usize,
-        &geom_brep::SectionNode<T>,
-    ) -> Result<
-        Option<(geom_brep::NodeLine, geom_brep::RaySense)>,
-        geom_brep::SiteRefusal,
-    >|
-     -> Result<geom_brep::ArcPlace<T>, JoinError> {
-        match component.place_leaving(&ctx.nodes, p, ray, band) {
-            Ok(geom_brep::ArcPlace::At(t)) => Ok(geom_brep::ArcPlace::At(match turn {
-                Some(turn) => turn.at_or_above(t, lo),
-                None => t,
-            })),
-            Ok(end) => Ok(end),
-            Err(refused) => Err((face, refused).into()),
-        }
-    };
+    let place =
+        |p: Point3<T>, ray: NodeRayOf<'_, T>| -> Result<geom_brep::ArcPlace<T>, JoinError> {
+            match component.place_leaving(&ctx.nodes, p, ray, band) {
+                Ok(geom_brep::ArcPlace::At(t)) => Ok(geom_brep::ArcPlace::At(match turn {
+                    Some(turn) => turn.at_or_above(t, lo),
+                    None => t,
+                })),
+                Ok(end) => Ok(end),
+                Err(refused) => Err((face, refused).into()),
+            }
+        };
     if leave.datum != Datum::Germ {
         return Err(invariant(
             "a carried chord's departure is not a germ's direction",
@@ -8702,6 +8695,16 @@ mod run_edge_carrier_rows {
     }
 }
 
+/// A node's ray, by its line and sense ([`geom_brep::SectionNode::RAYS`]).
+type NodeRay = (geom_brep::NodeLine, geom_brep::RaySense);
+
+/// The ray a site at node `n` is read leaving along, where one is named
+/// ([`geom_brep::CarriedComponent::place_leaving`]).
+type NodeRayOf<'r, T> = &'r dyn Fn(
+    usize,
+    &geom_brep::SectionNode<T>,
+) -> Result<Option<NodeRay>, geom_brep::SiteRefusal>;
+
 /// **The ray of `node` a chord leaving it along `dir` takes**: the one
 /// whose sine with `dir` is decided Zero at `lever` and whose dot is
 /// decided Positive (its line's other ray leaves the other way). `None`
@@ -8717,7 +8720,7 @@ pub(crate) fn leaving_ray<T: Decide>(
     dir: Vec3<T::Value>,
     lever: geom_core::Lever<T>,
     band: Band,
-) -> Result<Option<(geom_brep::NodeLine, geom_brep::RaySense)>, geom_brep::SiteRefusal> {
+) -> Result<Option<NodeRay>, geom_brep::SiteRefusal> {
     let lever = lever.without_tangent();
     let mut along = None;
     for (j, ray) in node.rays().into_iter().enumerate() {
