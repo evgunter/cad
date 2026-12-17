@@ -2510,7 +2510,13 @@ library spelling of.
   refusal: it reports that a bug has already happened.** Read it as *a
   firing panic is evidence of a bug*, never as *a panic in the source is
   a defect to remove*. The two halves are separate rules over disjoint
-  state classes. Every traversal is bounded: never a hang.
+  state classes. Every traversal is bounded: never a hang. A kernel
+  question that refines until it resolves states one fixed bound on its
+  work, in one unit, and its refusal reads that bound; the unit is the
+  question's own, named on its design page ([tolerance.measure]'s
+  per-question constant, read for work as well as for measurement).
+  Caps on what it holds or how fine it reads may stand beside that
+  bound; none of them is its bound on work.
   The closure property behind the no-known-panic half: every public mutation
   path preserves tier 1, **checked at every observable boundary** —
   the Euler operators by the soundness theorem, the non-operator
@@ -2522,8 +2528,7 @@ library spelling of.
   `work/perf/d1-per-op-tier1-sweep-price`, Ev, PR 2305); what is
   checked is unchanged. The claim is that property, not a count of
   doors;
-  `topo`'s `review_m1_pr5_internal::every_public_mutation_path_preserves_tier1`
-  checks it against the real surface, both spellings. **What holds a
+  `scripts/gates/mutation-doors.sh` checks it against the real surface, both spellings. **What holds a
   scope closed is the borrow, not that walk**: a scope opened through
   the RAII guard is released only by a close or a drop, and both
   decrement. The walk adds a lexical read on top — a `pub fn … &mut

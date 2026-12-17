@@ -1752,6 +1752,8 @@ struct EdgePlan<T: Real> {
 /// carrier lanes' scope, a re-derivation the attach layer's
 /// certification rejects, and a clone that does not validate.
 // pcurve-posture: Transfers — the one-face spelling of `replace_faces_offset`, on its terms
+// tier1: survives — a pipeline of asserting operators: the one-face spelling of
+// `replace_faces_offset`, which it calls
 pub fn replace_face_offset<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     face: FaceKey,
@@ -1796,6 +1798,8 @@ pub fn replace_face_offset<T: Decide + crate::props::AtRestPolicy>(
 /// gates.
 // pcurve-posture: Transfers — drops the rows of every edge ending at a vertex it moves, and
 // re-charts through `set_face_surfaces_describing`, on that entry's terms
+// tier1: survives — a pipeline of asserting operators: runs `replace_faces_offset_staged`, whose
+// asserting door works on a staging clone that `join_edges` finishes before it is adopted
 pub fn replace_faces_offset<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     faces: &[FaceKey],
