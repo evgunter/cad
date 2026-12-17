@@ -2522,8 +2522,7 @@ library spelling of.
   `work/perf/d1-per-op-tier1-sweep-price`, Ev, PR 2305); what is
   checked is unchanged. The claim is that property, not a count of
   doors;
-  `topo`'s `review_m1_pr5_internal::every_public_mutation_path_preserves_tier1`
-  checks it against the real surface, both spellings. **What holds a
+  `scripts/gates/mutation-doors.sh` checks it against the real surface, both spellings. **What holds a
   scope closed is the borrow, not that walk**: a scope opened through
   the RAII guard is released only by a close or a drop, and both
   decrement. The walk adds a lexical read on top — a `pub fn … &mut
