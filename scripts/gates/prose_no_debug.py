@@ -27,7 +27,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import rust_strip  # noqa: E402
+import rust_strip
 
 PLACEHOLDER = re.compile(r"\{\{|\}\}|\{([^{}]*)\}")
 IMPL = re.compile(r"(?<![A-Za-z0-9_])impl(?=[\s<])")
@@ -181,10 +181,10 @@ def main():
         code = "".join(pieces)
         starts = [s for s, _ in literals]
 
-        def line(at):
+        def line(at, text=text):
             return text.count("\n", 0, at) + 1
 
-        def in_span(lo, hi):
+        def in_span(lo, hi, literals=literals, starts=starts):
             for k in range(bisect.bisect_left(starts, lo), len(literals)):
                 s, e = literals[k]
                 if s >= hi:
