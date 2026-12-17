@@ -898,3 +898,73 @@ fn zz_review_probe_the_bar_tangent_to_the_wall_asked_at_the_door() {
     }
     panic!("\n{}", lines.join("\n"));
 }
+
+/// MEASUREMENT ONLY (review probe): the door's verdict on the two unions of
+/// the bar tangent to the wall, in the program's five poses.
+#[test]
+fn zz_review_probe_the_bar_tangent_to_the_wall_in_five_poses() {
+    let tol = Tol::witness();
+    let (pipe, bar) = (pipe(), bar_on_the_wall(0.0));
+    let ask = |body: &topo::Body<f64>| match topo::geometric(body, tol) {
+        Err(e) => format!("not geometric: {e:?}"),
+        Ok(of) => format!(
+            "{:?}",
+            topo::clearance::embedded(
+                &of,
+                body.faces().map(|(k, _)| k).collect(),
+                geom_core::Band::linear(tol).unwrap(),
+                topo::clearance::Budgets {
+                    max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 65_536,
+                },
+            )
+            .verdict
+        ),
+    };
+    let moved = |b: &AtRestBody<f64>, m: &Affine3<f64>| {
+        finished(
+            "moved",
+            topo::transform_rigid(b, &geom_core::test_support::rigid(m, tol)).unwrap(),
+            tol,
+        )
+    };
+    let mut lines = Vec::new();
+    for (what, got) in [
+        ("pipe ∪ bar", topo::union(&pipe, &bar, tol)),
+        ("bar ∪ pipe", topo::union(&bar, &pipe, tol)),
+    ] {
+        let Ok(topo::BooleanResult::Body(out)) = got else {
+            lines.push(format!("REVIEWPOSE {what}: no body"));
+            continue;
+        };
+        let body: AtRestBody<f64> = out.body;
+        let turn = Affine3::rotation_about_axis(
+            Point3::new(0.3, -0.2, 0.1),
+            Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
+            0.7,
+        );
+        let across =
+            topo::Reflection::across(Point3::new(0.1, -0.2, 0.4), Vec3::new(1.0, 2.0, 3.0), tol)
+                .unwrap();
+        let mirrored =
+            topo::test_support::completed(topo::mirror_body(&body, &across).unwrap(), tol)
+                .expect("the mirror image's rows complete");
+        let poses: Vec<(&str, topo::Body<f64>)> = vec![
+            ("as built", body.clone().into_body()),
+            ("turned", moved(&body, &turn).into_body()),
+            (
+                "a hundred units out",
+                moved(&body, &Affine3::translation(Vec3::new(60.0, -80.0, 0.0))).into_body(),
+            ),
+            (
+                "non-dyadic",
+                moved(&body, &Affine3::translation(Vec3::new(0.1, 0.2, 0.3))).into_body(),
+            ),
+            ("mirrored", mirrored),
+        ];
+        for (pose, b) in &poses {
+            lines.push(format!("REVIEWPOSE {what}, {pose}: {}", ask(b)));
+        }
+    }
+    panic!("\n{}", lines.join("\n"));
+}
