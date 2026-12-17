@@ -78,8 +78,7 @@
 //!   panicked out of the operator that caused it. Such a door closes
 //!   with [`Surgery::close_gated`], which keeps the split: a kernel
 //!   bug panics, a tier-2 refusal returns typed.
-//!   `review_m1_pr5_internal::every_public_mutation_path_preserves_tier1`
-//!   requires a non-sweeping close to carry that debug assertion in
+//!   `scripts/gates/mutation-doors.sh` requires a non-sweeping close to carry that debug assertion in
 //!   the door's own body.
 //!
 //! Dropping the guard closes the scope and sweeps nothing, which is
@@ -103,11 +102,8 @@
 //! - **A guarded scope cannot be left open**: the borrow is released
 //!   only by dropping the guard or consuming it in a close, and both
 //!   decrement. That is every scope in the tree but two.
-//! - **A lexical read** —
-//!   `source_walk::MutationDoor::surgery_posture`, used by
-//!   `review_m1_pr5_internal::every_public_mutation_path_preserves_tier1`
-//!   — reds on a door that opens a scope and closes nothing. Its
-//!   population is the `pub fn … &mut self` doors of `topo/src`, so it
+//! - **A lexical read** — `scripts/gates/mutation-doors.sh` — reds on
+//!   a door that opens a scope and closes nothing. Its population is the `pub fn … &mut self` doors of `topo/src`, so it
 //!   covers none of `sweep`, `step-import` or `editor-core`, and it
 //!   reads text: two opens against one close, or a close on one path
 //!   only, read as closed.
@@ -302,6 +298,10 @@ impl<T: Real> Body<T> {
     /// The door [`Construct::begin_surgery`](crate::construction::Construct::begin_surgery) forwards to;
     /// documented there.
     #[must_use = "a scope that is opened and immediately dropped silences nothing"]
+    // pcurve-posture: Neither — opens a debug-only surgery scope: no arena key, no pcurve row
+    // tier1: survives — writes fields tier 1 does not constrain: opens a debug-only surgery scope
+    // (`crate::surgery`). The depth is not an arena and tier 1 does not see it; what asserts is the
+    // close, in the door that opened it
     pub(crate) fn begin_surgery(&mut self) -> Surgery<'_, T> {
         #[cfg(debug_assertions)]
         self.surgery.open();

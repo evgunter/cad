@@ -799,6 +799,11 @@ pub mod test_support {
     /// Every shell's stored face list rotated left by `k` (modulo its
     /// length): the same solid stored in another face order, which the
     /// tiers do not read. Each shell's face count, in arena order.
+    // pcurve-posture: Neither — a test-support door that rotates each shell's stored face list; no
+    // face, loop or carrier moves, so every row stands as found
+    // tier1: survives — a datum write that moves no cell: a test-support door that rotates each
+    // shell's stored face list; tier 1 reads a shell's faces as a set with back-pointers, which a
+    // rotation keeps
     pub fn rotate_shell_faces<T: Real>(body: &mut Body<T>, k: usize) -> Vec<usize> {
         body.shells
             .iter_mut()
@@ -904,6 +909,11 @@ pub mod test_support {
     /// axis) builds the body and then restates its carrier. Returns
     /// whether `key` was live.
     #[allow(clippy::panic)]
+    // pcurve-posture: Neither — a test-support door that overwrites one surface datum and leaves
+    // every row as found; a row the new datum stales is the tier-3 pass's to report
+    // tier1: survives — a datum write that moves no cell: a test-support door that overwrites one
+    // surface datum in place; no vertex, edge, loop, face or shell is touched, so tier 1 holds as
+    // it found it
     pub fn restate_surface<T: Real>(
         body: &mut Body<T>,
         key: crate::SurfaceKey,
@@ -978,6 +988,11 @@ pub mod test_support {
     /// # Errors
     ///
     /// As [`Body::merge_coplanar_faces`].
+    // pcurve-posture: Transfers — test support: calls `merge_coplanar_faces_unjoined`, which drops
+    // the merged faces' rows, as `merge_coplanar_faces` does
+    // tier1: survives — a pipeline of asserting operators: test support: calls
+    // `merge_coplanar_faces_unjoined`, which runs `merge_coplanar_faces_staged` and asserts tier 1
+    // through its surgery scope
     pub fn merge_unjoined<T: crate::AtRestPolicy>(
         body: &mut Body<T>,
         tol: geom_core::Tol,
@@ -1334,6 +1349,7 @@ pub mod test_support {
             }
             other => format!("{:?}", other.kind()),
         };
+        // reads-at: build — an offer's key is the build's refusal text
         let words = err.render(geom_brep::recourse::Reading::Build);
         let defect = words.contains(geom_core::KERNEL_DEFECT_ENDING)
             || words.contains(geom_core::KERNEL_OR_FILE_DEFECT_ENDING)
@@ -1671,6 +1687,10 @@ pub use pcurves::{LoopWinding, PcurveMintError, SiteRowRefusal, loop_windings, p
 ///
 /// As the pass's.
 #[cfg(any(test, feature = "test-support"))]
+// pcurve-posture: Maintains — IS the pass: clears the map, then re-mints every row of the body it
+// is given
+// tier1: survives — writes fields tier 1 does not constrain: pcurve caches only; no topology
+// touched
 pub fn mint_pcurves<T: AtRestPolicy>(
     body: &mut Body<T>,
     tol: geom_core::Tol,
@@ -1685,6 +1705,13 @@ pub fn mint_pcurves<T: AtRestPolicy>(
 ///
 /// As the pass's.
 #[cfg(any(test, feature = "test-support"))]
+// pcurve-posture: Maintains — IS the pass restricted to a face subset: clears exactly those faces'
+// rows, then re-mints exactly those faces. `Maintains` FOR A CALLER THAT LEAVES NO ROW OF A DEAD
+// HALF-EDGE: the two simultaneous offset doors kill none, and `join_edges_within` drops its dead
+// half-edges' rows first; it cannot discharge the whole-body claim by itself, and its own docs
+// carry why
+// tier1: survives — writes fields tier 1 does not constrain: pcurve caches of a face subset only;
+// no topology touched
 pub fn mint_pcurves_of<T: AtRestPolicy>(
     body: &mut Body<T>,
     faces: &[FaceKey],

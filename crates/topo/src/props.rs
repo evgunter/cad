@@ -342,6 +342,8 @@ impl MassPropsError {
             Self::Face { source, .. } => write!(
                 f,
                 "a face's share of the volume and surface area cannot be computed: {}",
+                // reads-at: at_rest — a face's share of mass properties is read at rest at every
+                // door
                 geom_brep::recourse::read_at(source, geom_brep::recourse::at_rest(at))
             ),
             Self::RingOnCurvedFace { .. } => write!(

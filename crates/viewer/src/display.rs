@@ -338,6 +338,10 @@ impl core::fmt::Display for AdmissionFault {
                     f,
                     "{space} is not a space of the document",
                     space = crate::tree::said(
+                        // docless-speaker: admitted — a display fault's `Display` saying the spaces
+                        // it carries, each already spoken by the document that raised it
+                        // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only
+                        // the document its mentions link in
                         &pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence()
                     )
                 )
@@ -382,6 +386,10 @@ impl core::fmt::Display for AdmissionFault {
                  moves with {into} now",
                 node = crate::tree::spelled(node),
                 into = crate::tree::said(
+                    // docless-speaker: admitted — a display fault's `Display` saying the spaces it
+                    // carries, each already spoken by the document that raised it
+                    // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only the
+                    // document its mentions link in
                     &pncad::document::Said(&into, pncad::document::Speaker::TAG).sentence()
                 )
             ),
@@ -396,6 +404,10 @@ impl core::fmt::Display for AdmissionFault {
                  that free-move is gone. A free-move of {node} moves the space it is in now",
                 node = crate::tree::spelled(node),
                 into = crate::tree::said(
+                    // docless-speaker: admitted — a display fault's `Display` saying the spaces it
+                    // carries, each already spoken by the document that raised it
+                    // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only the
+                    // document its mentions link in
                     &pncad::document::Said(&into, pncad::document::Speaker::TAG).sentence()
                 )
             ),
@@ -404,6 +416,10 @@ impl core::fmt::Display for AdmissionFault {
                 "{node} was free-moved in {space}, which is not in the document, so that \
                  free-move is gone",
                 space = crate::tree::said(
+                    // docless-speaker: admitted — a display fault's `Display` saying the spaces it
+                    // carries, each already spoken by the document that raised it
+                    // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only the
+                    // document its mentions link in
                     &pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence()
                 ),
                 node = crate::tree::spelled(node)
@@ -413,6 +429,10 @@ impl core::fmt::Display for AdmissionFault {
                 "{node}'s free-move moves {space}, which is not shown — every body in it is \
                  read by an operation and drawn there — so there is no picture of it to move",
                 space = crate::tree::said(
+                    // docless-speaker: admitted — a display fault's `Display` saying the spaces it
+                    // carries, each already spoken by the document that raised it
+                    // (`Doc::spoken_space`): the speaker adds no words to a spoken space, only the
+                    // document its mentions link in
                     &pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence()
                 ),
                 node = crate::tree::spelled(node)
@@ -1143,6 +1163,8 @@ fn probe_key_of(
     // A node that built stands, a family as its members do
     // (`Evaluation::built`, as `box_check` asks); one that did not is
     // refused.
+    // standing-read: admitted — the session box skips a drawn node that built nothing: it has no
+    // body to bound, and its row draws its own standing
     if eval.is_some_and(|eval| eval.built(node).is_err()) {
         return Err(Unplaced::Refused);
     }
@@ -1220,6 +1242,9 @@ fn box_check(
             if doc.node_space(drawn.node) != Some(space) {
                 continue;
             }
+            // standing-read: admitted — `probe_key_of` refuses a free move on a node that built
+            // nothing (`Unplaced::Refused`) and draws nothing; the node's row draws its own
+            // standing
             if eval.built(drawn.node).is_err() {
                 continue;
             }

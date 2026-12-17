@@ -67,3 +67,5 @@ that moves it is the one that goes red.
 - **`span_rows.rs`** goes from 9 to 10: a held-end row's premise, `a_foot_held_at_an_end_reads_the_end_rules_chords`. It arrived with PR #7920 (`splice/one-end-rule`).
 
 The joint-element scan and the face-sense fold census are not touched there.
+
+- 2026-12-17: the joint-element scan is retired by branch `census/chart-branch-markers`: `no_file_outside_the_mint_pins_a_chart_branch` is deleted and `scripts/gates/chart-branch-pins.sh` holds the rule, each mover and maker outside the mint marked at its site; `ops_gate_finding_set_rows.rs`'s second construction carries its marker. The foot-seed scan and the face-sense fold census stand.

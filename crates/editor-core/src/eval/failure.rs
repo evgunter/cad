@@ -185,6 +185,7 @@ impl NodeError {
                 None => (
                     crate::sentence!(
                         format_args!("the {verb} op refused: "),
+                        // reads-at: build — a node's refusal is read at the build that ran it
                         ToldText::new(error.told_at(geom_brep::recourse::Reading::Build))
                     ),
                     None,

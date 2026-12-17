@@ -1263,6 +1263,9 @@ fn tilted_section_anchor<T: Decide>(
         dir: pc.a,
     });
     let v = n.cross(u_major);
+    // copysign-mint: owed — the cone section's in-plane direction turned by the sign of c, the
+    // normal's axial component; the nominal census not re-asked since it arrived;
+    // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
     let w = v.cross(a) * c.unit_sign();
     let wn = w.dot(n);
     let one = T::one();
@@ -1271,6 +1274,9 @@ fn tilted_section_anchor<T: Decide>(
     // `cos θ₀`: `ξ` itself unheld, the hold's own value held (exact, so
     // an enclosure of `ξ` does not reach it twice); `ξ − cos θ₀` is zero,
     // exactly, where `ξ` is not held.
+    // copysign-mint: owed — the held cos θ₀ takes ξ's sign; the nominal census not re-asked since
+    // it arrived;
+    // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
     let c0 = (xi.abs() - held).select_le_zero(xi, xi.unit_sign() * held);
     let excess = xi - c0;
     let s0 = ((one - c0) * (one + c0)).max(T::zero()).sqrt();
@@ -2901,6 +2907,9 @@ pub fn plane_cone_section<T: Decide>(
                 // arm: D Zero puts |c| at tan α·s, and the aperture
                 // guard decided sin α.
                 let half_turn = T::pi() * T::from_f64(0.5);
+                // copysign-mint: asked — the plane × cone graze: the one generator lies a quarter
+                // turn either side of the normal's azimuth by the sign of c, which the apex-reach
+                // decision has made definite on this arm
                 PlaneConeSection::ApexTangentLine(gen_at(phi + half_turn.copysign(c) + half_turn))
             } else {
                 // Clamped acos argument (outward-rounding can push
@@ -2985,8 +2994,14 @@ pub fn plane_cone_section<T: Decide>(
                     // arc there is stored at its own scale however far
                     // the centre lies; the centre lies from it along
                     // `δσ·û` and is not computed here.
+                    // copysign-mint: owed — the apex gap signed by c (δσ), naming the near vertex;
+                    // the nominal census not re-asked since it arrived;
+                    // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
                     let delta_sigma = apex_gap * tilt.c.unit_sign();
                     let vertex = apex - n * apex_gap + u_major * tilt.near_vertex(delta_sigma);
+                    // copysign-mint: owed — the major axis turned toward the apex by δσ's sign; the
+                    // nominal census not re-asked since it arrived;
+                    // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
                     let toward = u_major * (T::zero() - delta_sigma.unit_sign());
                     // `pn_conic_type` decided the tilt short of the
                     // generators, so both semi-axes are the apex's gap
