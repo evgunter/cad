@@ -2062,51 +2062,6 @@ mod tests {
         }
     }
 
-    /// The strip-cut wall of D5-P1/P2: a whole-turn cylinder band
-    /// `v ∈ [0, 1]` (periodic `u`, ruling at `u = 0`, run `[0, 1]`) with a
-    /// strip cut out between `c1` and `c1 + 0.2`, so that the face runs from
-    /// the strip's far edge the long way round to `c1`: on the minus side of
-    /// the ruling, nothing bounds the face within the quarter turn but a
-    /// small hole over `u ∈ [−0.4, −0.3]`, `v ∈ [0.7, 0.9]`. The minus
-    /// side's true first exit is 0.3 beside the hole and the quarter turn
-    /// (the cap) everywhere else along the run, so `hi` must read the cap.
-    fn strip_cut(c1: ChartStep<f64>) -> ChartBoundary<f64> {
-        use core::f64::consts::TAU;
-        let step = |across, along, travel| ChartStep {
-            across,
-            along,
-            travel,
-            pieces: Vec::new(),
-        };
-        let c2 = ChartStep {
-            across: (c1.across.0 + 0.2, c1.across.1 + 0.2),
-            along: c1.along,
-            travel: -c1.travel,
-            pieces: Vec::new(),
-        };
-        ChartBoundary {
-            loops: vec![
-                vec![
-                    step((0.2, TAU), (0.0, 0.0), 0.0),
-                    c1,
-                    step((0.7, TAU + 0.5), (1.0, 1.0), 0.0),
-                    c2,
-                ],
-                vec![
-                    step((-0.4, -0.3), (0.7, 0.7), 0.0),
-                    step((-0.3, -0.3), (0.7, 0.9), 0.2),
-                    step((-0.4, -0.3), (0.9, 0.9), 0.0),
-                    step((-0.4, -0.4), (0.7, 0.9), -0.2),
-                ],
-            ],
-            across_periodic: true,
-            along: AlongDomain::Hull,
-            along_tol: 1e-9,
-            left_is_plus: false,
-            locus_runs: vec![(0.0, 1.0)],
-        }
-    }
-
     fn d5_report(name: &str, b: &ChartBoundary<f64>) {
         let band = band();
         let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band).unwrap();
@@ -2224,5 +2179,224 @@ mod tests {
                 "the wide piece may bound the minus side at 0.04: {minus_lo}"
             );
         }
+    }
+    // ---------------------------------------------------------------
+    // REVIEW PROBES, delta review 6 (head 280418bf52).
+    // ---------------------------------------------------------------
+
+    /// A whole-turn band over `v ∈ [−1, 2]`, read across its ruling at
+    /// `u = 0` over the run `[0, 1]`, with a strip cut out over
+    /// `u ∈ [0.3, 0.5]` on the plus side, so the face runs from `0.5` the
+    /// long way round to `0.3`: nothing bounds its minus side within the
+    /// quarter turn but two holes over `u ∈ [−0.4, −0.3]`, hole A over
+    /// `v ∈ [−0.5, 0.5]` with a curved top whose BOX reaches `top_box`,
+    /// and hole B over `v ∈ [0.55, 1.5]`.
+    fn d6_two_holes(top_box: f64) -> ChartBoundary<f64> {
+        use core::f64::consts::TAU;
+        let step = |across, along, travel| ChartStep {
+            across,
+            along,
+            travel,
+            pieces: Vec::new(),
+        };
+        ChartBoundary {
+            loops: vec![
+                vec![
+                    step((0.5, TAU + 0.3), (-1.0, -1.0), 0.0),
+                    step((0.3, 0.3), (-1.0, 2.0), 3.0),
+                    step((0.5, TAU + 0.3), (2.0, 2.0), 0.0),
+                    step((0.5, 0.5), (-1.0, 2.0), -3.0),
+                ],
+                vec![
+                    step((-0.4, -0.3), (-0.5, -0.5), 0.0),
+                    step((-0.3, -0.3), (-0.5, 0.5), 1.0),
+                    // The curved top: its curve peaks at v = 0.53, its
+                    // box (the control hull) at `top_box`.
+                    step((-0.4, -0.3), (0.5, top_box), 0.0),
+                    step((-0.4, -0.4), (-0.5, 0.5), -1.0),
+                ],
+                vec![
+                    step((-0.4, -0.3), (0.55, 0.55), 0.0),
+                    step((-0.3, -0.3), (0.55, 1.5), 0.95),
+                    step((-0.4, -0.3), (1.5, 1.5), 0.0),
+                    step((-0.4, -0.4), (0.55, 1.5), -0.95),
+                ],
+            ],
+            across_periodic: true,
+            along: AlongDomain::Hull,
+            along_tol: 1e-9,
+            left_is_plus: false,
+            locus_runs: vec![(0.0, 1.0)],
+        }
+    }
+
+    /// REVIEW PROBE D6-P1: **a box wholly on a side covers a stretch its
+    /// step does not stand over.** `Pcurve::chart_box` is conservative: a
+    /// NURBS image's box is its control hull, which over-states the curve's
+    /// extent ALONG the locus wherever the curve turns back along it. A
+    /// quadratic top from `(−0.3, 0.5)` through control `(−0.35, 0.56)` to
+    /// `(−0.4, 0.5)` peaks at `v = 0.53`, and its box reaches `0.56`. Over
+    /// `v ∈ (0.53, 0.55)`, between the holes, nothing bounds the minus side
+    /// within the quarter turn: the first exit there is the cap, π/2. The
+    /// box's along extent closes the covers over the whole run, so `hi`
+    /// reads the holes' 0.4: too narrow. Against a partner holding the
+    /// minus side to 1.0, the pair's far end reads 0.4 where it is 1.0.
+    #[test]
+    fn review_d6_p1_a_boxs_along_overreach_covers_a_gap_between_two_holes() {
+        use crate::pcurve_cache::Pcurve;
+        use core::f64::consts::FRAC_PI_2;
+        use geom::NurbsCurve2;
+        use geom_core::Point2;
+        use geom_core::spline::KnotVector;
+        use std::sync::Arc;
+        let top = Pcurve::General(Arc::new(
+            NurbsCurve2::new(
+                KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+                vec![
+                    Point2::new(-0.3, 0.5),
+                    Point2::new(-0.35, 0.56),
+                    Point2::new(-0.4, 0.5),
+                ],
+                vec![1.0; 3],
+            )
+            .unwrap(),
+        ));
+        let b = top.chart_box(0.0, 1.0);
+        let peak = (0..=1000)
+            .map(|i| top.eval(f64::from(i) / 1000.0).y)
+            .fold(f64::NEG_INFINITY, f64::max);
+        eprintln!(
+            "D6-P1 chart_box v [{}, {}], curve's v peak {peak}",
+            b.v_min, b.v_max
+        );
+        let band = band();
+        let read = |b: &ChartBoundary<f64>| {
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band).unwrap()
+        };
+        let boxed = read(&d6_two_holes(b.v_max));
+        let tight = read(&d6_two_holes(peak));
+        eprintln!(
+            "D6-P1 runs, top boxed to {}: {:?}; boxed to its peak {peak}: {:?}",
+            b.v_max,
+            boxed.runs(),
+            tight.runs()
+        );
+        let mut half = wall_boundary((-1.0, 0.0), false);
+        half.locus_runs = vec![(0.0, 1.0)];
+        let partner = read(&half);
+        let locus = RunLocus {
+            across: Vec3::new(0.0, 1.0, 0.0),
+        };
+        let shared = shared_run((boxed, partner), &locus, band);
+        eprintln!("D6-P1 partner {:?}, shared {shared:?}", partner.runs());
+        if std::env::var("REVIEW_ASSERT").is_ok() {
+            assert!(b.v_max > peak + 0.02, "the box over-states the curve along");
+            let (_, (_, minus_hi)) = boxed.runs();
+            assert!(
+                minus_hi >= FRAC_PI_2 - 1e-9,
+                "between the holes the minus side runs to the cap: hi {minus_hi}"
+            );
+            if let SharedRun::Arm(arm) = shared
+                && let Some((_, far)) = arm.beside()
+            {
+                assert!(far.length() >= 1.0 - 1e-6, "the pair's far end: {far:?}");
+            }
+        }
+    }
+
+    /// REVIEW PROBE D6-P2: `copies_within` against a brute force over
+    /// ±200 turns: every turn whose copy stands within `reach` is read, and
+    /// the nearest is the brute force's.
+    #[test]
+    fn review_d6_p2_copies_within_reads_every_copy_within_reach() {
+        use core::f64::consts::{FRAC_PI_2, TAU};
+        let mut seed = 0x9E37_79B9_7F4A_7C15_u64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut misses = 0;
+        for _ in 0..20_000 {
+            let lo = (next() - 0.5) * 60.0 * TAU;
+            let hi = lo + next().powi(3) * 40.0 * TAU;
+            let at = (next() - 0.5) * 8.0 * TAU;
+            let reach = if next() < 0.3 { 0.0 } else { FRAC_PI_2 };
+            let Some(copies) = copies_within((lo, hi), at, true, reach) else {
+                continue;
+            };
+            let dist = |k: i32| {
+                let s = f64::from(k) * TAU;
+                (lo + s - at).max(at - hi - s).max(0.0)
+            };
+            let best = (-200..=200).map(dist).fold(f64::INFINITY, f64::min);
+            let want: Vec<i32> = (-200..=200).filter(|&k| dist(k) <= reach).collect();
+            let got: Vec<i32> = copies.iter().map(|s| (s / TAU).round() as i32).collect();
+            let ok = want.iter().all(|k| got.contains(k)) && (dist(got[0]) - best).abs() < 1e-9;
+            if !ok {
+                misses += 1;
+                if misses < 5 {
+                    eprintln!(
+                        "D6-P2 miss: box ({lo}, {hi}) at {at} reach {reach}: want {want:?} got {got:?}"
+                    );
+                }
+            }
+        }
+        eprintln!("D6-P2 misses {misses}");
+        if std::env::var("REVIEW_ASSERT").is_ok() {
+            assert_eq!(misses, 0);
+        }
+    }
+
+    /// REVIEW PROBE D6-P3 (NOTE): a whole-turn wall seamed ON the ruling
+    /// whose seam sides box a little wider than the slack, so
+    /// `seam_sides` leaves them unmatched. `seam_sides`'s doc says an
+    /// unmatched pair "only reads the run shorter"; on the locus the two
+    /// read as steps holding opposite sides, and each side reads (0, 0)
+    /// where the wall runs to the cap both ways.
+    #[test]
+    fn review_d6_p3_an_unmatched_seam_on_the_locus_reads_both_sides_zero() {
+        use core::f64::consts::TAU;
+        let band = band();
+        let slack = chord_slack(band.zero(), 1.0).unwrap();
+        let w = 0.6 * slack;
+        let mut b = wall_boundary((0.0, TAU), false);
+        b.loops[0][2].across = (TAU - w, TAU + w);
+        b.loops[0][3].across = (-w, w);
+        b.locus_runs = vec![(0.0, 1.0)];
+        let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band).unwrap();
+        let mut matched = wall_boundary((0.0, TAU), false);
+        matched.locus_runs = vec![(0.0, 1.0)];
+        let m = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &matched, (0.0, 1.0), band).unwrap();
+        eprintln!(
+            "D6-P3 slack {slack}: unmatched {:?}; matched {:?}",
+            run.runs(),
+            m.runs()
+        );
+        if std::env::var("REVIEW_ASSERT").is_ok() {
+            let ((_, plus_hi), (_, minus_hi)) = run.runs();
+            assert!(plus_hi > 1.0 && minus_hi > 1.0, "{:?}", run.runs());
+        }
+    }
+
+    /// REVIEW PROBE D6-P4 (NOTE): a helical step winding seventy turns
+    /// in one edge, far along the axis from the run, refuses the whole
+    /// reading past `MOST_COPIES`, though it bounds nothing near the
+    /// locus.
+    #[test]
+    fn review_d6_p4_a_long_helix_far_from_the_run_refuses_the_reading() {
+        use core::f64::consts::TAU;
+        let band = band();
+        let mut b = wall_boundary((-0.5, 0.5), false);
+        b.locus_runs = vec![(0.0, 1.0)];
+        b.loops.push(vec![ChartStep {
+            across: (0.0, 70.0 * TAU),
+            along: (5.0, 6.0),
+            travel: 1.0,
+            pieces: Vec::new(),
+        }]);
+        let read = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band);
+        eprintln!("D6-P4 {:?}", read.as_ref().map(FaceRun::runs));
     }
 }
