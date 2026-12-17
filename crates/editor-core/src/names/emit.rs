@@ -1075,6 +1075,7 @@ fn held_refusal_text(refusal: &topo::HeldRefusal) -> String {
         | topo::HeldRefusal::Accumulation { refusal, .. } => {
             format!(
                 "whether it meets a face it may hold in area: {}",
+                // reads-at: build — a held refusal is the Boolean's, read at the build that held it
                 refusal.render(geom_brep::recourse::Reading::Build)
             )
         }
