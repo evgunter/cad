@@ -3474,8 +3474,10 @@ fn one_sphere<T: Real>(
     );
     let mut off = |side_b: bool, p: (f64, f64)| match door(side_b, p) {
         Some(FaceContainment::Out) => true,
-        Some(FaceContainment::In) => false,
-        Some(FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_)) | None => {
+        Some(
+            FaceContainment::In | FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_),
+        )
+        | None => {
             let (chain, w) = if side_b {
                 (&chains.1, y)
             } else {
