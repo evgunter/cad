@@ -2604,7 +2604,8 @@ pub enum TraceDecision {
     /// Every definite sign passes.
     BranchOpenEnd,
     /// `ssi_closure_return`: the trace has come back to its start.
-    /// Every definite sign passes.
+    /// Every readable margin passes, one in the band as a return; only a
+    /// poisoned one escalates.
     ClosureReturn,
     /// `ssi_closure_tangent`: it came back running the way it left
     /// ([`SsiError::SelfCrossingLocus`] is its verdict).
@@ -2736,12 +2737,11 @@ impl TraceDecision {
     ///   state, or the settled seed, landing within the band of the
     ///   domain's boundary refuses it: moving the boundary, or the
     ///   geometry under it, moves that.
-    /// - The return passes on every definite sign too, so only where an
-    ///   untrusted marched sample landed against the seed refuses it,
-    ///   which no lever the caller holds moves: the last resort.
-    /// - Where the step, the closure angle or the open end read a
-    ///   poisoned margin, no lever of theirs is what refused: the march's
-    ///   own arithmetic went unreadable, which is the kernel's.
+    /// - The return reads a margin in the band as a return, so only a
+    ///   poisoned margin refuses it.
+    /// - Where the step, the closure angle, the open end or the return
+    ///   read a poisoned margin, no lever of theirs is what refused: the
+    ///   march's own arithmetic went unreadable, which is the kernel's.
     #[must_use]
     pub fn ending(self, cause: &Indeterminate, at: impl Into<ReadAt>) -> String {
         self.end(cause).render(at)
@@ -2770,7 +2770,7 @@ impl TraceDecision {
             Self::SphereTorusCoaxial => End::Sized(SPHERE_TORUS_COAXIAL, arm),
             Self::CylinderTorusAxis => End::Sized(CYLINDER_TORUS_AXIS, arm),
             Self::TorusTorusAxis => End::Sized(TORUS_TORUS_AXIS, arm),
-            Self::StepProgress | Self::ClosureTangent | Self::BranchOpenEnd
+            Self::StepProgress | Self::ClosureTangent | Self::BranchOpenEnd | Self::ClosureReturn
                 if cause.margin.is_invalid() =>
             {
                 End::Defect
