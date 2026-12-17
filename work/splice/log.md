@@ -2646,3 +2646,17 @@ No re-review, since F2 is not a bug fix. My merge was refused: the PR conflicts 
 - MINOR: no row distinguishes the soundness claims (M3/M3b/M4/M5 stay green), so near-edge-only, Stop-side and non-located-joined rows are needed. admit_stored's Located arm is unreachable. "Is every candidate joined" now has two homes (past_ends and every_candidates' Joined arm). past_ends has silent drops (Indeterminate read as not-joined). The extend arm may turn a meeting into a refusal.
 - STYLE: the index side-table, Located duplicating Bisected, row 2 unable to fail, and the conic_quadric claim in the body.
 Waiting for R1 before adjudicating.
+
+2026-12-17 09:40Z — 9508 R1: APPROVE-WITH-FIXES, no MAJOR.
+- It reproduced the table exactly. On a 17,640-arc battery of its own it found zero moves to a refusal, and the extend arm never fired.
+- MINORs: the edge check and the admit_stored arm are unguarded. place re-reads the root, so a disagreement drops silently (m2). Indeterminate is read as not joined. The residue row is under-scoped (28 more at 1e-12, thin300).
+
+**Adjudication** (the union of R1 and R2). One fix pass, sent to lane I:
+- (1) The residue row goes to P0 and is re-scoped (R2's ε 1e-9 / 3e-4 m instance, R1's 28).
+- (2) `place` becomes the single home for reading a Located window: the root and both edges must read Joined to the same ends, any disagreement or Indeterminate keeps the window (a typed refusal), and the hull copy is removed.
+- (3) The extend arm is removed: it is dead, unpinned, and speculative.
+- (4) admit_stored's Located arm is removed: it is unreachable, and Desync is loud.
+- (5) A per-window Option<Located> replaces the index side-table, and Located is built on Bisected.
+- (6) Rows that redden: near-edge only, the Stop side, conic_quadric and ellipse×torus Located, and the disagreement arm if it can be built.
+
+Reasons: Ev's standing "no weird information flow / special cases" and C5's fail-loud. Code with no row is removed rather than kept on speculation. The reviewers are archived once the fix pass is reviewed.
