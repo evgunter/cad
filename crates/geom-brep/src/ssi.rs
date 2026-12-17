@@ -2770,7 +2770,10 @@ impl TraceDecision {
             Self::SphereTorusCoaxial => End::Sized(SPHERE_TORUS_COAXIAL, arm),
             Self::CylinderTorusAxis => End::Sized(CYLINDER_TORUS_AXIS, arm),
             Self::TorusTorusAxis => End::Sized(TORUS_TORUS_AXIS, arm),
-            Self::StepProgress | Self::ClosureTangent | Self::BranchOpenEnd | Self::ClosureReturn
+            Self::StepProgress
+            | Self::ClosureTangent
+            | Self::BranchOpenEnd
+            | Self::ClosureReturn
                 if cause.margin.is_invalid() =>
             {
                 End::Defect
