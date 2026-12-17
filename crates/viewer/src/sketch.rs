@@ -1554,6 +1554,9 @@ impl Tell for PreviewError {
             // its variables never by id (G4).
             Self::Resolve { slot, source } => {
                 let source = crate::tree::said(
+                    // docless-speaker: admitted — a preview's resolve refusal: its numbers are
+                    // variables of a scratch document of the resolver's own, which names none, so
+                    // no document says them
                     &pncad::document::Said(source, pncad::document::Speaker::TAG).sentence(),
                 );
                 write!(f, "{}: {source}", slot.label())

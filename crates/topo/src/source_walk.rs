@@ -657,15 +657,12 @@ pub(crate) fn fn_body(stem: &str, name: &str) -> Option<String> {
 /// **This is the shared concept.** Two guards classify this one
 /// population by two different properties — the tier-1 postcondition
 /// surface ([`crate::review_m1_pr5_internal`]) and the pcurve-staleness
-/// posture ([`crate::pcurves`]) — and each used to carry its own copy
-/// of the walk and of the predicate. **The classifications stay in
-/// their own guards**: they are two properties of one set, not one
-/// property, and a merged table would make an edit about either
-/// concern able to red the other's guard. That the two tables still
-/// range over this one set is asserted, not assumed —
-/// `review_m1_pr5_internal::the_two_door_tables_cover_the_same_surface`.
-/// **This paragraph is the one statement of that decision**; the two
-/// guards point here rather than restating it.
+/// posture, which every door states at its own site
+/// (`// pcurve-posture:`, held by `scripts/gates/mutation-doors.sh`,
+/// whose `mutation_doors.py` is this walk made over the gate's lexer).
+/// **The classifications stay apart**: they are two properties of one
+/// set, not one property. **This paragraph is the one statement of that
+/// decision**; the two guards point here rather than restating it.
 ///
 /// **The test-support fixture builders are in this population, and
 /// stated here once for the same reason.** `crate::test_support_fixtures`

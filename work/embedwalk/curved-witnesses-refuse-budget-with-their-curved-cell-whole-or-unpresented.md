@@ -1,11 +1,12 @@
 ---
 id: curved-witnesses-refuse-budget-with-their-curved-cell-whole-or-unpresented
 kind: issue
-title: Curved faces' cells beside crossing carriers still refuse Budget(Depth): the face fills the cell, the cell is clear of the boundary, or no presentation reads it
-status: open
+title: "The curved witnesses' last budget refusals: a thin curved sliver's departure along its long shared edge spends the pair budget, and a pair beside a shared vertex reaches the depth floor on the distance path"
+status: closed
+closed: 2026-12-16
 opened: 2026-12-10
 priority: P1
-refs: [the-support-test-reads-five-fixed-directions-and-misses-the-one-that-parts-a-curved-cell-from-its-partner, a-cylinder-cell-sags-past-a-gap-of-a-few-band-widths-at-the-depth-floor-where-its-radius-reads-the-gap, a-curved-faces-corner-cell-has-no-part-reading-with-nothing-held-out]
+refs: [the-support-test-reads-five-fixed-directions-and-misses-the-one-that-parts-a-curved-cell-from-its-partner, a-cylinder-cell-sags-past-a-gap-of-a-few-band-widths-at-the-depth-floor-where-its-radius-reads-the-gap, a-curved-faces-corner-cell-has-no-part-reading-with-nothing-held-out, a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the-distance-walk, valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main, a-curved-pair-parting-within-two-bands-of-a-shared-edge-is-not-read-on-the-strip, a-thin-curved-sliver-holding-both-shared-edges-is-halved-along-its-length-until-its-cells-are-as-short-as-it-is-wide]
 cost: M
 ---
 
@@ -204,3 +205,195 @@ without that raise over `sweep`, `topo`, `mesh` and `editor-core`
 48830026274 and 48829268549 / 48829280377): no test's set of verdicts
 moved. So the raise was removed, and `review_curved`'s floor pair is
 left to the support search (PR 8945), which parts it.
+
+## Re-measured on main (2026-12-16, lane `curved-remeasure`, MEASUREMENT ONLY)
+
+Every witness above, re-run on main `3ca3f2c139` at the gate's budgets
+(depth 40, 65,536 pairs) with the gate's ask logged and passed
+(`embedwalk/budget-remeasure-instrument`'s hook, cherry-picked;
+`Crossing` read through its accessor). The default ε is `1e-9`, so its
+row and the `1e-9` row are one reading, run twice. Hosted `probe.yml`,
+`sweep`, slow set, per-test cap 900 s:
+49874311384 (default), 49874379425 (1e-6), 49874426253 (1e-9),
+49874476301 (1e-12). The refusals were then traced with each ask's
+splits tallied by face pair and arm (`near:<arm>:<shared>` for the
+certificate's split, `dist` for the distance path), the deepest cells'
+sizes, and each body's pose label, cap 1800 s: 49893689503 (default),
+49893740649 (1e-6), 49893784802 (1e-12). Counts are asks (one per
+solid each test builds); `E` is `Embedded`.
+
+| witness (`sweep`) | default = 1e-9 | 1e-6 | 1e-12 |
+|---|---|---|---|
+| `review_arm_vs_reach_probes::review_curved` | 936: 920 E, 8 `Budget(Pairs)`, 8 `Departure` at an edge | 85 of the run before the cap: 80 E, 5 `Budget(Pairs)` | 1,080: 1,060 E, 20 `Budget(Pairs)` |
+| `reach_wall_chord_rows::a_vertex_on_a_curved_face_is_confirmed_by_its_trim` | 9 E | 9 E | 9 E |
+| its pin `a_cube_corner_twenty_eps_inside_the_drum_wall_is_embedded_at_the_gate` | 4 E, passes | 4 E, passes | 4 E, passes |
+| `a_box_along_a_fillets_line_arc_junction::a_box_along_an_inflection_ruling` | 454: 394 E, 40 `Departure` at a vertex, 20 `Crosses`, no `Budget` | 255 before the cap: no `Budget` | 454: 394 E, 44 `Departure`, 12 `Crosses`, 4 `Budget(Depth)` |
+| `a_split_through_a_wrap_edges_vertex::a_boolean_through_a_strut_vertex_…` | 435: 347 E, 88 `Departure`, no `Budget` | the same | 435: 347 E, the rest `Departure`, no `Budget` |
+| `band_turn_overrun_fillet::the_sweep_builds_every_convex_overrun_…` | 1,134 E | 1,134 E | 1,134 E |
+| `band_mixed_chain_across_a_cut::a_{chamfer,fillet}_band_crosses_a_posts_cut_as_one_face_at_interval` | 61 each: 12 E, 49 `Departure` at an edge, no `Budget` | 56 before the cap: 12 E, 44 `Departure` | 31 each: 12 E, 19 `Departure` |
+| `review_6020_seam_probes::review_6020_seam_poses` | 944: 940 E, 4 `Budget(Depth)` | 856 E | 720: 708 E, 12 `Departure` at a vertex |
+| `germ_plane_torus_frame::a_band_pose_under_the_tubes_top_reaches_the_donuts_door` | times out in its first pose (`δ = 5e-7`): 6 E, 9 `Budget(Pairs)` of 15 | fails at `δ = 1e-6` before any refusal (GREEN's `main-red-the-band-pose-at-the-tubes-top-escalates-the-tangent-touch-moot-at-1e-6`) | times out in `δ = 5e-7`: 6 E, 13 `Budget(Pairs)` of 19 |
+
+**What no longer refuses.**
+- **`review_curved`'s floor pair** (Cylinder `6v1` / Plane `9v1` and its
+  mirror) refuses nowhere: PR 8945's searched direction, as its row
+  says. Its unions now read `Embedded` at every ε but 1e-6, where they
+  do not build. That is GREEN's
+  `main-red-review-curveds-union-now-embeds-where-its-departure-pin-refuses`.
+- **The trimmed vertex** embeds at every ε (PR 8948).
+- **The fillet overrun** embeds at every ε, since PR 8930
+  (`embedcone/cell-floor`). Bisected at the default ε: its merge's
+  parent still refuses 2 asks at Cylinder `5v3` / Plane `8v1` (run
+  49906318061), and the merge embeds all 1,134 (49906614907). EMBED's
+  `a-curved-faces-corner-cell-has-no-part-reading-with-nothing-held-out`
+  is closed here with the full bisect.
+- **The strut and the two chain rows** refuse no `Budget` at any ε.
+  What they refuse is `Departure`, at the cylinder's section edge on the
+  strut (EMBED's
+  `a-curved-cell-parted-at-the-depth-floor-leaves-its-union-refusing-departure-at-the-shared-section-edge`)
+  and at a shared edge, Cylinder/Plane, on the chain rows. Neither is
+  this row's class.
+- **The inflection ruling** refuses no `Budget` at the default ε. Its
+  20 `Crosses` at the cylinder `6v1` (`d` 5.7e-11; 2.2e-13 at 1e-12;
+  9.4e-7 at 1e-6) are EMBEDCORNER's
+  `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`.
+
+**What still refuses a budget: two classes, neither a curved cell read
+whole or unpresented.**
+
+1. **A thin curved sliver's departure along its long shared edge
+   spends the pair budget.** The `Budget(Pairs)` refusals of
+   `review_curved` and the torus cap, all on the certificate's arm
+   (`near:Departure:edge`), none at the depth floor:
+   - `review_curved`, pose `r=0.05 c=-0.05 θ=0.001` (both `lb`; at 1e-12
+     also `θ=1e-4` and `r=0.5 c=-0.5 θ=1e-4`). A four-face piece: a
+     cylinder strip 1e-3 rad wide (`5e-5` m) and a plane strip `1e-4`
+     wide, both `0.3` long, closed by two end faces `1e-4 × 1e-7`
+     (`1e-8` at 1e-12). Cylinder `2v1` / Plane `3v3` and `10v5` / `11v1`,
+     which share the long edge: 65,525 of the ask's 65,527 splits are
+     that pair's, at pair depth 26, with cells `7.3e-5` m along the edge
+     (`a.du = 1e-3` rad, `b.du = 5e-5`). So about 4,000 cells along
+     `0.3` m are still split, at 73,000 bands. These pairs are not in the
+     2026-12-10 table, so whether they refused then is not known.
+   - The torus cap, `δ = 5e-7`: the three-face piece of the tube above
+     the plane, Torus `3v1` / Plane `8v3` and `7v3` / `10v1`, which share
+     the section circle. 33,528 and 31,935 splits on the two
+     plane-against-torus pairs at pair depth 31–32, with cells about
+     `3e-3` m (`1.5e-3` rad by `1.4e-3`). The faces leave the circle
+     about `√(2δ/r) ≈ 1.4e-3` rad apart (not read off the cells).
+   - At 1e-6, `review_curved` pose `r=0.5 c=0.5 θ=-1e-4` (and `-1e-3`):
+     Cylinder `6v1` / Plane `7v3` and Plane `3v1` / Cylinder `6v3`, the
+     same arm, 65,115 splits at pair depth 69, with cells about `3e-6`
+     m. That is three bands, so this pose is the band's question at
+     1e-6.
+
+   The nearest open rows are EMBED's
+   `a-curved-pair-parting-within-two-bands-of-a-shared-edge-is-not-read-on-the-strip`
+   (the strip grows only plane faces to line edges) and EMBEDCORNER's
+   strip readings, which are plane-only. Neither names this budget, so
+   it stays here.
+
+2. **A pair beside a shared vertex reaches the depth floor on the
+   distance path.**
+   - `review_6020_seam_poses`, pose `cbore in t0.2 a0.001 s1` and
+     `s-1`, Plane `4v1` / Cylinder `9v1` and its mirror Cylinder `1v13` /
+     Plane `4v1`: the floor refusal is on the distance path
+     (`dist:below`, 217 splits) at pair depth 79. The cells there are
+     `1.0e-6` and `1.1e-6` m, a thousand bands. The same pair spends 96
+     splits at the certificate's arm at their shared vertex
+     (`near:Departure:vertex`, depth 43).
+   - `a_box_along_an_inflection_ruling` at 1e-12, Cylinder `6v1` /
+     Plane `14v5` and `6v1` / `10v5`: 158 splits at the shared vertex,
+     64 on the distance path, to pair depth 80, with cells `5e-7` to
+     `1e-6` m. Then `Budget(Depth)`.
+
+   Not traced: which distance the walk cannot bound at that size. The
+   pair shares a vertex, and a cell beside it but not holding it is
+   asked its lower bound, which tends to zero toward the vertex. Nor
+   whether the routed near set should have held these cells.
+
+**Routed elsewhere: the torus's distance pairs.** Its 9-face asks
+(`Budget(Pairs)` named Torus `2v3` / Plane `4v3`, Plane `3v1` / Torus
+`12v3`, Plane `8v1` / Torus `10v3`) spend the budget on the distance
+path: Plane `8v1` / Torus `11v5` takes 35,711 splits and `3v1` / `12v3`
+takes 28,879 (`dist:below`), each a pair that shares nothing. The walk
+runs out of pairs at about pair depth 40, with cells `4e-3` to `6e-3` m.
+Two faces that share nothing walked to the pair budget are the shape of
+`a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the-distance-walk`.
+That row's decided fix, one least-distance bracket per share-nothing
+pair refined against the band, would part these at their gap if the gap
+clears the band. Their gap is not measured here.
+
+**Not verified.**
+- Whether the 1e-6 rows of `review_curved`, the inflection ruling and
+  the chain rows refuse past the 1800 s cap.
+- Every torus pose past `δ = 5e-7`. The test does not finish within
+  1800 s with the gate logged.
+- What pair class the `Departure` refusals are. That is not this row's
+  question.
+
+**Owed.** Two traces, one per class above: the departure arm's
+reading along the sliver's long edge (why a cell `7e-5` long does not
+part a `1e-3`-rad wedge), and the distance path's lower bound beside a
+shared vertex at the floor. The tally that read both is in this
+lane's PR body: a split hook in `clearance::walk` and an arm tag at the
+two split sites, over the gate-log hook.
+
+## Traced, and closed (2026-12-16, lane `curved-traces`, MEASUREMENT ONLY)
+
+Each class was traced on main `3bd6ef169f` with the instrument PR 9474
+used: the gate-log hook and the split tally. A note of what
+`injective::first_order` read was added (presentations, near cells,
+each carrier arm's sign and sine, the exit), along with the axis
+`split_by` halved. For distance-path splits it adds the cells' box
+separation, their distance to each shared vertex and the angle between
+their normals. Each witness ran alone on hosted `probe.yml`, `sweep`,
+slow set:
+- 49920484658: `review_curved`'s sliver pose and the 6020 counterbore
+  pose, default ε;
+- 49920515548: the inflection ruling, `1e-12`;
+- 49920616524: the torus cap at `δ = 5e-7`, default ε.
+
+The probe branches are deleted. The verdicts match PR 9474's.
+
+**Class 1 is filed as its own row:**
+`a-thin-curved-sliver-holding-both-shared-edges-is-halved-along-its-length-until-its-cells-are-as-short-as-it-is-wide`
+(EMBEDWALK, P2, `design: true`).
+- On `review_curved`'s lens, neither face is presented while both
+  cells' balls hold both shared edges. The wall names `u` and the plane
+  names nothing, so `Refine::of` carries no axis. The metric rule then
+  halves the 0.3 m length about 41,000 times, until cells are
+  `7.3e-5` long, as short as the lens is wide.
+- Once a pair holds one edge, the carrier arm's sine reads `[≈0, θ]`,
+  because the first cut across lands on the lens's middle, where the
+  faces run parallel. The budget runs out at pair depth 26.
+- The torus cap is the second phase alone. Its strip's sine reaches
+  zero at the tube's top, and the walk halves along the 12.6 m circle.
+
+Three candidate readings are in that row, none chosen:
+1. a lens reading by curvature across two opposite zero sides;
+2. a `Local` read off something tighter than the cell's circumscribed
+   ball;
+3. axis rules only, the `(Some, Some)` case and EMBEDCONE's straddling
+   sine.
+
+**Class 2 points at EMBEDCORNER's
+`valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`**,
+with this trace added there as dated evidence. Both witnesses are a
+pair sharing a vertex alone whose faces leave it tangent:
+- **The 6020 counterbore.** The floor beyond the cut's tangent line
+  against the bore wall below the cut, gap about `1.7·s²` from `P`,
+  in band out to `7.7e-5`. The floor's cells are `6.9e-5` from `P`.
+- **The inflection ruling at `1e-12`.** `6v1` against `14v5` and
+  `10v5` at `25v1`. The same pairs read `Crosses` at `d ≈ 2.2e-13` in
+  other asks.
+
+In both, the cells' balls clear the vertex at the band, so `Near::of`
+is empty and the pair goes to distance, where the boxes' separation
+reads under Kε to the floor. That row's mechanism names this route,
+and its fix is EMBED's three-distances unit (PR 8408), on which it is
+parked. EMBEDWALK's
+`two-plane-faces-converging-on-the-lying-pyramids-corner-reach-the-depth-floor`
+is the plane–plane instance of the same shape.
+
+Nothing is left in this row, so it closes.

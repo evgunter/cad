@@ -20,7 +20,7 @@ Found in the review of PR 7920 (`one-end-rule-for-every-lane`) and by its fix pa
 
 `topo::boolean::reduce::end_owned_tangencies` sets aside a tangency window of `cross`'s refusal that reaches an end of the span whose vertex reads on the face, where the conic's belly across the plane is decided within the zero band (`bool_plane_end_tangency`). That is the end rule for a touch, with the belly as its run's certificate and the vertex's record as the end's.
 
-- Since the end rule, `cross` answers such a touch as the end's by its run (`planar_lane_rows::a_dip_within_the_band_beside_an_end_is_the_ends_touch`), so this reader is reached only by a tangency window the run's certificate did not certify: two roots the placement cannot part (`PlaceWhy::Together`), or a run whose greatest distance stands near the band's zero.
+- Since the end rule, `cross` answers such a touch as the end's by its run, or in a closed span's gap as each end's (`planar_lane_rows::a_dip_within_the_band_in_the_gap_is_each_ends_touch`), so this reader is reached only by a tangency window the run's certificate did not certify: two roots the placement cannot part (`PlaceWhy::Together`), or a run whose greatest distance stands near the band's zero.
 - Its premise differs from the face reading's guard: it asks that the end's vertex read on the face, where `face_reading::run_clear_of_boundary` asks that the face's boundary be clear of the run.
 
 ## What to decide

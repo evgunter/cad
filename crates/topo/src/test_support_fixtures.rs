@@ -616,6 +616,8 @@ pub fn identity_map<T: Real>(x: f64, y: f64, z: f64) -> Point3<T> {
 /// be outward-facing, in `tests/cube_doors_agree.rs` — which asserts
 /// each face's outward normal against the corners and so reads the
 /// composite rule rather than the profile alone.
+// pcurve-posture: Neither — grows a prism with `mvfs`/`mev`/`mef` and `set_face_surface`, every one
+// of them already sorted above; it attaches no pcurve of its own
 pub fn prism_ops<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     profile: &[(f64, f64)],
@@ -748,6 +750,26 @@ pub fn prism_ops<T: geom_core::Decide + crate::props::AtRestPolicy>(
         bottom,
         sides,
     }
+}
+
+/// A geometric quad prism (profile in x–y, extruded +z): planar Newell
+/// surfaces, certified chord-line carriers.
+///
+/// [`prism_ops`] at `f64` and `n = 4`,
+/// into a fresh body, keeping none of the operator keys — which is the
+/// whole of what the tests that build one need.
+#[cfg(test)]
+pub(crate) fn quad_prism(profile: &[(f64, f64); 4], height: f64, tol: Tol) -> Body<f64> {
+    let mut body = Body::<f64>::new();
+    prism_ops(
+        &mut body,
+        profile,
+        (0.0, height),
+        Point3::new,
+        FaceGeometry::Certified,
+        tol,
+    );
+    body
 }
 
 /// The unit square, counterclockwise viewed from +z — the profile the
@@ -1048,6 +1070,7 @@ pub fn computed_edge_channels<T: geom_core::Decide>(
 /// `upgrade_edges_to_intersections` review posture). Smooth edges
 /// (coplanar neighbors — collinear profile runs) keep their
 /// conventional chord, mirroring the pipeline's D2 split.
+// pcurve-posture: Completes — `set_edge_curve` per transverse edge, on that entry's terms
 pub fn describe_as_intersections<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     tol: Tol,
@@ -1252,6 +1275,7 @@ pub fn face_facing(body: &Body<f64>, facing: f64) -> crate::entity::FaceKey {
 
 /// [`mapped_cube`] into an EXISTING body (a second `mvfs` seeds a
 /// second solid — the hand-built self-intersection control's door).
+// pcurve-posture: Neither — `prism_ops` at the unit square then `describe_as_intersections`
 pub fn cube_into<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     map: impl Fn(f64, f64, f64) -> Point3<T>,
@@ -1310,6 +1334,8 @@ pub struct RingFaceOps {
 /// `rim` has at least three corners, in the membrane's outward-CCW
 /// order, and lies in the host face; nothing checks the order or the
 /// placement.
+// pcurve-posture: Neither — `mev_line`, `kemr` and `mef_chord`, every one of them already sorted
+// above
 pub fn plant_ring_face<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     at: HalfEdgeKey,
@@ -1367,6 +1393,7 @@ pub fn plant_ring_face<T: geom_core::Decide + crate::props::AtRestPolicy>(
 /// `kemr` so the vertex is left as an empty ring of the host, then one
 /// `mef` at that lone vertex along the circle. The host face is
 /// horizontal and holds the circle; nothing checks either.
+// pcurve-posture: Neither — `mev_line`, `kemr` and `mef`, every one of them already sorted above
 pub fn plant_disc_face<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     at: HalfEdgeKey,
@@ -1439,6 +1466,8 @@ pub struct HoleOps {
 /// Every face the hole adds inherits the entry face's surface key, as
 /// at [`plant_ring_face`]. `drops` has one point per rim corner and
 /// lies in `exit`; nothing checks the placement.
+// pcurve-posture: Neither — `plant_ring_face`, then `mev_line`, `mef_chord` and `kfmrh`, every one
+// of them already sorted above
 pub fn drill_hole<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     at: HalfEdgeKey,
@@ -1521,6 +1550,7 @@ pub fn drill_hole<T: geom_core::Decide + crate::props::AtRestPolicy>(
 ///
 /// If a face's outer loop is not a cycle, or its corners do not
 /// certify a plane at `tol`.
+// pcurve-posture: Neither — `set_face_surface` per face, on that entry's terms
 pub fn plane_every_face<T: geom_core::Decide>(body: &mut Body<T>, tol: Tol) {
     let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
     for face in faces {
@@ -1766,6 +1796,8 @@ pub enum CylKey {
 /// no validity promise on its own: the plane is an orphan surface
 /// until the rim edge naming it exists, and the `mev` that mints that
 /// edge is the op whose postcondition covers it.
+// pcurve-posture: Neither — a fixture builder composed of `Neither` operators, minting no row of
+// its own; `cyl_wall_sheet` is the door that runs the pass over what it grew
 pub fn cyl_wall_sheet_keyed<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     frame: CylFrame,
@@ -1782,6 +1814,8 @@ pub fn cyl_wall_sheet_keyed<T: geom_core::Decide + crate::props::AtRestPolicy>(
 /// chord, towards the arc's middle): an ELLIPSE carrier, described as
 /// the cylinder cut by that plane, over the azimuth less the window's
 /// middle, plus `π`. At `tilt = 0` the sheet is [`cyl_wall_sheet_keyed`]'s.
+// pcurve-posture: Neither — `cyl_wall_sheet_keyed` with its bottom rim tilted: the same `Neither`
+// operators, minting no row of its own
 pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     frame: CylFrame,
@@ -1952,6 +1986,8 @@ pub fn cyl_wall_sheet_tilted<T: geom_core::Decide + crate::props::AtRestPolicy>(
 ///
 /// Where the face has rings, a loop with no cycle, or no twin across
 /// its edges.
+// pcurve-posture: Maintains — a fixture setter: flips a sheet's face sense, then runs the pass over
+// the sheet
 pub fn set_sheet_sense<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     face: FaceKey,
@@ -2101,6 +2137,8 @@ pub enum Stored {
 /// result is a body for the readers that take stored geometry as it
 /// stands.
 #[cfg(feature = "test-support")]
+// pcurve-posture: Neither — a test-support door that restates the stored points, carriers and
+// surfaces and leaves every row as found; a row the new data stale is the tier-3 pass's to report
 pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> T) {
     for (_, point) in &mut body.points {
         *point = point.map(|x| map(Stored::Point, x));
@@ -2171,6 +2209,8 @@ pub(crate) fn unit_cyl_sheet(
 /// sense-false one: a row that reads which points the wall holds gives
 /// it a side with [`set_sheet_sense`], and [`unit_cyl_sheet`] is the
 /// spelling that writes one.
+// pcurve-posture: Maintains — a fixture builder: grows the sheet through `cyl_wall_sheet_keyed`,
+// then runs the pass over it
 pub fn cyl_wall_sheet<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     frame: CylFrame,
@@ -2275,6 +2315,7 @@ pub fn arc_chain_over_the_jump(
     let band = Band::linear(tol).unwrap();
     assert_eq!(crate::pcurves::validate_pcurves(&body, band), vec![]);
     let shift = |u| {
+        // chart-branch: maker — a fixture that states a wrong element for tier 3 to refuse
         crate::JointElement(crate::Deck {
             u,
             v: 0,

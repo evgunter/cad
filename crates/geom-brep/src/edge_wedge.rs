@@ -338,6 +338,8 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
         n: core::num::NonZeroU32,
     ) -> Self {
         let at = |i: u32| {
+            // period: angle — an angle by construction at f64, where Period::angle() would read the
+            // same τ
             let phase = core::f64::consts::TAU * (f64::from(i) / f64::from(n.get()));
             // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
             //   place: a fixed station of a rim's uniform-phase schedule (WedgeWalk::around_circle)
@@ -345,6 +347,8 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
         };
         let phase = |i: u32| Station::on(circle, at(i));
         Self {
+            // period: angle — an angle by construction at f64, where Period::angle() would read the
+            // same τ
             plus,
             minus,
             carrier: circle,
@@ -839,6 +843,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
             // refused there (a normal not bounded from zero) is not cut
             // again for nothing.
             let mut bounded_before = true;
+            // any-climb: pin — a_spline_cylinder_bounds_its_rim_as_its_analytic_twin
             let climbed = climb(
                 Answering::Any,
                 crate::CellResolution::LADDER.into_iter().enumerate(),

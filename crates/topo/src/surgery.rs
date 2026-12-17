@@ -302,6 +302,7 @@ impl<T: Real> Body<T> {
     /// The door [`Construct::begin_surgery`](crate::construction::Construct::begin_surgery) forwards to;
     /// documented there.
     #[must_use = "a scope that is opened and immediately dropped silences nothing"]
+    // pcurve-posture: Neither — opens a debug-only surgery scope: no arena key, no pcurve row
     pub(crate) fn begin_surgery(&mut self) -> Surgery<'_, T> {
         #[cfg(debug_assertions)]
         self.surgery.open();
@@ -586,7 +587,7 @@ pub(crate) mod tests {
 
     /// A cube, built through the operators, tier-1 valid.
     fn cube() -> Body<f64> {
-        crate::splitting::reassembly::quad_prism(
+        crate::test_support_fixtures::quad_prism(
             &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
             1.0,
             Tol::witness(),

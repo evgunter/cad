@@ -1143,6 +1143,9 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// of them; [`EulerOpError::ClassUnheld`] where neither record holds
     /// the other face's cells ([`mint`]); the re-chart's
     /// ([`Body::one_record`]).
+    // pcurve-posture: Transfers — `set_face_surfaces_describing`'s move of a smooth join's moved
+    // faces onto the kept record (`one_record`), on its terms: the moved faces' rows are dropped
+    // where the two charts differ, for the caller's re-mint
     pub fn one_record_across(
         &mut self,
         verdict: SmoothAcross,

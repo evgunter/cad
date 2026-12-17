@@ -1178,6 +1178,7 @@ fn sphere_window_read<T: geom_brep::ScalarLanes>(
         Ok((trim, unit))
     })?;
     let pole = |sign: T| (sign * radius.get(), T::zero());
+    // atan2: chart — the chart's own closed form
     let latitude = |(h, rho): (T, T)| h.atan2(rho);
     let lat = ParamWindow::new(
         latitude(trim.south.unwrap_or_else(|| pole(T::zero() - T::one()))),
@@ -2063,7 +2064,7 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
 /// `cover_over` directly: `boolean::zip`'s one-vertex seam (the ball of its
 /// span) and `rim_wedge`'s rim (a whole turn of its circle). Read alone by a reader that holds a lifted carrier and
 /// span with no edge record behind them (`cell_region`'s boundary arcs,
-/// through `splitting::containment::arc_distance_floor`, and the
+/// through `containment::arc_distance_floor`, and the
 /// clearance sweep's face boundary, `clearance::boundary_of`), which
 /// reads its ends as vertices of its own.
 ///

@@ -240,6 +240,7 @@ pub fn implicit_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> {
             // w/ρ poisons on the axis (0/0) — including the apex, where
             // no tangent plane exists (honest, per the module docs).
             let w_hat = w.normalize();
+            // copysign-mint: asked — the cone gradient's nappe, the sign of the axial offset h
             w_hat * c_a - axis * s_a.copysign(h)
         }
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {

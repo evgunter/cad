@@ -854,14 +854,26 @@ impl MemberFault {
     /// The evaluation's refusal of a family reaching these indices, the
     /// one place the kernel words it.
     #[must_use]
+    // failure-read: admitted — `MemberFault::node_error` is a slot fault's own method of the same
+    // name, speaking the refusal a family over unlistable indices gets; its slot row saying the
+    // node's words a second time is
+    // `work/chrome/a-family-slots-member-fault-repeats-the-nodes-failure-words-in-properties.md`
     pub fn node_error(self) -> NodeErrorKind {
         match self {
             Self::Unrelated(a, b) => NodeErrorKind::TwoBinders { a, b },
+            // failure-read: admitted — `MemberFault::node_error` is a slot fault's own method of
+            // the same name, speaking the refusal a family over unlistable indices gets; its slot
+            // row saying the node's words a second time is
+            // `work/chrome/a-family-slots-member-fault-repeats-the-nodes-failure-words-in-properties.md`
             Self::Count(fault) => fault.node_error(),
         }
     }
 
     fn slot_fault(self, doc: &Doc<ProfileProgram>) -> SlotFault {
+        // failure-read: admitted — `MemberFault::node_error` is a slot fault's own method of the
+        // same name, speaking the refusal a family over unlistable indices gets; its slot row
+        // saying the node's words a second time is
+        // `work/chrome/a-family-slots-member-fault-repeats-the-nodes-failure-words-in-properties.md`
         let said = crate::tree::said(&spoken_by(&self.clone().node_error(), doc));
         SlotFault::Members {
             fault: Box::new(self),
@@ -901,6 +913,9 @@ impl pncad::document::Say for SlotFault {
 
 impl core::fmt::Display for SlotFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, pncad::document::Speaker::TAG, f)
     }
 }

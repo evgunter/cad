@@ -765,6 +765,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
             // (`split_edge_at`), so coincident line edges reach this
             // site between the same two points, their chords bit-equal.
             let arm = mentions[i].arm.min(mentions[j].arm);
+            // question-mark: not-a-search — recl_edges classifies every mention pair.
             if !used[j]
                 && parallel_same_as(mentions[i].dir, mentions[j].dir, arm, RAY_COLLINEAR, band)?
             {
@@ -776,6 +777,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
         // one ray only if every pair reads so.
         for (p, &m) in group.iter().enumerate().skip(1) {
             for &n in &group[p + 1..] {
+                // question-mark: not-a-search — recl_edges classifies every mention pair.
                 if !parallel_same_as(m.dir, n.dir, m.arm.min(n.arm), RAY_COLLINEAR, band)? {
                     return Err(BooleanError::ClassificationInvariant {
                         what: "a ray event's directions are each on the seed's ray but not \
@@ -921,6 +923,7 @@ pub(super) fn recl_edges<T: crate::props::AtRestPolicy>(
                         None
                     };
                     match face {
+                        // question-mark: not-a-search — recl_edges classifies every mention pair.
                         Some(face) if face.datum.holds_line(line.0, line.1, band)? => {
                             folded.push(face);
                         }

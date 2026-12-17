@@ -222,9 +222,9 @@ use std::sync::Arc;
 
 use geom::SurfaceKind;
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
-use geom_brep::ladder::{Answering, Climb, Kept, Rung, climb, decided};
 use geom_brep::{EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, Nappe, SurfacePair};
 use geom_core::k_stats::decide;
+use geom_core::ladder::{Answering, Climb, Kept, Rung, climb, decided};
 use geom_core::{
     Affine3, Band, BandError, COINCIDENCE_RECOURSE, Decide, Decided, Indeterminate,
     KERNEL_DEFECT_ENDING, KERNEL_OR_FILE_DEFECT_ENDING, MOVE_RECOURSE, Margin, NOT_YET_ENDING,
@@ -946,7 +946,7 @@ impl<T: Real> ReplaceFaceError<T> {
         self.refusal()
     }
 
-    /// **This refusal's standing** ([`geom_brep::ladder::Refusal`]), each
+    /// **This refusal's standing** ([`geom_core::ladder::Refusal`]), each
     /// variant's `[failure.taxonomy]` row as its doc states it:
     /// [`Escalated`](Self::Escalated), row 1(b), is kept by its margin and
     /// [`ReanchorInconclusive`](Self::ReanchorInconclusive) as unsettled;
@@ -964,13 +964,13 @@ impl<T: Real> ReplaceFaceError<T> {
     ///
     /// # Errors
     ///
-    /// [`geom_brep::ladder::Aborts`] for an invalid input, a kernel or
+    /// [`geom_core::ladder::Aborts`] for an invalid input, a kernel or
     /// stored-data fault and a payload that mixes classes.
-    pub(crate) fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
+    pub(crate) fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         match self {
-            Self::Escalated { source } => Ok(geom_brep::ladder::Refusal::Margin(*source)),
+            Self::Escalated { source } => Ok(geom_core::ladder::Refusal::Margin(*source)),
             Self::EdgeUncovered { source, .. } => source.refusal(),
-            Self::ReanchorInconclusive { .. } => Ok(geom_brep::ladder::Refusal::Unsettled),
+            Self::ReanchorInconclusive { .. } => Ok(geom_core::ladder::Refusal::Unsettled),
             Self::ApproxLaneUnsupported { .. }
             | Self::NeighborPairUnroutable { .. }
             | Self::NeighborPoseUnroutable { .. }
@@ -982,7 +982,7 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::VertexBeyondRange { .. }
             | Self::NurbsLaneUnsupported { .. }
             | Self::TogetherAxialUnsupported { .. }
-            | Self::TogetherAxialMeetingLine { .. } => Ok(geom_brep::ladder::Refusal::Limit),
+            | Self::TogetherAxialMeetingLine { .. } => Ok(geom_core::ladder::Refusal::Limit),
             // An over-range offset is a limit (DESIGN `[sizes]` Q6): the
             // offset's radius past the range, and a section's size past
             // it, take the inner refusal's own standing. Every other
@@ -1040,7 +1040,7 @@ impl<T: Real> ReplaceFaceError<T> {
             | Self::TogetherAxialEdge { .. }
             | Self::TogetherConicArc { .. }
             | Self::Op { .. }
-            | Self::Join { .. } => Err(geom_brep::ladder::Aborts),
+            | Self::Join { .. } => Err(geom_core::ladder::Aborts),
         }
     }
 
@@ -1070,6 +1070,8 @@ impl<T: Real> ReplaceFaceError<T> {
             // The fit door's meter ends at a build at every door that
             // reads the replacement's refusal.
             Self::Fit { error, .. } => {
+                // reads-at: build — the fit door's meter ends at a build at every door that reads
+                // the replacement
                 write!(f, "{}", read_at(error, geom_brep::recourse::at_build(at)))
             }
             // The row is read off the face's own fitted surface: a row
@@ -1749,6 +1751,7 @@ struct EdgePlan<T: Real> {
 /// fit door's, the apex-window predicate, the C5 routing boundary, the
 /// carrier lanes' scope, a re-derivation the attach layer's
 /// certification rejects, and a clone that does not validate.
+// pcurve-posture: Transfers — the one-face spelling of `replace_faces_offset`, on its terms
 pub fn replace_face_offset<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     face: FaceKey,
@@ -1791,6 +1794,8 @@ pub fn replace_face_offset<T: Decide + crate::props::AtRestPolicy>(
 ///
 /// [`ReplaceFaceError`] — [`replace_face_offset`]'s, plus the group
 /// gates.
+// pcurve-posture: Transfers — drops the rows of every edge ending at a vertex it moves, and
+// re-charts through `set_face_surfaces_describing`, on that entry's terms
 pub fn replace_faces_offset<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     faces: &[FaceKey],
@@ -2350,6 +2355,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
                 Nappe::Opening => (v_min, T::one()),
                 Nappe::Mirror => (v_max, -T::one()),
             };
+            // question-mark: not-a-search — every move's apex nappe is needed.
             match decide("offset_apex_nappe", Margin::of(v_near * sense), band).map_err(esc)? {
                 Sign::Positive => {}
                 Sign::Zero | Sign::Negative => {
@@ -2364,6 +2370,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             // `inf(v-window) + d·cot α > 0` on the opening nappe, and its
             // mirror on the other — one margin, signed by the nappe.
             let realized = (v_near + shift) * sense;
+            // question-mark: not-a-search — every move's apex window is needed.
             match decide("offset_apex_window", Margin::of(realized), band).map_err(esc)? {
                 Sign::Positive => {}
                 Sign::Zero | Sign::Negative => {
@@ -3675,6 +3682,7 @@ fn carried_alike<T: Decide>(
     // ([`climb`], [`Answering::Any`]): an escalation on one side is kept,
     // and refuses only where the other side has an image.
     let (mut on_a, mut on_b) = (None, None);
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let unwitnessed = climb(
         Answering::Any,
         [(a, &mut on_a), (b, &mut on_b)],
@@ -4623,6 +4631,7 @@ fn gaps_apart<T: Decide>(
     tol: Tol,
     band: Band,
 ) -> Result<Option<(usize, T)>, Indeterminate> {
+    // any-climb: pin — a_pair_past_eps_answers_past_a_pair_in_band
     climb(
         Answering::Any,
         gaps.iter().copied().enumerate(),
@@ -7869,7 +7878,7 @@ mod from_computed_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod refusal_rows {
-    use geom_brep::ladder::{Aborts, Refusal};
+    use geom_core::ladder::{Aborts, Refusal};
 
     use super::ReplaceFaceError;
     use crate::entity::FaceKey;

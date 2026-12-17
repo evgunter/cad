@@ -2674,6 +2674,7 @@ fn face_boundary_meets<T: geom_brep::ScalarLanes + Bounds>(
 ) -> bool {
     let view = body.proven_face(face);
     for member in view.boundary() {
+        // loop-discard: unaudited — no arm that asks the same question of the same pair is named
         let BoundaryMember::Edge { edge, .. } = member else {
             continue;
         };
@@ -5227,9 +5228,19 @@ fn carried<T: Decide + AtRestPolicy>(
                     Some(Already::Structure) => {}
                     Some(Already::Decided(k)) => cites = cites.union(&Cites::decided(k)),
                     None => {
-                        let margin = minted_meeting(body, l.at, band)?;
-                        let k =
-                            met_at_the_door(pending, [(side, cells[0]), (side, cells[1])], margin);
+                        let (margin, site) = match l.meeting {
+                            Some(met) => (met.margin, crate::DecisionSite::MintedEdgesMeet),
+                            None => (
+                                minted_meeting(body, l.at, band)?,
+                                crate::DecisionSite::VertexFusion,
+                            ),
+                        };
+                        let k = met_at_the_door(
+                            pending,
+                            [(side, cells[0]), (side, cells[1])],
+                            margin,
+                            site,
+                        );
                         cites = cites.union(&Cites::decided(k));
                     }
                 }
@@ -5806,7 +5817,7 @@ fn cite_rows(
             cells,
             more,
             relation,
-            site: crate::DecisionSite::VertexFusion,
+            site: row.site,
             margin,
             discharge: crate::Discharge::of(margin),
         });
@@ -6300,6 +6311,36 @@ impl Chains {
                 .filter(|(x, y, _)| on_chain(x, y) || on_chain(y, x))
                 .flat_map(|(_, _, c)| c.iter()),
         )
+    }
+}
+
+#[cfg(test)]
+mod met_at_the_door_rows {
+    use super::{Cell, Operand, PendingRow, met_at_the_door};
+    use crate::DecisionSite;
+    use geom_core::MarginDiag;
+
+    /// **The door folds a meeting into a row only within one site.** The
+    /// same two cells met twice at one site are one row, whichever order
+    /// they come in; met at another site they are a row of their own.
+    /// Red where a minted edges' meeting folds into a vertex fusion of
+    /// the same cells, which would cite it under the wrong site.
+    #[test]
+    fn a_meeting_folds_into_a_row_only_at_its_own_site() {
+        let mut keys = slotmap::SlotMap::<crate::FaceKey, ()>::with_key();
+        let (f, g) = (keys.insert(()), keys.insert(()));
+        let cells = [(Operand::A, Cell::Face(f)), (Operand::A, Cell::Face(g))];
+        let swapped = [cells[1], cells[0]];
+        let margin = MarginDiag::value(0.0);
+        let mut pending: Vec<PendingRow> = Vec::new();
+        let a = met_at_the_door(&mut pending, cells, margin, DecisionSite::MintedEdgesMeet);
+        let b = met_at_the_door(&mut pending, swapped, margin, DecisionSite::MintedEdgesMeet);
+        let c = met_at_the_door(&mut pending, cells, margin, DecisionSite::VertexFusion);
+        assert_eq!(a, b, "one site, either order: one row");
+        assert_ne!(a, c, "another site: a row of its own");
+        assert_eq!(pending.len(), 2, "two rows: {pending:?}");
+        assert_eq!(pending[a as usize].site, DecisionSite::MintedEdgesMeet);
+        assert_eq!(pending[c as usize].site, DecisionSite::VertexFusion);
     }
 }
 
@@ -6824,9 +6865,12 @@ fn met_at_the_door(
     pending: &mut Vec<PendingRow>,
     cells: [End; 2],
     margin: geom_core::MarginDiag,
+    site: crate::DecisionSite,
 ) -> u32 {
     let same = |p: &PendingRow| {
-        p.relation == crate::Relation::Meet && (p.cells == cells || p.cells == [cells[1], cells[0]])
+        p.relation == crate::Relation::Meet
+            && p.site == site
+            && (p.cells == cells || p.cells == [cells[1], cells[0]])
     };
     let k = match pending.iter().position(same) {
         Some(k) => {
@@ -6839,6 +6883,7 @@ fn met_at_the_door(
                 cells,
                 relation: crate::Relation::Meet,
                 margin: Some(margin),
+                site,
             });
             pending.len() - 1
         }
@@ -6850,12 +6895,19 @@ fn met_at_the_door(
 /// cells meet by**, decided at the carry's door: two vertices by their
 /// gap ([`vertices_meet`]), a vertex inside an edge by the census's own
 /// reading of a vertex on an edge's interior
-/// ([`crate::census::on_edge_interior_margin`]).
+/// ([`crate::census::on_edge_interior_margin`]). Two minted edges the
+/// carry read meeting at one point take the margin that reading decided
+/// ([`super::records::Landing::meeting`]) and do not come here. Two that
+/// reach here are a conventional vertex read as its closed edge beside
+/// an edge the reading put along it, a minted meeting by the vertex
+/// alone with no point the reading names: no arm reads them, and they
+/// refuse `JoinDesync` (`work/heldrecords/a-conventional-vertex-read-along-a-minted-edge-refuses-as-a-kernel-defect.md`).
 ///
 /// # Errors
 ///
 /// As [`vertices_meet`]; [`BooleanError::JoinDesync`] for a meeting
-/// that is neither, or one this reading does not put on the other cell.
+/// that is none of these, or one this reading does not put where the
+/// carry did.
 /// The carry's placement confirmed the landing by this same reading at
 /// `band`, and refused it `Unread` wherever the reading escalated, so a
 /// vertex on an edge the door reads otherwise is a kernel defect.
@@ -6896,7 +6948,7 @@ fn minted_meeting<T: geom::StoresFoot>(
         }
         _ => Err(desync(
             "two cells the boolean minted on a carried record meet at a point that is \
-             neither two vertices nor a vertex inside an edge",
+             neither two vertices, a vertex inside an edge, nor two edges the carry read",
         )),
     }
 }
@@ -8843,6 +8895,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         // below, so the turn about `w` from one to the other is in
         // `(0, π]`: the cross term's sign is known, and where both ends
         // are poles it is a rounded zero of either sign.
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         let span = w.dot(u_arc.cross(to_hi)).abs().atan2(u_arc.dot(to_hi));
         let carrier = geom::Curve3::Circle(geom::Circle::new(
             meridian_arc(cut.center, k_dir.reversed(), p_lo - cut.center, band).map_err(
@@ -9432,6 +9485,7 @@ fn fallback_fates<T: Decide + AtRestPolicy>(
                     face,
                     by: fe.kept,
                     kind: e.kind(),
+                    // reads-at: build — an uncut face's cause is the Boolean's, read at its build
                     what: e.render(geom_brep::recourse::Reading::Build),
                 }));
             }
@@ -9996,8 +10050,8 @@ mod tests {
         );
     }
     use crate::boolean::{BooleanDecision, BooleanError, LeverArm};
-    use crate::splitting::reassembly::quad_prism;
     use crate::test_support::finished;
+    use crate::test_support_fixtures::quad_prism;
 
     /// The result gate refuses a scaffold at rest: a box whose chords
     /// were never described is a closed solid (tiers 1 and 2 pass), and

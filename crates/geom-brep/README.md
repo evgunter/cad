@@ -1556,7 +1556,15 @@ once by the face's placement, at a point decided clear of every boundary
 curve. A root joined to a span end by a run everywhere decided on the
 other object is that end's meeting, whatever its chord to the end; a
 root near an end with no such run, its chord to the end in the band's
-gap, escalates. A window whose region on the
+gap, escalates. A root's run to an end is the arc of the carrier
+between them that passes no other end, the same arc however the root's
+parameter is named, so no answer rests on which copy names it: on an
+open carrier a root past an end has one run, to that end; on a closed
+one a root inside the span has the span's two parts, and a root in the
+gap the span leaves has the gap's two halves. A root inside the span
+joined to both ends is neither end's, the span being on the other
+object from end to end, and stands where its chords put it; a root in
+the gap joined to both is the meeting of each. A window whose region on the
 surface the face's own placement certifies wholly outside the face,
 with no boundary of the face reaching it, holds no point of the face;
 any other window, less the stretches of the boundary meetings at the
@@ -1568,7 +1576,13 @@ the pose reads a graze's place by, its run read on a plane, a sphere, a
 cylinder and a ring torus by `curve_face::carrier_distance::run_on` and
 on no cone or spline surface; a root so joined is `OnSpan::Joined`, its
 run with it, so a root `50ε` inside the span from an end `0.5ε` off the
-surface is that end's meeting and no inside one. Two spans' meetings
+surface is that end's meeting and no inside one. The root is read on the
+turn from the span's start (`Span::on_turn`), its sides deciding its
+region; where a side is undecided it is read in each region that side
+allows and answered where they agree, else it escalates on the side.
+Each joined end's run is a `curve_pair::EndRun`, the one door `cross`
+and `topo`'s `face_reading` take a joined root's extent from. A whole
+turn is read by the turn rule (`Period::whole_turn`). Two spans' meetings
 take the rule too (`curve_pair::meet`): a meeting inside one span that a
 run of it, from an end holding a meeting, joins to that end, the run
 certified on the other span's carrier (a line or a circle,

@@ -86,6 +86,8 @@ use crate::replace_face::{OffsetOutcome, ReplaceFaceError};
 /// [`ReplaceFaceError::TogetherPartialSet`]), then every refusal of
 /// [`crate::replace_faces_offset`]'s past its group gates, raised for
 /// whichever chart, edge or corner it is about.
+// pcurve-posture: Transfers — runs `replace_faces_offset`'s body over every moving chart; with
+// nothing moving it adopts a joined clone, on `join_edges`' terms
 pub fn offset_surfaces_together<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     moves: &[ChartMove<T>],

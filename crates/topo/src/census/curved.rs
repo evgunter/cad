@@ -650,24 +650,61 @@ fn interior_meeting<T: geom::StoresFoot>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Option<Interior<T>>> {
-    let interior = |points: &[Meeting<T>], shared: Option<_>| {
-        points.iter().find_map(|m| match (m.on_a, m.on_b) {
-            (Hit::On { t: ta, margin }, Hit::On { t: tb, .. }) => Some(Interior {
-                point: m.point,
-                margin,
-                params: (ta, tb),
-                overlap: shared.is_some(),
-            }),
-            _ => None,
-        })
+    meetings_of(body, ra, rb, band, errors).map(|(all, _)| all.into_iter().next())
+}
+
+/// **Every meeting [`meet_unlogged`] places on both of `a`'s and `b`'s
+/// interiors**, read as [`interiors_meeting`] reads the first, and
+/// whether the reading settled ([`meetings_of`]). `None` where a
+/// decision escalated or an edge is not read (pushed).
+pub(super) fn interior_meetings<T: geom::StoresFoot>(
+    body: &Body<T>,
+    a: EdgeKey,
+    b: EdgeKey,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> Option<(Vec<Interior<T>>, bool)> {
+    let ra = read(body, a, band, errors)?;
+    let rb = read(body, b, band, errors)?;
+    meetings_of(body, &ra, &rb, band, errors)
+}
+
+/// The meetings on two read edges' interiors, in the order the meeting
+/// lists them, and whether it settled: `false` where it refused after
+/// placing some, so the list need not be all of them. A refusal that
+/// placed none is pushed, and reads `None`.
+fn meetings_of<T: geom::StoresFoot>(
+    body: &Body<T>,
+    ra: &Read<T>,
+    rb: &Read<T>,
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> Option<(Vec<Interior<T>>, bool)> {
+    let all = |points: &[Meeting<T>], shared: Option<_>| -> Vec<Interior<T>> {
+        let overlap = shared.is_some();
+        points
+            .iter()
+            .filter_map(|m| match (m.on_a, m.on_b) {
+                (Hit::On { t: ta, margin }, Hit::On { t: tb, .. }) => Some(Interior {
+                    point: m.point,
+                    margin,
+                    params: (ta, tb),
+                    overlap,
+                }),
+                _ => None,
+            })
+            .collect()
     };
     let (a, b) = joined((span(body, ra), ra.ends), (span(body, rb), rb.ends), band);
     let refusal = match meet_unlogged(&a, &b, band) {
-        Ok(met) => return Some(interior(&met.points, met.shared)),
-        Err(refusal) => match interior(&refusal.found, refusal.shared) {
-            Some(found) => return Some(Some(found)),
-            None => refusal,
-        },
+        Ok(met) => return Some((all(&met.points, met.shared), true)),
+        Err(refusal) => {
+            let found = all(&refusal.found, refusal.shared);
+            if !found.is_empty() {
+                return Some((found, false));
+            }
+            refusal
+        }
     };
     let why = match meeting_unread(
         refusal.fault,
@@ -792,7 +829,7 @@ mod tests {
     /// ([`geom_brep::curve_pair::MeetUnread`]), the cause renders the
     /// reading and the reason's sentence (a pose its own phrase), and a
     /// person reads the recourse its standing gives
-    /// ([`geom_brep::ladder::Refusal::recourse`]): the kernel limit's
+    /// ([`geom_core::ladder::Refusal::recourse`]): the kernel limit's
     /// lever for a reading a coarser band or a budget may settle, moving
     /// the geometry for one in band (a cone's apex), and no way through
     /// yet for one not built, or a crease's mixed payload not yet split. Red where a sentence or recourse is rewritten or swapped,
