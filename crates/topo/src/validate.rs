@@ -2378,6 +2378,46 @@ pub enum ValidationError {
         /// its recourse.
         why: crate::link::TouchUnread,
     },
+    /// **The at-rest gate: the boundary meets itself off its records.**
+    /// The body-level injectivity question
+    /// ([`crate::clearance::embedded`]) found, and its verifier
+    /// confirmed, two points of the boundary that are not one point of
+    /// it within the band of each other, on faces that share no cell
+    /// there and no recorded contact (`[topology.tiers]`).
+    BoundaryMeetsItself {
+        /// The face holding the first point, then the face holding the
+        /// second: the same face where one face folds through itself.
+        faces: [FaceKey; 2],
+        /// The two points, each as a `(u, v)` of its face's stored chart.
+        stations: [(f64, f64); 2],
+        /// The two points, as coordinates, and how far apart they are at
+        /// most.
+        witness: String,
+    },
+    /// **The at-rest gate could not certify the boundary embedded.** The
+    /// body-level injectivity question refused: a budget, a carrier it
+    /// does not read, or a touching pair no local certificate
+    /// discharged. Never read as embedded.
+    EmbeddingUncertified {
+        /// The engine's refusal, verbatim.
+        refusal: crate::clearance::EngineRefusal,
+        /// The width that blocked it: the family's or the cell's.
+        width: crate::clearance::BlockingWidth,
+    },
+    /// **The at-rest gate cannot read a contact a solid records between
+    /// two of its own cells as a tie** (`[topology.tiers]`, the finished
+    /// body): the injectivity question has no reading yet for a tie of
+    /// this kind, or the census holds the record on its citation alone,
+    /// so the solid refuses rather than read Ok unread.
+    SelfContactUnread {
+        /// The solid.
+        solid: SolidKey,
+        /// The record's two cells.
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        cells: [crate::Cell; 2],
+        /// Why it is no tie the question reads.
+        kind: UnreadTie,
+    },
     /// Tier 3′: the census read a point at an arc's end that lies
     /// definitely off both of its edge's corners, on a body tier 3 passed
     /// at the same band, which pins every carrier end within the zero
@@ -2948,6 +2988,140 @@ impl fmt::Display for CensusContact {
                 "two faces lying against each other (a {} contact)",
                 finding.pair.class.name()
             ),
+        }
+    }
+}
+
+/// **Why a contact record inside one solid is no tie the injectivity
+/// question reads** ([`ValidationError::SelfContactUnread`]): a kind it
+/// has no reading for yet, each retiring as it gets one, or a record the
+/// census holds on its citation alone. The question reads two vertices
+/// at one point as one shared vertex, a vertex inside a planar face, or
+/// inside a line edge between planar faces, as one shared vertex with the
+/// point it rests on, two line edges end to end on one segment as one
+/// shared edge, and two line edges between planar faces along part of
+/// one line as one shared edge over the span they share.
+///
+/// **Not carried to the façade's curated list, by decision**
+/// (`scripts/payload-rung-sweep.py` names this rung, and its
+/// disposition table cites this paragraph). A Rust caller names and
+/// matches it through `pncad::topo`; what the prelude would add is the
+/// CUR3 matchability row over a new payload and a Python word for the
+/// tie's kind, both the façade crate's to write. The falsifier is a
+/// Python caller that must branch on which kind of self-contact went
+/// unread, rather than read it off the sentence; when the façade
+/// carries it, delete this paragraph and the disposition row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnreadTie {
+    /// The census has no lane that reads the record: held on its
+    /// citation, it states no tie.
+    Held,
+    /// A vertex on the interior of an edge that is no line between two
+    /// planar faces: the question cuts only such an edge's rim.
+    VertexEdgeOffPlanes,
+    /// A vertex on a curved face's interior: the question punctures only
+    /// a planar face.
+    VertexCurvedFace,
+    /// A vertex on the interior of a line edge that a record ties end to
+    /// end to another: the edge is read as one with the other, and is
+    /// not cut.
+    VertexTiedEdge,
+    /// A point meeting of two edge interiors (a crossing, or a touch: a
+    /// line tangent to an arc, say) whose record cites no meeting decision
+    /// the gate reads.
+    EdgeCrossing,
+    /// Two line edges along part of one line whose records name more than
+    /// two ends of the span they share: no reading of one span. Two
+    /// segments' overlap has two ends, so only records that contradict
+    /// each other name a third; it refuses rather than pick two.
+    EdgeSpan,
+    /// Two edges whose record the census, read again at the tie, finds
+    /// neither meeting at a point nor overlapping, or cannot decide: no
+    /// reading of the meeting the record states.
+    EdgeMeetingUnread,
+    /// Two line edges along part of one line where an end of the span
+    /// they share is named by no record or key: an end of one edge inside
+    /// the other that no vertex–edge record states, or an end of each at
+    /// one point that no vertex, point key or vertex–vertex record joins.
+    /// A tie is never inferred from where a vertex lies.
+    EdgeSpanEndUnrecorded,
+    /// Two edges along part of one line where either is no line between
+    /// two planar faces: the question cuts and ties only such edges.
+    EdgeSpanOffPlanes,
+    /// Two line edges along part of one line where either is tied end to
+    /// end to another edge: the edge is read as one with the other, and is
+    /// not cut.
+    EdgeSpanOnTiedEdge,
+    /// Two edges along one curve.
+    EdgeCurve,
+    /// Two line edges end to end that the class of tied edges names as
+    /// one, but no record of their own states: a tie is never inferred
+    /// from two others.
+    EdgeUnrecordedPair,
+    /// A line edge along a planar face's interior that is not one
+    /// overlap: its records name more than two ends of it, or it lies in
+    /// the face over more or fewer than one cell (an edge leaving and
+    /// entering the face again, across a notch of its rim), or the cuts
+    /// between its cells do not read. One overlap is read.
+    EdgeFace,
+    /// An edge along part of a face's interior where the edge is no line
+    /// between planar faces or the face is not planar.
+    EdgeFaceOffPlanes,
+    /// A line edge along part of a planar face's interior where an end of
+    /// the overlap is named by no record or key. A tie is never inferred
+    /// from where a vertex lies.
+    EdgeFaceEndUnrecorded,
+    /// A line edge along part of a planar face's interior whose overlap
+    /// ends where it crosses an edge of the face's boundary, a point
+    /// inside both that no record names as a vertex.
+    EdgeFaceAcrossRim,
+    /// A line edge along part of a planar face's interior that another tie
+    /// already reads as pieces of a class (end to end, or along a span).
+    EdgeFaceOnTiedEdge,
+    /// Two faces whose interiors meet.
+    FaceFace,
+}
+
+impl UnreadTie {
+    /// The tie's kind in words.
+    #[must_use]
+    pub const fn words(self) -> &'static str {
+        match self {
+            Self::Held => "a contact no census lane reads, held on its citation",
+            Self::VertexEdgeOffPlanes => "a vertex on an edge that is no line between planar faces",
+            Self::VertexCurvedFace => "a vertex on a curved face",
+            Self::VertexTiedEdge => "a vertex on an edge tied end to end to another",
+            Self::EdgeCrossing => {
+                "a point meeting of two edge interiors whose record cites no meeting decision the \
+                 gate reads"
+            }
+            Self::EdgeSpan => {
+                "two edges along part of one line whose records name more than two ends of it"
+            }
+            Self::EdgeMeetingUnread => "two edges whose meeting is not read at the tie",
+            Self::EdgeSpanEndUnrecorded => {
+                "two edges along part of one line where no record names an end of it"
+            }
+            Self::EdgeSpanOffPlanes => {
+                "two edges along part of one line where an edge is no line between planar faces"
+            }
+            Self::EdgeSpanOnTiedEdge => {
+                "two edges along part of one line where an edge is tied end to end to another"
+            }
+            Self::EdgeCurve => "two edges along one curve",
+            Self::EdgeUnrecordedPair => "two edges on one segment that no record of their own ties",
+            Self::EdgeFace => "an edge on a face that is not one overlap",
+            Self::EdgeFaceOffPlanes => {
+                "an edge on a face where the edge is no line between planar faces or the face is curved"
+            }
+            Self::EdgeFaceEndUnrecorded => "an edge on a face where no record names an end of it",
+            Self::EdgeFaceAcrossRim => {
+                "an edge on a face crossing the face's boundary inside an edge"
+            }
+            Self::EdgeFaceOnTiedEdge => {
+                "an edge on a face where the edge is already tied to another"
+            }
+            Self::FaceFace => "two faces against each other",
         }
     }
 }
@@ -5831,6 +6005,31 @@ impl ValidationError {
                  material is undecided: {}",
                 why.sentence()
             ),
+            Self::BoundaryMeetsItself { witness, .. } => write!(
+                f,
+                "two faces meet at {witness}, off every edge and vertex they share and every \
+                 recorded contact, so the boundary crosses itself. Recourse: change the \
+                 construction so those faces stay apart"
+            ),
+            Self::SelfContactUnread { kind, .. } => write!(
+                f,
+                "a part touches itself where an operation recorded it does ({}), and whether \
+                 its boundary is embedded beside such a contact is not yet read. {}",
+                kind.words(),
+                geom_core::KERNEL_LIMIT_RECOURSE
+            ),
+            Self::EmbeddingUncertified { refusal, width } => write!(
+                f,
+                "whether the boundary meets itself is undecided: {}. {}",
+                embedding_refusal_words(refusal),
+                match width {
+                    crate::clearance::BlockingWidth::Family => {
+                        "The parameter box holds the body wider than the band. Recourse: narrow \
+                         the parameter box"
+                    }
+                    crate::clearance::BlockingWidth::Cell => geom_core::KERNEL_LIMIT_RECOURSE,
+                }
+            ),
             Self::InstanceInterference { .. } => write!(
                 f,
                 "two instances overlap: a corner of one lies inside the other \
@@ -6199,6 +6398,15 @@ impl ValidationError {
             | Self::SheetApexReached { .. }
             | Self::SessionBoxUnshown { .. }
             | Self::CensusLaneUnsupported { .. } => Ok(Refusal::Limit),
+            // The at-rest gate's: an engine refusal of the embedding
+            // question ends as its blocking width says (the family's: a
+            // narrower parameter box; the cell's: the kernel limit), and a
+            // self-contact no tie reads ends at the kernel limit.
+            Self::EmbeddingUncertified { width, .. } => match width {
+                crate::clearance::BlockingWidth::Family => Ok(Refusal::InBand),
+                crate::clearance::BlockingWidth::Cell => Ok(Refusal::Unsettled),
+            },
+            Self::SelfContactUnread { .. } => Ok(Refusal::Unsettled),
             // Definite: a contradiction of what is stored, a broken
             // structure, or invalid input whose words name its lever
             // (row 1(a)).
@@ -6240,6 +6448,7 @@ impl ValidationError {
             | Self::FaceThroughEdgeWedge { .. }
             | Self::CoincidentWedgesOverlap { .. }
             | Self::BoundaryCrossesItself { .. }
+            | Self::BoundaryMeetsItself { .. }
             | Self::ArcEndOffCorner { .. }
             | Self::InstanceInterference { .. }
             | Self::SameSideInterference { .. }
@@ -12036,7 +12245,7 @@ impl Bar {
 /// taker (`docs/predicate-dimension-audit.md` F34).
 #[derive(Clone)]
 pub struct AtRestBody<T: crate::props::AtRestPolicy> {
-    body: Body<T>,
+    body: std::sync::Arc<Body<T>>,
     records: crate::boolean::ContactRecords,
     bar: Bar,
     sign: std::sync::Arc<crate::props::KeptSign<T>>,
@@ -12064,7 +12273,11 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         tol: Tol,
     ) -> Result<Self, Vec<ValidationError>> {
         crate::finish::count_finish();
-        let crate::finish::Built { body, records } = built;
+        let crate::finish::Built {
+            body,
+            records,
+            operands,
+        } = built;
         let (sign, facts, handed) = geom_core::k_stats::checking(|| {
             kept_via(
                 structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
@@ -12095,14 +12308,121 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             return Err(read.refused);
         }
         let bar = Bar::of_gate(records.is_empty(), &read);
-        Ok(Self {
-            body,
+        let band = linear_band(tol)?;
+        let mut facts = facts;
+        let unread = Self::read_ties(&body, &records, &read, &mut facts, band)?;
+        let finished = Self {
+            body: std::sync::Arc::new(body),
             records,
             bar,
             sign: std::sync::Arc::new(sign),
             facts: std::sync::Arc::new(facts),
             held: None,
-        })
+        };
+        finished.embedded(band, &operands, &std::collections::BTreeSet::new(), &unread)?;
+        Ok(finished)
+    }
+
+    /// **Tier 3′'s ties** (`[topology.tiers]`, the finished body): the
+    /// ties the confirmed `records` make inside each solid, kept in
+    /// `facts` for the injectivity question to read
+    /// ([`crate::census::self_ties`]), and the solids it refuses, each
+    /// with one finding: the sides at a tied point crossing or unread
+    /// first, else its first record no tie reads.
+    ///
+    /// # Errors
+    ///
+    /// Any other finding of the sides reading, which names no solid: the
+    /// body refuses whole.
+    fn read_ties(
+        body: &Body<T>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        records: &crate::boolean::ContactRecords,
+        read: &crate::census::Confirmation,
+        facts: &mut crate::Tier3Facts<T>,
+        band: Band,
+    ) -> Result<std::collections::BTreeMap<SolidKey, ValidationError>, Vec<ValidationError>> {
+        let crate::census::SelfTies {
+            ties,
+            unread,
+            sides,
+        } = crate::census::self_ties(body, records, !read.no_lane.is_empty(), band);
+        facts.keep_record_ties(body, ties, band);
+        tie_refusals(sides, unread)
+    }
+
+    /// **The at-rest gate's embedding question** (`[topology.tiers]`),
+    /// asked once tier 3 and the records have passed: each solid's
+    /// boundary embedded off what it shares, the verdict door
+    /// ([`crate::clearance::embedded`]) asked of that solid's faces over
+    /// the verdict this body holds ([`Self::geometric`]), at the gate's
+    /// one budget ([`crate::clearance::GATE_BUDGETS`]). Faces of two
+    /// solids are never paired: where solids meet is the census's.
+    ///
+    /// **A solid's ties are read as shared** ([`crate::Tier3Facts`]'s
+    /// record ties): two vertices a record ties are one shared vertex,
+    /// two line edges it ties end to end one shared edge, and both faces
+    /// are examined everywhere off the tie. A solid holding a record of a
+    /// kind the question has no reading for is not asked, and refuses
+    /// (`unread`, [`ValidationError::SelfContactUnread`]); one holding a
+    /// tie is asked whole, its pairs carried from no operand, since what
+    /// an operand certified it certified beside the ties it held. That is
+    /// the one thing keeping a tie off the carry: a pair across a tie that
+    /// an operand held unchanged held its record too, which the carry of
+    /// records lands, so its solid here holds a tie and is asked whole.
+    ///
+    /// **It asks only what it does not carry** ([`crate::FinishedOperand`]): the
+    /// face pairs of each solid that no operand holds unchanged, and
+    /// nothing of a solid in `whole`, a finished arrival's image under a
+    /// motion. The budget counts what it asks.
+    ///
+    /// # Errors
+    ///
+    /// One finding per solid that does not certify:
+    /// [`ValidationError::SelfContactUnread`],
+    /// [`ValidationError::BoundaryMeetsItself`] for a verified crossing,
+    /// or [`ValidationError::EmbeddingUncertified`] for an engine refusal.
+    fn embedded(
+        &self,
+        band: Band,
+        operands: &[crate::FinishedOperand<T>],
+        whole: &std::collections::BTreeSet<SolidKey>,
+        unread: &std::collections::BTreeMap<SolidKey, ValidationError>,
+    ) -> Result<(), Vec<ValidationError>>
+    where
+        T: geom_core::Certifies + geom_brep::ScalarLanes,
+    {
+        let geometric = self.geometric();
+        let body = &self.body;
+        let carry = crate::carry::Carry::new(body, &self.facts, operands);
+        let findings: Vec<ValidationError> = body
+            .solids()
+            .filter_map(|(solid, _)| {
+                if let Some(refused) = unread.get(&solid) {
+                    return Some(refused.clone());
+                }
+                if whole.contains(&solid) {
+                    return None;
+                }
+                let faces = body.faces_of_solid(solid).unwrap_or_default();
+                let own = |cell| crate::census::census_cell_solid(body, cell) == Some(solid);
+                let tied = self.records.rows().iter().any(|row| {
+                    let [a, b] = row.record.cells();
+                    own(a) && own(b)
+                });
+                let asked = if tied {
+                    crate::clearance::Asked::Every
+                } else {
+                    carry.asked(&faces)
+                };
+                solid_embedding_finding(&geometric, faces, asked, band)
+            })
+            .collect();
+        if findings.is_empty() {
+            Ok(())
+        } else {
+            Err(findings)
+        }
     }
 
     /// **A `⊔`'s tier 3, carried from its arrivals**
@@ -12163,7 +12483,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         // finished (`Arrivals::carries`, at the run's one tolerance, the
         // gate's) the graft's tier 3 is theirs: carried, none of it
         // derived again. Otherwise it is derived.
-        let (arrivals, kept) = arrivals.into_parts();
+        let (arrivals, kept, whole) = arrivals.into_parts();
         let carried_verdict = kept.map(|kept| Self::carried(&body, band, tol, kept));
         let (sign, facts) = match carried_verdict {
             Some(verdict) => verdict,
@@ -12222,18 +12542,106 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 recorded.rows.len()
             );
         }
+        let mut facts = facts;
+        let unread = Self::read_ties(&body, &records, &read, &mut facts, band)?;
+        let finished = Self {
+            body: std::sync::Arc::new(body),
+            records,
+            bar,
+            sign: std::sync::Arc::new(sign),
+            facts: std::sync::Arc::new(facts),
+            held: None,
+        };
+        finished.embedded(band, &[], &whole, &unread)?;
         Ok(crate::finish::Censused {
-            body: Self {
-                body,
-                records,
-                bar,
-                sign: std::sync::Arc::new(sign),
-                facts: std::sync::Arc::new(facts),
-                held: None,
-            },
+            body: finished,
             rows: recorded.rows,
             findings: recorded.findings,
         })
+    }
+}
+
+/// **The solids the gate's tie reading refuses**, each with one finding:
+/// the sides at a tied point crossing or unread first
+/// ([`ValidationError::BoundaryCrossesItself`] and its undecided twin),
+/// else its first record no tie reads
+/// ([`ValidationError::SelfContactUnread`]).
+///
+/// # Errors
+///
+/// Any other finding of the sides reading, which names no solid: the body
+/// refuses whole, never passes.
+fn tie_refusals(
+    sides: Vec<ValidationError>,
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    unread: Vec<(SolidKey, [crate::Cell; 2], UnreadTie)>,
+) -> Result<std::collections::BTreeMap<SolidKey, ValidationError>, Vec<ValidationError>> {
+    let mut refused = std::collections::BTreeMap::new();
+    let mut loose = Vec::new();
+    for finding in sides {
+        match finding {
+            ValidationError::BoundaryCrossesItself { solid, .. }
+            | ValidationError::BoundaryCrossesItselfUndecided { solid, .. } => {
+                refused.entry(solid).or_insert(finding);
+            }
+            other => loose.push(other),
+        }
+    }
+    if !loose.is_empty() {
+        return Err(loose);
+    }
+    for (solid, cells, kind) in unread {
+        refused
+            .entry(solid)
+            .or_insert(ValidationError::SelfContactUnread { solid, cells, kind });
+    }
+    Ok(refused)
+}
+
+#[cfg(test)]
+mod tie_refusal_rows {
+    use super::{SolidKey, UnreadTie, ValidationError, tie_refusals};
+
+    /// **The gate's tie reading refuses on what it finds, and on anything
+    /// it does not know**: a tied point whose sides cross refuses its
+    /// solid, ahead of an unread record there; an unread record alone
+    /// refuses its solid; any other sides finding refuses the body whole.
+    #[test]
+    fn the_tie_reading_refuses_on_every_finding() {
+        let solid = SolidKey::default();
+        let crossing = ValidationError::BoundaryCrossesItself {
+            solid,
+            witness: "(0.0, 0.0, 0.0)".to_owned(),
+        };
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        let cell = crate::Cell::Face(crate::FaceKey::default());
+        let unread = (solid, [cell; 2], UnreadTie::FaceFace);
+        let got = tie_refusals(vec![crossing.clone()], vec![unread]);
+        assert_eq!(
+            got.as_ref().ok().and_then(|m| m.get(&solid)),
+            Some(&crossing),
+            "the crossing at a tied point refuses its solid: {got:?}"
+        );
+        let got = tie_refusals(Vec::new(), vec![unread]);
+        assert!(
+            matches!(
+                got.as_ref().ok().and_then(|m| m.get(&solid)),
+                Some(ValidationError::SelfContactUnread {
+                    kind: UnreadTie::FaceFace,
+                    ..
+                })
+            ),
+            "an unread record refuses its solid: {got:?}"
+        );
+        let other = ValidationError::JoinableVertexAtRest {
+            vertex: crate::VertexKey::default(),
+        };
+        let got = tie_refusals(vec![other.clone()], Vec::new());
+        assert_eq!(
+            got,
+            Err(vec![other]),
+            "any other sides finding refuses the body whole"
+        );
     }
 }
 
@@ -12351,7 +12759,7 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
         let (sign, facts) = crate::finish::moved_kept(&self.sign, &self.facts, &self.body, iso)
             .map_err(crate::MoveError::Map)?;
         Ok(Self {
-            body,
+            body: std::sync::Arc::new(body),
             records: self.records.clone(),
             bar: self.bar,
             sign: std::sync::Arc::new(sign),
@@ -12403,7 +12811,17 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     /// The body, the verdict given up.
     #[must_use]
     pub fn into_body(self) -> Body<T> {
-        self.body
+        std::sync::Arc::unwrap_or_clone(self.body)
+    }
+
+    /// **This body as an operand of a later finish**
+    /// ([`crate::Built::built_from`]).
+    #[must_use]
+    pub fn operand(&self) -> crate::FinishedOperand<T> {
+        crate::FinishedOperand::of(
+            std::sync::Arc::clone(&self.body),
+            std::sync::Arc::clone(&self.facts),
+        )
     }
 
     /// **The body measured under `question` through its finish's
@@ -12604,6 +13022,120 @@ fn census_verdict<T: geom_core::Decide + crate::props::AtRestPolicy + geom_core:
         Ok(())
     } else {
         Err(errors)
+    }
+}
+
+/// [`AtRestBody::embedded`] of one solid's `faces`: its finding, `None`
+/// where it certifies.
+///
+/// A crossing is read again at the body's own scalar, the gate's one
+/// logged reading per solid: the two faces' carriers at the verifier's
+/// two stations, their distance decided at
+/// [`crate::clearance::SELF_INTERSECTION_GAP`]. Inside the band it is
+/// [`ValidationError::BoundaryMeetsItself`]; clear of it, the engine's
+/// witness does not hold at this scalar; undecided (a family whose
+/// members straddle the band, the drive's cue), the width that blocked
+/// it says which.
+fn solid_embedding_finding<T>(
+    of: &crate::Geometric<'_, T>,
+    faces: Vec<FaceKey>,
+    asked: crate::clearance::Asked,
+    band: Band,
+) -> Option<ValidationError>
+where
+    T: geom_core::Certifies
+        + geom_core::CertifiedBounds
+        + crate::props::AtRestPolicy
+        + geom_brep::ScalarLanes,
+{
+    use crate::clearance::{
+        BlockingWidth, Embedding, EngineRefusal, GATE_BUDGETS, SELF_INTERSECTION_GAP,
+        blocking_width, embedded_asking,
+    };
+    if faces.is_empty() {
+        return None;
+    }
+    let body = of.body();
+    let crossing = match embedded_asking(of, faces, asked, band, GATE_BUDGETS).verdict {
+        Embedding::Embedded => return None,
+        Embedding::Refused(refusal) => {
+            return Some(ValidationError::EmbeddingUncertified {
+                width: blocking_width(body, band),
+                refusal,
+            });
+        }
+        Embedding::Crosses(crossing) => crossing,
+    };
+    let (a, b) = crossing.faces;
+    let at = |f: FaceKey, (u, v): (f64, f64)| body.face_surface(f).map(|s| s.eval_at(u, v));
+    let (Ok(pa), Ok(pb)) = (at(a, crossing.stations[0]), at(b, crossing.stations[1])) else {
+        unreachable!("the engine names faces of the body it was asked about")
+    };
+    let unverified = |what: &str, width| ValidationError::EmbeddingUncertified {
+        refusal: EngineRefusal::WitnessUnverified {
+            what: what.to_owned(),
+            a,
+            b,
+        },
+        width,
+    };
+    Some(
+        match geom_core::k_stats::decide(SELF_INTERSECTION_GAP, Margin::of((pa - pb).norm()), band)
+        {
+            Ok(Sign::Zero | Sign::Negative) => ValidationError::BoundaryMeetsItself {
+                faces: [a, b],
+                stations: crossing.stations,
+                witness: format!(
+                    "{} and {}, at most {} m apart",
+                    crate::census::witness(pa),
+                    crate::census::witness(pb),
+                    crossing.distance
+                ),
+            },
+            Ok(Sign::Positive) => unverified(
+                "the crossing's two points are apart at the body's scalar",
+                BlockingWidth::Cell,
+            ),
+            Err(_) => unverified(
+                "the crossing's two points straddle the band at the body's scalar",
+                blocking_width(body, band),
+            ),
+        },
+    )
+}
+
+/// **An injectivity refusal in words**, naming no arena key: what
+/// [`ValidationError::EmbeddingUncertified`] says the engine could not do.
+fn embedding_refusal_words(refusal: &crate::clearance::EngineRefusal) -> Cow<'static, str> {
+    use crate::clearance::{CellBudget, EngineRefusal as R};
+    match refusal {
+        R::Sliver { .. } => "a separation sits wholly inside the band".into(),
+        R::Budget {
+            stop: CellBudget::Depth { max_cell_depth },
+            ..
+        } => format!("a cell pair was split {max_cell_depth} times, the depth budget").into(),
+        R::Budget {
+            stop: CellBudget::Pairs { max_cell_pairs },
+            ..
+        } => format!("the question examined {max_cell_pairs} cell pairs, its budget").into(),
+        R::Budget {
+            stop: CellBudget::Resolution,
+            ..
+        } => "a cell pair could not be bisected further".into(),
+        R::Unsupported { carrier, .. } => format!("the engine does not read {carrier}").into(),
+        R::WitnessUnverified { .. } => "a near pair was not confirmed by the verifier".into(),
+        R::PoisonEnclosure { .. } => "an enclosure between two faces did not evaluate".into(),
+        R::EmptyScope { .. } => "the body has no face to ask about".into(),
+        R::Uncertified { arm, .. } => {
+            format!("no local certificate discharged two touching faces ({arm:?} arm)").into()
+        }
+        R::CollapsedChart { .. } => {
+            "a face's chart collapses a chart side to its vertex near a touching pair".into()
+        }
+        R::TurnContradicted { .. } => {
+            "a turn the question proved across a crease is not the one tier 3 decided".into()
+        }
+        R::BoxDependent { .. } => "the parameter box does not decide a near pair".into(),
     }
 }
 

@@ -1506,3 +1506,114 @@ from about 13,000 s to 82,000 s. That is far above the bar. Take away every
 refusal's seconds and the most a carry saves, and about 12,200 gate-seconds
 remain (the suite ×1.36). That is before the refused pairs pay for
 whatever reading certifies them.
+
+## Measured (lane C, 2026-12-07)
+
+**What was measured.** `embedgate/gate` at `4e99a34f35`: the carry (PR
+8519), point-key ties (PRs 8618, 8645) and record ties (PR 8650), with
+main merged on 2026-12-07. That main includes HELDRECORDS' PRs 7481,
+8628 and 8660. The harness is `embedgate/gate-measure` at `d191042abe`.
+It logs one `GATE` row per solid ask, plus one row per solid refused by
+the tie reading (`Unread`) and one per solid carried whole (`Whole`).
+
+**Method.** As on 6 Dec: CI's build configuration, 4 test threads, and
+a 900 s cap per test. Every binary ran in full except `sweep::all`. For
+that one the same 1-in-10 hash sample was used (407 of 4,233 tests,
+×10.40). All 270 red tests were re-run with `CAD_GATE_OFF`. The 50 that
+stay red without the gate are not counted here. Besides the harness's
+source censuses and main's own reds, they include editor-core's pinned
+corpus counts and digests (`corpus_finish_count`, `revalue_corpus`, the
+name digests, `m10_p_fence`). Those are red with the ask off, so they
+come from the branch's other changes or from main. They are not split
+here.
+
+### (a) Valid bodies the gate refuses
+
+**About 587 of 22,931 workspace tests** go red with the gate on and green
+with it off. On 6 Dec it was about 733 of 22,540. Each test is counted
+under the first finding it logs.
+
+| finding | outside `sweep::all` | `sweep::all` sample | workspace (est.) | 6 Dec (est.) |
+|---|---:|---:|---:|---:|
+| `EmbeddingUncertified`: departure at an edge | 45 | 18 | 232 | 234 |
+| `EmbeddingUncertified`: departure at a vertex | 10 | 7 | 83 | 85 |
+| `SelfContactUnread`, `VertexFace` | 28 | 5 | 80 | 56 |
+| `SelfContactUnread`, `VertexEdge` | 50 | 0 | 50 | 32 |
+| `BoundaryMeetsItself` | 14 | 4 | 56 | 155 |
+| `EmbeddingUncertified`: pair budget | 7 | 2 | 28 | 24 |
+| `EmbeddingUncertified`: second order at an edge | 4 | 2 | 25 | 1 |
+| `EmbeddingUncertified`: depth budget | 12 | 1 | 22 | 21 |
+| `SelfContactUnread`, `EdgeCurve` | 2 | 0 | 2 | — |
+| `SelfContactUnread`, `VertexVertex` / `EdgeEdge` | 0 | 0 | 0 | 94 / 23 |
+| ran out its 900 s inside an ask | 7 | 0 | 7 | 7 |
+| a refusal in a child process (offer rows) | 2 | 0 | 2 | 1 |
+
+- **The ties read what they were built for.** The 6 Dec `VertexVertex`
+  and `EdgeEdge` self-contacts are read as shared cells now. The tie
+  reading's sides answered `BoundaryCrossesItself` on no solid.
+- **Unrecorded in-solid meetings, 84 tests observed on 6 Dec, now 7.**
+  These are `a_keel_ring_names_its_two_edges_apart`,
+  `the_keel_in_the_floor_refuses_at_tier_3_prime`,
+  `a_figure_eight_hole_cut_through_its_pinch_keeps_each_lobe_on_its_side`,
+  `the_fin_crown_is_a_solid_where_the_old_crown_crossed_itself`,
+  `face_face_touch::the_void_and_material_pinches_read_alike_at_every_pose`,
+  the die slab (Plane/Sphere) and `reach_continuation`'s plates
+  (Plane/Cylinder). The pinned-corner lofts' 11 NURBS rows are unchanged
+  (`embedchart/a-pinned-corner-lofts-walls-read-as-crossing-at-distance-zero`).
+- **The records HELDRECORDS added now refuse as kinds the tie reading
+  does not read.** `VertexEdge` is led by `three_solids_on_one_line`
+  (13), `union_pinch_member_order` (12), `name_invariance` (6) and
+  `union_member_orders_decide_alike` (5). `VertexFace` is led by
+  `a_vertex_read_by_two_sector_passes` (8), `three_solids_on_one_line`
+  (4) and `emit_union_borders` (4). These are the
+  `the-gate-has-no-tie-reading-for-*` rows.
+- **The second-order arm** refuses six tests, against one on 6 Dec:
+  `union_flush_onto_edge_contact` ×3 (Plane/Plane), `wedge_end_doors`,
+  `review_4831_probes` and `m10_2_measure`.
+- **Moved from built to refused: one test.**
+  `editor-core::all a_check_carries_the_assertion_that_quiets_it::every_offered_assertion_across_the_corpus_quiets_its_row_part_2`
+  passed on 6 Dec and now refuses at the departure arm at an edge
+  (Plane/Cylinder). It is not traced. In the other direction, 89 of 6
+  Dec's comparable gate-caused reds no longer are.
+
+**Tour walk.** The walk was taken on `embedgate/gate-measure` at
+`2e20083572`, which is this head with main as of 2026-12-07 15:00
+merged in. On `4e99a34f35` itself the walk panics at
+`klein::wall_probes`, wall 3, with the gate off too. That is main's red
+at merge time (`main-red-klein-wall-3-escalates-an-invalid-pierce-margin`),
+fixed by PR 8693. The walk logs 13,633 asks and 10,453 solids carried
+whole, and 10 asks are not embedded. As on 6 Dec, 2 of its 34 sections
+would stop:
+
+| scene | body | refusal | faces' kinds | asks |
+|---|---|---|---|---:|
+| `teapot` | the lid, filleted | `Uncertified` departure at an edge | Torus/Torus | 3 |
+| `teapot` | the joined pot (spout and handle on the belly, 27 to 29 faces) | `Uncertified` departure at an edge | Sphere/Nurbs | 5 |
+| `projectbox` | the round-wire spring (`sweep_body` on a helix) | `Budget(Pairs)` | Nurbs/Nurbs | 2 |
+
+**`demos/wild`:** 7 cells build, 10 asks, all embedded. The two pinned
+cells refuse at import, as before.
+
+### (b) The price
+
+**About 431,000 solid asks, plus 37,000 solids carried whole, take
+73,061 gate-seconds of 102,909 test-seconds with the gate on (71%).** On
+6 Dec it was 80,245 s, also 71%. Refusing asks are 48,283 s (66%,
+against 61%). So the carry took about 7,000 s off the embedded asks, and
+what is left of the price is the refusals.
+
+| binary | tests | asks | gate s | test s | share | at the cap | refusing s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `sweep::all` (×10.40) | 4,233 | 161,176 | 63,620 | 74,018 | 86% | 21 | 43,420 |
+| `mesh::all` | 332 | 7,854 | 4,896 | 15,321 | 32% | 14 | 4,278 |
+| `editor-core::all` | 3,488 | 211,940 | 3,201 | 6,588 | 49% | 1 | 63 |
+| `step-import::all` | 335 | 1,591 | 563 | 737 | 76% | 0 | 359 |
+| `topo::all` | 1,298 | 28,307 | 301 | 1,710 | 18% | 0 | 147 |
+| `viewer::all` | 1,257 | 12,597 | 225 | 627 | 36% | 0 | 0 |
+| `step-export::all` | 60 | 4,635 | 157 | 1,073 | 15% | 1 | 0 |
+| the other 31 binaries | 11,928 | 3,072 | 98 | 2,835 | 3% | 0 | 16 |
+| **all** | 22,931 | 431,172 | 73,061 | 102,909 | 71% | 37 | 48,283 |
+
+The tour walk spends 346 gate-seconds of a 2,386 s walk (14%). On 6 Dec
+it was 632 of 1,636 s (39%), on a shorter walk and before the carry.
+`demos/wild` spends 1.6 s.

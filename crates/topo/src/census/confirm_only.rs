@@ -333,6 +333,9 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::FaceThroughEdgeWedgeUndecided { .. }
         | ValidationError::BoundaryCrossesItself { .. }
         | ValidationError::BoundaryCrossesItselfUndecided { .. }
+        | ValidationError::BoundaryMeetsItself { .. }
+        | ValidationError::EmbeddingUncertified { .. }
+        | ValidationError::SelfContactUnread { .. }
         | ValidationError::ArcEndOffCorner { .. }
         | ValidationError::InstanceInterference { .. }
         | ValidationError::SameSideInterference { .. }

@@ -382,6 +382,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("CROSS_ADVANCE"),
     NameCarrier::Const("CROSS_SIDE"),
     NameCarrier::Const("SELF_INTERSECTION_CUSP"),
+    NameCarrier::Const("SELF_INTERSECTION_CUSP_SIDE"),
     NameCarrier::Const("SELF_INTERSECTION_DEPARTURE"),
     NameCarrier::Const("SELF_INTERSECTION_DEPARTURE_SIDE"),
     NameCarrier::Const("SELF_INTERSECTION_SECOND_ORDER"),
@@ -1133,7 +1134,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ("region.rs: spread: s", LOCAL_DECIDE),
     ("revolved_notch_bodies/rows.rs: clear: ", SAME_NAMED_SINE),
     (
-        "revolved_notch_bodies/rows.rs: every_pose: ",
+        "revolved_notch_bodies/rows.rs: every_pose_unfinished: ",
         SAME_NAMED_SINE,
     ),
     ("revolved_notch_bodies/rows.rs: slope: ", SAME_NAMED_SINE),

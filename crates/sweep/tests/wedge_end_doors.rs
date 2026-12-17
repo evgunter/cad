@@ -1257,7 +1257,26 @@ fn a_box_over_the_cusp_line_answers_every_op() {
 /// `z ∈ [0, 1]`, their walls tangent along the ruling `x = 2, y = 0`
 /// with their outward normals agreeing there. The glue door glues the
 /// walls `Tangent`, claiming nothing of the materials, the lump reads
-/// the thin wall `In`, and each op is tier-3 valid at its closed form.
+/// the thin wall `In`, and the union, the intersection and `thin ∖ fat`
+/// are tier-3 valid at their closed forms.
+///
+/// **`fat ∖ thin` refuses at its finish.** The body the difference
+/// builds is wrong:
+/// `work/tang/a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material`.
+/// Its crescents beside the line are material, so the line owes two
+/// coincident cusp edges, and the build keeps each wall's own π seam
+/// instead. The thin wall's faces then run through the material wedge
+/// of the fat wall's edge. The at-rest gate does not certify that body.
+/// It refuses with exactly one embedding finding,
+/// `Uncertified { SecondOrder }` at the fat wall's seam edge `3v1`, on
+/// the fat wall's face `3v1` against the thin wall's `8v3`. The thin
+/// wall's seam on the line is its own edge, tied to the fat wall's by
+/// the op's record, and the two faces leave the tied line on one side
+/// with opposed normals: a cusp across a tie (`topo::injective`'s
+/// `one_side_across_a_tie`). Red where that difference finishes (the
+/// wrong body passes), refuses another way, or spends the pair budget
+/// first, as it did while the cusp was read on a common edge only
+/// (`work/embedgate/the-nested-kiss-pair-spends-the-pair-budget-where-it-refused-second-order-at-once`).
 #[test]
 fn a_nested_aligned_touch_answers_every_op() {
     let disc =
@@ -1270,11 +1289,6 @@ fn a_nested_aligned_touch_answers_every_op() {
             "fat ∪ thin",
             topo::union(&fat, &thin, tol()),
             Some(4.0 * pi),
-        ),
-        (
-            "fat ∖ thin",
-            topo::subtract(&fat, &thin, tol()),
-            Some(3.0 * pi),
         ),
         ("thin ∖ fat", topo::subtract(&thin, &fat, tol()), None),
         ("fat ∩ thin", topo::intersect(&fat, &thin, tol()), Some(pi)),
@@ -1293,6 +1307,44 @@ fn a_nested_aligned_touch_answers_every_op() {
             (Ok(topo::BooleanResult::Empty), None) => {}
             (other, want) => panic!("{name}: want {want:?}, got {other:?}"),
         }
+    }
+    match topo::subtract(&fat, &thin, tol()) {
+        Err(topo::BooleanError::ResultInvalid { findings }) => match findings.as_slice() {
+            [topo::ValidationError::EmbeddingUncertified { refusal, .. }] => {
+                let topo::clearance::EngineRefusal::Uncertified {
+                    a,
+                    b,
+                    shared: topo::clearance::SharedCell::Edge(edge),
+                    arm: topo::clearance::CertificateArm::SecondOrder,
+                } = refusal
+                else {
+                    panic!("fat ∖ thin: refused SecondOrder at an edge, got {refusal:?}");
+                };
+                assert_eq!(
+                    format!("{edge:?}"),
+                    "EdgeKey(3v1)",
+                    "fat ∖ thin: at the fat wall's seam edge on the line"
+                );
+                let pair = [*a, *b];
+                let mut keys = pair.map(|f| format!("{f:?}"));
+                keys.sort();
+                assert_eq!(
+                    keys,
+                    ["FaceKey(3v1)", "FaceKey(8v3)"],
+                    "fat ∖ thin: refused on the fat wall's face against the thin wall's: {refusal:?}"
+                );
+            }
+            other => panic!("fat ∖ thin: one embedding refusal, got {other:?}"),
+        },
+        other => panic!(
+            "fat ∖ thin: the wrong body refuses at its finish, got {:?}",
+            other.map(|r| r.body().map(|b| topo::test_support::pinned_volume(
+                "the measured body",
+                &b.body,
+                tol()
+            )
+            .volume))
+        ),
     }
 }
 

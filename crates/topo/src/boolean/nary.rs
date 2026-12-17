@@ -1069,14 +1069,20 @@ fn one_description_per_class<T: Decide + AtRestPolicy>(
             // The verdicts and the fold's lineage name the member's faces
             // by key: the re-chart and the finish keep every one.
             let faces: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
-            let finished =
-                T::finish(crate::Built::of(body).recording(records), tol).map_err(|findings| {
-                    NaryRefusal::Class {
-                        kept: moving[0].kept_member(),
-                        member: m,
-                        error: Box::new(BooleanError::result_refused(findings)),
-                    }
-                })?;
+            // The member re-charted is its operand's body with a face
+            // re-described: the finish carries every pair the re-chart
+            // left unchanged (`crate::FinishedOperand`).
+            let finished = T::finish(
+                crate::Built::of(body)
+                    .recording(records)
+                    .built_from([members[m].body]),
+                tol,
+            )
+            .map_err(|findings| NaryRefusal::Class {
+                kept: moving[0].kept_member(),
+                member: m,
+                error: Box::new(BooleanError::result_refused(findings)),
+            })?;
             debug_assert!(
                 faces.iter().all(|&f| finished.get_face(f).is_some())
                     && finished.faces().count() == faces.len(),
@@ -1621,7 +1627,11 @@ fn tool_parts<T: Decide + AtRestPolicy>(
         };
         let body = crate::carve::solids_alone(tool, &[keep]).map_err(|_| unread())?;
         let held = within.records(&body, 0).map_err(|_| unread())?;
-        T::finish(crate::Built::of(body).recording(held), tol).map_err(BooleanError::result_refused)
+        T::finish(
+            crate::Built::of(body).recording(held).built_from([tool]),
+            tol,
+        )
+        .map_err(BooleanError::result_refused)
     };
     let mut parts = Vec::with_capacity(groups.len());
     for (g, own) in groups.iter().zip(own) {

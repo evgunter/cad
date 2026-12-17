@@ -1746,6 +1746,9 @@ pub(crate) struct Glue<T: geom_brep::ScalarLanes> {
     /// operation puts them here, so the caller can read a discarded
     /// fragment's region. Clones of the glue share the one slot.
     pub(crate) clones: Option<CloneSlot<T>>,
+    /// The finished operands, as the result's finish reads them
+    /// ([`crate::Built::built_from`]).
+    pub(in crate::boolean) operands: Vec<crate::FinishedOperand<T>>,
 }
 
 /// Where an operation puts its operand clones for its caller
@@ -1788,6 +1791,7 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
             records_b: OperandRecords::default(),
             verdicts: Verdicts::Decided,
             clones: None,
+            operands: Vec::new(),
         }
     }
 
@@ -1808,6 +1812,7 @@ impl<T: geom_brep::ScalarLanes> Glue<T> {
             records_b: records_b.clone(),
             verdicts,
             clones: None,
+            operands: Vec::new(),
         }
     }
 

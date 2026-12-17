@@ -639,12 +639,14 @@ fn two_pits_and_a_needle_hold_tier_three_prime() {
 
 /// A cell and where it is read: a vertex's corner shares the cube's key
 /// at the origin, sits on a key of its own there, or rests inside the
-/// cube's edge along `x` at `(0.5, 0, 0)`.
+/// cube's edge along `x` at `(0.5, 0, 0)`, or inside its face `z = 0` at
+/// `(0.5, 0.5, 0)`.
 #[derive(Clone, Copy, Debug)]
 enum Seat {
     Shared,
     Tied,
     OnEdge,
+    OnFace,
 }
 
 /// **The unit cube and a parallelepiped `u·a + v·b + w·c` cornered at
@@ -660,6 +662,7 @@ fn cube_and_corner(
     let o = match seat {
         Seat::Shared | Seat::Tied => [0.0, 0.0, 0.0],
         Seat::OnEdge => [0.5, 0.0, 0.0],
+        Seat::OnFace => [0.5, 0.5, 0.0],
     };
     let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
     let part = crate::test_support_fixtures::mapped_cube::<f64>(
@@ -686,22 +689,16 @@ fn cube_and_corner(
         .unwrap();
     let cited =
         |x, y| crate::Cited::new(crate::Contact::of(x, y).unwrap(), crate::Cites::decided(0));
-    let records = match seat {
+    let other = match seat {
         Seat::Shared => {
             let origin = before.iter().copied().find(|&v| here(&body, v)).unwrap();
             let (old, key) = (body.vertices[corner].point, body.vertices[origin].point);
             body.vertices[corner].point = key;
             body.points.remove(old);
-            ContactRecords::default()
+            return (body, ContactRecords::default());
         }
         Seat::Tied => {
-            let origin = before.iter().copied().find(|&v| here(&body, v)).unwrap();
-            [cited(
-                crate::Cell::Vertex(corner),
-                crate::Cell::Vertex(origin),
-            )]
-            .into_iter()
-            .collect()
+            crate::Cell::Vertex(before.iter().copied().find(|&v| here(&body, v)).unwrap())
         }
         Seat::OnEdge => {
             let geo = snapshot(&body);
@@ -714,11 +711,23 @@ fn cube_and_corner(
                 })
                 .unwrap()
                 .key;
-            [cited(crate::Cell::Vertex(corner), crate::Cell::Edge(edge))]
-                .into_iter()
-                .collect()
+            crate::Cell::Edge(edge)
         }
+        Seat::OnFace => crate::Cell::Face(
+            body.faces()
+                .map(|(f, _)| f)
+                .find(|&f| {
+                    body.face(f).is_some_and(|face| {
+                        face.boundary()
+                            .all(|m| before.contains(&m.vertex()) && at(&body, m.vertex()).z == 0.0)
+                    })
+                })
+                .unwrap(),
+        ),
     };
+    let records = [cited(crate::Cell::Vertex(corner), other)]
+        .into_iter()
+        .collect();
     (body, records)
 }
 
@@ -764,6 +773,97 @@ fn a_corner_touching_its_own_solid_reads_its_whole_link() {
         } else {
             assert!(got.is_empty(), "{seat:?}, turned away: {got:?}");
         }
+    }
+}
+
+/// **The gate reads the sides at every tied point** (`[topology.tiers]`,
+/// the finished body; `self_ties`): a corner of one solid on its own
+/// corner, on one point key or on two a vertex–vertex record ties, or
+/// inside its own edge or face by a vertex–edge or vertex–face record,
+/// reaching into the cube's material refuses at the tie reading
+/// (`BoundaryCrossesItself`), so no shared-vertex reading excuses it;
+/// turned away it rests, and the vertex record is a tie. Each body is
+/// one solid of two shells, which tier 3 refuses (`SolidOuterShells`), so
+/// the rows read the gate's tie reading itself.
+#[test]
+fn the_gate_reads_the_sides_at_every_tied_point() {
+    let into = ([0.5, 0.1, 0.1], [0.1, 0.5, 0.1], [0.1, 0.1, 0.5]);
+    let away = ([-0.1, 0.7, 0.1], [-0.6, 0.2, 0.1], [-0.2, 0.3, 0.6]);
+    let edge_into = ([0.1, 0.3, 0.3], [-0.1, 0.3, 0.3], [0.0, 0.2, 0.5]);
+    let edge_away = ([0.1, -0.3, -0.3], [-0.1, -0.3, -0.3], [0.0, -0.2, -0.5]);
+    let face_into = ([0.3, 0.0, 0.1], [0.0, 0.3, 0.1], [0.0, 0.0, 0.3]);
+    let face_away = ([0.0, 0.3, -0.1], [0.3, 0.0, -0.1], [0.0, 0.0, -0.3]);
+    // The corner's cone into the face's material steep and narrow, almost
+    // flat, or across the face; and turned away almost flat.
+    let face_steep = ([0.01, 0.0, 0.3], [0.0, 0.01, 0.3], [-0.01, -0.01, 0.3]);
+    let face_flat = ([0.3, 0.0, 0.01], [0.0, 0.3, 0.01], [-0.1, -0.1, 0.02]);
+    let face_straddle = ([0.0, 0.3, -0.1], [0.3, 0.0, 0.1], [0.0, 0.0, -0.3]);
+    let face_away_flat = ([0.0, 0.3, -0.01], [0.3, 0.0, -0.01], [-0.1, -0.1, -0.02]);
+    for (seat, (a, b, c), crosses) in [
+        (Seat::Shared, into, true),
+        (Seat::Shared, away, false),
+        (Seat::Tied, into, true),
+        (Seat::Tied, away, false),
+        (Seat::OnEdge, edge_into, true),
+        (Seat::OnEdge, edge_away, false),
+        (Seat::OnFace, face_into, true),
+        (Seat::OnFace, face_steep, true),
+        (Seat::OnFace, face_flat, true),
+        (Seat::OnFace, face_straddle, true),
+        (Seat::OnFace, face_away, false),
+        (Seat::OnFace, face_away_flat, false),
+    ] {
+        let (body, records) = cube_and_corner(seat, a, b, c);
+        let read = super::self_ties(&body, &records, false, band());
+        // Where the census holds some record on its citation, the point's
+        // sides are still read; a held vertex record refuses `Held` and
+        // the point keys alone are read.
+        let held = super::self_ties(&body, &records, true, band());
+        if matches!(seat, Seat::Shared) {
+            assert_eq!(
+                held.sides, read.sides,
+                "{seat:?}: a held record elsewhere leaves the point key's sides read"
+            );
+        } else {
+            assert!(
+                held.unread
+                    .iter()
+                    .all(|&(_, _, kind)| kind == crate::UnreadTie::Held)
+                    && !held.unread.is_empty(),
+                "{seat:?}: a held vertex record refuses Held: {:?}",
+                held.unread
+            );
+        }
+        if crosses {
+            assert!(
+                matches!(
+                    &read.sides[..],
+                    [ValidationError::BoundaryCrossesItself { .. }]
+                ),
+                "{seat:?}, reaching in: {:?}",
+                read.sides
+            );
+        } else {
+            assert!(
+                read.sides.is_empty(),
+                "{seat:?}, turned away: {:?}",
+                read.sides
+            );
+        }
+        assert_eq!(
+            (read.ties.vertices.len(), read.ties.on_edges.len()),
+            (
+                usize::from(matches!(seat, Seat::Tied)),
+                usize::from(matches!(seat, Seat::OnEdge))
+            ),
+            "{seat:?}: a record ties the two vertices or the vertex inside the edge, \
+             a shared key needs none"
+        );
+        assert_eq!(
+            read.ties.on_faces.len(),
+            usize::from(matches!(seat, Seat::OnFace)),
+            "{seat:?}: a record ties the vertex inside the face"
+        );
     }
 }
 
