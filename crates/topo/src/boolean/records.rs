@@ -844,11 +844,22 @@ pub(crate) struct Landing<T: Real> {
     /// record's cells, meeting at a point (D1): only a cut that made
     /// both, or an op that decides the meeting at its door, backs one.
     pub(crate) minted: bool,
-    /// For two minted edges of a minted meeting, the meeting as the one
-    /// reading of the pair decided it
-    /// ([`crate::census::RecordConfirm::edges_meet`]), its margin the one
-    /// the boolean's door cites; `None` for every other landing.
-    pub(in crate::boolean) meeting: Option<crate::census::PointMeeting<T>>,
+    /// For two minted edges, or a minted edge and a minted face, of a
+    /// minted meeting, the meeting as the one reading of the pair decided
+    /// it, its margin the one the boolean's door cites; `None` for every
+    /// other landing.
+    pub(in crate::boolean) meeting: Option<MintedPoint<T>>,
+}
+
+/// **The one point at which two minted cells' interiors meet**, as the
+/// one reading of the pair decided it ([`Landing::meeting`]).
+#[derive(Clone, Copy, Debug)]
+pub(in crate::boolean) enum MintedPoint<T: Real> {
+    /// Two edges ([`crate::census::RecordConfirm::edges_meet`]).
+    Edges(crate::census::PointMeeting<T>),
+    /// An edge touching a face
+    /// ([`crate::census::RecordConfirm::edge_face_meets`]).
+    EdgeFace(crate::census::point::EdgeFaceTouch<T>),
 }
 
 /// One image a side holds of a record cell ([`landings`]): the cell a
@@ -1098,7 +1109,24 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                                 match read.meeting {
                                     EdgesMeeting::Nowhere => continue,
                                     EdgesMeeting::Along(_) => {}
-                                    EdgesMeeting::Point(met) => meeting = Some(met),
+                                    EdgesMeeting::Point(met) => {
+                                        meeting = Some(MintedPoint::Edges(met));
+                                    }
+                                }
+                            }
+                            // A minted edge and a minted face: the one
+                            // reading of the pair says whether they meet,
+                            // and whether at one point.
+                            (Cell::Edge(e), Cell::Face(f)) | (Cell::Face(f), Cell::Edge(e))
+                                if both_minted =>
+                            {
+                                use crate::census::EdgeFaceMeeting;
+                                match confirm.edge_face_meets(e, f).map_err(|_| unread_pair())? {
+                                    EdgeFaceMeeting::Nowhere => continue,
+                                    EdgeFaceMeeting::Along | EdgeFaceMeeting::AtVertex => {}
+                                    EdgeFaceMeeting::Point(touch) => {
+                                        meeting = Some(MintedPoint::EdgeFace(touch));
+                                    }
                                 }
                             }
                             _ => {

@@ -37,7 +37,8 @@
 use geom::Conic;
 use geom_core::k_stats::{decide, decide_nonzero, straddle};
 use geom_core::{
-    Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded, Sign,
+    Band, Decide, Decided, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded,
+    Sign,
 };
 
 use super::{Door, Route, Undecided, route};
@@ -85,6 +86,10 @@ pub struct Touch<T: Real> {
     /// is not `Apart` only where this reach covers part of the span, and
     /// that part is all it says anything of.
     pub reach: (T, T),
+    /// The margin its arm decided the graze by, the curve's least
+    /// distance from the surface read Zero: the coincidence a reader that
+    /// names the touch cites.
+    pub margin: MarginDiag,
 }
 
 /// **A singular point of the surface on the span** ([`Pose::Through`]).
@@ -770,6 +775,7 @@ fn kappa<T: Decide>(
     span: &Span<'_, T>,
     on: OnRun<'_, T>,
     g: Graze<T>,
+    gap: MarginDiag,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
     let local = |why| Refused {
@@ -779,7 +785,7 @@ fn kappa<T: Decide>(
     match reaches(span, on, g, band).map_err(local)? {
         Ok(reaching) => reaching
             .confirmed()
-            .and_then(|confirmed| curvature(span, confirmed, band))
+            .and_then(|confirmed| curvature(span, confirmed, gap, band))
             .map_err(local),
         Err(apart) => Ok(apart),
     }
@@ -887,6 +893,7 @@ fn reaches<T: Decide>(
 fn curvature<T: Decide>(
     span: &Span<'_, T>,
     Confirmed(g, reach): Confirmed<T>,
+    gap: MarginDiag,
     band: Band,
 ) -> Result<Pose<T>, PoseRefusal> {
     let decided = geom_core::k_stats::decide_reported(
@@ -914,6 +921,7 @@ fn curvature<T: Decide>(
         point: span.carrier().eval(g.at),
         arc: (g.at - half, g.at + half),
         reach,
+        margin: gap,
     }))
 }
 
@@ -1029,8 +1037,13 @@ pub(super) fn plane_conic<T: ScalarLanes>(
     let depth = hi.min(T::zero() - lo);
     // The miss first: a conic wholly on one side never meets the plane,
     // whatever its tilt reads.
-    let belly = decide("curve_face_pose_belly_graze", Margin::of(depth), band);
-    if let Ok(Sign::Negative) = belly {
+    let belly =
+        geom_core::k_stats::decide_reported("curve_face_pose_belly_graze", Margin::of(depth), band);
+    if let Ok(Decided {
+        sign: Sign::Negative,
+        ..
+    }) = belly
+    {
         return Ok(Pose::Apart);
     }
     if let Some(offset) = plane_conic_offset_as(
@@ -1081,8 +1094,14 @@ pub(super) fn plane_conic<T: ScalarLanes>(
         confirm: Ok(()),
     };
     match belly {
-        Ok(Sign::Negative) => Ok(Pose::Apart),
-        Ok(Sign::Positive) => {
+        Ok(Decided {
+            sign: Sign::Negative,
+            ..
+        }) => Ok(Pose::Apart),
+        Ok(Decided {
+            sign: Sign::Positive,
+            ..
+        }) => {
             // Posed from the extremes as read, the nearer through the
             // belly, so a shallow crossing of a far-centred conic reads its
             // half-chord to the belly's digits ([`geom::ConicPoly::roots_from`]).
@@ -1091,7 +1110,10 @@ pub(super) fn plane_conic<T: ScalarLanes>(
                 roots: [turn.near(falling, near), turn.near(rising, near)],
             })))
         }
-        Ok(Sign::Zero) => kappa(span, on, graze(extreme()?), band),
+        Ok(Decided {
+            sign: Sign::Zero,
+            margin,
+        }) => kappa(span, on, graze(extreme()?), margin, band),
         Err(diag) => graze_window(
             span,
             on,
@@ -1416,6 +1438,8 @@ pub(super) enum LineQuadric<T: Real> {
         bend: T,
         /// The wall's or the sphere's radius.
         radius: T,
+        /// The discriminant's Zero reading.
+        gap: MarginDiag,
     },
 }
 
@@ -1454,7 +1478,8 @@ impl<T: Decide> LineQuadric<T> {
                 value,
                 bend,
                 radius,
-            } => kappa(span, on, graze(at, value, bend, radius), band),
+                gap,
+            } => kappa(span, on, graze(at, value, bend, radius), gap, band),
             Self::Undecided {
                 diag,
                 at,
@@ -1592,21 +1617,24 @@ fn discriminant<T: Decide>(
         (c - b.powi(2) / a) / two_r,
         a / radius,
     );
-    match decide(
+    match geom_core::k_stats::decide_reported(
         "curve_face_pose_disc",
         Margin::over_lever(centred.charged(disc, about) / a2, two_r),
         band,
-    ) {
-        Ok(Sign::Positive) => {
+    )
+    .map(|d| (d.sign, d.margin))
+    {
+        Ok((Sign::Positive, _)) => {
             let (roots, slack) = centred.roots(disc);
             LineQuadric::Two(roots, slack)
         }
-        Ok(Sign::Negative) => LineQuadric::Apart,
-        Ok(Sign::Zero) => LineQuadric::Graze {
+        Ok((Sign::Negative, _)) => LineQuadric::Apart,
+        Ok((Sign::Zero, gap)) => LineQuadric::Graze {
             at,
             value,
             bend,
             radius,
+            gap,
         },
         Err(diag) => LineQuadric::Undecided {
             diag,
@@ -1672,6 +1700,8 @@ pub(super) enum ConeRead<T: Real> {
         /// zero band, or the depth's zero reading rejected
         /// (`curve_face_pose_cone_graze`).
         confirm: Result<(), PoseRefusal>,
+        /// The depth's Zero reading.
+        gap: MarginDiag,
     },
 }
 
@@ -1898,6 +1928,7 @@ pub(super) fn line_cone_read<T: Decide>(
                 bend: a2.abs() / reach,
                 scale: qv,
                 confirm,
+                gap: depth.margin,
             })
         }
     }
@@ -1943,6 +1974,7 @@ fn line_cone<T: ScalarLanes>(
             bend,
             scale,
             confirm,
+            gap,
         } => {
             let graze = Graze {
                 // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
@@ -1956,7 +1988,7 @@ fn line_cone<T: ScalarLanes>(
                 turn: false,
                 confirm,
             };
-            return kappa(span, on, graze, band);
+            return kappa(span, on, graze, gap, band);
         }
     })
 }
@@ -2380,7 +2412,7 @@ fn first_harmonic<T: ScalarLanes>(
             }
         });
         let g = at_extreme(at, extreme, confirm);
-        kappa(span, on, g, band)
+        kappa(span, on, g, read.margin, band)
     };
     match (lo, hi) {
         (Sign::Negative, Sign::Positive) => Ok(Pose::Isolated(Form(Formed::FirstHarmonic(h)))),

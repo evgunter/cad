@@ -230,6 +230,12 @@ pub enum DecisionSite {
     /// margin its carry's reading of the pair decided, spelled in the
     /// record's two input cells ([`Relation::Meet`]).
     MintedEdgesMeet,
+    /// A boolean's meeting of an edge and a face it minted, one on each
+    /// of a carried record's two cells, the edge touching the face at one
+    /// point of both interiors: the margin its carry's reading of the
+    /// pair decided the touch by, spelled in the record's two input cells
+    /// ([`Relation::Meet`]).
+    MintedEdgeFaceMeet,
     /// A boolean's edge join: two edges of its inputs made one edge
     /// because each carrier was read on one iso family of one chart
     /// through a regular point they share, or one edge was read on the

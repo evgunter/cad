@@ -809,6 +809,10 @@ pub(crate) const fn site_words(site: topo::DecisionSite) -> &'static str {
         topo::DecisionSite::MintedEdgesMeet => {
             "two edges a boolean minted on a carried touch's cells, read meeting at one point"
         }
+        topo::DecisionSite::MintedEdgeFaceMeet => {
+            "an edge and a face a boolean minted on a carried touch's cells, read touching at one \
+             point"
+        }
         topo::DecisionSite::CarrierJoin => {
             "two edges joined, both read on one family of a chart or one on the other's carrier"
         }

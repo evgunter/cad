@@ -11737,20 +11737,8 @@ fn conventional_vertices<T: Real>(geo: &Geo<T>, edge: EdgeKey) -> Vec<VertexKey>
         .collect()
 }
 
-/// One edge–face record's witness, read from the two cells' carriers:
-/// both cells live and their interiors meeting.
-///
-/// - **A straight edge in a plane** is confirmed by reconstruction: both
-///   its ends on the face's plane, and a cell of its span inside the
-///   face's region ([`ef_overlap_cells`], the overlap pass 4 reports).
-///   Off the plane or outside the region, the record is stale.
-/// - **Otherwise** the touch is read where the record holds a point of
-///   the edge's interior: a conventional vertex, inside the face
-///   ([`confirm_vertex_on_face`]'s two readings), or else the point
-///   touch of the two carriers ([`point::edge_face`]). An edge lying on
-///   the face's carrier away from such a vertex is read stale where it
-///   lies outside the face; anywhere else it is a curve touch, refused
-///   typed: the census builds no lane for it.
+/// One edge–face record's witness: both cells live and their interiors
+/// meeting, read by [`edge_face_meeting`]; `Nowhere` is stale.
 fn confirm_edge_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -11759,12 +11747,41 @@ fn confirm_edge_face<T: geom_brep::ScalarLanes>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) {
-    let stale = ValidationError::StaleContactDeclaration {
-        declaration: StaleDeclaration::EdgeFace { edge, face },
-    };
+    if let Some(EdgeFaceMeeting::Nowhere) = edge_face_meeting(body, geo, (edge, face), band, errors)
+    {
+        errors.push(ValidationError::StaleContactDeclaration {
+            declaration: StaleDeclaration::EdgeFace { edge, face },
+        });
+    }
+}
+
+/// **The one reading of how an edge's interior meets a face's** (D1's
+/// edge–face record): a record's confirm ([`confirm_edge_face`]) and the
+/// carry ([`RecordConfirm::edge_face_meets`], the boolean's placement,
+/// whose door cites the point's margin) read a recorded or minted pair
+/// through it, read from the two cells' carriers. `None` where it pushed
+/// a finding.
+///
+/// - **A straight edge in a plane** is read by reconstruction: both its
+///   ends on the face's plane, and a cell of its span inside the face's
+///   region ([`ef_overlap_cells`], the overlap pass 4 reports), `Along`.
+///   Off the plane or outside the region, `Nowhere`.
+/// - **Otherwise** the touch is read where the edge's interior holds a
+///   point of it: a conventional vertex inside the face
+///   ([`confirm_vertex_on_face`]'s two readings), `AtVertex`; or else the
+///   point touch of the two carriers ([`point::edge_face`]), `Point`. An
+///   edge lying on the face's carrier away from such a vertex is
+///   `Nowhere` where it lies outside the face; anywhere else it is a curve
+///   touch, refused typed: the census builds no lane for it.
+fn edge_face_meeting<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    (edge, face): (EdgeKey, FaceKey),
+    band: Band,
+    errors: &mut Vec<ValidationError>,
+) -> Option<EdgeFaceMeeting<T>> {
     if body.get_edge(edge).is_none() || body.get_face(face).is_none() {
-        errors.push(stale);
-        return;
+        return Some(EdgeFaceMeeting::Nowhere);
     }
     let line = geo.line_edge(edge);
     let plane = planar_face(geo, face);
@@ -11777,25 +11794,25 @@ fn confirm_edge_face<T: geom_brep::ScalarLanes>(
                 errors,
             ) {
                 Some(true) => {}
-                Some(false) => {
-                    errors.push(stale);
-                    return;
-                }
-                None => return,
+                Some(false) => return Some(EdgeFaceMeeting::Nowhere),
+                None => return None,
             }
         }
         let before = errors.len();
         let cells = ef_overlap_cells(body, e, f, geo, band, errors);
-        if cells.is_empty() && errors.len() == before {
-            errors.push(stale);
-        }
-        return;
+        return if errors.len() > before {
+            None
+        } else if cells.is_empty() {
+            Some(EdgeFaceMeeting::Nowhere)
+        } else {
+            Some(EdgeFaceMeeting::Along)
+        };
     }
     for v in conventional_vertices(geo, edge) {
         let mut read = Vec::new();
         confirm_vertex_on_face(body, geo, v, face, band, &mut read);
         if read.is_empty() {
-            return;
+            return Some(EdgeFaceMeeting::AtVertex);
         }
         if read.iter().any(|e| {
             !matches!(
@@ -11806,12 +11823,26 @@ fn confirm_edge_face<T: geom_brep::ScalarLanes>(
             )
         }) {
             errors.extend(read);
-            return;
+            return None;
         }
     }
-    if point::edge_face(body, edge, face, band, errors) == point::Read::Stale {
-        errors.push(stale);
+    match point::edge_face(body, edge, face, band, errors) {
+        point::EdgeFaceRead::Met(touch) => Some(EdgeFaceMeeting::Point(touch)),
+        point::EdgeFaceRead::Stale => Some(EdgeFaceMeeting::Nowhere),
+        point::EdgeFaceRead::Pushed => None,
     }
+}
+
+/// How an edge's interior meets a face's ([`edge_face_meeting`]).
+pub(crate) enum EdgeFaceMeeting<T: Real> {
+    /// Nowhere: the census reads them apart, or a cell is dead.
+    Nowhere,
+    /// Along a run: a straight edge lying in a planar face.
+    Along,
+    /// At a conventional vertex of the edge inside the face.
+    AtVertex,
+    /// At exactly one point, the edge touching the face's carrier there.
+    Point(point::EdgeFaceTouch<T>),
 }
 
 /// **What a record's confirm asks**: whether a record's claim holds,
@@ -12403,6 +12434,28 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
             &mut errors,
         );
         read_of(errors)
+    }
+
+    /// How edge `e`'s interior meets face `f`'s ([`edge_face_meeting`]).
+    ///
+    /// # Errors
+    ///
+    /// The first finding the reading pushed: an escalated decision, or a
+    /// pair outside the census's lanes.
+    pub(crate) fn edge_face_meets(
+        &self,
+        e: EdgeKey,
+        f: FaceKey,
+    ) -> Result<EdgeFaceMeeting<T>, ValidationError> {
+        let mut errors = Vec::new();
+        edge_face_meeting(self.body, &self.geo, (e, f), self.band, &mut errors).ok_or_else(|| {
+            errors
+                .into_iter()
+                .find(|e| !matches!(e, ValidationError::StaleContactDeclaration { .. }))
+                .unwrap_or_else(|| {
+                    unreachable!("a reading that answers nothing pushes its finding")
+                })
+        })
     }
 
     /// How edges `a` and `b` meet ([`edges_meet`]).

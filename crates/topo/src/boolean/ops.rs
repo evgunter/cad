@@ -5228,13 +5228,7 @@ fn carried<T: Decide + AtRestPolicy>(
                     Some(Already::Structure) => {}
                     Some(Already::Decided(k)) => cites = cites.union(&Cites::decided(k)),
                     None => {
-                        let (margin, site) = match l.meeting {
-                            Some(met) => (met.margin, crate::DecisionSite::MintedEdgesMeet),
-                            None => (
-                                minted_meeting(body, l.at, band)?,
-                                crate::DecisionSite::VertexFusion,
-                            ),
-                        };
+                        let (margin, site) = minted_meeting(body, l.at, l.meeting, band)?;
                         let k = met_at_the_door(
                             pending,
                             [(side, cells[0]), (side, cells[1])],
@@ -6892,16 +6886,21 @@ fn met_at_the_door(
 }
 
 /// **The margin two cells the boolean minted on a carried record's two
-/// cells meet by**, decided at the carry's door: two vertices by their
-/// gap ([`vertices_meet`]), a vertex inside an edge by the census's own
-/// reading of a vertex on an edge's interior
-/// ([`crate::census::on_edge_interior_margin`]). Two minted edges the
-/// carry read meeting at one point take the margin that reading decided
-/// ([`super::records::Landing::meeting`]) and do not come here. Two that
-/// reach here are a conventional vertex read as its closed edge beside
-/// an edge the reading put along it, a minted meeting by the vertex
-/// alone with no point the reading names: no arm reads them, and they
-/// refuse `JoinDesync` (`work/heldrecords/a-conventional-vertex-read-along-a-minted-edge-refuses-as-a-kernel-defect.md`).
+/// cells meet by, and the site that decides it**, at the carry's door:
+/// two vertices by their gap ([`vertices_meet`]), a vertex inside an edge
+/// by the census's own reading of a vertex on an edge's interior
+/// ([`crate::census::on_edge_interior_margin`]), both
+/// [`crate::DecisionSite::VertexFusion`]. Two minted edges, or a minted
+/// edge and a minted face, the carry read meeting at one point take the
+/// margin that one reading decided (`meeting`,
+/// [`super::records::Landing::meeting`]), as
+/// [`crate::DecisionSite::MintedEdgesMeet`] and
+/// [`crate::DecisionSite::MintedEdgeFaceMeet`]. Any other pair is a
+/// minted meeting by a vertex alone with no point the reading names (a
+/// conventional vertex read as its closed edge beside an edge or a face
+/// the reading put along it): no arm reads it, and it refuses
+/// `JoinDesync`
+/// (`work/heldrecords/a-conventional-vertex-read-along-a-minted-edge-refuses-as-a-kernel-defect.md`).
 ///
 /// # Errors
 ///
@@ -6914,24 +6913,37 @@ fn met_at_the_door(
 fn minted_meeting<T: geom::StoresFoot>(
     body: &Body<T>,
     at: [Cell; 2],
+    meeting: Option<super::records::MintedPoint<T>>,
     band: Band,
-) -> Result<geom_core::MarginDiag, BooleanError> {
+) -> Result<(geom_core::MarginDiag, crate::DecisionSite), BooleanError> {
+    use super::records::MintedPoint;
     let desync = |what| BooleanError::JoinDesync { what };
-    match at {
-        [Cell::Vertex(u), Cell::Vertex(w)] => {
+    let fusion = |margin| (margin, crate::DecisionSite::VertexFusion);
+    match (at, meeting) {
+        ([Cell::Edge(_), Cell::Edge(_)], Some(MintedPoint::Edges(met))) => {
+            Ok((met.margin, crate::DecisionSite::MintedEdgesMeet))
+        }
+        (
+            [Cell::Edge(_), Cell::Face(_)] | [Cell::Face(_), Cell::Edge(_)],
+            Some(MintedPoint::EdgeFace(touch)),
+        ) => Ok((touch.margin, crate::DecisionSite::MintedEdgeFaceMeet)),
+        (_, Some(_)) => Err(desync(
+            "the carry read a minted point meeting of a pair it does not read as one",
+        )),
+        ([Cell::Vertex(u), Cell::Vertex(w)], None) => {
             match vertices_meet(body, [u, w], "bool_carried_minted_meeting", band)? {
-                (true, margin) => Ok(margin),
+                (true, margin) => Ok(fusion(margin)),
                 (false, _) => Err(desync(
                     "the census confirms two minted vertices meeting that the door reads apart",
                 )),
             }
         }
-        [Cell::Vertex(v), Cell::Edge(e)] | [Cell::Edge(e), Cell::Vertex(v)] => {
+        ([Cell::Vertex(v), Cell::Edge(e)] | [Cell::Edge(e), Cell::Vertex(v)], None) => {
             let q = vertex_point(body, v).ok_or_else(|| {
                 desync("a vertex the carry or the output stage reads has no point")
             })?;
             match crate::census::on_edge_interior_margin(body, e, q, band) {
-                Ok(Some(margin)) => Ok(margin),
+                Ok(Some(margin)) => Ok(fusion(margin)),
                 Ok(None) => Err(desync(
                     "the census confirms a minted vertex inside a minted edge that the door \
                      reads off it",
@@ -6946,9 +6958,10 @@ fn minted_meeting<T: geom::StoresFoot>(
                 )),
             }
         }
-        _ => Err(desync(
+        (_, None) => Err(desync(
             "two cells the boolean minted on a carried record meet at a point that is \
-             neither two vertices, a vertex inside an edge, nor two edges the carry read",
+             neither two vertices, a vertex inside an edge, two edges the carry read, nor an \
+             edge touching a face the carry read",
         )),
     }
 }
