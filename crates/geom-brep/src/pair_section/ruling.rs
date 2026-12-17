@@ -1292,10 +1292,16 @@ impl<T: Real> RuledCone<T> {
         let gradient = (w * kappa + d * (beta * d.dot(w))) * two;
         Crossing {
             point,
+            // copysign-mint: owed — the crossing's normal turned by the sign of κ; the nominal
+            // census not re-asked since it arrived;
+            // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
             normal: (gradient * kappa.unit_sign()).normalize(),
             lines: slopes.map(|m| (v * m + dv * t).normalize()),
             slopes,
             form: [a, b, c],
+            // copysign-mint: owed — the crossing's outward side, the sign of κ; the nominal census
+            // not re-asked since it arrived;
+            // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
             outward: kappa.unit_sign(),
         }
     }
