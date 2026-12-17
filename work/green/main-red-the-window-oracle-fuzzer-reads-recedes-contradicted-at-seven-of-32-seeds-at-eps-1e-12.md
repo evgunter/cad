@@ -5,6 +5,7 @@ title: Main red (slow set, fuzz, ε 1e-12 leg): curve_pair's window oracle contr
 status: closed
 opened: 2026-12-13
 closed: 2026-12-17
+pr: 9524
 priority: P1
 cost: M
 refs: [main-red-the-window-oracle-fuzzer-is-red-at-random-seeds-at-every-eps-since-7131]
@@ -63,7 +64,7 @@ Each of the seven seeds reads green on main at ε 1e-12, or its draw is
 pinned as a typed refusal with the cause named. A sweep of fresh seeds
 at ε 1e-12 then shows no `Recedes` contradicted.
 
-## Closed (GREEN, lane C, `green/lily-and-window-oracle`, 2026-12-17): left enabled, under Ev's 20% rule
+## Closed (GREEN, lane C, `green/lily-and-window-oracle`, PR 9524, 2026-12-17): left enabled, under Ev's 20% rule
 
 Measured on main `5e043ae29`, locally, the test run alone at fresh random seeds (`CAD_FUZZ_EFFORT=1`): red at 15 of 200 seeds with `CAD_TOLERANCE_EPS=1e-12` and 9 of 100 at the default ε, about 8%. Every red is the shape below, an `f64` `Recedes` contradicted at the sweep's needle band. On hosted CI, the seven nightly runs of 12-11 to 12-16 read the row green on the 1e-12 leg every time and red once at the default ε (12-15, seed `0xd4ec372cfe800e10`, the same shape); one hosted probe at 1e-12 on this branch read it green. Ev's rule (`work/green/plan.md`) leaves a fuzzer enabled under about 20%, so no seed is fixed and nothing is ignored.
 

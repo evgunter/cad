@@ -5,6 +5,7 @@ title: main red: the lily lantern's tessellation table reads 1166 and 2692 again
 status: closed
 opened: 2026-12-15
 closed: 2026-12-17
+pr: 9524
 priority: P1
 cost: E
 refs: [8359, 9335, 9423]
@@ -49,7 +50,7 @@ The lane whose change moved the lantern re-baselines the two pins with the reaso
 
 **Who owes it.** The rule is that the lane that caused a main red owes its fix. TESSLANE's sitting ended at `3bb4a9d8fe` with every lane session archived (`work/tesslane/log.md`, 2026-12-15), and PR 9335's session no longer resolves, so there is no lane to summon. The debt stands here for TESSLANE's next sitting, or for GREEN to route.
 
-## Closed (GREEN, lane C, `green/lily-and-window-oracle`, 2026-12-17): re-blessed, PR 9335 explains it
+## Closed (GREEN, lane C, `green/lily-and-window-oracle`, PR 9524, 2026-12-17): re-blessed, PR 9335 explains it
 
 PR 9335's decision 1 (`[mesh.sizing]`, Ev-approved on that PR): the faces of a run, joined through shared rims, divide the turn about their axis once, at the finest step any of them asks. The lantern's sphere zone and pucker cone now read the mouth's torus band's division in place of their own coarser one. Per face, measured locally (`ci-tour` profile) on `256183aaf2` (just before the merge) and on `3bb4a9d8fe` (the merge), with the faces in arena order:
 
