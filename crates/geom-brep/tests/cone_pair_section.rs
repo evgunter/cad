@@ -1896,6 +1896,24 @@ fn carried_on_both(what: &str, section: &PairSection<f64>) -> CarriedSection<f64
 /// components, finds one twice, or traces off either surface: red.
 #[test]
 fn a_cone_pairs_components_are_carried_on_both_surfaces() {
+    // Pinned red at ε 1e-6: the bite cut open lists a cut end 1.03e-6
+    // off the march's nearer end, over the row's 1e-6 bound; whether
+    // that bound is the band or the branch's pad is the open row
+    // (`work/sectcone/the-cone-pair-rows-cut-end-bound-is-the-band-or-the-branchs-pad.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "the bite cut open at ε 1e-6",
+        &[
+            "the bite cut open: a cut end Point3 { x: -0.447212",
+            " 0.0000010325",
+            " off the march's ends",
+        ],
+        cone_pairs_components_are_carried_on_both_surfaces,
+    );
+}
+
+fn cone_pairs_components_are_carried_on_both_surfaces() {
     let narrow = cone_about(p(-5.0, 0.0, 2.0), Vec3::unit_x(), 0.2);
     let bite = cylinder(p(0.0, 1.3, 1.0), Vec3::unit_x(), 0.4);
     let rows: [(&str, Surface<f64>, ExtentBall<f64>, usize); 5] = [
