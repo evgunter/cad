@@ -10,6 +10,7 @@
 #![allow(clippy::expect_used)]
 
 use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded};
+use crate::FaceKey;
 use crate::test_support_fixtures::{FaceGeometry, describe_as_intersections, prism_ops};
 use geom_core::{Band, Point3, Real, Tol};
 
@@ -133,8 +134,8 @@ macro_rules! asked {
 
 /// The dip `w` over the base in `pose`, at the scalar `$t` (tier 3
 /// passes it): the door's verdict over every face, the verdict over the
-/// base's wall and the dip's right wall alone (which share nothing), and
-/// that pair's keys, base first, with the two faces of each edge.
+/// base's wall and the dip's right wall alone (which share nothing), the
+/// base's wall and the dip's two walls, and the two faces of each edge.
 macro_rules! dip_asked {
     ($t:ty, $w:expr, $pose:expr) => {{
         let pose: Pose = $pose;
@@ -155,9 +156,9 @@ macro_rules! dip_asked {
         // The base `(0, 0) → (2e-2, 0)` is side 0 and the dip's right wall
         // `(2e-2, 1e-2) → (1e-2, w)` side 2; mirrored, the profile runs the
         // other way and they are sides 3 and 1.
-        let (base, wall) = match pose {
-            Pose::Mirrored => (ops.sides[3].face, ops.sides[1].face),
-            Pose::Built | Pose::Turned => (ops.sides[0].face, ops.sides[2].face),
+        let (base, wall, left) = match pose {
+            Pose::Mirrored => (ops.sides[3].face, ops.sides[1].face, ops.sides[0].face),
+            Pose::Built | Pose::Turned => (ops.sides[0].face, ops.sides[2].face, ops.sides[3].face),
         };
         let whole = embedded(&g, body.faces().map(|(k, _)| k).collect(), band(), budgets(4_096))
             .verdict;
@@ -166,7 +167,7 @@ macro_rules! dip_asked {
             .edges()
             .map(|(e, _)| (e, crate::wedge_reach::edge_faces(&body, e)))
             .collect();
-        (whole, alone, [base, wall], edge_faces)
+        (whole, alone, [base, wall, left], edge_faces)
     }};
 }
 
@@ -194,24 +195,32 @@ macro_rules! narrow_faces_at {
                 "{what}: a dip ε/2 over its base crosses it by their distance: {got:?}"
             );
             // A dip to `3ε` and to `0.7Kε`, in the band. Whole, the part
-            // ask beside the edge a cap shares with the base's wall names
-            // the cap's edge along the dip's wall, within the band of the
-            // base, before the walk. The base's wall and the dip's, which
+            // ask beside an edge a cap shares with a wall names the cap's
+            // edge along the wall across the gap, within the band of that
+            // wall, before the walk. The base's wall and the dip's, which
             // share nothing, asked alone, refuse by their bracket, its
             // lower end in the band: turned, undecided at the bracket's own
             // budget; as built and mirrored, at the band.
             for w in [3.0 * tol().eps(), 0.7 * k] {
-                let (whole, alone, [base, wall], edge_faces) = dip_asked!($t, w, pose);
+                let (whole, alone, [base, wall, left], edge_faces) = dip_asked!($t, w, pose);
+                // A cap's edge along one side of the gap, named within the
+                // band of the wall on the other side: along a dip's wall
+                // and in the band of the base, or along the base and in
+                // the band of a dip's wall.
+                let across = |b: FaceKey, e: crate::EdgeKey| {
+                    let on = |f: FaceKey| edge_faces.get(&e).is_some_and(|fs| fs.contains(&f));
+                    (b == base && (on(wall) || on(left)))
+                        || ((b == wall || b == left) && on(base))
+                };
                 let names_the_dip = match &whole {
                     Embedding::Refused(EngineRefusal::Sliver {
                         b,
                         near: Some(part),
                         ..
                     }) => {
-                        *b == base
-                            && matches!(part.of, crate::clearance::Which::First)
+                        matches!(part.of, crate::clearance::Which::First)
                             && matches!(part.stranger, crate::clearance::StrangerPart::Edge(e)
-                                if edge_faces.get(&e).is_some_and(|f| f.contains(&wall)))
+                                if across(*b, e))
                             && zero < part.length.0
                             && part.length.1 < k
                     }
@@ -219,8 +228,8 @@ macro_rules! narrow_faces_at {
                 };
                 assert!(
                     names_the_dip,
-                    "{what}: a dip {w:e} over its base refuses naming the cap's edge along the \
-                     dip's wall, in the band of the base: {whole:?}"
+                    "{what}: a dip {w:e} over its base refuses naming a cap's edge along one \
+                     side of the gap, in the band of the wall on the other: {whole:?}"
                 );
                 let in_band = |lo: f64| zero < lo && lo <= k;
                 let read = match &alone {
@@ -251,9 +260,11 @@ macro_rules! narrow_faces_at {
 ///   the door reads the base's wall and the dip's within the band, and
 ///   says they cross;
 /// - the same dip to `3ε` and to `0.7Kε`, in the band: whole, the part
-///   ask beside the edge a cap shares with the base's wall
-///   (`clearance::part_distance`) names the cap's edge along the dip's
-///   wall, found within the band of the base, before the walk; a refusal
+///   ask beside an edge a cap shares with a wall
+///   (`clearance::part_distance`) names the cap's edge along the wall
+///   across the gap (along the dip's wall, in the band of the base, or,
+///   mirrored, along the base in the band of the dip's wall), found
+///   before the walk; a refusal
 ///   the asks hold outranks every refusal of the walk's. The base's wall
 ///   and the dip's share nothing, and asked alone they refuse by their
 ///   bracket (`crate::clearance`'s `least_distance`), whose lower end
