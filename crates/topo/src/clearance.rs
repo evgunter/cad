@@ -5080,7 +5080,11 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     let Ok(stored) = f.surface() else {
         return unsupported("the pending face");
     };
+    if crate::injective::cc_traced(face) {
+        if let Some((_, _, n)) = boundary_of(body, face, ties) { eprintln!("CCT named {face:?} vertices={:?} edges={:?}", n.vertices, n.edges); }
+    }
     let Some((cover, boundary, named)) = boundary_of(body, face, ties) else {
+        if crate::injective::cc_traced(face) { eprintln!("CCT unnamed {face:?}"); }
         return unsupported(if ties.cuts_face(body, face) {
             "a face whose rim a tie cuts where the cut does not read"
         } else if ties.punctures.contains_key(&face) {

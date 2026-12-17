@@ -13066,9 +13066,22 @@ where
         }
         Embedding::Crosses(crossing) => crossing,
     };
-    let (a, b) = crossing.faces;
+    let (a, b) = crossing.faces();
+    let (stations, distance) = match crossing {
+        crate::clearance::Crossing::Coincidence {
+            stations, distance, ..
+        } => (stations, distance),
+        // MEASUREMENT ONLY merge: main's side change is its own witness.
+        crate::clearance::Crossing::SideChange(p) => {
+            return Some(ValidationError::BoundaryMeetsItself {
+                faces: [a, b],
+                stations: [p.path[0], p.at.0],
+                witness: format!("a side change {:?}", p.place),
+            });
+        }
+    };
     let at = |f: FaceKey, (u, v): (f64, f64)| body.face_surface(f).map(|s| s.eval_at(u, v));
-    let (Ok(pa), Ok(pb)) = (at(a, crossing.stations[0]), at(b, crossing.stations[1])) else {
+    let (Ok(pa), Ok(pb)) = (at(a, stations[0]), at(b, stations[1])) else {
         unreachable!("the engine names faces of the body it was asked about")
     };
     let unverified = |what: &str, width| ValidationError::EmbeddingUncertified {
@@ -13084,12 +13097,12 @@ where
         {
             Ok(Sign::Zero | Sign::Negative) => ValidationError::BoundaryMeetsItself {
                 faces: [a, b],
-                stations: crossing.stations,
+                stations,
                 witness: format!(
                     "{} and {}, at most {} m apart",
                     crate::census::witness(pa),
                     crate::census::witness(pb),
-                    crossing.distance
+                    distance
                 ),
             },
             Ok(Sign::Positive) => unverified(
@@ -13136,6 +13149,8 @@ fn embedding_refusal_words(refusal: &crate::clearance::EngineRefusal) -> Cow<'st
             "a turn the question proved across a crease is not the one tier 3 decided".into()
         }
         R::BoxDependent { .. } => "the parameter box does not decide a near pair".into(),
+        R::BandGap { .. } => "two faces that share nothing stand at the band".into(),
+        R::BracketBudget { .. } => "two faces' least distance was undecided at its budget".into(),
     }
 }
 
