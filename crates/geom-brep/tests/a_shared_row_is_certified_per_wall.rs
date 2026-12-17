@@ -730,7 +730,8 @@ fn tangent_at(ys: f64, lean: f64) -> (Pair, Curve3<f64>, [Pcurve<f64>; 2]) {
 /// refuses `NotTransverse`, where a piece cannot be read zero-free it
 /// escalates, or, where the band is wide enough that the pieces about
 /// the tangency read touching, refuses the crossing as turning there
-/// (`ContactTurns`); a sample on the tangency refuses there first.
+/// (`ContactTurns`, which refuses it whichever way the rest would); else
+/// a sample on the tangency refuses there first.
 #[test]
 fn a_shared_row_whose_walls_touch_off_its_samples_refuses() {
     for (ys, lean, escalates) in [
@@ -743,13 +744,11 @@ fn a_shared_row_whose_walls_touch_off_its_samples_refuses() {
         let (pair, line, images) = tangent_at(ys, lean);
         let got = pair.certify(shared(&pair, images), &line, (0.0, 1.0));
         let read = match got {
-            Err(
-                CertifyError::Escalated {
-                    check: geom_brep::CertCheck::Transversality,
-                    ..
-                }
-                | CertifyError::ContactTurns { .. },
-            ) => Some(true),
+            Err(CertifyError::Escalated {
+                check: geom_brep::CertCheck::Transversality,
+                ..
+            }) => Some(true),
+            Err(CertifyError::ContactTurns { .. }) => Some(escalates),
             Err(CertifyError::NotTransverse { .. }) => Some(false),
             _ => None,
         };
