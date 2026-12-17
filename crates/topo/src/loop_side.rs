@@ -121,6 +121,7 @@ pub(crate) fn inside_at_every_vertex<B, E>(
     mut place: impl FnMut(VertexKey) -> Rung<Result<VertexPlaced<B>, E>, E>,
 ) -> EveryVertex<B, E> {
     let (mut no_answer, mut on) = (vertices.is_empty(), None);
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let read = ladder::climb_agreeing(
         vertices.iter().copied(),
         |v| match place(v) {
@@ -179,6 +180,7 @@ pub(crate) fn side_of_a_loop_the_division_does_not_cross<A, E>(
     vertices: impl IntoIterator<Item = VertexKey>,
     read: impl FnMut(VertexKey) -> Rung<A, E>,
 ) -> Climb<A, E> {
+    // any-climb: pin — a_planar_ring_vertex_escalating_hands_re_homing_to_the_next
     ladder::climb(Answering::Any, vertices, read)
 }
 

@@ -107,7 +107,6 @@
 use geom_core::{Decide, Real, UnitVec3, Vec3};
 use slotmap::SecondaryMap;
 
-use super::containment::{LoopContainment, point_in_loop};
 use super::join::{CompletedSection, LoopStartsFault, SectionKind, loop_points_of};
 use super::{KnifeEdge, KnifeEdgeSite, PlaneSide, SplitReduction, section_loops};
 use crate::Cell;
@@ -115,6 +114,7 @@ use crate::attach::{Named, Rechart};
 use crate::body::Body;
 use crate::boolean::CarryRefusal;
 use crate::carve::{CarveError, NotOneSolid, carve, single_solid};
+use crate::containment::{LoopContainment, point_in_loop};
 use crate::entity::{EdgeKey, EntityId, FaceKey, ShellKey, SolidKey, VertexKey};
 use crate::euler::{EulerOpError, FaceSurface};
 use crate::live::{BoundaryMember, proven};
@@ -1472,7 +1472,7 @@ pub enum SplitFinishError {
         /// The slit's face (in the discarded scratch body).
         slit: FaceKey,
         /// The walk's refusal.
-        error: crate::splitting::PointInLoopError,
+        error: crate::PointInLoopError,
     },
     /// A cell of a side is not read in that side's closed half-space
     /// ([`held_in_half_spaces`]): the side holds material decided across
@@ -1972,6 +1972,7 @@ impl SplitFinishError {
                      finding(s)); the first: {}",
                     side.word(),
                     errors.len(),
+                    // reads-at: at_rest — the piece's finding is the at-rest gate's
                     read_at(first, geom_brep::recourse::at_rest(at)),
                 ),
                 [] => write!(
@@ -2548,6 +2549,9 @@ pub(crate) fn section_plane_restatements<T: Decide>(
     let mut out: Vec<(EdgeKey, geom_brep::EdgeDescriptionSpec<T>)> = Vec::new();
     for (_, members, _) in view.boundary_by_loop() {
         for member in members {
+            // loop-discard: audited — an Empty loop holds no edge, so it has no description to
+            // restate; describe_section_boundary, which re-describes the same loops right after,
+            // steps over it the same way
             let BoundaryMember::Edge {
                 edge: edge_data, ..
             } = member
@@ -2899,6 +2903,10 @@ fn shell_side<T: Decide>(
             if seen_v.insert(vertex, ()).is_none() {
                 vertices.push(Reading::Vertex(vertex));
             }
+            // loop-discard: audited — a blind spot, not a covered one — a lone-vertex loop holds
+            // the shell's only reading of that vertex, and skipping it can leave a shell whose one
+            // off-plane vertex is lone unplaced (refused Corrupt or UnclassifiableComponent, never
+            // misplaced); work/onecopy/a-shell-whose-only-off-plane-vertex-is-lone-is-unplaced.md
             let BoundaryMember::Edge { edge, .. } = member else {
                 continue;
             };
@@ -2914,6 +2922,7 @@ fn shell_side<T: Decide>(
             }
         }
     }
+    // any-climb: pin — an_in_band_edge_refuses_typed_only_where_no_edge_decides
     match climb(
         Answering::Any,
         vertices.into_iter().chain(edges),

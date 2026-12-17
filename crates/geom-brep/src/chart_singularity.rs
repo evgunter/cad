@@ -836,12 +836,10 @@ fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near<T>
     // The last span first, and a span's later half before its earlier:
     // the order the walk has always read in, which `best` rests on.
     let roots = (0..SAMPLED_SPANS).rev().map(|i| (at(i), at(i + 1), 0u32));
-    // Not the decided argmin (`scripts/gates/argmin-folds.tsv`,
-    // refusal-only): no definite answer rests on `best`. `On` is a sample
-    // decided zero (`Step::Stop`), `Off` every span cleared; `best` only
-    // says which refusal the walk reports where neither holds (in band,
-    // or unsettled), so a nearer sample the walk did not keep could move
-    // the refusal's kind, never the answer.
+    // argmin-fold: refusal-only — not the decided argmin: no definite answer rests on `best`. `On`
+    // is a sample decided zero (`Step::Stop`), `Off` every span cleared; `best` only says which
+    // refusal the walk reports where neither holds (in band, or unsettled), so a nearer sample the
+    // walk did not keep could move the refusal's kind, never the answer.
     let mut best: Option<(T, T)> = None;
     let mut budget = SAMPLED_BUDGET;
     let mut unclear = false;
@@ -992,6 +990,7 @@ impl<'a, T: Decide> Sides<'a, T> {
         let face_is_left = crate::PolygonOrientation::of_face(sense).interior_is_left();
         // A loop whose side does not read (a side or a walk: `left_holds`
         // reads nothing else) is ranked as its reading states.
+        // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
         let outside = climb(Answering::Any, bounding, |l| {
             match self.left_holds(l, singularity, x) {
                 Ok(left) if left != face_is_left => Rung::Answers(()),

@@ -599,6 +599,8 @@ impl ChartRegionError {
                 geom_brep::recourse::undecided_at(
                     diag,
                     OVERLAP_SUBJECT,
+                    // reads-at: build — an invalid margin is the build's construction, ended at a
+                    // build at every door
                     geom_brep::recourse::at_build(at)
                         .map(|at| geom_brep::recourse::defect_ending(at).to_owned()),
                 )
@@ -1806,6 +1808,7 @@ fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
     .map_err(ChartRegionError::Escalated)?
     .unit();
     let w_a = a.v_ref();
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     let delta = b.u_ref().dot(w_a).atan2(b.u_ref().dot(a.u_ref()));
     let c = a.height(b.origin());
 
@@ -1912,6 +1915,7 @@ fn period_fold_as<T: Decide>(gap: T, radius: T, band: Band) -> Result<Fold<T>, C
                 geom_brep::BranchMiss::Undecided(diag) => ChartRegionError::Escalated(diag),
                 _ => ChartRegionError::PeriodFold,
             };
+            // chart-branch: mover — the fold between two faces' azimuth windows: no joint of a loop
             match crate::pcurves::branches_astride_as(name, gap, period, meter, band) {
                 Ok([lo, hi]) => Ok(Fold::Astride([shift(lo), shift(hi)], decline)),
                 Err(_) => Err(decline),

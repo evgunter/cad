@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# any-first-mutant.sh — every pin `scripts/gates/any-climb-pins.counts`
-# names goes RED under the first-refusal mutant. The nightly runs it
+# any-first-mutant.sh — every pin an `// any-climb: pin — <test>` marker
+# names (`scripts/gates/any-climb-pins.sh`) goes RED under the
+# first-refusal mutant. The nightly runs it
 # (`.github/workflows/nightly.yml`, job `any-first-mutant`); by hand, run
 # it from the repository root.
 #
@@ -11,8 +12,8 @@
 # kept rung. So this builds with `--cfg any_first_mutant`, under which
 # `geom_core::ladder::climb_evidence` refuses an `Any` ladder at its first
 # kept rung (as `climb_agreeing` and `climb_differing` do), runs every
-# registered pin with the mutant restricted to that pin's own registered
-# functions (the plan `AFM_PLAN`, `<pin>=<file>:<lo>-<hi>,…`, compiled into
+# marked pin with the mutant restricted to the functions its markers sit
+# in (the plan `AFM_PLAN`, `<pin>=<file>:<lo>-<hi>,…`, compiled into
 # the mutant build; the climb's caller read through `#[track_caller]`, the
 # running test through its thread's name), and fails on each one that
 # passes (it does not pin its site; a pin red only for another site it
@@ -27,17 +28,29 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-REGISTER=scripts/gates/any-climb-pins.counts
-
 # The pins, and the package of the crate each is declared in.
-plan=$(python3 - "$REGISTER" <<'PY'
+plan=$(python3 - <<'PY'
 import glob, re, sys, tomllib
+# Each `// any-climb: pin — <test>` marker under `crates/*/src`, with the
+# `fn` it sits in (the nearest `fn` line above it, the function the
+# ladder runs in).
+MARK = re.compile(r"(^|[^/`])//[ \t]+any-climb:[ \t]*pin[ \t]+—[ \t]*([A-Za-z_0-9]+)")
+FN = re.compile(r"^(\s*)(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?fn\s+([A-Za-z_0-9]+)")
+marked = []
+for p in sorted(glob.glob("crates/*/src/**/*.rs", recursive=True)):
+    with open(p, errors="replace") as fh:
+        name = None
+        for l in fh:
+            f = FN.match(l)
+            if f:
+                name = f.group(2)
+            m = MARK.search(l)
+            if m and name:
+                marked.append((p, name, m.group(2)))
 pins = []
-with open(sys.argv[1]) as fh:
-    for raw in fh:
-        line = raw.split("#", 1)[0].split()
-        if len(line) == 5 and line[3] == "pin" and line[4] not in pins:
-            pins.append(line[4])
+for _, _, pin in marked:
+    if pin not in pins:
+        pins.append(pin)
 packages = set()
 for pin in pins:
     pat = re.compile(r"\bfn\s+" + re.escape(pin) + r"\b")
@@ -46,32 +59,26 @@ for pin in pins:
             if pat.search(fh.read()):
                 with open("/".join(p.split("/")[:2]) + "/Cargo.toml", "rb") as m:
                     packages.add(tomllib.load(m)["package"]["name"])
-# Each pin's sites: the line range of every registered function that
-# names it, `<file>:<lo>-<hi>`, comma-separated (the plan, `AFM_PLAN`). A
+# Each pin's sites: the line range of every function a marker naming it
+# sits in, `<file>:<lo>-<hi>`, comma-separated (the plan, `AFM_PLAN`). A
 # range runs from the `fn` line to the next item at its indentation or
 # shallower (a fn, a `mod`, an attribute, an `impl` or a type), so the last
 # fn before a test module does not take the module in.
-FN = re.compile(r"^(\s*)(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?fn\s+([A-Za-z_0-9]+)")
 END = re.compile(r"^(\s*)(?:#\[|(?:pub(?:\([^)]*\))?\s+)?(?:mod|impl|struct|enum|trait|type|const|static)\b)")
 sites = {}
-with open(sys.argv[1]) as fh:
-    for raw in fh:
-        line = raw.split("#", 1)[0].split()
-        if len(line) != 5 or line[3] != "pin":
+for path, name, pin in sorted(set(marked)):
+    src = open(path, errors="replace").read().split("\n")
+    for i, l in enumerate(src):
+        m = FN.match(l)
+        if not m or m.group(2) != name:
             continue
-        path, name, pin = line[0], line[1], line[4]
-        src = open(path, errors="replace").read().split("\n")
-        for i, l in enumerate(src):
-            m = FN.match(l)
-            if not m or m.group(2) != name:
-                continue
-            indent, hi = len(m.group(1)), len(src)
-            for j in range(i + 1, len(src)):
-                n = FN.match(src[j]) or END.match(src[j])
-                if n and len(n.group(1)) <= indent:
-                    hi = j
-                    break
-            sites.setdefault(pin, []).append(f"{path}:{i + 1}-{hi}")
+        indent, hi = len(m.group(1)), len(src)
+        for j in range(i + 1, len(src)):
+            n = FN.match(src[j]) or END.match(src[j])
+            if n and len(n.group(1)) <= indent:
+                hi = j
+                break
+        sites.setdefault(pin, []).append(f"{path}:{i + 1}-{hi}")
 print(" ".join(sorted(packages)))
 print(" ".join(pins))
 print(" ".join(f"{pin}={','.join(sites.get(pin, []))}" for pin in pins))
@@ -81,7 +88,7 @@ packages=$(sed -n 1p <<<"$plan")
 pins=$(sed -n 2p <<<"$plan")
 sites=$(sed -n 3p <<<"$plan")
 if [ -z "$pins" ]; then
-  echo "any-first-mutant: $REGISTER names no pin" >&2
+  echo "any-first-mutant: no // any-climb: pin marker names a pin under crates/*/src" >&2
   exit 1
 fi
 args=()
@@ -108,7 +115,7 @@ run() { # run NAME [RUSTFLAGS…]: every pin; its log and junit report to $work/
 run control
 # The mutant, in its own target dir so it does not rebuild the plain one,
 # built with the plan (`AFM_PLAN`, read by `geom_core::ladder` at compile
-# time): each pin's own registered sites, so a pin fires the mutant only
+# time): each pin's own marked sites, so a pin fires the mutant only
 # there, and one red only for another site it passes through stays green
 # and fails.
 plan=$(tr ' ' ';' <<<"$sites")

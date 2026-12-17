@@ -26,3 +26,7 @@ spline arc through (`splitting::spline_arc::SplineArc`,
 `region.rs` 14 → 29 and `sphere_region.rs` 4 → 10, the two rises
 citing this row. Moving the arc readers out of `splitting` takes
 `region.rs`'s and `sphere_region.rs`'s sites with them.
+
+## 2026-12-16 — out of the engine, not yet to geom-brep
+
+`pieced_arc`, `spline_arc` and `spiric_arc` moved from `splitting/` to the topo crate root with the loop containment (`census-engine-items-are-private-to-their-engine`), so the cross-engine reads are gone. Arm 1's move to `geom-brep` stays this row's: they still read `crate::validate::decide`, `crate::rows` and `SpiricOval`, and `spiric_arc` holds a `SurfaceKey`.

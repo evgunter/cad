@@ -1958,6 +1958,7 @@ impl<T: Decide> Sector<T> {
         // ([`Unsettled::refusal`]) and ranked ([`Evidence`]), refusing
         // only where no wedge holds `x`, ahead of the bound.
         let mut bound = false;
+        // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
         let climbed = climb(
             Answering::Any,
             self.wedges.iter().enumerate(),
@@ -2856,6 +2857,9 @@ impl<T: Decide> FaceSector<T> {
         for read in body.unchecked_face_boundary(face.record()) {
             let cycle = match read.map_err(|_| TouchUnread::Corrupt)? {
                 UncheckedLoop::Cycle(cycle) => cycle,
+                // loop-discard: audited — answered as TouchUnread::LoneLoop — a lone vertex is no
+                // ring of the polygon reading; FaceSector::cleared, the arm beside it, reads the
+                // vertex as a point of the boundary
                 UncheckedLoop::Lone(_) => return Err(TouchUnread::LoneLoop),
             };
             let mut keys = Vec::with_capacity(cycle.len());
@@ -6016,8 +6020,6 @@ pub(crate) mod rest {
     }
 }
 
-#[cfg(test)]
-mod cone_fuzz;
 #[cfg(test)]
 mod cone_oracle;
 #[cfg(test)]

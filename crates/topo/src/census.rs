@@ -2926,6 +2926,7 @@ fn wedges_overlap<P, W, D>(
     inside: impl Fn(&W, D) -> Result<bool, WedgeRefusal>,
 ) -> Result<Option<usize>, (usize, WedgeRefusal)> {
     let kept = |e: (usize, WedgeRefusal)| Rung::refused(e, |e| e.1.refusal(), Err);
+    // any-climb: pin — a_pair_whose_wedge_does_not_read_is_kept_and_a_later_pair_answers
     let climbed = climb(Answering::Any, pairs.iter().enumerate(), |(i, pair)| {
         let a = match wedge(pair, 0) {
             Ok(a) => a,
@@ -2939,6 +2940,7 @@ fn wedges_overlap<P, W, D>(
             .into_iter()
             .map(|v| (&a, v))
             .chain(probes(&a).into_iter().map(|v| (&b, v)));
+        // any-climb: pin — a_pair_whose_wedge_does_not_read_is_kept_and_a_later_pair_answers
         let inner = climb(Answering::Any, held, |(w, v)| {
             Rung::holds(inside(w, v).map_err(|r| (i, r)), (), |e| e.1.refusal())
         });
@@ -4621,6 +4623,7 @@ fn span_clear_as<T: geom::StoresFoot>(
     // band is kept with what its reader reported, into its own buffer,
     // so a later member meeting `S` supersedes it; only the ranked kept
     // member's report reaches `errors`, where no member meets `S`.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let met = climb(Answering::Any, members, |member| {
         let mut report = Vec::new();
         let read = match member {
@@ -5124,7 +5127,7 @@ struct Cell<T: Real> {
 }
 
 /// The rows the face's loop is built under for the crossing cuts: a
-/// conic arc's span by [`crate::splitting::containment::carrier_loop`].
+/// conic arc's span by [`crate::containment::carrier_loop`].
 /// The crossings themselves are the meeting reading's
 /// ([`edge_crossings`]).
 const EF_CROSS_CONIC: crate::rows::ConicRows = crate::rows::EF_CROSS_CONIC;
@@ -5210,7 +5213,7 @@ fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
 /// Every point strictly inside `e`'s span where `f`'s boundary crosses
 /// it away from its vertices, as cuts; `None` where the boundary could
 /// not be read or a crossing could not be decided (refusal pushed). Each
-/// loop is read by [`crate::splitting::containment::carrier_loop`], and
+/// loop is read by [`crate::containment::carrier_loop`], and
 /// each of its edges against `e` by [`edge_crossings`].
 fn boundary_crossings<T: geom::StoresFoot>(
     body: &Body<T>,
@@ -5219,7 +5222,7 @@ fn boundary_crossings<T: geom::StoresFoot>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Vec<Cut<T>>> {
-    use crate::splitting::containment::carrier_loop;
+    use crate::containment::carrier_loop;
     let refused =
         |r: CrossRefusal, errors: &mut Vec<ValidationError>| refuse_crossing(f.key, r, errors);
     let Some(face) = body.face(f.key) else {
@@ -5334,12 +5337,12 @@ fn edge_crossings<T: geom::StoresFoot>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
     face: FaceKey,
-    edge: &crate::splitting::containment::LoopEdge<T>,
+    edge: &crate::containment::LoopEdge<T>,
     side: BoundarySide<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Vec<(T, CutAt)>> {
-    use crate::splitting::containment::LoopEdge;
+    use crate::containment::LoopEdge;
     let stored = body
         .edge(side.key)
         .and_then(crate::live::EdgeView::certified);
@@ -5386,12 +5389,12 @@ fn edge_crossings<T: geom::StoresFoot>(
 fn meetings<T: geom::StoresFoot>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
-    edge: &crate::splitting::containment::LoopEdge<T>,
+    edge: &crate::containment::LoopEdge<T>,
     side: BoundarySide<T>,
     stored: Option<&geom_brep::EdgeCurve<T>>,
     band: Band,
 ) -> Result<Vec<(T, CutAt)>, CrossRefusal> {
-    use crate::splitting::containment::LoopEdge;
+    use crate::containment::LoopEdge;
     let along = geom::Curve3::line(e.p0, e.dir);
     let (a, b) = side.ends;
     // A straight edge with no certified curve of its own is the segment
@@ -8088,7 +8091,7 @@ pub(crate) enum Undecided {
     /// the boundary: its planar loop walk escalated on the decision
     /// carried, or (`None`) the door escalated on a row of its own, which
     /// it does not name.
-    WitnessTooClose(Option<crate::splitting::LoopDecision>),
+    WitnessTooClose(Option<crate::LoopDecision>),
     /// Arm 2: no ray the point-in-solid door cast settled — each grazed
     /// or gave nothing to read — for a vertex its pre-pass placed off the
     /// boundary.
@@ -8110,7 +8113,7 @@ pub(crate) enum Undecided {
     CorruptInstance,
     /// Arm 2: an instance with a lone-vertex loop where the reading
     /// takes none ([`TouchUnread::LoneLoop`],
-    /// [`PointInLoopError::LoneLoop`](crate::splitting::PointInLoopError::LoneLoop)).
+    /// [`PointInLoopError::LoneLoop`](crate::PointInLoopError::LoneLoop)).
     LoneLoop,
     /// Arm 2: a flat face of an instance the door could not read in
     /// its own plane.
@@ -8124,11 +8127,11 @@ pub(crate) enum Undecided {
 /// [`crate::contain::placement_lever`]. The margin that would value a
 /// tighter tolerance stops here: `what` is a `&'static str`, so each
 /// sentence is built once and kept.
-fn witness_too_close(decision: Option<crate::splitting::LoopDecision>) -> &'static str {
-    type Sentences = Vec<(Option<crate::splitting::LoopDecision>, String)>;
+fn witness_too_close(decision: Option<crate::LoopDecision>) -> &'static str {
+    type Sentences = Vec<(Option<crate::LoopDecision>, String)>;
     static SENTENCES: std::sync::LazyLock<Sentences> = std::sync::LazyLock::new(|| {
         core::iter::once(None)
-            .chain(crate::splitting::LoopDecision::ALL.map(Some))
+            .chain(crate::LoopDecision::ALL.map(Some))
             .map(|decision| {
                 let carried = decision.map(Into::into);
                 let sentence = format!(
@@ -8270,8 +8273,8 @@ impl Undecided {
     /// The reason a point-in-solid refusal leaves a placement
     /// undecided. Exhaustive, so a new refusal is placed here by hand.
     pub(crate) fn of_point_in_solid(e: &crate::solid_contain::PointInSolidError) -> Self {
+        use crate::PointInLoopError as L;
         use crate::solid_contain::PointInSolidError as E;
-        use crate::splitting::PointInLoopError as L;
         match e {
             E::Escalated { .. } => Self::WitnessTooClose(None),
             E::RootCountDisagrees { .. } => Self::WitnessRootCount,
@@ -10586,6 +10589,7 @@ pub(crate) fn probe_vertices<P: Copy>(
     exempt: impl Fn(VertexKey) -> bool,
 ) -> Probe {
     let (mut out_seen, mut any) = (false, false);
+    // any-climb: pin — an_abort_stops_the_probe_and_a_limit_outranks_in_band
     let climbed = climb(Answering::Any, vertices, |&(v, p)| {
         any = true;
         match place(p) {
@@ -13163,6 +13167,7 @@ fn search_meeting<I>(
     probes: impl IntoIterator<Item = I>,
     read: impl FnMut(I) -> Rung<Result<bool, InteriorsUnread>, InteriorsUnread>,
 ) -> Result<bool, InteriorsUnread> {
+    // any-climb: pin — an_unbuilt_reading_outranks_an_undecided_one_in_either_order
     meeting_found(climb(Answering::Any, probes, read))
 }
 
@@ -13509,6 +13514,7 @@ fn arc_interiors_meet<T: geom_brep::ScalarLanes>(
             })
         });
     let steps: Vec<_> = steps.collect();
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let climbed = climb_evidence(Answering::Any, steps, |(side, i, piece)| {
         let (x, y, (e, s)) = match side {
             0 => (fa, fb, &sa[i]),
@@ -14392,7 +14398,7 @@ mod tests {
     #[test]
     fn a_carried_loop_refusal_is_placed_by_its_kind() {
         use crate::solid_contain::PointInSolidError as E;
-        use crate::splitting::{
+        use crate::{
             OffPlane, OffPlaneCause, PointInLoopError as L, Uncrossable, UncrossableCarrier,
         };
         let r#loop = crate::entity::LoopKey::default();
@@ -14406,8 +14412,8 @@ mod tests {
         assert_eq!(
             read(L::Escalated {
                 r#loop,
-                decision: crate::splitting::LoopDecision::Boundary,
-                escalation: crate::splitting::Escalation::Margin,
+                decision: crate::LoopDecision::Boundary,
+                escalation: crate::Escalation::Margin,
                 diag: geom_core::Indeterminate {
                     margin: geom_core::MarginDiag::value(5e-9),
                     band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
@@ -14415,7 +14421,7 @@ mod tests {
                     terminal_sliver: false,
                 },
             }),
-            Undecided::WitnessTooClose(Some(crate::splitting::LoopDecision::Boundary)).what()
+            Undecided::WitnessTooClose(Some(crate::LoopDecision::Boundary)).what()
         );
         assert_eq!(
             read(L::CorruptLoop { r#loop }),
@@ -14809,7 +14815,7 @@ mod tests {
     #[test]
     fn an_unserved_face_kind_on_the_container_refuses_naming_the_cause() {
         use crate::euler::FaceSurface;
-        use crate::splitting::reassembly::quad_prism;
+        use crate::test_support_fixtures::quad_prism;
         let tol = Tol::witness();
         let mut body = quad_prism(&[(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0)], 3.0, tol);
         let far_wall = body
@@ -16990,7 +16996,7 @@ mod tests {
         side: BoundarySide<f64>,
         band: Band,
     ) -> (Option<Vec<(f64, CutAt)>>, Vec<ValidationError>) {
-        use crate::splitting::containment::LoopEdge;
+        use crate::containment::LoopEdge;
         let mut errors = Vec::new();
         let cuts = edge_crossings(body, e, face, &LoopEdge::Chord, side, band, &mut errors);
         (cuts, errors)

@@ -697,6 +697,7 @@ fn cast_aims<T: geom_brep::ScalarLanes>(
     // the rays: a limit a ray met is NOT ranked ahead of a pair, since
     // the volume, not a refusal, is what follows it.
     let (mut aimed, mut set_aside) = (0, Vec::new());
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let read = climb(Answering::Any, &geos, |&(face, ref geo)| {
         let (aim, normal) = match aim_at(body, face, geo, band) {
             Ok(Some(aimed_at)) => aimed_at,

@@ -135,6 +135,8 @@ fn pierces_refused(
 
 #[cfg(test)]
 mod cone_frame_rows;
+#[cfg(test)]
+mod cone_fuzz;
 pub mod contact_verify;
 mod discard;
 #[cfg(feature = "door-tier3-meter")]
@@ -152,6 +154,8 @@ mod holdings;
 mod holdings_rows;
 pub(crate) mod insert;
 mod join;
+#[cfg(any(test, feature = "test-support"))]
+pub mod levers;
 mod nary;
 mod node;
 mod ops;
@@ -3976,7 +3980,7 @@ pub enum BooleanError {
         /// The operand whose face carries the loop.
         operand: Operand,
         /// The loop, and the edge whose reading ran out.
-        cause: crate::splitting::Uncrossable,
+        cause: crate::Uncrossable,
     },
     /// **A point-in-face read of an operand face refused.** The
     /// reduction and the sphere extent scan ask which side of an
@@ -5743,6 +5747,7 @@ impl BooleanError {
             }),
             Self::EdgeUndescribed { fitted: true, .. } => Ok(Refusal::Limit),
             Self::KnownRowUncertified { error, .. } => {
+                // reads-at: build — a known row is certified at the Boolean that built it
                 error.standing(geom_brep::recourse::Reading::Build)
             }
             Self::EdgeUndescribed { fitted: false, .. } => Err(Aborts),
@@ -7338,7 +7343,7 @@ pub(crate) fn through_the_join(
     a: &Body<f64>,
     b: &Body<f64>,
     tol: Tol,
-) -> Result<Option<crate::test_support::JoinedOperands>, BooleanError> {
+) -> Result<Option<levers::JoinedOperands>, BooleanError> {
     Ok(
         match ops::through_the_join(
             op,
@@ -7354,7 +7359,7 @@ pub(crate) fn through_the_join(
                 red,
                 interior_loops,
                 ..
-            } => Some(crate::test_support::JoinedOperands {
+            } => Some(levers::JoinedOperands {
                 a: red.a,
                 b: red.b,
                 interior_loops,
@@ -12624,10 +12629,10 @@ mod tests {
             },
             BooleanError::ArcLoopContainmentUnsupported {
                 operand: Operand::A,
-                cause: crate::splitting::Uncrossable {
+                cause: crate::Uncrossable {
                     r#loop: crate::entity::LoopKey::default(),
                     edge,
-                    carrier: crate::splitting::UncrossableCarrier::Spiric,
+                    carrier: crate::UncrossableCarrier::Spiric,
                 },
             },
             BooleanError::PointInFaceRefused {

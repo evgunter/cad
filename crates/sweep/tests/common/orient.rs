@@ -435,7 +435,7 @@ fn level_ring(
 ///
 /// **A DECLARED COPY** — the outermost of the tree's ray-parity
 /// implementations. Reuse is blocked in every
-/// direction: `topo::splitting::containment::point_in_loop` is public
+/// direction: `topo::containment::point_in_loop` is public
 /// but takes `(&Body, LoopKey)` and walks the B-rep, so it cannot
 /// consume a sampled polyline; `chart_region::point_in_polygon`,
 /// `profile::validate::point_in_loop` and the shared walk the first
