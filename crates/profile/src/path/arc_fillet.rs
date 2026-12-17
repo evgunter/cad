@@ -483,6 +483,13 @@ struct RadiusWindow<T> {
     exact_fit_edge: T,
 }
 
+// sole-bounds: selection — the refusal-payload door. Its reads are payload fields and a
+// message-site branch, plus the anchor-fit arm's SELECTION of which overrunning candidate (through
+// `fillet_select::nearest_candidate`, whose dominance and selection-rule arguments carry it) and
+// which of its legs the payload is about — off the diagnostic channel, among constructions already
+// classified on the value channel. What is selected is a payload that stops rather than a quantity
+// re-entering the computation, so nothing downstream branches on it; the locally-constant clause is
+// not what carries this site, the ladder's own argument is, and the site says so
 fn map_refusal<T: Bounds>(
     refusal: ArcTrimRefusal<T>,
     corner: Point2<T>,
@@ -704,6 +711,10 @@ fn map_refusal<T: Bounds>(
 /// even though the key is read off the diagnostic channel; and the
 /// entries the sort permutes carry the same payloads whatever order
 /// they land in, so nothing downstream can branch on it.
+// sole-bounds: payload — the corner-outcome PRESENTATION sort key: the two bracketing anchors'
+// span, read as an `f64` enclosure lower bound off the diagnostic channel. A sort key and nothing
+// else — the sort is stable, so the order is a function of the inputs (D9), and the permuted
+// entries carry identical payloads, so nothing downstream branches on it
 fn anchor_span<T: Bounds>(
     corner: Point2<T>,
     incoming: &FilletSide<T>,

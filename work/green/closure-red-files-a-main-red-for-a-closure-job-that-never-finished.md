@@ -2,10 +2,13 @@
 id: closure-red-files-a-main-red-for-a-closure-job-that-never-finished
 kind: issue
 title: closure.yml's reporter files a P1 main red when the closure job lost its runner or was cancelled, because an unset other_red reads as a red step
-status: open
+status: closed
 opened: 2026-12-17
 priority: P2
 cost: E
+branch: green/closure-unfinished
+closed: 2026-12-17
+pr: 9511
 ---
 
 
