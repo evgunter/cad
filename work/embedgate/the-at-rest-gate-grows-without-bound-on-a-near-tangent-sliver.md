@@ -131,3 +131,16 @@ The valid maximum per face pair is 3.95 M decisions. A bound of 64 M per face pa
 1. Is the charge decisions (1), or tasks (3), which needs no counter in the funnel? And per face pair, or per question (2)?
 2. Is the size 64 M per face pair, or should the bound scale with the face pair's own complexity (rims, degree)?
 3. Is a hot-path counter in `classify` acceptable? `k_stats` already writes a thread-local there, the frame, so the counter adds one `Cell` increment per decision.
+
+## Measured on the gate (2026-12-17, EMBEDGATE's census)
+
+`sweep::all a_rigid_turn_keeps_a_slivers_volume::a_turned_sliver_validates_and_measures_its_own_volume`
+now finishes red rather than growing: "VACUOUS: turned slivers {"split
+refused": 8}" (`crates/sweep/tests/a_rigid_turn_keeps_a_slivers_volume.rs:132`).
+Every turned sliver's split refuses, so none is left to measure.
+- It took 1408 s in CI's `test (kernel)` job on PR 9553 (run 50141295039, job 154615775132, head `dd8728c2c3`, default ε, `--profile ci`).
+- Locally (`--profile ci`, default ε, alone in its binary) it took
+  1223 s on the gate `66af4b60ee` and 1312 s on PR 9553's head.
+
+Memory was not read on any of these runs.
+
