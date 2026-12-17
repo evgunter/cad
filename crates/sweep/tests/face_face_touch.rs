@@ -373,23 +373,27 @@ fn a_rod_on_a_plate_records_its_touch_and_a_bridge_lands_it() {
 /// plate's face, has two rim edges tangent at (0, 2, 0.6), the plate's line
 /// and the rod's arc, inside both and at no vertex. The bridge's door
 /// decides that meeting and its record cites the decision
-/// (`DecisionSite::MintedEdgesMeet`), so the point is named; but the arc
-/// bounds the rod's cylinder wall, and the question cuts only a line
-/// between planar faces, so the gate refuses it
-/// `SelfContactUnread { kind: EdgePointOffPlanes }`
-/// (`work/embedgate/the-question-cuts-no-circle-rim-on-a-curved-face-at-a-tied-point.md`).
+/// (`DecisionSite::MintedEdgesMeet`), so the point is named. The arc is a
+/// circle on the floor's plane and a coordinate line of the rod's
+/// cylinder, so tier 3′ ties the meeting and reads its link there; but the
+/// floor holds both edges at the point, which the link does not read
+/// (`FaceSector::cleared`), so the gate refuses it undecided at the point,
+/// `BoundaryCrossesItselfUndecided { why: Curved(Unreadable) }`
+/// (`work/embedgate/tier-three-primes-link-cannot-read-a-line-and-an-arc-meeting-inside-one-planar-face.md`).
 /// The gate reports one finding per solid: this asserts the reported
 /// one, not the full set, behind which the landed touch line's `FaceFace`
 /// is unread too.
 #[test]
 fn a_bridges_floor_pinched_at_the_rods_touch_refuses_its_decided_meeting_off_planes() {
     let got = bridge_posed(1.0, 0.0, 0.0, false, true);
-    let kinds: Vec<topo::UnreadTie> = match &got {
+    let at: Vec<(String, topo::TouchUnread)> = match &got {
         Err(topo::BooleanError::ResultInvalid { findings }) => findings
             .as_slice()
             .iter()
             .filter_map(|f| match f {
-                topo::ValidationError::SelfContactUnread { kind, .. } => Some(*kind),
+                topo::ValidationError::BoundaryCrossesItselfUndecided { witness, why, .. } => {
+                    Some((witness.clone(), *why))
+                }
                 _ => None,
             })
             .collect(),
@@ -399,9 +403,12 @@ fn a_bridges_floor_pinched_at_the_rods_touch_refuses_its_decided_meeting_off_pla
         ),
     };
     assert_eq!(
-        kinds,
-        [topo::UnreadTie::EdgePointOffPlanes],
-        "∪ bridge: the decided tangent touch refuses off planes: {:?}",
+        at,
+        [(
+            "(0.0, 2.0, 0.6)".to_string(),
+            topo::TouchUnread::Curved(topo::CurvedUnread::Unreadable)
+        )],
+        "∪ bridge: the decided tangent touch refuses undecided at its point: {:?}",
         got.as_ref().map(|_| ())
     );
 }

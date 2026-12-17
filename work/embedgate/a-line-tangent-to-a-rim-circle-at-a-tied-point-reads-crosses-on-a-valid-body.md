@@ -23,7 +23,7 @@ There `3v1` is the drum's top and `5v1` the wedge's face `y = −1`, two faces t
 
 **Why.** The two faces part only to second order. Near the point the top's rim is `y = −1 + x²/2`, so its distance to the plane `y = −1` grows as `x²/2`, and within `√(2ε)` of the shared vertex the coincidence finder finds two points within ε. The departure that would excuse them at the shared vertex reads first order (`injective::departure`), and the two tangent cones meet along the line, so it does not part them. A false `Crosses` on a valid body: it fails closed (never `Embedded`), but it names a crossing that is not there.
 
-**Bodies it holds.** The two `face_face_touch` bodies' line–arc touch at (0, 2, 0.6) has this shape. Past their other blockers (`FaceFace`, the edge–face point) they would read this.
+**Bodies it holds.** The two `face_face_touch` bodies' line–arc touch at (0, 2, 0.6) has this shape. Past their other blockers (`FaceFace`, the edge–face point, and tier 3′'s link where the bridge's floor holds both edges: `work/embedgate/tier-three-primes-link-cannot-read-a-line-and-an-arc-meeting-inside-one-planar-face.md`) they would read this.
 
 ## Next
 
