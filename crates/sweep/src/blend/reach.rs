@@ -4734,8 +4734,14 @@ mod tests {
             None,
             "a circle a hair out of the core at its seam is not certified"
         );
-        let deep = super::curve_in_core(&|_, _| 1.0, &|t| circle.eval(t), (0.0, tau), &core(1.5), band())
-            .expect("a circle half a unit inside the core certifies");
+        let deep = super::curve_in_core(
+            &|_, _| 1.0,
+            &|t| circle.eval(t),
+            (0.0, tau),
+            &core(1.5),
+            band(),
+        )
+        .expect("a circle half a unit inside the core certifies");
         assert!(
             (0.4..=0.5).contains(&deep),
             "the reading {deep} is a lower bound within a fifth of the true 0.5"

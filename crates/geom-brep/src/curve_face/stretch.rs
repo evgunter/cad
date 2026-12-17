@@ -121,7 +121,9 @@ fn reach_toward<T: Decide>(
     // carrier's greatest speed over the run itself
     // (`geom::carrier_speed::speed_between`), not over the whole carrier.
     let quarter = band.escalate_width().at::<T>() * T::from_f64(0.25);
-    let speed = geom::carrier_speed::speed_between(carrier, from, to).1.get();
+    let speed = geom::carrier_speed::speed_between(carrier, from, to)
+        .1
+        .get();
     let first = quarter / (speed * delta.abs());
     let at = |f: T| from + delta * f;
     let off_at = |f: T| off(carrier.eval(at(f)));

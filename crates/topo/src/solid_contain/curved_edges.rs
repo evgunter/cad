@@ -512,7 +512,12 @@ mod straddle_rows {
         // is read, which is the true answer.
         assert!(
             matches!(
-                passes(&through, &geom::Ray::new(q, geom::stated_direction(d)), at, band),
+                passes(
+                    &through,
+                    &geom::Ray::new(q, geom::stated_direction(d)),
+                    at,
+                    band
+                ),
                 Passes::Clear
             ),
             "the arc through the vertex reads clear of a ray 20ε off"
