@@ -2,11 +2,11 @@
 id: a-needle-funnel-cut-at-its-apex-runs-out-of-pairs-between-a-cone-stuck-at-an-edge-and-a-plane-local-beside-the-apex
 kind: issue
 title: A needle funnel cut at its apex runs out of cell pairs: its cone stuck at an edge against the cut plane read Local within 2e-7 of the apex
-status: parked
+status: closed
 opened: 2026-12-08
 priority: P1
 cost: M
-blocked_on: [a-cell-holding-its-faces-whole-closed-boundary-is-never-halved-past-the-lean-bound]
+closed: 2026-12-15
 ---
 
 
@@ -130,3 +130,20 @@ so the fix is in the walk, not in the certificate.
 ## Parked (2026-12-11, EMBEDCONE orchestrator)
 
 Parked on EMBEDWALK's `a-cell-holding-its-faces-whole-closed-boundary-is-never-halved-past-the-lean-bound` (P1): the funnels refuse because the walk never halves the plane's disc cell past `LEAN`, which is the walk's choice (`clearance.rs`), not the certificate's. Re-measure both funnels when that row lands.
+
+## Closed (2026-12-15, EMBEDWALK lane `embedwalk/funnel-rest`)
+
+The trigger fired. EMBEDWALK's lean row closed after PR 9027
+(`Refine::disc`). Both funnels were re-measured with the gate-log
+harness on main `2bc8597ba0`:
+
+| ε | refused asks | run |
+|---|---|---|
+| default | 0 of 168 (needle 30, unit 138) | 49728811387 |
+| `1e-12` | 0 of 168 | 49728818593 |
+| `1e-6` | unit funnel 0 of 127; needle funnel 10 of 11 before the 3,000 s cap | 49704990225 |
+
+The `1e-6` needle refusals come from a cut where the funnel is a few
+bands across. No split choice that was probed moves them. They are
+traced on `a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget`,
+dated section of 2026-12-15.

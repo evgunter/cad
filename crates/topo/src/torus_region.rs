@@ -76,7 +76,7 @@
 //! # The boundary first
 //!
 //! Before any path, `p` is read against every edge on its own carrier
-//! ([`ConicArc::hit`](crate::splitting::containment::ConicArc::hit) for a circle, [`PiecedArc::contact`](crate::splitting::pieced_arc::PiecedArc::contact) for an oval or a spline):
+//! ([`ConicArc::hit`](crate::containment::ConicArc::hit) for a circle, [`PiecedArc::contact`](crate::pieced_arc::PiecedArc::contact) for an oval or a spline):
 //! on an edge, or within the band of one of its ends, is the point on
 //! the boundary ([`None`]); in the band of one refuses.
 //!
@@ -138,18 +138,18 @@ use geom_core::{Band, Decide, Margin, Point3, Vec3};
 
 use geom_brep::curve_pair::on_surface::{Charted, SurfaceCurve};
 
+use crate::UncrossableCarrier;
 use crate::body::Body;
+use crate::containment::ConicRows;
 use crate::entity::FaceKey;
+use crate::pieced_arc::ArcRows;
 use crate::region::{
     self, End, Fault, Legs, Paths, QueryFoot, Region, RegionEdge, RegionRefusal, Round,
     circle_edge_hit, pieced_edge_hit, spline_edge_hit,
 };
 use crate::solid_contain::PointInSolidError;
+use crate::spiric_arc::SpiricArc;
 use crate::spiric_oval::SpiricOval;
-use crate::splitting::UncrossableCarrier;
-use crate::splitting::containment::ConicRows;
-use crate::splitting::pieced_arc::ArcRows;
-use crate::splitting::spiric_arc::SpiricArc;
 
 /// The row a point's distance from the axis is read on.
 const FRAME_RADIUS: &str = "bool_torus_frame_radius";
@@ -379,7 +379,7 @@ impl<T: geom::StoresFoot> Region<T> for TorusFaceRegion<T> {
     }
 
     /// A circle on its own carrier, an oval or a spline by its contact
-    /// ([`PiecedArc::contact`](crate::splitting::pieced_arc::PiecedArc::contact)).
+    /// ([`PiecedArc::contact`](crate::pieced_arc::PiecedArc::contact)).
     fn on_edge(&self, edge: &Edge<T>, p: Point3<T>, band: Band) -> Result<bool, RegionRefusal> {
         match edge.carrier {
             geom::Curve3::Circle(..) => {

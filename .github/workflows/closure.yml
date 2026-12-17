@@ -207,7 +207,11 @@ jobs:
           OTHER_RED: ${{ needs.closure.outputs.other_red }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          other=()
-          [ "$OTHER_RED" = false ] || other=(--other-red)
+          # other_red is unset when the job stopped before its outcome step ran.
+          case "$OTHER_RED" in
+            false) other=() ;;
+            true) other=(--other-red) ;;
+            *) other=(--unfinished) ;;
+          esac
           scripts/closure-red.py --pr "$PR" --run-url "$RUN_URL" \
             --failures "$RUNNER_TEMP/closure-failures/nextest-failures.txt" "${other[@]}"

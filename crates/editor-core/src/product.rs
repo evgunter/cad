@@ -288,6 +288,7 @@ impl ProductError {
                 f,
                 errors
                     .iter()
+                    // reads-at: at_rest — the findings are the at-rest gate's
                     .map(|e| e.render(geom_brep::recourse::Reading::AtRest).to_string()),
             )
         };
@@ -333,6 +334,7 @@ impl ProductError {
                 piece(*node),
                 format_args!(
                     "'s body: {}",
+                    // reads-at: build — the graft is a build
                     source.render(geom_brep::recourse::Reading::Build)
                 )
             ),

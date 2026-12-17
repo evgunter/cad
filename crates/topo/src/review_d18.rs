@@ -3195,6 +3195,9 @@ fn far_loop(
     };
     body.loops()
         .find_map(|(l, data)| {
+            // loop-discard: audited — the discarded variant is a lone vertex — no half-edge to
+            // plant a namer on, and none a kill walks, so the far loop the witness tears must be a
+            // cycle
             let LoopBoundary::Cycle { first } = data.boundary else {
                 return None;
             };

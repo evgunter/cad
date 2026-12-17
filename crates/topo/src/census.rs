@@ -2711,26 +2711,11 @@ fn escalation_pushed(errors: Vec<ValidationError>) -> Indeterminate {
 
 /// **The key of the segment an edge runs along by structure**: its two
 /// ends' point keys, in key order. Two distinct edges with one key lie
-/// on one segment by structure ([`shared_segments`]; the split's slit,
-/// `splitting::join::Tree::slit`), whatever their carriers.
+/// on one segment by structure ([`shared_segments`]), whatever their
+/// carriers.
 pub(crate) fn segment_key(ends: [PointKey; 2]) -> [PointKey; 2] {
     let [p, q] = ends;
     if p <= q { [p, q] } else { [q, p] }
-}
-
-/// **Edge `e`'s segment key** ([`segment_key`]): its two ends' point keys,
-/// the lesser first.
-///
-/// # Panics
-///
-/// Where `e`, a half of it or an end does not resolve: a torn body.
-pub(crate) fn edge_segment_key<T: Real>(body: &Body<T>, e: EdgeKey) -> [PointKey; 2] {
-    let edge = crate::live::proven(&body.edges, e, crate::entity::EntityId::Edge);
-    segment_key([edge.he_plus, edge.he_minus].map(|he| {
-        let start =
-            crate::live::proven(&body.half_edges, he, crate::entity::EntityId::HalfEdge).start;
-        crate::live::proven(&body.vertices, start, crate::entity::EntityId::Vertex).point
-    }))
 }
 
 /// **Every pair of line edges `body` holds on one segment by structure**:
@@ -2941,6 +2926,7 @@ fn wedges_overlap<P, W, D>(
     inside: impl Fn(&W, D) -> Result<bool, WedgeRefusal>,
 ) -> Result<Option<usize>, (usize, WedgeRefusal)> {
     let kept = |e: (usize, WedgeRefusal)| Rung::refused(e, |e| e.1.refusal(), Err);
+    // any-climb: pin — a_pair_whose_wedge_does_not_read_is_kept_and_a_later_pair_answers
     let climbed = climb(Answering::Any, pairs.iter().enumerate(), |(i, pair)| {
         let a = match wedge(pair, 0) {
             Ok(a) => a,
@@ -2954,6 +2940,7 @@ fn wedges_overlap<P, W, D>(
             .into_iter()
             .map(|v| (&a, v))
             .chain(probes(&a).into_iter().map(|v| (&b, v)));
+        // any-climb: pin — a_pair_whose_wedge_does_not_read_is_kept_and_a_later_pair_answers
         let inner = climb(Answering::Any, held, |(w, v)| {
             Rung::holds(inside(w, v).map_err(|r| (i, r)), (), |e| e.1.refusal())
         });
@@ -4636,6 +4623,7 @@ fn span_clear_as<T: geom::StoresFoot>(
     // band is kept with what its reader reported, into its own buffer,
     // so a later member meeting `S` supersedes it; only the ranked kept
     // member's report reaches `errors`, where no member meets `S`.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let met = climb(Answering::Any, members, |member| {
         let mut report = Vec::new();
         let read = match member {
@@ -5139,7 +5127,7 @@ struct Cell<T: Real> {
 }
 
 /// The rows the face's loop is built under for the crossing cuts: a
-/// conic arc's span by [`crate::splitting::containment::carrier_loop`].
+/// conic arc's span by [`crate::containment::carrier_loop`].
 /// The crossings themselves are the meeting reading's
 /// ([`edge_crossings`]).
 const EF_CROSS_CONIC: crate::rows::ConicRows = crate::rows::EF_CROSS_CONIC;
@@ -5225,7 +5213,7 @@ fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
 /// Every point strictly inside `e`'s span where `f`'s boundary crosses
 /// it away from its vertices, as cuts; `None` where the boundary could
 /// not be read or a crossing could not be decided (refusal pushed). Each
-/// loop is read by [`crate::splitting::containment::carrier_loop`], and
+/// loop is read by [`crate::containment::carrier_loop`], and
 /// each of its edges against `e` by [`edge_crossings`].
 fn boundary_crossings<T: geom::StoresFoot>(
     body: &Body<T>,
@@ -5234,7 +5222,7 @@ fn boundary_crossings<T: geom::StoresFoot>(
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Vec<Cut<T>>> {
-    use crate::splitting::containment::carrier_loop;
+    use crate::containment::carrier_loop;
     let refused =
         |r: CrossRefusal, errors: &mut Vec<ValidationError>| refuse_crossing(f.key, r, errors);
     let Some(face) = body.face(f.key) else {
@@ -5349,12 +5337,12 @@ fn edge_crossings<T: geom::StoresFoot>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
     face: FaceKey,
-    edge: &crate::splitting::containment::LoopEdge<T>,
+    edge: &crate::containment::LoopEdge<T>,
     side: BoundarySide<T>,
     band: Band,
     errors: &mut Vec<ValidationError>,
 ) -> Option<Vec<(T, CutAt)>> {
-    use crate::splitting::containment::LoopEdge;
+    use crate::containment::LoopEdge;
     let stored = body
         .edge(side.key)
         .and_then(crate::live::EdgeView::certified);
@@ -5401,12 +5389,12 @@ fn edge_crossings<T: geom::StoresFoot>(
 fn meetings<T: geom::StoresFoot>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
-    edge: &crate::splitting::containment::LoopEdge<T>,
+    edge: &crate::containment::LoopEdge<T>,
     side: BoundarySide<T>,
     stored: Option<&geom_brep::EdgeCurve<T>>,
     band: Band,
 ) -> Result<Vec<(T, CutAt)>, CrossRefusal> {
-    use crate::splitting::containment::LoopEdge;
+    use crate::containment::LoopEdge;
     let along = geom::Curve3::line(e.p0, e.dir);
     let (a, b) = side.ends;
     // A straight edge with no certified curve of its own is the segment
@@ -7302,6 +7290,8 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
                     margin,
                 }),
                 Ok(false) => out.apart.extend([(fa, fb), (fb, fa)]),
+                // discard: not-a-search — the detector's posture: a pair whose interiors do not
+                // decide is neither overlap nor apart, and the census reports what decided.
                 Err(_) => {}
             }
         }
@@ -8098,7 +8088,7 @@ pub(crate) enum Undecided {
     /// the boundary: its planar loop walk escalated on the decision
     /// carried, or (`None`) the door escalated on a row of its own, which
     /// it does not name.
-    WitnessTooClose(Option<crate::splitting::LoopDecision>),
+    WitnessTooClose(Option<crate::LoopDecision>),
     /// Arm 2: no ray the point-in-solid door cast settled — each grazed
     /// or gave nothing to read — for a vertex its pre-pass placed off the
     /// boundary.
@@ -8120,7 +8110,7 @@ pub(crate) enum Undecided {
     CorruptInstance,
     /// Arm 2: an instance with a lone-vertex loop where the reading
     /// takes none ([`TouchUnread::LoneLoop`],
-    /// [`PointInLoopError::LoneLoop`](crate::splitting::PointInLoopError::LoneLoop)).
+    /// [`PointInLoopError::LoneLoop`](crate::PointInLoopError::LoneLoop)).
     LoneLoop,
     /// Arm 2: a flat face of an instance the door could not read in
     /// its own plane.
@@ -8134,11 +8124,11 @@ pub(crate) enum Undecided {
 /// [`crate::contain::placement_lever`]. The margin that would value a
 /// tighter tolerance stops here: `what` is a `&'static str`, so each
 /// sentence is built once and kept.
-fn witness_too_close(decision: Option<crate::splitting::LoopDecision>) -> &'static str {
-    type Sentences = Vec<(Option<crate::splitting::LoopDecision>, String)>;
+fn witness_too_close(decision: Option<crate::LoopDecision>) -> &'static str {
+    type Sentences = Vec<(Option<crate::LoopDecision>, String)>;
     static SENTENCES: std::sync::LazyLock<Sentences> = std::sync::LazyLock::new(|| {
         core::iter::once(None)
-            .chain(crate::splitting::LoopDecision::ALL.map(Some))
+            .chain(crate::LoopDecision::ALL.map(Some))
             .map(|decision| {
                 let carried = decision.map(Into::into);
                 let sentence = format!(
@@ -8280,8 +8270,8 @@ impl Undecided {
     /// The reason a point-in-solid refusal leaves a placement
     /// undecided. Exhaustive, so a new refusal is placed here by hand.
     pub(crate) fn of_point_in_solid(e: &crate::solid_contain::PointInSolidError) -> Self {
+        use crate::PointInLoopError as L;
         use crate::solid_contain::PointInSolidError as E;
-        use crate::splitting::PointInLoopError as L;
         match e {
             E::Escalated { .. } => Self::WitnessTooClose(None),
             E::RootCountDisagrees { .. } => Self::WitnessRootCount,
@@ -10596,6 +10586,7 @@ pub(crate) fn probe_vertices<P: Copy>(
     exempt: impl Fn(VertexKey) -> bool,
 ) -> Probe {
     let (mut out_seen, mut any) = (false, false);
+    // any-climb: pin — an_abort_stops_the_probe_and_a_limit_outranks_in_band
     let climbed = climb(Answering::Any, vertices, |&(v, p)| {
         any = true;
         match place(p) {
@@ -12188,28 +12179,32 @@ fn confirm_edge_edge<T: geom::StoresFoot>(
     let stale = ValidationError::StaleContactDeclaration {
         declaration: StaleDeclaration::EdgeEdge { a, b },
     };
-    let lookup = |k: EdgeKey| geo.line_edge(k);
-    let (Some(ea), Some(eb)) = (lookup(a), lookup(b)) else {
-        let live = |k| body.get_edge(k).is_some();
-        if !live(a) || !live(b) {
-            errors.push(stale);
-            return;
-        }
-        match curved::interiors_meeting(body, a, b, band, errors) {
-            Some(None) => errors.push(stale),
-            Some(Some(met)) if met.overlap && reading == Reading::Sides => {
-                errors.extend(curved_overlap_sides(body, (a, b), &met, band));
+    match edges_meet(body, geo, (a, b), band) {
+        Ok(read) => match read.meeting {
+            EdgesMeeting::Nowhere => errors.push(stale),
+            EdgesMeeting::Along(run) if reading == Reading::Sides => {
+                let [x, y] = read.edges;
+                match run {
+                    Run::Lines(span) => {
+                        // `edges_meet` reads a run of two lines only where
+                        // this same `geo` holds both as line edges.
+                        let (Some(ex), Some(ey)) = (geo.line_edge(x), geo.line_edge(y)) else {
+                            unreachable!("a run of two lines is read on two line edges of `geo`")
+                        };
+                        errors.extend(ee_overlap_sides(body, (ex, ey), span, band));
+                    }
+                    Run::Curved(met) => {
+                        errors.extend(curved_overlap_sides(body, (x, y), &met, band));
+                    }
+                }
             }
-            Some(Some(_)) | None => {}
-        }
-        return;
-    };
-    match ee_meeting(ea, eb, band, errors) {
-        Some(None) => errors.push(stale),
-        Some(Some(Meeting::Overlap(span, _))) if reading == Reading::Sides => {
-            errors.extend(ee_overlap_sides(body, (ea, eb), span, band));
-        }
-        Some(Some(_)) | None => {}
+            EdgesMeeting::Along(_) | EdgesMeeting::Point(_) => {}
+        },
+        // Meeting at more than one point, or at a point the reading
+        // could not show is the only one: the interiors meet, which is
+        // all a record of them claims.
+        Err(EdgesUnread::NotOne) => {}
+        Err(EdgesUnread::Finding(finding)) => errors.push(finding),
     }
 }
 
@@ -12409,6 +12404,151 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
         );
         read_of(errors)
     }
+
+    /// How edges `a` and `b` meet ([`edges_meet`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`edges_meet`].
+    pub(crate) fn edges_meet(
+        &self,
+        a: EdgeKey,
+        b: EdgeKey,
+    ) -> Result<EdgePairReading<T>, EdgesUnread> {
+        edges_meet(self.body, &self.geo, (a, b), self.band)
+    }
+}
+
+/// **The one reading of how two edges' interiors meet** (D1's
+/// edge–edge record): a record's confirm ([`confirm_edge_edge`]) and the
+/// carry ([`RecordConfirm::edges_meet`], the boolean's placement, whose
+/// door takes the margin it read) read a recorded or minted pair through
+/// it. The census's own sweeps over pairs no record names (pass 5 and
+/// 5′) read the lanes for discovery, not through it. Two lines meet by the
+/// edge–edge lanes' own decisions ([`ee_meeting`]), and any pair holding
+/// a curve by the curved lane's ([`curved::interior_meetings`]). The
+/// pair is read in canonical key order whatever order it is asked in, so
+/// a reading at the band's edge is one reading of the pair
+/// ([`EdgePairReading::edges`]).
+///
+/// # Errors
+///
+/// [`EdgesUnread::Finding`] for a decision that escalated or an edge the
+/// lanes do not read; [`EdgesUnread::NotOne`] where the interiors meet at more than one
+/// point, or at points the reading did not settle are all of them.
+fn edges_meet<T: geom::StoresFoot>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    (a, b): (EdgeKey, EdgeKey),
+    band: Band,
+) -> Result<EdgePairReading<T>, EdgesUnread> {
+    let [x, y] = ordered(a, b);
+    let read = |meeting| {
+        Ok(EdgePairReading {
+            edges: [x, y],
+            meeting,
+        })
+    };
+    if body.get_edge(x).is_none() || body.get_edge(y).is_none() {
+        return read(EdgesMeeting::Nowhere);
+    }
+    let mut errors = Vec::new();
+    let finding = |errors: Vec<ValidationError>| {
+        EdgesUnread::Finding(
+            errors
+                .into_iter()
+                .next()
+                .unwrap_or_else(|| unreachable!("a lane that answers nothing pushes its finding")),
+        )
+    };
+    if let (Some(ex), Some(ey)) = (geo.line_edge(x), geo.line_edge(y)) {
+        return match ee_meeting(ex, ey, band, &mut errors) {
+            Some(Some(Meeting::Cross(margin))) => read(EdgesMeeting::Point(PointMeeting {
+                margin,
+                #[cfg(any(test, feature = "test-support"))]
+                point: ee_cross_point(ex, ey),
+                #[cfg(not(any(test, feature = "test-support")))]
+                scalar: core::marker::PhantomData,
+            })),
+            Some(Some(Meeting::Overlap(span, _))) => read(EdgesMeeting::Along(Run::Lines(span))),
+            Some(None) => read(EdgesMeeting::Nowhere),
+            None => Err(finding(errors)),
+        };
+    }
+    match curved::interior_meetings(body, x, y, band, &mut errors) {
+        None => Err(finding(errors)),
+        Some((mut all, settled)) => match all.first() {
+            None => read(EdgesMeeting::Nowhere),
+            Some(m) if m.overlap => read(EdgesMeeting::Along(Run::Curved(all.swap_remove(0)))),
+            Some(_) if settled && all.len() == 1 => {
+                let m = all.swap_remove(0);
+                read(EdgesMeeting::Point(PointMeeting {
+                    margin: m.margin,
+                    #[cfg(any(test, feature = "test-support"))]
+                    point: m.point,
+                    #[cfg(not(any(test, feature = "test-support")))]
+                    scalar: core::marker::PhantomData,
+                }))
+            }
+            Some(_) => Err(EdgesUnread::NotOne),
+        },
+    }
+}
+
+/// **How two edges' interiors meet** ([`edges_meet`]), the pair in
+/// canonical key order.
+pub(crate) struct EdgePairReading<T: Real> {
+    /// The two edges, the lesser key first: the order every reading of
+    /// the pair takes.
+    pub(crate) edges: [EdgeKey; 2],
+    /// How they meet.
+    pub(crate) meeting: EdgesMeeting<T>,
+}
+
+/// How two edges' interiors meet ([`EdgePairReading`]).
+pub(crate) enum EdgesMeeting<T: Real> {
+    /// Nowhere: the census reads them apart, or an edge is dead.
+    Nowhere,
+    /// Along a run of one line or one curve.
+    Along(Run<T>),
+    /// At exactly one point.
+    Point(PointMeeting<T>),
+}
+
+/// A run two edges share ([`EdgesMeeting::Along`]).
+pub(crate) enum Run<T: Real> {
+    /// Two lines' overlap, over this span of the first edge's segment.
+    Lines((T, T)),
+    /// Two curves' run, read at a meeting on it.
+    Curved(curved::Interior<T>),
+}
+
+/// **Two edges' interiors meeting at exactly one point**
+/// ([`EdgesMeeting::Point`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PointMeeting<T: Real> {
+    /// The margin the meeting was decided by: all a reader of the
+    /// meeting takes (the boolean's door, which cites it).
+    pub(crate) margin: MarginDiag,
+    /// Where they meet, for a test's reading of the pair alone
+    /// ([`crate::test_support::edges_meet_at_a_point`]): for two lines,
+    /// the first's point nearest the second's line.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) point: Point3<T>,
+    #[cfg(not(any(test, feature = "test-support")))]
+    #[doc(hidden)]
+    pub(crate) scalar: core::marker::PhantomData<T>,
+}
+
+/// Why [`edges_meet`] gave no reading.
+#[derive(Clone, Debug)]
+pub(crate) enum EdgesUnread {
+    /// A decision escalated, or an edge the lanes do not read: the
+    /// finding, as a census pass reports it.
+    Finding(ValidationError),
+    /// The interiors meet at more than one point, or at points the
+    /// meeting did not settle are all of them: no one point to name.
+    NotOne,
 }
 
 /// A reading's findings as its answer: `Ok(false)` where they are all
@@ -13021,6 +13161,7 @@ fn search_meeting<I>(
     probes: impl IntoIterator<Item = I>,
     read: impl FnMut(I) -> Rung<Result<bool, InteriorsUnread>, InteriorsUnread>,
 ) -> Result<bool, InteriorsUnread> {
+    // any-climb: pin — an_unbuilt_reading_outranks_an_undecided_one_in_either_order
     meeting_found(climb(Answering::Any, probes, read))
 }
 
@@ -13367,6 +13508,7 @@ fn arc_interiors_meet<T: geom_brep::ScalarLanes>(
             })
         });
     let steps: Vec<_> = steps.collect();
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let climbed = climb_evidence(Answering::Any, steps, |(side, i, piece)| {
         let (x, y, (e, s)) = match side {
             0 => (fa, fb, &sa[i]),
@@ -14250,7 +14392,7 @@ mod tests {
     #[test]
     fn a_carried_loop_refusal_is_placed_by_its_kind() {
         use crate::solid_contain::PointInSolidError as E;
-        use crate::splitting::{
+        use crate::{
             OffPlane, OffPlaneCause, PointInLoopError as L, Uncrossable, UncrossableCarrier,
         };
         let r#loop = crate::entity::LoopKey::default();
@@ -14264,8 +14406,8 @@ mod tests {
         assert_eq!(
             read(L::Escalated {
                 r#loop,
-                decision: crate::splitting::LoopDecision::Boundary,
-                escalation: crate::splitting::Escalation::Margin,
+                decision: crate::LoopDecision::Boundary,
+                escalation: crate::Escalation::Margin,
                 diag: geom_core::Indeterminate {
                     margin: geom_core::MarginDiag::value(5e-9),
                     band: Band::new(1e-9, 1e-8).expect("a well-formed band"),
@@ -14273,7 +14415,7 @@ mod tests {
                     terminal_sliver: false,
                 },
             }),
-            Undecided::WitnessTooClose(Some(crate::splitting::LoopDecision::Boundary)).what()
+            Undecided::WitnessTooClose(Some(crate::LoopDecision::Boundary)).what()
         );
         assert_eq!(
             read(L::CorruptLoop { r#loop }),
@@ -14667,7 +14809,7 @@ mod tests {
     #[test]
     fn an_unserved_face_kind_on_the_container_refuses_naming_the_cause() {
         use crate::euler::FaceSurface;
-        use crate::splitting::reassembly::quad_prism;
+        use crate::test_support_fixtures::quad_prism;
         let tol = Tol::witness();
         let mut body = quad_prism(&[(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0)], 3.0, tol);
         let far_wall = body
@@ -16848,7 +16990,7 @@ mod tests {
         side: BoundarySide<f64>,
         band: Band,
     ) -> (Option<Vec<(f64, CutAt)>>, Vec<ValidationError>) {
-        use crate::splitting::containment::LoopEdge;
+        use crate::containment::LoopEdge;
         let mut errors = Vec::new();
         let cuts = edge_crossings(body, e, face, &LoopEdge::Chord, side, band, &mut errors);
         (cuts, errors)
@@ -24742,5 +24884,268 @@ mod edge_halves_rows {
         };
         assert_eq!(read(to_t0), Ok(geom_core::Sign::Zero), "the quarter");
         assert!(read(to_t1).is_err(), "three quarters: 1.8e-9, in band");
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod edges_meet_rows {
+    use geom_core::{Band, Decide, Point3, Tol, Vec3};
+
+    use super::{EdgesMeeting, EdgesUnread, Meeting, edges_meet, ee_meeting, segment, snapshot};
+    use crate::EdgeCurveSpec;
+    use crate::body::Body;
+    use crate::construction::MevSite;
+    use crate::entity::EdgeKey;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn eps() -> f64 {
+        Tol::witness().eps()
+    }
+
+    /// A lone edge of `body` on `curve` over `(t0, t1)`.
+    fn lone<T: Decide + crate::props::AtRestPolicy>(
+        body: &mut Body<T>,
+        curve: &geom::Curve3<T>,
+        (t0, t1): (f64, f64),
+    ) -> EdgeKey {
+        let (t0, t1) = (T::from_f64(t0), T::from_f64(t1));
+        let born = body.mvfs(curve.eval(t0), true).unwrap();
+        let spec = match curve {
+            geom::Curve3::Line(_) => EdgeCurveSpec::line_between(curve.eval(t0), curve.eval(t1)),
+            _ => EdgeCurveSpec::arc_of_circle(curve.clone(), t0, t1).unwrap(),
+        };
+        body.mev(
+            MevSite::Lone {
+                r#loop: born.r#loop,
+            },
+            curve.eval(t1),
+            spec,
+            Tol::witness(),
+        )
+        .unwrap()
+        .edge
+    }
+
+    fn line<T: Decide>(o: [f64; 3], d: [f64; 3]) -> geom::Curve3<T> {
+        let v = |c: [f64; 3]| (T::from_f64(c[0]), T::from_f64(c[1]), T::from_f64(c[2]));
+        let (o, d) = (v(o), v(d));
+        geom::Curve3::Line(geom::Line {
+            origin: Point3::new(o.0, o.1, o.2),
+            dir: geom_core::UnitVec3::squared(Vec3::new(d.0, d.1, d.2)),
+        })
+    }
+
+    /// The reading as words: its kind, and a point meeting's place and
+    /// parameter on each edge, the pair's edges named by `names`.
+    fn said<T: Decide>(
+        read: Result<super::EdgePairReading<T>, EdgesUnread>,
+        names: impl Fn(EdgeKey) -> &'static str,
+    ) -> String {
+        match read {
+            Ok(read) => match read.meeting {
+                EdgesMeeting::Nowhere => "nowhere".into(),
+                EdgesMeeting::Along(_) => "along".into(),
+                EdgesMeeting::Point(met) => {
+                    let [x, y] = read.edges.map(&names);
+                    format!("point at {:?} of {x} and {y}", met.point)
+                }
+            },
+            Err(EdgesUnread::NotOne) => "not one".into(),
+            Err(EdgesUnread::Finding(f)) => format!("finding {f:?}"),
+        }
+    }
+
+    /// **A pair is named in key order, whichever order it is asked in.**
+    /// The edge–edge lane reads two segments differently in the two
+    /// orders at the band's edge (a unit segment crossed at right angles
+    /// by one `3ε` long, asserted here on the segments), which is why
+    /// [`edges_meet`] takes the pair in key order. No body holds an edge
+    /// that short (its span is in band at its birth), so this is a naming
+    /// pin: a unit edge crossed by one `30ε` long, asked either way at
+    /// `f64` and at `Interval`, is named lesser key first and read alike.
+    /// Red where the reading names the pair in the order it is asked.
+    #[test]
+    fn a_pair_is_named_in_key_order_whichever_order_it_is_asked_in() {
+        fn rows<T: Decide + crate::props::AtRestPolicy>() -> [String; 2] {
+            let mut body = Body::<T>::new();
+            let long = lone(
+                &mut body,
+                &line::<T>([-0.5, 0.0, 0.0], [1.0, 0.0, 0.0]),
+                (0.0, 1.0),
+            );
+            let short = lone(
+                &mut body,
+                &line::<T>([0.0, -15.0 * eps(), 0.0], [0.0, 1.0, 0.0]),
+                (0.0, 30.0 * eps()),
+            );
+            let names = |e| if e == long { "long" } else { "short" };
+            let geo = snapshot(&body);
+            let key_order = if long < short {
+                [long, short]
+            } else {
+                [short, long]
+            };
+            [(long, short), (short, long)].map(|pair| {
+                let read = edges_meet(&body, &geo, pair, band());
+                if let Ok(read) = &read {
+                    assert_eq!(read.edges, key_order, "the pair is named lesser key first");
+                }
+                said(read, names)
+            })
+        }
+        let lane = |x: [[f64; 3]; 2], y: [[f64; 3]; 2]| {
+            let p = |c: [f64; 3]| Point3::new(c[0], c[1], c[2]);
+            let mut errors = Vec::new();
+            match ee_meeting(
+                &segment((p(x[0]), p(x[1]))),
+                &segment((p(y[0]), p(y[1]))),
+                band(),
+                &mut errors,
+            ) {
+                Some(Some(Meeting::Cross(_))) => "point",
+                Some(Some(Meeting::Overlap(..))) => "along",
+                Some(None) => "nowhere",
+                None => "escalated",
+            }
+        };
+        let (l, s) = (
+            [[-0.5, 0.0, 0.0], [0.5, 0.0, 0.0]],
+            [[0.0, -1.5 * eps(), 0.0], [0.0, 1.5 * eps(), 0.0]],
+        );
+        assert_ne!(
+            lane(l, s),
+            lane(s, l),
+            "the lane answers the two orders differently there"
+        );
+        let (f, i) = (rows::<f64>(), rows::<geom_core::Interval>());
+        assert_eq!(f[0], f[1], "f64: one reading in either order");
+        assert_eq!(i[0], i[1], "Interval: one reading in either order");
+        assert!(
+            f[0].starts_with("point"),
+            "the unit edge and the short one cross: {}",
+            f[0]
+        );
+    }
+
+    /// **The reading names exactly one interior meeting, or refuses.** A
+    /// half circle of radius 1 against a line crossing it once (a chord
+    /// from inside to past the arc) reads a point on both carriers, its
+    /// parameters each carrier's own; a secant crossing it twice reads
+    /// `NotOne`. Red where a second meeting is dropped for the first.
+    #[test]
+    fn two_edges_meet_at_one_point_or_the_reading_refuses() {
+        let circle = geom::Curve3::<f64>::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let meet = |o: [f64; 3], d: [f64; 3], len: f64| {
+            let mut body = Body::<f64>::new();
+            let arc = lone(&mut body, &circle, (0.0, core::f64::consts::PI));
+            let chord = lone(&mut body, &line::<f64>(o, d), (0.0, len));
+            let read = edges_meet(&body, &snapshot(&body), (arc, chord), band());
+            (body, arc, chord, read)
+        };
+        // From (0, 0.5) straight up, out past the arc at (0, 1).
+        let (_, arc, chord, read) = meet([0.0, 0.5, 0.0], [0.0, 1.0, 0.0], 1.0);
+        let read = read.unwrap();
+        let EdgesMeeting::Point(met) = read.meeting else {
+            panic!("a chord crossing the arc once reads a point");
+        };
+        assert!(
+            (met.point - Point3::new(0.0, 1.0, 0.0)).norm() < 1e-12,
+            "the point is where the chord leaves the circle: {:?}",
+            met.point
+        );
+        assert!(
+            read.edges.contains(&arc) && read.edges.contains(&chord),
+            "the reading names the pair's two edges"
+        );
+        // Along y = 0.5, across both of the arc's sides.
+        let (.., read) = meet([-1.5, 0.5, 0.0], [1.0, 0.0, 0.0], 3.0);
+        assert!(
+            matches!(read, Err(EdgesUnread::NotOne)),
+            "a secant meets the arc twice: not one point"
+        );
+    }
+
+    /// **A meeting the walk did not settle is not the one point.** A unit
+    /// arc over `(0, π − asin ½ + 3ε)` against the line `y = ½`: the
+    /// first crossing is well inside the arc, and the second is `3ε` from
+    /// its end, where the walk does not settle. One meeting is found and
+    /// the reading did not settle that it is all of them, so it names no
+    /// point. Red where an unsettled single meeting reads `Point`.
+    #[test]
+    fn an_unsettled_single_meeting_names_no_point() {
+        let circle = geom::Curve3::<f64>::circle(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let end = core::f64::consts::PI - 0.5f64.asin() + 3.0 * eps();
+        let mut body = Body::<f64>::new();
+        let arc = lone(&mut body, &circle, (0.0, end));
+        let chord = lone(
+            &mut body,
+            &line::<f64>([-1.5, 0.5, 0.0], [1.0, 0.0, 0.0]),
+            (0.0, 3.0),
+        );
+        let read = edges_meet(&body, &snapshot(&body), (arc, chord), band());
+        assert!(
+            !matches!(&read, Ok(r) if matches!(r.meeting, EdgesMeeting::Point(_))),
+            "an unsettled meeting names no point: {}",
+            said(read, |e| if e == arc { "arc" } else { "line" })
+        );
+    }
+
+    /// **The confirm and the carry read a pair through [`edges_meet`]
+    /// alone.** The record's confirm (`confirm_edge_edge`) dispatches
+    /// through it and spells neither lane; the carry's placement
+    /// (`boolean::records::landings`) reads two minted edges through the
+    /// confirm's door to it; the boolean's door reads none. Red where a
+    /// reader spells the lanes again.
+    #[test]
+    fn the_confirm_and_the_carry_read_an_edge_pair_through_one_function() {
+        let body_of = |src: &'static str, start: &str| -> &'static str {
+            let at = src.find(start).unwrap_or_else(|| panic!("no `{start}`"));
+            let end = src[at..].find("\n}\n").unwrap();
+            &src[at..at + end]
+        };
+        let lanes = [
+            "ee_meeting(",
+            "interior_meeting",
+            "interiors_meeting(",
+            "interior_meetings(",
+        ];
+        let census = include_str!("census.rs");
+        let confirm = body_of(census, "fn confirm_edge_edge<");
+        assert!(
+            confirm.contains("edges_meet(body, geo"),
+            "the confirm dispatches through the one reading"
+        );
+        let records = include_str!("boolean/records.rs");
+        let landings = body_of(records, "pub(in crate::boolean) fn landings<");
+        assert!(
+            landings.contains(".edges_meet(x, y)"),
+            "the carry reads two minted edges through it"
+        );
+        let ops = include_str!("boolean/ops.rs");
+        for lane in lanes {
+            assert!(
+                !confirm.contains(lane),
+                "the confirm spells no lane: {lane}"
+            );
+            assert!(!landings.contains(lane), "the carry spells no lane: {lane}");
+            assert!(
+                !ops.contains(lane),
+                "the boolean's door spells no lane: {lane}"
+            );
+        }
     }
 }

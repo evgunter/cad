@@ -429,6 +429,7 @@ fn measurement_err(py: Python<'_>, err: &topo::MassPropsError) -> PyErr {
     typed_err(
         py,
         ErrorClass::Validation(ValidationRefusal::MassProperties),
+        // reads-at: at_rest — mass properties read the body at rest
         err.render(pncad::geom_brep::recourse::Reading::AtRest),
         &fields,
     )
@@ -977,6 +978,7 @@ impl Body {
                 failures.len(),
                 failures
                     .iter()
+                    // reads-at: at_rest — the validator's findings are the at-rest gate's
                     .map(|e| e.render(pncad::geom_brep::recourse::Reading::AtRest))
                     .collect::<Vec<_>>()
                     .join("; ")
@@ -1529,6 +1531,7 @@ impl Value {
             d::AssertionVerdict::Unevaluated { reason } => (
                 None,
                 None,
+                // reads-at: at_rest — an assertion reads its measurement at rest
                 Some(reason.render(pncad::geom_brep::recourse::Reading::AtRest)),
                 None,
                 None,
@@ -2362,6 +2365,7 @@ pub(crate) fn compose_err(
         ErrorClass::Export,
         format!(
             "the body could not be composed into its space: {}",
+            // reads-at: build — the composition is a map the export runs: a build
             err.render(pncad::geom_brep::recourse::Reading::Build)
         ),
         &fields,
@@ -3290,8 +3294,8 @@ impl Coincidence {
     /// `tangent_witness`, `coaxial_sphere`, `sphere_on_torus_axis`,
     /// `coaxial_cylinder_torus`, `coaxial_tori`, `crossing_cylinders`,
     /// `split_on`, `battery_turn`, `battery_joint`, `battery_support_axis`,
-    /// `profile_junction`, `vertex_fusion`, `carrier_join`, `census_at_rest`, `smooth_join`,
-    /// `arc_on_face` or `line_on_curved_face`.
+    /// `profile_junction`, `vertex_fusion`, `minted_edges_meet`, `carrier_join`,
+    /// `census_at_rest`, `smooth_join`, `arc_on_face` or `line_on_curved_face`.
     #[getter]
     fn site(&self) -> &'static str {
         self.site

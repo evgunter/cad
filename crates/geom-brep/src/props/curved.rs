@@ -38,9 +38,9 @@ use super::closure::{self, ChartLoop, EdgeTurn, Joint, turn_about, turn_arms};
 use super::{FaceContribution, LoopEdge, PropsCheck, PropsError, loop_vector_area};
 use crate::dihedral::decide;
 use crate::implicit::cone_offset;
-use crate::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use crate::pcurve_cache::{BranchMiss, IsoFamily, Period, Ruling, ruling_miss};
 use geom_core::NonzeroSign;
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 
 /// The flux and area of a curved face from its **outer** loop:
 /// [`curved_face_loops`] over that one loop. `band` is the run's
@@ -1610,6 +1610,7 @@ fn unanimous_rim_side<T: Decide, L: RimLevel<T>>(
     // on which rim the walk hands over first. A rim read in band is
     // kept, and refuses only where no other rim decides; a degenerate
     // face stops the read.
+    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let climbed = climb_agreeing(
         &b.rims,
         |rim| match rim_side(rim, lo, hi, b.arms, band) {
@@ -4272,7 +4273,9 @@ fn solid_angle<T: Decide>(center: Point3<T>, lp: &SphereLoop<T>, left: bool) -> 
         // carries the factor that vanishes with the segment, `d` on a
         // near-great circle and `1 − d` on a small one, so neither
         // cancels across the region's own size.
+        // atan2: chart — the chart's own closed form
         let g = (d * s).atan2(c);
+        // atan2: chart — the chart's own closed form
         let f = T::from_f64(2.0) * (k * s * c).atan2(T::one() - k * s.powi(2));
         let segment = T::from_f64(2.0) * k * g - d * f;
         for k in 0..3 {
@@ -4337,6 +4340,7 @@ const FAN_REGION_SR: f64 = 1.0;
 fn triangle_solid_angle<T: Real>(q: Vec3<T>, a: Vec3<T>, b: Vec3<T>) -> T {
     let (nq, na, nb) = (q.norm(), a.norm(), b.norm());
     let across = nq * na * nb + q.dot(a) * nb + q.dot(b) * na + a.dot(b) * nq;
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     T::from_f64(2.0) * q.dot(a.cross(b)).atan2(across)
 }
 
@@ -4537,6 +4541,7 @@ fn sphere_loop<T: Decide>(
             Cusp::Band => require_cusp_free(arc.arrive, next.depart, arm, band)?,
             Cusp::Rounding => require_turn_read(arc.arrive, next.depart)?,
         }
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         corners = corners
             + normal(arc.at)
                 .dot(arc.arrive.cross(next.depart))
@@ -4889,6 +4894,7 @@ pub fn sphere_region_material_sign<T: Decide>(
         // theorem, the boundary holds that pole whichever arc it lies on),
         // so an arc read in band is kept and refuses only where no other
         // arc holds the pole.
+        // any-climb: pin — a_member_arc_holding_the_pole_answers_past_one_in_band
         let held = climb(
             Answering::Any,
             region.members.iter().flat_map(|m| &m.arcs),
@@ -5192,6 +5198,7 @@ fn pole_side<T: Decide>(
     // [`Answering::Any`]: a theorem, whichever arc holds it), so an arc
     // read in band is kept and refuses only where no other arc holds the
     // pole; every arc off it adds its circulation.
+    // any-climb: pin — an_arc_holding_the_pole_answers_past_an_arc_in_band
     let on_an_arc = climb(Answering::Any, &lp.arcs, |arc| {
         let on = pole_against_arc(center, radius, arc, p, band).map(|at| match at {
             AgainstArc::Circulates(side) => {
@@ -5295,6 +5302,7 @@ fn pole_turning<T: Decide>(
     };
     let mut turning = lp.corners;
     for (arc, c) in lp.arcs.iter().zip(circulations) {
+        // question-mark: not-a-search — pole_turning sums every arc's turning.
         let full = pole_arc_full(arc.extent, arc.radius, band)?;
         let sweep = match (full, *c) {
             // Whole circulations of a turning, an angle by construction.
@@ -5307,10 +5315,12 @@ fn pole_turning<T: Decide>(
                 let lead = d.dot(chord);
                 match c {
                     Some(c) => {
+                        // atan2: turn — the angle between two directions, atan2(cross, dot)
                         let half = T::pi() * T::from_f64(0.5) + (-lead).atan2(c * cross);
                         c * (half + half)
                     }
                     None => {
+                        // atan2: turn — the angle between two directions, atan2(cross, dot)
                         let a = cross.atan2(lead);
                         a + a
                     }
@@ -5680,6 +5690,8 @@ fn span_membership<T: Real>(ps: T, pc: T, dt: T) -> T {
     // interval scalar a sign enclosure straddling zero yields the
     // two-sided hull `±chord`, which is tight exactly where it happens
     // — the point at a span endpoint, chord ≈ 0.
+    // copysign-mint: asked — the arc span membership: the sphere-meridian pole margins and the
+    // sphere side reader's pole on an arc, one helper
     chord_a.min(chord_b).copysign(f)
 }
 
@@ -5806,6 +5818,7 @@ fn sphere_boundary<T: Decide>(
                 // alone shrinks by `cos v̄` toward the poles and merges
                 // distinct near-polar rims.
                 let level = UnitLevel(sin_v, cos_v);
+                // question-mark: not-a-search — sphere_boundary decides every edge's rim.
                 rims.push(Rim::decided(e, rim_dir(s, e.forward), level, r_c, band)?);
                 levels.push(level);
                 sides.push(IsoFamily::V);
@@ -6450,6 +6463,7 @@ fn torus_chart_loop<T: Decide>(
         (xa * xb + ya * yb, xa * yb - ya * xb)
     };
     // The principal angle on a pair of arms.
+    // atan2: turn — the angle between two directions, atan2(cross, dot)
     let principal = |(dot, cross): (T, T)| cross.atan2(dot);
     // How much farther round the tube a point sits about the core circle
     // than about a meridian's own centre: the turn, in the meridian's
@@ -6465,6 +6479,7 @@ fn torus_chart_loop<T: Decide>(
         let out = radial * (geom::meridian_side(major) / radial.norm());
         let (xd, yd) = (d.dot(out), d.dot(axis.get()));
         let (xw, yw) = tube(w);
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         (xd * yw - yd * xw).atan2(xd * xw + yd * yw)
     };
     // Each piece's turn between its own ends: a parallel's stored azimuth

@@ -461,3 +461,36 @@ fn a_run_near_a_medial_axis_is_read_by_its_whole_reach() {
     assert!(run_on(&small, &c, (-0.4 * eps(), 0.4 * eps()), band()));
     assert!(!run_on(&small, &c, (-1.5 * eps(), 1.5 * eps()), band()));
 }
+
+/// **A spiric root stated a turn off its span is placed in it**
+/// (`place`, which names each root about the span's middle on every
+/// periodic carrier): on a spiric oval over `(5, 7)`, a span astride the
+/// seam, the roots `6.5 − 2π` and `5.5` are both inside, and each meeting
+/// is named on the span. Red where only a conic's roots are named about
+/// the middle: the spiric's first root stays a turn below the span.
+#[test]
+fn a_spiric_root_stated_a_turn_off_its_span_is_placed_in_it() {
+    use core::f64::consts::TAU;
+    let c = Curve3::spiric(
+        Point3::origin(),
+        Vec3::unit_z(),
+        Vec3::unit_x(),
+        geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
+        0.6,
+        band(),
+    )
+    .unwrap();
+    let span = Span::new(&c, (5.0, 7.0));
+    let placed = place(&span, &[6.5 - TAU, 5.5], &[], &|_| false, band());
+    assert_eq!(
+        placed.meetings.len(),
+        2,
+        "both roots meet the span: {:?}",
+        placed.meetings
+    );
+    assert!(
+        placed.meetings.iter().all(|(t, _)| (5.0..=7.0).contains(t)),
+        "a meeting named off the span: {:?}",
+        placed.meetings
+    );
+}

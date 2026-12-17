@@ -210,15 +210,15 @@ impl MergeCoplanarOutcome {
     }
 
     /// **What the merge made of each cell** (D1): each cell a group
-    /// killed is substituted by the face it kept
+    /// killed is held by the face it kept
     /// ([`MergedGroup::substitutions`]), every image read through the
-    /// joins; every other cell is kept.
+    /// joins; every other cell is held by itself.
     #[must_use]
     pub fn lineage(&self) -> crate::Lineage {
         let mut lineage = crate::Lineage::new().through_joins(&self.joins);
         for (dead, by) in self.groups.iter().flat_map(MergedGroup::substitutions) {
             lineage = lineage
-                .with(dead, crate::Fate::Substituted(by))
+                .with(dead, crate::Fate::Held(crate::Holders::one(by)))
                 .unwrap_or_else(|e| unreachable!("a cell dies in one group: {e:?}"));
         }
         lineage
@@ -825,6 +825,7 @@ pub(crate) fn refusal_payload(cause: &EulerOpError) -> String {
 pub(crate) fn undescribed_ending(cause: Option<&EulerOpError>, fitted: bool) -> String {
     match cause {
         Some(EulerOpError::DescriptionUncertified { error, .. }) if fitted => error
+            // reads-at: build — the merge built the description, so its ending is a build's
             .ending(Reading::Build)
             .unwrap_or_else(|| geom_core::KERNEL_DEFECT_ENDING.to_owned()),
         _ => geom_core::KERNEL_DEFECT_ENDING.to_owned(),
@@ -2087,6 +2088,12 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// # Errors
     ///
     /// [`MergeCoplanarError`], the body untouched in every case.
+    // pcurve-posture: Transfers — calls `merge_coplanar_faces_staged`, which drops the merged
+    // faces' rows (their loops are rebuilt from fragments walked apart), and ends with
+    // `join_edges`, on that entry's terms
+    // tier1: survives — a pipeline of asserting operators: runs `merge_coplanar_faces_staged`,
+    // which asserts tier 1 through its surgery scope and runs `join_edges` on its staging clone
+    // before adopting it
     pub fn merge_coplanar_faces(
         &mut self,
         tol: Tol,
@@ -2604,6 +2611,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                 let ring = linked(&self.loops, lk, EntityId::Loop, EntityId::Face(f), "rings");
                 for member in self.loop_members_linked(lk, ring) {
                     // A lone-vertex ring borders no face.
+                    // loop-discard: audited — the discarded variant is a lone-vertex ring, which
+                    // has no half-edge and so borders no face; the question the walk asks (which
+                    // member sits in this ring) has the answer none for it
                     let BoundaryMember::Edge { he, edge: e, .. } = member else {
                         continue;
                     };

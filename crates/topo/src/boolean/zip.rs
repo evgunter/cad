@@ -1022,6 +1022,7 @@ fn kill_pair<T: Decide + crate::props::AtRestPolicy>(
 /// The half-edge cycle of a section face's loop `l`.
 fn section_cycle<T: Decide>(body: &Body<T>, l: LoopKey) -> Result<Vec<HalfEdgeKey>, BooleanError> {
     let corr = |what| BooleanError::ZipCorrespondence { what };
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let LoopBoundary::Cycle { first } = body
         .get_loop(l)
         .ok_or_else(|| corr("section loop no longer resolves"))?

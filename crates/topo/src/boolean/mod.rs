@@ -135,6 +135,8 @@ fn pierces_refused(
 
 #[cfg(test)]
 mod cone_frame_rows;
+#[cfg(test)]
+mod cone_fuzz;
 pub mod contact_verify;
 mod discard;
 #[cfg(feature = "door-tier3-meter")]
@@ -152,6 +154,8 @@ mod holdings;
 mod holdings_rows;
 pub(crate) mod insert;
 mod join;
+#[cfg(any(test, feature = "test-support"))]
+pub mod levers;
 mod nary;
 mod node;
 mod ops;
@@ -220,8 +224,8 @@ use crate::sweep_trace::SweepPairs;
 use crate::validate::ValidationError;
 #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
 use geom_brep::CoincidenceMeasure;
-use geom_brep::ladder::{Answering, Evidence, Rung, climb_evidence};
 use geom_brep::{CarrierDesc, ConsumedExtent, PlaneRung};
+use geom_core::ladder::{Answering, Evidence, Rung, climb_evidence};
 
 pub use crate::contain::{
     ArcEndGaps, CONTAINMENT_RAISED, ContainDecision, ContainError, FaceContainment, contfp,
@@ -1128,25 +1132,7 @@ pub(crate) fn split_pieces(
     (keys, minted)
 }
 
-/// One cell of a body: what a contact record names, two at a time
-/// ([`Contact`]).
-///
-/// The order is vertex < edge < face, then key: a record's canonical
-/// order, so its kind reads off its two cells' dimensions
-/// ([`ContactKind`]).
-///
-/// It is also the live cell a point lies inside: where a Boolean's
-/// result settles a vertex a later stage deleted without moving its
-/// point ([`crate::boolean::Settler::settle`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Cell {
-    /// A vertex.
-    Vertex(VertexKey),
-    /// An edge.
-    Edge(crate::entity::EdgeKey),
-    /// A face.
-    Face(FaceKey),
-}
+pub use crate::cell::Cell;
 
 /// **The boolean reduction's working contact set** (Mäntylä's ON-sets
 /// `sonvv`, `sonva`, `sonvb`; the touches along a line the
@@ -2998,6 +2984,7 @@ pub(crate) fn vertex_at<T: Decide>(
     band: Band,
 ) -> Result<Option<(crate::entity::VertexKey, MarginDiag)>, Indeterminate> {
     for (v, q) in body.vertex_points() {
+        // question-mark: which — vertex_at names which vertex is at the point.
         if let Some(margin) = one_vertex_at(p, q, band)? {
             return Ok(Some((v, margin)));
         }
@@ -3755,7 +3742,7 @@ pub enum BooleanError {
     /// apex distance refuses the same way, with no tolerance named.
     ///
     /// In band, as every reading within the band of a cone's apex stands
-    /// ([`geom_brep::ladder::Refusal::of_apex`]).
+    /// ([`geom_core::ladder::Refusal::of_apex`]).
     CrossingAtConeApex {
         /// The operand whose edge met the cone face.
         operand: Operand,
@@ -3773,7 +3760,7 @@ pub enum BooleanError {
     /// refuses the same way, with no tolerance named.
     ///
     /// In band, as every reading within the band of a cone's apex stands
-    /// ([`geom_brep::ladder::Refusal::of_apex`]).
+    /// ([`geom_core::ladder::Refusal::of_apex`]).
     NormalAtConeApex {
         /// The operand the cone face belongs to.
         operand: Operand,
@@ -3808,7 +3795,7 @@ pub enum BooleanError {
     /// neither off it nor at it decided.
     ///
     /// In band, as every reading within the band of a cone's apex stands
-    /// ([`geom_brep::ladder::Refusal::of_apex`]).
+    /// ([`geom_core::ladder::Refusal::of_apex`]).
     VertexNearConeAxis {
         /// The operand the cone face belongs to.
         operand: Operand,
@@ -3853,7 +3840,7 @@ pub enum BooleanError {
     /// pins the mapping on the shared walk's fixture, and `vtxfac`'s
     /// spline pierce rows on the pierce's.
     ///
-    /// As its reading stands ([`geom_brep::ladder::Refusal::of_crease`]): ranked by its margin in
+    /// As its reading stands ([`geom_core::ladder::Refusal::of_crease`]): ranked by its margin in
     /// band, a limit decided zero.
     NormalAtSplineCrease {
         /// The operand the spline face belongs to.
@@ -3993,7 +3980,7 @@ pub enum BooleanError {
         /// The operand whose face carries the loop.
         operand: Operand,
         /// The loop, and the edge whose reading ran out.
-        cause: crate::splitting::Uncrossable,
+        cause: crate::Uncrossable,
     },
     /// **A point-in-face read of an operand face refused.** The
     /// reduction and the sphere extent scan ask which side of an
@@ -5694,13 +5681,13 @@ impl BooleanError {
 
 impl BooleanError {
     /// What this refusal is to a ladder over the readings it is met at
-    /// ([`geom_brep::ladder::Refusal`]), as each variant's docs state it,
+    /// ([`geom_core::ladder::Refusal`]), as each variant's docs state it,
     /// delegating to each payload's own standing where it states one.
     /// Exhaustive with no catch-all arm, so an arm added to the error
     /// states its standing here before it compiles.
     ///
     /// **A variant's class is its `[failure.taxonomy]` class**, read as
-    /// [`geom_brep::ladder::Refusal`] defines it once, rows 1(a) and 1(b)
+    /// [`geom_core::ladder::Refusal`] defines it once, rows 1(a) and 1(b)
     /// included. Row 2 is valid input the kernel has not built: DESIGN
     /// names such a refusal `Unsupported*`, a naming rule many of these
     /// variants predate, so a row-2 variant here is one whose doc says
@@ -5720,13 +5707,13 @@ impl BooleanError {
     ///
     /// # Errors
     ///
-    /// [`geom_brep::ladder::Aborts`] for an invalid input, a kernel fault,
+    /// [`geom_core::ladder::Aborts`] for an invalid input, a kernel fault,
     /// or the coplanar merge's refusal, which no ladder reads and which is
     /// not split by cause ([`Self::Merge`]); a gate refusal any of whose
     /// findings aborts ([`crate::NotFinished::refusal`]); and each other
     /// payload's own aborts.
-    pub fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
-        use geom_brep::ladder::{Aborts, Refusal};
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::Escalated { diag, .. }
             | Self::CurvedPierceEscalated { diag, .. }
@@ -5760,6 +5747,7 @@ impl BooleanError {
             }),
             Self::EdgeUndescribed { fitted: true, .. } => Ok(Refusal::Limit),
             Self::KnownRowUncertified { error, .. } => {
+                // reads-at: build — a known row is certified at the Boolean that built it
                 error.standing(geom_brep::recourse::Reading::Build)
             }
             Self::EdgeUndescribed { fitted: false, .. } => Err(Aborts),
@@ -7355,7 +7343,7 @@ pub(crate) fn through_the_join(
     a: &Body<f64>,
     b: &Body<f64>,
     tol: Tol,
-) -> Result<Option<crate::test_support::JoinedOperands>, BooleanError> {
+) -> Result<Option<levers::JoinedOperands>, BooleanError> {
     Ok(
         match ops::through_the_join(
             op,
@@ -7371,7 +7359,7 @@ pub(crate) fn through_the_join(
                 red,
                 interior_loops,
                 ..
-            } => Some(crate::test_support::JoinedOperands {
+            } => Some(levers::JoinedOperands {
                 a: red.a,
                 b: red.b,
                 interior_loops,
@@ -10347,7 +10335,7 @@ pub(in crate::boolean) fn validate_carried<T: Real>(
     for carried in c.rows() {
         let cells = carried.contact.cells();
         for cell in cells {
-            if !records::holds(body, cell) {
+            if !cell.held_by(body) {
                 return Err(bad(match cell {
                     Cell::Vertex(_) => "a carried record's vertex key does not resolve",
                     Cell::Edge(_) => "a carried record's edge key does not resolve",
@@ -11265,10 +11253,10 @@ mod tests {
             },
             BooleanError::ArcLoopContainmentUnsupported {
                 operand: Operand::A,
-                cause: crate::splitting::Uncrossable {
+                cause: crate::Uncrossable {
                     r#loop: crate::entity::LoopKey::default(),
                     edge,
-                    carrier: crate::splitting::UncrossableCarrier::Spiric,
+                    carrier: crate::UncrossableCarrier::Spiric,
                 },
             },
             BooleanError::PointInFaceRefused {
