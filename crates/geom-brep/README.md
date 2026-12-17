@@ -1367,8 +1367,9 @@ its arcs one node-joined set; the apex on the partner is another. The
 entering the apex's cube, its samples settled toward the apex until
 their distance from it falls to a fixed multiple of the band, the last
 the apex; its carrier is graded into the cube as the chart lane's is
-into its node box; its chain's last box is the cube, a fixed multiple
-of that settle reach wide, which absorbs the boxes it holds and whose
+into its node box; its chain's last box is the cube, as wide in metres
+as the chart's node box is in chart units (`√(εR)`'s scale, past the
+settle reach), which absorbs the boxes it holds and whose
 claim is the apex's closed form, the only point of the cube where the
 two surfaces are tangent (the partner's gradient `g` there keeps
 `(â·g)² − sin²α|g|²` negative, which at the apex is the cone's form

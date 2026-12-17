@@ -3441,7 +3441,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                 });
             };
             let base = CoverBase::of(net);
-            let nodes = apex_ends(&base, (s1, s2), band);
+            let nodes = apex_ends(&base, (s1, s2), (band, Bounds::hi(extent)));
             limb_three((widest, extent), band, |radius| {
                 Ok(probe_tube_analytic(
                     &base,
@@ -3530,17 +3530,19 @@ fn node_ends<T: CertifiedBounds>(
     })
 }
 
-/// The half-width of an ℝ³ node's cube about a cone's apex at `band`
-/// (C2's node end, D9): [`NODE_BOX_REACH`] settle reaches, the march's
-/// samples settling toward the node until their distance from it falls
-/// to [`NODE_SETTLE_FLOOR`] escalations (`super::march::NodeExit`, the
-/// ℝ³ residuals being metric). A fixed width, not the end link's reach:
-/// a cube that shrank with its end span would leave the spans graded
-/// toward it to read hulls reaching back into the long span it absorbed.
+/// The half-width of an ℝ³ node's cube about a cone's apex at `band`,
+/// over a domain `extent` across (C2's node end, D9): [`NODE_BOX_REACH`]
+/// settle reaches, each `√(NODE_SETTLE_FLOOR·ε′·extent)`, the chart's
+/// node box's in metres. A fixed width, not the end link's reach: a
+/// cube that shrank with its end span would leave the spans graded
+/// toward it to read hulls reaching back into the long span it
+/// absorbed, and one at the band's own scale leaves the boxes beside it
+/// too few metres from the apex for their walks to resolve at the
+/// finest band.
 ///
 /// [`NODE_SETTLE_FLOOR`]: super::ends::NODE_SETTLE_FLOOR
-pub(crate) fn node_cube_half(band: Band) -> f64 {
-    NODE_BOX_REACH * super::ends::NODE_SETTLE_FLOOR * band.escalate()
+pub(crate) fn node_cube_half(band: Band, extent: f64) -> f64 {
+    NODE_BOX_REACH * (super::ends::NODE_SETTLE_FLOOR * band.escalate() * extent).sqrt()
 }
 
 /// **Which ends of an ℝ³ chain are nodes at a cone's apex** (C2's node
@@ -3560,10 +3562,10 @@ pub(crate) fn node_cube_half(band: Band) -> f64 {
 fn apex_ends<T: Decide + Bounds + CertifiedEnclosure>(
     base: &CoverBase<'_, T>,
     (s1, s2): (&Surface<T>, &Surface<T>),
-    band: Band,
+    (band, extent): (Band, f64),
 ) -> CubeHalves {
     let seed = super::node::NODE_END_SEED * band.escalate();
-    let half = node_cube_half(band);
+    let half = node_cube_half(band, extent);
     let (Some(first), Some(last)) = (base.links.first(), base.links.last()) else {
         return [None, None];
     };

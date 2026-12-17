@@ -57,6 +57,13 @@ use super::{
 /// The most knots [`Ends::graded`] inserts toward one node end (D9).
 pub(crate) const NODE_GRADES: usize = 512;
 
+/// The most knots an ℝ³ arc's grading inserts toward one node end (D9;
+/// [`node_grades`]): the grades run from the arc's length down into its
+/// node's cube ([`NODE_CUBE_GRADE_SHARE`]), some `10⁻⁵` of it across at
+/// ε = 10⁻¹², over six hundred knots at the finest grade, which
+/// [`NODE_GRADES`] would stop short of.
+pub(crate) const NODE_GRADES_R3: usize = 2048;
+
 /// How deep into its node's cube an ℝ³ arc's grading reaches, as a
 /// share of the cube's half-width (D9;
 /// [`super::certify::node_cube_half`]): three spans of the coarsest
@@ -816,6 +823,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             level,
             carrier.domain(),
             ([chord(&a0, &a1), chord(&b0, &b1)], length),
+            NODE_GRADES,
         );
         if add.is_empty() {
             return Ok((carrier, pa, pb));
@@ -962,13 +970,15 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
 /// `r = 1 − 1/(3·2^level)`, [`NODE_GRADE_FINE`] grades finer within
 /// [`NODE_FINE_CHORDS`] of the last chord of the node, until the span at
 /// the end is no longer against the domain than that chord, of the
-/// states' two end chords `last`, is against the arc's `length`. Sorted,
-/// distinct, strictly inside the domain; empty with no node end.
+/// states' two end chords `last`, is against the arc's `length`, at most
+/// `most` knots toward each end. Sorted, distinct, strictly inside the
+/// domain; empty with no node end.
 pub(crate) fn node_grades(
     (from, to): (BranchTip, BranchTip),
     level: u32,
     (t0, t1): (f64, f64),
     (last, length): ([f64; 2], f64),
+    most: usize,
 ) -> Vec<f64> {
     let ratio_at = |level: u32| 1.0 - 1.0 / (3.0 * f64::from(1_u32 << level.min(16)));
     let (coarse, fine) = (ratio_at(level), ratio_at(level + NODE_GRADE_FINE));
@@ -983,7 +993,7 @@ pub(crate) fn node_grades(
         let floor = last / length;
         let near = NODE_FINE_CHORDS * floor;
         let mut share = coarse;
-        for _ in 0..NODE_GRADES {
+        for _ in 0..most {
             if share <= floor {
                 break;
             }

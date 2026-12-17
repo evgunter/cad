@@ -2564,6 +2564,7 @@ impl FittedR3 {
                 [(a1 - a0).norm().max(deep), (b1 - b0).norm().max(deep)],
                 length,
             ),
+            ends::NODE_GRADES_R3,
         );
         if add.is_empty() {
             return Ok(self.clone());
@@ -4149,7 +4150,7 @@ fn finish_r3(
         refine::refine_by_certificate(sys, trace.states.clone(), ctx, band, |states, limbs| {
             let points: Vec<Point3<f64>> = states.iter().map(|s| sys.point(s)).collect();
             let fitted = FittedR3::of(&points, closed)?;
-            let deep = ends::NODE_CUBE_GRADE_SHARE * certify::node_cube_half(band);
+            let deep = ends::NODE_CUBE_GRADE_SHARE * certify::node_cube_half(band, domain.extent);
             // A node end's carrier is graded toward the node as the chart
             // lane's is (`ends::node_grades`), climbing while the tube's
             // transversality enclosure straddles there, or its walk of a
