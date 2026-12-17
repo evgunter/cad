@@ -4645,9 +4645,12 @@ fn meets_on_shared(
                 (if lo_open { lo < su } else { lo <= su })
                     && (if hi_open { su < hi } else { su <= hi })
             };
-            let su = [geom::mid_param(lo, hi), lo, hi]
+            let Some(su) = [geom::mid_param(lo, hi), lo, hi]
                 .into_iter()
-                .find(|&su| inside(su))?;
+                .find(|&su| inside(su))
+            else {
+                continue;
+            };
             (off(false, (su, sv)) || off(true, (su, sv))).then_some(())?;
         }
     }
