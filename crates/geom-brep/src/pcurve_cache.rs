@@ -16652,6 +16652,8 @@ mod tests {
         let cyl = cylinder(r);
         let carrier = Curve3::line(Point3::new(r, 0.0, 0.0), geom_core::UnitVec3::exact_z());
         let base = chart_pcurve(&carrier, &cyl, band()).unwrap();
+        // chart-branch: mover — a certification row moving an image a period, to show the
+        // certificate follows
         let wrapped = base.shift_branch(1, Period::new(TAU));
         let wrapped_for_shift = wrapped.clone();
         let Some((a, _, _, _)) = base.harmonic_form() else {

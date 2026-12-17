@@ -183,9 +183,6 @@ failure-output = "immediate-final"
 # runner):
 #    0.69 s  sweep::all a_ring_on_a_cone_face::the_rings_volume_brackets_its_closed_form_at_the_certified_scalar
 #    0.64 s  sweep::all a_ring_on_a_cone_face::the_rings_volume_brackets_its_closed_form_through_point_maps
-# The chart-branch guard reads every crate's sources (this session's
-# container):
-#    0.73 s  topo pcurves::lift_agreement_rows::no_file_outside_the_mint_pins_a_chart_branch
 # The bracket of the mixed corner filleted all round: every edge of a
 # plate, a boss and a bore, with its volume enclosures (a local run):
 #    0.50 s  sweep::all band_mixed_corner::the_bracket_fillets_all_round_at_its_closed_form
@@ -1543,7 +1540,6 @@ not (
   (binary_id(topo) & test(=boolean::slit::marched_rider::a_marched_edge_reads_off_a_crossed_surface_and_never_off_its_own)) |
   (binary_id(topo) & test(=live::tests::every_door_that_hands_out_a_live_looks_up_first)) |
   (binary_id(topo) & test(=live::tests::production_reads_an_edges_curve_only_through_the_view)) |
-  (binary_id(topo) & test(=pcurves::lift_agreement_rows::no_file_outside_the_mint_pins_a_chart_branch)) |
   (binary_id(geom-brep) & (test(=pcurve_cache::spline_incidence::rows::a_samples_floor_is_below_a_chart_points_distance) | test(=pcurve_cache::spline_incidence::rows::the_door_reads_a_circle_against_a_ring_wall_at_interval) | test(=pcurve_cache::spline_incidence::rows::the_f64_charge_holds_where_its_rounding_is_a_bands_size))) |
   (binary_id(geom-brep::all) & (test(=patch_distance_sup_fuzz::near_locus_patches_of_every_kind_are_bounded) | test(=pcurve_general::a_knot_crossing_anywhere_certifies_at_f64) | test(=pcurve_general::a_knot_crossing_anywhere_certifies_at_interval))) |
   (binary_id(topo::all) & (test(=a_bending_carrier_on_a_spline_wall_takes_the_general_lane::a_bending_rim_certifies_at_f64) | test(=a_bending_carrier_on_a_spline_wall_takes_the_general_lane::a_bending_rim_certifies_at_interval) | test(=a_bending_carrier_on_a_spline_wall_takes_the_general_lane::a_band_scale_pose_ends_in_its_incidence_lever_at_f64) | test(=a_bending_carrier_on_a_spline_wall_takes_the_general_lane::a_band_scale_pose_ends_in_its_incidence_lever_at_interval) | test(=a_bending_carrier_on_a_spline_wall_takes_the_general_lane::a_stored_row_off_its_wall_keeps_its_term_at_f64) | test(=a_bending_carrier_on_a_spline_wall_takes_the_general_lane::a_stored_row_off_its_wall_keeps_its_term_at_interval) | test(=a_bending_carrier_on_a_spline_wall_takes_the_general_lane::a_stated_wrong_general_row_keeps_its_term_at_interval))) |
