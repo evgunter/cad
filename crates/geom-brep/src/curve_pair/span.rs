@@ -635,7 +635,7 @@ impl<'a, T: Decide> Span<'a, T> {
             return (lo, hi);
         }
         let mut kept: Option<(T, T)> = None;
-        let walked = self.carrier.point_walk(centre, (lo, hi), self.hi, |p| {
+        let walked = self.carrier.point_walk(centre, (lo, hi), |p| {
             if positive("curve_pair_window_clear", p.gap - p.reach - reach) {
                 return geom::PieceStep::Settled;
             }

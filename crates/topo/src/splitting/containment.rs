@@ -1072,7 +1072,7 @@ impl<T: Decide> ConicArc<T> {
             Err(geom::CarrierRefusal::Unwalked(geom::PieceWalkRefusal::Exhausted)) => {
                 ConicHit::Unsettled
             }
-            // The walk's speed bound is the carrier's greatest speed, at
+            // The walk's guard reads the carrier's greatest speed, at
             // least its speed floor, which certification decided positive
             // (`IntervalNotForward` refuses one that is not), and the
             // conic's lengths are finite (`geom`'s `conic` module): this
@@ -1533,7 +1533,7 @@ impl<T: Decide> ArcFloor<'_, T> {
 
 /// **An arc read piece by piece against a point `q`.** A piece `(a, b)`
 /// lies within [`geom_core::bisect::reach`] `ℓ` of its middle point `m`
-/// at the carrier's speed bound ([`geom::carrier_speed::speed_range`]),
+/// at the piece's own speed bound ([`geom::Curve3::point_walk`]),
 /// so `|q − m| − ℓ` is a floor on its distance from `q`. A piece whose
 /// floor is not clear is halved; one whose middle point is not clear
 /// answers that the arc is not, since no piece holding that point
@@ -1565,8 +1565,7 @@ impl<T: Decide> ArcPieces<'_, T> {
     /// settled, `Ok(Some(()))` at a middle point `clear` does not clear,
     /// `Err` where the budget ran out.
     fn walk(self, clear: impl Fn(T) -> bool) -> Result<Option<()>, geom_core::bisect::Exhausted> {
-        let hi = geom::carrier_speed::speed_range(self.carrier).1;
-        self.carrier.point_walk(self.q, self.span, hi, |p| {
+        self.carrier.point_walk(self.q, self.span, |p| {
             if !clear(p.gap) {
                 return geom::PieceStep::Stop(());
             }
