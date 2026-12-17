@@ -163,7 +163,11 @@ pub(crate) enum Held<T> {
     /// The slack a conic's root was located to and not settled within
     /// the band ([`crate::half_angle::Located`]), held only where the root
     /// and both ends of its slack are one span end's meeting by their runs
-    /// ([`place`]): no storing door reads it.
+    /// ([`place_past`]). The storing door takes no slack: a reader that
+    /// stores a joined meeting's root (a face's trim reading the run's root
+    /// inside the face) is refused `StoreRefusal::Desync`, whose words name
+    /// another cause
+    /// (`work/splice/a-joined-meetings-searched-root-stored-by-a-face-reading-refuses-in-anothers-words.md`).
     Located(crate::half_angle::Located<T>),
 }
 
@@ -2021,9 +2025,11 @@ pub(super) fn place<T: Decide>(
 /// - past, all three: no meeting of the span's, as for any root past it;
 /// - otherwise (some reading joined and another not, past and joined to
 ///   different ends, or one at an end by its chord or undecided): the
-///   window, reaching along the carrier to each end some reading joined
-///   it to, or to both ends beside it where none did, refused on the
-///   walk's own fault ([`PlaceWhy::Located`]).
+///   slack, reaching along the carrier to each end some reading joined it
+///   to, or where none did to the start ahead of it and the stop behind
+///   it, refused on the walk's own fault ([`PlaceWhy::Located`]). A
+///   refusal reaching an end a run joins another root to is dropped: that
+///   end's meeting stands whatever else is there (the end rule).
 pub(super) fn place_past<T: Decide>(
     span: &Span<'_, T>,
     (roots, reaches): (&[T], &[Along<T>]),
@@ -2047,6 +2053,8 @@ pub(super) fn place_past<T: Decide>(
     let on_copy = |x: T, at: T| period.map_or(x, |p| p.near(x, at));
     let read = |x: T| span.place_root(on_copy(x, mid), |_, run| on(run), band);
     let mut located = Vec::new();
+    // Each located root's refusal, by the end it reaches.
+    let mut beside: Vec<(SpanEnd, (T, T), MeetFault)> = Vec::new();
     let found = roots.iter().map(|&root| (root, None));
     let past_ends = past.iter().map(|&(l, fault)| (l.root(), Some((l, fault))));
     for (index, (root, past_end)) in found.chain(past_ends).enumerate() {
@@ -2068,12 +2076,9 @@ pub(super) fn place_past<T: Decide>(
                     Err(windows) => {
                         // Named on the turn from the start, each moved whole.
                         let a = span.on_turn(t);
-                        for (lo, hi) in windows {
+                        for (end, (lo, hi)) in windows {
                             let by = on_copy(lo, a) - lo;
-                            refused.push((
-                                (lo + by - reach, hi + by + reach),
-                                PlaceWhy::Located(fault),
-                            ));
+                            beside.push((end, (lo + by - reach, hi + by + reach), fault));
                         }
                         continue;
                     }
@@ -2124,6 +2129,15 @@ pub(super) fn place_past<T: Decide>(
     // stands there: a root its chord put at the same end is within the
     // band of the end's point, a point of the run, and is the same
     // meeting, so the run is never dropped for it.
+    // An end a run joins a root to holds its meeting whatever else stands
+    // there: a located root's refusal reaching that end is not owed.
+    let held = joined.map(|run| run.is_some());
+    refused.extend(
+        beside
+            .into_iter()
+            .filter(|&(end, ..)| !held[usize::from(end == SpanEnd::Stop)])
+            .map(|(_, window, fault)| (window, PlaceWhy::Located(fault))),
+    );
     for ((end, (at, point)), run) in [SpanEnd::Start, SpanEnd::Stop]
         .into_iter()
         .zip(span.ends())
@@ -2234,15 +2248,21 @@ pub(super) fn place_past<T: Decide>(
     }
 }
 
+/// A refusal's stretch of a located root, by the end it reaches.
+type EndWindow<T> = (SpanEnd, (T, T));
+
 /// **A located root's place from its three readings** ([`place_past`]):
 /// the root's, and its slack's two ends' (`lo`, `hi`). The place where all
 /// three are joined to the same ends, or all three are past; otherwise
-/// the stretches the refusal stands on, each the slack reaching to an end.
+/// the stretches the refusal stands on, each the slack reaching to an end
+/// and named by it: to the start's copy ahead of the slack, and back to
+/// the stop's behind it, since a slack past a closed carrier's span stands
+/// in its gap.
 fn located_place<T: Decide>(
     span: &Span<'_, T>,
     readings: [Result<RootPlace<T>, Indeterminate>; 3],
     (lo, hi): (T, T),
-) -> Result<RootPlace<T>, Vec<(T, T)>> {
+) -> Result<RootPlace<T>, Vec<EndWindow<T>>> {
     let ends = |at: &Result<RootPlace<T>, Indeterminate>| match at {
         Ok(RootPlace::Joined(joins)) => joins.ends().map(|(end, _)| end).collect(),
         _ => Vec::new(),
@@ -2265,25 +2285,29 @@ fn located_place<T: Decide>(
         _ => {}
     }
     // Each end a reading joined the slack to, or both where none did.
-    let (t0, t1) = span.params();
     let mut reached: Vec<SpanEnd> = readings.iter().flat_map(ends).collect();
     if reached.is_empty() {
         reached = vec![SpanEnd::Start, SpanEnd::Stop];
     }
+    let (t0, t1) = span.params();
     let period = span.carrier().period();
-    let mid = geom::mid_param(lo, hi);
-    let mut windows: Vec<(T, T)> = Vec::new();
-    for end in [SpanEnd::Start, SpanEnd::Stop] {
-        if !reached.contains(&end) {
-            continue;
-        }
-        let at = match end {
-            SpanEnd::Start => t0,
-            SpanEnd::Stop => t1,
-        };
-        // The end's copy nearest the slack, as the run to it is read.
-        let at = period.map_or(at, |p| p.near(at, mid));
-        windows.push((lo.min(at), hi.max(at)));
+    let mut windows = Vec::new();
+    // The slack stands in the span's gap on a closed carrier: the start's
+    // copy ahead of it, the stop's behind it. An open carrier's slack (no
+    // door locates one there) reaches the end as their hull.
+    if reached.contains(&SpanEnd::Start) {
+        windows.push((
+            SpanEnd::Start,
+            period.map_or((lo.min(t0), hi.max(t0)), |p| (lo, p.at_or_above(t0, hi))),
+        ));
+    }
+    if reached.contains(&SpanEnd::Stop) {
+        windows.push((
+            SpanEnd::Stop,
+            period.map_or((lo.min(t1), hi.max(t1)), |p| {
+                (p.at_or_above(t1, lo - p.length()), hi)
+            }),
+        ));
     }
     Err(windows)
 }

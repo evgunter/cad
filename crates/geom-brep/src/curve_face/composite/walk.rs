@@ -459,9 +459,9 @@ fn read<T: crate::ScalarLanes>(
         }
     }
     let mut walked = settle(net, shadow, band, meetings, &off);
-    walked
-        .windows
-        .extend(windows.into_iter().map(|(w, f)| (w, f, None)));
+    for window in windows {
+        walked.push_window(window);
+    }
     Ok(walked)
 }
 
@@ -1692,9 +1692,7 @@ fn settle<T: Decide>(
             // undecided, over the run that holds it.
             (Err(diag), true) => walked.push_window((held, MeetFault::Escalated(diag))),
             (Err(diag), false) => {
-                walked
-                    .windows
-                    .push((held, CompositeRefusal::Escalated(diag).fault(), None))
+                walked.push_window((held, CompositeRefusal::Escalated(diag).fault()));
             }
         }
     }

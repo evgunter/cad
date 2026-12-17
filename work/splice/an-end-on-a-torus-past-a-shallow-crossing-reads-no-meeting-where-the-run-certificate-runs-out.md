@@ -1,5 +1,5 @@
 ---
-id: a-run-on-a-thin-torus-past-a-shallow-crossing-outruns-the-run-budget
+id: an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out
 kind: issue
 title: an arc whose end stands on a torus past a shallow crossing reads no meeting where the run certificate runs out of its budget
 status: open
@@ -20,9 +20,10 @@ The reading certifies a run with `carrier_distance::run_within`. Where the run i
 
 The instances:
 
-- **The battery** (PR 9508's head): 13 of its 98 rows. All are ε 1e-12, the crossing 1e-5 m (1e7 ε) before the start, on R 100 / r 0.01 and R 300 / r 299.99. By `f64` sampling (2000 points) the run stays within ε of the torus. The torus's reach is about 0.01 m, so the curl term is about 100 m⁻¹. Holding `curl·ℓ²/2` under 1e-12 needs pieces about 1.4e-7 m long, around 140 pieces of bisection over a 1e-5 m run.
+- **The battery** (PR 9508's head): 13 of its 98 rows. All are ε 1e-12, the crossing 1e-5 m (1e7 ε) before the start, on R 100 / r 0.01 and R 300 / r 299.99. By `f64` sampling (2000 points) the run stays within ε of the torus. On these two tori the reach is about 0.01 m, so the curl term is about 100 m⁻¹. Holding `curl·ℓ²/2` under 1e-12 then needs pieces about 1.4e-7 m long, around 140 pieces of bisection over a 1e-5 m run.
 - **PR 9508's second reviewer (R2)**: the PR's own `near_villarceau` fixture in `curve_face::slack_end_rows`, at ε 1e-9: R 100 / r 0.01, the radius off by −1e-7. Arcs starting 3e-4, 1e-3 and 1e-2 m past either crossing stand 3e-13 to 1e-11 m off the surface. `run_on` fails on RUN_BUDGET and the answer is 0 meetings. So at ε 1e-9 the threshold is about 3e-4 m; this is not an ε 1e-12 effect alone.
-- **PR 9508's first reviewer (R1)**: 28 more at ε 1e-12, on the thin (R 100 / r 0.01) and thin300 (R 400 / r 0.5) Villarceau circles, the start 1e-4 m past the crossing.
+- **PR 9508's first reviewer (R1)**: 28 more at ε 1e-12, on the R 100 / r 0.01 and R 400 / r 0.5 Villarceau circles, the start 1e-4 m past the crossing.
+- **R2, in the delta review**: a fat torus too. On R 1 / r 0.25 at ε 1e-9 (the same `near_villarceau` fixture), the arc meets at its start up to about 4e-4 m past the crossing and gives 0 meetings from about 1.2e-3 m past. The threshold is set by the run's length against the budget and the curl. A thin torus brings it in closer, but it is there on every torus.
 
 ## The fail-loud gap
 

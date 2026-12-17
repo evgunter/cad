@@ -196,13 +196,20 @@ fn a_located_root_beside_an_end_meets_there_on_the_quadric_and_ellipse_doors() {
     }
 }
 
-/// The near-Villarceau ellipse on R 100 / r 0.01, the arc starting
-/// 2.5e-4 m past its crossing at a quarter turn: the root and the slack's
-/// near end read joined to the start, its far end does not (its run is
-/// not certified). Not every candidate is joined, so the start has no
-/// meeting of the located root's, and the answer refuses over the start.
+/// The near-Villarceau ellipse on R 100 / r 0.01, the arc starting past
+/// its crossing at a quarter turn, where the three readings of the
+/// located root disagree (the slack's far end's run is not certified):
+///
+/// - 2.5e-4 m past: the root and the slack's near end read joined to the
+///   start, its far end past;
+/// - 3.16e-4 m past: the root and the far end read past, the near end
+///   joined.
+///
+/// Not every candidate is joined, so the start has no meeting of the
+/// located root's; nor is every one past, so the answer refuses over the
+/// start rather than dropping the slack.
 #[test]
-fn a_located_root_whose_slack_is_joined_at_one_end_alone_refuses() {
+fn a_located_root_whose_readings_disagree_refuses_over_the_end() {
     let surface = torus(100.0, 0.01);
     let carrier = near_villarceau_ellipse(100.0, 0.01);
     let roots = truth(&carrier, &surface).roots;
@@ -210,20 +217,22 @@ fn a_located_root_whose_slack_is_joined_at_one_end_alone_refuses() {
         .iter()
         .find(|&&r| (r - core::f64::consts::FRAC_PI_4).abs() < 1e-3)
         .unwrap_or_else(|| panic!("a crossing at a quarter turn, got {roots:?}"));
-    let params = arc_beside(&carrier, root, SpanEnd::Start, 2.5e-4);
-    match cross(&Span::new(&carrier, params), &surface, band()) {
-        Ok(found) => panic!("refused over the start, got {:?}", found.meetings),
-        Err(refusal) => {
-            assert!(
-                refusal.found.iter().all(|m| !located_at(m, SpanEnd::Start)),
-                "no located meeting at the start, got {:?}",
-                refusal.found
-            );
-            assert!(
-                refusal.windows.iter().any(|w| w.window.0 <= params.0),
-                "a window over the start, got {:?}",
-                refusal.windows
-            );
+    for past in [2.5e-4, 3.16e-4] {
+        let params = arc_beside(&carrier, root, SpanEnd::Start, past);
+        match cross(&Span::new(&carrier, params), &surface, band()) {
+            Ok(found) => panic!("{past:e}: refused over the start, got {:?}", found.meetings),
+            Err(refusal) => {
+                assert!(
+                    refusal.found.iter().all(|m| !located_at(m, SpanEnd::Start)),
+                    "{past:e}: no located meeting at the start, got {:?}",
+                    refusal.found
+                );
+                assert!(
+                    refusal.windows.iter().any(|w| w.window.0 <= params.0),
+                    "{past:e}: a window over the start, got {:?}",
+                    refusal.windows
+                );
+            }
         }
     }
 }

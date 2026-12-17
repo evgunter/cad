@@ -45,4 +45,4 @@ All 98 rows, and the 17 gap-band rows, follow one mechanism: a `circle_torus_sub
 
 `cross::place_past` now reads such a located root by the end rule, at the root and at both ends of its slack: on the battery, 85 of the 98 answer the start's meeting.
 
-The rest is not closed. 13 of the 98 still answer "no meeting", and so do the reviewers' further instances (at ε 1e-9 as well as 1e-12). In each, the run certificate runs out of its budget and reads the root past. They are the same C5 violation, carried at P0 by `a-run-on-a-thin-torus-past-a-shallow-crossing-outruns-the-run-budget`. The 17 gap-band rows are unchanged, and their question rides on that row too.
+The rest is not closed. 13 of the 98 still answer "no meeting", and so do the reviewers' further instances (at ε 1e-9 as well as 1e-12). In each, the run certificate runs out of its budget and reads the root past. They are the same C5 violation, carried at P0 by `an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out`. The 17 gap-band rows are unchanged, and their question rides on that row too.
