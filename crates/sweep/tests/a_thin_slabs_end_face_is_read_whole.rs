@@ -312,8 +312,10 @@ fn review_probe_widths_past_twice_the_band() {
     };
     let (eps, k) = (tol.eps(), tol.k());
     let mut rows = Vec::new();
-    for f in [1.002, 1.5, 1.9, 2.1, 2.5, 3.0, 4.0, 6.0, 10.0, 30.0] {
-        for h in [1.3, 1.9, 2.1, 2.5, 3.0, 4.0, 6.0, 10.0, 30.0] {
+    for f in [1.002, 1.05, 1.2, 1.4, 1.6, 1.8, 1.95, 2.0, 2.05, 2.2, 2.6] {
+        for h in [
+            1.01, 1.05, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.95, 2.0, 2.05, 2.2, 2.6,
+        ] {
             let w = f * k * eps;
             let profile = Profile::new(
                 SketchPlane::from_frame(RigidMotion::<f64>::identity()),
