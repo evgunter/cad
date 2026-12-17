@@ -4996,7 +4996,7 @@ impl SphereChain {
                 None => east = at == Beside::East,
             }
         }
-        (winding.abs() <= 1).then_some(winding)
+        Some(winding)
     }
 }
 
