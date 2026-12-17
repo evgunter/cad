@@ -260,10 +260,12 @@ pub fn curvature_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> T {
 /// A bound on the carrier's curvature over the parameters `[t0, t1]`:
 /// [`curvature_hi`]'s, except on a spline, whose `|C″|` is read over the
 /// run alone ([`crate::NurbsCurve3::accel_upper_bound_over`]) against
-/// [`speed_range`]'s floor. A crease costs only the runs not proved clear
-/// of it, so a spline with a crease bounds a finite curvature on a run
-/// inside a smooth stretch of it. On every other carrier the bound does
-/// not depend on the run.
+/// [`speed_range`]'s floor, and on a spiric, whose `|C″|` is read over the
+/// run's window ([`crate::spiric_window_rate_bounds`], never more than the
+/// period's) against its minor radius. A crease costs only the runs not
+/// proved clear of it, so a spline with a crease bounds a finite
+/// curvature on a run inside a smooth stretch of it. On every other
+/// carrier the bound does not depend on the run.
 pub fn curvature_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T)) -> T {
     // A periodic cubic has no crease to be clear of: its whole loop's
     // bound.
@@ -273,6 +275,18 @@ pub fn curvature_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T))
     match Kind::of(carrier) {
         Kind::Nurbs(n) => {
             n.accel_upper_bound_over(run) / n.speed_lower_bound().get().max(T::zero()).powi(2)
+        }
+        Kind::Spiric {
+            major,
+            minor,
+            offset,
+        } => {
+            let half = T::from_f64(0.5);
+            let (a, b) = run;
+            let mid = (a + b) * half;
+            let reach =
+                (b - a).abs() * half + (T::one() + mid.abs()) * T::from_f64(DEFECT_ROUNDING);
+            crate::spiric_window_rate_bounds((major, minor, offset), mid, reach).1 / minor.powi(2)
         }
         kind => kind.curvature_hi(),
     }

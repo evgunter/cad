@@ -2399,7 +2399,11 @@ mod tests {
     /// `0.57°`, which a bound on how far the normals turn from a smooth
     /// station would read as tangent. The rational spline cylinder, tangent
     /// to the floor along its whole ruling, escalates the same way, while
-    /// its analytic twin's walk certifies its cusp jet-determinate.
+    /// its analytic twin's walk certifies its cusp jet-determinate. The
+    /// floor is analytic, so the row is no chart's of both faces and no
+    /// identity of the contact reader reaches it: a tangency it does not
+    /// read stays unread. On a spline floor holding the row it turns at a
+    /// knot ([`the_wavy_wall_on_its_rows_spline_floor_turns_at_a_knot`]).
     #[test]
     fn a_tangency_beside_a_spline_face_is_never_carried() {
         let floor = plane(Vec3::unit_z());
@@ -2465,6 +2469,111 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    /// The floor `z = 0` as a spline chart `(u, −v, 0)` holding the wavy
+    /// wall's row `v = 0` ([`wavy_wall`]) exactly: the same knots in `u`,
+    /// the same controls along it, one linear span across.
+    fn wavy_floor() -> Surface<f64> {
+        let mut ku = vec![0.0; 3];
+        ku.extend((1..8).map(|i| f64::from(i) / 8.0));
+        ku.extend([1.0; 3]);
+        let greville: Vec<f64> = (0..10).map(|i| (ku[i + 1] + ku[i + 2]) / 2.0).collect();
+        let ku = geom_core::spline::KnotVector::clamped(ku, 2).unwrap();
+        let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control = greville
+            .iter()
+            .flat_map(|&x| [Point3::new(x, 0.0, 0.0), Point3::new(x, -1.0, 0.0)])
+            .collect();
+        Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(ku, kv, control, vec![1.0; 20]).unwrap(),
+        ))
+    }
+
+    /// **The wavy wall on a spline floor sharing its row turns at a
+    /// knot** (`work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`).
+    /// Where the floor is a spline chart holding the wall's row with the
+    /// same net, the row is one of both faces' charts, and the contact
+    /// reader's net identity reads `det(B′, D₊, D₋) = f(u)`, the wall's
+    /// lean, which changes sign at every interior knot: the stations read
+    /// a tangency and the edge refuses as a turn of the crease's sign
+    /// between the first two knot spans, the knot `u = 1/8`. On the
+    /// analytic floor the row is no chart's of both faces and the edge is
+    /// left unread ([`a_tangency_beside_a_spline_face_is_never_carried`]).
+    #[test]
+    fn the_wavy_wall_on_its_rows_spline_floor_turns_at_a_knot() {
+        let floor = wavy_floor();
+        let edge = line(0.0, 1.0);
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let image = || SideImage::of_edge(crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0)));
+        for a in [0.02, 0.1] {
+            let wall = wavy_wall(a, 0.5);
+            for wall_sense in [true, false] {
+                let walk = WedgeWalk::along_edge(
+                    face(&wall, wall_sense),
+                    face(&floor, !wall_sense),
+                    &edge,
+                    0.0,
+                    1.0,
+                )
+                .on_charts(Some(image()), Some(image()))
+                .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+                let read = edge_wedge_over(&walk, reach, band());
+                assert!(
+                    matches!(
+                        read,
+                        WedgeVerdict::Mixed(MixedStations::Turn {
+                            from: crate::contact::CoverPoint { piece: 0, .. },
+                            to: crate::contact::CoverPoint { piece: 1, .. },
+                            sign: true,
+                        })
+                    ),
+                    "a = {a}, {wall_sense}: a turn at the knot 1/8, not {read:?}"
+                );
+            }
+        }
+    }
+
+    /// The patch `(x, y, z)` over `u, v ∈ [0, 1]`: linear in `u` along
+    /// the x axis, quadratic in `v` through the cross-section `profile`.
+    fn ruled_patch(profile: [[f64; 2]; 3]) -> Surface<f64> {
+        let ku = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let kv =
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let control = [0.0, 1.0]
+            .into_iter()
+            .flat_map(|x| profile.map(|[y, z]| Point3::new(x, y, z)))
+            .collect();
+        Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(ku, kv, control, vec![1.0; 6]).unwrap(),
+        ))
+    }
+
+    /// **A G1 junction minted as a row of both charts reads tangent over
+    /// its whole edge.** The two Bézier halves of the cylinder-like sheet
+    /// `z = y²`, `y ∈ [−1, 0]` ending at its row `v = 1` and `y ∈ [0, 1]`
+    /// starting at its row `v = 0`, meet along the x axis with one tangent
+    /// plane: the net identity reads the touch over the whole row and the
+    /// edge is a seam. Folded to `z = y` past the junction, the same row
+    /// is a crease the identity carries.
+    #[test]
+    fn a_g1_junction_of_two_charts_reads_tangent_over_its_row() {
+        let left = ruled_patch([[-1.0, 1.0], [-0.5, 0.0], [0.0, 0.0]]);
+        let right = ruled_patch([[0.0, 0.0], [0.5, 0.0], [1.0, 1.0]]);
+        let folded = ruled_patch([[0.0, 0.0], [0.5, 0.5], [1.0, 1.0]]);
+        let edge = line(0.0, 1.0);
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let row = |v: f64| SideImage::of_edge(crate::Pcurve::iso_row(v, (0.0, 1.0), (0.0, 1.0)));
+        let walk = |other: &'_ Surface<f64>| {
+            let walk = WedgeWalk::along_edge(face(&left, true), face(other, true), &edge, 0.0, 1.0)
+                .on_charts(Some(row(1.0)), Some(row(0.0)))
+                .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+            edge_wedge_over(&walk, reach, band())
+        };
+        let smooth = walk(&right);
+        assert!(matches!(smooth, WedgeVerdict::Seam { .. }), "{smooth:?}");
+        let creased = walk(&folded);
+        assert!(crease(creased).is_some(), "{creased:?}");
     }
 
     /// A flat spline chart over the square `[−2, 2]²` of the plane `z = 0`,
