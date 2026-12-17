@@ -31,7 +31,7 @@ use geom::Surface;
 use geom_core::period::{Exact, Extent, NotForward, TurnRate, TurnRows};
 use geom_core::{
     Band, Decide, Indeterminate, InfSpeed, Lever, LeveredUnitError, Margin, Point3, Real,
-    RigidMotion, Sign, UNIT_DIRECTION_ARM, UnitVec3, UnitVec3Error, Vec3,
+    RigidMotion, Sign, UnitDirection, UnitVec3, UnitVec3Error, Vec3,
 };
 
 use super::closure::{self, ChartLoop, EdgeTurn, Joint, turn_about, turn_arms};
@@ -7194,7 +7194,7 @@ fn torus_meridian_orient<T: Decide>(
             check: PropsCheck::Inventory,
         },
         LeveredUnitError::Arm(None) => PropsError::Defect {
-            what: UNIT_DIRECTION_ARM,
+            what: UnitDirection::Arm.key(),
         },
     })?;
     let frame = RigidMotion::from_aim_and_reference(

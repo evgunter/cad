@@ -4452,15 +4452,17 @@ impl ComputingTwist {
     /// # Errors
     ///
     /// An axis no unit direction decides (refused as the map not being
-    /// rigid, `computing_twist_axis_unit`), or a part that is not finite.
+    /// rigid, scaling its axis), or a part that is not finite.
     pub(crate) fn at<T: Decide>(
         &self,
         tol: Tol,
     ) -> Result<geom_core::RigidMotion<T>, geom_core::RigidMotionError> {
         let number = geom_core::test_support::fixture::<T>;
         let lift = |v: [f64; 3]| geom_core::Vec3::new(number(v[0]), number(v[1]), number(v[2]));
+        // An axis no unit direction decides would scale the motion's
+        // axis: the first column's rigidity margin is the one it fails.
         let not_unit = geom_core::RigidMotionError::NotRigid {
-            check: "computing_twist_axis_unit",
+            check: geom_core::RigidCheck::Col0Unit,
         };
         let band = geom_core::Band::linear(tol).map_err(|_| not_unit)?;
         let axis = geom_core::UnitVec3::new(lift(self.axis), "computing twist axis", band)

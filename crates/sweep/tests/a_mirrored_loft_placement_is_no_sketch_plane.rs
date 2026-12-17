@@ -27,23 +27,23 @@ fn at_z1<T: Real>(cols: [[f64; 3]; 3]) -> Affine3<T> {
 /// refuse it and the defect its message must name. The first is the
 /// row's fixture: `(x, −y, z)`, whose third column is `+z` exactly as
 /// the identity's, so the normals agree and only the determinant tells.
-const NOT_RIGID: [(&str, [[f64; 3]; 3], &str, &str); 3] = [
+const NOT_RIGID: [(&str, [[f64; 3]; 3], geom_core::RigidCheck, &str); 3] = [
     (
         "mirrored (x, -y, z)",
         [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]],
-        "transform_rigid_det_plus_one",
+        geom_core::RigidCheck::DetPlusOne,
         "it mirrors",
     ),
     (
         "scaled (2x, y, z)",
         [[2.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-        "transform_rigid_col0_unit",
+        geom_core::RigidCheck::Col0Unit,
         "it scales an axis",
     ),
     (
         "sheared, unit columns 0.6 apart",
         [[1.0, 0.0, 0.0], [0.6, 0.8, 0.0], [0.0, 0.0, 1.0]],
-        "transform_rigid_col01_orth",
+        geom_core::RigidCheck::Col01Orth,
         "it shears",
     ),
 ];
@@ -64,7 +64,7 @@ fn refuses_at<T: Decide>(
                     "{lane} {label}: the refusal names the defect `{defect}`, got {text}"
                 );
             }
-            other => panic!("{lane} {label}: refused NotRigid {want}, got {other:?}"),
+            other => panic!("{lane} {label}: refused NotRigid {want:?}, got {other:?}"),
         }
     }
 }

@@ -531,7 +531,12 @@ impl<T: Decide> Period<T> {
     #[must_use]
     pub fn near_turns(self, t: T, reference: T) -> Option<i32> {
         crate::k_stats::unlogged("F31", || {
-            match self.decide("period_near_mark", reference - t, Margin::of, Band::least()) {
+            match self.decide(
+                PeriodRow::NearMark,
+                reference - t,
+                Margin::of,
+                Band::least(),
+            ) {
                 Ok(k) => Some(k),
                 Err(WalkStop { astride, .. }) => astride.map(|[_, upper]| upper),
             }
@@ -595,7 +600,7 @@ impl<T: Decide> Period<T> {
         use crate::k_stats::{Pick, choose};
         let n = self.near(to, from);
         let (ahead, behind) = (n - from, n + self.length() - from);
-        match choose("period_run_behind", Margin::of(n - from), "F31") {
+        match choose(PeriodRow::RunBehind, Margin::of(n - from), "F31") {
             Pick::Positive => ahead,
             Pick::Negative => behind,
             // A point on `from` runs nothing. An enclosure astride it holds
@@ -621,7 +626,7 @@ impl<T: Decide> Period<T> {
         let n = self.near(t, a);
         let lift = match (
             closed,
-            choose("period_window_end", Margin::of(n - a), "F31"),
+            choose(PeriodRow::WindowEnd, Margin::of(n - a), "F31"),
         ) {
             (Closed::Upper, Pick::Positive) | (Closed::Lower, Pick::Positive | Pick::Tie) => false,
             (Closed::Upper, Pick::Negative | Pick::Tie) | (Closed::Lower, Pick::Negative) => true,
@@ -637,7 +642,7 @@ impl<T: Decide> Period<T> {
             Closed::Lower
                 if lifted.point_value().is_some()
                     && choose(
-                        "period_window_open_end",
+                        PeriodRow::WindowOpenEnd,
                         Margin::of(lifted - open_end),
                         "F31",
                     ) != Pick::Negative =>
@@ -949,6 +954,22 @@ impl Turn {
         match self {
             Self::Short(m) | Self::Whole(m) | Self::Over(m) => m,
         }
+    }
+}
+
+crate::decisions! {
+    /// **What a period decides of its own** (all at the least band, under
+    /// ledger row F31): which copy of a parameter is nearest, and which
+    /// side of a window's ends a copy lies.
+    pub enum PeriodRow {
+        /// [`Period::near_turns`]'s mark walk.
+        NearMark,
+        /// [`Period::run_from`]'s choice of the run ahead or behind.
+        RunBehind,
+        /// Which side of a window's start a copy lies.
+        WindowEnd,
+        /// Whether a lifted copy lands on a window's excluded end.
+        WindowOpenEnd,
     }
 }
 

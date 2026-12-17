@@ -311,6 +311,9 @@ pub use voids::{
 /// coincidence where its crescent reads in band, and
 /// [`BooleanDecision::ConicBend`] where a bound's bend carries no
 /// bound).
+/// `geom_core`'s arm decision's key, for [`decision_words`]'s match.
+const UNIT_DIRECTION_ARM: &str = geom_core::UnitDirection::Arm.key();
+
 #[must_use]
 pub fn decision_words(predicate: &str) -> Option<&'static str> {
     if let Some(words) = geom_brep::sector_shape::rung_words(predicate) {
@@ -527,9 +530,7 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         }
         // `geom_core`'s lever on a dimensionless direction, which the
         // narrow phase's normals read.
-        geom_core::UNIT_DIRECTION_ARM => {
-            "whether the reach a direction is read over has any length"
-        }
+        UNIT_DIRECTION_ARM => "whether the reach a direction is read over has any length",
         crate::separating::PAIR_GAP => {
             "how far apart two faces lie along a direction that turns with them"
         }

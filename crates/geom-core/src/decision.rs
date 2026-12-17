@@ -214,6 +214,25 @@ macro_rules! decisions {
             $($(#[$vmeta])* $variant,)*
         }
 
+        impl $enum {
+            /// The decision's one text key, `<crate>::<Enum>::<Variant>`
+            /// (`geom_core::decision::Decision::key`), callable in a
+            /// `const`.
+            #[must_use]
+            #[allow(dead_code)]
+            $vis const fn key(self) -> &'static str {
+                match self {
+                    $(Self::$variant => concat!(
+                        env!("CARGO_CRATE_NAME"),
+                        "::",
+                        stringify!($enum),
+                        "::",
+                        stringify!($variant)
+                    ),)*
+                }
+            }
+        }
+
         impl $crate::decision::Decision for $enum {
             fn key(self) -> &'static str {
                 match self {

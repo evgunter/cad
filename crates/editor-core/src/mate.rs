@@ -1442,31 +1442,31 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
     // The `f64` door's rigidity margins (`geom_core::RigidMotion::
     // check_rigid`), asked of a frame a layout or a gesture hands in.
     (
-        "transform_rigid_col0_unit",
+        geom_core::RigidCheck::Col0Unit.key(),
         "whether the map keeps its first axis's length",
     ),
     (
-        "transform_rigid_col1_unit",
+        geom_core::RigidCheck::Col1Unit.key(),
         "whether the map keeps its second axis's length",
     ),
     (
-        "transform_rigid_col2_unit",
+        geom_core::RigidCheck::Col2Unit.key(),
         "whether the map keeps its third axis's length",
     ),
     (
-        "transform_rigid_col01_orth",
+        geom_core::RigidCheck::Col01Orth.key(),
         "whether the map keeps its first two axes square",
     ),
     (
-        "transform_rigid_col12_orth",
+        geom_core::RigidCheck::Col12Orth.key(),
         "whether the map keeps its last two axes square",
     ),
     (
-        "transform_rigid_col02_orth",
+        geom_core::RigidCheck::Col02Orth.key(),
         "whether the map keeps its first and third axes square",
     ),
     (
-        "transform_rigid_det_plus_one",
+        geom_core::RigidCheck::DetPlusOne.key(),
         "whether the map keeps its handedness",
     ),
     (
@@ -1478,7 +1478,7 @@ pub(crate) const DECISION_WORDS: &[(&str, &str)] = &[
         "whether the mated direction lies opposite to where the orientation nearest the target puts the copy's",
     ),
     (
-        geom_core::LEAST_TURN_CONDITIONING,
+        geom_core::LeastTurn::Conditioning.key(),
         "whether a chart's least turn is determined at the tolerance by the two directions it turns between",
     ),
     (

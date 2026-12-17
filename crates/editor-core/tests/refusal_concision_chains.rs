@@ -3333,29 +3333,29 @@ fn motion() -> Vec<(String, NodeErrorKind)> {
         (
             "NotRigid/scale",
             E::NotRigid {
-                check: "transform_rigid_col0_unit",
+                check: geom_core::RigidCheck::Col0Unit,
             },
         ),
         (
             "NotRigid/shear",
             E::NotRigid {
-                check: "transform_rigid_col01_orth",
+                check: geom_core::RigidCheck::Col01Orth,
             },
         ),
         (
             "NotRigid/mirror",
             E::NotRigid {
-                check: "transform_rigid_det_plus_one",
+                check: geom_core::RigidCheck::DetPlusOne,
             },
         ),
         (
             "Undecided",
             E::Undecided {
-                check: "transform_rigid_col01_orth",
+                check: geom_core::RigidCheck::Col01Orth,
                 source: Indeterminate {
                     margin: MarginDiag::value(5.0e-9),
                     band,
-                    predicate: Some("transform_rigid_col01_orth"),
+                    predicate: Some(geom_core::RigidCheck::Col01Orth.key()),
                     terminal_sliver: false,
                 },
             },

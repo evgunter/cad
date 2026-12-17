@@ -228,10 +228,16 @@ impl core::fmt::Display for UnitVec3Error {
 
 impl std::error::Error for UnitVec3Error {}
 
-/// The K funnel name of [`UnitVec3::levered`]'s arm decision: the arm
-/// is a length, decided positive under the caller's band before it
-/// levers anything.
-pub const UNIT_DIRECTION_ARM: &str = "unit_direction_arm";
+crate::decisions! {
+    /// **What the normalizing doors decide of their own**, beside the
+    /// direction the caller names.
+    pub enum UnitDirection {
+        /// [`UnitVec3::levered`]'s arm decision: the arm is a length,
+        /// decided positive under the caller's band before it levers
+        /// anything.
+        Arm,
+    }
+}
 
 /// **Why [`UnitVec3::levered`] minted no witness**: its arm, or the
 /// vector.
@@ -240,7 +246,7 @@ pub enum LeveredUnitError {
     /// The arm is not a length the band decides positive: `None` when
     /// it is no finite number or decides zero or negative, `Some` with
     /// the diagnostic when its sign is in the band
-    /// ([`UNIT_DIRECTION_ARM`]). A fact about the caller's arm, never
+    /// ([`UnitDirection::Arm`]). A fact about the caller's arm, never
     /// about the vector.
     Arm(Option<Indeterminate>),
     /// The vector's own refusal, as [`UnitVec3::new`]'s.
@@ -596,7 +602,7 @@ impl<T: Decide> UnitVec3<T> {
     ///
     /// **What the arm must be**: a finite length the band decides
     /// positive (refused otherwise, [`LeveredUnitError::Arm`], decided
-    /// under [`UNIT_DIRECTION_ARM`]), naming a reach over which the
+    /// under [`UnitDirection::Arm`]), naming a reach over which the
     /// direction is consumed, measured from the pivot its carrier's
     /// position is read at. The finiteness and underflow gates on the
     /// vector, their order and its refusals are
@@ -624,10 +630,10 @@ impl<T: Decide> UnitVec3<T> {
         if !is_finite_length(arm.length()) {
             return Err(LeveredUnitError::Arm(None));
         }
-        match decide(UNIT_DIRECTION_ARM, Margin::of(arm.length()), band) {
+        match decide(UnitDirection::Arm, Margin::of(arm.length()), band) {
             Ok(Sign::Positive) => {}
             Ok(_) => return Err(LeveredUnitError::Arm(None)),
-            Err(source) => return Err(LeveredUnitError::Arm(Some(source))),
+            Err(source) => return Err(LeveredUnitError::Arm(Some(source.erased()))),
         }
         decide_direction_by(v, site, band, |v| Margin::levered(v.norm(), arm))
             .map(Self)
