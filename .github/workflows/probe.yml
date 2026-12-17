@@ -108,8 +108,10 @@ jobs:
           echo "cargo nextest run ${args[*]} ${run[*]}"
       - name: build
         run: |
-          mapfile -t args < "$RUNNER_TEMP/probe-args"
-          cargo nextest run --no-run "${args[@]}"
+          df -h; free -m; nproc
+          ( while true; do echo "== $(date +%T) $(df -h / | tail -1) | $(free -m | awk '/Mem:/{print "mem used "$3" avail "$7}') | $(free -m | awk '/Swap:/{print "swap used "$3}')"; ps -eo rss,comm --sort=-rss | head -4 | tr '\n' ' '; echo; sleep 20; done ) &
+          cargo nextest run --no-run --profile ci -p editor-core -p geom-brep -p sweep -p topo -p gate-features -p gate-features-app --lib --test all
+          df -h; free -m; du -sh target
       - name: every integration binary built went through the opt-level-0 wrapper
         run: |
           built=$(find target/debug/deps -maxdepth 1 -type f -name 'all-*' -perm -u+x \
