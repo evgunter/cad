@@ -78,6 +78,8 @@ fn check_9_words(body: &Body<f64>) -> Vec<String> {
                         | ValidationError::RingNestingUndecided { .. }
                         | ValidationError::RingMeetsRing { .. }
                         | ValidationError::RingPairContactEscalated { .. }
+                        | ValidationError::RingInsideRing { .. }
+                        | ValidationError::RingPairNestingUndecided { .. }
                         | ValidationError::PinchCornerCrossed { .. }
                         | ValidationError::PinchCornerEscalated { .. }
                 )

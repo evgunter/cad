@@ -2,10 +2,11 @@
 id: check-9-does-not-check-a-ring-nested-inside-another-ring
 kind: issue
 title: tier 3 accepts a face whose ring lies inside another ring of the same face: check 9 nests each ring against the outer loop only
-status: open
+status: review
 opened: 2026-09-25
 priority: P1
 cost: M
+branch: restfront/check-9-ring-inside-ring
 ---
 
 
@@ -75,3 +76,25 @@ and refuses `RingMeetsRing` (pinned by
 The nesting shape, one ring inside another, is still not asked, so this
 row stays open for it. `split_section_rings.rs` is in the suite and
 passes with the new arm.
+
+## The nesting shape is built (branch `restfront/check-9-ring-inside-ring`)
+
+On every pair of rings of a planar face the contact arms clear, check
+9 now reads each ring's vertices against the other ring's region
+(`ring_pair_nesting`, through `ring_side`, the outer-loop nesting
+arm's reading generalised to the face's side of either kind of loop)
+on the instrument that arm uses today, `contain::loop_placement` (the
+`splitting::containment::point_in_carrier_loop` this row names no
+longer exists). A vertex of one ring inside the other is
+`RingInsideRing`, naming both rings and the vertex; a pair no query
+placed is `RingPairNestingUndecided`; a ring on the other at every
+vertex is `RingMeetsRing`. The row is
+`validate::tests::check_9_refuses_a_ring_inside_another_ring` (a small
+witness: a triangle ring inside a larger one on one lamina face, in
+both planting orders, red with the arm switched off). The keyhole
+fixture no longer produces the body: the bore wholly inside the
+removed sliver now goes with it
+(`review_band_ruled_ring_probes::a_bore_in_a_keyhole_creases_removed_sliver_goes_with_it_at_the_closed_form`),
+so it is no witness. Residue, stated at check 9's banner: a
+lone-vertex ring is in no pair (`ring_pairs`), so it is read against
+no other ring by either half.

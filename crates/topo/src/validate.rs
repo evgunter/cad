@@ -1987,7 +1987,8 @@ pub enum ValidationError {
     /// ([`crate::contain::cycle_side`]). A ring outside its outer loop, a
     /// ring inside another ring and an outer loop inside a ring are each
     /// one. A planar face's ring outside its outer loop is
-    /// [`Self::RingOutsideOuter`].
+    /// [`Self::RingOutsideOuter`], and one inside another ring
+    /// [`Self::RingInsideRing`].
     CycleOffFaceSide {
         /// The face.
         face: FaceKey,
@@ -2032,7 +2033,9 @@ pub enum ValidationError {
         face: FaceKey,
         /// The ring compared.
         ring: LoopKey,
-        /// The earlier ring of the face it meets.
+        /// The ring of the face it meets: the earlier ring where the
+        /// contact arms found the contact, and either where the nesting
+        /// arm found every vertex of `ring` on `other`.
         other: LoopKey,
         /// What the contact is, and which entities of each ring carry
         /// it.
@@ -2051,6 +2054,41 @@ pub enum ValidationError {
         other: LoopKey,
         /// The predicate-layer escalation.
         source: Indeterminate,
+    },
+    /// **Tier 3, check 9 — a ring inside a ring.** A vertex of one RING
+    /// of a face lies definitely inside the region another ring of that
+    /// face bounds, a hole the face does not cover: the ring lies inside
+    /// the other, or crosses it. The contact arms between two rings
+    /// ([`Self::RingMeetsRing`]) decide whether they MEET and say
+    /// nothing about which lies inside which, and the nesting arm reads
+    /// each ring against the outer loop alone, inside which a nested
+    /// ring lies.
+    RingInsideRing {
+        /// The face whose two rings nest.
+        face: FaceKey,
+        /// The ring a vertex of which lies inside `other`.
+        ring: LoopKey,
+        /// The ring whose region holds it.
+        other: LoopKey,
+        /// The first vertex of `ring`, in its cycle order, placed inside
+        /// `other`: the witness.
+        ring_vertex: VertexKey,
+    },
+    /// **Tier 3, check 9 — a ring inside a ring, undecided.** Whether
+    /// either of two rings of one face lies inside the other could not
+    /// be certified: no vertex of `ring` was placed against `other`
+    /// either way and at least one query refused, as
+    /// [`Self::RingNestingUndecided`] reads a ring against its outer
+    /// loop. Reported rather than rounded to "apart".
+    RingPairNestingUndecided {
+        /// The face whose rings could not be placed.
+        face: FaceKey,
+        /// The ring whose vertices were read.
+        ring: LoopKey,
+        /// The ring they were read against.
+        other: LoopKey,
+        /// What the containment walk stopped on.
+        source: ContainError,
     },
     /// **Tier 3, check 9 — a corner crosses its face.** One loop of
     /// `face` passes a point key at two or more corners, and the
@@ -5565,6 +5603,19 @@ impl ValidationError {
                 ),
                 at_rest(holes_apart_end(&source.margin))
             ),
+            Self::RingInsideRing { .. } => write!(
+                f,
+                "a hole in a face lies inside another of its holes, so the face encloses no \
+                 single region. {CYCLES_NEST}"
+            ),
+            Self::RingPairNestingUndecided { source, .. } => {
+                let (why, recourse, _) = classify_contain(source);
+                write!(
+                    f,
+                    "whether a hole in a face lies inside another of its holes could not be \
+                     decided: {why}. {recourse}"
+                )
+            }
             Self::PinchCornerCrossed { .. } => write!(
                 f,
                 "a face's boundary passes one point twice and crosses itself there, so a \
@@ -6090,7 +6141,8 @@ impl ValidationError {
                 OrientationUnread::Volume { .. } => Err(Aborts),
                 OrientationUnread::Ray(source) => source.refusal(),
             },
-            Self::RingNestingUndecided { source, .. } => classify_contain(source).2,
+            Self::RingNestingUndecided { source, .. }
+            | Self::RingPairNestingUndecided { source, .. } => classify_contain(source).2,
             Self::CensusUnsupported { cause, .. } => classify_census_cause(cause).2,
             Self::ChartSingularityUndecided { reading, .. } => reading.end().standing(rest),
             // A chart image's own refusal stands as its words read
@@ -6231,6 +6283,7 @@ impl ValidationError {
             | Self::CycleOffFaceSide { .. }
             | Self::EssentialCyclesUnpaired { .. }
             | Self::RingMeetsRing { .. }
+            | Self::RingInsideRing { .. }
             | Self::PinchCornerCrossed { .. }
             | Self::ShellWinding { .. }
             | Self::SolidOuterShells { .. }
@@ -6942,7 +6995,8 @@ pub(crate) fn closed_by_tier<T: Real>(
 /// 9. **A face's loops trim one region** — a ring disjoint from
 ///    and nested in its outer loop ([`ValidationError::RingMeetsOuter`]
 ///    and its siblings), no two rings meeting
-///    ([`ValidationError::RingMeetsRing`]), and every corner a slice of
+///    ([`ValidationError::RingMeetsRing`]) or nested
+///    ([`ValidationError::RingInsideRing`]), and every corner a slice of
 ///    its face where a loop passes one point key twice
 ///    ([`ValidationError::PinchCornerCrossed`]).
 /// 10. **One piece per solid** (solids with more than one shell,
@@ -7014,8 +7068,8 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   not certify, where that edge's area has no enclosure;
 ///   `work/restfront/check-6-planar-arm-skips-ellipse-and-nurbs-loops.md`).
 ///   A planar face's NESTING half — a ring lying inside the outer
-///   loop of its own face — is check 9's nesting arm, on every planar
-///   face, through the parity walk that reads each outer edge on its
+///   loop of its own face and outside each of its other rings — is
+///   check 9's nesting arm, on every planar face, through the parity walk that reads each outer edge on its
 ///   own carrier ([`crate::containment::point_in_loop`]).
 ///   The **curved analytic** kinds' orientation half is covered by
 ///   check 6's curved arm (M6-6: boundary material side vs the sense
@@ -9638,7 +9692,7 @@ pub(crate) fn tier3_local_checks_marked<
 
     // ------------------------------------------------------------------
     // Tier 3, check 9: ring-vs-outer disjointness, then NESTING, then
-    // ring-vs-ring disjointness and the corners at a pinch.
+    // ring-vs-ring disjointness and nesting, and the corners at a pinch.
     // A ring is the statement "this face's region has a hole strictly
     // inside it", and that statement has two halves. A ring that
     // stands on the outer loop — sharing a vertex position with it,
@@ -9767,9 +9821,13 @@ pub(crate) fn tier3_local_checks_marked<
     // between cones there: a figure-eight hole is one ring through two
     // vertices on one point key, never two rings touching. So the
     // contact arms run over every pair of rings too (`RingMeetsRing`,
-    // `RingPairContactEscalated`), with the same residue. Two rings are
-    // not asked which lies inside which
-    // (`work/restfront/check-9-does-not-check-a-ring-nested-inside-another-ring.md`). And where one loop
+    // `RingPairContactEscalated`), with the same residue, and on every
+    // pair they clear on a planar face the nesting arm asks whether
+    // either ring lies inside the other (`ring_pair_nesting`:
+    // `RingInsideRing`, `RingPairNestingUndecided`), with the same
+    // instrument, premise and residue as against the outer loop. A
+    // lone-vertex ring is in no pair (`ring_pairs`), so neither half
+    // reads it against another ring. And where one loop
     // passes a point key at two or more corners, each corner must be a
     // slice of the face: its wedge holds none of that loop's other
     // edges at the point (`pinch_corner_errors`, which states its
@@ -9793,15 +9851,15 @@ pub(crate) fn tier3_local_checks_marked<
                         continue; // the nesting residue, enumerated above
                     };
                     match ring_nesting(body, face.outer, ring, plane, band) {
-                        RingNestingVerdict::Inside => {}
-                        RingNestingVerdict::Outside { ring_vertex } => {
+                        RingNestingVerdict::FaceSide => {}
+                        RingNestingVerdict::OffFaceSide { ring_vertex } => {
                             errors.push(ValidationError::RingOutsideOuter {
                                 face: face_key,
                                 ring,
                                 ring_vertex,
                             });
                         }
-                        RingNestingVerdict::OnOuter(contact) => {
+                        RingNestingVerdict::OnLoop(contact) => {
                             errors.push(ValidationError::RingMeetsOuter {
                                 face: face_key,
                                 ring,
@@ -9836,7 +9894,11 @@ pub(crate) fn tier3_local_checks_marked<
         for (i, j) in ring_pairs(body, &face.rings, band) {
             let (ring, other) = (face.rings[i], face.rings[j]);
             match ring_outer_contact_about_as(body, other, ring, normal, band) {
-                RingOuterVerdict::Disjoint => {}
+                RingOuterVerdict::Disjoint => {
+                    if let Some(plane) = plane {
+                        errors.extend(ring_pair_nesting(body, face_key, ring, other, plane, band));
+                    }
+                }
                 RingOuterVerdict::Contact(contact) => {
                     errors.push(ValidationError::RingMeetsRing {
                         face: face_key,
@@ -10020,6 +10082,52 @@ fn ring_pairs<T: Decide + geom_core::Bounds>(
         }
     }
     pairs
+}
+
+/// **Check 9's nesting half for two rings of one face**, a pair the
+/// contact arms cleared: `ring` read against `other`'s region, then,
+/// where it lies on the face's side of `other`, `other` read against
+/// `ring`'s ([`ring_side`]). A face covers neither ring's region, so a
+/// vertex of either placed inside the other is
+/// [`ValidationError::RingInsideRing`], whether the ring lies inside
+/// or crosses; the first reading that reports is the one reported.
+fn ring_pair_nesting<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    ring: LoopKey,
+    other: LoopKey,
+    plane: geom::Frame<T>,
+    band: Band,
+) -> Option<ValidationError> {
+    [(ring, other), (other, ring)]
+        .into_iter()
+        .find_map(|(ring, other)| {
+            match ring_side(body, other, ring, FaceSide::Outside, plane, band) {
+                RingNestingVerdict::FaceSide => None,
+                RingNestingVerdict::OffFaceSide { ring_vertex } => {
+                    Some(ValidationError::RingInsideRing {
+                        face,
+                        ring,
+                        other,
+                        ring_vertex,
+                    })
+                }
+                RingNestingVerdict::OnLoop(contact) => Some(ValidationError::RingMeetsRing {
+                    face,
+                    ring,
+                    other,
+                    contact: RingPairContact::of(contact),
+                }),
+                RingNestingVerdict::Undecided(source) => {
+                    Some(ValidationError::RingPairNestingUndecided {
+                        face,
+                        ring,
+                        other,
+                        source,
+                    })
+                }
+            }
+        })
 }
 
 /// **The faces check 6 refused for their orientation**
@@ -11499,33 +11607,45 @@ fn plane_gate<T: Real>(
     }
 }
 
-/// Where check 9's nesting half placed a ring relative to the outer
-/// loop of its own face. Private: the arm is its only caller.
+/// Where check 9's nesting half placed a ring against another loop of
+/// its own face: its outer loop, or another ring. Private: the arm is its
+/// only caller.
 enum RingNestingVerdict {
     /// Nothing to report. Either every vertex of the ring placed was
-    /// placed definitely inside the outer loop's region (a hole of that
-    /// region, as a ring claims to be), the rest on the boundary; or no
-    /// vertex placed, none refused, and at least one went unread (a
-    /// vertex whose point does not resolve, or a ring whose vertices do
-    /// not walk, which tiers 1 and 2 refuse first), the rest on the
-    /// boundary.
-    Inside,
-    /// A named ring vertex is definitely OUTSIDE that region, so the
-    /// ring is not a hole in it: it lies outside, or crosses the outer
+    /// placed definitely on the face's side of the loop (inside the
+    /// outer loop's region, as a ring claims to be; outside another
+    /// ring's), the rest on the loop; or no vertex placed, none refused,
+    /// and at least one went unread (a vertex whose point does not
+    /// resolve, or a ring whose vertices do not walk, which tiers 1 and
+    /// 2 refuse first), the rest on the loop.
+    FaceSide,
+    /// A named ring vertex is definitely off the face's side of the
+    /// loop, so the ring is not a hole of the face's region: it lies
+    /// outside the outer loop or inside another ring, or crosses the
     /// loop.
-    Outside {
+    OffFaceSide {
         /// The witness.
         ring_vertex: VertexKey,
     },
-    /// Every vertex of the ring read lies ON the outer loop: the two
-    /// loops meet, where the boundary pass placed the first vertex (on
-    /// an outer edge's interior, or on an outer vertex).
-    OnOuter(RingContact),
+    /// Every vertex of the ring read lies ON the loop: the two loops
+    /// meet, where the boundary pass placed the first vertex (on an
+    /// edge's interior of the loop, or on one of its vertices).
+    OnLoop(RingContact),
     /// No vertex was placed either way and at least one query
     /// REFUSED: the first refusal by rank, kept. **Never read as
-    /// "inside"**: the same escalate-never-guess posture the contact
-    /// half takes, one question over.
+    /// the face's side**: the same escalate-never-guess posture the
+    /// contact half takes, one question over.
     Undecided(ContainError),
+}
+
+/// Which side of a loop of a face the face's region lies on: inside
+/// its outer loop, outside each of its rings.
+#[derive(Clone, Copy)]
+enum FaceSide {
+    /// The loop is the face's outer loop.
+    Inside,
+    /// The loop is one of the face's rings.
+    Outside,
 }
 
 /// Does `ring` lie inside the region `outer` bounds, both loops of one
@@ -11538,10 +11658,10 @@ enum RingNestingVerdict {
 /// vertices place alike, whatever curve joins them, arcs and whole
 /// circles included; but that premise is what check 9 checks, so no
 /// vertex is taken for the rest. A ring whose vertices place on both
-/// sides crosses the outer loop and is [`RingNestingVerdict::Outside`]
+/// sides crosses the outer loop and is [`RingNestingVerdict::OffFaceSide`]
 /// at a vertex placed outside, whichever the walk reads first. A ring
 /// every vertex of which reads on the outer loop meets it
-/// ([`RingNestingVerdict::OnOuter`]). A vertex on the boundary beside
+/// ([`RingNestingVerdict::OnLoop`]). A vertex on the boundary beside
 /// vertices placed inside says nothing more: its contact is the contact
 /// arms' question, and they have cleared it where they can see it. A
 /// crossing that places no vertex outside (an edge bowing out between
@@ -11604,6 +11724,31 @@ fn ring_nesting<T: geom_brep::ScalarLanes>(
     plane: geom::Frame<T>,
     band: Band,
 ) -> RingNestingVerdict {
+    ring_side(body, outer, ring, FaceSide::Inside, plane, band)
+}
+
+/// Does `ring` lie on the face's side of `against`, another loop of one
+/// planar face whose chart [`plane_gate`] read as `plane`, the face
+/// lying on the `face` side of it? [`ring_nesting`] for the outer
+/// loop, and the same reading against another ring, whose region is a
+/// hole the face does not cover: every vertex is read, by one
+/// instrument, on the same premise, which the contact arms between two
+/// rings check where they check it between a ring and its outer loop.
+fn ring_side<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    against: LoopKey,
+    ring: LoopKey,
+    face: FaceSide,
+    plane: geom::Frame<T>,
+    band: Band,
+) -> RingNestingVerdict {
+    use crate::loop_side::VertexPlaced;
+    // The walk places a vertex against `against`'s region; the reading
+    // asks whether it is on the face's side.
+    let face_side = |inside_against: bool| match (face, inside_against) {
+        (FaceSide::Inside, true) | (FaceSide::Outside, false) => VertexPlaced::Inside,
+        (FaceSide::Inside, false) | (FaceSide::Outside, true) => VertexPlaced::Outside,
+    };
     let queries = body.loop_vertices(ring).unwrap_or_default();
     // A ring vertex lies in the face's plane (check 5), the walk's
     // in-plane precondition.
@@ -11612,12 +11757,11 @@ fn ring_nesting<T: geom_brep::ScalarLanes>(
             return geom_core::ladder::Rung::Passes;
         };
         let placed =
-            crate::contain::loop_placement(body, outer, plane.axis(), rp, band).map(|at| {
+            crate::contain::loop_placement(body, against, plane.axis(), rp, band).map(|at| {
                 use crate::contain::FaceContainment;
-                use crate::loop_side::VertexPlaced;
                 match at {
-                    FaceContainment::In => VertexPlaced::Inside,
-                    FaceContainment::Out => VertexPlaced::Outside,
+                    FaceContainment::In => face_side(true),
+                    FaceContainment::Out => face_side(false),
                     FaceContainment::OnEdge(outer_edge) => {
                         VertexPlaced::On(RingContact::VertexOnEdge {
                             ring_vertex: rv,
@@ -11635,12 +11779,12 @@ fn ring_nesting<T: geom_brep::ScalarLanes>(
         crate::loop_side::of_reading(placed, ContainError::refusal)
     }) {
         crate::loop_side::EveryVertex::Inside | crate::loop_side::EveryVertex::NoAnswer => {
-            RingNestingVerdict::Inside
+            RingNestingVerdict::FaceSide
         }
         crate::loop_side::EveryVertex::Outside { at } => {
-            RingNestingVerdict::Outside { ring_vertex: at }
+            RingNestingVerdict::OffFaceSide { ring_vertex: at }
         }
-        crate::loop_side::EveryVertex::OnBoundary { on, .. } => RingNestingVerdict::OnOuter(on),
+        crate::loop_side::EveryVertex::OnBoundary { on, .. } => RingNestingVerdict::OnLoop(on),
         crate::loop_side::EveryVertex::Undecided(source) => RingNestingVerdict::Undecided(source),
     }
 }
@@ -16029,6 +16173,8 @@ mod tests {
                         | ValidationError::RingContactEscalated { .. }
                         | ValidationError::RingOutsideOuter { .. }
                         | ValidationError::RingNestingUndecided { .. }
+                        | ValidationError::RingInsideRing { .. }
+                        | ValidationError::RingPairNestingUndecided { .. }
                         | ValidationError::PinchCornerCrossed { .. }
                         | ValidationError::PinchCornerEscalated { .. }
                 )
@@ -16337,6 +16483,88 @@ mod tests {
                 },
             ] => assert_eq!((*f, *ring, *other), (face, r[1], r[0])),
             got => panic!("one RingMeetsRing at a vertex: {got:?}"),
+        }
+    }
+
+    /// **A ring of a face inside another ring of it refuses typed**,
+    /// naming the inner ring, the outer one and a vertex of the inner,
+    /// whichever of the two the face lists first; the same small ring
+    /// beside the large one passes. The two rings never meet, so the
+    /// contact arms clear the pair, and the small ring lies inside the
+    /// face's outer loop, so the nesting arm against it passes too: red
+    /// where check 9 reads each ring against its outer loop alone.
+    #[test]
+    fn check_9_refuses_a_ring_inside_another_ring() {
+        let tol = Tol::witness();
+        let outer = [
+            Point3::new(-5.0, -5.0, 0.0),
+            Point3::new(5.0, -5.0, 0.0),
+            Point3::new(5.0, 5.0, 0.0),
+            Point3::new(-5.0, 5.0, 0.0),
+        ];
+        let large = [
+            Point3::new(-3.0, -2.0, 0.0),
+            Point3::new(3.0, -2.0, 0.0),
+            Point3::new(0.0, 3.0, 0.0),
+        ];
+        let small = |x: f64, y: f64| {
+            [
+                Point3::new(x - 0.5, y - 0.5, 0.0),
+                Point3::new(x + 0.5, y - 0.5, 0.0),
+                Point3::new(x, y + 0.5, 0.0),
+            ]
+        };
+        // The face's rings, `first` planted first; the face's loop list
+        // is the planting order.
+        let rings = |first: &[Point3<f64>], second: &[Point3<f64>]| {
+            let (mut body, face) = lamina_with_ring(&outer, first, tol);
+            let at = match body
+                .get_loop(body.get_face(face).unwrap().outer)
+                .unwrap()
+                .boundary
+            {
+                LoopBoundary::Cycle { first } => first,
+                LoopBoundary::Empty { .. } => panic!("the lamina's outer loop is a cycle"),
+            };
+            plant_ring_face(&mut body, at, second, tol);
+            plane_every_face(&mut body, tol);
+            let rings = body.get_face(face).unwrap().rings.clone();
+            assert_eq!(rings.len(), 2, "the host face holds both rings");
+            (body, face, rings)
+        };
+        let (apart, _, _) = rings(&large, &small(4.0, -4.0));
+        assert_eq!(check_9_words(&apart, tol), Vec::new(), "the rings apart");
+        for (label, inner_first) in [
+            ("inner planted second", false),
+            ("inner planted first", true),
+        ] {
+            let (body, face, r) = if inner_first {
+                rings(&small(0.0, 0.0), &large)
+            } else {
+                rings(&large, &small(0.0, 0.0))
+            };
+            let (inner, enclosing) = if inner_first {
+                (r[0], r[1])
+            } else {
+                (r[1], r[0])
+            };
+            match &check_9_words(&body, tol)[..] {
+                [
+                    ValidationError::RingInsideRing {
+                        face: f,
+                        ring,
+                        other,
+                        ring_vertex,
+                    },
+                ] => {
+                    assert_eq!((*f, *ring, *other), (face, inner, enclosing), "{label}");
+                    assert!(
+                        body.loop_vertices(inner).unwrap().contains(ring_vertex),
+                        "{label}: the witness is a vertex of the inner ring"
+                    );
+                }
+                got => panic!("{label}: one RingInsideRing: {got:?}"),
+            }
         }
     }
 
@@ -17238,7 +17466,9 @@ mod tests {
                     | ValidationError::RingMeetsRing { face: f, .. }
                     | ValidationError::RingContactEscalated { face: f, .. }
                     | ValidationError::RingOutsideOuter { face: f, .. }
-                    | ValidationError::RingNestingUndecided { face: f, .. } if *f == face)
+                    | ValidationError::RingNestingUndecided { face: f, .. }
+                    | ValidationError::RingInsideRing { face: f, .. }
+                    | ValidationError::RingPairNestingUndecided { face: f, .. } if *f == face)
             })
             .collect()
     }
@@ -17576,9 +17806,11 @@ mod tests {
                 panic!("a plane")
             };
             let render = |v: RingNestingVerdict| match v {
-                RingNestingVerdict::Inside => "Inside".to_string(),
-                RingNestingVerdict::Outside { ring_vertex } => format!("Outside({ring_vertex:?})"),
-                RingNestingVerdict::OnOuter(contact) => format!("OnOuter({contact:?})"),
+                RingNestingVerdict::FaceSide => "Inside".to_string(),
+                RingNestingVerdict::OffFaceSide { ring_vertex } => {
+                    format!("Outside({ring_vertex:?})")
+                }
+                RingNestingVerdict::OnLoop(contact) => format!("OnOuter({contact:?})"),
                 RingNestingVerdict::Undecided(e) => format!("Undecided({e})"),
             };
             assert_eq!(
@@ -17802,13 +18034,13 @@ mod tests {
                 assert!(
                     matches!(
                         verdict,
-                        RingNestingVerdict::Outside { ring_vertex } if ring_vertex == vertex
+                        RingNestingVerdict::OffFaceSide { ring_vertex } if ring_vertex == vertex
                     ),
                     "{name}: the lone vertex must be the witness"
                 );
             } else {
                 assert!(
-                    matches!(verdict, RingNestingVerdict::Inside),
+                    matches!(verdict, RingNestingVerdict::FaceSide),
                     "{name}: a lone vertex inside the region is no finding"
                 );
             }
@@ -18208,10 +18440,10 @@ mod tests {
             let outer = b.get_face(face).unwrap().outer;
             let verdict = ring_nesting(&b, outer, lone, normal, band);
             let ok = match name {
-                "inside" => matches!(verdict, RingNestingVerdict::Inside),
+                "inside" => matches!(verdict, RingNestingVerdict::FaceSide),
                 "outside" => matches!(
                     verdict,
-                    RingNestingVerdict::Outside { ring_vertex } if ring_vertex == vertex
+                    RingNestingVerdict::OffFaceSide { ring_vertex } if ring_vertex == vertex
                 ),
                 // The walk's one point-level row on a circle — the gap at
                 // the point's foot, `geom`'s on-carrier reading — speaks, not a ray's.
@@ -18326,7 +18558,7 @@ mod tests {
             let outer = b.get_face(face).unwrap().outer;
             let verdict = ring_nesting(&b, outer, lone, normal, band);
             let ok = match name {
-                "near the spiric" => matches!(verdict, RingNestingVerdict::Inside),
+                "near the spiric" => matches!(verdict, RingNestingVerdict::FaceSide),
                 "in the spiric's band" => matches!(
                     verdict,
                     RingNestingVerdict::Undecided(ContainError::Escalated { diag: ref d, .. })
@@ -18334,7 +18566,7 @@ mod tests {
                 ),
                 _ => matches!(
                     verdict,
-                    RingNestingVerdict::Outside { ring_vertex } if ring_vertex == vertex
+                    RingNestingVerdict::OffFaceSide { ring_vertex } if ring_vertex == vertex
                 ),
             };
             assert!(ok, "{name}: wrong verdict");
@@ -21797,6 +22029,8 @@ mod lone_vertex_ring_ladder {
                         | ValidationError::RingContactEscalated { .. }
                         | ValidationError::RingOutsideOuter { .. }
                         | ValidationError::RingNestingUndecided { .. }
+                        | ValidationError::RingInsideRing { .. }
+                        | ValidationError::RingPairNestingUndecided { .. }
                 )
             })
             .map(|e| {

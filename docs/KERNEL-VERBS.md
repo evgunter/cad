@@ -506,6 +506,15 @@ the table.
   still seen; why the nesting arm does not answer a crossing itself:
   `validate::ring_nesting`'s doc).
 
+  **Two rings are read against each other the same way**: on every
+  pair of rings of a planar face the contact arms clear, each ring's
+  vertices are read against the other's region by the same instrument,
+  and a vertex of one inside the other is refused
+  (`ValidationError::RingInsideRing`, naming both rings and the
+  vertex), since the face covers neither hole; a pair no query could
+  place is `ValidationError::RingPairNestingUndecided`. A lone-vertex
+  ring is read against no other ring.
+
   **Why nothing caught it, and the transferable lesson.** Not "the rim
   lift never had a consumer": `offd2_r1_probes::probe_opened_vessel_cup`
   already opened a revolved vessel through this very path and blessed

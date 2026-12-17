@@ -1709,6 +1709,12 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             ring: loop_,
             ring_vertex: vertex,
         },
+        ValidationError::RingInsideRing {
+            face,
+            ring: loop_,
+            other: loop_,
+            ring_vertex: vertex,
+        },
         ValidationError::CycleOffFaceSide {
             face,
             at: vertex,
@@ -1964,6 +1970,15 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             ValidationError::RingNestingUndecided {
                 face,
                 ring: loop_,
+                source: source.clone(),
+            },
+        ));
+        s.push((
+            path_label("RingPairNestingUndecided", &source),
+            ValidationError::RingPairNestingUndecided {
+                face,
+                ring: loop_,
+                other: loop_,
                 source,
             },
         ));
