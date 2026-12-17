@@ -2632,3 +2632,5 @@ No re-review, since F2 is not a bug fix. My merge was refused: the PR conflicts 
 - **The 13 left:** all at ε 1e-12 on thin tori. `run_within` exhausts RUN_BUDGET (64 pieces; the curl needs about 140).
 
 **Ruled (c):** land the 85, and file the 13 as their own P0. The new row names (a) a larger budget, with its cost measured, and (b) a three-state run that refuses when uncertified. (b) also moves the open gap rows, so it may be a design question.
+
+2026-12-17 08:44Z — PR 9508 (lane I) has been stable at 99058cbac4 for 47 min. Dispatched a FULL dual review on Opus: R1 session_01BJC3B2Fec1CkFopiqLxWEV and R2 session_01BJC3B2qQ81euxtANvp4LLT. The brief covers the soundness of `Held::Located`, the extend-and-refuse arm, the Tangent/line_patch blind spot, channels and special cases, and whether `past_ends` is a second statement of the end rule. Lane I is told to freeze the head unless demo-tour goes red.
