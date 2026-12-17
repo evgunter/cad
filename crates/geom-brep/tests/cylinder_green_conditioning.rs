@@ -195,9 +195,11 @@ fn framed(
 
 /// **A tilted axis off the world origin keeps the conditioning.** The
 /// axis `(1, 2, 2)/3` through `(3, −2, 5)`; a 4 mm face 40 m along it.
-/// The rim levels are recovered from the carriers' centres
-/// (`(c − o)·â`), which costs the rounding of that dot product — the
-/// row's 1e-12 holds it; the props form adds no cancellation of its own.
+/// The rim levels are recovered from the carriers' centres against the
+/// face's anchor (`(c − a)·â`), 4 mm apart, so the axis origin 40 m
+/// away levers no rounding into the height; the row's 1e-12 holds the
+/// product form's own `40.004 − 40`, and the props form adds no
+/// cancellation of its own.
 #[test]
 fn a_tilted_axis_off_the_origin_keeps_the_conditioning() {
     let s = 1.0 / 3.0;

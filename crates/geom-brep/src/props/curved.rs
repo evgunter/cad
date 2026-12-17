@@ -1694,16 +1694,20 @@ fn cylinder_anchor<T: Decide>(loops: &[&[LoopEdge<T>]]) -> Result<FaceAnchor<T>,
 /// t − sin t` ([`Real::less_sin`], its series near zero) and `v − v_a` the
 /// rim's level less the anchor's ([`ChartRim::rise`]); a ruling has no
 /// `du` and adds nothing, and the loops' zero total winding makes the sum
-/// free of the anchor's level. `g` is not periodic, so each rim's turn is
-/// read from its own start, `u₀` its start's azimuth from `e` whatever the
-/// branch. The second reads `d` error-free ([`Real::axis_foot`]): the
-/// anchor stands within the vertices' rounding of the wall, and `d` is
-/// read to its own digits wherever the axis origin lies.
+/// free of the anchor's level. `g` is not periodic but `g(t + 2π) = g(t) +
+/// 2π`, so each rim reads its two ends' azimuths from `e` as they stand
+/// and adds `2π` for each whole turn its traversal makes past the branch:
+/// a rim read the other way reads its exact negative. The second reads
+/// `d` error-free ([`Real::axis_foot`]): the anchor stands within the
+/// vertices' rounding of the wall, and `d` is read to its own digits
+/// wherever the axis origin lies.
 ///
-/// `e` is the anchor's own direction from the axis; an anchor ON the axis
-/// (`ρ = 0`, a half wall's vertex mean) has every direction for its own,
-/// since `(x − a)·n = R` there whatever `u` is measured from, and reads
-/// the first rim's.
+/// This form serves an anchor more than half the radius from the axis,
+/// a wall spanning little of its circle, where `R²·A` and `ρ·(A⃗·e)`
+/// agree in their leading digits. Nearer the axis the plain `S = R²·A −
+/// w⊥·A⃗` (`w⊥` the anchor's offset across the axis) is read instead: its
+/// integrand `R − w⊥·n` stays above `R/2`, and it needs no `e`, which an
+/// anchor on the axis does not have.
 fn cylinder_shape<T: Decide>(
     origin: Point3<T>,
     axis: Vec3<T>,
@@ -1724,8 +1728,10 @@ fn cylinder_shape<T: Decide>(
     let [rx, ry, rz] = foot.radial;
     let radial = Vec3::new(rx, ry, rz);
     let rho = radial.norm();
-    // On the axis, the first rim's direction from its centre stands for
-    // the anchor's ([`cylinder_chart`] refuses a face with no rim).
+    // On the axis the near form below goes unread, but is still
+    // evaluated: the first rim's direction from its centre stands for
+    // the anchor's there, so it reads no zero direction
+    // ([`cylinder_chart`] refuses a face with no rim).
     let fallback = rims.first().map_or(radial, |rim| rim.start - rim.centre);
     let pick = |a: T, b: T| rho.select_le_zero(a, b);
     let from = Vec3::new(
@@ -1734,12 +1740,28 @@ fn cylinder_shape<T: Decide>(
         pick(fallback.z, radial.z),
     );
     let along = pick(va.dot(fallback) / fallback.norm(), va.dot(radial) / rho);
+    // Each rim's swept `g(u₁) − g(u₀)` reads both ends' azimuths as
+    // stored and adds the whole turns its traversal makes past the
+    // branch (`g(t + 2πk) = g(t) + 2πk`), so a rim read the other way
+    // reads its exact negative and a reverted face its exact negative.
     let curvature = rims.iter().fold(T::zero(), |sum, rim| {
         let u0 = turn_about(axis, from, rim.start - rim.centre);
-        let swept = (u0 + rim.du).less_sin() - u0.less_sin();
+        let u1 = turn_about(axis, from, rim.end - rim.centre);
+        let turns = ((u0 + rim.du - u1) / T::tau() + T::from_f64(0.5)).floor();
+        let swept = (u1.less_sin() - u0.less_sin()) + T::tau() * turns;
         sum - rim.rise * swept
     });
-    radius.powi(2) * curvature - foot.offset * along
+    let near = radius.powi(2) * curvature - foot.offset * along;
+    // An anchor within half the radius of the axis (a wall spanning
+    // much of its circle) reads the plain form: `(x − a)·n = R − w⊥·n`
+    // with `|w⊥| = ρ ≤ R/2` keeps the integrand above `R/2`, so
+    // `R²·A − w⊥·A⃗` loses nothing to cancellation, and its direction
+    // `e` is read nowhere.
+    let swept = rims
+        .iter()
+        .fold(T::zero(), |sum, rim| sum - rim.rise * rim.du);
+    let far = radius.powi(2) * swept - radial.dot(va);
+    (rho + rho - radius).select_le_zero(far, near)
 }
 
 /// One rim of a cylinder face as its chart reads it ([`cylinder_chart`]).
@@ -1754,6 +1776,8 @@ struct ChartRim<T: Real> {
     du: T,
     /// Its traversal start.
     start: Point3<T>,
+    /// Its traversal end.
+    end: Point3<T>,
     /// Its centre on the axis.
     centre: Point3<T>,
 }
@@ -1837,10 +1861,10 @@ fn cylinder_chart<T: Decide>(
         // The parse mints one rim per circle in loop order, so the loop's
         // circles and its parsed rims pair one to one; a count that
         // disagrees refuses ([`cylinder_windings`] names it the same way).
-        let circles: Vec<(Point3<T>, Point3<T>)> = edges
+        let circles: Vec<(Point3<T>, (Point3<T>, Point3<T>))> = edges
             .iter()
             .filter_map(|e| match e.carrier {
-                Curve3::Circle(circle) => Some((circle.frame().origin(), e.traversal_start())),
+                Curve3::Circle(circle) => Some((circle.frame().origin(), e.traversal_ends())),
                 _ => None,
             })
             .collect();
@@ -1849,11 +1873,12 @@ fn cylinder_chart<T: Decide>(
                 what: "a cylinder loop whose circles and parsed rims differ in number",
             });
         }
-        for (rim, (centre, start)) in b.rims.iter().zip(circles) {
+        for (rim, (centre, (start, end))) in b.rims.iter().zip(circles) {
             rims.push(ChartRim {
                 rise: rise_of(centre),
                 du: rim.d_u_sign.unit::<T>() * rim.dt.get(),
                 start,
+                end,
                 centre,
             });
         }

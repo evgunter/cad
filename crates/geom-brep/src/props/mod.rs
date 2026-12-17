@@ -19,9 +19,10 @@
 //!
 //! The solid volume is `V = (1/3)·Σ_faces ∮_face p·n dA` (divergence
 //! theorem; Mäntylä §13.3 generalized off the polyhedral case). Each
-//! face's flux integral splits against a per-surface **anchor point**
-//! `c_f` (plane origin, cylinder axis origin, cone apex, sphere/torus
-//! center):
+//! face's flux integral splits against an **anchor point** `c_f`: a
+//! plane's or a cylinder's is the face's own ([`face_anchor`],
+//! `[geom-brep.face-anchored.shape]`), a cone's its apex, a sphere's or a
+//! torus's its centre:
 //!
 //! ```text
 //! ∮_f p·n dA  =  ∮_f (p − c_f)·n dA  +  c_f · A⃗_f
@@ -34,8 +35,9 @@
 //!   CCW, D1), so no orientation data is needed for this term.
 //! - `∮_f (p − c_f)·n dA` has a per-surface closed form `s_f·K_f`
 //!   against the chart normal: 0 for planes (points of the plane) and
-//!   cones (generators through the apex), `radius·Area_f` for
-//!   cylinders and spheres, and an elementary trig form for tori.
+//!   cones (generators through the apex), the curvature term and the
+//!   anchor's offset term for cylinders (`curved::cylinder_shape`),
+//!   `radius·Area_f` for spheres, and an elementary trig form for tori.
 //!   `s_f = ±1` records whether the face's outward normal is the chart
 //!   normal or its negation, recovered from stored boundary data
 //!   (below).
