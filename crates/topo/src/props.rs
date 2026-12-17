@@ -1875,11 +1875,11 @@ fn rounding_bound<T: Decide>(
         let face = body.proven_face(run.face);
         let loops = face_loops(face)?;
         let surface = face.expect_described();
+        let face_anchor = geom_brep::props::loops_anchor(&loops);
         #[expect(
             clippy::disallowed_methods,
             reason = "anchor_place: NOT admitted. The lever below reads the slid origin back as a point, a second place read whose number differs with the place (work/boxfinish/the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point.md)"
         )]
-        let face_anchor = geom_brep::props::loops_anchor(&loops);
         let surface = match face_anchor {
             Some(anchor) => geom_brep::surface_anchored_at(surface, anchor.at(), place),
             None => surface.clone(),

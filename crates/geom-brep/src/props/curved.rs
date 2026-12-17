@@ -1764,6 +1764,10 @@ fn cylinder_shape<T: Decide>(
     (rho + rho - radius).select_le_zero(far, near)
 }
 
+/// A rim's carrier centre and its traversal ends, as a loop's edges
+/// give them.
+type RimCircle<T> = (Point3<T>, (Point3<T>, Point3<T>));
+
 /// One rim of a cylinder face as its chart reads it ([`cylinder_chart`]).
 #[derive(Clone, Copy)]
 struct ChartRim<T: Real> {
@@ -1861,7 +1865,7 @@ fn cylinder_chart<T: Decide>(
         // The parse mints one rim per circle in loop order, so the loop's
         // circles and its parsed rims pair one to one; a count that
         // disagrees refuses ([`cylinder_windings`] names it the same way).
-        let circles: Vec<(Point3<T>, (Point3<T>, Point3<T>))> = edges
+        let circles: Vec<RimCircle<T>> = edges
             .iter()
             .filter_map(|e| match e.carrier {
                 Curve3::Circle(circle) => Some((circle.frame().origin(), e.traversal_ends())),

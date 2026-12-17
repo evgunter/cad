@@ -19,6 +19,7 @@ use crate::shared::point::{p3, v3};
 use crate::shared::tol::band;
 use crate::shared::topo::edge;
 use geom::{Curve3, Surface};
+use geom_brep::FaceSense;
 use geom_brep::props::{LoopEdge, curved_face_loops, face_anchor, loop_vector_area};
 use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 
@@ -165,7 +166,7 @@ const CASES: [Case; 20] = [
 /// A strip's `f64` reading: its shape term (its flux less `a·A⃗`, both
 /// summed as the face sums them), its flux and its area.
 fn read(surface: &Surface<f64>, edges: &[LoopEdge<f64>]) -> (f64, f64, f64) {
-    let f = curved_face_loops(surface, &[edges], true, band()).unwrap();
+    let f = curved_face_loops(surface, &[edges], FaceSense::ALONG, band()).unwrap();
     let anchor = face_anchor(edges.iter().map(LoopEdge::traversal_start)).unwrap();
     let va = loop_vector_area(edges, anchor.lever).unwrap();
     let lever = anchor.from(Point3::origin()).dot(va);
@@ -285,7 +286,7 @@ fn the_interval_lane_encloses_every_strip() {
                 )
             })
             .collect();
-        let f = curved_face_loops(&isurf, &[&iedges], true, band()).unwrap();
+        let f = curved_face_loops(&isurf, &[&iedges], FaceSense::ALONG, band()).unwrap();
         for (name, got, want) in [("flux", f.flux, c.flux), ("area", f.area, c.area)] {
             let (lo, hi) = (got.lo(), got.hi());
             assert!(

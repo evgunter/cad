@@ -906,10 +906,10 @@ impl Real for Interval {
         };
         let big_k = enclose_expansion(&big_k, 0.0);
         let radial = radial.map(|e| enclose_expansion(&e, 0.0) / big_k);
-        let rho = (radial[0] * radial[0] + radial[1] * radial[1] + radial[2] * radial[2]).sqrt();
+        let rho = (radial[0].powi(2) + radial[1].powi(2) + radial[2].powi(2)).sqrt();
         crate::AxisFoot {
             radial,
-            offset: enclose_expansion(&stand, 0.0) / (big_k * big_k * (rho + r)),
+            offset: enclose_expansion(&stand, 0.0) / (big_k.powi(2) * (rho + r)),
         }
     }
 

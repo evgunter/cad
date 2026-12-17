@@ -21,7 +21,7 @@ crates/geom-brep/src/pcurve_cache/closed_bound.rs 2
 crates/geom-brep/src/pcurve_cache/envelope_lemma_fuzz.rs 1
 crates/geom-brep/src/pcurve_cache/speed.rs 2
 crates/geom-brep/src/pcurve_cache/test_support_channel_moves.rs 1
-crates/geom-brep/src/props/curved.rs 10
+crates/geom-brep/src/props/curved.rs 11
 crates/geom-brep/src/tangent.rs 1
 crates/geom-core/src/linalg/rigid_motion.rs 5
 crates/geom-core/src/real.rs 1
@@ -55,7 +55,7 @@ crates/topo/src/contain.rs 1
 crates/topo/src/injective.rs 4
 crates/topo/src/lib.rs 2
 crates/topo/src/offset_axial.rs 4
-crates/topo/src/props.rs 4
+crates/topo/src/props.rs 3
 crates/topo/src/readback.rs 1
 crates/topo/src/region.rs 3
 crates/topo/src/replace_face.rs 1
