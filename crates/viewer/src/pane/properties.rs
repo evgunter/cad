@@ -3994,7 +3994,7 @@ mod verdict_tests {
     // Panicking is a test's failure mechanism (workspace lint note).
     #![allow(clippy::expect_used, clippy::panic)]
 
-    use editor_core::RecipeEditRef;
+    use editor_core::resolve::RecipeEditRef;
     use pncad::document::{
         Doc, HeldNodes, Label, NodeStanding, ProfileProgram, RecipeNodeId, SpokenVar, VarId,
         VarName,
@@ -4141,7 +4141,7 @@ mod verdict_tests {
         let gone = face(Resolution::Failed(ResolutionFailure {
             error: ResolveError::Vanished {
                 name: name.clone(),
-                diagnosis: editor_core::Diagnosis::BorderDelta {
+                diagnosis: editor_core::resolve::Diagnosis::BorderDelta {
                     node: block,
                     gone: Vec::new(),
                     new: Vec::new(),

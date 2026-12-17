@@ -422,7 +422,7 @@ impl SelectRefusal {
     /// ([`crate::Speaker::within`]). The door reads an evaluation alone,
     /// so the refusal holds ids, never a label.
     #[must_use]
-    pub fn spoken<P: crate::ProfilePayload>(
+    pub fn spoken<P: crate::program::ProfilePayload>(
         &self,
         doc: &crate::doc::Doc<P>,
         evaluation: &dyn crate::NameTables,

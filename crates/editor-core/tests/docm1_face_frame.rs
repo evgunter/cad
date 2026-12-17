@@ -15,9 +15,9 @@ use crate::fixture;
 
 use crate::fixture::len;
 use editor_core::{
-    CancelToken, EntityKey, EntityKind, Entry, EvalOptions, InterrogateError, Node, NodeResult,
-    ProfileDoc, ProfileProgram, RecipeNodeId, StableName, ValuePayload, all_edges, all_faces,
-    edge_carrier_kind, edge_frame, evaluate, face_carrier_kind, face_frame,
+    CancelToken, EntityKind, EvalOptions, InterrogateError, Node, ProfileDoc, ProfileProgram,
+    RecipeNodeId, StableName, ValuePayload, all_edges, all_faces, edge_carrier_kind, edge_frame,
+    evaluate, face_carrier_kind, face_frame, names::EntityKey, names::Entry,
 };
 use geom::SurfaceKind;
 use geom_core::Tol;
@@ -103,7 +103,7 @@ fn kernel_kind(
     node: RecipeNodeId,
     name: &StableName,
 ) -> SurfaceKind {
-    let Some(NodeResult::Ok(v)) = ev.nodes.get(&node) else {
+    let Ok(v) = ev.usable(node) else {
         panic!("the node evaluated");
     };
     let Some(Entry::Unique(e)) = ev.table_at(node).expect("one table").lookup(name) else {
@@ -197,8 +197,10 @@ fn face_frame_sense_matches_the_stored_flag_on_every_corpus_face() {
     let mut seen = [false, false];
     for cd in corpus::documents() {
         let ev = eval(&cd.doc);
-        for (node, result) in &ev.nodes {
-            let NodeResult::Ok(v) = result else { continue };
+        for (node, stand) in ev.stands() {
+            let Ok(editor_core::Stand::Value(v)) = stand else {
+                continue;
+            };
             let ValuePayload::Body(body) = &v.payload else {
                 continue;
             };
@@ -217,11 +219,11 @@ fn face_frame_sense_matches_the_stored_flag_on_every_corpus_face() {
                 }
             }
             // The name door forwards the same bit for every named face.
-            for name in all_faces(&ev, *node) {
-                let Ok(pose) = face_frame(&ev, *node, &name) else {
+            for name in all_faces(&ev, node) {
+                let Ok(pose) = face_frame(&ev, node, &name) else {
                     continue;
                 };
-                let Some(Entry::Unique(e)) = ev.table_at(*node).expect("one table").lookup(&name)
+                let Some(Entry::Unique(e)) = ev.table_at(node).expect("one table").lookup(&name)
                 else {
                     panic!("a materialized name is unique");
                 };
@@ -248,7 +250,7 @@ fn kernel_edge_kind(
     node: RecipeNodeId,
     name: &StableName,
 ) -> CurveKind {
-    let Some(NodeResult::Ok(v)) = ev.nodes.get(&node) else {
+    let Ok(v) = ev.usable(node) else {
         panic!("the node evaluated");
     };
     let Some(Entry::Unique(e)) = ev.table_at(node).expect("one table").lookup(name) else {

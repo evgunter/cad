@@ -795,7 +795,7 @@ impl CanonicalStructure {
     /// The loop is [`Self::canonical_loop`]'s. Within a loop the
     /// canonical start is the authored vertex 0, and the one permutation
     /// is the recorded reversal ([`crate::ProfileLoop::reversed`]),
-    /// which takes vertex `k` of `n` to [`crate::reversed_joint`]`(k, n)`.
+    /// which takes vertex `k` of `n` to [`crate::structure::reversed_joint`]`(k, n)`.
     ///
     /// `None` where `loop_` or `vertex` is past what was input.
     #[must_use]
@@ -806,7 +806,7 @@ impl CanonicalStructure {
             return None;
         }
         let k = if rec.reversed {
-            crate::reversed_joint(vertex, n)
+            crate::structure::reversed_joint(vertex, n)
         } else {
             vertex
         };
@@ -1339,4 +1339,13 @@ impl<T: Real> Guide<T> {
             }
         }
     }
+}
+
+/// **Joint `j` of an `n`-vertex chain, in the chain reversed**: the
+/// same geometric junction, at index (n − j) mod n. An involution. An
+/// out-of-range index passes through untouched, so code carrying one
+/// stays total and validation refuses it typed.
+#[must_use]
+pub fn reversed_joint(j: usize, n: usize) -> usize {
+    if j < n { (n - j) % n } else { j }
 }

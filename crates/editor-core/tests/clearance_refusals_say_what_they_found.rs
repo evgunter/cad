@@ -18,7 +18,9 @@ use editor_core::clearance::{
     CellBudget, CertificateArm, ClearanceRefusal, ClearanceVerdict, EngineRefusal, FaceScope,
     MinSeparationRefusal, Selection, SelectionRefusal, SharedCell, Which,
 };
-use editor_core::{EntityKind, Entry, EvalOptions, Node, ProfileDoc, RecipeNodeId, StableName};
+use editor_core::{
+    EntityKind, EvalOptions, Node, ProfileDoc, RecipeNodeId, StableName, names::Entry,
+};
 use geom_core::{BandError, Tol};
 use topo::entity::FaceKey;
 
@@ -407,7 +409,7 @@ fn a_named_scope_asks_what_a_name_denotes_before_how_many_answer() {
         "the tie's words give the count and a tie's recourse: {said}"
     );
     for c in candidates {
-        let editor_core::EntityKey::Face(k) = c.key else {
+        let editor_core::names::EntityKey::Face(k) = c.key else {
             panic!("a tied face name's candidates are faces: {c:?}");
         };
         let listed = format!("face {k:?} of body 0");

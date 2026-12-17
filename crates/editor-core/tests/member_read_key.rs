@@ -130,9 +130,11 @@ fn set(doc: ProfileDoc, name: &str, value: FreeValue) -> ProfileDoc {
 fn members<T: OwnRecord>(ev: &Evaluation<T>, id: RecipeNodeId) -> Vec<&editor_core::NodeValue<T>> {
     // A family of bodies holds its members in its value, a family of
     // anything else in its result alone: the result answers both.
-    ev.result(id)
-        .and_then(editor_core::NodeResult::members)
-        .unwrap_or_else(|| panic!("{id:?}: a family: {:?}", ev.result(id)))
+    ev.stand(id)
+        .ok()
+        .and_then(editor_core::Stand::family)
+        .map(|family| &family.members)
+        .unwrap_or_else(|| panic!("{id:?}: a family: {:?}", ev.stand(id)))
         .members
         .iter()
         .map(|(_, member)| member)
@@ -277,9 +279,9 @@ fn a_top_vertex(doc: &ProfileDoc, tall: RecipeNodeId) -> StableName {
             let [RoleSeg::Member { of, .. }] = name.path.as_slice() else {
                 return None;
             };
-            let editor_core::Entry::Unique(editor_core::EntityRef {
+            let editor_core::names::Entry::Unique(editor_core::names::EntityRef {
                 body: 0,
-                key: editor_core::EntityKey::Vertex(v),
+                key: editor_core::names::EntityKey::Vertex(v),
             }) = entry
             else {
                 return None;
@@ -414,10 +416,12 @@ fn jagged(label: &str) -> (ProfileDoc, VarId, VarId, RecipeNodeId) {
 
 /// Member `(1, 0)` of `tall`: its place among the family's bodies and
 /// its content key.
-fn member_one(ev: &Evaluation<f64>, tall: RecipeNodeId) -> (usize, editor_core::ContentKey) {
+fn member_one(ev: &Evaluation<f64>, tall: RecipeNodeId) -> (usize, editor_core::eval::ContentKey) {
     let family = ev
-        .result(tall)
-        .and_then(editor_core::NodeResult::members)
+        .stand(tall)
+        .ok()
+        .and_then(editor_core::Stand::family)
+        .map(|family| &family.members)
         .expect("a family");
     let place = family
         .members
@@ -464,8 +468,10 @@ fn a_member_reads_key_holds_while_the_members_place_moves() {
     let [one, two] = at_two_places(doc, tall);
     let key = |ev: &Evaluation<f64>| {
         let members = ev
-            .result(reader)
-            .and_then(editor_core::NodeResult::members)
+            .stand(reader)
+            .ok()
+            .and_then(editor_core::Stand::family)
+            .map(|family| &family.members)
             .expect("the reader builds a family");
         members.at(&[1, 0]).expect("member (1, 0)").content_key
     };
@@ -495,9 +501,9 @@ fn a_clearances_key_moves_with_the_place_of_the_member_its_seat_picks() {
                 };
                 matches!(
                     entry,
-                    editor_core::Entry::Unique(editor_core::EntityRef {
+                    editor_core::names::Entry::Unique(editor_core::names::EntityRef {
                         body: 0,
-                        key: editor_core::EntityKey::Face(_),
+                        key: editor_core::names::EntityKey::Face(_),
                     })
                 )
                 .then(|| (**of).clone())
@@ -521,7 +527,7 @@ fn a_clearances_key_moves_with_the_place_of_the_member_its_seat_picks() {
     let [one, two] = at_two_places(doc, tall);
     let key = |ev: &Evaluation<f64>| {
         ev.value(reader)
-            .unwrap_or_else(|| panic!("the clearance evaluates: {:?}", ev.result(reader)))
+            .unwrap_or_else(|| panic!("the clearance evaluates: {:?}", ev.stand(reader)))
             .content_key
     };
     assert_ne!(key(&one), key(&two), "the clearance's key moves");

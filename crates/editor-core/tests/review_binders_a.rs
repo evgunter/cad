@@ -82,7 +82,7 @@ fn containment_a_set_members_cannot_leave_the_product_on_a_k_reader() {
             let ev = fixture::run(&after, &Default::default());
             eprintln!(
                 "union result: {:?}",
-                ev.result(u)
+                ev.stand(u)
                     .map(|r| format!("{r:?}").chars().take(300).collect::<String>())
             );
             eprintln!(
@@ -435,7 +435,7 @@ fn every_one_body_seat_refuses_a_family_at_load() {
                 let ev = fixture::run(&loaded, &Default::default());
                 let id = fixture::newest(&loaded);
                 let result = ev
-                    .result(id)
+                    .stand(id)
                     .map(|r| format!("{r:?}").chars().take(200).collect::<String>());
                 eprintln!("{what}: load ACCEPTED; eval {result:?}");
                 leaks.push(*what);

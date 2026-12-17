@@ -1286,10 +1286,14 @@ fn a_bound_that_does_not_evaluate_names_its_own_end() {
         assert!(written.refusal.is_none(), "{:?}", written.refusal);
         session.pump();
         let eval = session.evaluation().expect("landed");
-        let error = eval
-            .result(id)
-            .and_then(pncad::document::NodeResult::error)
-            .expect("the bound fails");
+        assert!(
+            matches!(
+                eval.usable(id),
+                Err(pncad::document::NodeStanding::Failed { .. })
+            ),
+            "the bound fails"
+        );
+        let error = eval.node_error(id).expect("the bound fails");
         assert!(
             matches!(&error.kind, NodeErrorKind::Expr { slot, .. } if *slot == SlotId::ClearanceBound(end)),
             "{choice:?} {end:?}: {:?}",

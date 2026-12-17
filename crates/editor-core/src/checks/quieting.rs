@@ -111,7 +111,7 @@ impl QuietingRef {
     /// in the binder and reads its member (D10 `[repetition]`); any other
     /// body is read plainly.
     #[must_use]
-    pub fn operand<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> Operand {
+    pub fn operand<P: crate::program::ProfilePayload>(&self, doc: &Doc<P>) -> Operand {
         use crate::pose::PoseDef;
         match &self.0 {
             Reference::Read(var) => Operand::Var(*var),
@@ -201,14 +201,20 @@ impl Quieting {
     /// in order, related to zero. `None` where no assertion does, which
     /// is when authoring [`Self::edits`] adds one.
     #[must_use]
-    pub fn held_in<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> Option<crate::RecipeNodeId> {
+    pub fn held_in<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &Doc<P>,
+    ) -> Option<crate::RecipeNodeId> {
         super::at_rest::asserted(doc, self)
     }
 
     /// The measure over its references, each as an author writes it in
     /// `doc` ([`QuietingRef::operand`]).
     #[must_use]
-    pub fn primitive<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> MeasurePrimitive<Operand> {
+    pub fn primitive<P: crate::program::ProfilePayload>(
+        &self,
+        doc: &Doc<P>,
+    ) -> MeasurePrimitive<Operand> {
         let [a, b] = &self.references;
         let (a, b) = (a.operand(doc), b.operand(doc));
         self.measure.over(a, b)
@@ -238,7 +244,7 @@ impl Quieting {
     /// # Errors
     ///
     /// The insert door's refusals; `doc` is untouched.
-    pub fn edits<P: Clone + crate::ProfilePayload>(
+    pub fn edits<P: Clone + crate::program::ProfilePayload>(
         &self,
         doc: &Doc<P>,
         tol: geom_core::Tol,
@@ -256,7 +262,7 @@ impl Quieting {
     /// # Errors
     ///
     /// The insert door's refusals; `action` answers them from then on.
-    pub fn record<P: Clone + crate::ProfilePayload>(
+    pub fn record<P: Clone + crate::program::ProfilePayload>(
         &self,
         action: &mut Recording<'_, P>,
     ) -> Result<crate::RecipeNodeId, EditError> {
@@ -316,7 +322,7 @@ impl Quieting {
 /// where `doc` holds `var` unnamed and as no output: `tool`, else the
 /// first of `tool_2`, `tool_3`, … `doc` does not hold. `None` for a
 /// variable that needs none.
-pub(crate) fn tool_name<P: crate::ProfilePayload>(
+pub(crate) fn tool_name<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     var: VarId,
 ) -> Option<crate::VarName> {

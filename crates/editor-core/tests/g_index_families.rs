@@ -73,12 +73,12 @@ fn run(doc: &ProfileDoc) -> Evaluation<f64> {
 }
 
 fn bodies(ev: &Evaluation<f64>, id: RecipeNodeId) -> usize {
-    if let Some(editor_core::NodeResult::Members(_)) = ev.result(id) {
+    if let Ok(editor_core::Stand::Family(_)) = ev.stand(id) {
         return fixture::gathered(ev, id).len();
     }
     match &ev
         .value(id)
-        .unwrap_or_else(|| panic!("{id:?}: {:?}", ev.result(id)))
+        .unwrap_or_else(|| panic!("{id:?}: {:?}", ev.stand(id)))
         .payload
     {
         ValuePayload::Body(_) | ValuePayload::Boolean(_) => 1,
@@ -95,8 +95,8 @@ fn bodies(ev: &Evaluation<f64>, id: RecipeNodeId) -> usize {
 fn a_familys_gather_is_made_once_and_shared_by_its_clones_and_readers() {
     let (doc, _, ring) = ring(4);
     let ev = run(&doc);
-    let Some(editor_core::NodeResult::Members(family)) = ev.result(ring) else {
-        panic!("the ring is a family: {:?}", ev.result(ring));
+    let Ok(editor_core::Stand::Family(family)) = ev.stand(ring) else {
+        panic!("the ring is a family: {:?}", ev.stand(ring));
     };
     let first = family.bodies(0).expect("the ring gathers");
     let again = family.bodies(0).expect("the ring gathers");
@@ -140,14 +140,14 @@ fn a_members_names_are_the_familys_rows_at_its_place() {
         let theirs: std::collections::BTreeMap<_, _> = family
             .iter()
             .filter_map(|(name, entry)| match entry {
-                editor_core::Entry::Unique(e) if e.body == i => Some((name.clone(), e.key)),
+                editor_core::names::Entry::Unique(e) if e.body == i => Some((name.clone(), e.key)),
                 _ => None,
             })
             .collect();
         let mine: std::collections::BTreeMap<_, _> = read
             .iter()
             .map(|(name, entry)| {
-                let editor_core::Entry::Unique(e) = entry else {
+                let editor_core::names::Entry::Unique(e) = entry else {
                     panic!("member {i}: {name:?} is unique in its read");
                 };
                 assert_eq!(e.body, 0, "member {i}: a read of one member is body 0");
@@ -235,9 +235,9 @@ fn a_union_reads_the_family_whole_and_an_indexed_read_one_member() {
         bodies(&ev, fused),
         1,
         "the union is one body: {:?}",
-        ev.result(fused)
+        ev.stand(fused)
     );
-    assert_eq!(bodies(&ev, one), 1, "{:?}", ev.result(one));
+    assert_eq!(bodies(&ev, one), 1, "{:?}", ev.stand(one));
 }
 
 /// **`n` fins sunk 0.25 into a base**, every copy in the world: the
@@ -384,8 +384,10 @@ fn a_grid_is_two_indices_one_within_the_other() {
     );
     let ev = run(&doc);
     let members = ev
-        .result(grid)
-        .and_then(editor_core::NodeResult::members)
+        .stand(grid)
+        .ok()
+        .and_then(editor_core::Stand::family)
+        .map(|family| &family.members)
         .expect("a family");
     assert_eq!(&*members.over, [i, j], "outer first");
     let at: Vec<Vec<u32>> = members.members.iter().map(|(at, _)| at.clone()).collect();
@@ -463,7 +465,7 @@ fn a_member_read_out_of_range_refuses_typed() {
             },
         );
         let ev = run(&doc);
-        match ev.result(read).and_then(|r| r.error()).map(|e| &e.kind) {
+        match crate::fixture::own_failure(&ev, read).map(|e| &e.kind) {
             Some(editor_core::NodeErrorKind::MemberOutOfRange { input, at: was }) => {
                 assert_eq!((*input, was.as_slice()), (row, [at].as_slice()));
             }
@@ -512,8 +514,10 @@ fn a_construction_reading_the_index_is_built_per_member() {
     let doc = fixture::yielded(fixture::yielded(doc, tall), flat);
     let ev = run(&doc);
     let members = ev
-        .result(tall)
-        .and_then(editor_core::NodeResult::members)
+        .stand(tall)
+        .ok()
+        .and_then(editor_core::Stand::family)
+        .map(|family| &family.members)
         .expect("a family of extrudes");
     let heights: Vec<f64> = members
         .members
@@ -533,7 +537,7 @@ fn a_construction_reading_the_index_is_built_per_member() {
         [0.25, 0.5, 0.75],
         "one body per member, each its own depth"
     );
-    match ev.result(flat).and_then(|r| r.error()).map(|e| &e.kind) {
+    match crate::fixture::own_failure(&ev, flat).map(|e| &e.kind) {
         Some(editor_core::NodeErrorKind::MemberRefused { at, source }) => {
             assert_eq!(at.as_slice(), [(k, 0)], "named at k = 0: {source:?}");
         }
@@ -541,9 +545,7 @@ fn a_construction_reading_the_index_is_built_per_member() {
     }
     // The refusal carries the refusing member's record, ending at the
     // decision it refused on: the drive reads it there.
-    let record = ev
-        .result(flat)
-        .and_then(|r| r.error())
+    let record = crate::fixture::own_failure(&ev, flat)
         .map(|e| e.verdicts.to_vec())
         .unwrap_or_default();
     let last = record.last().map(|v| (v.predicate, v.sign));
@@ -579,9 +581,11 @@ fn a_rings_neighbours_are_read_through_mod() {
     );
     let ev = run(&doc);
     let members = ev
-        .result(pairs)
-        .and_then(editor_core::NodeResult::members)
-        .unwrap_or_else(|| panic!("one union per k: {:?}", ev.result(pairs)));
+        .stand(pairs)
+        .ok()
+        .and_then(editor_core::Stand::family)
+        .map(|family| &family.members)
+        .unwrap_or_else(|| panic!("one union per k: {:?}", ev.stand(pairs)));
     assert_eq!(members.members.len(), 4);
     for (at, member) in &members.members {
         let ValuePayload::Boolean(editor_core::BooleanValue::Body { body, .. }) = &member.payload
@@ -612,12 +616,8 @@ fn a_member_is_reused_by_its_key() {
     let again = fixture::run_with_prior(&doc, &first);
     assert!(
         again.reused >= 1
-            && again
-                .result(ring)
-                .and_then(editor_core::NodeResult::content_key)
-                == first
-                    .result(ring)
-                    .and_then(editor_core::NodeResult::content_key),
+            && again.stand(ring).ok().map(editor_core::Stand::content_key)
+                == first.stand(ring).ok().map(editor_core::Stand::content_key),
         "the family is served again"
     );
     let k = doc.var_named("k").unwrap();
@@ -633,9 +633,11 @@ fn a_member_is_reused_by_its_key() {
         },
     );
     let after = fixture::run_with_prior(&grown, &first);
-    let keys = |ev: &Evaluation<f64>| -> Vec<editor_core::ContentKey> {
-        ev.result(ring)
-            .and_then(editor_core::NodeResult::members)
+    let keys = |ev: &Evaluation<f64>| -> Vec<editor_core::eval::ContentKey> {
+        ev.stand(ring)
+            .ok()
+            .and_then(editor_core::Stand::family)
+            .map(|family| &family.members)
             .unwrap()
             .members
             .iter()
@@ -682,7 +684,7 @@ fn interleaved(width: f64, pitch: f64) -> (u64, usize) {
         .judgements;
     let ValuePayload::Boolean(editor_core::BooleanValue::Body { body, .. }) = &ev
         .value(fused)
-        .unwrap_or_else(|| panic!("{:?}", ev.result(fused)))
+        .unwrap_or_else(|| panic!("{:?}", ev.stand(fused)))
         .payload
     else {
         panic!("the union is a body")
@@ -750,7 +752,11 @@ fn a_ring_canceled_mid_family_returns_the_completed_prefix() {
             "parallel {parallel}: the run is canceled"
         );
         assert!(
-            ev.result(ring).is_none(),
+            matches!(
+                ev.stand(ring),
+                Err(editor_core::NodeStanding::NotEvaluated { .. }
+                    | editor_core::NodeStanding::NotInDocument { .. })
+            ),
             "parallel {parallel}: the ring, canceled part-way, holds no result"
         );
     }
@@ -808,8 +814,10 @@ fn a_profile_reading_the_index_is_a_family_named_by_its_pieces() {
     let ev = run(&doc);
     // A family of profiles is no one value: its members are its result's.
     let profiles = ev
-        .result(profile)
-        .and_then(editor_core::NodeResult::members);
+        .stand(profile)
+        .ok()
+        .and_then(editor_core::Stand::family)
+        .map(|family| &family.members);
     assert_eq!(
         profiles.map(|m| m.members.len()),
         Some(3),
@@ -1011,7 +1019,7 @@ fn a_profile_member_that_refuses_refuses_the_family() {
     // The extrusion is the binder's yield.
     let doc = fixture::yielded(doc, ext);
     let ev = run(&doc);
-    match ev.result(profile).and_then(|r| r.error()).map(|e| &e.kind) {
+    match crate::fixture::own_failure(&ev, profile).map(|e| &e.kind) {
         Some(editor_core::NodeErrorKind::MemberRefused { at, source }) => {
             assert_eq!(at.as_slice(), [(k, 2)], "named at k = 2: {source:?}");
             assert!(
@@ -1025,9 +1033,9 @@ fn a_profile_member_that_refuses_refuses_the_family() {
         other => panic!("the crossing member refuses the family: {other:?}"),
     }
     assert!(
-        matches!(ev.result(ext), Some(editor_core::NodeResult::Poisoned { through }) if *through == profile),
+        matches!(ev.usable(ext), Err(editor_core::NodeStanding::Poisoned { through, .. }) if through == profile),
         "the extrude is poisoned through the profile: {:?}",
-        ev.result(ext)
+        ev.stand(ext)
     );
 }
 

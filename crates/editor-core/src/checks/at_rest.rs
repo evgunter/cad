@@ -138,7 +138,7 @@ pub(crate) struct WholeReading {
 
 /// [`WholeReading`] over `product`, a gather of `doc`, and the gathers
 /// beside it.
-pub(crate) fn whole_reading<P: crate::ProfilePayload, T: LocalizeLane>(
+pub(crate) fn whole_reading<P: crate::program::ProfilePayload, T: LocalizeLane>(
     doc: &Doc<P>,
     product: &Product<T>,
     tol: Tol,
@@ -192,7 +192,7 @@ pub(crate) fn whole_reading<P: crate::ProfilePayload, T: LocalizeLane>(
 /// An interference finding carries the pair an author writes a quieting
 /// `Gap` over ([`OpposedPair`]) where the rule takes what they write
 /// ([`written_pair`]), a family's copy by the name its member wraps.
-pub(crate) fn reading<P: crate::ProfilePayload, T: LocalizeLane>(
+pub(crate) fn reading<P: crate::program::ProfilePayload, T: LocalizeLane>(
     doc: &Doc<P>,
     product: &Product<T>,
     tol: Tol,
@@ -311,7 +311,7 @@ pub(crate) fn quiet_row<P, T>(
     tol: Tol,
 ) -> Option<RecipeNodeId>
 where
-    P: crate::ProfilePayload,
+    P: crate::program::ProfilePayload,
     T: crate::mate::SolveScalar + topo::AtRestPolicy,
 {
     let said = saying(row)?;
@@ -365,7 +365,7 @@ pub(crate) fn quieting<P, T>(
     tol: Tol,
 ) -> Option<Quieting>
 where
-    P: crate::ProfilePayload,
+    P: crate::program::ProfilePayload,
     T: crate::mate::SolveScalar + topo::AtRestPolicy,
 {
     let band = Band::linear(tol).ok()?;
@@ -391,7 +391,7 @@ where
 /// is no selection the rule reads, but for a member read at its binder's
 /// own key (`xs[k]` inside `{k in xs: …}`, [`Doc::reads_own_member`]),
 /// which is the member the assertion stands at, as a plain read is.
-fn reference<P: crate::ProfilePayload>(doc: &Doc<P>, var: VarId) -> Vec<QuietingRef> {
+fn reference<P: crate::program::ProfilePayload>(doc: &Doc<P>, var: VarId) -> Vec<QuietingRef> {
     let selected = |var: VarId| {
         let select = doc
             .selection(var)
@@ -472,7 +472,7 @@ impl Saying {
     /// The row's entity cells read ([`ReadCells`]), each name resolved
     /// in `whole`, `evaluation`'s view; `None` where a name does not
     /// resolve or a frame refuses to read, which is no assertion either.
-    fn read<'e, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy>(
+    fn read<'e, P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy>(
         &self,
         doc: &Doc<P>,
         evaluation: &'e Evaluation<T>,
@@ -543,7 +543,7 @@ impl Saying {
     /// ([`RowCell::reads`]). [`quiet_row`] asks it of a holding
     /// assertion's references, [`Self::minted`] of the references it
     /// writes.
-    fn reads_cell<P: crate::ProfilePayload>(
+    fn reads_cell<P: crate::program::ProfilePayload>(
         &self,
         doc: &Doc<P>,
         r: &QuietingRef,
@@ -580,7 +580,7 @@ impl Saying {
         Vec<(crate::measure::PairMeasure, [usize; 2])>,
     )>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
         T: crate::mate::SolveScalar + topo::AtRestPolicy,
     {
         use crate::eval::measure::{Carrier, Pose};
@@ -672,7 +672,7 @@ impl Saying {
         tol: Tol,
     ) -> Option<Quieting>
     where
-        P: crate::ProfilePayload,
+        P: crate::program::ProfilePayload,
         T: crate::mate::SolveScalar + topo::AtRestPolicy,
     {
         let written = |i: usize| match &self.cells[i] {
@@ -712,7 +712,7 @@ impl Saying {
 /// `read`'s family's members, which a selection of the family read
 /// plainly holds and each member reads as its own; else `name`. A guess
 /// each mint keeps only where the rule reads it back.
-fn written_name<P: crate::ProfilePayload>(
+fn written_name<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     read: VarId,
     name: &StableName,
@@ -730,7 +730,7 @@ fn written_name<P: crate::ProfilePayload>(
 /// assertion's family reads it**: a variable as the tool it would be, an
 /// entity as its read's cell named as that member names it
 /// ([`member_name`]).
-fn cell_of<P: crate::ProfilePayload>(
+fn cell_of<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     r: &QuietingRef,
     at: &crate::names::MemberAt,
@@ -751,7 +751,7 @@ fn cell_of<P: crate::ProfilePayload>(
 /// its own, where they reach none. `None` where two of the indices are
 /// unrelated, which no assertion reads, or a count does not evaluate.
 #[allow(clippy::type_complexity)] // a member and its environment
-fn members_of<P: crate::ProfilePayload, T: Decide>(
+fn members_of<P: crate::program::ProfilePayload, T: Decide>(
     doc: &Doc<P>,
     references: &[QuietingRef; 2],
 ) -> Option<Vec<(crate::names::MemberAt, Option<crate::expr::VarEnv<T>>)>> {
@@ -988,16 +988,15 @@ fn holding_measures<'a, P, T: Decide + topo::AtRestPolicy>(
             };
             // A per-member assertion holds at each member, its family no
             // one value (D10 `[repetition]`).
-            let result = evaluation.result(id)?;
             let members: Vec<(crate::names::MemberAt, &'a ValuePayload<T>)> =
-                match (result.members(), result.value()) {
-                    (Some(family), _) => family
+                match evaluation.stand(id).ok()? {
+                    crate::eval::Stand::Family(family) => family
+                        .members
                         .members
                         .iter()
-                        .map(|(values, member)| (family.member_at(values), &member.payload))
+                        .map(|(values, member)| (family.members.member_at(values), &member.payload))
                         .collect(),
-                    (None, Some(value)) => vec![(Vec::new(), &value.payload)],
-                    (None, None) => return None,
+                    crate::eval::Stand::Value(value) => vec![(Vec::new(), &value.payload)],
                 };
             Some(members.into_iter().filter_map(move |(at, payload)| {
                 let ValuePayload::Assertion(AssertionVerdict::Holds { bound, .. }) = payload else {
@@ -1021,7 +1020,7 @@ fn holding_measures<'a, P, T: Decide + topo::AtRestPolicy>(
 /// aside: a `Claim::Value` relating a measure of `claim`'s verb to zero
 /// by its relation, whose two references read, in order, as
 /// `claim`'s ([`reference()`]). `None` where none does.
-pub(crate) fn asserted<P: crate::ProfilePayload>(
+pub(crate) fn asserted<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     claim: &Quieting,
 ) -> Option<RecipeNodeId> {
@@ -1062,7 +1061,7 @@ pub(crate) fn asserted<P: crate::ProfilePayload>(
 /// selection's own name where its body reaches no index of `at`, else
 /// that name wrapped in the `Member` segment its family's table puts
 /// round it, at the values of `at` for the indices the body reaches.
-fn member_name<P: crate::ProfilePayload>(
+fn member_name<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     body: VarId,
     name: &StableName,
@@ -1261,7 +1260,7 @@ pub(crate) const AT_REST_QUIET_BOUND: &str = "at_rest_quiet_bound";
 /// It reads the assertion's verdict in `evaluation` and never its
 /// measure's value, and evaluates nothing: an assertion that did not
 /// evaluate, or does not hold, is simply not a candidate.
-pub(crate) fn gap_assertions<P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy>(
+pub(crate) fn gap_assertions<P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy>(
     doc: &Doc<P>,
     evaluation: &Evaluation<T>,
     aggregate: &Body<T>,
@@ -1313,7 +1312,7 @@ pub(crate) fn gap_assertions<P: crate::ProfilePayload, T: Decide + topo::AtRestP
 /// holding assertion by and [`written_pair`] mints a pair by. `None` for
 /// a pose, a variable read as it is, or a name the table does not hold
 /// so.
-fn face_read<P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy>(
+fn face_read<P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy>(
     doc: &Doc<P>,
     aggregate: &Body<T>,
     names: &NameTable,
@@ -1399,7 +1398,7 @@ fn pair_holds<T: geom_brep::ScalarLanes>(
 pub type WritePair<'a> = dyn Fn(CopyFace, CopyFace) -> Option<[QuietingRef; 2]> + 'a;
 
 /// [`WritePair`] over `product`, a gather of `doc`.
-fn written_pair<P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy>(
+fn written_pair<P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy>(
     doc: &Doc<P>,
     product: &Product<T>,
     outer: CopyFace,

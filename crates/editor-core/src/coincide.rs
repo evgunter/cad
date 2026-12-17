@@ -836,7 +836,7 @@ pub(crate) const fn site_words(site: topo::DecisionSite) -> &'static str {
 ///
 /// [`Canceled`] once `stop`'s token is canceled, which the replay checks
 /// between nodes and the door between the margins it discharges.
-pub fn prove<P: crate::ProfilePayload>(
+pub fn prove<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     nodes: &[(RecipeNodeId, &[NamedCoincidence])],
     resolver: Option<&std::sync::Arc<dyn crate::part::PartResolver>>,
@@ -983,7 +983,7 @@ pub fn prove<P: crate::ProfilePayload>(
 /// cells with an axis is left**, `left` the first component not
 /// established: each cell's axis as the pose its mates reach
 /// ([`stated::Stated::reached`]), and the copy each cell is read in.
-fn axes<P: crate::ProfilePayload>(
+fn axes<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     stated: &stated::Stated,
     constructions: &[Result<Construction, Unwalked>],
@@ -1014,7 +1014,7 @@ fn axes<P: crate::ProfilePayload>(
 /// built on it ([`on_by_construction`]), two poses the mates make one
 /// ([`stated_by_the_mates`]), or a wall a traced profile swept tangent
 /// (`traced`, [`traced`]).
-fn first_rung<P: crate::ProfilePayload>(
+fn first_rung<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     stated: &stated::Stated,
     row: &NamedCoincidence,
@@ -1072,7 +1072,7 @@ struct Heading {
 ///
 /// `F` is the face the profile traces, read where the wall is read,
 /// or another face of its carrier ([`stated::carrier`]).
-fn traced<P: crate::ProfilePayload>(
+fn traced<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     stated: &stated::Stated,
     row: &NamedCoincidence,
@@ -1226,7 +1226,7 @@ fn slides_along_its_generators(face: &Construction) -> bool {
 type Walked = Vec<Result<Construction, Unwalked>>;
 
 /// Each cell's construction.
-fn constructions<P: crate::ProfilePayload>(
+fn constructions<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     row: &NamedCoincidence,
     tol: geom_core::Tol,
@@ -1264,7 +1264,7 @@ fn one_construction(constructions: &[Result<Construction, Unwalked>]) -> bool {
 /// **The first rung's laying of an edge or a vertex on a face**: a row
 /// that lays one cell on the other's face ([`topo::Relation::OnCarrier`])
 /// where the one lies on that face as its minter built it ([`lies_on`]).
-fn on_by_construction<P: crate::ProfilePayload>(
+fn on_by_construction<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     row: &NamedCoincidence,
     constructions: &[Result<Construction, Unwalked>],
@@ -1289,7 +1289,7 @@ fn on_by_construction<P: crate::ProfilePayload>(
 /// holds where the two cells' axes ([`stated::axis_of`]) are in one
 /// class: the same `Axis` read twice, directly or as projections of
 /// one construction.
-fn stated_by_the_mates<P: crate::ProfilePayload>(
+fn stated_by_the_mates<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     stated: &stated::Stated,
     row: &NamedCoincidence,
@@ -1330,7 +1330,7 @@ fn stated_by_the_mates<P: crate::ProfilePayload>(
 /// a band a revolve of `doc` mints, else the cell's own. Public so the
 /// arm is checked against the symbolic evaluation as the door reads it.
 #[must_use]
-pub fn axis_of<P: crate::ProfilePayload>(
+pub fn axis_of<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     cell: &Construction,
 ) -> Construction {
@@ -1350,7 +1350,7 @@ fn axis_row(row: &NamedCoincidence) -> bool {
 
 /// **Whether two cells' axes are one `Axis` read twice** by the mates'
 /// equivalence ([`stated::Stated`]), whatever their senses.
-fn one_axis<P: crate::ProfilePayload>(
+fn one_axis<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     stated: &stated::Stated,
     a: &Construction,
@@ -1373,7 +1373,7 @@ fn one_axis<P: crate::ProfilePayload>(
 /// a face lies on it where the two carried names do, and the profile
 /// pieces are the part's, which this document does not hold. Anything
 /// else is `false`, whether or not it lies there.
-fn lies_on<P: crate::ProfilePayload>(
+fn lies_on<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     cell: &Construction,
     face: &Construction,
@@ -1421,7 +1421,7 @@ fn lies_on<P: crate::ProfilePayload>(
 /// read through the maps above the split. A half's copy of an operand
 /// vertex the tool happens to pass through (`OnToolVertex`) lies there
 /// by its values alone, and is not one.
-fn on_its_tool<P: crate::ProfilePayload>(
+fn on_its_tool<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     cell: &Construction,
     face: &Construction,
@@ -1499,7 +1499,7 @@ fn on_face(
 /// spun one — is its pose ([`Origin::Pose`]), and so is one read off a
 /// face the walk does not reach: two reads of one pose are still one
 /// plane.
-fn plane<P: crate::ProfilePayload>(
+fn plane<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     plane: &crate::pose::RoleRead<crate::VarId>,
     tol: geom_core::Tol,
@@ -1546,7 +1546,7 @@ fn plane<P: crate::ProfilePayload>(
 /// # Errors
 ///
 /// [`Unwalked`], naming the node the walk stopped at.
-pub fn construction<P: crate::ProfilePayload>(
+pub fn construction<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     read: crate::VarId,
     name: &StableName,

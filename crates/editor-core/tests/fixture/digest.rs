@@ -75,7 +75,7 @@
 
 use std::collections::BTreeMap;
 
-use editor_core::{BooleanValue, EntityKey, Evaluation, NodeResult, SplitSide, ValuePayload};
+use editor_core::{BooleanValue, Evaluation, SplitSide, Stand, ValuePayload, names::EntityKey};
 use topo::{Body, EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, VertexKey};
 
 /// FNV-1a 64, the one mixer every digest in these suites uses.
@@ -409,8 +409,11 @@ pub fn id_free(ev: &Evaluation<f64>, text: &str) -> String {
 
 /// Each name of one node's tables, id-free ([`id_free`]), with its
 /// entry, sorted by name.
-fn named(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> Vec<(String, editor_core::Entry)> {
-    let mut rows: Vec<(String, editor_core::Entry)> = super::tables(ev, id)
+fn named(
+    ev: &Evaluation<f64>,
+    id: editor_core::RecipeNodeId,
+) -> Vec<(String, editor_core::names::Entry)> {
+    let mut rows: Vec<(String, editor_core::names::Entry)> = super::tables(ev, id)
         .into_iter()
         .flat_map(|t| t.iter())
         .map(|(n, e)| (id_free(ev, &format!("{n:?}")), e.clone()))
@@ -427,8 +430,8 @@ pub fn name_shapes(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> Vec<S
     named(ev, id)
         .into_iter()
         .map(|(name, e)| match e {
-            editor_core::Entry::Unique(r) => format!("{name}=u{}", r.body),
-            editor_core::Entry::Tied(c) => format!("{name}=t{}", c.len()),
+            editor_core::names::Entry::Unique(r) => format!("{name}=u{}", r.body),
+            editor_core::names::Entry::Tied(c) => format!("{name}=t{}", c.len()),
         })
         .collect()
 }
@@ -444,8 +447,9 @@ pub fn name_rows(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> Vec<Str
     // A value's output bodies, or a family of bodies': the bodies its read
     // gathers, member `i` at index `i` (`FamilyResult::bodies_of_family`).
     let gathered = ev
-        .result(id)
-        .and_then(NodeResult::family)
+        .stand(id)
+        .ok()
+        .and_then(Stand::family)
         .and_then(|family| family.bodies_of_family().ok());
     let value = ev.value(id);
     if value.is_none() && gathered.is_none() {
@@ -462,8 +466,8 @@ pub fn name_rows(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> Vec<Str
     let mut bodies: BTreeMap<u32, Option<Body<f64>>> = BTreeMap::new();
     for (_, entry) in &rows {
         let refs = match entry {
-            editor_core::Entry::Unique(r) => core::slice::from_ref(r),
-            editor_core::Entry::Tied(c) => c.as_slice(),
+            editor_core::names::Entry::Unique(r) => core::slice::from_ref(r),
+            editor_core::names::Entry::Tied(c) => c.as_slice(),
         };
         for r in refs {
             bodies.entry(r.body).or_insert_with(|| output_body(r.body));
@@ -473,8 +477,8 @@ pub fn name_rows(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> Vec<Str
         .iter()
         .map(|(i, b)| (*i, b.as_ref().map(KeyFree::new)))
         .collect();
-    let mut absent: BTreeMap<editor_core::EntityRef, usize> = BTreeMap::new();
-    let mut read = |r: &editor_core::EntityRef| match &reads[&r.body] {
+    let mut absent: BTreeMap<editor_core::names::EntityRef, usize> = BTreeMap::new();
+    let mut read = |r: &editor_core::names::EntityRef| match &reads[&r.body] {
         Some(body) => match body.entity(&r.key) {
             Some(cell) => format!("{}:{cell}", r.body),
             None => {
@@ -488,8 +492,8 @@ pub fn name_rows(ev: &Evaluation<f64>, id: editor_core::RecipeNodeId) -> Vec<Str
     rows.into_iter()
         .map(|(name, entry)| {
             let entry = match entry {
-                editor_core::Entry::Unique(r) => format!("u {}", read(&r)),
-                editor_core::Entry::Tied(c) => {
+                editor_core::names::Entry::Unique(r) => format!("u {}", read(&r)),
+                editor_core::names::Entry::Tied(c) => {
                     let mut tied: Vec<String> = c.iter().map(&mut read).collect();
                     tied.sort();
                     format!("t {tied:?}")
@@ -510,7 +514,7 @@ pub fn digest(ev: &Evaluation<f64>) -> u64 {
         // A family is fed its family word, after the names of the bodies
         // it gathers where it is a family of bodies (a family of anything
         // else names nothing).
-        if let Some(NodeResult::Members(family)) = ev.result(*id) {
+        if let Ok(Stand::Family(family)) = ev.stand(*id) {
             if family.of_bodies() {
                 for row in name_rows(ev, *id) {
                     feed(row.as_bytes());

@@ -26,7 +26,7 @@ use std::sync::Arc;
 
 use editor_core::{
     CancelToken, Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame,
-    FreeValue, FreeVar, LoopProgram, Node, NodeResult, ProfileDoc, ProfileProgram, RecipeNodeId,
+    FreeValue, FreeVar, LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId,
     VarName, evaluate,
 };
 use fixture::resolver::{PartStore, with_resolver};
@@ -80,9 +80,8 @@ fn profile_node(doc: &ProfileDoc) -> RecipeNodeId {
 
 /// Every node's verdict count, keyed by node.
 fn per_node(ev: &Evaluation<f64>) -> BTreeMap<RecipeNodeId, usize> {
-    ev.nodes
-        .iter()
-        .filter_map(|(&id, r)| r.value().map(|v| (id, v.verdicts.len())))
+    ev.stands()
+        .filter_map(|(id, r)| r.ok()?.value().map(|v| (id, v.verdicts.len())))
         .collect()
 }
 
@@ -93,7 +92,7 @@ fn per_node(ev: &Evaluation<f64>) -> BTreeMap<RecipeNodeId, usize> {
 const PRE_PASS: usize = 56;
 /// The one-solid part's log sizes by node at `f64`: profile, extrude,
 /// placement. At `f64` the Profile node's op takes the pre-pass's
-/// validated form (`editor_core::ProfileLane`) and logs what the second
+/// validated form (`editor_core::eval::ProfileLane`) and logs what the second
 /// pass it skips decides, so its log is a lane scalar's. Its at-rest
 /// gate re-certifies the box's edges, where limb 2's distance bound (`ssi_hull_sup`, C2) adds 24 = 12 box edges × 2 operands
 /// to the 655 it held before limb 2 was owed by every carrier. The
@@ -131,8 +130,7 @@ fn placed(doc: ProfileDoc, ids: &[RecipeNodeId], o: &EvalOptions) -> ProfileDoc 
 fn logs(ev: &Evaluation<f64>, ids: &[RecipeNodeId]) -> Vec<usize> {
     ids.iter()
         .map(|&id| {
-            ev.result(id)
-                .and_then(NodeResult::value)
+            ev.usable(id)
                 .expect("the instance evaluates")
                 .verdicts
                 .len()
@@ -492,9 +490,10 @@ fn a_memo_hit_whose_prefix_disagrees_with_the_reused_log_refuses_loud() {
     let part_doc = part("kstats-hit-disagrees", 0.0, 1.0);
     let profile = profile_node(&part_doc);
     let mut first = run(&part_doc, &EvalOptions::default());
-    match first.nodes.get_mut(&profile) {
-        Some(NodeResult::Ok(v)) => v.verdicts = Arc::new(Vec::new()),
-        other => panic!("the profile evaluates: {other:?}"),
+    let standing = first.usable(profile).err();
+    match first.value_mut(profile) {
+        Some(v) => v.verdicts = Arc::new(Vec::new()),
+        None => panic!("the profile evaluates: {standing:?}"),
     }
     let _ = evaluate::<f64>(
         &part_doc,
@@ -524,10 +523,13 @@ fn a_pre_op_failure_has_empty_escalations() {
     let outer = Bracket::open();
     let ev = run(&part_doc, &EvalOptions::default());
     drop(outer.finish());
-    let failed: Vec<_> = ev.nodes.values().filter_map(NodeResult::error).collect();
+    let failed: Vec<_> = ev
+        .stands()
+        .filter_map(|(id, _)| crate::fixture::own_failure(&ev, id))
+        .collect();
     assert_eq!(
         failed.len(),
-        ev.nodes.len(),
+        ev.stands().count(),
         "every node refuses at the ε door"
     );
     for err in failed {
@@ -603,10 +605,7 @@ fn a_pre_pass_that_escalates_before_failing_carries_the_escalation() {
     let outer = Bracket::open();
     let ev = run(&doc, &EvalOptions::default());
     let outside = outer.finish();
-    let err = ev
-        .result(profile)
-        .and_then(NodeResult::error)
-        .expect("the profile refuses");
+    let err = crate::fixture::own_failure(&ev, profile).expect("the profile refuses");
     let named: Vec<&str> = err.escalations.iter().map(|e| e.predicate()).collect();
     assert_eq!(
         named,
@@ -620,7 +619,7 @@ fn a_pre_pass_that_escalates_before_failing_carries_the_escalation() {
         err.kind
     );
     assert!(
-        matches!(ev.result(extrude), Some(NodeResult::Poisoned { through }) if *through == profile)
+        matches!(ev.usable(extrude), Err(NodeStanding::Poisoned { through, .. }) if through == profile)
     );
     assert!(
         outside.verdicts.is_empty() && outside.escalations.is_empty(),
@@ -670,10 +669,7 @@ fn a_pre_key_expr_refusal_carries_no_escalations() {
     let outer = Bracket::open();
     let ev = run(&doc, &EvalOptions::default());
     let outside = outer.finish();
-    let err = ev
-        .result(profile)
-        .and_then(NodeResult::error)
-        .expect("the profile refuses");
+    let err = crate::fixture::own_failure(&ev, profile).expect("the profile refuses");
     assert!(
         matches!(err.kind, editor_core::NodeErrorKind::Expr { .. }),
         "{}",

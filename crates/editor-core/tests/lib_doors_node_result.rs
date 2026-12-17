@@ -3,8 +3,9 @@
 //!
 //! `Evaluation::value` deliberately collapses `Failed` and `Poisoned`
 //! into `None`; before these accessors, NOTHING public distinguished
-//! them — `NodeResult` had no `impl` block at all, and `nodes` is a
-//! map a caller could only pattern-match by naming the enum. The
+//! them. Today a node's standing (`Evaluation::usable`,
+//! `Evaluation::stand`) tells them apart, and `Evaluation::node_error`
+//! carries the typed cause. The
 //! bindings' §L4 contract (typed exceptions carrying the real
 //! `NodeError`) needs the distinction, so this suite pins it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -14,7 +15,7 @@ use test_utils::refusal::tagged;
 
 use crate::fixture::len;
 use editor_core::{
-    CancelToken, Dimension, DocEdit, EvalOptions, Formula, LoopProgram, Node, NodeResult,
+    CancelToken, Dimension, DocEdit, EvalOptions, Formula, LoopProgram, Node, NodeStanding,
     ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, evaluate,
 };
 use geom_core::Tol;
@@ -112,10 +113,11 @@ fn a_failed_node_answers_its_typed_error() {
     // The collapse is unchanged: `value` still answers `None`.
     assert!(ev.value(cut).is_none());
     // The new door distinguishes what `value` collapses.
-    let result = ev.result(cut).expect("the node has an entry");
-    assert!(result.value().is_none());
-    assert!(result.poisoned_through().is_none());
-    let error = result.error().expect("a failed node carries its error");
+    assert_eq!(
+        ev.stand(cut).err(),
+        Some(NodeStanding::Failed { node: cut })
+    );
+    let error = crate::fixture::own_failure(&ev, cut).expect("a failed node carries its error");
     assert_eq!(error.node, cut);
     // And the one-hop convenience agrees.
     let root = ev.node_error(cut).expect("node_error reaches it too");
@@ -126,13 +128,17 @@ fn a_failed_node_answers_its_typed_error() {
 fn a_poisoned_node_answers_the_nearest_failed_ancestor() {
     let (doc, cut, downstream) = doc_with_failure();
     let ev = run(&doc);
-    let result = ev.result(downstream).expect("the node has an entry");
-    assert!(result.value().is_none());
     assert!(
-        result.error().is_none(),
+        crate::fixture::own_failure(&ev, downstream).is_none(),
         "a poisoned node did not itself fail"
     );
-    assert_eq!(result.poisoned_through(), Some(cut));
+    assert_eq!(
+        ev.stand(downstream).err(),
+        Some(NodeStanding::Poisoned {
+            node: downstream,
+            through: cut
+        })
+    );
     // `node_error` walks the hop: the root cause is the ANCESTOR's.
     let root = ev.node_error(downstream).expect("root cause reachable");
     assert_eq!(root.node, cut);
@@ -144,10 +150,16 @@ fn ok_and_absent_nodes_answer_none() {
     let ev = run(&doc);
     let ok_node = *ev.order.first().expect("the order is non-empty");
     assert!(ev.value(ok_node).is_some());
-    assert!(matches!(ev.result(ok_node), Some(NodeResult::Ok(_))));
+    assert!(matches!(
+        ev.stand(ok_node),
+        Ok(editor_core::Stand::Value(_))
+    ));
     assert!(ev.node_error(ok_node).is_none());
     let absent = RecipeNodeId::new(0, u64::MAX);
-    assert!(ev.result(absent).is_none());
+    assert_eq!(
+        ev.stand(absent).err(),
+        Some(NodeStanding::NotInDocument { node: absent })
+    );
     assert!(ev.node_error(absent).is_none());
 }
 
@@ -293,7 +305,7 @@ fn forwarding_cases() -> Vec<editor_core::NodeErrorKind> {
             error: Box::new(editor_core::ResolveError::Ambiguous {
                 name: name(editor_core::EntityKind::Edge),
                 candidates: vec![],
-                tie: editor_core::TieWitness {
+                tie: editor_core::resolve::TieWitness {
                     node: RecipeNodeId::new(0, tagged(3)),
                     at: name(editor_core::EntityKind::Edge),
                     width: 2,
@@ -301,15 +313,15 @@ fn forwarding_cases() -> Vec<editor_core::NodeErrorKind> {
             }),
             reference: 0,
         },
-        K::WitnessBifurcation(editor_core::WitnessBifurcation {
-            kind: editor_core::BifurcationKind::FoldProximity,
-            margin: editor_core::BranchMarginEvidence {
+        K::WitnessBifurcation(editor_core::witness::WitnessBifurcation {
+            kind: editor_core::witness::BifurcationKind::FoldProximity,
+            margin: editor_core::witness::BranchMarginEvidence {
                 margin: 2e-10,
                 band_zero: 1e-9,
                 band_escalate: 1e-8,
             },
-            implicated: vec![editor_core::Implicated::Constraint(1)],
-            witness_age: editor_core::WitnessAge {
+            implicated: vec![editor_core::witness::Implicated::Constraint(1)],
+            witness_age: editor_core::witness::WitnessAge {
                 solved_under: vec![],
                 at_solve: vec![],
             },
@@ -503,8 +515,9 @@ fn a_nested_source_under_a_payload_arm_survives_into_the_message() {
 #[test]
 fn the_document_layers_own_payloads_render_their_own_stories() {
     use editor_core::{
-        BifurcationKind, BranchMarginEvidence, Diagnosis, EntityKind, EvalError, RecipeEditRef,
-        ResolveError, RoleSeg, StableName, WitnessAge, WitnessBifurcation,
+        EntityKind, EvalError, ResolveError, RoleSeg, StableName, resolve::Diagnosis,
+        resolve::RecipeEditRef, witness::BifurcationKind, witness::BranchMarginEvidence,
+        witness::WitnessAge, witness::WitnessBifurcation,
     };
 
     let name = |kind| StableName {

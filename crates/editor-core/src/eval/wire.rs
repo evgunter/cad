@@ -1430,7 +1430,7 @@ fn place<T: topo::AtRestPolicy + Decide>(
 
 /// **The port of `at` the read `var` reads**: a split's half by its
 /// variable, 0 for every other read.
-fn port_of<P: crate::ProfilePayload>(
+fn port_of<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     var: crate::VarId,
     at: RecipeNodeId,
@@ -2115,17 +2115,17 @@ fn validation_refusal(error: profile::ProfileError, written: &crate::WrittenAt) 
 }
 
 /// The kernel loops `error` names, ascending
-/// ([`profile::ErrorPlaces::loops_touched`]).
+/// ([`profile::validate::ErrorPlaces::loops_touched`]).
 fn kernel_loops_named(error: &profile::ProfileError) -> Vec<usize> {
     error.places().loops_touched()
 }
 
 /// **What a guided second pass decides at `f64` over the nominal**: the
 /// first pass's decisions less those guidance pins
-/// ([`profile::PINNED_UNDER_GUIDANCE`]), each mark kept in its place
+/// ([`profile::validate::PINNED_UNDER_GUIDANCE`]), each mark kept in its place
 /// among the verdicts that stay.
 fn unpinned(all: &geom_core::k_stats::Recorded) -> geom_core::k_stats::Recorded {
-    let pinned = |name: &str| profile::PINNED_UNDER_GUIDANCE.contains(&name);
+    let pinned = |name: &str| profile::validate::PINNED_UNDER_GUIDANCE.contains(&name);
     let kept_before = |k: usize| {
         all.verdicts[..k.min(all.verdicts.len())]
             .iter()
@@ -2849,7 +2849,7 @@ mod ladder {
 
     /// Rung 1: `NodeGone` with the deleted-vs-foreign split, taken
     /// from the one home that mints it ([`ResolveError::node_gone`]).
-    pub(super) fn live<'n, P: crate::ProfilePayload>(
+    pub(super) fn live<'n, P: crate::program::ProfilePayload>(
         name: &'n StableName,
         doc: &crate::doc::Doc<P>,
         read: crate::VarId,
@@ -2873,7 +2873,7 @@ mod ladder {
     /// names at its kind ([`crate::var::Select::fault`]), and every
     /// `NameTable` door that seats a row holds its key at its name's
     /// kind, so it panics.
-    pub(super) fn resolve_key<K: Denoted, P: crate::ProfilePayload>(
+    pub(super) fn resolve_key<K: Denoted, P: crate::program::ProfilePayload>(
         name: &StableName,
         doc: &crate::doc::Doc<P>,
         read: crate::VarId,
@@ -3020,7 +3020,7 @@ fn select_one<T: topo::AtRestPolicy + Decide>(
 ///
 /// [`NodeErrorKind::UnresolvedRead`] for a read no live operation
 /// defines, `refuse`'s for a name the ladder refuses.
-pub(crate) fn resolve_name<P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy>(
+pub(crate) fn resolve_name<P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy>(
     doc: &crate::doc::Doc<P>,
     results: &View<'_, T>,
     slot: crate::OperandSlot,
@@ -3041,7 +3041,7 @@ pub(crate) fn resolve_name<P: crate::ProfilePayload, T: Decide + topo::AtRestPol
 
 /// `name`, read through `read`, resolved in `table` under the
 /// [`ladder`] into an entity of the name's own kind.
-fn resolve_in<P: crate::ProfilePayload>(
+fn resolve_in<P: crate::program::ProfilePayload>(
     name: &names::StableName,
     doc: &crate::doc::Doc<P>,
     read: crate::VarId,
@@ -3081,7 +3081,11 @@ fn resolve_in<P: crate::ProfilePayload>(
 /// cell or point to measure (`docs/DESIGN.md` `[topology.conventions]`),
 /// [`NodeErrorKind::MeasureRefUnreadable`] for a value holding no such
 /// body.
-pub(crate) fn reference_body<'r, P: crate::ProfilePayload, T: topo::AtRestPolicy + Decide>(
+pub(crate) fn reference_body<
+    'r,
+    P: crate::program::ProfilePayload,
+    T: topo::AtRestPolicy + Decide,
+>(
     doc: &crate::doc::Doc<P>,
     results: &'r View<'_, T>,
     slot: crate::OperandSlot,
@@ -3097,7 +3101,11 @@ pub(crate) fn reference_body<'r, P: crate::ProfilePayload, T: topo::AtRestPolicy
 /// # Errors
 ///
 /// As [`reference_body`].
-pub(crate) fn reference_body_in<'e, P: crate::ProfilePayload, T: topo::AtRestPolicy + Decide>(
+pub(crate) fn reference_body_in<
+    'e,
+    P: crate::program::ProfilePayload,
+    T: topo::AtRestPolicy + Decide,
+>(
     doc: &crate::doc::Doc<P>,
     ev: &'e super::Evaluation<T>,
     slot: crate::OperandSlot,
@@ -3108,7 +3116,7 @@ pub(crate) fn reference_body_in<'e, P: crate::ProfilePayload, T: topo::AtRestPol
 }
 
 /// [`reference_body`] of what a read of `at` found.
-fn body_landed<'a, P: crate::ProfilePayload, T: topo::AtRestPolicy + Decide>(
+fn body_landed<'a, P: crate::program::ProfilePayload, T: topo::AtRestPolicy + Decide>(
     doc: &crate::doc::Doc<P>,
     found: Option<super::Stand<'a, T>>,
     slot: crate::OperandSlot,
@@ -4182,18 +4190,25 @@ fn reads_projected<'r, T: topo::AtRestPolicy + Decide>(
     Ok(results.with_replaced(replaced))
 }
 
-/// **The table a read of member `at` of `family` at its port `port`
-/// holds** ([`reads::member_projected`], `xs[i]`): for the test support only.
+/// **The table a read of member `at` of the family `node` evaluated to
+/// holds at its port `port`** ([`reads::member_projected`], `xs[i]`):
+/// for the test support only. `None` where `node` evaluated to no
+/// family.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn projected_table<T: topo::AtRestPolicy + Decide>(
-    family: &Arc<super::FamilyResult<T>>,
+    ev: &super::Evaluation<T>,
+    node: RecipeNodeId,
     port: u8,
     at: &[i64],
-) -> Result<Arc<NameTable>, NodeErrorKind> {
-    let (_, _, value) = reads::member_projected(family, port, at)?;
-    Ok(value
-        .output(0)
-        .map_or_else(Arc::default, |names| Arc::new(names.table().clone())))
+) -> Option<Result<Arc<NameTable>, NodeErrorKind>> {
+    let family = ev.result(node).and_then(super::NodeResult::family)?;
+    Some(
+        reads::member_projected(family, port, at).map(|(_, _, value)| {
+            value
+                .output(0)
+                .map_or_else(Arc::default, |names| Arc::new(names.table().clone()))
+        }),
+    )
 }
 
 /// **One piece of a copy, read by its pick** ([`crate::VarDef::Pick`]):

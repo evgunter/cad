@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use editor_core::{
     CancelToken, ContentPin, DocEdit, DocRef, DocumentId, EditError, EvalOptions, Evaluation,
-    Frame, Node, NodeErrorKind, NodeResult, PartFault, PartResolver, ProductErrorKind, ProfileDoc,
+    Frame, Node, NodeErrorKind, PartFault, PartResolver, ProductErrorKind, ProfileDoc,
     RecipeNodeId, RecordMispairing, ResolveFailure, ResolveFault, RoleSeg, StableName, content_pin,
     evaluate, load, product_named, save,
 };
@@ -259,12 +259,12 @@ fn volume(body: &topo::Body<f64>) -> f64 {
 }
 
 fn part_fault(ev: &Evaluation<f64>, node: RecipeNodeId) -> PartFault {
-    match ev.result(node) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
+    match crate::fixture::own_failure(ev, node) {
+        Some(e) => match &e.kind {
             NodeErrorKind::Part { fault, .. } => fault.clone(),
             other => panic!("expected a Part refusal, got {other:?}"),
         },
-        other => panic!("expected a failed node, got {other:?}"),
+        None => panic!("expected a failed node, got {:?}", ev.stand(node)),
     }
 }
 
@@ -317,17 +317,17 @@ fn a_node_the_record_refused_inside_a_part_is_refused_at_the_dual_inside_it() {
         )
     };
     assert!(
-        matches!(dual(&record).result(ids[0]), Some(NodeResult::Ok(_))),
+        dual(&record).usable(ids[0]).is_ok(),
         "a record that built the part binds nothing in it"
     );
     assert!(record.plant_part_refusal(doc_ref, Tol::witness(), extrude));
     let bound = dual(&record);
-    let fault = match bound.result(ids[0]) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
+    let fault = match crate::fixture::own_failure(&bound, ids[0]) {
+        Some(e) => match &e.kind {
             NodeErrorKind::Part { fault, .. } => fault.clone(),
             other => panic!("expected a Part refusal, got {other:?}"),
         },
-        other => panic!("expected a failed instance, got {other:?}"),
+        None => panic!("expected a failed instance, got {:?}", bound.stand(ids[0])),
     };
     let (at, refusal) = fault
         .carried()
@@ -369,11 +369,11 @@ fn an_instance_of_a_part_the_record_never_built_is_refused_before_entering_it() 
     );
     assert!(
         matches!(
-            bound.result(ids[0]),
-            Some(NodeResult::Failed(e)) if matches!(e.kind, NodeErrorKind::RecordRefused)
+            crate::fixture::own_failure(&bound, ids[0]),
+            Some(e) if matches!(e.kind, NodeErrorKind::RecordRefused)
         ),
         "the instance is refused by the record: {:?}",
-        bound.result(ids[0])
+        bound.stand(ids[0])
     );
     assert_eq!(bound.part_evaluations, 0, "no part was entered");
 }
@@ -411,7 +411,7 @@ fn a_dual_part_whose_resolver_answers_the_pin_with_other_content_is_mispaired() 
     let cancel = CancelToken::new();
     let record = evaluate::<f64>(&doc, None, &cancel, &opts.of_record(), Tol::witness());
     assert!(
-        matches!(record.result(ids[0]), Some(NodeResult::Ok(_))),
+        record.usable(ids[0]).is_ok(),
         "the record builds the part it resolved"
     );
     let other = part(label, 0.0, 2.0);
@@ -433,12 +433,12 @@ fn a_dual_part_whose_resolver_answers_the_pin_with_other_content_is_mispaired() 
         &blind,
         Tol::witness(),
     );
-    let fault = match bound.result(ids[0]) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
+    let fault = match crate::fixture::own_failure(&bound, ids[0]) {
+        Some(e) => match &e.kind {
             NodeErrorKind::Part { fault, .. } => fault.clone(),
             other => panic!("expected a Part refusal, got {other:?}"),
         },
-        other => panic!("expected a failed instance, got {other:?}"),
+        None => panic!("expected a failed instance, got {:?}", bound.stand(ids[0])),
     };
     let (_, refusal) = fault
         .carried()
@@ -480,10 +480,7 @@ fn a_prior_part_row_of_other_content_than_the_records_is_not_reused() {
     };
     let honest = evaluate::<f64>(&doc, None, &cancel, &opts.of_record(), Tol::witness());
     let prior = dual(&doc, None, &honest);
-    assert!(
-        matches!(prior.result(ids[0]), Some(NodeResult::Ok(_))),
-        "the prior builds the part"
-    );
+    assert!(prior.usable(ids[0]).is_ok(), "the prior builds the part");
     let moved = repinned(
         doc.clone(),
         ids[0],
@@ -496,26 +493,27 @@ fn a_prior_part_row_of_other_content_than_the_records_is_not_reused() {
         ..EvalOptions::default()
     };
     let other_record = evaluate::<f64>(&moved, None, &cancel, &blind.of_record(), Tol::witness());
-    let mispaired = |ev: &Evaluation<geom_core::Dual64>| match ev.result(ids[0]) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
-            NodeErrorKind::Part { fault, .. } => fault.carried().is_some_and(|(_, refusal)| {
-                matches!(
-                    refusal.kind(),
-                    NodeErrorKind::RecordMispaired(RecordMispairing::Revision)
-                )
-            }),
-            _ => false,
-        },
-        _ => false,
-    };
+    let mispaired =
+        |ev: &Evaluation<geom_core::Dual64>| match crate::fixture::own_failure(ev, ids[0]) {
+            Some(e) => match &e.kind {
+                NodeErrorKind::Part { fault, .. } => fault.carried().is_some_and(|(_, refusal)| {
+                    matches!(
+                        refusal.kind(),
+                        NodeErrorKind::RecordMispaired(RecordMispairing::Revision)
+                    )
+                }),
+                _ => false,
+            },
+            None => false,
+        };
     let fresh = dual(&moved, None, &other_record);
-    assert!(mispaired(&fresh), "{:?}", fresh.result(ids[0]));
+    assert!(mispaired(&fresh), "{:?}", fresh.stand(ids[0]));
     let memo = dual(&moved, Some(&prior), &other_record);
     assert_eq!(memo.reused, 0, "the moved instance re-runs");
     assert!(
         mispaired(&memo),
         "the prior's row is not the record's build: {:?}",
-        memo.result(ids[0])
+        memo.stand(ids[0])
     );
 }
 
@@ -547,10 +545,7 @@ fn an_unmoved_instance_is_not_a_memo_hit_where_its_part_row_was_rebuilt() {
     };
     let honest = evaluate::<f64>(&doc, None, &cancel, &opts.of_record(), Tol::witness());
     let prior = dual(None, &honest, &opts);
-    assert!(
-        matches!(prior.result(ids[0]), Some(NodeResult::Ok(_))),
-        "the prior builds the part"
-    );
+    assert!(prior.usable(ids[0]).is_ok(), "the prior builds the part");
     let other = part(label, 0.0, 2.0);
     let blind = EvalOptions {
         resolver: Some(Arc::new(PinBlind(BTreeMap::from([(other.id(), other)])))),
@@ -562,8 +557,8 @@ fn an_unmoved_instance_is_not_a_memo_hit_where_its_part_row_was_rebuilt() {
     let memo = dual(Some(&prior), &other_record, &opts);
     assert_eq!(memo.part_evaluations, 1, "the part is rebuilt");
     assert_eq!(memo.reused, 0, "the instance re-runs");
-    match memo.result(ids[0]) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
+    match crate::fixture::own_failure(&memo, ids[0]) {
+        Some(e) => match &e.kind {
             NodeErrorKind::Part { fault, .. } => assert!(
                 fault.carried().is_some_and(|(_, refusal)| matches!(
                     refusal.kind(),
@@ -573,7 +568,7 @@ fn an_unmoved_instance_is_not_a_memo_hit_where_its_part_row_was_rebuilt() {
             ),
             other => panic!("expected a Part refusal, got {other:?}"),
         },
-        other => panic!("expected a failed instance, got {other:?}"),
+        None => panic!("expected a failed instance, got {:?}", memo.stand(ids[0])),
     }
 
     // (b) The run's resolver agrees with the record, both other than the
@@ -583,14 +578,14 @@ fn an_unmoved_instance_is_not_a_memo_hit_where_its_part_row_was_rebuilt() {
     assert_eq!(agreeing.reused, 0, "the instance re-runs");
     let fresh = dual(None, &other_record, &blind);
     assert_eq!(
-        format!("{:?}", agreeing.result(ids[0])),
-        format!("{:?}", fresh.result(ids[0])),
+        format!("{:?}", agreeing.stand(ids[0])),
+        format!("{:?}", fresh.stand(ids[0])),
         "the instance reads the content the record and the run read"
     );
     assert!(
-        matches!(agreeing.result(ids[0]), Some(NodeResult::Ok(_))),
+        agreeing.usable(ids[0]).is_ok(),
         "{:?}",
-        agreeing.result(ids[0])
+        agreeing.stand(ids[0])
     );
 }
 
@@ -704,8 +699,8 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
     let ev = run(&doc, &opts);
     assert_eq!(ev.part_evaluations, 1, "the second instance is a cache hit");
     let log = |id: RecipeNodeId| {
-        ev.result(id)
-            .and_then(NodeResult::value)
+        ev.usable(id)
+            .ok()
             .expect("the instance evaluates")
             .verdicts
             .clone()
@@ -717,9 +712,8 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
     let part_doc = part("asm2a-vlog-part", 0.0, 1.0);
     let direct = run(&part_doc, &EvalOptions::default());
     let direct_total: usize = direct
-        .nodes
-        .values()
-        .filter_map(NodeResult::value)
+        .stands()
+        .filter_map(|(_, stand)| stand.ok()?.value())
         .map(|v| v.verdicts.len())
         .sum();
     assert_eq!(
@@ -738,7 +732,7 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
     // stands in its space (`session_box_reach`). 826 is the part's, on its own nodes — its
     // profile's pre-pass on the Profile node's log, then what the second
     // pass the `f64` lane skips decides, logged in its place
-    // (`editor_core::ProfileLane`). Its placement's stand is the
+    // (`editor_core::eval::ProfileLane`). Its placement's stand is the
     // identity bundle, placed by no map, which decides nothing.
     // Each validation of the part's own box re-certifies its edges,
     // where limb 2's distance bound (`ssi_hull_sup`, C2) adds 24 = 12 box
@@ -842,7 +836,7 @@ fn row3_instance_qualified_names_round_trip_persistence() {
         DocEdit::SetAppearance {
             body: read,
             name: name.clone(),
-            attr: editor_core::Attr::Color(editor_core::Rgba8 {
+            attr: editor_core::appearance::Attr::Color(editor_core::appearance::Rgba8 {
                 r: 1,
                 g: 2,
                 b: 3,
@@ -1027,8 +1021,8 @@ fn row5d_multi_solid_part_instantiates_since_asm_2b() {
     let opts = with_resolver(store);
     let (doc, ids) = placed_assembly("asm2a-r5d-asm", &[doc_ref], &opts);
     let ev = run(&doc, &opts);
-    match ev.result(ids[0]) {
-        Some(NodeResult::Ok(_)) => assert_eq!(
+    match ev.stand(ids[0]) {
+        Ok(editor_core::Stand::Value(_)) => assert_eq!(
             copies_body(&ev, ids[0]).solids().count(),
             2,
             "both of the part's solids arrive"
@@ -1160,7 +1154,7 @@ fn row6_a_part_instanced_three_times_is_evaluated_once_under_the_parallel_map() 
         );
         for &id in &ids {
             assert!(
-                matches!(ev.result(id), Some(NodeResult::Ok(_))),
+                ev.usable(id).is_ok(),
                 "{threads} thread(s): instance {} evaluates",
                 id.0
             );
@@ -1190,9 +1184,9 @@ fn row6_a_faulted_part_is_asked_again_on_the_next_run() {
         "the faulted row was carried rather than asked again"
     );
     assert!(
-        matches!(served.result(ids[0]), Some(NodeResult::Ok(_))),
+        served.usable(ids[0]).is_ok(),
         "the instance takes the part the seam now serves: {:?}",
-        served.result(ids[0])
+        served.stand(ids[0])
     );
 }
 
@@ -1265,9 +1259,9 @@ fn root_cause(kind: &NodeErrorKind) -> Option<(&NodeErrorKind, String)> {
 
 /// The failure `node` raised.
 fn failure(ev: &Evaluation<f64>, node: RecipeNodeId) -> &NodeErrorKind {
-    match ev.result(node) {
-        Some(NodeResult::Failed(e)) => &e.kind,
-        other => panic!("expected a failed node, got {other:?}"),
+    match crate::fixture::own_failure(ev, node) {
+        Some(e) => &e.kind,
+        None => panic!("expected a failed node, got {:?}", ev.stand(node)),
     }
 }
 
@@ -1447,9 +1441,12 @@ fn a_depth_three_chain_keeps_every_level_and_its_document() {
     );
     let p3 = placed_nominally(p3, p3_root).0;
     let p3_ev = run(&p3, &EvalOptions::default());
-    let p3_own = match p3_ev.result(p3_root) {
-        Some(NodeResult::Failed(e)) => e.spoken(&p3, &p3_ev),
-        other => panic!("p3's extrude refuses on its own: {other:?}"),
+    let p3_own = match crate::fixture::own_failure(&p3_ev, p3_root) {
+        Some(e) => e.spoken(&p3, &p3_ev),
+        None => panic!(
+            "p3's extrude refuses on its own: {:?}",
+            p3_ev.stand(p3_root)
+        ),
     };
     let r3 = store.insert(p3, tol);
     // Each wrapper's instance is pinned to the world: a part delivers
@@ -1586,11 +1583,12 @@ fn poisoned_part(label: &str) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 /// `node`'s own refusal line, as `doc`'s own tree draws it.
 fn own_line(doc: &ProfileDoc, node: RecipeNodeId, opts: &EvalOptions) -> String {
     let ev = run(doc, opts);
-    match ev.result(node) {
-        Some(NodeResult::Failed(e)) => e.spoken(doc, &ev).to_string(),
-        other => panic!(
-            "node {} refuses on its own: {other:?}",
-            test_utils::refusal::tag(node.0.digest())
+    match crate::fixture::own_failure(&ev, node) {
+        Some(e) => e.spoken(doc, &ev).to_string(),
+        None => panic!(
+            "node {} refuses on its own: {:?}",
+            test_utils::refusal::tag(node.0.digest()),
+            ev.stand(node)
         ),
     }
 }
@@ -1862,7 +1860,7 @@ fn a_symbolic_run_builds_a_part_and_the_door_leaves_a_row_on_one_unreplayed() {
         assert!(
             ev.value(union).is_some(),
             "the union over two part instances builds at Sym: {:?}",
-            ev.result(union)
+            ev.stand(union)
         );
     });
     for resolver in [None, opts.resolver.as_ref()] {
@@ -1977,9 +1975,9 @@ fn a_run_canceled_in_the_census_places_nothing() {
         "the token fired in the census pass"
     );
     assert!(
-        canceled.nodes.is_empty(),
+        canceled.stands().next().is_none(),
         "no node ran: {:?}",
-        canceled.nodes.keys()
+        canceled.stands().map(|(id, _)| id).collect::<Vec<_>>()
     );
 }
 
@@ -1996,7 +1994,7 @@ fn review_probe_a_part_fault_keeps_the_parts_mention() {
     let (doc, ids) = assembly("review-probe-asm", &[part_ref]);
     let opts = with_resolver(store);
     let ev = run(&doc, &opts);
-    let Some(NodeResult::Failed(e)) = ev.result(ids[0]) else {
+    let Some(e) = crate::fixture::own_failure(&ev, ids[0]) else {
         panic!("the instance fails");
     };
     let said = e.spoken(&doc, &ev);

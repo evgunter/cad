@@ -11,9 +11,10 @@ use test_utils::refusal::tagged;
 
 use editor_core::NodeStanding;
 use editor_core::{
-    BooleanValue, CancelToken, CapEnd, DocumentId, EntityKey, EntityKind, EntityRef, EvalOptions,
-    Evaluation, HitTestError, Node, PickHit, ProfileDoc, RecipeNodeId, Resolution, RoleSeg, RunCtx,
-    SplitSide, StableName, UnnamedEntity, ValuePayload, body_name, entity_name, evaluate,
+    BooleanValue, CancelToken, CapEnd, DocumentId, EntityKind, EvalOptions, Evaluation,
+    HitTestError, Node, PickHit, ProfileDoc, RecipeNodeId, Resolution, RoleSeg, RunCtx, SplitSide,
+    StableName, UnnamedEntity, ValuePayload, evaluate, names::EntityKey, names::EntityRef,
+    resolve::body_name, resolve::entity_name,
 };
 use fixture::{ang, die, insert, len, on_frame};
 use geom_core::Tol;
@@ -66,8 +67,8 @@ fn assert_total(doc: &editor_core::ProfileDoc, ev: &Evaluation<f64>) -> usize {
         // A family of bodies: the bodies its read gathers, member `i` at
         // body `i`.
         let gathered: Vec<Option<editor_core::Framed<f64>>>;
-        let bodies = match ev.result(node) {
-            Some(editor_core::NodeResult::Members(family)) if family.of_bodies() => {
+        let bodies = match ev.stand(node) {
+            Ok(editor_core::Stand::Family(family)) if family.of_bodies() => {
                 gathered = fixture::gathered(ev, node);
                 gathered
                     .iter()
@@ -98,10 +99,10 @@ fn assert_total(doc: &editor_core::ProfileDoc, ev: &Evaluation<f64>) -> usize {
                     .unwrap_or_else(|| panic!("no read holds {ent:?} at {node:?}"));
                 let table = ev.table(var).expect("the read's table");
                 match table.lookup(name) {
-                    Some(editor_core::Entry::Unique(r)) => {
+                    Some(editor_core::names::Entry::Unique(r)) => {
                         assert_eq!(*r, at, "table round trip moved {name:?}");
                     }
-                    Some(editor_core::Entry::Tied(c)) => {
+                    Some(editor_core::names::Entry::Tied(c)) => {
                         assert!(c.contains(&at), "tie row lost {name:?}");
                     }
                     None => panic!("reverse row without forward row for {name:?}"),
@@ -221,7 +222,7 @@ fn inversion_is_total_on_boolean_split_revolve_and_pattern() {
         assert!(
             ev.built(id).is_ok(),
             "corpus node {id:?} failed: {:?}",
-            ev.nodes.get(&id)
+            ev.stand(id)
         );
     }
     let checked = assert_total(&doc, &ev);
@@ -291,7 +292,7 @@ fn unusable_nodes_refuse_typed_and_unnamed_is_loud() {
         .unwrap()
         .iter()
         .find_map(|(_, e)| match e {
-            editor_core::Entry::Unique(r) if matches!(r.key, EntityKey::Face(_)) => Some(*r),
+            editor_core::names::Entry::Unique(r) if matches!(r.key, EntityKey::Face(_)) => Some(*r),
             _ => None,
         })
         .unwrap();

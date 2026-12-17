@@ -1799,7 +1799,6 @@ parametric rather than opaque.
 
 ```
 use pncad::prelude::*;
-use pncad::document::NodeResult;
 
 let tol = Tol::witness();
 // Author a plate with a round hole. Both the outline and the hole
@@ -1838,9 +1837,7 @@ assert_eq!(ev.recomputed, 2); // the profile, the plate
 assert_eq!(ev.reused, 0);
 
 // Reach the body the same way the export door does.
-let NodeResult::Ok(value) = ev.result(plate).expect("the node is live") else {
-    panic!("the plate evaluated");
-};
+let value = ev.usable(plate).expect("the plate evaluated");
 let ValuePayload::Body(body) = &value.payload else {
     panic!("an extrude yields a body");
 };
@@ -1947,7 +1944,7 @@ one identifier) with a `VarNameFault`:
 
 ```
 use pncad::prelude::*;
-use pncad::document::{Bodies, BodyRead, BooleanValue, Coord, EditError, NodeResult, Operand, Placed, TargetAxis};
+use pncad::document::{Bodies, BodyRead, BooleanValue, Coord, EditError, Operand, Placed, TargetAxis};
 
 let tol = Tol::witness();
 let lit = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
@@ -2013,9 +2010,7 @@ let (next, solid) = insert(&doc, Node::Union {
 doc = next;
 
 let volume = |ev: &Evaluation<f64>, node: RecipeNodeId| {
-    let NodeResult::Ok(value) = ev.result(node).expect("the node is live") else {
-        panic!("the solid evaluated");
-    };
+    let value = ev.usable(node).expect("the solid evaluated");
     let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
         panic!("a union yields a body");
     };

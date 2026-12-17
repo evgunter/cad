@@ -480,7 +480,7 @@ pub(crate) fn tightened<T: SolveScalar>(pose: PoseValue<T>) -> PoseValue<T> {
 /// placement's values chart on its target space's axes, so it is
 /// coupled to the node defining that space: two copies placed into the
 /// world share the world.
-pub fn relative_freedom_components<P: crate::ProfilePayload>(
+pub fn relative_freedom_components<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
 ) -> Vec<Vec<RecipeNodeId>> {
     let mut adjacency: BTreeMap<RecipeNodeId, BTreeSet<RecipeNodeId>> = BTreeMap::new();

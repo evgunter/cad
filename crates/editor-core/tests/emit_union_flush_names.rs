@@ -24,8 +24,8 @@ use crate::emit_union_rim_piece_ranks::{Case, cases, runs, signature};
 use crate::fixture::{face_vertices, insert, table};
 
 use editor_core::{
-    EntityKey, EntityKind, Entry, Evaluation, NameTable, Node, NodeErrorKind, RecipeNodeId,
-    RoleSeg, StableName, VarId,
+    EntityKind, Evaluation, NameTable, Node, NodeErrorKind, RecipeNodeId, RoleSeg, StableName,
+    VarId, names::EntityKey, names::Entry,
 };
 
 /// The member faces a published face name cites, each with the read it
@@ -78,7 +78,7 @@ fn member_vertices_hold(ev: &Evaluation<f64>, union: RecipeNodeId, at: &str) -> 
         };
         let mut cited = BTreeSet::new();
         for f in body.faces_of_vertex(v).unwrap() {
-            if let Some(fname) = t.name_of(&editor_core::EntityRef {
+            if let Some(fname) = t.name_of(&editor_core::names::EntityRef {
                 body: 0,
                 key: EntityKey::Face(f),
             }) {
@@ -112,7 +112,7 @@ fn member_vertices_hold(ev: &Evaluation<f64>, union: RecipeNodeId, at: &str) -> 
             (point(&body, v) - point(&mbody, w)).norm() < 1e-9
                 && mbody.faces_of_vertex(w).unwrap().into_iter().any(|g| {
                     mtable
-                        .name_of(&editor_core::EntityRef {
+                        .name_of(&editor_core::names::EntityRef {
                             body: 0,
                             key: EntityKey::Face(g),
                         })
@@ -155,7 +155,7 @@ fn seam_sides_hold(ev: &Evaluation<f64>, union: RecipeNodeId, at: &str) -> usize
         let faces: Vec<StableName> = faces_of(&body, k)
             .iter()
             .map(|&f| {
-                t.name_of(&editor_core::EntityRef {
+                t.name_of(&editor_core::names::EntityRef {
                     body: 0,
                     key: EntityKey::Face(f),
                 })
@@ -227,7 +227,7 @@ fn faces_are_parents(ev: &Evaluation<f64>, union: RecipeNodeId, at: &str) -> usi
                 !shared,
                 "{at}: {face:?} is bare, though another face lists a member face it lists"
             ),
-            [RoleSeg::Fragment(editor_core::Qualifier::Borders(v))] => {
+            [RoleSeg::Fragment(editor_core::names::Qualifier::Borders(v))] => {
                 assert!(
                     shared,
                     "{at}: {face:?} is a fragment, though it alone lists each member face it lists"
@@ -514,7 +514,7 @@ fn a_cut_a_covered_face_meets_is_one_divider_in_every_order() {
         .iter()
         .filter(|n| {
             matches!(n.path.as_slice(),
-                [RoleSeg::Merged(set), RoleSeg::Fragment(editor_core::Qualifier::Borders(_))]
+                [RoleSeg::Merged(set), RoleSeg::Fragment(editor_core::names::Qualifier::Borders(_))]
                     if set.len() == 2)
         })
         .count();
@@ -522,7 +522,7 @@ fn a_cut_a_covered_face_meets_is_one_divider_in_every_order() {
         .iter()
         .filter(|n| {
             matches!(n.path.as_slice(),
-                [RoleSeg::From { of, .. }, RoleSeg::Fragment(editor_core::Qualifier::Borders(_))]
+                [RoleSeg::From { of, .. }, RoleSeg::Fragment(editor_core::names::Qualifier::Borders(_))]
                     if matches!(of.path.as_slice(), [RoleSeg::Cap(editor_core::CapEnd::End)]))
         })
         .count();
@@ -599,7 +599,7 @@ fn a_boss_on_one_piece_of_a_covered_face_is_cited_in_no_order() {
         for n in names {
             if let [
                 ..,
-                RoleSeg::Fragment(editor_core::Qualifier::Borders(walls)),
+                RoleSeg::Fragment(editor_core::names::Qualifier::Borders(walls)),
             ] = n.path.as_slice()
             {
                 assert!(

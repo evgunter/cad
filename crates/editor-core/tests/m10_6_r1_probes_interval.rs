@@ -58,8 +58,7 @@ use editor_core::stackup::stackup;
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, CapEnd, ClearanceBounds, Dimension,
     Distribution, DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, MeasurePrimitive, Node,
-    NodeResult, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SitedRef, UnitSym, ValuePayload,
-    VarName,
+    ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SitedRef, UnitSym, ValuePayload, VarName,
 };
 use geom_core::Tol;
 use topo::clearance::{Budgets, Side, min_separation};
@@ -123,8 +122,8 @@ fn assertion_verdict<T: topo::AtRestPolicy + geom_core::Decide>(
     ev: &editor_core::Evaluation<T>,
     node: RecipeNodeId,
 ) -> AssertionVerdict<T> {
-    match ev.result(node) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    match ev.usable(node) {
+        Ok(v) => match &v.payload {
             ValuePayload::Assertion(a) => a.clone(),
             other => panic!("node {} is a {}", node.0, other.kind_name()),
         },
@@ -236,7 +235,7 @@ fn true_notch_clearance() -> f64 {
 fn the_notch_clearance_records_none_of_the_engines_region_readings() {
     let n = notch_nodes(0.2, AssertionRelation::AtLeast);
     let ev = eval_over::<geom_core::Interval>(&n.doc, None);
-    let Some(NodeResult::Ok(v)) = ev.result(n.assertion) else {
+    let Ok(v) = ev.usable(n.assertion) else {
         panic!("the clearance node evaluated");
     };
     let region = |name: &str| {
@@ -322,8 +321,8 @@ fn a_convex_pair_brackets_the_built_gap_at_every_budget() {
         1.0,
     );
     let ev = eval_over::<geom_core::Interval>(&r.doc, None);
-    let body = |n: RecipeNodeId| match ev.result(n) {
-        Some(NodeResult::Ok(v)) => match &v.payload {
+    let body = |n: RecipeNodeId| match ev.usable(n) {
+        Ok(v) => match &v.payload {
             ValuePayload::Body(body) => body,
             _ => panic!("a body"),
         },
@@ -395,7 +394,7 @@ fn a_body_against_itself_meets_itself_at_zero_clearance() {
         2.0,
     );
     let ev = eval_over::<geom_core::Interval>(&r.doc, None);
-    let Some(NodeResult::Ok(v)) = ev.result(solid) else {
+    let Ok(v) = ev.usable(solid) else {
         panic!("evaluated")
     };
     let ValuePayload::Body(body) = &v.payload else {

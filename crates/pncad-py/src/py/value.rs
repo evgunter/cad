@@ -1769,8 +1769,9 @@ impl Evaluation {
         };
         if let Some(family) = self
             .inner
-            .result(node.0)
-            .and_then(d::NodeResult::family)
+            .stand(node.0)
+            .ok()
+            .and_then(d::Stand::family)
             .and_then(|family| Value::family(family, *node))
         {
             return Ok(family);
