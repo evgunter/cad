@@ -61,6 +61,7 @@ pub mod carrier_resolution;
 pub mod certify;
 pub mod chart_image;
 pub mod chart_singularity;
+pub mod contact;
 pub mod conic_bend;
 pub mod curvature_arm;
 pub mod curve_face;

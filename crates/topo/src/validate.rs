@@ -3871,6 +3871,10 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Stand
             "its surfaces' normals change from agreeing to opposing along it, where its \
              description says they are tangent all along it"
         }
+        CertifyError::ContactTurns { .. } => {
+            "its faces cross along part of it and touch, or cross the other way, along the rest, \
+             where its description says they meet one way all along it"
+        }
         CertifyError::ArmCollapsed { .. } => {
             concat!("it is not ", geom_brep::dihedral_arm_clause!())
         }
@@ -3998,7 +4002,8 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Stand
             // (`PlaneNurbsRefusal::ending`, `AnalyticRung3Refusal::ending`).
             | CertifyError::PlaneNurbs(_)
             | CertifyError::AnalyticRung3(_)
-            | CertifyError::TangentOrientationFlips { .. } => {
+            | CertifyError::TangentOrientationFlips { .. }
+            | CertifyError::ContactTurns { .. } => {
                 unreachable!("a refusal whose ending its own type gives always has one")
             }
         },

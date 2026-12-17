@@ -249,6 +249,7 @@ fn certified<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let (ca, cb) = (cache(ka), cache(kb));
     geom_brep::analytic_row_contact(
         [(ka, &surfaces[ka], &ca), (kb, &surfaces[kb], &cb)],
+        &row.carrier,
         geom_brep::edge_extent_inf(&row.carrier, t0, t1),
         band(),
     )

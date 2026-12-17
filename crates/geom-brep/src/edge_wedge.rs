@@ -517,6 +517,12 @@ impl<T: Decide> SideImage<T> {
         }
     }
 
+    /// The image on the walk's own carrier's parameter, where it is one:
+    /// what the contact reader compares the faces' charts along.
+    fn on_carrier(&self) -> Option<&crate::Pcurve<T>> {
+        self.own.is_none().then_some(&self.pcurve)
+    }
+
     /// **The image's boxes of `span` on the chart**
     /// ([`crate::Pcurve::chart_box`]), a tree of boxes: each wrapped
     /// piece meets the box over the inner arc through the joining box at
@@ -716,22 +722,16 @@ fn read_stations<'a, T: Decide>(
 /// The faces read at a station, with its sample: two entries for one
 /// station where it lies on a line a spline face's normal may break
 /// across ([`WedgeWalk::faces_at`]).
-type StationRead<'f, T> = (u32, Station<T>, [FaceJet<'f, T>; 2]);
+pub(crate) type StationRead<'f, T> = (u32, Station<T>, [FaceJet<'f, T>; 2]);
 
 impl<T: Decide> WedgeWalk<'_, T> {
-    /// **What the stations' reading certifies of the whole walk.** A
-    /// station's reading proves what it sees there: a sign or class that
-    /// changes between stations is mixed, a lamina is one, an escalation
-    /// is the station's. Beside analytic faces alone the stations'
-    /// reading stands. Beside a spline face a crease the stations agree on
-    /// is a class of the whole walk only where the faces' normal bounds
-    /// carry its sign across every span between them ([`Self::covers`]),
-    /// and otherwise escalates at [`WedgeRung::Span`]. A seam or a wedge
-    /// end there escalates at [`WedgeRung::Span`], unread, whatever the
-    /// bounds: a bound on how far the normals turn from a station read
-    /// smooth does not hold the dihedral within the band between stations,
-    /// which is what a tangency of the whole span is
-    /// (`work/embedsmooth/a-tangency-beside-a-spline-face-is-not-carried-across-its-spans.md`).
+    /// **What the stations' reading certifies of the whole walk** (C7):
+    /// the stations refute, and one reader of the faces' contact over the
+    /// whole walk establishes ([`Self::contact_class`]). A sign or class
+    /// that changes between stations is mixed, a lamina is one, an
+    /// escalation is the station's. A crease or a tangency the stations
+    /// agree on stands only where the reader proves that class over the
+    /// whole walk.
     fn spanned(
         &self,
         verdict: WedgeVerdict,
@@ -739,27 +739,94 @@ impl<T: Decide> WedgeWalk<'_, T> {
         reach: crate::ReachBounds<'_, T>,
         band: Band,
     ) -> WedgeVerdict {
-        let spline_beside = self.plus.surface.spline_chart().is_some()
-            || self.minus.surface.spline_chart().is_some();
-        match verdict {
-            WedgeVerdict::Crease { .. } if spline_beside => {
-                match self.covers(stations, reach, band) {
-                    Ok(()) => verdict,
-                    Err(cause) => WedgeVerdict::InBand(cause),
+        let tangency = match verdict {
+            WedgeVerdict::Crease { .. } => false,
+            WedgeVerdict::Seam { .. } | WedgeVerdict::End { .. } => true,
+            verdict => return verdict,
+        };
+        match self.contact_class(tangency, stations, reach, band) {
+            Ok(None) => verdict,
+            Ok(Some(raw)) => match verdict {
+                WedgeVerdict::Crease { convexity, .. } if convexity == self.convexity_of(raw) => {
+                    verdict
                 }
-            }
-            WedgeVerdict::Seam { .. } | WedgeVerdict::End { .. } if spline_beside => {
-                WedgeVerdict::InBand(WedgeEscalation::at(
+                _ => WedgeVerdict::InBand(WedgeEscalation::at(
                     WedgeRung::Span,
-                    crate::dihedral_side::unread("wedge_chart_span", band),
-                ))
+                    crate::dihedral_side::unread("wedge_contact_stations", band),
+                )),
+            },
+            Err(WedgeRefusal::Mixed(mixed)) => WedgeVerdict::Mixed(mixed),
+            Err(WedgeRefusal::InBand(cause)) => WedgeVerdict::InBand(cause),
+        }
+    }
+
+    /// The convexity a crossing of raw sign `raw` reads (in the faces'
+    /// chart normals and the carrier's direction): each normal turned
+    /// outward by its face's sense, as [`crate::Corner::convexity`] reads
+    /// a station.
+    fn convexity_of(&self, raw: NonzeroSign) -> Convexity {
+        let outward = self.plus.sense == self.minus.sense;
+        match (raw, outward) {
+            (NonzeroSign::Positive, true) | (NonzeroSign::Negative, false) => Convexity::Convex,
+            _ => Convexity::Concave,
+        }
+    }
+
+    /// **The one reading of the walk's contact class over its whole
+    /// span** (C7, [`crate::contact`]), for the class its stations agree
+    /// on (`tangency`, else a crease): the identity means the faces and
+    /// the carrier admit ([`crate::contact::contact_over`]), chosen by the
+    /// geometry and never by that class, and where neither reaches, a
+    /// crease's turn bound ([`Self::covers`]). `Ok(Some(raw))` is a
+    /// crossing the identity proved, with its sign in the faces' chart
+    /// normals and the carrier's direction, for the caller to set against
+    /// its stations'; `Ok(None)` the stations' class proved over the walk
+    /// with nothing more to compare (a touch, or a crease the bound
+    /// carried).
+    ///
+    /// # Errors
+    ///
+    /// [`WedgeRefusal::Mixed`] where the reader finds the contact turning
+    /// inside the walk ([`MixedStations::Turn`]); [`WedgeRefusal::InBand`]
+    /// at [`WedgeRung::Span`] where it decides the class the stations did
+    /// not, or nothing: a tangency no identity reaches is unread.
+    pub(crate) fn contact_class(
+        &self,
+        tangency: bool,
+        stations: &[StationRead<'_, T>],
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> Result<Option<NonzeroSign>, WedgeRefusal> {
+        use crate::contact::Contact;
+        let span = |cause| WedgeRefusal::InBand(WedgeEscalation::at(WedgeRung::Span, cause));
+        let arms = stations_arms(stations, reach);
+        let image = |k: usize| self.images[k].as_ref().and_then(SideImage::on_carrier);
+        let read = crate::contact::contact_over(
+            [(self.plus.surface, image(0)), (self.minus.surface, image(1))],
+            self.carrier,
+            self.span,
+            arms,
+            band,
+        );
+        match read {
+            None if tangency => Err(span(crate::dihedral_side::unread("wedge_chart_span", band))),
+            None => self.covers(stations, reach, band).map(|()| None).map_err(WedgeRefusal::InBand),
+            Some(Err(cause)) => Err(span(cause)),
+            Some(Ok(Contact::Mixed { from, to, sign, .. })) => {
+                Err(WedgeRefusal::Mixed(MixedStations::Turn { from, to, sign }))
             }
-            verdict => verdict,
+            Some(Ok(Contact::Touching)) if tangency => Ok(None),
+            Some(Ok(Contact::Crossing(raw))) if !tangency => Ok(Some(raw)),
+            Some(Ok(_)) => Err(span(crate::dihedral_side::unread(
+                "wedge_contact_stations",
+                band,
+            ))),
         }
     }
 
     /// **Whether the faces' normals carry a crease's sign across every
-    /// span** ([`Self::spans`]). The stations read the sine of the
+    /// span** ([`Self::spans`]), the means for a crease no identity of
+    /// [`crate::contact`] reaches. The stations read the sine of the
     /// dihedral as `x = (n₊ × n₋)·τ̂`, the faces' unit normals at their
     /// own points of the edge (a spline face's on its image, an analytic
     /// face's at the carrier's) and the carrier's unit tangent, all unit
@@ -779,97 +846,209 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// bound ([`geom::carrier_speed::curvature_hi_over`],
     /// [`geom::carrier_speed::length_hi`]), so `cos φ ≥ 1 − Θ²/2` and
     /// `sin φ ≤ Θ`; and `Δn₊ + Δn₋` is the faces' turn over it
-    /// ([`Self::span_turn`]). The span keeps the larger of its stations'
+    /// ([`Self::span_turn`]). The span keeps the larger of its ends'
     /// bounds (one at an edge's end span), the least over a station's
-    /// reads, and where that is decided positive at the stations' least
-    /// arm (`"wedge_chart_span"`) the sine holds its sign over the span,
-    /// and with it the crease's class and turn.
+    /// reads, and where that is decided positive at the ends' least arm
+    /// (`"wedge_chart_span"`) the sine holds its sign over the span, and
+    /// with it the crease's class and turn.
     ///
     /// Each span is read on the ladder of the charts' cells
     /// ([`crate::CellResolution::LADDER`], [`geom_core::ladder::climb`]):
     /// one cell per knot-span cell first, finer pieces only where the
     /// coarser do not carry it, and past the second rung only where the
-    /// rung before bounded the turn at all.
+    /// rung before bounded the turn at all. A span the ladder does not
+    /// carry is halved: a station is read at its middle, which must read
+    /// the crease's sign definitely, and each half is carried on its own,
+    /// up to [`SPAN_HALVINGS`] times and [`SPAN_STATIONS`] new stations
+    /// over the walk.
     ///
     /// # Errors
     ///
-    /// [`WedgeRung::Span`] at the first span not carried, with its
-    /// margin, or unread where a face has no bound over the span.
+    /// [`WedgeRung::Span`] at the station of the first span not carried,
+    /// with its margin, or unread where a face has no bound over it; a
+    /// middle station's own escalation where its faces are not read.
     fn covers(
         &self,
         stations: &[StationRead<'_, T>],
         reach: crate::ReachBounds<'_, T>,
         band: Band,
     ) -> Result<(), WedgeEscalation> {
-        use geom_core::ladder::{Answering, Climb, Rung, climb};
-        let unread = || crate::dihedral_side::unread("wedge_chart_span", band);
-        // A station's sine, in magnitude, the part of `n₊ × n₋` square to
-        // the tangent, and the arm.
-        let reading = |station: &Station<T>, [f1, f2]: [FaceJet<'_, T>; 2]| {
-            let p = station.point();
-            let w = f1.normal(p).normalize().cross(f2.normal(p).normalize());
-            let x = w.dot(station.tangent().normalize());
-            let off = (w.dot(w) - x.powi(2)).max(T::zero()).sqrt();
-            (x.abs(), off, reach.folded(f1.arm(p)).folded(f2.arm(p)))
-        };
         let at = |sample: u32| {
             stations
                 .iter()
                 .filter(|&&(i, ..)| i == sample)
-                .map(|&(_, station, faces)| reading(&station, faces))
-                .reduce(|(x, o, a), (y, q, b)| (x.min(y), o.max(q), a.least(b)))
+                .map(|&(_, station, faces)| sine_reading(&station, faces, reach))
+                .reduce(SineReading::least)
         };
+        let mut budget = SPAN_STATIONS;
         for span in &self.spans() {
-            let [a, b] = span.ends;
-            let (ta, tb) = (a.param(), b.param());
-            let length = geom::carrier_speed::length_hi(self.carrier, ta, tb);
-            let carrier_turn =
-                geom::carrier_speed::curvature_hi_over(self.carrier, (ta.min(tb), ta.max(tb)))
-                    * length;
-            let ends: Vec<_> = span.read.iter().flatten().map(|&i| (i, at(i))).collect();
-            let (sample, held, arm) = match ends[..] {
-                [(i, Some((x, o, arm)))] => (i, [(x, o), (x, o)], arm),
-                [(i, Some((x, o, a))), (_, Some((y, q, b)))] => (i, [(x, o), (y, q)], a.least(b)),
-                _ => return Err(WedgeEscalation::at(WedgeRung::Span, unread())),
+            let reads = span.read.map(|i| i.and_then(at));
+            let Some(sample) = span.read.iter().flatten().next().copied() else {
+                return Err(WedgeEscalation::at(
+                    WedgeRung::Span,
+                    crate::dihedral_side::unread("wedge_chart_span", band),
+                ));
             };
-            let kept = |(x, off): (T, T)| kept_across(x, off, carrier_turn);
-            let carried = kept(held[0]).max(kept(held[1]));
-            // Whether the rung before bounded the faces' turn: past the
-            // second rung a span is cut finer only where it did, so a cell
-            // refused there (a normal not bounded from zero) is not cut
-            // again for nothing.
-            let mut bounded_before = true;
-            // any-climb: pin — a_spline_cylinder_bounds_its_rim_as_its_analytic_twin
-            let climbed = climb(
-                Answering::Any,
-                crate::CellResolution::LADDER.into_iter().enumerate(),
-                |(rung, resolution)| {
-                    if rung >= 2 && !bounded_before {
-                        return Rung::kept(unread());
-                    }
-                    let turn = self.span_turn(span, (resolution, length), band);
-                    bounded_before = turn.is_some();
-                    let Some(turn) = turn else {
-                        return Rung::kept(unread());
-                    };
-                    match crate::dihedral::decide_positive(
-                        "wedge_chart_span",
-                        Margin::levered(carried - turn, arm.below()),
-                        band,
-                    ) {
-                        Ok(()) => Rung::Answers(()),
-                        Err(cause) => Rung::kept(cause),
-                    }
-                },
-            );
-            let cause = match climbed {
-                Climb::Answered { .. } => continue,
-                Climb::Undecided(cause) => cause,
-                Climb::Passed => unread(),
-            };
-            return Err(WedgeEscalation::at(WedgeRung::Span, cause).at_station(sample));
+            self.carry(span.ends, reads, 0, &mut budget, reach, band)
+                .map_err(|e| e.at_station(sample))?;
         }
         Ok(())
+    }
+
+    /// [`Self::covers`] over one span `ends`, its ends read `reads` (an
+    /// edge's own end unread), halved at most `SPAN_HALVINGS − depth`
+    /// times more.
+    fn carry(
+        &self,
+        ends: [Station<T>; 2],
+        reads: [Option<SineReading<T>>; 2],
+        depth: u8,
+        budget: &mut usize,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> Result<(), WedgeEscalation> {
+        use geom_core::ladder::{Answering, Climb, Rung, climb};
+        let unread = || crate::dihedral_side::unread("wedge_chart_span", band);
+        let [a, b] = ends;
+        let (ta, tb) = (a.param(), b.param());
+        let length = geom::carrier_speed::length_hi(self.carrier, ta, tb);
+        let carrier_turn =
+            geom::carrier_speed::curvature_hi_over(self.carrier, (ta.min(tb), ta.max(tb)))
+                * length;
+        let (held, arm) = match reads {
+            [Some(r), None] | [None, Some(r)] => ([r, r], r.arm),
+            [Some(r), Some(s)] => ([r, s], r.arm.least(s.arm)),
+            [None, None] => return Err(WedgeEscalation::at(WedgeRung::Span, unread())),
+        };
+        let kept = |r: SineReading<T>| kept_across(r.x.abs(), r.off, carrier_turn);
+        let carried = kept(held[0]).max(kept(held[1]));
+        let span = WalkSpanEnds {
+            ends,
+            read: [None, None],
+        };
+        // Whether the rung before bounded the faces' turn: past the
+        // second rung a span is cut finer only where it did, so a cell
+        // refused there (a normal not bounded from zero) is not cut
+        // again for nothing.
+        let mut bounded_before = true;
+        // any-climb: pin — a_spline_cylinder_bounds_its_rim_as_its_analytic_twin
+        let climbed = climb(
+            Answering::Any,
+            crate::CellResolution::LADDER.into_iter().enumerate(),
+            |(rung, resolution)| {
+                if rung >= 2 && !bounded_before {
+                    return Rung::kept(unread());
+                }
+                let turn = self.span_turn(&span, (resolution, length), band);
+                bounded_before = turn.is_some();
+                let Some(turn) = turn else {
+                    return Rung::kept(unread());
+                };
+                match crate::dihedral::decide_positive(
+                    "wedge_chart_span",
+                    Margin::levered(carried - turn, arm.below()),
+                    band,
+                ) {
+                    Ok(()) => Rung::Answers(()),
+                    Err(cause) => Rung::kept(cause),
+                }
+            },
+        );
+        let cause = match climbed {
+            Climb::Answered { .. } => return Ok(()),
+            Climb::Undecided(cause) => cause,
+            Climb::Passed => unread(),
+        };
+        if depth >= SPAN_HALVINGS || *budget == 0 {
+            return Err(WedgeEscalation::at(WedgeRung::Span, cause));
+        }
+        *budget -= 1;
+        let middle = Station::on(self.carrier, geom::mid_param(ta, tb));
+        let faces = self
+            .faces_at(&middle, reach.below().length(), band)
+            .map_err(|stop| stop.escalation(band))?;
+        let read = faces
+            .into_iter()
+            .map(|faces| sine_reading(&middle, faces, reach))
+            .reduce(SineReading::least)
+            .unwrap_or_else(|| unreachable!("a station's faces are read in one pair at least"));
+        // The middle must read the crease's sign, the sign its ends read.
+        let reference = held[0].x;
+        crate::dihedral::decide_positive(
+            "wedge_chart_span",
+            Margin::levered(read.x * reference / reference.abs(), read.arm.below()),
+            band,
+        )
+        .map_err(|cause| WedgeEscalation::at(WedgeRung::Span, cause))?;
+        self.carry([a, middle], [reads[0], Some(read)], depth + 1, budget, reach, band)?;
+        self.carry([middle, b], [Some(read), reads[1]], depth + 1, budget, reach, band)
+    }
+}
+
+/// How many times [`WedgeWalk::covers`] halves one span it does not carry.
+const SPAN_HALVINGS: u8 = 6;
+
+/// How many middle stations [`WedgeWalk::covers`] reads over one walk.
+const SPAN_STATIONS: usize = 64;
+
+/// **A station's first-order reading for the turn bound**
+/// ([`WedgeWalk::covers`]): the sine `x = (n₊ × n₋)·τ̂` in the faces' chart
+/// normals, the part `off` of `n₊ × n₋` square to `τ̂`, and the arm.
+#[derive(Clone, Copy)]
+struct SineReading<'r, T: Real> {
+    x: T,
+    off: T,
+    arm: crate::ReachBounds<'r, T>,
+}
+
+impl<T: Decide> SineReading<'_, T> {
+    /// The weaker of two readings at one point: the smaller sine, the
+    /// larger part off the tangent, the lesser arm.
+    fn least(self, other: Self) -> Self {
+        Self {
+            x: (self.x.abs() - other.x.abs()).select_le_zero(self.x, other.x),
+            off: self.off.max(other.off),
+            arm: self.arm.least(other.arm),
+        }
+    }
+}
+
+/// The reading at `station` of its two faces.
+fn sine_reading<'r, T: Decide>(
+    station: &Station<T>,
+    [f1, f2]: [FaceJet<'_, T>; 2],
+    reach: crate::ReachBounds<'r, T>,
+) -> SineReading<'r, T> {
+    let p = station.point();
+    let w = f1.normal(p).normalize().cross(f2.normal(p).normalize());
+    let x = w.dot(station.tangent().normalize());
+    let off = (w.dot(w) - x.powi(2)).max(T::zero()).sqrt();
+    SineReading {
+        x,
+        off,
+        arm: reach.folded(f1.arm(p)).folded(f2.arm(p)),
+    }
+}
+
+/// **The arms the contact reader decides over**: a crossing at the least
+/// of the stations' folded arms, a touch at the greatest.
+fn stations_arms<T: Decide>(
+    stations: &[StationRead<'_, T>],
+    reach: crate::ReachBounds<'_, T>,
+) -> crate::contact::ContactArms<T> {
+    let arms: Vec<geom_core::Lever<T>> = stations
+        .iter()
+        .map(|&(_, station, faces)| sine_reading(&station, faces, reach).arm.below())
+        .collect();
+    let least = stations
+        .iter()
+        .map(|&(_, station, faces)| sine_reading(&station, faces, reach).arm)
+        .reduce(crate::ReachBounds::least)
+        .map_or_else(|| reach.below(), crate::ReachBounds::below);
+    let most = arms.into_iter().reduce(geom_core::Lever::max).unwrap_or(least);
+    crate::contact::ContactArms {
+        crossing: least,
+        touching: most,
     }
 }
 

@@ -761,6 +761,17 @@ pub enum CertifyError {
         /// The orientation reading there, as the classifier saw it.
         margin: MarginDiag,
     },
+    /// `Intersection`, `TangentIntersection` or a shared row: the one
+    /// reading of the faces' contact over the whole edge (C7,
+    /// [`crate::contact`]) decided it a crossing over one stretch and a
+    /// touch, or a crossing the other way, over the next, so the edge is
+    /// neither one crease nor one tangency along its whole span. A finding
+    /// about the description, not about the tolerance.
+    ContactTurns {
+        /// How the faces' contact turns, and where on the reader's cover
+        /// ([`crate::MixedStations::Turn`]).
+        turn: crate::MixedStations,
+    },
     /// A classification escalated: the margin landed in the sliver band
     /// or was poisoned (D4 ¶3's escalate-never-guess).
     ///
@@ -897,6 +908,42 @@ fn row_crossing_verdict<T: Decide>(
     };
     let margin = Margin::bound_levered(least, extent);
     crate::dihedral::decide_positive("shared_row_crossing", margin, band).map_err(escalated)
+}
+
+/// **An analytic pair's contact over its whole edge** (C7): the class
+/// the certificate's samples read, `tangency` or a crease, established by
+/// the one reading of the faces' contact over the edge
+/// ([`crate::dihedral::pair_contact_class`]).
+///
+/// # Errors
+///
+/// [`CertifyError::ContactTurns`] where the reading finds the contact
+/// turning along the edge; [`CertifyError::Escalated`] at
+/// [`CertCheck::Transversality`] for a crease, or
+/// [`CertCheck::TangentParallel`] for a touch, where it does not decide
+/// the class over the whole edge.
+fn edge_contact<T: Decide>(
+    [s1, s2]: [&Surface<T>; 2],
+    carrier: &geom::Curve3<T>,
+    span: (T, T),
+    tangency: bool,
+    reach: crate::ReachBounds<'_, T>,
+    band: Band,
+) -> Result<(), CertifyError> {
+    let check = if tangency {
+        CertCheck::TangentParallel
+    } else {
+        CertCheck::Transversality
+    };
+    match crate::dihedral::pair_contact_class(s1, s2, carrier, span, tangency, reach, band) {
+        Ok(_) => Ok(()),
+        Err(crate::WedgeRefusal::Mixed(turn)) => Err(CertifyError::ContactTurns { turn }),
+        Err(crate::WedgeRefusal::InBand(escalation)) => Err(CertifyError::Escalated {
+            check,
+            sample: NOT_A_SAMPLE,
+            cause: escalation.diag(),
+        }),
+    }
 }
 
 /// A shared row's certificate on `surface` refused: escalated or definite,
@@ -1209,6 +1256,10 @@ impl core::fmt::Display for CertifyError {
                  whole edge",
                 margin.readable()
             ),
+            Self::ContactTurns { turn } => write!(
+                f,
+                "{turn}: the edge is not one crease or one tangency along its whole span"
+            ),
             Self::TangentDriftUnargued { surface } => write!(
                 f,
                 "the tangent edge's circle is off the axis of its {surface:?} operand, where the \
@@ -1305,6 +1356,7 @@ impl CertifyError {
             | Self::TangentCertificateUnsupported
             | Self::TangentDriftUnargued { .. }
             | Self::TangentOrientationFlips { .. }
+            | Self::ContactTurns { .. }
             | Self::StatedInterval { .. }
             | Self::PeriodicView(_)
             | Self::Band(_) => return None,
@@ -1374,6 +1426,10 @@ impl CertifyError {
             })),
             Self::TangentOrientationFlips { .. } => Some(f(crate::recourse::End::Text(
                 TANGENT_ORIENTATION_FLIPS.into(),
+                Err(geom_core::ladder::Aborts),
+            ))),
+            Self::ContactTurns { .. } => Some(f(crate::recourse::End::Text(
+                CONTACT_TURNS.into(),
                 Err(geom_core::ladder::Aborts),
             ))),
             _ => self.incidence_read().map(|read| f(read.end())),
@@ -1611,6 +1667,12 @@ impl StatedSpan {
 const TANGENT_ORIENTATION_FLIPS: &str = "Recourse: the edge is not one tangency along its whole \
      span; split it where the surfaces' normals turn, or describe it by how the surfaces meet \
      there";
+
+/// [`CertifyError::ContactTurns`]'s ending, at every reading: the
+/// tolerance is not what refused, the description is.
+const CONTACT_TURNS: &str = "Recourse: the edge is not one crease or one tangency along its \
+     whole span; split it where the faces turn tangent, or describe each stretch by how the \
+     faces meet there";
 
 /// The subject a refusal of the edge's own stored interval tells its span
 /// decision of ([`CertifyError::IntervalNotForward`],
@@ -6406,6 +6468,17 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         }
     }
 
+    // ---- Intersection of two analytic surfaces: the stations above
+    // refute; the one reading of the faces' contact over the whole edge
+    // establishes the crease (C7, `edge_contact`). ----
+    if let Resolved::Intersection {
+        surfs: [(_, surf1), (_, surf2)],
+        ..
+    } = &resolved
+    {
+        edge_contact([surf1, surf2], &spec.carrier, (t0, t1), false, reach, band)?;
+    }
+
     // ---- TangentIntersection only: the span-wide jet statements.
     // Between samples the witness stands within ε of each surface by C2's
     // limb 2 against it, and the touch by one signed reading of the
@@ -6426,6 +6499,10 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         else {
             return Err(CertifyError::TangentCertificateUnsupported);
         };
+        // The samples above refute; the touch over the whole edge is the
+        // contact reader's (C7), which reaches every carrier this lane
+        // takes.
+        edge_contact([surf1, surf2], &spec.carrier, (t0, t1), true, reach, band)?;
         for surf in [surf1, surf2] {
             crate::edge_nurbs::tangent_witness_limb(&spec.carrier, (t0, t1), surf, band)
                 .map_err(CertifyError::AnalyticRung3)?;
@@ -6543,22 +6620,21 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
 
     // ---- Intersection under a shared row (D2's structural selector):
     // each wall's certificate of its own row image, limbs 1 and 2 on
-    // that chart (C2), and the row's contact class over the whole row.
-    // Two spline walls cross definitely along it; two analytic walls
-    // cross or touch along all of it (`row_contact`). No limb 3: the
-    // row is the curve. ----
+    // that chart (C2), and the row's contact class over the whole row:
+    // the walls cross or touch along all of it, read by the one reader
+    // of an edge's contact (`row_contact`). Two spline walls whose rows
+    // that reader does not reach (their nets differ along the row) are
+    // read as a crease only, by the chart speeds' turn bound. No limb 3:
+    // the row is the curve. ----
     if let Resolved::SharedRow { walls } = &resolved {
         // An analytic row is read clear of its chart's singular points
-        // first: past one, its image certificate reads a chart the
-        // contact reading's premise does not hold on.
-        let rows = if walls[0].1.spline_chart().is_none() {
-            let row = |(key, wall, image): &(SurfaceKey, Surface<T>, Pcurve<T>)| {
-                crate::row_contact::row_clear_of_singularities(*key, wall, image, (t0, t1), band)
-            };
-            Some([row(&walls[0])?, row(&walls[1])?])
-        } else {
-            None
-        };
+        // first: past one, its image certificate reads a chart whose
+        // normal the contact reading's premise does not hold on.
+        if walls[0].1.spline_chart().is_none() {
+            for (key, wall, image) in walls {
+                crate::row_contact::row_clear_of_singularities(*key, wall, image, (t0, t1), band)?;
+            }
+        }
         for (key, wall, image) in walls {
             let cache = crate::pcurve_cache::PcurveCache::certify(
                 image.clone(),
@@ -6573,8 +6649,18 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             max_residual = max_residual.max(on_locus.abs()).max(hull.abs());
         }
         let [(_, a, image_a), (_, b, image_b)] = walls;
-        match (a.spline_chart(), b.spline_chart()) {
-            (Some(a), Some(b)) => {
+        let read = crate::row_contact::row_contact(
+            [(a, image_a), (b, image_b)],
+            &spec.carrier,
+            (t0, t1),
+            extent,
+            band,
+        );
+        match (read, a.spline_chart(), b.spline_chart()) {
+            (Some(read), ..) => {
+                read?;
+            }
+            (None, Some(a), Some(b)) => {
                 crate::edge_nurbs::row_transversality(
                     (t0, t1),
                     (a, image_a),
@@ -6614,19 +6700,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 )?;
                 row_crossing_verdict(crossing, extent, band)?;
             }
-            // Both analytic: the resolution admits no mixed pair, and
-            // the rows were read clear of their singular points above.
-            _ => {
-                let Some([ra, rb]) = rows else {
-                    return Err(CertifyError::Unimplemented);
-                };
-                crate::row_contact::read_contact(
-                    [(a, image_a, ra), (b, image_b, rb)],
-                    (t0, t1),
-                    extent,
-                    band,
-                )?;
-            }
+            // Both analytic: every analytic chart's row is a line or a
+            // conic, which the reader reaches.
+            (None, ..) => return Err(CertifyError::Unimplemented),
         }
     }
 

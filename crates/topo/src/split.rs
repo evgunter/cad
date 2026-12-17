@@ -207,7 +207,9 @@ impl<T: Decide> Body<T> {
                 geom_brep::MustCarryRung::Bend => {
                     EulerOpError::SplitSmoothBendEscalated { edge, diag }
                 }
-                geom_brep::MustCarryRung::Arm | geom_brep::MustCarryRung::Wedge => {
+                geom_brep::MustCarryRung::Arm
+                | geom_brep::MustCarryRung::Wedge
+                | geom_brep::MustCarryRung::Span => {
                     EulerOpError::SplitSmoothEscalated { edge, diag }
                 }
             }

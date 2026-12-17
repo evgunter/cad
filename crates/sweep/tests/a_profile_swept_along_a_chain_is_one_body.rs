@@ -134,6 +134,7 @@ fn contact<T: Decide>(body: &Body<T>, edge: topo::EdgeKey) -> RowContact {
             (ka, body.get_surface(ka).unwrap(), &ca),
             (kb, body.get_surface(kb).unwrap(), &cb),
         ],
+        &spec.carrier,
         geom_brep::edge_extent_inf(&spec.carrier, t0, t1),
         band,
     )

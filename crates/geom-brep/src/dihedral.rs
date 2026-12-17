@@ -961,9 +961,10 @@ impl From<LeverEscalation> for WedgeEscalation {
 }
 
 /// **The rungs the must-carry rule can raise**
-/// ([`must_carry_over_edge`]): the first-order arm and wedge, and the
-/// second-order bend. It reads no sign, pairing or end, so a reader of
-/// its escalation matches these three and no others.
+/// ([`must_carry_over_edge`]): the first-order arm and wedge, the
+/// class over the span, and the second-order bend. It reads no sign,
+/// pairing or end, so a reader of its escalation matches these four and
+/// no others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MustCarryRung {
     /// [`WedgeRung::Arm`].
@@ -972,6 +973,9 @@ pub enum MustCarryRung {
     Wedge,
     /// [`WedgeRung::Bend`].
     Bend,
+    /// [`WedgeRung::Span`]: the stations' class not proved over the whole
+    /// edge ([`crate::contact`]).
+    Span,
 }
 
 impl From<MustCarryRung> for WedgeRung {
@@ -980,6 +984,7 @@ impl From<MustCarryRung> for WedgeRung {
             MustCarryRung::Arm => Self::Arm,
             MustCarryRung::Wedge => Self::Wedge,
             MustCarryRung::Bend => Self::Bend,
+            MustCarryRung::Span => Self::Span,
         }
     }
 }
@@ -1883,18 +1888,14 @@ pub struct SecondOrder<T: geom_core::Real> {
 /// answered `Transverse` or `Mixed` from an earlier station would
 /// refuse an edge in other words than tier 3 does.
 ///
-/// **Why the extra stations never disagree on the joins this kernel
-/// mints**, stated because it is an argument and not a licence to read
-/// fewer: an extruded wall is ruled in the sweep direction and the
-/// strut is one of its rulings, along which both surfaces' Hessians
-/// and the transverse direction are constant — so `κ_rel` is constant
-/// along it; an extruded cap rim that reads smooth is a line between
-/// two planes, whose normals are constant along it; and a revolve's
-/// latitude join carries a circle coaxial with both surfaces of
-/// revolution, along which the configuration is carried by a symmetry
-/// flow of both — so `κ_rel` is constant there too. Each fact holds
-/// for the pairs ONE caller mints, while this walk must hold for every
-/// pair it is handed, so none licenses reading one station.
+/// **The stations refute; the contact reader establishes** (C7). A
+/// class the stations agree on is the edge's only where one reading of
+/// the faces' contact over the whole edge proves it
+/// ([`crate::WedgeWalk`]'s contact class, [`crate::contact`]): on a line
+/// or a conic carrier the faces' gradients composed with it, an identity
+/// that decides either class; elsewhere a crease's turn bound, and no
+/// reading of a tangency, which answers `InBand` at
+/// [`MustCarryRung::Span`] as tier 3's fold leaves it unread.
 ///
 /// **The one home of the EDGE-level rule** — gate and verdict policy,
 /// over the stations [`interior_stations`] owns and the walk
@@ -1923,9 +1924,20 @@ pub fn must_carry_over_edge<T: Decide>(
         .iter()
         .map(|read| (read.sample, matches!(read.dihedral, Dihedral::Corner(_))))
         .collect();
-    if class.iter().any(|&(_, corner)| corner) {
-        return MixedStations::class(&class)
-            .map_or(MustCarryVerdict::Transverse, MustCarryVerdict::Mixed);
+    let crease = class.iter().any(|&(_, corner)| corner);
+    if let Some(mixed) = MixedStations::class(&class) {
+        return MustCarryVerdict::Mixed(mixed);
+    }
+    match pair_contact_class(s1, s2, carrier, (t0, t1), !crease, reach, band) {
+        Ok(_) if crease => return MustCarryVerdict::Transverse,
+        Ok(_) => {}
+        Err(crate::WedgeRefusal::Mixed(mixed)) => return MustCarryVerdict::Mixed(mixed),
+        Err(crate::WedgeRefusal::InBand(escalation)) => {
+            return MustCarryVerdict::InBand(MustCarryEscalation::at(
+                MustCarryRung::Span,
+                escalation.diag(),
+            ));
+        }
     }
     let bend = match second_order_walk(
         reads.into_iter().map(|read| (read.station, read.faces, ())),
@@ -1947,6 +1959,39 @@ pub fn must_carry_over_edge<T: Decide>(
         Settled::Tangency { demanded: true } => MustCarryVerdict::JetDeterminate,
         _ => MustCarryVerdict::UnderDetermined,
     }
+}
+
+/// **Two analytic faces' contact class over their whole edge** (C7):
+/// [`crate::WedgeWalk`]'s contact class on the walk of `s1` and `s2`,
+/// each read through its own implicit normal, along `carrier` over
+/// `span`, at the stations [`interior_stations`] owns. `tangency` is
+/// the class the stations read: a touch where `true`, a crease where
+/// `false`. The must-carry rule and the edge certificate's
+/// `Intersection` and `TangentIntersection` arms read an edge through
+/// this one door.
+///
+/// # Errors
+///
+/// As [`crate::WedgeWalk`]'s contact class.
+pub(crate) fn pair_contact_class<T: Decide>(
+    s1: &Surface<T>,
+    s2: &Surface<T>,
+    carrier: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+    tangency: bool,
+    reach: ReachBounds<'_, T>,
+    band: Band,
+) -> Result<Option<NonzeroSign>, crate::WedgeRefusal> {
+    let faces = [FaceJet::Implicit(s1), FaceJet::Implicit(s2)];
+    let stations: Vec<_> = interior_stations(carrier, t0, t1)
+        .map(|(i, station)| (i, station, faces))
+        .collect();
+    let side = |surface| crate::SideFace {
+        surface,
+        sense: true,
+    };
+    crate::WedgeWalk::along_edge(side(s1), side(s2), carrier, t0, t1)
+        .contact_class(tangency, &stations, reach, band)
 }
 
 /// **What a settled reading of an edge stores**: the one map from a
@@ -2052,6 +2097,19 @@ pub enum MixedStations {
         /// Its neighbour, which read the slit.
         slit: u32,
     },
+    /// The contact reader ([`crate::contact`]) read the faces crossing on
+    /// one side of a stretch of the edge and touching, or crossing the
+    /// other way, on the other: the contact turns inside it, a point no
+    /// station need have read.
+    Turn {
+        /// Where the stretch starts on the reader's cover.
+        from: crate::contact::CoverPoint,
+        /// Where it ends.
+        to: crate::contact::CoverPoint,
+        /// Crossings of opposite sign on its two sides, rather than a
+        /// crossing beside a touch.
+        sign: bool,
+    },
 }
 
 /// **The first neighbouring readings that disagree**, over readings in
@@ -2091,7 +2149,10 @@ impl MixedStations {
     /// material verdict along a tangency, which no edit is known to reach.
     #[must_use]
     pub const fn is_first_order(self) -> bool {
-        matches!(self, Self::Class { .. } | Self::Sign { .. })
+        matches!(
+            self,
+            Self::Class { .. } | Self::Sign { .. } | Self::Turn { .. }
+        )
     }
 }
 
@@ -2118,6 +2179,18 @@ impl core::fmt::Display for MixedStations {
                 "two smoothly meeting faces close a cusp at sample {cusp} and a slit at \
                  sample {slit}"
             ),
+            Self::Turn { from, to, sign } => {
+                let sides = if sign {
+                    "at a convex corner on one side and a concave one on the other"
+                } else {
+                    "at a corner on one side and smoothly on the other"
+                };
+                write!(
+                    f,
+                    "the faces meet {sides} of the stretch of the edge from {from} to {to} of \
+                     its contact reading, so they turn tangent inside it, too near to classify"
+                )
+            }
         }
     }
 }

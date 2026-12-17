@@ -764,6 +764,21 @@ fn certify_errors() -> Vec<CertifyError> {
             sample: 3,
             margin: MarginDiag::value(-0.5),
         },
+        CertifyError::ContactTurns {
+            turn: geom_brep::MixedStations::Turn {
+                from: geom_brep::contact::CoverPoint {
+                    piece: 2,
+                    num: 3,
+                    depth: 2,
+                },
+                to: geom_brep::contact::CoverPoint {
+                    piece: 3,
+                    num: 0,
+                    depth: 0,
+                },
+                sign: false,
+            },
+        },
         CertifyError::Escalated {
             check: CertCheck::Transversality,
             sample: 4,
