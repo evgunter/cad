@@ -11,21 +11,31 @@ use crate::body::Body;
 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 use crate::boolean::{ContactKind, ContactRecords};
 use crate::entity::{EdgeKey, VertexKey};
-use crate::rest_facts::{RecordTies, SlitTie, SpanTie};
+use crate::rest_facts::{MeetingTie, RecordTies, SlitTie, SpanTie};
 use crate::validate::{UnreadTie, ValidationError};
 
 /// **What the gate read of a body's ties inside its solids**: the ties
 /// the question reads, each record it cannot read with its solid, cells
 /// and why, and each tied point whose sides refuse.
-#[derive(Debug, Default)]
-pub(crate) struct SelfTies {
-    pub(crate) ties: RecordTies,
+#[derive(Debug)]
+pub(crate) struct SelfTies<T: geom_core::Real> {
+    pub(crate) ties: RecordTies<T>,
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     pub(crate) unread: Vec<(crate::SolidKey, [crate::Cell; 2], UnreadTie)>,
     /// The sides reading's findings at the tied points
     /// ([`ValidationError::BoundaryCrossesItself`] and its undecided
     /// twin), each naming its solid.
     pub(crate) sides: Vec<ValidationError>,
+}
+
+impl<T: geom_core::Real> Default for SelfTies<T> {
+    fn default() -> Self {
+        Self {
+            ties: RecordTies::default(),
+            unread: Vec::new(),
+            sides: Vec::new(),
+        }
+    }
 }
 
 /// **The ties inside each solid of `body`**, read on records the gate
@@ -60,6 +70,22 @@ pub(crate) struct SelfTies {
 ///   solid's whole link at the point, the face's disc with the vertex's
 ///   cone, for one material. A curved face refuses
 ///   ([`UnreadTie::VertexCurvedFace`]).
+/// - **Two line edges** a record ties at one point inside both, the
+///   record citing a decision of its own operation (`Backing::Decided`,
+///   [`cites_a_decision_of_its_operation`]), are one shared vertex there, though no vertex
+///   is: the question cuts each edge's rim at the point on each of its
+///   faces, both cuts under one name (`clearance::PointTies::cuts`). The
+///   point and each edge's parameter there are the meeting the census
+///   reads of the two edges ([`meeting_of`]), and the census reads the
+///   solid's whole link at the point, the two edges' wedges, for one
+///   material. A record citing no decision refuses
+///   ([`UnreadTie::EdgeMeetingUndecided`]), and so do a meeting the
+///   reading finds more than once or cannot settle
+///   ([`UnreadTie::EdgeMeetingNotOne`]), one it does not read at one
+///   point inside both ([`UnreadTie::EdgeMeetingUnread`]), edges that are
+///   no lines between planar faces ([`UnreadTie::EdgePointOffPlanes`]),
+///   and an edge another tie already reads as pieces
+///   ([`UnreadTie::EdgeMeetingOnTiedEdge`]).
 /// - Every other kind refuses, named ([`UnreadTie`]).
 pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
@@ -67,7 +93,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     records: &ContactRecords,
     held: bool,
     band: Band,
-) -> SelfTies {
+) -> SelfTies<T> {
     let mut out = SelfTies::default();
     let own: Vec<_> = records
         .rows()
@@ -120,6 +146,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     // first edge-face record.
     let geo = std::cell::OnceCell::new();
     let mut on_edges = Vec::new();
+    let mut meetings = Vec::new();
     // The records that tie a vertex at a point: the sides reading's.
     let mut pointwise = Vec::new();
     for &(solid, row) in &own {
@@ -137,7 +164,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                 }
                 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 ContactKind::EdgeEdge(a, b) => match end_to_end(body, (a, b), &pairs, band) {
-                    Ok(reversed) => {
+                    Ok(Lie::EndToEnd(reversed)) => {
                         links.push(Link {
                             edges: [a, b],
                             reversed,
@@ -155,6 +182,24 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                                     ends,
                                 },
                             ));
+                            None
+                        }
+                        Err(kind) => unread(kind),
+                    },
+                    // A point meeting is named only by the record and the
+                    // door's meeting decision it cites (`Backing::Decided`):
+                    // a record citing none names no point the gate reads.
+                    Ok(Lie::AtAPoint) if !cites_a_decision_of_its_operation(&row.cites) => {
+                        unread(UnreadTie::EdgeMeetingUndecided)
+                    }
+                    Ok(Lie::AtAPoint) => match meeting_of(
+                        body,
+                        geo.get_or_init(|| super::snapshot(body)),
+                        (a, b),
+                        band,
+                    ) {
+                        Ok(meeting) => {
+                            meetings.push((solid, record.cells(), meeting));
                             None
                         }
                         Err(kind) => unread(kind),
@@ -253,12 +298,81 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
             out.ties.on_edges.push((v, e));
         }
     }
+    // A meeting is cut on an edge read whole, as a vertex resting inside
+    // it is: an edge tied end to end, along a span or as a slit is not.
+    let pieced: Vec<bool> = meetings
+        .iter()
+        .map(|(_, _, m)| {
+            m.edges.iter().any(|&e| {
+                out.ties.edges.iter().flatten().any(|&(t, _)| t == e)
+                    || out.ties.spans.iter().any(|s| s.edges.contains(&e))
+                    || out.ties.slits.iter().any(|s| s.edge == e)
+            })
+        })
+        .collect();
+    let mut meeting_sides = Vec::new();
+    for ((solid, cells, meeting), pieced) in meetings.into_iter().zip(pieced) {
+        if pieced {
+            out.unread
+                .push((solid, cells, UnreadTie::EdgeMeetingOnTiedEdge));
+        } else {
+            meeting_sides.extend(super::edge_meeting_sides(
+                body,
+                geo.get_or_init(|| super::snapshot(body)),
+                solid,
+                meeting.edges,
+                meeting.at,
+                band,
+            ));
+            out.ties.meetings.push(meeting);
+        }
+    }
     // The sides at every tied point are read, held or not: where a
     // record is held, it refuses `Held` above and the reading takes none
     // of the records, so the point keys are still read.
     out.sides = tied_point_sides(body, &pointwise.into_iter().collect(), band);
     out.sides.extend(slit_sides);
+    out.sides.extend(meeting_sides);
     out
+}
+
+/// **The meeting of two edges a record ties at a point**, as the census's
+/// one reading of a pair takes it ([`super::edges_meet`], the reading the
+/// boolean's door decided the meeting by): its point and each edge's
+/// parameter there, the edges in the reading's key order. The gate
+/// solves nothing of its own: the meeting is read first, so a decision
+/// the edges no longer bear refuses as that, whatever the edges are.
+///
+/// # Errors
+///
+/// - [`UnreadTie::EdgeMeetingNotOne`] where the reading finds more than
+///   one meeting, or cannot show the one it finds is the only one;
+/// - [`UnreadTie::EdgeMeetingUnread`] where it finds the two apart or
+///   along a run, or does not decide: the decision the record cites is
+///   not the edges' meeting now;
+/// - [`UnreadTie::EdgePointOffPlanes`] where the meeting reads at one
+///   point and either edge is no line between planar faces.
+fn meeting_of<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    geo: &super::Geo<T>,
+    (a, b): (EdgeKey, EdgeKey),
+    band: Band,
+) -> Result<MeetingTie<T>, UnreadTie> {
+    let read = super::edges_meet(body, geo, (a, b), band).map_err(|why| match why {
+        super::EdgesUnread::NotOne => UnreadTie::EdgeMeetingNotOne,
+        super::EdgesUnread::Finding(_) => UnreadTie::EdgeMeetingUnread,
+    })?;
+    let super::EdgesMeeting::Point(met) = read.meeting else {
+        return Err(UnreadTie::EdgeMeetingUnread);
+    };
+    if !read.edges.iter().all(|&e| line_between_planes(body, e)) {
+        return Err(UnreadTie::EdgePointOffPlanes);
+    }
+    Ok(MeetingTie {
+        edges: read.edges,
+        at: met.point,
+        params: met.params,
+    })
 }
 
 /// **The one cell of line edge `e` in planar face `f`'s interior, and the
@@ -470,6 +584,20 @@ fn slit_ends<T: crate::props::AtRestPolicy>(
     }
 }
 
+/// **Whether a record cites any decision of the operation that carries
+/// it** (`Backing::Decided`), beside or in place of a record it carried
+/// in. Which decision it is, the gate cannot see (the coincidences go
+/// back beside the body); the carry cites one beside a minted meeting's
+/// record, the door's decision of that meeting, and the gate checks the
+/// meeting itself by reading it again ([`meeting_of`]). A record that
+/// cites only carried records states its meeting from an earlier body,
+/// where its cells were others.
+fn cites_a_decision_of_its_operation(cites: &crate::coincidence::Cites) -> bool {
+    cites
+        .iter()
+        .any(|b| matches!(b, crate::coincidence::Backing::Decided(_)))
+}
+
 /// **Whether two vertices are one point to the question**: one vertex,
 /// one point key, or two vertices a vertex–vertex record ties (`pairs`).
 fn one_point<T: geom_core::Real>(
@@ -492,19 +620,26 @@ struct Link {
     solid: crate::SolidKey,
 }
 
+/// How two edges a record ties lie where they meet ([`end_to_end`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Lie {
+    /// End to end on one segment, `true` where the second runs from the
+    /// first's end to its start.
+    EndToEnd(bool),
+    /// At a point inside both: lines crossing, or a curved pair crossing
+    /// or touching there.
+    AtAPoint,
+}
+
 /// **Whether two edges lie end to end on one segment**: both are line
 /// edges, and each end of one is an end of the other, one vertex, one
-/// point key, or two vertices a record ties (`pairs`); `true` where the
-/// second runs from the first's end to its start.
+/// point key, or two vertices a record ties (`pairs`); or meet at a
+/// point inside both ([`Lie`]).
 ///
 /// # Errors
 ///
 /// - [`UnreadTie::EdgeCurve`] where either edge is curved and the two run
 ///   along one carrier;
-/// - [`UnreadTie::EdgeCrossing`] where the two meet at a point inside
-///   both (lines crossing, or a curved pair crossing or touching there):
-///   a point meeting whose record cites no meeting decision the gate
-///   reads;
 /// - [`UnreadTie::EdgeSpan`] for two lines along part of one segment;
 /// - [`UnreadTie::EdgeMeetingUnread`] where the census reads no meeting,
 ///   or cannot decide one.
@@ -513,33 +648,31 @@ fn end_to_end<T: crate::props::AtRestPolicy>(
     (a, b): (EdgeKey, EdgeKey),
     pairs: &[[VertexKey; 2]],
     band: Band,
-) -> Result<bool, UnreadTie> {
+) -> Result<Lie, UnreadTie> {
     let line = |e| edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
     let (Some(ga), Some(gb)) = (line(a), line(b)) else {
         // A curved pair, read by the census's own curved meeting: along one
         // carrier, meeting at a point inside both edges (a crossing, or a
         // touch), or not read.
         let mut errors = Vec::new();
-        return Err(
-            match super::curved::interiors_meeting(body, a, b, band, &mut errors) {
-                Some(Some(super::curved::Interior { overlap: true, .. })) => UnreadTie::EdgeCurve,
-                Some(Some(_)) => UnreadTie::EdgeCrossing,
-                Some(None) | None => UnreadTie::EdgeMeetingUnread,
-            },
-        );
+        return match super::curved::interiors_meeting(body, a, b, band, &mut errors) {
+            Some(Some(super::curved::Interior { overlap: true, .. })) => Err(UnreadTie::EdgeCurve),
+            Some(Some(_)) => Ok(Lie::AtAPoint),
+            Some(None) | None => Err(UnreadTie::EdgeMeetingUnread),
+        };
     };
     let one = |v, w| one_point(body, pairs, v, w);
     if one(ga.v0, gb.v0) && one(ga.v1, gb.v1) {
-        Ok(false)
+        Ok(Lie::EndToEnd(false))
     } else if one(ga.v0, gb.v1) && one(ga.v1, gb.v0) {
-        Ok(true)
+        Ok(Lie::EndToEnd(true))
     } else {
         let mut errors = Vec::new();
-        Err(match super::ee_meeting(&ga, &gb, band, &mut errors) {
-            Some(Some(super::Meeting::Cross(_))) => UnreadTie::EdgeCrossing,
-            Some(Some(super::Meeting::Overlap(..))) => UnreadTie::EdgeSpan,
-            Some(None) | None => UnreadTie::EdgeMeetingUnread,
-        })
+        match super::ee_meeting(&ga, &gb, band, &mut errors) {
+            Some(Some(super::Meeting::Cross(_))) => Ok(Lie::AtAPoint),
+            Some(Some(super::Meeting::Overlap(..))) => Err(UnreadTie::EdgeSpan),
+            Some(None) | None => Err(UnreadTie::EdgeMeetingUnread),
+        }
     }
 }
 
@@ -621,8 +754,10 @@ mod kind_rows {
     /// named**: on the unit cube, a record of two of its corners is a
     /// vertex tie, one of a corner and a line edge a tie inside the edge,
     /// and one of a corner and a face a tie inside the face; one of two
-    /// edges that do not meet refuses `EdgeMeetingUnread`, and two
-    /// crossing at a point `EdgeCrossing`; two faces refuse
+    /// edges that do not meet refuses `EdgeMeetingUnread`, two crossing
+    /// at a point with a decided record are a meeting tie whose sides are
+    /// read there, and `EdgeMeetingUndecided` where the record cites no
+    /// decision of its own; two faces refuse
     /// naming their kind; on a drum, a vertex on its other rim, a
     /// circle, refuses `VertexEdgeOffPlanes`; two lines bounding a
     /// cylinder sheet refuse `EdgeSpanOffPlanes`, and a line on it as a
@@ -802,6 +937,44 @@ mod kind_rows {
             Err(UnreadTie::EdgeCurve),
             "two arcs along one circle"
         );
+        // Two arcs of two unit circles a unit apart, crossing twice, at
+        // (1/2, ±√3/2): the one reading finds two meetings, so a decided
+        // meeting of them names no one point, whatever their faces.
+        let mut twice = Body::<f64>::new();
+        for origin in [Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)] {
+            crate::test_support_fixtures::cyl_wall_sheet(
+                &mut twice,
+                crate::test_support_fixtures::CylFrame {
+                    origin,
+                    ..crate::test_support_fixtures::CylFrame::canonical(1.0)
+                },
+                (0.1, 6.1),
+                (0.0, 1.0),
+                Tol::witness(),
+            );
+        }
+        let floors: Vec<_> = twice
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| {
+                !super::edge_is_line(&twice, e)
+                    && <[_; 2]>::from(crate::query::edge_ends(&twice, e))
+                        .iter()
+                        .all(|&v| {
+                            twice
+                                .vertex_points()
+                                .any(|(w, p)| w == v && p.z.abs() < 1e-12)
+                        })
+            })
+            .collect();
+        let [c0, c1] = floors[..] else {
+            panic!("each sheet has one bottom arc: {floors:?}");
+        };
+        assert_eq!(
+            super::meeting_of(&twice, &super::super::snapshot(&twice), (c0, c1), band).err(),
+            Some(UnreadTie::EdgeMeetingNotOne),
+            "two arcs crossing twice"
+        );
         // The cube's edge `ox` against the face `far` off `o`: its end `x`
         // is a corner of `far` or not, so one end is named at most; a
         // record of `ox` crossing an edge of `far` ends the overlap there,
@@ -900,11 +1073,46 @@ mod kind_rows {
                 .expect("two edges apart"),
             Cites::one(Backing::Decided(0)),
         ));
+        // Decided, the crossing is a meeting tie at (2/3, 2/3, 0), and its
+        // sides are read there: the bowtie's floor holds the point inside
+        // both edges, a face crossing itself, so they do not pass.
         let read = self_ties(&twisted, &crossing, false, band);
+        assert!(
+            read.unread.is_empty() && read.ties.meetings.len() == 1 && !read.sides.is_empty(),
+            "two edges crossing at a decided point: {read:?}"
+        );
+        // Asked in either order, the meeting is the reading's, its edges in
+        // key order with each parameter beside its own edge.
+        let geo = super::super::snapshot(&twisted);
+        let forward = super::meeting_of(&twisted, &geo, (diagonal, anti), band);
+        let backward = super::meeting_of(&twisted, &geo, (anti, diagonal), band);
+        let (Ok(f), Ok(b)) = (&forward, &backward) else {
+            panic!("the bowtie's meeting reads both ways: {forward:?}, {backward:?}");
+        };
+        let mut keyed = [diagonal, anti];
+        keyed.sort();
+        assert!(
+            f.edges == keyed && b.edges == keyed && f.params == b.params,
+            "one meeting in key order: {f:?}, {b:?}"
+        );
+        // The same crossing carried in from an earlier body, citing no
+        // decision of its own: nothing names the point.
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        let mut carried = ContactRecords::default();
+        carried.push(Cited::new(
+            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+            Contact::new(&twisted, Cell::Edge(diagonal), Cell::Edge(anti))
+                .expect("two edges apart"),
+            Cites::one(Backing::Carried {
+                input: 0,
+                record: 0,
+            }),
+        ));
+        let read = self_ties(&twisted, &carried, false, band);
         assert_eq!(
             read.unread.first().map(|&(_, _, kind)| kind),
-            Some(UnreadTie::EdgeCrossing),
-            "two edges crossing at a point: {read:?}"
+            Some(UnreadTie::EdgeMeetingUndecided),
+            "a crossing citing no decision: {read:?}"
         );
         let held = self_ties(
             &body,

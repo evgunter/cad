@@ -9752,15 +9752,77 @@ fn self_touch_verdict<T: geom_brep::ScalarLanes>(
     at: Point3<T>,
     band: Band,
 ) -> TouchVerdict {
-    let holds = match gather(body, geo, ties, s, keys) {
-        Ok(holds) => holds,
-        Err(why) => return why.into(),
-    };
-    match Link::planar_of(body, geo, &holds, at, band) {
+    match gather(body, geo, ties, s, keys) {
+        Ok(holds) => held_verdict(body, geo, &holds, at, band),
+        Err(why) => why.into(),
+    }
+}
+
+/// **The link of the faces holding `at` as `holds` say, read for one
+/// material**: the planar link, or where a curved face or edge takes
+/// part, the link of their tangent cones. The one reading of a tied
+/// point's link, at a vertex ([`self_touch_verdict`]) and at two edges'
+/// meeting ([`edge_meeting_sides`]).
+fn held_verdict<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    holds: &std::collections::BTreeMap<FaceKey, Vec<Held>>,
+    at: Point3<T>,
+    band: Band,
+) -> TouchVerdict {
+    match Link::planar_of(body, geo, holds, at, band) {
         Ok(link) => rest::one_material(&link, band),
-        Err(why) if why.curved_unread() => Link::tangent_of(body, geo, &holds, at, band)
+        Err(why) if why.curved_unread() => Link::tangent_of(body, geo, holds, at, band)
             .map_or_else(TouchVerdict::from, |link| rest::one_material(&link, band)),
         Err(why) => why.into(),
+    }
+}
+
+/// **Solid `s`'s whole link where two of its edges' interiors meet at
+/// `at`**, a point a record ties (`ties::self_ties`): each face of
+/// either edge holds the point inside that edge, and the link is read
+/// for one material ([`held_verdict`]), as at a vertex tied inside an
+/// edge. The finding where the sides cross or do not read, naming `s`.
+fn edge_meeting_sides<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    s: crate::SolidKey,
+    edges: [EdgeKey; 2],
+    at: Point3<T>,
+    band: Band,
+) -> Option<ValidationError> {
+    let mut holds: std::collections::BTreeMap<FaceKey, Vec<Held>> =
+        std::collections::BTreeMap::new();
+    let mut corrupt = false;
+    for e in edges {
+        match body.get_edge(e) {
+            Some(edge) => {
+                for he in [edge.he_plus, edge.he_minus] {
+                    match body.face_of_half_edge(he) {
+                        Some(f) => holds.entry(f).or_default().push(Held::Edge(e)),
+                        None => corrupt = true,
+                    }
+                }
+            }
+            None => corrupt = true,
+        }
+    }
+    let verdict = if corrupt {
+        TouchVerdict::Unread(TouchUnread::Corrupt)
+    } else {
+        held_verdict(body, geo, &holds, at, band)
+    };
+    match verdict {
+        TouchVerdict::Rest(_) => None,
+        TouchVerdict::Crossing => Some(ValidationError::BoundaryCrossesItself {
+            solid: s,
+            witness: witness(at),
+        }),
+        TouchVerdict::Unread(why) => Some(ValidationError::BoundaryCrossesItselfUndecided {
+            solid: s,
+            witness: witness(at),
+            why,
+        }),
     }
 }
 
@@ -12459,13 +12521,24 @@ fn edges_meet<T: geom::StoresFoot>(
     };
     if let (Some(ex), Some(ey)) = (geo.line_edge(x), geo.line_edge(y)) {
         return match ee_meeting(ex, ey, band, &mut errors) {
-            Some(Some(Meeting::Cross(margin))) => read(EdgesMeeting::Point(PointMeeting {
-                margin,
-                #[cfg(any(test, feature = "test-support"))]
-                point: ee_cross_point(ex, ey),
-                #[cfg(not(any(test, feature = "test-support")))]
-                scalar: core::marker::PhantomData,
-            })),
+            Some(Some(Meeting::Cross(margin))) => {
+                let point = ee_cross_point(ex, ey);
+                let param = |e: EdgeKey| {
+                    edge_line_span(body, e)
+                        .map(|(line, _)| line.param(point))
+                        .ok_or(EdgesUnread::Finding(ValidationError::CensusUnsupported {
+                            subject: CensusSubject::Entity(EntityId::Edge(e)),
+                            cause: CensusUnsupportedCause::CurvedEdge(
+                                crate::validate::EdgeTangentUnread::NoCurve,
+                            ),
+                        }))
+                };
+                read(EdgesMeeting::Point(PointMeeting {
+                    margin,
+                    point,
+                    params: [param(x)?, param(y)?],
+                }))
+            }
             Some(Some(Meeting::Overlap(span, _))) => read(EdgesMeeting::Along(Run::Lines(span))),
             Some(None) => read(EdgesMeeting::Nowhere),
             None => Err(finding(errors)),
@@ -12480,10 +12553,8 @@ fn edges_meet<T: geom::StoresFoot>(
                 let m = all.swap_remove(0);
                 read(EdgesMeeting::Point(PointMeeting {
                     margin: m.margin,
-                    #[cfg(any(test, feature = "test-support"))]
                     point: m.point,
-                    #[cfg(not(any(test, feature = "test-support")))]
-                    scalar: core::marker::PhantomData,
+                    params: [m.params.0, m.params.1],
                 }))
             }
             Some(_) => Err(EdgesUnread::NotOne),
@@ -12523,17 +12594,19 @@ pub(crate) enum Run<T: Real> {
 /// ([`EdgesMeeting::Point`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PointMeeting<T: Real> {
-    /// The margin the meeting was decided by: all a reader of the
-    /// meeting takes (the boolean's door, which cites it).
+    /// The margin the meeting was decided by: what the boolean's door
+    /// cites.
     pub(crate) margin: MarginDiag,
-    /// Where they meet, for a test's reading of the pair alone
-    /// ([`crate::test_support::edges_meet_at_a_point`]): for two lines,
-    /// the first's point nearest the second's line.
-    #[cfg(any(test, feature = "test-support"))]
+    /// Where they meet: for two lines, the first's point nearest the
+    /// second's line ([`ee_cross_point`]); for a curved pair, where the
+    /// carriers' meeting put it. The at-rest gate keeps each face's run
+    /// from it (`ties::self_ties`).
     pub(crate) point: Point3<T>,
-    #[cfg(not(any(test, feature = "test-support")))]
-    #[doc(hidden)]
-    pub(crate) scalar: core::marker::PhantomData<T>,
+    /// The meeting's parameter on each edge's carrier, in
+    /// [`EdgePairReading::edges`]' order: a line's the point's
+    /// projection onto its stored line, a curve's where the carriers'
+    /// meeting put it. The question cuts each edge's rim there.
+    pub(crate) params: [T; 2],
 }
 
 /// Why [`edges_meet`] gave no reading.
@@ -25098,12 +25171,14 @@ mod edges_meet_rows {
         );
     }
 
-    /// **The confirm and the carry read a pair through [`edges_meet`]
-    /// alone.** The record's confirm (`confirm_edge_edge`) dispatches
-    /// through it and spells neither lane; the carry's placement
-    /// (`boolean::records::landings`) reads two minted edges through the
-    /// confirm's door to it; the boolean's door reads none. Red where a
-    /// reader spells the lanes again.
+    /// **The confirm, the carry and the gate read a pair through
+    /// [`edges_meet`] alone.** The record's confirm (`confirm_edge_edge`)
+    /// dispatches through it and spells neither lane; the carry's
+    /// placement (`boolean::records::landings`) reads two minted edges
+    /// through the confirm's door to it; the boolean's door reads none;
+    /// and the at-rest gate's reading of a decided meeting
+    /// (`ties::meeting_of`) takes its point and parameters from it,
+    /// solving for neither. Red where a reader spells the lanes again.
     #[test]
     fn the_confirm_and_the_carry_read_an_edge_pair_through_one_function() {
         let body_of = |src: &'static str, start: &str| -> &'static str {
@@ -25129,8 +25204,21 @@ mod edges_meet_rows {
             landings.contains(".edges_meet(x, y)"),
             "the carry reads two minted edges through it"
         );
+        let ties = include_str!("census/ties.rs");
+        let gate = body_of(ties, "fn meeting_of<");
+        assert!(
+            gate.contains("super::edges_meet(body, geo"),
+            "the gate reads a decided meeting through the one reading"
+        );
+        for solve in ["cross_point", ".param(", "ee_meeting"] {
+            assert!(
+                !gate.contains(solve),
+                "the gate solves for no point or parameter of its own: {solve}"
+            );
+        }
         let ops = include_str!("boolean/ops.rs");
         for lane in lanes {
+            assert!(!gate.contains(lane), "the gate spells no lane: {lane}");
             assert!(
                 !confirm.contains(lane),
                 "the confirm spells no lane: {lane}"
