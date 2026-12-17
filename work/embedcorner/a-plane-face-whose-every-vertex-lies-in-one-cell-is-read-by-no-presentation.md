@@ -91,10 +91,10 @@ It was not run there without the reading, and its trace above needed
 the measure-only readings `TMP_RAY`/`TMP_QUAD`, so this does not show
 that the reading moved it.
 
-Narrowed on PR 9513's second head: the reading is read only in a cell
-that holds every edge but does not hold every vertex in its own box; a
-cell boxing the whole face is split as before (the first head's depth-0
-reading moved two pinned refusals, noted on the strip-middle row). So
-this row's own case, every vertex in one cell, is read only in that
-cell's children that cut the face. The witness is re-measured on the
-gate merge with the narrowed reading below.
+Narrowed on PR 9513: the reading is read only where the face is no
+wider than the band across one of its edges (a body's wide faces read
+whole in its first cell moved two pinned refusals; noted on the
+strip-middle row). A sliver no wider than the band across its long
+edge is still read whole in any cell holding every edge, so this row's
+own case is still covered. The witness is re-measured on the gate merge
+with the narrowed reading.
