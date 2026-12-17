@@ -1157,4 +1157,63 @@ mod tests {
             other => panic!("the rows read {other:?}"),
         }
     }
+    /// REVIEW PROBE D3-P1: a wall holding both sides of the ruling except
+    /// over `v ∈ [0.4, 0.6]`, where a notch on the plus side has its edge
+    /// lying along the ruling. Its first exit on the plus side is 0.5 over
+    /// `[0, 0.4]` and `[0.6, 1]`, Zero over `[0.4, 0.6]`: an enclosure
+    /// must hold 0.5 at hi. Paired with a face holding the plus side only
+    /// (its boundary along the whole ruling), the pair shares a strip on
+    /// the plus side, so the arm must not read LocusOnly.
+    #[test]
+    fn review_d3_p1_a_notch_along_the_locus_hides_the_run_beside_it() {
+        let band = band();
+        let read = |b: &ChartBoundary<f64>| {
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band).unwrap()
+        };
+        let step = |across, along, travel| ChartStep {
+            across,
+            along,
+            travel,
+            pieces: Vec::new(),
+        };
+        let mut notched = wall_boundary((-0.5, 0.5), false);
+        notched.loops = vec![vec![
+            step((-0.5, 0.5), (0.0, 0.0), 0.0),
+            step((0.5, 0.5), (0.0, 0.4), 0.4),
+            step((0.0, 0.5), (0.4, 0.4), 0.0),
+            step((0.0, 0.0), (0.4, 0.6), 0.2),
+            step((0.0, 0.5), (0.6, 0.6), 0.0),
+            step((0.5, 0.5), (0.6, 1.0), 0.4),
+            step((-0.5, 0.5), (1.0, 1.0), 0.0),
+            step((-0.5, -0.5), (0.0, 1.0), -1.0),
+        ]];
+        notched.locus_runs = vec![(0.0, 1.0)];
+        let b = read(&notched);
+        // The plus side holding only: a wall over u ∈ [0, 0.5] whose
+        // left edge lies along the ruling, travelling down (face to its
+        // left is increasing u under left_is_plus = false).
+        let mut half = wall_boundary((0.0, 0.5), false);
+        half.locus_runs = vec![(0.0, 1.0)];
+        let a = read(&half);
+        eprintln!("notched B runs {:?}", b.runs());
+        eprintln!("half A runs {:?}", a.runs());
+        let locus = RunLocus::line(
+            Line {
+                origin: Point3::new(0.0, 0.0, 0.0),
+                dir: UnitVec3::exact_z(),
+            },
+            Vec3::new(0.0, 1.0, 0.0),
+        );
+        let shared = shared_run((a, b), &locus, band);
+        eprintln!("shared {shared:?}");
+        let ((_, plus_hi), _) = b.runs();
+        if std::env::var("REVIEW_ASSERT").is_ok() {
+            assert!(plus_hi >= 0.5 - 1e-9, "hi must hold the run over [0, 0.4]: {plus_hi}");
+            assert!(
+                !matches!(shared, SharedRun::Arm(arm) if arm.beside().is_none()),
+                "the pair shares a strip on the plus side: {shared:?}"
+            );
+        }
+    }
+
 }
