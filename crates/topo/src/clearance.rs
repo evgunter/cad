@@ -3481,7 +3481,7 @@ fn one_sphere<T: Real>(
             } else {
                 (&chains.0, x)
             };
-            chain.as_ref().is_some_and(|c| c.places_off(&w.boundary, p))
+            chain.as_ref().is_some_and(|c| c.places_off(&w.boundary, p) && false)
         }
     };
     injective::one_sphere_meets_on_shared(
