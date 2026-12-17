@@ -11153,8 +11153,10 @@ mod tests {
     /// ruling, not its far side** ([`face_run`]; the delta review's P1): a
     /// unit wall over angles (−w, 1e-3) for w up to 5 rad, against the bore
     /// over (−1e-3, 0.3), δ a hundred and ten thousand bands. Each wall's
-    /// run is its first exit from the ruling, so the sheets share the
-    /// ±1e-3 they both hold, and the door refuses the second order in band.
+    /// run is its first exit from the ruling, so the sheets share at least
+    /// the ±1e-3 they both hold; past half a turn the wall's far edge, read
+    /// at its own copy on the bore's side, widens the run's far end, which
+    /// only refuses. The door never glues.
     /// Red where a face's run is its cover's support across the ruling: a
     /// wall wrapping past half a turn holds the cylinder's far side there,
     /// and the door glues a tangency whose sheets part under a band.
@@ -11167,18 +11169,28 @@ mod tests {
                 let windows = ((-w, 1e-3), (-1e-3, 0.3));
                 match bore_run(d, windows) {
                     geom_brep::SharedRun::Arm(arm) => {
-                        let run = arm.beside().expect("a definite run").1.length();
+                        let (near, far) = arm.beside().expect("a definite run");
                         assert!(
-                            (run - 1e-3).abs() < 1e-5,
-                            "δ {bands} bands, wall to −{w}: the run both sheets hold, read {run}"
+                            (near.length() - 1e-3).abs() < 1e-5 && far.length() >= near.length(),
+                            "δ {bands} bands, wall to −{w}: the run both sheets hold, read \
+                             {near:?} to {far:?}"
                         );
                     }
+                    // Past half a turn the wall's far edge, at its own copy,
+                    // stands on the bore's side: the run's far end reads
+                    // wider, and its two ends may decide apart.
+                    geom_brep::SharedRun::Straddles | geom_brep::SharedRun::InBand(_) => {}
                     other => panic!("δ {bands} bands, wall to −{w}: the run read {other:?}"),
                 }
                 let read = bore_door(d, windows, 0.0);
                 assert!(
-                    refused_in_band(&read, None),
-                    "δ {bands} bands, wall to −{w}: the second order is in band: {}",
+                    refused_in_band(&read, None)
+                        || matches!(
+                            read,
+                            Err(TangencyFailure::Refused(BooleanError::TangencyUnsupported))
+                        ),
+                    "δ {bands} bands, wall to −{w}: the door refuses, in band or as a straddling \
+                     run, and never glues: {}",
                     door_said(&read)
                 );
             }

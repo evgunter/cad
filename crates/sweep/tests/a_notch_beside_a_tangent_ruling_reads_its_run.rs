@@ -16,11 +16,13 @@
 //!   rim notched just past the seam on either side (over azimuth about
 //!   `(0.1, 0.3)` or `(−0.3, −0.1)`, up to `z = 0.8`), in a plate's bore of
 //!   radius `1 + δ` about `(−δ, 0)`, tangent inside along `x = 1`, at δ ten
-//!   thousand bands. Each notch is read on its own side of the seam, the
-//!   ops build as the unnotched rod's do: the intersections empty, the
-//!   subtractions sound at tier 3′. The unions are the cross-solid
-//!   backstop's (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`)
-//!   and are not read here.
+//!   thousand bands. The ops build as the unnotched rod's do: the
+//!   intersections empty, the subtractions sound at tier 3′, the unions
+//!   built, their tier 3′ left to the cross-solid backstop
+//!   (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+//!   This row reads what the boolean does with such a rim; it is not the
+//!   guard of a notch read on its own side of the seam, which the
+//!   geom-brep pins on `FaceRun::of_chart` hold (`each_step_is_read_at_its_own_copy_nearest_the_locus`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
