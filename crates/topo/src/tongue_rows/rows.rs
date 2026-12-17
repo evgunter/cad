@@ -841,3 +841,121 @@ fn a_face_through_its_neighbours_inside_is_told_it_crosses() {
         got.receipt
     );
 }
+
+/// REVIEW PROBE (measurement only): two congruent quadrilaterals hinged on
+/// a short edge `E = p0-p1`, the top `B` turned `phi` about it over the
+/// bottom `A`, closed by walls. One end of `E` is a right corner, the
+/// other opens `theta` (obtuse); `at_tail` puts the obtuse corner at `p0`.
+fn the_hinge(phi: f64, len: f64, theta_deg: f64, l: f64, at_tail: bool) -> Built {
+    let spread = (180.0 - theta_deg).to_radians();
+    let (c, s) = (spread.cos(), spread.sin());
+    let (p2, p3) = if at_tail {
+        ([len, l * s], [-l * c, l * s])
+    } else {
+        ([len + l * c, l * s], [0.0, l * s])
+    };
+    let up = |p: [f64; 2]| [p[0], p[1] * phi.cos(), p[1] * phi.sin()];
+    polyhedron(
+        &[
+            ("p0", [0.0, 0.0, 0.0]),
+            ("p1", [len, 0.0, 0.0]),
+            ("p2", [p2[0], p2[1], 0.0]),
+            ("p3", [p3[0], p3[1], 0.0]),
+            ("q2", up(p2)),
+            ("q3", up(p3)),
+        ],
+        &[
+            ("A", &["p0", "p3", "p2", "p1"]),
+            ("B", &["p0", "p1", "q2", "q3"]),
+            ("w1", &["p1", "p2", "q2"]),
+            ("w2", &["p2", "p3", "q3", "q2"]),
+            ("w3", &["p3", "p0", "q3"]),
+        ],
+        AS_BUILT,
+    )
+}
+
+/// What the pair `A`, `B` of the hinge is told with the guard on and off.
+fn hinge_table(theta: f64, len: f64) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::new();
+    for k in [3.0, 5.0, 10.0, 20.0, 50.0] {
+        for tail in [false, true] {
+            let l = 1.0;
+            let phi = k * band() / (l * (180.0_f64 - theta).to_radians().sin());
+            let mut built = None;
+            if let Some(message) =
+                crate::surgery::tests::caught(std::panic::AssertUnwindSafe(|| {
+                    built = Some(the_hinge(phi, len, theta, l, tail));
+                }))
+            {
+                writeln!(
+                    out,
+                    "HINGE {SCALAR} theta={theta} len={len} k={k} tail={tail}: UNBUILT {message}"
+                )
+                .unwrap();
+                continue;
+            }
+            let built = built.unwrap();
+            let geometric = match crate::geometric(&built.body, tol()) {
+                Ok(g) => g,
+                Err(e) => {
+                    writeln!(
+                        out,
+                        "HINGE {SCALAR} theta={theta} len={len} k={k} tail={tail}: TIER3 {e:?}"
+                    )
+                    .unwrap();
+                    continue;
+                }
+            };
+            let mut told = Vec::new();
+            for off in [false, true] {
+                crate::injective::REVIEW_GUARD_OFF.store(off, std::sync::atomic::Ordering::Relaxed);
+                let pair = vec![built.faces["A"], built.faces["B"]];
+                let got = crate::clearance::embedded(
+                    &geometric,
+                    pair,
+                    Band::linear(tol()).unwrap(),
+                    budgets(),
+                );
+                told.push(format!("{:?}", got.verdict));
+            }
+            crate::injective::REVIEW_GUARD_OFF.store(false, std::sync::atomic::Ordering::Relaxed);
+            let wrong = told[0].contains("OpensWithinBand") && told[1] == "Embedded";
+            writeln!(
+                out,
+                "HINGE {SCALAR} theta={theta} len={len} k={k} tail={tail}: guard on: {} | guard off: {}{}",
+                told[0],
+                told[1],
+                if wrong { " | WRONG-WAY" } else { "" }
+            )
+            .unwrap();
+        }
+    }
+    out
+}
+
+#[test]
+fn review_probe_hinge_170() {
+    panic!("\n{}", hinge_table(170.0, 1e-2));
+}
+
+#[test]
+fn review_probe_hinge_150() {
+    panic!("\n{}", hinge_table(150.0, 1e-2));
+}
+
+#[test]
+fn review_probe_hinge_120() {
+    panic!("\n{}", hinge_table(120.0, 1e-2));
+}
+
+#[test]
+fn review_probe_hinge_179() {
+    panic!("\n{}", hinge_table(179.0, 1e-2));
+}
+
+#[test]
+fn review_probe_hinge_170_long() {
+    panic!("\n{}", hinge_table(170.0, 0.5));
+}

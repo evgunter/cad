@@ -19337,7 +19337,14 @@ fn departure(
             arm: CertificateArm::SecondOrder,
         });
     }
-    match two.then(|| opens_within_band(x, y, near, band)).flatten() {
+    // REVIEW PROBE (measurement only, never merged): the guard can be
+    // switched off, to read what the pair is told without it.
+    let guard_off = REVIEW_GUARD_OFF.load(std::sync::atomic::Ordering::Relaxed);
+    match two
+        .then(|| opens_within_band(x, y, near, band))
+        .flatten()
+        .filter(|_| !guard_off)
+    {
         Some((vertex, edge)) => Outcome::Refuse(EngineRefusal::OpensWithinBand {
             a: x.face,
             b: y.face,
@@ -19347,6 +19354,10 @@ fn departure(
         None => got,
     }
 }
+
+/// REVIEW PROBE: switches `opens_within_band` off.
+pub(crate) static REVIEW_GUARD_OFF: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// **A corner that opens within the band at the pair's lever**
 /// ([`EngineRefusal::OpensWithinBand`]): at a vertex `V` both cells hold,
