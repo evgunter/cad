@@ -3,7 +3,7 @@ id: the-at-rest-tangent-table-levers-at-the-overlap-alone
 kind: issue
 title: The at-rest tangent table levers its arms at the overlap alone, below the meet a record's touch is consumed over
 status: closed
-closed: 2026-12-15
+closed: 2026-12-17
 opened: 2026-12-14
 priority: P1
 ---
