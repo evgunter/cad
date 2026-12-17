@@ -70,6 +70,12 @@ struct Reading<T> {
     rounding: T,
 }
 
+// sole-bounds: selection — the norm of a conic's heights over a window (`norm_over`,
+// `distance_over`, `segment_distance_over`): its brackets SELECT which regimes of a segment a
+// piece's reach along the line may fall in; a regime enters wherever it may hold, so every
+// selection reads a lower bound. The bounds go to the blend's end-face meters (`piece_distance`,
+// `SectionFrame::depth` and `outside`, `apart`), whose margins `ring_clearance` and `sure` decide,
+// so it inherits their DL5(b) disposition and no other
 impl<T: Bounds> Position<T> {
     /// **How near and how far the conic comes to `o` over `window`**:
     /// `(near, far)`, the norm of its heights from `o` along its own
@@ -157,6 +163,10 @@ struct Segment<'a, T: Real> {
     span: (T, T),
 }
 
+// sole-bounds: selection — a piece of a segment's distance: the brackets of its reach along the
+// line SELECT the regimes it may fall in, each entering wherever it may hold, so every selection
+// reads a lower bound; the result goes to `Position::segment_distance_over`, inheriting its
+// disposition and no other
 impl<T: Bounds> Segment<'_, T> {
     /// The point `p`'s distance from the segment.
     fn from(&self, p: Point3<T>) -> T {
@@ -222,6 +232,11 @@ struct Norm<'a, T: Real, const K: usize> {
     heights: [ConicPoly<T>; K],
 }
 
+// sole-bounds: selection — a piece's reading of the norm: the bracket of each candidate start's
+// norm SELECTS where Newton starts and the bracket of each coefficient SELECTS the axis a
+// perpendicular is crossed from; any start and any axis give a bound, so the selection moves only
+// its tightness, and the result goes to `Position`'s norm doors, inheriting their disposition and
+// no other
 impl<'a, T: Bounds, const K: usize> Norm<'a, T, K> {
     /// The heights of `position` from `o` along `rows`.
     fn new(position: &'a Position<T>, o: Point3<T>, rows: [Vec3<T>; K]) -> Self {
@@ -492,6 +507,9 @@ fn most_of<T: Real>(readings: Vec<Reading<T>>) -> T {
 /// at most [`MOST_HALVINGS`] times, or until it stands at `enough`, a
 /// bound another reading already holds. A bound from above is read from
 /// below as its negation (`Norm::most_piece`).
+// sole-bounds: selection — the brackets of each piece's bound and value SELECT which piece to halve
+// and when to stop; every piece's bound holds whatever was halved, so the least of them does too,
+// and it goes to `Position`'s norm doors, inheriting their disposition and no other
 fn refine<T: Bounds>(
     window: (T, T),
     read: &dyn Fn((T, T)) -> Reading<T>,
@@ -525,6 +543,9 @@ fn refine<T: Bounds>(
 /// neighbours and the last ending at the window's own end. A window
 /// whose width is not a number is one piece, so its poison reaches the
 /// reading.
+// sole-bounds: selection — the window's width bracket SELECTS how many equal pieces to cut it into,
+// a whole number and locally constant; the pieces cover the window whatever the count, and `refine`
+// reads each, inheriting nothing from the count but its cost
 fn pieces<T: Bounds>((t0, t1): (T, T)) -> impl Iterator<Item = (T, T)> {
     let width = (t1 - t0).abs().hi();
     let count = if width.is_finite() {

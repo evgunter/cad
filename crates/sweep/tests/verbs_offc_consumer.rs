@@ -155,7 +155,7 @@ fn a_degraded_fit_on_a_face_goes_red_at_tier_three() {
         face,
         FaceSurface::Slot {
             slot: planted,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -584,7 +584,7 @@ fn a_degraded_fit_is_moved_and_refused_at_rest() {
         face,
         FaceSurface::Slot {
             slot: planted,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -672,7 +672,7 @@ fn a_narrowed_window_refuses_at_rest_either_side_of_the_map() {
         face,
         FaceSurface::Slot {
             slot: planted,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -734,7 +734,7 @@ fn a_micro_edit_of_an_interior_control_point_is_refused_at_rest() {
         face,
         FaceSurface::Slot {
             slot: planted,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -775,7 +775,7 @@ fn a_planted_certificate_is_carried_by_the_map() {
         face,
         FaceSurface::Slot {
             slot: planted,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -846,8 +846,14 @@ fn an_approx_face_moves_at_a_scalar_with_no_fit_lane() {
         .map(|(k, _)| k)
         .expect("the extruded box has a top cap");
     // Lifts RechartStrandsDescriptions: the Approx face at a scalar with no fit lane is the row.
-    body.set_face_surface_unvouched_for_tests(face, FaceSurface::Slot { slot, sense: true })
-        .expect("the attach-layer door accepts a live face");
+    body.set_face_surface_unvouched_for_tests(
+        face,
+        FaceSurface::Slot {
+            slot,
+            sense: geom_brep::FaceSense::ALONG,
+        },
+    )
+    .expect("the attach-layer door accepts a live face");
 
     topo::transform_rigid(
         &body,
@@ -952,7 +958,7 @@ fn a_rim_stated_as_a_row_in_another_chart_takes_its_own_image() {
         face,
         FaceSurface::Slot {
             slot: same,
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();

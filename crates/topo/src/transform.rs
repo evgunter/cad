@@ -131,12 +131,12 @@ impl TransformError {
             Self::NullScaffold { edge } => match defect {
                 Some(defect) => write!(
                     f,
-                    "edge {edge:?} carries a transient null-scaffold curve, which a body at \
+                    "edge {edge} carries a transient null-scaffold curve, which a body at \
                      rest never does. {defect}"
                 ),
                 None => write!(
                     f,
-                    "edge {edge:?} carries a transient null-scaffold curve, which the map \
+                    "edge {edge} carries a transient null-scaffold curve, which the map \
                      cannot move"
                 ),
             },

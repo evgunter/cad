@@ -822,10 +822,10 @@ pub(crate) fn posed_pyramid_kept<T: geom_core::Decide + crate::AtRestPolicy>(
     let top = lift(apex);
     let face = |corners: &[Point3<T>]| FaceSurface::New {
         surface: plane(corners, tol),
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let mut body = Body::<T>::new();
-    let seed = body.mvfs(bot[0], true).unwrap();
+    let seed = body.mvfs(bot[0], geom_brep::FaceSense::ALONG).unwrap();
     let mut chain = vec![
         body.mev(
             MevSite::Lone {
@@ -1207,7 +1207,7 @@ pub fn fin_crown_body(pose: &Pose, tol: Tol) -> Body<f64> {
     let vc1 = strut.vertex;
     let face = |corners: &[Point3<f64>]| FaceSurface::New {
         surface: plane_of(corners),
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     // Two chords from the inner corner, to the mouth's corners, split
     // the mouth face into the two fin faces and the lid.
@@ -1341,10 +1341,10 @@ fn crown_faces(
     let (top, low) = (pose.at(MEET), off(bottom));
     let face = |corners: &[Point3<f64>]| FaceSurface::New {
         surface: plane_of(corners),
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let mut body = Body::<f64>::new();
-    let seed = body.mvfs(c[0], true).unwrap();
+    let seed = body.mvfs(c[0], geom_brep::FaceSense::ALONG).unwrap();
     let mut v = vec![seed.vertex];
     let first = body
         .mev(

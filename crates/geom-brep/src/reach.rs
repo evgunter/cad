@@ -641,7 +641,7 @@ mod reach_rows {
     fn entering_material_at_a_reach_is_decided_at_both_bounds() {
         use geom_core::Vec3;
         let far = cover(1e3);
-        let outward = crate::OutwardNormal::from_chart(Vec3::unit_z(), true);
+        let outward = crate::OutwardNormal::from_chart(Vec3::unit_z(), crate::FaceSense::ALONG);
         let dir = Vec3::new(1.0, 0.0, small());
         let read = crate::enters_material_at_reach(
             dir,

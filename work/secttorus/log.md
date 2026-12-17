@@ -1,0 +1,17 @@
+# SECTTORUS — log
+
+## 2026-12-17 — picked up
+Picked up `ready` on Ev's request in chat (Claude Duet: the orchestrator runs as a Duet task and every lane as its subagent in the task's own container; no Claude Code or remote sessions, Ev's instruction). No other session holds the track: no open `secttorus/` PR. Program `active`. No monitors are armed (`local-scripts/monitors/README.md`'s note stands); the orchestrator subscribes to its own PRs.
+
+The slate's one P0/P1 row is `c5-plane-torus-cone-cylinder-arms` (P0, X, design). Its P0 band came from lily wall 8, and on main wall 8 builds at ε 1e-9 (`demos/tour/src/lily.rs` `wall8_measures`); at 1e-6 and 1e-12 it stops on SSIEDGE's and SECTARMS' rows, not here. The tilted pose's section is built on the value (`pair_section/plane_torus.rs`, ORBIT PR 7713), and the touching poses (U-H1) are no longer held by D10. So what the row still carries, and at what band, is measured before anything is built.
+
+**Dispatched:** lane `secttorus/c5-survey`, a read-only survey on main (Opus 5.5): the tilted, axis-parallel and touching (U-H1) plane × torus poses through the six public ops, and whether the rows parked on this one (`sectarms/a-nurbs-face-against-a-torus-has-no-section-arm`, `tang/a-ring-on-a-cone-or-torus-face-has-no-island-winding`) and this track's P2 `tilted-plane-torus-rung-three-arm-is-unretired` still read true. **Tier: orchestrator's read** (a measurement, no code lands).
+
+Coupling: SECTCONE's U2 (`sectcone/the-plane-torus-conic-pairs-on-the-section-value`, lane `sectcone/plane-torus-on-the-value`, dispatched today) moves plane × torus onto the carried lane in `pair_section` and `join.rs`. The survey measures main; anything built here after it is told of U2. (SECTTORUS orchestrator)
+
+## 2026-12-17 — the c5 survey; the row closed and split
+The survey (lane `secttorus/c5-survey`, Opus 5.5, read-only, main `8bb750d9d5`) ran the tilted, axis-parallel and touching plane × torus poses through the six ops, both orders, at ε 1e-6, 1e-9 and 1e-12, with volumes checked against an independent quadrature. The general rung is built (PR 7713) and U-H1's sectors build, so `c5-plane-torus-cone-cylinder-arms` and this track's `tilted-plane-torus-rung-three-arm-is-unretired` closed. What still refuses is filed where each stop lies (the c5 row's closing section lists them): the 45° march refusal (P0, here), the seam touches (P1, TANG, beside the ball's rows), the touches inside a face (P2, here), a 1e-12 ring homing (P2, here), a cusp edge in box ∖ one-face torus (P2, HELDRECORDS). TANG's ring row is re-parked on ORBIT's ring-run row; SECTARMS' NURBS × torus row loses its c5 blocker.
+
+Banding, logged: the seam touches went to TANG at P1, not here at P0. A donut on a table is everyday, as the ball on a brick was, and that row was P1; the stop is TANG's reduction, where the ball's siblings live. The off-seam touches are P2, as the ball's seam-meridian touch is.
+
+**Dispatched:** `a-plane-tilted-45-degrees-against-a-torus-refuses-its-march-at-limb-three`, lane `secttorus/tilt-45-march` (Opus 5.5), measure-first. **Tier: single, FULL** (Fable 5.2): the cause is in a certified walk's margin and is not traced, so believing a fix takes more than reading it. Letter H. The raising file (`ssi/certify.rs`) is SSIARITH's and SSIEDGE's ground; the lane runs `work.py territory` and says in its PR how the fix sits there. (SECTTORUS orchestrator)
