@@ -281,7 +281,10 @@ fn a_split_carries_each_sides_untouched_cap() {
 /// **A shell's outer faces carry** (the row's "Not verified"): a brick
 /// opened at its top and shelled inward keeps its five outer faces as
 /// they were, and every pair of them is carried; the inner faces and the
-/// rim are new.
+/// rim are new. The shell also asks its cavity, the brick's moved clone
+/// of six faces, the verdict door's question before it grafts it
+/// (`topo::shell`'s `cavity_embedded`), and the count holds that ask's
+/// every pair too.
 #[test]
 fn a_shells_outer_faces_carry() {
     let tol = Tol::witness();
@@ -300,7 +303,7 @@ fn a_shells_outer_faces_carry() {
     assert_eq!(n, 11, "five outer faces, five inner and the rim");
     assert_eq!(
         asked,
-        pairs(n) - pairs(5),
-        "every pair of the outer five carried"
+        pairs(n) - pairs(5) + pairs(6),
+        "every pair of the outer five carried; the cavity's six faces asked"
     );
 }

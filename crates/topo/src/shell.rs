@@ -150,7 +150,7 @@
 //! curved wall (below) and the corner solves' own refusals, which are
 //! the offset doors'.
 //!
-//! **The curved residue: closed where the gate asks, open at `f64`.**
+//! **The curved residue, closed by the cavity's question.**
 //! A curved thin neck — two facing cylinder or spline walls closer than
 //! `2t`, or a void dilated through a curved wall — moves to a
 //! self-intersecting cavity that no per-face margin and no planar read
@@ -167,9 +167,10 @@
 //! engine cannot certify refuses [`ShellError::CavityUncertified`]. The
 //! planar gates above run first, as the closed-form refusal.
 //!
-//! The shell asks it at `Interval` and `Sym` over it. At `f64`, `Probe`
-//! and `Sym<f64>` it does not yet ([`CavityGate`]), and there **a curved
-//! crossing shells silently wrong**.
+//! The shell asks it at every scalar that shells: `f64`, `Probe`,
+//! `Interval` and `Sym` over either. The door answers at each, and asked
+//! at `f64` it refuses no valid shell the suite builds
+//! (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`).
 //!
 //! **Where the loud cases actually refuse.** A wall past a curved
 //! face's own reach refuses at the offset door's realized-radius floor,
@@ -515,8 +516,7 @@ pub enum ShellError<T: Real> {
         /// The wall thickness the shell was asked for.
         thickness: T,
     },
-    /// **The cavity crosses itself.** Where the shell asks
-    /// ([`CavityGate`]), the moved clone is asked E7's self-intersection
+    /// **The cavity crosses itself.** The moved clone is asked E7's self-intersection
     /// question over each operand solid's faces before it is inserted
     /// ([`cavity_embedded`]), and two points of one solid's faces that
     /// are not one point of its boundary were found coincident: somewhere
@@ -4475,8 +4475,7 @@ pub(crate) fn rechart_rekeyed<T: Decide + crate::props::AtRestPolicy>(
 /// unusable on curved walls because a shelled tube's concentric walls
 /// overlap boxes by construction, so a curved gate of that shape would
 /// refuse the verb's own acceptance fixtures; [`cavity_embedded`] reads
-/// the curved pairs on the moved clone instead, where [`CavityGate`]
-/// says it asks (module docs).
+/// the curved pairs on the moved clone instead (module docs).
 ///
 /// **Conservative in the #571 direction.** Footprint overlap is tested
 /// on projected bounding boxes of each face's whole boundary, arcs
@@ -4589,8 +4588,8 @@ fn wall_clearance<T: Decide>(
 /// and itself — before the void door grafts it. A verified crossing
 /// refuses [`ShellError::CavityCrosses`] with its witness, and a refusal
 /// of the question [`ShellError::CavityUncertified`]; the gate never
-/// passes a cavity it did not certify. It asks where [`CavityGate::at`]
-/// says it does.
+/// passes a cavity it did not certify. It asks at every scalar that
+/// shells.
 ///
 /// **A face is never read against another solid's.** The shell of an
 /// assembly is each piece's shell (`shell(p ⊔ q)` is
@@ -4613,10 +4612,6 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
     band: Band,
 ) -> Result<(), ShellError<T>> {
     use crate::clearance::{Embedding, GATE_BUDGETS, embedded};
-    match CavityGate::at::<T>() {
-        CavityGate::Asks => {}
-        CavityGate::WaitsOnTheEngineRows => return Ok(()),
-    }
     let geometric = crate::geometric(cavity, tol).map_err(|findings| ShellError::NotValid {
         findings: crate::NotFinished::new(findings),
     })?;
@@ -4638,33 +4633,6 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
         }
     }
     Ok(())
-}
-
-/// **Whether the shell asks its cavity the verdict door at a scalar.**
-///
-/// The door answers at every scalar with certification rights, but the
-/// shell asks it only where the clearance measure answers
-/// ([`crate::AtRestPolicy::clearance_lane`]: `Interval` and `Sym` over
-/// it). At `f64`, `Probe` and `Sym<f64>` the engine cannot yet certify
-/// 32 valid shells the suite builds (spheres, domes and tori out of
-/// pairs, departure-floor refusals), so asking there would refuse them.
-/// The switch waits on those engine rows:
-/// `work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`.
-enum CavityGate {
-    /// The cavity is asked.
-    Asks,
-    /// The cavity is not asked, and a curved crossing shells silently
-    /// wrong (module docs).
-    WaitsOnTheEngineRows,
-}
-
-impl CavityGate {
-    fn at<T: Decide + crate::props::AtRestPolicy>() -> Self {
-        match T::clearance_lane() {
-            Some(_) => Self::Asks,
-            None => Self::WaitsOnTheEngineRows,
-        }
-    }
 }
 
 /// One planar face reduced to what the clearance gate reads: its
