@@ -9062,6 +9062,38 @@ mod extent_rows {
         );
     }
 
+    /// REVIEW PROBE (B): a cylinder loop through its seam's two uses,
+    /// notched by a row whose box spans more than a turn of the height
+    /// (no period) and 0.1 of the azimuth. No row winds a periodic axis,
+    /// so the extent is kept. Red under a mutant that reads the per-row
+    /// turn test on every axis rather than the periodic ones.
+    #[test]
+    fn review_probe_a_tall_notch_on_a_cylinder_keeps_its_extent() {
+        let notch = boxed([[1.3, PI], [1.4, PI]], (1.3, 1.4), (PI, PI + 7.0));
+        let got = hull(CYLINDER, seamed_loop(1.3, 1.4, notch).into_iter());
+        assert_eq!(got, Some([(0.0, TAU), (0.0, PI + 7.0)]));
+    }
+
+    /// REVIEW PROBE (B): a loop that closes in the chart and wraps a turn
+    /// of u on two box rows only, each under a turn (no row exact on u
+    /// across the wrap): the hull is taken. Documents that "the hull
+    /// wraps on rows read exactly" is not what the code requires.
+    #[test]
+    fn review_probe_a_wrap_on_box_rows_only_is_taken() {
+        let x = |u: f64| (u, u);
+        let rows = vec![
+            boxed([[0.0, 0.0], [3.5, 0.0]], (0.0, 3.5), (-0.1, 0.1)),
+            boxed([[3.5, 0.0], [6.4, 0.0]], (3.5, 6.4), (-0.1, 0.1)),
+            stated([[x(6.4), x(0.0)], [x(6.4), x(1.0)]], Some(Axis::U), None),
+            stated([[x(6.4), x(1.0)], [x(0.0), x(1.0)]], Some(Axis::V), None),
+            stated([[x(0.0), x(1.0)], [x(0.0), x(0.0)]], Some(Axis::U), None),
+        ];
+        assert_eq!(
+            hull(TORUS, rows.into_iter()),
+            Some([(0.0, 6.4), (-0.1, 1.0)])
+        );
+    }
+
     /// **A spline net's joint is not met**: its two rows' ends need hold
     /// no common point, its joint stating a chart-space gap, so the arc
     /// keeps its own entry. Red if a spline chart's corner is met.
