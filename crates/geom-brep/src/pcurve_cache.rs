@@ -3090,14 +3090,17 @@ impl PcurveCertifyError {
             ),
             Self::ChannelKindMismatch { chart } => write!(
                 f,
-                "pcurve certification: the image's channels are not the {chart:?} chart's \
+                "pcurve certification: the image's channels are not the {} chart's \
                  — an angle is stored where the chart's coordinate has no period, or the \
-                 other way round"
+                 other way round",
+                chart.word()
             ),
             Self::WindingMismatch { stored, derived } => write!(
                 f,
-                "pcurve certification: the row winds {stored:?} times, and its carrier \
-                 winds {derived:?} times on this chart"
+                "pcurve certification: the row winds {} times, and its carrier winds {} \
+                 times on this chart",
+                Windings(stored),
+                Windings(derived)
             ),
             Self::SectorRefused { piece, channel } => write!(
                 f,
@@ -3128,6 +3131,17 @@ impl PcurveCertifyError {
 
 /// The payload alone: the ending is read at the door that reports the
 /// refusal ([`PcurveCertifyError::render`]).
+/// A pair of per-channel winding counts as a sentence reads them,
+/// `(1, unwound)`: a channel with no count reads `unwound`.
+struct Windings<'a>(&'a [Option<i32>; 2]);
+
+impl core::fmt::Display for Windings<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let one = |w: Option<i32>| w.map_or_else(|| "unwound".to_owned(), |n| n.to_string());
+        write!(f, "({}, {})", one(self.0[0]), one(self.0[1]))
+    }
+}
+
 impl core::fmt::Display for PcurveCertifyError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         self.write_payload(f)
@@ -5202,6 +5216,8 @@ mod limb2_quick {
     /// is `τ/2ᵈ` halved exactly, so `2j·τ/2ᵈ⁺¹` and `j·τ/2ᵈ` round the
     /// same real.
     fn dyadic(d: u32, k: i64) -> (f64, f64) {
+        // period: owed — should read its carrier's or chart's period; filed in
+        // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         let h = core::f64::consts::TAU / f64::from(1u32 << d);
         #[allow(clippy::cast_precision_loss)]
         ((k as f64) * h, ((k + 1) as f64) * h)
@@ -5216,6 +5232,8 @@ mod limb2_quick {
 
     /// The level-`d` spans meeting `[lo, hi]`; `None` past [`WORK`].
     fn cover(d: u32, (lo, hi): (f64, f64)) -> Option<Vec<(u32, i64)>> {
+        // period: owed — should read its carrier's or chart's period; filed in
+        // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
         let h = core::f64::consts::TAU / f64::from(1u32 << d);
         let (first, last) = ((lo / h).floor(), (hi / h).ceil());
         #[allow(clippy::cast_precision_loss)]
@@ -5419,6 +5437,8 @@ fn closed_form_grid<T: Real>(carrier: &Curve3<T>, lo: f64, hi: f64) -> Vec<f64> 
         return Vec::new();
     }
     #[allow(clippy::cast_precision_loss)]
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     let turn = core::f64::consts::TAU / crate::ssi::SSI_CERT_SPANS as f64;
     let reach = ((hi - lo) / turn).ceil();
     if !reach.is_finite() || reach < 2.0 {
@@ -8399,6 +8419,10 @@ fn chart_in_frame<T: Real>(surface: &Surface<T>, frame: geom::Frame<T>) -> Surfa
 /// the axis is. The reference is the coordinate axis least along the
 /// surface's, read on the axis's value channel (a selection of a basis,
 /// no decision), its part normal to the axis formed in the scalar.
+// sole-bounds: selection — limb 2's twin frame takes its reference direction as the coordinate axis
+// least along the surface's axis, compared on the axis's bracket midpoints: a selection of a basis,
+// no decision, and the frame it builds reads only the chart's canonical form, so which axis is
+// chosen moves the frame's rounding, never what the chart is
 pub(crate) fn limb2_twin<T: geom_core::Bounds>(surface: &Surface<T>) -> Surface<T> {
     let Some(stated) = surface.frame() else {
         unreachable!("limb2_twin: a spline chart has no frame")
@@ -11503,6 +11527,8 @@ fn side_of<T: Decide>(
 ) -> Result<Option<(bool, T)>, PcurveCertifyError> {
     if let Sign::Zero = decide(
         "pcurve_iso_boundary",
+        // span-end-gap: chart-domain — the chart coordinate against its domain's low end, metered
+        // at the chart's sup arm; no carrier span
         Margin::metered_sup(w - lo, arm),
         band,
     )
@@ -11512,6 +11538,8 @@ fn side_of<T: Decide>(
     }
     if let Sign::Zero = decide(
         "pcurve_iso_boundary",
+        // span-end-gap: chart-domain — the chart coordinate against its domain's high end, metered
+        // at the chart's sup arm; no carrier span
         Margin::metered_sup(w - hi, arm),
         band,
     )
@@ -16642,6 +16670,8 @@ mod tests {
         let cyl = cylinder(r);
         let carrier = Curve3::line(Point3::new(r, 0.0, 0.0), geom_core::UnitVec3::exact_z());
         let base = chart_pcurve(&carrier, &cyl, band()).unwrap();
+        // chart-branch: mover — a certification row moving an image a period, to show the
+        // certificate follows
         let wrapped = base.shift_branch(1, Period::new(TAU));
         let wrapped_for_shift = wrapped.clone();
         let Some((a, _, _, _)) = base.harmonic_form() else {

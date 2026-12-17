@@ -1394,6 +1394,8 @@ impl<T: Real> Pieced<T> {
     }
 }
 
+// sole-bounds: payload — `Cover::aabb`: the cover's world box read at its brackets' outer ends, an
+// f64 box and nothing else; a dual's bracket is its value channel's
 impl<T: Bounds> Cover<T> {
     /// **The world box, bracketed and padded by `pad`**: each end of
     /// [`Cover::box_in`] at [`BoxAxes::World`] taken at its bracket's outer

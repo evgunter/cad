@@ -3162,6 +3162,9 @@ fn cone_apex_plane<T: Decide>(
     // axis turns by the hull `[−1, 1]`, as `turned_toward` turns an
     // enclosure holding zero, and the conditioning below escalates.
     let onto = |a: Vec3<T>| match geom_core::SpanLocate::point_value(
+        // copysign-mint: owed — the cone apex plane's nappe, the sign of a·g on the value channel;
+        // the nominal census not re-asked since it arrived;
+        // work/green/main-red-the-copysign-census-since-sectcones-pair-section-cones-and-ruling.md
         a.map(Real::without_tangent).dot(g).unit_sign(),
     ) {
         Some(s) if s < 0.0 => -a,
@@ -6098,7 +6101,7 @@ mod holding_rows {
         let (body, top) = domed_cube();
         let reverted = body.revert().unwrap();
         assert!(
-            !reverted.get_face(top).unwrap().sense,
+            reverted.get_face(top).unwrap().sense == geom_brep::FaceSense::AGAINST,
             "the dome is reverted"
         );
         for (u, v) in [(0.25, 0.5), (1e-4, 0.5), (0.5, 0.5), (0.999, 0.001)] {
@@ -6340,6 +6343,7 @@ fn region_halves<T: Decide>(
     l: LoopKey,
 ) -> Result<Vec<(HalfEdgeKey, FaceKey)>, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let LoopBoundary::Cycle { first } = body
         .get_loop(l)
         .ok_or(desync("completed section loop no longer resolves"))?

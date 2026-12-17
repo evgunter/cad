@@ -1070,6 +1070,8 @@ impl<T: Real> ReplaceFaceError<T> {
             // The fit door's meter ends at a build at every door that
             // reads the replacement's refusal.
             Self::Fit { error, .. } => {
+                // reads-at: build — the fit door's meter ends at a build at every door that reads
+                // the replacement
                 write!(f, "{}", read_at(error, geom_brep::recourse::at_build(at)))
             }
             // The row is read off the face's own fitted surface: a row
@@ -1109,9 +1111,10 @@ impl<T: Real> ReplaceFaceError<T> {
             ),
             Self::ApexWindow { shift, .. } => write!(
                 f,
-                "an offset that shifts the cone face {shift:?} m along its slant carries part \
+                "an offset that shifts the cone face {shift} along its slant carries part \
                  of it to or past the cone's apex, where it is no longer this face's offset. \
-                 Recourse: use a smaller offset"
+                 Recourse: use a smaller offset",
+                shift = geom_core::prose::computed(shift, geom_core::Dimension::Length)
             ),
             Self::NappeStraddles {
                 station_min,
@@ -1120,8 +1123,10 @@ impl<T: Real> ReplaceFaceError<T> {
                 ..
             } => write!(
                 f,
-                "{what}; the corners run from {station_min:?} m to {station_max:?} m about the \
-                 cone's apex. {NOT_YET_ENDING}"
+                "{what}; the corners run from {station_min} to {station_max} about the \
+                 cone's apex. {NOT_YET_ENDING}",
+                station_min = geom_core::prose::computed(station_min, geom_core::Dimension::Length),
+                station_max = geom_core::prose::computed(station_max, geom_core::Dimension::Length)
             ),
             Self::ApexWindowUnknown { .. } => write!(
                 f,
@@ -1189,8 +1194,9 @@ impl<T: Real> ReplaceFaceError<T> {
             Self::MovedCircleCollapses { distance, .. } => write!(
                 f,
                 "a circular edge beside the face shrinks to a point or past it when the face \
-                 moves {distance:?} m, so the moved edge has no circle to be. Recourse: use a \
-                 smaller offset"
+                 moves {distance}, so the moved edge has no circle to be. Recourse: use a \
+                 smaller offset",
+                distance = geom_core::prose::computed(distance, geom_core::Dimension::Length)
             ),
             Self::MovedCircleBeyondRange { refusal, .. } => write!(
                 f,
@@ -1209,8 +1215,9 @@ impl<T: Real> ReplaceFaceError<T> {
             ),
             Self::VertexDisagreement { gap, .. } => write!(
                 f,
-                "two edges move one corner of the face to points {gap:?} m apart, so the \
-                 corner has no one place to go. {NOT_YET_ENDING}"
+                "two edges move one corner of the face to points {gap} apart, so the \
+                 corner has no one place to go. {NOT_YET_ENDING}",
+                gap = geom_core::prose::computed(gap, geom_core::Dimension::Length)
             ),
             Self::EdgeSection {
                 kind,
@@ -1244,14 +1251,16 @@ impl<T: Real> ReplaceFaceError<T> {
             }
             Self::ReanchorPastCarrierEnd { gap, .. } => write!(
                 f,
-                "a corner of the face moves {gap:?} m past the end of the curve of an edge \
-                 beside it, and the offset does not lengthen that curve. {NOT_YET_ENDING}"
+                "a corner of the face moves {gap} past the end of the curve of an edge \
+                 beside it, and the offset does not lengthen that curve. {NOT_YET_ENDING}",
+                gap = geom_core::prose::computed(gap, geom_core::Dimension::Length)
             ),
             Self::ReanchorCollapse { offset, .. } => write!(
                 f,
-                "an offset of {offset:?} m moves a corner of the face to or past the far end of \
+                "an offset of {offset} moves a corner of the face to or past the far end of \
                  an edge beside it, which would leave that edge no length. Recourse: use an \
-                 offset shorter than that edge"
+                 offset shorter than that edge",
+                offset = geom_core::prose::computed(offset, geom_core::Dimension::Length)
             ),
             Self::ReanchorInconclusive { .. } => write!(
                 f,
@@ -1334,9 +1343,10 @@ impl<T: Real> ReplaceFaceError<T> {
             ),
             Self::TogetherEdgeDisagreement { gap, .. } => write!(
                 f,
-                "an edge's new curve is {gap:?} m out of agreement with the moved faces: a \
+                "an edge's new curve is {gap} out of agreement with the moved faces: a \
                  solved endpoint stands off its curve, or the curve's midpoint stands off a moved \
-                 surface. {NOT_YET_ENDING}"
+                 surface. {NOT_YET_ENDING}",
+                gap = geom_core::prose::computed(gap, geom_core::Dimension::Length)
             ),
             Self::TogetherNonPlanar { kind, .. } => write!(
                 f,
@@ -1749,6 +1759,9 @@ struct EdgePlan<T: Real> {
 /// fit door's, the apex-window predicate, the C5 routing boundary, the
 /// carrier lanes' scope, a re-derivation the attach layer's
 /// certification rejects, and a clone that does not validate.
+// pcurve-posture: Transfers — the one-face spelling of `replace_faces_offset`, on its terms
+// tier1: survives — a pipeline of asserting operators: the one-face spelling of
+// `replace_faces_offset`, which it calls
 pub fn replace_face_offset<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     face: FaceKey,
@@ -1791,6 +1804,10 @@ pub fn replace_face_offset<T: Decide + crate::props::AtRestPolicy>(
 ///
 /// [`ReplaceFaceError`] — [`replace_face_offset`]'s, plus the group
 /// gates.
+// pcurve-posture: Transfers — drops the rows of every edge ending at a vertex it moves, and
+// re-charts through `set_face_surfaces_describing`, on that entry's terms
+// tier1: survives — a pipeline of asserting operators: runs `replace_faces_offset_staged`, whose
+// asserting door works on a staging clone that `join_edges` finishes before it is adopted
 pub fn replace_faces_offset<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     faces: &[FaceKey],

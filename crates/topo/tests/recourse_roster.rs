@@ -167,7 +167,7 @@ const DOORS: &[&Door] = &[
 /// The names under no door's prefix, or under another door's, with the
 /// door that decides each.
 const EXCEPTIONS: &[(&str, &Door)] = &[
-    // A unit test's lever in `splitting::containment`'s own tests
+    // A unit test's lever in `containment`'s own tests
     // (`2f5ace802a`), named without the fixture prefix.
     ("containment_test_gap", &UNIT_TEST),
     // `order_two`'s own tests' site, handed to `depth_within`.
@@ -1015,18 +1015,18 @@ const INDIRECT: &[(&str, &str)] = &[
     ),
     ("side_reader.rs: aimed_ray: body", CARRIER_CALL),
     (
-        "splitting/containment.rs: old_span_rule: rows.rows().turn()",
+        "containment.rs: old_span_rule: rows.rows().turn()",
         ROW_FIELD,
     ),
     (
-        "splitting/containment.rs: read_identity#1(data.iter().map(|&(name, m, _)| (name, m)))",
+        "containment.rs: read_identity#1(data.iter().map(|&(name, m, _)| (name, m)))",
         IDENTITY,
     ),
     (
-        "splitting/containment.rs: the_span_rule_tags_an_over_wound_margin_and_a_straddle: ",
+        "containment.rs: the_span_rule_tags_an_over_wound_margin_and_a_straddle: ",
         ACCESSOR_LIKE_A_DOOR,
     ),
-    ("splitting/containment.rs: walk_schedule: arm_row", FORWARDS),
+    ("containment.rs: walk_schedule: arm_row", FORWARDS),
     ("splitting/order.rs: lex_cmp_as: name", FORWARDS),
     (
         "splitting/order.rs: one_ulp_apart_orders_strictly: &p",
@@ -1036,24 +1036,15 @@ const INDIRECT: &[(&str, &str)] = &[
         "splitting/order.rs: sort_indices_by_point: &points[b]",
         CARRIER_CALL,
     ),
-    ("splitting/pieced_arc.rs: contact: rows.end()", ROW_FIELD),
-    (
-        "splitting/pieced_arc.rs: pieces_contact: rows.clear()",
-        ROW_FIELD,
-    ),
-    (
-        "splitting/pieced_arc.rs: pieces_contact: rows.leaf()",
-        ROW_FIELD,
-    ),
-    (
-        "splitting/pieced_arc.rs: pieces_contact: rows.on()",
-        ROW_FIELD,
-    ),
+    ("pieced_arc.rs: contact: rows.end()", ROW_FIELD),
+    ("pieced_arc.rs: pieces_contact: rows.clear()", ROW_FIELD),
+    ("pieced_arc.rs: pieces_contact: rows.leaf()", ROW_FIELD),
+    ("pieced_arc.rs: pieces_contact: rows.on()", ROW_FIELD),
     (
         "splitting/section_loops.rs: outlines_disjoint: body",
         CARRIER_CALL,
     ),
-    ("splitting/spline_arc.rs: all_as: row", FORWARDS),
+    ("spline_arc.rs: all_as: row", FORWARDS),
     (
         "sector_shape.rs: apex_extrema_inside: (SECTOR_APEX_TILT, SECTOR_APEX_TILT_STRADDLE)",
         ROW_AND_STRADDLE,

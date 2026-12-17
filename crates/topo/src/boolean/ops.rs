@@ -2674,6 +2674,7 @@ fn face_boundary_meets<T: geom_brep::ScalarLanes + Bounds>(
 ) -> bool {
     let view = body.proven_face(face);
     for member in view.boundary() {
+        // loop-discard: unaudited — no arm that asks the same question of the same pair is named
         let BoundaryMember::Edge { edge, .. } = member else {
             continue;
         };
@@ -7147,7 +7148,7 @@ impl GluedClasses {
             let sense = result
                 .faces()
                 .find(|(_, g)| g.surface == first)
-                .is_none_or(|(f, _)| result.proven_face(f).record().sense);
+                .is_none_or(|(f, _)| result.proven_face(f).record().sense.same_sense());
             facing.insert(first, sense);
             let mut members = vec![first];
             let mut pending = vec![first];
@@ -9484,6 +9485,7 @@ fn fallback_fates<T: Decide + AtRestPolicy>(
                     face,
                     by: fe.kept,
                     kind: e.kind(),
+                    // reads-at: build — an uncut face's cause is the Boolean's, read at its build
                     what: e.render(geom_brep::recourse::Reading::Build),
                 }));
             }
@@ -10048,8 +10050,8 @@ mod tests {
         );
     }
     use crate::boolean::{BooleanDecision, BooleanError, LeverArm};
-    use crate::splitting::reassembly::quad_prism;
     use crate::test_support::finished;
+    use crate::test_support_fixtures::quad_prism;
 
     /// The result gate refuses a scaffold at rest: a box whose chords
     /// were never described is a closed solid (tiers 1 and 2 pass), and
@@ -11583,7 +11585,7 @@ mod tests {
         let undescribed = |payload: &str, ending: &str| {
             (
                 format!(
-                    "merge_coplanar_faces: kept face {face:?}'s boundary edge {edge:?} cannot \
+                    "merge_coplanar_faces: kept face {face}'s boundary edge {edge} cannot \
                      be re-described against the two faces it now lies between: its two faces' \
                      intersection does not certify on its curve ({payload}). The body is \
                      untouched. {ending}"
@@ -11699,7 +11701,7 @@ mod tests {
                         ),
                         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                     },
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -12000,7 +12002,9 @@ mod found_on_a_divided_face {
 
     /// A lone vertex at `(x, y, z)`.
     fn lone(body: &mut Body<f64>, x: f64, y: f64, z: f64) -> VertexKey {
-        body.mvfs(Point3::new(x, y, z), true).unwrap().vertex
+        body.mvfs(Point3::new(x, y, z), geom_brep::FaceSense::ALONG)
+            .unwrap()
+            .vertex
     }
 
     /// `vertex` recorded resting on `top`, carried with `top`'s division
@@ -12172,7 +12176,9 @@ mod found_on_a_divided_face {
                     || (at(ends[1], 1.2, 0.2) && at(ends[0], 1.8, 0.2))
             })
             .expect("the stand's edge along y = 0.2 on the top's plane");
-        let taken = body.mvfs(Point3::new(1.5, 0.2, 1.0), true).unwrap();
+        let taken = body
+            .mvfs(Point3::new(1.5, 0.2, 1.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         body.kvfs(taken.solid).unwrap();
         let records: ContactRecords = [crate::Cited::new(
             Contact::of(Cell::Vertex(taken.vertex), Cell::Face(top)).unwrap(),
@@ -12319,7 +12325,7 @@ mod spline_seam_rows {
                 face,
                 crate::euler::FaceSurface::New {
                     surface,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
             )
             .unwrap();
@@ -12429,7 +12435,9 @@ mod spline_seam_rows {
             let (body, faces, edge) = two_spline_faces(top);
             let reverted = body.revert().unwrap();
             assert!(
-                faces.iter().all(|&f| !reverted.get_face(f).unwrap().sense),
+                faces
+                    .iter()
+                    .all(|&f| (!reverted.get_face(f).unwrap().sense).same_sense()),
                 "both reverted faces are sense-false"
             );
             assert_eq!(reading(&body, edge), Ok(want), "as built");

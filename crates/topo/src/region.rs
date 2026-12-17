@@ -33,15 +33,15 @@ use geom_brep::curve_pair::on_surface::{
 use geom_core::solved::{Unreached, decide_reaching_signed};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point2, Point3, Sign, Vec3};
 
+use crate::Uncrossable;
+use crate::UncrossableCarrier;
 use crate::body::Body;
+use crate::containment::{ConicArc, ConicArcError, ConicHit, ConicRows};
 use crate::entity::{EdgeKey, FaceKey, LoopKey};
+use crate::pieced_arc::{ArcHit, ArcRefusal, ArcRows, PiecedArc};
 use crate::ray_walk::{self, Crossings, RayFault};
 use crate::solid_contain::PointInSolidError;
-use crate::splitting::Uncrossable;
-use crate::splitting::UncrossableCarrier;
-use crate::splitting::containment::{ConicArc, ConicArcError, ConicHit, ConicRows};
-use crate::splitting::pieced_arc::{ArcHit, ArcRefusal, ArcRows, PiecedArc};
-use crate::splitting::spline_arc::SplineArc;
+use crate::spline_arc::SplineArc;
 use crate::validate::decide;
 
 /// Where along each edge an aimed path's target lies, as shares of its

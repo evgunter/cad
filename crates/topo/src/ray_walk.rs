@@ -33,7 +33,7 @@
 //!   count proper crossings of a closed planar boundary; odd ⇒ inside.
 //!   Orientation-blind, which the chord join's ring re-homing and
 //!   validation's ring nesting rely on. Served to a planar loop in
-//!   3-space (`splitting::containment`) and a chart-space polygon
+//!   3-space (`containment`) and a chart-space polygon
 //!   (`chart_region`).
 //! - **The closest crossing** ([`Crossings`], [`crossing_side`]): keep the
 //!   crossing nearest `q` and read the material side from the ray's
@@ -342,14 +342,12 @@ impl<T: Decide, H> Crossings<T, H> {
                 band,
             )
         };
-        // Not the decided argmin (`scripts/gates/argmin-folds.tsv`,
-        // nearest-unique): the closest is certified against EVERY other
-        // crossing, a tie or a reversal with it a graze and an undecided
-        // pair with it the ray's in-band refusal. The set rule asks less:
-        // it reads every pair, and a tie or an undecided pair between two
-        // crossings both beaten would end the door's read, where here it
-        // is never read as one. The scan only names a candidate; the pass
-        // below certifies it against every other.
+        // argmin-fold: nearest-unique — not the decided argmin: the closest is certified against
+        // EVERY other crossing, a tie or a reversal with it a graze and an undecided pair with it
+        // the ray's in-band refusal. The set rule asks less: it reads every pair, and a tie or an
+        // undecided pair between two crossings both beaten would end the door's read, where here it
+        // is never read as one. The scan only names a candidate; the pass below certifies it
+        // against every other.
         let mut best = 0;
         for k in 1..self.ahead.len() {
             if gap_as(k, best) == Ok(Sign::Negative) {
@@ -419,10 +417,9 @@ impl<T: Decide, H> Crossings<T, H> {
         let mut left: Vec<usize> = (0..n).collect();
         let mut running = 0;
         while let Some(&first) = left.first() {
-            // Not the decided argmin (`scripts/gates/argmin-folds.tsv`,
-            // cluster): the least of the spans names a cluster's seed, and
-            // every span not decided after the cluster joins it below, so a
-            // tie joins rather than contests.
+            // argmin-fold: cluster — not the decided argmin: the least of the spans names a
+            // cluster's seed, and every span not decided after the cluster joins it below, so a tie
+            // joins rather than contests.
             let mut least = first;
             for &k in &left[1..] {
                 if before(k, least) {

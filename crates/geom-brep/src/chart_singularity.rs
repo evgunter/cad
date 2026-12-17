@@ -573,7 +573,7 @@ pub fn locate<T: Decide>(
     surface: &Surface<T>,
     loops: &[FaceLoop<'_, T>],
     images: &[&[LoopEdge<T>]],
-    sense: bool,
+    sense: crate::FaceSense,
     band: Band,
 ) -> Vec<Located<T>> {
     let points = singular_points(surface);
@@ -604,7 +604,7 @@ pub fn locate<T: Decide>(
 
 fn locate_one<T: Decide>(
     loops: &[FaceLoop<'_, T>],
-    sense: bool,
+    sense: crate::FaceSense,
     singularity: Singularity,
     x: Point3<T>,
     band: Band,
@@ -836,12 +836,10 @@ fn sampled_near<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near<T>
     // The last span first, and a span's later half before its earlier:
     // the order the walk has always read in, which `best` rests on.
     let roots = (0..SAMPLED_SPANS).rev().map(|i| (at(i), at(i + 1), 0u32));
-    // Not the decided argmin (`scripts/gates/argmin-folds.tsv`,
-    // refusal-only): no definite answer rests on `best`. `On` is a sample
-    // decided zero (`Step::Stop`), `Off` every span cleared; `best` only
-    // says which refusal the walk reports where neither holds (in band,
-    // or unsettled), so a nearer sample the walk did not keep could move
-    // the refusal's kind, never the answer.
+    // argmin-fold: refusal-only — not the decided argmin: no definite answer rests on `best`. `On`
+    // is a sample decided zero (`Step::Stop`), `Off` every span cleared; `best` only says which
+    // refusal the walk reports where neither holds (in band, or unsettled), so a nearer sample the
+    // walk did not keep could move the refusal's kind, never the answer.
     let mut best: Option<(T, T)> = None;
     let mut budget = SAMPLED_BUDGET;
     let mut unclear = false;
@@ -980,7 +978,7 @@ impl<'a, T: Decide> Sides<'a, T> {
         &mut self,
         singularity: Singularity,
         x: Point3<T>,
-        sense: bool,
+        sense: crate::FaceSense,
     ) -> Result<bool, Unread<T>> {
         // The ladder ([`climb`]) whose answer is a loop that leaves `x`
         // outside: any one does, alike ([`Answering::Any`]).
@@ -1641,7 +1639,7 @@ pub fn nappe<T: Decide>(walk: &LoopWalk<T>) -> Result<NonzeroSign, SideUnread> {
 pub fn holds<T: Decide>(
     surface: &Surface<T>,
     loops: &[&[LoopEdge<T>]],
-    sense: bool,
+    sense: crate::FaceSense,
     singularity: Singularity,
     band: Band,
 ) -> Result<bool, Unread<T>> {

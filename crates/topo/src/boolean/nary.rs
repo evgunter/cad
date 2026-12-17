@@ -553,8 +553,8 @@ impl NaryRefusal {
                 joining,
             } => write!(
                 f,
-                "two judgements glue accumulation face {face:?} to member {member}'s face \
-                 {joining:?} under two relations"
+                "two judgements glue accumulation face {face} to member {member}'s face \
+                 {joining} under two relations"
             ),
             Self::ClassRelationsDisagree {
                 a,
@@ -563,8 +563,8 @@ impl NaryRefusal {
                 face_b,
             } => write!(
                 f,
-                "the judgements glue member {a}'s face {face_a:?} and member {b}'s face \
-                 {face_b:?} into one class under two relations"
+                "the judgements glue member {a}'s face {face_a} and member {b}'s face \
+                 {face_b} into one class under two relations"
             ),
         }
     }

@@ -7,8 +7,8 @@
 // reads its nets through, the carrier it evaluates, and the band and
 // arithmetic it decides in.
 test_utils::gated_to![
-    "crates/topo/src/splitting/spline_arc.rs",
-    "crates/topo/src/splitting/pieced_arc.rs",
+    "crates/topo/src/spline_arc.rs",
+    "crates/topo/src/pieced_arc.rs",
     "crates/geom-core/src/bisect.rs",
     "crates/geom-core/src/spline/",
     "crates/geom-brep/src/pcurve_cache/projected.rs",
@@ -21,7 +21,7 @@ test_utils::gated_to![
 ];
 
 use super::*;
-use crate::splitting::pieced_arc::{ArcHit, ArcRows};
+use crate::pieced_arc::{ArcHit, ArcRows};
 use geom_core::{Interval, Tol, Vec3};
 use test_utils::fuzz::Rng;
 

@@ -139,6 +139,12 @@ use super::{
 /// the constructor and the division come with it, and
 /// `scripts/gates/no-extra-real-bounds.sh` forbids naming `Real`
 /// again beside another bound.
+// sole-bounds: selection — asks whether the SCALAR brackets anything, by dividing one by three and
+// comparing the ends: wide at an enclosure scalar, a point at `f64`. The answer is a property of
+// the TYPE — identical for every value, so locally constant in the strongest possible sense
+// (DL5(b)) — and it selects which `MarginDiag` arm a payload speaks, never what a predicate
+// decided. It is arithmetic rather than a trial classification precisely so that a payload
+// constructor writes no K-telemetry sample
 fn holds_enclosures<T: Bounds>() -> Spelling {
     let third = T::from_f64(1.0) / T::from_f64(3.0);
     if third.lo() < third.hi() {
@@ -170,6 +176,9 @@ enum Spelling {
 /// `Bounds`' delegation rule (a)); which VARIANT carries it is not
 /// read off the bracket at all but asked of the scalar, by
 /// [`holds_enclosures`].
+// sole-bounds: payload — the one bracket read behind every blend refusal payload: both ends into a
+// `MarginDiag` and stop, so a refusal reports the enclosure its scalar held rather than one
+// endpoint of it. Nothing downstream branches on it
 pub(crate) fn measured<T: Bounds>(value: T) -> MarginDiag {
     let (lo, hi) = (value.lo(), value.hi());
     if lo.is_nan() || hi.is_nan() {
@@ -191,6 +200,9 @@ pub(crate) fn measured<T: Bounds>(value: T) -> MarginDiag {
 /// unreachable behind a definite `Sign` (the classifier escalates
 /// poison instead of deciding it), and a payload that cannot be
 /// printed is worse than one that prints an impossibility.
+// sole-bounds: payload — the edge-blend battery's margin-payload constructor. It reads no bracket
+// itself — the reading is `measured`'s below — and exists to bind that reading to the predicate,
+// band and sign the decision already carried
 pub(crate) fn classified<T: Bounds>(
     decision: BlendDecision,
     margin: T,
@@ -221,8 +233,8 @@ pub use geom_brep::Convexity;
 /// already the outward one; on a concave chain the ball rolls in the
 /// void, the blend adds material, and the bit is `false`.
 #[must_use]
-pub fn blend_sense(convexity: Convexity) -> bool {
-    matches!(convexity, Convexity::Convex)
+pub fn blend_sense(convexity: Convexity) -> geom_brep::FaceSense {
+    geom_brep::FaceSense::of_same_sense(matches!(convexity, Convexity::Convex))
 }
 
 /// **The ONE sign fold, homed.** `+radius` on a convex chain,
@@ -239,7 +251,7 @@ pub fn blend_sense(convexity: Convexity) -> bool {
 /// there as `-signed(..)`, the one negation the fold keeps.
 #[must_use]
 pub fn signed<T: Real>(convexity: Convexity, radius: T) -> T {
-    sided(ball_side(convexity, true), radius)
+    sided(ball_side(convexity, geom_brep::FaceSense::ALONG), radius)
 }
 
 /// **The same fold as a SIDE.** A support's stored sense bit says
@@ -254,7 +266,7 @@ pub fn signed<T: Real>(convexity: Convexity, radius: T) -> T {
 /// INSIDE the sphere exactly when it rests on the sphere's material
 /// side).
 #[must_use]
-pub fn ball_side(convexity: Convexity, sense: bool) -> SurfaceSide {
+pub fn ball_side(convexity: Convexity, sense: geom_brep::FaceSense) -> SurfaceSide {
     if sense == blend_sense(convexity) {
         SurfaceSide::Inner
     } else {
@@ -330,6 +342,9 @@ pub(crate) struct NotRegulated<T> {
     why: Unregulated<T>,
 }
 
+// sole-bounds: payload — a link predicate 3 did not regulate, told as the request's refusal:
+// `refusal` reads the lower bracket of a radius already decided into the refusal's `radius` field,
+// and stops
 impl<T: Bounds> NotRegulated<T> {
     /// **The request's refusal**: [`spine_regularity`]'s on the spine,
     /// a kernel defect for a band handed the other constructor. Reads
@@ -1039,7 +1054,7 @@ impl BallRoom {
         sphere_c: Point3<T>,
         sphere_r: T,
         size: Size<T>,
-        (sphere_convex, convexity): (bool, Convexity),
+        (sphere_convex, convexity): (geom_brep::FaceSense, Convexity),
         band: Band,
     ) -> Result<ArmRecord<T>, OrthonormalizeError> {
         plane_sphere_blend(
@@ -1563,7 +1578,7 @@ pub(super) fn classify_arm<T: Decide + Bounds>(
     sb: &Surface<T>,
     n_b: Vec3<T>,
     // The two supports' stored sense bits, in `(sa, sb)` order.
-    senses: (bool, bool),
+    senses: (geom_brep::FaceSense, geom_brep::FaceSense),
     carrier: &Curve3<T>,
     p: Point3<T>,
     tau: Vec3<T>,
@@ -1710,7 +1725,7 @@ pub(super) fn classify_arm<T: Decide + Bounds>(
 /// flipped where the face is reversed, the direction
 /// [`geom_brep::implicit_outward_normal`] reads off the plane's
 /// gradient, here kept as the unit it already is.
-fn plane_normal<T: Real>(frame: &geom::Frame<T>, sense: bool) -> UnitVec3<T> {
+fn plane_normal<T: Real>(frame: &geom::Frame<T>, sense: geom_brep::FaceSense) -> UnitVec3<T> {
     UnitVec3::held(geom_brep::OutwardNormal::from_chart(frame.axis_unit().get(), sense).vec())
 }
 
@@ -1739,7 +1754,7 @@ fn plane_normal<T: Real>(frame: &geom::Frame<T>, sense: bool) -> UnitVec3<T> {
 fn frustum_arm<T: Decide>(
     (sa, sb): (&Surface<T>, &Surface<T>),
     (n_a, n_b): (Vec3<T>, Vec3<T>),
-    senses: (bool, bool),
+    senses: (geom_brep::FaceSense, geom_brep::FaceSense),
     circle: &geom::Circle<T>,
     (p, tau): (Point3<T>, Vec3<T>),
     radius: T,
@@ -1863,7 +1878,7 @@ fn ruling_arm<T: Real>(sa: &Surface<T>, sb: &Surface<T>) -> Option<BlendArm> {
 fn curved_arm<T: Decide + Bounds>(
     sa: &Surface<T>,
     sb: &Surface<T>,
-    senses: (bool, bool),
+    senses: (geom_brep::FaceSense, geom_brep::FaceSense),
     convexity: Convexity,
     branch: Branch<T>,
     carrier: &Curve3<T>,
@@ -2307,13 +2322,14 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
                 let missed = |f: FaceKey, miss| surface_missed(f, "a contact's support face", miss);
                 let lower = |c: super::contact::CrescentRead<T>| {
                     let (face_a, face_b) = c.faces;
-                    let read = |f: FaceKey| -> Result<(Surface<T>, bool), BlendError> {
-                        let s = body.face_surface(f).cloned().map_err(|m| missed(f, m))?;
-                        let sense = body.get_face(f).map(|d| d.sense).ok_or_else(|| {
-                            invariant_broken(EntityId::Face(f), "a contact's support face")
-                        })?;
-                        Ok((s, sense))
-                    };
+                    let read =
+                        |f: FaceKey| -> Result<(Surface<T>, geom_brep::FaceSense), BlendError> {
+                            let s = body.face_surface(f).cloned().map_err(|m| missed(f, m))?;
+                            let sense = body.get_face(f).map(|d| d.sense).ok_or_else(|| {
+                                invariant_broken(EntityId::Face(f), "a contact's support face")
+                            })?;
+                            Ok((s, sense))
+                        };
                     let ((sa, sense_a), (sb, sense_b)) = (read(face_a)?, read(face_b)?);
                     let tau = c.carrier.ders1(T::zero()).1;
                     let p = c.carrier.eval(c.length * T::from_f64(0.5));
@@ -4061,6 +4077,9 @@ fn screened_loop<T: Decide>(
     let l = body
         .get_loop(lp)
         .ok_or_else(|| unresolved(EntityId::Loop(lp), "a support face's loop"))?;
+    // loop-discard: audited — the discarded variant is refused by name, not passed over — a lone-
+    // vertex loop on a support face returns UnsupportedGeometry naming the loop, so predicate 2
+    // never reports a face clear without having read it
     let topo::LoopBoundary::Cycle { first } = l.boundary else {
         return Err(scaffolding(
             EntityId::Loop(lp),

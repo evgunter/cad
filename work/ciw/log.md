@@ -3255,3 +3255,18 @@ It is one type change with Q7b, so the unit is parked on
 `census-decided-names-are-a-closed-type`; the three requirements on
 Q7b's type are in the unit file. Filed on the way:
 `spline-nappe-gap-is-raised-under-the-wrong-decision`.
+
+## 2026-12-16 — engine privacy: the sort, and four clusters merged
+
+`census-engine-items-are-private-to-their-engine`: the 1,559 sites sort
+into a few patterns (the table is in the unit file), so the unit went
+ahead without returning to Ev. Merged: PR 9473 (containment and arc
+readers to the root; closes `onedoor/chord-joins-ring-side-reads-the-
+splitting-engines-loop-containment`), PR 9476 (`quad_prism`), PR 9477
+(`test_support` levers into the engines), PR 9478 (the cone fuzz into
+the boolean). The counter fell to 977. Main reds evidenced on the PRs:
+`face_normal::tests::no_source_file_folds_the_bit_by_hand`
+(`offset_axial.rs`, the `Face::sense` lane's), `the_football_revolves::
+a_thin_lemons_lune_and_half_take_no_row` and `lily::review_probes::
+finding_13_tessellation_table_reproduces`, beside the known three.
+What remains is in the unit file.

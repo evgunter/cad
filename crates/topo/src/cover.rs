@@ -118,9 +118,9 @@ impl core::fmt::Display for FaceUncovered {
         }
         for unknown in &self.boundary {
             match unknown {
-                BoundaryUnknown::Edge(ek, why) => write!(f, " and its edge {ek:?}: {why}")?,
+                BoundaryUnknown::Edge(ek, why) => write!(f, " and its edge {ek}: {why}")?,
                 BoundaryUnknown::Vertex(v) => {
-                    write!(f, " and its lone vertex {v:?} is not a finite point")?;
+                    write!(f, " and its lone vertex {v} is not a finite point")?;
                 }
             }
         }
@@ -787,6 +787,19 @@ pub enum BoundaryReachUnread {
     NoEdge,
 }
 
+impl core::fmt::Display for BoundaryReachUnread {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::StaleFace => "the face does not resolve",
+            Self::LoneVertex => "a loop of the face is a lone vertex",
+            Self::Uncertified => {
+                "a boundary edge is construction scaffolding, with no certified curve"
+            }
+            Self::NoEdge => "the face's boundary holds no edge",
+        })
+    }
+}
+
 /// **How far `face` reaches from `at` along `axis`**: bounds `(lo, hi)`
 /// on `(x − at)·axis` over the face, its cover's range along `axis`
 /// ([`Cover::range_along`]) read from `at`.
@@ -1153,7 +1166,7 @@ fn sphere_window_read<T: geom_brep::ScalarLanes>(
         Err(LoopEdgesError::NullScaffoldEdge { .. }) => return None,
         Err(refusal @ LoopEdgesError::Corrupt { .. }) => torn_outer_loop(body, f, refusal),
     };
-    let side = if f.sense() {
+    let side = if f.sense().same_sense() {
         Sign::Positive
     } else {
         Sign::Negative
@@ -1862,7 +1875,7 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
         .iter()
         .zip(ends.iter().cycle().skip(1))
         .fold(T::zero(), |acc, (p, q)| acc + (p.x * q.y - q.x * p.y));
-    let along_sense = if body.proven_face(face).sense() {
+    let along_sense = if body.proven_face(face).sense().same_sense() {
         twice
     } else {
         T::zero() - twice
@@ -2064,7 +2077,7 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
 /// `cover_over` directly: `boolean::zip`'s one-vertex seam (the ball of its
 /// span) and `rim_wedge`'s rim (a whole turn of its circle). Read alone by a reader that holds a lifted carrier and
 /// span with no edge record behind them (`cell_region`'s boundary arcs,
-/// through `splitting::containment::arc_distance_floor`, and the
+/// through `containment::arc_distance_floor`, and the
 /// clearance sweep's face boundary, `clearance::boundary_of`), which
 /// reads its ends as vertices of its own.
 ///
@@ -2688,10 +2701,18 @@ pub(crate) mod face_support_rows {
     /// A face on `surface` whose one loop is a lone vertex at `(1, 0, 0)`.
     pub(crate) fn lone_vertex_face(surface: Surface<f64>) -> (Body<f64>, FaceKey) {
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(1.0, 0.0, 0.0), true).unwrap();
-        let key = body.add_surface(surface);
-        body.set_face_surface(seed.face, FaceSurface::Shared { key, sense: true })
+        let seed = body
+            .mvfs(Point3::new(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
             .unwrap();
+        let key = body.add_surface(surface);
+        body.set_face_surface(
+            seed.face,
+            FaceSurface::Shared {
+                key,
+                sense: geom_brep::FaceSense::ALONG,
+            },
+        )
+        .unwrap();
         (body, seed.face)
     }
 

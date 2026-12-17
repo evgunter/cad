@@ -138,11 +138,11 @@ use crate::entity::{EdgeKey, EntityId, LoopKey};
 use crate::geometry::SurfaceKey;
 use crate::live::proven;
 use crate::live::{CycleLoop, NoCycle};
+use crate::pieced_arc::{ArcHit, ArcRefusal, PiecedArc, PiecedCrossing};
 use crate::ray_walk::{self, ParityRows, RayFault};
+use crate::spiric_arc::SpiricArc;
 use crate::spiric_oval::SpiricOval;
-use crate::splitting::pieced_arc::{ArcHit, ArcRefusal, PiecedArc, PiecedCrossing};
-use crate::splitting::spiric_arc::SpiricArc;
-use crate::splitting::spline_arc::SplineArc;
+use crate::spline_arc::SplineArc;
 use crate::validate::decide;
 
 /// This consumer's K rows for the shared walk, and the greppable
@@ -600,19 +600,19 @@ impl PointInLoopError {
             ),
             Self::RayExhausted { r#loop } => write!(
                 f,
-                geom_core::undecided!("whether a point lies in loop {:?}", payload),
+                geom_core::undecided!("whether a point lies in loop {}", payload),
                 r#loop,
                 ray_walk::NoRaySettled
             ),
             Self::CorruptLoop { r#loop } => {
-                write!(f, "loop {loop:?} is not walkable")
+                write!(f, "loop {loop} is not walkable")
             }
             Self::LoneLoop { r#loop } => {
-                write!(f, "loop {loop:?} is a lone vertex, which bounds no region")
+                write!(f, "loop {loop} is a lone vertex, which bounds no region")
             }
             Self::Uncrossable(u) => write!(
                 f,
-                geom_core::undecided!("whether a point lies in loop {:?} at edge {:?}", payload),
+                geom_core::undecided!("whether a point lies in loop {} at edge {}", payload),
                 u.r#loop, u.edge, u
             ),
             Self::OffPlane(o) => write!(f, "{o}"),
@@ -649,7 +649,7 @@ impl PointInLoopError {
 ///
 /// **The one table**, and no consumer owns it: this module's in-plane
 /// ray parity (which projects each triple into the loop plane and
-/// skips the near-parallel members), [`crate::splitting::order`]'s
+/// skips the near-parallel members), `splitting::order`'s
 /// point ordering (whose frame takes the three axes for an axis plane
 /// and the members after them for any other, so the axes stay first),
 /// [`crate::solid_contain`]'s containment sweep (which
@@ -1088,7 +1088,7 @@ impl<T: Decide> ConicArc<T> {
 pub(crate) enum LoopEdge<T: geom_core::Real> {
     /// A line — which IS its chord — or null scaffolding, a zero-length
     /// coincident copy.
-    Chord,
+    Chord, // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine (a variant, not the boolean's `Chord`)
     /// A circle or ellipse arc.
     Conic(ConicArc<T>),
     /// An arc of a spiric oval.
@@ -2048,7 +2048,7 @@ fn ray_plane<T: geom_core::Real>(q: Point3<T>, normal: Vec3<T>, d: Vec3<T>) -> g
 ///
 /// The raw [`Indeterminate`] of an in-band margin on any of its rows,
 /// which sets the ray aside ([`ray_walk`]).
-pub(in crate::splitting) fn arc_crossings<T: geom_brep::ScalarLanes>(
+pub(crate) fn arc_crossings<T: geom_brep::ScalarLanes>(
     face: SurfaceKey,
     (carrier, span): (&geom::Curve3<T>, (T, T)),
     on_carrier: bool,
@@ -3101,7 +3101,9 @@ mod tests {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(Point3::new(0.0, 0.0, 0.0), true).unwrap();
+        let seed = body
+            .mvfs(Point3::new(0.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let circ = body
             .mef_chord(
                 crate::euler::MefSite::Lone {
@@ -3505,7 +3507,9 @@ mod spline_cap_rows {
             geom::NurbsCurve3::new(cubic(), ctrl.to_vec(), vec![1.0; 4]).unwrap(),
         ));
         let mut body = Body::<f64>::new();
-        let seed = body.mvfs(ctrl[0], true).expect("a seed");
+        let seed = body
+            .mvfs(ctrl[0], geom_brep::FaceSense::ALONG)
+            .expect("a seed");
         let sheet = body.add_surface(geom::Surface::Nurbs(std::sync::Arc::new(
             geom::NurbsSurface::new(
                 geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
@@ -3542,7 +3546,7 @@ mod spline_cap_rows {
                 EdgeCurveSpec::line_between(ctrl[3], ctrl[0]),
                 crate::euler::FaceSurface::Shared {
                     key: sheet,
-                    sense: true,
+                    sense: geom_brep::FaceSense::ALONG,
                 },
                 tol,
             )

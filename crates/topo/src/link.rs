@@ -843,7 +843,7 @@ pub(crate) struct FaceSector<T: Real> {
 pub(crate) struct LinkFace<T: Real> {
     surface: geom::Surface<T>,
     /// `Face::sense`.
-    sense: bool,
+    sense: geom_brep::FaceSense,
     /// Where the wedges run past the face (a cleared disc): the radius
     /// about `p` inside which they are the face's own. For a ruled face's
     /// chord ([`FaceSector::chord`]), whose wedges are no points of the
@@ -1820,7 +1820,7 @@ impl<T: Real> FaceSector<T> {
             sector,
             face: LinkFace {
                 surface,
-                sense: true,
+                sense: geom_brep::FaceSense::ALONG,
                 clear: None,
                 tangent: None,
             },
@@ -2814,7 +2814,7 @@ impl<T: Decide> Link<T> {
 pub(crate) struct Planar<'a, T: Real> {
     pub(crate) surface: geom::Surface<T>,
     /// `Face::sense`.
-    pub(crate) sense: bool,
+    pub(crate) sense: geom_brep::FaceSense,
     pub(crate) outward: Vec3<T>,
     pub(crate) loops: &'a [Vec<VertexKey>],
     pub(crate) rings: Vec<Vec<Point3<T>>>,
@@ -2857,6 +2857,9 @@ impl<T: Decide> FaceSector<T> {
         for read in body.unchecked_face_boundary(face.record()) {
             let cycle = match read.map_err(|_| TouchUnread::Corrupt)? {
                 UncheckedLoop::Cycle(cycle) => cycle,
+                // loop-discard: audited — answered as TouchUnread::LoneLoop — a lone vertex is no
+                // ring of the polygon reading; FaceSector::cleared, the arm beside it, reads the
+                // vertex as a point of the boundary
                 UncheckedLoop::Lone(_) => return Err(TouchUnread::LoneLoop),
             };
             let mut keys = Vec::with_capacity(cycle.len());
@@ -3036,7 +3039,7 @@ impl<T: Decide> FaceSector<T> {
     /// whose bends' parting, reads in band is [`TouchUnread::InBand`].
     pub(crate) fn tangent(
         surface: geom::Surface<T>,
-        sense: bool,
+        sense: geom_brep::FaceSense,
         outward: Vec3<T>,
         apex: Point3<T>,
         fan_of: TangentFan<T>,
@@ -3246,7 +3249,7 @@ pub(crate) struct Ruled<T: Real> {
     /// The face's carrier.
     pub(crate) surface: geom::Surface<T>,
     /// `Face::sense`.
-    pub(crate) sense: bool,
+    pub(crate) sense: geom_brep::FaceSense,
     /// The face's outward unit normal at `p`.
     pub(crate) outward: Vec3<T>,
     /// The unit direction of the face's half-edge along the edge.
@@ -4420,18 +4423,18 @@ impl<T: Real> Round<T> {
 impl<T: Decide> Round<T> {
     /// The material of a face on `surface` with `Face::sense` `sense`;
     /// `None` off a sphere or a cylinder.
-    pub fn of(surface: &geom::Surface<T>, sense: bool) -> Option<Self> {
+    pub fn of(surface: &geom::Surface<T>, sense: geom_brep::FaceSense) -> Option<Self> {
         match *surface {
             geom::Surface::Sphere { frame, radius, .. } => {
                 let center = frame.origin();
-                Some(Self::sphere(center, radius.get(), sense))
+                Some(Self::sphere(center, radius.get(), sense.same_sense()))
             }
             geom::Surface::Cylinder { frame, radius, .. } => {
                 let (origin, axis) = (frame.origin(), frame.axis_unit());
                 Some(Self::cylinder(
                     geom::Line { origin, dir: axis },
                     radius.get(),
-                    sense,
+                    sense.same_sense(),
                 ))
             }
             _ => None,
@@ -6017,8 +6020,6 @@ pub(crate) mod rest {
     }
 }
 
-#[cfg(test)]
-mod cone_fuzz;
 #[cfg(test)]
 mod cone_oracle;
 #[cfg(test)]

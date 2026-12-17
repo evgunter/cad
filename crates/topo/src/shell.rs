@@ -183,12 +183,11 @@
 //!
 //! # Pcurve rows
 //!
-//! The void door's posture is `Transfers`
-//! (`crate::pcurves::staleness_posture::DECLARED`, the `insert_voids`
-//! row): `Body::revert` carries the cavity's rows key for key (the
-//! plane faces' rows re-stated with their frames, the curved faces'
-//! untouched), the graft copies them verbatim onto fresh keys, and
-//! the finish completes what the void door leaves rowless.
+//! The void door's posture is `Transfers` (the `// pcurve-posture:`
+//! marker on `insert_voids`): `Body::revert` carries the cavity's rows
+//! key for key (the plane faces' rows re-stated with their frames, the
+//! curved faces' untouched), the graft copies them verbatim onto fresh
+//! keys, and the finish completes what the void door leaves rowless.
 //!
 //! # The record
 //!
@@ -710,8 +709,9 @@ impl<T: Real> ShellError<T> {
                 refusal: ThicknessRefusal::Band(_),
             } => write!(
                 f,
-                "the wall thickness ({thickness:?} m) is not certifiably positive. Recourse: \
-                 supply a positive thickness"
+                "the wall thickness ({thickness}) is not certifiably positive. Recourse: \
+                 supply a positive thickness",
+                thickness = geom_core::prose::computed(thickness, geom_core::Dimension::Length)
             ),
             Self::Thickness {
                 refusal: ThicknessRefusal::Size(refusal),
@@ -735,14 +735,16 @@ impl<T: Real> ShellError<T> {
             ),
             Self::Partition { shell, error } => write!(
                 f,
-                "the thin solid around void {shell:?} could not be partitioned out: {}",
+                "the thin solid around void {shell} could not be partitioned out: {}",
                 read_at(error, at)
             ),
             Self::WallClearance { gap, needed, .. } => write!(
                 f,
-                "two faces face each other across {gap:?} m of material and the two walls \
-                 need {needed:?} m, so the cavity would self-intersect. Recourse: \
-                 {THINNER_WALL}"
+                "two faces face each other across {gap} of material and the two walls \
+                 need {needed}, so the cavity would self-intersect. Recourse: \
+                 {THINNER_WALL}",
+                gap = geom_core::prose::computed(gap, geom_core::Dimension::Length),
+                needed = geom_core::prose::computed(needed, geom_core::Dimension::Length)
             ),
             Self::OffsetsCross { .. } => write!(
                 f,
@@ -820,7 +822,7 @@ impl<T: Real> ShellError<T> {
             Self::Rim { face, error } => {
                 write!(
                     f,
-                    "the rim surgery on face {face:?} refused: {}",
+                    "the rim surgery on face {face} refused: {}",
                     read_at(error, at)
                 )
             }
@@ -986,10 +988,10 @@ impl<T: Real> AsShelled<'_, T> {
         match self.0 {
             R::ReanchorCollapse { offset, .. } => write!(
                 f,
-                "a wall {:?} m thick reaches or passes the far end of an edge beside the face, \
+                "a wall {} thick reaches or passes the far end of an edge beside the face, \
                  which would leave that edge no length. Recourse: use a wall thinner than that \
                  edge is long",
-                offset.abs()
+                geom_core::prose::computed(&offset.abs(), geom_core::Dimension::Length)
             ),
             R::ApexWindow { .. } => write!(
                 f,
@@ -1001,18 +1003,21 @@ impl<T: Real> AsShelled<'_, T> {
                 ..
             } => write!(
                 f,
-                "a wall this thick leaves the {} face a radius of {realized:?} m, at or below \
+                "a wall this thick leaves the {} face a radius of {realized}, at or below \
                  zero. Recourse: use a wall thinner than the face's radius",
-                kind.adjective()
+                kind.adjective(),
+                realized = geom_core::prose::computed(realized, geom_core::Dimension::Length)
             ),
             R::Offset {
                 error: O::TorusRing { realized_minor },
                 ..
             } => write!(
                 f,
-                "a wall this thick grows the toroidal face's tube radius to {realized_minor:?} \
-                 m, as large as its ring radius, so the face would cross itself. Recourse: \
-                 {THINNER_WALL}"
+                "a wall this thick grows the toroidal face's tube radius to {realized_minor}, \
+                 as large as its ring radius, so the face would cross itself. Recourse: \
+                 {THINNER_WALL}",
+                realized_minor =
+                    geom_core::prose::computed(realized_minor, geom_core::Dimension::Length)
             ),
             R::Fit {
                 error: fit @ F::Meter(error),
@@ -2677,6 +2682,7 @@ fn ring_rows<T: Real>(body: &Body<T>, ring: LoopKey, source: &RingSource<'_, T>)
             RingSource::Operand(operand) => operand.get_vertex(vertex).map(|_| vertex),
         }
     };
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let LoopBoundary::Cycle { first } = proven(&body.loops, ring, EntityId::Loop).boundary else {
         return (Vec::new(), Vec::new());
     };
@@ -4017,6 +4023,8 @@ fn duplicate_in_loop<T: Real>(
     for (r#loop, members, _) in view.boundary_by_loop() {
         let mut cycle = Vec::new();
         for member in members {
+            // loop-discard: unaudited — no arm that asks the same question of the same pair is
+            // named
             let BoundaryMember::Edge { edge, he, .. } = member else {
                 continue;
             };
@@ -4109,6 +4117,7 @@ fn loop_points<T: Decide>(
     body: &Body<T>,
     r#loop: crate::entity::LoopKey,
 ) -> Vec<geom_core::Point3<T>> {
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let LoopBoundary::Cycle { first } = proven(&body.loops, r#loop, EntityId::Loop).boundary else {
         return Vec::new();
     };
@@ -4436,6 +4445,7 @@ fn loop_rekeyed<T: Decide>(
     dead: crate::geometry::SurfaceKey,
     live: crate::geometry::SurfaceKey,
 ) -> Vec<(crate::entity::EdgeKey, geom_brep::EdgeDescriptionSpec<T>)> {
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let LoopBoundary::Cycle { first } = proven(&body.loops, r#loop, EntityId::Loop).boundary else {
         return Vec::new();
     };
@@ -4464,7 +4474,7 @@ pub(crate) fn rechart_rekeyed<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     (face, r#loop): (FaceKey, crate::entity::LoopKey),
     (dead, live): (crate::geometry::SurfaceKey, crate::geometry::SurfaceKey),
-    sense: bool,
+    sense: geom_brep::FaceSense,
     tol: Tol,
 ) -> Result<(), EulerOpError> {
     let descriptions = loop_rekeyed(body, r#loop, dead, live);
@@ -5589,7 +5599,7 @@ fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: Band) -> boo
 /// read out of its walk.
 #[track_caller]
 fn inward<T: Real>(body: &Body<T>, face: FaceKey, thickness: T) -> T {
-    if proven(&body.faces, face, EntityId::Face).sense {
+    if (proven(&body.faces, face, EntityId::Face).sense).same_sense() {
         -thickness
     } else {
         thickness
@@ -6824,7 +6834,7 @@ mod tests {
     #[test]
     fn a_torn_operand_is_refused_at_the_gate_naming_the_record() {
         let tol = Tol::witness();
-        let mut body = crate::splitting::reassembly::quad_prism(
+        let mut body = crate::test_support_fixtures::quad_prism(
             &crate::test_support_fixtures::UNIT_SQUARE,
             1.0,
             tol,
@@ -6857,7 +6867,7 @@ mod tests {
     #[test]
     fn face_neighbours_panics_on_a_loop_its_face_does_not_list() {
         let tol = Tol::witness();
-        let mut body = crate::splitting::reassembly::quad_prism(
+        let mut body = crate::test_support_fixtures::quad_prism(
             &crate::test_support_fixtures::UNIT_SQUARE,
             1.0,
             tol,

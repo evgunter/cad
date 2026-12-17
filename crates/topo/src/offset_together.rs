@@ -180,6 +180,10 @@ impl<T: Real> MovedPlane<T> {
 /// [`ReplaceFaceError`], the body untouched on every one: the whole
 /// plan is decided before anything is written, and the writes go to a
 /// clone that replaces `body` only on success.
+// pcurve-posture: Transfers — re-charts and re-describes through `set_face_surfaces_describing`, on
+// that entry's terms
+// tier1: survives — a pipeline of asserting operators: runs `offset_planes_together_staged`, whose
+// asserting door works on a staging clone that `join_edges` finishes before it is adopted
 pub fn offset_planes_together<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     moves: &[ChartMove<T>],
@@ -1076,8 +1080,8 @@ mod scope_walks {
     use crate::body::Body;
     use crate::entity::{EntityId, HalfEdgeKey, LoopBoundary, ShellKey, SolidKey};
     use crate::replace_face::ReplaceFaceError;
-    use crate::splitting::reassembly::quad_prism;
     use crate::test_support_fixtures::UNIT_SQUARE;
+    use crate::test_support_fixtures::quad_prism;
     use geom_core::{Band, Point3, Tol, Vec3};
 
     /// Two unit boxes, ten apart, as two solids of one body — grafted
@@ -1241,7 +1245,9 @@ mod scope_walks {
         // a stale key is the case this door promises to catch, and a
         // foreign key is the case it documents that it does not, so
         // only the first witnesses the refusal under test.
-        let scratch = body.mvfs(Point3::new(0.0, 0.0, 9.0), true).unwrap();
+        let scratch = body
+            .mvfs(Point3::new(0.0, 0.0, 9.0), geom_brep::FaceSense::ALONG)
+            .unwrap();
         let dead = scratch.face;
         body.kvfs(scratch.solid)
             .expect("the scratch solid dies whole");

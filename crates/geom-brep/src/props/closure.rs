@@ -200,6 +200,8 @@ pub(super) fn interval_loop_turns<T: Decide, const N: usize>(
 /// (`quad::rotational`'s `Junction::turns`) and hands to
 /// [`interval_loop_turns`], its connectors and its lift alike.
 pub(super) fn nearest_turns(delta: Interval) -> f64 {
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     (mid(delta) / core::f64::consts::TAU).round()
 }
 
