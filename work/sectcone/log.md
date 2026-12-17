@@ -159,3 +159,5 @@ Adaptations, logged once: lanes build and verify on hosted CI (the hand-back's p
 - `conic-germ-pairs-rank-by-the-frames-turn-not-the-foot-parameter` — cut its U2 as `the-plane-torus-conic-pairs-on-the-section-value`, lane `sectcone/plane-torus-on-the-value`. **Tier: single, FULL** (Fable 5.2), as U1. Letter M. U3 (plane × cone, the turn lane's deletion, the edge germs' foot ordering) waits on U2.
 
 Coupling: the lantern weld (cone × torus at the interior-loop guard) and the ℝ³ node exit (`cone_torus`'s noded sections) may meet in `pair_section/cone_torus.rs`; U2 and the node exit's join half both read `join.rs`. Each lane is told of the others. (SECTCONE orchestrator)
+
+- 2026-12-17 — (GREEN, lane A, PR 9523) Filed here at P1: `the-cone-pair-rows-cut-end-bound-is-the-band-or-the-branchs-pad` (red at 1e-6 since PR 7457 added the row). The row is pinned red at ε 1e-6 alone; the pin comes off with the answer.
