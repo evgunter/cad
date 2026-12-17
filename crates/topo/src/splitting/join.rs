@@ -797,13 +797,15 @@ fn conic_pairs<T: Decide>(
         == Sign::Zero
     {
         // WHICH, not a search a later gap may answer past
-        // ([`geom_brep::ladder::Answering::First`]'s rule, several rungs may answer): the cut
+        // ([`geom_core::ladder::Answering::First`]'s rule, several rungs may answer): the cut
         // `k` rotates the walk, and the pairing below reads which crossings it put past the
         // seam, so a gap in band ahead of a later one decided apart may be the true cut, and
         // its escalation refuses.
         let mut cut = None;
         for k in 1..n {
             let step = gap(&walk, order[k], order[k - 1]);
+            // question-mark: which — the first cut rotates the pairing (PR 6553's place_off ruling;
+            // the comment above the loop says so).
             if decide("split_join_line_gap", Margin::of(step), band).map_err(escalate)?
                 != Sign::Zero
             {
@@ -1132,6 +1134,7 @@ impl<T: Decide> Sweep<T> {
             perimeter = perimeter + (b - a).norm();
         }
         // The conic excess pass (adds nothing for all-planar loops).
+        // loop-discard: unaudited — no arm that asks the same question of the same pair is named
         let LoopBoundary::Cycle { first } = body
             .get_loop(below_loop)
             .ok_or_else(|| corrupt_loop(below_loop))?
@@ -1454,6 +1457,7 @@ impl From<LoopStartsFault> for JoinError {
 fn loop_starts<T: Decide>(body: &Body<T>, l: LoopKey) -> Result<Vec<VertexKey>, LoopStartsFault> {
     let record = |entity| LoopStartsFault::Unresolved(Unresolved::Record(entity));
     let loop_data = body.get_loop(l).ok_or(record(EntityId::Loop(l)))?;
+    // loop-discard: unaudited — no arm that asks the same question of the same pair is named
     let LoopBoundary::Cycle { first } = loop_data.boundary else {
         return Err(LoopStartsFault::LoneVertex {
             face: loop_data.face,

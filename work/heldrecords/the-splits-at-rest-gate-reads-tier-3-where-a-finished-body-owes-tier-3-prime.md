@@ -2,11 +2,12 @@
 id: the-splits-at-rest-gate-reads-tier-3-where-a-finished-body-owes-tier-3-prime
 kind: issue
 title: The split's at-rest gate reads tier 3, where a finished body owes tier 3′: a curved one-end slit ships Ok and tier 3′ refuses it
-status: open
+status: parked
 opened: 2026-10-19
 priority: P1
 cost: M
 refs: [a-finished-body-holds-its-contact-records-at-every-door]
+blocked_on: [census-cross-solid-curved-pairs-undecidable-on-shell-results]
 ---
 
 
@@ -305,3 +306,16 @@ sides pass. The same move shows in
 (the diagonal plane records nothing of its own now) and in
 `a_later_cut_across_the_ring_builds_and_so_does_one_through_its_tip`'s
 fifth split.
+
+## 2026-12-16 — parked on the one blocker left (HELDRECORDS orchestrator)
+
+Of the seven blockers listed on 2026-12-07, six are closed: the
+figure-eight fixture, the one-run ON vertex, the curved pinch's
+circles, C (`work/atrest/`), D (the in-band escalation typed) and the
+verdict log's class. The one left is E, REACHHOLD's P0
+`census-cross-solid-curved-pairs-undecidable-on-shell-results` (cost X).
+Under this gate, curved faces of two solids within reach read
+`CensusUndecidable` and valid shapes would refuse. So the row is parked
+on it. Once E closes, re-measure the split's sides at three ε with the
+slow set before building the gate, counting also the record-less pinch
+operands that the 2026-12-15 section adds.

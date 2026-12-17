@@ -3811,6 +3811,7 @@ fn consumption_sweep<T: Decide + Bounds>(
             .filter(|(_, _, role)| !role.is_outer())
             .map(|(lk, _, _)| lk)
             .collect();
+        // question-mark: not-a-search — consumption_sweep strips every face.
         let decided =
             strip_decided(body, chains, face, &rings, band).map_err(|e| screen.stopped(e))?;
         for i in 0..boundary.len() {
@@ -4060,6 +4061,9 @@ fn screened_loop<T: Decide>(
     let l = body
         .get_loop(lp)
         .ok_or_else(|| unresolved(EntityId::Loop(lp), "a support face's loop"))?;
+    // loop-discard: audited — the discarded variant is refused by name, not passed over — a lone-
+    // vertex loop on a support face returns UnsupportedGeometry naming the loop, so predicate 2
+    // never reports a face clear without having read it
     let topo::LoopBoundary::Cycle { first } = l.boundary else {
         return Err(scaffolding(
             EntityId::Loop(lp),

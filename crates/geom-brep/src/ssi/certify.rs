@@ -2822,6 +2822,8 @@ fn limb_three<T: Decide>(
         };
         match (clearance.clear().is_some(), rung.one_arc) {
             (true, Some(Ok(()))) => {
+                // question-mark: which — limb_three's ladder over radii: the rung that certifies is
+                // the certificate's tube.
                 let t = tube_transversality(clearance, extent, (rung.boxes, None), band)?;
                 return Ok((rung, t));
             }

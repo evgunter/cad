@@ -297,6 +297,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::AddMate { .. }
         | SessionOp::Place { .. }
         | SessionOp::SetBundle { .. }
+        // select-pick: admitted — the tool table's arm, and `Tools::feed` reading picks
         | SessionOp::Select(_)
         | SessionOp::Follow(_)
         | SessionOp::Hover(_)
@@ -560,6 +561,9 @@ impl core::fmt::Display for PanelRefusal {
 /// is words, its tag never shown.
 impl core::fmt::Display for ToolNotice {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -1189,6 +1193,7 @@ impl Tools {
     ) -> Vec<ToolNotice> {
         let mut notices = Vec::new();
         for op in ops {
+            // select-pick: admitted — the tool table's arm, and `Tools::feed` reading picks
             let SessionOp::Select(selection) = op else {
                 continue;
             };

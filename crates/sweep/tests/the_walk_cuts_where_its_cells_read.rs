@@ -1,6 +1,7 @@
 //! **Where the verdict door's walk cuts a touching cell**
-//! (`topo::clearance`'s `split_by`, `shared_cut`), on two valid bodies
-//! it read short of the pair budget only once it cut them there:
+//! (`topo::clearance`'s `split_by`, `shared_cut`, `split_axis`), on
+//! three valid bodies it read short of the pair budget only once it cut
+//! them there:
 //!
 //! - a hollow tube's bore of minor radius under `√2` bands, whose two halves
 //!   share both seams. Halved across at their middles, the halves'
@@ -11,6 +12,9 @@
 //! - a needle funnel cut `10⁻⁵` from its apex, whose cut disc, bounded
 //!   by one closed edge, is read only in cells many times smaller than
 //!   the cone's: the walk halves the disc's cells past the lean bound.
+//! - a needle cone cut near its apex, whose cone cells beside the cut
+//!   run far longer down the ruling than round the cone: the walk cuts
+//!   a cell off the apex by its metres, down the ruling.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -171,5 +175,58 @@ fn a_needle_funnel_cut_at_its_apex_is_embedded() {
         let what = format!("the needle funnel cut at 1e-5, {side}");
         let half = part.body().unwrap_or_else(|| panic!("{what}: a body"));
         embedding(&what, half);
+    }
+}
+
+/// **A needle cone cut near its apex is embedded below the cut.** The 3°
+/// needle (`revolve_common::needle`) cut by the plane of
+/// `a_plane_near_a_needle_cones_apex`'s closed forms: through the point
+/// `10⁵ ε` down the seam ruling from the apex, its normal tilted `1.5`
+/// off the axis toward azimuth `0` and `2`. Below the cut is the rest of
+/// the cone and a long thin ellipse. The cone's cells that reach the cut
+/// run far longer down the ruling than round the cone, and its speed
+/// round them varies more than eightfold. Such a cell does not meet the
+/// apex, so the walk cuts it by its metres at its centre, down the
+/// ruling, not by its fraction of the window round its turn.
+///
+/// At ε `1e-12` spin `0` is pinned at its refusal, `Uncertified` at the
+/// departure, so a move either way is seen: the cone's cells reach the
+/// depth floor about ten bands across, still unparted from the ellipse's
+/// (`work/embedcone/a-needle-cone-cut-a-hundred-thousand-eps-from-its-apex-is-refused-against-its-cut-ellipse-in-cells-a-few-bands-across.md`).
+#[test]
+fn a_needle_cone_cut_near_its_apex_is_embedded_below_the_cut() {
+    let a = 3.0f64.to_radians();
+    let apex = Point3::new(0.0, 1.0, 0.0);
+    let down_seam = Vec3::new(a.sin(), -a.cos(), 0.0);
+    let needle = crate::revolve_common::needle(3.0, None, tol());
+    for spin in [0.0f64, 2.0] {
+        let tilt = 1.5f64;
+        let what = format!("the 3° needle cut at tilt {tilt}, spin {spin}, below");
+        let n = Vec3::new(tilt.sin() * spin.cos(), tilt.cos(), tilt.sin() * spin.sin());
+        let plane =
+            topo::test_support::split_plane(apex + down_seam * (1e5 * tol().eps()), n, tol());
+        let split = topo::splitting::split(&needle, &plane, tol())
+            .unwrap_or_else(|e| panic!("{what}: splits, got {e:?}"));
+        let below = split
+            .below
+            .body()
+            .unwrap_or_else(|| panic!("{what}: a body"));
+        if spin == 0.0 && tol().eps() == 1e-12 {
+            let report = report(below);
+            assert!(
+                matches!(
+                    report.verdict,
+                    Embedding::Refused(topo::clearance::EngineRefusal::Uncertified {
+                        arm: topo::clearance::CertificateArm::Departure,
+                        ..
+                    })
+                ),
+                "{what} refuses at the departure: {:?} {:?}",
+                report.verdict,
+                report.receipt
+            );
+        } else {
+            embedding(&what, below);
+        }
     }
 }

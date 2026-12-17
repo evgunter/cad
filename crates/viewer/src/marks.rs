@@ -208,6 +208,8 @@ pub fn site(
                 .map_err(|standing| crate::tree::standing_as_drawn(standing, run)),
             Err(NodeStanding::Failed { node }) if node == failed
         );
+        // failure-read: admitted — `site` reads which failed node's site to light, and `say_unlit`
+        // writes why an entry lights nothing into the row the status draws; neither says the words
         let Some(error) = run.node_error(failed).filter(|_| own) else {
             continue;
         };
@@ -332,6 +334,8 @@ pub fn site(
 /// from the frame's mark before it draws.
 pub fn say_unlit(rows: &mut [crate::tree::TreeRow], mark: &SiteMark) {
     for row in rows {
+        // failure-read: admitted — `site` reads which failed node's site to light, and `say_unlit`
+        // writes why an entry lights nothing into the row the status draws; neither says the words
         if let crate::tree::RowStatus::Failed { site, .. } = &mut row.status {
             for (entry, said) in site.iter_mut().enumerate() {
                 said.unlit = mark.unlit.get(&(row.id, entry)).map(|why| why.words());

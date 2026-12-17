@@ -949,6 +949,7 @@ fn no_product(error: ProductError, doc: &Doc<ProfileProgram>) -> SceneError {
 pub fn product_body(doc: &Doc<ProfileProgram>, tol: Tol) -> Result<AtRestBody<f64>, SceneError> {
     let cancel = CancelToken::new();
     let evaluation = evaluate::<f64>(doc, None, &cancel, &EvalOptions::default(), tol);
+    // standing-read: admitted — `scene_of`'s headless path; no chrome surface draws its refusal
     let product = pncad::document::product_recorded(doc, &evaluation, tol)
         .map_err(|error| no_product(error, doc))?;
     product_in_world(product, tol).map_err(|error| no_product(error, doc))
@@ -993,6 +994,8 @@ pub fn product_of_evaluation(
     evaluation: &pncad::document::Evaluation<f64>,
     tol: Tol,
 ) -> Result<AtRestBody<f64>, SceneError> {
+    // standing-read: admitted — runs only over a pair whose gather already succeeded, so no
+    // placement refusal reaches it
     product(doc, evaluation, tol).map_err(|error| no_product(error, doc))
 }
 

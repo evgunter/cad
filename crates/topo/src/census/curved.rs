@@ -829,7 +829,7 @@ mod tests {
     /// ([`geom_brep::curve_pair::MeetUnread`]), the cause renders the
     /// reading and the reason's sentence (a pose its own phrase), and a
     /// person reads the recourse its standing gives
-    /// ([`geom_brep::ladder::Refusal::recourse`]): the kernel limit's
+    /// ([`geom_core::ladder::Refusal::recourse`]): the kernel limit's
     /// lever for a reading a coarser band or a budget may settle, moving
     /// the geometry for one in band (a cone's apex), and no way through
     /// yet for one not built, or a crease's mixed payload not yet split. Red where a sentence or recourse is rewritten or swapped,

@@ -308,6 +308,7 @@ impl JoinUndecided {
     /// [`geom_core::ladder::Aborts`] where the image's ending is a defect.
     pub fn at_rest_refusal(&self) -> geom_brep::recourse::Standing {
         match self.escalation() {
+            // reads-at: build — the image's escalation is the join's, built at the Boolean
             JoinEscalation::Image(e) => e.standing(geom_brep::recourse::Reading::Build),
             JoinEscalation::Margin(_) | JoinEscalation::Unwalked(_) => self.refusal(),
         }
@@ -802,6 +803,8 @@ fn joinable<T: geom_brep::ScalarLanes>(
     let regularity = |diag| undecided(JoinReading::Regularity(diag));
     let p = body.linked_vertex_point(w, EntityId::HalfEdge(*h1), "start");
     for s in [surf_f, surf_g] {
+        // question-mark: hand-rolled — work/onecopy/question-mark-ladders-the-gate-registered.md:
+        // joinable's regularity read over the two surfaces, either of which answers None.
         if singular_at(s, p, band).map_err(regularity)? {
             return Ok(None);
         }
@@ -1327,6 +1330,10 @@ geom_brep::ended_by_write!(JoinRefusal);
 impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     /// The door [`Construct::join_edges`](crate::construction::Construct::join_edges) forwards to;
     /// documented there.
+    // pcurve-posture: Completes — kills through `kev_describing`, on that entry's terms, drops the
+    // dead cells' rows, and derives the faces the joined edge bounds whole again
+    // (`complete_kept_faces`): the description's site rows can stand over the interval the kept
+    // edge had
     pub(crate) fn join_edges(
         &mut self,
         band: Band,
@@ -1352,6 +1359,7 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
 
     /// The door [`Construct::join_edges_within`](crate::construction::Construct::join_edges_within) forwards to;
     /// documented there.
+    // pcurve-posture: Completes — `join_edges` over the vertices it is handed, on the same terms
     pub(crate) fn join_edges_within(
         &mut self,
         band: Band,
@@ -1390,6 +1398,8 @@ fn join_all<T: Decide + crate::props::AtRestPolicy>(
         let pass = Pass::of(body, free);
         let mut next = None;
         for (w, _) in body.vertices().filter(|&(w, _)| within(w)) {
+            // question-mark: not-a-search — join_all is a fixpoint: each join is read on the body
+            // the last one left.
             if let Some(j) = joinable(body, w, &pass, band).map_err(BooleanError::JoinUndecided)? {
                 next = Some((w, j));
                 break;
@@ -1408,6 +1418,8 @@ fn join_all<T: Decide + crate::props::AtRestPolicy>(
         if let Some(gone) = body.get_edge(join.gone) {
             dead.extend([gone.he_plus, gone.he_minus]);
         }
+        // question-mark: not-a-search — join_all is a fixpoint: each join is read on the body the
+        // last one left.
         join_one(body, w, &join, band, tol)?;
         complete_kept_faces(body, join.kept, tol);
         // A closed join's survivor is conventional unless another edge
