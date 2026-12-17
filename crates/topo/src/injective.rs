@@ -3413,7 +3413,6 @@ pub(crate) mod needle_trace {
     }
 }
 
-
 /// Why a face is not presented in a cell.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Unpresented {
@@ -7926,7 +7925,9 @@ fn present_plane<'a>(
     let positive = |x: Interval, site: &'static str| {
         let got = interval_sign_as(x, site, band) == Some(Sign::Positive);
         if !got {
-            needle_trace::note(|| format!("    positive({site}) fails: [{:e}, {:e}]", x.lo(), x.hi()));
+            needle_trace::note(|| {
+                format!("    positive({site}) fails: [{:e}, {:e}]", x.lo(), x.hi())
+            });
         }
         got
     };
@@ -8367,7 +8368,10 @@ fn present_plane<'a>(
         let ray_inside = |n: [Interval; 2]| leans_in(lean(ray, unit(n)));
         if !(ray_inside(n1) && ray_inside(n2)) {
             return Err(if piece.holds(vtx) {
-                { needle_trace::exit(line!()); Unpresented::Structural(Stuck::at(vtx)) }
+                {
+                    needle_trace::exit(line!());
+                    Unpresented::Structural(Stuck::at(vtx))
+                }
             } else {
                 needle_trace::lx(line!())
             });
@@ -19437,8 +19441,18 @@ fn first_order(
     needle_trace::note(|| {
         format!(
             "READ {:?} u{:?} v{:?} | {:?} u{:?} v{:?} | near e{:?} v{:?} | lx e{:?} v{:?} | ly e{:?} v{:?}",
-            x.face, x.u, x.v, y.face, y.u, y.v, near.edges, near.vertices,
-            x.local.edges, x.local.vertices, y.local.edges, y.local.vertices
+            x.face,
+            x.u,
+            x.v,
+            y.face,
+            y.u,
+            y.v,
+            near.edges,
+            near.vertices,
+            x.local.edges,
+            x.local.vertices,
+            y.local.edges,
+            y.local.vertices
         )
     });
     needle_trace::note(|| "  present x".to_string());
@@ -19543,10 +19557,17 @@ fn first_order(
                     let txt = match &raw {
                         None => "None".to_string(),
                         Some(Departs::Clear(_)) => "Clear".to_string(),
-                        Some(Departs::At(_, rate)) => format!("At rate [{:e}, {:e}]", rate.lo(), rate.hi()),
+                        Some(Departs::At(_, rate)) => {
+                            format!("At rate [{:e}, {:e}]", rate.lo(), rate.hi())
+                        }
                     };
                     let f = sep.face;
-                    needle_trace::note(|| format!("  carrier of {f:?}: piece x{:?} y{:?}: {txt} kept {kept} extent {extent:?}", q.x, q.y));
+                    needle_trace::note(|| {
+                        format!(
+                            "  carrier of {f:?}: piece x{:?} y{:?}: {txt} kept {kept} extent {extent:?}",
+                            q.x, q.y
+                        )
+                    });
                 }
             }
             let Some(reads) = each_piece(&pieces, signed) else {

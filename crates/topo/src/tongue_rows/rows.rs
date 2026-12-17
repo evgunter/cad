@@ -745,7 +745,10 @@ fn trace_the_control_tongue() {
             .split(',')
             .map(|p| {
                 let (a, b) = p.split_once('-').unwrap();
-                (&*Box::leak(a.to_string().into_boxed_str()), &*Box::leak(b.to_string().into_boxed_str()))
+                (
+                    &*Box::leak(a.to_string().into_boxed_str()),
+                    &*Box::leak(b.to_string().into_boxed_str()),
+                )
             })
             .collect(),
         Err(_) => vec![("B", "G"), ("A", "G"), ("A", "F"), ("F", "G"), ("B", "F")],
@@ -760,7 +763,10 @@ fn trace_the_control_tongue() {
             budgets(),
         );
         let log = needle_trace::take();
-        println!("==== {a}, {b} at {SCALAR}: {:?} {:?}", got.verdict, got.receipt);
+        println!(
+            "==== {a}, {b} at {SCALAR}: {:?} {:?}",
+            got.verdict, got.receipt
+        );
         let mut hist: BTreeMap<String, usize> = BTreeMap::new();
         let reads = log.iter().filter(|l| l.starts_with("READ")).count();
         let mut who = "";
@@ -797,7 +803,10 @@ fn trace_the_control_tongue() {
         let tail = if full { log.len() } else { 60.min(log.len()) };
         println!("-- last {tail} lines");
         for l in &log[log.len() - tail..] {
-            println!("{}", rename(l.clone()).chars().take(400).collect::<String>());
+            println!(
+                "{}",
+                rename(l.clone()).chars().take(400).collect::<String>()
+            );
         }
     }
     if std::env::var("TONGUE_NOPANIC").is_err() {
