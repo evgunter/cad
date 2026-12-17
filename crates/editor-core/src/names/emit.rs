@@ -727,10 +727,7 @@ impl crate::spoken::Say for NamingError {
                 format_args!(
                     " (role path {}) was minted twice — names alias silently only over the \
                      kernel's dead body",
-                    serde_json::to_value(&name.path).map_or_else(
-                        |_| "that does not serialize".to_owned(),
-                        |path| spelled_path(&path)
-                    )
+                    spelled_path(&name.path)
                 )
             ),
             // A held name that IS the offered one is a list that
@@ -975,39 +972,25 @@ pub(crate) enum Category {
     Limit,
 }
 
-/// A role path as a bug report reads it, from its serialized form: a
-/// variant as `Name(payload)`, a struct's fields as `field: value`, a
-/// list in brackets, with no brace (the binding refuses one).
-fn spelled_path(value: &serde_json::Value) -> String {
-    use serde_json::Value;
-    match value {
-        Value::Null => "none".to_owned(),
-        Value::Bool(b) => b.to_string(),
-        Value::Number(n) => n.to_string(),
-        Value::String(s) => s.clone(),
-        Value::Array(items) => {
-            let inner: Vec<String> = items.iter().map(spelled_path).collect();
-            format!("[{}]", inner.join(", "))
-        }
-        Value::Object(fields) => {
-            if let [(name, payload)] = fields.iter().collect::<Vec<_>>()[..] {
-                let inner = match payload {
-                    Value::Array(items) => items
-                        .iter()
-                        .map(spelled_path)
-                        .collect::<Vec<_>>()
-                        .join(", "),
-                    other => spelled_path(other),
-                };
-                return format!("{name}({inner})");
-            }
-            let inner: Vec<String> = fields
-                .iter()
-                .map(|(name, payload)| format!("{name}: {}", spelled_path(payload)))
-                .collect();
-            format!("({})", inner.join(", "))
-        }
-    }
+/// A role path as a bug report reads it: its serialized spelling with
+/// each object's braces written as parentheses and its quotes dropped,
+/// `[(Cap: End)]` (the binding refuses a brace).
+fn spelled_path(path: &super::role::RolePath) -> String {
+    serde_json::to_string(path).map_or_else(
+        |_| "that does not serialize".to_owned(),
+        |json| {
+            json.chars()
+                .filter(|c| *c != '"')
+                .map(|c| match c {
+                    '{' => "(".to_owned(),
+                    '}' => ")".to_owned(),
+                    ':' => ": ".to_owned(),
+                    ',' => ", ".to_owned(),
+                    c => c.to_string(),
+                })
+                .collect()
+        },
+    )
 }
 
 impl Category {
