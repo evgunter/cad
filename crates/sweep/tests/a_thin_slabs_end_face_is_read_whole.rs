@@ -235,7 +235,7 @@ macro_rules! verdicts {
 /// and at `Interval`, is the measured one. Red where a cell holding a
 /// convex face whole is read by no presentation (the as-built slab then
 /// spends the pair budget on the top cap against an end face,
-/// `Pairs 1v1/6v1`, and `(1.002, 1.01)` on the two ends' walls,
+/// `Pairs 1v1/6v1`, and `(1.002, 1.01)` on an end against a long wall,
 /// `Pairs 4v1/5v1`), and where any verdict moves.
 #[test]
 fn a_thin_slabs_end_faces_are_read_whole_in_every_pose() {
