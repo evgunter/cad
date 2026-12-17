@@ -8,6 +8,7 @@ priority: P2
 cost: M
 closed: 2026-12-17
 branch: embedchart/p2-triage
+pr: 9544
 ---
 
 

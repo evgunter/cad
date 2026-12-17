@@ -9,6 +9,7 @@ cost: M
 refs: [an-off-axis-sphere-body-costs-247-splits-against-its-ceiling-of-129-since-chart-image]
 closed: 2026-12-17
 branch: embedchart/p2-triage
+pr: 9544
 ---
 
 
