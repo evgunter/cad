@@ -461,9 +461,10 @@ fn the_bar_on_the_meridian_plane_at_f64() {
 /// where the torus's carrier reads the plane's curve within `±6.2e-12`,
 /// past the band
 /// (`work/embed/the-torus-carriers-value-on-a-planes-shared-curve-is-enclosed-past-the-band-at-1e-12.md`).
-/// At the default ε and at 1e-6 it is untraced: the meridian's circle,
-/// seated on the section value, is enclosed tighter than the frame's,
-/// the body otherwise the same
+/// At the default ε and at 1e-6 it is a regression, which main embeds:
+/// the torus face's chart window at the meridian's vertex on its top
+/// seam reaches past the meridian, so no torus cell there is presented
+/// and the pair splits to the depth floor
 /// (`work/sectcone/the-bar-mirrored-on-the-donuts-meridian-plane-refuses-its-departure-at-every-eps.md`).
 ///
 /// The cell that refused before is the torus cell at the convex vertex

@@ -112,3 +112,9 @@ glibc 2.39; red/green before → after, and whether the output is the same:
 - `the_consumers_paths_never_contradict_the_exact_oracle`, `CAD_FUZZ_SEED=0x76915e181378191b` (effort 1): default: red → red (hosted base run 47858097817, `ε 1e-12, cone 39`; replayed on PR 8724's head).
 
 No seed of this row draws a different input that is red: every red above has the same text on both sides, so its recorded input stands as written.
+
+**Seen again (2026-12-17, PR 9507's slow set, run 50058119627):**
+`CAD_FUZZ_SEED=0x40c13cbd00ed9fa4` (effort 1), `ε 1e-9, cone 24`,
+split and conic: "the drawn cone bounds no one material (a fixture
+defect)". The PR touches no cone code (plane × torus on the section
+value).

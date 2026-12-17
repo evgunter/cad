@@ -92,7 +92,35 @@ Each was checked against base `7a535d6ba` on hosted CI.
   `main-red-the-torus-square-lever-meets-an-uncrossable-spline-ring-at-1e-12`.
 - `a_reflex_corner_on_a_cells_side::the_bar_on_the_meridian_plane_at_interval`:
   the mirrored `T ∪ P` and `T − P` refuse their departure across the
-  shared meridian at every ε, not only at 1e-12. The body is the same
+  shared meridian at every ε, not only at 1e-12: a regression at the default ε and 1e-6 (fix pass). The body is the same
   body as before, with its meridian enclosed tighter. The row is
   re-pinned at every ε and cites
   `the-bar-mirrored-on-the-donuts-meridian-plane-refuses-its-departure-at-every-eps`.
+
+## Fix pass (2026-12-17, PR 9507's review)
+
+- The torus-square row is split, so no part of it sits inside a
+  contains-style pin. The square reads at `h = 0` and the moved square
+  at every `h` form a plain row
+  (`a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds`).
+  The `h = 0.2` square read is pinned at every ε on its own
+  (`a_torus_section_read_square_off_its_centre_refuses_as_the_inputs`),
+  and so is the `h = 0.2` lever at 1e-12
+  (`the_torus_square_lever_off_its_centre_builds_at_its_volumes`).
+- The mirrored bar is a regression here at the default ε and at 1e-6,
+  where main embeds it. Traced but not fixed: the item is raised to P1
+  and holds the trace.
+- The closed-pose rows assert the tangent loop's winding and read the
+  carry, site and seat in both member orders, with three sites per
+  component.
+- The carried-lane rows gain successors for the deleted frame rows:
+  the production path rides the carried lane; a tangent circle or a
+  miss is refused on that lane, both orders; a partner on the torus's
+  other circle never faces, and a mislabelled branch desyncs.
+- `ops::pair_verdict` now reads a closed pose the section table holds
+  through `of_pair_section`. Its tangent predicate is named
+  `pt_cap_gap`, where `classify_known` named `pt_near_tube` or
+  `pt_far_tube`. A Spiric or Size refusal turning into `Intractable`
+  is unreachable for a ring torus (traced in the PR body).
+- `docs/GERM-TORUS-PLANE-FRAME-SPEC.md` (not ratified) carries a note
+  naming the parts this PR retired.
