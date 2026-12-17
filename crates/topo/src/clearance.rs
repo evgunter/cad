@@ -14889,10 +14889,11 @@ mod vertex_alone_rows {
 
     /// **A pair of cells beside a vertex two faces share alone is the
     /// certificate's, never the verifier's.** The slotted pyramid at a
-    /// half-width of `1e-7`: its two walls part from the apex at about
-    /// `2e-7`, so a point of each `1e-2` from the apex, off it by a
-    /// million bands, is about `2e-9` from the other, inside the band of
-    /// `1e-8`. The pair of cells about those two points, each cell's
+    /// half-width of ten bands (`1e-7` at the default ε, whose band is
+    /// `1e-8`): its two walls part from the apex at about twenty bands
+    /// a unit, so a point of each `1e-2` from the apex, off it by a
+    /// thousand bands or more, is about a fifth of a band from the other.
+    /// The pair of cells about those two points, each cell's
     /// enclosure set to its point so the interval pass would class the
     /// pair at once, is asked through the question's own `pair` with a
     /// verifier that confirms whatever it is offered. Red where the
@@ -14910,7 +14911,7 @@ mod vertex_alone_rows {
         let mid = |c: Interval| 0.5 * (c.lo() + c.hi());
         use std::collections::BTreeMap;
 
-        let (s, r) = (1e-7, 1e-2);
+        let (s, r) = (10.0 * Band::linear(tol()).unwrap().escalate(), 1e-2);
         let body = crate::test_support_meeting::posed_pyramid_at::<Interval>(
             &base(s),
             [0.0, 0.0, 1.0],
@@ -14930,7 +14931,7 @@ mod vertex_alone_rows {
             frame.axis().map(mid)
         };
         // The walls: the one pair that shares a vertex alone whose planes
-        // are within a millionth of parallel and face across the slot
+        // are within a hundredth of parallel and face across the slot
         // (the two faces over the rectangle's side `x = 3` lie in one
         // plane, facing `+x`).
         let walls: Vec<(usize, usize)> = (0..w.of.len())
@@ -14940,7 +14941,7 @@ mod vertex_alone_rows {
                 let (ni, nj) = (normal(i), normal(j));
                 !sh.is_empty()
                     && sh.as_near().side(false).is_empty()
-                    && ni.cross(nj).norm() < 1e-6 * ni.norm() * nj.norm()
+                    && ni.cross(nj).norm() < 1e-2 * ni.norm() * nj.norm()
                     && ni.y.abs() > 0.9 * ni.norm()
             })
             .collect();
@@ -15039,16 +15040,20 @@ mod vertex_alone_rows {
 
     /// **Two faces parting at a shallow angle from a vertex they share
     /// alone are certified, the pair and the body.** The slotted pyramid
-    /// at half-widths down to `1e-7`, where its walls part at about
-    /// `2e-7` and beside the apex are within the band of each other out
-    /// to about `0.05`: the cells that hold the apex are certified by
+    /// at half-widths from `1e-2` down to ten bands (`1e-7` at the default
+    /// ε), where its walls part at about `2e-7` a unit and beside the apex
+    /// are within the band of each other out to about `0.05`: the cells that hold the apex are certified by
     /// the departure, and a pair beside it that distance does not clear
     /// is the certificate's too. Red where routing a pair of faces that
     /// share a vertex alone to the certificate loses a certificate the
     /// walk reached before.
     #[test]
     fn two_faces_parting_shallowly_from_a_vertex_they_share_alone_are_certified() {
-        for s in [1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7] {
+        let band = Band::linear(tol()).unwrap().escalate();
+        for s in [1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7]
+            .into_iter()
+            .filter(|&s| s > 5.0 * band)
+        {
             let (body, a, b) = slotted(s, 1.0);
             let pair = ask(&body, vec![a, b]);
             let whole = ask(&body, body.faces().map(|(k, _)| k).collect());
