@@ -11170,8 +11170,11 @@ mod tests {
                 match bore_run(d, windows) {
                     geom_brep::SharedRun::Arm(arm) => {
                         let (near, far) = arm.beside().expect("a definite run");
+                        // The far end holds the run's true far, 1e-3: the
+                        // bore's reach on the wall's side and the wall's on
+                        // the bore's.
                         assert!(
-                            (near.length() - 1e-3).abs() < 1e-5 && far.length() >= near.length(),
+                            (near.length() - 1e-3).abs() < 1e-5 && far.length() >= 1e-3,
                             "δ {bands} bands, wall to −{w}: the run both sheets hold, read \
                              {near:?} to {far:?}"
                         );
