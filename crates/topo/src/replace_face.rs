@@ -1070,6 +1070,8 @@ impl<T: Real> ReplaceFaceError<T> {
             // The fit door's meter ends at a build at every door that
             // reads the replacement's refusal.
             Self::Fit { error, .. } => {
+                // reads-at: build — the fit door's meter ends at a build at every door that reads
+                // the replacement
                 write!(f, "{}", read_at(error, geom_brep::recourse::at_build(at)))
             }
             // The row is read off the face's own fitted surface: a row

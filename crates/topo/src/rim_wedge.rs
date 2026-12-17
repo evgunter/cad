@@ -1295,6 +1295,7 @@ pub(crate) fn face_boundary_arcs<T: Real>(
         return out;
     };
     for member in f.boundary() {
+        // loop-discard: unaudited — no arm that asks the same question of the same pair is named
         let crate::live::BoundaryMember::Edge { he, edge, .. } = member else {
             continue;
         };
@@ -1344,6 +1345,10 @@ pub(crate) fn rim_edges_convex<T: crate::props::AtRestPolicy>(
     };
     let mut on_rim = 0usize;
     for member in f.boundary() {
+        // loop-discard: audited — a lone-vertex loop holds no edge, so it has none on the rim for
+        // the certificate to read; the rim itself was found among the face's edges (shared_rim),
+        // and an edge the walk meets that carries no certified curve answers false rather than
+        // passing over
         let crate::live::BoundaryMember::Edge { edge, .. } = member else {
             continue;
         };
@@ -1489,6 +1494,9 @@ pub(crate) fn rim_image<T: crate::props::AtRestPolicy>(
     view.surface().ok()?.spline_chart()?;
     let mut riding = None;
     for member in view.boundary() {
+        // loop-discard: audited — a lone-vertex loop holds no edge, so it cannot ride the rim; the
+        // image is the face's one closed edge riding it, and a face that rides it on no edge reads
+        // no image, so the station escalates at its normal rather than passing over
         let crate::live::BoundaryMember::Edge { he, edge, .. } = member else {
             continue;
         };

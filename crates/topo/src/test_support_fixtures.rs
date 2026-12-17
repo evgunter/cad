@@ -2315,6 +2315,7 @@ pub fn arc_chain_over_the_jump(
     let band = Band::linear(tol).unwrap();
     assert_eq!(crate::pcurves::validate_pcurves(&body, band), vec![]);
     let shift = |u| {
+        // chart-branch: maker — a fixture that states a wrong element for tier 3 to refuse
         crate::JointElement(crate::Deck {
             u,
             v: 0,

@@ -139,6 +139,10 @@ fn unmated_boundary<T: Decide>(
             return Ok(None);
         }
         for boundary in f.boundary() {
+            // loop-discard: audited — a non-cycle outline answers None (not closed, not wrapping),
+            // which sends every caller to its per-face or windowed class; each of those reads the
+            // same outer loop in its own reading (sphere_chart_trim, region::boundary), and that
+            // walk is where a non-cycle is answered
             let BoundaryMember::Edge { he, edge, .. } = boundary else {
                 return Ok(None);
             };

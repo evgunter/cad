@@ -429,6 +429,7 @@ fn measurement_err(py: Python<'_>, err: &topo::MassPropsError) -> PyErr {
     typed_err(
         py,
         ErrorClass::Validation(ValidationRefusal::MassProperties),
+        // reads-at: at_rest — mass properties read the body at rest
         err.render(pncad::geom_brep::recourse::Reading::AtRest),
         &fields,
     )
@@ -977,6 +978,7 @@ impl Body {
                 failures.len(),
                 failures
                     .iter()
+                    // reads-at: at_rest — the validator's findings are the at-rest gate's
                     .map(|e| e.render(pncad::geom_brep::recourse::Reading::AtRest))
                     .collect::<Vec<_>>()
                     .join("; ")
@@ -1529,6 +1531,7 @@ impl Value {
             d::AssertionVerdict::Unevaluated { reason } => (
                 None,
                 None,
+                // reads-at: at_rest — an assertion reads its measurement at rest
                 Some(reason.render(pncad::geom_brep::recourse::Reading::AtRest)),
                 None,
                 None,
@@ -2362,6 +2365,7 @@ pub(crate) fn compose_err(
         ErrorClass::Export,
         format!(
             "the body could not be composed into its space: {}",
+            // reads-at: build — the composition is a map the export runs: a build
             err.render(pncad::geom_brep::recourse::Reading::Build)
         ),
         &fields,
