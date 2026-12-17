@@ -46,7 +46,7 @@ fn a_hole_on_a_tilted_axis_sphere_imports_at_its_closed_form() {
         tol.eps(),
         &test_utils::pinned_red::EVERY_ROW,
         "the tilted-axis sphere's cap cut",
-        &["the distance NaN m (step_built_sense)"],
+        &["the distance NaN m (step_import::Reading::BuiltSense)"],
         || {
             let (_, volume) = imported("hole_on_a_tilted_axis_sphere.step", tol);
             let want = 4.143_631_343_316_944e-6;

@@ -140,7 +140,7 @@ fn a_printed_curve_off_its_description_between_its_samples_refuses() {
     };
     let message = err.to_string();
     assert!(
-        message.contains("#14") && message.contains("(step_edge_on_description)"),
+        message.contains("#14") && message.contains("(step_import::Reading::EdgeOnDescription)"),
         "refused at the edge's description: {message}"
     );
 }
@@ -174,7 +174,7 @@ fn a_declined_rim_read_loosely_refuses_at_the_fine_band() {
     };
     let message = err.to_string();
     assert!(
-        message.contains("(step_edge_on_description), in the band it is read at"),
+        message.contains("(step_import::Reading::EdgeOnDescription), in the band it is read at"),
         "refused in band at the edge's description: {message}"
     );
 }

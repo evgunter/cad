@@ -149,7 +149,7 @@ const WILD_REFUSALS: [(&str, &str); 2] = [
     ("occ-oss/b123d_nema17_bracket.step", "SURFACE_CURVE"),
     (
         "nist/nist_ftc_09_asme1_rd.stp",
-        "(step_snap_relation) lies in the band",
+        "(step_import::Reading::SnapRelation) lies in the band",
     ),
 ];
 

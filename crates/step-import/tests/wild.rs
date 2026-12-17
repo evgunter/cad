@@ -95,7 +95,7 @@ const WILD_REFUSALS: [(&str, &str); 5] = [
     // file's ambiguity, refused at the snap at every ε.
     (
         "nist/nist_ftc_09_asme1_rd.stp",
-        "(step_snap_relation) lies in the band",
+        "(step_import::Reading::SnapRelation) lies in the band",
     ),
     // A `\X2\` string control directive (Japanese annotation text).
     ("stepcode/io1-cm-214.stp", r"\X2\"),
