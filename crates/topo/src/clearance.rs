@@ -9053,7 +9053,10 @@ mod extent_rows {
             })
         };
         assert_eq!(
-            hull(CYLINDER, [half(0.0, PI, true), half(PI, TAU, false)].into_iter()),
+            hull(
+                CYLINDER,
+                [half(0.0, PI, true), half(PI, TAU, false)].into_iter()
+            ),
             Some([(0.0, TAU), (0.0, TAU)]),
             "the two halves' hull"
         );
