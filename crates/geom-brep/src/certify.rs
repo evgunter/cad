@@ -6468,17 +6468,6 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         }
     }
 
-    // ---- Intersection of two analytic surfaces: the stations above
-    // refute; the one reading of the faces' contact over the whole edge
-    // establishes the crease (C7, `edge_contact`). ----
-    if let Resolved::Intersection {
-        surfs: [(_, surf1), (_, surf2)],
-        ..
-    } = &resolved
-    {
-        edge_contact([surf1, surf2], &spec.carrier, (t0, t1), false, reach, band)?;
-    }
-
     // ---- TangentIntersection only: the span-wide jet statements.
     // Between samples the witness stands within ε of each surface by C2's
     // limb 2 against it, and the touch by one signed reading of the
@@ -6656,19 +6645,27 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             extent,
             band,
         );
+        let stations = |a, b| {
+            crate::edge_nurbs::row_transversality(
+                (t0, t1),
+                (a, image_a),
+                (b, image_b),
+                extent,
+                band,
+            )
+            .map_err(|e| from_plane_nurbs(e.lane()))
+        };
         match (read, a.spline_chart(), b.spline_chart()) {
-            (Some(read), ..) => {
-                read?;
+            (Some(Ok(_)), ..) => {}
+            // A row the reader leaves undecided: two spline walls'
+            // samples refute first, as they do on a row it does not reach.
+            (Some(Err(undecided @ CertifyError::Escalated { .. })), Some(a), Some(b)) => {
+                stations(a, b)?;
+                return Err(undecided);
             }
+            (Some(Err(refused)), ..) => return Err(refused),
             (None, Some(a), Some(b)) => {
-                crate::edge_nurbs::row_transversality(
-                    (t0, t1),
-                    (a, image_a),
-                    (b, image_b),
-                    extent,
-                    band,
-                )
-                .map_err(|e| from_plane_nurbs(e.lane()))?;
+                stations(a, b)?;
                 let span = (t0.lo(), t1.hi());
                 // A row image moves monotonically along one coordinate
                 // (`description::row_of`, the admission guard), so over a
@@ -6764,6 +6761,17 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         }
         _ => None,
     };
+
+    // ---- Intersection of two analytic surfaces: the samples and the
+    // limbs above refute; the one reading of the faces' contact over the
+    // whole edge establishes the crease (C7, `edge_contact`). ----
+    if let Resolved::Intersection {
+        surfs: [(_, surf1), (_, surf2)],
+        ..
+    } = &resolved
+    {
+        edge_contact([surf1, surf2], &spec.carrier, (t0, t1), false, reach, band)?;
+    }
 
     // ---- Check 5: witness residuals + mid-parameter pin
     // (Intersection and TangentIntersection; see the check-sequence

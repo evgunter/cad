@@ -823,6 +823,12 @@ impl<T: Decide> WedgeWalk<'_, T> {
             }
             Some(Ok(Contact::Touching)) if tangency => Ok(None),
             Some(Ok(Contact::Crossing(raw))) if !tangency => Ok(Some(raw)),
+            // A crease whose sign jumps at a knot of a face's chart is no
+            // one convexity, and no turn the stations' words name.
+            Some(Ok(Contact::Crossings { .. })) => Err(span(crate::dihedral_side::unread(
+                crate::contact::CONTACT_CROSSING,
+                band,
+            ))),
             Some(Ok(_)) => Err(span(crate::dihedral_side::unread(
                 "wedge_contact_stations",
                 band,
@@ -1098,8 +1104,17 @@ fn kept_across<T: Real>(x: T, off: T, theta: T) -> T {
 /// at, which `δ` is. That is checked where the carrier is certified
 /// (limb 2's reader, `crate::carrier_net`, or a structural row's
 /// chart-image certificate), not again here or at rest: check 5
-/// (`topo::validate`) tests a carrier against a planar face alone. `None` for a cone, whose curvature has no bound near
-/// its apex, a spindle, and a face with no implicit form
+/// (`topo::validate`) tests a carrier against a planar face alone.
+///
+/// A cone's unit implicit gradient is `cos α·ŵ − sin α·sign(h)·â`, its
+/// azimuth's alone while the point keeps to one side of the apex plane,
+/// so it turns at most `cos α` per radian of azimuth, and the azimuth at
+/// most `1/ρ` per metre at distance `ρ` from the axis. Along `length`
+/// from `at` the carrier keeps `ρ ≥ ρ(at) − length`, and within `δ` of
+/// the cone a point that far from the axis is `|h| ≥ ρ·cot α − δ/sin α`
+/// from the apex plane, on the side it started: the bound is
+/// `cos α·length/(ρ(at) − length − δ/cos α)`, none where that reaches the
+/// axis. `None` for a spindle and a face with no implicit form
 /// (`work/embedsmooth/a-cone-or-spindle-beside-a-spline-face-earns-no-span-bound.md`).
 fn implicit_turn<T: Decide>(
     surface: &geom::Surface<T>,
@@ -1115,9 +1130,16 @@ fn implicit_turn<T: Decide>(
             let off = band.zero_width().at::<T>();
             Some(length / (radius - off).max(T::zero()))
         }
-        Surface::Cone { .. } | Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
-            None
+        Surface::Cone {
+            frame, half_angle, ..
+        } => {
+            let (_, c_a) = half_angle.sin_cos();
+            let (_, w) = crate::implicit::axial_radial(at, frame.origin(), frame.axis());
+            let off = band.zero_width().at::<T>();
+            let clear = w.norm() - length - off / c_a;
+            Some(c_a * length / clear.max(T::zero()))
         }
+        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
     }
 }
 
@@ -2194,10 +2216,19 @@ mod tests {
             frame,
             half_angle: geom::HalfAngle::fixture(0.5),
         };
-        assert_eq!(
-            implicit_turn(&cone, Point3::new(1.0, 0.0, 0.0), 1.0, band()),
-            None
+        // The cone's normal turns `cos α` per radian of azimuth: a
+        // quarter-metre of carrier three metres from the axis turns it by
+        // at most `cos α·¼/(3 − ¼ − δ/cos α)`, and a metre from one
+        // metre off the axis may reach the apex, where no bound holds.
+        let (_, c_a) = 0.5_f64.sin_cos();
+        let turn = implicit_turn(&cone, Point3::new(3.0, 0.0, 6.0), 0.25, band()).unwrap();
+        let off = band().zero_width().at::<f64>();
+        assert!(
+            (turn - c_a * 0.25 / (2.75 - off / c_a)).abs() < 1e-15,
+            "{turn}"
         );
+        let apex = implicit_turn(&cone, Point3::new(1.0, 0.0, 0.0), 1.0, band()).unwrap();
+        assert!(apex.is_infinite(), "{apex}");
     }
 
     /// **A station's sine is kept as the tangent turns away from it.**

@@ -782,16 +782,16 @@ fn dipping_at(ys: f64, c: f64, delta: f64) -> (Pair, Curve3<f64>, [Pcurve<f64>; 
 }
 
 /// **A crossing whose least bound lies in the band escalates; it is not a
-/// definite zero.** The walls dip to an angle of about `0.3 ε` at
+/// definite zero.** The walls dip to an angle of about `3 ε` at
 /// `y* = 0.19`, between the transversality samples, where every sample
-/// reads them clear of the band. The cover reads every piece there
-/// zero-free and positive, with no sign change: its least margin is a
-/// lower bound in the band, which tells no tangency from a crossing too
-/// shallow to read, so it escalates.
+/// reads them clear of the band. The reader's pieces there read the sine
+/// neither clear of the band nor inside its zero, with no sign change:
+/// that tells no tangency from a crossing too shallow to read, so it
+/// escalates.
 #[test]
 fn a_crossing_bounded_in_the_band_with_no_turn_escalates() {
     let e = eps();
-    let (pair, line, images) = dipping_at(0.19, 2e6 * e, 0.3 * e);
+    let (pair, line, images) = dipping_at(0.19, 2e6 * e, 3.0 * e);
     let got = pair.certify(shared(&pair, images), &line, (0.0, 1.0));
     assert!(
         matches!(
@@ -803,6 +803,27 @@ fn a_crossing_bounded_in_the_band_with_no_turn_escalates() {
             })
         ),
         "a dip into the band between samples escalates at no sample: {got:?}"
+    );
+}
+
+/// **A crossing that dips inside the band's zero touches there.** The
+/// same walls dipping to about `0.3 ε`: the reader's piece at the dip
+/// reads the sine within the band's zero, a touch, beside pieces that
+/// cross, so the contact turns inside the row and it refuses, at no
+/// sample.
+#[test]
+fn a_crossing_that_dips_inside_the_bands_zero_turns() {
+    let e = eps();
+    let (pair, line, images) = dipping_at(0.19, 2e6 * e, 0.3 * e);
+    let got = pair.certify(shared(&pair, images), &line, (0.0, 1.0));
+    assert!(
+        matches!(
+            got,
+            Err(CertifyError::ContactTurns {
+                turn: geom_brep::MixedStations::Turn { sign: false, .. }
+            })
+        ),
+        "a touch inside a crossing row turns: {got:?}"
     );
 }
 
@@ -951,8 +972,8 @@ fn a_shared_row_reads_one_verdict_wherever_its_charts_sit() {
     let far = 2f64.powi(52 + (1000.0 * eps()).log2().ceil() as i32);
     for s in [0.0, 1.0, 1024.0, 2f64.powi(30), far] {
         for (ys, want) in [
-            (0.1875, "NotTransverse"),
-            (0.3, "NotTransverse"),
+            (0.1875, "ContactTurns"),
+            (0.3, "ContactTurns"),
             (0.0, "Escalated"),
             (1.0, "Escalated"),
             (-1.0, "Ok"),
@@ -962,7 +983,7 @@ fn a_shared_row_reads_one_verdict_wherever_its_charts_sit() {
             let got = pair.certify(shared(&pair, images), &line, (s, s + 1.0));
             let read = match &got {
                 Ok(_) => "Ok",
-                Err(CertifyError::NotTransverse { .. }) => "NotTransverse",
+                Err(CertifyError::ContactTurns { .. }) => "ContactTurns",
                 Err(CertifyError::Escalated {
                     check: geom_brep::CertCheck::Transversality,
                     ..

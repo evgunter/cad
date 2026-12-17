@@ -87,6 +87,10 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("POSE_ROUND_SIDE"),
     NameCarrier::Const("TANGENT_GAP_ORIENTATION"),
     NameCarrier::Const("GRADIENT_ALIGNMENT_LEVER"),
+    // The contact reader's two decisions over its cover (`contact.rs`).
+    NameCarrier::Const("CONTACT_CROSSING"),
+    NameCarrier::Const("CONTACT_TOUCH"),
+    NameCarrier::Const("CONTACT_APEX"),
     NameCarrier::Const("DIHEDRAL_WEDGE"),
     NameCarrier::Const("DIHEDRAL_WEDGE_STRADDLE"),
     NameCarrier::Const("TANGENT_SECOND_ORDER_STRADDLE"),
