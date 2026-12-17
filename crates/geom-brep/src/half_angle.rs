@@ -581,6 +581,7 @@ pub fn certified_subdivision_past<T: Decide>(
         roots: walk.roots,
         brackets: walk.brackets,
         refused: walk.refused,
+        located: walk.located,
     })
 }
 
@@ -700,6 +701,9 @@ pub struct ReadPast<T> {
     pub brackets: Vec<Bisected<T>>,
     /// The windows.
     pub refused: Vec<((T, T), RootRefusal)>,
+    /// Each window that is one root's slack about it ([`Located`]), by
+    /// its index in `refused`.
+    pub located: Vec<(usize, Located<T>)>,
 }
 
 /// [`subdivision`]'s walk: its roots, touches and refused pieces.
@@ -708,6 +712,65 @@ struct Walk<T> {
     brackets: Vec<Bisected<T>>,
     touches: Vec<Touch<T>>,
     refused: Vec<((T, T), RootRefusal)>,
+    located: Vec<(usize, Located<T>)>,
+}
+
+/// **A root the walk located and its slack meter refused**
+/// ([`RootSlack`], [`ReadPast::located`]): the root bisected on its
+/// monotone piece, and the parameters about it, its slack each way, that
+/// hold the true one. The piece being monotone, they hold that one root
+/// of the piece and no other; where along them it stands is what the
+/// meter could not read to the band.
+///
+/// Only a walk makes one, as a [`Bisected`]: the meter's bound is the
+/// walk's own reading, which a reader of the two scalars cannot make
+/// again. Unlike a bracket, the residual's sign is not proved at either.
+#[derive(Clone, Copy, Debug)]
+pub struct Located<T> {
+    root: T,
+    lo: T,
+    hi: T,
+    speed_hi: T,
+}
+
+impl<T: Real> Located<T> {
+    /// The root the walk bisected.
+    pub const fn root(&self) -> T {
+        self.root
+    }
+
+    /// The parameters that hold the true root, ascending.
+    pub const fn ends(&self) -> (T, T) {
+        (self.lo, self.hi)
+    }
+
+    /// An upper bound on the carrier's length between the two, at its top
+    /// speed.
+    pub fn length(&self) -> T {
+        self.speed_hi * (self.hi - self.lo).abs()
+    }
+}
+
+/// **A dual's located root on its value channel**, as
+/// [`Bisected::on_value_channel`].
+impl<B: Real, D> Located<geom_core::Dual<B, D>>
+where
+    geom_core::Dual<B, D>: Real<Value = B>,
+{
+    pub(crate) fn on_value_channel(&self) -> Located<B> {
+        let Self {
+            root,
+            lo,
+            hi,
+            speed_hi,
+        } = self;
+        Located {
+            root: root.without_tangent(),
+            lo: lo.without_tangent(),
+            hi: hi.without_tangent(),
+            speed_hi: speed_hi.without_tangent(),
+        }
+    }
 }
 
 impl<T: Real> Walk<T> {
@@ -961,7 +1024,12 @@ fn subdivision<T: Decide>(
                         // The true root lies within the slack of it.
                         let slack = reach / lever;
                         return Step::Stop((
-                            Some((root - slack, root + slack)),
+                            Some(Located {
+                                root,
+                                lo: root - slack,
+                                hi: root + slack,
+                                speed_hi,
+                            }),
                             Unsettled::Meter { row: meter.row }.into(),
                         ));
                     }
@@ -1044,6 +1112,7 @@ fn subdivision<T: Decide>(
     // middle within half a turn of the arc's (the piece moved by the turn
     // its middle is reported at).
     let mut refused: Vec<((T, T), RootRefusal)> = Vec::new();
+    let mut located = Vec::new();
     let walk = bisect(pieces, |piece: ((T, Sign), (T, Sign))| {
         let ((l, _), (r, _)) = piece;
         match (visit(piece), past) {
@@ -1053,7 +1122,10 @@ fn subdivision<T: Decide>(
             (Step::Stop((window, why)), true) => {
                 let middle = l + (r - l) / two;
                 let moved = middle - reported(middle);
-                refused.push((window.unwrap_or((l - moved, r - moved)), why));
+                if let Some(root) = window {
+                    located.push((refused.len(), root));
+                }
+                refused.push((window.map_or((l - moved, r - moved), |w| w.ends()), why));
                 Step::Settled
             }
         }
@@ -1071,6 +1143,7 @@ fn subdivision<T: Decide>(
             brackets,
             touches,
             refused,
+            located,
         });
     }
     // Round the closed turn the ends' signs change an even number of
@@ -1087,6 +1160,7 @@ fn subdivision<T: Decide>(
         brackets,
         touches,
         refused,
+        located,
     })
 }
 

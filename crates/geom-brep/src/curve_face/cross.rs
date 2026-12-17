@@ -159,6 +159,10 @@ pub(crate) enum Held<T> {
     /// The line's parameters a crossing's region on a spline chart spans.
     /// A line's parameter is its length, its direction being a unit.
     Advance(super::line_patch::Advance<T>),
+    /// The slack a conic's root was located to and not settled within
+    /// the band ([`crate::half_angle::Located`]), held only where every
+    /// candidate is a span end's meeting by its run ([`Walked::past_ends`]).
+    Located(crate::half_angle::Located<T>),
 }
 
 /// **A dual's proof on its value channel**, for the storing door's dual
@@ -172,6 +176,7 @@ where
             Self::Composite(bracket) => Held::Composite(bracket.on_value_channel()),
             Self::Bisected(bracket) => Held::Bisected(bracket.on_value_channel()),
             Self::Advance(region) => Held::Advance(region.on_value_channel()),
+            Self::Located(located) => Held::Located(located.on_value_channel()),
         }
     }
 }
@@ -183,6 +188,7 @@ impl<T: Real> Held<T> {
             Self::Composite(bracket) => bracket.ends(),
             Self::Bisected(bracket) => bracket.ends(),
             Self::Advance(advance) => advance.ends(),
+            Self::Located(located) => located.ends(),
         }
     }
 
@@ -192,7 +198,7 @@ impl<T: Real> Held<T> {
     pub(crate) fn reach(&self) -> Option<T> {
         match self {
             Self::Composite(bracket) => bracket.reach(),
-            Self::Bisected(_) | Self::Advance(_) => Some(self.along().arc),
+            Self::Bisected(_) | Self::Advance(_) | Self::Located(_) => Some(self.along().arc),
         }
     }
 
@@ -201,6 +207,7 @@ impl<T: Real> Held<T> {
         match self {
             Self::Composite(bracket) => Along::whole(bracket.length(), bracket.ends()),
             Self::Bisected(bracket) => Along::whole(bracket.length(), bracket.ends()),
+            Self::Located(located) => Along::whole(located.length(), located.ends()),
             Self::Advance(advance) => {
                 let (lo, hi) = advance.ends();
                 Along::whole(hi - lo, (lo, hi))
@@ -1250,6 +1257,9 @@ pub(super) struct Walked<T> {
     /// order ([`Held`]); empty where they are closed forms.
     pub(super) held: Vec<Held<T>>,
     pub(super) windows: Vec<((T, T), MeetFault)>,
+    /// Each window that is one root's slack about it, by its index in
+    /// `windows` ([`crate::half_angle::ReadPast::located`]).
+    pub(super) located: Vec<(usize, crate::half_angle::Located<T>)>,
 }
 
 impl<T: Decide> Walked<T> {
@@ -1259,6 +1269,7 @@ impl<T: Decide> Walked<T> {
             roots,
             held: Vec::new(),
             windows: Vec::new(),
+            located: Vec::new(),
         }
     }
 
@@ -1291,6 +1302,7 @@ impl<T: Decide> Walked<T> {
             roots: Vec::new(),
             held: Vec::new(),
             windows: vec![(super::ascending(params), fault)],
+            located: Vec::new(),
         }
     }
 
@@ -1334,6 +1346,7 @@ impl<T: Decide> Walked<T> {
                         why => Ok((window, why.into())),
                     })
                     .collect::<Result<_, _>>()?,
+                located: walk.located,
             }),
             Err(RootRefusal::Fault(fault)) => Err(fault.readings()),
             Err(why) => Ok(Self::whole(params, why.into())),
@@ -1348,6 +1361,68 @@ impl<T: Decide> Walked<T> {
         self.windows
             .iter()
             .map(move |&((lo, hi), fault)| ((lo - reach, hi + reach), fault))
+    }
+
+    /// **The windows that miss the span, read against its ends by the
+    /// end rule** ([`Span::place_root`], `on` the run's certificate): a
+    /// window past an end, held to nothing by [`super::on_span`], may hold
+    /// a root a run on the surface joins to that end, which is then the
+    /// end's meeting. Each such window's two edges are read by the rule.
+    ///
+    /// - A located root's slack ([`Self::located`]) whose edges are both
+    ///   joined to the same ends is that root, every candidate of it
+    ///   joined, its reach the slack ([`Held::Located`]): [`place`] reads
+    ///   it as the end's meeting, and no window stands for it.
+    /// - Any other window an edge of which is joined to an end reaches
+    ///   that end along the run: the stretch from it to the end holds a
+    ///   meeting of the end's, or none, and is refused on the window's
+    ///   own fault.
+    /// - A window neither edge of which is joined stands as it was, and
+    ///   misses the span.
+    fn past_ends(mut self, span: &Span<'_, T>, on: &dyn Fn((T, T)) -> bool, band: Band) -> Self {
+        let reach = super::escalation_reach(span, band);
+        let (t0, t1) = span.params();
+        let mid = geom::mid_param(t0, t1);
+        let period = span.carrier().period();
+        let on_copy = |x: T, at: T| period.map_or(x, |p| p.near(x, at));
+        let joins = |x: T| match span.place_root(on_copy(x, mid), |_, run| on(run), band) {
+            Ok(RootPlace::Joined(joins)) => Some(joins),
+            _ => None,
+        };
+        let ends = |joins: &crate::curve_pair::Joins<T>| {
+            joins.ends().map(|(end, _)| end).collect::<Vec<_>>()
+        };
+        let located = core::mem::take(&mut self.located);
+        let windows = core::mem::take(&mut self.windows);
+        for (k, ((lo, hi), fault)) in windows.into_iter().enumerate() {
+            if !super::on_span(span, (lo - reach, hi + reach), band).is_empty() {
+                self.windows.push(((lo, hi), fault));
+                continue;
+            }
+            let (a, b) = (joins(lo), joins(hi));
+            let root = located
+                .iter()
+                .find(|&&(i, _)| i == k)
+                .map(|&(_, root)| root);
+            if let (Some(root), Some(a), Some(b)) = (root, &a, &b)
+                && ends(a) == ends(b)
+            {
+                self.roots.push(root.root());
+                self.held.push(Held::Located(root));
+                continue;
+            }
+            let mut reached = false;
+            for (_, run) in [a, b].iter().flatten().flat_map(|joins| joins.ends()) {
+                let (l, h) = (on_copy(lo, run.at), on_copy(hi, run.at));
+                self.windows
+                    .push(((l.min(run.run.0), h.max(run.run.1)), fault));
+                reached = true;
+            }
+            if !reached {
+                self.windows.push(((lo, hi), fault));
+            }
+        }
+        self
     }
 
     /// **The windows that meet the span**, widened, each piece of each
@@ -1491,6 +1566,7 @@ pub fn cross<T: crate::ScalarLanes>(
             Door::Spiric | Door::Sheet => desync(),
         },
     };
+    let walked = walked.past_ends(span, &on, band);
     let windows = walked
         .widened(span, band)
         .map(|(window, fault)| Undecided {

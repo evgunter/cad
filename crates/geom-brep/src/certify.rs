@@ -3409,7 +3409,9 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                 }
                 on_residual("spline_composite_root_on")
             }
-            (Door::ConicQuadric | Door::ConicTorus, Held::Bisected(_)) => {
+            // A located root's slack is read again as a bracket is: where
+            // its ends prove no sign change, it is not stored.
+            (Door::ConicQuadric | Door::ConicTorus, Held::Bisected(_) | Held::Located(_)) => {
                 changes_sign("conic_stored_root_bracket", Closing::Proved)?;
                 on_residual("conic_stored_root_on")
             }
