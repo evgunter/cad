@@ -2,10 +2,11 @@
 id: the-r3-march-ends-no-branch-at-a-crossing-tangency
 kind: issue
 title: The ℝ³ march ends no branch at a cone pair's crossing tangency, so its section still refuses ConeNode
-status: open
+status: dispatched
 opened: 2026-12-17
 priority: P1
 cost: H
+branch: sectcone/crossing-tangency
 ---
 
 

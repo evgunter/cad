@@ -184,3 +184,8 @@ Dual tier, letter H; draw byte 255 → arm FF (record on `analysis/second-review
 - **Design text:** the ℝ³ node end's claim extends C2 in `crates/geom-brep/README.md`. Decided (orchestrator): an elaboration under C2's principle, not a change to it. C2's sentence is unchanged; the ℝ³ case has its own paragraph, principle first, its constants marked as the current means. Ev may review it retroactively.
 - Residue: the crossing tangency and the join's half are their own P1 items (`the-r3-march-ends-no-branch-at-a-crossing-tangency`, `the-join-reads-no-cone-apex-node-that-the-carry-marches`); the narrow oblique cone against a wall at ε 1e-6 exhausts its grades (P3, filed). SPLITDOOR's apex germ row is re-parked on the join's item.
 Seam: `ssi/*` is SSIARITH and SSIEDGE ground; note on SSIEDGE's log. (SECTCONE orchestrator)
+
+## 2026-12-17 — second batch dispatched (after PR 9527)
+- `the-r3-march-ends-no-branch-at-a-crossing-tangency` — lane `sectcone/crossing-tangency`. **Tier: dual** (`docs/SECOND-REVIEWER-PROTOCOL.md`): a new certified node claim (a Krawczyk zero of the pair's tangency, its uniqueness and node-not-touch) read by the ℝ³ march's exit and the chain's end. Letter H.
+- `the-join-reads-no-cone-apex-node-that-the-carry-marches` — lane `sectcone/join-apex-node`. **Tier: dual**: the join's node pass and the seam meridian's curved pierce place topology at a cone's apex, where a wrong placement is a wrong body. Letter H.
+- Waiting on PR 9507: `the-bar-mirrored-on-the-donuts-meridian-plane-refuses-its-departure-at-every-eps` and U3 of `conic-germ-pairs-rank-by-the-frames-turn-not-the-foot-parameter` go next. The two lanes above touch `ssi/*` and `topo` `boolean/node.rs` respectively; they share no file.

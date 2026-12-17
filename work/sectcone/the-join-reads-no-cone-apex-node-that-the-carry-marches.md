@@ -2,10 +2,11 @@
 id: the-join-reads-no-cone-apex-node-that-the-carry-marches
 kind: issue
 title: The join's node pass reads no cone face, so a ball through a cone body's apex refuses at the seam meridian's curved pierce
-status: open
+status: dispatched
 opened: 2026-12-17
 priority: P1
 cost: H
+branch: sectcone/join-apex-node
 ---
 
 
