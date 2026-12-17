@@ -105,6 +105,8 @@ mod a_rim_moved_down_a_chain_keeps_its_arm;
 mod a_rotation_squares_a_line_direction_how_often;
 #[path = "a_slit_tip_at_a_cone_apex_reads_its_full_turn.rs"]
 mod a_slit_tip_at_a_cone_apex_reads_its_full_turn;
+#[path = "a_sliver_whose_wall_closes_a_lens_at_one_vertex.rs"]
+mod a_sliver_whose_wall_closes_a_lens_at_one_vertex;
 #[path = "a_spline_faces_stated_image_ends_by_its_carriers_incidence.rs"]
 mod a_spline_faces_stated_image_ends_by_its_carriers_incidence;
 #[path = "a_split_along_an_edge_copies_it_onto_both_sides.rs"]

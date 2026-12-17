@@ -12,8 +12,8 @@ cost: M
 
 Found by EMBEDCORNER's lane `embedcorner/lens-one-vertex` (2026-12-17)
 building the body row
-`closed_lens_bodies::at_interval::rows::a_sliver_whose_wall_closes_a_lens_at_one_vertex_reads_it_in_every_pose`
-(`crates/topo/src/closed_lens_bodies/rows.rs`).
+`a_sliver_whose_wall_closes_a_lens_at_one_vertex::at_interval::a_sliver_whose_wall_closes_a_lens_at_one_vertex_reads_it_in_every_pose`
+(`crates/topo/tests/a_sliver_whose_wall_closes_a_lens_at_one_vertex.rs`).
 
 **The body.** `test_support_fixtures::seamless_drum::<T>(0.53, 1.1)` (radius
 0.53, height 1.1, axis `z`), split by `splitting::split` with the plane
@@ -39,4 +39,4 @@ a parallel at the touch (the arc of length zero is the path's first piece,
 which may have none), or the refusal is the right answer and the as-built
 `Interval` split is deciding a length it cannot see; one of the two poses'
 answers is wrong. The body row pins the refusal at this exit and cites
-this file; when it moves, the row's `sliver` loses its `None` arm.
+this file; when it moves, the suite's `sliver` loses its `None` arm.

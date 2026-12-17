@@ -1,27 +1,23 @@
 //! **A sliver whose wall closes a lens at one vertex**, read through the
-//! verdict door ([`crate::clearance::embedded`]). The file is compiled
-//! once per scalar, under a module that names its `Scalar` (`at_f64`,
-//! `at_interval`).
+//! verdict door ([`topo::clearance::embedded`]) at both scalars.
 //!
 //! The seamless drum of radius 0.53 and height 1.1
-//! ([`crate::test_support_fixtures::seamless_drum`]), its one vertex `V`
-//! on its top rim, cut by the plane through `V` that holds the rim's
-//! tangent there and leans 0.2 rad into the drum: the piece above is a
-//! sliver of one vertex, two edges and three faces. The rim circle and
-//! the wall's section ellipse are each closed at `V` and tangent there,
-//! so the wall's crescent between them is a lens closed at one vertex,
-//! each end tied by tier 3 to its own end of the other edge
-//! (`injective`'s `closed_lens`). The cap and the section meet at `V`
-//! alone, tangent there.
+//! ([`topo::test_support::seamless_drum`]), its one vertex `V` on its top
+//! rim, cut by the plane through `V` that holds the rim's tangent there
+//! and leans 0.2 rad into the drum: the piece above is a sliver of one
+//! vertex, two edges and three faces. The rim circle and the wall's
+//! section ellipse are each closed at `V` and tangent there, so the
+//! wall's crescent between them is a lens closed at one vertex, each end
+//! tied by tier 3 to its own end of the other edge (`injective`'s
+//! `closed_lens`). The cap and the section meet at `V` alone, tangent
+//! there.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::clearance::{
+use geom_core::{Band, CertifiedBounds, Point3, RigidMotion, Tol, UnitVec3, Vec3};
+use topo::clearance::{
     Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell, embedded,
 };
-use crate::{Body, FaceKey, FinishedBody as _};
-use geom_core::{Band, Point3, Real as _, RigidMotion, Tol, UnitVec3, Vec3};
-
-use super::{SCALAR, Scalar as T};
+use topo::{AtRestPolicy, Body, FaceKey, FinishedBody as _, Reflection};
 
 const RADIUS: f64 = 0.53;
 const HEIGHT: f64 = 1.1;
@@ -31,18 +27,18 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
-fn vec(x: [f64; 3]) -> Vec3<T> {
+fn vec<T: AtRestPolicy>(x: [f64; 3]) -> Vec3<T> {
     Vec3::new(x[0], x[1], x[2]).map(T::from_f64)
 }
 
-fn point(x: [f64; 3]) -> Point3<T> {
+fn point<T: AtRestPolicy>(x: [f64; 3]) -> Point3<T> {
     Point3::new(T::from_f64(x[0]), T::from_f64(x[1]), T::from_f64(x[2]))
 }
 
 /// The drum and its cutting plane, each mapped as one pose maps them.
-struct Posed {
+struct Posed<T: AtRestPolicy> {
     what: String,
-    drum: crate::AtRestBody<T>,
+    drum: T::Finished,
     origin: Point3<T>,
     normal: Vec3<T>,
 }
@@ -51,9 +47,9 @@ struct Posed {
 /// through the origin, moved a hundred units out along `(1, 2, 3)`, and
 /// mirrored across the plane through `(0.1, −0.2, 0.3)` square to
 /// `(1, 2, 3)`; its radius and height non-dyadic in every pose.
-fn every_pose() -> Vec<Posed> {
+fn every_pose<T: AtRestPolicy>(scalar: &str) -> Vec<Posed<T>> {
     let band = Band::linear(tol()).unwrap();
-    let axis = UnitVec3::new(vec([1.0, 2.0, 3.0]), "the turn's axis", band).unwrap();
+    let axis = UnitVec3::new(vec::<T>([1.0, 2.0, 3.0]), "the turn's axis", band).unwrap();
     let motions = [
         ("as built", None),
         (
@@ -63,30 +59,32 @@ fn every_pose() -> Vec<Posed> {
         (
             "a hundred units out",
             Some(
-                RigidMotion::translation(vec([1.0, 2.0, 3.0].map(|x| 100.0 * x / 14.0_f64.sqrt())))
-                    .unwrap(),
+                RigidMotion::translation(vec::<T>(
+                    [1.0, 2.0, 3.0].map(|x| 100.0 * x / 14.0_f64.sqrt()),
+                ))
+                .unwrap(),
             ),
         ),
     ];
-    let built = || crate::test_support_fixtures::seamless_drum::<T>(RADIUS, HEIGHT, tol());
+    let built = || topo::test_support::seamless_drum::<T>(RADIUS, HEIGHT, tol());
     let (origin, normal) = (
-        point([RADIUS, 0.0, HEIGHT]),
-        vec([-LEAN.sin(), 0.0, LEAN.cos()]),
+        point::<T>([RADIUS, 0.0, HEIGHT]),
+        vec::<T>([-LEAN.sin(), 0.0, LEAN.cos()]),
     );
-    let mut posed: Vec<Posed> = motions
+    let mut posed: Vec<Posed<T>> = motions
         .into_iter()
         .map(|(name, motion)| {
-            let what = format!("the sliver {name}, at {SCALAR}");
+            let what = format!("the sliver {name}, at {scalar}");
             let (body, origin, normal) = match motion {
                 None => (built(), origin, normal),
                 Some(m) => (
-                    crate::transform_rigid(&built(), &m).unwrap(),
+                    topo::transform_rigid(&built(), &m).unwrap(),
                     m.transform_point(origin),
                     m.transform_vec(normal),
                 ),
             };
             Posed {
-                drum: crate::test_support::finished(&what, body, tol()),
+                drum: topo::test_support::finished(&what, body, tol()),
                 what,
                 origin,
                 normal,
@@ -94,10 +92,9 @@ fn every_pose() -> Vec<Posed> {
         })
         .collect();
     let reflection =
-        crate::Reflection::across(point([0.1, -0.2, 0.3]), vec([1.0, 2.0, 3.0]), tol())
-            .expect("a mirror");
+        Reflection::across(point([0.1, -0.2, 0.3]), vec([1.0, 2.0, 3.0]), tol()).expect("a mirror");
     let mirror = reflection.to_affine();
-    let what = format!("the sliver mirrored, at {SCALAR}");
+    let what = format!("the sliver mirrored, at {scalar}");
     let drum = posed[0]
         .drum
         .mirrored(&reflection, tol())
@@ -111,19 +108,20 @@ fn every_pose() -> Vec<Posed> {
     posed
 }
 
-/// The piece of `drum` on `normal`'s side of the plane through `origin`:
-/// the sliver. `None` where the split refuses at `Interval` in a pose
-/// that turns the drum's axis off `z`, as it does at its ring path's turn
+/// The piece of the drum on the normal's side of the plane through the
+/// pose's origin: the sliver. `None` where the split refuses at
+/// `Interval` in a pose that turns the drum's axis off `z`, as it does at
+/// its ring path's turn
 /// (`work/germ/a-turned-seamless-drum-refuses-its-tangent-split-at-interval.md`);
 /// every other pose splits.
-fn sliver(p: &Posed) -> Option<Body<T>> {
-    let plane = crate::test_support::split_plane(p.origin, p.normal, tol());
-    let cut = match crate::splitting::split(&p.drum, &plane, tol()) {
+fn sliver<T: AtRestPolicy>(p: &Posed<T>, interval: bool) -> Option<Body<T>> {
+    let plane = topo::test_support::split_plane(p.origin, p.normal, tol());
+    let cut = match topo::split(&p.drum, &plane, tol()) {
         Ok(cut) => cut,
         Err(e) => {
             let read = format!("{e:?}");
             assert!(
-                SCALAR == "Interval"
+                interval
                     && (p.what.contains("turned") || p.what.contains("mirrored"))
                     && read.starts_with("Join(Escalated")
                     && read.contains("split_ring_path_turn"),
@@ -153,8 +151,8 @@ fn sliver(p: &Posed) -> Option<Body<T>> {
 }
 
 /// The verdict on `faces` of `body`.
-fn verdict(body: &Body<T>, faces: [FaceKey; 2]) -> Embedding {
-    let geometric = crate::geometric(body, tol()).expect("tier 3 holds the sliver");
+fn verdict<T: AtRestPolicy + CertifiedBounds>(body: &Body<T>, faces: [FaceKey; 2]) -> Embedding {
+    let geometric = topo::geometric(body, tol()).expect("tier 3 holds the sliver");
     embedded(
         &geometric,
         faces.to_vec(),
@@ -172,24 +170,23 @@ fn verdict(body: &Body<T>, faces: [FaceKey; 2]) -> Embedding {
 /// cap and against the section is embedded, as built, turned, a hundred
 /// units out and mirrored at `f64`, and as built and a hundred units out
 /// at `Interval`, where the turned and mirrored drums refuse the split
-/// itself ([`sliver`]). The cap against the section,
-/// tangent at the vertex they share alone, is refused there at once
+/// itself ([`sliver`]). The cap against the section, tangent at the
+/// vertex they share alone, is refused there at once
 /// (`work/embedcorner/a-closed-curve-touching-a-face-at-a-vertex-shared-alone-is-read-by-no-corner.md`).
 ///
 /// Neither crescent pair is red without the lens reading: in each the
 /// other face is read at the vertex, and the pair is parted with the
 /// crescent unread there. The reading is pinned by `injective`'s
 /// `lens_reading_rows`; this row holds the body's verdicts it reaches.
-#[test]
-fn a_sliver_whose_wall_closes_a_lens_at_one_vertex_reads_it_in_every_pose() {
-    for p in every_pose() {
-        let Some(body) = sliver(&p) else {
+fn reads_it_in_every_pose<T: AtRestPolicy + CertifiedBounds>(scalar: &str, interval: bool) {
+    for p in every_pose::<T>(scalar) {
+        let Some(body) = sliver(&p, interval) else {
             continue;
         };
         let (walls, planes): (Vec<FaceKey>, Vec<FaceKey>) = body
             .faces()
             .map(|(f, _)| f)
-            .partition(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. })));
+            .partition(|&f| matches!(body.face_surface(f), Ok(topo::Surface::Cylinder { .. })));
         let (&[wall], &[a, b]) = (walls.as_slice(), planes.as_slice()) else {
             panic!("{}: one wall and two planes", p.what);
         };
@@ -214,5 +211,19 @@ fn a_sliver_whose_wall_closes_a_lens_at_one_vertex_reads_it_in_every_pose() {
             "{}: the cap against the section: {got:?}",
             p.what
         );
+    }
+}
+
+mod at_f64 {
+    #[test]
+    fn a_sliver_whose_wall_closes_a_lens_at_one_vertex_reads_it_in_every_pose() {
+        super::reads_it_in_every_pose::<f64>("f64", false);
+    }
+}
+
+mod at_interval {
+    #[test]
+    fn a_sliver_whose_wall_closes_a_lens_at_one_vertex_reads_it_in_every_pose() {
+        super::reads_it_in_every_pose::<geom_core::Interval>("Interval", true);
     }
 }
