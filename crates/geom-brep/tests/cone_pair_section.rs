@@ -2271,6 +2271,109 @@ mod probe_9527_r2 {
     mutant!(m24_no_grading_no_settles, 24);
     mutant!(m25_cert_cube_sixty_fourth, 25);
 
+    /// Six noded poses carried under the switch `n`: one line a pose.
+    fn poses(n: u32) -> String {
+        set(n);
+        let mut out = String::new();
+        let th = 0.70f64.acos();
+        let fixtures = [
+            ("wall", cylinder(p(0.5, 0.0, 0.0), Vec3::unit_y(), 0.5)),
+            ("sphere", sphere(p(0.5, 0.0, 0.0), 0.5)),
+            ("oblique", sphere(p(0.4, 0.0, 0.3), 0.5)),
+            ("big", sphere(p(30.0, 0.0, 20.0), 1300.0f64.sqrt())),
+            ("tiny", sphere(p(0.01, 0.0, 0.0), 0.01)),
+            (
+                "near-critical",
+                sphere(p(0.5 * th.sin(), 0.0, 0.5 * th.cos()), 0.5),
+            ),
+            (
+                "cone2",
+                cone_about(
+                    p(-(1.0f64 / 3.0).sqrt(), -1.0, 0.0),
+                    Vec3::unit_y(),
+                    core::f64::consts::FRAC_PI_6,
+                ),
+            ),
+            (
+                "thin wall",
+                cylinder(p(0.05, 0.0, 0.0), Vec3::unit_y(), 0.05),
+            ),
+            (
+                "skew wall",
+                cylinder(p(0.4, 0.0, 0.3), Vec3::new(0.3, 1.0, -0.4), 0.5),
+            ),
+        ];
+        for (what, partner) in &fixtures {
+            let cone = unit_cone();
+            let line = match read(&cone, partner, region()) {
+                Ok(SectionRead::Built(section)) => {
+                    let nodes = section.nodes().len();
+                    match section.carry(Some(SsiLane::marched()), band()) {
+                        Ok(c) => format!(
+                            "nodes {nodes} CARRIED {} components, node ends {}",
+                            c.components().len(),
+                            c.components()
+                                .iter()
+                                .map(|c| match c.shape {
+                                    ComponentShape::Open { ends } =>
+                                        ends.nodes.both().iter().flatten().count(),
+                                    _ => 0,
+                                })
+                                .sum::<usize>()
+                        ),
+                        Err(e) => format!(
+                            "nodes {nodes} REFUSED {}",
+                            format!("{e:?}").chars().take(200).collect::<String>()
+                        ),
+                    }
+                }
+                other => format!(
+                    "NOT BUILT {}",
+                    format!("{other:?}").chars().take(200).collect::<String>()
+                ),
+            };
+            out += &format!("  [{n}] {what}: {line}\n");
+        }
+        out
+    }
+
+    #[test]
+    fn poses_m00() {
+        panic!("POSES\n{}", poses(0));
+    }
+    #[test]
+    fn poses_m03() {
+        panic!("POSES\n{}", poses(3));
+    }
+    #[test]
+    fn poses_m04() {
+        panic!("POSES\n{}", poses(4));
+    }
+    #[test]
+    fn poses_m05() {
+        panic!("POSES\n{}", poses(5));
+    }
+    #[test]
+    fn poses_m13() {
+        panic!("POSES\n{}", poses(13));
+    }
+    #[test]
+    fn poses_m16() {
+        panic!("POSES\n{}", poses(16));
+    }
+    #[test]
+    fn poses_m14() {
+        panic!("POSES\n{}", poses(14));
+    }
+    #[test]
+    fn poses_m01() {
+        panic!("POSES\n{}", poses(1));
+    }
+    #[test]
+    fn poses_m07() {
+        panic!("POSES\n{}", poses(7));
+    }
+
     #[test]
     fn sites() {
         let mut out = String::new();
