@@ -878,11 +878,13 @@ use witness_stats::Search as Tally;
 /// each report an empty call and the budget [`WITNESS_CELLS`], so the
 /// search reads the same in either build.
 #[cfg(not(test))]
-#[derive(Default)]
 struct Tally;
 
 #[cfg(not(test))]
 impl Tally {
+    const fn start() -> Self {
+        Self
+    }
     fn budget() -> u32 {
         WITNESS_CELLS
     }
@@ -996,7 +998,7 @@ fn a_point_clear_of(
     let mut farthest = (0.0_f64, 0.0_f64);
     let mut floored = false;
     let mut read = 0;
-    let mut tally = Tally::default();
+    let mut tally = Tally::start();
     let budget = Tally::budget();
     while let Some(k) = live
         .iter()
@@ -1177,6 +1179,10 @@ pub(crate) mod witness_stats {
     }
 
     impl Search {
+        pub(super) fn start() -> Self {
+            Self::default()
+        }
+
         pub(super) fn budget() -> u32 {
             budget()
         }
