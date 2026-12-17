@@ -240,7 +240,7 @@ fn a_lone_strut_plane_face_is_degenerate() {
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -310,7 +310,7 @@ fn a_built_spur_is_out_of_the_chart_image() {
     let along = near - north;
     let along = Vec3::new(along.x, 0.0, along.z) / Vec3::new(along.x, 0.0, along.z).norm();
     let sense = body.get_face(lune).unwrap().sense;
-    let outward = if sense {
+    let outward = if sense.same_sense() {
         Vec3::new(0.0, 1.0, 0.0)
     } else {
         Vec3::new(0.0, -1.0, 0.0)

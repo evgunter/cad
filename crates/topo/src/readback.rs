@@ -271,7 +271,7 @@ pub(crate) fn carrier_surface<T: Real>(
 ///                 Vec3::new(1.0, 0.0, 0.0),
 ///             ),
 ///         },
-///         sense: true,
+///         sense: geom_brep::FaceSense::ALONG,
 ///     },
 /// )
 /// .expect("a live face takes a surface");
@@ -284,7 +284,7 @@ pub(crate) fn carrier_surface<T: Real>(
 /// assert_eq!(pose.v_ref().expect("a complete triad").y, 1.0);
 /// // The sense is the face's stored flag, beside the chart axis —
 /// // a seed face is minted agreeing with its chart.
-/// assert!(pose.sense);
+/// assert_eq!(pose.sense, geom_brep::FaceSense::ALONG);
 /// ```
 pub fn face_pose<T: Real>(body: &Body<T>, face: FaceKey) -> Result<Pose<T>, ReadbackError> {
     let (_, surface, sense) = carrier_surface(body, face)?;
@@ -423,7 +423,7 @@ pub fn face_stored_surface<T: Real>(
 ///                 Vec3::new(1.0, 0.0, 0.0),
 ///             ),
 ///         },
-///         sense: true,
+///         sense: geom_brep::FaceSense::ALONG,
 ///     },
 /// )
 /// .expect("a live face takes a surface");

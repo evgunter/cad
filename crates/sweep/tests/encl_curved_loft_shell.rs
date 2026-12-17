@@ -84,7 +84,7 @@ fn the_shelled_lofts_wall_seams_derive_where_its_fits_certify() {
         .iter()
         .map(|f| {
             let sense = body.get_face(f[0]).expect("a live face").sense;
-            (&f[..], if sense { -THICKNESS } else { THICKNESS })
+            (&f[..], sense.signed(-THICKNESS))
         })
         .collect();
     let walls = nurbs_walls(&body);
@@ -1507,7 +1507,7 @@ fn a_spline_caps_row_beside_a_tilted_side_is_their_section() {
                     Vec3::new(0.0, 1.0, 0.0),
                 ),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .expect("the attach-layer door accepts a live face");

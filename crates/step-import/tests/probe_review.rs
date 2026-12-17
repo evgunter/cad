@@ -225,7 +225,7 @@ fn a1_flipped_torus_body_sense() {
     else {
         panic!("the stated torus imports")
     };
-    let senses: Vec<bool> = body.faces().map(|(_, f)| f.sense).collect();
+    let senses: Vec<bool> = body.faces().map(|(_, f)| f.sense.same_sense()).collect();
     println!("a1sense orig: senses={senses:?}");
     let flipped = fixture("torus").replace(
         "#17 = ADVANCED_FACE('',(#18),#38,.T.);",

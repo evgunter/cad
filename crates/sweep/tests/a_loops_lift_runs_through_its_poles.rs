@@ -91,7 +91,7 @@ fn lune() -> Lune {
                 frame: geom::Frame::new(Point3::origin(), z(), Vec3::new(1.0, 0.0, 0.0)),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             },
-            sense: true,
+            sense: geom_brep::FaceSense::ALONG,
         },
     )
     .unwrap();
@@ -279,7 +279,7 @@ fn region_area(body: &Body<f64>, face: FaceKey) -> Option<(f64, bool)> {
             })
             .sum::<f64>();
     let polar = polygon.iter().any(|p| (PI / 2.0 - p.y.abs()) < 1e-12);
-    Some((if record.sense { area } else { -area }, polar))
+    Some((record.sense.signed(area), polar))
 }
 
 #[test]

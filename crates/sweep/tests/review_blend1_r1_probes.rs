@@ -347,7 +347,7 @@ fn r1_in_band_convexity_sign_renders_the_tangential_sentence() {
     let axis = geom::Curve3::line(o, geom_core::UnitVec3::exact_z());
     let side = |surface| geom_brep::SideFace {
         surface,
-        sense: true,
+        sense: geom_brep::FaceSense::ALONG,
     };
     let walk = geom_brep::WedgeWalk::along_edge(side(&x), side(&tilted), &axis, 0.0, 1.0);
     let geom_brep::WedgeVerdict::InBand(escalation) = geom_brep::edge_wedge_over(

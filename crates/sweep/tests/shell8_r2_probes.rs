@@ -920,11 +920,7 @@ fn opposed_pair() -> (Body<f64>, SolidKey, SolidKey, FaceKey, FaceKey) {
     };
     let n_bottom = frame.axis();
     // The bottom's outward direction, stated against the shared chart.
-    let outward = if bottom_data.sense {
-        n_bottom
-    } else {
-        -n_bottom
-    };
+    let outward = bottom_data.sense.signed(n_bottom);
     let sense = outward.dot(n_top) > 0.0;
     // Its boundary edges name its own chart: each is re-described as the
     // intersection of its side wall with the shared chart.
@@ -963,7 +959,11 @@ fn opposed_pair() -> (Body<f64>, SolidKey, SolidKey, FaceKey, FaceKey) {
         })
         .collect();
     body.set_face_surfaces_describing(
-        vec![topo::construction::Rechart::shared(key, bottom, sense)],
+        vec![topo::construction::Rechart::shared(
+            key,
+            bottom,
+            geom_brep::FaceSense::of_same_sense(sense),
+        )],
         &specs,
         tol(),
     )

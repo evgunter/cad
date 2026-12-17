@@ -106,7 +106,7 @@ fn divergence_volume(l: &Lofted<f64>) -> f64 {
     let mut volume = 0.0;
     let (g, w) = gauss3();
     for (fk, face) in body.faces() {
-        let sign = if face.sense { 1.0 } else { -1.0 };
+        let sign = face.sense.signed(1.0);
         match body.face_surface(fk).unwrap() {
             geom::Surface::Plane { .. } => {
                 let ps: Vec<Vec3<f64>> = body

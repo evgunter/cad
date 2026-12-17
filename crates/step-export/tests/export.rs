@@ -388,7 +388,11 @@ fn voided_body_exports_brep_with_voids() {
     let mut written = Vec::new();
     for (shell, reversed) in [(outer, false), (cavity, true)] {
         for &face in &body.get_shell(shell).expect("the shell resolves").faces {
-            let sense = body.get_face(face).expect("the face resolves").sense;
+            let sense = body
+                .get_face(face)
+                .expect("the face resolves")
+                .sense
+                .same_sense();
             written.push((sense != reversed, !reversed));
         }
     }

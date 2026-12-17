@@ -81,7 +81,7 @@ fn vol(body: &Body<f64>) -> f64 {
 }
 
 fn sense_of(body: &Body<f64>, f: FaceKey) -> bool {
-    body.get_face(f).unwrap().sense
+    body.get_face(f).unwrap().sense.same_sense()
 }
 
 /// The wall senses of one swept loop, in the constructor's own segment
