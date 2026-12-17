@@ -330,15 +330,17 @@ fn a_pair_whose_kappa_rel_varies_along_the_carrier_decides_at_a_later_station() 
     // (`stations[0]`, asserted through `deciding > 0` above), so a
     // caller reporting it as the cause would report a margin that
     // passed: {kappas:?} is the spread that makes that concrete.
+    // The carrier leaves the cylinder, so a station can read a corner
+    // where the one reading of the faces' contact along the carrier reads
+    // a touch: that disagreement refuses at the whole edge's rung and
+    // carries no station's number either.
     if let MustCarryVerdict::InBand(source) = answer {
+        let read = (source.rung(), source.diag().predicate);
         assert!(
-            source.rung() == MustCarryRung::Bend,
-            "the deciding station's escalation is the second-order reading's: {source:?}"
-        );
-        assert_eq!(
-            source.diag().predicate,
-            Some("tangent_second_order"),
-            "the payload names the deciding station's predicate"
+            read == (MustCarryRung::Bend, Some("tangent_second_order"))
+                || read == (MustCarryRung::Span, Some("wedge_contact_stations")),
+            "the escalation is the deciding station's second-order reading or the whole \
+             edge's: {source:?}"
         );
     }
 }

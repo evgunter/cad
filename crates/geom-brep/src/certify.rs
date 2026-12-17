@@ -911,17 +911,18 @@ fn row_crossing_verdict<T: Decide>(
 }
 
 /// **An analytic pair's contact over its whole edge** (C7): the class
-/// the certificate's samples read, `tangency` or a crease, established by
-/// the one reading of the faces' contact over the edge
-/// ([`crate::dihedral::pair_contact_class`]).
+/// the certificate's samples read, `tangency` or a crease, checked
+/// against the one reading of the faces' contact over the edge
+/// ([`crate::dihedral::pair_contact_class`]). A reading that does not
+/// decide the class over the whole edge (one the edge's geometry gives no
+/// means, or a crease or touch that leaves the band only short of an
+/// end) refutes nothing, and the certificate stands on its samples as an
+/// unread edge does.
 ///
 /// # Errors
 ///
 /// [`CertifyError::ContactTurns`] where the reading finds the contact
-/// turning along the edge; [`CertifyError::Escalated`] at
-/// [`CertCheck::Transversality`] for a crease, or
-/// [`CertCheck::TangentParallel`] for a touch, where it does not decide
-/// the class over the whole edge.
+/// turning along the edge.
 fn edge_contact<T: Decide>(
     [s1, s2]: [&Surface<T>; 2],
     carrier: &geom::Curve3<T>,
@@ -930,19 +931,9 @@ fn edge_contact<T: Decide>(
     reach: crate::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<(), CertifyError> {
-    let check = if tangency {
-        CertCheck::TangentParallel
-    } else {
-        CertCheck::Transversality
-    };
     match crate::dihedral::pair_contact_class(s1, s2, carrier, span, tangency, reach, band) {
-        Ok(_) => Ok(()),
+        Ok(_) | Err(crate::WedgeRefusal::InBand(_)) => Ok(()),
         Err(crate::WedgeRefusal::Mixed(turn)) => Err(CertifyError::ContactTurns { turn }),
-        Err(crate::WedgeRefusal::InBand(escalation)) => Err(CertifyError::Escalated {
-            check,
-            sample: NOT_A_SAMPLE,
-            cause: escalation.diag(),
-        }),
     }
 }
 

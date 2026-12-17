@@ -3874,8 +3874,7 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Stand
              description says they are tangent all along it"
         }
         CertifyError::ContactTurns { .. } => {
-            "its faces cross along part of it and touch, or cross the other way, along the rest, \
-             where its description says they meet one way all along it"
+            "its faces do not meet one way all along it, as its description says they do"
         }
         CertifyError::ArmCollapsed { .. } => {
             concat!("it is not ", geom_brep::dihedral_arm_clause!())

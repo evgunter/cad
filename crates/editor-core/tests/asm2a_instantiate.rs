@@ -757,14 +757,17 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
     // 1036 → 988. Each certification of the box's 12 edges, at its mint
     // and at its re-certification, then asks the session box of the edge
     // first (`session_box_reach`, one decision where its cover is in the
-    // box): 988 → 1012. The copy is validated by no one, so main's
-    // matching +24 on the placing op does not arise.
+    // box): 988 → 1012. Each of those certifications then reads the
+    // edge's two faces' contact over the whole edge (`contact_crossing`,
+    // one decision on a straight edge): 1012 → 1036. The copy is
+    // validated by no one, so main's matching increments on the placing
+    // op do not arise.
     assert_eq!(
         first.len(),
         1,
         "the instantiate op decides its placement's box ask; the part's {direct_total} decisions are its own"
     );
-    assert_eq!(direct_total, 1012, "the part's decisions on its own nodes");
+    assert_eq!(direct_total, 1036, "the part's decisions on its own nodes");
 }
 
 // ---- Row 3: instance-qualified naming ----
