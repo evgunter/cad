@@ -2373,6 +2373,8 @@ fn is_periodic_band(
     // recognition tolerance on a TOPOLOGICAL count (the wrap number is
     // an integer multiple of 2π up to sampling arithmetic), not a
     // geometric budget — nothing minted depends on it.
+    // period: owed — should read its carrier's or chart's period; filed in
+    // work/onecopy/a-turn-read-off-a-value-or-a-literal-remains-at-f64.md
     let full = |w: f64| (w.abs() - core::f64::consts::TAU).abs() < 1e-6;
     full(wa) && full(wb) && wa * wb < 0.0
 }
