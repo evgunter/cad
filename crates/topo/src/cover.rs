@@ -1910,11 +1910,32 @@ pub(crate) fn chart_boundary<T: Decide>(
 ) -> Option<geom_brep::ChartBoundary<T>> {
     let view = body.proven_face(face);
     let loops = face_window_steps(body, face);
+    // Each step's edge, named by its place among the face's edges: in the
+    // order `face_window_steps` reads the loops' members.
+    let mut names: Vec<EdgeKey> = Vec::new();
+    let edges: Vec<Vec<usize>> = view
+        .boundary_by_loop()
+        .map(|(_, members, _)| {
+            members
+                .into_iter()
+                .filter_map(|member| match member {
+                    BoundaryMember::Edge { half, .. } => Some(half.edge),
+                    BoundaryMember::Isolated { .. } => None,
+                })
+                .map(|e| {
+                    names.iter().position(|&n| n == e).unwrap_or_else(|| {
+                        names.push(e);
+                        names.len() - 1
+                    })
+                })
+                .collect()
+        })
+        .collect();
     let mut read = Vec::with_capacity(loops.len());
     let mut winds = false;
-    for lp in &loops {
+    for (lp, edges) in loops.iter().zip(&edges) {
         let mut steps = Vec::with_capacity(lp.steps.len());
-        for step in &lp.steps {
+        for (step, &edge) in lp.steps.iter().zip(edges) {
             let ((t0, t1), image, forward) = step.as_ref()?;
             let b = image.chart_box(*t0, *t1);
             let (u, v) = ((b.u_min, b.u_max), (b.v_min, b.v_max));
@@ -1922,14 +1943,22 @@ pub(crate) fn chart_boundary<T: Decide>(
             // places in the loop's order: the image's own end points.
             let along_of = |p: geom_core::Point2<T>| if across_u { p.y } else { p.x };
             let ends = |(s0, s1): (T, T)| {
-                let (p, q) = (along_of(image.eval(s0)), along_of(image.eval(s1)));
-                if *forward { (p, q) } else { (q, p) }
+                geom_brep::loop_ends(
+                    (along_of(image.eval(s0)), along_of(image.eval(s1))),
+                    *forward,
+                )
             };
             let (across, along_box) = if across_u { (u, v) } else { (v, u) };
             // The step's pieces, where along the locus it crosses it.
             let pieces = (0..PIECES)
                 .map(|i| {
-                    let at = |k: u32| *t0 + (*t1 - *t0) * T::integer(k) / T::integer(PIECES);
+                    // The span's own ends at its first and last cut, so the
+                    // pieces' ends meet the step's.
+                    let at = |k: u32| match k {
+                        0 => *t0,
+                        PIECES => *t1,
+                        _ => *t0 + (*t1 - *t0) * T::integer(k) / T::integer(PIECES),
+                    };
                     let b = image.chart_box(at(i), at(i + 1));
                     let (u, v) = ((b.u_min, b.u_max), (b.v_min, b.v_max));
                     let (across, along) = if across_u { (u, v) } else { (v, u) };
@@ -1945,6 +1974,7 @@ pub(crate) fn chart_boundary<T: Decide>(
                 along: along_box,
                 ends: ends((*t0, *t1)),
                 pieces,
+                edge: Some(edge),
             });
         }
         winds |= !lp.closes;

@@ -11834,20 +11834,21 @@ mod tests {
         // increasing `u` and its far edge over `far` across it the other
         // way.
         let sheet = |far: (f64, f64), radius: f64| {
-            // Each step a straight run, its ends its box's along, in the
-            // loop's order.
-            let step = |across, along: (f64, f64), ends: (f64, f64)| ChartStep {
+            // Each step a straight run, its image's ends its box's along,
+            // run forward or backward by the loop.
+            let step = |across, along: (f64, f64), forward: bool| ChartStep {
                 across,
                 along,
-                ends,
+                ends: geom_brep::loop_ends(along, forward),
                 pieces: Vec::new(),
+                edge: None,
             };
             let boundary = ChartBoundary {
                 loops: vec![vec![
-                    step((-0.5, 0.01), (0.0, 0.0), (0.0, 0.0)),
-                    step((0.01, 0.01), (0.0, 1.0), (0.0, 1.0)),
-                    step((-0.5, 0.01), (1.0, 1.0), (1.0, 1.0)),
-                    step(far, (0.0, 1.0), (1.0, 0.0)),
+                    step((-0.5, 0.01), (0.0, 0.0), true),
+                    step((0.01, 0.01), (0.0, 1.0), true),
+                    step((-0.5, 0.01), (1.0, 1.0), true),
+                    step(far, (0.0, 1.0), false),
                 ]],
                 across_periodic: true,
                 along: AlongDomain::Hull,
