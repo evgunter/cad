@@ -209,3 +209,21 @@ Filed `a-short-rod-touching-along-a-ruling-refuses-classification-invariant-at-1
 (P2) and `the-tangent-table-is-read-over-the-box-overlap-where-the-faces-share-no-run-of-the-line`
 (P3). Noted the Q5 end-to-end reading on
 `reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results`.
+
+## 2026-12-17: the third delta review's fix pass
+
+Delta review 3 (NOT MERGEABLE at `2855f1ca21`) found two ways the
+enclosure failed to bound the true run. Fix pass 3
+(`briefs/at-rest-shared-run-fix3.md`) addresses both:
+- A side a face leaves at the locus reads Zero at both ends only where its
+  steps on the locus cover the locus's runs. Over part, it reads from Zero
+  to its far reach, and the two-ended decide refuses (MAJOR-A).
+- Each step is read at its own copy of the turn nearest the locus, one
+  lift for every reading (MAJOR-B).
+- `hi` is the greatest over the locus of the nearest far reach at each
+  point, so a step behind a nearer one no longer stretches it.
+
+End to end, the rod notched along part of the ruling against a half rod now
+refuses every op `TangencyUnsupported` where the previous head built it.
+Round 12 (`e3b0adcac7` against `8267db46c2`, slow set, default ε and
+1e-12) moved no test either way.
