@@ -19417,14 +19417,14 @@ fn opens_at_vertex(
     band: Band,
 ) -> Option<EdgeKey> {
     let (cp, cq) = (PlaneCorner::of(p, v)?, PlaneCorner::of(q, v)?);
-    let shared = |c: &PlaneCorner, k: usize| {
+    let in_both = |c: &PlaneCorner, k: usize| {
         let key = c.edges[k].0;
         [&cp, &cq]
             .iter()
             .all(|o| o.edges.iter().any(|e| e.0 == key))
     };
     let side = |c: &PlaneCorner| -> Option<(usize, usize)> {
-        match (shared(c, 0), shared(c, 1)) {
+        match (in_both(c, 0), in_both(c, 1)) {
             (true, false) => Some((0, 1)),
             (false, true) => Some((1, 0)),
             _ => None,
@@ -19495,7 +19495,7 @@ impl<'r> PlaneCorner<'r> {
         let at_v = *b.vertices.get(&v)?;
         let leg = |i: usize| -> Option<(EdgeKey, Vec3<Interval>, &'r Rim)> {
             let r = b.edges.get(i)?;
-            if !matches!(r.arc, Some((Curve3::Line(_), _))) {
+            if !line_edge(r) {
                 return None;
             }
             let far = if r.ends[0] == v { r.ends[1] } else { r.ends[0] };
