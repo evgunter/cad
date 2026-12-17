@@ -386,3 +386,8 @@ evidence. (EMBEDCONE orchestrator)
   - **Design fork opened** on the lane's new P1 `the-one-chart-reading-is-never-asked-of-the-lune-witnesses-whose-sphere-axis-is-no-point`: how two faces are certified to lie on one carrier when the lift gives brackets.
     - Draw **141 159** → two designers, A Fable and B Opus. Record on `analysis/design-fork/two-faces-of-one-stored-sphere-read-as-one`; brief sha `12b59229e890`.
   - **Filed by the lane:** a CENSUSREAD row for the `link::cone_fuzz` seed `0x951e080a1758fb21`.
+- 2026-12-17 — **The sphere-identity fork converged in its first reports** (record on `analysis/design-fork/two-faces-of-one-stored-sphere-read-as-one`). The walk reads "one carrier" as "one surface record" (`SurfaceKey` equal), and lifted values are never compared. This applies the ratified `[coincidence.door]` (PR 6427) and D3. It is not an Ev question.
+  - The orchestrator takes the key alone over `same_chart`: the two are identical for spheres, and `[coincidence.door]` reads "two distinct records at rest are two surfaces".
+  - Dispatched **`sphere-key`** (letter **H**, DUAL; logged here before any draw), branched from main.
+  - Dispatched **`seam-trace`** (measurement only): why the reading declines the three `seam_siblings_flipped_together` gate blockers at the north pole.
+  - PR 9479's R2 is in (CHANGES-NEEDED, 1 MAJOR: its closed-end fallback turns closure red, undisclosed). R1 is pending.
