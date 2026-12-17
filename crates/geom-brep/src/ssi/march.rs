@@ -1532,58 +1532,53 @@ where
         if !left_start && back > 3.0 * h_meters {
             left_start = true;
         }
-        if left_start {
-            // question-mark: not-a-search — the return is read once per step, on the sample it
-            // just placed, and only a poisoned margin refuses it.
-            match returned(h_meters - back, band)? {
-                true => {
-                    // Returned. Is it a closure or a crossing?
-                    let t0 = seed_tangent.unwrap_or(d1);
-                    let cos_phi = dot(&d1, &t0).clamp(-1.0, 1.0);
-                    let arc = arc_length(sys, &states);
-                    // Unsourced lever: the marched polyline's length, a measure of the march's
-                    // own output rather than a reach of consumed geometry from a pivot.
-                    match decide(
-                        "ssi_closure_tangent",
-                        Margin::levered(cos_phi, geom_core::Lever::unsourced(arc)),
-                        band,
-                    ) {
-                        Ok(Sign::Positive) => {
-                            // Close exactly onto the seed. If the last
-                            // marched state is already essentially the
-                            // seed, replace it rather than append: a
-                            // zero-length chord is what the fitting
-                            // stack refuses, and a loop that closed
-                            // well is not an error.
-                            if let Some(last) = states.last().copied() {
-                                let mut d = 0.0f64;
-                                for (i, v) in last.iter().enumerate() {
-                                    let g = v - seed_state[i];
-                                    d += g * g;
-                                }
-                                if d.sqrt() <= 1.0e-12 * h_meters.max(1.0) {
-                                    states.pop();
-                                }
-                            }
-                            states.push(seed_state);
-                            return Ok(Trace {
-                                states,
-                                end: E::CLOSED,
-                                steps,
-                                longest_step,
-                                held,
-                            });
+        // question-mark: not-a-search — the return is read once per step, on the sample it just
+        // placed, and only a poisoned margin refuses it.
+        if left_start && returned(h_meters - back, band)? {
+            // Returned. Is it a closure or a crossing?
+            let t0 = seed_tangent.unwrap_or(d1);
+            let cos_phi = dot(&d1, &t0).clamp(-1.0, 1.0);
+            let arc = arc_length(sys, &states);
+            // Unsourced lever: the marched polyline's length, a measure of the march's
+            // own output rather than a reach of consumed geometry from a pivot.
+            match decide(
+                "ssi_closure_tangent",
+                Margin::levered(cos_phi, geom_core::Lever::unsourced(arc)),
+                band,
+            ) {
+                Ok(Sign::Positive) => {
+                    // Close exactly onto the seed. If the last
+                    // marched state is already essentially the
+                    // seed, replace it rather than append: a
+                    // zero-length chord is what the fitting
+                    // stack refuses, and a loop that closed
+                    // well is not an error.
+                    if let Some(last) = states.last().copied() {
+                        let mut d = 0.0f64;
+                        for (i, v) in last.iter().enumerate() {
+                            let g = v - seed_state[i];
+                            d += g * g;
                         }
-                        Ok(Sign::Zero | Sign::Negative) => {
-                            return Err(SsiError::SelfCrossingLocus {
-                                cos_phi,
-                                arc_length: arc,
-                            });
+                        if d.sqrt() <= 1.0e-12 * h_meters.max(1.0) {
+                            states.pop();
                         }
-                        Err(diag) => return Err(TraceDecision::ClosureTangent.escalated(diag)),
                     }
+                    states.push(seed_state);
+                    return Ok(Trace {
+                        states,
+                        end: E::CLOSED,
+                        steps,
+                        longest_step,
+                        held,
+                    });
                 }
-                false => {}
+                Ok(Sign::Zero | Sign::Negative) => {
+                    return Err(SsiError::SelfCrossingLocus {
+                        cos_phi,
+                        arc_length: arc,
+                    });
+                }
+                Err(diag) => return Err(TraceDecision::ClosureTangent.escalated(diag)),
             }
         }
 
