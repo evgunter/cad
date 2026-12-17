@@ -1146,6 +1146,10 @@ impl<T: Decide + crate::props::AtRestPolicy> Body<T> {
     // pcurve-posture: Transfers — `set_face_surfaces_describing`'s move of a smooth join's moved
     // faces onto the kept record (`one_record`), on its terms: the moved faces' rows are dropped
     // where the two charts differ, for the caller's re-mint
+    // tier1: survives — a setter declaring the tier-1 postcondition: reads its verdict's edge and
+    // two faces' keys and writes only through `one_record`, whose re-chart
+    // (`set_face_surfaces_certifying`, `set_face_surfaces_describing`'s body) declares the tier-1
+    // postcondition
     pub fn one_record_across(
         &mut self,
         verdict: SmoothAcross,

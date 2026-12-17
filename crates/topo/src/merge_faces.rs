@@ -2091,6 +2091,9 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     // pcurve-posture: Transfers — calls `merge_coplanar_faces_staged`, which drops the merged
     // faces' rows (their loops are rebuilt from fragments walked apart), and ends with
     // `join_edges`, on that entry's terms
+    // tier1: survives — a pipeline of asserting operators: runs `merge_coplanar_faces_staged`,
+    // which asserts tier 1 through its surgery scope and runs `join_edges` on its staging clone
+    // before adopting it
     pub fn merge_coplanar_faces(
         &mut self,
         tol: Tol,

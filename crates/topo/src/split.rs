@@ -118,6 +118,8 @@ impl<T: Decide> Body<T> {
     // pcurve-posture: Transfers — restricts each parent half-edge's row to the two children's
     // sub-intervals and re-certifies both before it mutates (`split_cache`), so no row it could
     // have staled survives; a `Fitted`/`General` row is the one lane it leaves as found
+    // tier1: survives — sugar over an asserting operator: calls `split_edge_landing` with the
+    // carrier's own point — same body, same assertion
     pub(crate) fn split_edge(
         &mut self,
         edge: EdgeKey,
