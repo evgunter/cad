@@ -20598,9 +20598,13 @@ fn leaving_dir(r: &Rim, v: VertexKey) -> Option<Vec3<f64>> {
 /// **One plane's side over a face presented against its one arc**: the
 /// plane `(q, n)` of a conic shared edge `e`, the face presented with
 /// that arc alone as its zero, a curve through the node ([`present`]
-/// against `e` alone). `None` where the zero is not a curve on `e`
-/// alone, with no run on along the next edge, or the derivative across it
-/// does not decide a sign ([`departing`]).
+/// against `e` alone). [`Unsided::Shape`] where the zero is not a curve
+/// on `e` alone, with no run on along the next edge;
+/// [`Unsided::Undecided`] where the derivative across it does not decide
+/// a sign ([`departing`]). The derivative is enclosed over the whole
+/// presented rectangle, so the second is a fact of the cell, which a
+/// smaller cell holding the node may decide; the first is a fact of the
+/// presentation.
 ///
 /// **Why the face's part is on this side, off `e`.** The plane holds
 /// `e`'s whole conic ([`On`] `whole`), so it vanishes on the zero curve
@@ -20621,9 +20625,9 @@ fn plane_side(
     q: &Presented<'_>,
     e: &Rim,
     plane: (Point3<Interval>, Vec3<Interval>),
-) -> Option<Sign> {
+) -> Result<Sign, Unsided> {
     let Zero::Curve(s, c) = &q.zero else {
-        return None;
+        return Err(Unsided::Shape);
     };
     let on = On {
         edges: vec![e.key],
@@ -20633,13 +20637,25 @@ fn plane_side(
         banded: Banded::default(),
     };
     if c.run.is_some() || c.along.edges != [e.key] || !on.holds(&c.along, true) {
-        return None;
+        return Err(Unsided::Shape);
     }
     let psi = Psi::Linear {
         n: plane.1,
         q: plane.0,
     };
-    Some(departing(psi.rate(q.whole(), q.leaving(*s)))?.side())
+    departing(psi.rate(q.whole(), q.leaving(*s)))
+        .map(|d| d.side())
+        .ok_or(Unsided::Undecided)
+}
+
+/// Why [`plane_side`] read no side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Unsided {
+    /// The presentation's zero is not a curve on the arc alone.
+    Shape,
+    /// The derivative across the curve, enclosed over the cell, decides
+    /// no sign.
+    Undecided,
 }
 
 /// **The pencil at a lens's node `v`** ([`lens`]): two faces sharing two
@@ -20691,9 +20707,11 @@ fn plane_side(
 /// witness asks it
 /// (`work/embedchart/a-lens-of-a-cone-or-a-sphere-is-read-by-no-pencil.md`).
 /// Unparted, it answers `Smaller` where either cell reaches boundary of
-/// its face other than `v` and the edges at it, or a one-arc
-/// presentation is [`Unpresented::Local`], and the cell reaches past the
-/// ball the reading concedes, `√(2·band/κ)`: a smaller cell may be read.
+/// its face other than `v` and the edges at it, a one-arc presentation
+/// is [`Unpresented::Local`], or a plane's side is undecided over the
+/// cell ([`Unsided::Undecided`]: the rate across the arc is enclosed
+/// over the whole rectangle), and the cell reaches past the ball the
+/// reading concedes, `√(2·band/κ)`: a smaller cell may be read.
 /// Otherwise `Unread`: the contact is read by this reading and refuses at
 /// once, never cut down to the walk's floor (`[topology.tiers]`). Inside
 /// the ball no cell is split for it: a cell clear of `v` there stands
@@ -20730,6 +20748,8 @@ fn pencil<'p>(
     } else {
         Pencil::Unread
     };
+    // A plane's side left undecided by a cell reaching past the ball.
+    let mut narrower = false;
     let (Some(ex), Some(ey)) = (at_v(x, false), at_v(y, true)) else {
         return unread;
     };
@@ -20819,9 +20839,12 @@ fn pencil<'p>(
             }
             continue;
         };
-        let (Some(side_e), Some(side_f)) =
-            (plane_side(qe, oe, plane_e), plane_side(qf, of, plane_f))
-        else {
+        let sides = (plane_side(qe, oe, plane_e), plane_side(qf, of, plane_f));
+        let (Ok(side_e), Ok(side_f)) = sides else {
+            // A side the cell's enclosure leaves undecided: a smaller
+            // cell holding the node narrows it, while the cell reaches
+            // past the ball. The other order is still read first.
+            narrower |= wide && [sides.0, sides.1].contains(&Err(Unsided::Undecided));
             continue;
         };
         // `t` lies in the face's corner: each plane's sign along it is the
@@ -20859,7 +20882,7 @@ fn pencil<'p>(
             Err(Held::Unread) => Pencil::Unread,
         };
     }
-    unread
+    if narrower { Pencil::Smaller } else { unread }
 }
 
 /// **The pencil asked of a cell pair, for its rows**: the side it decided
@@ -20940,7 +20963,7 @@ pub(crate) fn pencil_plane_side(
     } else {
         arc_plane(rim)?
     };
-    plane_side(&q, rim, plane)
+    plane_side(&q, rim, plane).ok()
 }
 
 /// **Whether two stuck parts are stuck at a common point both cells
