@@ -230,27 +230,39 @@ impl<T: Decide> FaceRun<T> {
     /// with no boundary before the quarter turn reads the quarter turn, and
     /// a sphere reaches its pole there.
     ///
-    /// The run is an enclosure `(lo, hi)` over the whole locus, each loop
-    /// at its copy nearest the locus. `lo` is the nearest any step on the
-    /// side stands, Zero for one whose box reaches the locus; `hi` is the
-    /// farthest a step on the side reaches where the steps on that side
-    /// stand at every point along the locus, and the quarter turn
-    /// otherwise. A step on the locus is no exit: the face holds the side
-    /// to its left under its sense, and a side it does not hold reads
-    /// Zero. A step a point along the locus at an end of the boundary
-    /// stands at an end of the locus, and a seam's two sides, one place of
-    /// the turn a whole number of turns apart, are where the sheet runs on
-    /// across; neither bounds a run. A step whose box reaches the locus but
-    /// which crosses it only at one of its ends
-    /// ([`ChartBoundary::locus_runs`]: a run's end) meets the end vertex there, and is
-    /// read away from that end, on its pieces ([`ChartStep::pieces`]); one
-    /// crossing it along it reads Zero. A face its boundary bounds, with
-    /// the locus outside its boundary's hull, does not hold the locus and
-    /// runs nowhere beside it. The run is read on the stored images'
-    /// boxes, and its allowance is their chord slack ([`chord_slack`]) at
-    /// the band's zero width, in metres: a box is placed on a side only
-    /// where it stands past that slack, and [`shared_run()`] moves each end
-    /// out by it before it levers the sagitta.
+    /// The run is an enclosure `(lo, hi)` of the first exit over the
+    /// whole locus: its runs where they are read
+    /// ([`ChartBoundary::locus_runs`]), or where the face stands along it.
+    /// Each step is read at its own copy of the turn nearest the locus.
+    ///
+    /// - `lo` is the nearest any step on the side stands, Zero for one
+    ///   whose box reaches the locus.
+    /// - `hi` is, at each point along the locus, the nearest far reach of
+    ///   the steps on the side over it, and the greatest of those; the
+    ///   quarter turn where some stretch of the locus has no step on the
+    ///   side.
+    /// - A step on the locus is no exit. The face lies to its left under
+    ///   its sense, and over the step's stretch the other side is a
+    ///   boundary at Zero. A side such steps leave the face off over the
+    ///   whole locus reads Zero at both ends; one they leave it off over
+    ///   part of it reads from Zero.
+    /// - A step that is a point along the locus at an end of the boundary
+    ///   stands at an end of the locus, and a seam's two sides, one place
+    ///   of the turn a whole number of turns apart, are where the sheet
+    ///   runs on across. Neither bounds a run.
+    /// - A step whose box reaches the locus but crosses it only at a run's
+    ///   end meets that end vertex. It is read away from the end, on its
+    ///   pieces ([`ChartStep::pieces`]), which reads `lo` from above beside
+    ///   a tip: the end vertex's own reading answers there. A step crossing
+    ///   the locus inside a run reads Zero.
+    /// - A face its boundary bounds, with the locus outside its boundary's
+    ///   hull, does not hold the locus and runs nowhere beside it.
+    ///
+    /// The run is read on the stored images' boxes, and its allowance is
+    /// their chord slack ([`chord_slack`]) at the band's zero width, in
+    /// metres: a box is placed on a side only where it stands past that
+    /// slack, and [`shared_run()`] moves each end out by it before it
+    /// levers the sagitta.
     ///
     /// # Errors
     ///
@@ -287,42 +299,51 @@ impl<T: Decide> FaceRun<T> {
         let seams = seam_sides(boundary, at, slack);
         let mut plus = SideRead::default();
         let mut minus = SideRead::default();
-        // The sides the steps lying on the locus leave the face on.
-        let (mut holds_plus, mut holds_minus) = (false, false);
-        // The boundary's hull across the locus, each loop at its copy
-        // nearest it.
+        // Where along the locus the steps lying on it leave the face off
+        // each side: the side reads Zero there.
+        let mut off_plus: Vec<(T, T)> = Vec::new();
+        let mut off_minus: Vec<(T, T)> = Vec::new();
+        // The boundary's hull across the locus, each step at its own copy
+        // nearest it: the one lift every reading here takes.
         let mut across_hull: Option<(T, T)> = None;
         for (i, lp) in boundary.loops.iter().enumerate() {
-            let Some(loop_box) = hull(lp.iter().map(|s| s.across)) else {
-                continue;
-            };
-            let shift = nearest_copy(loop_box, at, boundary.across_periodic);
-            let lifted = (loop_box.0 + shift, loop_box.1 + shift);
-            across_hull = Some(across_hull.map_or(lifted, |(lo, hi): (T, T)| {
-                (lo.min(lifted.0), hi.max(lifted.1))
-            }));
             for (j, step) in lp.iter().enumerate() {
+                let shift = nearest_copy(step.across, at, boundary.across_periodic);
+                let lifted = (step.across.0 + shift, step.across.1 + shift);
+                across_hull = Some(across_hull.map_or(lifted, |(lo, hi): (T, T)| {
+                    (lo.min(lifted.0), hi.max(lifted.1))
+                }));
                 if at_an_end(step) || seams.contains(&(i, j)) {
                     continue;
                 }
-                let own = nearest_copy(step.across, at, boundary.across_periodic);
-                let (o0, o1) = (step.across.0 + own - at, step.across.1 + own - at);
-                if (o0 + slack).structure_positive() && (slack - o1).structure_positive() {
+                let (x0, x1) = (lifted.0 - at, lifted.1 - at);
+                if (x0 + slack).structure_positive() && (slack - x1).structure_positive() {
+                    // A step on the locus is no exit: the face lies to its
+                    // left, and the other side is a boundary at the locus
+                    // over its stretch.
                     let forward = step.travel.structure_positive();
                     let backward = (T::zero() - step.travel).structure_positive();
-                    if forward || backward {
-                        if forward == boundary.left_is_plus {
-                            holds_plus = true;
-                        } else {
-                            holds_minus = true;
+                    let (off_up, off_down) = match (forward, backward) {
+                        (true, _) | (_, true) if forward != boundary.left_is_plus => (true, false),
+                        (true, _) | (_, true) => (false, true),
+                        _ => (true, true),
+                    };
+                    if off_up {
+                        if forward || backward {
+                            off_plus.push(step.along);
                         }
-                    } else {
-                        holds_plus = true;
-                        holds_minus = true;
+                        plus.near(T::zero());
+                        plus.far(T::zero(), step.along);
+                    }
+                    if off_down {
+                        if forward || backward {
+                            off_minus.push(step.along);
+                        }
+                        minus.near(T::zero());
+                        minus.far(T::zero(), step.along);
                     }
                     continue;
                 }
-                let (x0, x1) = (step.across.0 + shift - at, step.across.1 + shift - at);
                 if (x0 - slack).structure_positive() {
                     plus.near(x0);
                     plus.far(x1, step.along);
@@ -363,31 +384,44 @@ impl<T: Decide> FaceRun<T> {
             AlongDomain::Hull => Some((a_lo + tol, a_hi - tol)),
             AlongDomain::Turn => None,
         };
-        // Steps on the locus that leave the face on both sides say
-        // neither: each side reads from Zero.
-        let undecided = holds_plus && holds_minus;
-        let read = |side: SideRead<T>, held: bool, other: bool| -> (T, T) {
-            if other && !held {
+        // Whether the steps on the locus leaving the face off a side cover
+        // the whole locus: its runs, or, with none read, where the face
+        // stands along it.
+        let off_everywhere = |off: &[(T, T)]| {
+            if off.is_empty() {
+                return false;
+            }
+            if boundary.locus_runs.is_empty() {
+                return covers(off, domain);
+            }
+            boundary
+                .locus_runs
+                .iter()
+                .all(|&(r0, r1)| covers(off, Some((r0.min(r1) + tol, r0.max(r1) - tol))))
+        };
+        // Where the first exit is bounded: the locus's runs, or, with none
+        // read, where the face stands along it.
+        let exit_domains: Vec<Option<(T, T)>> = if boundary.locus_runs.is_empty() {
+            vec![domain]
+        } else {
+            boundary
+                .locus_runs
+                .iter()
+                .map(|&(r0, r1)| Some((r0.min(r1) + tol, r0.max(r1) - tol)))
+                .collect()
+        };
+        let read = |side: SideRead<T>, off: &[(T, T)]| -> (T, T) {
+            if off_everywhere(off) {
                 return (T::zero(), T::zero());
             }
-            let lo = if undecided {
-                T::zero()
-            } else {
-                side.lo.map_or(quarter, |lo| lo.min(quarter)).max(T::zero())
-            };
-            let hi = if covers(&side.along, domain) {
-                side.hi.map_or(quarter, |hi| hi.min(quarter))
-            } else {
-                quarter
-            };
+            let lo = side.lo.map_or(quarter, |lo| lo.min(quarter)).max(T::zero());
+            let hi =
+                farthest_first_exit(&side.far, &exit_domains).map_or(quarter, |hi| hi.min(quarter));
             (radius * lo, radius * hi.max(lo))
         };
         Ok(Self {
             toward,
-            runs: (
-                read(plus, holds_plus, holds_minus),
-                read(minus, holds_minus, holds_plus),
-            ),
+            runs: (read(plus, &off_plus), read(minus, &off_minus)),
             pad: radius * slack,
         })
     }
@@ -456,16 +490,16 @@ pub struct ChartBoundary<T> {
 #[derive(Clone, Debug)]
 struct SideRead<T> {
     lo: Option<T>,
-    hi: Option<T>,
-    along: Vec<(T, T)>,
+    /// Each step on the side: its stretch along the locus, and the
+    /// farthest it reaches across it.
+    far: Vec<((T, T), T)>,
 }
 
 impl<T> Default for SideRead<T> {
     fn default() -> Self {
         Self {
             lo: None,
-            hi: None,
-            along: Vec::new(),
+            far: Vec::new(),
         }
     }
 }
@@ -476,9 +510,72 @@ impl<T: Real> SideRead<T> {
     }
 
     fn far(&mut self, x: T, along: (T, T)) {
-        self.hi = Some(self.hi.map_or(x, |hi| hi.max(x)));
-        self.along.push(along);
+        self.far.push((along, x));
     }
+}
+
+/// **The farthest the first exit stands over `domains`**: at each point
+/// along the locus, the nearest far reach of the steps whose stretch
+/// covers it (a ray from the locus there crosses each of them within its
+/// box, so it exits no later), and the greatest of those over the
+/// domains, each a stretch along the locus, or the whole turn where
+/// `None`. `None` where some stretch of a domain no step covers. Read on
+/// the values' inner brackets along, so a cover that is only possible
+/// reads none.
+fn farthest_first_exit<T: Decide>(steps: &[((T, T), T)], domains: &[Option<(T, T)>]) -> Option<T> {
+    let inner = |(lo, hi): (T, T)| match (lo.structure_bracket(), hi.structure_bracket()) {
+        (Some((_, lo)), Some((hi, _))) => Some((lo, hi)),
+        _ => None,
+    };
+    let (_, turn) = T::tau().structure_bracket()?;
+    let mut worst: Option<T> = None;
+    for domain in domains {
+        let (from, to, round) = match domain {
+            Some(d) => match (d.0.structure_bracket(), d.1.structure_bracket()) {
+                (Some((lo, _)), Some((_, hi))) => (lo, hi, false),
+                _ => return None,
+            },
+            None => (0.0, turn, true),
+        };
+        // Each step's stretch, round the turn where the domain is: from
+        // its start's place in the turn, past the turn's end again from
+        // its start.
+        let mut spans: Vec<(f64, f64, T)> = Vec::new();
+        for &(along, x) in steps {
+            let (lo, hi) = inner(along)?;
+            if !round {
+                spans.push((lo, hi, x));
+            } else if hi - lo >= turn {
+                spans.push((0.0, turn, x));
+            } else {
+                let start = lo.rem_euclid(turn);
+                let end = start + (hi - lo);
+                spans.push((start, end.min(turn), x));
+                if end > turn {
+                    spans.push((0.0, end - turn, x));
+                }
+            }
+        }
+        let mut cuts: Vec<f64> = vec![from, to];
+        cuts.extend(
+            spans
+                .iter()
+                .flat_map(|&(lo, hi, _)| [lo, hi])
+                .filter(|&c| from < c && c < to),
+        );
+        cuts.sort_by(f64::total_cmp);
+        cuts.dedup();
+        for pair in cuts.windows(2) {
+            let (p, q) = (pair[0], pair[1]);
+            let nearest = spans
+                .iter()
+                .filter(|&&(lo, hi, _)| lo <= p && q <= hi)
+                .map(|&(_, _, x)| x)
+                .reduce(|a, b| a.min(b))?;
+            worst = Some(worst.map_or(nearest, |w| w.max(nearest)));
+        }
+    }
+    worst
 }
 
 /// **The two sides of a seam the boundary holds as two steps**, as
@@ -500,11 +597,8 @@ fn seam_sides<T: Decide>(boundary: &ChartBoundary<T>, at: T, slack: T) -> Vec<(u
     // Each step a point across: its place, its stretch along, its way.
     let mut points = Vec::new();
     for (i, lp) in boundary.loops.iter().enumerate() {
-        let Some(loop_box) = hull(lp.iter().map(|s| s.across)) else {
-            continue;
-        };
-        let shift = nearest_copy(loop_box, at, true);
         for (j, step) in lp.iter().enumerate() {
+            let shift = nearest_copy(step.across, at, true);
             let (Some((lo, _)), Some((_, hi)), Some((_, b0)), Some((b1, _))) = (
                 bracket(step.across.0 + shift),
                 bracket(step.across.1 + shift),
@@ -599,15 +693,10 @@ fn crossing<T: Decide>(
         } else if !at_an_end(along) {
             return Crossing::Along;
         }
+        // Else a piece at a run's end, left out: beside the tip `lo` is
+        // read from above, which the end vertex's own reading answers.
     }
     Crossing::AtAnEnd { plus, minus }
-}
-
-/// The hull of `boxes`, `None` where there is none.
-fn hull<T: Real>(boxes: impl Iterator<Item = (T, T)>) -> Option<(T, T)> {
-    boxes.fold(None, |acc, (lo, hi)| {
-        Some(acc.map_or((lo, hi), |(a, b): (T, T)| (a.min(lo), b.max(hi))))
-    })
 }
 
 /// **The whole turns a box is shifted by to its copy nearest `at`**, Zero
@@ -627,8 +716,11 @@ fn nearest_copy<T: Decide>((lo, hi): (T, T), at: T, periodic: bool) -> T {
         return T::zero();
     };
     let distance = |k: f64| (lo + k * turn - at).max(at - hi - k * turn).max(0.0);
-    let best =
-        (-3_i32..=3).min_by(|&a, &b| distance(f64::from(a)).total_cmp(&distance(f64::from(b))));
+    // The fewest turns first, so a tie (a box reaching the locus a whole
+    // turn wide) keeps the copy the box was stored at.
+    let best = [0_i32, -1, 1, -2, 2, -3, 3]
+        .into_iter()
+        .min_by(|&a, &b| distance(f64::from(a)).total_cmp(&distance(f64::from(b))));
     best.map_or(T::zero(), |k| T::integer(k) * T::tau())
 }
 
@@ -964,9 +1056,11 @@ mod tests {
     /// a step's box reaching the locus inside a run is a boundary that lies
     /// along it or touches it without crossing. A wall over
     /// `u ∈ [−0.5, 0.5]` whose bottom edge dips to touch the ruling at
-    /// `v = 0.5`, inside the run `v ∈ [0, 1]`, reads Zero on both sides;
-    /// a step lying along the ruling over `v ∈ [0.4, 0.6]`, inside the run,
-    /// leaves the face on one side and reads Zero on the other.
+    /// `v = 0.5`, inside the run `v ∈ [0, 1]`, reads Zero on both sides.
+    /// A step lying along the ruling over `v ∈ [0.4, 0.6]`, inside the run,
+    /// leaves the face on one side there: the other side reads from Zero
+    /// to the wall's far edge, 0.5, since the face holds it elsewhere
+    /// along the run.
     #[test]
     fn inside_a_run_a_boundary_along_or_touching_the_locus_reads_zero() {
         let band = band();
@@ -1007,8 +1101,119 @@ mod tests {
         });
         along.locus_runs = vec![(0.0, 1.0)];
         let ((plus_lo, plus_hi), (minus_lo, _)) = read(&along);
-        assert_eq!((plus_lo, plus_hi), (0.0, 0.0), "the side it does not hold");
+        assert_eq!(plus_lo, 0.0, "the side it leaves over part of the run");
+        assert!(
+            (plus_hi - 0.5).abs() < 1e-12,
+            "and holds elsewhere, to its far edge: {plus_hi}"
+        );
         assert!(minus_lo > 0.0, "the side it holds: {minus_lo}");
+    }
+
+    /// **A notch along part of the locus does not hide the run beside it**
+    /// (delta review 3's P1): a wall over `u ∈ [−0.5, 0.5]` that holds both
+    /// sides of the ruling but over `v ∈ [0.4, 0.6]`, where a notch's edge
+    /// lies along it on the plus side. Its plus side reads from Zero, over
+    /// the notch, to 0.5, beside it: an enclosure, not Zero. Against a wall
+    /// over `[0, 0.5]` holding the plus side alone, the pair shares a strip
+    /// on the plus side elsewhere and Zero over the notch: the two ends
+    /// disagree, and the run straddles.
+    #[test]
+    fn a_notch_along_part_of_the_locus_does_not_hide_the_run_beside_it() {
+        let band = band();
+        let read = |b: &ChartBoundary<f64>| {
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band).unwrap()
+        };
+        let step = |across, along, travel| ChartStep {
+            across,
+            along,
+            travel,
+            pieces: Vec::new(),
+        };
+        let mut notched = wall_boundary((-0.5, 0.5), false);
+        notched.loops = vec![vec![
+            step((-0.5, 0.5), (0.0, 0.0), 0.0),
+            step((0.5, 0.5), (0.0, 0.4), 0.4),
+            step((0.0, 0.5), (0.4, 0.4), 0.0),
+            step((0.0, 0.0), (0.4, 0.6), 0.2),
+            step((0.0, 0.5), (0.6, 0.6), 0.0),
+            step((0.5, 0.5), (0.6, 1.0), 0.4),
+            step((-0.5, 0.5), (1.0, 1.0), 0.0),
+            step((-0.5, -0.5), (0.0, 1.0), -1.0),
+        ]];
+        notched.locus_runs = vec![(0.0, 1.0)];
+        let b = read(&notched);
+        let ((plus_lo, plus_hi), _) = b.runs();
+        assert_eq!(plus_lo, 0.0, "Zero over the notch");
+        assert!((plus_hi - 0.5).abs() < 1e-12, "0.5 beside it: {plus_hi}");
+        let mut half = wall_boundary((0.0, 0.5), false);
+        half.locus_runs = vec![(0.0, 1.0)];
+        let a = read(&half);
+        let locus = RunLocus::line(
+            Line {
+                origin: Point3::new(0.0, 0.0, 0.0),
+                dir: UnitVec3::exact_z(),
+            },
+            Vec3::new(0.0, 1.0, 0.0),
+        );
+        let shared = shared_run((a, b), &locus, band);
+        assert!(
+            matches!(shared, SharedRun::Straddles),
+            "a strip beside the locus but over the notch: {shared:?}"
+        );
+    }
+
+    /// A whole-turn wall's boundary in the chart over `us`, seamless, its
+    /// bottom rim rising in a bump over `bump` to `v = 0.8`.
+    fn bumped_wall(us: (f64, f64), (b0, b1): (f64, f64)) -> ChartBoundary<f64> {
+        let step = |across, along, travel| ChartStep {
+            across,
+            along,
+            travel,
+            pieces: Vec::new(),
+        };
+        let mut wall = wall_boundary(us, true);
+        wall.loops = vec![
+            vec![
+                step((us.0, b0), (0.0, 0.0), 0.0),
+                step((b0, b0), (0.0, 0.8), 0.8),
+                step((b0, b1), (0.8, 0.8), 0.0),
+                step((b1, b1), (0.0, 0.8), -0.8),
+                step((b1, us.1), (0.0, 0.0), 0.0),
+            ],
+            vec![step(us, (1.0, 1.0), 0.0)],
+        ];
+        wall.locus_runs = vec![(0.0, 1.0)];
+        wall
+    }
+
+    /// **Each step is read at its own copy nearest the locus** (delta
+    /// review 3's P2, P3 and its seam off the ruling): a whole-turn wall,
+    /// its bottom rim rising in a bump beside the ruling at `u = 0`. Over
+    /// `(0, 2π)`, seamed on the ruling, a bump over `(2π − 0.3, 2π − 0.1)`
+    /// stands 0.1 off it toward decreasing `u`, and one over `(0.1, 0.3)`
+    /// 0.1 off it toward increasing `u`. Over `(−1, 2π − 1)`, seamed 1 rad
+    /// off the ruling, a bump over `(2π − 1.3, 2π − 1.1)` stands 1.1 off it
+    /// past the seam. Each side reads from its bump: a loop lifted as one
+    /// block reads it a turn away.
+    #[test]
+    fn each_step_is_read_at_its_own_copy_nearest_the_locus() {
+        use core::f64::consts::TAU;
+        let band = band();
+        let read = |b: &ChartBoundary<f64>| {
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band)
+                .unwrap()
+                .runs()
+        };
+        let near = |x: f64, want: f64| (x - want).abs() < 1e-12;
+        let (_, (minus_lo, _)) = read(&bumped_wall((0.0, TAU), (TAU - 0.3, TAU - 0.1)));
+        assert!(near(minus_lo, 0.1), "a bump across the seam: {minus_lo}");
+        let ((plus_lo, _), _) = read(&bumped_wall((0.0, TAU), (0.1, 0.3)));
+        assert!(near(plus_lo, 0.1), "a bump past the seam: {plus_lo}");
+        let (_, (minus_lo, _)) = read(&bumped_wall((-1.0, TAU - 1.0), (TAU - 1.3, TAU - 1.1)));
+        assert!(
+            near(minus_lo, 1.1),
+            "a bump past a seam off the ruling: {minus_lo}"
+        );
     }
 
     /// **A sheet runs a quarter turn at most**: a seamless wall, whose only

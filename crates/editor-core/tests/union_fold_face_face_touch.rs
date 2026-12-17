@@ -870,8 +870,9 @@ fn two_rods_touching_along_a_ruling_build_at_every_seam_phase() {
         Builds,
         /// Refuses at the sector side reading, in band.
         RefusesSector,
-        /// Refuses `ClassificationInvariant` at the line touch's ends.
-        RefusesInvariant,
+        /// Refuses: a strip three bands long (today a
+        /// `ClassificationInvariant` at the line touch's ends).
+        RefusesShort,
     }
     // The lump's second order at the strip's length, κ_rel·h²/2 at
     // κ_rel = 4: in band at the default ε and at 1e-6, definite at 1e-12.
@@ -880,7 +881,7 @@ fn two_rods_touching_along_a_ruling_build_at_every_seam_phase() {
     let strip_in_band = 2.0 * 3e-5_f64.powi(2) < band.escalate();
     let strip_short = 3e-5 < 100.0 * band.zero();
     let seam_on_ruling = match (strip_short, strip_in_band) {
-        (true, _) => Reads::RefusesInvariant,
+        (true, _) => Reads::RefusesShort,
         (false, true) => Reads::RefusesSector,
         (false, false) => Reads::Builds,
     };
@@ -941,17 +942,14 @@ fn two_rods_touching_along_a_ruling_build_at_every_seam_phase() {
             );
             continue;
         }
-        if reads == Reads::RefusesInvariant {
-            let refused = failure(&ev, u).unwrap_or_else(|| {
-                panic!("{what}: at ε {eps} the strip is under a hundred ε long and refuses")
-            });
-            let text = format!("{refused:?}");
+        if reads == Reads::RefusesShort {
+            // It refuses today at the line touch's ends, a kernel invariant
+            // (the row in the message), which that row's fix should make a
+            // typed refusal in band; either way it refuses.
             assert!(
-                text.contains(
-                    "two edges touching along a line are read at other than their two ends"
-                ),
-                "{what}: at ε {eps} the strip, three bands long, refuses at the line touch's ends \
-                 (a-short-rod-touching-along-a-ruling-refuses-classification-invariant-at-1e-6): {text}"
+                failure(&ev, u).is_some(),
+                "{what}: at ε {eps} the strip, three bands long, refuses \
+                 (a-short-rod-touching-along-a-ruling-refuses-classification-invariant-at-1e-6)"
             );
             continue;
         }

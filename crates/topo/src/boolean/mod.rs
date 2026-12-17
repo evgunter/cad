@@ -11190,8 +11190,9 @@ mod tests {
     /// the near-equal bore with the wall over (−0.5, 0) and the bore over
     /// (0, 0.3), so each ends on the ruling and they run off it on opposite
     /// sides, at δ a hundred bands and at δ = 0.5. Each sheet's step on the
-    /// ruling leaves it on its own side, and the side it does not hold reads
-    /// Zero, so their shared run is Zero: no second order is read. The
+    /// ruling leaves it on its own side over the whole of the locus's run,
+    /// so the side it does not hold reads Zero at both ends, and their
+    /// shared run is Zero: no second order is read. The
     /// public contact door reads the touch, and the glue door glues the
     /// tangency. Red where a face's side is not read off its step on the
     /// locus (the run reads its far edge), and where a contact claim may not
@@ -11632,9 +11633,12 @@ mod tests {
     /// v ∈ [0, 0.3] and its complement (the same loop, the other side),
     /// against the coaxial wall of radius 2.5 tangent on the outer equator,
     /// v = 0. The patch holds 0.15 north of the circle and the complement
-    /// the tube south of it: against the wall over z ∈ [0, 0.2] the patch
-    /// runs its 0.15 and the complement meets the wall only on the circle,
-    /// and below the circle the other way round. A patch over
+    /// the tube south of it, and north of it too round the rest of the
+    /// turn: against the wall over z ∈ [0, 0.2] the patch runs its 0.15,
+    /// and the complement's run north reads from Zero (beside the patch)
+    /// to the quarter turn (elsewhere round the circle), so the pair
+    /// straddles. Below the circle the patch meets the wall only on it and
+    /// the complement runs the wall's 0.2. A patch over
     /// v ∈ [0.1, 0.4] does not reach the circle and runs nowhere beside
     /// it, so the pair meets only on the circle; its complement holds the
     /// circle and runs from 0.05, where the patch stands, to the wall's 0.2.
@@ -11681,9 +11685,10 @@ mod tests {
             );
         };
         near("the patch above", read(false, (0.0, 0.3), &above), 0.15);
+        let complement_above = read(true, (0.0, 0.3), &above);
         assert!(
-            locus_only(&read(true, (0.0, 0.3), &above)),
-            "the complement above"
+            matches!(complement_above, geom_brep::SharedRun::Straddles),
+            "the complement above: {complement_above:?}"
         );
         assert!(
             locus_only(&read(false, (0.0, 0.3), &below)),
