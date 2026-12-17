@@ -2531,7 +2531,7 @@ fn probe_crit() {
         let axis = axis.normalize();
         let side = axis.orthonormal_basis().0;
         let cone = cone_about(Point3::origin(), axis, FRAC_PI_4);
-        for s in [0.6, 0.69, 0.70, 0.705, 0.7065, 0.70705] {
+        for s in [0.6_f64, 0.69, 0.70, 0.705, 0.7065, 0.70705] {
             let n = side * (1.0 - s * s).sqrt() + axis * s;
             for r in [0.5, 2.0] {
                 rows.push(probe_outcome(
