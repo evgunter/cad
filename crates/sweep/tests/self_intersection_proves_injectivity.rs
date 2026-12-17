@@ -12879,3 +12879,59 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "each tube reads as pinned: {wrong:#?}");
 }
+
+/// MEASUREMENT ONLY (p2 triage): the off-axis sphere bodies' split
+/// counts, printed against the row's two columns.
+#[test]
+fn p2triage_probe_off_axis_sphere_splits() {
+    let unions: Vec<(&str, Vec<(f64, [f64; 3])>)> = vec![
+        ("head x 0.1", vec![(1.0, [0.0; 3]), (0.8, [0.1, 1.4, 0.0])]),
+        ("head (0.2, 0.15)", vec![(1.0, [0.0; 3]), (0.8, [0.2, 1.4, 0.15])]),
+        ("small head x 0.3", vec![(1.0, [0.0; 3]), (0.4, [0.3, 1.1, 0.0])]),
+        (
+            "three balls",
+            vec![(1.0, [0.0; 3]), (0.8, [0.3, 1.4, 0.0]), (0.5, [0.5, 2.3, 0.1])],
+        ),
+        ("side by side", vec![(1.0, [0.0; 3]), (0.9, [1.5, 0.2, 0.1])]),
+    ];
+    for (what, balls) in unions {
+        let r = injective(&balls_united(&balls), None, BUDGET);
+        println!("P2TRIAGE sphere {what}: {:?} splits={}", r.verdict, r.receipt.splits);
+    }
+    let r = injective(
+        &ball_in_half_spaces(&[(0.2, 0.9, 0.0), (0.2, 0.9, 2.1), (0.2, 0.9, -2.1)]),
+        None,
+        BUDGET,
+    );
+    println!("P2TRIAGE sphere the triangle: {:?} splits={}", r.verdict, r.receipt.splits);
+    let r = injective(
+        &ball_in_half_spaces(&[(0.3, 0.9, 0.0), (0.3, -0.9, 0.0)]),
+        None,
+        BUDGET,
+    );
+    println!("P2TRIAGE sphere the lens: {:?} splits={}", r.verdict, r.receipt.splits);
+}
+
+/// MEASUREMENT ONLY (p2 triage): the radius-13.7 rod on a half rod,
+/// mirrored, at both scalars, whole body and the pair of its two walls
+/// on one carrier.
+#[test]
+fn p2triage_probe_wide_wall_mirrored() {
+    fn ask<T: Scalar>(scalar: &str) {
+        let b = rod_on_a_half_rod_at::<T>(13.7, 0.9, 0.3, (0.1, 0.9)).into_body();
+        let m = mirrored_across(&b, [0.3, 0.7, -0.2], [-0.4, 1.3, 0.55]);
+        let r = injective(&m, None, BUDGET);
+        println!("P2TRIAGE wide {scalar} whole: {:?} {:?}", r.verdict, r.receipt);
+        let faces: Vec<FaceKey> = m.faces().map(|(k, _)| k).collect();
+        for (i, &a) in faces.iter().enumerate() {
+            for &c in &faces[i + 1..] {
+                let r = injective(&m, Some(vec![a, c]), BUDGET);
+                if !matches!(r.verdict, BoundVerdict::Holds) {
+                    println!("P2TRIAGE wide {scalar} pair {a:?} {c:?}: {:?} {:?}", r.verdict, r.receipt);
+                }
+            }
+        }
+    }
+    ask::<f64>("f64");
+    ask::<Interval>("Interval");
+}
