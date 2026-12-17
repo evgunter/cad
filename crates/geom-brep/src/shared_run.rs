@@ -2303,6 +2303,7 @@ mod tests {
             across,
             along,
             ends: d7_ends(along, travel),
+            edge: None,
             pieces: Vec::new(),
         };
         let mut notched = wall_boundary((-0.5, 0.5), false);
@@ -2362,6 +2363,7 @@ mod tests {
             across,
             along,
             ends: d7_ends(along, travel),
+            edge: None,
             pieces: Vec::new(),
         };
         let mut wall = wall_boundary((0.0, TAU), true);
@@ -2398,6 +2400,7 @@ mod tests {
             across,
             along,
             ends: d7_ends(along, travel),
+            edge: None,
             pieces: Vec::new(),
         };
         let mut wall = wall_boundary((0.0, TAU), true);
@@ -2441,6 +2444,7 @@ mod tests {
             across,
             along,
             ends: d7_ends(along, travel),
+            edge: None,
             pieces: Vec::new(),
         };
         let mut b = wall_boundary((-0.5, 0.3), false);
@@ -2486,6 +2490,7 @@ mod tests {
             along,
             ends: d7_ends(along, travel),
             pieces: d7_pieces(pieces),
+            edge: None,
         };
         let oblique = vec![
             ((0.1, 0.2), (1.1, 1.2)),
@@ -2534,6 +2539,7 @@ mod tests {
             along,
             ends: d7_ends(along, travel),
             pieces: d7_pieces(pieces),
+            edge: None,
         };
         let far = TAU - 0.98;
         let winding = vec![
@@ -2544,7 +2550,7 @@ mod tests {
         ];
         let mut b = wall_boundary((-1.2, 0.6), false);
         b.across_periodic = true;
-        b.along = AlongDomain::Turn;
+        b.along = AlongDomain::Hull; // d8 port: runs imply Hull (S6)
         b.loops = vec![vec![
             step((-1.2, -1.2), (0.0, 1.2), -1.2, vec![]),
             step((-1.2, 0.6), (0.0, 0.0), 0.0, vec![]),
@@ -2579,6 +2585,7 @@ mod tests {
             across,
             along,
             ends: d7_ends(along, travel),
+            edge: None,
             pieces: Vec::new(),
         };
         let mut touched = wall_boundary((-0.5, 0.3), false);
@@ -2664,6 +2671,7 @@ mod tests {
                 across: (0.0, 0.5),
                 along: (0.0, 1.0),
                 ends: d7_ends((0.0, 1.0), 1.0),
+                edge: None,
                 pieces: d7_pieces(pieces),
             }),
         );
@@ -2680,6 +2688,7 @@ mod tests {
             across,
             along,
             ends: d7_ends(along, travel),
+            edge: None,
             pieces: Vec::new(),
         };
         let mut b = strip_cut(step((0.0, 0.3), (0.0, 0.5), 0.5));
@@ -2715,10 +2724,11 @@ mod tests {
                 across: (-0.05, TAU + 0.05),
                 along: (0.0, 1.0),
                 ends: d7_ends((0.0, 1.0), 1.0),
+                edge: None,
                 pieces: d7_pieces(pieces),
             }]],
             across_periodic: true,
-            along: AlongDomain::Turn,
+            along: AlongDomain::Hull, // d8 port: runs imply Hull (S6)
             along_tol: 1e-9,
             left_is_plus: false,
             locus_runs: vec![(0.0, 1.0)],
@@ -2750,6 +2760,7 @@ mod tests {
             across,
             along,
             ends: d7_ends(along, travel),
+            edge: None,
             pieces: Vec::new(),
         };
         ChartBoundary {
@@ -2947,6 +2958,7 @@ mod tests {
             across: (0.0, 70.0 * TAU),
             along: (5.0, 6.0),
             ends: d7_ends((5.0, 6.0), 1.0),
+            edge: None,
             pieces: Vec::new(),
         }]);
         let read = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band);
@@ -3068,6 +3080,7 @@ mod tests {
                 } else {
                     (start + TAU, start)
                 },
+                edge: None,
                 pieces: Vec::new(),
             };
             let b = ChartBoundary {
