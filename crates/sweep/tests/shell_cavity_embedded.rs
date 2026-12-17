@@ -27,7 +27,7 @@
 use std::time::Instant;
 use topo::LeafBody as _;
 
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::{Decide, Interval, Point2, Point3, Sign, Sym, Tol, Vec2};
 use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane};
@@ -359,7 +359,7 @@ fn the_planar_dumbbell_refuses_at_the_planar_gate() {
 /// How many of `recorded`'s verdicts and escalations are the clearance
 /// engine's cell readings: its five distance compares and its cells'
 /// region readings.
-fn cell_readings(recorded: &geom_core::k_stats::Recorded) -> usize {
+fn cell_readings(recorded: &geom_core::scope::Recorded) -> usize {
     let engine = |p: &str| {
         [
             SELF_INTERSECTION_GAP,
@@ -410,6 +410,7 @@ fn holds(what: &str, operand: Body<Interval>, t: f64) {
         budgets: Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 65_536,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     };
     let start = Instant::now();

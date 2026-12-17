@@ -566,7 +566,7 @@ fn the_bracket_without_its_bore_chamfers_all_round_at_its_closed_form() {
 fn a_blends_bands_and_corners_mint_their_radii_under_their_producers_rows() {
     let body = bracket(true);
     let r: f64 = 0.05;
-    let log = geom_core::k_stats::Bracket::open();
+    let log = geom_core::scope::Bracket::open();
     let out = Verb::Fillet
         .run(&body, &every_edge(&body), r)
         .expect("the bracket fillets all round");

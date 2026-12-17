@@ -145,6 +145,7 @@ fn sweep(c: f64) -> Sweep {
         budgets: Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 4096,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     }
 }

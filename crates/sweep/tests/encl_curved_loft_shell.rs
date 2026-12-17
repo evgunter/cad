@@ -958,6 +958,7 @@ fn a_moved_plane_meets_a_fitted_cap_along_their_certified_section() {
         topo::clearance::Budgets {
             max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 65_536,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     );
     assert_eq!(

@@ -2479,7 +2479,7 @@ fn the_ssi_predicates_reach_the_k_funnel() {
     // one funnel, so the verdict log — which records at f64, unlike the
     // `Probe` margin sink — sees them by name. This is the row that
     // would catch a raw comparison sneaking into the marcher.
-    use geom_core::k_stats::Bracket;
+    use geom_core::scope::Bracket;
     let (s, c) = (sphere(), threaded_cylinder());
     let mut d = SsiDomain {
         center: Point3::new(0.03, 0.0, 0.996),

@@ -376,6 +376,7 @@ fn every_door_s_slit_reads_crossing_its_floor() {
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 1 << 16,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     for row in &ROWS {
         for pose in poses() {
@@ -408,6 +409,7 @@ fn the_slit_reads_crossing_its_floor_at_interval() {
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 1 << 16,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     let prism = |pose: &Pose,
                  what: &str,

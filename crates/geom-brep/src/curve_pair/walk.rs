@@ -102,7 +102,7 @@
 use geom::{Curve3, ParamSide, PieceStep};
 use geom_core::bisect::{Step, bisect};
 use geom_core::k_stats::{Pick, choose, decide};
-use geom_core::{Band, Decide, Margin, Point3, Sign, SupSpeed, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 
 use super::span::Span;
 use super::{Both, Found, MeetFault, MeetRefusal, Meetings};
@@ -127,10 +127,6 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
 
     fn curve(&self) -> &'s Curve3<T> {
         self.span.carrier()
-    }
-
-    fn hi(&self) -> SupSpeed<T> {
-        self.span.speeds().1
     }
 
     /// A bound on the curvature over every arc within `reach` metres of
@@ -195,8 +191,13 @@ impl<T: Decide> Piece<T> {
         (self.b - self.a).abs() * T::from_f64(0.5)
     }
 
-    /// The most metres a point of the piece lies from its middle point.
-    fn reach(self, hi: SupSpeed<T>) -> T {
+    /// The most metres a point of the piece lies from its middle point,
+    /// at a bound on `r`'s carrier's speed over the piece alone
+    /// ([`geom::carrier_speed::speed_between`]), never the whole
+    /// carrier's: a piece on a slow stretch is not charged for a fast
+    /// one elsewhere, as [`geom::Curve3::point_walk`]'s pieces are not.
+    fn reach(self, r: &Read<'_, '_, T>) -> T {
+        let hi = geom::carrier_speed::speed_between(r.curve(), self.a, self.b).1;
         geom_core::bisect::reach(hi, (self.a, self.b))
     }
 
@@ -265,8 +266,9 @@ fn stops<T: Decide>(row: &'static str, reach: T, floor: Option<T>, band: Band) -
 /// The middles of the pieces of `span` that `q` may rest on, on the
 /// carrier's point walk ([`Curve3::point_walk`]): halved until each is
 /// decided clear of `q` or its reach stops at the band. Every point of the
-/// span within the band of `q` lies in a kept piece. It reads only the
-/// carrier's greatest speed, so it never refuses for want of a least one.
+/// span within the band of `q` lies in a kept piece. It reads only a
+/// bound above each piece's speed, so it never refuses for want of a
+/// bound below.
 fn near_pieces<T: Decide>(
     span: &Span<'_, T>,
     q: Point3<T>,
@@ -276,7 +278,6 @@ fn near_pieces<T: Decide>(
     span.carrier().point_walk(
         q,
         span.params(),
-        span.speeds().1,
         |p| -> PieceStep<core::convert::Infallible> {
             if surely(
                 "curve_pair_walk_foot_clear",
@@ -380,7 +381,8 @@ fn window<T: Decide>(
     band: Band,
 ) -> super::WindowBound<T> {
     let run = |r: &Read<'_, '_, T>, p: Piece<T>, u: T| {
-        Margin::metered_sup(u - p.mid(), r.hi()).value().abs() + p.reach(r.hi())
+        let hi = geom::carrier_speed::speed_between(r.curve(), p.mid(), u).1;
+        Margin::metered_sup(u - p.mid(), hi).value().abs() + p.reach(r)
     };
     let span = run(ra, pa, s).max(run(rb, pb, t));
     let e = band.escalate_width().at::<T>();
@@ -579,7 +581,7 @@ fn pieces_apart<T: Decide>(
     let gap = qa - qb;
     let dist = gap.norm();
     let clear = |bound: T| surely("curve_pair_walk_clear", bound, band, Sign::Positive);
-    if clear(dist - pa.reach(a.hi()) - pb.reach(b.hi())) {
+    if clear(dist - pa.reach(a) - pb.reach(b)) {
         return true;
     }
     let (ha, hb) = (pa.half(), pb.half());
@@ -681,13 +683,13 @@ pub(super) fn meet<T: geom::StoresFoot>(
             if pieces_apart((&ra, pa), (&rb, pb), band) {
                 return Step::Settled;
             }
-            let stop_a = stops("curve_pair_walk_piece", pa.reach(ra.hi()), floor, band);
-            let stop_b = stops("curve_pair_walk_piece", pb.reach(rb.hi()), floor, band);
+            let stop_a = stops("curve_pair_walk_piece", pa.reach(&ra), floor, band);
+            let stop_b = stops("curve_pair_walk_piece", pb.reach(&rb), floor, band);
             if stop_a && stop_b {
                 let (ma, mb) = (pa.mid(), pb.mid());
                 let slack = (ra.curve().eval(ma) - rb.curve().eval(mb)).norm()
-                    + pa.reach(ra.hi())
-                    + pb.reach(rb.hi());
+                    + pa.reach(&ra)
+                    + pb.reach(&rb);
                 let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
                 let polished = super::polish::pair_held(
                     |s| ra.curve().ders1(s),
@@ -1042,12 +1044,12 @@ mod tests {
 
     /// The escalations a reading left on its frame, by predicate.
     fn escalated<R>(read: impl FnOnce() -> R) -> Vec<&'static str> {
-        let (_, record) = geom_core::k_stats::detached(read);
+        let (_, record) = geom_core::scope::detached(read);
         record
             .recorded()
             .escalations
             .iter()
-            .map(geom_core::k_stats::Escalation::predicate)
+            .map(geom_core::scope::Escalation::predicate)
             .collect()
     }
 
@@ -1325,7 +1327,7 @@ mod tests {
     #[test]
     fn a_polish_step_at_its_bound_or_astride_it_is_dropped() {
         use geom_core::Interval;
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         assert!(step_taken(15.0_f64, 1.0));
         assert!(!step_taken(16.0_f64, 1.0), "at the bound");
         assert!(!step_taken(17.0_f64, 1.0));

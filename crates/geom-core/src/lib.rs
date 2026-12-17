@@ -41,6 +41,7 @@ pub mod real;
 pub mod rows;
 pub mod running;
 pub mod scalar_map;
+pub mod scope;
 pub mod size;
 pub mod solved;
 pub mod spline;

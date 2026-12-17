@@ -5121,7 +5121,9 @@ enum EdgeArc<T: Real> {
 /// parameter, so it is the carrier's `(t₀, t₁)` reversed on a minus
 /// half-edge. A piece holds its arc, and so the region between the arc
 /// and its chord, in a ball about the window's midpoint point, radius a
-/// bound on the carrier's speed times the window's half-width. It also
+/// bound on the carrier's speed over that window alone
+/// ([`geom::carrier_speed::speed_between`], never the whole carrier's)
+/// times the window's half-width. It also
 /// lies in its cover's ball ([`geom::cover::Cover::ball`], a spline's
 /// control net's, a spiric's period's), which is the smaller for a
 /// strongly rational or tightly knotted net, so a piece is read in the
@@ -5130,8 +5132,6 @@ enum EdgeArc<T: Real> {
 #[derive(Clone)]
 struct ArcPiece<T: Real> {
     carrier: geom::Curve3<T>,
-    /// The carrier's speed bound, metres per unit of its parameter.
-    speed: geom_core::SupSpeed<T>,
     /// For a spline, the ball holding its whole control net.
     hull: Option<(geom_core::Point3<T>, T)>,
     /// From the start vertex's parameter to the end vertex's.
@@ -5139,19 +5139,17 @@ struct ArcPiece<T: Real> {
 }
 
 impl<T: Decide> ArcPiece<T> {
-    /// The piece that is `carrier` over `(t0, t1)`, read at `speed` and
-    /// inside `hull` when there is one, run forward along a plus
-    /// half-edge and backward along a minus one.
+    /// The piece that is `carrier` over `(t0, t1)`, read inside `hull`
+    /// when there is one, run forward along a plus half-edge and backward
+    /// along a minus one.
     fn along(
         carrier: &geom::Curve3<T>,
-        speed: geom_core::SupSpeed<T>,
         hull: Option<(geom_core::Point3<T>, T)>,
         (t0, t1): (T, T),
         plus: bool,
     ) -> Self {
         Self {
             carrier: carrier.clone(),
-            speed,
             hull,
             window: if plus { (t0, t1) } else { (t1, t0) },
         }
@@ -5161,7 +5159,8 @@ impl<T: Decide> ArcPiece<T> {
     fn ball(&self) -> (geom_core::Point3<T>, T) {
         let (t0, t1) = self.window;
         let centre = self.carrier.mid_point(t0, t1);
-        let radius = geom_core::bisect::reach(self.speed, (t0, t1));
+        let speed = geom::carrier_speed::speed_between(&self.carrier, t0, t1).1;
+        let radius = geom_core::bisect::reach(speed, (t0, t1));
         let Some((hull_centre, hull_radius)) = self.hull else {
             return (centre, radius);
         };
@@ -5466,7 +5465,6 @@ fn moved_walls<T: Decide>(
                             | geom::Curve3::Nurbs(_)
                             | geom::Curve3::Periodic(_) => EdgeArc::Arc(ArcPiece::along(
                                 curve.carrier(),
-                                geom::carrier_speed::speed_range(curve.carrier()).1,
                                 cover
                                     .as_ref()
                                     .and_then(|c| c.as_ref().ok())
@@ -6333,7 +6331,6 @@ mod tests {
                     end,
                     curve: EdgeArc::Arc(ArcPiece::along(
                         carrier,
-                        geom::carrier_speed::speed_range(carrier).1,
                         carrier
                             .cover_over(geom::cover::ParamWindow::new(params.0, params.1))
                             .ok()
@@ -6420,7 +6417,7 @@ mod tests {
             .cover_over(geom::cover::ParamWindow::new(0.0, 1.0))
             .ok()
             .map(|c| c.ball());
-        let piece = ArcPiece::along(&carrier, speed, hull, (0.0, 1.0), true);
+        let piece = ArcPiece::along(&carrier, hull, (0.0, 1.0), true);
         let (centre, radius) = piece.ball();
         assert!(
             speed.get() * 0.5 > 50.0,

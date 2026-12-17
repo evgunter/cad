@@ -71,17 +71,17 @@ impl<T: geom_core::Real> Default for SelfTies<T> {
 ///   solid's whole link at the point, the face's disc with the vertex's
 ///   cone, for one material. A curved face refuses
 ///   ([`UnreadTie::VertexCurvedFace`]).
-/// - **Two line edges** a record ties at one point inside both, the
-///   record citing a decision of its own operation (`Backing::Decided`,
-///   [`cites_a_decision_of_its_operation`]), are one shared vertex there, though no vertex
-///   is: the question cuts each edge's rim at the point on each of its
+/// - **Two line edges** a record ties at one point inside both are one
+///   shared vertex there, though no vertex is. The record names the
+///   point, backed as D1 backs every record (a decision of its own
+///   operation, or a record of an input it carries in), and the gate
+///   checks the meeting by reading it again: the question cuts each edge's rim at the point on each of its
 ///   faces, both cuts under one name (`clearance::PointTies::cuts`). The
 ///   point and each edge's parameter there are the meeting the census
 ///   reads of the two edges ([`meeting_of`]), and the census reads the
 ///   solid's whole link at the point, the two edges' wedges, for one
-///   material. A record citing no decision refuses
-///   ([`UnreadTie::EdgeMeetingUndecided`]), and so do a meeting the
-///   reading finds more than once or cannot settle
+///   material. A meeting the reading finds more than once or cannot
+///   settle refuses
 ///   ([`UnreadTie::EdgeMeetingNotOne`]), one it does not read at one
 ///   point inside both ([`UnreadTie::EdgeMeetingUnread`]), edges that are
 ///   the question cannot cut ([`UnreadTie::EdgePointOffPlanes`]),
@@ -187,12 +187,10 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                         }
                         Err(kind) => unread(kind),
                     },
-                    // A point meeting is named only by the record and the
-                    // door's meeting decision it cites (`Backing::Decided`):
-                    // a record citing none names no point the gate reads.
-                    Ok(Lie::AtAPoint) if !cites_a_decision_of_its_operation(&row.cites) => {
-                        unread(UnreadTie::EdgeMeetingUndecided)
-                    }
+                    // A point meeting is named by the record, whatever backs
+                    // it (D1: a decision of this operation, or a record an
+                    // input holds, which cites its own), and checked by the
+                    // reading of the two edges, not by where it lies.
                     Ok(Lie::AtAPoint) => match meeting_of(
                         body,
                         geo.get_or_init(|| super::snapshot(body)),
@@ -635,20 +633,6 @@ fn slit_ends<T: crate::props::AtRestPolicy>(
     }
 }
 
-/// **Whether a record cites any decision of the operation that carries
-/// it** (`Backing::Decided`), beside or in place of a record it carried
-/// in. Which decision it is, the gate cannot see (the coincidences go
-/// back beside the body); the carry cites one beside a minted meeting's
-/// record, the door's decision of that meeting, and the gate checks the
-/// meeting itself by reading it again ([`meeting_of`]). A record that
-/// cites only carried records states its meeting from an earlier body,
-/// where its cells were others.
-fn cites_a_decision_of_its_operation(cites: &crate::coincidence::Cites) -> bool {
-    cites
-        .iter()
-        .any(|b| matches!(b, crate::coincidence::Backing::Decided(_)))
-}
-
 /// **Whether two vertices are one point to the question**: one vertex,
 /// one point key, or two vertices a vertex–vertex record ties (`pairs`).
 fn one_point<T: geom_core::Real>(
@@ -806,9 +790,8 @@ mod kind_rows {
     /// vertex tie, one of a corner and a line edge a tie inside the edge,
     /// and one of a corner and a face a tie inside the face; one of two
     /// edges that do not meet refuses `EdgeMeetingUnread`, two crossing
-    /// at a point with a decided record are a meeting tie whose sides are
-    /// read there, and `EdgeMeetingUndecided` where the record cites no
-    /// decision of its own; two faces refuse
+    /// at a point are a meeting tie whose sides are read there, the record
+    /// decided or carried in alike; two faces refuse
     /// naming their kind; on a drum, a vertex on its other rim, a
     /// circle bounding a plane and a cylinder, is a tie, and a circle on a
     /// sphere is not cuttable; two lines bounding a
@@ -1161,7 +1144,8 @@ mod kind_rows {
             "one meeting in key order: {f:?}, {b:?}"
         );
         // The same crossing carried in from an earlier body, citing no
-        // decision of its own: nothing names the point.
+        // decision of its own: the carried record backs it (D1), and it is
+        // the same meeting tie.
         // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         let mut carried = ContactRecords::default();
         carried.push(Cited::new(
@@ -1174,10 +1158,9 @@ mod kind_rows {
             }),
         ));
         let read = self_ties(&twisted, &carried, false, band);
-        assert_eq!(
-            read.unread.first().map(|&(_, _, kind)| kind),
-            Some(UnreadTie::EdgeMeetingUndecided),
-            "a crossing citing no decision: {read:?}"
+        assert!(
+            read.unread.is_empty() && read.ties.meetings.len() == 1 && !read.sides.is_empty(),
+            "a carried crossing is a meeting tie, its sides read as the decided one's: {read:?}"
         );
         let held = self_ties(
             &body,

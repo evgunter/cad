@@ -4991,7 +4991,7 @@ fn gap_orientation<T: Decide>(
     const TANGENT_GAP_ORIENTATION: &str = "tangent_gap_orientation";
     // The carriers' own gradients, so the pairing's two sides are σ's:
     // one way `+1`, opposite ways `−1`, and no side refused.
-    let (oriented, orientation) = geom_core::k_stats::detached(|| {
+    let (oriented, orientation) = geom_core::scope::detached(|| {
         let reading = crate::dihedral::gradient_alignment(
             TANGENT_GAP_ORIENTATION,
             surf1,
@@ -5011,7 +5011,7 @@ fn gap_orientation<T: Decide>(
     });
     let cause = match oriented {
         Ok(read) => {
-            geom_core::k_stats::splice(orientation);
+            geom_core::scope::splice(orientation);
             return Ok(read);
         }
         Err(cause) => cause,
@@ -5022,14 +5022,14 @@ fn gap_orientation<T: Decide>(
     );
     let arm = crate::folded_lever(surf1, surf2, p, extent);
     if let Some(margin) = named_by_parallelism(crate::tangent::normal_sine(g1, g2), arm, band) {
-        geom_core::k_stats::splice_superseded(orientation);
+        geom_core::scope::splice_superseded(orientation);
         return Err(CertifyError::ResidualExceeded {
             check: CertCheck::TangentParallel,
             sample,
             margin,
         });
     }
-    geom_core::k_stats::splice(orientation);
+    geom_core::scope::splice(orientation);
     Err(CertifyError::Escalated {
         check: CertCheck::TangentGap,
         sample,
@@ -5060,7 +5060,7 @@ fn named_by_parallelism<T: Decide>(
     arm: geom_core::Lever<T>,
     band: Band,
 ) -> Option<MarginDiag> {
-    let (renamed, naming) = geom_core::k_stats::detached(|| {
+    let (renamed, naming) = geom_core::scope::detached(|| {
         match decide_reported(
             "tangent_normal_parallel",
             folded_parallelism(sin_theta, arm),
@@ -5073,7 +5073,7 @@ fn named_by_parallelism<T: Decide>(
             Ok(_) | Err(_) => None,
         }
     });
-    geom_core::k_stats::splice_superseded(naming);
+    geom_core::scope::splice_superseded(naming);
     renamed
 }
 
@@ -6211,7 +6211,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     // The frame's escalation log carries exactly the
                     // escalation the returned error carries, so both
                     // readings run detached and two are spliced without
-                    // theirs (`k_stats::splice_superseded`):
+                    // theirs (`scope::splice_superseded`):
                     // - the naming reading's: it never refuses, it only
                     //   names a refusal already made;
                     // - a renamed refusal's second-order one: no sub-box
@@ -6226,7 +6226,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     //   fails on a fat torus (R < 2r). Where they fail,
                     //   a sub-box could certify, and the drop is still
                     //   safe: a failed node with an empty log bisects.
-                    let (so, second_order) = geom_core::k_stats::detached(|| {
+                    let (so, second_order) = geom_core::scope::detached(|| {
                         crate::tangent_second_order(surf1, surf2, p, tau, reach, band)
                     });
                     let (jet, arm) = (so.jet, so.arm);
@@ -6235,7 +6235,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                         Err(cause) => Some(Err(cause)),
                     };
                     match refused {
-                        None => geom_core::k_stats::splice(second_order),
+                        None => geom_core::scope::splice(second_order),
                         Some(refused) => {
                             // No lever `1/κ_rel` exists, so the
                             // parallelism defect is metered at the folded
@@ -6247,9 +6247,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                             // than the second-order one, which stands.
                             let renamed = named_by_parallelism(jet.sin_theta, arm, band);
                             if renamed.is_some() {
-                                geom_core::k_stats::splice_superseded(second_order);
+                                geom_core::scope::splice_superseded(second_order);
                             } else {
-                                geom_core::k_stats::splice(second_order);
+                                geom_core::scope::splice(second_order);
                             }
                             return Err(match (renamed, refused) {
                                 (Some(margin), _) => CertifyError::ResidualExceeded {

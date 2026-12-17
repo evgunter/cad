@@ -2638,7 +2638,7 @@ fn measured_ends(
             // again only to name the refusal the identity made, so the
             // reading is detached and its recording dropped: the log stays
             // the identity's own, an end it never reached unread on it.
-            let (margin, _unrecorded) = geom_core::k_stats::detached(|| {
+            let (margin, _unrecorded) = geom_core::scope::detached(|| {
                 ends.into_iter()
                     .filter_map(|end| off(&decide(end).1))
                     .fold(margin, geom_core::MarginDiag::larger)
@@ -2651,7 +2651,7 @@ fn measured_ends(
         // detached as the miss above is.
         Climb::Passed => {
             let (margins, _unrecorded) =
-                geom_core::k_stats::detached(|| ends.map(|end| decide(end).1));
+                geom_core::scope::detached(|| ends.map(|end| decide(end).1));
             let [a, b] = margins.map(|decided| match decided {
                 Ok(Decided { margin, .. }) => margin,
                 Err(_) => unreachable!("an end the identity passed was decided"),
@@ -4768,7 +4768,7 @@ mod tests {
     #[test]
     fn two_ends_off_a_plane_report_the_worse_miss_in_either_order() {
         use geom::{Curve3, Surface};
-        use geom_core::k_stats::Bracket;
+        use geom_core::scope::Bracket;
         use geom_core::{Interval, Point3, Vec3};
         let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
         let lift = Interval::from_f64;

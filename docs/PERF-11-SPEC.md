@@ -11,7 +11,7 @@ the item this unit measures against and may execute.
 
 PERF-8 made `mass_properties_impl` and `sign_certified` D9 idiom 1
 (`decide_faces` + `splice_in_arena_order` + `fold_runs`) with the
-K-funnel composed through `k_stats::detached`/`splice`. Two per-face
+K-funnel composed through `scope::detached`/`splice`. Two per-face
 walks in `crates/topo/src/props.rs` stayed serial:
 
 - `classify_shells_of`'s per-shell face loop — the same `face_flux`

@@ -542,6 +542,7 @@ fn injectivity_on<T: Decide + Bounds + CertifiedBounds + topo::AtRestPolicy>(
         budgets: Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: budget,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     };
     let surface = |f: topo::FaceKey| body.face_surface(f).unwrap().clone();

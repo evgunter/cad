@@ -11,7 +11,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::cavity::{brick, rod};
-use geom_core::k_stats::Bracket;
+use geom_core::scope::Bracket;
 use geom_core::{Point2, Point3, Tol};
 use sweep::test_support::finished;
 use topo::{Body, BooleanResult, BooleanResultKind};

@@ -118,9 +118,13 @@ fn reach_toward<T: Decide>(
     let carrier = span.carrier();
     let delta = to - from;
     // The probe step, a fraction of the run: `escalate/4` metres at the
-    // span's greatest speed.
+    // carrier's greatest speed over the run itself
+    // (`geom::carrier_speed::speed_between`), not over the whole carrier.
     let quarter = band.escalate_width().at::<T>() * T::from_f64(0.25);
-    let first = quarter / (span.speeds().1.get() * delta.abs());
+    let speed = geom::carrier_speed::speed_between(carrier, from, to)
+        .1
+        .get();
+    let first = quarter / (speed * delta.abs());
     let at = |f: T| from + delta * f;
     let off_at = |f: T| off(carrier.eval(at(f)));
     // The run from the last probe read on, `on`, to the first read off,

@@ -7444,7 +7444,7 @@ const UNREAD_FIRST_FACE: BooleanError = BooleanError::ClassificationInvariant {
 };
 
 /// [`boolean_reduce_declared_strategy`]'s equal cylinder wall pairs.
-const WALL_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const WALL_PAIRS: geom_core::scope::QuerySite = geom_core::scope::QuerySite::new(
     "bool_wall_pairs",
     "the cylinder wall pairs whose boxes meet, read for their nodes",
 );
@@ -9407,7 +9407,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     };
     // 3. The tangency table along the witness.
     use crate::contact::{TangentVerdict, Uncertified};
-    let (verdict, table_log) = geom_core::k_stats::detached(|| {
+    let (verdict, table_log) = geom_core::scope::detached(|| {
         contact_verify::tangency_reading(
             &sa,
             sense_a,
@@ -9425,7 +9425,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
     // rests on. Where it is not, the readings that asked are superseded.
     let unbuilt = match (&verdict, &rimmed) {
         (TangentVerdict::InBand(diag), Some((rim, routing))) => {
-            let (unbuilt, asked) = geom_core::k_stats::detached(|| {
+            let (unbuilt, asked) = geom_core::scope::detached(|| {
                 contact_verify::bend_changes_sign(
                     diag,
                     &sa,
@@ -9436,21 +9436,21 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                 ) && nested_rim(a, fa, b, fb, *rim, routing, band)
             });
             if unbuilt {
-                geom_core::k_stats::splice(asked);
+                geom_core::scope::splice(asked);
             } else {
-                geom_core::k_stats::splice_superseded(asked);
+                geom_core::scope::splice_superseded(asked);
             }
             unbuilt
         }
         _ => false,
     };
     if unbuilt {
-        geom_core::k_stats::splice_superseded(table_log);
+        geom_core::scope::splice_superseded(table_log);
         return Err(Refused(BooleanError::RimOverlapArmUnbuilt {
             faces: [(fa, kinds.0), (fb, kinds.1)],
         }));
     }
-    geom_core::k_stats::splice(table_log);
+    geom_core::scope::splice(table_log);
     let margin = match verdict {
         // The reading is the touch's; it is a theorem only where the
         // locus it was read along is one too.

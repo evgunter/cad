@@ -373,9 +373,9 @@ fn a_gather_of_a_gather_is_what_a_finish_derives() {
 /// and carried at another would log a different vector here.
 #[test]
 fn a_gather_logs_the_same_verdicts_at_every_lane() {
-    fn logged<T: AtRestPolicy + geom_core::Decide>(angle: T) -> Vec<geom_core::k_stats::Verdict> {
+    fn logged<T: AtRestPolicy + geom_core::Decide>(angle: T) -> Vec<geom_core::scope::Verdict> {
         let (rest, turned, turn) = members::<T>(angle);
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         gather::<T>(&[(&rest, None), (&turned, Some(turn))], Tol::witness())
             .expect("the `⊔` finishes");
         bracket.finish().verdicts
@@ -562,9 +562,9 @@ fn a_moved_gather_leaf_is_taken_with_its_images_tier_3_at_interval() {
 /// logs carrying is what the `f64` leaf held and its taker relogs.
 #[test]
 fn an_unmoved_gather_leaf_is_taken_alike_at_f64_and_interval() {
-    fn taken<T: AtRestPolicy + geom_core::Decide>() -> Vec<geom_core::k_stats::Verdict> {
+    fn taken<T: AtRestPolicy + geom_core::Decide>() -> Vec<geom_core::scope::Verdict> {
         let leaf = leaf_of_two::<T>();
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         topo::take::<T>(&leaf, Tol::witness()).expect("the taker takes it");
         bracket.finish().verdicts
     }

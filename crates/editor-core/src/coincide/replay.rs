@@ -759,7 +759,7 @@ mod tests {
             ..CylFrame::canonical(0.01)
         };
         let (u, v) = ((0.2, 1.6), (0.0, 0.02));
-        let (read, recording) = geom_core::k_stats::detached(|| {
+        let (read, recording) = geom_core::scope::detached(|| {
             deferred::with_deferred_session(
                 BUDGET,
                 SymRules::shipped(),
@@ -824,7 +824,7 @@ mod tests {
         let band = Band::linear(tol).unwrap();
         let theta = 2.0 * band.escalate();
         let ((u, v), radius) = (((0.2, 1.6), (0.0, 0.02)), 0.01);
-        let ((read, arm), recording) = geom_core::k_stats::detached(|| {
+        let ((read, arm), recording) = geom_core::scope::detached(|| {
             deferred::with_deferred_session(
                 BUDGET,
                 SymRules::shipped(),

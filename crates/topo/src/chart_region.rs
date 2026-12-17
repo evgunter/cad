@@ -2046,20 +2046,20 @@ pub(crate) fn wrap_band<T: Decide + Bounds>(
     // certainly no whole turn, so it is no band, and an in-band reading's
     // escalation is superseded by that answer.
     let fwd = "chart_region_cyl_wrap_forward";
-    let (span, recording) = geom_core::k_stats::detached(|| {
+    let (span, recording) = geom_core::scope::detached(|| {
         Extent::forward(fwd, outer[ul].x, outer[uh].x, InfSpeed::new(radius), band)
     });
     let span = match span {
         Ok(span) => {
-            geom_core::k_stats::splice(recording);
+            geom_core::scope::splice(recording);
             span
         }
         Err(NotForward::Undecided(_)) => {
-            geom_core::k_stats::splice_superseded(recording);
+            geom_core::scope::splice_superseded(recording);
             return Ok(None);
         }
         Err(NotForward::Zero(_) | NotForward::Reversed(_)) => {
-            geom_core::k_stats::splice(recording);
+            geom_core::scope::splice(recording);
             return Ok(None);
         }
     };
@@ -6072,7 +6072,7 @@ mod inf_arms {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             sheet: geom::SpindleSheet::fixture(-0.5, 1.25, geom_core::Tol::witness()),
         };
-        let log = geom_core::k_stats::Bracket::open();
+        let log = geom_core::scope::Bracket::open();
         let watch = geom_core::k_stats::margin_watch::watch(&[1.25]);
         let (arm_u, arm_v) = arm_values(certified_arms(&lemon, -0.5, 0.5, band())).unwrap();
         assert_eq!(watch.finish(), [], "the tube decided again");

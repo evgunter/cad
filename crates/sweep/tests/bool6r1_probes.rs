@@ -19,8 +19,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::arc_spine_places;
-use geom_core::k_stats::Bracket;
 use geom_core::predicate::{Band, Margin, Sign};
+use geom_core::scope::Bracket;
 use geom_core::{Point2, Tol};
 use profile::RawLoop;
 use profile::SketchPlane;

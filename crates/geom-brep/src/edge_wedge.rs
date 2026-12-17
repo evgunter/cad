@@ -28,7 +28,7 @@
 use core::ops::ControlFlow;
 
 use geom_core::NonzeroSign;
-use geom_core::k_stats::{Role, recorded_as};
+use geom_core::scope::{Role, recorded_as};
 use geom_core::{Band, Decide, Margin, Real};
 
 use crate::dihedral::{

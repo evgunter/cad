@@ -614,7 +614,7 @@ fn the_sign_walk_takes_every_open_solid_past_the_numbers_resolution() {
     let s = 1.0e6 * tol.get().eps;
     let delta = 1.0e-4 * s;
     let reads = |label: &str, body: &Body<f64>| {
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         let gated = topo::validate_geometric_certificate(body, tol);
         let recorded = bracket.finish();
         if let Err(errors) = gated {
@@ -695,7 +695,7 @@ fn a_relation_refines_a_quadrature_face_and_settles_or_stops_in_the_band() {
     .volume;
     let name = "sign_walk_plus_v_relation";
     let ask = |bound: f64| {
-        let bracket = geom_core::k_stats::Bracket::open();
+        let bracket = geom_core::scope::Bracket::open();
         let measured = topo::test_support::measure_to(&body, Settle::AtMost { bound, name }, tol)
             .unwrap_or_else(|refusal| panic!("the door measures the loft: {refusal}"));
         let recorded = bracket.finish();

@@ -414,13 +414,13 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
                             _ => None,
                         })
                         .collect();
-                    if roles.contains(&geom_core::k_stats::Role::Check)
-                        && roles.contains(&geom_core::k_stats::Role::Choice)
+                    if roles.contains(&geom_core::scope::Role::Check)
+                        && roles.contains(&geom_core::scope::Role::Choice)
                     {
                         both += 1;
                         assert_eq!(
                             roles[0],
-                            geom_core::k_stats::Role::Choice,
+                            geom_core::scope::Role::Choice,
                             "a node that turned a check and a choice names the choice first"
                         );
                     }

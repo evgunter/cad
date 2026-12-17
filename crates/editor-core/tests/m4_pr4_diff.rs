@@ -151,7 +151,7 @@ fn a_disjoining_edit_names_no_flip_read_off_other_pairs() {
         union
             .marks
             .iter()
-            .any(|m| matches!(m.item, geom_core::k_stats::MarkItem::Candidate(_))),
+            .any(|m| matches!(m.item, geom_core::scope::MarkItem::Candidate(_))),
         "the union's box queries hand on candidates: {:?}",
         union.marks.len()
     );
@@ -212,7 +212,7 @@ fn an_nary_union_whose_hull_test_pairs_other_members_names_no_flip() {
         ev1.value(union).expect("the union builds"),
         ev2.value(union).expect("the union builds"),
     );
-    let hull_only = |v: &editor_core::NodeValue<f64>| -> Vec<geom_core::k_stats::Mark> {
+    let hull_only = |v: &editor_core::NodeValue<f64>| -> Vec<geom_core::scope::Mark> {
         v.marks
             .iter()
             .filter(|m| m.site.name == "nary_hulls_meet")
@@ -220,7 +220,7 @@ fn an_nary_union_whose_hull_test_pairs_other_members_names_no_flip() {
             .collect()
     };
     let (h1, h2) = (hull_only(v1), hull_only(v2));
-    let turn = |m1: &[geom_core::k_stats::Mark], m2: &[geom_core::k_stats::Mark]| {
+    let turn = |m1: &[geom_core::scope::Mark], m2: &[geom_core::scope::Mark]| {
         editor_core::resolve::compare(
             editor_core::resolve::Path {
                 verdicts: &v1.verdicts,

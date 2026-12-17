@@ -95,7 +95,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use geom::cover::{BoxAxes, Cover};
 use geom::{Curve3, Frame, Nearest, Surface};
-use geom_core::k_stats::TestSite;
+use geom_core::scope::TestSite;
 use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, RigidMotion, Sign, Size, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, VertexKey};
 
@@ -139,7 +139,7 @@ pub(in crate::blend) const EDGE_SAMPLES: u32 = 9;
 /// A reading that is never reported is not classified, so the threshold
 /// is no logged decision. Every outcome steers what is decided next, so
 /// each is marked under its caller's `site`
-/// ([`geom_core::k_stats::mark_outcome`]): two runs whose
+/// ([`geom_core::scope::mark_outcome`]): two runs whose
 /// readings answered differently part there, and the first-turn reading
 /// names no flip read off other cells or other witnesses. Marking every
 /// call, the classifiers included, is the safe side of the trade: an
@@ -147,7 +147,7 @@ pub(in crate::blend) const EDGE_SAMPLES: u32 = 9;
 /// cannot see, and a marked one that turned out not to steer costs only
 /// a step on the path.
 pub(in crate::blend) fn sure<T: Bounds>(site: TestSite, x: T, band: Band) -> bool {
-    geom_core::k_stats::mark_outcome(site, x.lo() >= band.escalate())
+    geom_core::scope::mark_outcome(site, x.lo() >= band.escalate())
 }
 
 /// **Whether a reading is certainly below `-escalate`**: [`sure`]'s other
@@ -155,7 +155,7 @@ pub(in crate::blend) fn sure<T: Bounds>(site: TestSite, x: T, band: Band) -> boo
 /// boundary vertex inside a band's material, whose clearance is then
 /// read). Marked as [`sure`] is.
 fn sure_below<T: Bounds>(site: TestSite, x: T, band: Band) -> bool {
-    geom_core::k_stats::mark_outcome(site, x.hi() < -band.escalate())
+    geom_core::scope::mark_outcome(site, x.hi() < -band.escalate())
 }
 
 /// **Whether a cell, a sheet rectangle or an edge piece is too fine to
@@ -163,7 +163,7 @@ fn sure_below<T: Bounds>(site: TestSite, x: T, band: Band) -> bool {
 /// at most the band's threshold. It stops a subdivision, so which
 /// readings follow, and is marked as [`sure`] is.
 fn fine(site: TestSite, width: f64, band: Band) -> bool {
-    geom_core::k_stats::mark_outcome(site, width <= band.escalate())
+    geom_core::scope::mark_outcome(site, width <= band.escalate())
 }
 
 /// Where [`sure`], [`sure_below`] and [`fine`] are asked in the reach,
@@ -237,7 +237,7 @@ const METERED: TestSite = TestSite::new(
     "a metered face bound reads surely clear",
 );
 /// The reach's face-box query ([`topo::FaceBoxes::meeting`]).
-const STRIP_FACES: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const STRIP_FACES: geom_core::scope::QuerySite = geom_core::scope::QuerySite::new(
     "blend_reach_strip_faces",
     "the faces whose boxes meet a strip's reach",
 );
@@ -2572,7 +2572,7 @@ fn certify<K: Ord, T: Real>(all: &mut BTreeMap<K, T>, k: K, deep: T) {
 /// exceeds an eighth of its depth, each half reading the lesser of its
 /// own bound and its parent's, both of which hold over it.
 fn curve_in_core<T: Bounds>(
-    speed: T,
+    speed: &dyn Fn(T, T) -> T,
     eval: &dyn Fn(T) -> Point3<T>,
     (t0, t1): (T, T),
     core: &[Bound<T>],
@@ -2585,7 +2585,7 @@ fn curve_in_core<T: Bounds>(
     // A piece's greatest core bound over its box, and the box's radius.
     let read = |a: T, b: T| {
         let m = eval((a + b) * half);
-        let r = Bounds::hi(speed * (b - a).abs() * half);
+        let r = Bounds::hi(speed(a, b) * (b - a).abs() * half);
         let cell = Cell::<T>::new(
             [m.x, m.y, m.z].map(|x| Bounds::lo(x) - r),
             [m.x, m.y, m.z].map(|x| Bounds::hi(x) + r),
@@ -2624,7 +2624,7 @@ fn curve_in_core<T: Bounds>(
         // of its size: either stops the refinement, so which readings
         // follow, and both are marked.
         if fine(EDGE_SETTLED_FINE, r, band)
-            || geom_core::k_stats::mark_outcome(SETTLED, 8.0 * r <= -Bounds::hi(inner))
+            || geom_core::scope::mark_outcome(SETTLED, 8.0 * r <= -Bounds::hi(inner))
         {
             break;
         }
@@ -3367,8 +3367,9 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 // exact triangle certifies it for its cap.
                 let convex = caps.iter().all(|r| r.on == RingOn::Cap { convex: true });
                 let depth_in = |core: &[Bound<T>], c: &Curve3<T>, span| {
-                    let speed = geom::carrier_speed::speed_range(c).1.get();
-                    curve_in_core(speed, &|t| c.eval(t), span, core, band)
+                    // Each piece at its own speed, not the carrier's.
+                    let speed = |a, b| geom::carrier_speed::speed_between(c, a, b).1.get();
+                    curve_in_core(&speed, &|t| c.eval(t), span, core, band)
                 };
                 let in_core = |c: &Curve3<T>, span| depth_in(&reach.core, c, span);
                 let by_boundary = match &surface {
@@ -4724,7 +4725,7 @@ mod tests {
         let tau = core::f64::consts::TAU;
         assert_eq!(
             super::curve_in_core(
-                1.0,
+                &|_, _| 1.0,
                 &|t| circle.eval(t),
                 (0.0, tau),
                 &core(1.0 - 1e-3),
@@ -4733,8 +4734,14 @@ mod tests {
             None,
             "a circle a hair out of the core at its seam is not certified"
         );
-        let deep = super::curve_in_core(1.0, &|t| circle.eval(t), (0.0, tau), &core(1.5), band())
-            .expect("a circle half a unit inside the core certifies");
+        let deep = super::curve_in_core(
+            &|_, _| 1.0,
+            &|t| circle.eval(t),
+            (0.0, tau),
+            &core(1.5),
+            band(),
+        )
+        .expect("a circle half a unit inside the core certifies");
         assert!(
             (0.4..=0.5).contains(&deep),
             "the reading {deep} is a lower bound within a fifth of the true 0.5"

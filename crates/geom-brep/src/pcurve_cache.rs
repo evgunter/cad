@@ -177,8 +177,9 @@ use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
-use geom_core::k_stats::{Replayable, decide, run_replayable};
+use geom_core::k_stats::decide;
 use geom_core::predicate::{Band, BandError};
+use geom_core::scope::{Replayable, run_replayable};
 use geom_core::spline::compose::CanonicalSurface;
 use geom_core::spline::{Built, KnotVector, SpanLocate, SplineError};
 use geom_core::{
@@ -10885,7 +10886,7 @@ pub(crate) fn fitted_refusal_without_lane<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> PcurveCertifyError {
-    let defects = geom_core::k_stats::unlogged("F47", || {
+    let defects = geom_core::scope::unlogged("F47", || {
         fitted_defects(image, span, carrier, surface, band)
     });
     match defects {
@@ -20152,7 +20153,7 @@ mod row_support_rows {
             &surface,
             band(),
             true,
-            geom_core::k_stats::Replayable::default(),
+            geom_core::scope::Replayable::default(),
         )
         .unwrap();
         assert!(

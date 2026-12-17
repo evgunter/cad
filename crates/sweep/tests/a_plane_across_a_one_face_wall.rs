@@ -233,7 +233,7 @@ fn a_far_points_side_on_the_wall_piece_is_read_by_an_aimed_ray() {
     let piece = topo::intersect(&a, &b, tol()).expect("A ∩ B builds");
     let piece = &piece.body().expect("not empty").body;
     let band = geom_core::Band::linear(tol()).expect("the run's band");
-    let bracket = geom_core::k_stats::Bracket::open();
+    let bracket = geom_core::scope::Bracket::open();
     let side = topo::point_in_solid(piece, Point3::new(50.0, 50.0, 50.0), band, tol());
     let recorded = bracket.finish();
     assert_eq!(

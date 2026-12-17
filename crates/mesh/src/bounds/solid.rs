@@ -47,7 +47,7 @@ use core::cmp::Ordering;
 use std::collections::HashMap;
 
 use bvh::{Aabb, Bvh};
-use geom_core::k_stats::QuerySite;
+use geom_core::scope::QuerySite;
 
 use super::arith::sign;
 use super::pred::{

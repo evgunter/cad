@@ -316,9 +316,10 @@ use std::collections::BTreeSet;
 use crate::live::NAMES_ONLY_LIVE;
 use bvh::{Aabb, Bvh};
 use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span as CarrierSpan};
-use geom_core::k_stats::{Magnitude, QuerySite, decide_reported, straddle};
+use geom_core::k_stats::{Magnitude, decide_reported, straddle};
 use geom_core::ladder::{Aborts, Answering, Climb, Evidence, Refusal, Rung, climb, climb_evidence};
 use geom_core::one_line::on_one_line;
+use geom_core::scope::QuerySite;
 use geom_core::{
     Band, Bounds, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Tol, Vec3,
 };
@@ -19262,7 +19263,7 @@ mod tests {
     /// Red when the walk's skip is dropped and every candidate is read.
     #[test]
     fn pass_two_prime_passes_a_clear_vertex_by_unread() {
-        use geom_core::k_stats::Bracket;
+        use geom_core::scope::Bracket;
         let tol = Tol::witness();
         let c = geom::Curve3::circle(
             Point3::new(0.0, 0.0, 0.0),
@@ -25176,7 +25177,7 @@ mod edges_meet_rows {
     /// dispatches through it and spells neither lane; the carry's
     /// placement (`boolean::records::landings`) reads two minted edges
     /// through the confirm's door to it; the boolean's door reads none;
-    /// and the at-rest gate's reading of a decided meeting
+    /// and the at-rest gate's reading of a recorded point meeting
     /// (`ties::meeting_of`) takes its point and parameters from it,
     /// solving for neither. Red where a reader spells the lanes again.
     #[test]
@@ -25208,7 +25209,7 @@ mod edges_meet_rows {
         let gate = body_of(ties, "fn meeting_of<");
         assert!(
             gate.contains("super::edges_meet(body, geo"),
-            "the gate reads a decided meeting through the one reading"
+            "the gate reads a recorded point meeting through the one reading"
         );
         for solve in ["cross_point", ".param(", "ee_meeting"] {
             assert!(

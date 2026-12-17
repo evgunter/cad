@@ -1118,7 +1118,7 @@ mod wedge_reach_rows {
                     (z, z + 1.1),
                     tol,
                 );
-                let (bounded, log) = geom_core::k_stats::detached(|| {
+                let (bounded, log) = geom_core::scope::detached(|| {
                     body.edges()
                         .filter(|&(e, _)| {
                             crate::edge_wedge_reach(&body, e, band)
@@ -1278,11 +1278,11 @@ mod wedge_reach_rows {
         let rows = geom_brep::DIHEDRAL_WEDGE_ROWS;
         let read = |reader: super::WedgeReach<'_, f64>| {
             let reach = reader.reach(faces, curve.carrier(), curve.params());
-            geom_core::k_stats::detached(|| {
+            geom_core::scope::detached(|| {
                 geom_brep::decide_at_reach(rows, small, reach.bounds(), band())
             })
         };
-        let covers_read = |log: &geom_core::k_stats::Detached| {
+        let covers_read = |log: &geom_core::scope::Detached| {
             log.recorded()
                 .verdicts
                 .iter()
