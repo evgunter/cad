@@ -2656,6 +2656,8 @@ fn declared_chart<T: Decide + Bounds>(
 /// point brackets, equal, finite ([`bit_equal_cyclic`]'s read — the
 /// C6 comparator, so NaN never equals and a non-point enclosure never
 /// verifies; both are the conservative direction, a typed divergence).
+// sole-bounds: selection — the bit-identical-region fast path: an exact-f64 structure read, which
+// is locally constant by construction
 fn exact_pair<T: Bounds>(a: T, b: T) -> bool {
     a.lo() == a.hi() && b.lo() == b.hi() && a.lo() == b.lo() && a.lo().is_finite()
 }
@@ -2699,6 +2701,7 @@ impl<T: Decide> FaceUv<T> {
 /// This is structure read as structure — a nearly-zero value is
 /// simply `false` here, and the caller refuses typed; no scalar
 /// zero-test on `T` ever runs.
+// sole-bounds: selection — the C6 inventory gate's `is the trig channel exactly 0.0` read
 fn exact_zero<T: Bounds>(x: T) -> bool {
     x.lo() == x.hi() && x.lo() == 0.0
 }
