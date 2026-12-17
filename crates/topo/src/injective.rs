@@ -8674,7 +8674,7 @@ fn present_plane<'a>(
                 (Side::YLo, on(e1, (v1, w1), right)),
                 (Side::XLo, on(e2, (v2, w2), top)),
             ),
-            (true, false) => Zero::Side(Side::YLo, on(e1, (v1, w1), right)),
+            (true, false) => Zero::Side(Side::XLo, on(e1, (v1, w1), right)),
             (false, true) => Zero::Side(Side::XLo, on(e2, (v2, w2), top)),
             (false, false) if near_vertices.contains(&vtx) => {
                 Zero::Point(Side::XLo, Side::YLo, vtx)
