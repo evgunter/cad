@@ -24,7 +24,7 @@ The shape is a circle on a cylinder, touching a plane at a point inside the circ
 
 ## Parked
 
-It waits on the circle widening (`blocked_on`), and on HELDRECORDS' edge–face arm for the carry's door decision (the gap is under the Spec's *What the carry gives today*; the HELDRECORDS orchestrator files it, and its row joins `blocked_on` once it exists). Orchestrator ruling, 2026-12-17.
+It waits on the circle widening (`blocked_on`). Orchestrator ruling, 2026-12-17.
 
 ## Spec
 
@@ -34,15 +34,15 @@ Branch `embedgate/edge-face-point`, off the gate after the crossing unit (PR 954
 
 **The reading: one reader, widened.** Tier 3′ confirms such a record through `census::point::edge_face` (`crates/topo/src/census/point.rs:407`). It solves the touch's point and the edge's parameter (`Pose::Tangent`, the meeting's `place.solved()`), but returns only `Met`, `Stale` or `Pushed`. It is widened to return the point and the edge's parameter beside `Met`, and the gate takes them from it, solving nothing of its own. The confirm (`confirm_edge_face`) and the gate then read the pair through that one function, which a single-home pin holds, as for `edges_meet`.
 
-**The name.** As at an edge–edge crossing, the record must cite a decision of its own operation (`Backing::Decided`). A record citing none refuses with a new kind, `EdgeFaceMeetingUndecided`.
+**The name.** The record names the point, backed under D1 as every record is.
+- **The decision.** The op that first makes an edge–face point record decides it at its door. In plate ∪ rod the record Edge(19v1)–Face(5v1) cites `Decided(1)`, a `VertexFusion` Meet of the face and the edge (HELDRECORDS' measurement, 2026-12-17).
+- **Later ops carry it.** Every later op carries it as `Carried`, which D1 backs: no op mints a face (`Division::minted` holds only vertices and chords, and a division minting a face refuses in `ops.rs`), so an edge–face landing always keeps a piece that holds the old interior where the touch lies.
 
-**What the carry gives today** (found writing this spec):
-- `boolean::records::landings` marks a landing `minted` only where its pair is at a point: an edge–edge meeting, or a cell that is a vertex (`crates/topo/src/boolean/records.rs:1099`).
-- An edge and a face the op minted that touch at a point land neither `minted` nor refused `CarryRefusal::MintedMeeting`, and `ops.rs` `minted_meeting` (`:6930`) has no edge–face arm.
-- So such a record cites only what it carried in. Every edge–face point tie refuses `EdgeFaceMeetingUndecided` until the carry decides the meeting at its door (`DecisionSite`, an edge–face arm). Until then the carry also lands a minted edge–face point meeting that nothing backs (D1). That is HELDRECORDS' to file and fix.
+So the gate accepts a record that cites a decision of its own op or a record it carried in, and it checks the meeting by reading it again. It cannot follow a `Carried` citation back to the operand's decision: a body holds its own records, not its operands'. Whether the crossing unit's `EdgeMeetingUndecided` rule should do the same is an open question to the orchestrator (2026-12-17).
+
+**The reader.** HELDRECORDS' widened `census::point::edge_face` and the free `census::edge_face_meeting(body, geo, (e, f), band, errors) -> Option<EdgeFaceMeeting<T>>` (`Nowhere | Along | AtVertex | Point(EdgeFaceTouch { point, at, margin })`, `point` and `at` in every build) are on `heldrecords/ef-point-meeting` at c9e37b3e09, not landed. This unit reads through them once they land, or takes them as a minimal reader PR.
 
 **Refusals** (in `self_ties`'s edge–face arm, `crates/topo/src/census/ties.rs:230`, beside the slit), after the reading reads one point:
-- `EdgeFaceMeetingUndecided`, above;
 - `EdgeMeetingUnread`: the reading finds no touch, or not inside both (stale);
 - `EdgeFacePointOffPlanes`: the edge is no line between planar faces, or the face is not a plane.
 
@@ -53,15 +53,14 @@ Branch `embedgate/edge-face-point`, off the gate after the crossing unit (PR 954
 
 So this unit, on its own, gives the reading, the name and typed refusals, and builds nothing.
 
-**Census bodies.** The two `face_face_touch` bodies hold the bottom cap's edge–face touch (0, 2, 0.25) behind the reported `EdgePointOffPlanes`. Its kind moves `EdgeFaceOffPlanes` → `EdgeFaceMeetingUndecided` (no decision cited, above), and nothing visible moves.
+**Census bodies.** The two `face_face_touch` bodies hold the bottom cap's edge–face touch (0, 2, 0.25) behind the reported `EdgePointOffPlanes`. Its kind moves `EdgeFaceOffPlanes` → the reading's outcome there, and nothing visible moves.
 
 **Pins.**
-- A line tangent to a cylinder face at a point inside both: `EdgeFacePointOffPlanes` with a decided record, `EdgeFaceMeetingUndecided` with a carried one.
+- A line tangent to a cylinder face at a point inside both: `EdgeFacePointOffPlanes`, decided or carried.
 - The same moved off: `EdgeMeetingUnread`.
 - The single-home pin: the confirm and the gate both read through `point::edge_face`.
 
 **Mutants:**
-- the citation unchecked;
 - the scope before the reading;
 - the gate solving its own point.
 
