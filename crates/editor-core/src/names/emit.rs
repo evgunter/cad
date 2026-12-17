@@ -2154,9 +2154,9 @@ mod display_tests {
             pair.0, pair.1,
             "the pair row proves nothing on one key twice"
         );
-        let (face0, face1) = (format!("{:?}", pair.0), format!("{:?}", pair.1));
+        let (face0, face1) = (pair.0.to_string(), pair.1.to_string());
         let edges = two_edges();
-        let (edge0, edge1) = (format!("{:?}", edges.0), format!("{:?}", edges.1));
+        let (edge0, edge1) = (edges.0.to_string(), edges.1.to_string());
         let rows: Vec<(NamingError, Vec<&str>)> = vec![
             (
                 NamingError::Duplicate {

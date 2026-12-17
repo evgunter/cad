@@ -80,7 +80,7 @@ mod tests {
         }
         let text = ContainError::Uncrossable(u).to_string();
         assert!(
-            text.contains(&format!("edge {ek:?}")),
+            text.contains(&format!("edge {ek}")),
             "the door's text names the uncrossable edge: {text}"
         );
     }
