@@ -14200,9 +14200,9 @@ fn present_plane_corner<'a>(
         use std::sync::atomic::{AtomicUsize, Ordering};
         static BIG: AtomicUsize = AtomicUsize::new(0);
         static SMALL: AtomicUsize = AtomicUsize::new(0);
-        let small = (piece.u.1 - piece.u.0).max(piece.v.1 - piece.v.0) < 1e-3;
+        let small = (piece.u.1 - piece.u.0).max(piece.v.1 - piece.v.0) < 0.02;
         let n = if small { &SMALL } else { &BIG }.fetch_add(1, Ordering::Relaxed);
-        if n < if small { 80 } else { 12 } {
+        if n < if small { 400 } else { 60 } {
             let g1 = End::of(o, c.vertex).map(|end| {
                 leaves_line(
                     c.vertex,
