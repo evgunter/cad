@@ -1751,6 +1751,7 @@ struct EdgePlan<T: Real> {
 /// fit door's, the apex-window predicate, the C5 routing boundary, the
 /// carrier lanes' scope, a re-derivation the attach layer's
 /// certification rejects, and a clone that does not validate.
+// pcurve-posture: Transfers — the one-face spelling of `replace_faces_offset`, on its terms
 pub fn replace_face_offset<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     face: FaceKey,
@@ -1793,6 +1794,8 @@ pub fn replace_face_offset<T: Decide + crate::props::AtRestPolicy>(
 ///
 /// [`ReplaceFaceError`] — [`replace_face_offset`]'s, plus the group
 /// gates.
+// pcurve-posture: Transfers — drops the rows of every edge ending at a vertex it moves, and
+// re-charts through `set_face_surfaces_describing`, on that entry's terms
 pub fn replace_faces_offset<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     faces: &[FaceKey],

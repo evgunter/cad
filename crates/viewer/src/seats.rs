@@ -482,6 +482,9 @@ impl pncad::document::Say for SeatEvent {
 /// Its sentence, each node as the seat kept it.
 impl core::fmt::Display for SeatEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }

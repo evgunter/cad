@@ -302,6 +302,7 @@ impl<T: Real> Body<T> {
     /// The door [`Construct::begin_surgery`](crate::construction::Construct::begin_surgery) forwards to;
     /// documented there.
     #[must_use = "a scope that is opened and immediately dropped silences nothing"]
+    // pcurve-posture: Neither — opens a debug-only surgery scope: no arena key, no pcurve row
     pub(crate) fn begin_surgery(&mut self) -> Surgery<'_, T> {
         #[cfg(debug_assertions)]
         self.surgery.open();

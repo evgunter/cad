@@ -438,6 +438,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
     /// # Errors
     ///
     /// [`AssembleError`].
+    // pcurve-posture: Transfers — an arrival grafted into a `⊔`'s aggregate — see `graft_placed`
     pub fn graft_finished(
         &mut self,
         arrival: &T::Finished,
@@ -457,6 +458,7 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
     /// # Errors
     ///
     /// [`AssembleError`].
+    // pcurve-posture: Transfers — an arrival grafted into a `⊔`'s aggregate — see `graft_placed`
     pub fn graft_leaf(
         &mut self,
         arrival: &T::Leaf,

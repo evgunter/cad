@@ -980,6 +980,10 @@ impl core::fmt::Display for PlaneEvent {
                 crate::tree::display_said(self, Speaker::held(plane.said()), f)
             }
             Self::DefinedLost { .. } | Self::NotAPlane { .. } => {
+                // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG,
+                // f)`): its spelling with no document, which no pane paints; a painted surface says
+                // the value by its document (`Said`), and the painted-run check reads what it
+                // paints
                 crate::tree::display_said(self, Speaker::TAG, f)
             }
         }
@@ -1737,6 +1741,9 @@ impl Say for RepickEvent {
 /// is words, its tag never shown.
 impl core::fmt::Display for RepickEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        // docless-speaker: admitted — a type's `Display` (`display_said(self, Speaker::TAG, f)`):
+        // its spelling with no document, which no pane paints; a painted surface says the value by
+        // its document (`Said`), and the painted-run check reads what it paints
         crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
@@ -2793,6 +2800,9 @@ pub fn step_clear_of(
     })?;
     let spoken = || doc.spoken(node);
     // A family built, and is no one body to step clear of.
+    // standing-read: admitted — `step_clear_of` reads the standing through `built` above, re-read
+    // as drawn; this second read only tells a family (no one body to step clear of, `NotOneBody`)
+    // from one value
     let Ok(value) = eval.usable(node) else {
         return Err(StepClearFault::NotOneBody { input: spoken() });
     };

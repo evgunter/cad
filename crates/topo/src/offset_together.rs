@@ -180,6 +180,8 @@ impl<T: Real> MovedPlane<T> {
 /// [`ReplaceFaceError`], the body untouched on every one: the whole
 /// plan is decided before anything is written, and the writes go to a
 /// clone that replaces `body` only on success.
+// pcurve-posture: Transfers — re-charts and re-describes through `set_face_surfaces_describing`, on
+// that entry's terms
 pub fn offset_planes_together<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     moves: &[ChartMove<T>],

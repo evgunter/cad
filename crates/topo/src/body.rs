@@ -1926,6 +1926,7 @@ impl<T: Real> Body<T> {
 
     /// The door [`Construct::attach_joint`](crate::construction::Construct::attach_joint) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — writes ONE joint element the caller chose; tier 3 re-decides it
     pub(crate) fn attach_joint(
         &mut self,
         half_edge: HalfEdgeKey,
@@ -1936,6 +1937,8 @@ impl<T: Real> Body<T> {
 
     /// The door [`Construct::attach_pcurve`](crate::construction::Construct::attach_pcurve) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — writes ONE row the caller chose; every other row is untouched, and
+    // certifying this one is the caller's
     pub(crate) fn attach_pcurve(
         &mut self,
         half_edge: HalfEdgeKey,
@@ -1946,12 +1949,14 @@ impl<T: Real> Body<T> {
 
     /// The door [`Construct::detach_pcurve`](crate::construction::Construct::detach_pcurve) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — drops ONE row the caller chose
     pub(crate) fn detach_pcurve(&mut self, half_edge: HalfEdgeKey) -> Option<PcurveCache<T>> {
         self.pcurves.remove(half_edge)
     }
 
     /// The door [`Construct::detach_joint`](crate::construction::Construct::detach_joint) forwards to;
     /// documented there.
+    // pcurve-posture: Neither — drops ONE joint element the caller chose
     pub(crate) fn detach_joint(&mut self, half_edge: HalfEdgeKey) -> Option<JointElement> {
         self.joints.remove(half_edge)
     }
