@@ -158,9 +158,27 @@ Mutants, run on that row:
 - `plane_side` reports an undecided rate as `Shape`: red, the same
   refusal.
 - The `wide` guard is dropped, so a cell inside the ball splits too:
-  green. The guard bounds the walk's cost and never touches a
-  verdict, since `Smaller` certifies nothing. No row reaches an
-  undecided side on a cell inside the ball.
+  green. The guard bounds the walk's cost. Dropping it can move a
+  refusal (a `SecondOrder` at once becomes a split to the floor,
+  `Budget`), but it can never make a false `Embedded`, since `Smaller`
+  certifies nothing. No row reaches an undecided side on a cell inside
+  the ball.
+
+After review (PR 9552), a topo row pins the fix too:
+`clearance::lens_pencil_rows::a_plane_side_undecided_over_a_wide_cell_splits_the_lens`.
+It reads `node_lens` at `θ = 0.5`, re-posed by the family's rigid
+motion, over cells reaching 1.5 of the radius, one-sided off the node.
+Arc 0's side there is `Undecided`, the pair splits `SecondOrder`, and
+over cells half as wide the side is read. Its mutants: never splitting
+is red, reporting Undecided as Shape is red, and dropping `wide` is
+green. As built, the same cells read the side. In the turned frame the
+enclosure widens, and that is why only the re-posed germarms2 pose
+refused. The witness shape is also asked in the program's five poses
+at both scalars (`a_lens_cell_wide_past_its_ball`).
+
+The pencil's residual check has the same shape and is not fixed: no
+row reaches it. It is filed as
+`the-pencils-residual-left-undecided-over-a-wide-cell-refuses-at-once`.
 
 Left open, by cause: **A** (12) needs the separators traced on a pair
 4.4 balls off the node. That is a reading question in `first_order`,
