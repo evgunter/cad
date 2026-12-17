@@ -41,6 +41,16 @@ Two Opus designers reconciled this on 2026-12-17.
 
 A pair-level refusal of the cell or the pair (options A and B of the first diagnosis) is rejected: it would refuse a valid body and give it a false recourse.
 
+## Measured against `embed/no-run-gate` (2026-12-17, scratch)
+
+The prediction was that the sliver certifies once the lever is gone. It does not. The run merged `origin/embedgate/gate` (`6bc43d82cb`), PR 9532, PR 9521 and `origin/embed/no-run-gate` (`72682e4ba2`), never pushed.
+- `a_rigid_turn_keeps_a_slivers_volume` is still red, VACUOUS, "turned slivers {split refused: 8}". It ends in 237 s, against 1,345 s with PRs 9532 and 9521 alone.
+- Every pose's split now refuses at once at its finish, on the **Below** side (the large remainder, not the sliver), with no budget refusal:
+  `ResultNotAtRest { side: Below, findings: [EmbeddingUncertified { refusal: Uncertified { a: FaceKey(2v1) or FaceKey(3v1), b: FaceKey(8v1), shared: Vertex(1v1 or 5v1), arm: Departure }, width: Cell }] }`.
+  That is a cylinder face against the cut face, at a single shared vertex. It holds at ψ = 1e-3 and 1e-4 too.
+- **Caveat.** The merge conflicted in `injective.rs`, where the gate has restructured `parted_at_its_vertex` and `notch_apart` since `no-run-gate` branched. They were resolved by dropping the `extent` arguments. That vertex-parting path is exactly where the new refusal sits, so the resolution may be the cause. Topo's own lib tests did not compile in that merge (`no-run-gate`'s `near_run_bodies` against the gate's `Crossing`).
+- The reliable test is `no-run-gate` merged with the gate by its owner.
+
 ## What closes it
 
 `embed/no-run-gate` reaches `embedgate/gate`, and the sliver's pair `(0, 2)` certifies, pinned by `a_rigid_turn_keeps_a_slivers_volume` turning its slivers. Until then, the question's decision wall (`CellBudget::Decisions`, PR 9539) bounds the sliver, and `the-at-rest-gate-grows-without-bound-on-a-near-tangent-sliver` accepts that refusal meanwhile.
