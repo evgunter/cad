@@ -2,10 +2,11 @@
 id: the-eps-inventory-reads-a-pub-crate-test-mount-as-a-cut
 kind: issue
 title: The ε inventory reads a `#[cfg(test)] pub(crate) mod x;` mount as a cut
-status: open
+status: closed
 opened: 2026-12-15
 priority: P4
 cost: E
+closed: 2026-12-17
 ---
 
 
@@ -30,3 +31,11 @@ cut.
 
 **The fix.** Accept any visibility before `mod`. Pin it with a fixture
 line for each form.
+
+## Closed
+
+2026-12-17. The row it was about, `the_eps_inventory_is_pinned`, is deleted
+(PR 9505's point 4). Its replacement, `scripts/gates/mesh-eps-reads.sh`,
+finds production code the way `atan2-sites.sh` does: it blanks a
+`#[cfg(test)] mod NAME { .. }` and drops the file a `#[cfg(test)] mod NAME;`
+mounts, whatever the mount's visibility. It has no line cut to misread.
