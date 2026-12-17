@@ -20,6 +20,9 @@ use crate::{Body, FaceKey, JoinError};
 use geom_brep::SiteRefusal;
 use geom_core::{Band, Indeterminate, MarginDiag, Point3, Tol, Vec3};
 
+/// A face of a body.
+type Face<'b> = (&'b Body<f64>, FaceKey);
+
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
@@ -70,8 +73,8 @@ fn plane(tilt: f64) -> (Body<f64>, FaceKey) {
 
 /// A glue door's table holding the one pair, over a region holding both
 /// faces.
-fn held(a: (&Body<f64>, FaceKey), b: (&Body<f64>, FaceKey)) -> SectionTable<f64> {
-    let keyed = |(body, f): (&Body<f64>, FaceKey)| {
+fn held(a: Face<'_>, b: Face<'_>) -> SectionTable<f64> {
+    let keyed = |(body, f): Face<'_>| {
         let view = body.proven_face(f);
         (view.record().surface, view.surface().unwrap().clone())
     };
@@ -103,10 +106,7 @@ fn escalated(predicate: &'static str, margin: MarginDiag, terminal_sliver: bool)
 /// What `refusal` reads as on the pair `a`, `b`: the face a
 /// square-to-axis section end names, or `None` for the Boolean's own
 /// section coincidence.
-fn read(
-    (a, b): ((&Body<f64>, FaceKey), (&Body<f64>, FaceKey)),
-    refusal: SiteRefusal,
-) -> Option<FaceKey> {
+fn read((a, b): (Face<'_>, Face<'_>), refusal: SiteRefusal) -> Option<FaceKey> {
     let table = held(a, b);
     let Some(Ok(section)) = table.carried(a, b) else {
         panic!("the pair's section carries");
