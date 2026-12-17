@@ -8586,7 +8586,7 @@ fn present_plane<'a>(
     // wider face held whole is split as before: a smaller cell holds
     // fewer edges.
     let whole = || -> Option<Result<Presentation<'a>, Unpresented>> {
-        let order = b.outer.as_ref()?;
+        let order = b.outer.as_ref().filter(|_| false)?;
         if edges.len() < 3 || order.len() != b.edges.len() || edges.len() != b.edges.len() {
             return None;
         }
