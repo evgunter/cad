@@ -2286,4 +2286,807 @@ mod tests {
             other => panic!("the rows read {other:?}"),
         }
     }
+    /// REVIEW PROBE D3-P1: a wall holding both sides of the ruling except
+    /// over `v ∈ [0.4, 0.6]`, where a notch on the plus side has its edge
+    /// lying along the ruling. Its first exit on the plus side is 0.5 over
+    /// `[0, 0.4]` and `[0.6, 1]`, Zero over `[0.4, 0.6]`: an enclosure
+    /// must hold 0.5 at hi. Paired with a face holding the plus side only
+    /// (its boundary along the whole ruling), the pair shares a strip on
+    /// the plus side, so the arm must not read LocusOnly.
+    #[test]
+    fn review_d3_p1_a_notch_along_the_locus_hides_the_run_beside_it() {
+        let band = band();
+        let read = |b: &ChartBoundary<f64>| {
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band).unwrap()
+        };
+        let step = |across, along, travel| ChartStep {
+            across,
+            along,
+            ends: d7_ends(along, travel),
+            pieces: Vec::new(),
+        };
+        let mut notched = wall_boundary((-0.5, 0.5), false);
+        notched.loops = vec![vec![
+            step((-0.5, 0.5), (0.0, 0.0), 0.0),
+            step((0.5, 0.5), (0.0, 0.4), 0.4),
+            step((0.0, 0.5), (0.4, 0.4), 0.0),
+            step((0.0, 0.0), (0.4, 0.6), 0.2),
+            step((0.0, 0.5), (0.6, 0.6), 0.0),
+            step((0.5, 0.5), (0.6, 1.0), 0.4),
+            step((-0.5, 0.5), (1.0, 1.0), 0.0),
+            step((-0.5, -0.5), (0.0, 1.0), -1.0),
+        ]];
+        notched.locus_runs = vec![(0.0, 1.0)];
+        let b = read(&notched);
+        // The plus side holding only: a wall over u ∈ [0, 0.5] whose
+        // left edge lies along the ruling, travelling down (face to its
+        // left is increasing u under left_is_plus = false).
+        let mut half = wall_boundary((0.0, 0.5), false);
+        half.locus_runs = vec![(0.0, 1.0)];
+        let a = read(&half);
+        eprintln!("notched B runs {:?}", b.runs());
+        eprintln!("half A runs {:?}", a.runs());
+        let locus = RunLocus::line(
+            Line {
+                origin: Point3::new(0.0, 0.0, 0.0),
+                dir: UnitVec3::exact_z(),
+            },
+            Vec3::new(0.0, 1.0, 0.0),
+        );
+        let shared = shared_run((a, b), &locus, band);
+        eprintln!("shared {shared:?}");
+        let ((_, plus_hi), _) = b.runs();
+        if std::env::var("REVIEW_ASSERT").is_ok() {
+            assert!(
+                plus_hi >= 0.5 - 1e-9,
+                "hi must hold the run over [0, 0.4]: {plus_hi}"
+            );
+            assert!(
+                !matches!(shared, SharedRun::Arm(arm) if arm.beside().is_none()),
+                "the pair shares a strip on the plus side: {shared:?}"
+            );
+        }
+    }
+
+    /// REVIEW PROBE D3-P2: a whole-turn wall, seam on the ruling at u = 0
+    /// (chart u over (0, 2π)), whose bottom rim rises in a bump over
+    /// u ∈ (2π − 0.3, 2π − 0.1) to v = 0.8: 0.1 to 0.3 rad on the minus
+    /// side of the ruling. Over v ∈ (0, 0.8) the first exit toward
+    /// decreasing u is the bump's near wall, 0.1. The enclosure's minus side
+    /// must hold 0.1.
+    #[test]
+    fn review_d3_p2_a_bump_just_across_the_seam_is_read_on_its_own_side() {
+        use core::f64::consts::TAU;
+        let band = band();
+        let step = |across, along, travel| ChartStep {
+            across,
+            along,
+            ends: d7_ends(along, travel),
+            pieces: Vec::new(),
+        };
+        let mut wall = wall_boundary((0.0, TAU), true);
+        let (b0, b1) = (TAU - 0.3, TAU - 0.1);
+        wall.loops = vec![
+            vec![
+                step((0.0, b0), (0.0, 0.0), 0.0),
+                step((b0, b0), (0.0, 0.8), 0.8),
+                step((b0, b1), (0.8, 0.8), 0.0),
+                step((b1, b1), (0.0, 0.8), -0.8),
+                step((b1, TAU), (0.0, 0.0), 0.0),
+            ],
+            vec![step((0.0, TAU), (1.0, 1.0), 0.0)],
+        ];
+        wall.locus_runs = vec![(0.0, 1.0)];
+        let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &wall, (0.0, 1.0), band).unwrap();
+        eprintln!("bumped wall runs {:?}", run.runs());
+        let (_, (minus_lo, _)) = run.runs();
+        if std::env::var("REVIEW_ASSERT").is_ok() {
+            assert!(
+                minus_lo <= 0.1 + 1e-9,
+                "the bump bounds the minus side at 0.1: {minus_lo}"
+            );
+        }
+    }
+
+    /// REVIEW PROBE D3-P3: P2's mirror, the bump over u ∈ (0.1, 0.3) on
+    /// the plus side of the seam at the ruling. The plus side must hold 0.1.
+    #[test]
+    fn review_d3_p3_a_bump_just_past_the_seam_is_read_on_its_own_side() {
+        use core::f64::consts::TAU;
+        let band = band();
+        let step = |across, along, travel| ChartStep {
+            across,
+            along,
+            ends: d7_ends(along, travel),
+            pieces: Vec::new(),
+        };
+        let mut wall = wall_boundary((0.0, TAU), true);
+        let (b0, b1) = (0.1, 0.3);
+        wall.loops = vec![
+            vec![
+                step((0.0, b0), (0.0, 0.0), 0.0),
+                step((b0, b0), (0.0, 0.8), 0.8),
+                step((b0, b1), (0.8, 0.8), 0.0),
+                step((b1, b1), (0.0, 0.8), -0.8),
+                step((b1, TAU), (0.0, 0.0), 0.0),
+            ],
+            vec![step((0.0, TAU), (1.0, 1.0), 0.0)],
+        ];
+        wall.locus_runs = vec![(0.0, 1.0)];
+        let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &wall, (0.0, 1.0), band).unwrap();
+        eprintln!("mirrored bumped wall runs {:?}", run.runs());
+        let ((plus_lo, _), _) = run.runs();
+        if std::env::var("REVIEW_ASSERT").is_ok() {
+            assert!(
+                plus_lo <= 0.1 + 1e-9,
+                "the bump bounds the plus side at 0.1: {plus_lo}"
+            );
+        }
+    }
+
+    /// REVIEW PROBE D4-P1 (the new `hi` against a step touching the locus):
+    /// a wall over `v ∈ [0, 1]`, run `[0, 1]`, ruling at `u = 0`. Its plus
+    /// side's far edge is `u = 0.3`, rising to `u = 0.6` over
+    /// `v ∈ [0.3, 0.7]`. Its minus side's far edge is `u = −0.5`, with a bump
+    /// over `v ∈ [0.3, 0.7]` rising to touch the ruling at `v = 0.5` only.
+    /// At `v = 0.4` the bump stands at `u = −0.1`, so the ray toward plus
+    /// exits at 0.6: the plus side's true first exit reaches 0.6, and `hi`
+    /// must hold it. The bump's steps are recorded as far reach 0 on the
+    /// plus side over their whole stretch, though they stand on the minus
+    /// side there.
+    #[test]
+    fn review_d4_p1_a_touch_from_below_does_not_cap_the_plus_side() {
+        let band = band();
+        let step = |across, along, travel| ChartStep {
+            across,
+            along,
+            ends: d7_ends(along, travel),
+            pieces: Vec::new(),
+        };
+        let mut b = wall_boundary((-0.5, 0.3), false);
+        b.loops = vec![vec![
+            step((-0.5, 0.3), (0.0, 0.0), 0.0),
+            step((0.3, 0.3), (0.0, 0.3), 0.3),
+            step((0.3, 0.6), (0.3, 0.3), 0.0),
+            step((0.6, 0.6), (0.3, 0.7), 0.4),
+            step((0.3, 0.6), (0.7, 0.7), 0.0),
+            step((0.3, 0.3), (0.7, 1.0), 0.3),
+            step((-0.5, 0.3), (1.0, 1.0), 0.0),
+            step((-0.5, -0.5), (0.7, 1.0), -0.3),
+            step((-0.5, 0.0), (0.5, 0.7), -0.2),
+            step((-0.5, 0.0), (0.3, 0.5), -0.2),
+            step((-0.5, -0.5), (0.0, 0.3), -0.3),
+        ]];
+        b.locus_runs = vec![(0.0, 1.0)];
+        let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band).unwrap();
+        eprintln!("D4-P1 runs {:?}", run.runs());
+        let ((_, plus_hi), _) = run.runs();
+        if std::env::var("REVIEW_ASSERT").is_ok() {
+            assert!(
+                plus_hi >= 0.6 - 1e-9,
+                "the plus side runs to 0.6 over v ∈ (0.3, 0.7): {plus_hi}"
+            );
+        }
+    }
+
+    /// REVIEW PROBE D4-P2 (the new `hi` against a step crossing at a run's
+    /// end): a face whose top is an oblique edge from `(u, v) = (−0.2, 0.8)`
+    /// to `(0.2, 1.2)`, crossing the ruling `u = 0` at `v = 1`, the run's
+    /// end (run `[0, 1]`). Its plus side's far edge is `u = 0.3` below
+    /// `v = 0.8` and `u = 0.6` above it. Over `v ∈ (0.8, 1)` the oblique
+    /// edge stands on the minus side, so the ray toward plus exits at 0.6.
+    /// `hi` on the plus side must hold 0.6; the oblique step is recorded as
+    /// far reach 0.2 on the plus side over its whole stretch `(0.8, 1.2)`.
+    /// The common shape: any face trimmed obliquely across the ruling.
+    #[test]
+    fn review_d4_p2_an_oblique_rim_at_the_runs_end_does_not_cap_the_far_side() {
+        let band = band();
+        let step = |across, along, travel, pieces| ChartStep {
+            across,
+            along,
+            ends: d7_ends(along, travel),
+            pieces: d7_pieces(pieces),
+        };
+        let oblique = vec![
+            ((0.1, 0.2), (1.1, 1.2)),
+            ((0.0, 0.1), (1.0, 1.1)),
+            ((-0.1, 0.0), (0.9, 1.0)),
+            ((-0.2, -0.1), (0.8, 0.9)),
+        ];
+        let mut b = wall_boundary((-0.8, 0.6), false);
+        b.loops = vec![vec![
+            step((-0.8, 0.3), (0.0, 0.0), 0.0, vec![]),
+            step((0.3, 0.3), (0.0, 0.8), 0.8, vec![]),
+            step((0.3, 0.6), (0.8, 0.8), 0.0, vec![]),
+            step((0.6, 0.6), (0.8, 1.2), 0.4, vec![]),
+            step((0.2, 0.6), (1.2, 1.2), 0.0, vec![]),
+            step((-0.2, 0.2), (0.8, 1.2), -0.4, oblique),
+            step((-0.8, -0.2), (0.8, 0.8), 0.0, vec![]),
+            step((-0.8, -0.8), (0.0, 0.8), -0.8, vec![]),
+        ]];
+        b.locus_runs = vec![(0.0, 1.0)];
+        let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band).unwrap();
+        eprintln!("D4-P2 runs {:?}", run.runs());
+        let ((_, plus_hi), _) = run.runs();
+        if std::env::var("REVIEW_ASSERT").is_ok() {
+            assert!(
+                plus_hi >= 0.6 - 1e-9,
+                "the plus side runs to 0.6 over v ∈ (0.8, 1): {plus_hi}"
+            );
+        }
+    }
+
+    /// REVIEW PROBE D4-P3 (a step's pieces lifted as one block, the
+    /// step-scale twin of MAJOR-B): a periodic chart, ruling at `u = 0`, run
+    /// `[0, 1]`. One step winds from `(0, 1)`, the run's end, round through
+    /// the plus side to `(2π − 0.88, 0.5)`, which stands 0.78 to 0.98 rad
+    /// off the ruling on the MINUS side, beside the run. The face's other
+    /// minus boundary is a wall at `u = −1.2`. The minus side's first exit
+    /// over `v ∈ (0.4, 0.6)` is at most 0.98, so `lo` must be at most
+    /// 0.98; its last piece is read at the step's copy, `5.3` on the plus
+    /// side, and the minus side never sees it.
+    #[test]
+    fn review_d4_p3_a_winding_steps_piece_past_the_seam_is_read_on_its_own_side() {
+        use core::f64::consts::TAU;
+        let band = band();
+        let step = |across, along, travel, pieces| ChartStep {
+            across,
+            along,
+            ends: d7_ends(along, travel),
+            pieces: d7_pieces(pieces),
+        };
+        let far = TAU - 0.98;
+        let winding = vec![
+            ((-0.05, 0.05), (0.95, 1.05)),
+            ((0.05, 2.7), (0.6, 0.95)),
+            ((2.7, far), (0.5, 0.6)),
+            ((far, TAU - 0.78), (0.4, 0.6)),
+        ];
+        let mut b = wall_boundary((-1.2, 0.6), false);
+        b.across_periodic = true;
+        b.along = AlongDomain::Turn;
+        b.loops = vec![vec![
+            step((-1.2, -1.2), (0.0, 1.2), -1.2, vec![]),
+            step((-1.2, 0.6), (0.0, 0.0), 0.0, vec![]),
+            step((0.6, 0.6), (0.0, 1.2), 1.2, vec![]),
+            step((-0.05, TAU - 0.78), (0.4, 1.05), -0.5, winding),
+        ]];
+        b.locus_runs = vec![(0.0, 1.0)];
+        let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band).unwrap();
+        eprintln!("D4-P3 runs {:?}", run.runs());
+        let (_, (minus_lo, _)) = run.runs();
+        if std::env::var("REVIEW_ASSERT").is_ok() {
+            assert!(
+                minus_lo <= 0.98 + 1e-9,
+                "the winding step's last piece bounds the minus side at 0.98: {minus_lo}"
+            );
+        }
+    }
+
+    /// REVIEW PROBE D4-P4 (P1 carried to a silent LocusOnly): a wall over
+    /// `u ∈ [−0.5, 0.3]`, `v ∈ [0, 1]`, run `[0, 1]`, whose minus-side
+    /// boundary rises from `(−0.5, 0)` to touch the ruling at `(0, 0.5)`
+    /// and falls back to `(−0.5, 1)`: it touches the ruling at one point
+    /// and holds the plus side out to 0.3 over the whole run. Against a
+    /// wall over `[0, 0.5]`, holding the plus side alone, the pair shares a
+    /// strip 0.3 wide beside the ruling. The shared run must not read
+    /// LocusOnly. Each touch step's box spans its stretch and reaches the
+    /// locus, so the plus side reads far reach 0 over the whole run.
+    #[test]
+    fn review_d4_p4_a_touch_from_below_over_the_run_reads_no_locus_only() {
+        let band = band();
+        let step = |across, along, travel| ChartStep {
+            across,
+            along,
+            ends: d7_ends(along, travel),
+            pieces: Vec::new(),
+        };
+        let mut touched = wall_boundary((-0.5, 0.3), false);
+        touched.loops = vec![vec![
+            step((-0.5, 0.3), (0.0, 0.0), 0.0),
+            step((0.3, 0.3), (0.0, 1.0), 1.0),
+            step((-0.5, 0.3), (1.0, 1.0), 0.0),
+            step((-0.5, 0.0), (0.5, 1.0), -0.5),
+            step((-0.5, 0.0), (0.0, 0.5), -0.5),
+        ]];
+        touched.locus_runs = vec![(0.0, 1.0)];
+        let read = |b: &ChartBoundary<f64>| {
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band).unwrap()
+        };
+        let b = read(&touched);
+        eprintln!("D4-P4 touched runs {:?}", b.runs());
+        let mut half = wall_boundary((0.0, 0.5), false);
+        half.locus_runs = vec![(0.0, 1.0)];
+        let a = read(&half);
+        let locus = RunLocus::line(
+            Line {
+                origin: Point3::new(0.0, 0.0, 0.0),
+                dir: UnitVec3::exact_z(),
+            },
+            Vec3::new(0.0, 1.0, 0.0),
+        );
+        let shared = shared_run((a, b), &locus, band);
+        eprintln!("D4-P4 shared {shared:?}");
+        if std::env::var("REVIEW_ASSERT").is_ok() {
+            assert!(
+                !matches!(shared, SharedRun::Arm(ref arm) if arm.beside().is_none()),
+                "the pair shares a strip 0.3 wide on the plus side: {shared:?}"
+            );
+        }
+    }
+
+    fn d5_report(name: &str, b: &ChartBoundary<f64>) {
+        let band = band();
+        let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band).unwrap();
+        eprintln!("{name} runs {:?}", run.runs());
+        // Against a wall holding the minus side alone out to 1.0: the pair
+        // shares a strip on the minus side whose width reaches 1.0 over
+        // most of the run.
+        let mut half = wall_boundary((-1.0, 0.0), false);
+        half.locus_runs = vec![(0.0, 1.0)];
+        let a = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &half, (0.0, 1.0), band).unwrap();
+        eprintln!("{name} half runs {:?}", a.runs());
+        let locus = RunLocus::line(
+            Line {
+                origin: Point3::new(0.0, 0.0, 0.0),
+                dir: UnitVec3::exact_z(),
+            },
+            Vec3::new(0.0, 1.0, 0.0),
+        );
+        let shared = shared_run((a, run), &locus, band);
+        eprintln!("{name} shared {shared:?}");
+        let (_, (_, minus_hi)) = run.runs();
+        if std::env::var("REVIEW_ASSERT").is_ok() {
+            assert!(
+                minus_hi >= core::f64::consts::FRAC_PI_2 - 1e-9,
+                "{name}: the minus side runs to the cap away from the hole: {minus_hi}"
+            );
+        }
+    }
+
+    /// REVIEW PROBE D5-P1 (hi: a step that ends on the locus at a run's end
+    /// is entered as a cover on the side it does not stand on). The strip's
+    /// near edge `c1` runs from the run's end `(0, 0)` up to `(0.5, 1)`, on
+    /// the plus side everywhere but its end piece. Its box reaches the locus,
+    /// so the minus side is handed far reach 0 over the whole run, the
+    /// stretch is "covered", and `hi` is the hole's 0.4, not the cap.
+    #[test]
+    fn review_d5_p1_a_step_from_the_runs_end_covers_the_far_side_at_zero() {
+        let pieces = (0..16)
+            .map(|i| {
+                let (s0, s1) = (f64::from(i) / 16.0, f64::from(i + 1) / 16.0);
+                ((0.5 * s0, 0.5 * s1), (s0, s1))
+            })
+            .collect::<Vec<_>>();
+        d5_report(
+            "D5-P1",
+            &strip_cut(ChartStep {
+                across: (0.0, 0.5),
+                along: (0.0, 1.0),
+                ends: d7_ends((0.0, 1.0), 1.0),
+                pieces: d7_pieces(pieces),
+            }),
+        );
+    }
+
+    /// REVIEW PROBE D5-P2 (the same through a touch): `c1` bulges from
+    /// `(0.3, 0)` in to touch the ruling at `(0, 0.5)` and out to `(0.3, 1)`,
+    /// two steps, each a box `[0, 0.3]` reaching the locus. Each hands the
+    /// minus side far reach 0 over its stretch, so `hi` is the hole's 0.4.
+    #[test]
+    fn review_d5_p2_a_touch_from_the_plus_side_covers_the_minus_side_at_zero() {
+        use core::f64::consts::TAU;
+        let step = |across, along, travel| ChartStep {
+            across,
+            along,
+            ends: d7_ends(along, travel),
+            pieces: Vec::new(),
+        };
+        let mut b = strip_cut(step((0.0, 0.3), (0.0, 0.5), 0.5));
+        // The bulge's second half, and the strip's far edge bulging with it.
+        b.loops[0].insert(2, step((0.0, 0.3), (0.5, 1.0), 0.5));
+        b.loops[0][3] = step((0.7, TAU + 0.3), (1.0, 1.0), 0.0);
+        b.loops[0][4] = step((0.2, 0.5), (0.0, 1.0), -1.0);
+        d5_report("D5-P2", &b);
+    }
+
+    /// REVIEW PROBE D5-P3 (lo: a piece is lifted to its nearest copy only,
+    /// where its step is lifted to every copy within the quarter turn). A
+    /// step from the run's start `(0, 0)` winding once round to `(2π, 1)`,
+    /// the run's end, with a middle piece whose box is `[0.04, 2π − 0.04]`
+    /// over `v ∈ [0.05, 0.95]`: it may stand at `2π − 0.04 ≡ −0.04`, on the
+    /// minus side, inside the run.
+    /// The step's box straddles the locus at both of its copies, so only
+    /// `crossing` reads it there, and `crossing` places the wide piece at its
+    /// nearest copy alone, on the plus side. No other step bounds the minus
+    /// side, so `lo` there reads the cap, above the 0.04 the piece allows.
+    /// (A piece that wide needs a coarse box or a step cut in few pieces.)
+    #[test]
+    fn review_d5_p3_a_wide_piece_is_read_at_its_nearest_copy_alone() {
+        use core::f64::consts::TAU;
+        let band = band();
+        let pieces = vec![
+            ((-0.05, 0.05), (0.0, 0.05)),
+            ((0.04, TAU - 0.04), (0.05, 0.95)),
+            ((TAU - 0.05, TAU + 0.05), (0.95, 1.0)),
+        ];
+        let b = ChartBoundary {
+            loops: vec![vec![ChartStep {
+                across: (-0.05, TAU + 0.05),
+                along: (0.0, 1.0),
+                ends: d7_ends((0.0, 1.0), 1.0),
+                pieces: d7_pieces(pieces),
+            }]],
+            across_periodic: true,
+            along: AlongDomain::Turn,
+            along_tol: 1e-9,
+            left_is_plus: false,
+            locus_runs: vec![(0.0, 1.0)],
+        };
+        let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band).unwrap();
+        eprintln!("D5-P3 runs {:?}", run.runs());
+        let (_, (minus_lo, _)) = run.runs();
+        if std::env::var("REVIEW_ASSERT").is_ok() {
+            assert!(
+                minus_lo <= 0.04 + 1e-9,
+                "the wide piece may bound the minus side at 0.04: {minus_lo}"
+            );
+        }
+    }
+    // ---------------------------------------------------------------
+    // REVIEW PROBES, delta review 6 (head 280418bf52).
+    // ---------------------------------------------------------------
+
+    /// A whole-turn band over `v ∈ [−1, 2]`, read across its ruling at
+    /// `u = 0` over the run `[0, 1]`, with a strip cut out over
+    /// `u ∈ [0.3, 0.5]` on the plus side, so the face runs from `0.5` the
+    /// long way round to `0.3`: nothing bounds its minus side within the
+    /// quarter turn but two holes over `u ∈ [−0.4, −0.3]`, hole A over
+    /// `v ∈ [−0.5, 0.5]` with a curved top whose BOX reaches `top_box`,
+    /// and hole B over `v ∈ [0.55, 1.5]`.
+    fn d6_two_holes(top_box: f64) -> ChartBoundary<f64> {
+        use core::f64::consts::TAU;
+        let step = |across, along, travel| ChartStep {
+            across,
+            along,
+            ends: d7_ends(along, travel),
+            pieces: Vec::new(),
+        };
+        ChartBoundary {
+            loops: vec![
+                vec![
+                    step((0.5, TAU + 0.3), (-1.0, -1.0), 0.0),
+                    step((0.3, 0.3), (-1.0, 2.0), 3.0),
+                    step((0.5, TAU + 0.3), (2.0, 2.0), 0.0),
+                    step((0.5, 0.5), (-1.0, 2.0), -3.0),
+                ],
+                vec![
+                    step((-0.4, -0.3), (-0.5, -0.5), 0.0),
+                    step((-0.3, -0.3), (-0.5, 0.5), 1.0),
+                    // The curved top: its curve peaks at v = 0.53, its
+                    // box (the control hull) at `top_box`.
+                    step((-0.4, -0.3), (0.5, top_box), 0.0),
+                    step((-0.4, -0.4), (-0.5, 0.5), -1.0),
+                ],
+                vec![
+                    step((-0.4, -0.3), (0.55, 0.55), 0.0),
+                    step((-0.3, -0.3), (0.55, 1.5), 0.95),
+                    step((-0.4, -0.3), (1.5, 1.5), 0.0),
+                    step((-0.4, -0.4), (0.55, 1.5), -0.95),
+                ],
+            ],
+            across_periodic: true,
+            along: AlongDomain::Hull,
+            along_tol: 1e-9,
+            left_is_plus: false,
+            locus_runs: vec![(0.0, 1.0)],
+        }
+    }
+
+    /// REVIEW PROBE D6-P1: **a box wholly on a side covers a stretch its
+    /// step does not stand over.** `Pcurve::chart_box` is conservative: a
+    /// NURBS image's box is its control hull, which over-states the curve's
+    /// extent ALONG the locus wherever the curve turns back along it. A
+    /// quadratic top from `(−0.3, 0.5)` through control `(−0.35, 0.56)` to
+    /// `(−0.4, 0.5)` peaks at `v = 0.53`, and its box reaches `0.56`. Over
+    /// `v ∈ (0.53, 0.55)`, between the holes, nothing bounds the minus side
+    /// within the quarter turn: the first exit there is the cap, π/2. The
+    /// box's along extent closes the covers over the whole run, so `hi`
+    /// reads the holes' 0.4: too narrow. Against a partner holding the
+    /// minus side to 1.0, the pair's far end reads 0.4 where it is 1.0.
+    #[test]
+    fn review_d6_p1_a_boxs_along_overreach_covers_a_gap_between_two_holes() {
+        use crate::pcurve_cache::Pcurve;
+        use core::f64::consts::FRAC_PI_2;
+        use geom::NurbsCurve2;
+        use geom_core::Point2;
+        use geom_core::spline::KnotVector;
+        use std::sync::Arc;
+        let top = Pcurve::General(Arc::new(
+            NurbsCurve2::new(
+                KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+                vec![
+                    Point2::new(-0.3, 0.5),
+                    Point2::new(-0.35, 0.56),
+                    Point2::new(-0.4, 0.5),
+                ],
+                vec![1.0; 3],
+            )
+            .unwrap(),
+        ));
+        let b = top.chart_box(0.0, 1.0);
+        let peak = (0..=1000)
+            .map(|i| top.eval(f64::from(i) / 1000.0).y)
+            .fold(f64::NEG_INFINITY, f64::max);
+        eprintln!(
+            "D6-P1 chart_box v [{}, {}], curve's v peak {peak}",
+            b.v_min, b.v_max
+        );
+        let band = band();
+        let read = |b: &ChartBoundary<f64>| {
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band).unwrap()
+        };
+        let boxed = read(&d6_two_holes(b.v_max));
+        let tight = read(&d6_two_holes(peak));
+        eprintln!(
+            "D6-P1 runs, top boxed to {}: {:?}; boxed to its peak {peak}: {:?}",
+            b.v_max,
+            boxed.runs(),
+            tight.runs()
+        );
+        let mut half = wall_boundary((-1.0, 0.0), false);
+        half.locus_runs = vec![(0.0, 1.0)];
+        let partner = read(&half);
+        let locus = RunLocus {
+            across: Vec3::new(0.0, 1.0, 0.0),
+        };
+        let shared = shared_run((boxed, partner), &locus, band);
+        eprintln!("D6-P1 partner {:?}, shared {shared:?}", partner.runs());
+        if std::env::var("REVIEW_ASSERT").is_ok() {
+            assert!(b.v_max > peak + 0.02, "the box over-states the curve along");
+            let (_, (_, minus_hi)) = boxed.runs();
+            assert!(
+                minus_hi >= FRAC_PI_2 - 1e-9,
+                "between the holes the minus side runs to the cap: hi {minus_hi}"
+            );
+            if let SharedRun::Arm(arm) = shared
+                && let Some((_, far)) = arm.beside()
+            {
+                assert!(far.length() >= 1.0 - 1e-6, "the pair's far end: {far:?}");
+            }
+        }
+    }
+
+    /// REVIEW PROBE D6-P2: `copies_within` against a brute force over
+    /// ±200 turns: every turn whose copy stands within `reach` is read, and
+    /// the nearest is the brute force's.
+    #[test]
+    fn review_d6_p2_copies_within_reads_every_copy_within_reach() {
+        use core::f64::consts::{FRAC_PI_2, TAU};
+        let mut seed = 0x9E37_79B9_7F4A_7C15_u64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut misses = 0;
+        for _ in 0..20_000 {
+            let lo = (next() - 0.5) * 60.0 * TAU;
+            let hi = lo + next().powi(3) * 40.0 * TAU;
+            let at = (next() - 0.5) * 8.0 * TAU;
+            let reach = if next() < 0.3 { 0.0 } else { FRAC_PI_2 };
+            let Some(copies) = copies_within((lo, hi), at, true, reach) else {
+                continue;
+            };
+            let dist = |k: i32| {
+                let s = f64::from(k) * TAU;
+                (lo + s - at).max(at - hi - s).max(0.0)
+            };
+            let best = (-200..=200).map(dist).fold(f64::INFINITY, f64::min);
+            let want: Vec<i32> = (-200..=200).filter(|&k| dist(k) <= reach).collect();
+            let got: Vec<i32> = copies.iter().map(|s| (s / TAU).round() as i32).collect();
+            let ok = want.iter().all(|k| got.contains(k)) && (dist(got[0]) - best).abs() < 1e-9;
+            if !ok {
+                misses += 1;
+                if misses < 5 {
+                    eprintln!(
+                        "D6-P2 miss: box ({lo}, {hi}) at {at} reach {reach}: want {want:?} got {got:?}"
+                    );
+                }
+            }
+        }
+        eprintln!("D6-P2 misses {misses}");
+        if std::env::var("REVIEW_ASSERT").is_ok() {
+            assert_eq!(misses, 0);
+        }
+    }
+
+    /// REVIEW PROBE D6-P3 (NOTE): a whole-turn wall seamed ON the ruling
+    /// whose seam sides box a little wider than the slack, so
+    /// `seam_sides` leaves them unmatched. `seam_sides`'s doc says an
+    /// unmatched pair "only reads the run shorter"; on the locus the two
+    /// read as steps holding opposite sides, and each side reads (0, 0)
+    /// where the wall runs to the cap both ways.
+    #[test]
+    fn review_d6_p3_an_unmatched_seam_on_the_locus_reads_both_sides_zero() {
+        use core::f64::consts::TAU;
+        let band = band();
+        let slack = chord_slack(band.zero(), 1.0).unwrap();
+        let w = 0.6 * slack;
+        let mut b = wall_boundary((0.0, TAU), false);
+        b.loops[0][2].across = (TAU - w, TAU + w);
+        b.loops[0][3].across = (-w, w);
+        b.locus_runs = vec![(0.0, 1.0)];
+        let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band).unwrap();
+        let mut matched = wall_boundary((0.0, TAU), false);
+        matched.locus_runs = vec![(0.0, 1.0)];
+        let m = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &matched, (0.0, 1.0), band).unwrap();
+        eprintln!(
+            "D6-P3 slack {slack}: unmatched {:?}; matched {:?}",
+            run.runs(),
+            m.runs()
+        );
+        if std::env::var("REVIEW_ASSERT").is_ok() {
+            let ((_, plus_hi), (_, minus_hi)) = run.runs();
+            assert!(plus_hi > 1.0 && minus_hi > 1.0, "{:?}", run.runs());
+        }
+    }
+
+    /// REVIEW PROBE D6-P4 (NOTE): a helical step winding seventy turns
+    /// in one edge, far along the axis from the run, refuses the whole
+    /// reading past `MOST_COPIES`, though it bounds nothing near the
+    /// locus.
+    #[test]
+    fn review_d6_p4_a_long_helix_far_from_the_run_refuses_the_reading() {
+        use core::f64::consts::TAU;
+        let band = band();
+        let mut b = wall_boundary((-0.5, 0.5), false);
+        b.locus_runs = vec![(0.0, 1.0)];
+        b.loops.push(vec![ChartStep {
+            across: (0.0, 70.0 * TAU),
+            along: (5.0, 6.0),
+            ends: d7_ends((5.0, 6.0), 1.0),
+            pieces: Vec::new(),
+        }]);
+        let read = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band);
+        eprintln!("D6-P4 {:?}", read.as_ref().map(FaceRun::runs));
+    }
+
+    /// d7 port: a straight step's ends from its box along and its travel.
+    fn d7_ends(along: (f64, f64), travel: f64) -> (f64, f64) {
+        if travel >= 0.0 {
+            (along.0, along.0 + travel)
+        } else {
+            (along.1, along.1 + travel)
+        }
+    }
+
+    /// d7 port: pieces as straight runs, their ends their box along.
+    fn d7_pieces(p: Vec<((f64, f64), (f64, f64))>) -> Vec<ChartPiece<f64>> {
+        p.into_iter()
+            .map(|(across, along)| ChartPiece {
+                across,
+                along,
+                ends: along,
+            })
+            .collect()
+    }
+
+    /// REVIEW PROBE D7-P1: **a seam match reads the boxes' along extent, an
+    /// outer bound, and a matched pair is dropped from `lo` as well as from
+    /// cover.** A face on a cylinder lifted over `u ∈ [−0.1, 2π − 0.1]`, its
+    /// one loop the simple polygon
+    /// `(−0.1,−1) → (2π−0.5,−1) → (2π−0.5,1.1) → (2π−0.1,1.1) → (2π−0.1,1.3)
+    /// → (0.2,1.3) → (0.2,1.05) → (−0.1,1.05) → (−0.1,−1)`.
+    /// Its last edge `E1` runs down the line `u = −0.1` over `v ∈ [−1, 1.05]`
+    /// as a cubic monotone along it whose control points reach `v ≈ 1.39`
+    /// (the shape of the PR's own `ruled` pin); its edge `E2` runs up the
+    /// same line, lifted to `2π − 0.1`, over `v ∈ [1.1, 1.3]`. The two curves
+    /// share no place (E1 tops out at 1.05), so both are real boundaries, but
+    /// their boxes overlap along on `(1.1, 1.3)`, so `seam_sides` matches
+    /// them and `of_chart` drops E1. Read across the ruling `u = 0` over
+    /// `v ∈ [0, 1]`, the minus side's first exit is E1, at 0.1, everywhere;
+    /// the reading's minus `lo` is the next edge's 0.5.
+    #[test]
+    fn review_d7_p1_a_seam_match_on_the_box_drops_a_real_boundary_from_lo() {
+        use core::f64::consts::TAU;
+        let band = band();
+        let s = |across, along, travel| chart_step(across, along, travel, Vec::new());
+        let scale = |x: f64| -1.0 + x / 0.6 * 2.05;
+        let (e1, e1_reach) = nurbs_step(&[
+            (-0.1, scale(0.6)),
+            (-0.1, scale(0.55)),
+            (-0.1, scale(0.7)),
+            (-0.1, scale(0.0)),
+        ]);
+        let face = |e1: ChartStep<f64>| ChartBoundary {
+            loops: vec![vec![
+                s((-0.1, TAU - 0.5), (-1.0, -1.0), 0.0),
+                s((TAU - 0.5, TAU - 0.5), (-1.0, 1.1), 2.1),
+                s((TAU - 0.5, TAU - 0.1), (1.1, 1.1), 0.0),
+                s((TAU - 0.1, TAU - 0.1), (1.1, 1.3), 0.2),
+                s((0.2, TAU - 0.1), (1.3, 1.3), 0.0),
+                s((0.2, 0.2), (1.05, 1.3), -0.25),
+                s((-0.1, 0.2), (1.05, 1.05), 0.0),
+                e1,
+            ]],
+            across_periodic: true,
+            along: AlongDomain::Hull,
+            along_tol: 1e-9,
+            left_is_plus: false,
+            locus_runs: vec![(0.0, 1.0)],
+        };
+        let read = |b: &ChartBoundary<f64>| {
+            FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), b, (0.0, 1.0), band).unwrap()
+        };
+        let curved = read(&face(e1.clone()));
+        let straight = read(&face(s((-0.1, -0.1), (-1.0, 1.05), -2.05)));
+        eprintln!(
+            "D7-P1 E1 box along {:?}, ends {:?}, curve reach {e1_reach}; \
+             curved E1 runs {:?}; straight E1 runs {:?}",
+            e1.along,
+            e1.ends,
+            curved.runs(),
+            straight.runs()
+        );
+        let mut half = wall_boundary((-1.0, 0.0), false);
+        half.locus_runs = vec![(0.0, 1.0)];
+        let locus = RunLocus {
+            across: Vec3::new(0.0, 1.0, 0.0),
+        };
+        let shared = shared_run((curved, read(&half)), &locus, band);
+        eprintln!("D7-P1 against a partner holding the minus side to 1.0: {shared:?}");
+        if std::env::var("REVIEW_ASSERT").is_ok() {
+            assert!(
+                e1_reach <= 1.05 + 1e-9 && e1.along.1 > 1.3,
+                "E1 monotone, its box past E2's"
+            );
+            let (_, (minus_lo, _)) = curved.runs();
+            assert!(
+                minus_lo <= 0.1 + 1e-9,
+                "E1 bounds the minus side at 0.1: lo {minus_lo}"
+            );
+        }
+    }
+
+    /// REVIEW PROBE D7-P2 (rings): a torus band over `v ∈ [−0.3, 0.3]`
+    /// whose two loops are whole-turn rings along the locus (the parallel
+    /// `v = 0`), each one step whose ends stand a turn apart, its stored
+    /// lift starting at `start`. Both sides should read 0.3 (the rings are
+    /// the only boundary), not the cap and not Zero.
+    #[test]
+    fn review_d7_p2_a_whole_turn_ring_covers_the_whole_turn() {
+        use core::f64::consts::TAU;
+        let band = band();
+        for start in [0.0, 0.1, -2.5, 3.7, 100.0] {
+            let ring = |v: f64, forward: bool| ChartStep {
+                across: (v, v),
+                along: (start, start + TAU),
+                ends: if forward {
+                    (start, start + TAU)
+                } else {
+                    (start + TAU, start)
+                },
+                pieces: Vec::new(),
+            };
+            let b = ChartBoundary {
+                loops: vec![vec![ring(-0.3, true)], vec![ring(0.3, false)]],
+                across_periodic: true,
+                along: AlongDomain::Turn,
+                along_tol: 1e-9,
+                left_is_plus: true,
+                locus_runs: Vec::new(),
+            };
+            let run = FaceRun::of_chart(Vec3::new(0.0, 1.0, 0.0), &b, (0.0, 1.0), band).unwrap();
+            eprintln!("D7-P2 start {start}: runs {:?}", run.runs());
+            if std::env::var("REVIEW_ASSERT").is_ok() {
+                let ((_, p), (_, m)) = run.runs();
+                assert!(
+                    p < 1.0 && m < 1.0,
+                    "start {start}: a ring covers the turn: {p} {m}"
+                );
+            }
+        }
+    }
 }
