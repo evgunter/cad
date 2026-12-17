@@ -25177,7 +25177,7 @@ mod edges_meet_rows {
     /// dispatches through it and spells neither lane; the carry's
     /// placement (`boolean::records::landings`) reads two minted edges
     /// through the confirm's door to it; the boolean's door reads none;
-    /// and the at-rest gate's reading of a decided meeting
+    /// and the at-rest gate's reading of a recorded point meeting
     /// (`ties::meeting_of`) takes its point and parameters from it,
     /// solving for neither. Red where a reader spells the lanes again.
     #[test]
@@ -25209,7 +25209,7 @@ mod edges_meet_rows {
         let gate = body_of(ties, "fn meeting_of<");
         assert!(
             gate.contains("super::edges_meet(body, geo"),
-            "the gate reads a decided meeting through the one reading"
+            "the gate reads a recorded point meeting through the one reading"
         );
         for solve in ["cross_point", ".param(", "ee_meeting"] {
             assert!(
