@@ -19425,6 +19425,40 @@ fn departure(
 }
 
 /// [`departure`]'s separators, before a tied vertex is read.
+thread_local! {
+    pub(crate) static TMP_SITE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+thread_local! {
+    pub(crate) static TMP_PEN: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+fn tmp_pen(s: String) {
+    TMP_PEN.with(|c| *c.borrow_mut() = s);
+}
+fn tmp_pen_add(s: &str) {
+    TMP_PEN.with(|c| c.borrow_mut().push_str(s));
+}
+fn tmp_add(s: &str) {
+    TMP_SITE.with(|c| c.borrow_mut().push_str(s));
+}
+fn tmp_pres(name: &str, p: &Result<Presentation<'_>, Unpresented>) -> String {
+    match p {
+        Err(e) => format!("{name}=Err({e:?})"),
+        Ok(Presentation::Vacuous) => format!("{name}=Vacuous"),
+        Ok(pr) => {
+            let mut o = format!("{name}=[");
+            for q in pr.pieces() {
+                let z = format!("{:?}", q.zero);
+                o.push_str(&format!("{{x={:?} y={:?} zero={} corner={}}}", q.x, q.y, &z[..z.len().min(400)], q.corner));
+            }
+            o.push(']');
+            o
+        }
+    }
+}
+fn tmp_site(s: impl Into<String>) {
+    TMP_SITE.with(|c| *c.borrow_mut() = s.into());
+}
+
 fn first_order(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -19459,6 +19493,7 @@ fn first_order(
     };
     let plane = |p: &Piece<'_>| matches!(p.surface, Surface::Plane { .. });
     if (walled(x, &ex) || walled(y, &ey)) && !plane(x) && !plane(y) {
+        tmp_site("walled");
         return Outcome::Refuse(EngineRefusal::Uncertified {
             a: x.face,
             b: y.face,
@@ -19489,6 +19524,8 @@ fn first_order(
         .map(|e| (e.key, class_of(x, e.key)))
         .collect();
     let extent = extent_of(x, y, near);
+    tmp_add(&format!(" FO{{near={near:?} ex={ex:?} ey={ey:?} classes={classes:?} extent={extent:?} two={two} xs={:?} ys={:?} xu={:?} xv={:?} yu={:?} yv={:?} {} {} }}",
+        std::mem::discriminant(x.surface), std::mem::discriminant(y.surface), x.u, x.v, y.u, y.v, tmp_pres("px", &px), tmp_pres("py", &py)));
     // An end: no first-order separator parts two faces that leave an
     // edge in one tangent plane to one side; the second-order arm reads
     // it, or a smaller cell may. Where neither face has a carrier it
@@ -19506,6 +19543,7 @@ fn first_order(
         });
         let read = second_order_edge(x, y, &px, &py, (edge, &classes), extent, band);
         let stuck = stuck(x, &px, near).is_some() || stuck(y, &py, near).is_some();
+        tmp_site("end");
         return match end_exit(read, stuck) {
             EndExit::Certify => Outcome::Certified {
                 corner: read_a_corner(&px, &py),
@@ -19546,6 +19584,12 @@ fn first_order(
                 })
             };
             let pieces = other.pieces();
+            for (k, p) in pieces.iter().enumerate() {
+                let raw = sign_on(&psi, None, p, None, band);
+                let val = centred(&psi, p, p.x, p.y);
+                let pr = match raw { Some(Departs::At(_, r)) => Some(parts([r], &psi, extent, band)), _ => None };
+                tmp_add(&format!(" SEP1[sep={:?} piece{k} sign_on={raw:?} centred={val:?} parts={pr:?}]", sep.face));
+            }
             let Some(reads) = each_piece(&pieces, signed) else {
                 continue;
             };
@@ -19636,6 +19680,7 @@ fn first_order(
     if let (Some(at_x), Some(at_y)) = (at_x, at_y)
         && stuck_together((x, &at_x), (y, &at_y), near)
     {
+        tmp_site(format!("stuck-together-no-lens at_x={at_x:?} at_y={at_y:?}"));
         let Some(v) = lens(x, y, near, band) else {
             return Outcome::Refuse(EngineRefusal::Uncertified {
                 a: x.face,
@@ -19652,6 +19697,8 @@ fn first_order(
             Pencil::Unread
         };
         let shared = SharedCell::Vertex(v);
+        let pen = TMP_PEN.with(|c| c.borrow().clone());
+        tmp_site(format!("{} [{pen}]", match read { Pencil::Parted{..}=>"pencil-parted", Pencil::Contradicted(_)=>"pencil-contra", Pencil::Smaller=>"pencil-smaller", Pencil::Unread=>"pencil-unread" }));
         return match read {
             Pencil::Parted { corner, .. } => Outcome::Certified { corner },
             Pencil::Contradicted(edge) => Outcome::Refuse(EngineRefusal::TurnContradicted {
@@ -19676,6 +19723,7 @@ fn first_order(
     let notched = || notch_apart(x, y, near, (&ex, &ey), (&px, &py), extent, band);
     let seamed = || seam_parted(x, y, (&px, &py), &classes, extent, band);
     let (Ok(px), Ok(py)) = (&px, &py) else {
+        tmp_site(format!("unpresented x={:?} y={:?}", px.as_ref().err(), py.as_ref().err()));
         if notched() {
             return Outcome::Certified { corner: true };
         }
@@ -19695,6 +19743,18 @@ fn first_order(
     let (qxs, qys) = (px.pieces(), py.pieces());
     let parted =
         |qx: &Presented<'_>, qy: &Presented<'_>| pieces_parted(x, y, near, qx, qy, extent, band);
+    for qx in &qxs { for qy in &qys {
+        for (k, sep) in planes_through(x, y, near, qx, qy).into_iter().enumerate() {
+            let (ps, on) = &sep;
+            let sa = sign_on(ps, Some(on), qx, Some(qy), band);
+            let sb = sign_on(ps, Some(on), qy, Some(qx), band);
+            let ca = centred(ps, qx, qx.x, qx.y);
+            let cb = centred(ps, qy, qy.x, qy.y);
+            let r = read_apart(qx, qy, sep, extent, band);
+            tmp_add(&format!(" PLANE{k}[{r} sx={sa:?} sy={sb:?} cx={ca:?} cy={cb:?}]"));
+        }
+        tmp_add(&format!(" GRAPHS={} TIED={}", graphs_part(x, y, near, qx, qy, extent, band), tied_apart(x, y, near, qx, qy, band)));
+    }}
     if every_piece_pair(&qxs, &qys, parted) {
         return Outcome::Certified {
             corner: corner(&qxs) || corner(&qys),
@@ -19808,6 +19868,7 @@ fn first_order(
     if let Some(corner) = seamed() {
         return Outcome::Certified { corner };
     }
+    tmp_add(" presented-unparted");
     Outcome::Split {
         arm: CertificateArm::Departure,
         shared,
@@ -20784,6 +20845,7 @@ fn pencil<'p>(
     // A plane's side left undecided by a cell reaching past the ball.
     let mut narrower = false;
     let (Some(ex), Some(ey)) = (at_v(x, false), at_v(y, true)) else {
+        tmp_pen_add("no-at-v");
         return unread;
     };
     let (re, rf) = (&x.boundary.edges[ex[0]], &x.boundary.edges[ex[1]]);
@@ -20793,6 +20855,7 @@ fn pencil<'p>(
         leaving_dir(re, v),
         leaving_dir(rf, v),
     ) else {
+        tmp_pen_add("no-plane-or-dir");
         return unread;
     };
     let Some(t) = unit(te + tf) else {
@@ -20822,6 +20885,7 @@ fn pencil<'p>(
             }),
         ) = (implicit_of(sep, band), implicit_of(other, band))
         else {
+            tmp_pen_add("not-cyl;");
             continue;
         };
         let (oe, of) = (
@@ -20835,12 +20899,14 @@ fn pencil<'p>(
         let qo = Quadratic::cylinder(c, oo, oa.get(), or);
         let qp = Quadratic::product(c, [plane_e, plane_f]);
         let Some((lambda, mu)) = pencil_weights(&qs, &qo, &qp) else {
+            tmp_pen_add("weights;");
             continue;
         };
         // The relative curvature along `t`, from below.
         let (dot_e, dot_f) = (plane_e.1.dot(lift(t)), plane_f.1.dot(lift(t)));
         let kappa = at(2.0 * mu.abs()) * dot_e.abs() * dot_f.abs() / (r * at(3.0));
         if !curves_off(kappa, extent, band) {
+            tmp_pen_add(&format!("curves-not-off kappa={kappa:?} extent={extent:?} reach=({:?},{:?});", x.ball.reach(), y.ball.reach()));
             return Pencil::Unread;
         }
         // A smaller cell may be read only while the cell reaches past the
@@ -20848,6 +20914,7 @@ fn pencil<'p>(
         // within the band of the other face, and no walk parts them.
         let ball = (at(2.0) * at(band.zero()) / kappa).sqrt();
         let wide = [x, y].iter().any(|p| p.ball.reach().hi() > ball.lo());
+        tmp_pen_add(&format!("ball={ball:?} reach=({:?},{:?}) wide={wide};", x.ball.reach(), y.ball.reach()));
         unread = if crowded && wide {
             Pencil::Smaller
         } else {
@@ -20888,6 +20955,7 @@ fn pencil<'p>(
         // sign it was read on the face.
         let along_t = |dot: Interval| enclosure_sign_as(dot, SELF_INTERSECTION_DEPARTURE_SIDE);
         if along_t(dot_e) != Some(side_e) || along_t(dot_f) != Some(side_f) {
+            tmp_pen_add(&format!("along-t dot_e={dot_e:?} dot_f={dot_f:?} side_e={side_e:?} side_f={side_f:?};"));
             continue;
         }
         let residual = qs.less(lambda, &qo).less(mu, &qp);
@@ -20902,6 +20970,7 @@ fn pencil<'p>(
             )
         });
         if !within {
+            tmp_pen_add(&format!("residual-not-within ball={ball_tmp:?};"));
             continue;
         }
         let side = match (mu > 0.0, side_e == side_f) {
