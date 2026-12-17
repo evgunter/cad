@@ -913,6 +913,7 @@ fn a_plane_tangent_to_a_holes_union_is_embedded_whichever_side_hole_and_tilt() {
             Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 65_536,
+                max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
             },
         );
         assert!(

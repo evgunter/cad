@@ -863,6 +863,7 @@ fn a_circle_elbows_pinched_wall_never_reads_crossing_itself() {
             Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 65_536,
+                max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
             },
         );
         println!(

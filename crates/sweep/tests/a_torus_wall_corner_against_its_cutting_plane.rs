@@ -172,6 +172,7 @@ fn verdict<T: Scalar + Real + geom_core::Certifies>(what: &str, body: &Body<T>) 
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: BUDGET,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     topo::clearance::embedded(
         &of,

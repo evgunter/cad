@@ -274,11 +274,31 @@ pub const DEFAULT_MAX_CELL_DEPTH: u32 = 40;
 /// verdict does not depend on who asked (PR 6102's rule).
 pub const GATE_MAX_CELL_PAIRS: usize = 65_536;
 
+/// **A question's work bound, in the funnel's decisions**: how many
+/// classifications one walk takes before a split it would still make
+/// refuses [`CellBudget::Decisions`]. One fixed bound per question, in
+/// one unit, whatever the body and however its faces are cut (PR 6102's
+/// rule, read for work as for measure): a walk whose cells are each
+/// ordinary but whose count grows without levelling off ends here, typed,
+/// rather than at a cell or pair count it reaches only slowly.
+///
+/// The count is the walk's frame's ([`geom_core::k_stats::decisions`]):
+/// every decision under it, whatever the frame keeps, so there is one
+/// meter and the walk reads it.
+///
+/// `2^26` is the current means, provisional: the census' 15 slowest valid
+/// bodies take at most 3.98 M decisions in one question (2026-12-17,
+/// after the point walk levers each piece at its own speed), so the bound
+/// stands about 17× over them
+/// (`work/embedgate/the-at-rest-gate-grows-without-bound-on-a-near-tangent-sliver.md`).
+pub const DEFAULT_MAX_DECISIONS: u64 = 1 << 26;
+
 /// The at-rest gate's dials: [`DEFAULT_MAX_CELL_DEPTH`] and
 /// [`GATE_MAX_CELL_PAIRS`].
 pub const GATE_BUDGETS: Budgets = Budgets {
     max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
     max_cell_pairs: GATE_MAX_CELL_PAIRS,
+    max_decisions: DEFAULT_MAX_DECISIONS,
 };
 
 /// **How deep a touching pair whose faces' outward normals read opposed
@@ -1014,6 +1034,14 @@ impl EngineRefusal {
                         )?;
                         pair(f)
                     }
+                    CellBudget::Decisions { max_decisions } => {
+                        write!(
+                            f,
+                            "the query took {max_decisions} decisions, its work bound, with \
+                             pairs still undecided, the first of them of "
+                        )?;
+                        pair(f)
+                    }
                     CellBudget::Resolution => {
                         f.write_str("a cell pair of ")?;
                         pair(f)?;
@@ -1262,6 +1290,12 @@ pub enum CellBudget {
         /// The bound.
         max_cell_pairs: usize,
     },
+    /// The query had counted more than [`Budgets::max_decisions`]
+    /// decisions; this pair would still have split, and is refused.
+    Decisions {
+        /// The bound.
+        max_decisions: u64,
+    },
     /// The cell could not be bisected: its midpoint on the split axis
     /// lands on an endpoint, so the `f64` grid itself is the bound. A
     /// work bound like the other two, typed separately because widening
@@ -1498,6 +1532,11 @@ pub struct Budgets {
     /// would commit the query past this number is refused instead of
     /// taken.
     pub max_cell_pairs: usize,
+    /// Whole-query work bound in the funnel's decisions
+    /// ([`DEFAULT_MAX_DECISIONS`]), ENFORCED AT ADMISSION as the pair
+    /// budget is: a split taken once the walk has counted more decisions
+    /// than this is refused instead.
+    pub max_decisions: u64,
 }
 
 impl Budgets {
@@ -1506,6 +1545,7 @@ impl Budgets {
     pub const MIN_SEPARATION: Self = Self {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: DEFAULT_MAX_MIN_SEP_PAIRS,
+        max_decisions: DEFAULT_MAX_DECISIONS,
     };
 }
 
@@ -2275,6 +2315,10 @@ struct Walk {
     left: usize,
     /// The next level.
     next: Vec<Task>,
+    /// The walk's frame's decision count when the walk began
+    /// ([`geom_core::k_stats::decisions`]): what [`Budgets::max_decisions`]
+    /// is read against.
+    decisions_at_start: u64,
 }
 
 impl Walk {
@@ -2304,6 +2348,13 @@ impl Walk {
             _ if committed + N > self.budgets.max_cell_pairs => CellBudget::Pairs {
                 max_cell_pairs: self.budgets.max_cell_pairs,
             },
+            _ if k_stats::decisions().saturating_sub(self.decisions_at_start)
+                > self.budgets.max_decisions =>
+            {
+                CellBudget::Decisions {
+                    max_decisions: self.budgets.max_decisions,
+                }
+            }
             Ok(children) => {
                 self.next.extend(children.map(|pair| Task { pair, ..task }));
                 self.receipt.splits += N - 1;
@@ -2337,6 +2388,7 @@ fn walk<T: Real, Q: Question<T>>(
         receipt,
         left: 0,
         next: Vec::new(),
+        decisions_at_start: k_stats::decisions(),
     };
     let mut deepest = 0;
     while !frontier.is_empty() {
@@ -8549,6 +8601,7 @@ mod wiring_rows {
             super::Budgets {
                 max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 65_536,
+                max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
             },
         );
         (
@@ -10271,6 +10324,7 @@ mod trv_rows {
                 receipt: CellReceipt::default(),
                 left: 0,
                 next: Vec::new(),
+                decisions_at_start: 0,
             };
             let _ =
                 <Bracket as Question<Interval>>::pair(&mut q, &mut walk, task(ca, cb), &wa, &wb);
@@ -10683,6 +10737,7 @@ mod depth_rows {
             budgets: Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 128,
+                max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
             },
         };
         sweep.run(&windows, &windows, true, |_| Err("no witness".to_owned()))
@@ -11038,6 +11093,7 @@ mod depth_rows {
                 budgets: Budgets {
                     max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                     max_cell_pairs: 128,
+                    max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
                 },
             };
             let report: super::BoundReport<()> =
@@ -11252,6 +11308,7 @@ mod depth_rows {
                     budgets: Budgets {
                         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                         max_cell_pairs: 128,
+                        max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
                     },
                 };
                 let report: super::BoundReport<()> =
@@ -11301,6 +11358,7 @@ mod depth_rows {
             budgets: Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 4_096,
+                max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
             },
         };
         let run = |(a, fa): &(Body<f64>, FaceKey),
@@ -11930,6 +11988,7 @@ mod seated_windows {
             budgets: Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 64,
+                max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
             },
         };
         for (azimuth, holds) in [(5.85_f64, false), (6.85, false), (7.3, true)] {
@@ -11955,6 +12014,97 @@ mod seated_windows {
                 report.receipt
             );
         }
+    }
+
+    /// **A walk past its work bound refuses the split it would still make,
+    /// naming the bound** ([`Budgets::max_decisions`]). The seam-crossing
+    /// patch of the row above, its near brick at azimuth 5.85: with no
+    /// decisions to spend, the first split refuses
+    /// [`CellBudget::Decisions`], and the walk takes no more than that one
+    /// level's work. The far brick at 7.3, cleared at the root with no
+    /// split, still holds: the bound is read at a split's admission, as
+    /// the pair budget is, so a walk that splits nothing never meets it.
+    /// Red if the bound is read nowhere (the near brick refuses on some
+    /// other ground, or answers), or before a leaf is decided (the far
+    /// brick refuses).
+    #[test]
+    fn a_walk_past_its_work_bound_refuses_the_split_naming_the_bound() {
+        use crate::clearance::{CellBudget, DEFAULT_MAX_DECISIONS, EngineRefusal};
+        use crate::test_support_fixtures::{CylFrame, brick, cyl_wall_sheet, set_sheet_sense};
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let mut patch = crate::Body::<f64>::new();
+        let face = cyl_wall_sheet(
+            &mut patch,
+            CylFrame::canonical(1.0),
+            (5.8, 6.9),
+            (0.0, 1.0),
+            tol,
+        );
+        set_sheet_sense(&mut patch, face, true, tol);
+        let wall = Side {
+            body: &patch,
+            faces: vec![face],
+        }
+        .windows(Which::First)
+        .unwrap();
+        let sweep = |max_decisions| Sweep {
+            bound: ClearanceBound::at_least(0.2),
+            band,
+            budgets: Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 64,
+                max_decisions,
+            },
+        };
+        let report_at = |azimuth: f64, max_decisions| {
+            let at = Point3::origin() + Vec3::new(azimuth.cos(), azimuth.sin(), 0.0) * 1.05;
+            let near: crate::Body<f64> = brick(
+                (at.x - 0.02, at.x + 0.02),
+                (at.y - 0.02, at.y + 0.02),
+                (0.48, 0.52),
+                tol,
+            );
+            let wn = Side {
+                body: &near,
+                faces: near.faces().map(|(k, _)| k).collect(),
+            }
+            .windows(Which::Second)
+            .unwrap();
+            sweep(max_decisions).run(&wall, &wn, false, |_| Err::<(), _>("no witness".to_owned()))
+        };
+        let near = report_at(5.85, 0);
+        assert!(
+            matches!(
+                near.verdict,
+                super::BoundVerdict::Refused(EngineRefusal::Budget {
+                    stop: CellBudget::Decisions { max_decisions: 0 },
+                    ..
+                })
+            ),
+            "the near brick refuses at the work bound: {:?} {:?}",
+            near.verdict,
+            near.receipt
+        );
+        let near_free = report_at(5.85, DEFAULT_MAX_DECISIONS);
+        assert!(
+            !matches!(
+                near_free.verdict,
+                super::BoundVerdict::Refused(EngineRefusal::Budget {
+                    stop: CellBudget::Decisions { .. },
+                    ..
+                })
+            ),
+            "under the shipped bound the near brick is not stopped by it: {:?}",
+            near_free.verdict
+        );
+        let far = report_at(7.3, 0);
+        assert!(
+            matches!(far.verdict, super::BoundVerdict::Holds),
+            "the far brick, cleared with no split, holds at a bound of zero: {:?} {:?}",
+            far.verdict,
+            far.receipt
+        );
     }
 
     /// **A trimmed face read across a turn sweeps as the placed face does**
@@ -12016,6 +12166,7 @@ mod seated_windows {
             budgets: Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 200_000,
+                max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
             },
         };
         fn windows<'b>(
@@ -12165,6 +12316,7 @@ mod first_finding_rows {
             budgets: Budgets {
                 max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 65_536,
+                max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
             },
         }
     }
@@ -12316,6 +12468,7 @@ mod first_finding_rows {
             },
             left: 0,
             next: Vec::new(),
+            decisions_at_start: 0,
         };
         let task = Task {
             k: 0,
@@ -13277,6 +13430,7 @@ mod floor_rows {
             budgets: Budgets {
                 max_cell_depth: floor,
                 max_cell_pairs: 1 << 16,
+                max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
             },
         };
         let mut offered = Vec::new();
@@ -13544,6 +13698,7 @@ mod pole_part_rows {
             budgets: super::Budgets {
                 max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 65_536,
+                max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
             },
         };
         let shared = [Shared::of(&x.boundary, &y.boundary, false)];
@@ -13574,6 +13729,7 @@ mod pole_part_rows {
             },
             left: 0,
             next: Vec::new(),
+            decisions_at_start: 0,
         };
         let mut t = task(i, j, a, b);
         t.pair.depth = 20;
@@ -14705,6 +14861,7 @@ mod self_join_rows {
             Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: 65_536,
+                max_decisions: crate::clearance::DEFAULT_MAX_DECISIONS,
             },
         );
         println!(

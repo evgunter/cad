@@ -268,6 +268,7 @@ fn injective_on<T: Scalar>(
         budgets: Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: budget,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     };
     let report = sweep.run(
@@ -924,6 +925,7 @@ fn clearance_between_scopes_sharing_an_edge_is_violated_at_zero() {
             budgets: Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: BUDGET,
+                max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
             },
         };
         let mut met = None;
@@ -1175,6 +1177,7 @@ fn crosses_at_both(what: &str, crosses: bool, float: &Body<f64>, interval: &Body
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: 1024,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     for (scalar, report) in [
         ("f64", embedding_within(float, budgets)),
@@ -1365,6 +1368,7 @@ fn embedding<T: Scalar + geom_core::Certifies>(body: &Body<T>) -> topo::clearanc
         Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: BUDGET,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     )
 }
@@ -1498,6 +1502,7 @@ fn embedding_of_finished<T: Scalar + geom_core::Certifies>(
         Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: BUDGET,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     )
 }
@@ -2340,6 +2345,7 @@ fn a_sphere_faces_poses_are_built_once_per_ask() {
         budgets: Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: BUDGET,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     };
     let report = sweep.run(
@@ -2415,6 +2421,7 @@ fn a_lens_of_two_spheres_holds_at_both_scalars_read_in_its_poses() {
             budgets: Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: BUDGET,
+                max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
             },
         };
         let _ = sweep.run(
@@ -6081,6 +6088,7 @@ fn embedding_of_split<T: Scalar + geom_core::Certifies>(
         Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: BUDGET,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     )
 }
@@ -6894,6 +6902,7 @@ fn pair_report<T: Scalar>(
         budgets: Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: budget,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     };
     sweep.run(&window(a), &window(b), true, |_| {
@@ -7218,6 +7227,7 @@ fn wall_against_wall<T: Scalar>(
         budgets: Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: BUDGET,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     };
     let report = sweep.run(
@@ -7344,6 +7354,7 @@ fn wall_against_wall_unwitnessed<T: Scalar>(
         budgets: Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: budget,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     };
     let report = sweep.run(
@@ -7470,6 +7481,7 @@ fn the_walk_reads_its_charts_and_edges_through_their_memos() {
         budgets: Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: 64,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     };
     let _ = sweep.run(
@@ -7584,6 +7596,7 @@ fn door_on<T: Scalar + geom_core::Certifies>(
         Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
             max_cell_pairs: BUDGET,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     );
     match report.verdict {
@@ -7814,6 +7827,7 @@ fn a_four_arc_barrel_holds_at_both_scalars_in_every_pose() {
                 let budgets = Budgets {
                     max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                     max_cell_pairs: BUDGET,
+                    max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
                 };
                 let verdict = embedded(&of, vec![a, b], band(), budgets).verdict;
                 if !matches!(verdict, Embedding::Embedded) {
@@ -8049,6 +8063,7 @@ fn a_support_face_c1_through_a_vertex_at_interval() {
                 Budgets {
                     max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                     max_cell_pairs: BUDGET,
+                    max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
                 },
             )
             .verdict;
@@ -8672,6 +8687,7 @@ fn a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose() {
                     Budgets {
                         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                         max_cell_pairs: BUDGET,
+                        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
                     },
                 );
                 let what = format!("the {alpha}° cone, {op}, {pose}");
@@ -8831,6 +8847,7 @@ fn door<T: Scalar + geom_core::Certifies>(
         Budgets {
             max_cell_depth,
             max_cell_pairs,
+            max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
         },
     );
     assert!(
@@ -8870,6 +8887,7 @@ fn a_body_that_does_not_pass_is_told_the_crossing_in_every_placement_and_never_t
             Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: BUDGET,
+                max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
             },
         );
         match report.verdict {
@@ -9087,6 +9105,7 @@ fn a_metric_bound_reads_a_violation_past_a_refusal() {
             budgets: Budgets {
                 max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
                 max_cell_pairs: BUDGET,
+                max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
             },
         };
         let report = sweep.run(
@@ -9196,6 +9215,7 @@ fn embedding_of<T: Scalar + geom_core::Certifies>(body: &Body<T>) -> topo::clear
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: BUDGET,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     topo::clearance::embedded(
         &geometric(body),
@@ -10520,6 +10540,7 @@ fn embedded_verdict<T: Scalar + geom_core::Certifies>(
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: BUDGET,
+        max_decisions: topo::clearance::DEFAULT_MAX_DECISIONS,
     };
     topo::clearance::embedded(
         &geometric(body),
