@@ -461,3 +461,15 @@ Ev: "1. sounds great! 2. this sounds good; does it have any impact on the demos?
   - **Dispatched concurrently:**
     - two Opus designers on that gap (`~/.local/share/cad-work/end-fork/`; no fork-log row while Fable is out);
     - the dual review of 9514: A on soundness, B on style and reach (`~/.local/share/cad-work/r9514/`).
+- 2026-12-17 — **End-crease fork reconciled; question 4 put on PR 9374** (reports in `~/.local/share/cad-work/end-fork/report-{A,B}.md`).
+  - **What the red rows were:** the lemon/football/spindle reds are a missing spindle means, measured by B (17 latitude joins, 4 cap rims), not a closing crease. That fix went to PR 9514's fix pass along with review A's three MAJORs.
+  - **The design question:** only a crease closing at an end vertex, the fillet mitre.
+  - **Converged after one round:**
+    - an edge is an open cell;
+    - a crease is bounded off zero short of its ends;
+    - a closing end is read one order down (orders one and two, value conceded within ε of the vertex);
+    - the cosine's sign says flat (the edge's) or folded (the vertex's tie).
+    
+    B moved to A on folded ends, and the two mechanisms proved identical (Bernstein identity).
+  - **On PR 9374:** C7 revised (2db3fbdbd9), `[ev]` back on for question 4.
+  - **Filed:** P3 folded-end vertex reading; P3 C2's cone-apex refusal.
