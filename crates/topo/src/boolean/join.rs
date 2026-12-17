@@ -4055,6 +4055,7 @@ fn carried_site_refusal<'s, T: crate::props::AtRestPolicy>(
     move |e| match e {
         geom_brep::SiteRefusal::Escalated(diag) if diag.predicate == Some(SITE_GAP) => {
             let resolution = section.components().iter().try_fold(T::zero(), |rho, c| {
+                // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
                 geom_brep::carrier_resolution::resolution(&c.carrier, c.span.0, c.span.1)
                     .map(|r| rho.max(r))
             });
