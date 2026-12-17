@@ -84,10 +84,11 @@
 //!   or write fields tier 1 does not constrain. **The closure property
 //!   is the claim; a count of the doors is not** — an enumeration
 //!   frozen into this sentence is what rots as doors are added, and
-//!   `review_m1_pr5_internal::every_public_mutation_path_preserves_tier1`
-//!   checks the property against the real surface rather than against
-//!   this list, both spellings included, and a scope opened and never
-//!   closed fails there by name. `ring_move`'s case is the least
+//!   `scripts/gates/mutation-doors.sh` checks the property against the
+//!   real surface rather than against this list, both spellings
+//!   included (a door that does neither says why tier 1 survives it,
+//!   `// tier1: survives — WHY`), and a scope opened and never closed
+//!   fails there by name. `ring_move`'s case is the least
 //!   obvious of the asserting doors: it re-glues the per-shell
 //!   component partition, and the separating-curve argument lives in
 //!   its docs.
