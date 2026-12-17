@@ -1901,10 +1901,22 @@ consults: check 4's fold, `must_carry_over_edge`, the constructors'
 fold, and the first-order readings of the `Intersection` and
 `TangentIntersection` certificates. Stations can refute a class (two
 that disagree bracket an in-band point, above); they never establish
-one for the stretch between them. A crease is an open condition, the
-dihedral's sine bounded away from zero, so a bound on how far the
-faces' normals and the carrier's tangent can turn across a stretch may
-carry a sign read at its end across it. A tangency is a closed
+one for the stretch between them. An edge is an open cell: its contact
+class is a fact of its interior, and its ends are vertices. A crease is
+an open condition, the dihedral's sine of one sign and bounded away
+from zero on every stretch of the edge short of its ends, so a bound on
+how far the faces' normals and the carrier's tangent can turn across a
+stretch may carry a sign read at its end across it. Where the sine
+reaches the band at an end of the edge, that end is read one order
+down, as a side is read at its order of contact: the sine there is
+conceded at the band, as a distance within ε of the vertex, and its
+first order not zero there (one or two) is decided with the crease's
+sign; an end still undecided at order two is unread. The faces then
+close at that vertex: flat where the dihedral's cosine there is
+positive, a smooth point of the body (a fillet's mitre at the corner
+where the top face is tangent to both its cylinders); folded otherwise,
+which is the vertex's tie ([topology.tiers]), read at the vertex and
+not by the edge. A tangency is a closed
 condition, the dihedral held within D1's band, so no rate carried from
 a point establishes it: it is proven only where the two faces' normals
 are compared at points both faces hold exactly by construction, where
@@ -1912,8 +1924,11 @@ their cross product along the carrier, `(N₊ × N₋)·C′`, vanishes
 identically and an enclosure of it decides. The tangency band is the
 same angle at a point and over a stretch. Today's means, chosen by the
 geometry and never by the class the stations read:
-- two analytic faces along a line or conic carrier: `(∇f₊ × ∇f₋)·C′`
-  is a trigonometric polynomial of known degree in the carrier's
+- two analytic faces along a line or conic carrier: `(N₊ × N₋)·C′`,
+  each `N` the face's normal field along the carrier (its implicit
+  gradient where that holds off zero on the edge, or with its vanishing
+  factor divided out where the edge reaches a chart singularity: today a
+  cone's ruling and a spindle's meridian), is a trigonometric polynomial of known degree in the carrier's
   angle, decided over the edge on the half-angle ladder, which also
   gives a mixed edge its exact bracket;
 - an edge that is a row of both faces' spline charts, the two charts
