@@ -11503,6 +11503,8 @@ fn side_of<T: Decide>(
 ) -> Result<Option<(bool, T)>, PcurveCertifyError> {
     if let Sign::Zero = decide(
         "pcurve_iso_boundary",
+        // span-end-gap: chart-domain — the chart coordinate against its domain's low end, metered
+        // at the chart's sup arm; no carrier span
         Margin::metered_sup(w - lo, arm),
         band,
     )
@@ -11512,6 +11514,8 @@ fn side_of<T: Decide>(
     }
     if let Sign::Zero = decide(
         "pcurve_iso_boundary",
+        // span-end-gap: chart-domain — the chart coordinate against its domain's high end, metered
+        // at the chart's sup arm; no carrier span
         Margin::metered_sup(w - hi, arm),
         band,
     )
