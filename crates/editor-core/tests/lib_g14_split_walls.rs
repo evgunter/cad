@@ -443,7 +443,7 @@ fn the_l_split_chain_reports_no_naming_failure() {
         assert!(
             ev.value(id).is_some(),
             "node {id:?} failed: {:?}",
-            ev.nodes.get(&id)
+            ev.stand(id)
         );
     }
 }

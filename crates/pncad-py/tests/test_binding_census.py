@@ -2822,8 +2822,12 @@ NOT_BOUND = {
     # name's text refuses with, its words and place in the message.
     "NameTextError": SHAPE,
     "NodeError": SHAPE,
-    "NodeResult": SHAPE,
-    # A family of members, which is no one value (`NodeResult::Members`),
+    # What stands for a node that built, a value or a family
+    # (`Evaluation::stand`): Python reads a node through
+    # `Evaluation.value`, which answers a value or a family's bodies and
+    # members, never as a result shape of its own.
+    "Stand": SHAPE,
+    # A family of members, which is no one value (`Stand::Family`),
     # and the family of bodies a port of it yields, one place per member
     # (`FamilyResult::bodies`): Python reads a family through a variable's
     # bodies and members, never as a result shape of its own.
@@ -4188,14 +4192,13 @@ MEMBERS_BOUND_AS = {
     "DocEdit::SetStructuralParam": "DocEdit.bind_v_degree_param",
     # THE RUST RUN'S OWN FIELDS, under a Python class that is a different
     # type: `pncad.pyi`'s `Evaluation` is the binding's captured
-    # (document, evaluation) pair. Four of its ten fields carry names
+    # (document, evaluation) pair. Four of its public fields carry names
     # the pair spells anyway (`order`, `recomputed`, `reused`,
     # `part_evaluations`); these are the rest. `prior_refused` is the
     # `PriorRefusal` entry's sentence in `NOT_BOUND` — the fact reaches
     # Python as `reused` being 0 with every node recomputed.
     "Evaluation::document": "Doc.id",
     "Evaluation::prior_refused": "Evaluation.reused",
-    "Evaluation::nodes": "Evaluation.value",
     # The run's variable bindings are what `reading` evaluates over.
     "Evaluation::env": "Evaluation.reading",
     "Evaluation::outcome": "Evaluation.canceled",

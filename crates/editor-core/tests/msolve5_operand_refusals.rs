@@ -24,8 +24,8 @@ use editor_core::Dimension;
 
 use editor_core::{
     CapEnd, Coord, DocumentId, EntityKind, Entry, EvalOptions, Evaluation, Formula, MateFault,
-    MateRef, MateSide, Node, NodeErrorKind, NodeResult, NodeStanding, PartFault, ProductError,
-    ProfileDoc, RecipeNodeId, RoleSeg, SitedFace, StableName, TargetAxis,
+    MateRef, MateSide, Node, NodeErrorKind, NodeStanding, PartFault, ProductError, ProfileDoc,
+    RecipeNodeId, RoleSeg, SitedFace, StableName, TargetAxis,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{insert, len, on_frame, run};
@@ -162,8 +162,8 @@ fn seat(
 /// The placement `mate` refuses with its `on` pose's own refusal, and
 /// that refusal is the selection's.
 fn assert_on_selection_refuses(ev: &Evaluation<f64>, mate: MateRef, what: &str) {
-    let refusal = match ev.result(mate.placement) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
+    let refusal = match crate::fixture::own_failure(ev, mate.placement) {
+        Some(e) => match &e.kind {
             NodeErrorKind::Mate(fault) => match &**fault {
                 MateFault::SideUnevaluated {
                     mate: m,
@@ -174,7 +174,10 @@ fn assert_on_selection_refuses(ev: &Evaluation<f64>, mate: MateRef, what: &str) 
             },
             other => panic!("{what}: expected a mate refusal, got {other:?}"),
         },
-        other => panic!("{what}: expected the placement to fail, got {other:?}"),
+        None => panic!(
+            "{what}: expected the placement to fail, got {:?}",
+            ev.stand(mate.placement)
+        ),
     };
     assert!(
         matches!(refusal, NodeErrorKind::SelectResolve { .. }),
@@ -320,8 +323,8 @@ fn a_poisoned_operand_never_reaches_the_gate() {
     let ev = run(&doc, &opts);
     assert!(
         matches!(
-            ev.result(top),
-            Some(NodeResult::Failed(e)) if matches!(
+            crate::fixture::own_failure(&ev, top),
+            Some(e) if matches!(
                 &e.kind,
                 NodeErrorKind::Part {
                     fault: PartFault::Unresolved { .. },
@@ -330,16 +333,16 @@ fn a_poisoned_operand_never_reaches_the_gate() {
             )
         ),
         "the instance fails in the resolver's own voice: {:?}",
-        ev.result(top)
+        ev.stand(top)
     );
     for (node, what) in [(xf, "the lifted copy"), (pattern, "the family")]
         .into_iter()
         .chain(copies.iter().map(|&c| (c, "a placed copy")))
     {
         assert!(
-            matches!(ev.result(node), Some(NodeResult::Poisoned { .. })),
+            matches!(ev.stand(node), Err(NodeStanding::Poisoned { .. })),
             "{what} is poisoned: {:?}",
-            ev.result(node)
+            ev.stand(node)
         );
     }
     assert!(

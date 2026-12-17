@@ -10,8 +10,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use editor_core::{
-    EntityKey, Entry, EvalOptions, Evaluation, LoopProgram, NameTable, Node, NodeResult,
-    ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName,
+    EntityKey, Entry, EvalOptions, Evaluation, LoopProgram, NameTable, Node, ProfileDoc,
+    ProfileProgram, RecipeNodeId, RoleSeg, StableName,
 };
 
 use crate::corpus;
@@ -95,9 +95,9 @@ fn chamfered(s: f64, all: bool) -> (ProfileDoc, RecipeNodeId) {
 /// entity uniquely: no tie, and no two names for one entity.
 fn named(ev: &Evaluation<f64>, node: RecipeNodeId, what: &str) -> Vec<StableName> {
     assert!(
-        matches!(ev.nodes.get(&node), Some(NodeResult::Ok(_))),
+        ev.usable(node).is_ok(),
         "{what}: the chamfer evaluates, got {:?}",
-        ev.nodes.get(&node)
+        ev.stand(node)
     );
     let t = table(ev, node);
     let mut entities = Vec::new();

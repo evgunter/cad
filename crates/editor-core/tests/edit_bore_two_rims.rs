@@ -8,8 +8,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use editor_core::{
-    EntityKey, Entry, EvalOptions, LoopProgram, NameTable, Node, NodeResult, ProfileDoc,
-    ProfileProgram, RecipeNodeId, RoleSeg, StableName,
+    EntityKey, Entry, EvalOptions, LoopProgram, NameTable, Node, ProfileDoc, ProfileProgram,
+    RecipeNodeId, RoleSeg, StableName,
 };
 
 use crate::corpus;
@@ -112,9 +112,9 @@ fn fillet_both(
 fn assert_two_bands(doc: &ProfileDoc, fillet: RecipeNodeId, what: &str) {
     let ev = fixture::run(doc, &EvalOptions::default());
     assert!(
-        matches!(ev.nodes.get(&fillet), Some(NodeResult::Ok(_))),
+        ev.usable(fillet).is_ok(),
         "{what}: the fillet evaluates, got {:?}",
-        ev.nodes.get(&fillet)
+        ev.stand(fillet)
     );
     let t = table(&ev, fillet);
     let n = |seg: fn(&RoleSeg) -> bool| count(t, seg);
@@ -266,9 +266,9 @@ fn a_band_crossing_a_wall_seams_piece_cites_the_seams_line() {
     let (doc, fillet) = fillet_both(doc, holed, 0.5, 2.5);
     let ev = fixture::run(&doc, &EvalOptions::default());
     assert!(
-        matches!(ev.nodes.get(&fillet), Some(NodeResult::Ok(_))),
+        ev.usable(fillet).is_ok(),
         "the fillet evaluates, got {:?}",
-        ev.nodes.get(&fillet)
+        ev.stand(fillet)
     );
     let crossed: Vec<StableName> = table(&ev, fillet)
         .iter()

@@ -17,8 +17,8 @@
 use crate::blocks::{block, block_on};
 use crate::fixture::{self, insert, len, plane_on};
 use editor_core::{
-    Bodies, BodyRead, EntityKey, Entry, Evaluation, Node, NodeResult, Operand, ProfileDoc,
-    RecipeNodeId, StableName,
+    Bodies, BodyRead, EntityKey, Entry, Evaluation, Node, Operand, ProfileDoc, RecipeNodeId,
+    StableName,
 };
 use geom_core::{Interval, Point3, Tol};
 use topo::{Backing, Cell};
@@ -127,10 +127,7 @@ fn refusal<T: geom_core::Decide + topo::AtRestPolicy>(
     ev: &Evaluation<T>,
     id: RecipeNodeId,
 ) -> Option<String> {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Failed(e)) => Some(format!("{:?}", e.kind)),
-        _ => None,
-    }
+    crate::fixture::own_failure(ev, id).map(|e| format!("{:?}", e.kind))
 }
 
 /// `id`'s output `port` at f64, or its refusal.

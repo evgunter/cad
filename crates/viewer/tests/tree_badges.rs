@@ -19,7 +19,7 @@
 use crate::common;
 use pncad::document::Bodies;
 
-use pncad::document::{CancelToken, EvalOptions, NodeResult, evaluate};
+use pncad::document::{CancelToken, EvalOptions, evaluate};
 use pncad::geom_core::Tol;
 use viewer::frame::Tone;
 use viewer::session::{DocSession, SessionOp};
@@ -44,7 +44,7 @@ fn a_failing_document_renders_failed_and_poisoned_from_the_typed_payloads() {
     // The failure.line is the payload's, not this crate's: it must be
     // byte-identical to the shipped error's own rendering.
     let evaluation = session.evaluation().expect("a result landed");
-    let Some(NodeResult::Failed(error)) = evaluation.result(extrude) else {
+    let Some(error) = own_failure(evaluation, extrude) else {
         panic!("the evaluation should report the extrude as failed");
     };
     assert_eq!(
@@ -344,13 +344,12 @@ fn two_faults_in_succession_on_one_placement_never_serve_a_stale_one() {
     let bench = common::asm::bench("badge-succession", tol);
     let mut session = common::asm::open_bench(&bench, tol);
     common::asm::unpin(&mut session, bench.shelf_i);
-    let fault = |session: &DocSession| match session
-        .evaluation_arc()
-        .expect("a result landed")
-        .result(bench.shelf_i)
-    {
-        Some(NodeResult::Failed(err)) => format!("{:?}", err.kind),
-        other => panic!("the shelf refuses, got {other:?}"),
+    let fault = |session: &DocSession| {
+        let ev = session.evaluation_arc().expect("a result landed");
+        match own_failure(ev, bench.shelf_i) {
+            Some(err) => format!("{:?}", err.kind),
+            None => panic!("the shelf refuses, got {:?}", ev.stand(bench.shelf_i)),
+        }
     };
 
     let first = common::commit_mate_after_into(
@@ -386,9 +385,9 @@ fn two_faults_in_succession_on_one_placement_never_serve_a_stale_one() {
     session.pump();
     let ev = session.evaluation_arc().expect("a result landed");
     assert!(
-        matches!(ev.result(bench.shelf_i), Some(NodeResult::Ok(_))),
+        ev.usable(bench.shelf_i).is_ok(),
         "repaired: {:?}",
-        ev.result(bench.shelf_i)
+        ev.stand(bench.shelf_i)
     );
     assert!(
         ev.recomputed >= 1,
@@ -428,13 +427,12 @@ fn a_union_over_a_chained_copy_points_at_the_refused_placement() {
     // mate reads, and the union through the shelf too.
     let (_, ev) = session.landed_pair().expect("landed");
     assert_eq!(
-        ev.result(bench.post_b)
-            .and_then(NodeResult::poisoned_through),
+        poisoned_through(ev, bench.post_b),
         Some(bench.shelf_i),
         "the evaluation poisons the chained copy through the refused shelf"
     );
     assert_eq!(
-        ev.result(boolean).and_then(NodeResult::poisoned_through),
+        poisoned_through(ev, boolean),
         Some(bench.shelf_i),
         "and the union through its nearest failed input"
     );
@@ -824,7 +822,7 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
             Some(ValuePayload::Boolean(BooleanValue::Empty))
         ),
         "the fixture's blocks do not meet: {:?}",
-        ev.result(apart)
+        ev.stand(apart)
     );
     let row = common::row_of(&rows, apart);
     assert!(matches!(row.status, RowStatus::Ok), "{row:?}");
@@ -904,7 +902,7 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
             })
         ),
         "the fixture's tool plane clears the block: {:?}",
-        ev.result(split)
+        ev.stand(split)
     );
     assert_eq!(
         common::row_of(&rows, split).readout,
@@ -935,7 +933,7 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
             Some(ValuePayload::Boolean(BooleanValue::Body { .. }))
         ),
         "the subtract leaves the block: {:?}",
-        ev.result(kept)
+        ev.stand(kept)
     );
     assert_eq!(
         common::row_of(&rows, kept).readout,
@@ -951,7 +949,7 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
             })
         ),
         "the tool plane cuts the block: {:?}",
-        ev.result(halved)
+        ev.stand(halved)
     );
     assert_eq!(
         common::row_of(&rows, halved).readout,
@@ -975,7 +973,7 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
             raised(id),
             Some((arm, input)),
             "the fixture raises {arm}: {:?}",
-            ev.result(id)
+            ev.stand(id)
         );
         let failed = common::row_of(&rows, id);
         assert!(
@@ -1333,4 +1331,27 @@ fn a_held_pick_on_a_feature_an_undo_took_away_reads_as_gone() {
         !said.contains("never minted") && !said.contains("Recourse"),
         "no false history and no recourse: {said}"
     );
+}
+
+/// **The error `id` itself failed with**: `Some` exactly where its
+/// standing is `Failed` (a poisoned node's cause is its ancestor's).
+fn own_failure(
+    ev: &pncad::document::Evaluation<f64>,
+    id: pncad::document::RecipeNodeId,
+) -> Option<&pncad::document::NodeError> {
+    match ev.usable(id) {
+        Err(pncad::document::NodeStanding::Failed { .. }) => ev.node_error(id),
+        _ => None,
+    }
+}
+
+/// The nearest failed ancestor `id` is poisoned through, if it is.
+fn poisoned_through(
+    ev: &pncad::document::Evaluation<f64>,
+    id: pncad::document::RecipeNodeId,
+) -> Option<pncad::document::RecipeNodeId> {
+    match ev.usable(id) {
+        Err(pncad::document::NodeStanding::Poisoned { through, .. }) => Some(through),
+        _ => None,
+    }
 }

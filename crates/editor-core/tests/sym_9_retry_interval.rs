@@ -59,7 +59,7 @@ use std::time::Instant;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
-use editor_core::{CancelToken, EvalOptions, NodeResult, ProfileDoc, evaluate};
+use editor_core::{CancelToken, EvalOptions, ProfileDoc, evaluate};
 use geom_core::sym::report::{
     DecisionShape, ShapeOutcome, name_param, start_shape_report, take_shape_report,
 };
@@ -223,7 +223,7 @@ fn replay_at(
         let ev: editor_core::Evaluation<geom_core::Sym<geom_core::Interval>> =
             evaluate(doc, None, &CancelToken::new(), &opts, tol);
         ev.order.iter().for_each(|id| {
-            if let Some(NodeResult::Failed(e)) = ev.result(*id) {
+            if let Some(e) = crate::fixture::own_failure(&ev, *id) {
                 println!("   (node {} refused — {})", id.0, e.kind);
             }
         });

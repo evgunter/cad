@@ -22,9 +22,9 @@ use crate::fixture::{Recorder, len};
 
 use editor_core::{
     CancelToken, Denotation, DocEdit, EditError, EntityKey, EntityKind, Entry, EvalOptions,
-    Evaluation, Formula, Node, NodeError, NodeErrorKind, NodeResult, Operand, ProfileDoc,
-    RecipeNodeId, ResolveError, RoleSeg, SlotId, SplitHalf, SplitSide, StableName, ValuePayload,
-    VarId, all_edges, apply, denotation, evaluate, product,
+    Evaluation, Formula, Node, NodeError, NodeErrorKind, Operand, ProfileDoc, RecipeNodeId,
+    ResolveError, RoleSeg, SlotId, SplitHalf, SplitSide, StableName, ValuePayload, VarId,
+    all_edges, apply, denotation, evaluate, product,
 };
 use geom_core::{Dual, Tol};
 use topo::{Body, BooleanResult, transform_rigid};
@@ -131,9 +131,9 @@ fn instances(ev: &Evaluation<f64>, pattern: RecipeNodeId) -> Vec<Arc<topo::AtRes
 }
 
 fn error_of(ev: &Evaluation<f64>, id: RecipeNodeId) -> &NodeErrorKind {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Failed(NodeError { kind, .. })) => kind,
-        other => panic!("node {} must fail typed, got {other:?}", id.0),
+    match crate::fixture::own_failure(ev, id) {
+        Some(NodeError { kind, .. }) => kind,
+        None => panic!("node {} must fail typed, got {:?}", id.0, ev.stand(id)),
     }
 }
 
@@ -535,7 +535,7 @@ fn a4_every_refusal_is_typed() {
             Some(ValuePayload::Boolean(editor_core::BooleanValue::Empty))
         ),
         "a placement of the empty side is ∅: {:?}",
-        ev.result(above)
+        ev.stand(above)
     );
     assert!(
         ev.value(below).is_some(),

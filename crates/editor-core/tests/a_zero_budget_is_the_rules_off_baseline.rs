@@ -21,7 +21,9 @@ use std::sync::Arc;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::SymbolicDials;
-use editor_core::{CancelToken, EvalOptions, Evaluation, NodeResult, ProfileDoc, evaluate};
+use editor_core::{
+    CancelToken, EvalOptions, Evaluation, NodeStanding, ProfileDoc, Stand, evaluate,
+};
 use geom_core::{Interval, Sym, Tol};
 
 /// `doc` over its whole analysed box.
@@ -39,12 +41,15 @@ fn over(doc: &ProfileDoc) -> EvalOptions {
 fn decided<T: topo::AtRestPolicy + geom_core::Decide>(ev: &Evaluation<T>) -> Vec<String> {
     ev.order
         .iter()
-        .map(|id| match ev.result(*id) {
-            Some(NodeResult::Ok(v)) => format!("ok {:?} {:?}", v.verdicts, v.escalations),
-            Some(NodeResult::Members(_)) => "members".to_owned(),
-            Some(NodeResult::Failed(e)) => format!("failed {} {:?}", e.kind, e.escalations),
-            Some(NodeResult::Poisoned { through }) => format!("poisoned {through:?}"),
-            None => "none".to_owned(),
+        .map(|id| match ev.stand(*id) {
+            Ok(Stand::Value(v)) => format!("ok {:?} {:?}", v.verdicts, v.escalations),
+            Ok(Stand::Family(_)) => "members".to_owned(),
+            Err(NodeStanding::Failed { .. }) => {
+                let e = crate::fixture::own_failure(ev, *id).expect("a failed node's own error");
+                format!("failed {} {:?}", e.kind, e.escalations)
+            }
+            Err(NodeStanding::Poisoned { through, .. }) => format!("poisoned {through:?}"),
+            Err(_) => "none".to_owned(),
         })
         .collect()
 }

@@ -150,9 +150,9 @@ pub use eval::{
     Citing, ContentBits, ContentKey, DECLARE_A_CUSP, DEFAULT_MEMBER_BUDGET, DirectionRefusal,
     Epoch, EvalCounters, EvalOptions, EvalOutcome, EvalScalar, Evaluation, Failure, FailureLever,
     FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, NamingKey, NaryAt, NodeError,
-    NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, NotNamed,
-    PartFault, PathPlace, PathSweepRefusal, Piece, Pieces, PoseValue, ProfileLane, ProfilePieces,
-    Site, SiteEntry, SiteName, SiteOn, SiteOperand, SplitSide, StoodBy, Stop, Stopped,
+    NodeErrorClass, NodeErrorKind, NodeRefusal, NodeStanding, NodeValue, NotNamed, PartFault,
+    PathPlace, PathSweepRefusal, Piece, Pieces, PoseValue, ProfileLane, ProfilePieces, Site,
+    SiteEntry, SiteName, SiteOn, SiteOperand, SplitSide, Stand, StoodBy, Stop, Stopped,
     ValuePayload, WrittenLoop, WrittenLoops, WrittenPlace, WrittenUnits, evaluate,
     failure_notation, traced_faces,
 };

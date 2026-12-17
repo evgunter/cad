@@ -24,7 +24,7 @@ use editor_core::range::{
 };
 use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, Node, NodeResult, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SpokenNode,
+    LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId, SpokenNode,
     StableName, VarName, evaluate,
 };
 
@@ -235,10 +235,9 @@ fn f64_run(doc: &ProfileDoc) -> Evaluation<f64> {
 }
 
 fn failing(ev: &Evaluation<f64>) -> BTreeSet<RecipeNodeId> {
-    ev.nodes
-        .iter()
-        .filter(|(_, r)| matches!(r, NodeResult::Failed(_)))
-        .map(|(id, _)| *id)
+    ev.stands()
+        .filter(|(_, r)| matches!(r, Err(NodeStanding::Failed { .. })))
+        .map(|(id, _)| id)
         .collect()
 }
 
@@ -268,27 +267,26 @@ fn standings_and_names(
     BTreeMap<RecipeNodeId, BTreeSet<StableName>>,
 ) {
     let standings = ev
-        .nodes
-        .iter()
+        .stands()
         .map(|(id, r)| {
             (
-                *id,
+                id,
                 match r {
-                    NodeResult::Ok(_) | NodeResult::Members(_) => "ok",
-                    NodeResult::Failed(_) => "failed",
-                    NodeResult::Poisoned { .. } => "poisoned",
+                    Ok(_) => "ok",
+                    Err(NodeStanding::Failed { .. }) => "failed",
+                    Err(NodeStanding::Poisoned { .. }) => "poisoned",
+                    Err(other) => unreachable!("a held entry stands as {other:?}"),
                 },
             )
         })
         .collect();
     let names = ev
-        .nodes
-        .iter()
+        .stands()
         .filter_map(|(id, r)| {
-            r.value().map(|_| {
-                let tables = crate::fixture::tables(ev, *id);
+            r.ok().and_then(editor_core::Stand::value).map(|_| {
+                let tables = crate::fixture::tables(ev, id);
                 (
-                    *id,
+                    id,
                     tables
                         .into_iter()
                         .flat_map(|t| t.iter())

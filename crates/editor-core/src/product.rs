@@ -544,8 +544,9 @@ pub(crate) fn node_sources<T: topo::AtRestPolicy + Decide>(
         Err(standing) => standing,
     };
     let Some(Ok(bodies)) = ev
-        .result(node)
-        .and_then(crate::eval::NodeResult::family)
+        .stand(node)
+        .ok()
+        .and_then(crate::eval::Stand::family)
         .map(|family| family.bodies_of_family())
     else {
         return Err(standing);
@@ -984,7 +985,7 @@ pub fn assemble_gathers<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     doc.ids()
         .into_iter()
         .filter_map(|id| {
-            let carry = evaluation.result(id)?.carry()?;
+            let carry = evaluation.stand(id).ok()?.carry();
             Some((id, doc.output(id, 0)?, carry))
         })
         .flat_map(|(id, var, carry)| {
@@ -1436,8 +1437,9 @@ fn gather<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     // A family evaluated once per member is read as the family of bodies
     // its port yields, through the one door (D10 `[repetition]`).
     let mut product = match evaluation
-        .result(node)
-        .and_then(crate::eval::NodeResult::family)
+        .stand(node)
+        .ok()
+        .and_then(crate::eval::Stand::family)
     {
         Some(family) => gather_family(doc, tol, (node, var, port), family)?,
         None => gather_value(doc, evaluation, tol, (node, var, port))?,
@@ -1644,13 +1646,8 @@ fn picked<'e, P, T: Decide + AtRestPolicy>(
         .filter(|&node| doc.node(node).is_some())
         .ok_or_else(stranded)?;
     // A value's pieces, or a family's (its members' together).
-    evaluation.built(node).map_err(ProductError::Read)?;
-    let holder = evaluation
-        .result(node)
-        .unwrap_or_else(|| unreachable!("{node:?} is built, so it has a result"));
-    let (Some(carry), Some(record)) = (holder.carry(), holder.sym()) else {
-        unreachable!("{node:?} is built, so it carries and holds a record")
-    };
+    let holder = evaluation.stand(node).map_err(ProductError::Read)?;
+    let (carry, record) = (holder.carry(), holder.sym());
     let mut pieces = carry.pieces.as_deref();
     let mut reached = None;
     for &step in &path {

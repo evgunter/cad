@@ -1781,8 +1781,9 @@ pub(crate) fn door_rows<P: crate::ProfilePayload, T: crate::mate::SolveScalar + 
     ev.order
         .iter()
         .filter_map(|&node| {
-            ev.result(node)
-                .and_then(crate::eval::NodeResult::coincidences)
+            ev.stand(node)
+                .ok()
+                .map(crate::eval::Stand::coincidences)
                 .map(|coincidences| {
                     (
                         node,
@@ -1845,7 +1846,7 @@ pub(crate) fn carried_coincidences<T: topo::AtRestPolicy + Decide>(
     for carry in ev
         .order
         .iter()
-        .filter_map(|&node| ev.result(node).and_then(crate::eval::NodeResult::carry))
+        .filter_map(|&node| ev.stand(node).ok().map(crate::eval::Stand::carry))
     {
         at_rest::once_per_part_row(&mut rows, carry.findings.coincidences.iter().cloned());
     }

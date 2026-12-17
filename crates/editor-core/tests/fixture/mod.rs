@@ -2150,7 +2150,7 @@ pub fn built_bits(ev: &Evaluation<f64>, id: RecipeNodeId) -> String {
         Some(editor_core::ValuePayload::Boolean(editor_core::BooleanValue::Body {
             body, ..
         })) => format!("{body:?}"),
-        other => panic!("{id:?} built no body: {other:?} / {:?}", ev.nodes.get(&id)),
+        other => panic!("{id:?} built no body: {other:?} / {:?}", ev.stand(id)),
     }
 }
 
@@ -3420,7 +3420,7 @@ pub fn ename(node: RecipeNodeId, seg: RoleSeg) -> StableName {
 /// instead.
 pub fn table(ev: &Evaluation<f64>, id: RecipeNodeId) -> &NameTable {
     ev.table_at(id)
-        .unwrap_or_else(|| panic!("node {id:?} has no one table: {:?}", ev.nodes.get(&id)))
+        .unwrap_or_else(|| panic!("node {id:?} has no one table: {:?}", ev.stand(id)))
 }
 
 /// **The read `name` is read in where it was minted**: the one named
@@ -3548,7 +3548,7 @@ pub fn half(ev: &Evaluation<f64>, split: RecipeNodeId, half: editor_core::SplitH
         .unwrap_or_else(|| {
             panic!(
                 "split {split:?} has no {half:?} table: {:?}",
-                ev.nodes.get(&split)
+                ev.stand(split)
             )
         })
 }
@@ -3970,8 +3970,8 @@ pub fn assert_copies_rows_alone(doc: &ProfileDoc, ev: &editor_core::Evaluation<f
 pub fn assert_no_nested_merged<T: topo::AtRestPolicy + geom_core::Decide>(
     ev: &editor_core::Evaluation<T>,
 ) {
-    for id in ev.nodes.keys() {
-        for (name, _) in tables(ev, *id).into_iter().flat_map(NameTable::iter) {
+    for (id, _) in ev.stands() {
+        for (name, _) in tables(ev, id).into_iter().flat_map(NameTable::iter) {
             let nested = merged_sets(name)
                 .into_iter()
                 .flat_map(|set| set.iter())
@@ -4558,11 +4558,23 @@ pub fn clearance(
 /// nothing to read, and a row reads the rungs below them.
 #[must_use]
 pub fn silent(mut ev: editor_core::Evaluation<f64>) -> editor_core::Evaluation<f64> {
-    for result in ev.nodes.values_mut() {
-        if let editor_core::NodeResult::Ok(v) = result {
-            v.verdicts = std::sync::Arc::new(Vec::new());
-            v.marks = std::sync::Arc::new(Vec::new());
-        }
+    for (_, v) in ev.values_mut() {
+        v.verdicts = std::sync::Arc::new(Vec::new());
+        v.marks = std::sync::Arc::new(Vec::new());
     }
     ev
+}
+
+/// **The error `id` itself failed with**: `Some` exactly where its
+/// standing is [`editor_core::NodeStanding::Failed`] — a poisoned node's
+/// cause is its ancestor's ([`editor_core::Evaluation::node_error`]),
+/// and is not its own.
+pub fn own_failure<T: topo::AtRestPolicy + geom_core::Decide>(
+    ev: &editor_core::Evaluation<T>,
+    id: RecipeNodeId,
+) -> Option<&editor_core::NodeError> {
+    match ev.usable(id) {
+        Err(editor_core::NodeStanding::Failed { .. }) => ev.node_error(id),
+        _ => None,
+    }
 }

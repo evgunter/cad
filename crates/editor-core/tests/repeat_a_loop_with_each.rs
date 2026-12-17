@@ -15,9 +15,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::fixture::{self, insert, len};
 use editor_core::{
     Dimension, DocEdit, EditError, Evaluation, FreeValue, FreeVar, LoopProgram, Node,
-    NodeErrorKind, NodeResult, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramRefusal,
-    RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, StepArg,
-    StraySeat, ValuePayload, VarDecl, VarId, VarName, resolve,
+    NodeErrorKind, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramRefusal, RecipeNodeId,
+    Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, StepArg, StraySeat,
+    ValuePayload, VarDecl, VarId, VarName, resolve,
 };
 use geom_core::Tol;
 
@@ -163,7 +163,7 @@ fn hole_walls(ev: &Evaluation<f64>, p: &Plate) -> BTreeMap<u32, StableName> {
 fn loops_of(ev: &Evaluation<f64>, profile: RecipeNodeId) -> usize {
     match &ev
         .value(profile)
-        .unwrap_or_else(|| panic!("the profile is one value: {:?}", ev.result(profile)))
+        .unwrap_or_else(|| panic!("the profile is one value: {:?}", ev.stand(profile)))
         .payload
     {
         ValuePayload::Profile(p) => p.validated.loops().len(),
@@ -180,9 +180,12 @@ fn a_block_of_holes_is_one_profile_holding_every_copy() {
     let p = plate(6);
     let ev = run(&p.doc);
     assert!(
-        ev.result(p.profile).and_then(NodeResult::members).is_none(),
+        ev.stand(p.profile)
+            .ok()
+            .and_then(editor_core::Stand::family)
+            .is_none(),
         "the profile is not a family: {:?}",
-        ev.result(p.profile)
+        ev.stand(p.profile)
     );
     assert_eq!(loops_of(&ev, p.profile), 7, "the plate and six holes");
     assert!(
@@ -191,7 +194,7 @@ fn a_block_of_holes_is_one_profile_holding_every_copy() {
             Some(ValuePayload::Body(_))
         ),
         "the extrude is one body: {:?}",
-        ev.result(p.ext)
+        ev.stand(p.ext)
     );
     let walls = hole_walls(&ev, &p);
     assert_eq!(
@@ -285,7 +288,7 @@ fn a_count_of_zero_is_the_plain_plate() {
             Some(ValuePayload::Body(_))
         ),
         "the extrude is one body: {:?}",
-        after.result(p.ext)
+        after.stand(p.ext)
     );
     assert!(hole_walls(&after, &p).is_empty(), "no hole is named");
     let new = RunCtx {
@@ -318,11 +321,7 @@ fn a_count_that_does_not_evaluate_refuses_naming_the_index() {
     )
     .0;
     let ev = run(&gone);
-    match ev
-        .result(p.profile)
-        .and_then(|r| r.error())
-        .map(|e| &e.kind)
-    {
+    match crate::fixture::own_failure(&ev, p.profile).map(|e| &e.kind) {
         Some(NodeErrorKind::IndexCount { index, .. }) => {
             assert_eq!(*index, p.k, "the refusal names k");
         }
@@ -355,10 +354,12 @@ fn a_bolt_reading_the_same_index_is_a_family_on_the_holes() {
     );
     let doc = fixture::yielded(doc, pin);
     let ev = run(&doc);
-    let members = ev
-        .result(bolt)
-        .and_then(NodeResult::members)
-        .expect("the bolt is a family");
+    let members = &ev
+        .stand(bolt)
+        .ok()
+        .and_then(editor_core::Stand::family)
+        .expect("the bolt is a family")
+        .members;
     assert_eq!(members.members.len(), 6, "one bolt per member");
     // Each hole's vertices, keyed by the member its pieces name.
     let holes: BTreeMap<u32, Vec<geom_core::Point2<f64>>> =
@@ -411,12 +412,13 @@ fn a_bolt_reading_the_same_index_is_a_family_on_the_holes() {
     .0;
     let ev = run(&zero);
     assert_eq!(
-        ev.result(bolt)
-            .and_then(NodeResult::members)
-            .map(|m| m.members.len()),
+        ev.stand(bolt)
+            .ok()
+            .and_then(editor_core::Stand::family)
+            .map(|f| f.members.members.len()),
         Some(0),
         "at zero the bolt family is empty: {:?}",
-        ev.result(bolt)
+        ev.stand(bolt)
     );
 }
 
@@ -616,9 +618,10 @@ fn a_profile_with_no_block_reading_the_index_is_a_family() {
     let doc = fixture::yielded(doc, ext);
     let ev = run(&doc);
     assert_eq!(
-        ev.result(profile)
-            .and_then(NodeResult::members)
-            .map(|m| m.members.len()),
+        ev.stand(profile)
+            .ok()
+            .and_then(editor_core::Stand::family)
+            .map(|f| f.members.members.len()),
         Some(3),
         "one profile per member"
     );
@@ -806,7 +809,7 @@ fn two_programs_drawing_alike_from_different_blocks_key_apart() {
     let key = |doc: &ProfileDoc| {
         let ev = run(doc);
         ev.value(profile)
-            .unwrap_or_else(|| panic!("the profile evaluates: {:?}", ev.result(profile)))
+            .unwrap_or_else(|| panic!("the profile evaluates: {:?}", ev.stand(profile)))
             .content_key
     };
     assert_ne!(key(&doc), key(&swapped), "the map moves the key");
@@ -863,8 +866,8 @@ fn a_validation_refusal_names_each_loops_written_loop_and_member() {
         radius: len(1.5),
     });
     let ev = run(&p.doc);
-    let Some(NodeResult::Failed(err)) = ev.result(p.profile) else {
-        panic!("overlapping holes refuse: {:?}", ev.result(p.profile))
+    let Some(err) = crate::fixture::own_failure(&ev, p.profile) else {
+        panic!("overlapping holes refuse: {:?}", ev.stand(p.profile))
     };
     let NodeErrorKind::RepeatedProfile { at, .. } = &err.kind else {
         panic!("refused as a repeated profile: {:?}", err.kind)
@@ -931,12 +934,12 @@ fn deleting_the_index_leaves_the_block_unresolved() {
     )
     .0;
     let ev = run(&doc);
-    match ev.result(p.profile) {
-        Some(NodeResult::Failed(err)) => match &err.kind {
+    match crate::fixture::own_failure(&ev, p.profile) {
+        Some(err) => match &err.kind {
             NodeErrorKind::IndexCount { index, .. } => assert_eq!(*index, p.k),
             other => panic!("refused naming the index: {other:?}"),
         },
-        other => panic!("the block is unresolved: {other:?}"),
+        None => panic!("the block is unresolved: {:?}", ev.stand(p.profile)),
     }
 }
 

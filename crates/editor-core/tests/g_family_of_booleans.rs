@@ -10,8 +10,8 @@ use crate::blocks::{block, block_on};
 use crate::fixture::{self, insert, is_empty};
 use editor_core::{
     Bodies, BodyRead, BooleanValue, EntityKey, Entry, Evaluation, Formula, InterrogateError,
-    MemberAt, Node, NodeResult, Operand, PinRefusal, ProfileDoc, RecipeNodeId, RoleSeg, StableName,
-    TargetAxis, ValuePayload,
+    MemberAt, Node, Operand, PinRefusal, ProfileDoc, RecipeNodeId, RoleSeg, StableName, TargetAxis,
+    ValuePayload,
 };
 use geom_core::Tol;
 
@@ -25,7 +25,7 @@ fn body(ev: &Evaluation<f64>, id: RecipeNodeId) -> &topo::Body<f64> {
         Some(ValuePayload::Body(b) | ValuePayload::Boolean(BooleanValue::Body { body: b, .. })) => {
             b.body()
         }
-        _ => panic!("{id:?} is no body: {:?}", ev.result(id)),
+        _ => panic!("{id:?} is no body: {:?}", ev.stand(id)),
     }
 }
 
@@ -43,7 +43,7 @@ fn span(body: &topo::Body<f64>) -> (f64, f64) {
 fn span_in(ev: &Evaluation<f64>, id: RecipeNodeId, at: RecipeNodeId) -> (f64, f64) {
     let framed = |id| match ev.value(id).map(|v| v.payload.one_body()) {
         Some(Some(Some(b))) => b,
-        _ => panic!("{id:?} is no body: {:?}", ev.result(id)),
+        _ => panic!("{id:?} is no body: {:?}", ev.stand(id)),
     };
     let (held, reference) = (framed(id), framed(at));
     let motion = reference.relative(held).expect("one space");
@@ -133,7 +133,7 @@ fn a_family_of_boolean_results_reads_whole_and_by_index() {
     assert!(
         fixture::gathered(&ev, cut).len() == 3,
         "the cut is a family of three bodies: {:?}",
-        ev.result(cut)
+        ev.stand(cut)
     );
     for (what, id) in [("union", union), ("spelled union", spelled)] {
         let fused = body(&ev, id);
@@ -143,7 +143,7 @@ fn a_family_of_boolean_results_reads_whole_and_by_index() {
     assert!(
         ev.value(assemble).is_some(),
         "the assemble takes the family: {:?}",
-        ev.result(assemble)
+        ev.stand(assemble)
     );
     assert_eq!(
         body(&ev, holed).faces().count(),
@@ -203,7 +203,7 @@ fn a_family_with_an_empty_member_reads_by_its_algebra_whole_and_by_index() {
     assert!(
         matches!(fixture::gathered(&ev, cut)[..], [Some(_), None, Some(_)]),
         "the cut is a family of bodies with member 1 empty: {:?}",
-        ev.result(cut)
+        ev.stand(cut)
     );
     let k = doc.var_named("k").unwrap();
     let [union, spelled, intersect, assemble] = whole;
@@ -223,7 +223,7 @@ fn a_family_with_an_empty_member_reads_by_its_algebra_whole_and_by_index() {
     assert!(
         is_empty(&ev, intersect),
         "an intersect with an empty member is empty: {:?}",
-        ev.result(intersect)
+        ev.stand(intersect)
     );
     // Each name with the place of the body it names: member 2's body
     // stands at place 2, past the empty member's, not at 1.
@@ -265,7 +265,7 @@ fn a_family_with_an_empty_member_reads_by_its_algebra_whole_and_by_index() {
             Some(ValuePayload::Boolean(BooleanValue::Empty))
         ),
         "member 1 placed is the empty value: {:?}",
-        ev.result(empty)
+        ev.stand(empty)
     );
     assert_eq!(
         span_in(&ev, less_empty, union),
@@ -275,7 +275,7 @@ fn a_family_with_an_empty_member_reads_by_its_algebra_whole_and_by_index() {
     assert!(
         is_empty(&ev, empty_less),
         "the empty member less member 0 is empty: {:?}",
-        ev.result(empty_less)
+        ev.stand(empty_less)
     );
 }
 
@@ -314,7 +314,7 @@ fn an_intersect_over_a_family_with_an_empty_member_is_empty_though_the_rest_over
     assert!(
         matches!(fixture::gathered(&ev, cut)[..], [None, Some(_), Some(_)]),
         "member 0 is ∅, members 1 and 2 bodies: {:?}",
-        ev.result(cut)
+        ev.stand(cut)
     );
     assert_eq!(
         body(&ev, rest).solids().count(),
@@ -325,7 +325,7 @@ fn an_intersect_over_a_family_with_an_empty_member_is_empty_though_the_rest_over
         assert!(
             is_empty(&ev, id),
             "the intersect of the family {what} is ∅: {:?}",
-            ev.result(id)
+            ev.stand(id)
         );
     }
 }
@@ -345,9 +345,9 @@ fn a_family_with_an_empty_member_is_its_bodies_at_the_interrogators_and_in_the_p
     let (doc, _) = fixture::place_each(doc, cut);
     let ev = run(&doc);
     assert!(
-        matches!(ev.result(cut), Some(NodeResult::Members(family)) if family.of_bodies()),
+        matches!(ev.stand(cut), Ok(editor_core::Stand::Family(family)) if family.of_bodies()),
         "a family with an empty member is a family of bodies: {:?}",
-        ev.result(cut)
+        ev.stand(cut)
     );
     let var = doc.output(cut, 0).expect("the cut defines its output");
     let read = |i| ev.read_body(var, i).expect("the cut stands");
@@ -549,9 +549,9 @@ fn a_family_every_member_of_which_is_empty_is_an_empty_product() {
     let (doc, _) = fixture::place_each(doc, cut);
     let ev = run(&doc);
     assert!(
-        matches!(ev.result(cut), Some(NodeResult::Members(family)) if family.of_bodies()),
+        matches!(ev.stand(cut), Ok(editor_core::Stand::Family(family)) if family.of_bodies()),
         "an all-empty family is a family of bodies: {:?}",
-        ev.result(cut)
+        ev.stand(cut)
     );
     assert!(
         matches!(fixture::gathered(&ev, cut)[..], [None, None, None]),

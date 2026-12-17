@@ -121,17 +121,15 @@ pub(crate) fn verdicts(ev: &Evaluation<f64>, assertion: RecipeNodeId) -> Vec<boo
     };
     // A per-member assertion is no one value: its members are its
     // result's.
-    let Some(result) = ev.result(assertion) else {
-        return vec![false];
-    };
-    match (result.members(), result.value()) {
-        (Some(family), _) => family
+    match ev.stand(assertion) {
+        Ok(editor_core::Stand::Family(family)) => family
+            .members
             .members
             .iter()
             .map(|(_, m)| holds(&m.payload))
             .collect(),
-        (None, Some(value)) => vec![holds(&value.payload)],
-        (None, None) => vec![false],
+        Ok(editor_core::Stand::Value(value)) => vec![holds(&value.payload)],
+        Err(_) => vec![false],
     }
 }
 

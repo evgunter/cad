@@ -9,8 +9,7 @@ use editor_core::AuthoredNode;
 
 use editor_core::{
     CancelToken, DocEdit, EntityKind, Entry, EvalOptions, LoopProgram, Node, NodeErrorKind,
-    NodeResult, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SlotId, StableName, apply,
-    evaluate,
+    ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SlotId, StableName, apply, evaluate,
 };
 use geom_core::Tol;
 use topo::ShellError;
@@ -28,16 +27,16 @@ fn blank_of(doc: &ProfileDoc) -> RecipeNodeId {
 }
 
 fn refusal(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> NodeErrorKind {
-    let mut ev = evaluate::<f64>(
+    let ev = evaluate::<f64>(
         doc,
         None,
         &CancelToken::new(),
         &EvalOptions::default(),
         Tol::witness(),
     );
-    match ev.nodes.remove(&node) {
-        Some(NodeResult::Failed(e)) => e.kind,
-        other => panic!("expected a refusal at {node:?}, got {other:?}"),
+    match crate::fixture::own_failure(&ev, node) {
+        Some(e) => e.kind.clone(),
+        None => panic!("expected a refusal at {node:?}, got {:?}", ev.stand(node)),
     }
 }
 
@@ -290,13 +289,13 @@ fn p5_the_pairs_witness_reports_the_declared_end_of_a_parameter_over_a_box_of_wi
         ..EvalOptions::default()
     };
     let refused = |doc: &ProfileDoc, node: RecipeNodeId| -> ShellError<f64> {
-        let mut ev = fixture::run_over(doc, &widened(doc));
-        match ev.nodes.remove(&node) {
-            Some(NodeResult::Failed(e)) => match e.kind {
-                NodeErrorKind::Shell(inner) => *inner,
+        let ev = fixture::run_over(doc, &widened(doc));
+        match fixture::own_failure(&ev, node) {
+            Some(e) => match &e.kind {
+                NodeErrorKind::Shell(inner) => (**inner).clone(),
                 other => panic!("expected the shell's refusal, got {other:?}"),
             },
-            other => panic!("expected a refusal, got {other:?}"),
+            None => panic!("expected a refusal, got {:?}", ev.stand(node)),
         }
     };
 

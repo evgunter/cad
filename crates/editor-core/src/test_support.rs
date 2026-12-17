@@ -126,8 +126,9 @@ pub fn gathered<T: geom_core::Decide + topo::AtRestPolicy>(
     node: crate::RecipeNodeId,
 ) -> Vec<Option<crate::Framed<T>>> {
     let family = ev
-        .result(node)
-        .and_then(crate::NodeResult::family)
+        .stand(node)
+        .ok()
+        .and_then(crate::eval::Stand::family)
         .unwrap_or_else(|| panic!("{node:?} is a family"));
     family
         .bodies_of_family()
@@ -151,11 +152,7 @@ pub fn projected_table<T: topo::AtRestPolicy + geom_core::Decide>(
     port: u8,
     at: &[i64],
 ) -> Result<std::sync::Arc<crate::NameTable>, crate::NodeErrorKind> {
-    let family = ev
-        .result(node)
-        .and_then(crate::NodeResult::family)
-        .expect("the node evaluated to a family");
-    crate::eval::projected_table(family, port, at)
+    crate::eval::projected_table(ev, node, port, at).expect("the node evaluated to a family")
 }
 
 /// **The per-node content keys a leaf replay reads**

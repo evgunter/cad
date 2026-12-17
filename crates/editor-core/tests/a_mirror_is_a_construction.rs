@@ -11,8 +11,8 @@ use crate::fixture::{self, len};
 use editor_core::EntityKey;
 use editor_core::{
     Bodies, CancelToken, CapEnd, EditError, EntityKind, Entry, EvalOptions, Evaluation, NamedCell,
-    NamedCoincidence, Node, NodeErrorKind, NodeResult, Operand, OperandSlot, ProfileDoc, Proof,
-    RecipeNodeId, RoleSeg, Rung, SlotKind, StableName, VarKind, coincide, evaluate,
+    NamedCoincidence, Node, NodeErrorKind, Operand, OperandSlot, ProfileDoc, Proof, RecipeNodeId,
+    RoleSeg, Rung, SlotKind, StableName, VarKind, coincide, evaluate,
 };
 use geom_core::Tol;
 use topo::Body;
@@ -56,8 +56,8 @@ fn plate() -> (ProfileDoc, RecipeNodeId) {
 }
 
 fn body(ev: &Evaluation<f64>, id: RecipeNodeId) -> &Body<f64> {
-    match ev.nodes.get(&id) {
-        Some(NodeResult::Ok(v)) => (v.payload.output_body(0).expect("one body")).body(),
+    match ev.usable(id) {
+        Ok(v) => (v.payload.output_body(0).expect("one body")).body(),
         other => panic!("node {id:?} did not build: {other:?}"),
     }
 }
@@ -337,7 +337,7 @@ fn a_re_target_strands_a_mirror_and_it_refuses_at_evaluation() {
         },
     );
     assert!(
-        matches!(eval(&doc).nodes.get(&mirror), Some(NodeResult::Ok(_))),
+        eval(&doc).usable(mirror).is_ok(),
         "the mirror builds in the plate's space"
     );
     let moved = editor_core::apply(
@@ -354,12 +354,16 @@ fn a_re_target_strands_a_mirror_and_it_refuses_at_evaluation() {
     .doc;
     let text = editor_core::save(&moved, Tol::witness()).expect("the stranded document saves");
     let loaded = editor_core::load(&text, Tol::witness()).expect("and loads");
-    match eval(&loaded).nodes.get(&mirror) {
-        Some(NodeResult::Failed(refusal)) => assert!(
+    let ev = eval(&loaded);
+    match fixture::own_failure(&ev, mirror) {
+        Some(refusal) => assert!(
             matches!(refusal.kind, NodeErrorKind::SpaceMismatch { .. }),
             "{refusal:?}"
         ),
-        other => panic!("a stranded mirror refuses at evaluation, got {other:?}"),
+        None => panic!(
+            "a stranded mirror refuses at evaluation, got {:?}",
+            ev.stand(mirror)
+        ),
     }
 }
 

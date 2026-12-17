@@ -25,7 +25,7 @@
 
 use crate::corpus;
 
-use editor_core::{CancelToken, EvalOptions, Node, NodeResult, ParamValue, ValuePayload, evaluate};
+use editor_core::{CancelToken, EvalOptions, Node, ParamValue, Stand, ValuePayload, evaluate};
 use geom_core::Tol;
 use profile::ValidatedProfile;
 
@@ -55,11 +55,11 @@ fn the_f64_lane_is_the_second_pass_bit_for_bit() {
     for doc in corpus::documents() {
         let skipped = evaluate::<f64>(&doc.doc, None, &CancelToken::new(), &opts, tol);
         let ran = editor_core::eval::evaluate_running_pass_two::<f64>(&doc.doc, &opts, tol);
-        for (&id, result) in &skipped.nodes {
-            let second = ran.nodes.get(&id);
+        for (id, result) in skipped.stands() {
+            let second = ran.stand(id);
             // A family: its logs, and each member's served profile form,
             // as one value's.
-            if let (NodeResult::Members(f), Some(NodeResult::Members(g))) = (result, second) {
+            if let (Ok(Stand::Family(f)), Ok(Stand::Family(g))) = (result, second) {
                 assert_eq!(
                     (&f.verdicts, &f.escalations),
                     (&g.verdicts, &g.escalations),
@@ -82,10 +82,10 @@ fn the_f64_lane_is_the_second_pass_bit_for_bit() {
                 }
                 continue;
             }
-            let (NodeResult::Ok(v), Some(NodeResult::Ok(w))) = (result, second) else {
+            let (Ok(Stand::Value(v)), Ok(Stand::Value(w))) = (result, second) else {
                 assert_eq!(
-                    format!("{result:?}"),
-                    format!("{second:?}"),
+                    format!("{result:?} {:?}", skipped.node_error(id)),
+                    format!("{second:?} {:?}", ran.node_error(id)),
                     "{}: node {id:?}: the outcome differs with the second pass run",
                     doc.name
                 );
@@ -131,9 +131,9 @@ fn an_f64_profile_log_and_an_interval_one_diff_to_no_flip() {
         let at_interval =
             evaluate::<geom_core::Interval>(&doc.doc, None, &CancelToken::new(), &opts, tol);
         let flips = editor_core::diff_verdicts(&at_f64, &at_interval);
-        for (&id, result) in &at_f64.nodes {
-            let profile = matches!(result, NodeResult::Ok(v) if matches!(v.payload, ValuePayload::Profile(_)));
-            if !profile || !matches!(at_interval.nodes.get(&id), Some(NodeResult::Ok(_))) {
+        for (id, result) in at_f64.stands() {
+            let profile = matches!(result, Ok(Stand::Value(v)) if matches!(v.payload, ValuePayload::Profile(_)));
+            if !profile || at_interval.usable(id).is_err() {
                 continue;
             }
             compared += 1;
@@ -391,8 +391,8 @@ fn the_evaluation_door_runs_the_lift_at_dual() {
     );
     fn vertices<T: editor_core::EvalScalar>(ev: &editor_core::Evaluation<T>) -> Vec<(T, T)> {
         let mut out = Vec::new();
-        for result in ev.nodes.values() {
-            if let NodeResult::Ok(v) = result
+        for (_, result) in ev.stands() {
+            if let Ok(Stand::Value(v)) = result
                 && let ValuePayload::Profile(p) = &v.payload
             {
                 for lp in p.validated.loops() {
@@ -448,9 +448,9 @@ fn a_lofted_body_and_a_profile_evaluate_at_interval() {
     let loft = corpus::loft_prism::document();
     let ev = run(&loft.doc);
     assert!(
-        ev.nodes.values().any(|r| matches!(
+        ev.stands().any(|(_, r)| matches!(
             r,
-            NodeResult::Ok(v) if matches!(v.payload, ValuePayload::Body(_))
+            Ok(Stand::Value(v)) if matches!(v.payload, ValuePayload::Body(_))
         )),
         "the loft document builds a body at Interval"
     );
@@ -465,8 +465,8 @@ fn a_lofted_body_and_a_profile_evaluate_at_interval() {
     let plate = plate();
     let g = run(&plate.doc);
     let mut profiles = 0usize;
-    for result in g.nodes.values() {
-        if let NodeResult::Ok(v) = result
+    for (_, result) in g.stands() {
+        if let Ok(Stand::Value(v)) = result
             && let ValuePayload::Profile(p) = &v.payload
         {
             profiles += 1;

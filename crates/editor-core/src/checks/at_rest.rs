@@ -988,16 +988,15 @@ fn holding_measures<'a, P, T: Decide + topo::AtRestPolicy>(
             };
             // A per-member assertion holds at each member, its family no
             // one value (D10 `[repetition]`).
-            let result = evaluation.result(id)?;
             let members: Vec<(crate::names::MemberAt, &'a ValuePayload<T>)> =
-                match (result.members(), result.value()) {
-                    (Some(family), _) => family
+                match evaluation.stand(id).ok()? {
+                    crate::eval::Stand::Family(family) => family
+                        .members
                         .members
                         .iter()
-                        .map(|(values, member)| (family.member_at(values), &member.payload))
+                        .map(|(values, member)| (family.members.member_at(values), &member.payload))
                         .collect(),
-                    (None, Some(value)) => vec![(Vec::new(), &value.payload)],
-                    (None, None) => return None,
+                    crate::eval::Stand::Value(value) => vec![(Vec::new(), &value.payload)],
                 };
             Some(members.into_iter().filter_map(move |(at, payload)| {
                 let ValuePayload::Assertion(AssertionVerdict::Holds { bound, .. }) = payload else {

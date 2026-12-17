@@ -190,7 +190,7 @@ pub fn clearances_at_nominal(
     stop: &crate::document::Stop,
     tol: geom_core::Tol,
 ) -> Result<Vec<ClearanceAnswer>, crate::document::Stopped> {
-    use editor_core::{AssertionVerdict, Claim, Node, NodeResult, ValuePayload};
+    use editor_core::{AssertionVerdict, Claim, Node, Stand, ValuePayload};
     let opts = stop.options(editor_core::EvalOptions {
         resolver,
         ..editor_core::EvalOptions::default()
@@ -206,8 +206,8 @@ pub fn clearances_at_nominal(
         .copied()
         .filter(|&id| matches!(doc.node(id), Some(Node::Assertion(Claim::Clearance { .. }))))
         .map(|assertion| {
-            let answer = match ev.result(assertion) {
-                Some(NodeResult::Ok(value)) => match &value.payload {
+            let answer = match ev.stand(assertion) {
+                Ok(Stand::Value(value)) => match &value.payload {
                     ValuePayload::Assertion(AssertionVerdict::Clearance(report)) => {
                         ClearanceOutcome::of(report.verdict(), crate::document::Speaker::of(doc))
                     }
@@ -223,20 +223,18 @@ pub fn clearances_at_nominal(
                 },
                 // A seat over a pattern's members lifts the requirement
                 // over the family: one per member.
-                Some(NodeResult::Members(_)) => ClearanceOutcome::over_members(doc, assertion),
-                Some(NodeResult::Failed(_) | NodeResult::Poisoned { .. }) | None => {
-                    ClearanceOutcome::Unanswered {
-                        sentence: ev.node_error(assertion).map_or_else(
-                            || {
-                                editor_core::sentence!(
-                                    Speaker::of(doc).node(assertion),
-                                    " did not evaluate"
-                                )
-                            },
-                            |e| e.kind_spoken(doc),
-                        ),
-                    }
-                }
+                Ok(Stand::Family(_)) => ClearanceOutcome::over_members(doc, assertion),
+                Err(_) => ClearanceOutcome::Unanswered {
+                    sentence: ev.node_error(assertion).map_or_else(
+                        || {
+                            editor_core::sentence!(
+                                Speaker::of(doc).node(assertion),
+                                " did not evaluate"
+                            )
+                        },
+                        |e| e.kind_spoken(doc),
+                    ),
+                },
             };
             ClearanceAnswer { assertion, answer }
         })

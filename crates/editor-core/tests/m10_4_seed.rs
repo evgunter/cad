@@ -32,8 +32,8 @@ use crate::fixture;
 use editor_core::UnitSym;
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar, LoopProgram,
-    MeasurePrimitive, Node, NodeErrorKind, NodeResult, ParamValue, ProfileDoc, ProfileProgram,
-    ProgramStep, ProgramTarget, SeedError, SitedRef, VarName, seed_env,
+    MeasurePrimitive, Node, NodeErrorKind, ParamValue, ProfileDoc, ProfileProgram, ProgramStep,
+    ProgramTarget, SeedError, SitedRef, VarName, seed_env,
 };
 use geom_core::{Dual64, Tol};
 
@@ -233,12 +233,16 @@ fn with_count() -> ProfileDoc {
 fn every_node_refuses_seed(ev: &Evaluation<impl topo::AtRestPolicy>, expect: impl Fn(&SeedError)) {
     assert!(!ev.order.is_empty());
     for id in &ev.order {
-        match ev.result(*id) {
-            Some(NodeResult::Failed(e)) => match &e.kind {
+        match crate::fixture::own_failure(ev, *id) {
+            Some(e) => match &e.kind {
                 NodeErrorKind::Seed { source } => expect(source),
                 other => panic!("node {} refused for another reason: {other}", id.0),
             },
-            other => panic!("node {} did not refuse the seed: {other:?}", id.0),
+            None => panic!(
+                "node {} did not refuse the seed: {:?}",
+                id.0,
+                ev.stand(*id).err()
+            ),
         }
     }
 }
@@ -648,8 +652,8 @@ fn seed_and_box_compose_exactly_at_dual_interval() {
     for id in &dual64.order {
         assert!(
             matches!(
-                dual64.result(*id),
-                Some(NodeResult::Failed(e)) if matches!(e.kind, NodeErrorKind::ParamBox { .. })
+                crate::fixture::own_failure(&dual64, *id),
+                Some(e) if matches!(e.kind, NodeErrorKind::ParamBox { .. })
             ),
             "node {} did not refuse the widened box at Dual64",
             id.0
@@ -692,8 +696,8 @@ fn a_dual_interval_over_a_box_of_width_refuses_at_its_axis_door() {
     for id in &ev.order {
         assert!(
             matches!(
-                ev.result(*id),
-                Some(NodeResult::Failed(e)) if matches!(
+                crate::fixture::own_failure(&ev, *id),
+                Some(e) if matches!(
                     &e.kind,
                     NodeErrorKind::ParamBox {
                         source: ParamBoxError::AxisUnbound {
@@ -706,7 +710,7 @@ fn a_dual_interval_over_a_box_of_width_refuses_at_its_axis_door() {
             ),
             "node {} refuses at the axis door, naming the scalar: {:?}",
             id.0,
-            ev.result(*id)
+            ev.stand(*id)
         );
     }
 }

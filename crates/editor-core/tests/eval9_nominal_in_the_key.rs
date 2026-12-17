@@ -28,7 +28,7 @@ use crate::fixture;
 use editor_core::analysis::{BoxAxis, ParamBox};
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Formula, FreeVar, Node, NodeErrorKind,
-    NodeResult, ProfileDoc, RecipeNodeId, SlotId, VarName, evaluate,
+    NodeStanding, ProfileDoc, RecipeNodeId, SlotId, VarName, evaluate,
 };
 use geom_core::Tol;
 
@@ -323,8 +323,8 @@ fn a_slot_that_refuses_at_the_nominal_refuses_its_node() {
         &boxed(&box_of(&doc, 2.0, 2.0)),
         Tol::witness(),
     );
-    match ev.nodes.get(&profile(&doc)) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
+    match crate::fixture::own_failure(&ev, profile(&doc)) {
+        Some(e) => match &e.kind {
             NodeErrorKind::Expr { slot, .. } => {
                 assert!(
                     matches!(slot, SlotId::Profile { .. }),
@@ -333,11 +333,14 @@ fn a_slot_that_refuses_at_the_nominal_refuses_its_node() {
             }
             other => panic!("expected a typed expression refusal, got {other:?}"),
         },
-        other => panic!("expected the profile to refuse, got {other:?}"),
+        None => panic!(
+            "expected the profile to refuse, got {:?}",
+            ev.stand(profile(&doc))
+        ),
     }
     assert!(matches!(
-        ev.nodes.get(&extrude(&doc)),
-        Some(NodeResult::Poisoned { through }) if *through == profile(&doc)
+        ev.usable(extrude(&doc)),
+        Err(NodeStanding::Poisoned { through, .. }) if through == profile(&doc)
     ));
 }
 

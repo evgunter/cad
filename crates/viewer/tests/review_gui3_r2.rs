@@ -633,10 +633,11 @@ fn failed_and_poisoned_badges_carry_the_payloads_own_text_and_nothing_else() {
     assert!(tree::has_faults(&rows), "the document does not build");
 
     let failed = common::row_of(&rows, bad);
-    let expected = match evaluation.result(bad).expect("the node has a result") {
-        pncad::document::NodeResult::Failed(error) => {
-            error.spoken(session.committed_doc(), evaluation)
-        }
+    let expected = match evaluation.usable(bad) {
+        Err(pncad::document::NodeStanding::Failed { .. }) => evaluation
+            .node_error(bad)
+            .expect("a failed node's own error")
+            .spoken(session.committed_doc(), evaluation),
         other => panic!("expected a failure, got {other:?}"),
     };
     let viewer::tree::RowStatus::Failed {

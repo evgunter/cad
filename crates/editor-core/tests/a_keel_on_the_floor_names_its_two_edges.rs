@@ -62,7 +62,7 @@ fn a_keel_on_the_floor_names_its_two_edges_apart() {
         );
         let value = ev
             .value(cut)
-            .unwrap_or_else(|| panic!("{what}: the subtraction: {:?}", ev.nodes.get(&cut)));
+            .unwrap_or_else(|| panic!("{what}: the subtraction: {:?}", ev.stand(cut)));
         let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
             panic!("{what}: the subtraction's value: {:?}", value.payload);
         };

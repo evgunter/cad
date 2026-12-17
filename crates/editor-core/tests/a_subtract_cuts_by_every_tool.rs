@@ -31,7 +31,7 @@ fn volume(b: &topo::Body<f64>) -> f64 {
 fn body(ev: &Evaluation<f64>, id: RecipeNodeId) -> &topo::Body<f64> {
     match ev.value(id).map(|v| &v.payload) {
         Some(ValuePayload::Boolean(BooleanValue::Body { body, .. })) => body.body(),
-        _ => panic!("{id:?} is not one body: {:?}", ev.result(id)),
+        _ => panic!("{id:?} is not one body: {:?}", ev.stand(id)),
     }
 }
 
@@ -333,7 +333,7 @@ fn adding_or_dropping_a_disjoint_tool_keeps_the_other_cuts_names() {
         // Every row is one entity: a tie would need its own reading.
         let published = |ev: &Evaluation<f64>| -> Vec<(StableName, EntityKey)> {
             ev.table_at(cut)
-                .unwrap_or_else(|| panic!("{what}: the cut evaluates: {:?}", ev.result(cut)))
+                .unwrap_or_else(|| panic!("{what}: the cut evaluates: {:?}", ev.stand(cut)))
                 .iter()
                 .map(|(n, e)| match e {
                     Entry::Unique(e) => (n.clone(), e.key),

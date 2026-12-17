@@ -650,8 +650,8 @@ fn a_placer_on_a_deleted_operand_loads_and_refuses_its_read() {
     let text = save(&doc, Tol::witness()).expect("saves");
     let loaded = load(&text, Tol::witness()).expect("a stranded read loads");
     let ev = crate::corpus::eval::<f64>(&loaded);
-    match ev.nodes.get(&moved) {
-        Some(editor_core::NodeResult::Failed(error)) => assert!(
+    match crate::fixture::own_failure(&ev, moved) {
+        Some(error) => assert!(
             matches!(
                 error.kind,
                 editor_core::NodeErrorKind::UnresolvedRead {
@@ -662,6 +662,9 @@ fn a_placer_on_a_deleted_operand_loads_and_refuses_its_read() {
             "{:?}",
             error.kind
         ),
-        other => panic!("the placer refuses its stranded read, got {other:?}"),
+        None => panic!(
+            "the placer refuses its stranded read, got {:?}",
+            ev.stand(moved)
+        ),
     }
 }

@@ -328,19 +328,12 @@ fn hand_eval(
     let mut nodes = std::collections::BTreeMap::new();
     nodes.insert(
         node,
-        editor_core::NodeResult::Ok(editor_core::NodeValue::hand_built(t, groups, Vec::new())),
+        editor_core::NodeValue::hand_built(t, groups, Vec::new()),
     );
     for (at, (verdicts, marks)) in logs {
-        let entry = nodes.entry(at).or_insert_with(|| {
-            editor_core::NodeResult::Ok(editor_core::NodeValue::hand_built(
-                NameTable::new(),
-                FragmentGroups::new(),
-                Vec::new(),
-            ))
+        let value = nodes.entry(at).or_insert_with(|| {
+            editor_core::NodeValue::hand_built(NameTable::new(), FragmentGroups::new(), Vec::new())
         });
-        let editor_core::NodeResult::Ok(value) = entry else {
-            unreachable!("every hand-built node is Ok")
-        };
         value.verdicts = std::sync::Arc::new(verdicts);
         value.marks = std::sync::Arc::new(marks);
     }

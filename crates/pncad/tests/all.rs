@@ -2279,7 +2279,7 @@ fn lib_doors_vocabulary_is_nameable() {
     named::<Option<pncad::document::Applied<pncad::document::ProfileProgram>>>(None);
     named::<Option<pncad::document::EditRecord>>(None);
     named::<Option<pncad::document::NodeValue<f64>>>(None);
-    named::<Option<pncad::document::NodeResult<f64>>>(None);
+    named::<Option<pncad::document::Stand<'static, f64>>>(None);
     named::<Option<pncad::document::EvalOutcome>>(None);
     named::<Option<pncad::document::PersistError>>(None);
     named::<Option<pncad::document::NonFiniteSite>>(None);
@@ -3133,9 +3133,7 @@ fn plate_param_authors_facade_only_and_its_saved_text_is_pinned() {
         &EvalOptions::default(),
         Tol::witness(),
     );
-    let pncad::document::NodeResult::Ok(value) = ev.result(solid).expect("the node is live") else {
-        panic!("plate_param evaluated");
-    };
+    let value = ev.usable(solid).expect("plate_param evaluated");
     let ValuePayload::Boolean(BooleanValue::Body { body, .. }) = &value.payload else {
         panic!("a union yields a body");
     };
@@ -5831,8 +5829,13 @@ fn asm2a_row5b_stale_pin_refuses_through_the_real_store() {
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
     );
     let ev = asm2a_eval(&doc, &ws);
-    match ev.result(instance) {
-        Some(pncad::document::NodeResult::Failed(e)) => match &e.kind {
+    match ev
+        .usable(instance)
+        .err()
+        .filter(|s| matches!(s, pncad::document::NodeStanding::Failed { .. }))
+        .and_then(|_| ev.node_error(instance))
+    {
+        Some(e) => match &e.kind {
             pncad::document::NodeErrorKind::Part { doc_ref: r, fault } => {
                 assert_eq!(*r, doc_ref, "the refusal names WHICH reference");
                 assert!(
@@ -5878,18 +5881,23 @@ fn asm2a_row5b_stale_pin_refuses_through_the_real_store() {
 #[test]
 fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_minted() {
     use pncad::document::{
-        DocEdit, LoopProgram, Node, NodeErrorKind, NodeResult, PartFault, ProfileProgram,
-        ResolveFault,
+        DocEdit, Evaluation, LoopProgram, Node, NodeErrorKind, NodeStanding, PartFault,
+        ProfileProgram, ResolveFault,
     };
     const RADIUS_ROWS: &[&str] = &pncad::geom::rows::RADIUS_ROWS;
     // The radius mints a node's own decision log holds.
-    let mints = |result: Option<&NodeResult<f64>>| match result {
-        Some(NodeResult::Ok(value)) => value
+    let mints = |ev: &Evaluation<f64>, node| match ev.usable(node) {
+        Ok(value) => value
             .verdicts
             .iter()
             .filter(|v| RADIUS_ROWS.contains(&v.predicate))
             .count(),
-        _ => 0,
+        Err(_) => 0,
+    };
+    // The error `node` itself failed with, where its standing is a failure.
+    let own_failure = |ev: &Evaluation<f64>, node| match ev.usable(node) {
+        Err(NodeStanding::Failed { .. }) => ev.node_error(node).cloned(),
+        _ => None,
     };
     let evaluate = |doc: &pncad::document::ProfileDoc| {
         pncad::document::evaluate::<f64>(
@@ -5927,11 +5935,11 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
     // The control: at the process's ε the wall's radius is minted.
     let built = evaluate(&part);
     assert!(
-        matches!(built.result(body), Some(NodeResult::Ok(_))),
+        built.usable(body).is_ok(),
         "the control: the disc extrudes at the process's ε"
     );
     assert!(
-        mints(built.result(body)) > 0,
+        mints(&built, body) > 0,
         "the control: the wall's radius is minted in the extrude's log"
     );
 
@@ -5947,8 +5955,8 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
     let refused = evaluate(&elsewhere);
     assert!(
         matches!(
-            refused.result(body),
-            Some(NodeResult::Failed(e))
+            own_failure(&refused, body),
+            Some(e)
                 if matches!(e.kind, NodeErrorKind::ToleranceConflict { .. })
         ),
         "the evaluator refuses a document recorded at another ε"
@@ -5978,8 +5986,8 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
     );
     let ev = asm2a_eval(&doc, &ws);
-    match ev.result(instance) {
-        Some(NodeResult::Failed(e)) => assert!(
+    match own_failure(&ev, instance) {
+        Some(e) => assert!(
             matches!(
                 &e.kind,
                 NodeErrorKind::Part {
@@ -6004,7 +6012,7 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
 /// with the assembly's.
 #[test]
 fn a_parts_load_refusal_mentions_the_parts_nodes_in_the_parts_document() {
-    use pncad::document::{Node, NodeErrorKind, NodeResult, PartFault, PartResolver};
+    use pncad::document::{Node, NodeErrorKind, NodeStanding, PartFault, PartResolver};
     let dir = WsDir::new("load-refusal-mentions");
     let part = pncad::document::ProfileDoc::empty(
         pncad::document::DocumentId::derive("load-refusal-part"),
@@ -6063,8 +6071,10 @@ fn a_parts_load_refusal_mentions_the_parts_nodes_in_the_parts_document() {
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
     );
     let ev = asm2a_eval(&asm, &ws);
-    let Some(NodeResult::Failed(e)) = ev.result(instance) else {
-        panic!("the instance refuses: {:?}", ev.result(instance));
+    let (Err(NodeStanding::Failed { .. }), Some(e)) =
+        (ev.usable(instance), ev.node_error(instance))
+    else {
+        panic!("the instance refuses: {:?}", ev.stand(instance));
     };
     let NodeErrorKind::Part {
         fault: fault @ PartFault::Unresolved { message, .. },
@@ -9107,7 +9117,7 @@ mod unit_vector_witness_through_the_facade {
 /// node alone, with every other node green.
 mod the_hollowed_box_through_the_facade {
     use pncad::document::{
-        CancelToken, EvalOptions, Evaluation, LoopProgram, Node, NodeErrorKind, NodeResult,
+        CancelToken, EvalOptions, Evaluation, LoopProgram, Node, NodeErrorKind, NodeStanding,
         ProfileDoc, ProfileProgram, RecipeNodeId, evaluate,
     };
     use pncad::geom_core::Tol;
@@ -9166,9 +9176,9 @@ mod the_hollowed_box_through_the_facade {
     fn the_box_hollows_at_f64() {
         let (doc, cup) = open_box();
         let ev: Evaluation<f64> = run!(f64, &doc);
-        for (id, r) in &ev.nodes {
+        for (id, r) in ev.stands() {
             assert!(
-                matches!(r, NodeResult::Ok(_)),
+                matches!(r, Ok(pncad::document::Stand::Value(_))),
                 "node {id:?} did not evaluate: {r:?}"
             );
         }
@@ -9219,8 +9229,8 @@ mod the_hollowed_box_through_the_facade {
             &EvalOptions::default(),
             Tol::witness(),
         );
-        let head = ev.nodes.get(&cup).expect("the shell node ran");
-        let NodeResult::Failed(e) = head else {
+        let head = ev.stand(cup);
+        let (Err(NodeStanding::Failed { .. }), Some(e)) = (head, ev.node_error(cup)) else {
             panic!("the shell did not refuse at a dual: {head:?}");
         };
         assert!(
@@ -9231,12 +9241,12 @@ mod the_hollowed_box_through_the_facade {
             "the refusal is not the typed shell-door absence: {:?}",
             e.kind
         );
-        for (id, r) in &ev.nodes {
-            if *id == cup {
+        for (id, r) in ev.stands() {
+            if id == cup {
                 continue;
             }
             assert!(
-                matches!(r, NodeResult::Ok(_)),
+                matches!(r, Ok(pncad::document::Stand::Value(_))),
                 "the refusal is not the shell's alone: {id:?} -> {r:?}"
             );
         }
@@ -9249,9 +9259,9 @@ mod the_hollowed_box_through_the_facade {
         use pncad::geom_core::interval::Interval;
         let (doc, cup) = open_box();
         let ev: Evaluation<Interval> = run!(Interval, &doc);
-        for (id, r) in &ev.nodes {
+        for (id, r) in ev.stands() {
             assert!(
-                matches!(r, NodeResult::Ok(_)),
+                matches!(r, Ok(pncad::document::Stand::Value(_))),
                 "node {id:?} did not evaluate at Interval: {r:?}"
             );
         }

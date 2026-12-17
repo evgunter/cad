@@ -535,7 +535,7 @@ fn solids_over_one_block_asserts_that_it_exists() {
             )) if (*measured, *bound) == (1.0, 1.0)
         ),
         "one block is one solid, which exists: {:?}",
-        eval.result(made)
+        eval.stand(made)
     );
 }
 

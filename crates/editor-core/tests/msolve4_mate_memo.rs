@@ -22,7 +22,7 @@ use editor_core::Formula;
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     CancelToken, CapEnd, Coord, DocEdit, DocumentId, EvalOptions, Evaluation, MateFault, MateRef,
-    Node, NodeErrorKind, NodeResult, Operand, ProfileDoc, RecipeNodeId, SitedFace, TargetAxis,
+    Node, NodeErrorKind, NodeStanding, Operand, ProfileDoc, RecipeNodeId, SitedFace, TargetAxis,
     evaluate,
 };
 use fixture::{insert, len, on_frame, solve, step};
@@ -239,21 +239,21 @@ impl Scene {
 
 /// The mate fault a node's row carries, panicking on any other status.
 fn row_fault(ev: &Evaluation<f64>, id: RecipeNodeId, what: &str) -> MateFault {
-    match ev.result(id) {
-        Some(NodeResult::Failed(error)) => match &error.kind {
+    match crate::fixture::own_failure(ev, id) {
+        Some(error) => match &error.kind {
             NodeErrorKind::Mate(fault) => (**fault).clone(),
             other => panic!("{what}: expected a mate refusal, got {other:?}"),
         },
-        other => panic!("{what}: expected a failed row, got {other:?}"),
+        None => panic!("{what}: expected a failed row, got {:?}", ev.stand(id)),
     }
 }
 
 /// Asserts a node's row is `Ok`.
 fn assert_ok(ev: &Evaluation<f64>, id: RecipeNodeId, what: &str) {
     assert!(
-        matches!(ev.result(id), Some(NodeResult::Ok(_))),
+        ev.usable(id).is_ok(),
         "{what}: expected an Ok row, got {:?}",
-        ev.result(id)
+        ev.stand(id)
     );
 }
 
@@ -355,11 +355,11 @@ fn an_upstream_refusal_poisons_the_unedited_placement_pinned_to_it() {
     );
     assert!(
         matches!(
-            second.result(s.top_b),
-            Some(NodeResult::Poisoned { through }) if *through == s.top_a
+            second.usable(s.top_b),
+            Err(NodeStanding::Poisoned { through, .. }) if through == s.top_a
         ),
         "the upper block is poisoned through the refused lower block: {:?}",
-        second.result(s.top_b)
+        second.stand(s.top_b)
     );
     let poses = solve(&s.doc, &s.opts, Tol::witness());
     assert_eq!(
@@ -389,7 +389,7 @@ fn removing_the_overconstraint_returns_the_faulted_placement_to_ok() {
     let added = s.second_rest(s.top_a, 1.0);
     let broken = s.eval(None);
     assert!(
-        matches!(broken.result(s.top_a), Some(NodeResult::Failed(_))),
+        matches!(broken.usable(s.top_a), Err(NodeStanding::Failed { .. })),
         "the premise: the bundle refuses"
     );
 
@@ -504,7 +504,7 @@ fn a_placement_in_another_space_is_untouched_by_a_refusal() {
     s.second_rest(s.top_a, 1.0);
     let second = s.eval(Some(&first));
     assert!(
-        matches!(second.result(s.top_a), Some(NodeResult::Failed(_))),
+        matches!(second.usable(s.top_a), Err(NodeStanding::Failed { .. })),
         "the premise: the near bundle refuses"
     );
 

@@ -41,7 +41,7 @@ use editor_core::AuthoredNode;
 use std::collections::BTreeSet;
 
 use editor_core::{
-    CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Node, NodeResult, ProfileDoc,
+    CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Node, NodeStanding, ProfileDoc,
     RecipeNodeId, RoleSeg, StableName, ValuePayload, apply, evaluate,
 };
 use fixture::{len, prism_edges};
@@ -93,7 +93,7 @@ fn block(doc: &ProfileDoc, x: (f64, f64), y: (f64, f64), dz: f64) -> (ProfileDoc
 
 fn table_of(ev: &editor_core::Evaluation<f64>, node: RecipeNodeId) -> editor_core::NameTable {
     ev.table_at(node)
-        .unwrap_or_else(|| panic!("node {node:?} did not evaluate: {:?}", ev.nodes.get(&node)))
+        .unwrap_or_else(|| panic!("node {node:?} did not evaluate: {:?}", ev.stand(node)))
         .clone()
 }
 
@@ -118,7 +118,7 @@ fn an_every_edge_fillet_emits_a_full_name_table() {
     let target_read = fixture::out(&doc, cube);
     let ev = eval(&doc);
     let table = table_of(&ev, blank);
-    let NodeResult::Ok(v) = ev.nodes.get(&blank).expect("the fillet") else {
+    let Ok(v) = ev.usable(blank) else {
         panic!("the fillet evaluates")
     };
     let ValuePayload::Body(body) = &v.payload else {
@@ -294,15 +294,17 @@ fn a_boolean_over_a_filleted_body_composes_downstream_of_the_fillet() {
         },
     );
     let ev = eval(&doc);
-    match ev.nodes.get(&union) {
-        Some(NodeResult::Failed(e)) => {
+    match ev.stand(union) {
+        Err(NodeStanding::Failed { .. }) => {
             panic!(
                 "the downstream-of-fillet boolean must compose now: {:?}",
-                e.kind
+                ev.node_error(union).map(|e| &e.kind)
             )
         }
-        Some(_) => {}
-        None => panic!("the union node has no result"),
+        Err(NodeStanding::NotEvaluated { .. } | NodeStanding::NotInDocument { .. }) => {
+            panic!("the union node has no result")
+        }
+        Ok(_) | Err(_) => {}
     }
     // And the naming side, which was ready first: the operand's table
     // is full, so the boolean emitter has everything it needs.
@@ -407,9 +409,12 @@ fn all_edges_materializes_exactly_the_authored_every_edge_set() {
         other => panic!("expected a fillet, got {other:?}"),
     };
     assert_eq!(stored, materialized, "the materialized set froze");
-    match eval(&bumped).nodes.get(&blank) {
-        Some(NodeResult::Ok(_)) => {}
-        other => panic!("the frozen every-edge selection must still build, got {other:?}"),
+    match eval(&bumped).usable(blank) {
+        Ok(_) => {}
+        other => panic!(
+            "the frozen every-edge selection must still build, got {:?}",
+            other.err()
+        ),
     }
 }
 
