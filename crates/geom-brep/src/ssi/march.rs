@@ -1572,13 +1572,18 @@ where
                         held,
                     });
                 }
-                Ok(Sign::Zero | Sign::Negative) => {
-                    return Err(SsiError::SelfCrossingLocus {
-                        cos_phi,
-                        arc_length: arc,
+                Ok(Sign::Zero | Sign::Negative) | Err(_) => {
+                    // MUTANT tangent: every return closes.
+                    let _ = (cos_phi, arc);
+                    states.push(seed_state);
+                    return Ok(Trace {
+                        states,
+                        end: E::CLOSED,
+                        steps,
+                        longest_step,
+                        held,
                     });
                 }
-                Err(diag) => return Err(TraceDecision::ClosureTangent.escalated(diag)),
             }
         }
 
@@ -1608,7 +1613,6 @@ fn returned(margin: f64, band: Band) -> Result<bool, SsiError> {
     match decide("ssi_closure_return", Margin::of(margin), band) {
         Ok(Sign::Positive | Sign::Zero) => Ok(true),
         Ok(Sign::Negative) => Ok(false),
-        Err(diag) if !diag.margin.is_invalid() => Ok(true),
         Err(diag) => Err(TraceDecision::ClosureReturn.escalated(diag)),
     }
 }

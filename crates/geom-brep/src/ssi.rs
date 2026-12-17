@@ -2773,7 +2773,6 @@ impl TraceDecision {
             Self::StepProgress
             | Self::ClosureTangent
             | Self::BranchOpenEnd
-            | Self::ClosureReturn
                 if cause.margin.is_invalid() =>
             {
                 End::Defect
