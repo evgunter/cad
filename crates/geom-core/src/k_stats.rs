@@ -274,6 +274,26 @@ thread_local! {
     static ROLE: Cell<Role> = const { Cell::new(Role::Choice) };
 }
 
+/// **What one frame keeps of the decisions taken under it.** A
+/// [`Bracket`] keeps all of them: its reader reads them. An [`unlogged`]
+/// scope drops everything it records unread, so its frame keeps nothing,
+/// and [`unlogged_but_escalations`]'s keeps the escalations it may relog.
+/// The frame still exists, so a decision under it reaches no frame
+/// outside it either, and a [`detached`] run under it still keeps all of
+/// its own, since a caller may read its recording; spliced here, it is
+/// dropped here. Without this, an unlogged scope around a long walk held
+/// every verdict of the walk until the walk ended
+/// (`work/embedgate/the-at-rest-gate-grows-without-bound-on-a-near-tangent-sliver.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Keep {
+    /// Verdicts, escalations and marks.
+    All,
+    /// Escalations alone.
+    Escalations,
+    /// Nothing.
+    Nothing,
+}
+
 /// **What a decision does where it is taken**: whether another sign
 /// can change what the node builds or names, or can only make it refuse.
 /// Every verdict carries one ([`Verdict::role`]), stamped where it is
@@ -404,7 +424,11 @@ pub fn answered(name: &'static str, sign: Sign) {
 /// turn reads them). Nothing where no frame is open.
 pub fn mark_candidates(site: QuerySite, items: impl IntoIterator<Item = usize>) {
     FRAMES.with(|f| {
-        if let Some(top) = f.borrow_mut().last_mut() {
+        if let Some(top) = f
+            .borrow_mut()
+            .last_mut()
+            .filter(|top| top.keep == Keep::All)
+        {
             let role = current_role();
             let before = top.recorded.verdicts.len();
             let mark = |item| Mark {
@@ -433,7 +457,11 @@ pub fn mark_candidates(site: QuerySite, items: impl IntoIterator<Item = usize>) 
 /// a query that hands on a list). Nothing where no frame is open.
 pub fn mark_outcome(site: TestSite, outcome: bool) -> bool {
     FRAMES.with(|f| {
-        if let Some(top) = f.borrow_mut().last_mut() {
+        if let Some(top) = f
+            .borrow_mut()
+            .last_mut()
+            .filter(|top| top.keep == Keep::All)
+        {
             let before = top.recorded.verdicts.len();
             top.recorded.marks.push(Mark {
                 before,
@@ -457,7 +485,23 @@ pub(crate) fn current_role() -> Role {
 /// holds.
 struct Frame {
     id: u64,
+    /// What it keeps ([`Keep`]).
+    keep: Keep,
     recorded: Recorded,
+}
+
+impl Frame {
+    /// Takes `other` onto this frame, as much of it as the frame keeps.
+    fn take(&mut self, other: &Recorded) {
+        match self.keep {
+            Keep::All => self.recorded.extend(other),
+            Keep::Escalations => self
+                .recorded
+                .escalations
+                .extend_from_slice(&other.escalations),
+            Keep::Nothing => {}
+        }
+    }
 }
 
 /// Classifies `margin` against `band`, noting `name` for the recorder
@@ -717,10 +761,16 @@ fn identity_pass(name: &str) -> bool {
 
 /// Pushes one definite decision onto the innermost open frame — the
 /// only write to the verdict channel. With no frame open the verdict is
-/// recorded nowhere, which is what a decision outside every bracket is.
+/// recorded nowhere, which is what a decision outside every bracket is;
+/// under a frame that keeps less than everything ([`Keep`]: an
+/// [`unlogged`] scope's) it is recorded nowhere too.
 fn record_verdict(verdict: Verdict) {
     FRAMES.with(|f| {
-        if let Some(top) = f.borrow_mut().last_mut() {
+        if let Some(top) = f
+            .borrow_mut()
+            .last_mut()
+            .filter(|top| top.keep == Keep::All)
+        {
             top.recorded.verdicts.push(verdict);
         }
     });
@@ -747,7 +797,11 @@ fn record_verdict(verdict: Verdict) {
 /// bracket (module docs).
 fn record_escalation(source: Indeterminate) -> Indeterminate {
     FRAMES.with(|f| {
-        if let Some(top) = f.borrow_mut().last_mut() {
+        if let Some(top) = f
+            .borrow_mut()
+            .last_mut()
+            .filter(|top| top.keep != Keep::Nothing)
+        {
             top.recorded.escalations.push(Escalation { source });
         }
     });
@@ -900,8 +954,9 @@ pub fn straddle(name: &'static str, lower: Decided, upper: Decided, band: Band) 
 /// recorded** — the door for readings that decide nothing a census must
 /// see. Every decision `work` takes classifies through the one body, so
 /// its K samples reach the installed sink under their own predicate
-/// names; its verdicts and escalations land in the scope's frame, which
-/// is dropped on the way out, so the caller's frame receives neither.
+/// names; its verdicts and escalations reach no frame: the scope's frame
+/// keeps nothing ([`Keep::Nothing`]), so they are dropped as they are
+/// taken, and the caller's frame receives neither.
 ///
 /// The log is the verdict-diff engine's (the witness's certification
 /// verdicts against the leaf's, row for row) and the subdivision
@@ -918,7 +973,7 @@ pub fn straddle(name: &'static str, lower: Decided, upper: Decided, band: Band) 
 /// readings are taken outside the log.
 pub fn unlogged<R>(ledger_row: &'static str, work: impl FnOnce() -> R) -> R {
     let _ = ledger_row;
-    let scope = Bracket::open();
+    let scope = Bracket::keeping(Keep::Nothing);
     let out = work();
     drop(scope.finish());
     out
@@ -951,7 +1006,7 @@ pub fn unlogged_but_escalations<R>(
     refused: impl FnOnce(&R) -> bool,
 ) -> R {
     let _ = ledger_row;
-    let scope = Bracket::open();
+    let scope = Bracket::keeping(Keep::Escalations);
     let out = work();
     let recorded = scope.finish();
     if refused(&out) {
@@ -1770,6 +1825,11 @@ impl Bracket {
     /// bracket is finished or dropped (and outside any inner bracket)
     /// lands in it.
     pub fn open() -> Self {
+        Self::keeping(Keep::All)
+    }
+
+    /// [`Self::open`] with a frame that keeps `keep` ([`Keep`]).
+    fn keeping(keep: Keep) -> Self {
         let id = NEXT_FRAME_ID.with(|n| {
             let id = n.get();
             n.set(id.wrapping_add(1));
@@ -1779,6 +1839,7 @@ impl Bracket {
             let mut frames = f.borrow_mut();
             frames.push(Frame {
                 id,
+                keep,
                 recorded: Recorded::default(),
             });
             frames.len() - 1
@@ -2011,7 +2072,7 @@ pub fn splice_superseded(recording: Detached) {
 pub fn relog(recorded: &Recorded) {
     FRAMES.with(|f| {
         if let Some(top) = f.borrow_mut().last_mut() {
-            top.recorded.extend(recorded);
+            top.take(recorded);
         }
     });
 }
@@ -2081,7 +2142,7 @@ fn splice_channels(recording: Detached, escalations: bool) {
     }
     FRAMES.with(|f| {
         if let Some(top) = f.borrow_mut().last_mut() {
-            top.recorded.extend(&recorded);
+            top.take(&recorded);
         }
     });
     #[cfg(feature = "probe")]
@@ -3097,6 +3158,108 @@ mod tests {
             names(&outer.finish()),
             ["vlog_before", "vlog_on_a_worker", "vlog_after"],
             "the spliced recording did not land in the caller's decision order"
+        );
+    }
+
+    /// The innermost frame's recorded sizes: verdicts, escalations, marks.
+    fn innermost_sizes() -> (usize, usize, usize) {
+        FRAMES.with(|f| {
+            f.borrow().last().map_or((0, 0, 0), |top| {
+                (
+                    top.recorded.verdicts.len(),
+                    top.recorded.escalations.len(),
+                    top.recorded.marks.len(),
+                )
+            })
+        })
+    }
+
+    /// **An unlogged scope holds no log, however long its walk.** A
+    /// hundred thousand decisions under [`unlogged`], definite and in
+    /// band, with marks and a parallel map of detached runs spliced back,
+    /// leave its frame empty all the way through. An outer bracket sees
+    /// none of them, as before. Red where the scope's frame keeps what it
+    /// drops (the at-rest gate on a near-tangent sliver ran its process
+    /// out of memory that way:
+    /// `work/embedgate/the-at-rest-gate-grows-without-bound-on-a-near-tangent-sliver.md`).
+    #[test]
+    fn an_unlogged_scope_holds_no_log_however_long_its_walk() {
+        let b = band();
+        let outer = Bracket::open();
+        let mid = (b.zero() + b.escalate()) / 2.0;
+        let most = unlogged("F41", || {
+            let mut most = (0, 0, 0);
+            for i in 0..100_000_u32 {
+                let _ = decide(
+                    "unlogged_long",
+                    Margin::of(if i % 7 == 0 { mid } else { 1.0f64 }),
+                    b,
+                );
+                mark_outcome(
+                    TestSite::new("unlogged_long_mark", "the test marks every other"),
+                    i % 2 == 0,
+                );
+                if i % 10_000 == 0 {
+                    for recording in map_detached(&[0_u32; 8], |_| {
+                        decide("unlogged_worker", Margin::of(1.0f64), b)
+                    })
+                    .into_iter()
+                    .map(|(_, r)| r)
+                    {
+                        splice(recording);
+                    }
+                }
+                let now = innermost_sizes();
+                most = (most.0.max(now.0), most.1.max(now.1), most.2.max(now.2));
+            }
+            most
+        });
+        assert_eq!(most, (0, 0, 0), "the unlogged frame kept a record");
+        assert!(
+            outer.finish().verdicts.is_empty(),
+            "the outer bracket saw the scope's verdicts"
+        );
+    }
+
+    /// **A bracket opened under an unlogged scope still records**, its
+    /// detached runs too: a reader inside the scope reads its own log.
+    #[test]
+    fn a_bracket_inside_an_unlogged_scope_still_records() {
+        let b = band();
+        let got = unlogged("F41", || {
+            let inner = Bracket::open();
+            decide("inner_own", Margin::of(1.0f64), b).unwrap();
+            splice(detached(|| decide("inner_detached", Margin::of(1.0f64), b)).1);
+            names(&inner.finish())
+        });
+        assert_eq!(got, ["inner_own", "inner_detached"]);
+    }
+
+    /// **The escalations-only scope keeps its escalations, and no
+    /// verdict**: refused, it relogs them to the outer frame.
+    #[test]
+    fn an_escalations_scope_keeps_escalations_alone() {
+        let b = band();
+        let mid = (b.zero() + b.escalate()) / 2.0;
+        let outer = Bracket::open();
+        unlogged_but_escalations(
+            "F41",
+            || {
+                for _ in 0..1_000 {
+                    decide("esc_scope_ok", Margin::of(1.0f64), b).unwrap();
+                }
+                let _ = decide("esc_scope_band", Margin::of(mid), b);
+                let (v, e, m) = innermost_sizes();
+                assert_eq!((v, e, m), (0, 1, 0), "the scope kept a verdict or a mark");
+            },
+            |()| true,
+        );
+        let got = outer.finish();
+        assert!(got.verdicts.is_empty());
+        assert_eq!(
+            got.escalations.len(),
+            1,
+            "the refusal's escalation was relogged"
         );
     }
 
