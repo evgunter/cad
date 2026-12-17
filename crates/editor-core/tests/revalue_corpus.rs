@@ -504,7 +504,7 @@ fn holds_until_parting(
         .find(|cd| cd.name == name)
         .unwrap_or_else(|| panic!("{name} is not a corpus document"));
     let found = compare_moved(&cd.doc, Move::Apart, true).expect("a prefix comparison answers");
-    eprintln!("PROBE7354 REVALUE {name} {found:?}");
+    panic!("PROBE7354 REVALUE {name} {found:?}");
     for item in owed.iter().map(|(_, i)| *i).chain([item]) {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../..")
