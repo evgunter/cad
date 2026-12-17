@@ -1018,11 +1018,13 @@ fn washer_counts(full: bool) -> (bool, u64, u64) {
 /// terms (`pcurve_cylinder_chart_axial`), where terms exactly zero
 /// skipped the decision, so the family a rim lies on stands on the
 /// gate's Zero: eight readings on each washer's rims, each a theorem,
-/// 535 / 466 and 497 / 616.
+/// 535 / 466 and 497 / 616. Each edge's certification then asks the
+/// session box of the edge first, numeric only: the full washer
+/// 466 → 502, the partial 616 → 640.
 #[test]
 fn a_revolves_latitude_identity_is_symbolic_without_a_registration() {
-    assert_eq!(washer_counts(true), (true, 535, 466), "the full washer");
-    assert_eq!(washer_counts(false), (true, 497, 616), "the partial washer");
+    assert_eq!(washer_counts(true), (true, 535, 502), "the full washer");
+    assert_eq!(washer_counts(false), (true, 497, 640), "the partial washer");
 }
 
 /// A plane turned 0.4 about `x` and lifted 2: no axis of it is a world
@@ -1152,10 +1154,12 @@ fn verb_slab_stage(verb: &str, c: f64, half: f64, built: impl FnOnce(&Extruded<S
 /// from the origin (`profile`'s
 /// `a_far_poses_table_validates_with_its_radials_minted`), read back as
 /// a table. Validation mints its radials from its points and passes it;
-/// the extrude's carrier-end check then reads the placed arc's end
-/// against its vertex at one rounding of a coordinate there, inside the
-/// band, and refuses typed
-/// (`work/boxfinish/a-recorded-radial-walked-the-radius-misses-its-vertex-by-a-rounding-at-far-poses.md`).
+/// the extrude's first edge then reaches about 9e6 m past the session
+/// box, and certification's ask of the box refuses it there
+/// (`OutsideSessionBox`), before the carrier-end check reads the placed
+/// arc's end against its vertex at one rounding of a coordinate there
+/// (`EndpointEnd`, where it refused before the ask;
+/// `work/boxfinish/a-recorded-radial-walked-the-radius-misses-its-vertex-by-a-rounding-at-far-poses.md`).
 /// Measured at the default tolerance only.
 #[test]
 fn a_far_poses_table_bulge_is_refused_typed_at_the_door() {
@@ -1194,7 +1198,7 @@ fn a_far_poses_table_bulge_is_refused_typed_at_the_door() {
         .map_err(|e| format!("{e:?}"));
     let refusal = got.expect_err("the door refuses the far arc's end");
     assert!(
-        refusal.contains("EndpointEnd") && refusal.contains("carrier_endpoint_end"),
+        refusal.contains("DescriptionUncertified") && refusal.contains("OutsideSessionBox"),
         "{refusal}"
     );
 }
@@ -1274,11 +1278,11 @@ fn wide_box() -> f64 {
 /// stage and a word its refusal carries.
 const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
     ("circle", ["finished", ""], ["finish", "VolumeUncomputable"]),
-    ("split circle", ["finished", ""], ["door", "MappedSource"]),
+    ("split circle", ["finished", ""], ["door", "ChartResidual"]),
     ("bulge", ["finished", ""], ["validation", "gate: ArcSpan"]),
     (
         "bulge cw",
-        ["door", "MappedSource"],
+        ["finished", ""],
         ["validation", "gate: ArcSpan"],
     ),
     ("via", ["finished", ""], ["validation", "gate: ArcSpan"]),
@@ -1303,7 +1307,7 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
     (
         "fillet",
         ["validation", "gate: CanonicalOrderX"],
-        ["validation", "gate: CarrierLineCircle"],
+        ["validation", "gate: LineSpan"],
     ),
     (
         "arc len",
@@ -1329,22 +1333,28 @@ const VERB_SLABS: [(&str, [&str; 2], [&str; 2]); 15] = [
 /// every rim circle's is a unit through the tier (its squared length
 /// less one is the zero form, a theorem and not an enclosure inside the
 /// band), and every member's `f64` build lies in the stored enclosures.
-/// Three fixtures stop short there: the clockwise bulge's mapped-source
-/// residual reads a hair over the band at the door, the fillet's
-/// four-fold loop ties its canonical order over any box, and the
-/// `Radius` arrival's fillet leaves a tangent point validation's span
-/// reader cannot place
+/// Two fixtures stop short there: the fillet's four-fold loop ties its
+/// canonical order over any box, and the `Radius` arrival's fillet
+/// leaves a tangent point validation's span reader cannot place
 /// (`work/boxfinish/the-fillet-reads-two-signs-off-numbers-into-what-it-stores.md`).
+/// The clockwise bulge's mapped-source residual read a hair over the band
+/// at the door until the symbolic tier kept its forms in lowest terms
+/// (PR 8960); it now decides there, and the slab finishes.
 ///
 /// Over a wide box the circle alone passes the door, and its
 /// finish stops at the volume reading's rim premise
 /// (`work/boxfinish/the-volume-readings-interval-re-derivation-re-asks-a-closed-forms-premises-on-the-value-channel.md`).
-/// The split circle's door refuses its mapped-source residual (its
-/// recorded radials are rounded sines and cosines, a unit to rounding
-/// and not through the tier), and every verb drawn beside a line stops
-/// in validation's span readers
-/// (`work/boxfinish/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md`),
-/// and the `Radius` arrival in its two circles' internal reading.
+/// The split circle's door refuses (its recorded radials are rounded
+/// sines and cosines, a unit to rounding and not through the tier): at
+/// its mapped-source residual until PR 8960's lowest terms, and since
+/// then at an edge's description, whose chart residual escalates
+/// in band. Every verb drawn beside a line stops in validation's span
+/// readers
+/// (`work/boxfinish/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md`).
+/// That includes the fillet, which since PR 8960 escalates at its first
+/// line's span where it was refused at its line and circle's carrier
+/// reading. The `Radius` arrival stops in its two circles' internal
+/// reading.
 ///
 /// Red under the circle verb storing `radius.abs()`
 /// (`profile::path::circle_loop`): the circle's door refuses over the

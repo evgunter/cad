@@ -431,7 +431,11 @@ impl BlendDecision {
     pub const fn of_wedge(rung: geom_brep::WedgeRung) -> Self {
         match rung {
             geom_brep::WedgeRung::Arm => Self::ChainArm,
-            geom_brep::WedgeRung::Wedge | geom_brep::WedgeRung::Sign => Self::ConvexitySign,
+            geom_brep::WedgeRung::Normal
+            | geom_brep::WedgeRung::Image
+            | geom_brep::WedgeRung::Span
+            | geom_brep::WedgeRung::Wedge
+            | geom_brep::WedgeRung::Sign => Self::ConvexitySign,
             geom_brep::WedgeRung::Pairing => Self::MaterialSide,
             geom_brep::WedgeRung::Bend => Self::LinkBend,
             geom_brep::WedgeRung::End => Self::KnifeEnd,
@@ -1033,10 +1037,17 @@ pub enum ContactUnbuilt {
     /// side. (A skew pair touches at a point, and refuses as
     /// [`ContactUnbuilt::Ends`].)
     Line,
-    /// The body does not record the touch's two ends, one touch of the
-    /// two sides' boundary cells at each.
+    /// The body does not record the touch's two ends: at each, a touch
+    /// of the two sides' boundary cells where both pieces stop, or of the
+    /// stopping side's boundary cell with the other side's face where
+    /// that piece runs on past the end.
     Ends,
-    /// An end does not run into one plane face per side, a cap is
+    /// A side that runs on past an end is an edge, a seam of its surface
+    /// on the line: the trim across its wall would cross the seam at the
+    /// touch, which is not built.
+    RunsOnASeam,
+    /// An end does not run into one plane face per side that stops
+    /// there, a cap is
     /// decided oblique to the line, or the two caps are decided not one
     /// plane over their extent (`fillet3_contact_caps_one_plane`). Caps
     /// that pass are one plane whichever stored planes they wear.
@@ -1047,7 +1058,10 @@ pub enum ContactUnbuilt {
     Shared,
     /// A band's foot, or the touch where the line ends, falls on a
     /// vertex of a support's rim at a cap (a seam within the tolerance of
-    /// it), where the rim is not split.
+    /// it), where the rim is not split; or a seam of a wall running on
+    /// past an end stands between the line and a foot of the band's trim
+    /// across it, or within the tolerance of that foot
+    /// (`fillet3_ring_clearance`).
     Foot,
     /// Making a support one face again merges it across an edge another
     /// contact's record holds a touch on, and that record cannot be read
@@ -1073,6 +1087,10 @@ impl ContactUnbuilt {
                  a cylinder and a plane, or a straight edge"
             }
             Self::Ends => "has no two recorded ends where its line leaves the two pieces' faces",
+            Self::RunsOnASeam => {
+                "runs on past an end along a seam of one piece, across which the trim over its \
+                 wall is not built; draw that piece with its seam off the touch"
+            }
             Self::Caps => {
                 "does not end in one plane face on each side, the two caps one plane square to \
                  the line through the touch across their whole extent"
@@ -1084,7 +1102,9 @@ impl ContactUnbuilt {
             }
             Self::Foot => {
                 "has a band foot, or its touch's end, on a vertex of a support's rim (a seam within \
-                 the tolerance of it), where no rim is split; move the seam off it, or change the size"
+                 the tolerance of it), where no rim is split, or a seam of a wall running on past \
+                 an end between the line and a foot of the trim across it; move the seam off it, \
+                 or change the size"
             }
             Self::Shared => {
                 "shares a piece with another contact or edge in the same request; \
@@ -2883,13 +2903,22 @@ impl BlendError {
                 let at_station = escalation
                     .station()
                     .map_or_else(String::new, |i| format!(" at sample {i}"));
+                // A limit of the kernel's chart reading is no margin of
+                // the wedge's: no size or tolerance is offered for it.
+                let ending = door.map(|door| {
+                    if escalation.rung().is_chart_limit() {
+                        geom_brep::recourse::not_yet(RefusedArm::Undecided(&diag), door)
+                    } else {
+                        decision.recourse(RefusedArm::Undecided(&diag), door)
+                    }
+                });
                 write!(
                     f,
                     "{}",
                     geom_brep::recourse::undecided_at(
                         &diag,
                         format_args!("{}{at_station}", decision.subject()),
-                        door.map(|door| decision.recourse(RefusedArm::Undecided(&diag), door)),
+                        ending,
                     )
                 )
             }
@@ -3300,6 +3329,10 @@ mod recourse_tests {
                 })
             }
             BlendError::FaceClearance { .. } => Recourse::Exactly(FILLET3_CLEARANCE_RECOURSE),
+            BlendError::WedgeUnsettled {
+                wedge: UnsettledWedge::InBand(escalation),
+                ..
+            } if escalation.rung().is_chart_limit() => Recourse::None,
             BlendError::WedgeUnsettled {
                 wedge: UnsettledWedge::InBand(escalation),
                 ..

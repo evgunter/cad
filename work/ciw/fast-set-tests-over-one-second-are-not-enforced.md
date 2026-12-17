@@ -119,7 +119,7 @@ The local fast set went from 1463 to 360 cpu-s.
 | 6.92 | 4.85 | `topo::all` | `cleave_mint_doors::split_edge_splits_an_m7_8_edge_into_two_of_the_class_at_f64` |
 | 6.78 | 3.95 | `topo::all` | `cleave_mint_doors::set_edge_curve_re_describes_every_m7_8_edge_at_f64` |
 | 6.71 |  | `sweep::all` | `bool3_r1_probes::r1_oracle_sweep_prints_its_own_numbers` |
-| 6.66 |  | `sweep::all` | `a_swept_cusp_is_legal_at_rest::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged_by_kind` |
+| 6.66 |  | `sweep::all` | `a_swept_cusp_is_legal_at_rest::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged` |
 | 6.64 |  | `topo` | `cert_m3r1_probes::m3_a_corrupt_m7_8_wall_is_caught_at_every_door_whose_bound_names_the_right` |
 | 6.30 |  | `editor-core::all` | `decide_3_split_rows_interval::decide_3_no_predicate_loses_a_decision` |
 | 6.24 |  | `step-import::all` | `wall_column_structure::a_validated_wall_never_refuses_its_own_boundary_column` |
@@ -141,7 +141,7 @@ The local fast set went from 1463 to 360 cpu-s.
 | 4.03 |  | `geom-brep::all` | `m5_pr7_ssi::a_pair_bending_late_refuses_on_limb_3_without_refining_to_the_wall` |
 | 4.00 |  | `editor-core::all` | `m4_pr8_corpus_interval::every_document_evaluates_green_at_interval` |
 | 4.00 |  | `step-import::all` | `imported_loft_rim_offset::an_imported_lofts_cap_rims_are_derived_when_the_cap_moves` |
-| 3.96 |  | `editor-core::all` | `m10_2_measure::a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged_by_kind` |
+| 3.96 |  | `editor-core::all` | `m10_2_measure::a_cusp_loft_document_gathers_with_its_nurbs_seam_unjudged` |
 | 3.94 |  | `step-import::all` | `review_probes_m7_3::probe_reexport_promotion_divergence` |
 | 3.83 |  | `geom-brep::all` | `offset_fit::an_offset_past_the_curvature_reach_refuses_at_the_collapse_meter` |
 | 3.82 | 15.05 | `topo::all` | `m6_2_fitted_at_rest::certified::the_projected_rows_and_the_tube_certify_at_the_interval_scalar` |
@@ -151,7 +151,7 @@ The local fast set went from 1463 to 360 cpu-s.
 | 3.55 | 3.13 | `topo::all` | `contact5_gate_and_beam::a_grid_of_brick_pairs_clears_exactly_the_rests` |
 | 3.52 |  | `step-import::all` | `review_probes_m7_3::probe_iso_adoption_deterministic` |
 | 3.44 |  | `step-import::all` | `recognize_pins::quasi_uniform_vocabulary_reads_the_same_surface` |
-| 3.44 |  | `sweep::all` | `a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged_by_kind` |
+| 3.44 |  | `sweep::all` | `a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged` |
 | 3.41 |  | `topo` | `boolean::combine::recertify_lane_tests::graft_solid_certifies_the_lane_classes_through_the_scalars_lane` |
 | 3.38 |  | `step-import::all` | `nurbs_import::an_adopted_iso_column_is_a_knot_domain_end` |
 | 3.36 |  | `editor-core::all` | `pinned_lift_validates_once::the_lifted_form_is_the_revalidated_form_at_dual` |

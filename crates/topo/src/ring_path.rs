@@ -2120,6 +2120,7 @@ fn spline_crossings<T: geom::StoresFoot>(
         // tried reaches this reading against a circle piece with a lever
         // that decides apart (`crossing_reach_rows`' module doc).
         let (t0, t1) = params;
+        // cover-reader: two-sided — an arc piece's reach from a meeting, read from below, levers the crossing's sine, which counts a crossing only on Positive: a circle arc's cover is exact, so a looser cover could only lengthen the arm and read a crossing sooner
         let length = crate::cover::piece_reach_bounds(
             &curve,
             params,
@@ -2261,6 +2262,7 @@ fn resolution<T: Real>(points: &[Point3<T>]) -> T {
     let far = points
         .iter()
         .fold(T::zero(), |m, &x| m.max((x - at).norm()));
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
     far * T::from_f64(4.0 * f64::EPSILON)
 }
 
@@ -2298,6 +2300,7 @@ fn path_resolution<T: Decide>(path: &Path<T>, arcs: &[LoopArc<T>]) -> T {
     }
     let carriers = arcs.iter().filter_map(|arc| match arc {
         LoopArc::Conic(c) => {
+            // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
             geom_brep::carrier_resolution::resolution(&c.carrier, c.span.0, c.span.1)
         }
         _ => None,

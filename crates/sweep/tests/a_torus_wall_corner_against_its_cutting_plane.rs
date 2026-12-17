@@ -18,10 +18,11 @@
 //! built, turned about a generic axis, a hundred units out, on non-dyadic
 //! coordinates, mirrored across a generic plane) at both scalars, and is
 //! never read to cross. The lens holds: its torus corners are wedges of
-//! two wall images, read over `u` as one run. The pierced ring refuses
-//! `Departure` on a plane cap against its torus, the torus side unread at
-//! the depth floor, but in the poses where the torus's carrier parts its
-//! bar's sides first
+//! two wall images, read over `u` as one run. The pierced ring holds:
+//! its torus is stuck at each reflex corner of a wall image and a
+//! parallel, and the torus's carrier signs the cap's plane there, the
+//! plane's side the spiric's cap image, whose `ψ` against its torus is
+//! read in closed form (`injective`'s `CapImage`)
 //! (`work/embedchart/the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -181,29 +182,35 @@ fn verdict<T: Scalar + Real + geom_core::Certifies>(what: &str, body: &Body<T>) 
     .verdict
 }
 
-/// **`body` refuses the door on a pair holding a plane face**, which a
-/// spiric bounds, `Departure`: never embedded, never read to cross.
+/// **`body` refuses the door on a plane face against the torus**, across
+/// the spiric they share, `Departure`: never embedded, never read to
+/// cross.
 fn waits_on_the_plane<T: Scalar + Real + geom_core::Certifies>(what: &str, body: &Body<T>) {
     let verdict = verdict(what, body);
     let Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) = verdict else {
         panic!("{what}: refuses uncertified: {verdict:?}")
     };
     assert_eq!(arm, CertificateArm::Departure, "{what}");
-    let kinds = [kind(body, a), kind(body, b)];
+    let mut kinds = [kind(body, a), kind(body, b)];
     println!("[torus-wall-corner] {what}: refuses {kinds:?}");
-    assert!(
-        kinds.contains(&"plane"),
-        "{what}: the refused pair holds a plane face: {kinds:?}"
+    kinds.sort_unstable();
+    assert_eq!(
+        kinds,
+        ["plane", "torus"],
+        "{what}: the refused pair is a cap's plane against the torus"
     );
 }
 
-/// **The pierced ring refuses on a pair holding a cap's plane, in every
-/// pose at both scalars, but where the torus's carrier parts the bar's
-/// sides** ([`pierced_holds`]). Its torus corners are a wall image
-/// against a parallel; it has no corner of two wall images, so it cannot
-/// reach that reading.
+/// **The pierced ring is embedded, in every pose at both scalars, but
+/// one** ([`pierced_holds`]). Its torus corners are a wall image against
+/// a parallel, reflex on the torus's side, so the torus is stuck there
+/// and the one arm left is its carrier signing the cap's plane, whose
+/// side is the spiric's cap image. Red if that image is read by its
+/// enclosures alone: the door then refused `Departure` on a cap's plane
+/// against the torus, both stuck at the corner's vertex, in every pose
+/// but where the carrier parted the bar's sides first.
 #[test]
-fn the_pierced_ring_waits_on_its_caps_plane() {
+fn the_pierced_ring_holds_against_its_caps_plane() {
     for (pose, body) in poses(&pierced::<f64>()) {
         let what = format!("the pierced ring {pose} at f64");
         if pierced_holds("f64", pose) {
@@ -224,20 +231,13 @@ fn the_pierced_ring_waits_on_its_caps_plane() {
     }
 }
 
-/// **Where the pierced ring is embedded**: the bar's sides are the parts
-/// of its side planes outside the solid torus, so they meet the torus
-/// only on their own boundary, and the torus's carrier parts the pairs
-/// where the walk reaches them before a cap's. As built at `f64`
-/// at every ε; at 1e-6, turned or mirrored at `f64` and turned at
-/// `Interval` too.
+/// **Where the pierced ring is embedded**: everywhere but turned about
+/// the generic axis at `Interval` at 1e-12, which refuses `Departure` on
+/// a cap's plane against the torus at an exit not traced
+/// (`work/embedchart/the-torus-wall-corner-body-rows-refuse-at-an-untraced-exit-since-the-plane-reads-its-spiric.md`).
 fn pierced_holds(scalar: &str, pose: &str) -> bool {
-    let coarse = tol().eps() >= 1e-6;
-    match (scalar, pose) {
-        ("f64", "as built") => true,
-        ("f64", "turned about a generic axis" | "mirrored across a generic plane") => coarse,
-        ("Interval", "turned about a generic axis") => coarse,
-        _ => false,
-    }
+    let fine = tol().eps() < 1e-9;
+    !(fine && scalar == "Interval" && pose == "turned about a generic axis")
 }
 
 /// **The lens is embedded, in every pose at both scalars.** Its torus
@@ -326,11 +326,10 @@ fn the_fat_rings_wide_bar_differences_are_pinned_in_every_pose() {
 }
 
 /// **The tie bar's unions and its torus less the bar are embedded turned
-/// about a generic axis.** As built they refuse on a plane against the
-/// torus (`germ_plane_torus_frame`'s
-/// `the_tie_bars_unions_and_torus_difference_refuse_on_the_plane`): the
-/// bar side's end reads a few ulps past the curve's reading of their
-/// vertex. Turned, both readings widen, the side's ends read within the
+/// about a generic axis**, as they are as built (`germ_plane_torus_frame`'s
+/// `the_tie_bars_every_op_is_embedded`). As built the bar side's end
+/// reads a few ulps past the curve's reading of their vertex. Turned,
+/// both readings widen, the side's ends read within the
 /// vertex's, and the side is placed by its face side (`injective`'s
 /// `corner_extreme`), with no reading of the vertex beside its own. Red
 /// if that placement reads the side's direction for an exact zero.

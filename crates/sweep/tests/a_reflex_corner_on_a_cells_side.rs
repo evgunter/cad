@@ -23,12 +23,11 @@
 //!   corner its zero.
 //!
 //! Each op's body is embedded through the door in the program's five
-//! poses at `f64`. At `Interval` the bar's ops that hold the reflex
-//! corner refuse in every pose, on a plane and a torus across their
-//! edge; the torus's carrier parts the coaxial seam's pairs and, in the
-//! mirrored pose, the vertex-on-the-face's and the notched half donut's
-//! plane faces lying in a meridian's plane. At ε = 1e-12 the coaxial
-//! seam's moved poses and those mirrored poses refuse too. The coaxial
+//! poses at `f64`. At `Interval` the torus's carrier parts the coaxial
+//! seam's pairs and, in the mirrored pose, the bar's, the
+//! vertex-on-the-face's and the notched half donut's plane faces lying in
+//! a meridian's plane. At ε = 1e-12 the coaxial seam's moved poses and
+//! those mirrored poses refuse. The coaxial
 //! seam rebuilt with `A` swept `0.7` or `0.9` puts the reflex vertex
 //! strictly inside the cells halving makes; the walk cuts
 //! such a cell at the vertex's line, and it is embedded as the seam is.
@@ -356,8 +355,8 @@ fn embedded_in_every_pose<T: Scalar>(
     }
 }
 
-/// **At `Interval` the ops that hold the reflex corner refuse**, in
-/// every pose, on the pair `kinds`. Traced on the coaxial seam, while
+/// **At `Interval` the ops `reflex` names refuse in the poses `posed`
+/// names**, on the pair `kinds`. Traced on the coaxial seam, while
 /// the walk's depth floor was one count per pair: the stored line
 /// through the corner is an enclosure about a hundred ulps wide (some
 /// fifty either side of the cell's side), past the touch, so the cell
@@ -449,18 +448,30 @@ fn the_bar_on_the_meridian_plane_at_f64() {
     embedded_in_every_pose("the bar", "f64", bar_ops::<f64>(), |_, _| None);
 }
 
-/// [`the_bar_on_the_meridian_plane_at_f64`], at `Interval`: `T ∪ P` and
-/// `T − P` refuse in every pose, on a plane and a torus
-/// ([`at_interval`]). `T ∪ P` refused on its two tori across their
-/// shared parallel while the walk's depth floor was one count per
-/// pair.
+/// [`the_bar_on_the_meridian_plane_at_f64`], at `Interval`: every op is
+/// embedded in the five poses at the default ε and at 1e-6; at 1e-12 the
+/// mirrored `T ∪ P` and `T − P` refuse on a plane and a torus
+/// ([`at_interval`]), at the torus cell beside the notch's reflex corner
+/// on the meridian `u = 2π`, where the torus's carrier reads the plane's
+/// curve within `±6.2e-12`, past the band
+/// (`work/embed/the-torus-carriers-value-on-a-planes-shared-curve-is-enclosed-past-the-band-at-1e-12.md`).
+///
+/// The cell that refused before is the torus cell at the convex vertex
+/// where the shared meridian `u = π` meets the band's parallel
+/// `v = π/2`, on the meridian's non-face side within its touch and past
+/// the parallel by `1.42e-13`. The band's outer loop is seamed, so it
+/// closes in the chart, and its `v` hull bounds it though the hull
+/// spans a turn of `u`: the rectangle is clipped to `v ≤ π/2`, and the
+/// meridian's run past the vertex covers the cell's side, which reads
+/// holding none of the face. Red if a closing loop's hull is left free
+/// on a periodic axis it spans less than a turn of.
 #[test]
 fn the_bar_on_the_meridian_plane_at_interval() {
     embedded_in_every_pose(
         "the bar",
         "Interval",
         bar_ops::<Interval>(),
-        at_interval(&["T ∪ P", "T − P"], PLANE_TORUS, |_| true),
+        at_interval(&["T ∪ P", "T − P"], PLANE_TORUS, mirrored_and_tight),
     );
 }
 
@@ -526,9 +537,12 @@ fn the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex() {
 /// corner on a cell's side), so each half holds the corner at a corner
 /// (`work/embedchart/a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner.md`).
 /// At `Interval` every pose but the mirrored refuses on a plane and the
-/// torus: the meridian's end at the corner, a rounding wide, reads as
-/// reaching the cell, which is the clip-end row's shape
-/// (`work/embedchart/a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it.md`).
+/// torus: at the vertex where the shared meridian meets the parallel
+/// `9v1`, the parallel's end is read by the reach as its joint's
+/// enclosure, which crosses the cell's side by `6e-16`, while the touch
+/// reads the meridian's held value, so the parallel clips a cell it
+/// does not cover
+/// (`work/embedsmooth/the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again.md`).
 /// The mirrored pose at `Interval` is parted by the torus's carrier,
 /// but at 1e-12.
 #[test]

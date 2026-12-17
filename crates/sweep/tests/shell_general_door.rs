@@ -30,25 +30,31 @@ fn inward(body: &Body<f64>, t: f64) -> Vec<topo::ChartMove<f64>> {
         .collect()
 }
 
-/// Tier 3 refuses the moved body on the fitted cap's quadrature alone
-/// (`work/quad/a-fitted-cap-cut-by-planes-has-a-sub-range-trim-image.md`).
-fn only_the_fitted_caps_quadrature(refusals: &[topo::ValidationError]) -> bool {
-    matches!(
-        refusals,
-        [topo::ValidationError::VolumeUncomputable {
-            source: topo::MassPropsError::Face {
-                source: geom_brep::PropsError::QuadratureUnsupported { what },
-                ..
-            },
-            ..
-        }] if what.starts_with("a General trim image whose carrier interval is not its own knot domain")
+/// The finished body's volume at the witness ε, through tier 3 and the
+/// mass-properties door.
+fn volume_of(name: &str, body: &Body<f64>) -> (f64, f64) {
+    let props = topo::mass_properties(
+        &topo::test_support::finished(name, Body::clone(body), Tol::witness()),
+        Tol::witness(),
+        topo::test_support::pinned_resolution(Tol::witness()),
     )
+    .unwrap_or_else(|e| {
+        panic!(
+            "{name} weighs: {e_at}",
+            e_at = e.render(geom_brep::recourse::Reading::AtRest)
+        )
+    });
+    (props.enclosure.volume, props.enclosure.volume_pad)
 }
 
 /// **The flat spline cap moves with every side at once onto the offset
 /// box.** Every corner is a corner of `[T, 2 − T]² × [T, 1 − T]`, the
-/// cap wears its offset fit, its four edges are the side planes'
-/// sections of it, and tier 3 refuses only the fitted cap's quadrature.
+/// cap wears its offset fit, and each of its four edges is the moved
+/// side plane's section of it, which is a row or column of the fit and
+/// so is stated as the fit's own iso (`docs/DESIGN.md` \[edges\]: the
+/// curve is known in advance; PR 9132). Each edge then spans its whole
+/// iso, so tier 3 admits the body and it weighs its closed form,
+/// `(2 − 2T)² (1 − 2T)`.
 #[test]
 fn a_spline_capped_box_moves_every_chart_onto_its_closed_form() {
     let eps = Tol::witness().eps();
@@ -93,23 +99,22 @@ fn a_spline_capped_box_moves_every_chart_onto_its_closed_form() {
         })
         .filter(|c| {
             matches!(
-                *c.description(),
-                geom_brep::EdgeDescription::Intersection { pair, .. }
-                    if pair.other(cap_key).is_some_and(|side| {
-                        matches!(body.get_surface(side), Ok(geom::Surface::Plane { .. }))
-                    })
-            ) && matches!(c.carrier(), geom::Curve3::Nurbs(_))
+                c.description(),
+                geom_brep::EdgeDescription::Chart(chart)
+                    if chart.surface == cap_key
+                        && matches!(chart.pcurve, geom_brep::Pcurve::IsoLine { .. })
+            )
         })
         .count();
     assert_eq!(
         sections, 4,
-        "eps {eps:e}: each cap edge is a moved side's section of the fit"
+        "eps {eps:e}: each cap edge is the moved fit's own iso"
     );
-    let refusals = topo::test_support::validate_completed(&body, Tol::witness())
-        .expect_err("the fitted cap's quadrature is not built");
+    let (volume, pad) = volume_of("the moved box", &body);
+    let want = (2.0 - 2.0 * T).powi(2) * (1.0 - 2.0 * T);
     assert!(
-        only_the_fitted_caps_quadrature(&refusals),
-        "eps {eps:e}: expected only the fitted cap's quadrature refusal, got {refusals:?}"
+        (volume - want).abs() <= pad + 10.0 * eps,
+        "eps {eps:e}: the moved box weighs {volume} against its closed form {want}"
     );
 }
 
@@ -229,28 +234,29 @@ fn a_curved_spline_cap_moves_with_its_sides_where_its_certificates_hold_row() {
     assert_eq!(corners, 8, "eps {eps:e}: the moved box has eight corners");
 }
 
-/// **The shell gets past the door and refuses at tier 3.** The sealed
-/// shell builds the cavity through the general door and validates the
-/// thin solid, which refuses on the cavity's fitted cap's quadrature,
-/// as the moved body above does. The opened shell lifts the cavity's
-/// fitted cap back onto the designated spline cap, which is an offset
-/// of a fit, and that is not built.
+/// **The sealed shell builds through the door, and the opened shell
+/// refuses its lift.** The sealed shell builds the cavity through the
+/// general door, its cap's edges the cavity fit's own isos as the moved
+/// body's above are, and the thin solid weighs the box less the cavity,
+/// `4 − (2 − 2T)² (1 − 2T)`. The opened shell lifts the cavity's fitted
+/// cap back onto the designated spline cap, which is an offset of a fit,
+/// and that is not built.
 #[test]
-fn shelling_a_spline_capped_box_refuses_past_the_door() {
+fn shelling_a_spline_capped_box_builds_sealed_and_refuses_open() {
+    let eps = Tol::witness().eps();
     let (body, cap) = box_with_bumped_cap(0.0);
     let at_rest = finished("the spline-capped box", body, Tol::witness());
-    let e = topo::shell(&at_rest, T, Tol::witness())
-        .expect_err("the fitted cavity cap's quadrature is not built");
-    let ShellError::NotValid { findings: errors } = &e else {
+    let shelled = topo::shell(&at_rest, T, Tol::witness()).unwrap_or_else(|e| {
         panic!(
-            "expected the thin solid's tier-3 refusal, got {e_at}",
+            "eps {eps:e}: the sealed shell builds: {e_at}",
             e_at = e.render(geom_brep::recourse::Reading::Build)
-        );
-    };
+        )
+    });
+    let (volume, pad) = volume_of("the sealed shell", &shelled.body);
+    let want = 4.0 - (2.0 - 2.0 * T).powi(2) * (1.0 - 2.0 * T);
     assert!(
-        only_the_fitted_caps_quadrature(errors),
-        "expected only the fitted cap's quadrature refusal, got {e_at}",
-        e_at = e.render(geom_brep::recourse::Reading::Build)
+        (volume - want).abs() <= pad + 10.0 * eps,
+        "eps {eps:e}: the sealed shell weighs {volume} against its closed form {want}"
     );
     let e = topo::shell_open(&at_rest, T, &[cap], Tol::witness())
         .expect_err("an offset of a fit is not built");

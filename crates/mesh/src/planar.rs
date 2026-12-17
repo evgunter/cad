@@ -37,10 +37,16 @@
 //!   numerical luck. That holds for a side traversed an odd number of
 //!   times; an even one (a slit) separates nothing, and loops with no
 //!   odd side bound no region and refuse
-//!   ([`TessellateError::BoundaryBoundsNoRegion`]). The fill bounds the
-//!   face only where its chorded loops nest as its loops do; where a
-//!   ring's polygon lands outside the polygon it is nested in, the face
-//!   refuses ([`TessellateError::ChordedLoopsDoNotBoundFace`]).
+//!   ([`TessellateError::BoundaryBoundsNoRegion`]). A ring wound with
+//!   its outer loop refuses before the fill
+//!   ([`TessellateError::TrimLoopOrientation`],
+//!   `region::require_ring_against_outer`). The fill bounds the
+//!   face only where its chorded loops nest as its loops do. A ring
+//!   whose polygon would land outside the polygon it is nested in has its
+//!   points in the lens of a chord of that polygon, and the chord pass
+//!   cuts that chord at their feet (`crate::lens`); where the loops still
+//!   do not nest, the face refuses
+//!   ([`TessellateError::ChordedLoopsDoNotBoundFace`]).
 //! * A degenerate needle may still be kept (a zero-area sliver inside
 //!   the region) or dropped (outside it), but never emitted on the
 //!   outside — which is the defect that leaks meshes.
@@ -422,8 +428,9 @@ fn chart_frame(
     // Anchor: the walk's first point, verbatim.
     let origin = at(outer[0]);
     // Newell normal: anchor-translated cross-sum over consecutive
-    // pairs, left-to-right, wrapping. Slit walks cancel their doubled
-    // segments here exactly as they do in the shoelace.
+    // pairs, left-to-right, wrapping. A slit walk's doubled segments
+    // give terms that negate each other, as they do in the polygon's
+    // area, where they cancel exactly (`PolygonOrientation::of_polygon`).
     let mut normal_sum = Vec3::zero();
     for (i, &id) in outer.iter().enumerate() {
         let next = at(outer[(i + 1) % outer.len()]);
@@ -464,6 +471,16 @@ fn triangulate_chart(
     loops: &[Vec<u32>],
     polygons: &[Vec<[f64; 2]>],
 ) -> Result<Vec<[PatchVertex; 3]>, TessellateError> {
+    // The ring rule, before the fill, on the loops that have an
+    // orientation (`region::require_ring_against_outer`).
+    let outer = PolygonOrientation::of_polygon(&polygons[0]);
+    if let Some(outer) = outer {
+        for ring in &polygons[1..] {
+            if let Some(ring) = PolygonOrientation::of_polygon(ring) {
+                crate::region::require_ring_against_outer(fk, outer, ring)?;
+            }
+        }
+    }
     // CDT: every loop's points first, then the boundary constraints.
     // The two passes must not interleave: inserting a vertex that lands
     // exactly on an existing constraint edge splits it, which would
@@ -509,8 +526,10 @@ fn triangulate_chart(
             // `a` and `b`, including pre-existing ones, and leaves the
             // triangulation untouched (returning empty) when the segment
             // would cross an existing constraint: two chorded loops
-            // crossing, which a valid body's loops reach where δ is
-            // coarse beside a curve, and which refuses typed.
+            // crossing. On a valid body a point of one loop then stands in
+            // the lens of a chord of the other, which the chord pass cuts
+            // (`crate::lens`); a crossing that cut does not reach refuses
+            // typed.
             let realised = cdt.try_add_constraint(a, b);
             if realised.is_empty() {
                 return Err(TessellateError::Triangulation { face: fk });
@@ -528,37 +547,30 @@ fn triangulate_chart(
     // Outer-loop orientation in the chart frame decides the flip.
     //
     // S10 CATEGORY B — do NOT fold the face's `sense` in. The
-    // sign here is derived from the loop's STORED TRAVERSAL (the
-    // projected shoelace), and by interior-left the outer loop winds
-    // CCW about the face's OUTWARD normal — so the shoelace comes out
+    // sign here is derived from the loop's STORED TRAVERSAL (its
+    // projected area), and by interior-left the outer loop winds
+    // CCW about the face's OUTWARD normal — so the area comes out
     // negative in the chart frame precisely when the face is reversed,
     // and the flip it then triggers is already the right one. `revert`
     // reverses the loops AND flips `sense` together; multiplying here
     // would apply that reversal twice and emit inward-wound triangles
     // on exactly the reversed faces the multiply was meant to serve.
     //
-    // On the float sign itself: unreified, but not in-band — getting
-    // it wrong needs a face whose PROJECTED area is ~0, and it flips
-    // the whole patch at once, so `check_mesh` catches it as
-    // `MismatchedWinding` against the neighbouring faces (unlike the
-    // #111 per-triangle decision, which could fail on one sliver and
-    // leak past every downstream check but `check_mesh`'s edge
-    // census). Read that caveat honestly: "~0 projected area" bounds
-    // when the SIGN READ is unreliable, and was never a claim that the
-    // sign is knowable in advance. A negative outer shoelace is an
-    // ordinary, well-conditioned input — it is what a reversed face
-    // looks like — so the code reads the sign rather than assuming it,
-    // and would have to keep doing so even if the degeneracy argument
-    // were dropped entirely.
-    //
-    // Under the boundary-derived frame (#284) the Newell normal is
-    // oriented BY the outer walk, so the outer shoelace is positive by
-    // construction and the flip is expected false — for charts built
-    // by [`tessellate_planar`]. The sign read stays: it is what makes
-    // that claim checkable rather than assumed, and replayed charts
-    // (this fn's other caller is the #111 stored-chart regression) may
-    // carry any frame.
-    let flip = shoelace2(&polygons[0]) < 0.0;
+    // The sign is the exact area's ([`PolygonOrientation::of_polygon`]).
+    // On a chart [`tessellate_planar`] builds, the frame has refused an
+    // outer loop whose width the band does not decide
+    // ([`TessellateError::OuterLoopEnclosesNoArea`]) and the Newell
+    // normal is oriented BY the outer walk (#284), so the area is
+    // positive and the flip false, unless the face's width is near its
+    // coordinates' own spacing (its reach times 2⁻⁵²), where the
+    // projection's rounding can undo it. Such a loop that reads no area is
+    // not flipped, and its face refuses `BoundaryBoundsNoRegion`; one that
+    // reads clockwise is flipped, and its face can come back `Ok`, its
+    // triangles wound by the flip. The sign read stays: it makes
+    // that claim checkable rather than assumed, and a replayed chart (the
+    // #111 stored chart, the fill and pinch rows) may carry any frame. A
+    // loop that reads no area is not flipped.
+    let flip = outer == Some(PolygonOrientation::Clockwise);
 
     let inside = classify_faces(&cdt, &sides);
 
@@ -630,18 +642,7 @@ fn triangulate_chart(
         }
         triangles.push(if flip { [ids[0], ids[2], ids[1]] } else { ids });
     }
-    crate::region::require_fill_bounds_face(fk, &cdt, &sides, &inside).map_err(|e| {
-        // A ring wound with its outer loop breaks the hand check's premise
-        // rather than its chords: the chart lane's name for it
-        // (`trimmed::trim_orientation`), read by the same rule.
-        let of = |poly: &[[f64; 2]]| PolygonOrientation::of_signed_area(shoelace2(poly));
-        let outer = of(&polygons[0]);
-        if outer.is_some() && polygons[1..].iter().any(|ring| of(ring) == outer) {
-            TessellateError::TrimLoopOrientation { face: fk }
-        } else {
-            e
-        }
-    })?;
+    crate::region::require_fill_bounds_face(fk, &cdt, &sides, &inside)?;
     Ok(triangles)
 }
 
@@ -863,16 +864,6 @@ fn loop_ids(
     Ok(out)
 }
 
-/// Twice the signed area of a 2-D polygon.
-pub(crate) fn shoelace2(poly: &[[f64; 2]]) -> f64 {
-    let mut s = 0.0;
-    for (i, p) in poly.iter().enumerate() {
-        let q = poly[(i + 1) % poly.len()];
-        s += p[0] * q[1] - q[0] * p[1];
-    }
-    s
-}
-
 #[cfg(test)]
 #[path = "planar_pinch_rows.rs"]
 mod pinch_rows;
@@ -885,7 +876,7 @@ mod fill_rows;
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-    use super::{PatchVertex, shoelace2, triangulate_chart};
+    use super::{PatchVertex, triangulate_chart};
     use topo::FaceKey;
 
     fn band() -> geom_core::Band {
@@ -1119,7 +1110,12 @@ mod tests {
         // The kept triangles must tile the region exactly: signed areas
         // sum to the loop's own signed area.
         let total: f64 = tris.iter().map(|&t| tri2(&poly, &FACE_19V3_IDS, t)).sum();
-        let want = shoelace2(&poly);
+        let want: f64 = (0..poly.len())
+            .map(|i| {
+                let (p, q) = (poly[i], poly[(i + 1) % poly.len()]);
+                p[0] * q[1] - q[0] * p[1]
+            })
+            .sum();
         assert!(
             (total.abs() - want.abs()).abs() < 1e-12,
             "emitted area {total} does not tile the loop area {want}"

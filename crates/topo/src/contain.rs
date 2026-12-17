@@ -1014,7 +1014,7 @@ pub(crate) fn face_placement_charted<T: geom_brep::ScalarLanes>(
         }
     }
     placement_unheld(body, face, q, band)
-        .map(|(at, _, uv)| (at, uv))
+        .map(|(at, _, foot)| (at, foot.map(|f| f.uv)))
         .map_err(PlacementError::Door)
 }
 
@@ -1208,16 +1208,20 @@ fn station_step<T: geom_core::Real<Value = T>>((u, v): (f64, f64)) -> Point2<T> 
 
 /// A placement, the margin that decided a boundary verdict, and a
 /// spline face's in-trim foot ([`curved_face_placement_decided`]).
-pub(crate) type ChartedPlacement = (CurvedPlacement, Option<MarginDiag>, Option<(f64, f64)>);
+pub(crate) type ChartedPlacement = (
+    CurvedPlacement,
+    Option<MarginDiag>,
+    Option<crate::spline_region::Foot>,
+);
 
 /// [`curved_face_placement`], with the margin that decided a boundary
 /// verdict (`OnEdge`, `OnVertex`), as [`contfp_decided`] keeps it, and
-/// the chart point a spline face's `In` placement was decided at: the
-/// in-trim foot of `q` on the face's own sheet
-/// ([`crate::spline_region::spline_face_placement`]), `None` for every
-/// other placement and every other kind. `asked` is a point or a station
-/// of `face`'s own chart ([`Asked`]): every reading takes its point, and
-/// a ring torus's region reads a station at its coordinates.
+/// the foot a spline face's `In` placement was decided at: the in-trim
+/// foot of `q` on the face's own sheet, with the margin that put `q` on
+/// it ([`crate::spline_region::spline_face_placement`]), `None` for
+/// every other placement and every other kind. `asked` is a point or a
+/// station of `face`'s own chart ([`Asked`]): every reading takes its
+/// point, and a ring torus's region reads a station at its coordinates.
 ///
 /// # Errors
 ///
@@ -1245,7 +1249,7 @@ fn curved_face_placement_decided<T: geom_brep::ScalarLanes>(
     if let Some((v, margin)) = curved_boundary_containment(body, face, asked.point(), band)? {
         return Ok((CurvedPlacement::Trim(Some(v)), Some(margin), None));
     }
-    curved_interior_placement(body, face, asked, band, None).map(|(at, uv)| (at, None, uv))
+    curved_interior_placement(body, face, asked, band, None).map(|(at, foot)| (at, None, foot))
 }
 
 /// [`curved_face_placement`] past the boundary pre-pass, with a spline
@@ -1260,7 +1264,7 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
     asked: Asked<T>,
     band: Band,
     cut: Option<&[usize]>,
-) -> Result<(CurvedPlacement, Option<(f64, f64)>), ContainError> {
+) -> Result<(CurvedPlacement, Option<crate::spline_region::Foot>), ContainError> {
     let q = asked.point();
     let view = body.proven_face(face);
     let surface = view.surface().map_err(|_| {

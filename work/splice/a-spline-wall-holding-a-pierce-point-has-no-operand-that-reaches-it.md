@@ -55,6 +55,12 @@ middle one offset 0.3 in x), whose wall y = −1 is a planar NURBS face:
   `NurbsExtentUnsupported { operand: A }`. A union with no crossing
   takes the no-crossing path in `boolean::ops` (the NURBS re-gate),
   which refuses any NURBS face that the other operand's boxes reach.
+  (That re-gate is retired, 2026-12-14, `sectarms/flush-regate`.
+  Re-measured on that branch, 2026-12-15: on both lofts the union in
+  either order refuses `ClassificationInvariant` ("a contact record
+  surviving into the result cites no decision"). ∩ is empty, and ∖
+  builds at the operands. Filed as
+  `work/sectarms/a-pyramid-apex-touching-a-spline-wall-unions-to-a-contact-record-citing-no-decision.md`.)
 - **That vertex, with a box that crosses only the loft's plane top
   cap**, so that the union crosses something: it refuses
   `Containment(KindUnsupported { kind: Nurbs })`. The point-in-solid
