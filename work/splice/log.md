@@ -2686,3 +2686,12 @@ With both delta reviews at APPROVE, I sent lane I one last small pass instead of
 - (5) the fallback arithmetic and doc agree;
 - (6) one spelling of the push.
 I merge on the lane's report; there is no third review, since these are small and each is pinned or doc-only.
+
+2026-12-17 12:30Z — **Merged PR 9508** at ed0165e70 (merge 2d1af1c2cb).
+- Lane I's final pass covered all six items. The 864 battery is unchanged at 169/13/160/45, and geom-brep ci, the slow curve rows and lint are green.
+- Item 1 has no row: the pose wasn't found in about 4,500 spans, and the PR body says so.
+- Closure was still running at merge, outside the gate. It was green on 0b090d33d, and the final pass touched geom-brep internals only.
+
+Filed GREEN P1 `main-red-a-shell-whose-tori-meet-along-circles-reads-b5-pads-past-its-pin`. It has been red since at least 2026-12-06 and no row held it.
+
+**Program set to `ready`** at Ev's ask. Open P0 `an-end-on-a-torus-past-a-shallow-crossing-reads-no-meeting-where-the-run-certificate-runs-out` (option (a) is dispatchable; (b) is a possible [ev] fork), plus open P1–P4 rows. Orchestrator stood down; lanes archived.
