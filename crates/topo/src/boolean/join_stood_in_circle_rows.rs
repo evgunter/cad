@@ -1,13 +1,16 @@
 //! **A site's gap off a stood-in circle, read in band as the input's, is
 //! the join's reading of a section end square to the axis, on the
 //! plane's face** ([`carried_site_refusal`]): only where the table stood
-//! the circle in ([`geom_brep::PlaneCylinderSection::Rim`]), only for the
+//! the circle in ([`geom_brep::PlaneCylinderSection::Rim`],
+//! [`geom_brep::PlaneTorusSection::ConcentricCircles`]), only for the
 //! gap, and only where the escalation is a statement about the input.
 //! Every other site refusal is the Boolean's own sort ([`site_refusal`]).
 //!
 //! The rows read a site refusal of each kind through the production
 //! reader on a held unit cylinder wall against a plane through its
-//! middle, square to its axis and clearly tilted off it, in both orders.
+//! middle, square to its axis and clearly tilted off it, in both orders,
+//! and the gap on a ring torus against a plane through its centre,
+//! square to its axis and through it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -71,6 +74,30 @@ fn plane(tilt: f64) -> (Body<f64>, FaceKey) {
     (body, seed.face)
 }
 
+/// A face on the ring torus `R = 2`, `r = ½` about `z`, centred on
+/// `(0, 0, ½)`, so [`plane`] passes through its centre.
+fn torus() -> (Body<f64>, FaceKey) {
+    let at = Point3::new(2.5, 0.0, 0.5);
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(at, geom_brep::FaceSense::ALONG).unwrap();
+    body.set_face_surface(
+        seed.face,
+        crate::construction::FaceSurface::New {
+            surface: geom::Surface::Torus {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 0.5),
+                    Vec3::new(0.0, 0.0, 1.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                ),
+                ring: geom::RingTorus::fixture(2.0, 0.5, Tol::witness()),
+            },
+            sense: geom_brep::FaceSense::ALONG,
+        },
+    )
+    .unwrap();
+    (body, seed.face)
+}
+
 /// A glue door's table holding the one pair, over a region holding both
 /// faces.
 fn held(a: Face<'_>, b: Face<'_>) -> SectionTable<f64> {
@@ -80,7 +107,7 @@ fn held(a: Face<'_>, b: Face<'_>) -> SectionTable<f64> {
     };
     let ((ka, sa), (kb, sb)) = (keyed(a), keyed(b));
     let mut reader = SectionTable::reader(
-        None,
+        <f64 as crate::props::AtRestPolicy>::ssi_lane(),
         Some(geom_brep::ExtentBall::fixture(
             Point3::new(0.0, 0.0, 0.5),
             4.0,
@@ -108,8 +135,9 @@ fn escalated(predicate: &'static str, margin: MarginDiag, terminal_sliver: bool)
 /// section coincidence.
 fn read((a, b): (Face<'_>, Face<'_>), refusal: SiteRefusal) -> Option<FaceKey> {
     let table = held(a, b);
-    let Some(Ok(section)) = table.carried(a, b) else {
-        panic!("the pair's section carries");
+    let section = match table.carried(a, b) {
+        Some(Ok(section)) => section,
+        other => panic!("the pair's section carries, got {other:?}"),
     };
     match carried_site_refusal((&table, section), a, b, band())(refusal) {
         BooleanError::Join(j) => match *j.error() {
@@ -151,6 +179,30 @@ fn a_gap_in_band_of_a_stood_in_circle_names_the_plane() {
             assert_eq!(
                 read(pair, gap()),
                 stood_in.then_some(plane_face),
+                "tilt {tilt}, {order}"
+            );
+        }
+    }
+}
+
+/// **On a plane read square to a torus's axis, the gap read in band as
+/// the input's names the plane's face, in either order**: the section is
+/// the concentric circles the door stood in. On a plane through the axis,
+/// whose section is its meridian circles, it is the section's
+/// coincidence.
+#[test]
+fn a_gap_in_band_of_a_torus_concentric_circle_names_the_plane() {
+    let (ring, torus) = torus();
+    let gap = || escalated("curve_carrier_gap", MarginDiag::value(1.0728716e-9), false);
+    for (tilt, stood_in) in [(0.0, true), (core::f64::consts::FRAC_PI_2, false)] {
+        let (flat, face) = plane(tilt);
+        for (order, pair) in [
+            ("plane, torus", ((&flat, face), (&ring, torus))),
+            ("torus, plane", ((&ring, torus), (&flat, face))),
+        ] {
+            assert_eq!(
+                read(pair, gap()),
+                stood_in.then_some(face),
                 "tilt {tilt}, {order}"
             );
         }

@@ -3887,8 +3887,10 @@ const SITE_GAP: &str = "curve_carrier_gap";
 
 /// **The plane's face of a pair whose door stood a circle in for its
 /// section**: the plane read square to the cylinder's axis, its section
-/// the axis-normal circle ([`geom_brep::PlaneCylinderSection::Rim`]).
-/// `None` for every other pair. The one list of the stood-in circles a
+/// the axis-normal circle ([`geom_brep::PlaneCylinderSection::Rim`]), or
+/// square to the torus's, its section the concentric circles
+/// ([`geom_brep::PlaneTorusSection::ConcentricCircles`]). `None` for
+/// every other pair. The one list of the stood-in circles a
 /// site is read against.
 fn stood_in_circle_plane<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
@@ -3901,6 +3903,20 @@ fn stood_in_circle_plane<T: crate::props::AtRestPolicy>(
     match section.pose() {
         geom_brep::PairPose::PlaneCylinder(pose)
             if matches!(pose.section(), geom_brep::PlaneCylinderSection::Rim(_)) =>
+        {
+            Some(
+                if keyed_surface(body_a, face_a).1.kind() == geom::SurfaceKind::Plane {
+                    face_a
+                } else {
+                    face_b
+                },
+            )
+        }
+        geom_brep::PairPose::PlaneTorus(pose)
+            if matches!(
+                pose.closed_form(),
+                Ok(geom_brep::PlaneTorusSection::ConcentricCircles { .. })
+            ) =>
         {
             Some(
                 if keyed_surface(body_a, face_a).1.kind() == geom::SurfaceKind::Plane {

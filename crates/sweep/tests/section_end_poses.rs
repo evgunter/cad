@@ -871,51 +871,14 @@ fn a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds() {
 /// **Off the torus's centre a face read square refuses as the inputs**:
 /// the face `y = 0.2` turned `ε/(R + r)` reads as
 /// [`SectionEndReading::SquareToAxis`], with its question and lever, in
-/// every op and order. Pinned red at every ε: each of the six stops on
-/// the section's coincidence, read moot in band, before the join reads
-/// its end
-/// (`work/sectcone/the-plane-torus-square-read-at-the-band-edge-stops-at-the-sections-coincidence.md`).
-/// The row reads those six alone, so the pin names every stop it makes.
+/// every op and order.
 #[test]
 fn a_torus_section_read_square_off_its_centre_refuses_as_the_inputs() {
-    let eps = Tol::witness().eps();
-    let at = |row: f64| (eps - row).abs() <= row * 1e-6;
-    let (margin, band) = if at(1e-6) {
-        (
-            "1.0728718760277663e-6",
-            "zero: 1e-6, escalate: 9.999999999999999e-6",
-        )
-    } else if at(1e-12) {
-        ("1.0728783797100343e-12", "zero: 1e-12, escalate: 1e-11")
-    } else {
-        ("1.072871643691873e-9", "zero: 1e-9, escalate: 1e-8")
-    };
-    let says: Vec<String> = ["ab", "ba"]
-        .into_iter()
-        .flat_map(|order| {
-            OPS.map(|(op, _)| {
-                format!(
-                    "h0.2 {order} {op}: got Some(Escalated {{ decision: Coincidence(Section, \
-                     Moot), diag: Indeterminate {{ margin: MarginDiag(Value({margin}, None, \
-                     ZeroWord(0))), terminal_sliver: false, band: Band {{ {band} }}, \
-                     predicate: Some(\"{GAP}\") }} }})"
-                )
-            })
-        })
-        .collect();
-    test_utils::pinned_red::row(
-        eps,
-        &test_utils::pinned_red::EVERY_ROW,
-        "the torus read square off its centre",
-        &says.iter().map(String::as_str).collect::<Vec<_>>(),
-        || {
-            let tol = Tol::witness();
-            let torus = square_torus(tol);
-            let mut wrong = Vec::new();
-            torus_read_square(&torus, 0.2, tol, &mut wrong);
-            assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-        },
-    );
+    let tol = Tol::witness();
+    let torus = square_torus(tol);
+    let mut wrong = Vec::new();
+    torus_read_square(&torus, 0.2, tol, &mut wrong);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// **Off the torus's centre the square read's lever builds**: the face
