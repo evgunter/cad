@@ -2517,8 +2517,16 @@ fn a_slit_reads_alike_on_a_face_keyed_after_its_edges_faces() {
 ///   their vertical edges tied along the shorter one's span. Their faces on
 ///   `y = 0` and on `x = 0` are coplanar across the line, with opposed
 ///   normals, and leave it on opposite sides: no wedge, and the question
-///   neither refuses them as one nor at a piece of the span's cut edge.
-///   The checkerboard builds.
+///   does not refuse them as one (`SecondOrder`). The longer wedge's edge
+///   is cut where the shorter one's ends, so one face holds two collinear
+///   pieces of the line and the other face one. The departure arm parts
+///   that straight cut (`injective::one_stored_line`, a straight corner
+///   read as one side, and `parted_at_its_vertex`, its vertex read where
+///   the two pieces part). The body builds, and a fresh finish of it
+///   with its records, which carries no fact, is Ok. Without the records
+///   it refuses the overlap unrecorded, before the question. Red with
+///   both readings removed, where the cut refuses `Departure` at a piece
+///   of the cut edge.
 /// - **A fold across a span**, and **across a slit**: the unit cube and a
 ///   part whose face lies back to back on the cube's face `y = 0` (its
 ///   edge tied along part of the cube's edge `y = z = 0`) or on its floor
@@ -2552,9 +2560,26 @@ fn a_cusp_is_read_only_on_an_edge_both_faces_hold() {
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let got = crate::union(&two, &block, tol());
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    let Ok(BooleanResult::Body(board)) = got else {
+        panic!("the checkerboard builds, its cut read: {got:?}");
+    };
+    let records = board.body.records().clone();
+    let raw = board.body.into_body();
+    // Asked again from nothing carried: every pair is read.
     assert!(
-        matches!(got, Ok(crate::BooleanResult::Body(_))),
-        "the checkerboard builds: {got:?}"
+        crate::finish(crate::Built::of(raw.clone()).recording(records), tol()).is_ok(),
+        "the checkerboard, finished afresh with its records, is embedded"
+    );
+    let unrecorded = crate::finish(crate::Built::of(raw), tol());
+    assert!(
+        matches!(
+            &unrecorded,
+            Err(findings) if findings.as_slice().iter().any(|f| matches!(
+                f,
+                crate::ValidationError::UnrecordedContact { .. }
+            ))
+        ),
+        "the checkerboard without its records refuses the overlap unrecorded: {unrecorded:?}"
     );
     // The fold: the part `[3/10, 7/10] × [−3/10, 0] × [0, 3/10]`.
     let part: Part = (

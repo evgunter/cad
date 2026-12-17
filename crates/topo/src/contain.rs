@@ -16,7 +16,7 @@
 
 use geom_brep::recourse::{LeverOnly, Reading, RefusedArm, SizedPass};
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
-use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Sign, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point2, Point3, Sign, Vec3};
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, LoopKey, VertexKey};
@@ -1059,7 +1059,7 @@ pub(crate) fn interior_placement_on_carrier<T: geom_brep::ScalarLanes>(
     if let Some(Ok(surface)) = body.face(face).map(|view| view.surface()) {
         held.check(surface, band);
     }
-    curved_interior_placement(body, face, held.point(), band, None).map(|(at, _)| at)
+    curved_interior_placement(body, face, Asked::Point(held.point()), band, None).map(|(at, _)| at)
 }
 
 /// **Where a point lies against `face`, with nothing said of its
@@ -1085,7 +1085,7 @@ pub(crate) fn placement_unheld<T: geom_brep::ScalarLanes>(
             contfp_decided(body, face, normal, q, band)
                 .map(|(at, margin)| (CurvedPlacement::Trim(Some(at)), margin, None))
         }
-        _ => curved_face_placement_decided(body, face, q, band),
+        _ => curved_face_placement_decided(body, face, Asked::Point(q), band),
     }
 }
 
@@ -1110,7 +1110,100 @@ pub(crate) fn curved_face_placement<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Result<CurvedPlacement, ContainError> {
-    curved_face_placement_decided(body, face, q, band).map(|(at, _, _)| at)
+    curved_face_placement_decided(body, face, Asked::Point(q), band).map(|(at, _, _)| at)
+}
+
+/// [`curved_face_placement`] of a station of its face's own stored
+/// chart ([`Station`]). A ring torus face reads it at its own
+/// coordinates, off the axis by its ring's decision
+/// ([`crate::torus_region::TorusFaceRegion::contains_at_chart`]); every
+/// other kind reads its point as [`curved_face_placement`] does.
+///
+/// # Errors
+///
+/// As [`curved_face_containment`].
+pub(crate) fn station_placement<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    station: Station<T>,
+    band: Band,
+) -> Result<CurvedPlacement, ContainError> {
+    curved_face_placement_decided(body, station.face, Asked::Station(station), band)
+        .map(|(at, _, _)| at)
+}
+
+/// **What a placement is asked of**: a point, with nothing said of how
+/// it was built, or a station of the face's own stored chart
+/// ([`Station`]).
+#[derive(Clone, Copy, Debug)]
+enum Asked<T: geom_core::Real> {
+    /// A point.
+    Point(Point3<T>),
+    /// A station of the face's own stored chart.
+    Station(Station<T>),
+}
+
+impl<T: geom_core::Real> Asked<T> {
+    /// The point asked of: a station's own.
+    fn point(&self) -> Point3<T> {
+        match *self {
+            Self::Point(q) => q,
+            Self::Station(station) => station.at,
+        }
+    }
+}
+
+/// **A station of a face's own stored chart**: a place `(u, v)` a reader
+/// chose on the chart, stepped to the scalar once ([`station_step`]), and
+/// the point the face's stored surface evaluates at those coordinates.
+/// Built only by [`Station::of`], so a door is never handed the
+/// coordinates and the point apart: the point is the coordinates'
+/// evaluation, whatever the coordinates are (a `u` past the chart's
+/// principal window included). At `Sym` the step is one opaque unknown
+/// per coordinate ([`geom_core::Real::from_computed`]), and the point is
+/// a function of those same unknowns, so the coordinates a ring torus
+/// reads and the point every other reading takes are one place there
+/// too.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Station<T: geom_core::Real> {
+    face: FaceKey,
+    uv: Point2<T>,
+    at: Point3<T>,
+}
+
+impl<T: Decide> Station<T> {
+    /// The station at the place `(u, v)` of `face`'s stored chart, `None`
+    /// where the face or its surface does not resolve.
+    pub(crate) fn of(body: &Body<T>, face: FaceKey, place: (f64, f64)) -> Option<Self>
+    where
+        T: geom_core::Real<Value = T>,
+    {
+        let surface = body.face(face)?.surface().ok()?;
+        let uv = station_step(place);
+        Some(Self {
+            face,
+            uv,
+            at: surface.eval(uv.x, uv.y),
+        })
+    }
+
+    /// The station's point.
+    pub(crate) fn point(&self) -> Point3<T> {
+        self.at
+    }
+
+    /// The face whose chart the station is of.
+    pub(crate) fn face(&self) -> FaceKey {
+        self.face
+    }
+}
+
+/// A station's place stepped to the scalar: the one step from the place
+/// `(u, v)` a reader chose on a face's chart to the coordinates
+/// [`Station::of`] evaluates its point at.
+fn station_step<T: geom_core::Real<Value = T>>((u, v): (f64, f64)) -> Point2<T> {
+    // from_computed: place-step — contain::station_step: a station's place, stepped to the
+    //   scalar once for the station's coordinates and the point evaluated at them
+    Point2::new(T::from_computed(u), T::from_computed(v))
 }
 
 /// A placement, the margin that decided a boundary verdict, and a
@@ -1126,21 +1219,37 @@ pub(crate) type ChartedPlacement = (
 /// the foot a spline face's `In` placement was decided at: the in-trim
 /// foot of `q` on the face's own sheet, with the margin that put `q` on
 /// it ([`crate::spline_region::spline_face_placement`]), `None` for
-/// every other placement and every other kind.
+/// every other placement and every other kind. `asked` is a point or a
+/// station of `face`'s own chart ([`Asked`]): every reading takes its
+/// point, and a ring torus's region reads a station at its coordinates.
 ///
 /// # Errors
 ///
 /// As [`curved_face_containment`].
+///
+/// # Panics
+///
+/// Where `asked` is a station of another face's chart: the kernel's
+/// defect.
 fn curved_face_placement_decided<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
-    q: Point3<T>,
+    asked: Asked<T>,
     band: Band,
 ) -> Result<ChartedPlacement, ContainError> {
-    if let Some((v, margin)) = curved_boundary_containment(body, face, q, band)? {
+    if let Asked::Station(station) = asked {
+        assert_eq!(
+            station.face,
+            face,
+            "a station of face {:?}'s chart was asked of face {face:?}. {}",
+            station.face,
+            geom_core::kernel_defect_ending!()
+        );
+    }
+    if let Some((v, margin)) = curved_boundary_containment(body, face, asked.point(), band)? {
         return Ok((CurvedPlacement::Trim(Some(v)), Some(margin), None));
     }
-    curved_interior_placement(body, face, q, band, None).map(|(at, foot)| (at, None, foot))
+    curved_interior_placement(body, face, asked, band, None).map(|(at, foot)| (at, None, foot))
 }
 
 /// [`curved_face_placement`] past the boundary pre-pass, with a spline
@@ -1152,10 +1261,11 @@ fn curved_face_placement_decided<T: geom_brep::ScalarLanes>(
 fn curved_interior_placement<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
-    q: Point3<T>,
+    asked: Asked<T>,
     band: Band,
     cut: Option<&[usize]>,
 ) -> Result<(CurvedPlacement, Option<crate::spline_region::Foot>), ContainError> {
+    let q = asked.point();
     let view = body.proven_face(face);
     let surface = view.surface().map_err(|_| {
         ContainError::Curved(crate::solid_contain::PointInSolidError::PendingFace { face })
@@ -1195,7 +1305,7 @@ fn curved_interior_placement<T: geom_brep::ScalarLanes>(
         }
         geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => {
             let carrier = TorusCarrier::of(surface);
-            torus_face_containment(body, face, carrier, q, band, cut)
+            torus_face_containment(body, face, carrier, asked, band, cut)
         }
         geom::Surface::Nurbs(_) | geom::Surface::Approx(_) if cut.is_some() => {
             Ok(CurvedPlacement::Trim(None))
@@ -1359,16 +1469,18 @@ impl<T: Decide> TorusCarrier<T> {
 /// `None` is the honest remainder: a boundary edge that lies in no plane
 /// and is no spline arc, or a point on the region's
 /// boundary that the walk above did not place. A region no path
-/// settles refuses as a planar face's does.
+/// settles refuses as a planar face's does. A station of the face's own
+/// chart is read at its coordinates
+/// ([`crate::torus_region::TorusFaceRegion::contains_at_chart`]).
 fn torus_face_containment<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     carrier: TorusCarrier<T>,
-    q: Point3<T>,
+    asked: Asked<T>,
     band: Band,
     cut: Option<&[usize]>,
 ) -> Result<CurvedPlacement, ContainError> {
-    let elevation = carrier.elevation(q);
+    let elevation = carrier.elevation(asked.point());
     if cut.is_none() {
         match decide("bool_curved_contain_carrier", Margin::of(elevation), band) {
             Ok(Sign::Zero) => {}
@@ -1381,7 +1493,12 @@ fn torus_face_containment<T: geom_brep::ScalarLanes>(
         Ok(None) => return Ok(CurvedPlacement::Trim(None)),
         Err(e) => return Err(solid_err(e)),
     };
-    region_placement(face, cut_to(region, cut).contains(q, band))
+    let region = cut_to(region, cut);
+    let reading = match asked {
+        Asked::Station(station) => region.contains_at_chart(station.uv, band),
+        Asked::Point(q) => region.contains(q, band),
+    };
+    region_placement(face, reading)
 }
 
 /// The CYLINDER and CONE arm of [`curved_face_containment`], reached
@@ -1445,7 +1562,7 @@ pub(crate) fn cycle_side<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Result<CurvedPlacement, ContainError> {
-    curved_interior_placement(body, face, q, band, Some(keep)).map(|(at, _)| at)
+    curved_interior_placement(body, face, Asked::Point(q), band, Some(keep)).map(|(at, _)| at)
 }
 
 /// `region` cut to the surface cycles `cut`, or whole.

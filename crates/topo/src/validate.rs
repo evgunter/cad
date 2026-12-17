@@ -13042,12 +13042,11 @@ fn census_verdict<T: geom_core::Decide + crate::props::AtRestPolicy + geom_core:
 /// [`ValidationError::BoundaryMeetsItself`]; clear of it, the engine's
 /// witness does not hold at this scalar; undecided (a family whose
 /// members straddle the band, the drive's cue), the width that blocked
-/// it says which. A crossing shown by a change of side
-/// ([`crate::clearance::Crossing::SideChange`]) has no two stations to
-/// read again here, so it refuses uncertified, naming its two faces.
-// bounds: at-rest — 2026-09-02, the certified at-rest validator: the gate's per-solid embedding
-// ask (Ev, PR 6301); its one bracket read, blocking_width, names the width that blocked a refusal
-// and decides no verdict
+/// it says which. A change of side ([`crate::clearance::SideChange`]) is
+/// not read again here, and refuses as an unverified witness.
+// bounds: at-rest — 2026-09-02, the certified at-rest validator: the at-rest gate's per-solid embedding
+// ask, asked last (Ev, PR 6301); its one bracket read, blocking_width, names which width blocked a
+// refusal and decides no verdict
 fn solid_embedding_finding<T>(
     of: &crate::Geometric<'_, T>,
     faces: Vec<FaceKey>,
@@ -13076,37 +13075,38 @@ where
                 refusal,
             });
         }
-        Embedding::Crosses(Crossing::SideChange(side)) => {
-            // A change of side has no two points to read again at this
-            // scalar: it refuses, never reading Ok.
-            let (a, b) = side.faces;
-            return Some(ValidationError::EmbeddingUncertified {
-                refusal: EngineRefusal::WitnessUnverified {
-                    what: "a side change, not read again at the body's scalar".to_owned(),
-                    a,
-                    b,
-                },
-                width: blocking_width(body, band),
-            });
-        }
-        Embedding::Crosses(Crossing::Coincidence {
-            faces,
-            stations,
-            distance,
-        }) => (faces, stations, distance),
+        Embedding::Crosses(crossing) => crossing,
     };
-    let ((a, b), stations, distance) = crossing;
-    let at = |f: FaceKey, (u, v): (f64, f64)| body.face_surface(f).map(|s| s.eval_at(u, v));
-    let (Ok(pa), Ok(pb)) = (at(a, stations[0]), at(b, stations[1])) else {
-        unreachable!("the engine names faces of the body it was asked about")
-    };
-    let unverified = |what: &str, width| ValidationError::EmbeddingUncertified {
+    let unverified = |what: &str, (a, b), width| ValidationError::EmbeddingUncertified {
         refusal: EngineRefusal::WitnessUnverified {
             what: what.to_owned(),
             a,
             b,
         },
         width,
+    };
+    let (faces, stations, distance) = match crossing {
+        Crossing::Coincidence {
+            faces,
+            stations,
+            distance,
+        } => (faces, stations, distance),
+        // A change of side has no reading at the body's scalar here yet,
+        // so it is not told a finding of its own: it refuses, never
+        // reading as embedded
+        // (`work/embedgate/the-at-rest-gate-reads-no-change-of-side-witness.md`).
+        Crossing::SideChange(change) => {
+            return Some(unverified(
+                "a change of side the gate does not read at the body's scalar",
+                change.faces,
+                BlockingWidth::Cell,
+            ));
+        }
+    };
+    let (a, b) = faces;
+    let at = |f: FaceKey, (u, v): (f64, f64)| body.face_surface(f).map(|s| s.eval_at(u, v));
+    let (Ok(pa), Ok(pb)) = (at(a, stations[0]), at(b, stations[1])) else {
+        unreachable!("the engine names faces of the body it was asked about")
     };
     Some(
         match geom_core::k_stats::decide(SELF_INTERSECTION_GAP, Margin::of((pa - pb).norm()), band)
@@ -13123,10 +13123,12 @@ where
             },
             Ok(Sign::Positive) => unverified(
                 "the crossing's two points are apart at the body's scalar",
+                (a, b),
                 BlockingWidth::Cell,
             ),
             Err(_) => unverified(
                 "the crossing's two points straddle the band at the body's scalar",
+                (a, b),
                 blocking_width(body, band),
             ),
         },

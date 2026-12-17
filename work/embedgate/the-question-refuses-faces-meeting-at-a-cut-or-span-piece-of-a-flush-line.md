@@ -53,15 +53,6 @@ PR 8781's `a_prism_whose_face_holds_the_line_builds_in_every_member_order` (memb
   - `14v1` is `Local`: the slit piece `2147484288v1` (uses ±) ends at `10v1`, where the face's own edges `27v1` and `28v1` run straight through.
 - No piece-key separator is involved. It is filed as `the-question-refuses-a-pair-at-a-slits-end-where-its-face-rim-runs-straight-through`. Only one of the four was dumped.
 
-## Measured: main's merge into the gate (PR 9442, 2026-12-16)
-
-With main (2bc8597ba0) merged into the gate, these refusals go green in the named groups with the slow set, against the gate at d927946e3e:
-- `three_solids_on_one_line`: `three_prisms_flush_along_one_line…`, `four_prisms_touching_along_one_line…`, `a_third_prism_crossing_the_wedges…`;
-- `union_pinch_member_order` ×7;
-- `record_ties::a_cusp_is_read_only_on_an_edge_both_faces_hold`'s checkerboard, which now builds; its pin says so.
-
-Not yet re-dumped: which of main's changes reads them (most likely the wedge-clears work, cb4a5182e5), and whether the Next below still describes what remains.
-
 ## Next
 
 The fix is the departure arm's (`injective.rs`), in three parts. Each part is stated as what must read, and none is tried here:
@@ -97,3 +88,27 @@ Parts 1 and 2 went to EMBEDCHART. Part 3 is this program's, on `embedgate/cusp-a
 **Census.** The 12 SecondOrder piece-key refusals should each move to `Departure` (the cut separators, parts 1–2) or build where no cut is in reach. No test should move from built to refused, and `CUSP_DEPTH` refusals on manifold edges should not change.
 
 The pin for each part is one witness above, refused today and built after. The census check is the 15 piece-key refusals, which should all build. The 12 SecondOrder ones are expected to be the cusp, and the 3 Departure ones the cut separator. That split is inferred from one dump of each.
+
+## What main reads now (2026-12-16, the main merge, PR 9444)
+
+The departure arm on main parts a straight cut: one face holding two collinear pieces of the line against a partner holding one. Either of two readings does it:
+- `injective::one_stored_line`, a straight corner read as one side. That is this row's part 2, EMBEDCHART PR 9317, `work/embedchart/a-chain-of-collinear-shared-line-edges-has-no-departure-separator-and-its-straight-corner-presents-as-two-pieces.md`.
+- `parted_at_its_vertex`, the cut's vertex read where the two pieces part. That is EMBEDCHART PR 9408, `embedchart/straight-rounding`.
+
+`record_ties::a_cusp_is_read_only_on_an_edge_both_faces_hold`'s checkerboard is the one witness checked:
+- It builds, and a fresh finish of it with its records, which carries nothing, is Ok. Its at-rest ask was traced: 17 faces, every pair, `Embedded`.
+- Without its records it refuses `UnrecordedContact`, before the question.
+- With both readings disabled it refuses `Departure` at a piece of the cut edge again, as the pin used to assert. With either one present it builds.
+
+Part 1's reading (`injective::chained`, the chain's one plane in `planes_through`) is not reached by this witness.
+
+The row's census on 9444, with the slow set (`--ignore-default-filter`) against the gate at `1d77c0819f`, in CI's closure config:
+- **Green: 10 of the 15.**
+  - `union_pinch_member_order` ×7.
+  - `three_solids_on_one_line`'s `three_prisms_flush_along_one_line…`, `four_prisms_touching_along_one_line…` and `a_third_prism_crossing_the_wedges…`.
+- **Still red: 5.**
+  - `three_solids_on_one_line`'s `the_line_less_the_moved_bridge…`, `a_prism_moved_off_the_line…`, `an_edge_crossing_both_wedges…` and `the_recourse_of_a_prism_crossing_a_face…`.
+  - `a_keel_on_the_floor_subtracts_as_a_slit::a_fate_corner_inside_an_edge_of_its_faces_division_builds`.
+  - Their refusals have not been dumped again, so whether each is still this row's piece-key refusal is open.
+
+The row stays open on those five.

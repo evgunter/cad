@@ -8152,8 +8152,9 @@ pub enum Asked {
 /// face in no asked pair is not read. Each pair is walked as it is in the
 /// whole question, in the order of `faces`, and `budgets` counts only
 /// these. [`Asked::Nothing`] holds, examining nothing.
-// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance verdict door over
-// a named set of its pairs, asking Side::windows and Sweep::run as embedded does; reads no bracket of T
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the verdict door asking a named
+// set of its face pairs (embedded is it over every pair), the same Side::windows and Sweep::run; reads
+// no bracket of T
 pub fn embedded_asking<
     T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
 >(
