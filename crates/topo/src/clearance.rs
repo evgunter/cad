@@ -5214,12 +5214,13 @@ impl<T: Real> PointTies<T> {
 
     /// **Where `e`'s rim is cut** ([`Cut`]), in the order of its
     /// parameter: one cut per class of the vertices a record ties inside
-    /// it, each read on `carrier`, the edge's lifted line, at the foot of
-    /// its vertex's point; and one per meeting inside it, at the edge's
-    /// parameter tier 3′ read there, lifted by `scalar`, the cut at the
-    /// carrier's point there. Empty where no
-    /// record ties a vertex or a meeting inside `e`. `None` where a cut
-    /// does not read: the carrier is no line, a parameter is not
+    /// it, each read on `carrier`, the edge's lifted line or circle, at
+    /// the foot of its vertex's point (a line's projection, a circle's
+    /// angle near the span's middle); and one per meeting inside it, at
+    /// the edge's parameter tier 3′ read there, lifted by `scalar`, the
+    /// cut at the carrier's point there. Empty where no record ties a
+    /// vertex or a meeting inside `e`. `None` where a cut does not read:
+    /// the carrier is neither a line nor a circle, a parameter is not
     /// certified strictly inside `span`, a meeting has no name, or two
     /// cuts of two classes are not certified apart.
     fn cuts(
@@ -5237,11 +5238,14 @@ impl<T: Real> PointTies<T> {
         if vs.is_none() && ms.is_none() {
             return Some(Vec::new());
         }
-        let line = carrier.as_line()?;
+        if carrier.as_line().is_none() && carrier.as_circle().is_none() {
+            return None;
+        }
         let inside = |t: Interval| t.is_certified() && span.0.hi() < t.lo() && t.hi() < span.1.lo();
+        let middle = (span.0 + span.1) * Interval::from_certified(0.5);
         let resting = vs.into_iter().flatten().map(|&own| {
             let at = point(body.points.get(body.vertices.get(own)?.point)?);
-            let t = line.param(at);
+            let t = carrier.param_near(at, middle)?;
             inside(t).then_some(Cut {
                 t,
                 name: self.class(own),
@@ -5259,7 +5263,7 @@ impl<T: Real> PointTies<T> {
                 t,
                 name: tie.key(body)?,
                 point: tie,
-                at: line.at(t),
+                at: carrier.eval(t),
             })
         });
         let mut cuts = resting.chain(meeting).collect::<Option<Vec<_>>>()?;
@@ -5492,6 +5496,10 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         // Each half-edge's own edge, where `halves` keys it by its class.
         let mut own_edge: BTreeMap<HalfEdgeKey, EdgeKey> = BTreeMap::new();
         let mut images: BTreeMap<HalfEdgeKey, Image> = BTreeMap::new();
+        // Each half-edge's chart image on its own edge's parameter, lifted:
+        // what a cut rim's pieces read their chart ends off on a face that
+        // is not a plane.
+        let mut row_images: BTreeMap<HalfEdgeKey, Pcurve<Interval>> = BTreeMap::new();
         // Each half-edge's start vertex: the joint the chain enters it at.
         let mut starts: BTreeMap<HalfEdgeKey, Point3<Interval>> = BTreeMap::new();
         // The outer loop's half-edges in the walk's order; `None` once a
@@ -5512,8 +5520,9 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             (periodic, meet)
         });
         let mut loops = chart.map(|_| [(f64::INFINITY, f64::NEG_INFINITY); 2]);
-        // A tie is read on a plane alone: tier 3′ cuts only a line between
-        // planar faces, and punctures only a planar face.
+        // A puncture, a span and a slit are read on a plane alone; a cut
+        // on a plane, or on a cylinder whose rim it is is one of its
+        // coordinate lines (`census::cut_on_its_face`, tier 3′'s own).
         let plane = crate::census::planar(body, face);
         // Each edge of the face a tie cuts ([`PointTies::cuts`]) or ties
         // along a span ([`PointTies::spans`]), read as pieces, each piece
@@ -5529,7 +5538,23 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             .copied()
             .filter(|&ek| on_face(ek))
             .collect();
-        if !pieced.is_empty() && !plane {
+        let spanned_or_slit = |ek: EdgeKey| {
+            ties.spans.iter().any(|s| s.edges.contains(&ek))
+                || ties.slits.iter().any(|s| s.edge == ek)
+        };
+        let cut_here = |ek: EdgeKey| {
+            body.edges.get(ek).is_some_and(|e| {
+                [e.he_plus, e.he_minus]
+                    .into_iter()
+                    .filter(|&he| body.face_of_half_edge(he) == Some(face))
+                    .all(|he| crate::census::cut_on_its_face(body, he))
+            })
+        };
+        if !plane
+            && pieced
+                .iter()
+                .any(|&ek| spanned_or_slit(ek) || !cut_here(ek))
+        {
             return None;
         }
         let line_of = |ek: EdgeKey| -> Option<Lined> {
@@ -5632,6 +5657,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 }
                 for (row, image) in rows.iter().zip(ends) {
                     let (t0, t1) = row.params();
+                    row_images.insert(row.half_edge, row.pcurve.map_scalar(lift.sealed()));
                     images.insert(
                         row.half_edge,
                         (
@@ -5732,13 +5758,53 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 let key = piece_key(body, least, at)?;
                 named.edges.entry(key).or_default().insert(ek);
                 // A plane reads no chart image or row of a rim: its chart
-                // curve is derived from the rim's carrier and span.
-                let piece_uses = uses.iter().map(|whole: &Use| Use {
-                    plus: whole.plus != turned,
-                    image: None,
-                    iso: None,
-                    curve: None,
-                });
+                // curve is derived from the rim's carrier and span. A
+                // cylinder reads each piece by the rim's own row over the
+                // piece's span: its chart ends the row's values at the cuts
+                // (the whole image's at an end of the edge), its coordinate
+                // line the whole one's, never once round, and its curve the
+                // row over the piece's span.
+                let (b0, b1) = (line.bounds[k], line.bounds[k + 1]);
+                let last = k + 2 == line.names.len();
+                let piece_uses: Vec<Use> = if plane {
+                    uses.iter()
+                        .map(|whole: &Use| Use {
+                            plus: whole.plus != turned,
+                            image: None,
+                            iso: None,
+                            curve: None,
+                        })
+                        .collect()
+                } else {
+                    hes.iter()
+                        .zip(&uses)
+                        .map(|(he, whole)| {
+                            let row = row_images.get(he)?;
+                            let image = whole.image?;
+                            Some(Use {
+                                plus: whole.plus,
+                                image: Some([
+                                    if k == 0 { image[0] } else { row.eval(b0) },
+                                    if last { image[1] } else { row.eval(b1) },
+                                ]),
+                                iso: whole.iso.map(|iso| Iso { full: false, ..iso }),
+                                curve: (!matches!(
+                                    row,
+                                    Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. }
+                                ))
+                                .then(|| {
+                                    injective::ChartCurve::of(
+                                        row.clone(),
+                                        (b0.lo(), b1.hi()),
+                                        false,
+                                    )
+                                })
+                                .flatten(),
+                            })
+                        })
+                        .collect::<Option<Vec<_>>>()?
+                };
+                let piece_uses = piece_uses.into_iter();
                 match out_pieces.get_mut(&key) {
                     Some(rim) => rim.uses.extend(piece_uses),
                     None => {

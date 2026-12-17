@@ -208,7 +208,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                 },
                 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 ContactKind::VertexEdge(v, e) => {
-                    if line_between_planes(body, e) {
+                    if cuttable(body, e) {
                         on_edges.push((solid, record.cells(), v, e));
                         pointwise.push(row.clone());
                         None
@@ -365,7 +365,7 @@ fn meeting_of<T: crate::props::AtRestPolicy>(
     let super::EdgesMeeting::Point(met) = read.meeting else {
         return Err(UnreadTie::EdgeMeetingUnread);
     };
-    if !read.edges.iter().all(|&e| line_between_planes(body, e)) {
+    if !read.edges.iter().all(|&e| cuttable(body, e)) {
         return Err(UnreadTie::EdgePointOffPlanes);
     }
     Ok(MeetingTie {
@@ -442,6 +442,56 @@ fn tied_point_sides<T: crate::props::AtRestPolicy>(
     let mut errors = Vec::new();
     super::sweep_self_touch_points(body, &geo, &declared, band, &mut errors);
     errors
+}
+
+/// **Whether the question can cut edge `e`'s rim at a tied point**: the
+/// edge's certified carrier is a line or a circle, and on each of its
+/// faces the rim is read in pieces. A plane reads a piece off its carrier
+/// and span alone; a cylinder reads it by the rim's own row over the
+/// piece's span, so its row must be one of the cylinder's coordinate
+/// lines (a ruling, or a circle about its axis,
+/// [`crate::pcurves::LiftedRow::coordinate_line`]). The one spelling tier
+/// 3′ and the question (`clearance::boundary_of`) read.
+pub(crate) fn cuttable<T: geom_core::Decide>(body: &Body<T>, e: EdgeKey) -> bool {
+    let Some(edge) = body.edges.get(e) else {
+        return false;
+    };
+    let Some(curve) = body.edge(e).and_then(|view| view.certified()) else {
+        return false;
+    };
+    if curve.carrier().as_line().is_none() && curve.carrier().as_circle().is_none() {
+        return false;
+    }
+    [edge.he_plus, edge.he_minus]
+        .iter()
+        .all(|&he| cut_on_its_face(body, he))
+}
+
+/// **Whether half-edge `he`'s face reads its rim in pieces**
+/// ([`cuttable`]): a plane, or a cylinder on which its row is a
+/// coordinate line.
+pub(crate) fn cut_on_its_face<T: geom_core::Decide>(
+    body: &Body<T>,
+    he: crate::HalfEdgeKey,
+) -> bool {
+    let Some(f) = body.face_of_half_edge(he) else {
+        return false;
+    };
+    if planar(body, f) {
+        return true;
+    }
+    let cylinder = body
+        .face(f)
+        .is_some_and(|f| matches!(f.surface(), Ok(geom::Surface::Cylinder { .. })));
+    cylinder
+        && body
+            .get_half_edge(he)
+            .and_then(|h| crate::pcurves::Lift::read(body, h.parent_loop).ok())
+            .is_some_and(|rows| {
+                rows.rows()
+                    .iter()
+                    .any(|r| r.half_edge == he && r.coordinate_line().is_some())
+            })
 }
 
 /// **Whether `e` is a line between planar faces**: the edge the question
@@ -759,7 +809,8 @@ mod kind_rows {
     /// read there, and `EdgeMeetingUndecided` where the record cites no
     /// decision of its own; two faces refuse
     /// naming their kind; on a drum, a vertex on its other rim, a
-    /// circle, refuses `VertexEdgeOffPlanes`; two lines bounding a
+    /// circle bounding a plane and a cylinder, is a tie, and a circle on a
+    /// sphere is not cuttable; two lines bounding a
     /// cylinder sheet refuse `EdgeSpanOffPlanes`, and a line on it as a
     /// slit `EdgeFaceOffPlanes`; two arcs of one circle overlapping
     /// along it refuse `EdgeCurve`; an edge on a face with no end named
@@ -1010,11 +1061,24 @@ mod kind_rows {
             Err(UnreadTie::EdgeFace),
             "three ends named"
         );
+        // A circle bounding a plane and a cylinder, on which it is a
+        // coordinate line, is cut: the vertex record ties (its sides do not
+        // read here, the vertex being off the circle). A circle bounding a
+        // sphere is not.
         let read = self_ties(&drum, &curved, false, band);
-        assert_eq!(
-            read.unread.first().map(|&(_, _, kind)| kind),
-            Some(UnreadTie::VertexEdgeOffPlanes),
-            "a vertex on a circle: {read:?}"
+        assert!(
+            read.unread.is_empty() && read.ties.on_edges.len() == 1,
+            "a vertex on a drum's rim circle: {read:?}"
+        );
+        assert!(
+            super::cuttable(&drum, high),
+            "a drum's rim circle is cuttable"
+        );
+        let (cap, _) = crate::test_support_fixtures::sphere_cap(0.5, Tol::witness());
+        let rim: Vec<_> = cap.edges().map(|(e, _)| e).collect();
+        assert!(
+            !rim.is_empty() && rim.iter().all(|&e| !super::cuttable(&cap, e)),
+            "a circle bounding a sphere is not cuttable"
         );
         let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
         let opposite = faces
