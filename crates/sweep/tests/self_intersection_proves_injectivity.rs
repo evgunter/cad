@@ -576,8 +576,10 @@ fn carved<T: Scalar>(lofted: &sweep::Lofted<T, Body<T>>) -> topo::Geometric<'_, 
     sheet(&lofted.body, "MixedDihedral")
 }
 
-/// **The carvetail fold is refused on its two walls, at their seam or at
-/// the pair budget, and never read as holding.** In the [`carvetail`] loft wall 0 is the
+/// **The carvetail fold is refused on its two walls, at their seam, at
+/// the pair budget, or before the walk by a part of one wall within the
+/// band of the other, and never read as holding.** In the [`carvetail`]
+/// loft wall 0 is the
 /// plane `y = 0` over `0 ≤ x ≤ 2`, and wall 1 is the ruled patch
 /// `(2 − 1.97 s, 0.347 s (1 − 2t), t)`, whose `y` changes sign at `t = ½`
 /// for every `s > 0`. So wall 1 crosses wall 0 transversally along the
@@ -596,7 +598,7 @@ fn carved<T: Scalar>(lofted: &sweep::Lofted<T, Body<T>>) -> topo::Geometric<'_, 
 /// no side of it is read
 /// (`work/embed/a-crossing-between-free-form-faces-that-meet-has-no-side-to-read.md`).
 #[test]
-fn the_carvetail_fold_is_refused_at_its_seam_or_the_pair_budget_and_never_holds() {
+fn the_carvetail_fold_is_refused_at_its_seam_the_pair_budget_or_a_part_in_the_band_and_never_holds() {
     fn fold<T: Scalar>() -> (sweep::Lofted<T, Body<T>>, Vec<FaceKey>) {
         let lofted = carvetail::<T>();
         // Walls 0 and 1: the two whose boundary holds the seam over (2, 0).
@@ -3282,7 +3284,7 @@ fn a_closed_spine_reads_violated_top_against_bottom() {
 }
 
 /// **The carvetail loft reads `Violated` over the whole body**: the fold
-/// of [`the_carvetail_fold_is_refused_at_its_seam_or_the_pair_budget_and_never_holds`], every
+/// of [`the_carvetail_fold_is_refused_at_its_seam_the_pair_budget_or_a_part_in_the_band_and_never_holds`], every
 /// face asked on [`carved`]'s fixture facts. Wall 0 crosses wall 3.
 #[test]
 fn the_carvetail_loft_reads_violated_over_every_face() {

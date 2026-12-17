@@ -720,36 +720,3 @@ fn a_face_through_its_neighbours_inside_is_told_it_crosses() {
         got.receipt
     );
 }
-
-/// Probe: where the clear tongue's pair spends its time, the asks
-/// against the walk, and where each ask's readings stopped.
-#[test]
-#[ignore = "probe: the clear tongue's cost, by ask and reading"]
-fn the_clear_tongues_cost_by_ask() {
-    use crate::clearance::AsksOf as _;
-    for (y0, xt) in [(1e-2, 1.5), (1e-3, 1.05), (1e-3, 1.2), (1e-4, 1.01)] {
-        let built = the_tongue(5.0 * band(), y0, 0.2, xt);
-        let geometric = crate::geometric(&built.body, tol()).expect("tier 3 passes the tongue");
-        let faces = [built.faces["A"], built.faces["B"]];
-        crate::clearance::part_stats::take();
-        crate::clearance::witness_stats::take();
-        let t = std::time::Instant::now();
-        let asked = built.body.asks_of(faces, Band::linear(tol()).unwrap());
-        let asks = t.elapsed();
-        let parts = crate::clearance::part_stats::take();
-        let whole = crate::clearance::witness_stats::take();
-        let t = std::time::Instant::now();
-        let got = crate::clearance::embedded(
-            &geometric,
-            faces.to_vec(),
-            Band::linear(tol()).unwrap(),
-            budgets(),
-        );
-        let all = t.elapsed();
-        println!(
-            "y0 {y0} xt {xt} at {SCALAR}: asks {asks:.1?} ({asked:?}); the door {all:.1?} ({:?}); parts {parts:?}; wholeness {}",
-            got.verdict,
-            whole.len()
-        );
-    }
-}

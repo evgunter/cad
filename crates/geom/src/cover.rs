@@ -47,7 +47,7 @@ mod carrier;
 mod chart_rows;
 mod gauge;
 mod readings;
-pub use carrier::{arc_off_cone_or_torus, cone_lines, high_end, least_magnitude, low_end};
+pub use carrier::{arc_off_cone_or_torus, cone_lines, least_magnitude};
 pub use gauge::EllipseGauge;
 pub(crate) use gauge::semi_axes;
 pub use readings::{Apex, SPLINE_PIECES, is_direction};

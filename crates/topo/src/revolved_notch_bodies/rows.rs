@@ -551,26 +551,59 @@ fn the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses() 
 /// **A proved crossing outranks a refusal the asks hold**: the turned
 /// notch 0.03 bands over its plate, read whole with every ask refusing
 /// as spent at its budget (a stand-in, `crate::clearance::ask_stand_in`,
-/// since no natural fixture's asks spend), still crosses at `P` against
-/// `stepR`, as without the stand-in. The asks' refusal is held while
-/// the pair is walked, and the walk's crossing is the verdict. Red if a
-/// budget refusal is refused at once instead of held (`budget_not_held`):
-/// the body then reads that refusal. At an ε from `1e-10` up, as
-/// [`the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses`].
+/// since no natural fixture's asks spend), still crosses where it
+/// crosses without the stand-in: at `P` against `stepR`, or under an ε
+/// of `1e-10` at `P` against `T`, which the walk meets first there
+/// ([`a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose`]).
+/// The asks' refusal is held while the pair is walked, and the walk's
+/// crossing is the verdict. Red if a budget refusal is refused at once
+/// instead of held (`budget_not_held`): the body then reads that
+/// refusal.
 #[test]
 fn a_proved_crossing_outranks_a_refusal_the_asks_hold() {
-    let eps = tol().eps();
-    if eps < 1e-10 {
-        println!("SKIPPED at ε {eps:e}: this row reads ε from 1e-10 up, as the turned notch's own");
-        return;
-    }
     let built = the_revolved_notch(0.03 * band() / sine(), POSES[1]);
     let what = format!("the notch 0.03 bands over P, turned, at {SCALAR}");
     let body = crate::test_support::finished(&what, built.body, tol());
     let verdict = crate::clearance::ask_stand_in::refusing(|| ask(&body, &built.faces, &[]));
-    let crosses = Reads::Crosses(["P", "stepR"]);
+    let crosses = if tol().eps() < 1e-10 {
+        Reads::Crosses(["P", "T"])
+    } else {
+        Reads::Crosses(["P", "stepR"])
+    };
     assert!(
         crosses.holds(&verdict, &built.faces),
-        "{what}, every ask refusing: {verdict:?}"
+        "{what}, every ask refusing: {verdict:?}, not {crosses:?}"
     );
+}
+
+/// **A refusal the asks hold is never lifted by the walk**: the notch's
+/// control, its rim five bands over `P`, which reads `Embedded` in every
+/// pose without the stand-in, read whole with every ask refusing as
+/// spent at its budget (`crate::clearance::ask_stand_in`), as built and
+/// turned: the walk certifies every pair, and the verdict is the held
+/// refusal, spent at the asks' budget, never `Embedded`. Red if the hold
+/// is dropped where the walk certifies (the held refusal left out of the
+/// verdict): the body then reads `Embedded`.
+#[test]
+fn a_refusal_the_asks_hold_is_never_lifted_by_the_walk() {
+    for pose in [POSES[0], POSES[1]] {
+        let built = the_revolved_notch(5.0 * band() / sine(), pose);
+        let what = format!("the notch 5 bands over P, {}, at {SCALAR}", pose.name);
+        let body = crate::test_support::finished(&what, built.body, tol());
+        assert!(
+            matches!(ask(&body, &built.faces, &[]), Embedding::Embedded),
+            "{what}: the control is embedded"
+        );
+        let verdict = crate::clearance::ask_stand_in::refusing(|| ask(&body, &built.faces, &[]));
+        assert!(
+            matches!(
+                verdict,
+                Embedding::Refused(EngineRefusal::Budget {
+                    stop: crate::clearance::CellBudget::RunCuts { .. },
+                    ..
+                })
+            ),
+            "{what}, every ask refusing: {verdict:?}"
+        );
+    }
 }

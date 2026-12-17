@@ -34,13 +34,13 @@ use crate::Surface;
 /// ends (`structure_bracket`), saying so where it does. A bracket of a
 /// place (a parameter, a point to read at), where any point serves, is
 /// read off `structure_bracket` too.
-pub fn low_end<T: CertifiedEnclosure>(x: T) -> f64 {
+pub(crate) fn low_end<T: CertifiedEnclosure>(x: T) -> f64 {
     x.certified_bracket().map_or(f64::NEG_INFINITY, |(l, _)| l)
 }
 
 /// **The high end of `x`, where its enclosure certifies** ([`low_end`]):
 /// `+∞` where it does not, a high end that decides nothing.
-pub fn high_end<T: CertifiedEnclosure>(x: T) -> f64 {
+pub(crate) fn high_end<T: CertifiedEnclosure>(x: T) -> f64 {
     x.certified_bracket().map_or(f64::INFINITY, |(_, h)| h)
 }
 

@@ -37,7 +37,7 @@ face's trim. What it leaves to the walk's budgets:
 
 A free-form crossed face (a NURBS wall, a fit) has neither side nor placement, so the
 reading never fires and the crossing walks to a refusal. The carvetail
-fold (`sweep self_intersection_proves_injectivity::the_carvetail_fold_is_refused_at_its_seam_or_the_pair_budget_and_never_holds`,
+fold (`sweep self_intersection_proves_injectivity::the_carvetail_fold_is_refused_at_its_seam_the_pair_budget_or_a_part_in_the_band_and_never_holds`,
 two spline walls) is refused `Uncertified { SecondOrder }` at the seam
 at ε ≥ 1e-7, and `Budget { Pairs }` on the walls below, in about 7 s.
 

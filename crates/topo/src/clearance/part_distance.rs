@@ -98,9 +98,9 @@ fn off_level(surface: &geom::Surface<Interval>, piece: &Cover<Interval>) -> f64 
             let (level_near, level_far) = level.range_about(site);
             // Each is a difference of distances from a site, true values in
             // every operation's domain: a clamped bracket's ends are a
-            // reading here, the exception `geom::cover::low_end` states,
-            // and reading them as none spends the turned bracket's cuts
-            // (`the_bracket_a_hair_short_of_its_bands_crossing_…`).
+            // reading here, the exception `geom::cover::low_end` states.
+            // (Cost, beside that reason: read as none, the turned bracket
+            // spends its cuts, `the_bracket_a_hair_short_of_its_bands_…`.)
             lo_signed(near - level_far)
                 .max(lo_signed(level_near - far))
                 .max(0.0)
@@ -198,14 +198,15 @@ struct Pair {
 /// poison.
 ///
 /// **Why a value's ends here are read off its bracket, certified or
-/// not**: the exception [`geom::cover::low_end`] states. Every enclosure
-/// [`lo`], [`lo_signed`] and [`hi`] take the ends of is a distance or a
-/// signed distance: a norm, a square root of a sum of squares, an affine
+/// not**: the exception `geom::cover::low_end` (crate-private there)
+/// states. Every enclosure [`lo`], [`lo_signed`] and [`hi`] take the
+/// ends of is a distance or a signed distance: a norm, a square root of a sum of squares, an affine
 /// form of a point, whose true value lies in the domain of every
 /// operation that computes it, so the bracket of the values that were
-/// defined still holds it ([`Interval::is_certified`]). Reading such a
-/// value as nothing would only weaken the reading, which then spends its
-/// cuts; poison, which brackets nothing, reads nothing. `off_level` and
+/// defined still holds it ([`Interval::is_certified`]). That is the
+/// reason, and it is soundness; that reading such a value as nothing
+/// would only weaken the reading, which then spends its cuts, is cost.
+/// Poison, which brackets nothing, reads nothing. `off_level` and
 /// `off_flat` read their ranges so too, with the reason at each site; the
 /// carrier's signed forms and the mean value's range are read by the
 /// certified ends ([`least_magnitude`]).
@@ -407,22 +408,8 @@ fn by_placement(
     // where its station was placed.
     let mut run: Option<(Option<f64>, FaceContainment)> = None;
     let mut read = 0u32;
-    #[cfg(test)]
-    struct Pieces(u32);
-    #[cfg(test)]
-    impl Drop for Pieces {
-        fn drop(&mut self) {
-            part_stats::stop("placement (pieces)", self.0);
-        }
-    }
-    #[cfg(test)]
-    let mut counted = Pieces(0);
     while let Some(t) = pieces.pop() {
         read += 1;
-        #[cfg(test)]
-        {
-            counted.0 = read;
-        }
         if read > PLACEMENT_PIECES {
             return None;
         }
@@ -661,8 +648,6 @@ pub(super) fn distance_to_face(
     // floor, a distance from below to every point of the carrier) is
     // past it from the face, before the boundary is read.
     if past_the_band(first.floor, band) {
-        #[cfg(test)]
-        part_stats::stop("carrier floor", 0);
         return Read::Clear;
     }
     let targets: Vec<RunPart<'_, Interval>> = boundary.all_parts();
@@ -679,14 +664,10 @@ pub(super) fn distance_to_face(
                 break;
             }
         }
-        #[cfg(test)]
-        part_stats::stop("boundary run (cuts)", run.cuts());
         high = run.high().map(|(h, _)| h);
         if let Some(h) = high
             && !past_the_band(hi(h), band)
         {
-            #[cfg(test)]
-            part_stats::stop("boundary in band", 0);
             return Read::InBand(h);
         }
         // **Beside a trim it is clear of, by placement** ([`by_placement`]):
@@ -699,8 +680,6 @@ pub(super) fn distance_to_face(
                     && !past_the_band(lo(trim_run.low()), band)
                     && trim_run.step()
                 {}
-                #[cfg(test)]
-                part_stats::stop("trim run (cuts)", trim_run.cuts());
                 lo(trim_run.low())
             })
         } else {
@@ -710,8 +689,6 @@ pub(super) fn distance_to_face(
             && past_the_band(trim_low, band)
             && let Some(read) = by_placement(at, w, trim_low, region, band)
         {
-            #[cfg(test)]
-            part_stats::stop("placement", 0);
             return read;
         }
     }
@@ -779,8 +756,6 @@ pub(super) fn distance_to_face(
         if let Some(h) = high
             && !past_the_band(hi(h), band)
         {
-            #[cfg(test)]
-            part_stats::stop("cells in band", cuts);
             return Read::InBand(h);
         }
         let high_at = high.map_or(f64::INFINITY, hi);
@@ -794,8 +769,6 @@ pub(super) fn distance_to_face(
             });
         let low = least.map_or(high_at, |(_, l)| l.min(high_at));
         if past_the_band(low, band) {
-            #[cfg(test)]
-            part_stats::stop("cells clear", cuts);
             return Read::Clear;
         }
         // With no pair live the low is `high_at`: unbounded where no
@@ -805,8 +778,6 @@ pub(super) fn distance_to_face(
             unreachable!("no pair live and the low not past the band: {low}")
         };
         if cuts >= RUN_CUTS {
-            #[cfg(test)]
-            part_stats::stop("cells budget", cuts);
             return Read::Undecided(RunStop::Cuts);
         }
         let pair = live.remove(k);
@@ -847,8 +818,6 @@ pub(super) fn distance_to_face(
         };
         if !cut {
             // At the floor of both: keep it read, cut nothing more.
-            #[cfg(test)]
-            part_stats::stop("cells floor", cuts);
             return Read::Undecided(RunStop::Floor);
         }
         cuts += 1;
@@ -872,6 +841,55 @@ pub(super) enum Whole {
     Floor,
     /// [`WITNESS_CELLS`] cells read, its budget, with cells still live.
     Spent,
+}
+
+/// **What the wholeness search met**, each cell's leaving, reported to
+/// its [`Tally`].
+#[derive(Clone, Copy, Debug)]
+enum Met {
+    /// A cell its region decides outside the face.
+    Outside,
+    /// A station off the face whose reading clears.
+    ClearOff,
+    /// A station the point door places off the face.
+    StationOut,
+    /// A station the point door does not place.
+    StationUnplaced,
+    /// A station whose reading is undecided.
+    Undecided,
+    /// A station on the face read within the band.
+    InBandOn,
+    /// A station off the face read within the band.
+    InBandOff,
+    /// A cell dropped by its bound.
+    DroppedBound,
+    /// A cell halved.
+    Halved,
+    /// A cell that does not halve.
+    Unhalvable,
+}
+
+/// **The wholeness search's tally**, in a test build: the counts a row
+/// reads ([`witness_stats`]) and the budget a row may set.
+#[cfg(test)]
+use witness_stats::Search as Tally;
+
+/// **The wholeness search's tally**, in a build without tests: nothing,
+/// each report an empty call and the budget [`WITNESS_CELLS`], so the
+/// search reads the same in either build.
+#[cfg(not(test))]
+#[derive(Default)]
+struct Tally;
+
+#[cfg(not(test))]
+impl Tally {
+    fn budget() -> u32 {
+        WITNESS_CELLS
+    }
+    fn met(&mut self, _: Met) {}
+    fn live(&mut self, _: usize) {}
+    fn best(&mut self, _: f64, _: (f64, f64), _: f64) {}
+    fn stop(self, _: &'static str, _: u32, _: usize) {}
 }
 
 /// **Whether the face of `mine` has a point certified more than the band
@@ -962,56 +980,24 @@ fn a_point_clear_of(
     let mut farthest = (0.0_f64, 0.0_f64);
     let mut floored = false;
     let mut read = 0;
-    #[cfg(test)]
-    let mut st = witness_stats::Search::default();
-    #[cfg(test)]
-    macro_rules! count {
-        ($f:ident) => {{
-            st.$f += 1;
-        }};
-    }
-    #[cfg(not(test))]
-    macro_rules! count {
-        ($f:ident) => {{}};
-    }
-    #[cfg(test)]
-    macro_rules! stop {
-        ($why:expr, $live:expr) => {{
-            st.read = read;
-            st.stop = $why;
-            st.live_at_stop = $live;
-            witness_stats::push(st);
-        }};
-    }
-    #[cfg(not(test))]
-    macro_rules! stop {
-        ($why:expr, $live:expr) => {{
-            let _ = $live;
-        }};
-    }
-    #[cfg(test)]
-    let budget = witness_stats::budget();
-    #[cfg(not(test))]
-    let budget = WITNESS_CELLS;
+    let mut tally = Tally::default();
+    let budget = Tally::budget();
     while let Some(k) = live
         .iter()
         .enumerate()
         .max_by(|(_, a), (_, b)| a.0.total_cmp(&b.0).then(a.2.total_cmp(&b.2)))
         .map(|(k, _)| k)
     {
-        #[cfg(test)]
-        {
-            st.most_live = st.most_live.max(live.len());
-        }
+        tally.live(live.len());
         if read >= budget {
-            stop!("budget", live.len());
+            tally.stop("budget", read, live.len());
             return Whole::Spent;
         }
         read += 1;
         let (key, bound, w, cell) = live.swap_remove(k);
         let placed = region.ask(mine_w, cell);
         if placed == CellRegion::Outside {
-            count!(outside);
+            tally.met(Met::Outside);
             continue;
         }
         let uv = centre(cell.u, cell.v);
@@ -1023,29 +1009,29 @@ fn a_point_clear_of(
         };
         let on = matches!(at_station, Some(FaceContainment::In));
         if at_station.is_none() {
-            count!(station_unplaced);
+            tally.met(Met::StationUnplaced);
         } else if !on {
-            count!(station_out);
+            tally.met(Met::StationOut);
         }
         let bound = match clears(station, region) {
             Read::Clear if on => {
-                stop!("found", live.len());
+                tally.stop("found", read, live.len());
                 return Whole::Found;
             }
             Read::InBand(length) => {
                 if on {
-                    count!(in_band_on);
+                    tally.met(Met::InBandOn);
                 } else {
-                    count!(in_band_off);
+                    tally.met(Met::InBandOff);
                 }
                 bound.min(hi(length) + w)
             }
             Read::Clear => {
-                count!(clear_off);
+                tally.met(Met::ClearOff);
                 bound
             }
             Read::Undecided(_) => {
-                count!(undecided);
+                tally.met(Met::Undecided);
                 bound
             }
         };
@@ -1053,35 +1039,32 @@ fn a_point_clear_of(
         let key = if on {
             let floor = carrier_floor(other.surface, &station);
             farthest.0 = farthest.0.max(floor);
-            #[cfg(test)]
-            if floor > st.best.0 {
-                st.best = (floor, uv, w);
-            }
+            tally.best(floor, uv, w);
             floor
         } else {
             key.min(toward_the_face(&cell))
         };
         if !past_the_band(bound, band) {
-            count!(dropped_bound);
+            tally.met(Met::DroppedBound);
             farthest.1 = farthest.1.max(bound);
             continue;
         }
         let Some(halves) = across_its_longer_side(mine_w.surface, cell.u, cell.v) else {
-            count!(unhalvable);
+            tally.met(Met::Unhalvable);
             floored = true;
             continue;
         };
-        count!(halved);
+        tally.met(Met::Halved);
         for (u, v) in halves {
             let cell = (mine_w.cell_on)(u, v);
             live.push((key, bound, width(&cell.enc), cell));
         }
     }
     if floored {
-        stop!("floor", 0);
+        tally.stop("floor", read, 0);
         return Whole::Floor;
     }
-    stop!("within", 0);
+    tally.stop("within", read, 0);
     Whole::WithinBand(farthest)
 }
 
@@ -1131,31 +1114,6 @@ fn stands_within(cell: Cell, other: &FaceRead<'_>, region: &mut Regions<'_>, ban
     hi(d).max(-lo_signed(d))
 }
 
-/// **Where each part reading stopped, counted** (test support).
-#[cfg(test)]
-pub(crate) mod part_stats {
-    use std::cell::RefCell;
-    use std::collections::BTreeMap;
-
-    thread_local! {
-        static STOPS: RefCell<BTreeMap<&'static str, (u64, u64)>> = const { RefCell::new(BTreeMap::new()) };
-    }
-
-    pub(crate) fn stop(at: &'static str, cuts: u32) {
-        STOPS.with(|s| {
-            let mut s = s.borrow_mut();
-            let e = s.entry(at).or_default();
-            e.0 += 1;
-            e.1 += u64::from(cuts);
-        });
-    }
-
-    /// Each stop's readings and the cells' cuts they made, since the last take.
-    pub(crate) fn take() -> BTreeMap<&'static str, (u64, u64)> {
-        STOPS.with(|s| std::mem::take(&mut *s.borrow_mut()))
-    }
-}
-
 /// **What the wholeness search met, counted** (test support): per
 /// search, the cells read and how each was left, and why the search
 /// stopped, so a row can name what decided a refusal.
@@ -1202,8 +1160,46 @@ pub(crate) mod witness_stats {
         out
     }
 
-    pub(crate) fn push(s: Search) {
-        SEARCHES.with(|v| v.borrow_mut().push(s));
+    impl Search {
+        pub(super) fn budget() -> u32 {
+            budget()
+        }
+
+        pub(super) fn met(&mut self, met: super::Met) {
+            use super::Met as M;
+            let n = match met {
+                M::Outside => &mut self.outside,
+                M::ClearOff => &mut self.clear_off,
+                M::StationOut => &mut self.station_out,
+                M::StationUnplaced => &mut self.station_unplaced,
+                M::Undecided => &mut self.undecided,
+                M::InBandOn => &mut self.in_band_on,
+                M::InBandOff => &mut self.in_band_off,
+                M::DroppedBound => &mut self.dropped_bound,
+                M::Halved => &mut self.halved,
+                M::Unhalvable => &mut self.unhalvable,
+            };
+            *n += 1;
+        }
+
+        pub(super) fn live(&mut self, live: usize) {
+            self.most_live = self.most_live.max(live);
+        }
+
+        pub(super) fn best(&mut self, floor: f64, uv: (f64, f64), w: f64) {
+            if floor > self.best.0 {
+                self.best = (floor, uv, w);
+            }
+        }
+
+        /// Ends the search's count, `read` cells read and `live` still
+        /// live, and keeps it for [`take`].
+        pub(super) fn stop(mut self, why: &'static str, read: u32, live: usize) {
+            self.read = read;
+            self.stop = why;
+            self.live_at_stop = live;
+            SEARCHES.with(|v| v.borrow_mut().push(self));
+        }
     }
 
     /// The searches since the last take, in order.
@@ -1248,7 +1244,8 @@ fn across_its_longer_side(
 /// - a face with no part, every point of it decided within the band of
 ///   the other ([`Whole::WithinBand`]): a `Sliver` naming the face as
 ///   its part ([`StrangerPart::Face`]) and how far its farthest point
-///   stands, the finding `[topology.tiers]` refuses a face as;
+///   stands. `[topology.tiers]` mandates the refusal; that it is a
+///   `Sliver` naming the face is this module's shape, not the clause's;
 /// - a part's reading undecided at its budget ([`CellBudget::RunCuts`])
 ///   or at the cutter's floor ([`CellBudget::RunFloor`]), on the two
 ///   faces, which names no part;
@@ -1777,7 +1774,9 @@ mod rows {
     /// no hole, half a band over a whole face. Every cell's foot lands on
     /// the face below, so the search drops each by its bound and the pair
     /// refuses as a `Sliver` naming the face as its part
-    /// ([`StrangerPart::Face`]), never clearing it.
+    /// ([`StrangerPart::Face`]), never clearing it. The two faces have
+    /// their own keys, and either way round the pair names the face asked
+    /// first, as the first ([`Which::First`](super::super::Which)).
     #[test]
     fn a_face_wholly_within_the_band_of_the_other_refuses_naming_it() {
         use super::super::EngineRefusal;
@@ -1802,12 +1801,13 @@ mod rows {
         };
         let boundary = crate::injective::Boundary::default();
         fn face<'a>(
+            key: crate::FaceKey,
             s: &'a Surface<Interval>,
             b: &'a crate::injective::Boundary,
             side_b: bool,
         ) -> FaceRead<'a> {
             FaceRead {
-                face: crate::FaceKey::default(),
+                face: key,
                 surface: s,
                 boundary: b,
                 root: Cell {
@@ -1826,34 +1826,47 @@ mod rows {
                 }),
             }
         }
+        let key = |n: u64| -> crate::FaceKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
         let (lower, upper) = (plane_at(0.0), plane_at(0.5 * b));
+        let (below, above) = (key(1), key(2));
         // Both faces are their whole windows.
         let mut read = |_: &FaceRead<'_>, ask: RegionAsk| match ask {
             RegionAsk::Cell(_) => RegionAnswer::Cell(CellRegion::Inside),
             RegionAsk::Station(_) => RegionAnswer::Station(Some(crate::FaceContainment::In)),
             RegionAsk::Part(..) => RegionAnswer::Part(super::super::PartGap::Unread),
         };
-        let found = super::ask(
-            (
-                &face(&upper, &boundary, false),
-                &face(&lower, &boundary, true),
-            ),
-            &Shared::default(),
-            &mut Regions { read: &mut read },
-            band,
-        );
-        let Some(EngineRefusal::Sliver {
-            near: Some(near), ..
-        }) = &found
-        else {
-            panic!("half a band over a whole face: {found:?}");
-        };
-        let NearPart {
-            stranger, length, ..
-        } = near.as_ref();
-        assert!(
-            matches!(stranger, StrangerPart::Face(_)) && length.1 <= b,
-            "half a band over a whole face: {found:?}"
-        );
+        // Asked either way round, the first face is searched first and
+        // named, as the first.
+        for (first, second) in [((above, &upper), (below, &lower)), ((below, &lower), (above, &upper))] {
+            let found = super::ask(
+                (
+                    &face(first.0, first.1, &boundary, false),
+                    &face(second.0, second.1, &boundary, true),
+                ),
+                &Shared::default(),
+                &mut Regions { read: &mut read },
+                band,
+            );
+            let Some(EngineRefusal::Sliver {
+                a,
+                b: other,
+                near: Some(near),
+                ..
+            }) = &found
+            else {
+                panic!("half a band over a whole face: {found:?}");
+            };
+            let NearPart {
+                stranger, of, length, ..
+            } = near.as_ref();
+            assert!(
+                (*a, *other) == (first.0, second.0)
+                    && matches!(stranger, StrangerPart::Face(f) if *f == first.0)
+                    && matches!(of, super::super::Which::First)
+                    && length.1 <= b,
+                "half a band over a whole face, {:?} first: {found:?}",
+                first.0
+            );
+        }
     }
 }

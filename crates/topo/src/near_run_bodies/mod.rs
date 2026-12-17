@@ -13,31 +13,42 @@ mod cap_rows {
     use geom::Frame;
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    /// The two asks of the sphere cap `h` deep below its rim
+    /// The sphere cap `h` deep below its rim
     /// ([`crate::test_support_fixtures::sphere_cap_framed`], its sphere
-    /// charted by `frame`) and its rim's disc, asked disc first and cap
-    /// first: the cap's two vertices and two edges all lie on the rim the
-    /// disc shares, so the cap has no part beside the disc and only the
-    /// wholeness ask reads it.
-    fn asks_in(h: f64, frame: Frame<f64>) -> [Option<EngineRefusal>; 2] {
-        let tol = Tol::witness();
-        let (body, cap) = crate::test_support_fixtures::sphere_cap_framed(h - 1.0, frame, tol);
+    /// charted by `frame`) and the cap's face.
+    fn cap(h: f64, frame: Frame<f64>) -> (crate::Body<f64>, crate::FaceKey) {
+        crate::test_support_fixtures::sphere_cap_framed(h - 1.0, frame, Tol::witness())
+    }
+
+    /// The two asks of a cap ([`cap`]) and its rim's disc, asked disc
+    /// first and cap first: the cap's two vertices and two edges all lie
+    /// on the rim the disc shares, so the cap has no part beside the
+    /// disc and only the wholeness ask reads it.
+    fn asks_on((body, cap): (crate::Body<f64>, crate::FaceKey), h: f64) -> [Option<EngineRefusal>; 2] {
         let disc = body
             .faces()
             .map(|(k, _)| k)
             .find(|&k| k != cap)
             .expect("the rim's disc");
         [[disc, cap], [cap, disc]].map(|faces| {
-            body.asks_of(faces, Band::linear(tol).unwrap())
+            body.asks_of(faces, Band::linear(Tol::witness()).unwrap())
                 .unwrap_or_else(|e| panic!("the cap {h} deep: no window: {e:?}"))
         })
     }
 
+    /// The two asks of the cap `h` deep, its sphere charted by `frame`
+    /// ([`asks_on`]).
+    fn asks_in(h: f64, frame: Frame<f64>) -> [Option<EngineRefusal>; 2] {
+        asks_on(cap(h, frame), h)
+    }
+
     /// [`asks_in`], or `None` where the cap's body is not built at this
     /// ε (its pcurves do not mint: R1's chart a microradian off the pole,
-    /// at ε `1e-6`).
+    /// at ε `1e-6`). Only the build is caught: a panic in an ask fails
+    /// the row.
     fn asks_if_built(h: f64, frame: Frame<f64>) -> Option<[Option<EngineRefusal>; 2]> {
-        std::panic::catch_unwind(|| asks_in(h, frame)).ok()
+        let built = std::panic::catch_unwind(|| cap(h, frame)).ok()?;
+        Some(asks_on(built, h))
     }
 
     /// The band the asks read at, the cap's depth unit.
@@ -111,64 +122,6 @@ mod cap_rows {
             out.push((format!("tilted{k}"), Frame::new(Point3::origin(), axis, r)));
         }
         out
-    }
-
-    /// Probe: each chart and depth of the cap scan, at the search's own
-    /// budget, with the witness search's counts for each search that did
-    /// not find its witness (and how many cells each that did read).
-    #[test]
-    #[ignore = "probe: prints the cap scan's causes"]
-    fn cap_scan_causes() {
-        use crate::clearance::witness_stats;
-        let budget = witness_stats::budget();
-        let depths = [
-            0.5, 0.9, 1.02, 1.05, 1.1, 1.15, 1.2, 1.3, 1.5, 1.7, 2.0, 2.5, 3.0, 5.0, 10.0, 100.0,
-            1000.0,
-        ];
-        for (ci, (chart, _)) in scan_charts(band()).into_iter().enumerate() {
-            let t = std::time::Instant::now();
-            let mut line = String::new();
-            let mut notes = Vec::new();
-            for &k in &depths {
-                let frame = scan_charts(k * band())[ci].1;
-                witness_stats::take();
-                let Some(read) =
-                    witness_stats::with_budget(budget, || asks_if_built(k * band(), frame))
-                else {
-                    line.push_str(&format!(" {k}:unbuilt"));
-                    continue;
-                };
-                let searches = witness_stats::take();
-                let mark: String = read
-                    .iter()
-                    .map(|r| match r {
-                        None => 'C',
-                        Some(EngineRefusal::Budget {
-                            stop: CellBudget::WitnessCells { .. },
-                            ..
-                        }) => 'W',
-                        Some(EngineRefusal::Budget {
-                            stop: CellBudget::RunCuts { .. },
-                            ..
-                        }) => 'R',
-                        Some(EngineRefusal::Sliver { .. }) => 'S',
-                        Some(_) => '?',
-                    })
-                    .collect();
-                line.push_str(&format!(" {k}:{mark}"));
-                for s in searches {
-                    if s.stop != "found" || k < 1.0 {
-                        notes.push(format!("  {k} {s:?}"));
-                    } else {
-                        notes.push(format!("  {k} found read={}", s.read));
-                    }
-                }
-            }
-            eprintln!("[cap] {chart}:{line} ({:.1?})", t.elapsed());
-            for n in notes {
-                eprintln!("[cap] {chart}{n}");
-            }
-        }
     }
 
     /// A refusal the shallow caps give: the wholeness search spent its

@@ -258,7 +258,7 @@ pub(crate) mod ask_stand_in {
     }
 }
 #[cfg(test)]
-pub(crate) use part_distance::{part_stats, witness_stats};
+pub(crate) use part_distance::witness_stats;
 
 /// **A face as the part reading reads it** ([`part_distance`]): its key,
 /// its window's carrier and lifted boundary, its root cell, whether it is
@@ -1640,8 +1640,9 @@ pub enum StrangerPart {
     /// A whole face with no part off what it shares with the other,
     /// every point of it decided within the band of the other face
     /// (DESIGN `[topology.tiers]`: "a face refuses as within the band
-    /// only where every point of it is decided so"). Its
-    /// [`NearPart::length`] brackets how far the face's farthest point
+    /// only where every point of it is decided so"). The clause mandates
+    /// the refusal; naming the face here is this type's shape, not the
+    /// clause's words. Its [`NearPart::length`] brackets how far the face's farthest point
     /// stands from the other face.
     Face(FaceKey),
 }
