@@ -936,6 +936,8 @@ fn push_circle(
     radius: f64,
 ) {
     let at = |k: u32| {
+        // period: angle — an angle by construction at f64, where Period::angle() would read the
+        // same τ
         let turn = std::f64::consts::TAU * f64::from(k) / f64::from(CONSTRUCTION_LEGS_PER_TURN);
         [
             centre.x + radius * pncad::geom_core::Real::cos(turn),
