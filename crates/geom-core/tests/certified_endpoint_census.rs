@@ -852,14 +852,16 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/clearance.rs",
-        60,
-        18,
-        "the 18 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
+        70,
+        26,
+        "the 26 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
          winding (2), `extent_of` (6: the hull's 2, each end asked, and a joint's \
          met reading compared with the row's stored one, 4, both of values `certified_lift` \
          crossed, the test whether the meet moved it), and the share-nothing bracket's \
          `lower_end` (4: the supports' gap's low end, behind its own `is_certified()`, and \
-         the boxes' separation's, which `poisoned` has passed). Of the other 42, `mid_of`'s 2 read an \
+         the boxes' separation's, which `poisoned` has passed), and `PointTies::cuts` (8: each \
+         cut's parameter read once its `inside` test has asked `is_certified()`, the span test's \
+         4, the sort's 2 and the apart test's 2). Of the other 44, `mid_of`'s 2 read an \
          enclosure's midpoint, the walk's one spelling of a selection: the `coincidence` and \
          `meeting_stations` seeds, `direction`'s chart line heading for the turn that chooses \
          `split_axis`'s halving axis and `support_separation`'s directions (each cell's \
@@ -880,9 +882,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          `searched_separation`'s 2 are the choice of direction, and `support_gap`'s 4 the choice \
          of orientation and the supports' gap it reads after `poisoned` has passed both, a lower \
          bound along any direction; and `box_dependent`'s 2 store a straddling separation's ends as the \
-         refusal's payload, which certifies nothing; `embedded`'s 3 choose the witness pair \
+         refusal's payload, which certifies nothing; `embedded_asking`'s 3 choose the witness pair \
          by its separation's upper end (2), a selection `confirms` then decides at the strict \
-         site, and report the confirmed separation's upper end (1)",
+         site, and report the confirmed separation's upper end (1); and `blocking_width`'s 2 read a \
+         lifted vertex coordinate's width against the band's escalation only to name which \
+         width blocked a refusal, a label that certifies nothing",
     ),
     (
         "crates/topo/src/injective.rs",

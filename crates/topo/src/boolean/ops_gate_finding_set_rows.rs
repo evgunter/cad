@@ -299,6 +299,8 @@ fn a_guarded_surgerys_early_finish_findings_give_way_to_the_guard() {
             let el = body.joint(he).unwrap().deck();
             body.attach_joint(
                 he,
+                // chart-branch: maker — a row that states a stale element, a period off, for
+                // completion to refuse and the guard's refusal to stand over
                 crate::joint::JointElement(crate::joint::Deck {
                     u: el.u + shift,
                     ..el
